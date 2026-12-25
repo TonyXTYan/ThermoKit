@@ -1,0 +1,29 @@
+# AGENTS.md
+
+For AI agents that work on ThermoKit.
+
+## Where it stands
+
+ThermoKit is for thermodynamics and statistical mechanics, beside SRKit, GRKit and QMKit. Only the repository is set up. Build something only when Tony asks for it: what comes first, in which languages and in which layout is [open](.ai/memory/project_open-questions.md).
+
+## Rules
+
+- Back every physics number with a derivation or a check: a closed form from the literature, or an independent high-precision computation. Mark a claim that was argued but not tested as inferred.
+- State units, conventions and the limits of a model wherever they matter, the sign of work and the ensemble included.
+- Wolfram may be an extra, never a requirement. Whatever comes from it needs an independent check.
+- Add no GitHub Actions while the repository is private, unless Tony has said yes.
+- `main` is Tony's. After the setup, work on a branch, `claude/<topic>-<yyyy-mm-dd>`, and open a pull request. He says when it is merged.
+- Keep edits small. Add or update tests with every change of behaviour.
+- If an instruction is ambiguous and a wrong guess would be hard to undo, ask Tony first.
+- Write docs, comments and other text in British English.
+
+## Records
+
+`.ai/` holds the agents' records. Lasting documentation goes in the README or `docs/`, not there.
+
+- **Start** with `.ai/memory/MEMORY.md`, the index, and open only the files that the task needs.
+- **Settled decisions** go in `.ai/memory/results/<yyyy-mm-dd>-<topic>.md`: front matter with `date` and `status: settled`, a one-line summary, then the decision and its reason. Record one only when Tony asks for it or accepts it, and add its line to the index.
+- **Open ones**, built or not, go in `.ai/memory/project_<topic>.md` until he decides.
+- **Superseded ones** move to `.ai/memory/deprecated/`, with `> DEPRECATED <yyyy-mm-dd>: superseded by results/<new-file>.md — <reason>` at the top. Never delete them.
+- **Session notes** worth keeping go in `.ai/sessions/<yyyy-mm-dd>-<tool>-<topic>/`.
+- **Write as if it were public**, because the other kits are. Name no private repository or project, no path on anyone's computer and no unpublished data, in notes and in commit messages.

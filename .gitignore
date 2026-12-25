@@ -1,0 +1,8 @@
+# Editors and OS
+.DS_Store
+.vscode/
+.idea/
+
+# Agents' local files
+.claude/worktrees/
+.claude/settings.local.json
