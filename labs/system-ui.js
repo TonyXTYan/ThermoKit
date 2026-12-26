@@ -9,6 +9,18 @@ const row = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
 const quotient = (a,b,result) => `<span>${fixed(a)} / ${fixed(b)}</span> <strong>≈ ${result}</strong>`;
 
 export function systemMath(demo, { path, gas: s }, params, plot) {
+  if (demo.name === "four-stroke") {
+    const signed = value => value<0 ? "("+fixed(value)+")" : fixed(value);
+    return {
+      equation: "<var>W</var> = <var>Q</var> + <var>Hₙₑₜ</var> − <var>ΔU</var>",
+      readings: [
+        ["θ", "Crank", Math.round(s.deg), "°"], ["P", "Pressure", fixed(s.P/100,2), "bar"],
+        ["V", "Volume", fixed(1000*s.V), "mL"], ["Q", "Heat released", fixed(s.Q), "J"],
+        ["W", "Work", fixed(s.W), "J"],
+      ],
+      substitution: `<span>${fixed(s.Q)} + ${signed(s.H)} − ${signed(s.dU)}</span> <strong>≈ ${fixed(s.W)} J</strong>`,
+    };
+  }
   if (demo.name === "vortex") {
     const { fraction: f, inlet, hot, cold, pressure } = path;
     return {
@@ -91,6 +103,13 @@ export function systemMath(demo, { path, gas: s }, params, plot) {
 }
 
 export function balance(demo, { path, gas: s }) {
+  if (demo.name === "four-stroke") return {
+    heading: "Cylinder energy", law: "ΔU = Q + Hₙₑₜ − W",
+    detail: row("Gas temperature",fixed(s.T,0)+" K"),
+    rows: row("Fuel heat released",fixed(s.Q)+" J")+row("Enthalpy in − out",fixed(s.H)+" J")
+      +row("Work by gas",fixed(s.W)+" J")+row("Internal energy change",fixed(s.dU)+" J"),
+    note: "Totals start at intake. Gas entering carries energy in. Gas leaving carries energy out.",
+  };
   if (demo.name === "vortex") return {
     heading: "Energy balance", law: "hᵢₙ = fh꜀ + (1 − f)hₕ",
     detail: row("Temperature separation",fixed(path.span)+" K"),
@@ -138,6 +157,15 @@ export function balance(demo, { path, gas: s }) {
 }
 
 export function systemSummary(demo, { path }) {
+  if (demo.name === "four-stroke") {
+    const fuel = path.diesel ? "Diesel" : "Petrol";
+    const action = path.diesel ? "Injection starts" : "Spark fires";
+    return `<h2>${fuel} · two turns</h2><dl>
+      ${path.heat ? row(action, path.trigger+"°") + row("Heat release",path.start+"–"+path.finish+"°") : row("Fuel","Off")}
+      ${row("Peak pressure",fixed(path.peak.P/100)+" bar at "+Math.round(path.peak.deg)+"°")}
+      ${row("Net work",fixed(path.W)+" J")}${path.heat ? row("Indicated efficiency",pct(path.W/path.heat)) : ""}
+      </dl><p>${path.heat ? "The model prescribes the burn rate. Valve losses, friction and heat loss to the walls are omitted." : "With the fuel off, expansion returns the compression work. Both valves open to the same pressure."}</p>`;
+  }
   if (demo.name === "vortex") return `<h2>Cooling from compressed air</h2>
     <dl>${row("Cooling per kg supplied", amount(path.cooling))}
     ${row("Entropy generated",fixed(1000 * path.entropy)+" J/(kg·K)")}</dl>
@@ -196,6 +224,14 @@ const fluids = `<h3>Following a kilogram of fluid</h3>
   <p>Properties are interpolated from tables generated with CoolProp. The paths within machines illustrate changes between the inlet and outlet. Playback speed does not measure residence time. Pressure drops in heat exchangers are neglected.</p>`;
 
 export const systemGuides = {
+  "four-stroke": `<h3>Two crank revolutions</h3>
+    <p>Start at top dead centre. The inlet valve opens for the first 180°. The piston descends and fills the cylinder. From 180° to 360° both valves stay shut while the piston compresses the charge. The burning gas expands during the power stroke. At 540° the exhaust opens and pressure drops. The piston pushes exhaust out until 720°.</p>
+    <h3>Petrol and diesel</h3>
+    <p>Petrol (gasoline) enters mixed with air. A spark starts the burn. In the diesel model only air enters during intake. Sprayed fuel ignites in the hot compressed air after an illustrative delay of 8° of crank travel. The spray ends halfway through the burn. Select the other fuel to load its example compression ratio, advance and burn duration.</p>
+    <p>Advance is measured before the second top dead centre at 360°. The reported peak uses one-degree samples. The vertical dashed line marks the spark or start of injection. The shaded band shows heat release. The two lower curves show relative valve lift. Select P–V to see the work enclosed by the loop. Intake and exhaust overlap at 1 bar.</p>
+    <h3>Open cylinder</h3>
+    <p>Positive work leaves the gas. Hₙₑₜ is the enthalpy carried in minus that carried out. Each cycle begins with residual gas in the clearance volume. Inlet air at 300 K mixes with it. Opening the exhaust releases gas at fixed volume until it reaches 1 bar. At the end of exhaust some hot gas remains for the next intake.</p>
+    <p>The gas is ideal air with γ = 1.4. The total volume at bottom dead centre is 500 mL. Fuel energy enters as prescribed heat. At fraction x of the burn interval the released fraction is (1 − cos πx)/2. Fuel mass, reaction chemistry, knock, misfire, wall losses and valve restrictions are omitted. These are illustrative timings. Playback slows both revolutions equally.</p>`,
   vortex: `<h3>How can one inlet produce two temperatures?</h3>
     <p>Compressed air enters tangentially. An outer vortex travels towards the hot valve. Part of the flow turns back along the core towards the cold outlet. The helix and valve positions illustrate the paths. Both streams flow simultaneously.</p>
     <p>The upstream compressor supplies the pressure difference. The tube itself has no rotor. Air exchanges energy internally as it swirls. The detailed fluid dynamics of the separation are beyond this balance model.</p>

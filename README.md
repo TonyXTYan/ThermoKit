@@ -3,7 +3,7 @@
 Follow heat and work through a gas, a piston engine, a turbine, a rocket or a refrigerator.
 
 **Open [dist/index.html](dist/index.html) in a browser.** Download the raw file
-if you are reading this on GitHub. The single file contains all twelve labs,
+if you are reading this on GitHub. The single file contains all thirteen labs,
 diagrams, property tables, guides and credits. You can use it offline without
 installing software or fetching submodules.
 
@@ -18,16 +18,17 @@ that experiment.
 | First law | `#first-law` | Raise the pressure before expanding, then swap the order. Compare work and the change in internal energy. |
 | Carnot | `#carnot` | Switch gas models at fixed reservoir temperatures and expansion ratio. Which changes, net work or efficiency? |
 | Otto & Diesel | `#engines` | Increase the flywheel inertia. What happens to the speed swing and net work? |
+| Four-stroke | `#four-stroke` | Stop at **Spark** or **Injection**. When does the pressure peak relative to 360°? |
 | Stirling | `#stirling` | Turn heat recovery up to 100%. Compare the efficiency with the Carnot limit. |
 | Brayton | `#brayton` | Increase the pressure ratio. How much of the turbine output drives the compressor? |
 | Brayton burner | `#combustion` | Switch between methane and hydrogen at the same air ratio. Compare water and carbon dioxide in the exhaust. |
 | Ramjet | `#ramjet` | Turn the heat down to zero. How does inlet pressure recovery affect drag? |
-| Staged combustion | `#staged-combustion` | Switch between fuel-rich, oxidiser-rich and full flow. How much mass bypasses the turbines? |
+| Rocket · staged combustion | `#staged-combustion` | Switch between fuel-rich, oxidiser-rich and full flow. How much mass bypasses the turbines? |
 | Rankine | `#rankine` | Increase steam superheat. How much liquid leaves the turbine? |
 | Refrigeration | `#refrigeration` | Switch from cooling to heating. Where does the extra heat come from? |
 | Vortex tube | `#vortex` | Reduce the cold fraction. Compare **Outlets** and **Cooling**. Does colder air always mean more cooling? |
 
-The **Isometric** button switches all twelve labs between a projected view
+The **Isometric** button switches all thirteen labs between a projected view
 and a flat diagram. The choice follows you between experiments.
 Use `depth=on` for the default view or `depth=flat` for the flat drawing.
 In Gas laws, First law and Carnot, **2D** and **3D** separately set
@@ -47,6 +48,14 @@ In **Otto & Diesel**, select a phase under the piston to inspect its midpoint.
 Use **Flywheel** to compare shaft speed against the lightest wheel. The
 **P–V** and **T–S** diagrams show work and heat over one ideal cycle.
 The [piston engine model](#piston-engines-and-flywheel) uses a fixed charge of air.
+
+Open **Four-stroke** to compare petrol (gasoline) and diesel over 720°.
+**Timing** plots cylinder pressure, valve lift and the burn interval on one
+crank angle axis. The **Spark** and **Injection** buttons pause at the
+selected event. On a phone, tap **Engine** to return from a plot.
+Try `#four-stroke?cycle=diesel&advance=12&duration=45` and compare it
+with the default diesel settings. Switching fuels loads example values for
+compression, advance and burn duration.
 
 **Stirling** opens with **Gamma crank**. Drag the flywheel and watch both rods.
 Select **Motion** and vary the crank lead to compare the strokes. Try
@@ -301,6 +310,46 @@ variation without changing the cycle work. The animation integrates
 dθ/ω in slow motion and holds each instantaneous isochore for one
 display second. The rpm readout always follows the energy calculation.
 
+### Four-stroke petrol and diesel
+
+The [four-stroke model](js/four-stroke.js) shares the geometry of Otto &
+Diesel. In this view the clock starts at top dead centre and advances by
+180° per stroke. The inlet and exhaust strokes have equal pressure p₀ =
+100 kPa, so their boundary work cancels. Each active valve lifts in
+proportion to sin² θ for its stroke. The operating sequence and assumptions
+are in [the piston guide](docs/piston-designs.md).
+
+All gas is calorically perfect air with γ = 1.4. At bottom dead centre
+V₁ = 0.5 L. The clearance volume is V₁/r. The well-mixed gas has internal
+energy U = PV/(γ − 1) in joules with kPa and litres. The sign convention is
+`ΔU = Q + Hₙₑₜ − W`, where Hₙₑₜ is the enthalpy carried in minus the
+enthalpy carried out. The gas does positive work as it expands.
+
+With the valves shut, dU + (γ − 1)U dV/V = dQ. Multiply by (V/V₁)^(γ−1)
+to get an exact differential on the left. At burn fraction x in time,
+the prescribed heat release is Qᵢₙ(1 − cos πx)/2. Simpson quadrature
+integrates its derivative times the integrating factor. At the end of the
+power stroke the excess energy E above the initial bottom-dead-centre
+value U₁ is the full weighted integral. Thus
+
+- `P₃/p₀ = 1 + E/U₁` just before the exhaust opens.
+- `Wₙₑₜ = Qᵢₙ − E`. Tests also integrate P dV directly around both turns.
+
+The exhaust opens at 540°. Pressure drops to p₀ at fixed volume. For
+adiabatic blowdown with discharge enthalpy cₚT, d(mcᵥT) = cₚT dm gives
+T ∝ P^((γ−1)/γ). Residual gas at temperature Tᵣ remains in the clearance
+volume after exhaust. During intake, enthalpy brought in by air at Tₐ =
+300 K gives incoming mass p₀(V₁ − V₁/r)/(RTₐ). At the end of intake,
+`1/T₁ = 1/(rTᵣ) + (1 − 1/r)/Tₐ`. Combining this with the blowdown
+relation `Tᵣ/T₁ = (P₃/p₀)^(1/γ)` gives the periodic initial condition
+`Tᵣ = Tₐ ((P₃/p₀)^(1/γ) − 1/r)/(1 − 1/r)`.
+
+The fuel settings are teaching examples. The model prescribes a burn
+interval following the spark or injection delay. It ignores fuel mass,
+reaction chemistry, pressure losses, friction and heat transfer to the
+walls. Peak pressure is sampled every degree. The indicated efficiency
+uses the work at the piston before mechanical losses.
+
 ### Stirling and heat recovery
 
 **Gamma crank.** The [horizontal gamma engine](js/gamma.js) has a hot displacer
@@ -488,9 +537,9 @@ R = 0.287 kJ/(kg·K).
 
 ## TeXCast slides
 
-[Three example slides](examples/texcast/thermokit-slides.tex) step through a turn of
-the Stirling flywheel, vary the cold fraction of a vortex tube and run Carnot
-continuously. With [TeXCast](https://github.com/TonyXTYan/TeXCast) installed
+[Four example slides](examples/texcast/thermokit-slides.tex) step through a turn of
+the Stirling flywheel, vary the cold fraction of a vortex tube, run Carnot
+continuously and follow a four-stroke diesel engine. With [TeXCast](https://github.com/TonyXTYan/TeXCast) installed
 separately, run these commands from the ThermoKit root.
 
 ```sh

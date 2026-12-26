@@ -4,14 +4,13 @@ import { wheelFace } from "./rim.js";
 const ink = "var(--ink)", paper = "var(--paper)";
 const colours = ["var(--accent)", "var(--blue)"];
 const fmt = x => Number(x.toFixed(3));
-const centre = 210;
 export const stroke = 25;
 const offsets = [-72, 13];
 const grooves = new WeakMap();
 
-// Two concentric tracks on ONE face. The hot roller travels above
-// the shaft, the cold roller below it. For each shaft angle invert
-// the rotation to find the point machined into the face at rest.
+// Two tracks on one face. The rollers lie on opposite sides of the
+// horizontal diameter, drawn along the local y axis then rotated −90°.
+// Invert each rotation to find the point machined into the face at rest.
 function tracks(path) {
   if (grooves.has(path)) return grooves.get(path);
   const min = 1 / path.ratio;
@@ -29,23 +28,32 @@ function tracks(path) {
   return svg;
 }
 
-export function camDrive({ gas, path, depth }, left, right) {
+export function camDrive({ gas, path, depth }, cam, hotTravel, coldTravel, yoke, rodStart, spacing) {
   const angle = fmt(gas.angle*180/Math.PI);
-  // The rigid offset arms translate vertically with the pistons. Both
-  // rollers are on the vertical diameter, unchanged by the projection.
-  const arms = [left,right].map((height,side) => {
-    const x = side ? 165 : -165, y = fmt(offsets[side]+height);
-    const d = `M${x} ${fmt(100+height-centre)}V${y}H0`;
+  // Both rigid offset arms run in front of the disc. At each end a pin
+  // parallel to the shaft links the arm to its roller on the cam face.
+  const arms = [hotTravel,coldTravel].map((height,side) => {
+    const x = fmt(offsets[side]+height), z = side ? spacing : -spacing;
+    const d = `M${cam.p(rodStart+height,yoke,z)}L${cam.p(x,yoke,z)}L${cam.p(x,yoke)}`;
     return `<g class="yoke">
-      <path d="${d}" fill="none" stroke="${paper}" stroke-width="9"/>
-      <path d="${d}" fill="none" stroke="${ink}" stroke-width="4.5"/>
-      <circle cx="${x}" cy="${y}" r="4" fill="${colours[side]}"/>
-      <circle class="follower" cy="${y}" r="6.3" stroke="${ink}" stroke-width="2" fill="${paper}"/>
-      <circle cy="${y}" r="3.5" fill="${colours[side]}"/>
+      <path d="${d}" fill="none" stroke="${paper}" stroke-width="10"/>
+      <path d="${d}" fill="none" stroke="${ink}" stroke-width="5"/>
+      <path d="M${cam.p(x,yoke)}L${cam.p(x,0)}" stroke="var(--soft)" stroke-width="7"/>
+      <g transform="${cam.plane(0,yoke)} rotate(-90)">
+        <circle cx="${z}" cy="${x}" r="4" fill="${colours[side]}"/>
+        <circle cy="${x}" r="4" fill="${colours[side]}"/>
+      </g>
+      <g transform="${cam.plane(0,0)} rotate(-90)">
+        <circle class="follower" cy="${x}" r="4.8" stroke="${ink}" stroke-width="2" fill="${paper}"/>
+        <circle cy="${x}" r="2.7" fill="${colours[side]}"/>
+      </g>
     </g>`;
   }).join("");
-  return `<g class="cam-drive" transform="translate(255 ${centre})">
-    ${wheelFace(depth,82,angle,tracks(path))}
+  return `<g class="cam-drive">
+    ${depth ? `<circle class="rim-depth" transform="${cam.plane(0,-10)}" r="82" fill="var(--trough)" stroke="var(--soft)" stroke-width="2"/>` : ""}
+    <g transform="${cam.plane(0,0)} rotate(-90)">
+      ${wheelFace(false,82,angle,tracks(path))}
+    </g>
     ${arms}
   </g>`;
 }

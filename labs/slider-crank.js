@@ -62,10 +62,11 @@ export function runningGear({ x, h, wrist }, degrees, depth) {
     ${hub(0,-webInner,axis,pinRadius,body,soft)}`;
   // In the straight-on section the near bearing is removed alongside
   // the front of the cylinder. Keep the web visible at dead centre.
-  // Keep the left strut of the near frame. The right side is cut away
-  // to expose the rod. Both feet meet the annular lip at the barrel end.
-  const strut = depth ? `<path class="barrel-support" transform="${plane(0,bearing,0)}"
-    d="M-27 ${barrelEnd}L-6 ${axis}" stroke="${soft}" stroke-width="5" stroke-linecap="round"/>` : "";
+  // The forward strut meets the cut rim, then steps out along the shaft
+  // direction above the swept crank before descending to the near bearing.
+  const strut = depth ? `<path class="barrel-support" fill="none"
+    d="M${point(-bore-wall/2,0,barrelEnd)}L${point(-30,bearing,barrelEnd+10)}L${point(-6,bearing,axis)}"
+    stroke="${soft}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>` : "";
   const front = `${web(webOuter,true)}
     ${hub(x,webOuter,h,pinRadius,paper,ink)}
     ${depth ? line(0,webOuter,axis,heel,pinRadius,ink) + strut + bearingBlock(bearing) : ""}
@@ -85,24 +86,56 @@ export function runningGear({ x, h, wrist }, degrees, depth) {
   return { rear, linkage, front };
 }
 
-// Axial section through the cylinder. Its cut is perpendicular to the
-// horizontal sightline, along (1,−1,0), so both edges of the bore have
-// the same projected height. Only the rear half of the head remains.
-export function cylinder({ roof, crown, wrist }, hot, direction, colour, depth) {
-  const scale = depth ? Math.sqrt(1.5) : 1;
-  const r = bore + wall, width = fmt(r * scale), top = fmt(roof - 7);
-  const head = depth ? `<path d="M-${width} ${top}a${width} ${fmt(r / Math.SQRT2)} 0 0 1 ${2*width} 0Z"
-    stroke="${colour}" stroke-width="1.6" fill="var(--well)"/>` : "";
-  const back = depth ? `a${bore} ${fmt(bore / Math.SQRT2)} 0 0 1 ${2*bore} 0` : `h${2*bore}`;
+// Cut through the crank plane (y = 0), leaving y ≤ 0 in view. The
+// cylinder axis stays vertical. The cut diameters project at 30°.
+// Valves and other fittings can use the same local x and h coordinates.
+const [dx, dy] = iso(1,0,0);
+export function sectionPlane(depth) {
+  return depth ? `matrix(${dx} ${dy} 0 1 0 0)` : "scale(1)";
+}
+
+// Every horizontal rim projects to an ellipse. Its cut edges at ±r
+// project to (±dx r, h ± dy r), and the surviving outer tangent is at
+// x = √(3/2) r. Splitting the half ellipse there keeps all arcs short.
+function barrel(roof, colour) {
+  const r = bore + wall, cap = roof - 7, tangent = Math.sqrt(1.5)*r;
+  const arc = radius => `A${fmt(Math.sqrt(1.5)*radius)} ${fmt(radius/Math.SQRT2)} 0 0 1 `;
+  const end = (x,h) => `${fmt(dx*x)} ${fmt(h+dy*x)}`;
+  const side = h => `${fmt(tangent)} ${fmt(h)}`;
+  // The visible rear edge ends where (0,−bore) projects onto the right wall.
+  const far = iso(0,-bore,-barrelEnd).map(fmt).join(" ");
+  return `<g class="half-barrel" stroke="${soft}" stroke-width="1.6" stroke-linejoin="round">
+    <path class="bore" d="M${end(-bore,cap)}V${fmt(barrelEnd-bore/2)}${arc(bore)}${far}V${fmt(cap+bore/2)}Z" fill="var(--well)"/>
+    <path class="shell" d="M${side(cap)}V${barrelEnd}${arc(r)}${end(r,barrelEnd)}V${fmt(cap+r/2)}Z" fill="var(--panel)"/>
+    <path class="cap" d="M${end(-r,cap)}${arc(r)}${side(cap)}${arc(r)}${end(r,cap)}Z" fill="var(--well)" stroke="${colour}"/>
+    <path d="M${side(roof)}${arc(r)}${end(r,roof)}" fill="none"/>
+  </g>`;
+}
+
+function heatMark(roof, direction, colour, depth) {
+  if (direction === null) return "";
+  if (!direction) {
+    const lines = Array.from({length:9},(_,i) => `M${-35+i*8} ${fmt(roof-1)}l5 -5`);
+    return `<path transform="${sectionPlane(depth)}" d="${lines.join("")}" stroke="${colour}" stroke-width="1.3"/>`;
+  }
+  // Anchor each arrow to the cut edge, keeping its head upright.
+  const arrows = [-17,0,17].map(x => {
+    const u = depth ? dx*x : x, v = roof-17+(depth ? dy*x : 0);
+    return `<path transform="translate(${fmt(u)} ${fmt(v)}) scale(1 ${direction})" d="M0 -6v12m-5 -5l5 5 5 -5"/>`;
+  });
+  return `<g class="heat-arrows" stroke="${colour}" stroke-width="3" stroke-linejoin="round" fill="none">${arrows.join("")}</g>`;
+}
+
+// Passing null for direction leaves the head free for ports and valves.
+export function cylinder(mechanism, hot, direction, colour, depth) {
+  const {roof,crown,wrist} = mechanism;
+  const r = bore + wall, top = fmt(roof - 7);
   const height = fmt(crown - roof);
   const underside = crownThickness - crownDepth;
-  const source = direction
-    ? `<g transform="translate(0 ${fmt(roof-20)}) scale(1 ${direction})" stroke="${colour}" stroke-width="3" stroke-linejoin="round" fill="none">
-      ${[-20,0,20].map(x => `<path d="M${x} -7v14m-5 -5l5 5 5 -5"/>`).join("")}</g>`
-    : `<path d="${Array.from({length:9},(_,i) => `M${-35+i*8} ${fmt(roof-1)}l5 -5`).join("")}" stroke="${colour}" stroke-width="1.3"/>`;
-  return `<g class="cylinder">${head}
-    <g transform="scale(${fmt(scale)} 1)">
-      <path d="M-${bore} ${top}V${barrelEnd}${back}V${top}Z" fill="var(--well)" stroke="${edge}" stroke-width="1.5"/>
+  const back = depth ? barrel(roof,colour)
+    : `<rect x="-${bore}" y="${top}" width="${2*bore}" height="${fmt(barrelEnd-top)}" fill="var(--well)" stroke="${edge}" stroke-width="1.5"/>`;
+  return `<g class="cylinder">${back}
+    <g class="section" transform="${sectionPlane(depth)}">
       <path d="M-${r} ${barrelEnd}V${top}H${r}V${barrelEnd}H${bore}V${fmt(roof)}H-${bore}V${barrelEnd}Z"
         stroke="${soft}" fill="${body}" stroke-width="1.6"/>
       <g class="charge" transform="translate(0 ${fmt(roof)})">
@@ -116,5 +149,5 @@ export function cylinder({ roof, crown, wrist }, hot, direction, colour, depth) 
         <path d="M-${pistonRadius} -${crownDepth}H${pistonRadius}V${skirt}H${skirtOpening}V${underside}H12L8 4H-8L-12 ${underside}H-${skirtOpening}V${skirt}H-${pistonRadius}Z"/>
         <path d="M-33 -13H33" stroke="${soft}" stroke-width="1.4"/>
       </g>
-    </g>${source}</g>`;
+    </g>${heatMark(roof,direction,colour,depth)}</g>`;
 }

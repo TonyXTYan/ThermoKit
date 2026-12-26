@@ -1,4 +1,7 @@
 import { choice, range } from "./kit/define.js";
+import { fourStroke } from "../js/four-stroke.js";
+import { fourStrokeStage } from "./four-stroke.js";
+import { fourStrokePlot } from "./four-stroke-plot.js";
 import { gammaStirling } from "../js/gamma.js";
 import { gammaStage } from "./gamma.js";
 import { strokeChart } from "./gamma-plot.js";
@@ -28,6 +31,22 @@ const turbine = control("Turbine efficiency", 80, 100, 1, 90, "%");
 const air = { fuel, excess, ratio, compressor, turbine };
 
 export const systems = [
+  {
+    name: "four-stroke", tab: "Four-stroke", compact: "Petrol & diesel", title: "Four-stroke combustion", fluid: "Ideal air",
+    line: "A spark ignites the petrol (gasoline) and air mixture. Diesel fuel ignites when sprayed into hot compressed air.",
+    phases: ["Intake","Compress","Power","Exhaust"], plots: ["timing","pv"],
+    calculate: fourStroke, pictures: {stage:fourStrokeStage, chart:fourStrokePlot},
+    params: {
+      cycle: choice("Fuel", [["petrol","Petrol"],["diesel","Diesel"]], "petrol", {
+        brings: value => value==="diesel" ? {compression:17, advance:8, duration:54} : {compression:10, advance:15, duration:36},
+      }),
+      compression: control("Compression ratio", 8, 20, .1, 10, "×"),
+      advance: control("Spark advance", 0, 30, 1, 15, "°"),
+      duration: control("Burn duration", 30, 80, 1, 36, "°"),
+      heat: control("Fuel energy per cycle", 0, 900, 5, 650, "J"),
+    },
+    prompt: "Change the timing advance. When does pressure peak relative to top dead centre at 360°? Compare the work over both turns.",
+  },
   {
     name: "stirling", tab: "Stirling", title: "Stirling engine", fluid: "Ideal air",
     line: "Watch the regenerator store heat as the air cools, then return it on the next heating stroke.",
@@ -77,7 +96,7 @@ export const systems = [
     prompt: "Turn off the burner. Raise pressure recovery to 100%. What happens to the difference between flight and exhaust speeds?",
   },
   {
-    name: "staged-combustion", tab: "Staged combustion", compact: "Staged rocket", title: "Staged-combustion rocket", fluid: "Methane and oxygen", propulsion: true,
+    name: "staged-combustion", tab: "Rocket", compact: "Staged rocket", title: "Staged-combustion rocket", fluid: "Methane and oxygen", propulsion: true,
     line: "The rocket carries its own oxygen. Hot gas drives the pumps through turbines, then enters the main chamber to finish burning.",
     phases: ["Pump", "Preburn", "Turbine", "Chamber"], plots: ["routing", "release"],
     calculate: staged, pictures: { stage: rocketStage, chart: rocketChart },

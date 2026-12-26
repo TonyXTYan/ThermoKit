@@ -48,27 +48,59 @@ const spirals = [false,true].map(depth => ({
 function spiral(d, tone, width, t, front) {
   // Use the same travel time for each half turn in projection.
   const turns = tone === warm ? 4 : 5;
-  return `<g stroke="${tone}" fill="none" stroke-width="${width}">
-    <path d="${d}" opacity="${front ? .68 : .25}"/>
+  // Interrupt the blue core at each near crossing. On the opposite
+  // half of the turn the core is in front of a broken, dimmer line.
+  const over = front && tone === warm;
+  return `<g class="${front ? "near" : "far"}-turns" stroke="${tone}" fill="none" stroke-width="${width}" opacity="${front ? 1 : .55}">
+    ${over ? `<path d="${d}" stroke="${bore}" stroke-width="${width+3}"/>` : ""}
+    <path d="${d}" opacity="${front ? .84 : .7}" ${front ? "" : 'stroke-dasharray="5 7"'}/>
     <path d="${d}" pathLength="${turns*100}" stroke-dasharray="19 181" stroke-dashoffset="${fmt(-200*t + (front ? 0 : 100))}"/>
   </g>`;
 }
 
+// In the rotated tube frame a circular section has horizontal radius
+// r/√3. The cold nozzle faces away, so only its outer silhouette and
+// the longitudinal cut are visible. The hot end faces the viewer.
+const ellipseRadius = r => fmt(r/Math.sqrt(3));
 function casing(depth) {
-  const ring = (x,r,fill,stroke,id="") => `<ellipse ${id} cx="${x}" cy="162" rx="${fmt(r/Math.sqrt(3))}" ry="${r}" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>`;
-  return `${depth ? `
-    ${ring(86,54,wall,soft)}
-    <path d="M86 108H412V216H86Z" fill="${wall}"/>
-    ${ring(412,54,wall,soft)}
-    ${ring(412,43,bore,edge,'id="tube-bore"')}` : ""}
-  <path d="M52 150H98V119H412V205H98V174H52Z" fill="${bore}"/>
-  <path d="M86 108H110V119H98V150H52V141H86Z M145 108H412V119H145Z M52 174H98V205H412V216H86V183H52Z"
+  const shoulder = fmt(86 - Math.sqrt((54**2 - 21**2)/3));
+  const back = depth ? `<g class="far-nozzle" stroke="${soft}" stroke-width="2" fill="${wall}">
+    <path d="M86 108A${ellipseRadius(54)} 54 0 0 0 ${shoulder} 141H40V183H${shoulder}A${ellipseRadius(54)} 54 0 0 0 86 216H412V108Z"/>
+    <path d="M40 150H98V119H412A${ellipseRadius(43)} 43 0 0 1 412 205H98V174H40Z" fill="${bore}"/>
+  </g>` : `<path d="M52 150H98V119H412V205H98V174H52Z" fill="${bore}"/>`;
+  const outlet = depth ? 40 : 52;
+  return `${back}
+  <path d="M86 108H110V119H98V150H${outlet}V141H86Z M145 108H412V119H145Z M${outlet} 174H98V205H412V216H86V183H${outlet}Z"
     fill="${wall}" stroke="${soft}" stroke-width="2.2"/>
   <path d="M110 119V63H145V119" stroke="${soft}" fill="${wall}" stroke-width="2"/>
   <path d="M118 121V63H137V121" fill="${bore}"/>
   ${depth ? `<ellipse cx="127.5" cy="63" rx="17.5" ry="10.1" fill="${soft}"/>
-    <ellipse cx="127.5" cy="63" rx="10" ry="5.77" fill="${bore}"/>
-    ${ring(52,21,wall,soft)}${ring(52,12,bore,edge)}` : ""}`;
+    <ellipse cx="127.5" cy="63" rx="10" ry="5.77" fill="${bore}"/>` : ""}`;
+}
+
+// The right arc lies behind the cone and the left one passes in
+// front of its tip. Draw those two halves on either side of the valve.
+function hotRim(front) {
+  const sweep = front ? 0 : 1;
+  const arc = r => `M412 ${162-r}a${ellipseRadius(r)} ${r} 0 0 ${sweep} 0 ${2*r}`;
+  return `<g class="${front ? 'front' : 'back'}-rim">
+    <path d="${arc(54)}V205a${ellipseRadius(43)} 43 0 0 ${1-sweep} 0 -86Z" fill="${edge}"/>
+    <path d="${arc(54)}" stroke="${ink}" stroke-width="2" fill="none"/>
+    <path ${front ? 'id="tube-bore"' : ""} d="${arc(43)}" stroke="${soft}" stroke-width="2" fill="none"/>
+  </g>`;
+}
+
+function valve(tip, cone, depth) {
+  // Draw the two generators tangent to the projected circular face.
+  const radius = 34, rx = depth ? radius/Math.sqrt(3) : 0;
+  const x = fmt(cone-rx**2/(cone-tip));
+  const span = radius*Math.sqrt(1-(rx/(cone-tip))**2);
+  return `<g class="throttle">
+    <path d="M${tip} 162L${x} ${fmt(162-span)}V${fmt(162+span)}Z" fill="${wall}" stroke="${ink}" stroke-width="2.2"/>
+    ${depth ? `<ellipse cx="${cone}" cy="162" rx="${fmt(rx)}" ry="${radius}" fill="${wall}" stroke="${soft}" stroke-width="2"/>` : ""}
+    <path d="M${cone} 157H${cone+48}V167H${cone}Z" fill="${wall}" stroke="${soft}" stroke-width="2"/>
+    <path d="M${cone+48} 146v32" stroke="${ink}" stroke-width="6"/>
+  </g>`;
 }
 
 // The end view makes the inlet's tangential orientation visible.
@@ -112,16 +144,26 @@ export function vortexStage({ path, t, leg, depth = false }) {
   const readings = (x, y, hotEnd) => text(x,y,hotEnd ? "Hot · "+(100-split)+"%" : "Cold · "+split+"%",hotEnd ? warm : cool,20)+
     text(x,y+28,temp(hotEnd ? hot : cold),ink,23);
   const labels = depth ? `
-    <path d="M228 46L215 34M306 101L293 119M455 172L415 220M152 163L194 139" stroke="${soft}" stroke-width="1.7" fill="none"/>
+    <path d="M228 46L215 34M306 101L293 119M455 180L415 220M152 163L187 125M76 31L106 48" stroke="${soft}" stroke-width="1.7" fill="none"/>
+    ${text(52,24,"Far end",soft,18)}${text(455,171,"Near end",soft,18)}
     ${region(0,268,31,"Inlet","M177 0H317V67H170Z",text(268,57,temp(inlet),soft,20))}
     ${region(1,319,86,"Outer swirl","M317 4H390V124L361 203L168 102V67H317Z","")}
-    ${region(2,455,159,"Valve","M330 218L390 120V16H510V314H330Z",readings(441,52,true)+handle)}
+    ${region(2,455,144,"Valve","M330 218L390 120V16H510V314H330Z",readings(441,52,true)+handle)}
     ${region(3,157,194,"Cold core","M0 0H170V102L329 200V314H0Z",readings(110,257,false))}` : `
     <path d="M257 76V96M438 76V91L413 122M257 231V222" stroke="${soft}" stroke-width="1.7" fill="none"/>
     ${region(0,128,21,"Inlet","M0 0H181V100H152V144H0Z",text(128,49,temp(inlet),soft,20))}
     ${region(1,257,61,"Outer swirl","M181 0H354V216H152V100H181Z","")}
     ${region(2,438,61,"Valve","M354 0H510V312H354Z",readings(426,263,true)+handle)}
     ${region(3,257,256,"Cold core","M0 144H354V180H152V216H354V312H0Z",readings(83,263,false))}`;
+  const weight = fmt(3+3*(1-fraction));
+  const bothSides = draw => [-1,1].map(side => `<g transform="translate(0 162) scale(1 ${side})">${draw(side)}</g>`).join("");
+  // Stagger the arrows by half a turn to keep them between crossings.
+  const hotPath = side => {
+    const first = side < 0 ? 220 : 190;
+    return flow("M127 36H412",warm,t,weight) + arrow(first,36,warm) + arrow(first+120,36,warm);
+  };
+  // The two hot paths are split at the annulus. The 285 units before
+  // the lip correspond to exactly fifteen periods of the dash pattern.
   return `<g class="plant vortex" data-cycle="vortex" text-anchor="middle" stroke-linecap="round" stroke-linejoin="round">
     <desc id="heat-description">Compressed air enters tangentially at ${temp(inlet)}. Outer flow moves right.
       ${100-split}% exits at ${temp(hot)}. The core returns left and ${split}% exits at ${temp(cold)}.</desc>
@@ -132,27 +174,22 @@ export function vortexStage({ path, t, leg, depth = false }) {
     <path d="M122 87l5.5 6 5.5 -6" stroke="${ink}" stroke-width="3" fill="none"/>
     <g class="outer-vortex">
       ${spiral(paths.far,warm,3,t,false)}
-      ${[-1,1].map(side => `<g transform="translate(0 162) scale(1 ${side})">
-        ${flow("M127 36H361Q391 36 419 37L493 46",warm,t,fmt(3+3*(1-fraction)))}
-        ${arrow(220,36,warm)}${arrow(340,36,warm)}${arrow(495,46,warm)}
-      </g>`).join("")}
+      ${bothSides(hotPath)}
     </g>
     <g class="cold-core">
       ${spiral(paths.behind,cool,2,t,false)}
-      ${[-1,1].map(side => `<path transform="translate(0 162) scale(1 ${side})"
-        d="M345 32Q${tip+6} 4 ${tip-40} 0" fill="none" stroke="${cool}" stroke-width="3" opacity=".75"/>`).join("")}
+      ${bothSides(() => `<path d="M345 32Q${tip+6} 4 ${tip-40} 0" fill="none" stroke="${cool}" stroke-width="3" opacity=".75"/>`)}
       <path d="M${tip-35} 162H52" stroke="${cool}" opacity=".18" stroke-width="${fmt(11+12*fraction)}"/>
-      ${flow(`M${tip-28} 162H16`,cool,t,fmt(3+3*fraction))}
+      ${flow(`M${tip-28} 162H${depth ? 7 : 16}`,cool,t,fmt(3+3*fraction))}
       ${spiral(paths.inner,cool,2.5,t,true)}
-      ${arrow(252,162,cool,true)}${arrow(156,162,cool,true)}${arrow(13,162,cool,true)}
+      ${depth ? `<path d="M40 141A${ellipseRadius(21)} 21 0 0 0 40 183Z" fill="${wall}" stroke="${soft}" stroke-width="2"/>` : ""}
+      ${arrow(276,162,cool,true)}${arrow(156,162,cool,true)}${arrow(depth ? 4 : 13,162,cool,true)}
     </g>
     ${spiral(paths.near,warm,4,t,true)}
-    <g class="throttle">
-      <path d="M${cone} 157H${cone+48}V167H${cone}Z" fill="${wall}" stroke="${soft}" stroke-width="2"/>
-      <path d="M${tip} 162L${cone} 128V196Z" fill="${wall}" stroke="${ink}" stroke-width="2.2"/>
-      ${depth ? `<ellipse cx="${cone}" cy="162" rx="19.63" ry="34" fill="${wall}" stroke="${soft}" stroke-width="2"/>` : ""}
-      <path d="M${cone+48} 146v32" stroke="${ink}" stroke-width="6"/>
-    </g>
+    ${depth ? hotRim(false) : ""}
+    ${bothSides(() => flow("M412 36L493 46",warm,t,weight)+arrow(495,46,warm))}
+    ${valve(tip,cone,depth)}
+    ${depth ? hotRim(true) : ""}
     </g>
     ${labels}
   </g>`;

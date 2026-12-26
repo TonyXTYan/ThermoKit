@@ -1,5 +1,5 @@
 import { spokedWheel } from "./rim.js";
-import { iso } from "./iso.js";
+import { stirlingBench } from "./bench.js";
 import { linkage } from "../js/gamma.js";
 
 const ink="var(--ink)", soft="var(--soft)", edge="var(--edge)", pale="var(--well)";
@@ -11,35 +11,7 @@ const line = (d,colour,width=2,extra="") => `<path d="${d}" fill="none" stroke="
 const pin = (x,y,size,colour) => `<circle cx="${fmt(x)}" cy="${fmt(y)}" r="${size}" fill="${colour}" stroke="${ink}" stroke-width="1.7"/>`;
 const repeat = (n,fn) => Array.from({length:n},(_,i)=>fn(i)).join("");
 
-// Yaw the whole bench within the common isometric camera so the two
-// parallel bores, on opposite ends of the shaft, do not hide each other.
-// The front view offsets the rear crank plane to separate the two rods.
-const yaw = -68*Math.PI/180;
-const along = iso(Math.cos(yaw),Math.sin(yaw),0);
-const shaft = iso(-Math.sin(yaw),Math.cos(yaw),0);
-const rear = -88, front = 14;
-function camera(depth) {
-  const [dx,dy] = depth ? along : [1,0];
-  const [bx,by] = depth ? shaft : [0,.98];
-  const point = (x,y,z=0) => [fmt((depth ? 391 : 393)+dx*x+bx*y),fmt((depth ? 108 : 153)+dy*x+by*y-z)];
-  const p = (...xyz) => point(...xyz).join(" ");
-  const plane = (x,y,z=0) => `matrix(${dx} ${dy} 0 1 ${p(x,y,z)})`;
-  const end = (x,y,radius,colour,bg="none") => depth ?
-    `<circle transform="matrix(${bx} ${by} 0 1 ${p(x,y)})" r="${radius}" fill="${bg}" stroke="${colour}" stroke-width="2"/>` :
-    line(`M${p(x,y,radius)}v${2*radius}`,colour);
-  // Offset of the two tangent generators in the local axial plane.
-  const k = depth ? by-dy*bx/dx : 0, scale = Math.hypot(1,k);
-  function shell(x0,x1,y,radius,bg,colour,opacity=1) {
-    const h = radius*scale, u = depth ? radius*bx*k/(dx*scale) : 0;
-    const a = x0-u, b = x1-u, w = x1-x0;
-    const d = `M${a} -${h}h${w}L${b+2*u} ${h}h-${w}Z`;
-    return `<g transform="${plane(0,y)}">
-      <path d="${d}" fill="${bg}" opacity="${opacity}"/>
-      ${line(`M${a} -${h}h${w}M${a+2*u} ${h}h${w}`,colour)}
-    </g>${end(x0,y,radius,colour)}${end(x1,y,radius,colour)}`;
-  }
-  return {point,p,plane,end,shell,depth};
-}
+const rear = -126, front = 14;
 
 // The pin centre is a fixed distance r from the shaft at all times.
 // The crosshead is constrained to the bore axis and the pin-to-wrist
@@ -80,7 +52,7 @@ function lamp(x,y,theta) {
 }
 
 export function gammaStage({path,gas,depth=false}) {
-  const cam=camera(depth), {plane,p,shell,end,point} = cam;
+  const cam=stirlingBench(depth,depth?391:393,depth?115:149), {plane,p,shell,end,point} = cam;
   const theta=gas.angle, lead=path.lead*Math.PI/180;
   const xp = fmt(-powerRod-r+2*r*gas.power), xd = fmt(-displacerRod-r+2*r*gas.displacer);
   const head = -powerRod-r-8-powerGap, right = -146, left = right-96-2*r-hotGap-coldGap;
@@ -93,21 +65,22 @@ export function gammaStage({path,gas,depth=false}) {
   const flow = gas.flow>0 ? -1 : 1;
   const rpm = Math.round(gas.rpm)+" rpm";
   const guide = depth ? 255 : 257;
-  // A bypass around the displacer connects the hot and cold ends.
-  // The power cylinder opens into the cold end of this same sealed gas.
-  const passage = `M${p(head,rear)}L${p(head-11,rear)}L${p(head-11,-40)}L${p(right-3,-40)}L${p(right-3,front)}`;
-  const bypass = `M${left+3} 0V-38H${right-3}V0`;
+  // Both branches meet at a tee above the cold end. The power port is
+  // halfway into the head clearance, on the visible side of the barrel.
+  // Each branch carries a different flow, set by its chamber's gas mass.
+  const port = head+powerGap/2, tee = right-coldGap/2, bend = -73;
+  const passage = `M${p(port,rear+powerBore)}L${p(port,bend)}L${p(tee,bend)}L${p(tee,front,38)}`;
+  const bypass = `M${left+hotGap/2} ${-displacerBore}V-38H${tee}`;
+  const [tx,ty] = point(port,bend);
   return `<g class="gamma-engine" text-anchor="middle" stroke-linejoin="round" stroke-linecap="round">
     <desc id="heat-description">Gamma Stirling engine. Displacer leads the power piston by ${path.lead}°. One shared flywheel at ${rpm}. Hot end ${path.hot} K, cold end ${path.cold} K.</desc>
     <g class="shaft-stand">
-      ${line(`M${p(-168,front,-85)}L${p(0,front,-85)}L${p(0,-61,-85)}L${p(-145,-61,-85)}L${p(-145,rear,-85)}`,edge,5)}
-      ${[-61,-27].map(y => `<path d="M${p(-12,y,-85)}L${p(0,y)}L${p(12,y,-85)}Z" fill="${fill}" stroke="${soft}" stroke-width="2"/>
+      ${line(`M${p(-168,front,-85)}L${p(0,front,-85)}L${p(0,-82,-85)}L${p(-117,-82,-85)}L${p(-117,rear,-85)}`,edge,5)}
+      ${[-82,-27].map(y => `<path d="M${p(-12,y,-85)}L${p(0,y)}L${p(12,y,-85)}Z" fill="${fill}" stroke="${soft}" stroke-width="2"/>
         ${pin(...point(0,y),11,fill)}`).join("")}
       ${line(`M${p(0,rear+9)}L${p(0,0)}`,soft,9)}
-      ${line(`M${p(-168,front,-85)}L${p(-168,front,-displacerBore)}M${p(-145,rear,-85)}L${p(-145,rear,-powerBore)}`,soft,8,'stroke-linecap="butt"')}
+      ${line(`M${p(-168,front,-85)}L${p(-168,front,-displacerBore)}M${p(-117,rear,-85)}L${p(-117,rear,-powerBore)}`,soft,8,'stroke-linecap="butt"')}
     </g>
-    ${line(passage,soft,10)}${line(passage,pale,6)}
-    ${line(passage,cold,3,`class="power-flow" stroke-dasharray="2 10" stroke-dashoffset="${fmt(gas.powerMass*150)}"`)}
     <g class="power-cylinder">
       ${shell(head,-104,rear,powerBore,pale,soft)}
       ${shell(head,xp-8,rear,powerBore,cold,cold,.22)}
@@ -134,21 +107,30 @@ export function gammaStage({path,gas,depth=false}) {
         ${line(`M${-189-4*flow} -43l${6*flow} 5 ${-6*flow} 5`,ink,2.3)}
       </g>
     </g>
+    <g class="transfer-duct">
+      ${line(passage,soft,10)}${line(passage,pale,6)}
+      ${line(passage,cold,3,`class="power-flow" stroke-dasharray="2 10" stroke-dashoffset="${fmt(gas.powerMass*150)}"`)}
+      ${line(`M${p(tee,front,38)}L${p(tee,front,displacerBore)}`,soft,10)}
+      ${line(`M${p(tee,front,38)}L${p(tee,front,displacerBore)}`,pale,6)}
+      ${pin(...point(tee,front,38),5,cold)}
+    </g>
     ${linkageView(cam,theta+lead,front,xd,hot)}
     <circle class="wheel-handle" transform="${plane(0,0)}" r="77" fill="transparent"/>
     ${lamp(lampX,fmt(lampY+85),theta)}
     <g class="machine-labels">
-      ${text(111,23,"Power piston",cold,19)}
-      ${text(110,48,path.cold+" K",ink,19)}
-      ${line(`M170 26H${px}V${py}`,soft,1.5)}
+      ${text(72,23,"Power piston",cold,19)}
+      ${text(72,48,path.cold+" K",ink,19)}
+      ${line(`M134 24H${depth ? px : 168}V${py}H${px}`,soft,1.5)}
+      ${text(depth?52:116,83,"Gas duct",cold)}
+      ${line(`M${depth?94:158} 81L${tx-22} ${ty}H${tx-7}`,soft,1.5)}
       ${text(depth?56:54,depth?119:105,"Hot end",hot,18)}
       ${text(depth?56:54,depth?142:128,path.hot+" K",ink,19)}
-      ${line(`M${dx} ${dy}V${guide-9}H173`,soft,1.5)}
-      ${text(170,guide+15,"Displacer",hot,19)}
+      ${line(`M${dx} ${dy}V${guide-9}H155`,soft,1.5)}
+      ${text(155,guide+15,"Displacer",hot,19)}
       ${line(`M${wx} ${wy+4}V${guide-10}`,soft,1.5)}
       ${text(391,guide+13,"Flywheel",soft,18)}
       ${text(391,guide+40,rpm,ink,22)}
-      ${text(170,guide+40,"Lead "+path.lead+"°",ink,20)}
+      ${text(155,guide+40,"Lead "+path.lead+"°",ink,20)}
     </g>
   </g>`;
 }

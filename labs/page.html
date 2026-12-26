@@ -25,6 +25,7 @@
     </div>
     <div class="views" role="group" aria-label="View">
       <button id="chamber-view" aria-controls="device">Chamber</button>
+      <button id="timing-view" value="timing" aria-controls="plot" hidden>Timing</button>
       <button id="plot-view" value="pv" aria-controls="plot">P–V</button>
       <button id="switch" value="ts" aria-controls="plot" title="Temperature and entropy">T–S</button>
       <button id="ph-view" value="ph" aria-controls="plot" title="Pressure and enthalpy" hidden>P–h</button>
@@ -101,6 +102,7 @@
         <div id="cycles" role="group" aria-label="Cycle" hidden>
           <button value="otto">Otto</button><button value="diesel">Diesel</button>
         </div>
+        <button id="fire" hidden>Ignition</button>
         <button id="depth" aria-label="isometric view" title="Toggle isometric view" aria-pressed="true">
           <svg viewBox="0 0 18 18" width="16" height="16" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M9 1L16 5V13L9 17L2 13V5ZM2 5L9 9L16 5M9 9V17"/></svg>Isometric
         </button>

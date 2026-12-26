@@ -1,62 +1,61 @@
 import { camDrive, stroke } from "./cams.js";
-// Two equal bores share the total swept gas volume. During a transfer their
-// crowns move equal distances in opposite directions. Neglect pipe volume.
+import { stirlingBench } from "./bench.js";
+
+// Equal bores stacked on one bench. The volume transfer moves the crowns
+// by equal distances in opposite directions. Neglect duct volume and
+// clearance in the ideal cycle. Pistons only enlarges the visible stroke.
 const hot = "var(--accent)", cold = "var(--blue)", soft = "var(--soft)", ink = "var(--ink)";
+const paper = "var(--paper)", well = "var(--well)", fill = "var(--trough)";
 const fmt = x => Number(x.toFixed(3));
 const label = (x, y, text, fill = soft, size = 18) =>
   `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}">${text}</text>`;
+const line = (d,colour,width=2,extra="") =>
+  `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${width}" ${extra}/>`;
+const head = -252, spacing = 48, bore = 24, piston = 14;
 
-function cylinder(x, height, side, contact, direction, driven, depth) {
-  const roof = driven ? 85 : 95;
-  const y = fmt(roof + height);
-  const end = driven ? 127 : 236;
+function cylinder(cam, yoke, travel, side, contact, direction, driven) {
+  const z = side*spacing, x = head+travel, end = driven ? -169 : -103;
   const colour = side < 0 ? hot : cold;
-  const arrows = [-19, 0, 19].map(d => `<path d="M-11 ${d}h22m-6 -6 6 6-6 6"/>`).join("");
-  return `<g class="cylinder" transform="translate(${x} 0)">
-    <path d="M-57 ${end}V${roof}H-49V${end}ZM49 ${end}V${roof}H57V${end}Z" fill="var(--trough)" stroke="${soft}" stroke-width="2"/>
-    ${depth ? `<path d="M-57 ${roof-9}a57 32.91 0 0 1 114 0" stroke="${colour}" stroke-width="2" fill="none"/>
-      <path d="M-57 ${end}a57 32.9 0 0 0 114 0" fill="none" stroke="${soft}" stroke-width="1.7"/>` : ""}
-    <path d="M-62 ${end}h19m86 0h19" fill="none" stroke="${ink}" stroke-width="3"/>
-    <rect class="air" x="-48" y="${roof}" width="96" height="${fmt(height)}" fill="${colour}" opacity=".25"/>
-    <path d="M-57 ${roof}v-9h47v9Zm67 0v-9h47v9Z" stroke="${colour}" stroke-width="2" fill="var(--trough)"/>
-    <g transform="translate(0 ${y})">
-      ${driven ? "" : `<path d="M-6 15V73H6V15M-27 73H27V79H-27Z" stroke="${ink}" fill="var(--trough)" stroke-width="2"/>`}
-      <path d="M-47 0H47V24H25L18 17H-18L-25 24H-47Z" fill="var(--trough)" stroke="${ink}" stroke-width="2"/>
-      <path d="${depth ? "M-46 0a46 26.56 0 0 0 92 0" : "M-46 6H46"}" stroke="${soft}" stroke-width="2" fill="none"/>
-      <circle cy="12" r="6" fill="var(--paper)" stroke="${ink}" stroke-width="2"/>
-      ${direction && !driven ? `<path transform="translate(27 48) scale(1 ${direction})" d="M0 -12v24m-6 -6 6 6 6-6" stroke="${ink}" stroke-width="2.5" fill="none"/>` : ""}
+  const {p,plane,shell} = cam;
+  // Heat enters from below the hot bore and leaves above the cold bore.
+  const arrows = [-16,0,16].map(d => {
+    const edge = cam.depth ? 35 : 27;
+    return line(`M${p(head+27+d,yoke,side>0 ? edge : -edge-16)}v-16m-5 5 5-5 5 5`,colour,3);
+  }).join("");
+  return `<g class="cylinder" transform="translate(0 ${-z})">
+    ${shell(head,end,yoke,bore,well,soft)}
+    ${shell(head,x,yoke,bore,colour,colour,.27,true)}
+    ${shell(x,x+piston,yoke,bore-1,fill,ink)}
+    ${cam.end(x+piston,yoke,bore-1,ink,fill)}
+    ${cam.end(end,yoke,bore,soft)}
+    ${contact ? `<g class="contact">${arrows}</g>` : ""}
+    ${direction && !driven ? `<g transform="${plane(x+piston/2,yoke,-side*40)} scale(${direction} 1)">
+      ${line("M-12 0h24m-6 -4 6 4-6 4",ink,2.5)}</g>` : ""}
+  </g>`;
+}
+
+function conduit(cam,yoke,direction,fraction,level) {
+  // The pipe starts at the lower, hot head. During cooling the charge
+  // travels upwards through the regenerator to the cold cylinder.
+  const elbow = head-37;
+  const {p,plane} = cam;
+  const pipe = `M${p(head,yoke,-spacing)}L${p(elbow,yoke,-spacing)}L${p(elbow,yoke,spacing)}L${p(head,yoke,spacing)}`;
+  const dash = fmt(-direction*fraction*96);
+  const cells = Array.from({length:8},(_,i) => {
+    const share = Math.max(0,Math.min(1,8*level-i));
+    return `<rect x="-11" y="${19-6*i}" width="22" height="4" fill="var(--edge)"/>
+      <rect x="-11" y="${19-6*i}" width="${fmt(22*share)}" height="4" fill="${hot}"/>`;
+  }).join("");
+  return `<g class="regenerator">
+    ${line(pipe,soft,12)}${line(pipe,paper,8)}
+    ${direction ? line(pipe,ink,3,`class="flow" stroke-dasharray="1 10" stroke-dashoffset="${dash}"`) : ""}
+    <g transform="${plane(elbow,yoke)}">
+      <rect x="-15" y="-27" width="30" height="54" rx="4" stroke="${ink}" stroke-width="2" fill="${fill}"/>
+      ${cells}
+      ${direction ? `<g transform="scale(1 ${direction})">
+        <rect x="-8" y="-19" width="16" height="38" rx="4" fill="${paper}"/>
+        ${line("M0 12V-12m-5 6 5-6 5 6",ink,2.5)}</g>` : ""}
     </g>
-    ${contact ? `<g class="contact" transform="translate(${73 * side} 118)" stroke="${colour}" stroke-width="3" fill="none">${arrows}</g>` : ""}
-  </g>`;
-}
-
-function conduit(direction, fraction, driven) {
-  // Air enters the store from the hot side during cooling and flows
-  // back towards the hot side during reheating.
-  const end = driven ? 85 : 95;
-  const pipe = `M90 ${end}V69Q90 54 105 54H405Q420 54 420 69V${end}`;
-  const dash = fmt(-direction * fraction * 96);
-  return `<g fill="none" stroke-linecap="butt">
-    <path d="${pipe}" stroke="${soft}" stroke-width="16"/>
-    <path d="${pipe}" stroke="var(--well)" stroke-width="12"/>
-    ${direction ? `<path d="${pipe}" class="flow" stroke="${ink}" stroke-width="4" stroke-dasharray="1 15" stroke-dashoffset="${dash}" stroke-linecap="round"/>` : ""}
-  </g>`;
-}
-
-function store(level, direction, depth) {
-  const cells = Array.from({ length: 13 }, (_, i) => {
-    const fill = Math.max(0, Math.min(1, 13 * level - i));
-    return `<rect x="${-64 + 10 * i}" y="-18" width="8" height="36" rx="1" fill="var(--edge)"/>
-      <rect x="${-64 + 10 * i}" y="-18" width="${fmt(8 * fill)}" height="36" rx="1" fill="${hot}"/>`;
-  });
-  return `<g class="regenerator" transform="translate(255 54)">
-    ${depth ? `<path d="M-70 -20l12 -7H82V16L68 23Z" fill="var(--trough)" stroke="${soft}"/>` : ""}
-    <rect x="-70" y="-23" width="140" height="46" rx="5" stroke="${ink}" stroke-width="2" fill="var(--well)"/>
-    ${cells.join("")}
-    ${direction ? `<g transform="scale(${direction} 1)">
-      <rect x="-35" y="-11" width="70" height="22" rx="5" fill="var(--paper)"/>
-      <path d="M-24 0H24m-6 -6 6 6-6 6" stroke="${ink}" fill="none" stroke-width="3"/>
-    </g>` : ""}
   </g>`;
 }
 
@@ -65,7 +64,7 @@ export function stirlingStage(frame) {
   const driven = path.drive === "wheel";
   const complete = t === 4;
   const fraction = (gas.progress ?? t) - leg;
-  const right = complete ? 0 : [0, fraction, 1, 1 - fraction][leg];
+  const coldShare = complete ? 0 : [0, fraction, 1, 1 - fraction][leg];
   const total = (driven ? stroke : 118) * gas.v / path.vMax;
   const shift = complete ? 0 : [0, 1, 0, -1][leg];
   const charge = gas.stored / path.capacity;
@@ -76,30 +75,31 @@ export function stirlingStage(frame) {
   const heat = complete ? path.Q : Math.abs(gas.Q - path.states[leg].Q);
   const stored = gas.stored.toFixed(1) + " kJ/kg";
   const amount = heat.toFixed(1) + " kJ/kg";
-  const leftH = total * (1 - right), rightH = total * right;
+  const hotTravel = total * (1 - coldShare), coldTravel = total * coldShare;
+  const cam = stirlingBench(depth,depth ? 392 : 371,depth ? 110 : 164);
+  const yoke = depth ? 14 : 0;
+  const [rx,ry] = cam.point(head-37,yoke);
   return `<g text-anchor="middle" stroke-linecap="round" stroke-linejoin="round">
     <desc id="heat-description">Air at ${gas.T.toFixed(1)} K. Regenerator stores ${stored}. ${title} ${amount}.${driven ? " Shared flywheel at "+Math.round(gas.rpm)+" rpm." : ""}</desc>
-    ${label(90, 21, "Hot · " + path.hot + " K", hot)}
-    ${label(255, 21, "Regenerator", ink)}
-    ${label(420, 21, "Cold · " + path.cold + " K", cold)}
-    ${conduit(shift, fraction, driven)}
-    ${store(charge, shift, depth)}
-    ${driven ? camDrive(frame, leftH, rightH) : ""}
-    ${cylinder(90, leftH, -1, fromHot, complete ? 0 : [1, -1, 0, 1][leg], driven, depth)}
-    ${cylinder(420, rightH, 1, toCold, complete ? 0 : [0, 1, -1, -1][leg], driven, depth)}
-    ${driven ? "" : label(255, 106, "Stored energy")}
-    ${label(255, driven ? 101 : 132, stored, ink, 20)}
+    ${conduit(cam,yoke,shift,fraction,charge)}
+    ${cylinder(cam,yoke,hotTravel,-1,fromHot,complete ? 0 : [1,-1,0,1][leg],driven)}
+    ${cylinder(cam,yoke,coldTravel,1,toCold,complete ? 0 : [0,1,-1,-1][leg],driven)}
+    ${driven ? camDrive(frame,cam,hotTravel,coldTravel,yoke,head+piston,spacing) : ""}
+    ${label(79,18,"Regenerator")}
+    ${label(79,42,stored,ink,19)}
+    ${line(`M${rx-34} 51V${ry}H${rx-22}`,soft,1.5)}
+    ${label(164,66,"Cold · "+path.cold+" K",cold,19)}
+    ${label(143,depth ? 305 : 286,"Hot · "+path.hot+" K",hot,19)}
+    ${label(driven ? 244 : 401,driven ? 18 : 79,title,colour)}
+    ${label(driven ? 244 : 401,driven ? 42 : 104,amount,colour,20)}
     ${driven ? `
-    ${label(87, 211, title, colour)}
-    ${label(87, 237, amount, colour, 20)}
-    ${label(87, 275, "Shaft · "+Math.round(gas.angle*180/Math.PI)+"°")}
-    ${label(87, 300, Math.round(gas.rpm)+" rpm", ink, 21)}
-    ${label(421, 275, "Wheel energy")}
-    ${label(421, 300, gas.kinetic.toFixed(1)+" J", ink, 21)}
+      ${label(275,271,"Shaft · "+Math.round(gas.angle*180/Math.PI)+"°")}
+      ${label(275,297,Math.round(gas.rpm)+" rpm",ink,21)}
+      ${label(420,271,"Wheel energy")}
+      ${label(420,297,gas.kinetic.toFixed(1)+" J",ink,21)}
     ` : `
-    ${label(255, 171, "Air temperature")}
-    ${label(255, 197, gas.T.toFixed(1) + " K", ink, 21)}
-    ${label(255, 236, title, colour)}
-    ${label(255, 262, amount, colour, 21)}`}
+      ${label(401,192,"Air temperature")}
+      ${label(401,217,gas.T.toFixed(1)+" K",ink,21)}
+    `}
   </g>`;
 }

@@ -546,6 +546,41 @@ with sync_playwright() as playwright:
     page.click("#play")
     page.emulate_media(reduced_motion="reduce")
     page.wait_for_function("document.querySelector('#play').innerText === 'Play'")
+    # Two complete crank revolutions, with the same fuel as the air cycle.
+    page.click("#related")
+    page.wait_for_selector(".four-stroke .injector")
+    assert page.input_value("#compression") == "17" and page.input_value("#advance") == "8"
+    assert "Inlet opens" in page.inner_text("#caption") and "Opening" in page.text_content("#stage")
+    page.click("#fire")
+    assert page.is_visible(".ignition") and "Fuel injection" in page.inner_text("#caption")
+    assert "352°" in page.text_content("#chart")
+    page.click("#next")
+    assert page.input_value("#time") == "2" and "Compression ignition" in page.inner_text("#caption")
+    page.click("#next")
+    assert "blowdown" in page.inner_text("#caption") and "Opening" in page.text_content("#stage")
+    page.click('#cycles [value="petrol"]')
+    assert page.input_value("#compression") == "10" and page.input_value("#duration") == "36"
+    page.fill("#advance", "21")
+    page.click("#fire")
+    assert "Spark ignition" in page.inner_text("#caption") and "339°" in page.text_content("#chart")
+    page.click("#share")
+    fire_url = page.input_value("article input")
+    assert "#four-stroke?cycle=petrol" in fire_url and "advance=21" in fire_url
+    page.keyboard.press("Escape")
+    page.click("#plot-view")
+    assert "Cylinder volume" in page.text_content("#chart")
+    page.fill("#heat","0")
+    assert page.is_disabled("#fire") and "Fuel off" in page.text_content("#stage")
+    assert page.is_disabled("#advance") and page.is_disabled("#duration")
+    page.goto(fire_url)
+    page.wait_for_selector(".spark-plug .ignition")
+    assert page.is_visible(".pressure-trace")
+    with page.expect_download() as event:
+        page.click("#save")
+    svg = ET.parse(event.value.path()).getroot()
+    assert "Petrol" in svg[0].text and "valve lift" in svg[0].text
+    assert event.value.suggested_filename == "four-stroke-petrol-timing.svg"
+
     page.goto(address + "#carnot")
     page.wait_for_selector("#mode")
     assert page.input_value("#time") == "0" and page.inner_text("#play") == "Play"
@@ -612,7 +647,7 @@ with sync_playwright() as playwright:
 
     # The same gas model can be drawn flat or as a cutaway. All engine
     # pictures respond to the shared switch without resetting the model.
-    for lab in ("ideal-gas", "first-law", "carnot", "engines", "stirling", "brayton", "combustion", "ramjet",
+    for lab in ("ideal-gas", "first-law", "carnot", "engines", "four-stroke", "stirling", "brayton", "combustion", "ramjet",
                 "staged-combustion", "rankine", "refrigeration", "vortex"):
         select_lab(page, lab)
         before = page.inner_text("#energy"), page.input_value("#time")
@@ -816,6 +851,15 @@ with sync_playwright() as playwright:
     phone.tap("#chamber-view")
     assert phone.is_visible(".flywheel")
 
+    phone.tap("#related")
+    phone.wait_for_selector(".four-stroke .injector")
+    phone.tap("#timing-view")
+    assert phone.is_visible(".pressure-trace") and phone.is_hidden("#stage")
+    phone.tap("#fire")
+    assert phone.is_visible(".ignition") and phone.inner_text("#play") == "Play"
+    phone.tap('#cycles [value="petrol"]')
+    phone.tap("#fire")
+    assert phone.is_visible(".spark-plug .ignition") and phone.evaluate("document.body.scrollWidth <= innerWidth")
     select_lab(phone, "rankine")
     phone.tap('#stage .plant-unit[data-leg="1"]')
     assert phone.input_value("#time") == "1.5" and "Wet steam" in phone.inner_text("#internal")

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { engineCycle } from "../js/engine.js";
 import { crank } from "../labs/crank.js";
-import { mechanism as m, sliderCrank } from "../labs/slider-crank.js";
+import { mechanism as m, sliderCrank, sectionPlane, cylinder } from "../labs/slider-crank.js";
 import { iso, isoPlane } from "../labs/iso.js";
 
 function picture(path, t, depth = false) {
@@ -103,5 +103,44 @@ test("the projected crankpin, journals and wheel stay aligned with the two throw
       assert.match(svg, /class="barrel-support"/);
       assert.equal(svg.match(/class="crank-web"/g).length, 2);
     }
+  }
+});
+
+test("the 30° cut, cap, piston and near strut all meet in the crank plane", () => {
+  const near = (a,b) => assert.ok(Math.abs(a-b) < .002, a+" versus "+b);
+  const point = ([u,v], [x,y]) => { near(u,x); near(v,y); };
+  const r = m.bore+m.wall;
+  for (const compression of [6,10,20]) {
+    const path = engineCycle({compression});
+    for (const t of [0,.5,1.5,2.5,3.5]) {
+      const {roof,wrist} = sliderCrank(path.at(t).angle,compression);
+      const svg = picture(path,t,true);
+      const section = svg.match(/class="section" transform="matrix\(([^)]+)\)"/)[1];
+      const [a,b,c,d,e,f] = section.split(" ").map(Number);
+      near(Math.atan2(b,a),Math.PI/6);
+      const project = (x,h) => [a*x+c*h+e,b*x+d*h+f];
+      const cap = svg.match(/class="cap" d="([^"]+)"/)[1];
+      const rim = [...cap.matchAll(/(?:M|A[\d.]+ [\d.]+ 0 0 1 )([-\d.]+) ([-\d.]+)/g)]
+        .map(result => result.slice(1).map(Number));
+      point(rim[0],project(-r,roof-7));
+      point(rim[1],iso(r/Math.SQRT2,-r/Math.SQRT2,7-roof));
+      point(rim[2],project(r,roof-7));
+      assert.ok(roof-7-r/Math.SQRT2 > 0); // top of cap inside the frame
+      const pin = +svg.match(/class="piston" transform="translate\(0 ([\d.]+)/)[1];
+      point(project(0,pin),iso(0,0,-wrist));
+      const foot = svg.match(/class="barrel-support"[^>]*d="M([-\d.]+) ([-\d.]+)/).slice(1).map(Number);
+      point(foot,project(-m.bore-m.wall/2,m.barrelEnd));
+    }
+  }
+});
+
+test("the head can accept valve gear in either view", () => {
+  const position = sliderCrank(Math.PI,10);
+  for (const depth of [true,false]) {
+    const bare = cylinder(position,.5,null,"black",depth);
+    assert.ok(bare.includes('class="section" transform="'+sectionPlane(depth)+'"'));
+    assert.equal(bare.includes('class="half-barrel"'),depth);
+    assert.doesNotMatch(bare,/class="heat-arrows"/);
+    assert.match(cylinder(position,.5,1,"black",depth),/class="heat-arrows"/);
   }
 });

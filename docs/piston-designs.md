@@ -91,6 +91,28 @@ dead centre enter that longer sequence. The lab's heat arrows stand for
 energy crossing the model boundary. They do not specify valve or ignition
 timing.
 
+## Two crank revolutions in the four-stroke lab
+
+Switch to **Four-stroke** for the valve events and finite burn interval.
+**Petrol** uses a premixed charge. **Diesel** admits only air on the first
+stroke. The [Cantera example][cantera] illustrates how valve flows and
+fuel injection can be modelled with finite rates. ThermoKit uses the
+following simplified schedule to isolate the effect of heat release.
+
+| Crank angle | Mechanical event | Energy transfer |
+| --- | --- | --- |
+| 0–180° | Inlet opens as the piston moves down | Gas entering brings enthalpy. |
+| 180–360° | Both valves shut, piston rises | Compression raises temperature. The spark or injection can occur before top dead centre. |
+| 360–540° | Expanding gas drives the piston down | Heat release can continue while the gas does work. |
+| 540–720° | Exhaust opens, then the piston rises | Pressure first falls at fixed volume. Hot exhaust leaves and a small residual remains. |
+
+The example spark fires 15° before top dead centre and starts a 36° burn.
+Diesel injection starts 8° before top dead centre. An illustrative 8° delay
+precedes the 54° burn. The spray symbol lasts through the first half of
+the burn. The larger view of the plug or nozzle is a timing aid. The lab
+does not compute flame shape or predict ignition. See the [energy balance
+and residual gas derivation](../README.md#four-stroke-petrol-and-diesel).
+
 ### Check the moving parts
 
 The [EXUDYN piston engine example][exudyn] separates the shaft bearings,

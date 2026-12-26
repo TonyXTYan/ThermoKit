@@ -101,3 +101,30 @@ test("Stirling drive bounds reject invalid wheel settings and angles", () => {
   const path = stirlingDrive();
   for (const t of [-.1, 4.01, NaN]) assert.throws(() => path.at(t), RangeError);
 });
+
+test("the ideal Stirling views share one set of projected bores and rigid follower arms", () => {
+  const drive = stirlingDrive(), plain = stirlingDrive({ drive:"pistons" });
+  for (const depth of [false,true]) {
+    const axes = svg => [...svg.matchAll(/class="cylinder"[^>]+>\s*<g transform="matrix\(([^)]+)\)"/g)]
+      .map(m => m[1].split(" ").map(Number));
+    const bores = axes(stirlingStage(frame(plain,1,depth)));
+    assert.equal(bores.length,2);
+    const [a,b] = bores[0];
+    assert.equal(b===0,!depth);
+    for (let i=0;i<=80;++i) {
+      const svg = stirlingStage(frame(drive,i/20,depth));
+      assert.deepEqual(axes(svg),bores);
+      const arms = [...svg.matchAll(/class="yoke">\s*<path d="M([^"]+)"/g)]
+        .map(m => m[1].split("L").map(p => p.split(" ").map(Number)));
+      assert.equal(arms.length,2);
+      for (const [side,[[x,y],[u,v],[endX,endY]]] of arms.entries()) {
+        // Each yoke has a horizontal leg parallel to the bore and a
+        // vertical leg that reaches the horizontal diameter of the cam.
+        close((u-x)/a,side ? 251 : 166,.02);
+        close(v-y,(u-x)*b/a,.02);
+        close(endX,u);
+        close(endY-v,side ? 48 : -48,.02);
+      }
+    }
+  }
+});

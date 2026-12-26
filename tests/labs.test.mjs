@@ -57,7 +57,13 @@ function checkSystemFrame(run) {
     assert.equal(path.cycle, demo.name);
     assert.ok(demo.phases[leg], label);
   }
-  if (demo.name === "vortex") {
+  if (demo.name === "four-stroke") {
+    assert.ok(Math.abs(gas.Q + gas.H - gas.W - gas.dU) < 1e-9, label);
+    assert.equal(info.heading, "Cylinder energy");
+    assert.ok(summary.includes(path.W.toFixed(1)+" J"));
+    assert.ok(math.substitution.includes(Math.abs(gas.W).toFixed(1)+" J"));
+    assert.ok(demo.phases[leg]);
+  } else if (demo.name === "vortex") {
     assert.ok(Math.abs(path.input - path.coldEnergy - path.hotEnergy) < 1e-9, label);
     assert.ok(math.substitution.includes(path.inlet.toFixed(1) + " K"));
     assert.ok(info.rows.includes(path.hotEnergy.toFixed(1) + " kJ/kg"));

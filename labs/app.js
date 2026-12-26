@@ -37,6 +37,7 @@ const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 let depth = true;
 let demo, run, plot, playing, loop, motion, distance, traversals;
 const hasGas = () => demo !== machine && !demo.system;
+const fourStroke = () => demo.name === "four-stroke";
 const hasPath = () => demo !== gas && !demo.steady;
 const defaultPlot = () => demo.plots?.[0] ?? (demo === machine ? "flywheel" : "pv");
 const num = (n, digits = 1) => Number(n.toFixed(digits)).toFixed(digits).replace("-", "−");
@@ -131,19 +132,28 @@ function openLab() {
   $("main").classList.toggle("still", options.get("motion") === "off");
   $("#loop").hidden = !hasPath();
   const other = $("#try a");
-  other.hidden = demo !== engine && !demo.propulsion && !demo.steady;
+  other.hidden = demo !== engine && demo !== machine && !fourStroke() && !demo.propulsion && !demo.steady;
   if (demo === engine) {
     other.href = "#engines";
     other.textContent = "Explore a crank and flywheel in Otto & Diesel";
-  } else if (demo.name === "staged-combustion") {
-    other.href = "#ramjet";
-    other.textContent = "Compare with an air-breathing ramjet";
-  } else if (demo.propulsion || demo.steady) {
+  } else if (fourStroke()) {
+    other.textContent = "Compare with ideal Otto and Diesel cycles";
+  } else if (demo.name === "staged-combustion" || motor || demo.steady) {
+    other.href = "#four-stroke";
+    other.textContent = "See four-stroke petrol and diesel combustion";
+  } else if (demo.propulsion) {
     other.href = "#staged-combustion";
     other.textContent = "Explore staged combustion in a rocket";
   }
   for (const button of document.querySelectorAll(".views [value]")) button.hidden = !plots.includes(button.value);
-  $("#cycles").hidden = !motor;
+  $("#cycles").hidden = !motor && !fourStroke();
+  $("#fire").hidden = !fourStroke();
+  if (motor || fourStroke()) {
+    $("#cycles").setAttribute("aria-label",demo.params.cycle.label);
+    document.querySelectorAll("#cycles button").forEach((button,i) => {
+      [button.value,button.textContent] = demo.params.cycle.options[i];
+    });
+  }
   $("#depth").setAttribute("aria-pressed", depth);
   $("#drive").hidden = demo.name !== "stirling";
   $("#wheel-view").textContent = demo.name === "stirling" ? "Speed" : "Flywheel";
@@ -152,12 +162,12 @@ function openLab() {
     b.textContent = (demo.phases ?? ["Compress","Heat","Expand","Cool"])[i];
   });
   for (const id of ["#motion", "#dim", "#heat-controls"]) $(id).hidden = !hasGas();
-  $("#chamber-view").textContent = demo.steady ? "Burner" : demo.propulsion ? "Engine" : demo.system ? "Machine" : motor ? "Engine" : "Chamber";
+  $("#chamber-view").textContent = demo.steady ? "Burner" : demo.propulsion || fourStroke() ? "Engine" : demo.system ? "Machine" : motor ? "Engine" : "Chamber";
   $(".balance h2").textContent = "Energy balance";
   $(".balance span").textContent = "ΔU = Q − W";
   $(".numbers p").textContent = "Heat in and work done by the gas are positive.";
-  $("#related").hidden = !["brayton", "combustion"].includes(demo.name);
-  $("#related").textContent = demo.steady ? "Run gas turbine" : "Inspect burner";
+  $("#related").hidden = !motor && !["brayton", "combustion"].includes(demo.name);
+  $("#related").textContent = motor ? "Four-stroke" : demo.steady ? "Run gas turbine" : "Inspect burner";
   view(options.has("view") ? options.get("view") === "plot" : !!request && plot !== "pv");
   window.scrollTo(0, 0);
   time.max = run.end;
@@ -213,8 +223,8 @@ function syncModel() {
     button.setAttribute("aria-pressed", button.value === p.dim);
   }
   $("#correction-view").hidden = !hasGas() || p.model === "ideal";
-  $("#plot-view").textContent = demo.system ? "P–v" : p.dim === "2" ? "P–A" : "P–V";
-  $("#plot-view").title = demo.system ? "Pressure and specific volume" : p.dim === "2" ? "Pressure and area" : "Pressure and volume";
+  $("#plot-view").textContent = demo.system && !fourStroke() ? "P–v" : p.dim === "2" ? "P–A" : "P–V";
+  $("#plot-view").title = demo.system && !fourStroke() ? "Pressure and specific volume" : p.dim === "2" ? "Pressure and area" : "Pressure and volume";
   $("#switch").textContent = demo.system ? "T–s" : "T–S";
   if (plot === "corrections" && p.model === "ideal") {
     plot = "pv";
@@ -276,13 +286,23 @@ function sync() {
   }
   stage.classList.toggle("free", demo === gas && p.kind !== "isochoric");
   stage.classList.toggle("blackbody", p.colour === "blackbody");
-  if (demo.system) return;
-  if (demo === machine) {
+  if (demo === machine || fourStroke()) {
+    const diesel = p.cycle === "diesel";
+    if (fourStroke()) {
+      $("#fire").textContent = diesel ? "Injection" : "Spark";
+      $("#fire").title = diesel ? "Pause at the start of fuel injection" : "Pause when the spark fires";
+      $("#fire").disabled = $("#advance").disabled = $("#duration").disabled = p.heat===0;
+      $("#advance-control label").textContent = diesel ? "Injection advance" : "Spark advance";
+      $("#try a").href = "#engines?cycle="+(diesel ? "diesel" : "otto");
+    } else {
+      $("#related").href = $("#try a").href = "#four-stroke?cycle="+(diesel ? "diesel" : "petrol");
+    }
     for (const button of document.querySelectorAll("#cycles button")) {
       button.setAttribute("aria-pressed", button.value === p.cycle);
     }
     return;
   }
+  if (demo.system) return;
   const limited = demo === engine ? "hot" : "startT";
   const floor = temperatureRange(run, limited).min;
   $("#stability").hidden = floor === demo.params[limited].min;
@@ -312,6 +332,16 @@ function details({ kind, path, other, gas: state, leg }) {
   const { name, unit, symbol } = units(state.dim);
   $("#compare").hidden = demo === gas;
   if (demo.system) {
+    if (fourStroke()) {
+      $("#caption").textContent = state.phase;
+      $("#legend").innerHTML = plot==="timing"
+        ? (path.heat ? key("",path.diesel?"Injection":"Spark")+key("area","Burn interval") : "Fuel off")
+        : key("cold","Compression")+key("","Power")+key("boundary","Gas exchange");
+      $("#compare").innerHTML = systemSummary(demo,run.frame);
+      $("#try p").textContent = demo.prompt;
+      highlightPhase(leg);
+      return;
+    }
     if (demo.name === "vortex") {
       $("#caption").textContent = run.t === run.end ? "Both outlets at 1 bar" :
         ["Tangential inlet", "Swirling flow", "Outer flow leaves", "Core flows back"][leg];
@@ -533,7 +563,7 @@ function render() {
     : plot === "spectrum" ? spectrumChart(s)
     : plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
     : demo.pictures.chart(f, plot === "ts");
-  const title = { pv: demo.system ? "Pressure–specific volume" : "Pressure–" + name.toLowerCase(),
+  const title = { timing: "Cylinder pressure and valve lift against crank angle", pv: demo.system && !fourStroke() ? "Pressure–specific volume" : "Pressure–" + name.toLowerCase(),
     ts: "Temperature–entropy", ph: "Pressure–enthalpy", products: "Exhaust products by mass",
     outlet: "Outlet temperature against air ratio",
     energy: "Enthalpy and kinetic energy along a ramjet", pressure: "Static and total pressure along a ramjet",
@@ -566,7 +596,7 @@ function render() {
     $("#previous").disabled = run.t === 0;
     $("#next").disabled = run.t === run.end;
     const complete = demo === first || demo.propulsion || demo.name === "vortex" ? "Path complete" : "Cycle complete";
-    const prefix = f.path.drive === "gamma" ? "Quarter" : demo.propulsion || demo.name === "vortex" ? "Stage" : "Leg";
+    const prefix = fourStroke() ? "Stroke" : f.path.drive === "gamma" ? "Quarter" : demo.propulsion || demo.name === "vortex" ? "Stage" : "Leg";
     $("#leg").textContent = run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${upper(f.kind)}`;
   }
   // Preserve button focus and table text while a stroke is playing.
@@ -663,6 +693,10 @@ function seek(t) {
   render();
 }
 time.oninput = () => seek(Number(time.value));
+$("#fire").onclick = () => {
+  view(false);
+  seek(run.frame.path.trigger/180);
+};
 $("#previous").onclick = () => seek(Math.ceil(run.t) - 1);
 $("#next").onclick = () => seek(Math.floor(run.t) + 1);
 
@@ -827,14 +861,15 @@ $("#share").onclick = () => {
 
 $("#save").onclick = () => {
   const style = getComputedStyle(root);
-  const model = demo.system ? demo.fluid : demo === machine ? cycleName(run.frame.path) + " · Ideal air"
+  const model = fourStroke() ? upper(run.params.cycle) : demo.system ? demo.fluid : demo === machine ? cycleName(run.frame.path) + " · Ideal air"
     : demo.params.model.text(run.params.model) + " · " + run.params.dim + "D";
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="628" viewBox="0 0 510 314" color="var(--soft)" font-family="sans-serif">
     <title>${demo.title} · ${model} · ${$("#chart").getAttribute("aria-label")}</title>
     <rect width="510" height="314" fill="var(--paper)"/>${$("#chart").innerHTML}</svg>`.replace(/var\((--\w+)\)/g, (_, k) => style.getPropertyValue(k));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-  a.download = `${demo.name}-${demo.system ? demo.fluid.toLowerCase().replace(" ", "-") : run.params.cycle || run.params.dim + "d"}-${plotCode()}.svg`;
+  const substance = run.params.cycle || (demo.system ? demo.fluid.toLowerCase().replace(" ", "-") : run.params.dim + "d");
+  a.download = `${demo.name}-${substance}-${plotCode()}.svg`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };

@@ -595,8 +595,516 @@ function engineCycle({ cycle = "otto", compression = 10, heat = 750, inertia = 0
 
 return {engineCycle};
 })();
-// js/gamma.js
+// js/four-stroke.js
 const module4 = (() => {
+// Ideal single-cylinder engine. The angle starts at exhaust TDC. Absolute
+// pressure in kPa, volume in litres, 1 kPa L = 1 J. The pressure trace
+// follows the first law for a well-mixed diatomic gas with constant γ.
+const gamma = 1.4, g = gamma-1, ambient = 100, supply = 300, full = .5;
+const rad = Math.PI/180;
+const rod = 3.5; // length in crank radii, as in the cutaway
+const limit = x => Math.max(0, Math.min(1,x));
+
+function fourStroke({cycle="petrol", compression, heat=650, advance, duration} = {}) {
+  if (cycle !== "petrol" && cycle !== "diesel") throw new RangeError("Unknown ignition system");
+  const diesel = cycle === "diesel";
+  compression ??= diesel ? 17 : 10;
+  advance ??= diesel ? 8 : 15;
+  duration ??= diesel ? 54 : 36;
+  for (const [value,lo,hi,name] of [[compression,8,20,"Compression ratio"], [heat,0,900,"Fuel energy"],
+    [advance,0,30,"Timing advance"], [duration,30,80,"Burn duration"]]) {
+    if (!Number.isFinite(value) || value<lo || value>hi) throw new RangeError(name+" out of range");
+  }
+  const clearance = full/compression;
+  function volume(deg) {
+    const a = deg*rad;
+    const stroke = (1-Math.cos(a)+rod-Math.sqrt(rod**2-Math.sin(a)**2))/2;
+    return clearance+(full-clearance)*stroke;
+  }
+
+  // Illustrative valve and combustion schedule. An ignition delay after
+  // injection distinguishes the Diesel spray from the premixed spark case.
+  const trigger = 360-advance, start = trigger+(diesel ? 8 : 0);
+  const finish = start+duration, injectionEnd = start+duration/2;
+  const fraction = deg => .5*(1-Math.cos(Math.PI*limit((deg-start)/duration)));
+  // Integrating factor for dU = dQ - P dV is (V/V_BDC)^(γ-1).
+  // Cache Simpson panels over the burn only. x runs from zero to one.
+  const integrand = x => (volume(start+x*duration)/full)**g * heat*Math.PI/2*Math.sin(Math.PI*x);
+  const panels = 128, prefix = [0];
+  const integrate = (a,b) => (b-a)/6*(integrand(a)+4*integrand((a+b)/2)+integrand(b));
+  for (let i=0; i<panels; i++) prefix.push(prefix[i]+integrate(i/panels,(i+1)/panels));
+  const rejected = prefix[panels], W = heat-rejected;
+  function weightedHeat(deg) {
+    if (deg<=start) return 0;
+    if (deg>=finish) return rejected;
+    const x = (deg-start)/duration, i = Math.floor(x*panels);
+    return prefix[i]+integrate(i/panels,x);
+  }
+
+  // At 540° the exhaust opens. Adiabatic blowdown at fixed volume
+  // leaves a hot residual at ambient pressure. Solve the next intake
+  // mixing equation for a periodic residual temperature (see README).
+  const baseU = ambient*full/g, initialU = baseU/compression;
+  const pressureRatio = 1+rejected/baseU;
+  const residual = supply*(pressureRatio**(1/gamma)-1/compression)/(1-1/compression);
+  const gasConstant = ambient*(clearance/residual+(full-clearance)/supply); // trapped mR
+  const inletH = gamma*(baseU-initialU);
+  const kinds = ["intake","compression","power","exhaust"];
+  function at(t) {
+    if (!Number.isFinite(t) || t<0 || t>4) throw new RangeError("Position outside four strokes");
+    const deg = 180*t;
+    const V = volume(deg), angle = deg*rad;
+    const intake = t<1, exhaust = t>=3;
+    const U = intake || exhaust ? ambient*V/g : (baseU+weightedHeat(deg))*(full/V)**g;
+    const P = intake || exhaust ? ambient : g*U/V;
+    const T = intake ? V/(clearance/residual+(V-clearance)/supply) : exhaust ? residual : P*V/gasConstant;
+    const Q = heat*fraction(deg), dU = U-initialU;
+    const H = intake ? gamma*dU : exhaust ? gamma*dU-rejected : inletH;
+    const work = Q+H-dU;
+    const lift = Number.isInteger(t) ? 0 : Math.sin(angle)**2;
+    const inletLift = intake ? lift : 0, exhaustLift = exhaust && t<4 ? lift : 0;
+    // Compare in timeline units so seeking to an event lands on its
+    // intended side even when converting t back to degrees would round.
+    const burning = heat>0 && t>=start/180 && t<finish/180;
+    const injecting = heat>0 && diesel && t>=trigger/180 && t<injectionEnd/180;
+    const spark = heat>0 && !diesel && t>=trigger/180 && t<(trigger+10)/180;
+    const phase = t===4 ? "Cycle complete" : t===0 ? "Inlet opens"
+      : t===3 ? (heat ? "Exhaust opens · blowdown" : "Exhaust opens") : intake ? (diesel || !heat ? "Air enters" : "Air and fuel enter")
+      : exhaust ? (heat ? "Burnt gas leaves" : "Air leaves") : spark ? "Spark ignition" : injecting && !burning ? "Fuel injection"
+      : burning ? (diesel && injecting ? "Compression ignition" : "Burning")
+      : deg<360 ? "Both valves shut" : "Gas expands";
+    return {deg,angle,V,P,T,U,dU,Q,H,W:work,phase,inletLift,exhaustLift,injecting,spark,burning};
+  }
+  // Pressure rises up to TDC and falls after the burn. Search all whole
+  // degrees in between, including TDC when ignition is delayed.
+  let peak = at(2);
+  for (let n=361;n<=Math.ceil(finish);n++) {
+    const s = at(n/180);
+    if (s.P>peak.P) peak=s;
+  }
+  return {cycle, diesel, peak, compression, advance, duration, trigger, start, finish, injectionEnd,
+    heat, W, rejected, residual, clearance, full, kinds, at, states:[0,1,2,3,4].map(at)};
+}
+
+return {fourStroke};
+})();
+// labs/iso.js
+const module5 = (() => {
+// Orthographic projection towards (1,1,1). The projected unit vectors
+// have length one and are 120° apart. World +z points up on the page.
+const c = Math.sqrt(3) / 2;
+const fmt = x => Number(x.toFixed(2));
+const iso = (x, y, z) => [c * (x - y), (x + y) / 2 - z];
+const isoPoint = (x, y, z) => iso(x, y, z).map(fmt).join(" ");
+function isoPath(points, closed = false) {
+  return "M" + points.map(p => isoPoint(...p)).join("L") + (closed ? "Z" : "");
+}
+
+const vectors = { x: [c, .5], y: [-c, .5], z: [0, -1] };
+function isoPlane(axis, x = 0, y = 0, z = 0) {
+  const [a,b] = axis;
+  return `matrix(${vectors[a].join(" ")} ${vectors[b].join(" ")} ${isoPoint(x, y, z)})`;
+}
+
+// Each projected circle has semi-axes √(3/2) r and r/√2. Use two
+// elliptical arcs so the repeated rims remain compact in SVG exports.
+function isoRing(axis, x, y, z, r) {
+  const [u,v] = iso(x,y,z);
+  const degrees = { xy: 0, xz: 60, yz: -60 }[axis];
+  const major = Math.sqrt(1.5)*r, minor = r/Math.SQRT2;
+  const a = degrees*Math.PI/180, dx = major*Math.cos(a), dy = major*Math.sin(a);
+  const arc = `A${fmt(major)} ${fmt(minor)} ${degrees} 0 1 `;
+  const start = fmt(u-dx)+" "+fmt(v-dy);
+  return `M${start}${arc}${fmt(u+dx)} ${fmt(v+dy)}${arc}${start}Z`;
+}
+
+return {iso, isoPoint, isoPath, isoPlane, isoRing};
+})();
+// labs/rim.js
+const module6 = (() => {
+const { isoPlane, isoRing } = module5;
+
+// Both crank-driven engines use the same six-spoke rim. A single index
+// shows rotation even at small angular increments.
+function spokedWheel(radius,angle) {
+  const ink = "var(--ink)", rim = "var(--trough)", hot = "var(--accent)";
+  return `<g class="flywheel" transform="rotate(${angle})">
+    <g transform="scale(${radius/77})">
+      ${Array.from({length:6},(_,i)=>`<path transform="rotate(${60*i})" d="M-6 -9L-3 -69H3L6 -9Z" fill="${rim}" stroke="var(--soft)" stroke-width="1.8"/>`).join("")}
+      <circle r="71" fill="none" stroke="${ink}" stroke-width="12"/>
+      <circle r="71" fill="none" stroke="${rim}" stroke-width="8"/>
+      <path d="M-8 -71H8" stroke="${hot}" stroke-width="8" stroke-linecap="round"/>
+      <circle r="13" fill="${rim}" stroke="${ink}" stroke-width="2"/>
+      <circle r="7" fill="var(--paper)" stroke="${ink}" stroke-width="2"/>
+    </g>
+  </g>`;
+}
+
+// The shaft points along y. The near face lies in the xz plane,
+// so rotate the circular drawing in that plane before projecting it.
+function wheelFace(depth, radius, angle, details) {
+  const back = depth ? `<path class="rim-depth" d="${isoRing("xz",0,-11,0,radius)}" fill="var(--trough)" stroke="var(--soft)" stroke-width="2"/>` : "";
+  const plane = depth ? isoPlane("xz")+" scale(1 -1)" : "scale(1)";
+  if (!details) {
+    const offset = depth ? `<circle class="rim-depth" transform="${isoPlane("xz",0,-9,0)}" r="${radius*71/77}" fill="none" stroke="var(--soft)" stroke-width="7"/>` : "";
+    return `${offset}<g transform="${plane}">${spokedWheel(radius,angle)}</g>`;
+  }
+  return `${back}<g transform="${plane}">
+    <circle r="${radius}" fill="var(--trough)" stroke="var(--ink)" stroke-width="2.4"/>
+    <circle r="${radius - 9}" fill="var(--paper)" stroke="var(--soft)" stroke-width="1.8"/>
+    <g class="flywheel" transform="rotate(${angle})">
+      ${Array.from({length:6},(_,i)=>`<path transform="rotate(${60*i})" d="M0 6V${radius-10}" stroke="var(--edge)" stroke-width="3"/>`).join("")}
+      <path d="M-7 -${radius-5}h14" stroke="var(--accent)" stroke-width="7" stroke-linecap="round"/>
+      ${details}
+      <circle r="7" fill="var(--paper)" stroke="var(--ink)" stroke-width="2"/>
+      <circle r="3" fill="var(--soft)"/>
+    </g>
+  </g>`;
+}
+
+return {spokedWheel, wheelFace};
+})();
+// labs/slider-crank.js
+const module7 = (() => {
+const { iso, isoPlane } = module5;
+const { wheelFace } = module6;
+
+// Drawing coordinates are x across the bore, y along the crankshaft and
+// h down from the cylinder head end of the page (world z = −h).
+const mechanism = {
+  radius: 35, rod: 122.5, axis: 230, crownDepth: 18, skirt: 10,
+  bore: 35, wall: 6, barrelEnd: 164, pistonRadius: 34, skirtOpening: 26, crownThickness: 8,
+  smallEye: 7, bigEye: 10, halfWidth: 4, pinRadius: 5, webRadius: 8,
+  webInner: 6, webOuter: 12, bearing: 27, bush: 5,
+  wheelY: -50, wheelRadius: 55, bed: 288,
+};
+const { radius, rod, axis, crownDepth, bore, wall, barrelEnd, pistonRadius, skirt, skirtOpening, crownThickness,
+  smallEye, bigEye, halfWidth, pinRadius, webRadius, webInner, webOuter, bearing, bush,
+  wheelY, wheelRadius, bed } = mechanism;
+const ink = "var(--ink)", soft = "var(--soft)", accent = "var(--accent)";
+const body = "var(--trough)", paper = "var(--paper)", edge = "var(--edge)";
+const fmt = x => Number(x.toFixed(3));
+
+function sliderCrank(angle, compression) {
+  const x = -radius * Math.sin(angle), h = axis + radius * Math.cos(angle);
+  const wrist = h - Math.sqrt(rod ** 2 - x ** 2);
+  const crown = wrist - crownDepth;
+  const roof = axis - radius - rod - crownDepth - 2 * radius / (compression - 1);
+  return { x, h, wrist, crown, roof };
+}
+
+// Two main journals stop at the outer webs. Only the offset crankpin joins
+// them. At bottom dead centre the connecting rod passes through the gap.
+function runningGear({ x, h, wrist }, degrees, depth) {
+  const point = (x, y, h) => (depth ? iso(x, y, -h) : [x, h]).map(fmt).join(" ");
+  const plane = (x, y, h) => depth ? isoPlane("xz", x, y, -h) + " scale(1 -1)" : "translate(" + point(x, y, h) + ")";
+  const line = (x, y, h, y2, r, colour) => depth ? `<path d="M${point(x,y,h)}L${point(x,y2,h)}" stroke="${colour}" stroke-width="${2*r}" stroke-linecap="round"/>` : "";
+  const hub = (x, y, h, r, fill, outline = ink) =>
+    `<circle transform="${plane(x,y,h)}" r="${r}" fill="${fill}" stroke="${outline}" stroke-width="2"/>`;
+  function bearingBlock(y) {
+    return `<g class="bearing" transform="${plane(0,y,axis)}" stroke="${soft}" stroke-width="2" fill="${body}">
+      <path d="M-12 ${bed-axis}H12L7 9H-7Z"/><circle r="12"/><circle r="7" fill="${paper}"/>
+    </g>`;
+  }
+  function web(y, near) {
+    const shape = `<path d="M0 0V${radius}" stroke-linecap="round" stroke-width="${2*webRadius}"/>`;
+    return `<g class="crank-web">
+      ${depth ? `<g transform="${plane(0,y-(webOuter-webInner),axis)} rotate(${degrees})" stroke="${soft}">${shape}</g>` : ""}
+      <g transform="${plane(0,y,axis)} rotate(${degrees})" stroke="${near ? accent : edge}">
+        ${shape}<path d="M0 0V${radius}" stroke="${body}" stroke-width="5"/>
+      </g></g>`;
+  }
+  const heel = bearing + bush;
+  const base = depth ? `M${point(-14,heel,bed)}L${point(-14,-heel,bed)}L${point(14,-heel,bed)}L${point(14,heel,bed)}Z`
+    : `M-24 ${bed}h48v4h-48Z`;
+  const rear = `<g class="shaft" transform="translate(0 ${axis})">
+      <g transform="translate(${point(0,wheelY,0)})">${wheelFace(depth,wheelRadius,degrees,"")}</g>
+    </g>
+    <g class="frame" stroke="${soft}" stroke-width="2" fill="${body}">
+      <path d="${base}"/>
+      <path transform="${plane(0,-bearing,0)}" d="M-27 ${barrelEnd}L-6 ${axis}H6L27 ${barrelEnd}" stroke-width="5" fill="none"/>
+    </g>
+    ${bearingBlock(-bearing)}
+    ${line(0,wheelY,axis,-webOuter,pinRadius,ink)}
+    ${web(-webInner,false)}
+    ${hub(0,-webInner,axis,pinRadius,body,soft)}`;
+  // In the straight-on section the near bearing is removed alongside
+  // the front of the cylinder. Keep the web visible at dead centre.
+  // The forward strut meets the cut rim, then steps out along the shaft
+  // direction above the swept crank before descending to the near bearing.
+  const strut = depth ? `<path class="barrel-support" fill="none"
+    d="M${point(-bore-wall/2,0,barrelEnd)}L${point(-30,bearing,barrelEnd+10)}L${point(-6,bearing,axis)}"
+    stroke="${soft}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>` : "";
+  const front = `${web(webOuter,true)}
+    ${hub(x,webOuter,h,pinRadius,paper,ink)}
+    ${depth ? line(0,webOuter,axis,heel,pinRadius,ink) + strut + bearingBlock(bearing) : ""}
+    ${hub(0,heel,axis,pinRadius,ink,soft)}`;
+  const linkage = `<g class="connecting-rod" fill="none" stroke-linecap="round">
+      <path d="M0 ${fmt(wrist)}L${point(x,0,h)}" stroke="${paper}" stroke-width="13"/>
+      <path d="M0 ${fmt(wrist)}L${point(x,0,h)}" stroke="${soft}" stroke-width="8"/>
+      <path transform="${plane(0,halfWidth,0)}" d="M0 ${fmt(wrist)}L${fmt(x)} ${fmt(h)}" stroke="${ink}" stroke-width="8"/>
+      ${hub(0,halfWidth,wrist,smallEye,paper)}
+      ${hub(0,halfWidth,wrist,3,soft)}
+      ${hub(x,halfWidth,h,bigEye,paper)}
+      <g class="crankpin">
+        ${line(x,-webInner,h,webInner,pinRadius,accent)}
+        ${hub(x,webInner,h,pinRadius,accent)}
+      </g>
+    </g>`;
+  return { rear, linkage, front };
+}
+
+// Cut through the crank plane (y = 0), leaving y ≤ 0 in view. The
+// cylinder axis stays vertical. The cut diameters project at 30°.
+// Valves and other fittings can use the same local x and h coordinates.
+const [dx, dy] = iso(1,0,0);
+function sectionPlane(depth) {
+  return depth ? `matrix(${dx} ${dy} 0 1 0 0)` : "scale(1)";
+}
+
+// Every horizontal rim projects to an ellipse. Its cut edges at ±r
+// project to (±dx r, h ± dy r), and the surviving outer tangent is at
+// x = √(3/2) r. Splitting the half ellipse there keeps all arcs short.
+function barrel(roof, colour) {
+  const r = bore + wall, cap = roof - 7, tangent = Math.sqrt(1.5)*r;
+  const arc = radius => `A${fmt(Math.sqrt(1.5)*radius)} ${fmt(radius/Math.SQRT2)} 0 0 1 `;
+  const end = (x,h) => `${fmt(dx*x)} ${fmt(h+dy*x)}`;
+  const side = h => `${fmt(tangent)} ${fmt(h)}`;
+  // The visible rear edge ends where (0,−bore) projects onto the right wall.
+  const far = iso(0,-bore,-barrelEnd).map(fmt).join(" ");
+  return `<g class="half-barrel" stroke="${soft}" stroke-width="1.6" stroke-linejoin="round">
+    <path class="bore" d="M${end(-bore,cap)}V${fmt(barrelEnd-bore/2)}${arc(bore)}${far}V${fmt(cap+bore/2)}Z" fill="var(--well)"/>
+    <path class="shell" d="M${side(cap)}V${barrelEnd}${arc(r)}${end(r,barrelEnd)}V${fmt(cap+r/2)}Z" fill="var(--panel)"/>
+    <path class="cap" d="M${end(-r,cap)}${arc(r)}${side(cap)}${arc(r)}${end(r,cap)}Z" fill="var(--well)" stroke="${colour}"/>
+    <path d="M${side(roof)}${arc(r)}${end(r,roof)}" fill="none"/>
+  </g>`;
+}
+
+function heatMark(roof, direction, colour, depth) {
+  if (direction === null) return "";
+  if (!direction) {
+    const lines = Array.from({length:9},(_,i) => `M${-35+i*8} ${fmt(roof-1)}l5 -5`);
+    return `<path transform="${sectionPlane(depth)}" d="${lines.join("")}" stroke="${colour}" stroke-width="1.3"/>`;
+  }
+  // Anchor each arrow to the cut edge, keeping its head upright.
+  const arrows = [-17,0,17].map(x => {
+    const u = depth ? dx*x : x, v = roof-17+(depth ? dy*x : 0);
+    return `<path transform="translate(${fmt(u)} ${fmt(v)}) scale(1 ${direction})" d="M0 -6v12m-5 -5l5 5 5 -5"/>`;
+  });
+  return `<g class="heat-arrows" stroke="${colour}" stroke-width="3" stroke-linejoin="round" fill="none">${arrows.join("")}</g>`;
+}
+
+// Passing null for direction leaves the head free for ports and valves.
+function cylinder(mechanism, hot, direction, colour, depth) {
+  const {roof,crown,wrist} = mechanism;
+  const r = bore + wall, top = fmt(roof - 7);
+  const height = fmt(crown - roof);
+  const underside = crownThickness - crownDepth;
+  const back = depth ? barrel(roof,colour)
+    : `<rect x="-${bore}" y="${top}" width="${2*bore}" height="${fmt(barrelEnd-top)}" fill="var(--well)" stroke="${edge}" stroke-width="1.5"/>`;
+  return `<g class="cylinder">${back}
+    <g class="section" transform="${sectionPlane(depth)}">
+      <path d="M-${r} ${barrelEnd}V${top}H${r}V${barrelEnd}H${bore}V${fmt(roof)}H-${bore}V${barrelEnd}Z"
+        stroke="${soft}" fill="${body}" stroke-width="1.6"/>
+      <g class="charge" transform="translate(0 ${fmt(roof)})">
+        <rect x="-${bore}" width="${2*bore}" height="${height}" fill="var(--well)"/>
+        <rect x="-${bore}" width="${2*bore}" height="${height}" fill="var(--blue)" opacity="${fmt(.33*(1-hot))}"/>
+        <rect x="-${bore}" width="${2*bore}" height="${height}" fill="${accent}" opacity="${fmt(.92*hot)}"/>
+      </g>
+      <rect x="-${r}" y="${top}" width="${2*r}" height="7" fill="${body}" stroke="${colour}" stroke-width="1.7"/>
+      <path d="M-${r+3} ${barrelEnd}h11M${r+3} ${barrelEnd}h-11" stroke="${ink}" stroke-width="3"/>
+      <g class="piston" transform="translate(0 ${fmt(wrist)})" stroke="${ink}" stroke-width="1.8" fill="${body}">
+        <path d="M-${pistonRadius} -${crownDepth}H${pistonRadius}V${skirt}H${skirtOpening}V${underside}H12L8 4H-8L-12 ${underside}H-${skirtOpening}V${skirt}H-${pistonRadius}Z"/>
+        <path d="M-33 -13H33" stroke="${soft}" stroke-width="1.4"/>
+      </g>
+    </g>${heatMark(roof,direction,colour,depth)}</g>`;
+}
+
+return {mechanism, sliderCrank, runningGear, sectionPlane, cylinder};
+})();
+// labs/four-stroke.js
+const module8 = (() => {
+const { sliderCrank, runningGear, cylinder, sectionPlane } = module7;
+
+const ink = "var(--ink)", soft = "var(--soft)", hot = "var(--accent)", cold = "var(--blue)";
+const idle = "var(--trough)", paper = "var(--paper)";
+const fmt = x => Number(x.toFixed(2));
+const text = (x,y,label,colour=soft,size=18) =>
+  `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}">${label}</text>`;
+
+// A section through a pair of poppet valves. Each disc opens downwards
+// into the cylinder. Its motion peaks halfway through the open stroke.
+function valve(s, intake) {
+  const lift = 9*(intake ? s.inletLift : s.exhaustLift);
+  const colour = lift ? (intake ? cold : hot) : soft;
+  const port = `M${intake?44:66} -12H28Q18 -12 18 -3V0`;
+  const offset = fmt((intake ? -1 : 1)*s.deg*.55);
+  return `<g class="${intake ? "inlet" : "exhaust"}-valve" transform="scale(${intake?-1:1} 1)">
+    <path d="${port}" stroke="${colour}" stroke-width="16" fill="none"/>
+    <path d="${port}" stroke="${paper}" stroke-width="12" fill="none"/>
+    ${lift ? `<path d="${port}" stroke="${colour}" stroke-dasharray="1 8" stroke-dashoffset="${offset}" stroke-linecap="round" fill="none" stroke-width="3"/>
+      <path d="${intake?"M42 -16L36 -12L42 -8":"M50 -16L56 -12L50 -8"}" stroke="${colour}" fill="none" stroke-width="2.5"/>` : ""}
+    <g class="poppet" transform="translate(18 ${fmt(lift)})" stroke="${ink}">
+      <path d="M0 -2V-26M-4 -26H4" fill="none" stroke-width="2.5"/>
+      <path d="M-2 -5L-9 0V1H9V0L2 -5Z" fill="${colour}" stroke-width="1.2"/>
+    </g>
+  </g>`;
+}
+
+function ignition(s,diesel,room) {
+  const active = diesel ? s.injecting : s.spark;
+  const colour = active ? hot : ink;
+  const head = diesel
+    ? `<path d="M-5 -23H5V-8L2 0H-2L-5 -8Z" fill="${idle}" stroke="${colour}" stroke-width="2"/>
+       <path d="M0 -31V-5" stroke="${colour}" stroke-width="3"/>`
+    : `<path d="M-4 -20H4V-2H-4Z" fill="${idle}" stroke="${colour}" stroke-width="2"/>
+       <path d="M0 -29V-20M-6 -15H6M-6 -10H6M0 -2V1" stroke="${colour}" stroke-width="2.6"/>`;
+  const spray = diesel ? `<path d="M0 0L-15 8M0 0V9M0 0L15 8" stroke-dasharray="2 2"/>`
+    : `<path d="M1 0L-6 5H3L-1 9L8 4H0Z" fill="${hot}"/>`;
+  return `<g class="${diesel ? "injector" : "spark-plug"}">${head}
+    ${active ? `<g class="ignition" transform="scale(1 ${fmt(Math.min(1,room/11))})" fill="none" stroke="${ink}" stroke-width="1.6">${spray}</g>` : ""}
+  </g>`;
+}
+
+// The head clearance is only a few pixels on a phone. Show an enlarged
+// section of the active component, driven by the same angular events.
+function detail(s,path) {
+  const progress = (s.deg-path.start)/path.duration;
+  const tone = s.burning ? hot : soft;
+  const spray = [-1,-.5,0,.5,1].map(k => {
+    const y = 20-5*Math.abs(k);
+    return `<path d="M0 1L${k*21} ${y}" stroke="${s.burning?ink:hot}" stroke-width="2.5" stroke-dasharray="2 4" stroke-dashoffset="${fmt(-s.deg)}"/>`;
+  }).join("");
+  const tip = path.diesel ? `<path d="M-5 -25V-16H-10V-8L-4 0H4L10 -8V-16H5V-25" fill="${idle}" stroke="${ink}" stroke-width="2"/>
+    <path d="M0 -25V-5" stroke="${s.injecting?hot:soft}" stroke-width="4"/>
+    ${s.injecting ? spray : ""}` :
+    `<path d="M-7 -25V-4H7V-25" stroke="${ink}" stroke-width="2" fill="${idle}"/>
+    <path d="M-12 -17H12M-12 -11H12M0 -4V2M10 -6V11H-2" fill="none" stroke="${ink}" stroke-width="3"/>
+    ${s.spark ? `<path d="M0 1L-4 6H3L0 11" stroke="${hot}" stroke-width="3.5" fill="none"/>` : ""}`;
+  return `<g class="head-detail" transform="translate(-177 135)">
+    <circle r="31" fill="var(--well)" stroke="${tone}" stroke-width="1.8"/>
+    ${s.burning ? `<circle cy="6" r="${fmt(6+18*progress)}" fill="${hot}" fill-opacity=".28" stroke="${hot}"/>` : ""}
+    ${tip}
+  </g>`;
+}
+
+function fourStrokeStage({path,gas:s,depth}) {
+  // sliderCrank measures from bottom dead centre, our first stroke starts at the top.
+  const mechanism = sliderCrank(s.angle+Math.PI,path.compression);
+  const {roof,crown} = mechanism;
+  const {rear,linkage,front} = runningGear(mechanism,fmt(s.deg+180),depth);
+  const warm = Math.min(1,Math.max(0,(s.T-300)/1500));
+  const degree = Math.round(s.deg)+"°";
+  const inlet = s.inletLift>0, outlet = s.exhaustLift>0;
+  const inletStatus = s.deg===0 ? "Opening" : inlet ? "Open" : "Shut";
+  const outletStatus = s.deg===540 ? "Opening" : outlet ? "Open" : "Shut";
+  const fresh = path.diesel || !path.heat ? "Air" : "Air + fuel";
+  const fuel = path.diesel ? "Diesel" : "Petrol";
+  const control = path.diesel ? "Injector" : "Spark plug";
+  const live = s.spark || s.injecting;
+  const event = !path.heat ? "Fuel off" : s.spark ? "Spark" : s.injecting ? "Spray" : path.trigger+"°";
+  const portY = k => fmt(roof-12+(depth ? k : 0));
+  return `<g class="four-stroke" transform="translate(255 0)" text-anchor="middle">
+    <desc id="heat-description">${fuel} engine at ${degree}. ${s.phase}. Inlet ${inletStatus.toLowerCase()}, exhaust ${outletStatus.toLowerCase()}. ${control} ${event}.</desc>
+    ${rear}
+    ${cylinder(mechanism,warm,null,s.burning?hot:soft,depth)}
+    <g class="valve-head" transform="${sectionPlane(depth)}"><g transform="translate(0 ${fmt(roof)})">
+      ${valve(s,true)}${valve(s,false)}
+      ${ignition(s,path.diesel,crown-roof)}
+    </g></g>
+    ${linkage}${front}
+    <g stroke="var(--edge)" stroke-width="1.5" fill="none">
+      <path d="M-124 40H-97L-69 ${portY(-22)}H${depth?-43:-49}M112 40H97L80 ${portY(33)}H${depth?62:71}"/>
+      <path d="M-115 243H-82L-54 241M115 226H104L${depth?"93 205":"63 215"}"/>
+    </g>
+    ${text(-177,34,"Inlet valve",inlet?cold:soft)}
+    ${text(-177,60,inlet?fresh:inletStatus,inlet?cold:ink,21)}
+    ${text(177,34,"Exhaust valve",outlet?hot:soft)}
+    ${text(177,60,outletStatus,outlet?hot:ink,21)}
+    ${text(-177,95,control,live?hot:soft)}
+    ${detail(s,path)}
+    ${text(-177,192,event,live?hot:ink,21)}
+    ${text(177,122,s.burning?"Burning":"Cylinder",s.burning?hot:soft)}
+    ${text(177,150,Math.round(s.T)+" K",s.burning?hot:ink,22)}
+    ${text(-177,235,"Crank")}${text(-177,261,degree,ink,22)}
+    ${text(177,218,"Flywheel")}${text(177,246,s.deg<360?"Turn 1":"Turn 2",ink,21)}
+  </g>`;
+}
+
+return {fourStrokeStage};
+})();
+// labs/four-stroke-plot.js
+const module9 = (() => {
+// Both plots follow the same two turns as the piston, including the
+// rapid release of pressure when the exhaust opens at bottom dead centre.
+const left = 76, right = 482, top = 48, axis = 254;
+const ink = "var(--ink)", soft = "var(--soft)", warm = "var(--accent)", cold = "var(--blue)";
+const text = (x,y,s,anchor="middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${s}</text>`;
+const round = v => Number(v.toFixed(2));
+const cache = new WeakMap();
+
+function axes(path, timing) {
+  const samples = Array.from({length:721}, (_,i) => path.at(i/180));
+  samples.splice(540,0,path.at(3-1e-9));
+  const bottom = timing ? 185 : axis;
+  const peak = Math.max(...samples.map(s => s.P))/100;
+  const step = [1,2,5,10,20,25,40,50,100].find(n => 4*n>=peak*1.03);
+  const X = deg => round(left+(right-left)*deg/720);
+  const x = s => timing ? X(s.deg) : round(left+(right-left)*s.V/path.full);
+  const y = p => round(bottom-(bottom-top)*p/(400*step));
+  const line = (from,to,fy) => "M"+samples.slice(from,to).map(s=>x(s)+" "+fy(s)).join("L");
+  const grid = [], divisions = timing ? 4 : 5;
+  for (let i=0;i<=divisions;i++) {
+    const col = X(720*i/divisions);
+    grid.push(`<path d="M${col} ${top}V${axis}" stroke="var(--grid)"/>${text(col,276,(timing?180:100)*i)}`);
+  }
+  for (let i=0;i<=4;i++) {
+    const row = y(i*100*step);
+    grid.push(`<path d="M${left} ${row}H${right}" stroke="var(--grid)"/>${text(left-9,row+6,i*step,"end")}`);
+  }
+  const liftY = s => round(axis-40*(s.inletLift+s.exhaustLift));
+  const band = timing && path.heat ? `<rect x="${X(path.start)}" y="${top}" width="${round(X(path.finish)-X(path.start))}" height="${bottom-top}" fill="${warm}" opacity=".18"/>
+    <path d="M${X(path.trigger)} ${top}V${bottom}" stroke="${warm}" stroke-width="2" stroke-dasharray="5 4"/>` : "";
+  const curves = timing ? `<path class="pressure-trace" d="${line(0,722,s=>y(s.P))}" stroke="${ink}"/>
+    <path d="${line(0,181,liftY)}" stroke="${cold}"/>
+    <path d="${line(541,722,liftY)}" stroke="${warm}"/>`
+    : `<path d="${line(180,542,s=>y(s.P))}Z" fill="${warm}" fill-opacity=".14" stroke="none"/>
+       <path d="${line(180,361,s=>y(s.P))}" stroke="${cold}"/>
+       <path d="${line(360,542,s=>y(s.P))}" stroke="${warm}"/>
+       <path d="${line(0,181,s=>y(s.P))}" stroke="${soft}" stroke-dasharray="6 4"/>`;
+  const svg = `<g font-size="17" fill="${soft}">${grid.join("")}</g>
+    <g font-size="18" fill="${ink}">
+      <g transform="translate(18 ${(top+bottom)/2}) rotate(-90)">${text(0,0,"Pressure (bar)")}</g>
+      ${text((left+right)/2,305,timing?"Crank angle (°)":"Cylinder volume (mL)")}
+      ${timing ? text(left-8,240,"Lift","end")+text(X(255),237,"Inlet")+text(X(462),237,"Exhaust") : ""}
+    </g>${band}
+    <path d="M${left} ${top}V${bottom}H${right}M${left} ${axis}H${right}" stroke="var(--edge)" fill="none"/>
+    <g fill="none" stroke-width="3" stroke-linejoin="round">${curves}</g>`;
+  return {svg,x,y,liftY};
+}
+
+function fourStrokePlot({path,gas},plot) {
+  const timing = plot!=="pv";
+  if (!cache.has(path)) cache.set(path,{});
+  const {svg,x,y,liftY} = cache.get(path)[plot] ??= axes(path,timing);
+  const X = x(gas), Y = y(gas.P);
+  const label = path.diesel ? "Injection" : "Spark";
+  return `<g class="four-stroke-plot">
+    <g fill="${ink}" font-size="19">
+      ${text(18,25,Math.round(gas.deg)+"° · "+(gas.P/100).toFixed(2)+" bar","start")}
+      ${text(right,25,path.heat ? label+" at "+path.trigger+"°" : "Fuel off","end")}
+    </g>${svg}
+    ${timing ? `<path d="M${X} ${top}V${axis}" stroke="${soft}" stroke-dasharray="4 4" stroke-width="1.5"/>
+      <circle cx="${X}" cy="${liftY(gas)}" r="5" fill="${ink}"/>` : ""}
+    <circle cx="${X}" cy="${Y}" r="12" fill="${warm}" opacity=".22"/>
+    <circle class="pressure-marker" cx="${X}" cy="${Y}" r="6" fill="${warm}" stroke="var(--paper)" stroke-width="2"/>
+  </g>`;
+}
+
+return {fourStrokePlot};
+})();
+// js/gamma.js
+const module10 = (() => {
 // Isothermal gamma Stirling engine. Both gas spaces share one pressure,
 // with all cold connecting volume lumped into the power cylinder clearance.
 // Dimensions in drawing units. The bores and stroke set all volume ratios.
@@ -725,87 +1233,53 @@ function gammaStirling({hot=900, cold=300, lead=90, inertia=.08, regeneration=80
 
 return {linkage, gammaStirling};
 })();
-// labs/iso.js
-const module5 = (() => {
-// Orthographic projection towards (1,1,1). The projected unit vectors
-// have length one and are 120° apart. World +z points up on the page.
-const c = Math.sqrt(3) / 2;
-const fmt = x => Number(x.toFixed(2));
-const iso = (x, y, z) => [c * (x - y), (x + y) / 2 - z];
-const isoPoint = (x, y, z) => iso(x, y, z).map(fmt).join(" ");
-function isoPath(points, closed = false) {
-  return "M" + points.map(p => isoPoint(...p)).join("L") + (closed ? "Z" : "");
-}
+// labs/bench.js
+const module11 = (() => {
+const { iso } = module5;
 
-const vectors = { x: [c, .5], y: [-c, .5], z: [0, -1] };
-function isoPlane(axis, x = 0, y = 0, z = 0) {
-  const [a,b] = axis;
-  return `matrix(${vectors[a].join(" ")} ${vectors[b].join(" ")} ${isoPoint(x, y, z)})`;
-}
+const fmt = n => Number(n.toFixed(2));
+const line = (d,colour) => `<path d="${d}" fill="none" stroke="${colour}" stroke-width="2"/>`;
 
-// Each projected circle has semi-axes √(3/2) r and r/√2. Use two
-// elliptical arcs so the repeated rims remain compact in SVG exports.
-function isoRing(axis, x, y, z, r) {
-  const [u,v] = iso(x,y,z);
-  const degrees = { xy: 0, xz: 60, yz: -60 }[axis];
-  const major = Math.sqrt(1.5)*r, minor = r/Math.SQRT2;
-  const a = degrees*Math.PI/180, dx = major*Math.cos(a), dy = major*Math.sin(a);
-  const arc = `A${fmt(major)} ${fmt(minor)} ${degrees} 0 1 `;
-  const start = fmt(u-dx)+" "+fmt(v-dy);
-  return `M${start}${arc}${fmt(u+dx)} ${fmt(v+dy)}${arc}${start}Z`;
-}
-
-return {iso, isoPoint, isoPath, isoPlane, isoRing};
-})();
-// labs/rim.js
-const module6 = (() => {
-const { isoPlane, isoRing } = module5;
-
-// Both crank-driven engines use the same six-spoke rim. A single index
-// shows rotation even at small angular increments.
-function spokedWheel(radius,angle) {
-  const ink = "var(--ink)", rim = "var(--trough)", hot = "var(--accent)";
-  return `<g class="flywheel" transform="rotate(${angle})">
-    <g transform="scale(${radius/77})">
-      ${Array.from({length:6},(_,i)=>`<path transform="rotate(${60*i})" d="M-6 -9L-3 -69H3L6 -9Z" fill="${rim}" stroke="var(--soft)" stroke-width="1.8"/>`).join("")}
-      <circle r="71" fill="none" stroke="${ink}" stroke-width="12"/>
-      <circle r="71" fill="none" stroke="${rim}" stroke-width="8"/>
-      <path d="M-8 -71H8" stroke="${hot}" stroke-width="8" stroke-linecap="round"/>
-      <circle r="13" fill="${rim}" stroke="${ink}" stroke-width="2"/>
-      <circle r="7" fill="var(--paper)" stroke="${ink}" stroke-width="2"/>
-    </g>
-  </g>`;
-}
-
-// The shaft points along y. The near face lies in the xz plane,
-// so rotate the circular drawing in that plane before projecting it.
-function wheelFace(depth, radius, angle, details) {
-  const back = depth ? `<path class="rim-depth" d="${isoRing("xz",0,-11,0,radius)}" fill="var(--trough)" stroke="var(--soft)" stroke-width="2"/>` : "";
-  const plane = depth ? isoPlane("xz")+" scale(1 -1)" : "scale(1)";
-  if (!details) {
-    const offset = depth ? `<circle class="rim-depth" transform="${isoPlane("xz",0,-9,0)}" r="${radius*71/77}" fill="none" stroke="var(--soft)" stroke-width="7"/>` : "";
-    return `${offset}<g transform="${plane}">${spokedWheel(radius,angle)}</g>`;
+// Yaw the whole bench within the common isometric camera so the two
+// parallel bores, on opposite ends of the shaft, do not hide each other.
+// The front view offsets the rear crank plane to separate the two rods.
+const yaw = -68*Math.PI/180;
+const along = iso(Math.cos(yaw),Math.sin(yaw),0);
+const shaft = iso(-Math.sin(yaw),Math.cos(yaw),0);
+function stirlingBench(depth, ox, oy) {
+  const [dx,dy] = depth ? along : [1,0];
+  const [bx,by] = depth ? shaft : [0,.9];
+  const point = (x,y,z=0) => [fmt(ox+dx*x+bx*y),fmt(oy+dy*x+by*y-z)];
+  const p = (...xyz) => point(...xyz).join(" ");
+  const plane = (x,y,z=0) => `matrix(${dx} ${dy} 0 1 ${p(x,y,z)})`;
+  const end = (x,y,radius,colour,bg="none") => depth ?
+    `<circle transform="matrix(${bx} ${by} 0 1 ${p(x,y)})" r="${radius}" fill="${bg}" stroke="${colour}" stroke-width="2"/>` :
+    line(`M${p(x,y,radius)}v${2*radius}`,colour);
+  // Offset of the two tangent generators in the local axial plane.
+  const k = depth ? by-dy*bx/dx : 0, scale = Math.hypot(1,k);
+  function shell(x0,x1,y,radius,bg,colour,opacity=1,air=false) {
+    const h = radius*scale, u = depth ? radius*bx*k/(dx*scale) : 0;
+    const a = x0-u, b = x1-u, w = x1-x0;
+    const d = `M${a} -${h}h${w}L${b+2*u} ${h}h-${w}Z`;
+    // The local y coordinate of an air rectangle is the piston travel.
+    // Project its ends onto the two chords joining the tangent points.
+    const volume = air
+      ? `<rect class="air" transform="matrix(${u/h} 1 1 0 ${x0} 0)" x="-${h}" width="${2*h}" height="${w}" fill="${bg}" opacity="${opacity}"/>`
+      : `<path d="${d}" fill="${bg}" opacity="${opacity}"/>`;
+    return `<g transform="${plane(0,y)}">${volume}
+      ${line(`M${a} -${h}h${w}M${a+2*u} ${h}h${w}`,colour)}
+    </g>${end(x0,y,radius,colour)}${end(x1,y,radius,colour)}`;
   }
-  return `${back}<g transform="${plane}">
-    <circle r="${radius}" fill="var(--trough)" stroke="var(--ink)" stroke-width="2.4"/>
-    <circle r="${radius - 9}" fill="var(--paper)" stroke="var(--soft)" stroke-width="1.8"/>
-    <g class="flywheel" transform="rotate(${angle})">
-      ${Array.from({length:6},(_,i)=>`<path transform="rotate(${60*i})" d="M0 6V${radius-10}" stroke="var(--edge)" stroke-width="3"/>`).join("")}
-      <path d="M-7 -${radius-5}h14" stroke="var(--accent)" stroke-width="7" stroke-linecap="round"/>
-      ${details}
-      <circle r="7" fill="var(--paper)" stroke="var(--ink)" stroke-width="2"/>
-      <circle r="3" fill="var(--soft)"/>
-    </g>
-  </g>`;
+  return {point,p,plane,end,shell,depth};
 }
 
-return {spokedWheel, wheelFace};
+return {stirlingBench};
 })();
 // labs/gamma.js
-const module7 = (() => {
+const module12 = (() => {
 const { spokedWheel } = module6;
-const { iso } = module5;
-const { linkage } = module4;
+const { stirlingBench } = module11;
+const { linkage } = module10;
 
 const ink="var(--ink)", soft="var(--soft)", edge="var(--edge)", pale="var(--well)";
 const hot="var(--accent)", cold="var(--blue)", paper="var(--paper)", fill="var(--trough)";
@@ -816,35 +1290,7 @@ const line = (d,colour,width=2,extra="") => `<path d="${d}" fill="none" stroke="
 const pin = (x,y,size,colour) => `<circle cx="${fmt(x)}" cy="${fmt(y)}" r="${size}" fill="${colour}" stroke="${ink}" stroke-width="1.7"/>`;
 const repeat = (n,fn) => Array.from({length:n},(_,i)=>fn(i)).join("");
 
-// Yaw the whole bench within the common isometric camera so the two
-// parallel bores, on opposite ends of the shaft, do not hide each other.
-// The front view offsets the rear crank plane to separate the two rods.
-const yaw = -68*Math.PI/180;
-const along = iso(Math.cos(yaw),Math.sin(yaw),0);
-const shaft = iso(-Math.sin(yaw),Math.cos(yaw),0);
-const rear = -88, front = 14;
-function camera(depth) {
-  const [dx,dy] = depth ? along : [1,0];
-  const [bx,by] = depth ? shaft : [0,.98];
-  const point = (x,y,z=0) => [fmt((depth ? 391 : 393)+dx*x+bx*y),fmt((depth ? 108 : 153)+dy*x+by*y-z)];
-  const p = (...xyz) => point(...xyz).join(" ");
-  const plane = (x,y,z=0) => `matrix(${dx} ${dy} 0 1 ${p(x,y,z)})`;
-  const end = (x,y,radius,colour,bg="none") => depth ?
-    `<circle transform="matrix(${bx} ${by} 0 1 ${p(x,y)})" r="${radius}" fill="${bg}" stroke="${colour}" stroke-width="2"/>` :
-    line(`M${p(x,y,radius)}v${2*radius}`,colour);
-  // Offset of the two tangent generators in the local axial plane.
-  const k = depth ? by-dy*bx/dx : 0, scale = Math.hypot(1,k);
-  function shell(x0,x1,y,radius,bg,colour,opacity=1) {
-    const h = radius*scale, u = depth ? radius*bx*k/(dx*scale) : 0;
-    const a = x0-u, b = x1-u, w = x1-x0;
-    const d = `M${a} -${h}h${w}L${b+2*u} ${h}h-${w}Z`;
-    return `<g transform="${plane(0,y)}">
-      <path d="${d}" fill="${bg}" opacity="${opacity}"/>
-      ${line(`M${a} -${h}h${w}M${a+2*u} ${h}h${w}`,colour)}
-    </g>${end(x0,y,radius,colour)}${end(x1,y,radius,colour)}`;
-  }
-  return {point,p,plane,end,shell,depth};
-}
+const rear = -126, front = 14;
 
 // The pin centre is a fixed distance r from the shaft at all times.
 // The crosshead is constrained to the bore axis and the pin-to-wrist
@@ -885,7 +1331,7 @@ function lamp(x,y,theta) {
 }
 
 function gammaStage({path,gas,depth=false}) {
-  const cam=camera(depth), {plane,p,shell,end,point} = cam;
+  const cam=stirlingBench(depth,depth?391:393,depth?115:149), {plane,p,shell,end,point} = cam;
   const theta=gas.angle, lead=path.lead*Math.PI/180;
   const xp = fmt(-powerRod-r+2*r*gas.power), xd = fmt(-displacerRod-r+2*r*gas.displacer);
   const head = -powerRod-r-8-powerGap, right = -146, left = right-96-2*r-hotGap-coldGap;
@@ -898,21 +1344,22 @@ function gammaStage({path,gas,depth=false}) {
   const flow = gas.flow>0 ? -1 : 1;
   const rpm = Math.round(gas.rpm)+" rpm";
   const guide = depth ? 255 : 257;
-  // A bypass around the displacer connects the hot and cold ends.
-  // The power cylinder opens into the cold end of this same sealed gas.
-  const passage = `M${p(head,rear)}L${p(head-11,rear)}L${p(head-11,-40)}L${p(right-3,-40)}L${p(right-3,front)}`;
-  const bypass = `M${left+3} 0V-38H${right-3}V0`;
+  // Both branches meet at a tee above the cold end. The power port is
+  // halfway into the head clearance, on the visible side of the barrel.
+  // Each branch carries a different flow, set by its chamber's gas mass.
+  const port = head+powerGap/2, tee = right-coldGap/2, bend = -73;
+  const passage = `M${p(port,rear+powerBore)}L${p(port,bend)}L${p(tee,bend)}L${p(tee,front,38)}`;
+  const bypass = `M${left+hotGap/2} ${-displacerBore}V-38H${tee}`;
+  const [tx,ty] = point(port,bend);
   return `<g class="gamma-engine" text-anchor="middle" stroke-linejoin="round" stroke-linecap="round">
     <desc id="heat-description">Gamma Stirling engine. Displacer leads the power piston by ${path.lead}°. One shared flywheel at ${rpm}. Hot end ${path.hot} K, cold end ${path.cold} K.</desc>
     <g class="shaft-stand">
-      ${line(`M${p(-168,front,-85)}L${p(0,front,-85)}L${p(0,-61,-85)}L${p(-145,-61,-85)}L${p(-145,rear,-85)}`,edge,5)}
-      ${[-61,-27].map(y => `<path d="M${p(-12,y,-85)}L${p(0,y)}L${p(12,y,-85)}Z" fill="${fill}" stroke="${soft}" stroke-width="2"/>
+      ${line(`M${p(-168,front,-85)}L${p(0,front,-85)}L${p(0,-82,-85)}L${p(-117,-82,-85)}L${p(-117,rear,-85)}`,edge,5)}
+      ${[-82,-27].map(y => `<path d="M${p(-12,y,-85)}L${p(0,y)}L${p(12,y,-85)}Z" fill="${fill}" stroke="${soft}" stroke-width="2"/>
         ${pin(...point(0,y),11,fill)}`).join("")}
       ${line(`M${p(0,rear+9)}L${p(0,0)}`,soft,9)}
-      ${line(`M${p(-168,front,-85)}L${p(-168,front,-displacerBore)}M${p(-145,rear,-85)}L${p(-145,rear,-powerBore)}`,soft,8,'stroke-linecap="butt"')}
+      ${line(`M${p(-168,front,-85)}L${p(-168,front,-displacerBore)}M${p(-117,rear,-85)}L${p(-117,rear,-powerBore)}`,soft,8,'stroke-linecap="butt"')}
     </g>
-    ${line(passage,soft,10)}${line(passage,pale,6)}
-    ${line(passage,cold,3,`class="power-flow" stroke-dasharray="2 10" stroke-dashoffset="${fmt(gas.powerMass*150)}"`)}
     <g class="power-cylinder">
       ${shell(head,-104,rear,powerBore,pale,soft)}
       ${shell(head,xp-8,rear,powerBore,cold,cold,.22)}
@@ -939,21 +1386,30 @@ function gammaStage({path,gas,depth=false}) {
         ${line(`M${-189-4*flow} -43l${6*flow} 5 ${-6*flow} 5`,ink,2.3)}
       </g>
     </g>
+    <g class="transfer-duct">
+      ${line(passage,soft,10)}${line(passage,pale,6)}
+      ${line(passage,cold,3,`class="power-flow" stroke-dasharray="2 10" stroke-dashoffset="${fmt(gas.powerMass*150)}"`)}
+      ${line(`M${p(tee,front,38)}L${p(tee,front,displacerBore)}`,soft,10)}
+      ${line(`M${p(tee,front,38)}L${p(tee,front,displacerBore)}`,pale,6)}
+      ${pin(...point(tee,front,38),5,cold)}
+    </g>
     ${linkageView(cam,theta+lead,front,xd,hot)}
     <circle class="wheel-handle" transform="${plane(0,0)}" r="77" fill="transparent"/>
     ${lamp(lampX,fmt(lampY+85),theta)}
     <g class="machine-labels">
-      ${text(111,23,"Power piston",cold,19)}
-      ${text(110,48,path.cold+" K",ink,19)}
-      ${line(`M170 26H${px}V${py}`,soft,1.5)}
+      ${text(72,23,"Power piston",cold,19)}
+      ${text(72,48,path.cold+" K",ink,19)}
+      ${line(`M134 24H${depth ? px : 168}V${py}H${px}`,soft,1.5)}
+      ${text(depth?52:116,83,"Gas duct",cold)}
+      ${line(`M${depth?94:158} 81L${tx-22} ${ty}H${tx-7}`,soft,1.5)}
       ${text(depth?56:54,depth?119:105,"Hot end",hot,18)}
       ${text(depth?56:54,depth?142:128,path.hot+" K",ink,19)}
-      ${line(`M${dx} ${dy}V${guide-9}H173`,soft,1.5)}
-      ${text(170,guide+15,"Displacer",hot,19)}
+      ${line(`M${dx} ${dy}V${guide-9}H155`,soft,1.5)}
+      ${text(155,guide+15,"Displacer",hot,19)}
       ${line(`M${wx} ${wy+4}V${guide-10}`,soft,1.5)}
       ${text(391,guide+13,"Flywheel",soft,18)}
       ${text(391,guide+40,rpm,ink,22)}
-      ${text(170,guide+40,"Lead "+path.lead+"°",ink,20)}
+      ${text(155,guide+40,"Lead "+path.lead+"°",ink,20)}
     </g>
   </g>`;
 }
@@ -961,7 +1417,7 @@ function gammaStage({path,gas,depth=false}) {
 return {gammaStage};
 })();
 // labs/gamma-plot.js
-const module8 = (() => {
+const module13 = (() => {
 const left = 82, right = 484, top = 48, base = 254;
 const round = n => Number(n.toFixed(2));
 const x = angle => round(left + (right - left) * angle / (2 * Math.PI));
@@ -1010,7 +1466,7 @@ function strokeChart({ path, gas }) {
 return {strokeChart};
 })();
 // js/stirling.js
-const module9 = (() => {
+const module14 = (() => {
 // Closed Stirling cycle, per kg of ideal diatomic air. Pressure in kPa,
 // v in m³/kg and specific energies in kJ/kg. Five active degrees of freedom.
 const R = 0.287;
@@ -1118,7 +1574,7 @@ function stirlingDrive(params = {}) {
 return {stirling, camPosition, stirlingDrive};
 })();
 // labs/flywheel.js
-const module10 = (() => {
+const module15 = (() => {
 const light = 0.04; // kg m²
 const left = 82, right = 484, top = 48, base = 254;
 const text = (x, y, value, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${value}</text>`;
@@ -1187,7 +1643,7 @@ function flywheelChart({ path, gas }) {
 return {flywheelChart};
 })();
 // js/vortex.js
-const module11 = (() => {
+const module16 = (() => {
 // Steady adiabatic separator. All readings are stagnation quantities
 // in the supply and outlet reservoirs. One kg of dry ideal air enters.
 // The split is a phenomenological input, not a vortex-flow prediction.
@@ -1224,7 +1680,7 @@ function vortex({ inlet = 300, pressure = 6, split = 50, separation = 50 } = {})
 return {vortex};
 })();
 // labs/vortex.js
-const module12 = (() => {
+const module17 = (() => {
 const { iso } = module5;
 // Counterflow Ranque–Hilsch tube. The two helices rotate in the same
 // sense but advance in opposite axial directions. Their pitch, speed
@@ -1275,27 +1731,59 @@ const spirals = [false,true].map(depth => ({
 function spiral(d, tone, width, t, front) {
   // Use the same travel time for each half turn in projection.
   const turns = tone === warm ? 4 : 5;
-  return `<g stroke="${tone}" fill="none" stroke-width="${width}">
-    <path d="${d}" opacity="${front ? .68 : .25}"/>
+  // Interrupt the blue core at each near crossing. On the opposite
+  // half of the turn the core is in front of a broken, dimmer line.
+  const over = front && tone === warm;
+  return `<g class="${front ? "near" : "far"}-turns" stroke="${tone}" fill="none" stroke-width="${width}" opacity="${front ? 1 : .55}">
+    ${over ? `<path d="${d}" stroke="${bore}" stroke-width="${width+3}"/>` : ""}
+    <path d="${d}" opacity="${front ? .84 : .7}" ${front ? "" : 'stroke-dasharray="5 7"'}/>
     <path d="${d}" pathLength="${turns*100}" stroke-dasharray="19 181" stroke-dashoffset="${fmt(-200*t + (front ? 0 : 100))}"/>
   </g>`;
 }
 
+// In the rotated tube frame a circular section has horizontal radius
+// r/√3. The cold nozzle faces away, so only its outer silhouette and
+// the longitudinal cut are visible. The hot end faces the viewer.
+const ellipseRadius = r => fmt(r/Math.sqrt(3));
 function casing(depth) {
-  const ring = (x,r,fill,stroke,id="") => `<ellipse ${id} cx="${x}" cy="162" rx="${fmt(r/Math.sqrt(3))}" ry="${r}" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>`;
-  return `${depth ? `
-    ${ring(86,54,wall,soft)}
-    <path d="M86 108H412V216H86Z" fill="${wall}"/>
-    ${ring(412,54,wall,soft)}
-    ${ring(412,43,bore,edge,'id="tube-bore"')}` : ""}
-  <path d="M52 150H98V119H412V205H98V174H52Z" fill="${bore}"/>
-  <path d="M86 108H110V119H98V150H52V141H86Z M145 108H412V119H145Z M52 174H98V205H412V216H86V183H52Z"
+  const shoulder = fmt(86 - Math.sqrt((54**2 - 21**2)/3));
+  const back = depth ? `<g class="far-nozzle" stroke="${soft}" stroke-width="2" fill="${wall}">
+    <path d="M86 108A${ellipseRadius(54)} 54 0 0 0 ${shoulder} 141H40V183H${shoulder}A${ellipseRadius(54)} 54 0 0 0 86 216H412V108Z"/>
+    <path d="M40 150H98V119H412A${ellipseRadius(43)} 43 0 0 1 412 205H98V174H40Z" fill="${bore}"/>
+  </g>` : `<path d="M52 150H98V119H412V205H98V174H52Z" fill="${bore}"/>`;
+  const outlet = depth ? 40 : 52;
+  return `${back}
+  <path d="M86 108H110V119H98V150H${outlet}V141H86Z M145 108H412V119H145Z M${outlet} 174H98V205H412V216H86V183H${outlet}Z"
     fill="${wall}" stroke="${soft}" stroke-width="2.2"/>
   <path d="M110 119V63H145V119" stroke="${soft}" fill="${wall}" stroke-width="2"/>
   <path d="M118 121V63H137V121" fill="${bore}"/>
   ${depth ? `<ellipse cx="127.5" cy="63" rx="17.5" ry="10.1" fill="${soft}"/>
-    <ellipse cx="127.5" cy="63" rx="10" ry="5.77" fill="${bore}"/>
-    ${ring(52,21,wall,soft)}${ring(52,12,bore,edge)}` : ""}`;
+    <ellipse cx="127.5" cy="63" rx="10" ry="5.77" fill="${bore}"/>` : ""}`;
+}
+
+// The right arc lies behind the cone and the left one passes in
+// front of its tip. Draw those two halves on either side of the valve.
+function hotRim(front) {
+  const sweep = front ? 0 : 1;
+  const arc = r => `M412 ${162-r}a${ellipseRadius(r)} ${r} 0 0 ${sweep} 0 ${2*r}`;
+  return `<g class="${front ? 'front' : 'back'}-rim">
+    <path d="${arc(54)}V205a${ellipseRadius(43)} 43 0 0 ${1-sweep} 0 -86Z" fill="${edge}"/>
+    <path d="${arc(54)}" stroke="${ink}" stroke-width="2" fill="none"/>
+    <path ${front ? 'id="tube-bore"' : ""} d="${arc(43)}" stroke="${soft}" stroke-width="2" fill="none"/>
+  </g>`;
+}
+
+function valve(tip, cone, depth) {
+  // Draw the two generators tangent to the projected circular face.
+  const radius = 34, rx = depth ? radius/Math.sqrt(3) : 0;
+  const x = fmt(cone-rx**2/(cone-tip));
+  const span = radius*Math.sqrt(1-(rx/(cone-tip))**2);
+  return `<g class="throttle">
+    <path d="M${tip} 162L${x} ${fmt(162-span)}V${fmt(162+span)}Z" fill="${wall}" stroke="${ink}" stroke-width="2.2"/>
+    ${depth ? `<ellipse cx="${cone}" cy="162" rx="${fmt(rx)}" ry="${radius}" fill="${wall}" stroke="${soft}" stroke-width="2"/>` : ""}
+    <path d="M${cone} 157H${cone+48}V167H${cone}Z" fill="${wall}" stroke="${soft}" stroke-width="2"/>
+    <path d="M${cone+48} 146v32" stroke="${ink}" stroke-width="6"/>
+  </g>`;
 }
 
 // The end view makes the inlet's tangential orientation visible.
@@ -1339,16 +1827,26 @@ function vortexStage({ path, t, leg, depth = false }) {
   const readings = (x, y, hotEnd) => text(x,y,hotEnd ? "Hot · "+(100-split)+"%" : "Cold · "+split+"%",hotEnd ? warm : cool,20)+
     text(x,y+28,temp(hotEnd ? hot : cold),ink,23);
   const labels = depth ? `
-    <path d="M228 46L215 34M306 101L293 119M455 172L415 220M152 163L194 139" stroke="${soft}" stroke-width="1.7" fill="none"/>
+    <path d="M228 46L215 34M306 101L293 119M455 180L415 220M152 163L187 125M76 31L106 48" stroke="${soft}" stroke-width="1.7" fill="none"/>
+    ${text(52,24,"Far end",soft,18)}${text(455,171,"Near end",soft,18)}
     ${region(0,268,31,"Inlet","M177 0H317V67H170Z",text(268,57,temp(inlet),soft,20))}
     ${region(1,319,86,"Outer swirl","M317 4H390V124L361 203L168 102V67H317Z","")}
-    ${region(2,455,159,"Valve","M330 218L390 120V16H510V314H330Z",readings(441,52,true)+handle)}
+    ${region(2,455,144,"Valve","M330 218L390 120V16H510V314H330Z",readings(441,52,true)+handle)}
     ${region(3,157,194,"Cold core","M0 0H170V102L329 200V314H0Z",readings(110,257,false))}` : `
     <path d="M257 76V96M438 76V91L413 122M257 231V222" stroke="${soft}" stroke-width="1.7" fill="none"/>
     ${region(0,128,21,"Inlet","M0 0H181V100H152V144H0Z",text(128,49,temp(inlet),soft,20))}
     ${region(1,257,61,"Outer swirl","M181 0H354V216H152V100H181Z","")}
     ${region(2,438,61,"Valve","M354 0H510V312H354Z",readings(426,263,true)+handle)}
     ${region(3,257,256,"Cold core","M0 144H354V180H152V216H354V312H0Z",readings(83,263,false))}`;
+  const weight = fmt(3+3*(1-fraction));
+  const bothSides = draw => [-1,1].map(side => `<g transform="translate(0 162) scale(1 ${side})">${draw(side)}</g>`).join("");
+  // Stagger the arrows by half a turn to keep them between crossings.
+  const hotPath = side => {
+    const first = side < 0 ? 220 : 190;
+    return flow("M127 36H412",warm,t,weight) + arrow(first,36,warm) + arrow(first+120,36,warm);
+  };
+  // The two hot paths are split at the annulus. The 285 units before
+  // the lip correspond to exactly fifteen periods of the dash pattern.
   return `<g class="plant vortex" data-cycle="vortex" text-anchor="middle" stroke-linecap="round" stroke-linejoin="round">
     <desc id="heat-description">Compressed air enters tangentially at ${temp(inlet)}. Outer flow moves right.
       ${100-split}% exits at ${temp(hot)}. The core returns left and ${split}% exits at ${temp(cold)}.</desc>
@@ -1359,27 +1857,22 @@ function vortexStage({ path, t, leg, depth = false }) {
     <path d="M122 87l5.5 6 5.5 -6" stroke="${ink}" stroke-width="3" fill="none"/>
     <g class="outer-vortex">
       ${spiral(paths.far,warm,3,t,false)}
-      ${[-1,1].map(side => `<g transform="translate(0 162) scale(1 ${side})">
-        ${flow("M127 36H361Q391 36 419 37L493 46",warm,t,fmt(3+3*(1-fraction)))}
-        ${arrow(220,36,warm)}${arrow(340,36,warm)}${arrow(495,46,warm)}
-      </g>`).join("")}
+      ${bothSides(hotPath)}
     </g>
     <g class="cold-core">
       ${spiral(paths.behind,cool,2,t,false)}
-      ${[-1,1].map(side => `<path transform="translate(0 162) scale(1 ${side})"
-        d="M345 32Q${tip+6} 4 ${tip-40} 0" fill="none" stroke="${cool}" stroke-width="3" opacity=".75"/>`).join("")}
+      ${bothSides(() => `<path d="M345 32Q${tip+6} 4 ${tip-40} 0" fill="none" stroke="${cool}" stroke-width="3" opacity=".75"/>`)}
       <path d="M${tip-35} 162H52" stroke="${cool}" opacity=".18" stroke-width="${fmt(11+12*fraction)}"/>
-      ${flow(`M${tip-28} 162H16`,cool,t,fmt(3+3*fraction))}
+      ${flow(`M${tip-28} 162H${depth ? 7 : 16}`,cool,t,fmt(3+3*fraction))}
       ${spiral(paths.inner,cool,2.5,t,true)}
-      ${arrow(252,162,cool,true)}${arrow(156,162,cool,true)}${arrow(13,162,cool,true)}
+      ${depth ? `<path d="M40 141A${ellipseRadius(21)} 21 0 0 0 40 183Z" fill="${wall}" stroke="${soft}" stroke-width="2"/>` : ""}
+      ${arrow(276,162,cool,true)}${arrow(156,162,cool,true)}${arrow(depth ? 4 : 13,162,cool,true)}
     </g>
     ${spiral(paths.near,warm,4,t,true)}
-    <g class="throttle">
-      <path d="M${cone} 157H${cone+48}V167H${cone}Z" fill="${wall}" stroke="${soft}" stroke-width="2"/>
-      <path d="M${tip} 162L${cone} 128V196Z" fill="${wall}" stroke="${ink}" stroke-width="2.2"/>
-      ${depth ? `<ellipse cx="${cone}" cy="162" rx="19.63" ry="34" fill="${wall}" stroke="${soft}" stroke-width="2"/>` : ""}
-      <path d="M${cone+48} 146v32" stroke="${ink}" stroke-width="6"/>
-    </g>
+    ${depth ? hotRim(false) : ""}
+    ${bothSides(() => flow("M412 36L493 46",warm,t,weight)+arrow(495,46,warm))}
+    ${valve(tip,cone,depth)}
+    ${depth ? hotRim(true) : ""}
     </g>
     ${labels}
   </g>`;
@@ -1388,7 +1881,7 @@ function vortexStage({ path, t, leg, depth = false }) {
 return {vortexStage};
 })();
 // labs/separation.js
-const module13 = (() => {
+const module18 = (() => {
 const hot = "var(--accent)", cold = "var(--blue)", ink = "var(--ink)", soft = "var(--soft)";
 const text = (x, y, label, colour = ink, size = 17, anchor = "middle") =>
   `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}" text-anchor="${anchor}">${label}</text>`;
@@ -1427,7 +1920,7 @@ function separationChart({ path: p }, plot) {
 return {separationChart};
 })();
 // js/staged.js
-const module14 = (() => {
+const module19 = (() => {
 // Mass routing in a closed staged-combustion cycle. Use rounded formula
 // masses (g/mol) for CH₄ + 2 O₂ → CO₂ + 2 H₂O. One equivalent weighs 80 g.
 // The ideal heat ledger burns just the matched amounts at each stage.
@@ -1475,7 +1968,7 @@ function staged({ variant = "full", crossfeed = 10, feed = 5 } = {}) {
 return {staged};
 })();
 // js/ramjet.js
-const module15 = (() => {
+const module20 = (() => {
 // Air-standard ramjet, evaluated in the engine frame per kilogram of air.
 // T in K, P in kPa, speed in m/s, h and kinetic energy in kJ/kg.
 // A subscript t denotes the state obtained by stopping the air isentropically.
@@ -1530,7 +2023,7 @@ function ramjet({ mach = 2, heat = 800, recovery = 95 } = {}) {
 return {ramjet};
 })();
 // labs/rocket-section.js
-const module16 = (() => {
+const module21 = (() => {
 const { isoPath, isoPlane, isoPoint, isoRing } = module5;
 
 // The two vertical turbopump assemblies sit on opposite sides of the
@@ -1654,8 +2147,8 @@ function rocketSection({full,left,right,t,frac,pipe,row,text,fuel,oxidiser}) {
 return {rocketSection};
 })();
 // labs/rocket.js
-const module17 = (() => {
-const { rocketSection } = module16;
+const module22 = (() => {
+const { rocketSection } = module21;
 
 // Schematic flow paths. Colours follow the fuel and oxidiser, then the
 // dominant reactant in each rich stream. Motion illustrates direction only.
@@ -1798,7 +2291,7 @@ function rocketStage({ path: {variant, split}, leg, t, depth }) {
 return {rocketStage};
 })();
 // labs/routing.js
-const module18 = (() => {
+const module23 = (() => {
 // Colours in the mass diagram track where the mass came from. They
 // do not imply intact molecules after combustion.
 const ink = "var(--ink)", soft = "var(--soft)", warm = "var(--accent)", cool = "var(--blue)";
@@ -1869,7 +2362,7 @@ function rocketChart(frame,plot) {
 return {rocketChart};
 })();
 // labs/jet-shell.js
-const module19 = (() => {
+const module24 = (() => {
 const { isoPath, isoRing } = module5;
 
 // Air moves along −y. The section plane passes through the centreline
@@ -1915,9 +2408,9 @@ function inletSpike() {
 return {station, sectionPath, jetShell, inletSpike};
 })();
 // labs/ramjet.js
-const module20 = (() => {
+const module25 = (() => {
 const { iso } = module5;
-const { jetShell, inletSpike, station, sectionPath } = module19;
+const { jetShell, inletSpike, station, sectionPath } = module24;
 
 // Schematic, in the engine frame. The flow streaks indicate direction.
 // The position marker follows the fluid element used in both charts.
@@ -2091,7 +2584,7 @@ function ramjetChart({ path, gas, t }, plot) {
 return {ramjetStage, ramjetChart};
 })();
 // js/brayton.js
-const module21 = (() => {
+const module26 = (() => {
 // Combustion and the open gas turbine share a basis of 1 kg of dry inlet
 // air, represented as O₂ + 3.76 N₂. Molar masses in kg/kmol.
 // Standard formation enthalpies in kJ/mol from the NIST Chemistry WebBook
@@ -2161,7 +2654,7 @@ function brayton({ ratio = 10, compressor = 85, turbine = 90,
 return {combustion, brayton};
 })();
 // js/fluid-data.js
-const module22 = (() => {
+const module27 = (() => {
 // Computed by oracle/fluids.py with CoolProp 7.2.0. See THIRD_PARTY_NOTICES.md.
 const water = {
   start: 30, step: 5, over: [5.0,10.0,20.0,30.0,40.0,50.0,60.0,80.0,100.0,120.0,140.0,160.0,180.0,200.0],
@@ -2364,8 +2857,8 @@ const r134a = {
 return {water, r134a};
 })();
 // js/fluids.js
-const module23 = (() => {
-const { water, r134a } = module22;
+const module28 = (() => {
+const { water, r134a } = module27;
 
 // Fixed-mass basis of 1 kg through steady-flow components. T in kelvin,
 // P in kPa, v in m³/kg, h, Q, W in kJ/kg and s in kJ/(kg K).
@@ -2537,21 +3030,20 @@ function refrigeration({ evaporator = -10, condenser = 40, compressor = 80 } = {
 return {rankine, refrigeration};
 })();
 // labs/cams.js
-const module24 = (() => {
-const { camPosition } = module9;
+const module29 = (() => {
+const { camPosition } = module14;
 const { wheelFace } = module6;
 
 const ink = "var(--ink)", paper = "var(--paper)";
 const colours = ["var(--accent)", "var(--blue)"];
 const fmt = x => Number(x.toFixed(3));
-const centre = 210;
 const stroke = 25;
 const offsets = [-72, 13];
 const grooves = new WeakMap();
 
-// Two concentric tracks on ONE face. The hot roller travels above
-// the shaft, the cold roller below it. For each shaft angle invert
-// the rotation to find the point machined into the face at rest.
+// Two tracks on one face. The rollers lie on opposite sides of the
+// horizontal diameter, drawn along the local y axis then rotated −90°.
+// Invert each rotation to find the point machined into the face at rest.
 function tracks(path) {
   if (grooves.has(path)) return grooves.get(path);
   const min = 1 / path.ratio;
@@ -2569,23 +3061,32 @@ function tracks(path) {
   return svg;
 }
 
-function camDrive({ gas, path, depth }, left, right) {
+function camDrive({ gas, path, depth }, cam, hotTravel, coldTravel, yoke, rodStart, spacing) {
   const angle = fmt(gas.angle*180/Math.PI);
-  // The rigid offset arms translate vertically with the pistons. Both
-  // rollers are on the vertical diameter, unchanged by the projection.
-  const arms = [left,right].map((height,side) => {
-    const x = side ? 165 : -165, y = fmt(offsets[side]+height);
-    const d = `M${x} ${fmt(100+height-centre)}V${y}H0`;
+  // Both rigid offset arms run in front of the disc. At each end a pin
+  // parallel to the shaft links the arm to its roller on the cam face.
+  const arms = [hotTravel,coldTravel].map((height,side) => {
+    const x = fmt(offsets[side]+height), z = side ? spacing : -spacing;
+    const d = `M${cam.p(rodStart+height,yoke,z)}L${cam.p(x,yoke,z)}L${cam.p(x,yoke)}`;
     return `<g class="yoke">
-      <path d="${d}" fill="none" stroke="${paper}" stroke-width="9"/>
-      <path d="${d}" fill="none" stroke="${ink}" stroke-width="4.5"/>
-      <circle cx="${x}" cy="${y}" r="4" fill="${colours[side]}"/>
-      <circle class="follower" cy="${y}" r="6.3" stroke="${ink}" stroke-width="2" fill="${paper}"/>
-      <circle cy="${y}" r="3.5" fill="${colours[side]}"/>
+      <path d="${d}" fill="none" stroke="${paper}" stroke-width="10"/>
+      <path d="${d}" fill="none" stroke="${ink}" stroke-width="5"/>
+      <path d="M${cam.p(x,yoke)}L${cam.p(x,0)}" stroke="var(--soft)" stroke-width="7"/>
+      <g transform="${cam.plane(0,yoke)} rotate(-90)">
+        <circle cx="${z}" cy="${x}" r="4" fill="${colours[side]}"/>
+        <circle cy="${x}" r="4" fill="${colours[side]}"/>
+      </g>
+      <g transform="${cam.plane(0,0)} rotate(-90)">
+        <circle class="follower" cy="${x}" r="4.8" stroke="${ink}" stroke-width="2" fill="${paper}"/>
+        <circle cy="${x}" r="2.7" fill="${colours[side]}"/>
+      </g>
     </g>`;
   }).join("");
-  return `<g class="cam-drive" transform="translate(255 ${centre})">
-    ${wheelFace(depth,82,angle,tracks(path))}
+  return `<g class="cam-drive">
+    ${depth ? `<circle class="rim-depth" transform="${cam.plane(0,-10)}" r="82" fill="var(--trough)" stroke="var(--soft)" stroke-width="2"/>` : ""}
+    <g transform="${cam.plane(0,0)} rotate(-90)">
+      ${wheelFace(false,82,angle,tracks(path))}
+    </g>
     ${arms}
   </g>`;
 }
@@ -2593,66 +3094,65 @@ function camDrive({ gas, path, depth }, left, right) {
 return {stroke, camDrive};
 })();
 // labs/stirling.js
-const module25 = (() => {
-const { camDrive, stroke } = module24;
-// Two equal bores share the total swept gas volume. During a transfer their
-// crowns move equal distances in opposite directions. Neglect pipe volume.
+const module30 = (() => {
+const { camDrive, stroke } = module29;
+const { stirlingBench } = module11;
+
+// Equal bores stacked on one bench. The volume transfer moves the crowns
+// by equal distances in opposite directions. Neglect duct volume and
+// clearance in the ideal cycle. Pistons only enlarges the visible stroke.
 const hot = "var(--accent)", cold = "var(--blue)", soft = "var(--soft)", ink = "var(--ink)";
+const paper = "var(--paper)", well = "var(--well)", fill = "var(--trough)";
 const fmt = x => Number(x.toFixed(3));
 const label = (x, y, text, fill = soft, size = 18) =>
   `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}">${text}</text>`;
+const line = (d,colour,width=2,extra="") =>
+  `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${width}" ${extra}/>`;
+const head = -252, spacing = 48, bore = 24, piston = 14;
 
-function cylinder(x, height, side, contact, direction, driven, depth) {
-  const roof = driven ? 85 : 95;
-  const y = fmt(roof + height);
-  const end = driven ? 127 : 236;
+function cylinder(cam, yoke, travel, side, contact, direction, driven) {
+  const z = side*spacing, x = head+travel, end = driven ? -169 : -103;
   const colour = side < 0 ? hot : cold;
-  const arrows = [-19, 0, 19].map(d => `<path d="M-11 ${d}h22m-6 -6 6 6-6 6"/>`).join("");
-  return `<g class="cylinder" transform="translate(${x} 0)">
-    <path d="M-57 ${end}V${roof}H-49V${end}ZM49 ${end}V${roof}H57V${end}Z" fill="var(--trough)" stroke="${soft}" stroke-width="2"/>
-    ${depth ? `<path d="M-57 ${roof-9}a57 32.91 0 0 1 114 0" stroke="${colour}" stroke-width="2" fill="none"/>
-      <path d="M-57 ${end}a57 32.9 0 0 0 114 0" fill="none" stroke="${soft}" stroke-width="1.7"/>` : ""}
-    <path d="M-62 ${end}h19m86 0h19" fill="none" stroke="${ink}" stroke-width="3"/>
-    <rect class="air" x="-48" y="${roof}" width="96" height="${fmt(height)}" fill="${colour}" opacity=".25"/>
-    <path d="M-57 ${roof}v-9h47v9Zm67 0v-9h47v9Z" stroke="${colour}" stroke-width="2" fill="var(--trough)"/>
-    <g transform="translate(0 ${y})">
-      ${driven ? "" : `<path d="M-6 15V73H6V15M-27 73H27V79H-27Z" stroke="${ink}" fill="var(--trough)" stroke-width="2"/>`}
-      <path d="M-47 0H47V24H25L18 17H-18L-25 24H-47Z" fill="var(--trough)" stroke="${ink}" stroke-width="2"/>
-      <path d="${depth ? "M-46 0a46 26.56 0 0 0 92 0" : "M-46 6H46"}" stroke="${soft}" stroke-width="2" fill="none"/>
-      <circle cy="12" r="6" fill="var(--paper)" stroke="${ink}" stroke-width="2"/>
-      ${direction && !driven ? `<path transform="translate(27 48) scale(1 ${direction})" d="M0 -12v24m-6 -6 6 6 6-6" stroke="${ink}" stroke-width="2.5" fill="none"/>` : ""}
+  const {p,plane,shell} = cam;
+  // Heat enters from below the hot bore and leaves above the cold bore.
+  const arrows = [-16,0,16].map(d => {
+    const edge = cam.depth ? 35 : 27;
+    return line(`M${p(head+27+d,yoke,side>0 ? edge : -edge-16)}v-16m-5 5 5-5 5 5`,colour,3);
+  }).join("");
+  return `<g class="cylinder" transform="translate(0 ${-z})">
+    ${shell(head,end,yoke,bore,well,soft)}
+    ${shell(head,x,yoke,bore,colour,colour,.27,true)}
+    ${shell(x,x+piston,yoke,bore-1,fill,ink)}
+    ${cam.end(x+piston,yoke,bore-1,ink,fill)}
+    ${cam.end(end,yoke,bore,soft)}
+    ${contact ? `<g class="contact">${arrows}</g>` : ""}
+    ${direction && !driven ? `<g transform="${plane(x+piston/2,yoke,-side*40)} scale(${direction} 1)">
+      ${line("M-12 0h24m-6 -4 6 4-6 4",ink,2.5)}</g>` : ""}
+  </g>`;
+}
+
+function conduit(cam,yoke,direction,fraction,level) {
+  // The pipe starts at the lower, hot head. During cooling the charge
+  // travels upwards through the regenerator to the cold cylinder.
+  const elbow = head-37;
+  const {p,plane} = cam;
+  const pipe = `M${p(head,yoke,-spacing)}L${p(elbow,yoke,-spacing)}L${p(elbow,yoke,spacing)}L${p(head,yoke,spacing)}`;
+  const dash = fmt(-direction*fraction*96);
+  const cells = Array.from({length:8},(_,i) => {
+    const share = Math.max(0,Math.min(1,8*level-i));
+    return `<rect x="-11" y="${19-6*i}" width="22" height="4" fill="var(--edge)"/>
+      <rect x="-11" y="${19-6*i}" width="${fmt(22*share)}" height="4" fill="${hot}"/>`;
+  }).join("");
+  return `<g class="regenerator">
+    ${line(pipe,soft,12)}${line(pipe,paper,8)}
+    ${direction ? line(pipe,ink,3,`class="flow" stroke-dasharray="1 10" stroke-dashoffset="${dash}"`) : ""}
+    <g transform="${plane(elbow,yoke)}">
+      <rect x="-15" y="-27" width="30" height="54" rx="4" stroke="${ink}" stroke-width="2" fill="${fill}"/>
+      ${cells}
+      ${direction ? `<g transform="scale(1 ${direction})">
+        <rect x="-8" y="-19" width="16" height="38" rx="4" fill="${paper}"/>
+        ${line("M0 12V-12m-5 6 5-6 5 6",ink,2.5)}</g>` : ""}
     </g>
-    ${contact ? `<g class="contact" transform="translate(${73 * side} 118)" stroke="${colour}" stroke-width="3" fill="none">${arrows}</g>` : ""}
-  </g>`;
-}
-
-function conduit(direction, fraction, driven) {
-  // Air enters the store from the hot side during cooling and flows
-  // back towards the hot side during reheating.
-  const end = driven ? 85 : 95;
-  const pipe = `M90 ${end}V69Q90 54 105 54H405Q420 54 420 69V${end}`;
-  const dash = fmt(-direction * fraction * 96);
-  return `<g fill="none" stroke-linecap="butt">
-    <path d="${pipe}" stroke="${soft}" stroke-width="16"/>
-    <path d="${pipe}" stroke="var(--well)" stroke-width="12"/>
-    ${direction ? `<path d="${pipe}" class="flow" stroke="${ink}" stroke-width="4" stroke-dasharray="1 15" stroke-dashoffset="${dash}" stroke-linecap="round"/>` : ""}
-  </g>`;
-}
-
-function store(level, direction, depth) {
-  const cells = Array.from({ length: 13 }, (_, i) => {
-    const fill = Math.max(0, Math.min(1, 13 * level - i));
-    return `<rect x="${-64 + 10 * i}" y="-18" width="8" height="36" rx="1" fill="var(--edge)"/>
-      <rect x="${-64 + 10 * i}" y="-18" width="${fmt(8 * fill)}" height="36" rx="1" fill="${hot}"/>`;
-  });
-  return `<g class="regenerator" transform="translate(255 54)">
-    ${depth ? `<path d="M-70 -20l12 -7H82V16L68 23Z" fill="var(--trough)" stroke="${soft}"/>` : ""}
-    <rect x="-70" y="-23" width="140" height="46" rx="5" stroke="${ink}" stroke-width="2" fill="var(--well)"/>
-    ${cells.join("")}
-    ${direction ? `<g transform="scale(${direction} 1)">
-      <rect x="-35" y="-11" width="70" height="22" rx="5" fill="var(--paper)"/>
-      <path d="M-24 0H24m-6 -6 6 6-6 6" stroke="${ink}" fill="none" stroke-width="3"/>
-    </g>` : ""}
   </g>`;
 }
 
@@ -2661,7 +3161,7 @@ function stirlingStage(frame) {
   const driven = path.drive === "wheel";
   const complete = t === 4;
   const fraction = (gas.progress ?? t) - leg;
-  const right = complete ? 0 : [0, fraction, 1, 1 - fraction][leg];
+  const coldShare = complete ? 0 : [0, fraction, 1, 1 - fraction][leg];
   const total = (driven ? stroke : 118) * gas.v / path.vMax;
   const shift = complete ? 0 : [0, 1, 0, -1][leg];
   const charge = gas.stored / path.capacity;
@@ -2672,38 +3172,39 @@ function stirlingStage(frame) {
   const heat = complete ? path.Q : Math.abs(gas.Q - path.states[leg].Q);
   const stored = gas.stored.toFixed(1) + " kJ/kg";
   const amount = heat.toFixed(1) + " kJ/kg";
-  const leftH = total * (1 - right), rightH = total * right;
+  const hotTravel = total * (1 - coldShare), coldTravel = total * coldShare;
+  const cam = stirlingBench(depth,depth ? 392 : 371,depth ? 110 : 164);
+  const yoke = depth ? 14 : 0;
+  const [rx,ry] = cam.point(head-37,yoke);
   return `<g text-anchor="middle" stroke-linecap="round" stroke-linejoin="round">
     <desc id="heat-description">Air at ${gas.T.toFixed(1)} K. Regenerator stores ${stored}. ${title} ${amount}.${driven ? " Shared flywheel at "+Math.round(gas.rpm)+" rpm." : ""}</desc>
-    ${label(90, 21, "Hot · " + path.hot + " K", hot)}
-    ${label(255, 21, "Regenerator", ink)}
-    ${label(420, 21, "Cold · " + path.cold + " K", cold)}
-    ${conduit(shift, fraction, driven)}
-    ${store(charge, shift, depth)}
-    ${driven ? camDrive(frame, leftH, rightH) : ""}
-    ${cylinder(90, leftH, -1, fromHot, complete ? 0 : [1, -1, 0, 1][leg], driven, depth)}
-    ${cylinder(420, rightH, 1, toCold, complete ? 0 : [0, 1, -1, -1][leg], driven, depth)}
-    ${driven ? "" : label(255, 106, "Stored energy")}
-    ${label(255, driven ? 101 : 132, stored, ink, 20)}
+    ${conduit(cam,yoke,shift,fraction,charge)}
+    ${cylinder(cam,yoke,hotTravel,-1,fromHot,complete ? 0 : [1,-1,0,1][leg],driven)}
+    ${cylinder(cam,yoke,coldTravel,1,toCold,complete ? 0 : [0,1,-1,-1][leg],driven)}
+    ${driven ? camDrive(frame,cam,hotTravel,coldTravel,yoke,head+piston,spacing) : ""}
+    ${label(79,18,"Regenerator")}
+    ${label(79,42,stored,ink,19)}
+    ${line(`M${rx-34} 51V${ry}H${rx-22}`,soft,1.5)}
+    ${label(164,66,"Cold · "+path.cold+" K",cold,19)}
+    ${label(143,depth ? 305 : 286,"Hot · "+path.hot+" K",hot,19)}
+    ${label(driven ? 244 : 401,driven ? 18 : 79,title,colour)}
+    ${label(driven ? 244 : 401,driven ? 42 : 104,amount,colour,20)}
     ${driven ? `
-    ${label(87, 211, title, colour)}
-    ${label(87, 237, amount, colour, 20)}
-    ${label(87, 275, "Shaft · "+Math.round(gas.angle*180/Math.PI)+"°")}
-    ${label(87, 300, Math.round(gas.rpm)+" rpm", ink, 21)}
-    ${label(421, 275, "Wheel energy")}
-    ${label(421, 300, gas.kinetic.toFixed(1)+" J", ink, 21)}
+      ${label(275,271,"Shaft · "+Math.round(gas.angle*180/Math.PI)+"°")}
+      ${label(275,297,Math.round(gas.rpm)+" rpm",ink,21)}
+      ${label(420,271,"Wheel energy")}
+      ${label(420,297,gas.kinetic.toFixed(1)+" J",ink,21)}
     ` : `
-    ${label(255, 171, "Air temperature")}
-    ${label(255, 197, gas.T.toFixed(1) + " K", ink, 21)}
-    ${label(255, 236, title, colour)}
-    ${label(255, 262, amount, colour, 21)}`}
+      ${label(401,192,"Air temperature")}
+      ${label(401,217,gas.T.toFixed(1)+" K",ink,21)}
+    `}
   </g>`;
 }
 
 return {stirlingStage};
 })();
 // labs/plant-depth.js
-const module26 = (() => {
+const module31 = (() => {
 const { iso, isoPath, isoPlane, isoPoint, isoRing } = module5;
 
 // World-space x and y are the two horizontal pipe runs. The z axis is
@@ -2862,8 +3363,8 @@ function isoPlant(frame, drawing) {
 return {isoPlant};
 })();
 // labs/plant.js
-const module27 = (() => {
-const { isoPlant } = module26;
+const module32 = (() => {
+const { isoPlant } = module31;
 
 // Schematics of steady flow. The four legs follow a fluid element. Arrows
 // show flow direction, while rotor speed and flame size are illustrative.
@@ -3065,10 +3566,10 @@ function plant({ path, gas, t, leg, depth = false }) {
 return {plant};
 })();
 // labs/combustion.js
-const module28 = (() => {
+const module33 = (() => {
 const { iso, isoRing } = module5;
-const { jetShell, station, sectionPath } = module19;
-const { combustion } = module21;
+const { jetShell, station, sectionPath } = module24;
+const { combustion } = module26;
 
 const text = (x, y, label, size = 18, fill = "var(--ink)", anchor = "middle") =>
   `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" text-anchor="${anchor}">${label}</text>`;
@@ -3159,7 +3660,7 @@ function burnerChart({ path }) {
 return {burner, productsChart, burnerChart};
 })();
 // labs/process-plot.js
-const module29 = (() => {
+const module34 = (() => {
 // Temperature–entropy, pressure–volume and pressure–enthalpy paths are
 // drawn from the model states. An irreversible path need not satisfy δq = T ds.
 const plots = new WeakMap();
@@ -3271,27 +3772,30 @@ function processPlot({ path, gas, leg, t }, plot) {
 return {processPlot};
 })();
 // labs/systems.js
-const module30 = (() => {
+const module35 = (() => {
 const { choice, range } = module0;
-const { gammaStirling } = module4;
-const { gammaStage } = module7;
-const { strokeChart } = module8;
-const { stirlingDrive } = module9;
-const { flywheelChart } = module10;
-const { vortex } = module11;
-const { vortexStage } = module12;
-const { separationChart } = module13;
-const { staged } = module14;
-const { ramjet } = module15;
-const { rocketStage } = module17;
-const { rocketChart } = module18;
-const { ramjetStage, ramjetChart } = module20;
-const { brayton } = module21;
-const { rankine, refrigeration } = module23;
-const { stirlingStage } = module25;
-const { plant } = module27;
-const { burner, burnerChart, productsChart } = module28;
-const { processPlot } = module29;
+const { fourStroke } = module4;
+const { fourStrokeStage } = module8;
+const { fourStrokePlot } = module9;
+const { gammaStirling } = module10;
+const { gammaStage } = module12;
+const { strokeChart } = module13;
+const { stirlingDrive } = module14;
+const { flywheelChart } = module15;
+const { vortex } = module16;
+const { vortexStage } = module17;
+const { separationChart } = module18;
+const { staged } = module19;
+const { ramjet } = module20;
+const { rocketStage } = module22;
+const { rocketChart } = module23;
+const { ramjetStage, ramjetChart } = module25;
+const { brayton } = module26;
+const { rankine, refrigeration } = module28;
+const { stirlingStage } = module30;
+const { plant } = module32;
+const { burner, burnerChart, productsChart } = module33;
+const { processPlot } = module34;
 
 const control = (label, min, max, step, initial, unit) => range(label, [min,max,step], initial, {unit});
 const fuel = choice("Fuel", [["methane","Methane · CH₄"],["hydrogen","Hydrogen · H₂"]], "methane");
@@ -3302,6 +3806,22 @@ const turbine = control("Turbine efficiency", 80, 100, 1, 90, "%");
 const air = { fuel, excess, ratio, compressor, turbine };
 
 const systems = [
+  {
+    name: "four-stroke", tab: "Four-stroke", compact: "Petrol & diesel", title: "Four-stroke combustion", fluid: "Ideal air",
+    line: "A spark ignites the petrol (gasoline) and air mixture. Diesel fuel ignites when sprayed into hot compressed air.",
+    phases: ["Intake","Compress","Power","Exhaust"], plots: ["timing","pv"],
+    calculate: fourStroke, pictures: {stage:fourStrokeStage, chart:fourStrokePlot},
+    params: {
+      cycle: choice("Fuel", [["petrol","Petrol"],["diesel","Diesel"]], "petrol", {
+        brings: value => value==="diesel" ? {compression:17, advance:8, duration:54} : {compression:10, advance:15, duration:36},
+      }),
+      compression: control("Compression ratio", 8, 20, .1, 10, "×"),
+      advance: control("Spark advance", 0, 30, 1, 15, "°"),
+      duration: control("Burn duration", 30, 80, 1, 36, "°"),
+      heat: control("Fuel energy per cycle", 0, 900, 5, 650, "J"),
+    },
+    prompt: "Change the timing advance. When does pressure peak relative to top dead centre at 360°? Compare the work over both turns.",
+  },
   {
     name: "stirling", tab: "Stirling", title: "Stirling engine", fluid: "Ideal air",
     line: "Watch the regenerator store heat as the air cools, then return it on the next heating stroke.",
@@ -3351,7 +3871,7 @@ const systems = [
     prompt: "Turn off the burner. Raise pressure recovery to 100%. What happens to the difference between flight and exhaust speeds?",
   },
   {
-    name: "staged-combustion", tab: "Staged combustion", compact: "Staged rocket", title: "Staged-combustion rocket", fluid: "Methane and oxygen", propulsion: true,
+    name: "staged-combustion", tab: "Rocket", compact: "Staged rocket", title: "Staged-combustion rocket", fluid: "Methane and oxygen", propulsion: true,
     line: "The rocket carries its own oxygen. Hot gas drives the pumps through turbines, then enters the main chamber to finish burning.",
     phases: ["Pump", "Preburn", "Turbine", "Chamber"], plots: ["routing", "release"],
     calculate: staged, pictures: { stage: rocketStage, chart: rocketChart },
@@ -3405,134 +3925,9 @@ const systems = [
 
 return {systems};
 })();
-// labs/slider-crank.js
-const module31 = (() => {
-const { iso, isoPlane } = module5;
-const { wheelFace } = module6;
-
-// Drawing coordinates are x across the bore, y along the crankshaft and
-// h down from the cylinder head end of the page (world z = −h).
-const mechanism = {
-  radius: 35, rod: 122.5, axis: 230, crownDepth: 18, skirt: 10,
-  bore: 35, wall: 6, barrelEnd: 164, pistonRadius: 34, skirtOpening: 26, crownThickness: 8,
-  smallEye: 7, bigEye: 10, halfWidth: 4, pinRadius: 5, webRadius: 8,
-  webInner: 6, webOuter: 12, bearing: 27, bush: 5,
-  wheelY: -50, wheelRadius: 55, bed: 288,
-};
-const { radius, rod, axis, crownDepth, bore, wall, barrelEnd, pistonRadius, skirt, skirtOpening, crownThickness,
-  smallEye, bigEye, halfWidth, pinRadius, webRadius, webInner, webOuter, bearing, bush,
-  wheelY, wheelRadius, bed } = mechanism;
-const ink = "var(--ink)", soft = "var(--soft)", accent = "var(--accent)";
-const body = "var(--trough)", paper = "var(--paper)", edge = "var(--edge)";
-const fmt = x => Number(x.toFixed(3));
-
-function sliderCrank(angle, compression) {
-  const x = -radius * Math.sin(angle), h = axis + radius * Math.cos(angle);
-  const wrist = h - Math.sqrt(rod ** 2 - x ** 2);
-  const crown = wrist - crownDepth;
-  const roof = axis - radius - rod - crownDepth - 2 * radius / (compression - 1);
-  return { x, h, wrist, crown, roof };
-}
-
-// Two main journals stop at the outer webs. Only the offset crankpin joins
-// them. At bottom dead centre the connecting rod passes through the gap.
-function runningGear({ x, h, wrist }, degrees, depth) {
-  const point = (x, y, h) => (depth ? iso(x, y, -h) : [x, h]).map(fmt).join(" ");
-  const plane = (x, y, h) => depth ? isoPlane("xz", x, y, -h) + " scale(1 -1)" : "translate(" + point(x, y, h) + ")";
-  const line = (x, y, h, y2, r, colour) => depth ? `<path d="M${point(x,y,h)}L${point(x,y2,h)}" stroke="${colour}" stroke-width="${2*r}" stroke-linecap="round"/>` : "";
-  const hub = (x, y, h, r, fill, outline = ink) =>
-    `<circle transform="${plane(x,y,h)}" r="${r}" fill="${fill}" stroke="${outline}" stroke-width="2"/>`;
-  function bearingBlock(y) {
-    return `<g class="bearing" transform="${plane(0,y,axis)}" stroke="${soft}" stroke-width="2" fill="${body}">
-      <path d="M-12 ${bed-axis}H12L7 9H-7Z"/><circle r="12"/><circle r="7" fill="${paper}"/>
-    </g>`;
-  }
-  function web(y, near) {
-    const shape = `<path d="M0 0V${radius}" stroke-linecap="round" stroke-width="${2*webRadius}"/>`;
-    return `<g class="crank-web">
-      ${depth ? `<g transform="${plane(0,y-(webOuter-webInner),axis)} rotate(${degrees})" stroke="${soft}">${shape}</g>` : ""}
-      <g transform="${plane(0,y,axis)} rotate(${degrees})" stroke="${near ? accent : edge}">
-        ${shape}<path d="M0 0V${radius}" stroke="${body}" stroke-width="5"/>
-      </g></g>`;
-  }
-  const heel = bearing + bush;
-  const base = depth ? `M${point(-14,heel,bed)}L${point(-14,-heel,bed)}L${point(14,-heel,bed)}L${point(14,heel,bed)}Z`
-    : `M-24 ${bed}h48v4h-48Z`;
-  const rear = `<g class="shaft" transform="translate(0 ${axis})">
-      <g transform="translate(${point(0,wheelY,0)})">${wheelFace(depth,wheelRadius,degrees,"")}</g>
-    </g>
-    <g class="frame" stroke="${soft}" stroke-width="2" fill="${body}">
-      <path d="${base}"/>
-      <path transform="${plane(0,-bearing,0)}" d="M-27 ${barrelEnd}L-6 ${axis}H6L27 ${barrelEnd}" stroke-width="5" fill="none"/>
-    </g>
-    ${bearingBlock(-bearing)}
-    ${line(0,wheelY,axis,-webOuter,pinRadius,ink)}
-    ${web(-webInner,false)}
-    ${hub(0,-webInner,axis,pinRadius,body,soft)}`;
-  // In the straight-on section the near bearing is removed alongside
-  // the front of the cylinder. Keep the web visible at dead centre.
-  // Keep the left strut of the near frame. The right side is cut away
-  // to expose the rod. Both feet meet the annular lip at the barrel end.
-  const strut = depth ? `<path class="barrel-support" transform="${plane(0,bearing,0)}"
-    d="M-27 ${barrelEnd}L-6 ${axis}" stroke="${soft}" stroke-width="5" stroke-linecap="round"/>` : "";
-  const front = `${web(webOuter,true)}
-    ${hub(x,webOuter,h,pinRadius,paper,ink)}
-    ${depth ? line(0,webOuter,axis,heel,pinRadius,ink) + strut + bearingBlock(bearing) : ""}
-    ${hub(0,heel,axis,pinRadius,ink,soft)}`;
-  const linkage = `<g class="connecting-rod" fill="none" stroke-linecap="round">
-      <path d="M0 ${fmt(wrist)}L${point(x,0,h)}" stroke="${paper}" stroke-width="13"/>
-      <path d="M0 ${fmt(wrist)}L${point(x,0,h)}" stroke="${soft}" stroke-width="8"/>
-      <path transform="${plane(0,halfWidth,0)}" d="M0 ${fmt(wrist)}L${fmt(x)} ${fmt(h)}" stroke="${ink}" stroke-width="8"/>
-      ${hub(0,halfWidth,wrist,smallEye,paper)}
-      ${hub(0,halfWidth,wrist,3,soft)}
-      ${hub(x,halfWidth,h,bigEye,paper)}
-      <g class="crankpin">
-        ${line(x,-webInner,h,webInner,pinRadius,accent)}
-        ${hub(x,webInner,h,pinRadius,accent)}
-      </g>
-    </g>`;
-  return { rear, linkage, front };
-}
-
-// Axial section through the cylinder. Its cut is perpendicular to the
-// horizontal sightline, along (1,−1,0), so both edges of the bore have
-// the same projected height. Only the rear half of the head remains.
-function cylinder({ roof, crown, wrist }, hot, direction, colour, depth) {
-  const scale = depth ? Math.sqrt(1.5) : 1;
-  const r = bore + wall, width = fmt(r * scale), top = fmt(roof - 7);
-  const head = depth ? `<path d="M-${width} ${top}a${width} ${fmt(r / Math.SQRT2)} 0 0 1 ${2*width} 0Z"
-    stroke="${colour}" stroke-width="1.6" fill="var(--well)"/>` : "";
-  const back = depth ? `a${bore} ${fmt(bore / Math.SQRT2)} 0 0 1 ${2*bore} 0` : `h${2*bore}`;
-  const height = fmt(crown - roof);
-  const underside = crownThickness - crownDepth;
-  const source = direction
-    ? `<g transform="translate(0 ${fmt(roof-20)}) scale(1 ${direction})" stroke="${colour}" stroke-width="3" stroke-linejoin="round" fill="none">
-      ${[-20,0,20].map(x => `<path d="M${x} -7v14m-5 -5l5 5 5 -5"/>`).join("")}</g>`
-    : `<path d="${Array.from({length:9},(_,i) => `M${-35+i*8} ${fmt(roof-1)}l5 -5`).join("")}" stroke="${colour}" stroke-width="1.3"/>`;
-  return `<g class="cylinder">${head}
-    <g transform="scale(${fmt(scale)} 1)">
-      <path d="M-${bore} ${top}V${barrelEnd}${back}V${top}Z" fill="var(--well)" stroke="${edge}" stroke-width="1.5"/>
-      <path d="M-${r} ${barrelEnd}V${top}H${r}V${barrelEnd}H${bore}V${fmt(roof)}H-${bore}V${barrelEnd}Z"
-        stroke="${soft}" fill="${body}" stroke-width="1.6"/>
-      <g class="charge" transform="translate(0 ${fmt(roof)})">
-        <rect x="-${bore}" width="${2*bore}" height="${height}" fill="var(--well)"/>
-        <rect x="-${bore}" width="${2*bore}" height="${height}" fill="var(--blue)" opacity="${fmt(.33*(1-hot))}"/>
-        <rect x="-${bore}" width="${2*bore}" height="${height}" fill="${accent}" opacity="${fmt(.92*hot)}"/>
-      </g>
-      <rect x="-${r}" y="${top}" width="${2*r}" height="7" fill="${body}" stroke="${colour}" stroke-width="1.7"/>
-      <path d="M-${r+3} ${barrelEnd}h11M${r+3} ${barrelEnd}h-11" stroke="${ink}" stroke-width="3"/>
-      <g class="piston" transform="translate(0 ${fmt(wrist)})" stroke="${ink}" stroke-width="1.8" fill="${body}">
-        <path d="M-${pistonRadius} -${crownDepth}H${pistonRadius}V${skirt}H${skirtOpening}V${underside}H12L8 4H-8L-12 ${underside}H-${skirtOpening}V${skirt}H-${pistonRadius}Z"/>
-        <path d="M-33 -13H33" stroke="${soft}" stroke-width="1.4"/>
-      </g>
-    </g>${source}</g>`;
-}
-
-return {mechanism, sliderCrank, runningGear, cylinder};
-})();
 // labs/crank.js
-const module32 = (() => {
-const { sliderCrank, runningGear, cylinder } = module31;
+const module36 = (() => {
+const { mechanism, sliderCrank, runningGear, cylinder } = module7;
 
 const ink = "var(--ink)", soft = "var(--soft)", warm = "var(--accent)", cool = "var(--blue)";
 const fmt = x => Number(x.toFixed(3));
@@ -3541,9 +3936,12 @@ const text = (x, y, label, colour = soft, size = 18) =>
 
 function crank({ path, gas, t, leg, kind, depth }) {
   const degrees = fmt(gas.angle * 180 / Math.PI);
-  const mechanism = sliderCrank(gas.angle, path.compression);
-  const { rear, linkage, front } = runningGear(mechanism, degrees, depth);
-  const { roof, crown } = mechanism;
+  const position = sliderCrank(gas.angle, path.compression);
+  const { rear, linkage, front } = runningGear(position, degrees, depth);
+  const { roof, crown } = position;
+  const r = mechanism.bore + mechanism.wall;
+  const head = fmt(roof - 4 - (depth ? r/2 : 0));
+  const charge = fmt((roof+crown)/2 + (depth ? mechanism.bore/2 : 0));
   const hot = Math.min(1, (gas.T - 300) / 1500);
   const complete = t === 4;
   const direction = complete ? 0 : leg === 1 ? 1 : leg === 3 ? -1 : 0;
@@ -3557,13 +3955,13 @@ function crank({ path, gas, t, leg, kind, depth }) {
   return `<g transform="translate(255 0)" text-anchor="middle">
     <desc id="heat-description">${title}, ${q}. Work ${exchange}. Flywheel at ${Math.round(gas.rpm)} rpm.</desc>
     <g stroke="var(--edge)" stroke-width="1.5" fill="none">
-      <path d="M-123 54H-88L-65 ${fmt(roof-4)}H-51"/>
-      <path d="M123 54H87L66 ${fmt((roof+crown)/2)}H51"/>
+      <path d="M-123 54H-88L-65 ${head}H${depth ? -36 : -41}"/>
+      <path d="M123 54H87L66 ${charge}H${depth ? 51 : 41}"/>
       <path d="M-115 226H-82L-53 241"/>
       <path d="M115 226H104L${depth ? '93 205' : '63 215'}"/>
     </g>
     ${rear}
-    ${cylinder(mechanism, hot, direction, colour, depth)}
+    ${cylinder(position, hot, direction, colour, depth)}
     ${linkage}
     ${front}
     ${text(-177, 47, title, colour)}
@@ -3582,7 +3980,7 @@ function crank({ path, gas, t, leg, kind, depth }) {
 return {crank};
 })();
 // labs/machine.js
-const module33 = (() => {
+const module37 = (() => {
 // The cycle is drawn slowly enough to follow. Advance in proportion to
 // shaft speed during motion, then hold dead centre to show heat transfer.
 function crankTimeline(path) {
@@ -3659,7 +4057,7 @@ const machineGuide = `<h3>A piston, a crank and a flywheel</h3>
 return {crankTimeline, cycleName, machineMath, machineSummary, machineGuide};
 })();
 // labs/kit/run.js
-const module34 = (() => {
+const module38 = (() => {
 // Adapted from QMKit demos/kit/run.js, MIT © 2026 Tony Yan. See THIRD_PARTY_NOTICES.md and tools/from-qmkit.mjs.
 const { settle } = module0;
 
@@ -3756,8 +4154,8 @@ const stepOf = (demo, end) => demo.clock.step ?? (Number.isFinite(end) ? end / 2
 return {randomFrom, Run, stepOf};
 })();
 // labs/particles.js
-const module35 = (() => {
-const { randomFrom } = module34;
+const module39 = (() => {
+const { randomFrom } = module38;
 const { R } = module1;
 
 // Each canonical velocity component has variance k_B T/m = RT/M. Use a
@@ -3833,7 +4231,7 @@ function position(i, dim, distance, traversals) {
 return {thermalScale, particleCount, resetParticles, speeds, refresh, position};
 })();
 // labs/units.js
-const module36 = (() => {
+const module40 = (() => {
 // Both conjugate pairs give joules when multiplied.
 const plane = { name: "Area", symbol: "A", unit: "m²", pressure: "Line pressure", pUnit: "N/m" };
 const space = { name: "Volume", symbol: "V", unit: "L", pressure: "Pressure", pUnit: "kPa" };
@@ -3842,9 +4240,9 @@ const units = dim => dim === 2 ? plane : space;
 return {units};
 })();
 // labs/chart.js
-const module37 = (() => {
+const module41 = (() => {
 const { R, entropyChange } = module1;
-const { units } = module36;
+const { units } = module40;
 
 const line = (x1, y1, x2, y2, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
 const label = (x, y, s, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${s}</text>`;
@@ -3971,11 +4369,11 @@ function chart(frame, ts = false) {
 return {pressureMax, pressureText, chart};
 })();
 // labs/chamber.js
-const module38 = (() => {
+const module42 = (() => {
 const { iso, isoPlane, isoRing } = module5;
-const { position, particleCount } = module35;
-const { units } = module36;
-const { pressureText } = module37;
+const { position, particleCount } = module39;
+const { units } = module40;
+const { pressureText } = module41;
 
 // Orthographic projection. The depth of a circular rim is 17 units for a
 // radius of 102. The scale reads the height at the side of the piston.
@@ -4166,16 +4564,16 @@ function chamber(frame, movable) {
 return {heightFor, travelHeight, isoHeight, particleProjection, moveParticles, chamber};
 })();
 // labs/models.js
-const module39 = (() => {
+const module43 = (() => {
 const { choice, define, range } = module0;
 const { state, process, paths, carnot, defaultInteractions } = module1;
 const { hottest, gasFloor, firstFloor, hotFloor, coldLimits } = module2;
 const { engineCycle } = module3;
-const { systems } = module30;
-const { crank } = module32;
-const { crankTimeline } = module33;
-const { chamber } = module38;
-const { chart } = module37;
+const { systems } = module35;
+const { crank } = module36;
+const { crankTimeline } = module37;
+const { chamber } = module42;
+const { chart } = module41;
 
 const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
 const model = choice("Equation of state", [
@@ -4307,7 +4705,7 @@ const labs = [gas, first, engine, machine, ...processLabs];
 return {gas, first, engine, machine, labs};
 })();
 // js/blackbody.js
-const module40 = (() => {
+const module44 = (() => {
 // Second radiation constant hc/k_B in nm·K, from the SI defining constants.
 const c2 = 6.62607015e-34 * 299792458 / 1.380649e-23 * 1e9;
 const xPeak = 4.965114231744276;
@@ -4387,9 +4785,9 @@ function blackbodyRGB(T) {
 return {peakMicrons, relativeRadiance, blackbodyRGB};
 })();
 // labs/colour.js
-const module41 = (() => {
+const module45 = (() => {
 const { temperatureAt, temperatureChange, temperatureRange, travel } = module2;
-const { blackbodyRGB } = module40;
+const { blackbodyRGB } = module44;
 
 // A fixed false-colour scale keeps the same temperature comparable between
 // experiments. Log spacing leaves room for the most common range (100–1500 K)
@@ -4470,10 +4868,10 @@ function referenceSetting(run, target) {
 return {thermalRGB, particleRGB, temperatureKey, temperatureScale, referenceSetting};
 })();
 // labs/distributions.js
-const module42 = (() => {
+const module46 = (() => {
 const { corrections } = module1;
-const { thermalScale, speeds } = module35;
-const { units } = module36;
+const { thermalScale, speeds } = module39;
+const { units } = module40;
 
 // Radial density of d independent N(0, σ²) components, with v in m/s.
 function speedLaw({ dim, T }) {
@@ -4587,8 +4985,8 @@ function correctionChart(gas) {
 return {speedLaw, histogram, speedChart, correctionChart};
 })();
 // labs/spectrum.js
-const module43 = (() => {
-const { blackbodyRGB, peakMicrons, relativeRadiance } = module40;
+const module47 = (() => {
+const { blackbodyRGB, peakMicrons, relativeRadiance } = module44;
 
 const text = (x, y, str, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${str}</text>`;
 const fmt = n => Number(n.toFixed(2));
@@ -4654,18 +5052,18 @@ function spectrumChart({ T }) {
 return {spectrumChart};
 })();
 // labs/texcast.js
-const module44 = (() => {
+const module48 = (() => {
 // TeXCast calls svg() in Node for a PDF page and mount() in the live deck.
 // Every mount has its own clock. A slide's time is the lab's path position
 // (one per leg), so reversing a transition reproduces the same picture.
-const { labs, gas, first, engine, machine } = module39;
-const { Run } = module34;
+const { labs, gas, first, engine, machine } = module43;
+const { Run } = module38;
 const { settle } = module0;
-const { particleProjection, travelHeight } = module38;
-const { particleRGB } = module41;
-const { speedChart, correctionChart } = module42;
-const { spectrumChart } = module43;
-const { flywheelChart } = module10;
+const { particleProjection, travelHeight } = module42;
+const { particleRGB } = module45;
+const { speedChart, correctionChart } = module46;
+const { spectrumChart } = module47;
+const { flywheelChart } = module15;
 
 const off = value => ["off", "false", "0", "no", "flat"].includes(String(value));
 const start = demo => demo === gas ? 1 : demo.steady ? 2 : 0;
@@ -4817,7 +5215,7 @@ function components(themes) {
 
 return {components};
 })();
-const components = module44.components({"light":{"ink":"#1b1a21","text":"#35333f","soft":"#5d5a6b","line":"#d4d2dc","paper":"#ffffff","strong":"#000000","edge":"#8b8798","mid":"#a5a1b2","well":"#f3f2f6","panel":"#f3f2f6","code":"#eceaf1","trough":"#d4d2dc","accent":"#ae531b","blue":"#166b9b","grid":"#d4d2dc"},"dark":{"ink":"#f1eff6","text":"#cfccd9","soft":"#a9a6b6","line":"#34323f","paper":"#000000","strong":"#ffffff","edge":"#5d5a6b","mid":"#6d6a7b","well":"#0d0c11","panel":"#131219","code":"#1b1a23","trough":"#2b2935","accent":"#ed9c65","blue":"#67c5ed","grid":"#34323f"}});
+const components = module48.components({"light":{"ink":"#1b1a21","text":"#35333f","soft":"#5d5a6b","line":"#d4d2dc","paper":"#ffffff","strong":"#000000","edge":"#8b8798","mid":"#a5a1b2","well":"#f3f2f6","panel":"#f3f2f6","code":"#eceaf1","trough":"#d4d2dc","accent":"#ae531b","blue":"#166b9b","grid":"#d4d2dc"},"dark":{"ink":"#f1eff6","text":"#cfccd9","soft":"#a9a6b6","line":"#34323f","paper":"#000000","strong":"#ffffff","edge":"#5d5a6b","mid":"#6d6a7b","well":"#0d0c11","panel":"#131219","code":"#1b1a23","trough":"#2b2935","accent":"#ed9c65","blue":"#67c5ed","grid":"#34323f"}});
 function register(deck = globalThis.TeXCast) {
   for (const [name, spec] of Object.entries(components)) deck.component(name, spec);
 }
