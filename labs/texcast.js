@@ -69,7 +69,7 @@ function pictureOf(run, options, seconds) {
     return picture==="stage" ? demo.pictures.stage(frame) : demo.pictures.chart(frame,picture);
   }
   const depth = options.depth && !(demo.name==="temperature" && run.frame.gas.dim===2);
-  const frame = { ...run.frame, depth, light:options.theme==="light", camera:projectionCamera(depth,options.camera), plot:options.plot, front: !depth };
+  const frame = { ...run.frame, params:run.params, depth, light:options.theme==="light", camera:projectionCamera(depth,options.camera), plot:options.plot, front: !depth };
   if (picture === "stage") {
     const projected = frame.camera && spatial(demo,frame);
     const body = projected?.svg ?? demo.pictures.stage(frame, false);

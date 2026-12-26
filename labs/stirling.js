@@ -1,6 +1,7 @@
 import { benchFrame } from "./orbit.js";
 import { camDrive, stroke } from "./cams.js";
 import { stirlingBench } from "./bench.js";
+import { heatWidth, matrixCell, reservoirTint } from "./piston-response.js";
 
 // Equal bores stacked on one bench. The volume transfer moves the crowns
 // by equal distances in opposite directions. Neglect duct volume and
@@ -18,19 +19,19 @@ const head = -252, spacing = 48, bore = 24, piston = 14;
 // arrows beyond the outer tangents and the travel arrows on the pistons.
 const heatEdge = cam => cam.camera ? bore*cam.radialScale+4 : cam.depth ? 35 : 27;
 
-function cylinder(cam, yoke, travel, side, contact, direction, driven) {
+function cylinder(cam, yoke, travel, side, contact, direction, driven, tint) {
   const z = side*spacing, x = head+travel, end = driven ? -169 : -103;
   const colour = side < 0 ? hot : cold;
   const {p,plane,shell} = cam;
   // Heat enters from below the hot bore and leaves above the cold bore.
   const arrows = [-16,0,16].map(d => {
     const edge = heatEdge(cam);
-    return line(`M${p(head+27+d,yoke,side>0 ? edge : -edge-16)}v-16m-5 5 5-5 5 5`,colour,3);
+    return line(`M${p(head+27+d,yoke,side>0 ? edge : -edge-16)}v-16m-5 5 5-5 5 5`,colour,contact);
   }).join("");
   const arrow = "M-12 0h24m-6 -4 6 4-6 4";
   return `<g class="cylinder" transform="translate(0 ${-z})">
     ${shell(head,end,yoke,bore,well,soft)}
-    ${shell(head,x,yoke,bore,colour,colour,.27,true)}
+    ${shell(head,x,yoke,bore,colour,colour,tint,true)}
     ${shell(x,x+piston,yoke,bore-1,fill,ink)}
     ${cam.end(x+piston,yoke,bore-1,ink,fill)}
     ${cam.end(end,yoke,bore,soft)}
@@ -40,7 +41,7 @@ function cylinder(cam, yoke, travel, side, contact, direction, driven) {
   </g>`;
 }
 
-function conduit(cam,yoke,direction,fraction,level) {
+function conduit(cam,yoke,direction,fraction,path,gas) {
   // The pipe starts at the lower, hot head. During cooling the charge
   // travels upwards through the regenerator to the cold cylinder.
   const elbow = head-37;
@@ -48,9 +49,9 @@ function conduit(cam,yoke,direction,fraction,level) {
   const pipe = `M${p(head,yoke,-spacing)}L${p(elbow,yoke,-spacing)}L${p(elbow,yoke,spacing)}L${p(head,yoke,spacing)}`;
   const dash = fmt(-direction*fraction*96);
   const cells = Array.from({length:8},(_,i) => {
-    const share = Math.max(0,Math.min(1,8*level-i));
-    return `<rect x="-11" y="${19-6*i}" width="22" height="4" fill="var(--edge)"/>
-      <rect x="-11" y="${19-6*i}" width="${fmt(22*share)}" height="4" fill="${hot}"/>`;
+    const {active,full} = matrixCell(path,gas,8,i);
+    return `<rect x="-11" y="${19-6*i}" width="${fmt(22*active)}" height="4" fill="${soft}"/>
+      <rect x="-11" y="${19-6*i}" width="${fmt(22*full)}" height="4" fill="${hot}"/>`;
   }).join("");
   return `<g class="regenerator">
     ${line(pipe,soft,12)}${line(pipe,paper,8)}
@@ -73,7 +74,8 @@ export function stirlingStage(frame) {
   const coldShare = complete ? 0 : [0, fraction, 1, 1 - fraction][leg];
   const total = (driven ? stroke : 118) * gas.v / path.vMax;
   const shift = complete ? 0 : [0, 1, 0, -1][leg];
-  const charge = gas.stored / path.capacity;
+  const {warm,cool} = reservoirTint(path);
+  const width = heatWidth(path,leg);
   const fromHot = !complete && (leg === 0 || (leg === 3 && path.regeneration < 100));
   const toCold = !complete && (leg === 2 || (leg === 1 && path.regeneration < 100));
   const title = complete ? "Net heat" : fromHot ? "Heat in" : toCold ? "Heat out" : "External heat";
@@ -85,9 +87,9 @@ export function stirlingStage(frame) {
   const cam = stirlingBench(depth,depth ? 392 : 371,depth ? 110 : 164,camera);
   const yoke = depth ? 14 : 0;
   const [rx,ry] = cam.point(head-37,yoke);
-  const model = `    ${conduit(cam,yoke,shift,fraction,charge)}
-    ${cylinder(cam,yoke,hotTravel,-1,fromHot,complete ? 0 : [1,-1,0,1][leg],driven)}
-    ${cylinder(cam,yoke,coldTravel,1,toCold,complete ? 0 : [0,1,-1,-1][leg],driven)}
+  const model = `    ${conduit(cam,yoke,shift,fraction,path,gas)}
+    ${cylinder(cam,yoke,hotTravel,-1,fromHot ? width : 0,complete ? 0 : [1,-1,0,1][leg],driven,warm)}
+    ${cylinder(cam,yoke,coldTravel,1,toCold ? width : 0,complete ? 0 : [0,1,-1,-1][leg],driven,cool)}
     ${driven ? camDrive(frame,cam,hotTravel,coldTravel,yoke,head+piston,spacing) : ""}
 `;
   const body = camera ? benchFrame(cam,model,[

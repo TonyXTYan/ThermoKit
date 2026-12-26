@@ -9,7 +9,7 @@ import { contactChart } from "./contact-plot.js";
 import { systems } from "./systems.js";
 import { crank } from "./crank.js";
 import { crankTimeline } from "./machine.js";
-import { chamber } from "./chamber.js";
+import { chamber, carnotCapacity } from "./chamber.js";
 import { chart } from "./chart.js";
 
 const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
@@ -125,8 +125,12 @@ export const engine = define({
   },
   simulate(params) {
     const { dim, model, hot, cold, ratio, mode } = params;
-    const path = carnot(1, hot, cold, ratio, 10, mode !== "engine", Number(dim), model, params);
-    return simulation({ path, capacity: Math.max(...path.states.map(s => s.V)) });
+    const initialSize = 10;
+    const path = carnot(1, hot, cold, ratio, initialSize, mode !== "engine", Number(dim), model, params);
+    // Size the ruler for the whole ratio slider. The ideal adiabat gives
+    // the largest stroke because excluded volume reduces the expansion.
+    const maximum = initialSize * engine.params.ratio.max * (hot / cold) ** (Number(dim) / 2);
+    return simulation({ path, capacity: carnotCapacity(maximum) });
   },
 });
 

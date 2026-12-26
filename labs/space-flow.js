@@ -1,7 +1,9 @@
 import { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, add, label } from "./space.js";
 import { jetReadings, tracer } from "./ramjet.js";
-import { endView } from "./vortex.js";
+import { endView, outletThermometer } from "./vortex.js";
 import { station } from "./jet-shell.js";
+import { burnerSignals, heatSignal, outletDial, throatRadius } from "./plant-response.js";
+import { jetSignals, rocketSignals, outletWidth } from "./flow-signals.js";
 
 // Use the projected positions, including when the camera is behind
 // the apparatus. The text stays horizontal and outside the moving parts.
@@ -61,21 +63,23 @@ export function ductSpace(f,burner) {
     else parts[k]+=skin;
   });
   const intake=[[-43,10],[0,10],[53,22],[98,27],[147,27]];
-  const exit=[[147,27],[196,27],...(mach>1?[[249,10]]:[]),[296,profile.at(-1)[1]*.49],[345,profile.at(-1)[1]*.49]];
+  const jet=burner?burnerSignals(p):jetSignals(p);
+  const exit=burner?[[212,9],[352,9]]:[[147,27],[196,27],...(mach>1?[[249,10]]:[]),
+    [296,profile.at(-1)[1]*.49],[296+jet.reach,profile.at(-1)[1]*.49]];
   for(const sign of [-1,1]) {
     const stream=pts=>pts.map(([s,r])=>station(s,sign*r));
-    const entry=stream(intake.slice(0,2)), outlet=stream(burner?[[212,9],[352,9]]:exit);
-    const air=flow(entry,cold,t)+c.arrow(entry[0],entry[1],cold);
+    const entry=stream(intake.slice(0,2)), outlet=stream(exit);
+    const air=flow(entry,cold,t,jet.intake)+c.arrow(entry[0],entry[1],cold);
     if (burner) model+=air;
     else parts[0]+=air;
-    model+=flow(stream(burner?[[0,19],[50,19],[98,35],[147,35],[170,12]]:intake.slice(1)),cold,t)+
-      flow(outlet,colour,t)+c.arrow(outlet.at(-2),outlet.at(-1),colour);
+    model+=flow(stream(burner?[[0,19],[50,19],[98,35],[147,35],[170,12]]:intake.slice(1)),cold,t,jet.intake)+
+      flow(outlet,colour,t,jet.exhaust)+c.arrow(outlet.at(-2),outlet.at(-1),colour);
     if (burner) model+=line(stream([[50,7],[110,25],[205,25],[258,15]]),soft,3);
   }
   if(burner) {
     const tone=p.burn.fuel==="hydrogen"?cold:hot;
-    model+=tube(station(0),station(86),1,12,6,soft,wall,1)+line([station(-37),station(86)],tone,4)+
-      flame(c,station(86),station(86+85*(4.5/p.burn.excess)**.8),1,tone,19);
+    model+=tube(station(0),station(86),1,12,6,soft,wall,1)+line([station(-37),station(86)],tone,jet.fuelWidth)+
+      flame(c,station(86),station(86+135*jet.flame),1,tone,19);
     model=`<g class="burner-core">${model.replaceAll('stroke-dasharray="3 12"','class="stream" stroke-dasharray="3 12"')}</g>`;
     return {c,model,notes:label(255,22,"Burner",tone),labels:[...sides(c,station(0),station(319),
       ["Inlet · "+Math.round(p.states[1].T)+" K",cold],["Outlet · "+Math.round(p.states[2].T)+" K",hot]),
@@ -91,15 +95,17 @@ export function ductSpace(f,burner) {
 
 export function plantSpace(f) {
   const {path:p,gas:g,t}=f;
+  const [a,b,h,d]=p.states;
   const air=p.cycle==="brayton", steam=p.cycle==="rankine";
   const c=scene(f.camera,air?[0,-40,10]:[0,0,0],620);
   const {flow,line,tube}=c;
   const active=t===4?4:f.leg;
   const bounds=[[],[],[],[]];
   const unit=(i,body)=>c.unit(i,active,body,i===0||i===3?cold:hot,bounds[i]);
-  const paint=(i,a,b,axis,r,R=r)=>{
+  const paint=(i,a,b,axis,r,R=r,highlight=false)=>{
     if(i===active) bounds[i].push(...circle(a,axis,r),...circle(b,axis,R));
-    return tube(a,b,axis,r,R,"currentColor","currentColor",active===i?.23:.06);
+    const tone=highlight?(i===1?hot:cold):"currentColor";
+    return tube(a,b,axis,r,R,tone,tone,highlight?.35:active===i?.23:.06);
   };
   const rotor=(i,centre,axis,length,r,R)=>{
     const at=x=>centre.map((v,j)=>j===axis?v+x:v);
@@ -112,19 +118,21 @@ export function plantSpace(f) {
     bounds[3]=exhaust;
     c.fit([[-206,0,0],[201,0,0],[-108,-105,12],...exhaust,...circle([-144,0,0],0,33),...circle([144,0,0],0,33)]);
     const fuel=p.burn.fuel==="hydrogen"?cold:hot;
-    const model=flow([[-206,0,0],[-144,0,0]],cold,t)+flow([[-56,0,0],[-56,-105,0],[-48,-105,12]],cold,t)+
-      flow([[48,-105,12],[56,-105,0],[56,0,0]],hot,t)+line([[-140,0,0],[201,0,0]],ink,4)+c.arrow([144,0,0],[201,0,0],ink,10)+
+    const burn=burnerSignals(p);
+    const model=flow([[-206,0,0],[-144,0,0]],cold,t)+flow([[-56,0,0],[-56,-105,0],[-48,-105,12]],cold,t,burn.intake)+
+      flow([[48,-105,12],[56,-105,0],[56,0,0]],hot,t,burn.exhaust)+line([[-140,0,0],[201,0,0]],ink,4)+
+      c.arrow([144,0,0],[201,0,0],ink,5+10*p.W/p.gross)+c.arrow([44,0,0],[-38,0,0],ink,5+10*p.drive/p.gross)+
       c.arrow([-206,0,0],[-164,0,0],cold)+c.arrow([-56,0,0],[-56,-57,0],cold)+c.arrow([56,-105,0],[56,-51,0],hot)+
-      c.order([[[-100,0,0],rotor(0,[-100,0,0],0,44,33,17)],
-        [[0,-105,12],unit(1,paint(1,[-48,-105,12],[48,-105,12],0,21)+line([[-108,-105,12],[-42,-105,12]],fuel,3)+
-          flame(c,[-42,-105,12],[180/p.burn.excess-30,-105,12],0,fuel,16))],
-        [[100,0,0],rotor(2,[100,0,0],0,44,17,33)],[[144,-113,0],unit(3,flow(exhaust,hot,t,active===3?7:3)+c.arrow(exhaust[1],exhaust[2],hot))]]);
+      c.order([[[-100,0,0],rotor(0,[-100,0,0],0,44,33,throatRadius(33,a,b))],
+        [[0,-105,12],unit(1,paint(1,[-48,-105,12],[48,-105,12],0,21)+line([[-108,-105,12],[-42,-105,12]],fuel,burn.fuelWidth)+
+          flame(c,[-42,-105,12],[-42+82*burn.flame,-105,12],0,fuel,16))],
+        [[100,0,0],rotor(2,[100,0,0],0,44,throatRadius(33,h,d),33)],[[144,-113,0],unit(3,flow(exhaust,hot,t,active===3?7:3)+c.arrow(exhaust[1],exhaust[2],hot))]]);
     return {c,model:`<g class="gas-turbine">${model}</g>`,notes:label(255,22,p.burn.symbol+" · Burner",fuel)+label(255,304,"Shaft",soft),
       labels:[...sides(c,[-100,0,0],[100,0,0],["Compressor",cold],["Turbine",hot]),...state]};
   }
   const corners=[[-112,-112,0],[112,-112,0],[112,112,0],[-112,112,0]];
   const centres=[[-112,0,0],[0,-112,0],[112,0,0],[0,112,0]];
-  c.fit([...corners,...circle([112,0,35],2,14),
+  c.fit([...corners,[-32,-170,0],[32,-170,0],[-32,170,0],[32,170,0],...circle([112,0,35],2,14),
     ...[-1,1].flatMap(i=>[-1,1].flatMap(j=>[
       ...circle([i*48,j*112,0],0,21),...circle([i*112,j*34,0],1,29)]))]);
   const colour=[steam?cold:hot,hot,cold,cold];
@@ -136,11 +144,19 @@ export function plantSpace(f) {
     line([[112,0,0],[112,0,35]],ink,4)+c.ring([112,0,35],2,14,ink,3));
   function coil(i,y) {
     const pipe=samples(80,t=>[(i===1?1:-1)*(91*t-45.5),y+13*Math.cos(8*Math.PI*t),13*Math.sin(8*Math.PI*t)]);
-    return unit(i,paint(i,[-48,y,0],[48,y,0],0,21)+flow(pipe,i===1?hot:cold,t));
+    const signal=heatSignal(p,i,f.params?.task), tone=i===1?hot:cold;
+    const arrows=[-27,27].map(x=>{
+      const near=[x,y+Math.sign(y)*26,0], far=[x,near[1]+Math.sign(y)*signal.length,0];
+      const ends=signal.enters?[far,near]:[near,far];
+      return line(ends,tone,signal.width)+c.arrow(...ends,tone,6+signal.width*.6);
+    }).join("");
+    return unit(i,paint(i,[-48,y,0],[48,y,0],0,21,21,signal.useful)+flow(pipe,tone,t)+arrows);
   }
-  const parts=[rotor(0,centres[0],1,steam?16:34,steam?28:14,28),coil(1,-112),
-    steam?rotor(2,centres[2],1,34,14,29):valve,coil(3,112)];
+  const parts=[rotor(0,centres[0],1,steam?16:34,steam?28:throatRadius(28,a,b),28),coil(1,-112),
+    steam?rotor(2,centres[2],1,34,throatRadius(29,h,d,true),29):valve,coil(3,112)];
   model+=c.order(parts.map((s,i)=>[centres[i],s]));
+  // Keep the screen-space gauge readable even when the loop is edge-on.
+  model+=outletDial(p,...c.pt(corners[2]));
   return {c,model,notes:label(255,22,state[0][0])+label(255,304,state[1][0]),
     labels:loopLabels(c,centres,[[steam?"Pump":"Compressor",cold],[steam?"Boiler":"Condenser",hot],
       [steam?"Turbine":"Valve",hot],[steam?"Condenser":"Evaporator",cold]])};
@@ -148,6 +164,7 @@ export function plantSpace(f) {
 
 export function rocketSpace(f) {
   const {t,path:p}=f, active=t===4?4:f.leg;
+  const signals=rocketSignals(p);
   const c=scene(f.camera,[0,0,-157],630,0), {line,tube,flow}=c;
   c.fit([...[-157,157].flatMap(x=>[[x,0,0],[x,0,-207]]),
     ...circle([0,0,-281],2,30),[0,0,-307]]);
@@ -157,19 +174,33 @@ export function rocketSpace(f) {
   for (const sign of [-1,1]) {
     const x=sign*119, col=sign<0?hot:cold;
     const burn=sign<0?p.variant!=="oxidiser":p.variant!=="fuel";
-    model+=unit(0,flow([[x,0,-1],[x,0,-25]],col,t)+blades(c,[x,0,-24],2,16,t,col))+shell(0,x,24,42,20,20);
-    if (burn) {
-      const tone=f.plot==="release"?cold:col;
-      model+=flow([[x,0,-42],[x,0,-105]],col,t)+shell(1,x,105,134,22,9,flame(c,[x,0,-108],[x,0,-135],2,tone,10))+
-        flow([[x,0,-134],[x,0,-153]],col,t)+shell(2,x,153,181,13,20,blades(c,[x,0,-173],2,16,t,ink))+
-        line([[x,0,-37],[x+sign*38,0,-37],[x+sign*38,0,-170],[x,0,-170]],soft,2,"none",'stroke-dasharray="5 5"')+
-        flow([[-x,0,-42],[-x,0,-70+sign*10],[x,0,-70+sign*10],[x,0,-105]],sign<0?cold:hot,t,1+p.split*9);
+    const stream=sign<0?signals.fuel:signals.oxygen;
+    const start=stream.cross?-70-sign*10:-42;
+    model+=unit(0,flow([[x,0,-1],[x,0,-25]],col,t,stream.inlet)+blades(c,[x,0,-24],2,16,t,col))+shell(0,x,24,42,20,20);
+    if (stream.cross) {
+      // Feed the inner side of the opposite preburner. Offset the lines
+      // in depth so the two full-flow crossfeeds pass without meeting.
+      const to=-x+sign*15;
+      model+=flow([[x,0,-42],[x,0,start]],col,t,stream.inlet)+
+        `<g class="crossfeed">${flow([[x,0,start],[to,sign*10,start],[to,sign*10,-105]],col,t,stream.cross)}</g>`;
     }
-    const delivery=flow([[x,0,burn?-181:-42],[x,0,-195],[sign*15,0,-209],[sign*15,0,-221]],col,t);
+    if (burn) {
+      const tone=f.plot==="release"?cold:col, size=stream.flame;
+      model+=flow([[x,0,start],[x,0,-105]],col,t,stream.local)+
+        shell(1,x,105,134,22,9,flame(c,[x,0,-108],[x,0,-108-26*size],2,tone,12*size))+
+        flow([[x,0,-134],[x,0,-153]],col,t,stream.outlet)+shell(2,x,153,181,13,20,blades(c,[x,0,-173],2,16,t,ink))+
+        line([[x,0,-37],[x+sign*38,0,-37],[x+sign*38,0,-170],[x,0,-170]],soft,2,"none",'stroke-dasharray="5 5"');
+    }
+    const delivery=flow([[x,0,burn?-181:start],[x,0,-195],[sign*15,0,-209],[sign*15,0,-221]],col,t,stream.outlet);
     model+=burn ? delivery : `<g class="bypass">${delivery}</g>`;
   }
+  // The single-turbine variants couple both pumps to the same drive.
+  if (p.variant!=="full") model+=line([[-119,0,-33],[119,0,-33]],soft,2,"none",'class="pump-drive" stroke-dasharray="5 5"');
+  const {main,plume}=signals;
   model+=shell(3,0,221,246,28,28)+shell(3,0,246,259,28,12)+shell(3,0,259,281,12,30)+
-    unit(3,flame(c,[0,0,-225],[0,0,-304],2,hot,15));
+    unit(3,flame(c,[0,0,-225],[0,0,-225-33*main],2,hot,21*main)+
+      '<g class="rocket-plume">'+tube([0,0,-259],[0,0,-281],2,8*plume,19*plume,hot,hot,.8)+
+      tube([0,0,-281],[0,0,-281-26*plume],2,19*plume,0,hot,hot,.8)+"</g>");
   return {c,model:`<g class="plant rocket">${model}</g>`,labels:[...sides(c,[-119,0,0],[119,0,0],
     ["Fuel · "+p.fuel.toFixed(2)+" kg/s",hot],["Oxygen · "+p.oxygen.toFixed(2)+" kg/s",cold]),
     ["Crossfeed · "+Math.round(p.split*100)+"%"],[f.gas.released.toFixed(2)+" MW"]]};
@@ -182,7 +213,7 @@ export function vortexSpace(f) {
   const inlet=[-99,31,102];
   const rim=x=>circle([x,0,0],0,49);
   c.fit([[-248,0,0],[235,0,0],...circle(inlet,2,15),...rim(-169),...rim(157),
-    [241,0,44],[241,0,-44]],462,210,255,163);
+    [241,0,44],[241,0,-44]],462,198,255,169);
 
   // A thin shell with an annulus at each end. The eye-facing half of
   // the outer helix crosses in front of the core, even when seen below.
@@ -220,7 +251,7 @@ export function vortexSpace(f) {
     }
     return unit(i,active,`<g class="${front?"near":"far"}-turns">${body}</g>`,tone);
   };
-  const core=unit(3,active,flow([[104,0,0],[-248,0,0]],cold,t,3+3*p.fraction)+
+  const core=unit(3,active,flow([[104,0,0],[-248,0,0]],cold,t,outletWidth(p.fraction))+
     arrow([0,0,0],[-66,0,0],cold)+arrow([-211,0,0],[-248,0,0],cold,10),cold);
   const valve=unit(2,active,`<g class="valve-handle">
     ${tube([cone-55,0,0],[cone,0,0],0,0,29,ink,wall,.98)}
@@ -229,7 +260,7 @@ export function vortexSpace(f) {
     ${line([[cone-12,0,0],[cone+47,0,0]],"transparent",36)}</g>`);
   const exhaust=[-1,1].map(k=>{
     const a=[105,0,33*k], b=[161,0,33*k], d=[241,0,44*k];
-    return unit(2,active,flow([a,b,d],hot,t,5-3*p.fraction)+arrow(a,[126,0,33*k],hot)+arrow(b,d,hot,10));
+    return unit(2,active,flow([a,b,d],hot,t,outletWidth(1-p.fraction))+arrow(a,[126,0,33*k],hot)+arrow(b,d,hot,10));
   }).join("");
   const caption=(i,body,tone=hot)=>unit(i,active,
     `<g font-weight="${active===i?600:400}">${body}</g>`,tone);
@@ -247,10 +278,12 @@ export function vortexSpace(f) {
   // At broadside the two ends are equidistant from the camera.
   const outlet=(sign,temperature,title,tone)=>{
     const depth=Math.abs(c.eye[0])<.01?"":sign===facing?"Near · ":"Far · ";
-    return {key:[title,tone],reading:depth+temperature.toFixed(1)+" K"};
+    return {key:[title,tone],reading:depth+temperature.toFixed(1)+" K",
+      gauge:x=>outletThermometer(x,55,p.inlet,temperature,tone)};
   };
   const outlets=sides(c,[-169,0,0],[157,0,0],
     outlet(-1,p.cold,"Cold · "+split+"%",cold),outlet(1,p.hot,"Hot · "+(100-split)+"%",hot));
   return {c,model,labels:outlets.map(o=>o.key),
-    notes:label(13,46,outlets[0].reading,ink,18,"start")+label(497,46,outlets[1].reading,ink,18,"end")};
+    notes:label(13,46,outlets[0].reading,ink,18,"start")+label(497,46,outlets[1].reading,ink,18,"end")+
+      outlets[0].gauge(69)+outlets[1].gauge(441)};
 }

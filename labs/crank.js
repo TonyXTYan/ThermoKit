@@ -1,19 +1,19 @@
 import { mechanism, sliderCrank, runningGear, cylinder } from "./slider-crank.js";
+import { heatInput, heatWidth } from "./piston-response.js";
 
 const ink = "var(--ink)", soft = "var(--soft)", warm = "var(--accent)", cool = "var(--blue)";
 const fmt = x => Number(x.toFixed(3));
 const text = (x, y, label, colour = soft, size = 18) =>
   `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}">${label}</text>`;
 
-export function crank({ path, gas, t, leg, kind, depth }) {
+export function crank({ path, gas, t, leg, kind, depth, light }) {
   const degrees = fmt(gas.angle * 180 / Math.PI);
   const position = sliderCrank(gas.angle, path.compression);
-  const { rear, linkage, front } = runningGear(position, degrees, depth);
+  const { rear, linkage, front } = runningGear(position, degrees, depth, path.inertia);
   const { roof, crown } = position;
   const r = mechanism.bore + mechanism.wall;
   const head = fmt(roof - 4 - (depth ? r/2 : 0));
   const charge = fmt((roof+crown)/2 + (depth ? mechanism.bore/2 : 0));
-  const hot = Math.min(1, (gas.T - 300) / 1500);
   const complete = t === 4;
   const direction = complete ? 0 : leg === 1 ? 1 : leg === 3 ? -1 : 0;
   const colour = direction > 0 ? warm : direction < 0 ? cool : soft;
@@ -32,11 +32,12 @@ export function crank({ path, gas, t, leg, kind, depth }) {
       <path d="M115 226H104L${depth ? '93 205' : '63 215'}"/>
     </g>
     ${rear}
-    ${cylinder(position, hot, direction, colour, depth)}
+    ${cylinder(position, gas.T, direction, colour, depth, light, heatWidth(path,leg))}
     ${linkage}
     ${front}
     ${text(-177, 47, title, colour)}
     ${text(-177, 74, q, direction ? colour : ink, 22)}
+    ${heatInput(-177,132,path,gas,leg)}
     ${text(177, 47, "Air")}
     ${text(177, 74, Math.round(gas.T) + " K", ink, 22)}
     ${text(177, 132, complete ? "Net work" : "Piston work")}

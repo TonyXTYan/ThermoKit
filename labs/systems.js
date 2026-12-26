@@ -73,7 +73,7 @@ export const systems = [
     line: "Follow air through the turbine cycle. Switch to Burner to see how the fuel and air ratio set the turbine inlet temperature.",
     phases: ["Compress", "Burn", "Expand", "Exhaust"], plots: ["ts", "pv"],
     calculate: brayton, pictures: { stage: plant, chart: processPlot }, params: air,
-    prompt: "Set both efficiencies to 100%. Increase the pressure ratio and watch the fraction of heat converted to net work.",
+    prompt: "Raise the pressure ratio. Watch the compressor outlet narrow. How much of the turbine’s work now drives the compressor?",
   },
   {
     name: "combustion", tab: "Burner", compact: "Brayton burner", title: "Brayton burner", fluid: "Dry air", steady: true,

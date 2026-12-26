@@ -1,4 +1,5 @@
 import { sliderCrank, runningGear, cylinder, sectionPlane } from "./slider-crank.js";
+import { heatInput } from "./piston-response.js";
 
 const ink = "var(--ink)", soft = "var(--soft)", hot = "var(--accent)", cold = "var(--blue)";
 const idle = "var(--trough)", paper = "var(--paper)";
@@ -43,11 +44,14 @@ function ignition(s,diesel,room) {
 // The head clearance is only a few pixels on a phone. Show an enlarged
 // section of the active component, driven by the same angular events.
 export function detail(s,path) {
-  const progress = (s.deg-path.start)/path.duration;
+  // The disc expands with the released fraction. Its intensity identifies
+  // the selected fuel energy independently of ignition timing.
+  const progress = path.heat ? s.Q/path.heat : 0;
+  const fuel = path.heat/900;
   const tone = s.burning ? hot : soft;
   const spray = [-1,-.5,0,.5,1].map(k => {
     const y = 20-5*Math.abs(k);
-    return `<path d="M0 1L${k*21} ${y}" stroke="${s.burning?ink:hot}" stroke-width="2.5" stroke-dasharray="2 4" stroke-dashoffset="${fmt(-s.deg)}"/>`;
+    return `<path d="M0 1L${k*21} ${y}" stroke="${s.burning?ink:hot}" stroke-width="${fmt(1.5+2*fuel)}" stroke-dasharray="2 4" stroke-dashoffset="${fmt(-s.deg)}"/>`;
   }).join("");
   const tip = path.diesel ? `<path d="M-5 -25V-16H-10V-8L-4 0H4L10 -8V-16H5V-25" fill="${idle}" stroke="${ink}" stroke-width="2"/>
     <path d="M0 -25V-5" stroke="${s.injecting?hot:soft}" stroke-width="4"/>
@@ -57,17 +61,16 @@ export function detail(s,path) {
     ${s.spark ? `<path d="M0 1L-4 6H3L0 11" stroke="${hot}" stroke-width="3.5" fill="none"/>` : ""}`;
   return `<g class="head-detail" transform="translate(-177 135)">
     <circle r="31" fill="var(--well)" stroke="${tone}" stroke-width="1.8"/>
-    ${s.burning ? `<circle cy="6" r="${fmt(6+18*progress)}" fill="${hot}" fill-opacity=".28" stroke="${hot}"/>` : ""}
+    ${s.burning ? `<circle class="burn" cy="6" r="${fmt(6+18*progress)}" fill="${hot}" fill-opacity="${fmt(.15+.56*fuel)}" stroke="${hot}"/>` : ""}
     ${tip}
   </g>`;
 }
 
-export function fourStrokeStage({path,gas:s,depth}) {
+export function fourStrokeStage({path,gas:s,depth,light,leg}) {
   // sliderCrank measures from bottom dead centre, our first stroke starts at the top.
   const mechanism = sliderCrank(s.angle+Math.PI,path.compression);
   const {roof,crown} = mechanism;
   const {rear,linkage,front} = runningGear(mechanism,fmt(s.deg+180),depth);
-  const warm = Math.min(1,Math.max(0,(s.T-300)/1500));
   const degree = Math.round(s.deg)+"°";
   const inlet = s.inletLift>0, outlet = s.exhaustLift>0;
   const inletStatus = s.deg===0 ? "Opening" : inlet ? "Open" : "Shut";
@@ -81,7 +84,7 @@ export function fourStrokeStage({path,gas:s,depth}) {
   return `<g class="four-stroke" transform="translate(255 0)" text-anchor="middle">
     <desc id="heat-description">${fuel} engine at ${degree}. ${s.phase}. Inlet ${inletStatus.toLowerCase()}, exhaust ${outletStatus.toLowerCase()}. ${control} ${event}.</desc>
     ${rear}
-    ${cylinder(mechanism,warm,null,s.burning?hot:soft,depth)}
+    ${cylinder(mechanism,s.T,null,s.burning?hot:soft,depth,light)}
     <g class="valve-head" transform="${sectionPlane(depth)}"><g transform="translate(0 ${fmt(roof)})">
       ${valve(s,true)}${valve(s,false)}
       ${ignition(s,path.diesel,crown-roof)}
@@ -100,6 +103,7 @@ export function fourStrokeStage({path,gas:s,depth}) {
     ${text(-177,192,event,live?hot:ink,21)}
     ${text(177,122,s.burning?"Burning":"Cylinder",s.burning?hot:soft)}
     ${text(177,150,Math.round(s.T)+" K",s.burning?hot:ink,22)}
+    ${heatInput(177,178,path,s,leg)}
     ${text(-177,235,"Crank")}${text(-177,261,degree,ink,22)}
     ${text(177,218,"Flywheel")}${text(177,246,s.deg<360?"Turn 1":"Turn 2",ink,21)}
   </g>`;

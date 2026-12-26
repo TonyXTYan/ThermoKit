@@ -1,4 +1,5 @@
 import { iso, isoPath, isoPlane, isoPoint, isoRing } from "./iso.js";
+import { burnerSignals, heatSignal, outletDial, throatRadius } from "./plant-response.js";
 
 // World-space x and y are the two horizontal pipe runs. The z axis is
 // vertical. Text and hit areas stay in screen coordinates.
@@ -78,8 +79,9 @@ function boiler(t) {
   </g>`;
 }
 
-function circuit({ cycle, active, t, gas }, {unit, arrow, pipe, text}) {
+function circuit({ cycle, active, t, gas, path, task }, {unit, arrow, pipe, text}) {
   const steam = cycle === "rankine";
+  const [a,b,c,d] = path.states;
   const phase = gas.quality > 0 && gas.quality < 1 ? Number((100 * gas.quality).toFixed(1)) + "% vapour" : gas.phase;
   const flow = (points, p, angle, colour) => pipe(isoPath(points), ...iso(...p), angle, colour, t);
   // Top and bottom exchangers along x, pump and expander along y.
@@ -87,13 +89,16 @@ function circuit({ cycle, active, t, gas }, {unit, arrow, pipe, text}) {
     const colour = top ? warm : cool;
     const coil = [[-48,0,0],[-40,0,0],[-40,0,13],[33,0,13],[33,0,0],[-33,0,0],[-33,0,-13],[40,0,-13],[40,0,0],[48,0,0]];
     const body = top && steam ? boiler(t) : flow(top ? coil : coil.reverse(), [0,0,0], top ? 210 : 30, colour);
-    return `<g class="plant-vessel">${at([0,top ? -112 : 112,0],shell(48,21,21,body))}</g>`;
+    const focus = heatSignal(path,top?1:3,task).useful;
+    const vessel = shell(48,21,21,body);
+    return `<g class="plant-vessel">${at([0,top ? -112 : 112,0],focus ? `<g color="${colour}">${vessel}</g>` : vessel)}</g>`;
   }
   function transfer(x,y,label,colour,angle) {
+    const signal = label.startsWith("Heat") ? heatSignal(path,y<0?1:3,task) : null;
     return `<g transform="translate(${x} ${y})">
       ${text(0,-19,label,colour)}
       <g transform="rotate(${angle})">
-        <path d="M-16 0H16" stroke="${colour}" stroke-width="2.5"/>
+        <path d="M-16 0H16" stroke="${colour}" stroke-width="${signal?.width ?? 2.5}"/>
         ${arrow(16,0,0,colour)}
       </g>
     </g>`;
@@ -104,23 +109,26 @@ function circuit({ cycle, active, t, gas }, {unit, arrow, pipe, text}) {
     ${flow([[112,0,0],[112,112,0],[48,112,0]],[112,67,0],150,cool)}
     ${flow([[-48,112,0],[-112,112,0],[-112,0,0]],[-112,70,0],-30,cool)}
     ${unit(active,0,steam?"Pump":"Compressor",-162,-116,[-224,-142,176,127],
-      at([-112,0,0],steam ? pump(t) : rotor(t,14,29,true)) + transfer(-201,-51,"Work in",soft,0),cool)}
+      at([-112,0,0],steam ? pump(t) : rotor(t,throatRadius(29,a,b),29,true)) + transfer(-201,-51,"Work in",soft,0),cool)}
     ${unit(active,1,steam?"Boiler":"Condenser",141,-124,[36,-142,196,126],
       exchanger(true) + transfer(194,-66,steam?"Heat in":"Heat out",warm,steam?150:-30),warm)}
     ${unit(active,2,steam?"Turbine":"Valve",167,135,[49,9,182,140],
-      at([112,0,0],steam ? rotor(t,14,29,true) : valve()) +
+      at([112,0,0],steam ? rotor(t,throatRadius(29,c,d,true),29,true) : valve()) +
       (steam ? transfer(198,91,"Work out",soft,0) : text(192,83,"Throttle")),warm)}
     ${unit(active,3,steam?"Condenser":"Evaporator",-121,135,[-237,13,201,139],
       exchanger(false) + transfer(-195,91,steam?"Heat out":"Heat in",cool,steam?150:-30),cool)}
+    ${outletDial(path,...iso(112,112,0))}
     ${text(0,-21,gas.T.toFixed(1) + " K",ink,22)}
     ${text(0,7,Number(gas.P.toPrecision(4)) + " kPa",ink,20)}
     ${text(0,34,phase,soft,18)}
   </g>`;
 }
 
-function brayton({ active, t, gas, burn }, {unit, arrow, pipe, text, flame}) {
+function brayton({ active, t, gas, burn, path }, {unit, arrow, pipe, text, flame}) {
+  const [a,b,c,d] = path.states;
+  const signal=burnerSignals(path);
   const fuel = burn.fuel === "hydrogen" ? cool : warm;
-  const length = 1.3*(4.5/burn.excess)**.8;
+  const length = 2.15*signal.flame;
   const flow = (points, p, angle, colour) => pipe(isoPath(points),...iso(...p),angle,colour,t);
   return `<g class="gas-turbine" transform="translate(230 150)">
     ${flow([[-206,0,0],[-140,0,0]],[-174,0,0],30,cool)}
@@ -130,15 +138,15 @@ function brayton({ active, t, gas, burn }, {unit, arrow, pipe, text, flame}) {
     ${arrow(...iso(201,0,0),30,ink)}
     ${text(210,106,"Work",ink)}
     ${unit(active,0,"Compressor",-132,20,[-209,-125,182,164],
-      text(-186,-119,"Air",cool) + at([-100,0,0],rotor(t,33,17)),cool)}
+      text(-186,-119,"Air",cool) + at([-100,0,0],rotor(t,33,throatRadius(33,a,b))),cool)}
     ${unit(active,1,"Combustor",146,-121,[-72,-145,252,117],
       `<g class="plant-vessel">
         ${at([0,-105,12],shell(48,21,21,`<g transform="translate(${isoPoint(-43,0,0)}) rotate(120) scale(1 ${length})">${flame(t,fuel)}</g>`))}
-        ${line([[-108,-105,12],[-42,-105,12]],soft,3)}
+        ${line([[-108,-105,12],[-42,-105,12]],fuel,signal.fuelWidth)}
         ${text(-34,-112,burn.symbol,fuel)}
         ${arrow(...iso(-67,-105,12),30,ink)}
       </g>`,warm)}
-    ${unit(active,2,"Turbine",40,100,[2,0,174,120],at([100,0,0],rotor(t,17,33)),warm)}
+    ${unit(active,2,"Turbine",40,100,[2,0,174,120],at([100,0,0],rotor(t,throatRadius(33,c,d),33)),warm)}
     ${unit(active,3,"Exhaust",227,-84,[138,-106,126,159],
       flow([[145,0,0],[145,-113,0],[145,-113,79]],[145,-113,51],-90,warm),warm)}
     ${text(-26,33,"Shaft")}

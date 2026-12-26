@@ -909,7 +909,9 @@ with sync_playwright() as playwright:
     page.fill("#inertia", "0.04")
     assert page.is_hidden(".light-wheel")
     light = int(page.text_content("#chart").split("Swing ")[1].split(" rpm")[0])
+    rim = page.inner_html("#stage .flywheel")
     page.fill("#inertia", "0.2")
+    assert page.inner_html("#stage .flywheel") != rim
     assert page.is_visible(".light-wheel") and page.inner_text("#energy") == before
     assert int(page.text_content("#chart").split("Swing ")[1].split(" rpm")[0]) < light
     page.click("#plot-view")
@@ -1018,7 +1020,9 @@ with sync_playwright() as playwright:
     assert page.is_visible(".wheel-speed") and "rad/s" in page.inner_text("#substitution")
     page.fill("#inertia", "0.04")
     light = int(page.text_content("#chart").split("Swing ")[1].split(" rpm")[0])
+    rim = page.inner_html("#stage .flywheel")
     page.fill("#inertia", "0.2")
+    assert page.inner_html("#stage .flywheel") != rim
     assert int(page.text_content("#chart").split("Swing ")[1].split(" rpm")[0]) < light
     toggle_projection(page)
     assert page.is_hidden(".rim-depth")
@@ -1162,6 +1166,9 @@ with sync_playwright() as playwright:
         page.locator("#stage").press("ArrowRight")
         turned = page.inner_html("#stage")
         assert turned != relief, lab
+        if lab in ("rankine", "refrigeration"):
+            assert page.is_visible(".outlet-dial") and page.is_visible("#caption .outlet-reading")
+            assert "% liquid" in page.inner_text("#caption")
         if lab == "vortex":
             check_apparatus(page)
         assert page.is_visible(".orbit-model"), lab
@@ -1298,7 +1305,9 @@ with sync_playwright() as playwright:
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, delay=110)
     assert page.input_value("#time") == "1.5" and page.inner_text("#play") == "Play"
     assert "Wet steam" in page.inner_text("#internal")
+    before = page.inner_text("#caption .outlet-reading")
     page.fill("#superheat", "0")
+    assert page.inner_text("#caption .outlet-reading") != before and page.input_value("#time") == "1.5"
     page.click("#ph-view")
     assert page.is_visible("#chart .saturation")
     export_action(page, "#share")

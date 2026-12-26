@@ -1,7 +1,8 @@
 import { iso } from "./iso.js";
 import { jetShell, inletSpike, station, sectionPath } from "./jet-shell.js";
+import { jetSignals } from "./flow-signals.js";
 
-// Schematic, in the engine frame. The flow streaks indicate direction.
+// Streak weights compare flight and exit speed in the engine frame.
 // The position marker follows the fluid element used in both charts.
 const ink = "var(--ink)", soft = "var(--soft)", line = "var(--line)";
 const paper = "var(--paper)", metal = "var(--trough)";
@@ -10,9 +11,9 @@ const names = ["Flight", "Diffuser", "Burner", "Nozzle"];
 const fmt = x => Number(x.toFixed(2));
 const text = (x, y, label, colour = ink, size = 18, anchor = "middle") =>
   `<text x="${x}" y="${y}" text-anchor="${anchor}" fill="${colour}" font-size="${size}">${label}</text>`;
-const streak = (d, colour, offset) =>
-  `<path d="${d}" stroke="${colour}" opacity=".35" stroke-width="3.5"/>
-   <path d="${d}" stroke="${colour}" stroke-width="3.5" stroke-dasharray="9 21" stroke-dashoffset="${fmt(-offset)}"/>`;
+const streak = (d, colour, offset, width) =>
+  `<path d="${d}" stroke="${colour}" opacity=".35" stroke-width="${width}"/>
+   <path d="${d}" stroke="${colour}" stroke-width="${width}" stroke-dasharray="9 21" stroke-dashoffset="${fmt(-offset)}"/>`;
 
 function flame(t, heat) {
   if (!heat) return "";
@@ -59,20 +60,21 @@ const zoneColour = (i, path) => i < 2 || !path.heat ? cool : hot;
 
 function section(path, t, active) {
   const mach = path.states[4].mach;
+  const jet = jetSignals(path), end = 296 + jet.reach;
   const colour = zoneColour(3,path);
   const radius = 22 + 4*Math.max(0,mach-1);
   const throat = mach > 1 ? [[249,22]] : [];
   const profile = [[0,26],[98,42],[196,42],...throat,[296,radius]];
   const edges = [-43,0,98,196,296];
   const inlet = [[-43,10],[0,10],[53,22],[98,27],[147,27]];
-  const outlet = [[147,27],[196,27],...(mach > 1 ? [[249,10]] : []),[296,.49*radius],[345,.49*radius]];
+  const outlet = [[147,27],[196,27],...(mach > 1 ? [[249,10]] : []),[296,.49*radius],[end,.49*radius]];
   const flow = [-1,1].map(k => {
     const track = points => sectionPath(points.map(([s,r]) => [s,k*r]));
     return `<g fill="none" stroke-linecap="round" stroke-linejoin="round">
-      ${streak(track(inlet),cool,90*t)}
-      ${streak(track(outlet),colour,90*t)}
+      ${streak(track(inlet),cool,90*t,jet.intake)}
+      ${streak(track(outlet),colour,90*t,jet.exhaust)}
       <path d="${track([[-30,6],[-23,10],[-30,14]])}" stroke="${cool}" stroke-width="3"/>
-      <path d="${track([[337,.49*radius-4],[345,.49*radius],[337,.49*radius+4]])}" stroke="${colour}" stroke-width="3"/>
+      <path d="${track([[end-8,.49*radius-4],[end,.49*radius],[end-8,.49*radius+4]])}" stroke="${colour}" stroke-width="3"/>
     </g>`;
   }).join("");
   const core = `${shade([[-43,18],...profile], active, edges, zoneColour(active,path), sectionPath)}
@@ -81,8 +83,8 @@ function section(path, t, active) {
     <g transform="translate(${iso(...station(114)).join(" ")}) rotate(-30) scale(.72 .63) translate(-221 0)">
       ${flame(t,path.heat)}
     </g>
-    <path d="${sectionPath([[215,0],[345,0],[336,-5]])}" stroke="${colour}" stroke-width="3" fill="none"/>
-    <path d="${sectionPath([[345,0],[336,5]])}" stroke="${colour}" stroke-width="3"/>
+    <path d="${sectionPath([[215,0],[end,0],[end-9,-5]])}" stroke="${colour}" stroke-width="3" fill="none"/>
+    <path d="${sectionPath([[end,0],[end-9,5]])}" stroke="${colour}" stroke-width="3"/>
     ${tracer(t,path,edges,249,inlet.concat(outlet.slice(1)),(s,r) => iso(...station(s,r)))}`;
   // Hit areas share the oblique section boundaries. A vertical strip would
   // put the two sides of a single component in different stages.
@@ -107,21 +109,22 @@ function section(path, t, active) {
 
 function flat(path,t,active) {
   const exhaust = path.states[4], colour = zoneColour(3,path);
+  const jet = jetSignals(path), end = fmt(450 + jet.reach);
   const lip = 24 + 9 * Math.max(0, exhaust.mach - 1);
   const throat = exhaust.mach > 1 ? 395 : 450;
   const edges = [15,99,201,334,450];
   const profile = [[15,24],[99,35],[201,62],[334,62],...(throat===395 ? [[395,24]] : []),[450,lip]];
   const trace = points => "M"+points.map(([s,r]) => `${s} ${fmt(r)}`).join("L");
   const inlet = [[7,17],[79,17],[136,34],[173,34],[204,43],[266,43]];
-  const outlet = [[266,43],[327,43],...(throat===395 ? [[395,14]] : []),[450,lip*.57],[496,lip*.57]];
+  const outlet = [[266,43],[327,43],...(throat===395 ? [[395,14]] : []),[450,lip*.57],[end,lip*.57]];
   const walls = [-1, 1].map(sign => `<g transform="scale(1 ${sign})">
     <path d="M99 35L201 62H334L${throat} 24L450 ${fmt(lip)}v8L${throat} 32L334 72H201Z"
       fill="${metal}" stroke="${soft}" stroke-width="2.5" stroke-linejoin="round"/>
     <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-      ${streak(trace(inlet), cool, 90 * t)}
-      ${streak(trace(outlet), colour, 90 * t)}
+      ${streak(trace(inlet), cool, 90 * t, jet.intake)}
+      ${streak(trace(outlet), colour, 90 * t, jet.exhaust)}
       <path d="M48 10L57 17L48 24M165 27L174 34L165 41" stroke="${cool}" stroke-width="3"/>
-      <path d="M464 ${fmt(lip * .57)}h35m-8 -7l8 7l-8 7" stroke="${colour}" stroke-width="3"/>
+      <path d="M450 ${fmt(lip * .57)}H${end}m-8 -7l8 7l-8 7" stroke="${colour}" stroke-width="3"/>
     </g>
   </g>`).join("");
   const targets = names.map((name, i) => {
@@ -144,7 +147,7 @@ function flat(path,t,active) {
     <path d="M70 0H194" stroke="${soft}" stroke-width="1.5"/>
     <path d="M230 -17L211 0L230 17" stroke="${ink}" stroke-width="5" stroke-linejoin="round" fill="none"/>
     ${flame(t, path.heat)}
-    <path d="M364 0H496m-10 -7l10 7l-10 7" stroke="${colour}" stroke-width="3" fill="none" stroke-linejoin="round"/>
+    <path d="M364 0H${end}m-10 -7l10 7l-10 7" stroke="${colour}" stroke-width="3" fill="none" stroke-linejoin="round"/>
     ${tracer(t,path,edges,throat,inlet.concat(outlet.slice(1)),(s,r)=>[s,r])}
   </g>${targets}`;
 }

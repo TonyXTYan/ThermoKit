@@ -1,25 +1,26 @@
 import { iso, isoRing } from "./iso.js";
 import { jetShell, station, sectionPath } from "./jet-shell.js";
 import { combustion } from "../js/brayton.js";
+import { burnerSignals } from "./plant-response.js";
 
 const text = (x, y, label, size = 18, fill = "var(--ink)", anchor = "middle") =>
   `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" text-anchor="${anchor}">${label}</text>`;
 const grams = kg => (1000 * kg).toFixed(1) + " g";
 
-function section(hot, flame) {
+function section(hot, flame, signal) {
   const profile = [[0,30],[51,30],[92,47],[229,47],[279,29],[319,29]];
   const mirror = points => [-1,1].map(sign => sectionPath(points.map(([s,r]) => [s,r*sign]))).join("");
   const air = mirror([[-21,17],[50,17],[91,33],[131,33],[148,14]]) + mirror([[157,33],[183,33],[200,13]]);
   const liner = mirror([[62,9],[99,24],[128,24]]) + mirror([[150,24],[181,24]]) + mirror([[201,24],[227,24],[257,14]]);
   const out = mirror([[218,8],[355,8],[346,13]]) + mirror([[355,8],[346,3]]);
   const core = `<g stroke-linecap="round" stroke-linejoin="round" fill="none">
-    <path d="${air}" class="stream" stroke-width="3" stroke="var(--blue)"/>
+    <path d="${air}" class="stream" stroke-width="${signal.intake}" stroke="var(--blue)"/>
     <path d="${liner}" stroke="var(--soft)" stroke-width="4"/>
     <path d="${sectionPath([[13,-12],[48,-12],[68,-6],[86,-6],[86,6],[68,6],[48,12],[13,12]])}Z"
       fill="var(--trough)" stroke="var(--soft)"/>
     <path d="${isoRing("xz",0,-13,0,12)}" fill="var(--edge)" stroke="var(--ink)"/>
-    <path d="${sectionPath([[-38,0],[86,0]])}" stroke="${hot}" stroke-width="4"/>
-    <path d="${out}" stroke="var(--accent)" stroke-width="3" class="stream"/>
+    <path d="${sectionPath([[-38,0],[86,0]])}" stroke="${hot}" stroke-width="${signal.fuelWidth}"/>
+    <path d="${out}" stroke="var(--accent)" stroke-width="${signal.exhaust}" class="stream"/>
     <g transform="translate(${iso(...station(86)).join(" ")}) rotate(-30) scale(${flame*.68} .65)">
       <path d="M0 0Q18 -36 49 -35L80 -22L68 -18Q108 -22 126 1Q106 16 79 14L89 23Q47 48 18 23Z" fill="${hot}"/>
       <path d="M0 0Q27 -26 58 -14L49 -7L96 0Q58 9 37 6L53 14Q20 18 0 0" fill="var(--paper)"/>
@@ -32,17 +33,18 @@ export function burner({ path, depth }) {
   const { burn, states } = path;
   const { fuel, symbol, excess, fuelMass, heat } = burn;
   const hot = fuel === "hydrogen" ? "var(--blue)" : "var(--accent)";
-  const flame = (4.5 / excess) ** .8;
+  const signal = burnerSignals(path);
+  const flame = 1.45 * signal.flame;
   return `<desc id="heat-description">Compressed air mixes with ${grams(fuelMass)} of ${symbol} per kg of air, releasing ${heat.toFixed(1)} kJ.</desc>
     <g class="burner-core" fill="none" stroke-linecap="round" stroke-linejoin="round">
-      ${depth ? section(hot,flame) : `
+      ${depth ? section(hot,flame,signal) : `
       <path d="M23 94H84L128 72H353L422 103H486V204H422L353 235H128L84 213H23Z" fill="var(--well)"/>
       <path d="M23 97H84L128 75H353L422 106H486M23 210H84L128 232H353L422 201H486" stroke="var(--edge)" stroke-width="8"/>
       <path d="M114 139L150 108H196M219 108H264M287 108H327L386 130M114 168L150 199H196M219 199H264M287 199H327L386 177" stroke="var(--soft)" stroke-width="5"/>
-      <path d="M36 111H95L140 89H198L218 127M36 196H95L140 218H198L218 180M226 89H263L285 130M226 218H263L285 177" class="stream" stroke-width="3" stroke="var(--blue)"/>
+      <path d="M36 111H95L140 89H198L218 127M36 196H95L140 218H198L218 180M226 89H263L285 130M226 218H263L285 177" class="stream" stroke-width="${signal.intake}" stroke="var(--blue)"/>
       <path d="M45 126V181H88L113 165H131V143H113L88 126Z" fill="var(--trough)" stroke="var(--soft)" stroke-width="2"/>
-      <path d="M18 153H131" stroke="${hot}" stroke-width="5"/>
-      <path d="M316 141H484m-12 -8 12 8-12 8M316 166H484m-12 -8 12 8-12 8" stroke="var(--accent)" stroke-width="3" class="stream"/>
+      <path d="M18 153H131" stroke="${hot}" stroke-width="${signal.fuelWidth}"/>
+      <path d="M316 141H484m-12 -8 12 8-12 8M316 166H484m-12 -8 12 8-12 8" stroke="var(--accent)" stroke-width="${signal.exhaust}" class="stream"/>
       <g transform="translate(133 154) scale(${flame} 1)">
         <path d="M0 0Q18 -36 49 -35L80 -22L68 -18Q108 -22 126 1Q106 16 79 14L89 23Q47 48 18 23Z" fill="${hot}" opacity=".78"/>
         <path d="M0 0Q27 -26 58 -14L49 -7L96 0Q58 9 37 6L53 14Q20 18 0 0" fill="var(--ink)" opacity=".86"/>

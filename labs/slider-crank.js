@@ -1,5 +1,6 @@
 import { iso, isoPlane } from "./iso.js";
 import { wheelFace } from "./rim.js";
+import { chargeTint } from "./piston-response.js";
 
 // Drawing coordinates are x across the bore, y along the crankshaft and
 // h down from the cylinder head end of the page (world z = −h).
@@ -16,18 +17,19 @@ const { radius, rod, axis, crownDepth, bore, wall, barrelEnd, pistonRadius, skir
 const ink = "var(--ink)", soft = "var(--soft)", accent = "var(--accent)";
 const body = "var(--trough)", paper = "var(--paper)", edge = "var(--edge)";
 const fmt = x => Number(x.toFixed(3));
+export const topCrown = axis - radius - rod - crownDepth;
 
 export function sliderCrank(angle, compression) {
   const x = -radius * Math.sin(angle), h = axis + radius * Math.cos(angle);
   const wrist = h - Math.sqrt(rod ** 2 - x ** 2);
   const crown = wrist - crownDepth;
-  const roof = axis - radius - rod - crownDepth - 2 * radius / (compression - 1);
+  const roof = topCrown - 2 * radius / (compression - 1);
   return { x, h, wrist, crown, roof };
 }
 
 // Two main journals stop at the outer webs. Only the offset crankpin joins
 // them. At bottom dead centre the connecting rod passes through the gap.
-export function runningGear({ x, h, wrist }, degrees, depth) {
+export function runningGear({ x, h, wrist }, degrees, depth, inertia) {
   const point = (x, y, h) => (depth ? iso(x, y, -h) : [x, h]).map(fmt).join(" ");
   const plane = (x, y, h) => depth ? isoPlane("xz", x, y, -h) + " scale(1 -1)" : "translate(" + point(x, y, h) + ")";
   const line = (x, y, h, y2, r, colour) => depth ? `<path d="M${point(x,y,h)}L${point(x,y2,h)}" stroke="${colour}" stroke-width="${2*r}" stroke-linecap="round"/>` : "";
@@ -50,7 +52,7 @@ export function runningGear({ x, h, wrist }, degrees, depth) {
   const base = depth ? `M${point(-14,heel,bed)}L${point(-14,-heel,bed)}L${point(14,-heel,bed)}L${point(14,heel,bed)}Z`
     : `M-24 ${bed}h48v4h-48Z`;
   const rear = `<g class="shaft" transform="translate(0 ${axis})">
-      <g transform="translate(${point(0,wheelY,0)})">${wheelFace(depth,wheelRadius,degrees,"")}</g>
+      <g transform="translate(${point(0,wheelY,0)})">${wheelFace(depth,wheelRadius,degrees,"",inertia)}</g>
     </g>
     <g class="frame" stroke="${soft}" stroke-width="2" fill="${body}">
       <path d="${base}"/>
@@ -112,7 +114,7 @@ function barrel(roof, colour) {
   </g>`;
 }
 
-function heatMark(roof, direction, colour, depth) {
+function heatMark(roof, direction, colour, depth, width) {
   if (direction === null) return "";
   if (!direction) {
     const lines = Array.from({length:9},(_,i) => `M${-35+i*8} ${fmt(roof-1)}l5 -5`);
@@ -123,12 +125,13 @@ function heatMark(roof, direction, colour, depth) {
     const u = depth ? dx*x : x, v = roof-17+(depth ? dy*x : 0);
     return `<path transform="translate(${fmt(u)} ${fmt(v)}) scale(1 ${direction})" d="M0 -6v12m-5 -5l5 5 5 -5"/>`;
   });
-  return `<g class="heat-arrows" stroke="${colour}" stroke-width="3" stroke-linejoin="round" fill="none">${arrows.join("")}</g>`;
+  return `<g class="heat-arrows" stroke="${colour}" stroke-width="${width}" stroke-linejoin="round" fill="none">${arrows.join("")}</g>`;
 }
 
 // Passing null for direction leaves the head free for ports and valves.
-export function cylinder(mechanism, hot, direction, colour, depth) {
+export function cylinder(mechanism, T, direction, colour, depth, light, width=3) {
   const {roof,crown,wrist} = mechanism;
+  const {tone,opacity} = chargeTint(T,light);
   const r = bore + wall, top = fmt(roof - 7);
   const height = fmt(crown - roof);
   const underside = crownThickness - crownDepth;
@@ -140,14 +143,14 @@ export function cylinder(mechanism, hot, direction, colour, depth) {
         stroke="${soft}" fill="${body}" stroke-width="1.6"/>
       <g class="charge" transform="translate(0 ${fmt(roof)})">
         <rect x="-${bore}" width="${2*bore}" height="${height}" fill="var(--well)"/>
-        <rect x="-${bore}" width="${2*bore}" height="${height}" fill="var(--blue)" opacity="${fmt(.33*(1-hot))}"/>
-        <rect x="-${bore}" width="${2*bore}" height="${height}" fill="${accent}" opacity="${fmt(.92*hot)}"/>
+        <rect x="-${bore}" width="${2*bore}" height="${height}" fill="${tone}" opacity="${opacity}"/>
       </g>
+      <path class="clearance" d="M${r+3} ${fmt(roof)}h9m-4.5 0V${topCrown}m-4.5 0h9" fill="none" stroke="${ink}" stroke-width="1.6"/>
       <rect x="-${r}" y="${top}" width="${2*r}" height="7" fill="${body}" stroke="${colour}" stroke-width="1.7"/>
       <path d="M-${r+3} ${barrelEnd}h11M${r+3} ${barrelEnd}h-11" stroke="${ink}" stroke-width="3"/>
       <g class="piston" transform="translate(0 ${fmt(wrist)})" stroke="${ink}" stroke-width="1.8" fill="${body}">
         <path d="M-${pistonRadius} -${crownDepth}H${pistonRadius}V${skirt}H${skirtOpening}V${underside}H12L8 4H-8L-12 ${underside}H-${skirtOpening}V${skirt}H-${pistonRadius}Z"/>
         <path d="M-33 -13H33" stroke="${soft}" stroke-width="1.4"/>
       </g>
-    </g>${heatMark(roof,direction,colour,depth)}</g>`;
+    </g>${heatMark(roof,direction,colour,depth,width)}</g>`;
 }

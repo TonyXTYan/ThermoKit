@@ -1,4 +1,5 @@
 import { installWorkbench, readingRoles } from "./workbench.js";
+import { outletLiquid } from "./plant-response.js";
 import { settingsLink } from "./settings-link.js";
 import { latticeInput } from "./lattice-input.js";
 import { designNote } from "./designs.js";
@@ -66,9 +67,10 @@ function projection() {
   $("#rotate").disabled = !depth;
   $("#rotate").setAttribute("aria-pressed", free);
   $("#orbit-tools").hidden = !free;
-  $("#caption").hidden = free;
+  const showOutlet = demo.name === "rankine" || demo.name === "refrigeration";
+  $("#caption").hidden = free && !showOutlet;
   stage.classList.toggle("rotating",free);
-  stage.setAttribute("aria-describedby", free ? "heat-description orbit-tools" : "heat-description");
+  stage.setAttribute("aria-describedby", ["heat-description", showOutlet && "caption", free && "orbit-tools"].filter(Boolean).join(" "));
   if (free || demo.name === "lattice") stage.setAttribute("tabindex", "0");
   else stage.removeAttribute("tabindex");
 }
@@ -585,6 +587,13 @@ function details({ kind, path, other, gas: state, leg }) {
       ? ["Work in","Heat in","Work out","Heat out"][leg] : upper(kind);
     $("#caption").textContent = demo.steady ? "Complete combustion · 1 kg dry air"
       : run.t === run.end ? "Cycle complete" : phase + " · " + status;
+    if (path.dome) {
+      const readout = document.createElement("span");
+      readout.className = "outlet-reading";
+      const name = demo.name === "rankine" ? "Turbine" : "Valve";
+      readout.textContent = name + " exit · " + (outletLiquid(path)*100).toFixed(1) + "% liquid";
+      $("#caption").append(readout);
+    }
     $("#compare").innerHTML = systemSummary(demo, run.frame);
     $("#try p").textContent = demo.prompt;
     if (plot === "flywheel") {
@@ -773,7 +782,7 @@ function drawStage(f) {
   const projectedView = demo === temperature ? f.gas.dim === 3 : depth;
   const viewCamera = projectionCamera(projectedView, demo === temperature ? undefined : camera);
   stage.dataset.view = viewCamera?.perspective ? "3d" : projectedView ? "depth" : "flat";
-  const frame = { ...f, plot, depth:projectedView, camera:viewCamera, front: !projectedView,
+  const frame = { ...f, params:run.params, plot, depth:projectedView, camera:viewCamera, front: !projectedView,
     light:stage.dataset.theme==="light", flights };
   const movable = stage.classList.contains("free");
   const projected = frame.camera && spatial(demo,frame,movable);

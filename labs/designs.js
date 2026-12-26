@@ -1,3 +1,23 @@
+// Explain which dimensions represent a physical change and which are
+// visual scales for comparing two settings of the same model.
+const rim = "Higher inertia puts more material on the inside of the rim. The drawing assumes a uniform ring with fixed outer radius and axial thickness.";
+const cylinder = "The bracket marks the clearance above the piston at top dead centre. Higher compression leaves a smaller gap. The pale bar shows the selected heat input out of 900 J. The bright part shows how much has entered the gas.";
+const burner = "A thicker fuel line means more fuel per kilogram of air. Denser gas gives thicker flow traces. Flame length indicates heat released per kilogram of air.";
+const coil = "Larger arrows mean more heat exchanged per kilogram. The blue sector shows the liquid mass fraction";
+const reading = {
+  carnot: "Pause at the end of the hot isotherm and change its expansion ratio. The piston moves against a fixed ruler. Changing either reservoir temperature or the gas dimension can change the ruler’s range.",
+  engines: cylinder + " " + rim,
+  "four-stroke": cylinder + " Watch the bright part grow during combustion. With the fuel off, compression alone can still heat the gas.",
+  stirling: rim + " In the gamma drive, the flame grows with the hot reservoir temperature. The regenerator cells show how much heat can be recovered and which part is stored now.",
+  brayton: "The passage narrows as the air gets denser, assuming equal axial speed at entry and exit. The two shaft arrows compare the shares of turbine work going to the compressor and the load. " + burner,
+  combustion: burner + " The colours distinguish methane and hydrogen. The model does not predict the shape of a real flame.",
+  ramjet: "Thicker inlet and exhaust traces mean faster flow. The arrows reach further as exit speed rises. Flame size indicates heat added per kilogram. The nozzle flares for supersonic exhaust.",
+  "staged-combustion": "Thicker lines carry more mass per second. Flame size follows the heat released in each chamber. The plume grows with total propellant flow. These symbols do not predict thrust.",
+  rankine: coil + " leaving the turbine. As steam expands, the turbine passage widens. The drawing uses the square root of the specific volume ratio for the area ratio so the narrow end stays visible.",
+  refrigeration: coil + " leaving the valve. The tinted exchanger delivers the selected cooling or heating. Switching the task leaves the refrigerant cycle unchanged. The compressor passage shows how much the vapour shrinks at equal axial speed.",
+  vortex: "Wider outlet streams carry larger shares of the air. Each temperature bar uses the outlet plot’s 120–540 K scale. The tick marks the inlet temperature and the dot marks the outlet temperature.",
+};
+
 // Reading links only. The original teaching drawings work offline.
 const designs = {
   "carnot": `<p>A piston alternates between two reservoirs and insulation. Heat transfer at a vanishing temperature difference makes this a reversible limit. Playback speed has no physical time scale.</p>
@@ -24,5 +44,5 @@ const designs = {
 };
 
 export function designNote(name) {
-  return designs[name] ? "<h3>Inside the mechanism</h3>" + designs[name] : "";
+  return designs[name] ? "<h3>Inside the mechanism</h3><p>" + reading[name] + "</p>" + designs[name] : "";
 }

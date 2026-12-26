@@ -118,6 +118,13 @@ form for perspective and defaults to rotation enabled for older links.
 In Gas laws, First law and Carnot, **2D** and **3D** separately set
 the physical dimension of the gas.
 
+Pause at the same point in a cycle to compare settings. Increase the flywheel
+inertia in **Stirling** to thicken the rim, or raise the pressure ratio in
+**Brayton** to narrow the compressor outlet. In **Rankine**, watch the blue
+sector at the turbine exit shrink as superheat dries the steam. The Lab guide
+explains the visual scales under **Inside the mechanism**. These drawings
+illustrate the cycle calculations and cannot be used to size real hardware.
+
 Each engine guide links to design examples. Read about the mechanisms and
 their limits in [piston engines](docs/piston-designs.md), [gas turbines and
 propulsion](docs/propulsion-designs.md) and [steam power and cooling](docs/thermal-designs.md).

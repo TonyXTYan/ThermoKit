@@ -52,7 +52,7 @@ export function camDrive({ gas, path, depth }, cam, hotTravel, coldTravel, yoke,
   return `<g class="cam-drive">
     ${depth ? `<circle class="rim-depth" transform="${cam.plane(0,-10)}" r="82" fill="var(--trough)" stroke="var(--soft)" stroke-width="2"/>` : ""}
     <g transform="${cam.plane(0,0)} rotate(-90)">
-      ${wheelFace(false,82,angle,tracks(path))}
+      ${wheelFace(false,82,angle,tracks(path),path.inertia)}
     </g>
     ${arms}
   </g>`;

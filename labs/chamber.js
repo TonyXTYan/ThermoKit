@@ -8,6 +8,21 @@ import { pressureText } from "./chart.js";
 const bottom = 265;
 const centre = 247;
 export const heightFor = (V, capacity) => bottom - 185 * V / capacity;
+// Full scale and major tick interval, with four to six divisions even
+// when the adiabatic expansion spans several hundred litres.
+const carnotScales = new Map([
+  [40, 10], [50, 10], [60, 10], [80, 20], [100, 20], [125, 25],
+  [150, 25], [200, 50], [250, 50], [300, 50], [400, 100], [500, 100],
+]);
+
+export function carnotCapacity(maximum) {
+  // Leave the upper tenth of the ruler clear of the moving reading.
+  for (const capacity of carnotScales.keys()) {
+    if (maximum <= 0.9 * capacity) return capacity;
+  }
+  throw new RangeError("Carnot stroke exceeds the chamber scale");
+}
+
 // At the most compressed Carnot corner the projected gap can be only 4 px.
 const inset = ({ gas, capacity }) => Math.min(4, (bottom - heightFor(gas.V, capacity)) / 3);
 export const travelHeight = frame => bottom - heightFor(frame.gas.V, frame.capacity) - 2 * inset(frame);
@@ -30,7 +45,10 @@ export function dial(P, unit, port = "M78 206V260H145") {
 }
 
 export function scale(capacity, V, y, unit, project = y => y, edge = 350) {
-  const step = capacity <= 50 ? 5 : capacity <= 100 ? 10 : capacity <= 240 ? 25 : 50;
+  const step = carnotScales.get(capacity) ?? 5;
+  const range = carnotScales.has(capacity)
+    ? `<text class="chamber-range" x="363" y="31" font-size="16" fill="currentColor">Scale 0–${capacity} ${unit}</text>`
+    : "";
   const marks = [];
   for (let v = 0; v <= capacity; v += step) {
     const yy = project(heightFor(v, capacity));
@@ -38,7 +56,7 @@ export function scale(capacity, V, y, unit, project = y => y, edge = 350) {
     marks.push(`<path d="M363 ${yy}h10" stroke="currentColor"/>
       <text x="381" y="${yy + 5}">${v}</text>`);
   }
-  return `<g font-size="14" fill="currentColor">${marks.join("")}</g>
+  return `${range}<g font-size="14" fill="currentColor">${marks.join("")}</g>
     <path d="M${edge} ${y}H386" stroke="var(--accent)" stroke-width="2"/>
     <text x="394" y="${y + 5}" font-size="16" fill="var(--accent)">${V.toFixed(1)} ${unit}</text>`;
 }

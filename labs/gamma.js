@@ -1,5 +1,6 @@
 import { benchFrame } from "./orbit.js";
-import { spokedWheel } from "./rim.js";
+import { innerRadius, spokedWheel } from "./rim.js";
+import { matrixCell, reservoirTint } from "./piston-response.js";
 import { stirlingBench } from "./bench.js";
 import { linkage } from "../js/gamma.js";
 
@@ -35,27 +36,31 @@ function linkageView(cam,theta,station,x,colour) {
   </g>`;
 }
 
-function wheel(cam,angle) {
+function wheel(cam,angle,inertia) {
   const {plane,depth} = cam;
-  return `${depth ? `<circle class="rim-depth" transform="${plane(0,-9)}" r="71" stroke="${soft}" fill="none" stroke-width="9"/>` : ""}
+  const width = 77-innerRadius(77,inertia);
+  return `${depth ? `<circle class="rim-depth" transform="${plane(0,-9)}" r="${77-width/2}" stroke="${edge}" fill="none" stroke-width="${width}"/>` : ""}
     <g class="wheel-plane" transform="${plane(0,0)}">
-      ${spokedWheel(77,fmt(angle*180/Math.PI))}
+      ${spokedWheel(77,fmt(angle*180/Math.PI),inertia)}
     </g>`;
 }
 
-function lamp(x,y,theta) {
+function lamp(x,y,theta,flame) {
   const sway = fmt(2*Math.sin(5*theta));
   return `<g class="spirit-lamp" transform="translate(${x} ${y})">
     <path d="M-9 -22V-15L-22 -11V0H22V-11L9 -15V-22Z" fill="${fill}" stroke="${soft}" stroke-width="2"/>
     ${line("M-17 -6H17",hot,4)}${line("M0 -22V-30",ink,5)}
-    <path d="M0 -25Q-17 -27 ${sway} -51C1 -43 21 -29 0 -25Z" fill="${hot}"/>
-    <path d="M0 -26Q-6 -28 0 -37Q6 -28 0 -26" fill="${paper}"/>
+    <g class="flame" transform="translate(0 -25) scale(1 ${flame})">
+      <path d="M0 0Q-17 -2 ${sway} -26C1 -18 21 -4 0 0Z" fill="${hot}"/>
+      <path d="M0 -1Q-6 -3 0 -12Q6 -3 0 -1" fill="${paper}"/>
+    </g>
   </g>`;
 }
 
 export function gammaStage({path,gas,depth=false,camera}) {
   const cam=stirlingBench(depth,depth?391:393,depth?115:149,camera), {plane,p,shell,end,point} = cam;
   const theta=gas.angle, lead=path.lead*Math.PI/180;
+  const {warm,cool,flame}=reservoirTint(path);
   const xp = fmt(-powerRod-r+2*r*gas.power), xd = fmt(-displacerRod-r+2*r*gas.displacer);
   const head = -powerRod-r-8-powerGap, right = -146, left = right-96-2*r-hotGap-coldGap;
   const displacer = fmt(left+hotGap+2*r*gas.displacer);
@@ -88,19 +93,19 @@ export function gammaStage({path,gas,depth=false,camera}) {
     </g>
     <g class="power-cylinder">
       ${shell(head,-104,rear,powerBore,pale,soft)}
-      ${shell(head,xp-8,rear,powerBore,cold,cold,.22)}
+      ${shell(head,xp-8,rear,powerBore,cold,cold,cool)}
       ${shell(xp-8,xp+7,rear,powerBore-1,fill,ink)}
       ${end(xp+7,rear,powerBore-1,ink,fill)}
       ${linkageView(cam,theta,rear,xp,cold)}
     </g>
-    ${wheel(cam,theta)}
+    ${wheel(cam,theta,path.inertia)}
     <!-- A dashed centreline traces the hidden shaft through the spokes. -->
     ${line(axle,paper,5,'stroke-dasharray="4 6"')}${line(axle,ink,2,'stroke-dasharray="4 6"')}
     ${line(`M${p(0,0)}L${p(0,front-9)}`,ink,9)}
     <g class="displacer-tube">
       ${shell(left,right,front,displacerBore,pale,soft)}
-      ${shell(left,displacer,front,displacerBore,hot,hot,.26)}
-      ${shell(displacer+96,right,front,displacerBore,cold,cold,.21)}
+      ${shell(left,displacer,front,displacerBore,hot,hot,warm)}
+      ${shell(displacer+96,right,front,displacerBore,cold,cold,cool)}
       ${shell(displacer,displacer+96,front,displacerBore-1,fill,ink)}
       ${end(displacer+96,front,displacerBore-1,ink,fill)}
       ${line(`M${p(displacer+96,front)}L${p(xd,front)}`,ink,5)}
@@ -110,7 +115,11 @@ export function gammaStage({path,gas,depth=false,camera}) {
         ${line(bypass,soft,9)}${line(bypass,paper,6)}
         ${line(bypass,gas.flow>0 ? hot : cold,3,`stroke-dasharray="1 10" stroke-dashoffset="${phase}"`)}
         <rect x="-242" y="-46" width="40" height="16" rx="3" fill="${fill}" stroke="${ink}" stroke-width="1.5"/>
-        ${repeat(6,i=>line(`M${-237+i*6} -43v10`,gas.inventory/path.capacity*6>i ? hot : edge,3))}
+        ${repeat(6,i=>{
+          const {active,full}=matrixCell(path,gas,6,i);
+          const d=`M${-237+i*6} -43v10`;
+          return line(d,soft,3,`opacity="${active}"`)+line(d,hot,3,`opacity="${full}"`);
+        })}
         ${line(`M${-189-4*flow} -43l${6*flow} 5 ${-6*flow} 5`,ink,2.3)}
       </g>
     </g>
@@ -122,8 +131,8 @@ export function gammaStage({path,gas,depth=false,camera}) {
       ${pin(...point(tee,front,38),5,cold)}
     </g>
     ${linkageView(cam,theta+lead,front,xd,hot)}
-    <circle class="wheel-handle" transform="${plane(0,0)}" r="77" fill="transparent"/>
-    ${lamp(lampX,fmt(lampY+85),theta)}
+    <circle class="wheel-handle" transform="${plane(0,0)}" r="77" opacity="0" pointer-events="all"/>
+    ${lamp(lampX,fmt(lampY+85),theta,flame)}
 `;
   const body = camera ? benchFrame(cam,model,[
     [left,front,0,displacerBore], [right,front,0,displacerBore], [left+15,front,-85],

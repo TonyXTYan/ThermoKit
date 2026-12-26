@@ -1,4 +1,5 @@
 import { iso } from "./iso.js";
+import { outletWidth } from "./flow-signals.js";
 // Counterflow Ranque–Hilsch tube. The two helices rotate in the same
 // sense but advance in opposite axial directions. Their pitch, speed
 // and the cone travel illustrate how the streams move.
@@ -8,10 +9,24 @@ const fmt = x => Number(x.toFixed(2));
 const text = (x, y, label, tone = ink, size = 19) =>
   `<text x="${x}" y="${y}" font-size="${size}" fill="${tone}">${label}</text>`;
 
-function flow(d, tone, t, weight = 3) {
+function flow(d, tone, t, width = 3) {
   return `<g stroke="${tone}" fill="none">
-    <path d="${d}" stroke-width="${weight}" opacity=".32"/>
-    <path d="${d}" stroke-width="${weight}" stroke-dasharray="3 16" stroke-dashoffset="${fmt(-57*t)}"/>
+    <path d="${d}" stroke-width="${width}" opacity=".32"/>
+    <path d="${d}" stroke-width="${width}" stroke-dasharray="3 16" stroke-dashoffset="${fmt(-57*t)}"/>
+  </g>`;
+}
+
+// Match the 120–540 K range of the outlet curves. The solid tick is the
+// shared inlet temperature. Each bead can move to either side of it.
+export function outletThermometer(x,y,inlet,temperature,tone) {
+  const position = T => fmt(112*(T-120)/(540-120));
+  const start = position(inlet), end = position(temperature);
+  return `<g class="outlet-temperature" transform="translate(${x-56} ${y})" pointer-events="none">
+    <title>Inlet tick and outlet temperature · 120–540 K</title>
+    <path d="M0 0H112" stroke="${wall}" stroke-width="4"/>
+    <path d="M${start} 0H${end}" stroke="${tone}" stroke-width="5"/>
+    <path d="M${start} -6V6" stroke="${ink}" stroke-width="2"/>
+    <circle cx="${end}" cy="0" r="4" fill="${tone}"/>
   </g>`;
 }
 
@@ -142,7 +157,8 @@ export function vortexStage({ path, t, leg, depth = false }) {
     <rect x="363" y="127" width="141" height="70" fill="transparent"/>
   </g>`;
   const readings = (x, y, hotEnd) => text(x,y,hotEnd ? "Hot · "+(100-split)+"%" : "Cold · "+split+"%",hotEnd ? warm : cool,20)+
-    text(x,y+28,temp(hotEnd ? hot : cold),ink,23);
+    text(x,y+28,temp(hotEnd ? hot : cold),ink,23) +
+    outletThermometer(x,y+40,inlet,hotEnd ? hot : cold,hotEnd ? warm : cool);
   const labels = depth ? `
     <path d="M228 46L215 34M306 101L293 119M455 180L415 220M152 163L187 125M76 31L106 48" stroke="${soft}" stroke-width="1.7" fill="none"/>
     ${text(52,24,"Far end",soft,18)}${text(455,171,"Near end",soft,18)}
@@ -155,7 +171,7 @@ export function vortexStage({ path, t, leg, depth = false }) {
     ${region(1,257,61,"Outer swirl","M181 0H354V216H152V100H181Z","")}
     ${region(2,438,61,"Valve","M354 0H510V312H354Z",readings(426,263,true)+handle)}
     ${region(3,257,256,"Cold core","M0 144H354V180H152V216H354V312H0Z",readings(83,263,false))}`;
-  const weight = fmt(3+3*(1-fraction));
+  const weight = outletWidth(1-fraction);
   const bothSides = draw => [-1,1].map(side => `<g transform="translate(0 162) scale(1 ${side})">${draw(side)}</g>`).join("");
   // Stagger the arrows by half a turn to keep them between crossings.
   const hotPath = side => {
@@ -180,7 +196,7 @@ export function vortexStage({ path, t, leg, depth = false }) {
       ${spiral(paths.behind,cool,2,t,false)}
       ${bothSides(() => `<path d="M345 32Q${tip+6} 4 ${tip-40} 0" fill="none" stroke="${cool}" stroke-width="3" opacity=".75"/>`)}
       <path d="M${tip-35} 162H52" stroke="${cool}" opacity=".18" stroke-width="${fmt(11+12*fraction)}"/>
-      ${flow(`M${tip-28} 162H${depth ? 7 : 16}`,cool,t,fmt(3+3*fraction))}
+      ${flow(`M${tip-28} 162H${depth ? 7 : 16}`,cool,t,outletWidth(fraction))}
       ${spiral(paths.inner,cool,2.5,t,true)}
       ${depth ? `<path d="M40 141A${ellipseRadius(21)} 21 0 0 0 40 183Z" fill="${wall}" stroke="${soft}" stroke-width="2"/>` : ""}
       ${arrow(276,162,cool,true)}${arrow(156,162,cool,true)}${arrow(depth ? 4 : 13,162,cool,true)}

@@ -51,8 +51,15 @@ test("external heat arrows reverse for the cold loop and vapour content follows 
     const x = path.at(3.5).quality;
     assert.ok(x > 0 && x < 1);
     assert.ok(svg.includes(Number((100 * x).toFixed(1)) + "% vapour"));
-    const arrows = [...svg.matchAll(/translate\(0 -?11\) rotate\((-?90)\)/g)];
+    const arrows = [...svg.matchAll(/translate\(0 (-?[\d.]+)\) rotate\((-?90)\)/g)];
     assert.equal(arrows.length, 4);
-    assert.ok(arrows.every(m => Number(m[1]) === degrees));
+    for (const [i,[,offset,angle]] of arrows.entries()) {
+      const leg = i < 2 ? 1 : 3;
+      const heat = Math.abs(path.states[leg+1].Q - path.states[leg].Q);
+      const reference = path.cycle === "rankine" ? 3400 : 230;
+      assert.equal(+angle, degrees);
+      assert.equal(Math.sign(+offset), Math.sign(degrees));
+      assert.ok(Math.abs(2*Math.abs(+offset) - 30*heat/reference) < .011);
+    }
   }
 });

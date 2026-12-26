@@ -55,6 +55,8 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 #caption,#legend { display:flex; justify-content:center; align-items:center; font-size:13px; color:var(--soft); gap:4px 14px; min-height:24px; flex-wrap:wrap }
 #caption span,#legend span { display:flex; gap:6px; align-items:center }
 #caption strong { color:var(--ink); font-weight:500 }
+#caption .outlet-reading { color:var(--blue) }
+#caption .outlet-reading::before { content:""; width:9px; height:9px; border:2px solid currentColor; border-radius:50% }
 .balance span { font:italic 18px var(--serif) }
 #legend i { display:inline-block; width:16px; border-top:2px solid var(--accent) }
 #legend .dot { width:9px; height:9px; border-radius:50%; border:2px solid var(--soft) }
