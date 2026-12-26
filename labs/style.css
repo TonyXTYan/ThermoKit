@@ -1,5 +1,4 @@
-:root { --head:49px; --view:52svh; --side:clamp(340px,28vw,440px); --grid:var(--line); --window:var(--panel) }
-[data-theme="light"] { --window:#313941 }
+:root { --head:49px; --view:52svh; --side:clamp(340px,28vw,440px); --grid:var(--line) }
 * { box-sizing:border-box; min-width:0 }
 [hidden] { display:none !important }
 body { margin:0; font:16px/1.55 var(--sans); color:var(--ink); background:var(--paper); font-variant-numeric:tabular-nums }
@@ -30,8 +29,7 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 #device,#plot { display:flex; flex-direction:column; align-items:center; gap:14px; min-height:0 }
 #stage,#chart { display:block; width:100%; max-height:calc(100svh - var(--head) - 228px); color:var(--soft); user-select:none; overflow:visible }
 #stage.free #piston { cursor:ns-resize; touch-action:none }
-#stage.free #piston:hover { filter:brightness(1.18) }
-[data-theme="light"] #stage { --accent:#ff9248 }
+#stage.free #piston:hover circle { fill:var(--well); stroke:var(--accent) }
 #caption,#legend { display:flex; justify-content:center; align-items:center; font-size:13px; color:var(--soft); gap:4px 14px; min-height:24px; flex-wrap:wrap }
 #caption span,#legend span { display:flex; gap:6px; align-items:center }
 #caption b,#caption strong { color:var(--ink); font-weight:500 }

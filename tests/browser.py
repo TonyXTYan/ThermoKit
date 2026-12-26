@@ -18,6 +18,22 @@ def serve(route):
         route.abort()
 
 
+def chamber_colours(page):
+    return page.eval_on_selector("#stage", """stage => {
+        const swatch = document.createElementNS(stage.namespaceURI, "g");
+        stage.append(swatch);
+        const parts = [["#piston rect.piston-face", "ink"], ["#particles circle", "accent"], ["rect.gas-space", "well"]];
+        const colours = parts.map(([selector, token]) => {
+            swatch.style.fill = `var(--${token})`;
+            const fill = getComputedStyle(stage.querySelector(selector)).fill;
+            if (fill !== getComputedStyle(swatch).fill) throw Error(`${selector} should use --${token}, got ${fill}`);
+            return fill;
+        });
+        swatch.remove();
+        return colours;
+    }""")
+
+
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=shutil.which("chromium"))
     page = browser.new_page(offline=True, reduced_motion="reduce")
@@ -26,6 +42,7 @@ with sync_playwright() as playwright:
     page.route("**/*", serve)
     page.goto(address)
     page.click("#motion")
+    dark = chamber_colours(page)
     handle = page.locator("#piston circle").bounding_box()
     x, y = handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2
     page.mouse.move(x, y)
@@ -33,6 +50,12 @@ with sync_playwright() as playwright:
     page.mouse.move(x, y + 120, steps=5)
     page.mouse.up()
     assert page.input_value("#volume") == "8"
+    assert chamber_colours(page) == dark
+    page.click("#theme")
+    assert all(a != b for a, b in zip(dark, chamber_colours(page)))
+    assert page.input_value("#volume") == "8"
+    page.click("#theme")
+    assert chamber_colours(page) == dark and page.input_value("#volume") == "8"
     page.select_option("#kind", "isochoric")
     assert page.is_hidden("#volume") and page.is_visible("#finalT")
     page.fill("#finalT", "600")
