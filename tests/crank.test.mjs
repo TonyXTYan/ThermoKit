@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { engineCycle } from "../js/engine.js";
 import { crank } from "../labs/crank.js";
+import { mechanism as m, sliderCrank } from "../labs/slider-crank.js";
+import { iso, isoPlane } from "../labs/iso.js";
 
 function picture(path, t, depth = false) {
   const leg = Math.min(3, Math.floor(t));
@@ -42,5 +44,64 @@ test("heat and work annotations distinguish the two kinds of heating", () => {
     assert.match(end, /Net work/);
     assert.match(end, /Net heat/);
     assert.match(end, /1800 rpm/);
+  }
+});
+
+test("the big end turns between the webs and the rod clears the skirt, barrel and bed", () => {
+  // The rotating envelope is between two stationary bearing blocks. The
+  // rotating flywheel sits outboard of the rear block and the cylinder.
+  assert.ok(m.halfWidth < m.webInner && m.webInner < m.webOuter);
+  assert.ok(m.webOuter < m.bearing - m.bush);
+  assert.ok(-m.wheelY > Math.max(m.bearing + m.bush, m.bore + m.wall));
+  assert.ok(m.axis + m.wheelRadius < m.bed);
+  const foot = Math.hypot(27,m.bearing);
+  assert.ok(foot > m.bore && foot < m.bore+m.wall);
+  assert.ok(m.pinRadius < Math.min(m.webRadius, m.bigEye));
+  const swept = m.radius + Math.max(m.bigEye, m.webRadius);
+  assert.ok(m.axis - swept > m.barrelEnd && m.axis + swept < m.bed);
+  assert.ok(m.pistonRadius < m.bore);
+  // Test the whole angle, even where the lab timeline holds a dead centre.
+  for (let i = 0; i <= 1440; i++) {
+    const angle = Math.PI * i / 720;
+    const { x, h, wrist, roof, crown } = sliderCrank(angle, 20);
+    assert.ok(crown > roof && wrist + m.skirt < m.barrelEnd);
+    assert.ok(Math.abs(Math.hypot(x, h - wrist) - m.rod) < 1e-10);
+    // Maximum lateral reach inside either opening is at its lower lip.
+    // A sloping rod cuts the horizontal plane at an increased width.
+    const slope = Math.abs(x) / (h - wrist);
+    const reach = distance => distance * slope + m.halfWidth * Math.hypot(1, slope);
+    assert.ok(Math.hypot(reach(m.barrelEnd - wrist), m.halfWidth) < m.bore);
+    assert.ok(Math.max(m.smallEye, reach(m.skirt)) < m.skirtOpening);
+    assert.ok(m.smallEye < m.crownDepth - m.crownThickness);
+  }
+  const bdc = sliderCrank(0, 6);
+  assert.ok(bdc.wrist < m.axis && bdc.h > m.axis && bdc.x === 0);
+});
+
+test("the projected crankpin, journals and wheel stay aligned with the two throws", () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) < .002, a + " versus " + b);
+  for (const cycle of ["otto", "diesel"]) {
+    const path = engineCycle({ cycle });
+    for (let i = 0; i <= 128; i++) {
+      const t = i / 32, gas = path.at(t), svg = picture(path, t, true);
+      const { x, h } = sliderCrank(gas.angle, path.compression);
+      const [u,v] = svg.match(/class="shaft"[^>]*>\s*<g transform="translate\(([-\d.]+) ([-\d.]+)/).slice(1).map(Number);
+      const centre = iso(0, m.wheelY, 0);
+      near(u, centre[0]);
+      near(v, centre[1]);
+      const ends = svg.match(/class="crankpin">\s*<path d="M([-\d.]+) ([-\d.]+)L([-\d.]+) ([-\d.]+)/).slice(1).map(Number);
+      for (const side of [-1, 1]) {
+        const pin = iso(x, side * m.webInner, -h);
+        near(ends[side + 1], pin[0]);
+        near(ends[side + 2], pin[1]);
+        const support = isoPlane("xz", 0, side * m.bearing, -m.axis);
+        assert.ok(svg.includes('class="bearing" transform="' + support));
+        const plane = isoPlane("xz", 0, side * m.webInner, -m.axis);
+        const rotation = Number((gas.angle * 180 / Math.PI).toFixed(3));
+        assert.ok(svg.includes(plane + " scale(1 -1) rotate(" + rotation + ")"));
+      }
+      assert.match(svg, /class="barrel-support"/);
+      assert.equal(svg.match(/class="crank-web"/g).length, 2);
+    }
   }
 });

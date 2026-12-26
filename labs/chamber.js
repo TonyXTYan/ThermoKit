@@ -12,13 +12,13 @@ export const heightFor = (V, capacity) => bottom - 185 * V / capacity;
 const inset = ({ gas, capacity }) => Math.min(4, (bottom - heightFor(gas.V, capacity)) / 3);
 export const travelHeight = frame => bottom - heightFor(frame.gas.V, frame.capacity) - 2 * inset(frame);
 
-function dial(P, unit) {
+function dial(P, unit, port = "M78 206V260H145") {
   // Fix the dial from 0.1 to 10⁶ in the indicated units. Each major mark
   // is a decade, so resizing the plot never sends the needle backwards.
   const angle = exponent => -105 + 30 * (exponent + 1);
   const ticks = Array.from({ length: 22 }, (_, i) =>
     `<path transform="rotate(${angle(i / 3 - 1)})" d="M0 -41v${i % 3 ? 4 : 8}"/>`);
-  return `<path d="M78 206V260H145" fill="none" stroke="currentColor" stroke-width="2"/>
+  return `<path d="${port}" fill="none" stroke="currentColor" stroke-width="2"/>
     <g transform="translate(78 158)" text-anchor="middle">
       <circle r="48" fill="var(--paper)" stroke="var(--ink)" stroke-width="2"/>
       <g stroke="currentColor" stroke-width="1.5">${ticks.join("")}</g>
@@ -29,7 +29,7 @@ function dial(P, unit) {
     </g>`;
 }
 
-function scale(capacity, V, y, unit, project = y => y) {
+function scale(capacity, V, y, unit, project = y => y, edge = 350) {
   const step = capacity <= 50 ? 5 : capacity <= 100 ? 10 : capacity <= 240 ? 25 : 50;
   const marks = [];
   for (let v = 0; v <= capacity; v += step) {
@@ -39,33 +39,37 @@ function scale(capacity, V, y, unit, project = y => y) {
       <text x="381" y="${yy + 5}">${v}</text>`);
   }
   return `<g font-size="14" fill="currentColor">${marks.join("")}</g>
-    <path d="M350 ${y}H386" stroke="var(--accent)" stroke-width="2"/>
+    <path d="M${edge} ${y}H386" stroke="var(--accent)" stroke-width="2"/>
     <text x="394" y="${y + 5}" font-size="16" fill="var(--accent)">${V.toFixed(1)} ${unit}</text>`;
 }
 
-function piston(y, movable, round, locked) {
-  const handle = locked ? "handle locked" : "handle";
+function handle(movable, locked, depth = false) {
   const grip = locked
     ? `<path d="M-5 -44v-4a5 5 0 0 1 10 0v4" fill="none" stroke="currentColor" stroke-width="2.5"/>
        <rect x="-8" y="-45" width="16" height="12" rx="2" fill="currentColor"/>`
     : `<path d="M-5 -47l5 -5 5 5m-10 8l5 5 5 -5" stroke="currentColor" stroke-width="2" fill="none"/>`;
+  const rod = depth ? "M0 -8V-64M-18 -74L18 -54" : "M0 -10V-65M-36 -65H36";
+  return `<g class="${locked ? "handle locked" : "handle"}" color="${locked ? "var(--mid)" : "var(--ink)"}">
+    <path d="${rod}" stroke="currentColor" stroke-width="6"/>
+    ${movable || locked ? `<circle cy="-43" r="16" fill="var(--paper)" stroke="currentColor" stroke-width="2"/>${grip}` : ""}
+    ${movable && !locked ? `<rect x="-88" y="-76" width="176" height="94" fill="none" pointer-events="all"/>` : ""}
+  </g>`;
+}
+
+function piston(y, movable, round, locked) {
   return `<g id="piston" transform="translate(0 ${y})" fill="var(--ink)">
     <rect class="piston-face" x="-102" y="-10" width="204" height="10"/>
     ${round ? `<ellipse rx="102" ry="17"/>
       <ellipse cy="-10" rx="101" ry="17" fill="var(--trough)" stroke="var(--ink)" stroke-width="2"/>
       <ellipse cy="-10" rx="10" ry="3"/>` : ""}
-    <g class="${handle}" color="${locked ? "var(--mid)" : "var(--ink)"}">
-      <path d="M0 -10V-65M-36 -65H36" stroke="currentColor" stroke-width="6"/>
-      ${movable || locked ? `<circle cy="-43" r="16" fill="var(--paper)" stroke="currentColor" stroke-width="2"/>${grip}` : ""}
-      ${movable && !locked ? `<rect x="-102" y="-76" width="204" height="94" fill="none" pointer-events="all"/>` : ""}
-    </g>
+    ${handle(movable, locked)}
   </g>`;
 }
 
 // In the isometric cutaway the gas disc has world radius 72. Its
 // projected lower rim is at y ≈ 276. A planar gas stays in the xz plane.
 const baseY = 225;
-const isoHeight = y => baseY - (bottom-y)*.78;
+export const isoHeight = y => baseY - (bottom-y)*.78;
 export function particleProjection(i, frame, distance, traversals, front = false, isometric = false) {
   const { x, y, z } = position(i, frame.gas.dim, distance, traversals);
   const level = bottom - inset(frame) - travelHeight(frame)*y;
@@ -83,28 +87,31 @@ export function moveParticles(group, frame, distance, traversals, front = false,
   }
 }
 
-function isoChamber(y, round, particles) {
+function isoChamber(y, round, particles, movable, locked) {
   const h = isoHeight(y);
   const ring = (level, r = 72) => isoRing("xy",0,0,-level,r);
-  const handle = `<path d="M0 ${h-6}v-53m-19 -11 38 22" stroke="var(--ink)" stroke-width="5"/>`;
-  if (!round) return `<g transform="${isoPlane("xz")}">
-      <path d="M-72 -43V-${baseY}H72V-43" stroke="var(--ink)" fill="none" stroke-width="2"/>
-      <rect class="gas-space" x="-71" y="-${baseY}" width="142" height="${baseY-h}" fill="var(--well)"/>
-      <rect id="piston" x="-71" y="-${h}" width="142" height="8" fill="var(--ink)"/>
-    </g>${particles}${handle}`;
-  return `<path d="${ring(60)}" fill="none" stroke="var(--edge)" stroke-width="1.6"/>
+  const space = round ? `<path d="${ring(60)}" fill="none" stroke="var(--edge)" stroke-width="1.6"/>
     <path d="${ring(baseY)}" fill="var(--well)" stroke="var(--soft)" stroke-width="1.5" stroke-dasharray="5 4"/>
     <rect class="gas-space" x="-88" y="${h}" width="176" height="${baseY-h}" fill="var(--well)" fill-opacity=".65"/>
-    <g id="piston">
-      <path d="${ring(h,71)}" stroke="var(--ink)" fill="var(--trough)" stroke-width="2"/>
-      <path d="${ring(h-8,71)}" stroke="var(--ink)" fill="var(--paper)" fill-opacity=".5" stroke-width="2"/>
-      ${handle}
-    </g>
-    ${particles}
-    <path d="M-88.18 60V225A88.18 50.91 0 0 0 88.18 225V60" fill="none" stroke="var(--ink)" stroke-width="2.3"/>`;
+    <path d="M-88.18 60V225A88.18 50.91 0 0 0 88.18 225V60" fill="none" stroke="var(--ink)" stroke-width="2.3"/>`
+    : `<g transform="${isoPlane("xz")}">
+        <rect class="gas-space" x="-71" y="-${baseY}" width="142" height="${baseY-h}" fill="var(--well)"/>
+        <path d="M-72 -43V-${baseY}H72V-43" stroke="var(--ink)" fill="none" stroke-width="2"/>
+      </g>`;
+  // The transparent disc keeps particles visible near maximum compression.
+  // Draw the grip last, in screen coordinates, for an undistorted touch target.
+  const face = round ? `<ellipse cy="-8" rx="86.96" ry="50.2" stroke="var(--ink)" stroke-width="2" fill="var(--paper)" fill-opacity=".13"/>
+      <path d="M-86.96 -8a86.96 50.2 0 0 0 173.92 0v8a86.96 50.2 0 0 1 -173.92 0Z"/>
+      <rect class="piston-face" x="-9" y="-11" width="18" height="6" rx="3"/>`
+    : `<rect class="piston-face" transform="${isoPlane("xz")}" x="-71" width="142" height="8"/>`;
+  return `${space}${particles}
+    <g id="piston" transform="translate(0 ${h})" fill="var(--ink)">
+      ${face}
+      ${handle(movable, locked, true)}
+    </g>`;
 }
 
-function contact({ gas, kind, leg, path, t }) {
+function contact({ gas, kind, leg, path, t, depth, front }) {
   const count = path.kinds.length;
   const complete = count > 1 && t === count;
   const start = path.states[leg].Q;
@@ -119,15 +126,28 @@ function contact({ gas, kind, leg, path, t }) {
   const amount = (q > 0 ? "+" : q < 0 ? "−" : "") + Math.abs(q).toFixed(1) + " J";
   const legLabel = count > 1 && !complete ? ` · leg ${leg + 1}` : "";
   const locked = kind === "isochoric" ? "Piston locked. " : "";
-  const base = gas.dim === 3 ? 285 : 268;
+  const base = gas.dim === 3 && !front ? depth ? 277 : 285 : 268;
+  // Keep the arrows vertical along the sloping edge of the plane or
+  // the elliptical front of the cylinder's base.
+  const planar = depth && gas.dim === 2;
+  const seat = planar ? `matrix(.7423 .4286 0 1 ${centre} ${baseY})`
+    : `translate(${centre} ${base})`;
+  function arrows(sign) {
+    return [34,69].map(r => {
+      const x = sign*r;
+      const [u, v] = planar ? iso(x*72/84,0,-baseY)
+        : [x, depth ? baseY + Math.sqrt(72**2/2 - x*x/3) : base];
+      return `M${centre+u} ${v+4}` + (sign > 0 ? "v17m-5-12 5-5 5 5" : "v17m-5-5 5 5 5-5");
+    }).join("");
+  }
   const apparatus = mode === "insulated" ? `
-    <g stroke="currentColor" stroke-width="2" fill="none">
+    <g transform="${seat}" stroke="currentColor" stroke-width="2" fill="none">
       <path d="M-84 5H84V21H-84Z"/>
       <path d="${Array.from({ length: 13 }, (_, i) => `M${-82 + i * 12} 21l16-16`).join("")}"/>
     </g>` : complete ? "" : `
     <g stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
-      <path class="flow-in" stroke="var(--accent)" d="M34 21V4m-5 5 5-5 5 5M69 21V4m-5 5 5-5 5 5"/>
-      <path class="flow-out" stroke="var(--blue)" d="M-34 4V21m-5-5 5 5 5-5M-69 4V21m-5-5 5 5 5-5"/>
+      <path class="flow-in" stroke="var(--accent)" d="${arrows(1)}"/>
+      <path class="flow-out" stroke="var(--blue)" d="${arrows(-1)}"/>
     </g>`;
   return `<g data-heat="${mode}" text-anchor="middle">
     <desc id="heat-description">${locked}${label}${legLabel}, ${amount}.</desc>
@@ -137,7 +157,7 @@ function contact({ gas, kind, leg, path, t }) {
       <text class="reference" x="78" y="63">${count === 1 ? "Net heat" : "Leg " + (leg + 1) + " heat"}</text>
       <text x="78" y="84">${amount}</text>
     </g>
-    <g transform="translate(${centre} ${base})">${apparatus}</g>
+    ${apparatus}
   </g>`;
 }
 
@@ -147,9 +167,15 @@ export function chamber(frame, movable) {
   const y = heightFor(V, capacity);
   const round = dim === 3 && !frame.front;
   const particles = `<g id="particles" fill="var(--particle)">${`<circle r="${Math.min(2.9, inset(frame) * 0.8)}"/>`.repeat(particleCount(n))}</g>`;
-  if (frame.depth) return `${dial(P,pUnit)}
-    <g transform="translate(${centre} 0)">${isoChamber(y,round,particles)}</g>
-    ${scale(capacity,V,isoHeight(y),unit,isoHeight)}${contact(frame)}`;
+  if (frame.depth) {
+    // Read the lower face at the right rim of a disc or end of a line.
+    const [edge, offset] = round ? [88.18, 0] : iso(72,0,0);
+    const project = level => isoHeight(level) + offset;
+    const port = `M126 158H142V${baseY-offset-1}H${centre-edge}`;
+    return `${dial(P,pUnit,port)}
+      <g transform="translate(${centre} 0)">${isoChamber(y,round,particles,movable,frame.kind === "isochoric")}</g>
+      ${scale(capacity,V,project(y),unit,project,centre+edge)}${contact(frame)}`;
+  }
   return `${dial(P, pUnit)}
     <g transform="translate(${centre} 0)">
       <rect class="gas-space" x="-102" y="${y}" width="204" height="${bottom - y}" fill="var(--well)"/>

@@ -27,7 +27,7 @@ function settings(demo, values) {
   return {
     params: settle(demo, params), theme, picture: name, time: time == null ? null : +time,
     play: time == null && !off(play) && (name === "stage" || !(demo === gas || demo.steady || demo.name === "vortex")),
-    depth: demo !== gas && demo !== first && !off(depth),
+    depth: !off(depth),
   };
 }
 
@@ -60,7 +60,7 @@ function populate(svg, frame, seconds) {
 function pictureOf(run, options, seconds) {
   const { demo } = run;
   const { picture, depth } = options;
-  const frame = { ...run.frame, depth, front: demo === engine && !depth };
+  const frame = { ...run.frame, depth, front: !depth };
   if (picture === "stage") {
     const body = demo.pictures.stage(frame, false);
     if (demo === gas || demo === first || demo === engine) return populate(body, frame, seconds);

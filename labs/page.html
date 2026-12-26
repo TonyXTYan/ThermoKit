@@ -36,6 +36,7 @@
       <button id="pressure-view" value="pressure" aria-controls="plot" hidden>Pressure</button>
       <button id="outlets-view" value="outlets" aria-controls="plot" hidden>Outlets</button>
       <button id="cooling-view" value="cooling" aria-controls="plot" hidden>Cooling</button>
+      <button id="strokes-view" value="strokes" aria-controls="plot" hidden>Motion</button>
       <button id="wheel-view" value="flywheel" aria-controls="plot" hidden>Flywheel</button>
       <button id="speed-view" value="speeds" aria-controls="plot">Speeds</button>
       <button id="spectrum-view" value="spectrum" aria-controls="plot">Spectrum</button>
@@ -100,10 +101,10 @@
         <div id="cycles" role="group" aria-label="Cycle" hidden>
           <button value="otto">Otto</button><button value="diesel">Diesel</button>
         </div>
-        <button id="depth" aria-label="isometric view" title="Toggle isometric view" aria-pressed="true" hidden>
+        <button id="depth" aria-label="isometric view" title="Toggle isometric view" aria-pressed="true">
           <svg viewBox="0 0 18 18" width="16" height="16" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M9 1L16 5V13L9 17L2 13V5ZM2 5L9 9L16 5M9 9V17"/></svg>Isometric
         </button>
-        <button id="drive" aria-pressed="false" hidden>Shared flywheel</button>
+        <select id="drive" aria-label="Stirling mechanism" hidden></select>
         <a id="related" hidden></a>
         <button id="motion"></button>
         <button id="reset">Reset</button>

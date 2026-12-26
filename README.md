@@ -27,11 +27,15 @@ that experiment.
 | Refrigeration | `#refrigeration` | Switch from cooling to heating. Where does the extra heat come from? |
 | Vortex tube | `#vortex` | Reduce the cold fraction. Compare **Outlets** and **Cooling**. Does colder air always mean more cooling? |
 
-The **Isometric** button switches between the cutaway and the flat drawing across
-**Engines**, including **Carnot**. The choice follows you between experiments.
-Use `depth=on` for the default cutaway or `depth=flat` for the schematic.
-This changes only the drawing. In Carnot, **2D** and **3D** separately set
+The **Isometric** button switches all twelve labs between a projected view
+and a flat diagram. The choice follows you between experiments.
+Use `depth=on` for the default view or `depth=flat` for the flat drawing.
+In Gas laws, First law and Carnot, **2D** and **3D** separately set
 the physical dimension of the gas.
+
+Each engine guide links to design examples. Read about the mechanisms and
+their limits in [piston engines](docs/piston-designs.md), [gas turbines and
+propulsion](docs/propulsion-designs.md) and [steam power and cooling](docs/thermal-designs.md).
 
 **First law** starts automatically and holds at the end. The cycles repeat.
 Toggle **Repeat** beside the timeline to change this. Dragging the timeline or
@@ -44,10 +48,11 @@ Use **Flywheel** to compare shaft speed against the lightest wheel. The
 **P–V** and **T–S** diagrams show work and heat over one ideal cycle.
 The [piston engine model](#piston-engines-and-flywheel) uses a fixed charge of air.
 
-**Stirling** opens with **Shared flywheel** on. Select **Speed** and increase
-the inertia to see the speed swing shrink. Try
-`#stirling?drive=wheel&plot=flywheel&inertia=0.16`. Tap **Shared flywheel**
-again to focus on the pistons, or open `#stirling?drive=pistons&depth=flat`.
+**Stirling** opens with **Gamma crank**. Drag the flywheel and watch both rods.
+Select **Motion** and vary the crank lead to compare the strokes. Try
+`#stirling?drive=gamma&plot=strokes&lead=90`. Select **Speed** and increase
+the inertia to see the speed swing shrink. For the ideal four-step cycle
+choose **Ideal cams** (`drive=wheel`) or **Pistons only** (`drive=pistons`).
 
 ### Gas laws, First law and Carnot
 
@@ -282,7 +287,11 @@ millilitres, so divide the area in kPa·mL by 1000 to obtain joules.
 The crank starts at bottom dead centre. Project a rod of length 3.5 crank
 radii onto the cylinder axis. The fraction of swept volume above the
 piston is `(1 + cos θ + 3.5 − √(3.5² − sin² θ))/2`. Multiply by the
-swept volume and add the clearance volume V₂.
+swept volume and add the clearance volume V₂. At r = 10 the 500 mL total
+comprises 450 mL swept volume and 50 mL clearance. The [cutaway](labs/slider-crank.js)
+puts the rod between two webs, the main bearings outside the webs and the
+flywheel beyond the rear bearing. Tests check the rod against both the skirt
+and the open end of the cylinder at quarter-degree intervals.
 
 The wheel starts at 1800 rpm with energy K = Iω²/2. At angle θ in radians
 the gas has done work W. Back pressure takes P₁(V − V₁) and the load
@@ -294,7 +303,40 @@ display second. The rpm readout always follows the energy calculation.
 
 ### Stirling and heat recovery
 
-Ideal air expands isothermally at Tₕ and compresses isothermally at T꜀.
+**Gamma crank.** The [horizontal gamma engine](js/gamma.js) has a hot displacer
+tube and a smaller power cylinder connected to the cold end. For crank radius
+a and rod length L the fraction of a stroke towards the wheel is
+
+`x(θ) = (L + a − a cos θ − √(L² − a² sin² θ))/(2a)`.
+
+The power piston uses θ, the displacer uses θ plus the selected lead.
+In drawing units a = 23 and the rod lengths are 144 and 102 respectively.
+The displacer sweeps D = 0.6 m³/kg and the power piston sweeps
+B = D(20/26)² by the ratio of bore areas. The stroke is 46 units. Each end
+of the displacer has 7 units of clearance, the power head has 8 and the
+duct adds the equivalent of 4 more at the power bore. Ignoring rod volume,
+
+- `vₕ = D(7/46 + x_displacer)`
+- `v꜀ = D(7/46 + 1 − x_displacer) + B(12/46 + x_power)`
+
+Only the power piston changes v = vₕ + v꜀. Each space stays at its reservoir
+temperature. Both have pressure `P = R/(vₕ/Tₕ + v꜀/T꜀)` from conservation
+of mass. The hot mass fraction is `f = Pvₕ/(RTₕ)`. The displayed temperature
+is the mass average `T = T꜀ + f(Tₕ − T꜀)`. Adding the entropy of the two
+regions gives `Δs = cₚ Δf ln(Tₕ/T꜀) − R ln(P/P₀)`. R = 0.287 kJ/(kg·K),
+cᵥ = 2.5R and cₚ = cᵥ + R.
+
+The regenerator stores heat when f decreases. Its energy change per kilogram
+is `Δe = −ε cₚ(Tₕ − T꜀) Δf`, with effectiveness ε. Heat into the gas and
+regenerator together is `q = cᵥ ΔT + Δe + ∫P dv`. On the hot side the
+isothermal heat input with perfect recovery is `−vₕ dP`, from the energy
+balance including the enthalpy of the gas crossing between zones. Integrating
+over one turn and adding the unrecovered heating gives
+`qᵢₙ = ∮P dvₕ + (1 − ε)cₚ(Tₕ − T꜀)(f_max − f_min)`. The plotted loop uses
+the same slider positions as the drawing. The model neglects pressure losses,
+finite rates of heat transfer and leakage.
+
+**Ideal cams and Pistons only.** Ideal air expands isothermally at Tₕ and compresses isothermally at T꜀.
 Each isotherm contributes `w = RT ln(v₂/v₁)` per kilogram. The
 fixed-volume transfers between chambers do no work, so for expansion
 ratio r the net work is `R(Tₕ − T꜀) ln r`. Here R = 0.287 kJ/(kg·K)
@@ -306,9 +348,11 @@ returns it during heating. The external heat supply is therefore
 efficiency. Tests integrate the P–v loop and check the energy balance
 of the gas and regenerator together.
 
-The [Stirling drive](js/stirling.js) guides two piston followers along
+The [ideal cam drive](js/stirling.js) guides two piston followers along
 separate grooves on one flywheel. Each quarter turn completes one leg. Both pistons move during
-each fixed-volume transfer. The 1 g charge converts 1 kJ/kg of specific
+each fixed-volume transfer.
+
+**Both flywheel models.** The 1 g charge converts 1 kJ/kg of specific
 work into 1 J at the shaft. The wheel starts at 900 rpm with
 inertia I and kinetic energy `K = Iω²/2`. A steady load takes the net
 cycle work over one revolution, giving `ΔK = W − Wₙₑₜθ/(2π)` for gas work
@@ -461,19 +505,20 @@ The script draws the same SVG for the live player and the PDF stills.
 
 ```latex
 \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,
-  width=88,height=56,params={time=0,hot=900,drive=wheel},
+  width=88,height=56,params={time=0,hot=900,drive=gamma},
   at={2}{time=4,duration=8}]{thermokit-stirling}
 ```
 
 * Use the lab's settings as parameters. For example, `inertia=0.16` sets the
-  wheel inertia in kg·m². Use `picture=flywheel` for the speed plot.
+  wheel inertia in kg·m². Use `picture=flywheel` for the speed plot or
+  `picture=strokes` for the two gamma strokes.
 * The default picture is the apparatus. Use `picture=chart` for the first graph
   or specify a graph such as `picture=cooling` on `thermokit-vortex`.
 * `time` is a position along the path. On a four-leg cycle `time=1.5` is
   halfway through the second leg. Leave it out to animate the HTML component,
   or add `play=off` to hold the initial state. Use TeXCast controls to drive
   parameters on a slide. The full lab page supplies the direct manipulation tools.
-* `theme=dark` selects the dark palette. Engine views default to isometric.
+* `theme=dark` selects the dark palette. All views default to isometric.
   Pass `depth=flat` to show the front view. For changes between two and three
   gas dimensions use `types={dim=discrete}` to switch at the end of a step.
 

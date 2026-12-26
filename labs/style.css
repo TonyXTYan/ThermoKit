@@ -298,3 +298,9 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   #dim button { min-width:34px }
 }
 #stage .valve-handle { touch-action:pan-y }
+#drive { width:auto; height:36px; font-size:14px; background:var(--paper) }
+#stage .wheel-handle { cursor:grab; touch-action:none }
+#stage .wheel-handle:active { cursor:grabbing }
+@media (max-width:700px) {
+  #drive { font-size:13px; padding:0 2px }
+}

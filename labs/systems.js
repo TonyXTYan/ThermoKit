@@ -1,4 +1,7 @@
 import { choice, range } from "./kit/define.js";
+import { gammaStirling } from "../js/gamma.js";
+import { gammaStage } from "./gamma.js";
+import { strokeChart } from "./gamma-plot.js";
 import { stirlingDrive } from "../js/stirling.js";
 import { flywheelChart } from "./flywheel.js";
 import { vortex } from "../js/vortex.js";
@@ -28,15 +31,20 @@ export const systems = [
   {
     name: "stirling", tab: "Stirling", title: "Stirling engine", fluid: "Ideal air",
     line: "Watch the regenerator store heat as the air cools, then return it on the next heating stroke.",
-    phases: ["Expand", "Cool", "Compress", "Heat"], plots: ["pv", "ts", "flywheel"],
-    calculate: stirlingDrive, pictures: { stage: stirlingStage,
-      chart: (frame, plot) => plot === "flywheel" ? flywheelChart(frame) : processPlot(frame, plot) },
+    phases: ["Expand", "Cool", "Compress", "Heat"], plots: ["pv", "ts", "strokes", "flywheel"],
+    calculate: params => params.drive === "gamma" ? gammaStirling(params) : stirlingDrive(params),
+    pictures: {
+      stage: frame => frame.path.drive === "gamma" ? gammaStage(frame) : stirlingStage(frame),
+      chart: (frame, plot) => plot === "flywheel" ? flywheelChart(frame)
+        : plot === "strokes" && frame.path.drive === "gamma" ? strokeChart(frame) : processPlot(frame, plot),
+    },
     params: {
-      drive: choice("Drive", [["pistons","Pistons"],["wheel","Shared flywheel"]], "wheel"),
-      inertia: range("Flywheel inertia", [.04,.20,.01], .08, { unit: "kg·m²", when: p => p.drive === "wheel" }),
+      drive: choice("Drive", [["gamma","Gamma crank"],["wheel","Ideal cams"],["pistons","Pistons only"]], "gamma"),
+      lead: range("Displacer lead", [60,120,1], 90, { unit:"°", when: p => p.drive === "gamma" }),
+      inertia: range("Flywheel inertia", [.04,.20,.01], .08, { unit: "kg·m²", when: p => p.drive !== "pistons" }),
       hot: control("Hot reservoir", 500, 1500, 10, 900, "K"),
       cold: control("Cold reservoir", 250, 450, 5, 300, "K"),
-      ratio: control("Expansion ratio", 1.2, 4, .1, 2, "×"),
+      ratio: range("Expansion ratio", [1.2,4,.1], 2, { unit:"×", when: p => p.drive !== "gamma" }),
       regeneration: control("Heat recovered", 0, 100, 1, 80, "%"),
     },
     prompt: "Move heat recovery from zero to 100%. How does the heat supplied change? Compare efficiency with the Carnot limit.",

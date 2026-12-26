@@ -57,6 +57,14 @@ with sync_playwright() as playwright:
     page.route("**/*", serve)
     page.goto(address)
     page.click("#motion")
+    assert page.get_attribute("#depth", "aria-pressed") == "true"
+    for name in ("first-law", "ideal-gas"):
+        select_lab(page,name)
+        before = page.inner_text("#energy")
+        page.click("#depth")
+        assert page.is_hidden("#piston ellipse") and before == page.inner_text("#energy")
+        page.click("#depth")
+        assert page.is_visible("#piston ellipse") and before == page.inner_text("#energy")
     dark = chamber_colours(page)
     handle = page.locator("#piston circle").bounding_box()
     x, y = handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2
@@ -546,6 +554,32 @@ with sync_playwright() as playwright:
     assert page.get_attribute('#groups a[data-group="engines"]', "aria-current")
     select_lab(page, "stirling")
     assert page.is_visible("#stage .regenerator")
+    assert page.is_visible(".gamma-engine") and page.locator(".crank-link").count() == 2
+    assert page.input_value("#drive") == "gamma"
+    assert page.is_visible("#lead") and page.is_hidden("#ratio")
+    page.fill("#lead", "110")
+    page.click("#strokes-view")
+    assert page.is_visible(".displacer-travel") and "110°" in page.text_content("#chart")
+    # A quarter-turn of the wheel is one quarter of the cycle, even for
+    # a projected circle. Use the wheel's SVG transform to aim the drag.
+    page.click("#phases button:first-child")
+    for view in ("depth", "flat"):
+        pts = page.eval_on_selector(".wheel-plane", """g => [[60,0],[0,60]].map(([x,y]) => {
+          const p = new DOMPoint(x,y).matrixTransform(g.getScreenCTM())
+          return [p.x,p.y]
+        })""")
+        before = float(page.input_value("#time"))
+        page.mouse.move(*pts[0])
+        page.mouse.down()
+        page.mouse.move(*pts[1], steps=8)
+        page.mouse.up()
+        assert abs(float(page.input_value("#time")) - before - 1) < .015
+        page.click("#depth")
+    page.click("#guide")
+    assert "Gamma engine" in page.inner_text("article") and "Cambridge" in page.inner_text("article")
+    page.keyboard.press("Escape")
+    page.select_option("#drive", "wheel")
+    assert page.is_visible(".cam-drive") and page.is_hidden("#lead") and page.is_visible("#ratio")
     page.fill("#regeneration", "100")
     assert "66.7%" in page.inner_text("#substitution")
     page.click("#switch")
@@ -566,7 +600,7 @@ with sync_playwright() as playwright:
     shaft_url = page.input_value("article input")
     assert "plot=flywheel" in shaft_url and "depth=flat" in shaft_url
     page.keyboard.press("Escape")
-    page.click("#drive")
+    page.select_option("#drive", "pistons")
     assert page.is_hidden(".flywheel") and page.is_hidden("#inertia")
     assert page.is_hidden("#wheel-view") and page.is_visible(".process-marker")
     page.goto(shaft_url)
@@ -578,7 +612,7 @@ with sync_playwright() as playwright:
 
     # The same gas model can be drawn flat or as a cutaway. All engine
     # pictures respond to the shared switch without resetting the model.
-    for lab in ("carnot", "engines", "stirling", "brayton", "combustion", "ramjet",
+    for lab in ("ideal-gas", "first-law", "carnot", "engines", "stirling", "brayton", "combustion", "ramjet",
                 "staged-combustion", "rankine", "refrigeration", "vortex"):
         select_lab(page, lab)
         before = page.inner_text("#energy"), page.input_value("#time")
@@ -788,17 +822,34 @@ with sync_playwright() as playwright:
     phone.tap("#ph-view")
     assert phone.is_visible("#chart .saturation")
     for lab, plot in [("refrigeration", "#switch"), ("brayton", "#plot-view"),
-                      ("combustion", "#outlet-view"), ("stirling", "#switch")]:
+                      ("combustion", "#outlet-view"), ("stirling", "#strokes-view")]:
         select_lab(phone, lab)
         assert phone.is_visible("#stage") and phone.is_hidden("#chart")
         phone.tap(plot)
         assert phone.is_visible("#chart") and phone.is_hidden("#stage")
         assert phone.evaluate("document.body.scrollWidth <= innerWidth")
     phone.tap("#chamber-view")
-    phone.tap("#drive")
+    phone.select_option("#drive", "pistons")
     assert phone.is_hidden(".flywheel") and phone.is_hidden("#inertia")
-    phone.tap("#drive")
+    phone.select_option("#drive", "gamma")
     assert phone.locator(".flywheel").count() == 1
+    phone.tap("#phases button:first-child")
+    for view in ("depth", "flat"):
+        assert phone.get_attribute("#stage", "data-view") == view
+        before = float(phone.input_value("#time"))
+        points = phone.eval_on_selector(".wheel-plane", """g => Array.from({length:9}, (_,i) => {
+          const a = i*Math.PI/16
+          const p = new DOMPoint(60*Math.cos(a),60*Math.sin(a)).matrixTransform(g.getScreenCTM())
+          return {x:p.x,y:p.y}
+        })""")
+        for step, point in enumerate(points):
+            session.send("Input.dispatchTouchEvent", {
+                "type": "touchMove" if step else "touchStart", "touchPoints": [point],
+            })
+        session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        assert abs(float(phone.input_value("#time")) - before - 1) < .02
+        assert phone.evaluate("scrollY") == 0
+        phone.tap("#depth")
     phone.tap("#wheel-view")
     assert phone.is_visible(".wheel-marker")
     select_lab(phone, "vortex")

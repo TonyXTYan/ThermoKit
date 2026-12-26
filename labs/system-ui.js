@@ -76,7 +76,7 @@ export function systemMath(demo, { path, gas: s }, params, plot) {
   const result = cold ? fixed(output / -W,2) : pct(efficiency);
   const readings = [
     ["P", "Pressure", kPa(s), "kPa"],
-    ["T", "Temperature", fixed(s.T), "K"],
+    ["T", path.drive === "gamma" ? "Mean temp." : "Temperature", fixed(s.T), "K"],
     stirling ? ["v", "Volume", fixed(s.v,3), "m³/kg"] : ["h", "Enthalpy", fixed(s.h), "kJ/kg"],
     [path.dome ? "s" : "Δs", "Entropy", fixed(s.s,3), "kJ/(kg·K)"],
     path.dome ? ["x", "Vapour", s.quality === null ? "—" : pct(s.quality), ""]
@@ -129,7 +129,7 @@ export function balance(demo, { path, gas: s }) {
   const delta = stirling ? s.u - path.states[0].u + s.stored : s.h - path.states[0].h;
   return {
     heading: "Energy balance", law: stirling ? "Δu + Δe = q − w" : "Δh = q − w",
-    detail: stirling ? row("In regenerator",amount(s.stored)) : row("Working fluid",path.dome ? demo.fluid + " · " + s.phase : demo.fluid),
+    detail: stirling ? row("In regenerator",amount(s.inventory ?? s.stored)) : row("Working fluid",path.dome ? demo.fluid + " · " + s.phase : demo.fluid),
     rows: row("Net heat so far",amount(s.Q)) + row(stirling ? "Gas work" : "Shaft work",amount(s.W))
       + row(stirling ? "Change in stored energy" : "Enthalpy change",amount(delta)),
     note: stirling ? "The energy includes both the gas and the regenerator."
@@ -176,10 +176,12 @@ export function systemSummary(demo, { path }) {
     note = `The turbine delivers ${amount(states[2].h-outlet.h)}. ${outlet.quality === null ? "Superheated steam leaves the turbine." : "Liquid at the outlet accounts for " + pct(1-outlet.quality) + " of the mass."}`;
   } else if (demo.name === "brayton") {
     note = `The turbine produces ${amount(path.gross)}. The compressor uses ${amount(path.drive)}, or ${pct(path.drive/path.gross)} of that output.`;
+  } else if (path.drive === "gamma") {
+    note = `The net work is the area inside the P–v loop. At ${path.regeneration}% recovery, efficiency is ${pct(path.efficiency)}. The Carnot limit is ${pct(path.carnot)}.`;
   } else {
     note = `The regenerator recovers ${amount(path.recovered)} each cycle. At full recovery the efficiency reaches the Carnot limit of ${pct(path.carnot)}.`;
   }
-  const drive = path.drive === "wheel" ? `<h2>Shared flywheel</h2>
+  const drive = path.drive === "wheel" || path.drive === "gamma" ? `<h2>Shared flywheel</h2>
     <p>With 1 g of air, the flywheel turns from ${fixed(path.minRpm,0)} to ${fixed(path.maxRpm,0)} rpm against a ${fixed(path.torque,2)} N·m load. Select Speed to compare inertias.</p>` : "";
   return `<h2>${headline}</h2><dl>${rows.map(([name,value]) => row(name,amount(value))).join("")}</dl><p>${note}</p>${drive}`;
 }
@@ -218,13 +220,17 @@ export const systemGuides = {
     <p>Air enters at 300 K and 100 kPa. With γ = 1.4 and cₚ = 1.0045 kJ/(kg·K), the total temperature ratio Tₜ/T = 1 + M²/5 and the total pressure ratio Pₜ/P = (Tₜ/T)<sup>3.5</sup>. Recovery is the fraction of inlet total pressure retained after diffusion. Static pressure rises as the air slows even if total pressure falls.</p>
     <p>The diffuser slows air to Mach 0.2. Heat is added at constant pressure and Mach number. An ideal nozzle expands to ambient pressure. Neglecting fuel mass, thrust per unit air flow is exit speed minus flight speed. One m/s is one newton per kg/s. A negative result means drag.</p>
     <p>This air-standard model assumes constant heat capacity. It omits shocks, real inlet and burner geometry, fuel chemistry and starting. The diagram interpolates between stations and the playback rate is illustrative.</p>`,
-  stirling: `<h3>Two isotherms and two transfers</h3>
+  stirling: `<h3>Gamma engine</h3>
+    <p>The flame heats the left end of the long cylinder. A displacer shuttles sealed air through a regenerator to the cool end. The smaller power piston changes the total volume. Separate crankpins on one shaft keep the displacer ahead of the power piston. Drag the flywheel, then select Motion to compare their timing. The flat view separates the crank planes for clarity.</p>
+    <p>Each space stays at its reservoir temperature. Both have the same pressure, so P = R / (vₕ/Tₕ + v꜀/T꜀). The volumes are per kilogram of the whole charge. The displayed temperature is a mass-weighted mean. The power piston does work ∫P dv. The heat and volume changes overlap throughout a turn.</p>
+    <p>The regenerator recovers a fraction of the enthalpy carried by the air between the spaces. The chamber walls have ideal thermal contact with the reservoirs. The model neglects pressure drops, rod volume and mechanical losses.</p>
+    <h3>Ideal cycle with cams or pistons</h3>
     <p>The specific energy balance uses 1 kg of ideal air. The air expands at the hot temperature and compresses at the cold temperature. As the air moves between chambers, the total volume stays fixed. The drawing divides that volume between the two pistons and shows a single mean gas temperature.</p>
     <h3>Shared flywheel</h3>
-    <p>Both pistons drive one flywheel. The orange roller follows the outer groove and the blue roller follows the inner one. These cam profiles give each ideal leg a quarter turn. Both pistons move during a transfer while the total volume stays fixed. Tap Shared flywheel to hide the drive.</p>
+    <p>In Ideal cams both pistons drive one flywheel. The orange roller follows the outer groove and the blue roller follows the inner one. These cam profiles give each ideal leg a quarter turn. Both pistons move during a transfer while the total volume stays fixed. Choose Pistons only to hide the drive.</p>
     <p>Speed plots shaft rpm against angle. The wheel stores energy according to K = ½Iω². The light reference has I = 0.04 kg·m². At a fixed shaft angle a wheel with greater inertia experiences the same change in kinetic energy with a smaller change in speed.</p>
     <p>The example uses a 1 g charge, so 1 kJ/kg of specific work gives 1 J of shaft work. The wheel starts at 900 rpm. A constant load torque Wₙₑₜ/(2π) draws the net work over a turn. So ΔK = W − Wₙₑₜθ/(2π) with θ in radians. The model neglects back pressure, friction and follower inertia. Playback is slowed down.</p>
-    <h3>Work and heat</h3>
+    <h3>Work and heat in the ideal four-step cycle</h3>
     <p>At fixed temperature w = RT ln(v₂/v₁). The net work is R(Tₕ − T꜀) ln r, where r is the expansion ratio. Air uses R = 0.287 and cᵥ = 2.5R in kJ/(kg·K).</p>
     <p>The regenerator stores a fraction ε of cᵥ(Tₕ − T꜀) while the air cools. It returns that energy during heating. Only the shortfall needs external heat. The balance includes both gas energy u and energy e stored in the regenerator. At ε = 1 the efficiency reaches 1 − T꜀/Tₕ.</p>`,
   combustion: fuels,

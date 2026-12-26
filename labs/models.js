@@ -129,7 +129,7 @@ const processLabs = systems.map(spec => define({
   ...spec, system: true, clock: clock(4),
   simulate(params) {
     const path = spec.calculate(params);
-    return simulation({ path, crankTime: path.drive === "wheel" ? crankTimeline(path) : null });
+    return simulation({ path, crankTime: path.drive === "wheel" || path.drive === "gamma" ? crankTimeline(path) : null });
   },
 }));
 
