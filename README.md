@@ -2,7 +2,9 @@
 
 Follow heat and work through gases and engines, then explore how microscopic fluctuations give rise to thermodynamic laws.
 
-**Open [dist/index.html](dist/index.html) in a browser.** Download the raw file
+**[Open ThermoKit on GitHub Pages](https://tonyxtyan.github.io/ThermoKit/)**
+
+For offline use, open [dist/index.html](dist/index.html) in a browser. Download the raw file
 if you are reading this on GitHub. The single file contains all 23 experiments,
 diagrams, property tables, guides and credits. You can use it offline without
 installing software or fetching submodules.
@@ -745,6 +747,11 @@ and the PDF stills.
   gas dimensions use `types={dim=discrete}` to switch at the end of a step.
 
 ## Build and check
+
+The [Pages workflow](.github/workflows/pages.yml) runs these checks on pushes to
+`main` and on manual runs from `main`. It publishes only `dist/index.html` and
+`dist/thermokit-demos.js` at the root of the project site and checks the live
+page against the tested file.
 
 The [physics modules](js/) calculate the states and energy transfers.
 [Lab definitions](labs/models.js) and [system controls](labs/systems.js)
