@@ -1,0 +1,146 @@
+import { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold } from "./space.js";
+import { linkage } from "../js/gamma.js";
+import { sliderCrank, mechanism } from "./slider-crank.js";
+import { camPosition } from "../js/stirling.js";
+import { stroke } from "./cams.js";
+
+const turn=2*Math.PI;
+function wheel(c,y,z,r,a,draggable=false) {
+  const at=(angle,radius)=>[radius*Math.cos(angle),y,z-radius*Math.sin(angle)];
+  const rim= [[0,y,z], [0,y-8,z]];
+  const width=Math.max(5, r*c.zoom()*.12);
+  return `<g class="flywheel">
+    ${c.ring(rim[1],1,r,soft,width)}
+    ${repeat(6,i=>c.line([rim[0],at(a+i*turn/6,r)],soft,width*.62))}
+    ${c.ring(rim[0],1,r,ink,width+2)}${c.ring(rim[0],1,r,wall,width-1)}
+    ${c.line([at(a-.12,r),at(a+.12,r)],hot,width-1)}
+    ${c.tube(rim[1],rim[0],1,11,11,ink,wall,.98)}
+    ${draggable ? c.line(circle(rim[0],1,r), "transparent",18,"transparent",'class="wheel-handle"') : ""}
+  </g>`;
+}
+
+function gamma(f) {
+  const {gas:g,path}=f, {radius:r, powerRod, displacerRod, hotGap, coldGap, powerGap, powerBore,displacerBore}=linkage;
+  const front=14, rear=-126, right=-146, left=right-96-2*r-hotGap-coldGap;
+  const head=-powerRod-r-8-powerGap;
+  const c=scene(f.camera,[-120,-50,0],705,-23);
+  c.fit([ ...circle([0,0,0],1,80),...circle([0,rear,0],1,34),
+    ...circle([left,front,0],0,32),...circle([head,rear,0],0,23),
+    [left,front,-85],[0,front,-85],[-117,rear,-85],[left,front,40],[right,front,40] ]);
+  const {pin,line,tube}=c;
+  const bore=(a,b,y,r,col,fill,alpha)=>tube([a,y,0],[b,y,0],0,r,r,col,fill,alpha);
+  function crank(theta,x,y,tone) {
+    const web=y+(y===rear?9:-9), u=-r*Math.cos(theta), z=r*Math.sin(theta);
+    const A=[0,web,0], B=[u,web,z], C=[u,y,z], D=[x,y,0];
+    return `<g class="crank-link">${line([A,B],ink,13)}${line([A,B],tone,8)}
+      ${line([B,C],soft,9)}${pin(A,5,wall)}
+      ${line([C,D],paper,10)}${line([C,D],ink,6)}${line([C,D],wall,2)}
+      ${pin(C,5,tone)}${pin(D,4,tone)}</g>`;
+  }
+  const xp=-powerRod-r+2*r*g.power, xd=-displacerRod-r+2*r*g.displacer;
+  const d=left+hotGap+2*r*g.displacer, tee=right-coldGap/2;
+  const port=head+powerGap/2, bend=-73;
+  const pipe=(pts,tone,offset)=>line(pts,soft,8)+line(pts,paper,5)+c.flow(pts,tone,offset,2.4);
+  const support=line([[left,front,-85],[0,front,-85],[0,rear,-85],[head,rear,-85]],soft,3)+
+    line([[-168,front,-85],[-168,front,-26]],soft,6)+line([[-117,rear,-85],[-117,rear,-20]],soft,6)+
+    [-82,-27].map(y=>line([[-13,y,-85],[0,y,0],[13,y,-85],[-13,y,-85]],soft,2,wall)).join("");
+  const shaft=`<g class="common-shaft">${tube([0,rear+9,0],[0,front-9,0],1,6,6,ink,soft,1)}
+    ${[-82,-27].map(y=>tube([0,y-6,0],[0,y+6,0],1,11,11,soft,wall,1)).join("")}</g>`;
+  const power=bore(head,-104,rear,powerBore,soft,wall,.22)+bore(head,xp-8,rear,powerBore,cold,cold,.24)+
+    bore(xp-8,xp+7,rear,powerBore-1,ink,wall,.94)+crank(g.angle,xp,rear,cold);
+  const displacer=bore(left,right,front,displacerBore,soft,wall,.2)+
+    bore(left,d,front,26,hot,hot,.25)+bore(d,d+96,front,25,ink,wall,.94)+bore(d+96,right,front,26,cold,cold,.21)+
+    line([[d+96,front,0],[xd,front,0]],ink,4)+pin([right,front,0],5,wall)+
+    crank(g.angle+path.lead*Math.PI/180,xd,front,hot);
+  const duct=`<g class="transfer-duct">${pipe([[port,rear+powerBore,0],[port,bend,0],[tee,bend,0],[tee,front,38],[tee,front,26]],cold,-g.powerMass*2.5)}
+    ${pipe([[left+hotGap/2,front,26],[left+hotGap/2,front,38],[tee,front,38]],hot,-g.hotMass*2.2)}
+    ${pin([tee,front,38],4,cold)}
+    ${repeat(7,i=>line([[-242+i*6,front,32],[-242+i*6,front,44]],i<7*g.inventory/path.capacity?hot:soft,3))}</g>`;
+  const x=left+15, lamp=tube([x,front,-85],[x,front,-74],2,22,17,soft,wall,1)+
+    line([[x,front,-74],[x,front,-65]],ink,4)+line([[x-8,front,-63],[x,front,-32],[x+9,front,-62],[x-8,front,-63]],hot,3,hot);
+  const model=support+c.order([[[0,rear,0],power],[[0,-45,0],shaft],[[0,0,0],wheel(c,0,0,71,g.angle,true)],
+    [[0,front,0],displacer]])+duct+lamp;
+  return {c,model,labels:[["Hot end · "+path.hot+" K",hot],["Power piston · "+path.cold+" K",cold],
+    ["Lead · "+path.lead+"°"],["Shared shaft · "+Math.round(g.rpm)+" rpm"]]};
+}
+
+function ideal(f) {
+  const {gas:g,path:p,leg}=f, driven=p.drive==="wheel", a=g.angle;
+  const end=driven ? -169:-103, head=-252, y=14;
+  const c=scene(f.camera,[driven?-105:-195,7,0],driven?720:500,-23);
+  const {line,tube,pin}=c;
+  c.fit([...[1,-1].flatMap(s=>[...circle([head,y,48*s],0,26),...circle([end,y,48*s],0,26),
+    [-303,y,48*s],[-241,y,101*s],[-208,y,101*s]]),...(driven?circle([0,0,0],1,86):[])]);
+  const share=[0,g.progress-leg,1,1-(g.progress-leg)][leg];
+  const total=(driven?stroke:118)*g.v/p.vMax;
+  let model=c.flow([[head,y,-48],[-289,y,-48],[-289,y,48],[head,y,48]],ink,leg===1?f.t:leg===3?-f.t:0,4);
+  model+=repeat(8,i=>line([[-299,y,i*6-21],[-279,y,i*6-21]],i<8*g.stored/p.capacity?hot:soft,3));
+  if (driven) model+=`<g class="flywheel">${tube([0,-10,0],[0,0,0],1,82,82,ink,wall,.95)}${pin([0,0,0],6)}</g>`;
+  for (const side of [-1,1]) {
+    const z=48*side, col=side<0?hot:cold;
+    const dx=total*(side<0?1-share:share), x=head+dx;
+    model+=tube([head,y,z],[end,y,z],0,24,24,soft,wall,.17)+tube([head,y,z],[x,y,z],0,24,24,col,col,.26)+
+      tube([x,y,z],[x+14,y,z],0,23,23,ink,wall,.94);
+    if (f.t<4 && (side<0 ? leg===0 || leg===3 && p.regeneration<100 : leg===2 || leg===1 && p.regeneration<100)) {
+      model+=repeat(3,i=>{
+        const u=head+12+i*14, h=z+side*41;
+        return line([[u,y,h-9],[u,y,h+9],[u-5,y,h+4],[u,y,h+9],[u+5,y,h+4]],col,2.5);
+      });
+    }
+    if (!driven) continue;
+    const offset=side<0?-72:13, u=offset+dx;
+    const levels=side<0?[1/p.ratio,1,0,0,1/p.ratio]:[0,0,1,1/p.ratio,0];
+    const track=samples(144,t=>{
+      const j=Math.min(3,Math.floor(4*t)), q=camPosition(4*t)-j;
+      const v=offset+stroke*((1-q)*levels[j]+q*levels[j+1]);
+      return [v*Math.cos(turn*t-a),0,v*Math.sin(turn*t-a)];
+    });
+    const arm=[[x+14,y,z],[u,y,z],[u,y,0],[u,0,0]];
+    model+=line(track,col,5)+line(track,paper,2)+line(arm,paper,8)+line(arm,ink,4)+pin([u,0,0],4,col);
+  }
+  return {c,model,labels:[["Hot · "+p.hot+" K",hot],["Cold · "+p.cold+" K",cold],
+    ["Stored · "+g.stored.toFixed(1)+" kJ/kg"],[driven ? Math.round(g.rpm)+" rpm" : g.T.toFixed(1)+" K"]]};
+}
+
+export function stirlingSpace(frame) {
+  return frame.path.drive==="gamma" ? gamma(frame) : ideal(frame);
+}
+
+export function pistonSpace(f,four) {
+  const {path,gas:g}=f, a=g.angle+(four?Math.PI:0);
+  const {x,h,wrist,crown,roof}=sliderCrank(a,path.compression);
+  const {axis,wheelY,bore,barrelEnd}=mechanism;
+  const c=scene(f.camera,[0,-6,-146],570);
+  const {line,tube,pin}=c;
+  c.fit([...circle([0,0,0],2,61),...circle([0,0,-barrelEnd],2,42),...circle([0,wheelY,-axis],1,62),
+    [-16,33,-290],[16,33,-290],[-16,-33,-290],[16,-33,-290]],420,277);
+  const gasColour=g.T>550?hot:cold;
+  const block=tube([0,0,-roof],[0,0,-barrelEnd],2,41,41,soft,wall,.18)+
+    tube([0,0,-roof],[0,0,-crown],2,bore,bore,gasColour,gasColour,.32)+
+    tube([0,0,-crown],[0,0,-crown-8],2,34,34,ink,wall,.92)+
+    [-30,30].map(u=>line([[u,0,-crown-6],[u,0,-wrist-8]],ink,4)).join("");
+  const rod=[[0,0,-wrist],[x,0,-h]];
+  const web=(s)=>{
+    const y=9*s;
+    return line([[0,32*s,-axis],[0,y,-axis]],soft,9)+line([[0,y,-axis],[x,y,-h]],ink,12)+
+      line([[0,y,-axis],[x,y,-h]],s>0?hot:wall,7)+pin([x,y,-h],4)+pin([0,y,-axis],5);
+  };
+  const base=line([[0,-32,-290],[0,32,-290]],soft,8)+[-1,1].map(s=>
+    line([[-30,0,-barrelEnd],[0,s*27,-axis],[0,s*27,-290]],soft,4)).join("");
+  let model=base+block+c.order([[[0,wheelY,-axis],wheel(c,wheelY,-axis,mechanism.wheelRadius,a+Math.PI/2)+line([[0,wheelY,-axis],[0,-30,-axis]],ink,7)],
+    [[0,-9,-axis],web(-1)],[[0,9,-axis],web(1)],[[0,0,-axis],line([[x,-9,-h],[x,9,-h]],hot,7)+
+    line([[0,0,-crown-7],rod[0]],soft,12)+line(rod,paper,12)+line(rod,ink,8)+line(rod,wall,3)+pin(rod[0],6)+pin(rod[1],7,hot)]]);
+  if (four) {
+    for (const side of [-1,1]) {
+      const u=side*18, lift=9*(side<0?g.inletLift:g.exhaustLift), tone=lift?(side<0?cold:hot):soft;
+      model+=line([[side*60,0,12-roof],[u,0,12-roof],[u,0,-roof]],tone,9)+
+        line([[u,0,26-roof-lift],[u,0,-roof-lift]],ink,3)+c.ring([u,0,-roof-lift],2,9,tone,2,wall);
+    }
+    model+=line([[0,0,28-roof],[0,0,-roof]],ink,5);
+    if (g.injecting || g.spark) model+=repeat(5,i=>line([[0,0,-roof],[(i-2)*5,0,-roof-Math.min(10,crown-roof)]],hot,2));
+  }
+  return {c,model,labels:four ? [
+    ["Inlet · "+(g.inletLift?"open":"shut"),cold],["Exhaust · "+(g.exhaustLift?"open":"shut"),hot],
+    [Math.round(g.deg)+"°"],[g.injecting?"Injection":g.spark?"Spark":Math.round(g.T)+" K",hot]]
+    : [[Math.round(g.T)+" K",gasColour],[Math.round(g.rpm)+" rpm"],[Math.round(a*360/turn)+"°"],[g.W.toFixed(1)+" J"]]};
+}

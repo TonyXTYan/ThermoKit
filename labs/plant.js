@@ -30,6 +30,7 @@ function unit(active, i, name, x, y, box, body, colour) {
   const on = active === i;
   return `<g class="plant-unit${on ? " active" : ""}" data-leg="${i}" color="${on ? colour : soft}" style="cursor:pointer">
     <title>Inspect ${name.toLowerCase()}</title>
+    ${on ? `<rect class="stage-band" x="${left+2}" y="${top+2}" width="${w-4}" height="${h-4}" rx="8" fill="${colour}" opacity=".1"/>` : ""}
     ${body}
     <g font-weight="${on ? 600 : 400}">${text(x, y, name, on ? colour : ink, 19)}</g>
     ${on ? `<path d="M${x - 14} ${y + 7}h28" stroke="${colour}" stroke-width="3" stroke-linecap="round"/>` : ""}

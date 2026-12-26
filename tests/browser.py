@@ -34,11 +34,8 @@ def select_lab(page, name):
 
 
 def toggle_projection(page):
-    if page.is_visible("#depth"):
-        page.click("#depth")
-    else:
-        mode = "iso" if page.get_attribute("#stage", "data-view") == "flat" else "flat"
-        page.click(f'#projection [value="{mode}"]')
+    mode = "iso" if page.get_attribute("#stage", "data-view") == "flat" else "flat"
+    page.click(f'#projection [value="{mode}"]')
 
 
 def chamber_colours(page):
@@ -65,14 +62,27 @@ with sync_playwright() as playwright:
     page.route("**/*", serve)
     page.goto(address)
     page.click("#motion")
-    assert page.get_attribute("#depth", "aria-pressed") == "true"
+    assert page.get_attribute('#projection [value="iso"]', "aria-pressed") == "true"
     for name in ("first-law", "ideal-gas"):
         select_lab(page,name)
         before = page.inner_text("#energy")
-        page.click("#depth")
+        toggle_projection(page)
         assert page.is_hidden("#piston ellipse") and before == page.inner_text("#energy")
-        page.click("#depth")
+        toggle_projection(page)
         assert page.is_visible("#piston ellipse") and before == page.inner_text("#energy")
+    # Dragging a handle in orbit mode still compresses the gas.
+    page.click('#projection [value="3d"]')
+    page.click("#rotate")
+    handle = page.locator("#piston circle").bounding_box()
+    x, y = handle["x"] + handle["width"]/2, handle["y"] + handle["height"]/2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y+36, steps=5)
+    page.mouse.up()
+    assert 8 < float(page.input_value("#volume")) < 24
+    page.fill("#volume", "24")
+    page.click("#rotate")
+    page.click('#projection [value="iso"]')
     dark = chamber_colours(page)
     handle = page.locator("#piston circle").bounding_box()
     x, y = handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2
@@ -598,7 +608,7 @@ with sync_playwright() as playwright:
     select_lab(page, "stirling")
     assert page.is_visible("#stage .regenerator")
     assert page.is_visible(".gamma-engine") and page.locator(".crank-link").count() == 2
-    assert page.input_value("#drive") == "gamma"
+    assert page.get_attribute('#drive [aria-pressed="true"]',"value") == "gamma"
     assert page.is_visible("#lead") and page.is_hidden("#ratio")
     page.fill("#lead", "110")
     page.click("#strokes-view")
@@ -621,7 +631,7 @@ with sync_playwright() as playwright:
     page.click("#guide")
     assert "Gamma engine" in page.inner_text("article") and "Cambridge" in page.inner_text("article")
     page.keyboard.press("Escape")
-    page.select_option("#drive", "wheel")
+    page.click('#drive [value="wheel"]')
     assert page.is_visible(".cam-drive") and page.is_hidden("#lead") and page.is_visible("#ratio")
     page.fill("#regeneration", "100")
     assert "66.7%" in page.inner_text("#substitution")
@@ -643,20 +653,21 @@ with sync_playwright() as playwright:
     shaft_url = page.input_value("article input")
     assert "plot=flywheel" in shaft_url and "depth=flat" in shaft_url
     page.keyboard.press("Escape")
-    page.select_option("#drive", "pistons")
+    page.click('#drive [value="pistons"]')
     assert page.is_hidden(".flywheel") and page.is_hidden("#inertia")
     assert page.is_hidden("#wheel-view") and page.is_visible(".process-marker")
     page.goto(shaft_url)
     page.wait_for_selector(".wheel-marker")
     assert page.input_value("#time") == "1.5" and page.input_value("#inertia") == "0.2"
-    assert page.get_attribute("#depth", "aria-pressed") == "false"
+    assert page.get_attribute('#projection [value="iso"]', "aria-pressed") == "false"
     toggle_projection(page)
     assert page.is_visible(".rim-depth")
 
     # Camera drags leave the timing, cycle and readings untouched.
     page.click('#projection [value="3d"]')
+    page.click("#rotate")
     for drive in ["gamma", "pistons", "wheel"]:
-        page.select_option("#drive",drive)
+        page.click(f'#drive [value="{drive}"]')
         stage = page.locator("#stage")
         before = page.inner_text("#energy"), page.input_value("#time"), page.inner_html("#chart")
         model = stage.locator(".orbit-model")
@@ -677,6 +688,23 @@ with sync_playwright() as playwright:
         assert before == (page.inner_text("#energy"), page.input_value("#time"), page.inner_html("#chart"))
         page.click("#recenter")
         assert home == model.inner_html()
+        if drive == "gamma":
+            # Aim at two points one quarter-turn apart on the actual
+            # projected wheel. Its transparent hit path starts at angle 0.
+            points = page.eval_on_selector(".wheel-handle", """path => {
+                const m = path.getScreenCTM()
+                return path.getAttribute('d').slice(1).split('L').slice(0,10).map(pair => {
+                    const p = new DOMPoint(...pair.split(' ').map(Number)).matrixTransform(m)
+                    return [p.x,p.y]
+                })
+            }""")
+            start = float(page.input_value("#time"))
+            page.mouse.move(*points[0])
+            page.mouse.down()
+            for point in points[1:]:
+                page.mouse.move(*point)
+            page.mouse.up()
+            assert abs((start-float(page.input_value("#time"))) % 4 - 1) < .03
     stage.press("ArrowRight")
     rotated = stage.inner_html()
     page.click("#share")
@@ -687,6 +715,8 @@ with sync_playwright() as playwright:
     page.goto(orbit_url)
     page.wait_for_selector(".orbit-model")
     assert rotated == stage.inner_html()
+    page.click("#recenter")
+    page.click("#rotate")
     page.click('#projection [value="iso"]')
 
     # The same gas model can be drawn flat or as a cutaway. All engine
@@ -702,6 +732,22 @@ with sync_playwright() as playwright:
         assert page.inner_html("#stage") != relief, lab
         assert before == (page.inner_text("#energy"), page.input_value("#time"))
         toggle_projection(page)
+        # Arming free rotation keeps the annotated home view. Switching
+        # projections preserves a rotated camera and the physical state.
+        page.click("#rotate")
+        assert not page.locator(".orbit-model").count(), lab
+        page.locator("#stage").press("ArrowRight")
+        turned = page.inner_html("#stage")
+        assert page.is_visible(".orbit-model"), lab
+        page.click('#projection [value="3d"]')
+        assert page.inner_html("#stage") != turned, lab
+        page.click('#projection [value="iso"]')
+        if lab not in ("ideal-gas", "first-law", "carnot"):
+            assert page.inner_html("#stage") == turned, lab
+        page.click("#recenter")
+        assert not page.locator(".orbit-model").count(), lab
+        page.click("#rotate")
+        assert before == (page.inner_text("#energy"), page.input_value("#time")), lab
     assert page.is_visible(".vortex") and "50%" in page.text_content("#stage")
     page.fill("#split", "20")
     page.fill("#separation", "0")
@@ -968,9 +1014,9 @@ with sync_playwright() as playwright:
             assert phone.get_attribute("#plot-view","aria-pressed") == "true"
             assert phone.is_visible("#chart") and phone.input_value("#fuel") == "hydrogen"
     phone.tap("#chamber-view")
-    phone.select_option("#drive", "pistons")
+    phone.tap('#drive [value="pistons"]')
     assert phone.is_hidden(".flywheel") and phone.is_hidden("#inertia")
-    phone.select_option("#drive", "gamma")
+    phone.tap('#drive [value="gamma"]')
     assert phone.locator(".flywheel").count() == 1
     phone.tap("#phases button:first-child")
     for view in ("depth", "flat"):
@@ -990,6 +1036,7 @@ with sync_playwright() as playwright:
         assert phone.evaluate("scrollY") == 0
         toggle_projection(phone)
     phone.tap('#projection [value="3d"]')
+    phone.tap("#rotate")
     bounds = phone.locator("#stage").bounding_box()
     model = phone.inner_html(".orbit-model")
     before = phone.input_value("#time")
@@ -1001,13 +1048,15 @@ with sync_playwright() as playwright:
     session.send("Input.dispatchTouchEvent", {"type":"touchEnd","touchPoints":[]})
     assert model != phone.inner_html(".orbit-model") and phone.evaluate("scrollY") == 0
     assert before == phone.input_value("#time")
+    phone.tap("#recenter")
+    phone.tap("#rotate")
     phone.tap('#projection [value="iso"]')
     phone.tap("#wheel-view")
     assert phone.is_visible(".wheel-marker")
     select_lab(phone, "vortex")
-    phone.tap("#depth")
+    toggle_projection(phone)
     assert phone.is_visible(".vortex") and phone.is_hidden("#tube-bore")
-    phone.tap("#depth")
+    toggle_projection(phone)
     box = phone.locator(".valve-handle").bounding_box()
     x, y = box["x"] + box["width"]/2, box["y"] + box["height"]/2
     for step in range(7):

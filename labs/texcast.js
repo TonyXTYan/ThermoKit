@@ -1,4 +1,3 @@
-import { orbit } from "./orbit.js";
 // TeXCast calls svg() in Node for a PDF page and mount() in the live deck.
 // Every mount has its own clock. A slide's time is the lab's path position
 // (one per leg), so reversing a transition reproduces the same picture.
@@ -10,6 +9,8 @@ import { particleRGB } from "./colour.js";
 import { speedChart, correctionChart } from "./distributions.js";
 import { spectrumChart } from "./spectrum.js";
 import { flywheelChart } from "./flywheel.js";
+import { cameraState, activeView } from "./space.js";
+import { spatial } from "./spatial.js";
 
 const off = value => ["off", "false", "0", "no", "flat"].includes(String(value));
 const start = demo => demo === gas ? 1 : demo.steady ? 2 : 0;
@@ -29,7 +30,8 @@ function settings(demo, values) {
     params: settle(demo, params), theme, picture: name, time: time == null ? null : +time,
     play: time == null && !off(play) && (name === "stage" || !(demo === gas || demo.steady || demo.name === "vortex")),
     depth: !off(depth), plot: plots.includes(plot) ? plot : undefined,
-    camera: demo.name === "stirling" && depth === "3d" ? orbit(yaw,pitch) : undefined,
+    camera: !off(depth) && (depth==="3d" || depth==="perspective" || yaw!=null || pitch!=null)
+      ? cameraState(yaw,pitch,depth==="3d" || depth==="perspective") : undefined,
   };
 }
 
@@ -52,7 +54,7 @@ function populate(svg, frame, seconds) {
   const heat = svg.match(/data-heat="(\w+)"/)?.[1];
   return svg.replace(/<g id="particles"[^>]*>[\s\S]*?<\/g>/, dots =>
     dots.replace(/<circle r="([^"]+)"\/>/g, (_, r) => {
-      const p = particleProjection(index++, frame, distance, traversals, frame.front, frame.depth);
+      const p = frame.scene ? frame.scene.particle(index++,distance,traversals) : particleProjection(index++, frame, distance, traversals, frame.front, frame.depth);
       return `<circle r="${r}" transform="${p.transform}" opacity="${p.opacity}"/>`;
     }))
     .replace(/<text class="reference"[^>]*>.*?<\/text>/g, "")
@@ -62,9 +64,11 @@ function populate(svg, frame, seconds) {
 function pictureOf(run, options, seconds) {
   const { demo } = run;
   const { picture, depth } = options;
-  const frame = { ...run.frame, depth, camera:options.camera, plot:options.plot, front: !depth };
+  const frame = { ...run.frame, depth, camera:activeView(options.camera), plot:options.plot, front: !depth };
   if (picture === "stage") {
-    const body = demo.pictures.stage(frame, false);
+    const projected = frame.camera && spatial(demo,frame);
+    const body = projected?.svg ?? demo.pictures.stage(frame, false);
+    frame.scene = projected?.c;
     if (demo === gas || demo === first || demo === engine) return populate(body, frame, seconds);
     if (demo.steady) return body.replaceAll('class="stream"', `stroke-dasharray="8 8" stroke-dashoffset="${-32 * seconds / .65}"`);
     return body;

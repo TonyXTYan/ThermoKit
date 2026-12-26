@@ -37,7 +37,7 @@ test("every stage and plot draws a deterministic SVG in a DOM-free TeXCast conte
     const plots = demo.plots ?? (demo.name === "engines" ? ["pv","ts","flywheel"]
       : ["pv","speeds","spectrum","corrections", ...(demo.name === "carnot" ? ["ts"] : [])]);
     for (const picture of ["stage", "chart", ...plots]) {
-      for (const [theme, depth] of [["light","on"],["dark","flat"]]) {
+      for (const [theme, depth] of [["light","on"],["dark","flat"],["light","3d"]]) {
         const values = { picture, time: .65, theme, depth };
         const svg = c.svg(values, box);
         assert.match(svg, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" width="88.14mm" height="56.14mm"/);

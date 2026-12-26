@@ -13,6 +13,7 @@ test("two outboard cranks drive a single gamma flywheel throughout a revolution"
       const t=i/18, svg=picture(path,t,depth);
       assert.equal(svg.match(/class="flywheel"/g).length,1);
       assert.equal(svg.match(/class="crank-link"/g).length,2);
+      assert.equal(svg.match(/class="common-shaft"/g).length,1);
       // The pin and wrist coordinates are in each rod's plane, before projection.
       const links = [...svg.matchAll(/<path d="M([-\d.]+) 0L([-\d.]+) ([-\d.]+)"[^>]+stroke-width="7"/g)];
       assert.equal(links.length,2);

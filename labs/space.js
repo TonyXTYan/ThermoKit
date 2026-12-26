@@ -1,0 +1,110 @@
+// The camera looks towards the centre of a bounding sphere. Screen y
+// points down. The two projections share the same axes and target.
+const rad = Math.PI/180;
+export const isoPitch = Math.atan(1/Math.SQRT2)/rad;
+export const round = x => +x.toFixed(2);
+export const ink="var(--ink)";
+export const soft="var(--soft)";
+export const paper="var(--paper)";
+export const wall="var(--trough)";
+export const hot="var(--accent)";
+export const cold="var(--blue)";
+export const repeat = (n,draw)=>Array.from({length:n},(_,i)=>draw(i)).join("");
+export const samples = (n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n));
+export const label = (x,y,value,colour=ink,size=19,anchor="middle") =>
+  `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}" text-anchor="${anchor}">${value}</text>`;
+export const stroke = (d,colour,width=2,fill="none",attr="") =>
+  `<path d="${d}" fill="${fill}" stroke="${colour}" stroke-width="${width}" ${attr}/>`;
+export const add = (p,q) => p.map((x,i)=>x+q[i]);
+const dot = (a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+export function cameraState(yaw=0,pitch=0,perspective=true,free=false) {
+  const angle = n=>Number.isFinite(+n) ? Math.round(+n) : 0;
+  return {yaw:angle(yaw)%360, pitch:Math.min(54,Math.max(-124,angle(pitch))),perspective,free};
+}
+// Arming drag, resetting the view or sharing the home pose should
+// preserve the detailed labels on the fixed isometric cutaway.
+export function activeView(camera) {
+  return camera?.perspective || camera?.yaw || camera?.pitch ? camera : undefined;
+}
+export function basis(camera, azimuth=45) {
+  const a=(azimuth+camera.yaw)*rad, b=(isoPitch+camera.pitch)*rad;
+  const c=Math.cos(a), s=Math.sin(a), v=Math.sin(b), u=Math.cos(b);
+  return [[c,-s,0],[s*v,c*v,-u],[s*u,c*u,v]];
+}
+
+// Project the actual circles, including a tapered bore viewed end-on.
+// The silhouette is the convex hull of its two projected rims.
+function hull(points) {
+  const cross = (a,b,p)=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]);
+  function half(list) {
+    const out=[];
+    for (const p of list) {
+      while (out.length>1 && cross(out.at(-2),out.at(-1),p)<=0) out.pop();
+      out.push(p);
+    }
+    out.pop();
+    return out;
+  }
+  points.sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
+  return half(points).concat(half(points.reverse()));
+}
+export function circle(p,axis,r,start=0,end=2*Math.PI) {
+  return samples(36,f=>{
+    const a=start+(end-start)*f, u=r*Math.cos(a), v=r*Math.sin(a);
+    return add(p,axis===0 ? [0,u,v] : axis===1 ? [u,0,v] : [u,v,0]);
+  });
+}
+const path = pts=>"M"+pts.map(([x,y])=>round(x)+" "+round(y)).join("L");
+
+export function scene(camera,centre,distance,azimuth=45) {
+  const [right,down,eye]=basis(camera,azimuth);
+  function local(p) {
+    const q=p.map((x,i)=>x-centre[i]);
+    return [dot(right,q),dot(down,q),dot(eye,q)];
+  }
+  function raw(p) {
+    const [x,y,z]=local(p);
+    const k=camera.perspective ? distance/(distance-z) : 1;
+    return [x*k,y*k];
+  }
+  let ox=255,oy=156,zoom=1;
+  // Fit fixed bounds, never the current moving pose.
+  function fit(points, width=476,height=226, cx=255,cy=156) {
+    const pts=points.map(raw), x=pts.map(p=>p[0]), y=pts.map(p=>p[1]);
+    const l=Math.min(...x),r=Math.max(...x),t=Math.min(...y),b=Math.max(...y);
+    zoom=Math.min(width/(r-l),height/(b-t));
+    ox=cx-zoom*(l+r)/2;
+    oy=cy-zoom*(t+b)/2;
+  }
+  const pt=p=>raw(p).map((u,i)=>round((i ? oy : ox)+zoom*u));
+  const line=(pts,colour,width,fill,attr)=>stroke(path(pts.map(pt)),colour,width,fill,attr);
+  const ring=(p,axis,r,colour=soft,width=1.6,fill,attr)=>line(circle(p,axis,r),colour,width,fill,attr);
+  function tube(a,b,axis,r,R=r,tone=soft,fill=wall,opacity=.38) {
+    const points=[...circle(a,axis,r),...circle(b,axis,R)].map(pt);
+    return stroke(path(hull(points))+"Z",tone,1.7,fill,`fill-opacity="${opacity}"`)+
+      ring(a,axis,r,tone,1.2)+ring(b,axis,R,tone,1.2);
+  }
+  function pin(p,r=4,tone=paper) {
+    const [x,y]=pt(p);
+    return `<circle cx="${x}" cy="${y}" r="${r}" fill="${tone}" stroke="${ink}" stroke-width="1.6"/>`;
+  }
+  function flow(points,tone,t,width=3) {
+    return line(points,tone,width+3,"none",'opacity=".22"')+
+      line(points,tone,width,"none",`stroke-dasharray="3 12" stroke-dashoffset="${round(-60*t)}"`);
+  }
+  function order(parts) {
+    return parts.sort(([p],[q])=>local(p)[2]-local(q)[2]).map(([,svg])=>svg).join("");
+  }
+  function unit(i,active,body,tone=hot) {
+    return `<g class="plant-unit${i===active?" active":""}" data-leg="${i}" style="cursor:pointer" color="${i===active?tone:soft}">${body}</g>`;
+  }
+  // Invert the ray through a screen point on a coordinate plane. Wheel
+  // and piston gestures therefore use the displayed perspective geometry.
+  function hit(x,y,axis,value) {
+    const start=centre.map((n,i)=>n+((x-ox)*right[i]+(y-oy)*down[i])/zoom);
+    const ray=eye.map((n,i)=>n-(camera.perspective ? (start[i]-centre[i])/distance : 0));
+    if (Math.abs(ray[axis])<.025) return null;
+    return start.map((n,i)=>n+ray[i]*(value-start[axis])/ray[axis]);
+  }
+  return { fit,pt,line,ring,tube,pin,order,unit,flow,hit,eye,zoom:()=>zoom };
+}

@@ -33,7 +33,7 @@ function interpolate(points, s) {
   return y0 + (y1-y0)*(s-x0)/(x1-x0);
 }
 
-function tracer(t, path, edges, throat, track, project) {
+export function tracer(t, path, edges, throat, track, project) {
   const travel = edges.map((s,i) => [i,s]);
   // In a divergent nozzle Mach 1 is attained at the throat. The path
   // interpolates Mach from the burner to the exit, not distance.
@@ -160,20 +160,25 @@ function readings(gas, pressure, y) {
 
 export function ramjetStage({path, gas, t, leg, depth, plot = "energy"}) {
   const active = t === 4 ? 4 : leg;
+  return `<g class="plant ramjet" data-cycle="ramjet" data-plot="${plot}">
+    <desc id="heat-description">${names[active] ?? "Exhaust"}. ${gas.T.toFixed(1)} K, ${Number(gas.P.toPrecision(4))} kPa, ${gas.speed.toFixed(1)} m/s.</desc>
+    ${depth ? section(path,t,active) : flat(path,t,active)}
+    ${jetReadings(path,gas,plot)}
+  </g>`;
+}
+
+export function jetReadings(path,gas,plot) {
   const pressure = plot === "pressure";
   const maximum = scale(path,pressure).at(-1);
   const width = value => fmt((pressure ? 224 : 480)*value/maximum);
   const bar = (x,w,tone) => `<rect x="${x}" y="285" width="${w}" height="12" fill="${tone}"/>`;
   const a = width(pressure ? gas.P : gas.h), b = width(pressure ? gas.Pt : gas.ke);
-  return `<g class="plant ramjet" data-cycle="ramjet" data-plot="${plot}">
-    <desc id="heat-description">${names[active] ?? "Exhaust"}. ${gas.T.toFixed(1)} K, ${Number(gas.P.toPrecision(4))} kPa, ${gas.speed.toFixed(1)} m/s.</desc>
-    ${depth ? section(path,t,active) : flat(path,t,active)}
-    <g class="jet-readings">
+  return `    <g class="jet-readings">
       ${readings(gas,pressure,269)}
       ${pressure ? bar(14,224,metal)+bar(270,224,metal) : bar(14,480,metal)}
       ${bar(14,a,hot)}${bar(pressure ? 270 : fmt(14+a),b,cool)}
     </g>
-  </g>`;
+  `;
 }
 
 const diagrams = new WeakMap();

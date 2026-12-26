@@ -1,3 +1,4 @@
+import { stageBand } from "./focus.js";
 const left = 82, right = 484, top = 48, base = 254;
 const round = n => Number(n.toFixed(2));
 const x = angle => round(left + (right - left) * angle / (2 * Math.PI));
@@ -30,9 +31,11 @@ function backdrop(path) {
 
 export function strokeChart({ path, gas }) {
   if (!plots.has(path)) plots.set(path, backdrop(path));
+  const leg = path.states.findIndex(s=>s.angle>gas.angle);
+  const phase = leg>0 ? stageBand(x(path.states[leg-1].angle),x(path.states[leg].angle),top,base) : "";
   const X = x(gas.angle);
   // The diamond's tips remain visible when the two markers coincide.
-  return `<g fill="var(--ink)" font-size="19" font-weight="500">
+  return `${phase}<g fill="var(--ink)" font-size="19" font-weight="500">
       ${text(18, 25, `Shaft ${Math.round(gas.angle * 180 / Math.PI)}°`, "start")}
       ${text(right, 25, `Displacer lead ${path.lead}°`, "end")}
     </g>${plots.get(path)}

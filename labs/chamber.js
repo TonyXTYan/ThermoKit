@@ -78,9 +78,9 @@ export function particleProjection(i, frame, distance, traversals, front = false
   return { transform: `translate(${u.toFixed(2)} ${v.toFixed(2)})`, opacity: opacity.toFixed(2) };
 }
 
-export function moveParticles(group, frame, distance, traversals, front = false, isometric = false) {
+export function moveParticles(group, frame, distance, traversals, front = false, isometric = false, scene) {
   for (let i = 0; i < group.children.length; i++) {
-    const { transform, opacity } = particleProjection(i, frame, distance, traversals, front, isometric);
+    const { transform, opacity } = scene ? scene.particle(i,distance,traversals) : particleProjection(i, frame, distance, traversals, front, isometric);
     const dot = group.children[i];
     dot.setAttribute("transform", transform);
     if (frame.gas.dim === 3) dot.setAttribute("opacity", opacity);

@@ -1,3 +1,4 @@
+import { stageBand } from "./focus.js";
 // Both plots follow the same two turns as the piston, including the
 // rapid release of pressure when the exhaust opens at bottom dead centre.
 const left = 76, right = 482, top = 48, axis = 254;
@@ -53,6 +54,7 @@ export function fourStrokePlot({path,gas},plot) {
   const X = x(gas), Y = y(gas.P);
   const label = path.diesel ? "Injection" : "Spark";
   return `<g class="four-stroke-plot">
+    ${timing && gas.deg<720 ? stageBand(left+Math.floor(gas.deg/180)*(right-left)/4,left+(1+Math.floor(gas.deg/180))*(right-left)/4,top,axis,gas.deg<360?cold:warm) : ""}
     <g fill="${ink}" font-size="19">
       ${text(18,25,Math.round(gas.deg)+"° · "+(gas.P/100).toFixed(2)+" bar","start")}
       ${text(right,25,path.heat ? label+" at "+path.trigger+"°" : "Fuel off","end")}

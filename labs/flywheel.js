@@ -1,3 +1,4 @@
+import { stageBand } from "./focus.js";
 const light = 0.04; // kg m²
 const left = 82, right = 484, top = 48, base = 254;
 const text = (x, y, value, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${value}</text>`;
@@ -48,12 +49,13 @@ function backdrop(path) {
   return { svg, y, compare };
 }
 
-export function flywheelChart({ path, gas }) {
+export function flywheelChart({ path, gas, leg, t }) {
   if (!plots.has(path)) plots.set(path, backdrop(path));
   const { svg, y, compare } = plots.get(path);
+  const phase = leg!=null && t!==4 ? stageBand(x(path.states[leg].angle),x(path.states[leg+1].angle),top,base) : "";
   const X = x(gas.angle), Y = y(gas.rpm), other = y(compare(gas.rpm));
   const angle = Math.round(gas.angle * 180 / Math.PI);
-  return `<g fill="var(--ink)" font-size="19" font-weight="500">
+  return `${phase}<g fill="var(--ink)" font-size="19" font-weight="500">
     ${text(18, 25, `${angle}° · ${Math.round(gas.rpm)} rpm`, "start")}
     ${text(right, 25, `Swing ${Math.round(path.maxRpm - path.minRpm)} rpm`, "end")}
     </g>${svg}

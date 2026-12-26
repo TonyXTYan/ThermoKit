@@ -28,10 +28,19 @@ that experiment.
 | Refrigeration | `#refrigeration` | Switch from cooling to heating. Where does the extra heat come from? |
 | Vortex tube | `#vortex` | Reduce the cold fraction. Compare **Outlets** and **Cooling**. Does colder air always mean more cooling? |
 
-All experiments have a flat drawing and an isometric view. In **Stirling**
-choose **Flat**, **Isometric** or **3D**. Elsewhere, toggle **Isometric**.
-The choice of flat or projected view follows you between experiments.
-Use `depth=on` for the default view or `depth=flat` for the flat drawing.
+All experiments have **Flat**, **Isometric** and **Perspective** views.
+In either projected view, select **Rotate**, then drag the diagram or
+focus it and use the arrow keys. Select **Rotate** again to lock the angle.
+**Home** or **Reset view** recentres the camera. Switching between projections
+keeps the viewing direction. The rotated and perspective views put key
+readings in the corners to keep labels clear of moving parts. Return to
+the starting isometric view for the full annotations.
+
+Use `depth=on` for isometric, `depth=flat` for the drawing or
+`depth=perspective` for a pinhole camera. Shared links include the angle
+offsets in degrees and rotation setting, e.g.
+`#stirling?depth=3d&rotate=on&yaw=24&pitch=37`. Here `3d` is a short
+form for perspective and defaults to rotation enabled for older links.
 In Gas laws, First law and Carnot, **2D** and **3D** separately set
 the physical dimension of the gas.
 
@@ -64,11 +73,11 @@ Select **Motion** and vary the crank lead to compare the strokes. Try
 the inertia to see the speed swing shrink. For the ideal four-step cycle
 choose **Ideal cams** (`drive=wheel`) or **Pistons only** (`drive=pistons`).
 
-Select **3D** to turn the Stirling bench by dragging it. The gamma flywheel
-still drives the crank when you drag its rim. The arrow keys rotate the
-focused bench. **Home** or **Reset view** restores the starting camera.
-The camera stays above the bench and on the working side of the cams.
-Shared links save the angles, as in `#stirling?depth=3d&yaw=24&pitch=37`.
+The gamma flywheel still turns the crank when you drag its rim with
+**Rotate** enabled. Drag away from the wheel to move the camera.
+The shaded band follows the current phase on **Motion**, **Speed**,
+the Otto and Diesel **Flywheel** plot and **Four-stroke** timing.
+A stationary crank has no angular interval to shade.
 
 In **Brayton**, **Turbine cycle** and **Burner** share fuel, air ratio,
 pressure ratio and efficiencies. Opening the burner holds the timeline.
@@ -587,7 +596,7 @@ The script draws the same SVG for the live player and the PDF stills.
   or add `play=off` to hold the initial state. Use TeXCast controls to drive
   parameters on a slide. The full lab page supplies the direct manipulation tools.
 * `theme=dark` selects the dark palette. All views default to isometric.
-  Pass `depth=flat` to show the front view. The Stirling component also
+  Pass `depth=flat` to show the front view. Every component also
   accepts `depth=3d,yaw=24,pitch=37`. For changes between two and three
   gas dimensions use `types={dim=discrete}` to switch at the end of a step.
 
@@ -617,6 +626,9 @@ To verify the water and R134a tables, install `CoolProp==7.2.0` in a Python
 environment and run `python3 oracle/fluids.py --check`. Running the script
 without `--check` regenerates the tables. CoolProp is optional for development.
 The standalone labs and Node.js tests read the bundled data directly.
+
+The [verification table](docs/verification.md) lists the checks for each model.
+Run `python3 oracle/symbolic.py` with SymPy 1.14 to check the algebra.
 
 ## Reuse
 

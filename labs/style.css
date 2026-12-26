@@ -69,10 +69,10 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .buttons,#timeline,.panelhead,.balance { display:flex; align-items:center; gap:8px }
 .buttons { flex-wrap:wrap }
 .transport .buttons { justify-content:center }
-#dim,#cycles,#brayton-mode,#projection,#fuels,#phases { display:flex }
-:is(#dim,#cycles,#brayton-mode,#projection,#fuels,#phases) button { min-width:42px; padding:0 10px }
-:is(#dim,#cycles,#brayton-mode,#projection,#fuels,#phases) button:first-child { border-radius:var(--corner) 0 0 var(--corner) }
-:is(#dim,#cycles,#brayton-mode,#projection,#fuels,#phases) button:last-child { border-radius:0 var(--corner) var(--corner) 0 }
+#dim,#cycles,#brayton-mode,#projection,#drive,#fuels,#phases { display:flex }
+:is(#dim,#cycles,#brayton-mode,#projection,#drive,#fuels,#phases) button { min-width:42px; padding:0 10px }
+:is(#dim,#cycles,#brayton-mode,#projection,#drive,#fuels,#phases) button:first-child { border-radius:var(--corner) 0 0 var(--corner) }
+:is(#dim,#cycles,#brayton-mode,#projection,#drive,#fuels,#phases) button:last-child { border-radius:0 var(--corner) var(--corner) 0 }
 #play,button[aria-pressed="true"] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
 #play { min-width:92px }
 #previous,#next { padding:0 8px }
@@ -82,8 +82,8 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 #chamber-view { display:none }
 #fuels,#phases { margin:5px auto 1px }
 #phases button { font-size:13px }
-:is(#phases,#projection) button:not(:first-child,:last-child) { border-radius:0 }
-:is(#phases,#projection) button+button { margin-left:-1px }
+:is(#phases,#projection,#drive) button:not(:first-child,:last-child) { border-radius:0 }
+:is(#phases,#projection,#drive) button+button { margin-left:-1px }
 #loop { padding:0 8px }
 #loop[aria-pressed=true] { background:var(--trough); border-color:var(--ink); color:var(--ink) }
 .machine #readings [data-symbol=T] em::before { display:none }
@@ -292,7 +292,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 #related:hover { border-color:var(--ink) }
 
 @media(max-width:430px) {
-  #depth svg { display:none }
+
   .transport .buttons { gap:5px }
   .transport .buttons button,#related { padding-inline:6px; font-size:13px }
   #dim button { min-width:34px }
@@ -310,8 +310,8 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   .machine .transport .buttons button,#related { padding-inline:4px }
 }
 
-#stage[data-view="3d"] { touch-action:none; cursor:grab }
-#stage[data-view="3d"]:active { cursor:grabbing }
+#stage.rotating { touch-action:none; cursor:grab }
+#stage.rotating:active { cursor:grabbing }
 #orbit-tools { display:flex; align-items:center; gap:16px; font-size:13px; color:var(--soft) }
 #recenter { min-height:28px; background:none; border:0; padding:0 4px; font-size:inherit; color:var(--ink); text-decoration:underline; text-underline-offset:3px }
 @media(max-width:430px) {
@@ -328,4 +328,21 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   #burner-ports { flex-wrap:wrap; gap:4px 8px; font-size:13px }
   #burner-ports span:first-child { text-align:center; width:100% }
   #burner-ports button { font-size:13px; padding-inline:8px }
+}
+
+.camera-controls { display:flex; align-items:center; gap:5px }
+#drive button { padding-inline:8px }
+#projection button { padding-inline:8px }
+#rotate { padding-inline:9px }
+@media(max-width:700px) {
+  .camera-controls { gap:3px }
+  #drive button, #projection button, #rotate { min-width:0; font-size:13px; padding-inline:6px }
+  #drive button { font-size:12px }
+  .transport .buttons:has(#drive:not([hidden])) .camera-controls { width:100%; justify-content:center }
+  .stage { gap:5px }
+  .show-plot .camera-controls { display:none }
+}
+@media(max-width:370px) {
+  #projection button,#rotate,#drive button { padding-inline:4px; font-size:12px }
+  #drive button { font-size:11px }
 }

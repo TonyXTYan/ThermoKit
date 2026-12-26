@@ -25,6 +25,13 @@ two connecting rods on a common crankshaft. Either arrangement can use
 one flywheel. The [MathWorks gamma example][mathworks] connects both sliders
 to a single flywheel with the two cranks set a quarter-turn apart.
 
+The blue and orange crank arms are fixed to opposite ends of a common
+shaft. The shaft runs through two bearings and one flywheel. Each arm has
+a short outboard pin so the connecting rod can pass the centre of the shaft
+without striking it. The dashed centreline in the fixed cutaway shows the
+shaft behind the spokes. The lead slider represents re-indexing one crank
+arm on the shaft between runs. Both arms turn at the same angular speed.
+
 ### Follow one gamma revolution
 
 In [ThermoKit's gamma model](../js/gamma.js), start with the power piston at

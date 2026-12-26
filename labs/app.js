@@ -1,4 +1,3 @@
-import { orbit } from "./orbit.js";
 import { designNote } from "./designs.js";
 import { navigation } from "./navigation.js";
 import { systemMath, balance, systemSummary, systemGuides } from "./system-ui.js";
@@ -17,6 +16,8 @@ import { peakMicrons, blackbodyRGB } from "../js/blackbody.js";
 import { equation, substitution, variables, coefficients } from "./equation.js";
 import { units } from "./units.js";
 import { guide, credits } from "./guide.js";
+import { cameraState, activeView } from "./space.js";
+import { spatial } from "./spatial.js";
 
 const $ = selector => document.querySelector(selector);
 const icons = {
@@ -40,20 +41,20 @@ const time = $("#time");
 const stage = $("#stage");
 const modal = $("dialog");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-let depth = true, camera;
+let depth = true, camera, scene;
 function projection() {
-  const stirling = demo.name === "stirling";
-  const mode = camera ? "3d" : depth ? "iso" : "flat";
-  $("#projection").hidden = !stirling;
-  $("#depth").hidden = stirling;
-  $("#depth").setAttribute("aria-pressed", depth);
+  const mode = !depth ? "flat" : camera?.perspective ? "3d" : "iso";
   for (const button of document.querySelectorAll("#projection button")) {
     button.setAttribute("aria-pressed", button.value === mode);
   }
-  $("#orbit-tools").hidden = !camera;
-  $("#caption").hidden = !!camera;
-  stage.setAttribute("aria-describedby", camera ? "heat-description orbit-tools" : "heat-description");
-  if (camera) stage.setAttribute("tabindex", "0");
+  const free = !!camera?.free;
+  $("#rotate").disabled = !depth;
+  $("#rotate").setAttribute("aria-pressed", free);
+  $("#orbit-tools").hidden = !free;
+  $("#caption").hidden = free;
+  stage.classList.toggle("rotating",free);
+  stage.setAttribute("aria-describedby", free ? "heat-description orbit-tools" : "heat-description");
+  if (free) stage.setAttribute("tabindex", "0");
   else stage.removeAttribute("tabindex");
 }
 let demo, run, plot, playing, loop, motion, distance, traversals;
@@ -132,9 +133,13 @@ function openLab() {
   }
   if (hasGas() && options.get("plot") === "spectrum" && !options.has("colour")) temperatures.colour = "blackbody";
   run.set(temperatures);
-  if (options.has("depth")) depth = options.get("depth") !== "flat";
-  camera = demo.name === "stirling" && options.get("depth") === "3d"
-    ? orbit(options.get("yaw"),options.get("pitch")) : undefined;
+  if (options.has("depth")) {
+    depth = options.get("depth") !== "flat";
+    const perspective = ["perspective","3d"].includes(options.get("depth"));
+    const free = options.get("rotate") === "on" || (!options.has("rotate") && options.get("depth")==="3d");
+    camera = depth && (perspective || free || options.has("yaw") || options.has("pitch"))
+      ? cameraState(options.get("yaw"), options.get("pitch"), perspective, free) : undefined;
+  }
   const t = Number(options.get("t"));
   run.seek(demo === gas ? 1 : Number.isFinite(t) ? t : 0);
   if (detail) {
@@ -301,10 +306,10 @@ function sync() {
   navigate(demo, p);
   if (demo.name === "stirling") {
     const gamma = p.drive === "gamma";
-    const drive = $("#drive");
-    if (!drive.options.length) drive.innerHTML = demo.params.drive.options.map(([v,title]) => `<option value="${v}">${title}</option>`).join("");
-    drive.value = p.drive;
-    $("#line").textContent = camera ? "Drag the model or use the arrow keys to change the viewing angle." + (gamma ? " Drag the flywheel to turn the crank." : "") : gamma ? "Turn the flywheel. The displacer shifts the gas between hot and cold ends. The smaller piston delivers work." : demo.line;
+    for (const choice of document.querySelectorAll("#drive button")) {
+      choice.setAttribute("aria-pressed",choice.value === p.drive);
+    }
+    $("#line").textContent = gamma ? "Two crank arms turn one shared shaft. Drag the flywheel to compare the displacer and power piston." : demo.line;
     $("#wheel-view").hidden = p.drive === "pistons";
     $("#switch").hidden = gamma;
     $("#strokes-view").hidden = !gamma;
@@ -623,8 +628,12 @@ function render() {
     showMath($("#substitution"), math.substitution);
     updateValues($("#readings"), math.readings);
   } else renderGas(s);
-  stage.dataset.view = camera ? "3d" : depth ? "depth" : "flat";
-  stage.innerHTML = demo.pictures.stage({ ...f, plot, depth, camera, front: !depth }, stage.classList.contains("free"));
+  stage.dataset.view = camera?.perspective ? "3d" : depth ? "depth" : "flat";
+  const frame = { ...f, plot, depth, camera:activeView(camera), front: !depth };
+  const movable = stage.classList.contains("free");
+  const projected = frame.camera && spatial(demo,frame,movable);
+  scene = projected?.c;
+  stage.innerHTML = projected?.svg ?? demo.pictures.stage(frame,movable);
   if (hasGas()) drawDots();
   $("#chart").innerHTML = demo.system ? demo.pictures.chart(f, plot)
     : plot === "flywheel" ? flywheelChart(f)
@@ -679,7 +688,7 @@ function render() {
 }
 
 function drawDots() {
-  moveParticles($("#particles"), run.frame, distance, traversals, !depth, depth);
+  moveParticles($("#particles"), run.frame, distance, traversals, !depth, depth, scene);
 }
 
 for (const button of document.querySelectorAll("#dim button")) {
@@ -720,7 +729,7 @@ $("#controls").onkeydown = event => {
 $("#reset").onclick = () => {
   run.close();
   panels.clear();
-  if (camera) camera = orbit();
+  if (camera) camera = cameraState(0,0,camera.perspective,camera.free);
   run = new Run(run.demo, { dim: run.params.dim, model: run.params.model, colour: run.params.colour });
   if (demo === gas) run.seek(1);
   newSample();
@@ -732,39 +741,39 @@ $("#reset").onclick = () => {
   sync();
   render();
 };
-$("#depth").onclick = () => {
-  depth = !depth;
-  $("#depth").setAttribute("aria-pressed", depth);
+function setProjection(next) {
+  camera = next?.free ? next : activeView(next);
+  projection();
   view(false);
   render();
-};
+}
 for (const button of document.querySelectorAll("#projection button")) {
   button.onclick = () => {
-    camera = button.value === "3d" ? camera ?? orbit() : undefined;
     depth = button.value !== "flat";
-    projection();
-    sync();
-    view(false);
-    render();
+    const perspective = button.value === "3d";
+    setProjection(depth && (camera || perspective) ? cameraState(camera?.yaw,camera?.pitch,perspective,camera?.free) : undefined);
   };
 }
-function rotate(next) {
-  camera = next;
+$("#rotate").onclick = () => setProjection(cameraState(camera?.yaw,camera?.pitch,!!camera?.perspective,!camera?.free));
+function rotate(yaw=0,pitch=0) {
+  camera = cameraState(yaw,pitch,camera.perspective,true);
   render();
 }
-$("#recenter").onclick = () => rotate(orbit());
+$("#recenter").onclick = () => rotate();
 stage.onkeydown = event => {
-  if (!camera) return;
+  if (!camera?.free) return;
   const step = { ArrowRight:[5,0], ArrowLeft:[-5,0], ArrowUp:[0,5], ArrowDown:[0,-5] }[event.key];
-  if (step) rotate(orbit(camera.yaw+step[0], camera.pitch+step[1]));
-  else if (event.key === "Home") rotate(orbit());
+  if (step) rotate(camera.yaw+step[0], camera.pitch+step[1]);
+  else if (event.key === "Home") rotate();
   else return;
   event.preventDefault();
 };
-$("#drive").onchange = () => {
-  view(false);
-  change({ drive: $("#drive").value });
-};
+for (const button of document.querySelectorAll("#drive button")) {
+  button.onclick = () => {
+    view(false);
+    change({drive:button.value});
+  };
+}
 $("#theme").onclick = () => {
   const light = root.dataset.theme !== "light";
   root.dataset.theme = light ? "light" : "dark";
@@ -858,17 +867,25 @@ stage.onpointerup = event => {
 };
 stage.onpointerdown = event => {
   if (event.target.closest(".wheel-handle") && event.isPrimary && event.button === 0) {
-    const wheel = stage.querySelector(".wheel-plane");
-    const matrix = wheel.getScreenCTM().inverse();
-    const point = new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix);
+    const wheel = stage.querySelector(".wheel-plane") ?? stage;
+    const matrix = wheel.getScreenCTM().inverse(), plane = scene;
+    const angleAt = event => {
+      const point = new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix);
+      const q = plane ? plane.hit(point.x,point.y,1,0) : [point.x,0,-point.y];
+      return !q || Math.hypot(q[0],q[2]) < 10 ? null : Math.atan2(-q[2],q[0]);
+    };
+    const angle = angleAt(event);
+    if (angle == null) return;
     stage.setPointerCapture(event.pointerId);
-    drag = { wheel:true, matrix, angle:Math.atan2(point.y,point.x), id:event.pointerId };
+    drag = { wheel:true, angleAt, angle, id:event.pointerId };
     // Keep the target attached until touchstart has suppressed page scrolling.
     playing = false;
     playback();
     return;
   }
-  if (camera && event.isPrimary && event.button === 0) {
+  if (camera?.free && event.isPrimary && event.button === 0 && !onPiston(event.target) && !event.target.closest(".valve-handle")) {
+    const area = event.target.closest(".plant-unit");
+    if (area) unitTap = { id:event.pointerId, lab:demo, leg:+area.dataset.leg, x:event.clientX, y:event.clientY };
     stage.setPointerCapture(event.pointerId);
     drag = { camera, x:event.clientX, y:event.clientY, id:event.pointerId };
     return;
@@ -888,14 +905,14 @@ stage.onpointerdown = event => {
 };
 stage.onpointermove = event => {
   if (drag?.camera && camera && drag.id === event.pointerId) {
-    rotate(orbit(drag.camera.yaw + (event.clientX-drag.x)*.45,
-      drag.camera.pitch + (drag.y-event.clientY)*.32));
+    if (unitTap && Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<6) return;
+    unitTap=null;
+    rotate(drag.camera.yaw+(event.clientX-drag.x)*.55,drag.camera.pitch+(drag.y-event.clientY)*.4);
     return;
   }
   if (drag?.wheel && drag.id === event.pointerId) {
-    const point = new DOMPoint(event.clientX,event.clientY).matrixTransform(drag.matrix);
-    if (Math.hypot(point.x,point.y) < 10) return;
-    const angle = Math.atan2(point.y,point.x);
+    const angle = drag.angleAt(event);
+    if (angle == null) return;
     seek((run.t+(angle-drag.angle)*2/Math.PI+4)%4);
     drag.angle = angle;
     return;
@@ -912,6 +929,20 @@ stage.onpointermove = event => {
     return;
   }
   if (drag?.id !== event.pointerId || !stage.classList.contains("free")) return;
+  if (scene?.volumeY) {
+    // Invert the monotone pinhole projection of the vertical grip.
+    const target=scene.volumeY(drag.volume)+yAt(event)-drag.y;
+    let lo=8, hi=36;
+    if (Math.abs(scene.volumeY(lo)-scene.volumeY(hi))<4) return;
+    const rising=scene.volumeY(lo)<scene.volumeY(hi);
+    for(let i=0;i<14;i++) {
+      const mid=(lo+hi)/2;
+      if ((scene.volumeY(mid)<target)===rising) lo=mid;
+      else hi=mid;
+    }
+    change({volume:Math.round(5*(lo+hi))/10});
+    return;
+  }
   const project = depth ? isoHeight : y => y;
   const scale = project(heightFor(0, 36)) - project(heightFor(1, 36));
   change({ volume: Math.round((drag.volume + (drag.y - yAt(event)) / scale) * 10) / 10 });
@@ -947,8 +978,9 @@ $("#share").onclick = () => {
     params.set("cyclePlot", panels.get(brayton)?.plot ?? "ts");
   }
   if (!hasGas()) params.delete("motion");
-  params.set("depth", camera ? "3d" : depth ? "on" : "flat");
+  params.set("depth", camera?.perspective ? "3d" : depth ? "on" : "flat");
   if (camera) {
+    params.set("rotate",camera.free?"on":"off");
     params.set("yaw", camera.yaw);
     params.set("pitch", camera.pitch);
   }

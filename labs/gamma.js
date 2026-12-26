@@ -25,9 +25,10 @@ function linkageView(cam,theta,station,x,colour) {
   const web = station===rear ? station+9 : station-9;
   const throwPath = `M${cam.p(0,web)}L${cam.p(u,web,-v)}`;
   return `<g class="crank-link">
-    ${line(throwPath,ink,12)}${line(throwPath,colour,6)}
-    ${pin(...cam.point(0,web),6,paper)}
-    ${line(`M${cam.p(u,web,-v)}L${cam.p(u,station,-v)}`,soft,8)}
+    ${line(throwPath,ink,14)}${line(throwPath,colour,9)}
+    ${pin(...cam.point(0,web),7,colour)}
+    ${pin(...cam.point(0,web),3,paper)}
+    ${line(`M${cam.p(u,web,-v)}L${cam.p(u,station,-v)}`,soft,10)}
     <g transform="${plane(0,station)}">
     ${line(d,paper,11)}${line(d,ink,7)}${line(d,fill,3)}
     ${pin(x,0,5.5,colour)}${pin(u,v,6,colour)}</g>
@@ -73,12 +74,17 @@ export function gammaStage({path,gas,depth=false,camera}) {
   const passage = `M${p(port,rear+powerBore)}L${p(port,bend)}L${p(tee,bend)}L${p(tee,front,38)}`;
   const bypass = `M${left+hotGap/2} ${-displacerBore}V-38H${tee}`;
   const [tx,ty] = point(port,bend);
+  const axle = `M${p(0,rear+9)}L${p(0,front-9)}`;
   const model = `    <g class="shaft-stand">
       ${line(`M${p(-168,front,-85)}L${p(0,front,-85)}L${p(0,-82,-85)}L${p(-117,-82,-85)}L${p(-117,rear,-85)}`,edge,5)}
       ${[-82,-27].map(y => `<path d="M${p(-12,y,-85)}L${p(0,y)}L${p(12,y,-85)}Z" fill="${fill}" stroke="${soft}" stroke-width="2"/>
         ${pin(...point(0,y),11,fill)}`).join("")}
-      ${line(`M${p(0,rear+9)}L${p(0,0)}`,soft,9)}
+
       ${line(`M${p(-168,front,-85)}L${p(-168,front,-displacerBore)}M${p(-117,rear,-85)}L${p(-117,rear,-powerBore)}`,soft,8,'stroke-linecap="butt"')}
+    </g>
+    <g class="common-shaft">
+      ${line(axle,paper,17)}${line(axle,soft,12)}${line(axle,ink,3)}
+      ${[-82,-27].map(y=>pin(...point(0,y),10,fill)+pin(...point(0,y),6,soft)).join("")}
     </g>
     <g class="power-cylinder">
       ${shell(head,-104,rear,powerBore,pale,soft)}
@@ -88,6 +94,8 @@ export function gammaStage({path,gas,depth=false,camera}) {
       ${linkageView(cam,theta,rear,xp,cold)}
     </g>
     ${wheel(cam,theta)}
+    <!-- A dashed centreline traces the hidden shaft through the spokes. -->
+    ${line(axle,paper,5,'stroke-dasharray="4 6"')}${line(axle,ink,2,'stroke-dasharray="4 6"')}
     ${line(`M${p(0,0)}L${p(0,front-9)}`,ink,9)}
     <g class="displacer-tube">
       ${shell(left,right,front,displacerBore,pale,soft)}
