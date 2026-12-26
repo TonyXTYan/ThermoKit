@@ -1,3 +1,4 @@
+import { nextHeat } from "./heat.js";
 import { Run } from "./kit/run.js";
 import { labs, gas, first, engine } from "./models.js";
 import { moveParticles, heightFor, travelHeight } from "./chamber.js";
@@ -71,6 +72,7 @@ function newSample() {
 }
 
 function openLab() {
+  stopHeating();
   const [name, query] = location.hash.slice(1).split("?");
   const options = new URLSearchParams(query);
   demo = labs.find(d => d.name === name) || gas;
@@ -199,7 +201,12 @@ function details({ kind, path, other, gas: state }) {
   const { name, unit, symbol } = units(state.dim);
   $("#compare").hidden = demo === gas;
   if (demo === gas) {
-    $("#line").textContent = kind === "isochoric" ? "The piston is locked. How does the pressure change as you heat or cool the gas?" : demo.line;
+    $("#line").textContent = {
+      isochoric: "The piston is locked. Tap or hold the burner or ice and watch the pressure.",
+      isothermal: "Tap or hold the burner or ice, or drag the piston. Why does the temperature stay fixed?",
+      isobaric: "Tap or hold the burner or ice. Watch the piston move at constant pressure.",
+      adiabatic: "The gas is insulated. Drag the piston to change the temperature.",
+    }[kind];
     const law = { isothermal: "T fixed", isochoric: symbol + " fixed", isobaric: "P fixed", adiabatic: "No heat transfer" }[kind];
     $("#caption").innerHTML = `<strong>${upper(kind)}</strong><span>${law}</span>`;
     $("#legend").innerHTML = key("", upper(kind)) + key("dot", "Initial state") + (kind === "isochoric" ? "" : key("area", "Work"));
@@ -304,6 +311,9 @@ function showColour(T) {
 function render() {
   const f = run.frame, s = f.gas;
   const { name } = units(s.dim);
+  delete $("#device").dataset.transfer;
+  $("#remove-heat").disabled = !nextHeat(run, -1);
+  $("#add-heat").disabled = !nextHeat(run, 1);
   showColour(s.T);
   showMath($("#equation"), equation(s));
   showMath($("#substitution"), substitution(s));
@@ -383,6 +393,53 @@ function seek(t) {
 time.oninput = () => seek(Number(time.value));
 $("#previous").onclick = () => seek(Math.ceil(run.t) - 1);
 $("#next").onclick = () => seek(Math.floor(run.t) + 1);
+
+// Keep the buttons outside the redrawn SVG so a hold retains pointer
+// capture. The temporary reading measures this gesture from its own start.
+let repeating, feedback;
+function stopHeating() {
+  clearTimeout(repeating);
+}
+function transferHeat(sign, initialQ) {
+  const next = nextHeat(run, sign);
+  if (!next) return;
+  playing = false;
+  if (next.settings) change(next.settings);
+  else seek(next.t);
+  const amount = Math.abs(run.frame.gas.Q - initialQ);
+  $("#device").dataset.transfer = sign > 0 ? "in" : "out";
+  $("#transfer").textContent = `${sign > 0 ? "Added" : "Removed"} ${joules(amount)}`;
+  clearTimeout(feedback);
+  feedback = setTimeout(() => { delete $("#device").dataset.transfer; }, 1400);
+}
+for (const [button, sign] of [[$("#remove-heat"), -1], [$("#add-heat"), 1]]) {
+  button.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0 || button.disabled) return;
+    button.setPointerCapture(event.pointerId);
+    const initialQ = run.frame.gas.Q;
+    function step(delay) {
+      transferHeat(sign, initialQ);
+      if (!button.disabled) repeating = setTimeout(() => step(95), delay);
+    }
+    step(360);
+  };
+  button.onpointermove = event => {
+    if (!button.hasPointerCapture(event.pointerId)) return;
+    const bounds = button.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right ||
+        event.clientY < bounds.top || event.clientY > bounds.bottom) stopHeating();
+  };
+  button.onpointerup = button.onpointercancel = button.onlostpointercapture = stopHeating;
+  button.oncontextmenu = event => event.preventDefault();
+  button.onclick = event => {
+    // Keyboard and assistive activation do not produce a pointerdown.
+    if (event.detail === 0) transferHeat(sign, run.frame.gas.Q);
+  };
+}
+window.addEventListener("pointerdown", stopHeating, true);
+window.addEventListener("keydown", stopHeating, true);
+window.addEventListener("blur", stopHeating);
+document.addEventListener("visibilitychange", stopHeating);
 
 let drag;
 const yAt = event => new DOMPoint(event.clientX, event.clientY).matrixTransform(stage.getScreenCTM().inverse()).y;

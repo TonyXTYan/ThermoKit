@@ -41,6 +41,26 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .stage>* { flex:none }
 .instruments { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:100%; gap:1vw; min-height:0; flex:0 1 auto }
 #device,#plot { display:flex; flex-direction:column; align-items:center; gap:14px; min-height:0 }
+#device { gap:5px }
+#heat-controls { display:flex; gap:8px; flex:none }
+#heat-controls button {
+  min-height:44px; padding:1px 10px 1px 5px; gap:3px;
+  touch-action:none; user-select:none; -webkit-touch-callout:none
+}
+#remove-heat { --bath:var(--blue) }
+#add-heat { --bath:var(--accent) }
+#heat-controls button:enabled:hover,#heat-controls button:active,
+#device[data-transfer=in] #add-heat,#device[data-transfer=out] #remove-heat {
+  border-color:var(--bath); background:color-mix(in srgb,var(--bath) 12%,var(--paper))
+}
+.flow-out,.flow-in,#transfer,#device[data-transfer] #caption,.reference,
+#device[data-transfer] :is([data-heat=in],[data-heat=out],[data-heat=none]) .direction { display:none }
+#device[data-transfer] :is([data-heat=in],[data-heat=out],[data-heat=none]) .reference { display:inline }
+#device:not([data-transfer]) [data-heat=in] .flow-in,#device[data-transfer=in] .flow-in,
+#device:not([data-transfer]) [data-heat=out] .flow-out,#device[data-transfer=out] .flow-out { display:inline }
+#device[data-transfer] #transfer { display:flex; align-items:center; min-height:24px; font-size:13px }
+#device[data-transfer=in] #transfer { color:var(--accent) }
+#device[data-transfer=out] #transfer { color:var(--blue) }
 #stage,#chart { display:block; width:100%; min-height:0; color:var(--soft); user-select:none; overflow:visible }
 [data-theme=light] #stage.blackbody #particles { paint-order:stroke; stroke:var(--soft); stroke-width:1.4 }
 #chart { margin-block:auto }
@@ -196,6 +216,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 }
 @media(max-width:370px) {
   :root { --view:clamp(510px,61svh,540px) }
+  #heat-controls button { font-size:13px; padding-inline:4px 8px }
   .views button { font-size:12px; padding-inline:4px }
 }
 @media(max-height:600px), (max-width:999px) and (max-height:700px) {
@@ -230,7 +251,35 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
     </div>
     <div class="instruments">
       <div id="device">
-        <svg id="stage" viewBox="0 0 510 356" role="img" aria-label="Piston with pressure gauge and volume scale" aria-describedby="heat-description"></svg>
+        <svg id="stage" viewBox="0 0 510 312" role="img" aria-label="Piston with pressure gauge and volume scale" aria-describedby="heat-description"></svg>
+        <div id="heat-controls" role="group" aria-label="Heat transfer">
+          <button id="remove-heat" title="Tap or hold to remove heat">
+            <svg viewBox="-35 -2 70 70" width="36" height="36" aria-hidden="true">
+              <g class="ice" transform="translate(0 7)" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="var(--blue)">
+                <path d="M-24 10L-2 0L24 8L2 19Z" fill-opacity=".12"/>
+                <path d="M-24 10L2 19V47L-24 37Z" fill-opacity=".28"/>
+                <path d="M2 19L24 8V36L2 47Z" fill-opacity=".5"/>
+                <path d="M-18 25L-12 19M-17 32L-6 21M10 25L17 21" fill="none"/>
+                <path d="M-32 41L-27 43M19 44L29 40" opacity=".65"/>
+              </g>
+            </svg>Remove heat
+          </button>
+          <button id="add-heat" title="Tap or hold to add heat">
+            <svg viewBox="-35 -2 70 70" width="36" height="36" aria-hidden="true">
+              <g class="burner" stroke-linejoin="round">
+                <path d="M0 0C2 13 14 15 11 26A11 11 0 0 1-11 24C-12 18-8 16-7 12L-5 17Q0 11 0 0Z" fill="var(--accent)"/>
+                <path d="M0 15C0 20-7 23-4 29Q0 36 5 29Q7 24 0 15Z" fill="var(--paper)" opacity=".86"/>
+                <g stroke="var(--ink)" stroke-width="2" fill="var(--trough)">
+                  <path d="M-6 35H6V58H-6Z"/>
+                  <path d="M-11 61L-8 51H8L11 61M-9 54L-24 49" stroke-linecap="round"/>
+                  <path d="M-19 60H19L23 66H-23Z"/>
+                </g>
+                <path d="M-2 38V48" stroke="var(--soft)" stroke-width="2"/>
+              </g>
+            </svg>Add heat
+          </button>
+        </div>
+        <output id="transfer" role="status"></output>
         <div id="caption"></div>
       </div>
       <div id="plot">
@@ -355,8 +404,46 @@ SOFTWARE.
 </script>
 <script>
 "use strict";
-// labs/kit/define.js
+// labs/heat.js
 const module0 = (() => {
+// Q is cumulative along a path. An action adds (+1) or removes (−1) heat
+// relative to the current state, even if the total Q has the opposite sign.
+function nextHeat(run, sign) {
+  const { demo, params, t, frame, end } = run;
+  const { kind, path, gas } = frame;
+  if (kind === "adiabatic" || (sign !== 1 && sign !== -1)) return null;
+
+  if (demo.name === "ideal-gas") {
+    // Five slider steps give 25 K at fixed size or 0.5 L (0.5 m² in 2D)
+    // at fixed pressure or temperature. The equation of state sets the heat.
+    const key = kind === "isochoric" ? "finalT" : "volume";
+    const { min, max, step } = demo.params[key];
+    const ticks = Math.round((params[key] - min) / step) + sign * 5;
+    const value = Number(Math.min(max, Math.max(min, min + ticks * step)).toFixed(1));
+    if (value === params[key]) return null;
+    const preview = demo.simulate({ ...params, [key]: value });
+    preview.seek(t);
+    if (sign * (preview.frame().gas.Q - gas.Q) <= 0) return null;
+    return { settings: { [key]: value } };
+  }
+
+  if (demo.name === "carnot" && t === end) return null;
+  // In a cycle a forward stroke may reject heat. Check both neighbours,
+  // stopping at corners and never entering an insulated leg from a corner.
+  for (const direction of [1, -1]) {
+    const leg = direction > 0 ? Math.floor(t) : Math.ceil(t) - 1;
+    if (leg < 0 || leg >= end || path.kinds[leg] === "adiabatic") continue;
+    const step = Number((t + direction * 0.05).toFixed(12));
+    const next = Math.max(leg, Math.min(leg + 1, step));
+    if (sign * (path.at(next).Q - gas.Q) > 0) return { t: next };
+  }
+  return null;
+}
+
+return {nextHeat};
+})();
+// labs/kit/define.js
+const module1 = (() => {
 // Adapted from QMKit demos/kit/define.js, MIT © 2026 Tony Yan. See THIRD_PARTY_NOTICES.md and tools/from-qmkit.mjs.
 /**
  * A setting on a slider: `[least, most, step]`, then its starting value.
@@ -427,9 +514,9 @@ function settle(demo, given = {}, from = defaults(demo)) {
 return {range, choice, define, defaults, settle};
 })();
 // labs/kit/run.js
-const module1 = (() => {
+const module2 = (() => {
 // Adapted from QMKit demos/kit/run.js, MIT © 2026 Tony Yan. See THIRD_PARTY_NOTICES.md and tools/from-qmkit.mjs.
-const { settle } = module0;
+const { settle } = module1;
 
 /** Random numbers from 0 up to 1 that are the same every time for the same seed (mulberry32). */
 function randomFrom(seed) {
@@ -524,7 +611,7 @@ const stepOf = (demo, end) => demo.clock.step ?? (Number.isFinite(end) ? end / 2
 return {randomFrom, Run, stepOf};
 })();
 // js/thermo.js
-const module2 = (() => {
+const module3 = (() => {
 // Reversible, quasistatic paths of a fixed amount of monatomic gas.
 // Q enters the gas and W is done by the gas. 1 kPa·L = 1 (N/m)·m² = 1 J.
 // The molar gas constant R = N_A k_B in J/(mol K), from the defining SI constants
@@ -754,9 +841,9 @@ function carnot(n, hot, cold, ratio, V0 = 10, reverse = false, dim = 3, model = 
 return {R, defaultInteractions, virialCoefficients, corrections, state, entropyChange, process, paths, carnot};
 })();
 // labs/particles.js
-const module3 = (() => {
-const { randomFrom } = module1;
-const { R } = module2;
+const module4 = (() => {
+const { randomFrom } = module2;
+const { R } = module3;
 
 // Each canonical velocity component has variance k_B T/m = RT/M. Use a
 // model molar mass of 0.040 kg/mol for the scale in m/s. Animation distances
@@ -831,7 +918,7 @@ function position(i, dim, distance, traversals) {
 return {thermalScale, particleCount, resetParticles, speeds, refresh, position};
 })();
 // labs/units.js
-const module4 = (() => {
+const module5 = (() => {
 // Both conjugate pairs give joules when multiplied.
 const plane = { name: "Area", symbol: "A", unit: "m²", pressure: "Line pressure", pUnit: "N/m" };
 const space = { name: "Volume", symbol: "V", unit: "L", pressure: "Pressure", pUnit: "kPa" };
@@ -840,9 +927,9 @@ const units = dim => dim === 2 ? plane : space;
 return {units};
 })();
 // labs/chamber.js
-const module5 = (() => {
-const { position, particleCount } = module3;
-const { units } = module4;
+const module6 = (() => {
+const { position, particleCount } = module4;
+const { units } = module5;
 
 // Orthographic projection. The depth of a circular rim is 17 units for a
 // radius of 102. The scale reads the height at the side of the piston.
@@ -912,27 +999,6 @@ function moveParticles(group, frame, distance, traversals) {
   }
 }
 
-// The burner and ice are symbols for thermal contact, with no implied
-// reservoir temperature. The arrows point in the direction of heat transfer.
-const burner = `<g class="burner" stroke-linejoin="round">
-  <path d="M0 0C2 13 14 15 11 26A11 11 0 0 1-11 24C-12 18-8 16-7 12L-5 17Q0 11 0 0Z" fill="var(--accent)"/>
-  <path d="M0 15C0 20-7 23-4 29Q0 36 5 29Q7 24 0 15Z" fill="var(--paper)" opacity=".86"/>
-  <g stroke="var(--ink)" stroke-width="2" fill="var(--trough)">
-    <path d="M-6 35H6V58H-6Z"/>
-    <path d="M-11 61L-8 51H8L11 61M-9 54L-24 49" stroke-linecap="round"/>
-    <path d="M-19 60H19L23 66H-23Z"/>
-  </g>
-  <path d="M-2 38V48" stroke="var(--soft)" stroke-width="2"/>
-</g>`;
-
-const ice = `<g class="ice" transform="translate(0 7)" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="var(--blue)">
-  <path d="M-24 10L-2 0L24 8L2 19Z" fill-opacity=".12"/>
-  <path d="M-24 10L2 19V47L-24 37Z" fill-opacity=".28"/>
-  <path d="M2 19L24 8V36L2 47Z" fill-opacity=".5"/>
-  <path d="M-18 25L-12 19M-17 32L-6 21M10 25L17 21" fill="none"/>
-  <path d="M-32 41L-27 43M19 44L29 40" opacity=".65"/>
-</g>`;
-
 function contact({ gas, kind, leg, path, t }) {
   const count = path.kinds.length;
   const complete = count > 1 && t === count;
@@ -949,20 +1015,21 @@ function contact({ gas, kind, leg, path, t }) {
   const legLabel = count > 1 && !complete ? ` · leg ${leg + 1}` : "";
   const locked = kind === "isochoric" ? "Piston locked. " : "";
   const base = gas.dim === 3 ? 285 : 268;
-  const apparatus = mode === "in" || mode === "out" ? `
-    ${mode === "in" ? burner : ice}
-    <g stroke="${colour}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" transform="translate(0 20) scale(1 ${mode === "in" ? 1 : -1})">
-      ${[-49, 49].map(x => `<path d="M${x} 13v-26m-6 6 6-6 6 6"/>`).join("")}
-    </g>` : mode === "insulated" ? `
+  const apparatus = mode === "insulated" ? `
     <g stroke="currentColor" stroke-width="2" fill="none">
       <path d="M-84 5H84V21H-84Z"/>
       <path d="${Array.from({ length: 13 }, (_, i) => `M${-82 + i * 12} 21l16-16`).join("")}"/>
-    </g>` : "";
+    </g>` : complete ? "" : `
+    <g stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path class="flow-in" stroke="var(--accent)" d="M34 21V4m-5 5 5-5 5 5M69 21V4m-5 5 5-5 5 5"/>
+      <path class="flow-out" stroke="var(--blue)" d="M-34 4V21m-5-5 5 5 5-5M-69 4V21m-5-5 5 5 5-5"/>
+    </g>`;
   return `<g data-heat="${mode}" text-anchor="middle">
     <desc id="heat-description">${locked}${label}${legLabel}, ${amount}.</desc>
     <text x="78" y="35" font-size="18" font-weight="600" fill="var(--ink)">${gas.T.toFixed(1)} K</text>
     <g fill="${colour}" font-size="17">
-      <text x="78" y="63" font-weight="500">${label}<tspan font-size="14">${legLabel}</tspan></text>
+      <text class="direction" x="78" y="63" font-weight="500">${label}<tspan font-size="14">${legLabel}</tspan></text>
+      <text class="reference" x="78" y="63">${count === 1 ? "Net heat" : "Leg " + (leg + 1) + " heat"}</text>
       <text x="78" y="84">${amount}</text>
     </g>
     <g transform="translate(${centre} ${base})">${apparatus}</g>
@@ -990,9 +1057,9 @@ function chamber(frame, movable, maxP) {
 return {heightFor, travelHeight, moveParticles, chamber};
 })();
 // labs/chart.js
-const module6 = (() => {
-const { entropyChange } = module2;
-const { units } = module4;
+const module7 = (() => {
+const { entropyChange } = module3;
+const { units } = module5;
 
 const line = (x1, y1, x2, y2, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
 const label = (x, y, s, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${s}</text>`;
@@ -1091,11 +1158,11 @@ function chart(frame, ts = false) {
 return {pressureMax, chart};
 })();
 // labs/models.js
-const module7 = (() => {
-const { choice, define, range } = module0;
-const { state, process, paths, carnot, defaultInteractions } = module2;
-const { chamber } = module5;
-const { chart } = module6;
+const module8 = (() => {
+const { choice, define, range } = module1;
+const { state, process, paths, carnot, defaultInteractions } = module3;
+const { chamber } = module6;
+const { chart } = module7;
 
 const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
 const model = choice("Equation of state", [
@@ -1199,10 +1266,10 @@ const labs = [gas, first, engine];
 return {gas, first, engine, labs};
 })();
 // labs/distributions.js
-const module8 = (() => {
-const { corrections } = module2;
-const { thermalScale, speeds } = module3;
-const { units } = module4;
+const module9 = (() => {
+const { corrections } = module3;
+const { thermalScale, speeds } = module4;
+const { units } = module5;
 
 // Radial density of d independent N(0, σ²) components, with v in m/s.
 function speedLaw({ dim, T }) {
@@ -1312,7 +1379,7 @@ function correctionChart(gas) {
 return {speedLaw, histogram, speedChart, correctionChart};
 })();
 // js/blackbody.js
-const module9 = (() => {
+const module10 = (() => {
 // Second radiation constant hc/k_B in nm·K, from the SI defining constants.
 const c2 = 6.62607015e-34 * 299792458 / 1.380649e-23 * 1e9;
 
@@ -1379,8 +1446,8 @@ function blackbodyRGB(T) {
 return {peakMicrons, blackbodyRGB};
 })();
 // labs/colour.js
-const module10 = (() => {
-const { blackbodyRGB } = module9;
+const module11 = (() => {
+const { blackbodyRGB } = module10;
 
 // A fixed false-colour scale keeps the same temperature comparable between
 // experiments. Log spacing leaves room for the most common range (100–1500 K)
@@ -1437,9 +1504,9 @@ function temperatureScale(run, light) {
 return {thermalRGB, particleRGB, temperatureKey, temperatureScale};
 })();
 // labs/equation.js
-const module11 = (() => {
-const { R, virialCoefficients } = module2;
-const { units } = module4;
+const module12 = (() => {
+const { R, virialCoefficients } = module3;
+const { units } = module5;
 
 // Include the division in the linear text used for the accessible name.
 const fraction = (top, bottom) => `<span class="frac"><span>${top}</span><span><i hidden> divided by (</i>${bottom}<i hidden>)</i></span></span>`;
@@ -1497,9 +1564,9 @@ function coefficients(s) {
 return {equation, substitution, variables, coefficients};
 })();
 // labs/guide.js
-const module12 = (() => {
-const { units } = module4;
-const { defaultInteractions } = module2;
+const module13 = (() => {
+const { units } = module5;
+const { defaultInteractions } = module3;
 
 function guide(name, dim = 3, model = "ideal", gas = {}) {
   const { symbol: x, unit, name: measure } = units(dim);
@@ -1545,7 +1612,8 @@ function guide(name, dim = 3, model = "ideal", gas = {}) {
     ${corrections}
     <h3>Energy balance</h3>
     <p>Each direction of motion contributes nRT/2, so U = ${kinetic}${ideal ? "" : " − na/v"}. Heat into the gas and work by it count as positive. ΔU = Q − W, with W = ∫ P d${x}.</p>
-    <p>The burner and upward arrows mean heat enters the gas. The ice cube and downward arrows mean heat leaves it. These symbols show direction only. The striped layer means insulation, so Q = 0 even when the gas changes temperature.</p>
+    <p>Tap the burner to add heat or the ice to remove it. Hold to repeat. The arrows and the brief reading below the buttons show your transfer. You can remove heat while the net heat since the start is still positive. The striped layer means insulation, so Q = 0 even when the gas changes temperature.</p>
+    <p>${name === "ideal-gas" ? `With the piston locked, each tap changes the temperature by up to 25 K. At constant pressure or temperature, each tap moves the piston by up to 0.5 ${unit}. The heat needed depends on the gas and the process.` : "The heat controls pause playback. Each tap moves up to 5% of a leg along the chosen path. The sign of the heat transfer determines whether you go forwards or backwards. Use the timeline to traverse insulated legs."}</p>
     <p>${name === "ideal-gas" ? "Heat is measured from the initial state. On an isotherm, expand past 16 " + unit + " and then compress below it. The heat changes sign even though the temperature stays constant." : "The chamber shows the heat transferred so far on the current leg. The energy balance adds up all legs since the start. At the end the chamber shows the net heat for the whole path."}</p>
     <h3>Particle colour</h3>
     <p>Temperature belongs to the whole gas. The dots share one colour even though their speeds differ. Watch the colour change on an adiabat, even with no heat transfer.</p>
@@ -1565,18 +1633,19 @@ const credits = `<h3>Physics</h3>
 return {guide, credits};
 })();
 // labs/app.js
-const module13 = (() => {
-const { Run } = module1;
-const { labs, gas, first, engine } = module7;
-const { moveParticles, heightFor, travelHeight } = module5;
-const { particleCount, refresh, resetParticles } = module3;
-const { speedChart, correctionChart } = module8;
-const { particleRGB, temperatureScale, temperatureKey } = module10;
-const { peakMicrons } = module9;
-const { pressureMax } = module6;
-const { equation, substitution, variables, coefficients } = module11;
-const { units } = module4;
-const { guide, credits } = module12;
+const module14 = (() => {
+const { nextHeat } = module0;
+const { Run } = module2;
+const { labs, gas, first, engine } = module8;
+const { moveParticles, heightFor, travelHeight } = module6;
+const { particleCount, refresh, resetParticles } = module4;
+const { speedChart, correctionChart } = module9;
+const { particleRGB, temperatureScale, temperatureKey } = module11;
+const { peakMicrons } = module10;
+const { pressureMax } = module7;
+const { equation, substitution, variables, coefficients } = module12;
+const { units } = module5;
+const { guide, credits } = module13;
 
 const $ = selector => document.querySelector(selector);
 const icons = {
@@ -1639,6 +1708,7 @@ function newSample() {
 }
 
 function openLab() {
+  stopHeating();
   const [name, query] = location.hash.slice(1).split("?");
   const options = new URLSearchParams(query);
   demo = labs.find(d => d.name === name) || gas;
@@ -1767,7 +1837,12 @@ function details({ kind, path, other, gas: state }) {
   const { name, unit, symbol } = units(state.dim);
   $("#compare").hidden = demo === gas;
   if (demo === gas) {
-    $("#line").textContent = kind === "isochoric" ? "The piston is locked. How does the pressure change as you heat or cool the gas?" : demo.line;
+    $("#line").textContent = {
+      isochoric: "The piston is locked. Tap or hold the burner or ice and watch the pressure.",
+      isothermal: "Tap or hold the burner or ice, or drag the piston. Why does the temperature stay fixed?",
+      isobaric: "Tap or hold the burner or ice. Watch the piston move at constant pressure.",
+      adiabatic: "The gas is insulated. Drag the piston to change the temperature.",
+    }[kind];
     const law = { isothermal: "T fixed", isochoric: symbol + " fixed", isobaric: "P fixed", adiabatic: "No heat transfer" }[kind];
     $("#caption").innerHTML = `<strong>${upper(kind)}</strong><span>${law}</span>`;
     $("#legend").innerHTML = key("", upper(kind)) + key("dot", "Initial state") + (kind === "isochoric" ? "" : key("area", "Work"));
@@ -1872,6 +1947,9 @@ function showColour(T) {
 function render() {
   const f = run.frame, s = f.gas;
   const { name } = units(s.dim);
+  delete $("#device").dataset.transfer;
+  $("#remove-heat").disabled = !nextHeat(run, -1);
+  $("#add-heat").disabled = !nextHeat(run, 1);
   showColour(s.T);
   showMath($("#equation"), equation(s));
   showMath($("#substitution"), substitution(s));
@@ -1951,6 +2029,53 @@ function seek(t) {
 time.oninput = () => seek(Number(time.value));
 $("#previous").onclick = () => seek(Math.ceil(run.t) - 1);
 $("#next").onclick = () => seek(Math.floor(run.t) + 1);
+
+// Keep the buttons outside the redrawn SVG so a hold retains pointer
+// capture. The temporary reading measures this gesture from its own start.
+let repeating, feedback;
+function stopHeating() {
+  clearTimeout(repeating);
+}
+function transferHeat(sign, initialQ) {
+  const next = nextHeat(run, sign);
+  if (!next) return;
+  playing = false;
+  if (next.settings) change(next.settings);
+  else seek(next.t);
+  const amount = Math.abs(run.frame.gas.Q - initialQ);
+  $("#device").dataset.transfer = sign > 0 ? "in" : "out";
+  $("#transfer").textContent = `${sign > 0 ? "Added" : "Removed"} ${joules(amount)}`;
+  clearTimeout(feedback);
+  feedback = setTimeout(() => { delete $("#device").dataset.transfer; }, 1400);
+}
+for (const [button, sign] of [[$("#remove-heat"), -1], [$("#add-heat"), 1]]) {
+  button.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0 || button.disabled) return;
+    button.setPointerCapture(event.pointerId);
+    const initialQ = run.frame.gas.Q;
+    function step(delay) {
+      transferHeat(sign, initialQ);
+      if (!button.disabled) repeating = setTimeout(() => step(95), delay);
+    }
+    step(360);
+  };
+  button.onpointermove = event => {
+    if (!button.hasPointerCapture(event.pointerId)) return;
+    const bounds = button.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right ||
+        event.clientY < bounds.top || event.clientY > bounds.bottom) stopHeating();
+  };
+  button.onpointerup = button.onpointercancel = button.onlostpointercapture = stopHeating;
+  button.oncontextmenu = event => event.preventDefault();
+  button.onclick = event => {
+    // Keyboard and assistive activation do not produce a pointerdown.
+    if (event.detail === 0) transferHeat(sign, run.frame.gas.Q);
+  };
+}
+window.addEventListener("pointerdown", stopHeating, true);
+window.addEventListener("keydown", stopHeating, true);
+window.addEventListener("blur", stopHeating);
+document.addEventListener("visibilitychange", stopHeating);
 
 let drag;
 const yAt = event => new DOMPoint(event.clientX, event.clientY).matrixTransform(stage.getScreenCTM().inverse()).y;

@@ -25,12 +25,18 @@ and **First law** the initial temperature ranges from 100 to 1200 K. With the
 piston locked, the final temperature ranges from 100 to 1500 K. The Carnot
 reservoirs span 375–900 K (hot) and 150–350 K (cold).
 
-The burner marks heat entering the gas and the ice cube marks heat leaving it.
-They indicate direction only. A striped layer means insulation (Q = 0).
-The grey padlock marks a fixed volume or area. In **Gas laws**, the heat
-reading refers to the change from the initial state. During playback the
-chamber shows heat transferred since the start of the current leg, while
-the energy balance keeps the running total. At the end both show net heat.
+Tap or hold the burner to add heat or the ice cube to remove it. The arrows
+and brief reading below the buttons show that transfer. The gauge reports
+heat from the initial state in **Gas laws** or from the start of the current
+leg during playback. The energy balance keeps the running total.
+
+With the piston locked, each tap changes the temperature by up to 25 K.
+At constant pressure or temperature it changes the volume or area by up
+to 0.5 L or 0.5 m². In **First law** and **Carnot**, a tap pauses playback
+and follows the path forwards or backwards by up to 5% of a leg. The heat
+transferred is the difference in Q between the two states. A striped layer
+marks insulation (Q = 0), which disables heat transfer. Use the timeline to
+cross an insulated leg.
 
 Drag the bar under **Particle colour** to change the temperature. It works
 with both the temperature scale and the brightened blackbody comparison.

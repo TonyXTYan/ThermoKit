@@ -45,7 +45,8 @@ export function guide(name, dim = 3, model = "ideal", gas = {}) {
     ${corrections}
     <h3>Energy balance</h3>
     <p>Each direction of motion contributes nRT/2, so U = ${kinetic}${ideal ? "" : " − na/v"}. Heat into the gas and work by it count as positive. ΔU = Q − W, with W = ∫ P d${x}.</p>
-    <p>The burner and upward arrows mean heat enters the gas. The ice cube and downward arrows mean heat leaves it. These symbols show direction only. The striped layer means insulation, so Q = 0 even when the gas changes temperature.</p>
+    <p>Tap the burner to add heat or the ice to remove it. Hold to repeat. The arrows and the brief reading below the buttons show your transfer. You can remove heat while the net heat since the start is still positive. The striped layer means insulation, so Q = 0 even when the gas changes temperature.</p>
+    <p>${name === "ideal-gas" ? `With the piston locked, each tap changes the temperature by up to 25 K. At constant pressure or temperature, each tap moves the piston by up to 0.5 ${unit}. The heat needed depends on the gas and the process.` : "The heat controls pause playback. Each tap moves up to 5% of a leg along the chosen path. The sign of the heat transfer determines whether you go forwards or backwards. Use the timeline to traverse insulated legs."}</p>
     <p>${name === "ideal-gas" ? "Heat is measured from the initial state. On an isotherm, expand past 16 " + unit + " and then compress below it. The heat changes sign even though the temperature stays constant." : "The chamber shows the heat transferred so far on the current leg. The energy balance adds up all legs since the start. At the end the chamber shows the net heat for the whole path."}</p>
     <h3>Particle colour</h3>
     <p>Temperature belongs to the whole gas. The dots share one colour even though their speeds differ. Watch the colour change on an adiabat, even with no heat transfer.</p>

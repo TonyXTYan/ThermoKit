@@ -62,8 +62,9 @@ function checkHeat(run, t, expected) {
   const svg = demo.pictures.stage(frame, demo === gas && !locked, pressureMax(frame));
   const label = `${demo.name} ${frame.gas.dim}D ${frame.gas.model} ${frame.kind} at ${t}`;
   assert.equal(svg.match(/data-heat="([^"]+)"/)?.[1], expected, label);
-  assert.equal(/class="burner"/.test(svg), expected === "in", label);
-  assert.equal(/class="ice"/.test(svg), expected === "out", label);
+  const exchange = expected !== "insulated" && expected !== "complete";
+  assert.equal(/class="flow-in"/.test(svg), exchange, label);
+  assert.equal(/class="flow-out"/.test(svg), exchange, label);
   assert.equal(/class="handle locked"/.test(svg), locked, label);
   const q = expected === "complete" ? frame.gas.Q : frame.gas.Q - frame.path.states[frame.leg].Q;
   const displayed = svg.match(/>([+−]?[\d.]+) J<\/text>/)?.[1].replace("−", "-");

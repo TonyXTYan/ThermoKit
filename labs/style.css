@@ -28,6 +28,26 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .stage>* { flex:none }
 .instruments { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:100%; gap:1vw; min-height:0; flex:0 1 auto }
 #device,#plot { display:flex; flex-direction:column; align-items:center; gap:14px; min-height:0 }
+#device { gap:5px }
+#heat-controls { display:flex; gap:8px; flex:none }
+#heat-controls button {
+  min-height:44px; padding:1px 10px 1px 5px; gap:3px;
+  touch-action:none; user-select:none; -webkit-touch-callout:none
+}
+#remove-heat { --bath:var(--blue) }
+#add-heat { --bath:var(--accent) }
+#heat-controls button:enabled:hover,#heat-controls button:active,
+#device[data-transfer=in] #add-heat,#device[data-transfer=out] #remove-heat {
+  border-color:var(--bath); background:color-mix(in srgb,var(--bath) 12%,var(--paper))
+}
+.flow-out,.flow-in,#transfer,#device[data-transfer] #caption,.reference,
+#device[data-transfer] :is([data-heat=in],[data-heat=out],[data-heat=none]) .direction { display:none }
+#device[data-transfer] :is([data-heat=in],[data-heat=out],[data-heat=none]) .reference { display:inline }
+#device:not([data-transfer]) [data-heat=in] .flow-in,#device[data-transfer=in] .flow-in,
+#device:not([data-transfer]) [data-heat=out] .flow-out,#device[data-transfer=out] .flow-out { display:inline }
+#device[data-transfer] #transfer { display:flex; align-items:center; min-height:24px; font-size:13px }
+#device[data-transfer=in] #transfer { color:var(--accent) }
+#device[data-transfer=out] #transfer { color:var(--blue) }
 #stage,#chart { display:block; width:100%; min-height:0; color:var(--soft); user-select:none; overflow:visible }
 [data-theme=light] #stage.blackbody #particles { paint-order:stroke; stroke:var(--soft); stroke-width:1.4 }
 #chart { margin-block:auto }
@@ -183,6 +203,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 }
 @media(max-width:370px) {
   :root { --view:clamp(510px,61svh,540px) }
+  #heat-controls button { font-size:13px; padding-inline:4px 8px }
   .views button { font-size:12px; padding-inline:4px }
 }
 @media(max-height:600px), (max-width:999px) and (max-height:700px) {
