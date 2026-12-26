@@ -4,9 +4,10 @@ import { labs, gas, first, engine } from "./models.js";
 import { moveParticles, heightFor, travelHeight } from "./chamber.js";
 import { particleCount, refresh, resetParticles } from "./particles.js";
 import { speedChart, correctionChart } from "./distributions.js";
-import { particleRGB, temperatureScale, temperatureKey } from "./colour.js";
-import { peakMicrons } from "../js/blackbody.js";
-import { pressureMax } from "./chart.js";
+import { spectrumChart } from "./spectrum.js";
+import { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } from "./temperature.js";
+import { particleRGB, temperatureScale, temperatureKey, referenceSetting } from "./colour.js";
+import { peakMicrons, blackbodyRGB } from "../js/blackbody.js";
 import { equation, substitution, variables, coefficients } from "./equation.js";
 import { units } from "./units.js";
 import { guide, credits } from "./guide.js";
@@ -62,7 +63,8 @@ for (const button of document.querySelectorAll(".views [value]")) {
   button.onclick = () => {
     plot = button.value;
     view(true);
-    render();
+    if (plot === "spectrum") change({ colour: "blackbody" });
+    else render();
   };
 }
 
@@ -78,15 +80,24 @@ function openLab() {
   demo = labs.find(d => d.name === name) || gas;
   run?.close();
   run = new Run(demo);
+  // Apply temperature bounds after the gas model, amount and process.
+  const temperatures = {};
   for (const key of Object.keys(demo.params)) {
     if (!options.has(key)) continue;
+    if (temperatureKeys.includes(key)) {
+      const value = setting(key, options.get(key));
+      if (Number.isFinite(value)) temperatures[key] = value;
+      continue;
+    }
     try { run.set({ [key]: setting(key, options.get(key)) }); }
     catch (e) { if (!(e instanceof RangeError)) throw e; }
   }
+  if (options.get("plot") === "spectrum" && !options.has("colour")) temperatures.colour = "blackbody";
+  run.set(temperatures);
   const t = Number(options.get("t"));
   run.seek(demo === gas ? 1 : Number.isFinite(t) ? t : 0);
   const request = options.get("plot");
-  plot = request === "speeds" || (request === "ts" && demo === engine) ||
+  plot = request === "speeds" || request === "spectrum" || (request === "ts" && demo === engine) ||
     (request === "corrections" && run.params.model !== "ideal") ? request : "pv";
   motion = !reduced.matches && options.get("motion") !== "off";
   playing = false;
@@ -110,6 +121,11 @@ function openLab() {
 function controls() {
   $("#controls").innerHTML = Object.entries(demo.params).map(([key, p]) => {
     if (key === "dim") return "";
+    if (temperatureKeys.includes(key)) return `<div class="control" id="${key}-control">
+      <div><label for="${key}">${p.label}</label><span class="kelvin"><input id="${key}" type="number" inputmode="numeric" step="${p.step}" aria-label="${p.label} in kelvin"> K</span></div>
+      <input id="${key}-slider" type="range" data-temperature="${key}" min="0" max="${travel}" aria-label="${p.label}">
+      ${key === "cold" ? "<small>The hot reservoir stays at least 5 K warmer and at most six times as hot.</small>" : ""}
+    </div>`;
     const field = p.kind === "choice" ?
       `<select id="${key}">${p.options.map(([v, title]) => `<option value="${v}">${title}</option>`).join("")}</select>` :
       `<input id="${key}" type="range" min="${p.min}" max="${p.max}" step="${p.step}">`;
@@ -118,12 +134,23 @@ function controls() {
   $("#b-control").insertAdjacentHTML("afterend", '<dl id="coefficients" aria-label="Virial coefficients"></dl>');
   $("#colour-control output").setAttribute("aria-live", "off");
   $("#colour-control").insertAdjacentHTML("beforeend", `
-    <input id="thermal-key" type="range">
+    <input id="thermal-key" type="range" min="0" max="${travel}">
     <div id="thermal-labels"><span></span><label for="thermal-key"></label><span></span></div>
+    <small id="stability" hidden></small>
     <div id="blackbody-key" hidden>
       <span></span>
-      <span>Up to 900 K the brightened hue stays red as the infrared peak shifts.</span>
+      <div id="references">
+        ${[["Room", 300], ["Lamp", 2700], ["Sun", 5800], ["Hot star", 20000]].map(([label, T]) =>
+          `<button data-kelvin="${T}" style="--swatch:rgb(${blackbodyRGB(T)})">${label}<small>≈${T} K</small></button>`).join("")}
+      </div>
+      <span class="hue-note"></span>
     </div>`);
+  $("#references").onclick = event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    playing = false;
+    change(referenceSetting(run, Number(button.dataset.kelvin)));
+  };
   $("#thermal-key").onpointerdown = () => {
     playing = false;
     playback();
@@ -167,6 +194,15 @@ function sync() {
     const wrapper = el.closest(".control");
     wrapper.hidden = spec.when && !spec.when(p);
     el.value = p[key];
+    if (temperatureKeys.includes(key)) {
+      const bounds = temperatureRange(run, key);
+      el.min = bounds.min;
+      el.max = bounds.max;
+      const slider = $("#" + key + "-slider");
+      slider.value = positionAt(p[key], bounds);
+      slider.setAttribute("aria-valuetext", p[key] + " K");
+      continue;
+    }
     if (spec.kind !== "range") continue;
     if (key === "volume") wrapper.querySelector("label").textContent = name;
     if (key === "expansion") wrapper.querySelector("label").textContent = name + " ratio";
@@ -177,6 +213,10 @@ function sync() {
     el.setAttribute("aria-valuetext", value);
   }
   stage.classList.toggle("free", demo === gas && p.kind !== "isochoric");
+  const limited = demo === engine ? "hot" : "startT";
+  const floor = temperatureRange(run, limited).min;
+  $("#stability").hidden = floor === demo.params[limited].min;
+  $("#stability").textContent = `Attraction sets a ${floor} K minimum for ${demo === engine ? "the hot reservoir" : p.kind === "isochoric" ? "both temperatures" : "the initial temperature"} to keep the gas stable.`;
   const blackbody = p.colour === "blackbody";
   stage.classList.toggle("blackbody", blackbody);
   $("#blackbody-key").hidden = !blackbody;
@@ -226,7 +266,8 @@ function details({ kind, path, other, gas: state }) {
     $("#try p").textContent = "Stop at the first corner, then switch paths. Compare the work so far. Step to the end to check that the final internal energy is the same.";
   } else {
     const reversed = p.mode !== "engine";
-    const result = reversed ? `COP ${(p.mode === "fridge" ? path.copCooling : path.copHeating).toFixed(2)}` : `Efficiency ${num(100 * path.efficiency)}%`;
+    const percent = 100 * path.efficiency;
+    const result = reversed ? `COP ${(p.mode === "fridge" ? path.copCooling : path.copHeating).toFixed(2)}` : `Efficiency ${percent < 1 ? percent.toPrecision(3) : num(percent)}%`;
     $("#caption").innerHTML = `<span>${p.hot} K ↔ ${p.cold} K</span><strong>${result}</strong>`;
     $("#legend").innerHTML = key("", "Hot") + key("cold", "Cold") + key("grey", "Adiabatic") + key("area", plot === "ts" ? "Net heat" : "Net work");
     $("#compare").innerHTML = `<h2>One full cycle · ${result}</h2><table><thead><tr><th>Hot reservoir</th><th>Cold reservoir</th><th>Work ${reversed ? "in" : "out"}</th></tr></thead>
@@ -240,6 +281,9 @@ function details({ kind, path, other, gas: state }) {
     $("#try p").textContent = demo === gas
       ? "Choose Isochoric and raise the temperature from 300 K to 1200 K. Which speeds double? Pause the particles to compare the sample with the curve."
       : "Step through the path. Compare the most probable speed (mode), mean and root mean square (RMS) as the gas heats and cools.";
+  } else if (plot === "spectrum") {
+    $("#legend").innerHTML = key("", "Planck curve") + key("visible", "Visible 380–780 nm");
+    $("#try p").textContent = "Compare a lamp with the Sun. Drag the colour bar to double the temperature. What happens to the peak wavelength? Each curve is scaled to its own peak.";
   } else if (plot === "corrections") {
     $("#legend").innerHTML = key("", "Raises pressure") + key("cold", "Lowers pressure");
     $("#try p").textContent = "Z is the pressure divided by its ideal value. " + (p.model === "vdw"
@@ -290,19 +334,23 @@ function showColour(T) {
   if (blackbody) {
     const peak = peakMicrons(T);
     const region = peak > 0.78 ? "infrared" : peak < 0.38 ? "ultraviolet" : "visible";
+    $(".hue-note").textContent = T < 900
+      ? "The visible tail is very faint. Brightening it gives red."
+      : "Colour combines all visible wavelengths. Brightness is normalised.";
     $("#blackbody-key span").textContent = `Peak wavelength ${peak.toPrecision(3)} µm · ${region}`;
   }
 
   const bar = $("#thermal-key");
-  const { key, min, max, step, low, high, gradient } = temperatureScale(run, light);
+  const { key, min, max, low, high, gradient } = temperatureScale(run, light);
   const name = { finalT: "final T", startT: "initial T", hot: "hot reservoir", cold: "cold reservoir" }[key];
-  bar.min = min;
-  bar.max = max;
-  bar.step = step;
-  bar.value = run.params[key];
+  bar.value = positionAt(run.params[key], { min, max });
+  if (blackbody) for (const button of document.querySelectorAll("#references button")) {
+    const target = Number(button.dataset.kelvin);
+    button.disabled = target < low - 1e-8 || target > high + 1e-8;
+  }
   bar.style.backgroundImage = gradient;
   bar.setAttribute("aria-label", "Gas temperature via " + name);
-  bar.setAttribute("aria-valuetext", `${num(T)} K gas, ${name} ${bar.value} K`);
+  bar.setAttribute("aria-valuetext", `${num(T)} K gas, ${name} ${run.params[key]} K`);
   $("#thermal-labels span:first-child").textContent = +low.toFixed(1) + " K";
   $("#thermal-labels label").textContent = "Adjusts " + name;
   $("#thermal-labels span:last-child").textContent = +high.toFixed(1) + " K";
@@ -320,12 +368,14 @@ function render() {
   updateValues($("#readings"), variables(s));
   $("#coefficients").hidden = s.model !== "virial";
   if (s.model === "virial") updateValues($("#coefficients"), coefficients(s));
-  stage.innerHTML = demo.pictures.stage(f, stage.classList.contains("free"), pressureMax(f));
+  stage.innerHTML = demo.pictures.stage(f, stage.classList.contains("free"));
   drawDots();
-  $("#chart").innerHTML = plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
+  $("#chart").innerHTML = plot === "spectrum" ? spectrumChart(s)
+    : plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
     : demo.pictures.chart(f, plot === "ts");
   const title = { pv: "Pressure–" + name.toLowerCase(), ts: "Temperature–entropy",
     speeds: "Particle speeds and " + (s.dim === 2 ? "Rayleigh" : "Maxwell–Boltzmann") + " density",
+    spectrum: "Blackbody spectrum at " + num(s.T) + " K",
     corrections: "Pressure corrections relative to an ideal gas" }[plot];
   $("#chart").setAttribute("aria-label", title + " diagram");
   $("#internal").innerHTML = stat("Internal energy", s.model !== "ideal" ? "U" : s.dim === 2 ? "U = nRT" : "U = 3nRT/2", num(s.U), "J");
@@ -353,11 +403,31 @@ function drawDots() {
 for (const button of document.querySelectorAll("#dim button")) {
   button.onclick = () => change({ dim: button.value });
 }
+const sliderKey = el => el.id === "thermal-key" ? temperatureKey(run) : el.dataset.temperature;
+function adjustTemperature(key, value) {
+  const { min, max } = temperatureRange(run, key);
+  playing = false;
+  change(temperatureChange(run.params, key, Math.min(max, Math.max(min, setting(key, value)))));
+}
 $("#controls").oninput = ({ target }) => {
-  if (target.id === "thermal-key") {
-    playing = false;
-    change({ [temperatureKey(run)]: target.value });
+  const key = sliderKey(target);
+  if (key) adjustTemperature(key, temperatureAt(target.valueAsNumber, temperatureRange(run, key)));
+  else if (target.type === "number") {
+    if (target.value && target.validity.valid && demo !== engine) adjustTemperature(target.id, target.value);
   } else change({ [target.id]: target.value });
+};
+$("#controls").addEventListener("focusout", ({ target }) => {
+  if (target.type !== "number" || !Object.hasOwn(demo.params, target.id)) return;
+  if (!target.value) target.value = run.params[target.id];
+  else if (target.valueAsNumber !== run.params[target.id]) adjustTemperature(target.id, target.value);
+});
+$("#controls").onkeydown = event => {
+  if (event.target.type === "number" && event.key === "Enter") event.target.blur();
+  const key = sliderKey(event.target);
+  const step = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5 }[event.key];
+  if (!key || !step) return;
+  event.preventDefault();
+  adjustTemperature(key, run.params[key] + step);
 };
 $("#reset").onclick = () => {
   run.close();

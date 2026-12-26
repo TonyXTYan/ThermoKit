@@ -51,7 +51,8 @@ for (const dim of ["2", "3"]) {
         const warm = transfer(run, 1, action(fixed ? 300 : 16));
         assert.ok(Math.abs(warm + cold) < 1e-9);
         for (const sign of [-1, 1]) {
-          const { min, max, step } = gas.params[key];
+          const { limits, max, step } = gas.params[key];
+          const min = limits?.(run.params)[0] ?? gas.params[key].min;
           const bound = sign > 0 ? max : min;
           run.set({ [key]: bound - sign * step });
           run.seek(1);

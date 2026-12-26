@@ -9,7 +9,8 @@ export function nextHeat(run, sign) {
     // Five slider steps give 25 K at fixed size or 0.5 L (0.5 m² in 2D)
     // at fixed pressure or temperature. The equation of state sets the heat.
     const key = kind === "isochoric" ? "finalT" : "volume";
-    const { min, max, step } = demo.params[key];
+    const { max, step } = demo.params[key];
+    const min = key === "finalT" ? demo.params[key].limits(params)[0] : demo.params[key].min;
     const ticks = Math.round((params[key] - min) / step) + sign * 5;
     const value = Number(Math.min(max, Math.max(min, min + ticks * step)).toFixed(1));
     if (value === params[key]) return null;

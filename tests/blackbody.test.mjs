@@ -4,7 +4,7 @@ import { blackbodyRGB, peakMicrons } from "../js/blackbody.js";
 
 test("Wien peak follows the wavelength form of the displacement law", () => {
   // NIST CODATA https://physics.nist.gov/cgi-bin/cuu/Value?bwien in µm·K
-  for (const T of [30, 100, 300, 1500, 5800, 8000]) {
+  for (const T of [3, 10, 100, 300, 1500, 5800, 8000, 40000, 270000]) {
     assert.ok(Math.abs(T * peakMicrons(T) - 2897.771955) < 1e-6);
   }
   for (const T of [NaN, Infinity, 0, -1]) {
@@ -14,7 +14,7 @@ test("Wien peak follows the wavelength form of the displacement law", () => {
 });
 
 test("visible hues stay normalised and the cold tail remains red", () => {
-  for (let T = 30; T <= 8000; T += 10) {
+  for (let T = 10; T <= 40000; T += 10) {
     const rgb = blackbodyRGB(T);
     assert.equal(Math.max(...rgb), 255);
     assert.ok(rgb.every(c => Number.isInteger(c) && c >= 0));
@@ -22,6 +22,12 @@ test("visible hues stay normalised and the cold tail remains red", () => {
   }
   const [r, g, b] = blackbodyRGB(1500);
   assert.ok(r > g && g > b);
+  assert.deepEqual(blackbodyRGB(3), [255, 0, 0]);
+  assert.ok(Math.min(...blackbodyRGB(6500)) > 240);
+  for (const T of [20000, 40000, 270000]) {
+    const [red, green, blue] = blackbodyRGB(T);
+    assert.ok(blue === 255 && blue > green && green > red && red > 140);
+  }
 });
 
 test("in-gamut hues follow the independent Krystek approximation to the Planckian locus", () => {

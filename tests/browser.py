@@ -102,7 +102,7 @@ with sync_playwright() as playwright:
     assert page.input_value("#finalT") == "300" and "Removed 311.8 J" in page.inner_text("#transfer")
     page.press("#remove-heat", "Enter")
     assert page.input_value("#finalT") == "275"
-    page.fill("#finalT", "1500")
+    page.fill("#finalT", "40000")
     assert page.is_disabled("#add-heat") and page.is_enabled("#remove-heat")
     page.fill("#finalT", "600")
     assert page.is_visible("#add-heat .burner") and "Heat in" in page.text_content("#stage")
@@ -369,29 +369,80 @@ with sync_playwright() as playwright:
     y = box["y"] + box["height"] / 2
     page.mouse.move(box["x"] + 10, y)
     page.mouse.down()
-    assert page.input_value("#finalT") == "100"
+    assert page.input_value("#finalT") == "10"
     page.mouse.move(box["x"] + box["width"] - 5, y, steps=5)
     page.mouse.up()
-    assert page.input_value("#finalT") == "1500" and page.input_value("#startT") == "300"
-    assert "1.93 µm" in page.inner_text("#blackbody-key")
+    assert page.input_value("#finalT") == "40000" and page.input_value("#startT") == "300"
+    assert "0.0724 µm" in page.inner_text("#blackbody-key")
     bar.press("ArrowLeft")
-    assert page.input_value("#finalT") == "1495"
+    assert page.input_value("#finalT") == "39995"
     page.select_option("#colour", "thermal")
     page.select_option("#kind", "adiabatic")
     bar.press("Home")
-    assert page.input_value("#startT") == "100" and bar.input_value() == "100"
+    assert page.input_value("#startT") == "10" and bar.input_value() == "0"
     page.fill("#startT", "750")
-    assert bar.input_value() == "750"
+    assert bar.input_value() == page.input_value("#startT-slider")
+    assert "750 K" in bar.get_attribute("aria-valuetext")
     page.goto(address + "#carnot?t=2.1")
     page.wait_for_selector("#mode")
     page.click("#play")
     page.wait_for_function("Number(document.querySelector('#time').value) > 2.15")
     bar.press("Home")
-    assert page.input_value("#cold") == "150" and page.inner_text("#play") == "Play"
-    assert page.input_value("#hot") == "500"
+    assert page.input_value("#cold") == "10" and page.inner_text("#play") == "Play"
+    assert page.input_value("#hot") == "60"
     page.fill("#time", "0.5")
     bar.press("End")
-    assert page.input_value("#hot") == "900" and page.input_value("#time") == "0.5"
+    assert page.input_value("#hot") == "40000" and page.input_value("#time") == "0.5"
+
+    assert page.input_value("#cold") == "6670"
+    page.fill("#cold", "39995")
+    page.press("#cold", "Enter")
+    assert "Efficiency 0.0125%" in page.inner_text("#caption")
+    page.click("#switch")
+    assert "39995" in page.text_content("#chart") or "39996" in page.text_content("#chart")
+
+    # The spectrum and hue update together without changing the gas model.
+    page.goto(address + "#ideal-gas?kind=isochoric&finalT=5800&plot=spectrum")
+    page.wait_for_selector("#chart .planck")
+    assert page.input_value("#colour") == "blackbody"
+    assert "0.500 µm · visible" in page.inner_text("#blackbody-key")
+    sun = chamber_colours(page)[1]
+    peak = page.locator(".wien-peak")
+    visible = float(peak.get_attribute("cx"))
+    page.click('#references [data-kelvin="20000"]')
+    assert page.input_value("#finalT") == "20000"
+    assert "ultraviolet" in page.inner_text("#blackbody-key")
+    assert float(peak.get_attribute("cx")) < visible and chamber_colours(page)[1] != sun
+    page.press("#finalT-slider", "Home")
+    assert "290 µm · IR" in page.text_content("#chart") and page.is_disabled("#remove-heat")
+    assert float(peak.get_attribute("cx")) > visible and chamber_colours(page)[1] == "rgb(255, 0, 0)"
+    page.click('#dim button[value="2"]')
+    page.click('#references [data-kelvin="2700"]')
+    assert page.input_value("#finalT") == "2700" and "1.07 µm · IR" in page.text_content("#chart")
+    page.click("#share")
+    spectrum_url = page.input_value("article input")
+    assert "plot=spectrum" in spectrum_url and "dim=2" in spectrum_url
+    page.keyboard.press("Escape")
+    page.click("#reset")
+    page.goto(spectrum_url)
+    page.wait_for_selector("#chart .planck")
+    with page.expect_download() as event:
+        page.click("#save")
+    svg = ET.parse(event.value.path()).getroot()
+    assert "Blackbody spectrum at 2700.0 K" in svg[0].text
+    assert svg.find('.//*[@id="visible-band"]') is not None
+    page.goto(address + "#carnot?model=virial&t=1.3&plot=spectrum")
+    page.wait_for_selector("#mode")
+    assert page.is_disabled('#references [data-kelvin="20000"]')
+    page.click('#references [data-kelvin="5800"]')
+    assert page.input_value("#hot") == "17195" and page.input_value("#time") == "1.3"
+    page.goto(address + "#ideal-gas?model=vdw&a=1200&amount=0.5&startT=25")
+    page.wait_for_selector("#a")
+    assert page.input_value("#startT") == "25"
+    page.fill("#amount", "2")
+    assert page.input_value("#startT") == "95" and "95 K" in page.inner_text("#stability")
+    page.click("#spectrum-view")
+    assert page.input_value("#colour") == "blackbody" and page.is_visible(".planck")
 
     # A mouse drag cannot catch the browser scrolling and cancelling a touch.
     phone = browser.new_page(offline=True, is_mobile=True, has_touch=True,
@@ -438,8 +489,8 @@ with sync_playwright() as playwright:
             "touchPoints": [{"x": box["x"] + 10 + step * (box["width"] - 20) / 6, "y": y}],
         })
     session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-    assert phone.input_value("#finalT") == "1500" and phone.evaluate("scrollY") == scroll
-    assert "1500.0 K" in phone.inner_text("#readings")
+    assert phone.input_value("#finalT") == "40000" and phone.evaluate("scrollY") == scroll
+    assert "40000.0 K" in phone.inner_text("#readings")
 
     phone.set_viewport_size({"width": 360, "height": 590})
     phone.goto(plot_url)
@@ -455,6 +506,9 @@ with sync_playwright() as playwright:
     phone.set_viewport_size({"width": 320, "height": 720})
     phone.tap("#speed-view")
     assert phone.is_visible("#chart .density") and phone.is_visible("#motion")
+    phone.tap("#spectrum-view")
+    assert phone.is_visible(".planck") and phone.input_value("#colour") == "blackbody"
+    assert phone.evaluate("document.body.scrollWidth <= innerWidth")
     phone.tap("#correction-view")
     assert "Third virial" in phone.text_content("#chart")
     assert phone.locator("#chart").bounding_box()["height"] >= 160

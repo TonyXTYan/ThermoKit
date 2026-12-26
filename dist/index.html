@@ -210,7 +210,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   #legend { gap:3px 9px; font-size:12px }
   #legend i { width:10px }
 }
-@media(max-width:389px) {
+@media(max-width:410px) {
   #readings>div { display:grid; gap:0 }
   #readings>div:nth-child(4) { display:flex }
 }
@@ -227,6 +227,28 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 @media(pointer:coarse) {
   .control input,select { height:40px }
   select { font-size:16px }
+}
+
+/* Exact kelvin entry alongside the wide-range sliders. */
+.kelvin { display:flex; align-items:center; gap:4px; color:var(--ink) }
+.kelvin input { width:76px; height:26px; padding:0 6px; background:var(--well); border:1px solid var(--edge); border-radius:4px; text-align:right; cursor:text; font-size:14px }
+#cold-control small { font-size:13px }
+#references { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin:4px 0 }
+#references button { position:relative; display:grid; padding:7px 0 4px; gap:0; font-size:13px; line-height:1.4 }
+#references button::before { content:""; border-radius:3px; position:absolute; top:0; left:3px; right:3px; height:3px; background:var(--swatch) }
+#references small { font-size:12px; color:var(--soft) }
+#legend .visible { width:20px; height:7px; border:0; background:linear-gradient(to right,#8e5cff,#426cff,#56df84,#ffe45a,#ff4c48) }
+#correction-view span+span { display:none }
+@media(max-width:440px) {
+  #correction-view span:first-child { display:none }
+  #correction-view span+span { display:inline }
+  .views button { padding-inline:5px }
+}
+@media(max-width:350px) {
+  .views button { padding-inline:3px }
+}
+@media(pointer:coarse) {
+  .kelvin input { font-size:16px; height:32px }
 }
 </style>
 </head>
@@ -247,7 +269,8 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
       <button id="plot-view" value="pv" aria-controls="plot">P–V</button>
       <button id="switch" value="ts" aria-controls="plot" title="Temperature and entropy">T–S</button>
       <button id="speed-view" value="speeds" aria-controls="plot">Speeds</button>
-      <button id="correction-view" value="corrections" aria-controls="plot">Corrections</button>
+      <button id="spectrum-view" value="spectrum" aria-controls="plot">Spectrum</button>
+      <button id="correction-view" value="corrections" aria-controls="plot" aria-label="Pressure corrections"><span>Corrections</span><span>ΔP</span></button>
     </div>
     <div class="instruments">
       <div id="device">
@@ -417,7 +440,8 @@ function nextHeat(run, sign) {
     // Five slider steps give 25 K at fixed size or 0.5 L (0.5 m² in 2D)
     // at fixed pressure or temperature. The equation of state sets the heat.
     const key = kind === "isochoric" ? "finalT" : "volume";
-    const { min, max, step } = demo.params[key];
+    const { max, step } = demo.params[key];
+    const min = key === "finalT" ? demo.params[key].limits(params)[0] : demo.params[key].min;
     const ticks = Math.round((params[key] - min) / step) + sign * 5;
     const value = Number(Math.min(max, Math.max(min, min + ticks * step)).toFixed(1));
     if (value === params[key]) return null;
@@ -840,8 +864,65 @@ function carnot(n, hot, cold, ratio, V0 = 10, reverse = false, dim = 3, model = 
 
 return {R, defaultInteractions, virialCoefficients, corrections, state, entropyChange, process, paths, carnot};
 })();
-// labs/particles.js
+// labs/temperature.js
 const module4 = (() => {
+const { R } = module3;
+
+const hottest = 40000;
+const temperatureKeys = ["startT", "finalT", "hot", "cold"];
+
+// Both interacting equations have positive isothermal stiffness if RTv > 2a.
+// Keep the next 5 K setting strictly above the bound for the whole path.
+const floorAbove = bound => Math.max(10, 5 * (1 + Math.floor(bound / 5)));
+const attraction = p => p.model === "ideal" ? 0 : p.a;
+
+function gasFloor(p, fixed = p.kind === "isochoric") {
+  // At v₀ = 16/n, the isobar can reach v₀/2. P₀ > 4a/v₀² is sufficient
+  // there, hence RT₀v₀ > 5a. A locked piston needs only the local bound.
+  return floorAbove((fixed ? 2 : 5) * attraction(p) * p.amount / (16 * R));
+}
+
+const firstFloor = p => floorAbove(2 * attraction(p) / (12 * R));
+// Along a Carnot adiabat Tv ≥ Th (10 − b) with b ≤ 1.2. Limit the
+// temperature ratio to six so the piston stroke remains visible.
+const hotFloor = p => Math.max(15, floorAbove(2 * attraction(p) / (8.8 * R)));
+const coldLimits = p => [Math.max(10, 5 * Math.ceil(p.hot / 30)), p.hot - 5];
+
+// Move the other reservoir only when needed to keep the pair admissible.
+function temperatureChange(p, key, value) {
+  if (key === "cold") {
+    const hot = Math.min(value * 6, Math.max(hotFloor(p), value + 5, p.hot));
+    return { hot, cold: value };
+  }
+  if (key === "hot") {
+    const [low, high] = coldLimits({ hot: value });
+    return { hot: value, cold: Math.min(high, Math.max(low, p.cold)) };
+  }
+  return { [key]: value };
+}
+
+function temperatureRange(run, key) {
+  const spec = run.demo.params[key];
+  const min = key === "cold" ? 10 : spec.limits(run.params)[0];
+  return { min, max: spec.max, step: spec.step };
+}
+
+// A shifted log leaves room both for bench experiments and stellar colours.
+// Use the same mapping on the temperature controls and the colour swatch.
+const offset = 180;
+const travel = 100000;
+function temperatureAt(x, { min, max, step }) {
+  const T = (min + offset) * ((max + offset) / (min + offset)) ** (x / travel) - offset;
+  return Math.max(min, Math.min(max, step * Math.round(T / step)));
+}
+function positionAt(T, { min, max }) {
+  return Math.round(travel * Math.log((T + offset) / (min + offset)) / Math.log((max + offset) / (min + offset)));
+}
+
+return {hottest, temperatureKeys, gasFloor, firstFloor, hotFloor, coldLimits, temperatureChange, temperatureRange, travel, temperatureAt, positionAt};
+})();
+// labs/particles.js
+const module5 = (() => {
 const { randomFrom } = module2;
 const { R } = module3;
 
@@ -918,7 +999,7 @@ function position(i, dim, distance, traversals) {
 return {thermalScale, particleCount, resetParticles, speeds, refresh, position};
 })();
 // labs/units.js
-const module5 = (() => {
+const module6 = (() => {
 // Both conjugate pairs give joules when multiplied.
 const plane = { name: "Area", symbol: "A", unit: "m²", pressure: "Line pressure", pUnit: "N/m" };
 const space = { name: "Volume", symbol: "V", unit: "L", pressure: "Pressure", pUnit: "kPa" };
@@ -926,10 +1007,137 @@ const units = dim => dim === 2 ? plane : space;
 
 return {units};
 })();
+// labs/chart.js
+const module7 = (() => {
+const { entropyChange } = module3;
+const { units } = module6;
+
+const line = (x1, y1, x2, y2, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
+const label = (x, y, s, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${s}</text>`;
+const sample = (f, a, b, n = 60) => Array.from({ length: n + 1 }, (_, i) => f(a + (b - a) * (i / n)));
+const path = (pts, attr) => `<path d="M${pts.join("L")}" ${attr}/>`;
+const tick = n => Number(n.toPrecision(4));
+function axis(max, count) {
+  const factor = 10 ** Math.floor(Math.log10(max / count));
+  const step = factor * [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(s => s * factor >= max / count);
+  const ticks = Array.from({ length: 1 + Math.ceil(max / step) }, (_, i) => tick(i * step));
+  return { ticks, max: ticks.at(-1) };
+}
+
+function pressureAxis({ path, locus, limits }) {
+  // Dragging the piston should not rescale the diagram. For an isochore,
+  // the temperature controls span several decades, so fit the actual stroke.
+  const moving = locus && path.kinds[0] !== "isochoric";
+  const states = moving ? limits.map(locus) : path.states;
+  return axis(Math.max(...states.map(s => s.P)) * 1.04, 6);
+}
+
+const pressureMax = frame => pressureAxis(frame).max;
+const pressureText = p => p < 1 ? p.toPrecision(2) : p.toFixed(p < 10 ? 2 : p < 10000 ? 1 : 0);
+
+// Keep a small reservoir difference visible. Moving the T origin leaves
+// the signed area of a closed T–S loop unchanged because ∮ dS = 0.
+function temperatureAxis({ states }) {
+  const hot = states[0].T;
+  const cold = Math.min(...states.map(s => s.T));
+  const gap = hot - cold;
+  if (gap === 0 || gap >= hot / 4) return axis(hot * 1.06, 6);
+  const step = Math.ceil(axis(gap, 4).ticks[1]);
+  const min = Math.floor((cold - 0.1 * gap) / step) * step;
+  const count = Math.ceil((hot + 0.1 * gap - min) / step);
+  const ticks = Array.from({ length: count + 1 }, (_, i) => min + i * step);
+  return { ticks, max: ticks.at(-1) };
+}
+
+// The same function draws the live diagram and the exported vector image.
+function chart(frame, ts = false) {
+  const { path: route, other, gas, locus, limits, t } = frame;
+  const a = route.states[0];
+  const { name, unit, pressure, pUnit } = units(a.dim);
+  const cycle = route.kinds.length === 4;
+  const entropy = s => entropyChange(a, s);
+  const u = ts ? entropy : s => s.V;
+  const v = ts ? s => s.T : s => s.P;
+  const bound = locus ? 36 : Math.max(...route.states.map(u));
+  const horizontal = axis(bound * 1.06, 7);
+  const vertical = ts ? temperatureAxis(route) : pressureAxis(frame);
+  const left = vertical.max >= 10000 ? 91 : 74, right = 489, top = 17, base = 262;
+  const x = w => left + (right - left) * w / horizontal.max;
+  const bottom = vertical.ticks[0];
+  const y = h => base - (base - top) * (h - bottom) / (vertical.max - bottom);
+  const point = s => [x(u(s)).toFixed(2), y(v(s)).toFixed(2)];
+  const curve = (states, colour, style = "") => path(states.map(point), `fill="none" stroke="${colour}" ${style}`);
+  const shaded = states => path([[x(u(states[0])), base], ...states.map(point), [x(u(states.at(-1))), base]], 'fill="url(#work)"');
+  const dot = s => `<circle cx="${x(u(s))}" cy="${y(v(s))}" r="4" fill="var(--paper)" stroke="var(--soft)" stroke-width="2"/>`;
+  const X = x(u(gas)), Y = y(v(gas));
+  const ink = "var(--accent)";
+  let picture = `<defs><linearGradient id="work" x2="0" y2="1">
+    <stop stop-color="${ink}" stop-opacity=".32"/><stop offset="1" stop-color="${ink}" stop-opacity=".045"/>
+    </linearGradient></defs>
+    <g fill="currentColor" font-size="15" stroke="var(--grid)" stroke-width="1">
+    ${horizontal.ticks.map(w => line(x(w), top, x(w), base)).join("")}
+    ${vertical.ticks.map(h => line(left, y(h), right, y(h))).join("")}
+    <g stroke="none">
+    ${horizontal.ticks.map(w => label(x(w), base + 20, w)).join("")}
+    ${vertical.ticks.map(h => label(left - 11, y(h) + 4, h, "end")).join("")}
+    <g font-size="16" font-weight="500" fill="var(--ink)">
+      ${label((left + right) / 2, 306, ts ? "Entropy change (J/K)" : `${name} (${unit})`)}
+      <g transform="translate(14 140) rotate(-90)">${label(0, 0, ts ? "Temperature (K)" : `${pressure} (${pUnit})`)}</g>
+    </g></g></g>
+    <path d="M${left} ${top}V${base}H${right}" stroke="var(--edge)" fill="none"/>`;
+
+  if (locus) {
+    if (route.kinds[0] === "isochoric") {
+      picture += curve(route.states, ink, 'stroke-width="2.5"');
+    } else {
+      const [lo, hi] = limits;
+      picture += shaded(sample(route.at, 0, t));
+      picture += curve(sample(locus, lo, hi, 120), ink, 'stroke-width="2.5"');
+    }
+    picture += dot(a);
+  } else {
+    // The Carnot loop encloses net work (net heat on reversible T–S axes).
+    // The rectangular paths share endpoints and traverse different isobars.
+    const legs = route.kinds.map((_, i) => sample(route.at, i, i + 1));
+    if (cycle) picture += path(legs.flat().map(point), 'fill="url(#work)"');
+    else {
+      picture += shaded(t < 1 ? [a, gas] : [a, route.states[1], gas]);
+      picture += curve(other.states, "var(--blue)", 'stroke-width="2" stroke-dasharray="6 5"');
+    }
+    for (const [i, leg] of legs.entries()) {
+      const colour = cycle && route.kinds[i] === "adiabatic" ? "var(--soft)"
+        : cycle && leg[0].T < a.T ? "var(--blue)" : ink;
+      picture += curve(leg, colour, 'stroke-width="2.4"');
+      if (t > i) picture += curve(sample(route.at, i, Math.min(t, i + 1)), colour, 'stroke-width="4"');
+      const [x0, y0] = point(leg[29]);
+      const [x1, y1] = point(leg[31]);
+      const angle = Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI;
+      if (Math.hypot(x1 - x0, y1 - y0) > 1) {
+        picture += `<path transform="translate(${point(leg[30])}) rotate(${angle})" d="M-4 -5L6 0L-4 5Z" fill="${colour}"/>`;
+      }
+    }
+    picture += route.states.map(dot).join("");
+  }
+
+  picture += `<path d="M${left} ${Y}H${X}V${base}" fill="none" stroke="${ink}" stroke-width="1.4" stroke-dasharray="4 4" opacity=".75"/>
+    <circle cx="${X}" cy="${Y}" r="13" fill="${ink}" opacity=".17"/>
+    <circle cx="${X}" cy="${Y}" r="5.5" fill="${ink}" stroke="var(--paper)" stroke-width="2"/>`;
+  if (locus) {
+    const tagX = X > right - 117 ? X - 116 : X + 12;
+    const tagY = Y < top + 30 ? Y + 10 : Y - 34;
+    picture += `<g transform="translate(${tagX} ${tagY})"><rect width="104" height="27" rx="5" fill="var(--paper)" stroke="${ink}"/>
+      <g font-size="15" font-weight="600" fill="${ink}">${label(52, 19, pressureText(gas.P) + " " + pUnit)}</g></g>`;
+  }
+  return picture;
+}
+
+return {pressureMax, pressureText, chart};
+})();
 // labs/chamber.js
-const module6 = (() => {
-const { position, particleCount } = module4;
-const { units } = module5;
+const module8 = (() => {
+const { position, particleCount } = module5;
+const { units } = module6;
+const { pressureText } = module7;
 
 // Orthographic projection. The depth of a circular rim is 17 units for a
 // radius of 102. The scale reads the height at the side of the piston.
@@ -940,18 +1148,20 @@ const heightFor = (V, capacity) => bottom - 185 * V / capacity;
 const inset = ({ gas, capacity }) => Math.min(4, (bottom - heightFor(gas.V, capacity)) / 3);
 const travelHeight = frame => bottom - heightFor(frame.gas.V, frame.capacity) - 2 * inset(frame);
 
-function dial(P, max, unit) {
-  const angle = fraction => -120 + 240 * fraction;
-  const ticks = Array.from({ length: 17 }, (_, i) =>
-    `<path transform="rotate(${angle(i / 16)})" d="M0 -41v${i % 4 ? 4 : 8}"/>`);
+function dial(P, unit) {
+  // Fix the dial from 0.1 to 10⁶ in the indicated units. Each major mark
+  // is a decade, so resizing the plot never sends the needle backwards.
+  const angle = exponent => -105 + 30 * (exponent + 1);
+  const ticks = Array.from({ length: 22 }, (_, i) =>
+    `<path transform="rotate(${angle(i / 3 - 1)})" d="M0 -41v${i % 3 ? 4 : 8}"/>`);
   return `<path d="M78 206V260H145" fill="none" stroke="currentColor" stroke-width="2"/>
     <g transform="translate(78 158)" text-anchor="middle">
       <circle r="48" fill="var(--paper)" stroke="var(--ink)" stroke-width="2"/>
       <g stroke="currentColor" stroke-width="1.5">${ticks.join("")}</g>
-      <path transform="rotate(${angle(P / max)})" d="M0 0V-31" stroke="var(--accent)" stroke-width="3"/>
+      <path transform="rotate(${angle(Math.log10(P))})" d="M0 0V-31" stroke="var(--accent)" stroke-width="3"/>
       <circle r="4" fill="var(--accent)"/>
-      <text y="23" fill="var(--ink)" font-size="16">${P.toFixed(1)}</text>
-      <text y="38" fill="currentColor" font-size="13">${unit}</text>
+      <text y="23" fill="var(--ink)" font-size="16">${pressureText(P)}</text>
+      <text y="38" fill="currentColor" font-size="13">${unit} · log</text>
     </g>`;
 }
 
@@ -1036,12 +1246,12 @@ function contact({ gas, kind, leg, path, t }) {
   </g>`;
 }
 
-function chamber(frame, movable, maxP) {
+function chamber(frame, movable) {
   const { gas: { P, V, n, dim }, capacity } = frame;
   const { unit, pUnit } = units(dim);
   const y = heightFor(V, capacity);
   const round = dim === 3;
-  return `${dial(P, 500 * Math.ceil(maxP / 500), pUnit)}
+  return `${dial(P, pUnit)}
     <g transform="translate(${centre} 0)">
       <rect class="gas-space" x="-102" y="${y}" width="204" height="${bottom - y}" fill="var(--well)"/>
       ${round ? `<ellipse cy="50" rx="102" ry="17" fill="none" stroke="var(--soft)" stroke-width="1.6"/>
@@ -1056,112 +1266,12 @@ function chamber(frame, movable, maxP) {
 
 return {heightFor, travelHeight, moveParticles, chamber};
 })();
-// labs/chart.js
-const module7 = (() => {
-const { entropyChange } = module3;
-const { units } = module5;
-
-const line = (x1, y1, x2, y2, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
-const label = (x, y, s, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${s}</text>`;
-const sample = (f, a, b, n = 60) => Array.from({ length: n + 1 }, (_, i) => f(a + (b - a) * (i / n)));
-const path = (pts, attr) => `<path d="M${pts.join("L")}" ${attr}/>`;
-const tick = n => Number(n.toPrecision(4));
-function axis(max, count) {
-  const factor = 10 ** Math.floor(Math.log10(max / count));
-  const step = factor * [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(s => s * factor >= max / count);
-  const ticks = Array.from({ length: 1 + Math.ceil(max / step) }, (_, i) => tick(i * step));
-  return { ticks, max: ticks.at(-1) };
-}
-
-function pressureMax({ path, locus, limits }) {
-  const states = locus ? limits.map(locus) : path.states;
-  return axis(Math.max(...states.map(s => s.P)) * 1.04, 6).max;
-}
-
-// The same function draws the live diagram and the exported vector image.
-function chart(frame, ts = false) {
-  const { path: route, other, gas, locus, limits, t } = frame;
-  const a = route.states[0];
-  const { name, unit, pressure, pUnit } = units(a.dim);
-  const cycle = route.kinds.length === 4;
-  const entropy = s => entropyChange(a, s);
-  const u = ts ? entropy : s => s.V;
-  const v = ts ? s => s.T : s => s.P;
-  const bound = locus ? 36 : Math.max(...route.states.map(u));
-  const horizontal = axis(bound * 1.06, 7);
-  const vertical = axis(ts ? a.T * 1.06 : pressureMax(frame), 6);
-  const left = 74, right = 489, top = 17, base = 262;
-  const x = w => left + (right - left) * w / horizontal.max;
-  const y = h => base - (base - top) * h / vertical.max;
-  const point = s => [x(u(s)).toFixed(2), y(v(s)).toFixed(2)];
-  const curve = (states, colour, style = "") => path(states.map(point), `fill="none" stroke="${colour}" ${style}`);
-  const shaded = states => path([[x(u(states[0])), base], ...states.map(point), [x(u(states.at(-1))), base]], 'fill="url(#work)"');
-  const dot = s => `<circle cx="${x(u(s))}" cy="${y(v(s))}" r="4" fill="var(--paper)" stroke="var(--soft)" stroke-width="2"/>`;
-  const X = x(u(gas)), Y = y(v(gas));
-  const ink = "var(--accent)";
-  let picture = `<defs><linearGradient id="work" x2="0" y2="1">
-    <stop stop-color="${ink}" stop-opacity=".32"/><stop offset="1" stop-color="${ink}" stop-opacity=".045"/>
-    </linearGradient></defs>
-    <g fill="currentColor" font-size="15" stroke="var(--grid)" stroke-width="1">
-    ${horizontal.ticks.map(w => line(x(w), top, x(w), base)).join("")}
-    ${vertical.ticks.map(h => line(left, y(h), right, y(h))).join("")}
-    <g stroke="none">
-    ${horizontal.ticks.map(w => label(x(w), base + 20, w)).join("")}
-    ${vertical.ticks.map(h => label(left - 11, y(h) + 4, h, "end")).join("")}
-    <g font-size="16" font-weight="500" fill="var(--ink)">
-      ${label((left + right) / 2, 306, ts ? "Entropy change (J/K)" : `${name} (${unit})`)}
-      <g transform="translate(14 140) rotate(-90)">${label(0, 0, ts ? "Temperature (K)" : `${pressure} (${pUnit})`)}</g>
-    </g></g></g>
-    <path d="M${left} ${top}V${base}H${right}" stroke="var(--edge)" fill="none"/>`;
-
-  if (locus) {
-    const [lo, hi] = limits;
-    picture += shaded(sample(route.at, 0, t));
-    picture += curve(sample(locus, lo, hi, 120), ink, 'stroke-width="2.5"');
-    picture += dot(a);
-  } else {
-    // The Carnot loop encloses net work (net heat on reversible T–S axes).
-    // The rectangular paths share endpoints and traverse different isobars.
-    const legs = route.kinds.map((_, i) => sample(route.at, i, i + 1));
-    if (cycle) picture += path(legs.flat().map(point), 'fill="url(#work)"');
-    else {
-      picture += shaded(t < 1 ? [a, gas] : [a, route.states[1], gas]);
-      picture += curve(other.states, "var(--blue)", 'stroke-width="2" stroke-dasharray="6 5"');
-    }
-    for (const [i, leg] of legs.entries()) {
-      const colour = cycle && route.kinds[i] === "adiabatic" ? "var(--soft)"
-        : cycle && leg[0].T < a.T ? "var(--blue)" : ink;
-      picture += curve(leg, colour, 'stroke-width="2.4"');
-      if (t > i) picture += curve(sample(route.at, i, Math.min(t, i + 1)), colour, 'stroke-width="4"');
-      const [x0, y0] = point(leg[29]);
-      const [x1, y1] = point(leg[31]);
-      const angle = Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI;
-      if (Math.hypot(x1 - x0, y1 - y0) > 1) {
-        picture += `<path transform="translate(${point(leg[30])}) rotate(${angle})" d="M-4 -5L6 0L-4 5Z" fill="${colour}"/>`;
-      }
-    }
-    picture += route.states.map(dot).join("");
-  }
-
-  picture += `<path d="M${left} ${Y}H${X}V${base}" fill="none" stroke="${ink}" stroke-width="1.4" stroke-dasharray="4 4" opacity=".75"/>
-    <circle cx="${X}" cy="${Y}" r="13" fill="${ink}" opacity=".17"/>
-    <circle cx="${X}" cy="${Y}" r="5.5" fill="${ink}" stroke="var(--paper)" stroke-width="2"/>`;
-  if (locus) {
-    const tagX = X > right - 117 ? X - 116 : X + 12;
-    const tagY = Y < top + 30 ? Y + 10 : Y - 34;
-    picture += `<g transform="translate(${tagX} ${tagY})"><rect width="104" height="27" rx="5" fill="var(--paper)" stroke="${ink}"/>
-      <g font-size="15" font-weight="600" fill="${ink}">${label(52, 19, gas.P.toFixed(1) + " " + pUnit)}</g></g>`;
-  }
-  return picture;
-}
-
-return {pressureMax, chart};
-})();
 // labs/models.js
-const module8 = (() => {
+const module9 = (() => {
 const { choice, define, range } = module1;
 const { state, process, paths, carnot, defaultInteractions } = module3;
-const { chamber } = module6;
+const { hottest, gasFloor, firstFloor, hotFloor, coldLimits } = module4;
+const { chamber } = module8;
 const { chart } = module7;
 
 const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
@@ -1178,7 +1288,8 @@ const gasSettings = {
   b: range("Excluded volume b", [0, 1.2, 0.01], defaultInteractions.b, { unit: "L/mol", when: interacting }),
 };
 const amount = range("Amount of gas", [0.5, 2, 0.05], 1, { unit: "mol" });
-const startT = range("Initial temperature", [100, 1200, 5], 300, { unit: "K" });
+const initial = floor => range("Initial temperature", [10, hottest, 5], 300,
+  { unit: "K", limits: p => [floor(p), hottest] });
 const scale = (label, min, max, value) => range(label, [min, max, 0.05], value, { unit: "×" });
 const pictures = { stage: chamber, chart };
 const clock = (end) => ({ end, pace: () => 1 / 3, step: 1, unit: "leg" });
@@ -1207,8 +1318,10 @@ const gas = define({
       ["isothermal", "Isothermal"], ["isobaric", "Isobaric"], ["isochoric", "Isochoric"], ["adiabatic", "Adiabatic"],
     ], "isothermal"),
     volume: range("Volume", [8, 36, 0.1], 24, { unit: "L", when: p => p.kind !== "isochoric" }),
-    finalT: range("Temperature", [100, 1500, 5], 450, { unit: "K", when: p => p.kind === "isochoric" }),
-    startT, amount, colour,
+    finalT: range("Final temperature", [10, hottest, 5], 450, {
+      unit: "K", when: p => p.kind === "isochoric", limits: p => [gasFloor(p, true), hottest],
+    }),
+    startT: initial(gasFloor), amount, colour,
   },
   simulate(params) {
     const { dim, model, kind, startT, amount, volume, finalT } = params;
@@ -1219,7 +1332,7 @@ const gas = define({
     const locus = x => process(a, kind, x);
     const at = t => locus(x0 + t * (x1 - x0));
     const path = { kinds: [kind], states: [at(0), at(1)], at };
-    return simulation({ path, locus, limits: fixed ? [100, 1500] : [8, 36], capacity: 36 });
+    return simulation({ path, locus, limits: fixed ? [gasFloor(params, true), hottest] : [8, 36], capacity: 36 });
   },
 });
 
@@ -1232,7 +1345,7 @@ const first = define({
     route: choice("Path", [["heat", "Raise pressure first"], ["expand", "Expand first"]], "heat"),
     pressure: scale("Pressure ratio", 1.2, 2.5, 2),
     expansion: scale("Volume ratio", 1.2, 2.5, 2),
-    startT, colour,
+    startT: initial(firstFloor), colour,
   },
   simulate(params) {
     const { dim, model, route, startT, pressure, expansion } = params;
@@ -1249,8 +1362,8 @@ const engine = define({
   params: {
     ...gasSettings,
     mode: choice("Machine", [["engine", "Heat engine"], ["fridge", "Refrigerator"], ["pump", "Heat pump"]], "engine"),
-    hot: range("Hot reservoir", [375, 900, 5], 500, { unit: "K" }),
-    cold: range("Cold reservoir", [150, 350, 5], 300, { unit: "K" }),
+    hot: range("Hot reservoir", [15, hottest, 5], 500, { unit: "K", limits: p => [hotFloor(p), hottest] }),
+    cold: range("Cold reservoir", [10, hottest - 5, 5], 300, { unit: "K", limits: coldLimits }),
     ratio: scale("Hot isotherm ratio", 1.2, 3, 2),
     colour,
   },
@@ -1266,10 +1379,10 @@ const labs = [gas, first, engine];
 return {gas, first, engine, labs};
 })();
 // labs/distributions.js
-const module9 = (() => {
+const module10 = (() => {
 const { corrections } = module3;
-const { thermalScale, speeds } = module4;
-const { units } = module5;
+const { thermalScale, speeds } = module5;
+const { units } = module6;
 
 // Radial density of d independent N(0, σ²) components, with v in m/s.
 function speedLaw({ dim, T }) {
@@ -1291,7 +1404,8 @@ function speedLaw({ dim, T }) {
 // Never discard a particle in the tail. The histogram integrates to one.
 function histogram(values, sigma) {
   const bound = Math.max(5 * sigma, ...values);
-  const max = [1000, 2500, 4000, 6500].find(limit => limit >= bound) ?? Math.ceil(bound / 500) * 500;
+  const scales = [100, 150, 250, 400, 650, 1000, 2500, 4000, 6500, 10000, 15000, 25000, 40000];
+  const max = scales.find(limit => limit >= bound) ?? Math.ceil(bound / 5000) * 5000;
   const counts = Array(25).fill(0);
   const width = max / counts.length;
   for (const v of values) counts[Math.min(counts.length - 1, Math.floor(v / width))]++;
@@ -1308,8 +1422,11 @@ function speedChart(gas) {
   const { counts, width, max, density } = histogram(speeds(gas), law.sigma);
   const top = 48, base = 255, left = 74, right = 484;
   const x = v => fmt(left + (right - left) * v / max);
-  const peak = Math.max(...density, 12 / max);
-  const ymax = Math.ceil(peak * 1000 / 0.4) * 0.4;
+  // Include the analytical peak even when this finite sample misses it.
+  // Round the tick interval in the displayed units (10⁻³ s/m).
+  const peak = 1000 * Math.max(...density, law.density(law.mode), 9 / max);
+  const step = 4 * 10 ** Math.floor(Math.log10(peak / 8));
+  const ymax = Math.ceil(peak / step) * step;
   const y = p => fmt(base - (base - top) * p * 1000 / ymax);
   const curve = ticks(140).map(t => [x(max * t), y(law.density(max * t))]);
   const markers = [
@@ -1322,7 +1439,7 @@ function speedChart(gas) {
     <g stroke="var(--grid)">
       ${ticks(4).map(t => `<path d="M${left} ${y(t * ymax / 1000)}H${right}"/>`).join("")}
     </g>
-    ${ticks(4).map(t => text(left - 9, y(t * ymax / 1000) + 5, Number((t * ymax).toFixed(1)), "end")).join("")}
+    ${ticks(4).map(t => text(left - 9, y(t * ymax / 1000) + 5, Number((t * ymax).toPrecision(3)), "end")).join("")}
     ${ticks(5).map(t => text(x(t * max), base + 21, Math.round(t * max))).join("")}
     <path d="M${left} ${top}V${base}H${right}" fill="none" stroke="var(--edge)"/>
     <g fill="var(--ink)" font-size="17">
@@ -1379,9 +1496,10 @@ function correctionChart(gas) {
 return {speedLaw, histogram, speedChart, correctionChart};
 })();
 // js/blackbody.js
-const module10 = (() => {
+const module11 = (() => {
 // Second radiation constant hc/k_B in nm·K, from the SI defining constants.
 const c2 = 6.62607015e-34 * 299792458 / 1.380649e-23 * 1e9;
+const xPeak = 4.965114231744276;
 
 function check(T) {
   if (!Number.isFinite(T) || T <= 0) throw new RangeError("Expected a positive temperature in kelvin");
@@ -1391,7 +1509,19 @@ function check(T) {
  * Differentiating Bλ gives 5(1 − exp(−x)) = x with x = hc/(λ k_B T). */
 function peakMicrons(T) {
   check(T);
-  return c2 / (1000 * 4.965114231744276 * T);
+  return c2 / (1000 * xPeak * T);
+}
+
+/** Bλ(T) divided by its peak at the same temperature. At fixed T,
+ * Planck's law is proportional to x⁵/(exp(x) − 1) for x = hc/(λ k_B T). */
+function relativeRadiance(T, microns) {
+  check(T);
+  if (!Number.isFinite(microns) || microns <= 0) throw new RangeError("Expected a positive wavelength");
+  const x = c2 / (1000 * microns * T);
+  // Use exp(−x) so cold, short-wavelength samples decay to zero safely.
+  const tail = Math.exp(-x);
+  if (x === 0 || tail === 0) return 0;
+  return (x / xPeak) ** 5 * Math.expm1(xPeak) * tail / -Math.expm1(-x);
 }
 
 // Analytic fit to the CIE 1931 2° observer, with wavelength in nm.
@@ -1443,17 +1573,86 @@ function blackbodyRGB(T) {
   });
 }
 
-return {peakMicrons, blackbodyRGB};
+return {peakMicrons, relativeRadiance, blackbodyRGB};
+})();
+// labs/spectrum.js
+const module12 = (() => {
+const { blackbodyRGB, peakMicrons, relativeRadiance } = module11;
+
+const text = (x, y, str, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${str}</text>`;
+const fmt = n => Number(n.toFixed(2));
+
+// The band is a schematic key to wavelengths. The swatch in the header
+// integrates the whole visible spectrum, including light away from the peak.
+const visible = [
+  [380, "#8e5cff"], [450, "#426cff"], [490, "#29cae6"], [535, "#56df84"],
+  [580, "#ffe45a"], [625, "#ff903c"], [700, "#ff4c48"], [780, "#bd2648"],
+].map(([nm, colour]) =>
+  `<stop offset="${Math.log(nm / 380) / Math.log(780 / 380)}" stop-color="${colour}"/>`).join("");
+
+function spectrumChart({ T }) {
+  const peak = peakMicrons(T);
+  const region = peak < 0.38 ? "UV" : peak > 0.78 ? "IR" : "visible";
+  // Keep the scale fixed for typical experiments. At either extreme extend
+  // just one end so both the peak and the visible band remain in view.
+  const lo = Math.min(0.02, peak / 3.5), hi = Math.max(60, peak * 6);
+  const span = Math.log10(hi / lo);
+  const left = 72, right = 484, top = 68, base = 251;
+  const x = wavelength => fmt(left + (right - left) * Math.log10(wavelength / lo) / span);
+  const y = fraction => fmt(base - (base - top) * fraction);
+  const blue = x(0.38), red = x(0.78), width = fmt(red - blue);
+  const ticks = [];
+  for (let d = Math.floor(Math.log10(lo)); d <= Math.floor(Math.log10(hi)); d++) {
+    for (const m of span < 4.5 ? [1, 3] : [1]) {
+      const wavelength = Number(`${m}e${d}`);
+      if (lo <= wavelength && wavelength <= hi) ticks.push(wavelength);
+    }
+  }
+
+  // Include Wien's peak exactly, even between samples on the log scale.
+  const curve = Array.from({ length: 211 }, (_, i) => lo * 10 ** (span * i / 210));
+  curve.splice(Math.ceil(210 * Math.log10(peak / lo) / span), 0, peak);
+  const points = curve.map(w => `${x(w)} ${y(relativeRadiance(T, w))}`);
+  return `<defs><linearGradient id="visible-band">${visible}</linearGradient></defs>
+    <g font-size="16" fill="currentColor">
+      <g font-size="18" fill="var(--ink)" font-weight="500">
+        <circle cx="24" cy="18" r="10" fill="rgb(${blackbodyRGB(T)})" stroke="var(--edge)"/>
+        ${text(43, 24, Number(T.toFixed(1)) + " K", "start")}
+        ${text(right, 24, `Peak ${peak.toPrecision(3)} µm · ${region}`, "end")}
+      </g>
+      ${text((left + blue) / 2, 50, "UV")}
+      ${text((blue + red) / 2, 50, "Visible")}
+      ${text((red + right) / 2, 50, "IR")}
+      ${ticks.map(w => `<path d="M${x(w)} ${top}V${base}" stroke="var(--grid)"/>${text(x(w), base + 21, w)}`).join("")}
+      ${[0, .25, .5, .75, 1].map(v => `<path d="M${left} ${y(v)}H${right}" stroke="var(--grid)"/>${text(left - 9, y(v) + 5, v, "end")}`).join("")}
+      <g fill="url(#visible-band)">
+        <rect class="visible-band" x="${blue}" width="${width}" y="56" height="5"/>
+        <rect x="${blue}" y="${top}" width="${width}" height="${base - top}" opacity=".2"/>
+      </g>
+      <g fill="var(--ink)" font-size="17">
+        <g transform="translate(16 160) rotate(-90)">${text(0, 0, "Normalised Bλ")}</g>
+        ${text((left + right) / 2, 303, "Wavelength (µm, log scale)")}
+      </g>
+      <path d="M${left} ${top}V${base}H${right}" fill="none" stroke="var(--edge)"/>
+      <path d="M${x(peak)} ${top}V${base}" stroke="var(--soft)" stroke-dasharray="4 4" stroke-width="1.5"/>
+      <path class="planck" d="M${points.join("L")}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round"/>
+      <circle class="wien-peak" cx="${x(peak)}" cy="${top}" r="5.5" stroke="var(--paper)" stroke-width="2" fill="var(--accent)"/>
+    </g>`;
+}
+
+return {spectrumChart};
 })();
 // labs/colour.js
-const module11 = (() => {
-const { blackbodyRGB } = module10;
+const module13 = (() => {
+const { temperatureAt, temperatureChange, temperatureRange, travel } = module4;
+const { blackbodyRGB } = module11;
 
 // A fixed false-colour scale keeps the same temperature comparable between
 // experiments. Log spacing leaves room for the most common range (100–1500 K)
 // as well as hotter states reached during compression or expansion.
 const stops = [
   // kelvin, dark background, light background
+  [3,    [166, 100, 250], [93, 30, 148]],
   [25,   [153, 130, 255], [91, 60, 177]],
   [100,  [85,  143, 255], [35, 84, 190]],
   [200,  [72,  193, 255], [0, 108, 171]],
@@ -1462,7 +1661,9 @@ const stops = [
   [900,  [255, 141, 68],  [187, 73, 14]],
   [1500, [255, 98,  76],  [185, 44, 34]],
   [3000, [255, 88,  120], [169, 25, 69]],
-  [10000, [255, 170, 225], [133, 24, 107]],
+  [10000, [255, 149, 201], [143, 20, 95]],
+  [40000, [255, 189, 225], [125, 23, 99]],
+  [300000, [255, 220, 240], [99, 12, 74]],
 ];
 
 function thermalRGB(T, light = false) {
@@ -1485,28 +1686,49 @@ function temperatureKey({ params, frame, t }) {
   return params.kind === "isochoric" ? "finalT" : "startT";
 }
 
-// The control is linear in the setting (5 K per step). Its track shows
-// the resulting gas temperature, which can be nonlinear on an adiabat.
+// Sample the actual path for the gradient, including the nonlinear adiabats.
 function temperatureScale(run, light) {
   const { demo, params, t } = run;
   const key = temperatureKey(run);
-  const { min, max, step } = demo.params[key];
-  const samples = Array.from({ length: 25 }, (_, i) => {
-    const preview = demo.simulate({ ...params, [key]: min + (max - min) * i / 24 });
+  const range = temperatureRange(run, key);
+  const samples = Array.from({ length: 49 }, (_, i) => {
+    const value = temperatureAt(travel * i / 48, range);
+    const preview = demo.simulate({ ...params, ...temperatureChange(params, key, value) });
     preview.seek(t);
     return preview.frame().gas.T;
   });
   const points = samples.map(T => `rgb(${particleRGB(T, params.colour, light)})`);
-  return { key, min, max, step, low: samples[0], high: samples.at(-1),
+  return { key, ...range, low: samples[0], high: samples.at(-1),
     gradient: `linear-gradient(to right, ${points.join(", ")})` };
 }
 
-return {thermalRGB, particleRGB, temperatureKey, temperatureScale};
+// Find the nearest available setting for a reference colour. The gas temperature
+// increases with the linked control even between reservoir contacts.
+function referenceSetting(run, target) {
+  const key = temperatureKey(run);
+  const { min, max, step } = temperatureRange(run, key);
+  function at(i) {
+    const settings = temperatureChange(run.params, key, min + i * step);
+    const preview = run.demo.simulate({ ...run.params, ...settings });
+    preview.seek(run.t);
+    return { settings, T: preview.frame().gas.T };
+  }
+  let lo = 0, hi = (max - min) / step;
+  while (hi - lo > 1) {
+    const i = Math.floor((lo + hi) / 2);
+    if (at(i).T < target) lo = i;
+    else hi = i;
+  }
+  const a = at(lo), b = at(hi);
+  return (Math.abs(a.T - target) <= Math.abs(b.T - target) ? a : b).settings;
+}
+
+return {thermalRGB, particleRGB, temperatureKey, temperatureScale, referenceSetting};
 })();
 // labs/equation.js
-const module12 = (() => {
+const module14 = (() => {
 const { R, virialCoefficients } = module3;
-const { units } = module5;
+const { units } = module6;
 
 // Include the division in the linear text used for the accessible name.
 const fraction = (top, bottom) => `<span class="frac"><span>${top}</span><span><i hidden> divided by (</i>${bottom}<i hidden>)</i></span></span>`;
@@ -1564,8 +1786,8 @@ function coefficients(s) {
 return {equation, substitution, variables, coefficients};
 })();
 // labs/guide.js
-const module13 = (() => {
-const { units } = module5;
+const module15 = (() => {
+const { units } = module6;
 const { defaultInteractions } = module3;
 
 function guide(name, dim = 3, model = "ideal", gas = {}) {
@@ -1601,6 +1823,7 @@ function guide(name, dim = 3, model = "ideal", gas = {}) {
 
   const engine = `<h3>Two reservoirs and four reversible legs</h3>
     <p>Start with 1 mol in 10 ${unit}. Set the expansion ratio on the hot isotherm. Follow an adiabat to the cold reservoir, compress isothermally, then return along the second adiabat.</p>
+    <p>The reservoirs stay at least 5 K apart. The hot reservoir can be up to six times as hot as the cold one to keep the piston stroke visible. Moving one beyond these limits also moves the other.</p>
     <p>The adiabats join points of equal entropy. The cold stroke must undo the hot stroke’s entropy change. ${ideal ? "For a hot expansion ratio r the entropy gain is ΔS = nR ln r." : "The two isotherms can therefore have different " + size + " ratios."}</p>
     <p>Over a cycle, net work on P–${x} equals net heat on T–S. Each is the signed area inside its loop. Efficiency is 1 − T<sub>c</sub>/Tₕ for every model.</p>
     <p>Reverse the cycle to move heat uphill. Cooling gives COP = T<sub>c</sub>/(Tₕ − T<sub>c</sub>) and heating gives Tₕ/(Tₕ − T<sub>c</sub>). These are reversible limits. Playback speed cannot predict power.</p>`;
@@ -1608,6 +1831,7 @@ function guide(name, dim = 3, model = "ideal", gas = {}) {
   return `<p><b>${dim}D ${equation}</b></p>
     <p>The live equation substitutes the current temperature T in kelvin, amount n in moles and ${size} ${x} in ${unit}.${ideal ? " The ideal model ignores a and b." : ` Molar ${size} is v = ${x}/n.`} R ≈ 8.31446 J/(mol K).</p>
     <p>${pressure} times ${size} in ${unit} gives joules. Each path is reversible and keeps the amount of monatomic gas fixed.</p>
+    <p>Each long tick on the pressure dial multiplies the reading by ten. Use the temperature sliders or type a value in kelvin. Values snap to 5 K steps. ${ideal ? "The controls span 10 to 40,000 K." : "Attraction raises the lower limit when needed to keep the gas mechanically stable."} The model keeps a classical gas at all temperatures, ignoring condensation and ionisation.</p>
     ${{ "ideal-gas": piston, "first-law": first, carnot: engine }[name]}
     ${corrections}
     <h3>Energy balance</h3>
@@ -1619,6 +1843,8 @@ function guide(name, dim = 3, model = "ideal", gas = {}) {
     <p>Temperature belongs to the whole gas. The dots share one colour even though their speeds differ. Watch the colour change on an adiabat, even with no heat transfer.</p>
     <p>Drag the colour bar to change the gas temperature. Its ends show the temperatures you can reach at this point on the path. ${name === "ideal-gas" ? "It adjusts the final temperature with the piston locked and the initial temperature otherwise." : name === "first-law" ? "Dragging pauses playback and adjusts the initial temperature while keeping your position on the path." : "Dragging pauses playback. The label tells you which reservoir you are adjusting. On an adiabat that is the reservoir at the nearer end of the leg."}</p>
     <p><b>Blackbody (brightened)</b> shows the visible hue of an ideal radiator at the gas temperature. The gas itself need not glow. At 300 K the visible light is far too faint to see. Brightening this tiny visible tail gives red. The peak wavelength is about 2898 µm·K divided by T, so doubling T halves the wavelength.</p>
+    <p><b>Spectrum</b> turns on blackbody colour. The presets choose the nearest available gas temperature at this point on the path. Both gas dimensions use an ordinary 3D radiator for comparison.</p>
+    <p>The Planck curve shows radiance per unit wavelength Bλ divided by its peak. The wavelength axis is logarithmic. At 5800 K the peak falls near green, yet all the visible wavelengths together look almost white. At 40,000 K the peak is in the ultraviolet and the visible mix is blue-white.</p>
     <h3>Particle speeds</h3>
     <p>The bars show the speed density of the chamber dots${flat ? "" : ", including any hidden by the piston"}. The curve is the ${flat ? "2D Rayleigh" : "3D Maxwell–Boltzmann"} prediction. The mode is the peak, the mean is the average speed and RMS is the square root of the average squared speed.</p>
     <p>The RMS speed in m/s is √(${dim}RT/M) for molar mass M = 0.040 kg/mol. Quadruple T in kelvin to double it. All three models have the same speed law at fixed T. A thermal bath randomly redraws velocities during animation. The dots illustrate equilibrium sampling without simulating pair collisions.</p>`;
@@ -1633,19 +1859,20 @@ const credits = `<h3>Physics</h3>
 return {guide, credits};
 })();
 // labs/app.js
-const module14 = (() => {
+const module16 = (() => {
 const { nextHeat } = module0;
 const { Run } = module2;
-const { labs, gas, first, engine } = module8;
-const { moveParticles, heightFor, travelHeight } = module6;
-const { particleCount, refresh, resetParticles } = module4;
-const { speedChart, correctionChart } = module9;
-const { particleRGB, temperatureScale, temperatureKey } = module11;
-const { peakMicrons } = module10;
-const { pressureMax } = module7;
-const { equation, substitution, variables, coefficients } = module12;
-const { units } = module5;
-const { guide, credits } = module13;
+const { labs, gas, first, engine } = module9;
+const { moveParticles, heightFor, travelHeight } = module8;
+const { particleCount, refresh, resetParticles } = module5;
+const { speedChart, correctionChart } = module10;
+const { spectrumChart } = module12;
+const { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } = module4;
+const { particleRGB, temperatureScale, temperatureKey, referenceSetting } = module13;
+const { peakMicrons, blackbodyRGB } = module11;
+const { equation, substitution, variables, coefficients } = module14;
+const { units } = module6;
+const { guide, credits } = module15;
 
 const $ = selector => document.querySelector(selector);
 const icons = {
@@ -1698,7 +1925,8 @@ for (const button of document.querySelectorAll(".views [value]")) {
   button.onclick = () => {
     plot = button.value;
     view(true);
-    render();
+    if (plot === "spectrum") change({ colour: "blackbody" });
+    else render();
   };
 }
 
@@ -1714,15 +1942,24 @@ function openLab() {
   demo = labs.find(d => d.name === name) || gas;
   run?.close();
   run = new Run(demo);
+  // Apply temperature bounds after the gas model, amount and process.
+  const temperatures = {};
   for (const key of Object.keys(demo.params)) {
     if (!options.has(key)) continue;
+    if (temperatureKeys.includes(key)) {
+      const value = setting(key, options.get(key));
+      if (Number.isFinite(value)) temperatures[key] = value;
+      continue;
+    }
     try { run.set({ [key]: setting(key, options.get(key)) }); }
     catch (e) { if (!(e instanceof RangeError)) throw e; }
   }
+  if (options.get("plot") === "spectrum" && !options.has("colour")) temperatures.colour = "blackbody";
+  run.set(temperatures);
   const t = Number(options.get("t"));
   run.seek(demo === gas ? 1 : Number.isFinite(t) ? t : 0);
   const request = options.get("plot");
-  plot = request === "speeds" || (request === "ts" && demo === engine) ||
+  plot = request === "speeds" || request === "spectrum" || (request === "ts" && demo === engine) ||
     (request === "corrections" && run.params.model !== "ideal") ? request : "pv";
   motion = !reduced.matches && options.get("motion") !== "off";
   playing = false;
@@ -1746,6 +1983,11 @@ function openLab() {
 function controls() {
   $("#controls").innerHTML = Object.entries(demo.params).map(([key, p]) => {
     if (key === "dim") return "";
+    if (temperatureKeys.includes(key)) return `<div class="control" id="${key}-control">
+      <div><label for="${key}">${p.label}</label><span class="kelvin"><input id="${key}" type="number" inputmode="numeric" step="${p.step}" aria-label="${p.label} in kelvin"> K</span></div>
+      <input id="${key}-slider" type="range" data-temperature="${key}" min="0" max="${travel}" aria-label="${p.label}">
+      ${key === "cold" ? "<small>The hot reservoir stays at least 5 K warmer and at most six times as hot.</small>" : ""}
+    </div>`;
     const field = p.kind === "choice" ?
       `<select id="${key}">${p.options.map(([v, title]) => `<option value="${v}">${title}</option>`).join("")}</select>` :
       `<input id="${key}" type="range" min="${p.min}" max="${p.max}" step="${p.step}">`;
@@ -1754,12 +1996,23 @@ function controls() {
   $("#b-control").insertAdjacentHTML("afterend", '<dl id="coefficients" aria-label="Virial coefficients"></dl>');
   $("#colour-control output").setAttribute("aria-live", "off");
   $("#colour-control").insertAdjacentHTML("beforeend", `
-    <input id="thermal-key" type="range">
+    <input id="thermal-key" type="range" min="0" max="${travel}">
     <div id="thermal-labels"><span></span><label for="thermal-key"></label><span></span></div>
+    <small id="stability" hidden></small>
     <div id="blackbody-key" hidden>
       <span></span>
-      <span>Up to 900 K the brightened hue stays red as the infrared peak shifts.</span>
+      <div id="references">
+        ${[["Room", 300], ["Lamp", 2700], ["Sun", 5800], ["Hot star", 20000]].map(([label, T]) =>
+          `<button data-kelvin="${T}" style="--swatch:rgb(${blackbodyRGB(T)})">${label}<small>≈${T} K</small></button>`).join("")}
+      </div>
+      <span class="hue-note"></span>
     </div>`);
+  $("#references").onclick = event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    playing = false;
+    change(referenceSetting(run, Number(button.dataset.kelvin)));
+  };
   $("#thermal-key").onpointerdown = () => {
     playing = false;
     playback();
@@ -1803,6 +2056,15 @@ function sync() {
     const wrapper = el.closest(".control");
     wrapper.hidden = spec.when && !spec.when(p);
     el.value = p[key];
+    if (temperatureKeys.includes(key)) {
+      const bounds = temperatureRange(run, key);
+      el.min = bounds.min;
+      el.max = bounds.max;
+      const slider = $("#" + key + "-slider");
+      slider.value = positionAt(p[key], bounds);
+      slider.setAttribute("aria-valuetext", p[key] + " K");
+      continue;
+    }
     if (spec.kind !== "range") continue;
     if (key === "volume") wrapper.querySelector("label").textContent = name;
     if (key === "expansion") wrapper.querySelector("label").textContent = name + " ratio";
@@ -1813,6 +2075,10 @@ function sync() {
     el.setAttribute("aria-valuetext", value);
   }
   stage.classList.toggle("free", demo === gas && p.kind !== "isochoric");
+  const limited = demo === engine ? "hot" : "startT";
+  const floor = temperatureRange(run, limited).min;
+  $("#stability").hidden = floor === demo.params[limited].min;
+  $("#stability").textContent = `Attraction sets a ${floor} K minimum for ${demo === engine ? "the hot reservoir" : p.kind === "isochoric" ? "both temperatures" : "the initial temperature"} to keep the gas stable.`;
   const blackbody = p.colour === "blackbody";
   stage.classList.toggle("blackbody", blackbody);
   $("#blackbody-key").hidden = !blackbody;
@@ -1862,7 +2128,8 @@ function details({ kind, path, other, gas: state }) {
     $("#try p").textContent = "Stop at the first corner, then switch paths. Compare the work so far. Step to the end to check that the final internal energy is the same.";
   } else {
     const reversed = p.mode !== "engine";
-    const result = reversed ? `COP ${(p.mode === "fridge" ? path.copCooling : path.copHeating).toFixed(2)}` : `Efficiency ${num(100 * path.efficiency)}%`;
+    const percent = 100 * path.efficiency;
+    const result = reversed ? `COP ${(p.mode === "fridge" ? path.copCooling : path.copHeating).toFixed(2)}` : `Efficiency ${percent < 1 ? percent.toPrecision(3) : num(percent)}%`;
     $("#caption").innerHTML = `<span>${p.hot} K ↔ ${p.cold} K</span><strong>${result}</strong>`;
     $("#legend").innerHTML = key("", "Hot") + key("cold", "Cold") + key("grey", "Adiabatic") + key("area", plot === "ts" ? "Net heat" : "Net work");
     $("#compare").innerHTML = `<h2>One full cycle · ${result}</h2><table><thead><tr><th>Hot reservoir</th><th>Cold reservoir</th><th>Work ${reversed ? "in" : "out"}</th></tr></thead>
@@ -1876,6 +2143,9 @@ function details({ kind, path, other, gas: state }) {
     $("#try p").textContent = demo === gas
       ? "Choose Isochoric and raise the temperature from 300 K to 1200 K. Which speeds double? Pause the particles to compare the sample with the curve."
       : "Step through the path. Compare the most probable speed (mode), mean and root mean square (RMS) as the gas heats and cools.";
+  } else if (plot === "spectrum") {
+    $("#legend").innerHTML = key("", "Planck curve") + key("visible", "Visible 380–780 nm");
+    $("#try p").textContent = "Compare a lamp with the Sun. Drag the colour bar to double the temperature. What happens to the peak wavelength? Each curve is scaled to its own peak.";
   } else if (plot === "corrections") {
     $("#legend").innerHTML = key("", "Raises pressure") + key("cold", "Lowers pressure");
     $("#try p").textContent = "Z is the pressure divided by its ideal value. " + (p.model === "vdw"
@@ -1926,19 +2196,23 @@ function showColour(T) {
   if (blackbody) {
     const peak = peakMicrons(T);
     const region = peak > 0.78 ? "infrared" : peak < 0.38 ? "ultraviolet" : "visible";
+    $(".hue-note").textContent = T < 900
+      ? "The visible tail is very faint. Brightening it gives red."
+      : "Colour combines all visible wavelengths. Brightness is normalised.";
     $("#blackbody-key span").textContent = `Peak wavelength ${peak.toPrecision(3)} µm · ${region}`;
   }
 
   const bar = $("#thermal-key");
-  const { key, min, max, step, low, high, gradient } = temperatureScale(run, light);
+  const { key, min, max, low, high, gradient } = temperatureScale(run, light);
   const name = { finalT: "final T", startT: "initial T", hot: "hot reservoir", cold: "cold reservoir" }[key];
-  bar.min = min;
-  bar.max = max;
-  bar.step = step;
-  bar.value = run.params[key];
+  bar.value = positionAt(run.params[key], { min, max });
+  if (blackbody) for (const button of document.querySelectorAll("#references button")) {
+    const target = Number(button.dataset.kelvin);
+    button.disabled = target < low - 1e-8 || target > high + 1e-8;
+  }
   bar.style.backgroundImage = gradient;
   bar.setAttribute("aria-label", "Gas temperature via " + name);
-  bar.setAttribute("aria-valuetext", `${num(T)} K gas, ${name} ${bar.value} K`);
+  bar.setAttribute("aria-valuetext", `${num(T)} K gas, ${name} ${run.params[key]} K`);
   $("#thermal-labels span:first-child").textContent = +low.toFixed(1) + " K";
   $("#thermal-labels label").textContent = "Adjusts " + name;
   $("#thermal-labels span:last-child").textContent = +high.toFixed(1) + " K";
@@ -1956,12 +2230,14 @@ function render() {
   updateValues($("#readings"), variables(s));
   $("#coefficients").hidden = s.model !== "virial";
   if (s.model === "virial") updateValues($("#coefficients"), coefficients(s));
-  stage.innerHTML = demo.pictures.stage(f, stage.classList.contains("free"), pressureMax(f));
+  stage.innerHTML = demo.pictures.stage(f, stage.classList.contains("free"));
   drawDots();
-  $("#chart").innerHTML = plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
+  $("#chart").innerHTML = plot === "spectrum" ? spectrumChart(s)
+    : plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
     : demo.pictures.chart(f, plot === "ts");
   const title = { pv: "Pressure–" + name.toLowerCase(), ts: "Temperature–entropy",
     speeds: "Particle speeds and " + (s.dim === 2 ? "Rayleigh" : "Maxwell–Boltzmann") + " density",
+    spectrum: "Blackbody spectrum at " + num(s.T) + " K",
     corrections: "Pressure corrections relative to an ideal gas" }[plot];
   $("#chart").setAttribute("aria-label", title + " diagram");
   $("#internal").innerHTML = stat("Internal energy", s.model !== "ideal" ? "U" : s.dim === 2 ? "U = nRT" : "U = 3nRT/2", num(s.U), "J");
@@ -1989,11 +2265,31 @@ function drawDots() {
 for (const button of document.querySelectorAll("#dim button")) {
   button.onclick = () => change({ dim: button.value });
 }
+const sliderKey = el => el.id === "thermal-key" ? temperatureKey(run) : el.dataset.temperature;
+function adjustTemperature(key, value) {
+  const { min, max } = temperatureRange(run, key);
+  playing = false;
+  change(temperatureChange(run.params, key, Math.min(max, Math.max(min, setting(key, value)))));
+}
 $("#controls").oninput = ({ target }) => {
-  if (target.id === "thermal-key") {
-    playing = false;
-    change({ [temperatureKey(run)]: target.value });
+  const key = sliderKey(target);
+  if (key) adjustTemperature(key, temperatureAt(target.valueAsNumber, temperatureRange(run, key)));
+  else if (target.type === "number") {
+    if (target.value && target.validity.valid && demo !== engine) adjustTemperature(target.id, target.value);
   } else change({ [target.id]: target.value });
+};
+$("#controls").addEventListener("focusout", ({ target }) => {
+  if (target.type !== "number" || !Object.hasOwn(demo.params, target.id)) return;
+  if (!target.value) target.value = run.params[target.id];
+  else if (target.valueAsNumber !== run.params[target.id]) adjustTemperature(target.id, target.value);
+});
+$("#controls").onkeydown = event => {
+  if (event.target.type === "number" && event.key === "Enter") event.target.blur();
+  const key = sliderKey(event.target);
+  const step = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5 }[event.key];
+  if (!key || !step) return;
+  event.preventDefault();
+  adjustTemperature(key, run.params[key] + step);
 };
 $("#reset").onclick = () => {
   run.close();

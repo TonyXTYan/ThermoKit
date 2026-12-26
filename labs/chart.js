@@ -13,9 +13,29 @@ function axis(max, count) {
   return { ticks, max: ticks.at(-1) };
 }
 
-export function pressureMax({ path, locus, limits }) {
-  const states = locus ? limits.map(locus) : path.states;
-  return axis(Math.max(...states.map(s => s.P)) * 1.04, 6).max;
+function pressureAxis({ path, locus, limits }) {
+  // Dragging the piston should not rescale the diagram. For an isochore,
+  // the temperature controls span several decades, so fit the actual stroke.
+  const moving = locus && path.kinds[0] !== "isochoric";
+  const states = moving ? limits.map(locus) : path.states;
+  return axis(Math.max(...states.map(s => s.P)) * 1.04, 6);
+}
+
+export const pressureMax = frame => pressureAxis(frame).max;
+export const pressureText = p => p < 1 ? p.toPrecision(2) : p.toFixed(p < 10 ? 2 : p < 10000 ? 1 : 0);
+
+// Keep a small reservoir difference visible. Moving the T origin leaves
+// the signed area of a closed T–S loop unchanged because ∮ dS = 0.
+function temperatureAxis({ states }) {
+  const hot = states[0].T;
+  const cold = Math.min(...states.map(s => s.T));
+  const gap = hot - cold;
+  if (gap === 0 || gap >= hot / 4) return axis(hot * 1.06, 6);
+  const step = Math.ceil(axis(gap, 4).ticks[1]);
+  const min = Math.floor((cold - 0.1 * gap) / step) * step;
+  const count = Math.ceil((hot + 0.1 * gap - min) / step);
+  const ticks = Array.from({ length: count + 1 }, (_, i) => min + i * step);
+  return { ticks, max: ticks.at(-1) };
 }
 
 // The same function draws the live diagram and the exported vector image.
@@ -29,10 +49,11 @@ export function chart(frame, ts = false) {
   const v = ts ? s => s.T : s => s.P;
   const bound = locus ? 36 : Math.max(...route.states.map(u));
   const horizontal = axis(bound * 1.06, 7);
-  const vertical = axis(ts ? a.T * 1.06 : pressureMax(frame), 6);
-  const left = 74, right = 489, top = 17, base = 262;
+  const vertical = ts ? temperatureAxis(route) : pressureAxis(frame);
+  const left = vertical.max >= 10000 ? 91 : 74, right = 489, top = 17, base = 262;
   const x = w => left + (right - left) * w / horizontal.max;
-  const y = h => base - (base - top) * h / vertical.max;
+  const bottom = vertical.ticks[0];
+  const y = h => base - (base - top) * (h - bottom) / (vertical.max - bottom);
   const point = s => [x(u(s)).toFixed(2), y(v(s)).toFixed(2)];
   const curve = (states, colour, style = "") => path(states.map(point), `fill="none" stroke="${colour}" ${style}`);
   const shaded = states => path([[x(u(states[0])), base], ...states.map(point), [x(u(states.at(-1))), base]], 'fill="url(#work)"');
@@ -55,9 +76,13 @@ export function chart(frame, ts = false) {
     <path d="M${left} ${top}V${base}H${right}" stroke="var(--edge)" fill="none"/>`;
 
   if (locus) {
-    const [lo, hi] = limits;
-    picture += shaded(sample(route.at, 0, t));
-    picture += curve(sample(locus, lo, hi, 120), ink, 'stroke-width="2.5"');
+    if (route.kinds[0] === "isochoric") {
+      picture += curve(route.states, ink, 'stroke-width="2.5"');
+    } else {
+      const [lo, hi] = limits;
+      picture += shaded(sample(route.at, 0, t));
+      picture += curve(sample(locus, lo, hi, 120), ink, 'stroke-width="2.5"');
+    }
     picture += dot(a);
   } else {
     // The Carnot loop encloses net work (net heat on reversible T–S axes).
@@ -90,7 +115,7 @@ export function chart(frame, ts = false) {
     const tagX = X > right - 117 ? X - 116 : X + 12;
     const tagY = Y < top + 30 ? Y + 10 : Y - 34;
     picture += `<g transform="translate(${tagX} ${tagY})"><rect width="104" height="27" rx="5" fill="var(--paper)" stroke="${ink}"/>
-      <g font-size="15" font-weight="600" fill="${ink}">${label(52, 19, gas.P.toFixed(1) + " " + pUnit)}</g></g>`;
+      <g font-size="15" font-weight="600" fill="${ink}">${label(52, 19, pressureText(gas.P) + " " + pUnit)}</g></g>`;
   }
   return picture;
 }

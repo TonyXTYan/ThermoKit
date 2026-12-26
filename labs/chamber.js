@@ -1,5 +1,6 @@
 import { position, particleCount } from "./particles.js";
 import { units } from "./units.js";
+import { pressureText } from "./chart.js";
 
 // Orthographic projection. The depth of a circular rim is 17 units for a
 // radius of 102. The scale reads the height at the side of the piston.
@@ -10,18 +11,20 @@ export const heightFor = (V, capacity) => bottom - 185 * V / capacity;
 const inset = ({ gas, capacity }) => Math.min(4, (bottom - heightFor(gas.V, capacity)) / 3);
 export const travelHeight = frame => bottom - heightFor(frame.gas.V, frame.capacity) - 2 * inset(frame);
 
-function dial(P, max, unit) {
-  const angle = fraction => -120 + 240 * fraction;
-  const ticks = Array.from({ length: 17 }, (_, i) =>
-    `<path transform="rotate(${angle(i / 16)})" d="M0 -41v${i % 4 ? 4 : 8}"/>`);
+function dial(P, unit) {
+  // Fix the dial from 0.1 to 10⁶ in the indicated units. Each major mark
+  // is a decade, so resizing the plot never sends the needle backwards.
+  const angle = exponent => -105 + 30 * (exponent + 1);
+  const ticks = Array.from({ length: 22 }, (_, i) =>
+    `<path transform="rotate(${angle(i / 3 - 1)})" d="M0 -41v${i % 3 ? 4 : 8}"/>`);
   return `<path d="M78 206V260H145" fill="none" stroke="currentColor" stroke-width="2"/>
     <g transform="translate(78 158)" text-anchor="middle">
       <circle r="48" fill="var(--paper)" stroke="var(--ink)" stroke-width="2"/>
       <g stroke="currentColor" stroke-width="1.5">${ticks.join("")}</g>
-      <path transform="rotate(${angle(P / max)})" d="M0 0V-31" stroke="var(--accent)" stroke-width="3"/>
+      <path transform="rotate(${angle(Math.log10(P))})" d="M0 0V-31" stroke="var(--accent)" stroke-width="3"/>
       <circle r="4" fill="var(--accent)"/>
-      <text y="23" fill="var(--ink)" font-size="16">${P.toFixed(1)}</text>
-      <text y="38" fill="currentColor" font-size="13">${unit}</text>
+      <text y="23" fill="var(--ink)" font-size="16">${pressureText(P)}</text>
+      <text y="38" fill="currentColor" font-size="13">${unit} · log</text>
     </g>`;
 }
 
@@ -106,12 +109,12 @@ function contact({ gas, kind, leg, path, t }) {
   </g>`;
 }
 
-export function chamber(frame, movable, maxP) {
+export function chamber(frame, movable) {
   const { gas: { P, V, n, dim }, capacity } = frame;
   const { unit, pUnit } = units(dim);
   const y = heightFor(V, capacity);
   const round = dim === 3;
-  return `${dial(P, 500 * Math.ceil(maxP / 500), pUnit)}
+  return `${dial(P, pUnit)}
     <g transform="translate(${centre} 0)">
       <rect class="gas-space" x="-102" y="${y}" width="204" height="${bottom - y}" fill="var(--well)"/>
       ${round ? `<ellipse cy="50" rx="102" ry="17" fill="none" stroke="var(--soft)" stroke-width="1.6"/>

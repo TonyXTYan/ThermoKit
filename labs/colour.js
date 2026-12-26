@@ -1,3 +1,4 @@
+import { temperatureAt, temperatureChange, temperatureRange, travel } from "./temperature.js";
 import { blackbodyRGB } from "../js/blackbody.js";
 
 // A fixed false-colour scale keeps the same temperature comparable between
@@ -5,6 +6,7 @@ import { blackbodyRGB } from "../js/blackbody.js";
 // as well as hotter states reached during compression or expansion.
 const stops = [
   // kelvin, dark background, light background
+  [3,    [166, 100, 250], [93, 30, 148]],
   [25,   [153, 130, 255], [91, 60, 177]],
   [100,  [85,  143, 255], [35, 84, 190]],
   [200,  [72,  193, 255], [0, 108, 171]],
@@ -13,7 +15,9 @@ const stops = [
   [900,  [255, 141, 68],  [187, 73, 14]],
   [1500, [255, 98,  76],  [185, 44, 34]],
   [3000, [255, 88,  120], [169, 25, 69]],
-  [10000, [255, 170, 225], [133, 24, 107]],
+  [10000, [255, 149, 201], [143, 20, 95]],
+  [40000, [255, 189, 225], [125, 23, 99]],
+  [300000, [255, 220, 240], [99, 12, 74]],
 ];
 
 export function thermalRGB(T, light = false) {
@@ -36,18 +40,39 @@ export function temperatureKey({ params, frame, t }) {
   return params.kind === "isochoric" ? "finalT" : "startT";
 }
 
-// The control is linear in the setting (5 K per step). Its track shows
-// the resulting gas temperature, which can be nonlinear on an adiabat.
+// Sample the actual path for the gradient, including the nonlinear adiabats.
 export function temperatureScale(run, light) {
   const { demo, params, t } = run;
   const key = temperatureKey(run);
-  const { min, max, step } = demo.params[key];
-  const samples = Array.from({ length: 25 }, (_, i) => {
-    const preview = demo.simulate({ ...params, [key]: min + (max - min) * i / 24 });
+  const range = temperatureRange(run, key);
+  const samples = Array.from({ length: 49 }, (_, i) => {
+    const value = temperatureAt(travel * i / 48, range);
+    const preview = demo.simulate({ ...params, ...temperatureChange(params, key, value) });
     preview.seek(t);
     return preview.frame().gas.T;
   });
   const points = samples.map(T => `rgb(${particleRGB(T, params.colour, light)})`);
-  return { key, min, max, step, low: samples[0], high: samples.at(-1),
+  return { key, ...range, low: samples[0], high: samples.at(-1),
     gradient: `linear-gradient(to right, ${points.join(", ")})` };
+}
+
+// Find the nearest available setting for a reference colour. The gas temperature
+// increases with the linked control even between reservoir contacts.
+export function referenceSetting(run, target) {
+  const key = temperatureKey(run);
+  const { min, max, step } = temperatureRange(run, key);
+  function at(i) {
+    const settings = temperatureChange(run.params, key, min + i * step);
+    const preview = run.demo.simulate({ ...run.params, ...settings });
+    preview.seek(run.t);
+    return { settings, T: preview.frame().gas.T };
+  }
+  let lo = 0, hi = (max - min) / step;
+  while (hi - lo > 1) {
+    const i = Math.floor((lo + hi) / 2);
+    if (at(i).T < target) lo = i;
+    else hi = i;
+  }
+  const a = at(lo), b = at(hi);
+  return (Math.abs(a.T - target) <= Math.abs(b.T - target) ? a : b).settings;
 }

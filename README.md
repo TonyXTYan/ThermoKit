@@ -20,10 +20,17 @@ molar area `v = A/n` in 2D.
 | First law | Raise the pressure before expanding, then swap the order. Compare the shaded work and the change in internal energy. |
 | Carnot engine | Switch gas models at the same reservoir temperatures and hot expansion ratio. Which changes, the net work or the efficiency? |
 
-The volume or area slider is a keyboard alternative to dragging. In **Gas laws**
-and **First law** the initial temperature ranges from 100 to 1200 K. With the
-piston locked, the final temperature ranges from 100 to 1500 K. The Carnot
-reservoirs span 375–900 K (hot) and 150–350 K (cold).
+Choose **Spectrum** to compare the blackbody colour of a room, a lamp filament,
+the Sun and a hot star. Watch the peak cross the visible band. Why does a
+radiator with a peak near green look almost white?
+
+Use the volume or area slider as a keyboard alternative to dragging. Set
+ideal-gas temperatures from 10 to 40,000 K by typing a value or dragging
+a slider. Use the arrow keys for 5 K steps. The gas can reach temperatures
+outside the control range as it expands or compresses. Attraction can raise
+the lower limit to keep the path stable. The **Carnot** reservoirs stay at
+least 5 K apart. If the hot temperature would exceed six times the cold one,
+the other reservoir moves too. This keeps the piston stroke visible.
 
 Tap or hold the burner to add heat or the ice cube to remove it. The arrows
 and brief reading below the buttons show that transfer. The gauge reports
@@ -59,9 +66,11 @@ To embed a lab from a copy you host, use a relative URL such as this one.
 
 Each path describes a fixed amount of monatomic gas in successive equilibrium
 states. All paths are reversible. The gauge uses the selected equation of state.
-The models assume a single gas phase throughout and omit phase transitions.
-The parameters illustrate the effects of interactions and have no calibration
-to a particular substance.
+The pressure dial has a fixed logarithmic scale. Each long tick increases
+the reading tenfold. The plots adapt their axes to the experiment.
+The models assume a single classical gas phase throughout. They omit
+condensation, quantum effects and ionisation at the extremes. The parameters
+illustrate interactions without modelling any particular substance.
 
 Write X for the size of the sample, v = X/n for its molar size and D for
 the number of dimensions. Use moles for n and kelvin for T. Both kPa·L and
@@ -93,6 +102,23 @@ the virial coefficients `B₂(T) = b − a/(RT)` and `B₃ = b²` in
 `Pv/(RT) = 1 + B₂/v + B₃/v²`. The live B₂ reading has units of L/mol in
 3D or m²/mol in 2D. B₃ has units of L²/mol² or m⁴/mol² respectively.
 The approximation improves as b/v decreases.
+
+### Low-temperature limits
+
+For either interacting equation, differentiating at fixed T gives an
+isothermal stiffness `−v(∂P/∂v)ₜ ≥ RT/v − 2a/v²`. Keeping `RTv > 2a`
+suffices for positive pressure and stiffness. Each control uses the next
+5 K step above its conservative bound, with a minimum of 10 K.
+
+- A locked piston uses the local bound at v₀ = 16/n. With the piston free,
+  use `RT₀v₀ > 5a` to allow compression to v₀/2. This gives initial pressure
+  `P₀ > 4a/v₀²` on an isobar. Its stiffness is at least `P₀ − a/v²`.
+  On isotherms and adiabats under compression, T stays at or above T₀.
+- During adiabatic expansion, `f(v) ≤ 1/(v − b)` and D ≥ 2 give
+  `Tv ≥ T₀(v₀ − b)` from the entropy formula below. Here v₀ ≥ 8 and
+  b ≤ 1.2. For Carnot cycles both hot corners have v ≥ 10, so use
+  `8.8 R Th > 2a` for the hot setting.
+- Both First law paths have v ≥ 12 and T ≥ T₀. Use `12 RT₀ > 2a`.
 
 **Try a dense sample.** Set 2 mol in 8 L at 300 K on the 3D isotherm.
 Here v = 4 L/mol. Select **van der Waals** and set both sliders to zero
@@ -126,14 +152,20 @@ the same work. Playback follows the path and cannot predict engine power.
 
 The dots share the gas temperature. The false-colour palette interpolates
 logarithmically between fixed reference temperatures across all labs.
-The bar uses the linked control’s 5 K steps and previews the resulting
-gas colour along the track. In **Gas laws**, it sets the final temperature
+The controls use equal distances for equal ratios of (T + 180 K), leaving
+room for both laboratory and stellar temperatures. The bar previews the
+gas colour at each position, with 5 K steps in the linked setting. In **Gas laws**, it sets the final temperature
 for isochoric changes and the initial temperature otherwise. During
 playback it pauses at the current position. It sets the initial temperature
 in **First law** and the nearer corner’s reservoir temperature in **Carnot**.
 
-The optional blackbody view estimates the hue of an ideal radiator at the
-same temperature. It makes no assumption about the gas’s emissivity.
+**Spectrum** switches to the brightened blackbody palette. Each preset
+selects the closest reachable gas temperature at this point on the path.
+Both 2D and 3D use an ordinary three-dimensional radiator at the same
+temperature as a reference. This makes no assumption about gas emissivity.
+The curve shows radiance per unit wavelength divided by its own peak.
+The wavelength axis is logarithmic, so the area over the coloured band
+does not measure the fraction of power in visible light.
 The wavelength peak follows [Wien’s law](https://physics.nist.gov/cgi-bin/cuu/Value?bwien),
 `λmax T ≈ 2897.772 µm·K`. At 300 K it lies in the infrared at 9.66 µm.
 For the hue, weight the visible Planck spectrum
@@ -144,8 +176,11 @@ approximation of the CIE 1931 colour matching functions, sampled every
 past 640 nm to stabilise the far-red tail of the fit. Convert the sum to
 linear sRGB, clip negative channels and normalise the largest to one before
 encoding. This discards brightness, making even the negligible visible tail
-at room temperature appear red. The tests compare the higher-temperature
-hues with Krystek’s independent approximation of the Planckian locus.
+at room temperature appear red. At 5800 K the peak is near 500 nm, yet the
+mix of visible wavelengths looks almost white. At 40,000 K the peak is in
+the ultraviolet and the visible mix is blue-white. Tests compare the hues
+from 2000 to 8000 K with Krystek’s independent approximation of the
+Planckian locus.
 
 ### Particle speeds
 

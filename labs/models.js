@@ -1,5 +1,6 @@
 import { choice, define, range } from "./kit/define.js";
 import { state, process, paths, carnot, defaultInteractions } from "../js/thermo.js";
+import { hottest, gasFloor, firstFloor, hotFloor, coldLimits } from "./temperature.js";
 import { chamber } from "./chamber.js";
 import { chart } from "./chart.js";
 
@@ -17,7 +18,8 @@ const gasSettings = {
   b: range("Excluded volume b", [0, 1.2, 0.01], defaultInteractions.b, { unit: "L/mol", when: interacting }),
 };
 const amount = range("Amount of gas", [0.5, 2, 0.05], 1, { unit: "mol" });
-const startT = range("Initial temperature", [100, 1200, 5], 300, { unit: "K" });
+const initial = floor => range("Initial temperature", [10, hottest, 5], 300,
+  { unit: "K", limits: p => [floor(p), hottest] });
 const scale = (label, min, max, value) => range(label, [min, max, 0.05], value, { unit: "×" });
 const pictures = { stage: chamber, chart };
 const clock = (end) => ({ end, pace: () => 1 / 3, step: 1, unit: "leg" });
@@ -46,8 +48,10 @@ export const gas = define({
       ["isothermal", "Isothermal"], ["isobaric", "Isobaric"], ["isochoric", "Isochoric"], ["adiabatic", "Adiabatic"],
     ], "isothermal"),
     volume: range("Volume", [8, 36, 0.1], 24, { unit: "L", when: p => p.kind !== "isochoric" }),
-    finalT: range("Temperature", [100, 1500, 5], 450, { unit: "K", when: p => p.kind === "isochoric" }),
-    startT, amount, colour,
+    finalT: range("Final temperature", [10, hottest, 5], 450, {
+      unit: "K", when: p => p.kind === "isochoric", limits: p => [gasFloor(p, true), hottest],
+    }),
+    startT: initial(gasFloor), amount, colour,
   },
   simulate(params) {
     const { dim, model, kind, startT, amount, volume, finalT } = params;
@@ -58,7 +62,7 @@ export const gas = define({
     const locus = x => process(a, kind, x);
     const at = t => locus(x0 + t * (x1 - x0));
     const path = { kinds: [kind], states: [at(0), at(1)], at };
-    return simulation({ path, locus, limits: fixed ? [100, 1500] : [8, 36], capacity: 36 });
+    return simulation({ path, locus, limits: fixed ? [gasFloor(params, true), hottest] : [8, 36], capacity: 36 });
   },
 });
 
@@ -71,7 +75,7 @@ export const first = define({
     route: choice("Path", [["heat", "Raise pressure first"], ["expand", "Expand first"]], "heat"),
     pressure: scale("Pressure ratio", 1.2, 2.5, 2),
     expansion: scale("Volume ratio", 1.2, 2.5, 2),
-    startT, colour,
+    startT: initial(firstFloor), colour,
   },
   simulate(params) {
     const { dim, model, route, startT, pressure, expansion } = params;
@@ -88,8 +92,8 @@ export const engine = define({
   params: {
     ...gasSettings,
     mode: choice("Machine", [["engine", "Heat engine"], ["fridge", "Refrigerator"], ["pump", "Heat pump"]], "engine"),
-    hot: range("Hot reservoir", [375, 900, 5], 500, { unit: "K" }),
-    cold: range("Cold reservoir", [150, 350, 5], 300, { unit: "K" }),
+    hot: range("Hot reservoir", [15, hottest, 5], 500, { unit: "K", limits: p => [hotFloor(p), hottest] }),
+    cold: range("Cold reservoir", [10, hottest - 5, 5], 300, { unit: "K", limits: coldLimits }),
     ratio: scale("Hot isotherm ratio", 1.2, 3, 2),
     colour,
   },

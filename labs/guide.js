@@ -34,6 +34,7 @@ export function guide(name, dim = 3, model = "ideal", gas = {}) {
 
   const engine = `<h3>Two reservoirs and four reversible legs</h3>
     <p>Start with 1 mol in 10 ${unit}. Set the expansion ratio on the hot isotherm. Follow an adiabat to the cold reservoir, compress isothermally, then return along the second adiabat.</p>
+    <p>The reservoirs stay at least 5 K apart. The hot reservoir can be up to six times as hot as the cold one to keep the piston stroke visible. Moving one beyond these limits also moves the other.</p>
     <p>The adiabats join points of equal entropy. The cold stroke must undo the hot stroke’s entropy change. ${ideal ? "For a hot expansion ratio r the entropy gain is ΔS = nR ln r." : "The two isotherms can therefore have different " + size + " ratios."}</p>
     <p>Over a cycle, net work on P–${x} equals net heat on T–S. Each is the signed area inside its loop. Efficiency is 1 − T<sub>c</sub>/Tₕ for every model.</p>
     <p>Reverse the cycle to move heat uphill. Cooling gives COP = T<sub>c</sub>/(Tₕ − T<sub>c</sub>) and heating gives Tₕ/(Tₕ − T<sub>c</sub>). These are reversible limits. Playback speed cannot predict power.</p>`;
@@ -41,6 +42,7 @@ export function guide(name, dim = 3, model = "ideal", gas = {}) {
   return `<p><b>${dim}D ${equation}</b></p>
     <p>The live equation substitutes the current temperature T in kelvin, amount n in moles and ${size} ${x} in ${unit}.${ideal ? " The ideal model ignores a and b." : ` Molar ${size} is v = ${x}/n.`} R ≈ 8.31446 J/(mol K).</p>
     <p>${pressure} times ${size} in ${unit} gives joules. Each path is reversible and keeps the amount of monatomic gas fixed.</p>
+    <p>Each long tick on the pressure dial multiplies the reading by ten. Use the temperature sliders or type a value in kelvin. Values snap to 5 K steps. ${ideal ? "The controls span 10 to 40,000 K." : "Attraction raises the lower limit when needed to keep the gas mechanically stable."} The model keeps a classical gas at all temperatures, ignoring condensation and ionisation.</p>
     ${{ "ideal-gas": piston, "first-law": first, carnot: engine }[name]}
     ${corrections}
     <h3>Energy balance</h3>
@@ -52,6 +54,8 @@ export function guide(name, dim = 3, model = "ideal", gas = {}) {
     <p>Temperature belongs to the whole gas. The dots share one colour even though their speeds differ. Watch the colour change on an adiabat, even with no heat transfer.</p>
     <p>Drag the colour bar to change the gas temperature. Its ends show the temperatures you can reach at this point on the path. ${name === "ideal-gas" ? "It adjusts the final temperature with the piston locked and the initial temperature otherwise." : name === "first-law" ? "Dragging pauses playback and adjusts the initial temperature while keeping your position on the path." : "Dragging pauses playback. The label tells you which reservoir you are adjusting. On an adiabat that is the reservoir at the nearer end of the leg."}</p>
     <p><b>Blackbody (brightened)</b> shows the visible hue of an ideal radiator at the gas temperature. The gas itself need not glow. At 300 K the visible light is far too faint to see. Brightening this tiny visible tail gives red. The peak wavelength is about 2898 µm·K divided by T, so doubling T halves the wavelength.</p>
+    <p><b>Spectrum</b> turns on blackbody colour. The presets choose the nearest available gas temperature at this point on the path. Both gas dimensions use an ordinary 3D radiator for comparison.</p>
+    <p>The Planck curve shows radiance per unit wavelength Bλ divided by its peak. The wavelength axis is logarithmic. At 5800 K the peak falls near green, yet all the visible wavelengths together look almost white. At 40,000 K the peak is in the ultraviolet and the visible mix is blue-white.</p>
     <h3>Particle speeds</h3>
     <p>The bars show the speed density of the chamber dots${flat ? "" : ", including any hidden by the piston"}. The curve is the ${flat ? "2D Rayleigh" : "3D Maxwell–Boltzmann"} prediction. The mode is the peak, the mean is the average speed and RMS is the square root of the average squared speed.</p>
     <p>The RMS speed in m/s is √(${dim}RT/M) for molar mass M = 0.040 kg/mol. Quadruple T in kelvin to double it. All three models have the same speed law at fixed T. A thermal bath randomly redraws velocities during animation. The dots illustrate equilibrium sampling without simulating pair collisions.</p>`;

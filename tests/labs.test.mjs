@@ -11,7 +11,8 @@ for (const demo of labs) {
   test(`${demo.name} settings, playback and SVG stay in range`, () => {
     const run = new Run(demo, {}, { seed: 1 });
     for (const [name, spec] of Object.entries(demo.params)) {
-      for (const value of spec.options?.map(([v]) => v) ?? [spec.min, spec.max]) {
+      const values = spec.options?.map(([v]) => v) ?? spec.limits?.(run.params) ?? [spec.min, spec.max];
+      for (const value of values) {
         run.set({ [name]: value });
         assert.equal(run.params[name], value);
         run.seek(0);
@@ -30,7 +31,7 @@ for (const demo of labs) {
           const { excluded, attraction, third } = corrections(f.gas);
           assert.ok(Math.abs((P - excluded - attraction - third) * V - n * R * T) < 1e-9);
           assert.ok(Math.abs(Q - W - dU) < 1e-9);
-          const svg = demo.pictures.stage(f, false, pressureMax(f)) + demo.pictures.chart(f)
+          const svg = demo.pictures.stage(f, false) + demo.pictures.chart(f)
             + (demo === engine ? demo.pictures.chart(f, true) : "");
           assert.doesNotMatch(svg, /NaN|Infinity|undefined|null|\[object/);
         }
@@ -59,7 +60,7 @@ function checkHeat(run, t, expected) {
   run.seek(t);
   const { demo, frame } = run;
   const locked = frame.kind === "isochoric";
-  const svg = demo.pictures.stage(frame, demo === gas && !locked, pressureMax(frame));
+  const svg = demo.pictures.stage(frame, demo === gas && !locked);
   const label = `${demo.name} ${frame.gas.dim}D ${frame.gas.model} ${frame.kind} at ${t}`;
   assert.equal(svg.match(/data-heat="([^"]+)"/)?.[1], expected, label);
   const exchange = expected !== "insulated" && expected !== "complete";

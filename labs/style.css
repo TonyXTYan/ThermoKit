@@ -197,7 +197,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   #legend { gap:3px 9px; font-size:12px }
   #legend i { width:10px }
 }
-@media(max-width:389px) {
+@media(max-width:410px) {
   #readings>div { display:grid; gap:0 }
   #readings>div:nth-child(4) { display:flex }
 }
@@ -214,4 +214,26 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 @media(pointer:coarse) {
   .control input,select { height:40px }
   select { font-size:16px }
+}
+
+/* Exact kelvin entry alongside the wide-range sliders. */
+.kelvin { display:flex; align-items:center; gap:4px; color:var(--ink) }
+.kelvin input { width:76px; height:26px; padding:0 6px; background:var(--well); border:1px solid var(--edge); border-radius:4px; text-align:right; cursor:text; font-size:14px }
+#cold-control small { font-size:13px }
+#references { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin:4px 0 }
+#references button { position:relative; display:grid; padding:7px 0 4px; gap:0; font-size:13px; line-height:1.4 }
+#references button::before { content:""; border-radius:3px; position:absolute; top:0; left:3px; right:3px; height:3px; background:var(--swatch) }
+#references small { font-size:12px; color:var(--soft) }
+#legend .visible { width:20px; height:7px; border:0; background:linear-gradient(to right,#8e5cff,#426cff,#56df84,#ffe45a,#ff4c48) }
+#correction-view span+span { display:none }
+@media(max-width:440px) {
+  #correction-view span:first-child { display:none }
+  #correction-view span+span { display:inline }
+  .views button { padding-inline:5px }
+}
+@media(max-width:350px) {
+  .views button { padding-inline:3px }
+}
+@media(pointer:coarse) {
+  .kelvin input { font-size:16px; height:32px }
 }

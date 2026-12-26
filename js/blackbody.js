@@ -1,5 +1,6 @@
 // Second radiation constant hc/k_B in nm·K, from the SI defining constants.
 const c2 = 6.62607015e-34 * 299792458 / 1.380649e-23 * 1e9;
+const xPeak = 4.965114231744276;
 
 function check(T) {
   if (!Number.isFinite(T) || T <= 0) throw new RangeError("Expected a positive temperature in kelvin");
@@ -9,7 +10,19 @@ function check(T) {
  * Differentiating Bλ gives 5(1 − exp(−x)) = x with x = hc/(λ k_B T). */
 export function peakMicrons(T) {
   check(T);
-  return c2 / (1000 * 4.965114231744276 * T);
+  return c2 / (1000 * xPeak * T);
+}
+
+/** Bλ(T) divided by its peak at the same temperature. At fixed T,
+ * Planck's law is proportional to x⁵/(exp(x) − 1) for x = hc/(λ k_B T). */
+export function relativeRadiance(T, microns) {
+  check(T);
+  if (!Number.isFinite(microns) || microns <= 0) throw new RangeError("Expected a positive wavelength");
+  const x = c2 / (1000 * microns * T);
+  // Use exp(−x) so cold, short-wavelength samples decay to zero safely.
+  const tail = Math.exp(-x);
+  if (x === 0 || tail === 0) return 0;
+  return (x / xPeak) ** 5 * Math.expm1(xPeak) * tail / -Math.expm1(-x);
 }
 
 // Analytic fit to the CIE 1931 2° observer, with wavelength in nm.

@@ -22,7 +22,8 @@ export function speedLaw({ dim, T }) {
 // Never discard a particle in the tail. The histogram integrates to one.
 export function histogram(values, sigma) {
   const bound = Math.max(5 * sigma, ...values);
-  const max = [1000, 2500, 4000, 6500].find(limit => limit >= bound) ?? Math.ceil(bound / 500) * 500;
+  const scales = [100, 150, 250, 400, 650, 1000, 2500, 4000, 6500, 10000, 15000, 25000, 40000];
+  const max = scales.find(limit => limit >= bound) ?? Math.ceil(bound / 5000) * 5000;
   const counts = Array(25).fill(0);
   const width = max / counts.length;
   for (const v of values) counts[Math.min(counts.length - 1, Math.floor(v / width))]++;
@@ -39,8 +40,11 @@ export function speedChart(gas) {
   const { counts, width, max, density } = histogram(speeds(gas), law.sigma);
   const top = 48, base = 255, left = 74, right = 484;
   const x = v => fmt(left + (right - left) * v / max);
-  const peak = Math.max(...density, 12 / max);
-  const ymax = Math.ceil(peak * 1000 / 0.4) * 0.4;
+  // Include the analytical peak even when this finite sample misses it.
+  // Round the tick interval in the displayed units (10⁻³ s/m).
+  const peak = 1000 * Math.max(...density, law.density(law.mode), 9 / max);
+  const step = 4 * 10 ** Math.floor(Math.log10(peak / 8));
+  const ymax = Math.ceil(peak / step) * step;
   const y = p => fmt(base - (base - top) * p * 1000 / ymax);
   const curve = ticks(140).map(t => [x(max * t), y(law.density(max * t))]);
   const markers = [
@@ -53,7 +57,7 @@ export function speedChart(gas) {
     <g stroke="var(--grid)">
       ${ticks(4).map(t => `<path d="M${left} ${y(t * ymax / 1000)}H${right}"/>`).join("")}
     </g>
-    ${ticks(4).map(t => text(left - 9, y(t * ymax / 1000) + 5, Number((t * ymax).toFixed(1)), "end")).join("")}
+    ${ticks(4).map(t => text(left - 9, y(t * ymax / 1000) + 5, Number((t * ymax).toPrecision(3)), "end")).join("")}
     ${ticks(5).map(t => text(x(t * max), base + 21, Math.round(t * max))).join("")}
     <path d="M${left} ${top}V${base}H${right}" fill="none" stroke="var(--edge)"/>
     <g fill="var(--ink)" font-size="17">
