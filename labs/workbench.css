@@ -1,0 +1,190 @@
+/* Provisional Physics Kits page styles. Keep the renderer's palette in
+   theme.css, including the colours used by TeXCast and exported SVGs. */
+:root { --side:clamp(336px,29vw,432px); --page-gutter:clamp(16px,2.6vw,46px);
+  --prose:Optima,Candara,"Trebuchet MS",var(--sans); --numbers:var(--mono) }
+:root[data-layout=plain] { --corner:0px; --page-gutter:12px }
+:root[data-layout=plain][data-theme=light] { --paper:white; --ink:black; --text:#161616; --soft:#373737;
+  --well:#f4f4f4; --line:#aaa; --edge:#888; --link:#0000be }
+:root[data-layout=plain][data-theme=dark] { --paper:#111; --ink:#eee; --text:#e2e2e2; --soft:#cacaca;
+  --well:#1d1d1d; --line:#555; --edge:#888; --link:#96beff }
+[data-contrast=true],:root[data-layout][data-contrast=true] { --ink:white; --strong:white; --paper:black; --soft:#eee;
+  --text:white; --edge:#ccc; --line:#888; --trough:#444; --well:#111; --panel:#111; --link:#b4daff }
+body { font-family:var(--prose) }
+button,select,input { font-family:var(--sans) }
+header { position:sticky; top:0; z-index:3; background:var(--paper); border-bottom:1px solid var(--line) }
+.lab-bar,.lab-actions,.intro { display:flex; align-items:center; gap:8px }
+.lab-bar { padding:7px var(--page-gutter); min-height:50px }
+.brand { flex:none; font-size:17px; font-weight:600; gap:8px; padding:0 8px; margin:0 10px 0 -8px; border-color:transparent }
+.brand svg { color:var(--soft) }
+.lab-bar label { color:var(--soft); font-size:14px }
+#lab-picker { width:clamp(164px,20vw,300px); height:36px; background:var(--paper); text-overflow:ellipsis }
+.lab-actions { margin-left:auto; flex:none }
+.lab-actions button { padding-inline:10px; font-size:14px; background:var(--paper) }
+#guide { border-color:transparent }
+.lab-actions button:has(svg) svg { width:16px }
+.intro { border-top:1px solid var(--line); padding:11px var(--page-gutter); gap:24px }
+.intro h1 { flex:none; max-width:42%; font:500 clamp(23px,2vw,30px)/1.15 var(--prose) }
+.intro p { font:15px/1.4 var(--prose); color:var(--text); text-wrap:pretty; max-width:94ch }
+.column .intro { border:none; padding:0 }
+.column .intro h1 { max-width:100% }
+
+/* The view and export panels never take space from the simulation. */
+.lab-menu { position:fixed; inset:auto; margin:0; z-index:10; padding:16px; width:min(366px,100% - 16px);
+  right:clamp(8px,var(--anchor-gap,8px),100% - 366px - 8px);
+  max-height:calc(100dvh - 68px); overflow:auto; overscroll-behavior:contain; background:var(--paper);
+  color:var(--ink); border:1px solid var(--edge); border-radius:var(--corner); font:15px/1.45 var(--prose);
+  box-shadow:0 5px 20px #0003 }
+.lab-menu fieldset { border:0; border-top:1px solid var(--line); margin:0 0 13px; padding:4px 0 0 }
+.lab-menu legend,.lab-menu h2 { font:600 16px/1.35 var(--prose); padding:0 8px 0 0 }
+.lab-menu label { display:inline-flex; gap:6px; align-items:center; min-height:30px; cursor:pointer; margin-right:10px }
+.lab-menu input:is([type=radio],[type=checkbox]) { width:16px; height:16px; margin:0; accent-color:var(--ink) }
+.lab-menu .canvas-choice { display:flex; margin:7px 0 0; gap:12px }
+.lab-menu p { margin:6px 0; font-size:14px; line-height:1.4 }
+.lab-menu .done { display:flex; margin-left:auto; min-width:74px; background:var(--ink); color:var(--paper) }
+.lab-menu section { margin-bottom:14px; border-bottom:1px solid var(--line); padding-bottom:14px }
+.lab-menu section button { margin-top:5px; padding-inline:9px; min-height:38px }
+.lab-menu .buttons { gap:4px; margin-top:3px }
+#settings-url { display:block; width:100%; margin-top:10px; background:var(--well); padding:6px;
+  border:1px solid var(--edge); border-radius:var(--corner); font:14px/1.4 var(--numbers); cursor:text }
+#copy-status:empty { display:none }
+:root:has(#view-menu:popover-open) #view-options,:root:has(#export-menu:popover-open) #export-options {
+  background:var(--trough); border-color:var(--ink) }
+
+.column { gap:15px; font:15px/1.45 var(--prose); background:var(--well) }
+.column h2 { font:600 17px/1.25 var(--prose) }
+.column p { line-height:1.45 }
+.column .numbers { border-top:1px solid var(--line); padding-top:12px }
+.column :is(select,.kelvin input) { background:var(--paper) }
+#controls { gap:9px }
+#controls output,.kelvin input,dd[data-reading-role=number],#moment,#readings dd {
+  font-family:var(--numbers); font-variant-numeric:tabular-nums; letter-spacing:-.025em }
+#readings dd { font-size:14px }
+#controls output { text-align:right; font-size:13px }
+dd[data-reading-role=number] { font-size:14px }
+dd[data-reading-role=status] { color:var(--text) }
+dl>div:has(dd[data-reading-role=prose]) { display:block }
+dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty }
+#stage,#chart { --grid:var(--line); background-color:var(--paper); font-family:var(--sans) }
+:is(#stage,#chart):not([data-theme=light]) { color-scheme:dark }
+[data-layout=plain] :is(.column,button,.views,select) { border-radius:0 }
+[data-layout=plain] .column { background:var(--paper) }
+[data-layout=plain] .intro h1 { font-weight:700 }
+[data-layout=plain] :is(a,#credits) { color:var(--link) }
+[data-layout=plain] .views { border:none; padding:0; gap:4px; background:none }
+[data-layout=plain] .views button { border:1px solid var(--edge) }
+[data-layout=plain] button:not([aria-pressed=true],#play,.done) { background:var(--well); color:var(--ink) }
+
+@media(min-width:1000px) {
+  :root[data-dock=left] main { grid-template-columns:var(--side) minmax(0,1fr) }
+  [data-dock=left] .column { grid-area:1/1; border-right:1px solid var(--line) }
+  [data-dock=left] .stage { grid-area:1/2 }
+  [data-dock=right] .column { border-left:1px solid var(--line) }
+  [data-dock=hidden] main { grid-template-columns:minmax(0,1fr) }
+  [data-dock=hidden] .stage { width:100%; max-width:1500px; justify-self:center }
+  .column { padding:14px 16px 26px }
+  .stage { padding:12px 2vw; gap:clamp(10px,calc(6svh - 34px),30px) }
+  #controls .control { gap:2px }
+  .control select { min-height:32px; height:32px; font-size:14px }
+  .control button { min-height:30px }
+  .control :is(input[type=range]:not(#thermal-key)) { height:22px }
+  .control input:not(#thermal-key)::-webkit-slider-thumb { width:16px; height:16px }
+  .control input:not(#thermal-key)::-moz-range-thumb { width:16px; height:16px }
+  .column dl>div { padding-block:4px }
+}
+@media(min-width:1150px) {
+  [data-large-text=false] #controls .control:not(#colour-control):has(>select) {
+    grid-template-columns:minmax(75px,auto) minmax(55%,1fr); align-items:center; gap:7px }
+}
+@media(min-width:1000px) and (max-height:820px) {
+  .stage { gap:8px; padding-block:9px }
+  .law { gap:5px }
+  .intro { padding-block:8px }
+  .intro p { font-size:14px }
+  .stage button { min-height:32px }
+  .stats #equation svg { max-height:63px }
+  .views button { min-height:29px }
+  #controls { gap:8px }
+}
+@media(max-width:999px) {
+  .lab-actions button span span { display:none }
+  .intro { display:block; border:none; padding:18px var(--gutter) 0; background:var(--well) }
+  [data-layout=plain] .intro { background:var(--paper) }
+  .intro h1 { max-width:100%; font-size:22px }
+  .intro p { margin:4px 0 0 }
+  .column { gap:14px 30px }
+  .column .numbers { border-top:none; padding-top:0 }
+  #readings dd { font-size:13px }
+}
+@media(max-width:840px) {
+  #show-panel span,#guide span { display:none }
+}
+@media(max-width:700px) {
+  .lab-bar { padding:6px 10px; gap:6px }
+  .brand { font-size:15px; padding:0 3px; margin:0; gap:5px; border:none }
+  .lab-bar label { display:none }
+  #lab-picker { width:auto; flex:1; height:38px; padding-inline:5px; font-size:16px }
+  .lab-actions { gap:4px }
+  .lab-actions button { padding-inline:7px; min-height:38px; font-size:13px; gap:4px }
+  #guide,#show-panel { width:36px; padding:0 }
+  .lab-menu label { min-height:36px }
+}
+@media(max-width:510px) {
+  .lab-actions button span { display:none }
+  .lab-actions button { width:36px; padding:0 }
+  .brand { min-height:38px }
+}
+@media(max-width:380px) {
+  .lab-bar { padding-inline:6px; gap:3px }
+  .brand svg { display:none }
+  .lab-actions button { width:32px }
+  #lab-picker { font-size:14px }
+  #guide,#show-panel { width:32px }
+}
+
+[data-large-text=true] :is(.column,.lab-menu,.column p,.lab-menu p,.control,.intro p,#controls output,dd[data-reading-role],#readings dd) { font-size:17px }
+[data-large-text=true] :is(button,select,.control input,#moment) { min-height:41px; font-size:16px }
+[data-large-text=true] .stage { position:relative; top:0; height:auto; min-height:0 }
+[data-large-text=true] .instruments { flex:none; grid-template-rows:auto }
+[data-large-text=true] :is(#stage,#chart) { flex:none; height:clamp(205px,33vw,384px); max-height:none }
+[data-large-text=true] #readings { flex-wrap:wrap }
+[data-large-text=true] #drive { height:auto }
+[data-large-text=true] .views { flex-wrap:wrap }
+@media(max-width:700px) {
+  [data-large-text=true] #readings>div { display:grid; justify-items:start }
+  [data-large-text=true] .stage :is(#projection,#drive,#phases,#stat-presets,.views) { flex-wrap:wrap; justify-content:center }
+  [data-large-text=true] .transport .buttons button { min-width:0; padding-inline:5px }
+}
+
+/* The gallery stays outside the experiment grid, including on phones. */
+#gallery { width:min(1180px,96vw); max-height:94dvh; overflow:hidden }
+/* Pin the filter row while switching to a shorter list. */
+@media(min-width:701px) {
+  #gallery { margin:max(3dvh,50dvh - 345px) auto auto; max-height:min(94dvh,50dvh + 345px - 3dvh) }
+}
+#gallery[open] { display:flex; flex-direction:column }
+.gallery-head,#gallery-filters { display:flex; align-items:center; gap:4px }
+.gallery-head { padding:12px 20px; border-bottom:1px solid var(--line); gap:24px }
+.gallery-head h2 { font:600 21px/1.2 var(--prose) }
+#gallery-close { margin-left:auto; width:38px; padding:0; border-color:transparent }
+#gallery-filters button { color:var(--text); padding:0 12px; border-color:transparent }
+#gallery-filters button[aria-pressed=true] { color:var(--paper); background:var(--ink) }
+#gallery-grid {
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:16px;
+  padding:20px; overflow:auto; overscroll-behavior:contain; scroll-padding:12px }
+#gallery-grid a {
+  display:flex; flex-direction:column; align-items:center; gap:6px; text-decoration:none;
+  padding:7px 5px 9px; border:1px solid var(--line); border-radius:var(--corner);
+  font:500 15px/1.3 var(--prose); color:var(--ink); text-align:center }
+#gallery-grid svg { display:block; width:100%; height:auto; aspect-ratio:1.8; pointer-events:none }
+#gallery-grid a:hover { border-color:var(--soft); background:var(--well) }
+#gallery-grid a[aria-current] { color:var(--blue); border-color:currentColor; font-weight:700; box-shadow:inset 0 0 0 1px }
+[data-large-text=true] #gallery-grid a { font-size:18px }
+html:has(#gallery[open]) .stage * { animation-play-state:paused }
+@media(max-width:700px) {
+  #gallery { width:100%; height:100%; max-width:100%; max-height:100dvh; border:0; border-radius:0 }
+  .gallery-head { flex-wrap:wrap; padding:10px 14px; gap:6px }
+  #gallery-filters { width:100%; order:1 }
+  #gallery-filters button { padding-inline:4px; flex:auto; min-height:40px }
+  #gallery-grid { grid-template-columns:repeat(auto-fill,minmax(min(136px,47%),1fr)); padding:12px; gap:10px }
+  #gallery-grid a { font-size:14px }
+}

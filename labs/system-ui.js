@@ -1,0 +1,293 @@
+import { contactMath, contactBalance, contactGuide, contactSummary } from "./contact-ui.js";
+const fixed = (value, digits = 1) => Number(value.toFixed(digits)).toFixed(digits).replace("-", "−");
+const pct = n => fixed(100 * n) + "%";
+const amount = x => fixed(x) + " kJ/kg";
+const flowRate = m => fixed(m,2) + " kg/s";
+const power = mw => fixed(mw,2) + " MW";
+const kPa = s => Number(s.P.toPrecision(5));
+const row = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+const quotient = (a,b,result) => `<span>${fixed(a)} / ${fixed(b)}</span> <strong>≈ ${result}</strong>`;
+
+export function systemMath(demo, { path, gas: s }, params, plot) {
+  if (demo.name === "temperature") return contactMath(s,plot);
+  if (demo.name === "four-stroke") {
+    const signed = value => value<0 ? "("+fixed(value)+")" : fixed(value);
+    return {
+      equation: "<var>W</var> = <var>Q</var> + <var>Hₙₑₜ</var> − <var>ΔU</var>",
+      readings: [
+        ["θ", "Crank", Math.round(s.deg), "°"], ["P", "Pressure", fixed(s.P/100,2), "bar"],
+        ["V", "Volume", fixed(1000*s.V), "mL"], ["Q", "Heat released", fixed(s.Q), "J"],
+        ["W", "Work", fixed(s.W), "J"],
+      ],
+      substitution: `<span>${fixed(s.Q)} + ${signed(s.H)} − ${signed(s.dU)}</span> <strong>≈ ${fixed(s.W)} J</strong>`,
+    };
+  }
+  if (demo.name === "vortex") {
+    const { fraction: f, inlet, hot, cold, pressure } = path;
+    return {
+      equation: "<var>Tᵢₙ</var> = <var>fT꜀</var> + <var>(1 − f)Tₕ</var>",
+      readings: [
+        ["P", "Supply", fixed(pressure), "bar"], ["f", "Cold flow", pct(f), ""],
+        ["T꜀", "Cold", fixed(cold), "K"], ["Tᵢₙ", "Inlet", fixed(inlet), "K"], ["Tₕ", "Hot", fixed(hot), "K"],
+      ],
+      substitution: `<span>${fixed(f,2)} × ${fixed(cold)} + ${fixed(1-f,2)} × ${fixed(hot)}</span> <strong>≈ ${fixed(inlet)} K</strong>`,
+    };
+  }
+  if (demo.name === "stirling" && plot === "flywheel") {
+    const omega = s.rpm * Math.PI / 30;
+    return {
+      equation: "<var>K</var> = ½ <var>Iω²</var>",
+      readings: [
+        ["θ", "Shaft", fixed(s.angle * 180 / Math.PI), "°"], ["n", "Speed", fixed(s.rpm,0), "rpm"],
+        ["I", "Inertia", fixed(path.inertia,2), "kg·m²"], ["K", "Wheel energy", fixed(s.kinetic), "J"],
+        ["Wₗ", "Load", fixed(s.loadWork), "J"],
+      ],
+      substitution: `<span>½ × ${fixed(path.inertia,2)} × (${fixed(omega)} rad/s)²</span> <strong>≈ ${fixed(s.kinetic)} J</strong>`,
+    };
+  }
+  const { heat, W, rejected, efficiency, burn, states } = path;
+  if (demo.name === "staged-combustion") return {
+    equation: "<var>ṁ</var> = <var>ṁ<sub>turbine</sub></var> + <var>ṁ<sub>direct</sub></var>",
+    readings: [
+      ["ṁf", "Fuel", fixed(path.fuel,2), "kg/s"],
+      ["ṁₒ", "Oxygen", fixed(path.oxygen,2), "kg/s"],
+      ["ṁₜ", "Turbines", fixed(path.through,2), "kg/s"],
+      ["Q̇", "Heat released", fixed(s.released,2), "MW"],
+      ["ṁd", "Direct", fixed(path.direct,2), "kg/s"],
+    ],
+    substitution: `<span>${fixed(path.through,2)} + ${fixed(path.direct,2)}</span> <strong>= ${flowRate(path.feed)}</strong>`,
+  };
+  if (demo.name === "ramjet") return {
+    equation: "<var>F / ṁ</var> = <var>u<sub>e</sub></var> − <var>u<sub>0</sub></var>",
+    readings: [
+      ["P", "Static", kPa(s), "kPa"],
+      ["T", "Temp.", fixed(s.T), "K"],
+      ["u", "Speed", fixed(s.speed), "m/s"],
+      ["Pₜ", "Total pressure", fixed(s.Pt), "kPa"],
+      ["M", "Mach", fixed(s.mach,2), ""],
+    ],
+    substitution: `<span>${fixed(states[4].speed)} − ${fixed(states[0].speed)}</span> <strong>≈ ${fixed(path.thrust)} m/s</strong>`,
+  };
+  if (demo.steady) {
+    const methane = burn.fuel === "methane";
+    return {
+      equation: methane ? "CH₄ + 2O₂ → CO₂ + 2H₂O" : "2H₂ + O₂ → 2H₂O",
+      readings: [
+        ["λ", "Air ratio", fixed(burn.excess,2), "×"],
+        ["m", "Fuel", fixed(1000 * burn.fuelMass,2), "g"],
+        ["T₂", "Inlet", fixed(states[1].T), "K"],
+        ["T₃", "Outlet", fixed(states[2].T), "K"],
+        ["Q", "Heat", fixed(heat), "kJ"],
+      ],
+      substitution: `<span>${fixed(1000 * burn.fuelMass,2)} g × ${fixed(burn.lhv/1000,2)} kJ/g</span> <strong>≈ ${fixed(heat)} kJ</strong>`,
+    };
+  }
+  const cold = demo.name === "refrigeration";
+  const heating = params.task === "heating";
+  const stirling = demo.name === "stirling";
+  const output = heating ? rejected : heat;
+  const result = cold ? fixed(output / -W,2) : pct(efficiency);
+  const readings = [
+    ["P", "Pressure", kPa(s), "kPa"],
+    ["T", path.drive === "gamma" ? "Mean temp." : "Temperature", fixed(s.T), "K"],
+    stirling ? ["v", "Volume", fixed(s.v,3), "m³/kg"] : ["h", "Enthalpy", fixed(s.h), "kJ/kg"],
+    [path.dome ? "s" : "Δs", "Entropy", fixed(s.s,3), "kJ/(kg·K)"],
+    path.dome ? ["x", "Vapour", s.quality === null ? "—" : pct(s.quality), ""]
+      : ["w", "Work", fixed(s.W), "kJ/kg"],
+  ];
+  return {
+    readings,
+    equation: cold ? `<var>COP</var> = <var>${heating ? "Qₕ" : "Q꜀"}</var> / <var>Wᵢₙ</var>`
+      : "<var>η</var> = <var>Wₙₑₜ</var> / <var>Qᵢₙ</var>",
+    substitution: cold ? quotient(output, -W, result) : quotient(W, heat, result),
+  };
+}
+
+export function balance(demo, { path, gas: s }) {
+  if (demo.name === "temperature") return contactBalance(s);
+  if (demo.name === "four-stroke") return {
+    heading: "Cylinder energy", law: "ΔU = Q + Hₙₑₜ − W",
+    detail: row("Gas temperature",fixed(s.T,0)+" K"),
+    rows: row("Fuel heat released",fixed(s.Q)+" J")+row("Enthalpy in − out",fixed(s.H)+" J")
+      +row("Work by gas",fixed(s.W)+" J")+row("Internal energy change",fixed(s.dU)+" J"),
+    note: "Totals start at intake. Gas entering carries energy in. Gas leaving carries energy out.",
+  };
+  if (demo.name === "vortex") return {
+    heading: "Energy balance", law: "hᵢₙ = fh꜀ + (1 − f)hₕ",
+    detail: row("Temperature separation",fixed(path.span)+" K"),
+    rows: row("Supply",amount(path.input)) + row("Cold outlet share",amount(path.coldEnergy))
+      + row("Hot outlet share",amount(path.hotEnergy)),
+    note: "Energies are per kilogram supplied. The tube exchanges no heat or shaft work with its surroundings.",
+  };
+  if (demo.name === "staged-combustion") return {
+    heading: "Mass balance", law: "ṁᵢₙ = ṁₒᵤₜ",
+    detail: row("Through turbines", pct(path.through / path.feed)),
+    rows: row("Turbine exhaust",flowRate(path.through)) + row("Direct to chamber",flowRate(path.direct))
+      + row("Out of nozzle",flowRate(path.feed)),
+    note: "All turbine exhaust enters the main chamber. Dashed lines are shafts that drive the pumps.",
+  };
+  if (demo.name === "ramjet") {
+    const initial = path.states[0];
+    return {
+      heading: "Energy balance", law: "Δh + Δk = q",
+      detail: row("Specific thrust", fixed(path.thrust) + " N per kg/s"),
+      rows: row("Enthalpy change",amount(s.h - initial.h)) + row("Kinetic energy change",amount(s.ke - initial.ke))
+        + row("Heat added so far",amount(s.Q)),
+      note: "The diffuser converts kinetic energy into enthalpy. The nozzle does the reverse. There is no shaft work.",
+    };
+  }
+  if (demo.steady) {
+    const { burn } = path;
+    return {
+      heading: "Mass balance", law: "Air + fuel = exhaust",
+      detail: row("Lower heating value", fixed(burn.lhv/1000,2) + " MJ/kg"),
+      rows: row("Dry air", "1000.0 g") + row("Fuel", fixed(burn.fuelMass*1000) + " g")
+        + row("Wet exhaust",fixed(1000 * (1 + burn.fuelMass)) + " g"),
+      note: "Complete combustion with excess oxygen. Water leaves as vapour.",
+    };
+  }
+  const stirling = demo.name === "stirling";
+  const delta = stirling ? s.u - path.states[0].u + s.stored : s.h - path.states[0].h;
+  return {
+    heading: "Energy balance", law: stirling ? "Δu + Δe = q − w" : "Δh = q − w",
+    detail: stirling ? row("In regenerator",amount(s.inventory ?? s.stored)) : row("Working fluid",path.dome ? demo.fluid + " · " + s.phase : demo.fluid),
+    rows: row("Net heat so far",amount(s.Q)) + row(stirling ? "Gas work" : "Shaft work",amount(s.W))
+      + row(stirling ? "Change in stored energy" : "Enthalpy change",amount(delta)),
+    note: stirling ? "The energy includes both the gas and the regenerator."
+      : "Heat in and shaft work out are positive. All values are per kilogram.",
+  };
+}
+
+export function systemSummary(demo, { path }) {
+  if (demo.name === "temperature") return contactSummary(path);
+  if (demo.name === "four-stroke") {
+    const fuel = path.diesel ? "Diesel" : "Petrol";
+    const action = path.diesel ? "Injection starts" : "Spark fires";
+    return `<h2>${fuel} · two turns</h2><dl>
+      ${path.heat ? row(action, path.trigger+"°") + row("Heat release",path.start+"–"+path.finish+"°") : row("Fuel","Off")}
+      ${row("Peak pressure",fixed(path.peak.P/100)+" bar at "+Math.round(path.peak.deg)+"°")}
+      ${row("Net work",fixed(path.W)+" J")}${path.heat ? row("Indicated efficiency",pct(path.W/path.heat)) : ""}
+      </dl><p>${path.heat ? "The model prescribes the burn rate. Valve losses, friction and heat loss to the walls are omitted." : "With the fuel off, expansion returns the compression work. Both valves open to the same pressure."}</p>`;
+  }
+  if (demo.name === "vortex") return `<h2>Cooling from compressed air</h2>
+    <dl>${row("Cooling per kg supplied", amount(path.cooling))}
+    ${row("Entropy generated",fixed(1000 * path.entropy)+" J/(kg·K)")}</dl>
+    <p>The assumed temperature gap is a fraction of the ideal expansion drop of ${fixed(path.idealDrop)} K. This sets a scale for the two outlets. Actual performance depends on the tube and valve.</p>`;
+  const { states, heat, rejected, W } = path;
+  if (demo.name === "staged-combustion") {
+    const mode = path.variant === "full" ? "Each pump sends " + pct(path.split) + " of its stream to the opposite preburner."
+      : "The preburner takes " + pct(path.split) + " of the " + (path.variant === "fuel" ? "oxygen" : "fuel") + ". The rest bypasses the turbine.";
+    return `<h2>Where the heat is released</h2><p>${mode}</p><dl>
+      ${row(path.variant === "full" ? "Both preburners" : "Preburner",power(path.early))}
+      ${row("Main chamber",power(path.main))}${row("Total",power(path.total))}</dl>
+      <p>In this idealised reaction, ${pct(path.early/path.total)} of the chemical energy is released before the turbines. Only part of that energy drives the pumps.</p>`;
+  }
+  if (demo.name === "ramjet") {
+    const result = path.thrust < 0 ? "The exhaust leaves more slowly than air enters, so the engine produces net drag."
+      : path.thrust === 0 ? "Air enters and leaves at the same speed. Net thrust is zero."
+      : "The exhaust leaves faster than air enters. The difference in speed gives the thrust per unit mass flow.";
+    return `<h2>From intake to exhaust</h2><dl>${row("Flight speed",fixed(states[0].speed)+" m/s")}
+      ${row("Exhaust speed",fixed(states[4].speed)+" m/s")}${row("Exit Mach number",fixed(states[4].mach,2))}</dl><p>${result}</p>`;
+  }
+  if (demo.steady) {
+    const { burn } = path;
+    return `<h2>Excess air</h2><p>The reaction above uses just enough oxygen. With ${fixed(burn.excess,2)} times the required air, ${fixed(1000*burn.products.O2)} g of oxygen passes through unused.</p>
+      <p>At ${kPa(states[1])} kPa, heat raises the air temperature by ${fixed(states[2].T - states[1].T)} K in the turbine model.</p>`;
+  }
+  const cold = demo.name === "refrigeration";
+  const headline = cold ? "Cooling and heating" : "One full cycle";
+  const rows = cold ? [["Heat absorbed",heat],["Compressor input",-W],["Heat delivered",rejected]]
+    : [["Heat supplied",heat],["Heat rejected",rejected],["Net work",W]];
+  let note;
+  if (cold) {
+    const ideal = states[0].T / (states[2].T - states[0].T);
+    note = `Cooling COP ${fixed(path.cop,2)} · Heating COP ${fixed(path.cop+1,2)}. At the same evaporating and condensing temperatures, the Carnot limits are ${fixed(ideal,2)} and ${fixed(ideal+1,2)} respectively.`;
+  } else if (demo.name === "rankine") {
+    const outlet = states[3];
+    note = `The turbine delivers ${amount(states[2].h-outlet.h)}. ${outlet.quality === null ? "Superheated steam leaves the turbine." : "Liquid at the outlet accounts for " + pct(1-outlet.quality) + " of the mass."}`;
+  } else if (demo.name === "brayton") {
+    note = `The turbine produces ${amount(path.gross)}. The compressor uses ${amount(path.drive)}, or ${pct(path.drive/path.gross)} of that output.`;
+  } else if (path.drive === "gamma") {
+    note = `The net work is the area inside the P–v loop. At ${path.regeneration}% recovery, efficiency is ${pct(path.efficiency)}. The Carnot limit is ${pct(path.carnot)}.`;
+  } else {
+    note = `The regenerator recovers ${amount(path.recovered)} each cycle. At full recovery the efficiency reaches the Carnot limit of ${pct(path.carnot)}.`;
+  }
+  const drive = path.drive === "wheel" || path.drive === "gamma" ? `<h2>Shared flywheel</h2>
+    <p>With 1 g of air, the flywheel turns from ${fixed(path.minRpm,0)} to ${fixed(path.maxRpm,0)} rpm against a ${fixed(path.torque,2)} N·m load. Select Speed to compare inertias.</p>` : "";
+  return `<h2>${headline}</h2><dl>${rows.map(([name,value]) => row(name,amount(value))).join("")}</dl><p>${note}</p>${drive}`;
+}
+
+const fuels = `<h3>Fuel and air</h3>
+  <p>The burner uses a basis of 1 kg of air. Dry air is approximated by one mole of oxygen for every 3.76 moles of nitrogen. The air ratio λ divides the amount supplied by the amount needed for complete combustion. Above one, extra oxygen and nitrogen absorb some of the energy.</p>
+  <p>Each gram of methane releases about 50 kJ and each gram of hydrogen about 120 kJ, assuming the water stays gaseous. These are lower heating values calculated from the formation enthalpies of the gases. Hydrogen has no carbon in this reaction. The model omits other emissions and the energy required to produce the fuel.</p>
+  <p>The outlet estimate uses ΔT = q / cₚ with constant cₚ = 1.0045 kJ/(kg·K) for air. The chemistry accounts for the fuel mass. The turbine model neglects that small addition to the air stream, changes in heat capacity, dissociation, heat loss and pressure drop. This is an air-standard estimate of turbine inlet temperature.</p>`;
+const fluids = `<h3>Following a kilogram of fluid</h3>
+  <p>The timeline follows one kilogram through steady components. Heat entering the fluid and shaft work leaving it count as positive. Neglecting changes in kinetic and gravitational energy, the first law gives Δh = q − w.</p>
+  <p>On T–s the axes are temperature and specific entropy. P–h shows pressure on a logarithmic scale against specific enthalpy. The saturation curve bounds the mixture of liquid and vapour. Inside it, x is the vapour mass fraction. A dash means quality is undefined in that single phase.</p>
+  <p>Properties are interpolated from tables generated with CoolProp. The paths within machines illustrate changes between the inlet and outlet. Playback speed does not measure residence time. Pressure drops in heat exchangers are neglected.</p>`;
+
+export const systemGuides = {
+  temperature:contactGuide,
+  "four-stroke": `<h3>Two crank revolutions</h3>
+    <p>Start at top dead centre. The inlet valve opens for the first 180°. The piston descends and fills the cylinder. From 180° to 360° both valves stay shut while the piston compresses the charge. The burning gas expands during the power stroke. At 540° the exhaust opens and pressure drops. The piston pushes exhaust out until 720°.</p>
+    <h3>Petrol and diesel</h3>
+    <p>Petrol (gasoline) enters mixed with air. A spark starts the burn. In the diesel model only air enters during intake. Sprayed fuel ignites in the hot compressed air after an illustrative delay of 8° of crank travel. The spray ends halfway through the burn. Select the other fuel to load its example compression ratio, advance and burn duration.</p>
+    <p>Advance is measured before the second top dead centre at 360°. The reported peak uses one-degree samples. The vertical dashed line marks the spark or start of injection. The shaded band shows heat release. The two lower curves show relative valve lift. Select P–V to see the work enclosed by the loop. Intake and exhaust overlap at 1 bar.</p>
+    <h3>Open cylinder</h3>
+    <p>Positive work leaves the gas. Hₙₑₜ is the enthalpy carried in minus that carried out. Each cycle begins with residual gas in the clearance volume. Inlet air at 300 K mixes with it. Opening the exhaust releases gas at fixed volume until it reaches 1 bar. At the end of exhaust some hot gas remains for the next intake.</p>
+    <p>The gas is ideal air with γ = 1.4. The total volume at bottom dead centre is 500 mL. Fuel energy enters as prescribed heat. At fraction x of the burn interval the released fraction is (1 − cos πx)/2. Fuel mass, reaction chemistry, knock, misfire, wall losses and valve restrictions are omitted. These are illustrative timings. Playback slows both revolutions equally.</p>`,
+  vortex: `<h3>How can one inlet produce two temperatures?</h3>
+    <p>Compressed air enters tangentially. An outer vortex travels towards the hot valve. Part of the flow turns back along the core towards the cold outlet. The helix and valve positions illustrate the paths. Both streams flow simultaneously.</p>
+    <p>The upstream compressor supplies the pressure difference. The tube itself has no rotor. Air exchanges energy internally as it swirls. The detailed fluid dynamics of the separation are beyond this balance model.</p>
+    <h3>Follow one kilogram of air</h3>
+    <p>Let f be the fraction leaving cold. With no heat exchange or shaft work, the two outlet enthalpy flows sum to the inlet flow. For ideal air with constant cₚ = 1.0045 kJ/(kg·K) this gives Tᵢₙ = fT꜀ + (1 − f)Tₕ. Temperatures refer to streams brought to rest. Both outlets discharge at 1 bar.</p>
+    <p>The chart axes stay fixed. Pressure, inlet temperature and separation change the curves. Adjusting the cold fraction moves the marker along each curve.</p>
+    <p>The balance needs a second input. Set the difference D = Tₕ − T꜀ as a fraction of the ideal isentropic temperature drop Tᵢₙ[1 − (Pₒᵤₜ/Pᵢₙ)<sup>2/7</sup>]. This reference scale is a teaching assumption. No valve calibration or computational fluid dynamics is implied.</p>
+    <p>Then T꜀ = Tᵢₙ − (1 − f)D and Tₕ = Tᵢₙ + fD. If cold air warms back to inlet temperature, the cooling per kilogram supplied is cₚf(1 − f)D. It peaks at f = ½ for a fixed gap. A real tube's gap also depends on f.</p>
+    <p>Entropy generated per kilogram is cₚ[f ln(T꜀/Tᵢₙ) + (1 − f) ln(Tₕ/Tᵢₙ)] + R ln(Pᵢₙ/Pₒᵤₜ), with R = 0.287 kJ/(kg·K).</p>`,
+  "staged-combustion": `<h3>Why two stages of combustion?</h3>
+    <p>Both fuel and oxygen come from tanks. The pumps raise their pressure. A preburner reacts part of the propellants, making hot gas that spins a turbine. Its shaft drives the pumps. The turbine exhaust still contains unreacted propellant and goes into the main chamber. Hot products then expand through the nozzle.</p>
+    <p>In this closed cycle all the propellant reaches the main chamber. In an open gas-generator cycle the turbine exhaust leaves separately. “Closed” refers to that routing. The rocket still expels mass.</p>
+    <h3>Follow the split</h3>
+    <p>In fuel-rich mode all fuel goes through the preburner with a fraction of the oxygen. In oxidiser-rich mode all oxygen takes that route with a fraction of the fuel. The rest passes directly to the main chamber. In full flow, each pump sends a fraction of its stream to the opposite preburner. Each turbine drives its own pump.</p>
+    <p>Ribbon widths show mass flow. The colours track the original tanks even after reaction. Dots mark the active branches. In Heat, blue marks heat released in the preburners and orange marks heat released in the main chamber. The machines run simultaneously and the animation follows the flow.</p>
+    <h3>Ideal heat release</h3>
+    <p>For CH₄ + 2O₂ → CO₂ + 2H₂O, rounded formula masses give 16 g of methane per 64 g of oxygen. The overall mixture has exactly enough oxygen. Each 80 g releases about 802 kJ with gaseous water. At each preburner the scarcer reactant sets how much can burn. If the crossfeed fraction is x, one preburner releases x of the total chemical energy and two release 2x.</p>
+    <p>The heat plot tracks chemical power released up to the selected point. Motion through each region is illustrative. The model leaves out real rich-gas chemistry, pump and turbine performance, pressures, ignition and thrust. The slider ranges are teaching examples.</p>`,
+  ramjet: `<h3>Compression without a compressor</h3>
+    <p>A ramjet relies on forward speed. Air slows in a diffuser, burns fuel at subsonic speed and expands through a nozzle. The engine carries fuel and gets oxygen from the air. A staged-combustion rocket carries both.</p>
+    <p>Follow a kilogram of air in the engine frame. Enthalpy h = cₚT and kinetic energy k = u²/2000 are in kJ/kg when u is in m/s. The change in their sum equals heat added. The blue band shows kinetic energy above the orange enthalpy band.</p>
+    <h3>Static and total pressure</h3>
+    <p>Air enters at 300 K and 100 kPa. With γ = 1.4 and cₚ = 1.0045 kJ/(kg·K), the total temperature ratio Tₜ/T = 1 + M²/5 and the total pressure ratio Pₜ/P = (Tₜ/T)<sup>3.5</sup>. Recovery is the fraction of inlet total pressure retained after diffusion. Static pressure rises as the air slows even if total pressure falls.</p>
+    <p>The diffuser slows air to Mach 0.2. Heat is added at constant pressure and Mach number. An ideal nozzle expands to ambient pressure. Neglecting fuel mass, thrust per unit air flow is exit speed minus flight speed. One m/s is one newton per kg/s. A negative result means drag.</p>
+    <p>This air-standard model assumes constant heat capacity. It omits shocks, real inlet and burner geometry, fuel chemistry and starting. The marker follows the same air as the chart. Select Pressure or Energy to compare the bars below the engine with the chart. The diagram interpolates between stations and the playback rate is illustrative.</p>`,
+  stirling: `<h3>Gamma engine</h3>
+    <p>The flame heats the left end of the long cylinder. A displacer shuttles sealed air through a regenerator to the cool end. The smaller power piston changes the total volume. Separate crankpins on one shaft keep the displacer ahead of the power piston. Drag the flywheel, then select Motion to compare their timing. The flat view separates the crank planes for clarity.</p>
+    <p>In Isometric or Perspective, select Rotate. Drag away from the wheel or focus the diagram and use the arrow keys. Drag the gamma flywheel itself to turn the crank. Turn Rotate off to keep that angle. Home and Reset view restore the initial camera.</p>
+    <p>Each space stays at its reservoir temperature. Both have the same pressure, so P = R / (vₕ/Tₕ + v꜀/T꜀). The volumes are per kilogram of the whole charge. The displayed temperature is a mass-weighted mean. The power piston does work ∫P dv. The heat and volume changes overlap throughout a turn.</p>
+    <p>The regenerator recovers a fraction of the enthalpy carried by the air between the spaces. The chamber walls have ideal thermal contact with the reservoirs. The model neglects pressure drops, rod volume and mechanical losses.</p>
+    <h3>Ideal cycle with cams or pistons</h3>
+    <p>The specific energy balance uses 1 kg of ideal air. The air expands at the hot temperature and compresses at the cold temperature. As the air moves between chambers, the total volume stays fixed. The drawing divides that volume between the two pistons and shows a single mean gas temperature.</p>
+    <h3>Shared flywheel</h3>
+    <p>In Ideal cams both pistons drive one flywheel. The orange roller follows the outer groove and the blue roller follows the inner one. These cam profiles give each ideal leg a quarter turn. Both pistons move during a transfer while the total volume stays fixed. Choose Pistons only to hide the drive.</p>
+    <p>Speed plots shaft rpm against angle. The wheel stores energy according to K = ½Iω². The light reference has I = 0.04 kg·m². At a fixed shaft angle a wheel with greater inertia experiences the same change in kinetic energy with a smaller change in speed.</p>
+    <p>The example uses a 1 g charge, so 1 kJ/kg of specific work gives 1 J of shaft work. The wheel starts at 900 rpm. A constant load torque Wₙₑₜ/(2π) draws the net work over a turn. So ΔK = W − Wₙₑₜθ/(2π) with θ in radians. The model neglects back pressure, friction and follower inertia. Playback is slowed down.</p>
+    <h3>Work and heat in the ideal four-step cycle</h3>
+    <p>At fixed temperature w = RT ln(v₂/v₁). The net work is R(Tₕ − T꜀) ln r, where r is the expansion ratio. Air uses R = 0.287 and cᵥ = 2.5R in kJ/(kg·K).</p>
+    <p>The regenerator stores a fraction ε of cᵥ(Tₕ − T꜀) while the air cools. It returns that energy during heating. Only the shortfall needs external heat. The balance includes both gas energy u and energy e stored in the regenerator. At ε = 1 the efficiency reaches 1 − T꜀/Tₕ.</p>`,
+  combustion: fuels,
+  brayton: `<h3>One shaft, two machines</h3>
+    <p>Switch to Burner to inspect the same fuel and air at steady flow. The timeline waits while you change the mixture. Turbine cycle returns to the previous position. Inlet and Outlet jump to the corresponding states on the cycle.</p>
+    <p>Air enters at 300 K and 100 kPa. The compressor spends shaft work raising the pressure. The combustor adds heat at constant pressure. The turbine expands the hot gas back to the inlet pressure and drives both the compressor and the load.</p>
+    <p>For an ideal compressor the temperature ratio is the pressure ratio raised to 2/7. Divide its ideal temperature rise by compressor efficiency. Multiply the ideal expansion temperature drop by turbine efficiency. Work per kilogram equals cₚ times the corresponding temperature change in magnitude.</p>
+    <p>The final leg accounts for the heat carried away as fresh air replaces exhaust. It closes the air-standard diagram. The exhaust does not recirculate in the drawing. The paths inside the compressor and turbine are illustrative polytropes.</p>` + fuels,
+  rankine: `<h3>Turning steam into work</h3>
+    <p>An ideal pump raises the pressure of liquid water. Heating brings the liquid to the chosen boiling point, then turns it into steam at constant pressure and temperature. Superheat measures how far the steam temperature rises above that boiling point.</p>
+    <p>The turbine delivers an adjustable fraction of the ideal isentropic enthalpy drop. The condenser removes heat until only saturated liquid remains. Net work is turbine output minus pump input. Efficiency divides net work by boiler heat.</p>
+    <p>The boiler and condenser temperatures set saturation pressures. The pump calculation retains the first pressure correction to liquid specific volume.</p>` + fluids,
+  refrigeration: `<h3>Moving heat uphill</h3>
+    <p>The compressor takes in saturated R134a vapour. Its work equals the ideal isentropic enthalpy rise divided by compressor efficiency. Heat leaves through the condenser until the refrigerant is saturated liquid.</p>
+    <p>The valve reduces pressure at fixed enthalpy. Some liquid flashes into vapour. In the evaporator, the remaining liquid boils as it takes up heat from the cold space.</p>
+    <p>Refrigerator COP divides heat absorbed by compressor work. Heat pump COP instead uses heat delivered. The delivered heat includes the compressor work, so heating COP is exactly one larger. COP can exceed one because the device moves heat.</p>
+    <p>For a reversible Carnot refrigerator, COP = T꜀/(Tₕ − T꜀). The comparison uses the evaporating and condensing temperatures in kelvin as the two reservoir temperatures.</p>` + fluids,
+};

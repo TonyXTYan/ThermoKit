@@ -1,0 +1,162 @@
+import { statistics } from "./statistics.js";
+import { choice, define, range } from "./kit/define.js";
+import { state, process, paths, carnot, defaultInteractions } from "../js/thermo.js";
+import { hottest, gasFloor, firstFloor, hotFloor, coldLimits } from "./temperature.js";
+import { engineCycle } from "../js/engine.js";
+import { contact } from "../js/contact.js";
+import { contactStage } from "./contact.js";
+import { contactChart } from "./contact-plot.js";
+import { systems } from "./systems.js";
+import { crank } from "./crank.js";
+import { crankTimeline } from "./machine.js";
+import { chamber, carnotCapacity } from "./chamber.js";
+import { chart } from "./chart.js";
+
+const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
+const model = choice("Equation of state", [
+  ["ideal", "Ideal gas"], ["vdw", "van der Waals"], ["virial", "Virial expansion (through B₃)"],
+], "ideal");
+const colour = choice("Particle colour", [
+  ["thermal", "Temperature scale"], ["blackbody", "Blackbody (brightened)"],
+], "thermal", { look: true });
+const interacting = p => p.model !== "ideal";
+const gasSettings = {
+  dim, model,
+  a: range("Attraction a", [0, 1200, 10], defaultInteractions.a, { unit: "J·L/mol²", when: interacting }),
+  b: range("Excluded volume b", [0, 1.2, 0.01], defaultInteractions.b, { unit: "L/mol", when: interacting }),
+};
+const amount = range("Amount of gas", [0.5, 2, 0.05], 1, { unit: "mol" });
+const initial = floor => range("Initial temperature", [10, hottest, 5], 300,
+  { unit: "K", limits: p => [floor(p), hottest] });
+const scale = (label, min, max, value) => range(label, [min, max, 0.05], value, { unit: "×" });
+const pictures = { stage: chamber, chart };
+const clock = (end) => ({ end, pace: () => 1 / 3, step: 1, unit: "leg" });
+
+// Position counts legs of a path. It has no physical time scale.
+function simulation(model) {
+  return {
+    t: 0,
+    seek(t) { this.t = t; },
+    advance(by) { this.t += by; },
+    frame() {
+      const { path } = model;
+      const leg = Math.min(path.kinds.length - 1, Math.floor(this.t));
+      return { ...model, t: this.t, leg, kind: path.kinds[leg], gas: path.at(this.t) };
+    },
+  };
+}
+
+export const gas = define({
+  name: "ideal-gas", title: "Gas laws", tab: "Gas laws",
+  line: "Drag the piston. How does the pressure change?",
+  pictures, clock: clock(1),
+  params: {
+    ...gasSettings,
+    kind: choice("Process", [
+      ["isothermal", "Isothermal"], ["isobaric", "Isobaric"], ["isochoric", "Isochoric"], ["adiabatic", "Adiabatic"],
+    ], "isothermal"),
+    volume: range("Volume", [8, 36, 0.1], 24, { unit: "L", when: p => p.kind !== "isochoric" }),
+    finalT: range("Final temperature", [10, hottest, 5], 450, {
+      unit: "K", when: p => p.kind === "isochoric", limits: p => [gasFloor(p, true), hottest],
+    }),
+    startT: initial(gasFloor), amount, colour,
+  },
+  simulate(params) {
+    const { dim, model, kind, startT, amount, volume, finalT } = params;
+    const a = state(amount, startT, 16, Number(dim), model, params);
+    const fixed = kind === "isochoric";
+    const x0 = fixed ? a.T : a.V;
+    const x1 = fixed ? finalT : volume;
+    const locus = x => process(a, kind, x);
+    const at = t => locus(x0 + t * (x1 - x0));
+    const path = { kinds: [kind], states: [at(0), at(1)], at };
+    return simulation({ path, locus, limits: fixed ? [gasFloor(params, true), hottest] : [8, 36], capacity: 36 });
+  },
+});
+
+export const temperature = define({
+  name: "temperature", title: "What is temperature?", tab: "Temperature", system: true, fluid: "Helium and argon",
+  line: "Which way will heat flow? Connect the two sealed gases. The colder gas gains more entropy per joule than the hotter gas loses.",
+  clock: {end:1, pace:()=>1/6, step:.1, unit:"fraction"},
+  pictures: {stage:contactStage, chart:contactChart}, plots:["slope","equilibrium","atoms"],
+  params: {
+    dim,
+    ta: range("Helium · initial temperature", [150,900,5], 600, {unit:"K"}),
+    tb: range("Argon · initial temperature", [150,900,5], 300, {unit:"K"}),
+    na: range("Helium", [.5,4,.1], 1, {unit:"mol"}),
+    nb: range("Argon", [.5,4,.1], 2, {unit:"mol"}),
+  },
+  simulate(params) {
+    const at = f => contact(params,f);
+    return simulation({path:{params, kinds:["contact"], states:[at(0),at(1)], at}});
+  },
+});
+
+export const first = define({
+  name: "first-law", title: "First law of thermodynamics", tab: "First law",
+  line: "Which path makes the gas do more work?",
+  pictures, clock: clock(2),
+  params: {
+    ...gasSettings,
+    route: choice("Path", [["heat", "Raise pressure first"], ["expand", "Expand first"]], "heat"),
+    pressure: scale("Pressure ratio", 1.2, 2.5, 2),
+    expansion: scale("Volume ratio", 1.2, 2.5, 2),
+    startT: initial(firstFloor), colour,
+  },
+  simulate(params) {
+    const { dim, model, route, startT, pressure, expansion } = params;
+    const both = paths(state(1, startT, 12, Number(dim), model, params), pressure, expansion);
+    const i = route === "heat" ? 0 : 1;
+    return simulation({ path: both[i], other: both[1 - i], capacity: 32 });
+  },
+});
+
+export const engine = define({
+  name: "carnot", title: "Carnot engine", tab: "Carnot",
+  line: "Follow the cycle, then reverse it to pump heat from cold to hot.",
+  pictures, clock: clock(4),
+  params: {
+    ...gasSettings,
+    mode: choice("Machine", [["engine", "Heat engine"], ["fridge", "Refrigerator"], ["pump", "Heat pump"]], "engine"),
+    hot: range("Hot reservoir", [15, hottest, 5], 500, { unit: "K", limits: p => [hotFloor(p), hottest] }),
+    cold: range("Cold reservoir", [10, hottest - 5, 5], 300, { unit: "K", limits: coldLimits }),
+    ratio: scale("Hot isotherm ratio", 1.2, 3, 2),
+    colour,
+  },
+  simulate(params) {
+    const { dim, model, hot, cold, ratio, mode } = params;
+    const initialSize = 10;
+    const path = carnot(1, hot, cold, ratio, initialSize, mode !== "engine", Number(dim), model, params);
+    // Size the ruler for the whole ratio slider. The ideal adiabat gives
+    // the largest stroke because excluded volume reduces the expansion.
+    const maximum = initialSize * engine.params.ratio.max * (hot / cold) ** (Number(dim) / 2);
+    return simulation({ path, capacity: carnotCapacity(maximum) });
+  },
+});
+
+export const machine = define({
+  name: "engines", title: "Piston engines", tab: "Otto & Diesel",
+  line: "Compare Otto and Diesel cycles with ideal air. Change the flywheel inertia and watch the shaft speed.",
+  pictures: { stage: crank, chart }, clock: clock(4),
+  params: {
+    cycle: choice("Cycle", [["otto", "Otto"], ["diesel", "Diesel"]], "otto"),
+    compression: range("Compression ratio", [6, 20, 0.1], 10, { unit: "×" }),
+    heat: range("Heat input per cycle", [300, 900, 5], 750, { unit: "J" }),
+    inertia: range("Flywheel inertia", [0.04, 0.20, 0.01], 0.08, { unit: "kg·m²" }),
+  },
+  simulate(params) {
+    const path = engineCycle(params);
+    const other = engineCycle({ ...params, cycle: params.cycle === "otto" ? "diesel" : "otto" });
+    return simulation({ path, other, capacity: path.states[0].V, crankTime: crankTimeline(path) });
+  },
+});
+
+const processLabs = systems.map(spec => define({
+  ...spec, system: true, clock: clock(4),
+  simulate(params) {
+    const path = spec.calculate(params);
+    return simulation({ path, crankTime: path.drive === "wheel" || path.drive === "gamma" ? crankTimeline(path) : null });
+  },
+}));
+
+export const labs = [gas, temperature, first, engine, machine, ...processLabs, ...statistics];

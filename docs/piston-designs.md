@@ -1,0 +1,167 @@
+# Piston engines in ThermoKit
+
+Pause each engine halfway through expansion. Which moving part changes the
+total volume of gas? Where does the heat enter? The answers distinguish the
+mechanisms even when their pressure–volume diagrams look similar.
+
+## Three ways to arrange a Stirling engine
+
+A Stirling engine keeps its gas inside. A flame, a heated plate or another
+external source supplies heat through the wall. A regenerator stores some of
+the energy carried by gas moving towards the cold end and gives it back on
+the return trip.
+
+| Layout | What moves | What to look for |
+| --- | --- | --- |
+| Alpha | A sealed piston in each of two cylinders, one hot and one cold | Both pistons change the total volume. Gas passes between the cylinders through the heat exchangers. The hot piston needs a seal that tolerates heat. |
+| Beta | A displacer and a sealed power piston in a common cylinder | The displacer shuttles gas between the ends. The two parts need clearance throughout the turn, often with one rod passing through the other piston. |
+| Gamma | A displacer in one cylinder and a power piston in a separate communicating cylinder | A passage connects the cold space to the power piston. This makes the two motions easy to see. The passage also adds gas volume that neither piston sweeps. |
+
+The [Cambridge Hands-On Science demonstration][chaos] uses a mug to heat a
+gamma engine. ThermoKit shows the same division of jobs with a horizontal
+heated tube and a separate parallel power cylinder. The [University of
+Minnesota ME 4053 design brief][beta] illustrates a beta alternative with
+two connecting rods on a common crankshaft. Either arrangement can use
+one flywheel. The [MathWorks gamma example][mathworks] connects both sliders
+to a single flywheel with the two cranks set a quarter-turn apart.
+
+The blue and orange crank arms are fixed to opposite ends of a common
+shaft. The shaft runs through two bearings and one flywheel. Each arm has
+a short outboard pin so the connecting rod can pass the centre of the shaft
+without striking it. The dashed centreline in the fixed cutaway shows the
+shaft behind the spokes. The lead slider represents re-indexing one crank
+arm on the shaft between runs. Both arms turn at the same angular speed.
+
+### Follow one gamma revolution
+
+In [ThermoKit's gamma model](../js/gamma.js), start with the power piston at
+minimum volume. With a 90° lead the displacer reaches maximum hot space
+a quarter-turn later. The power piston is still moving outwards. At 180°
+the total volume reaches its maximum. During the return stroke more gas
+occupies the cold side, reducing the work needed for compression.
+
+The model ignores displacer rod volume. Every increase in hot space caused
+by the displacer takes the same volume from the cold space. Only the power
+piston changes the total. A route around or through the displacer must remain
+open, including at both extremes of travel. Sealing it like a second power
+piston would trap two charges and defeat the mechanism.
+
+The hot and cold zones share a pressure. For ideal gas of mass *m*,
+
+**P = mR / (Vₕ/Tₕ + V꜀/T꜀).**
+
+This follows by adding the two zone masses, each equal to PV/(RT). The
+displayed mean temperature averages the zones by mass. Gas flow reverses
+when the hot-side mass stops rising or falling, which can happen before
+the displacer reaches the end of its stroke.
+
+Compare this rounded loop with the [ideal two-piston cycle](../js/stirling.js)
+in the [ME 40 Stirling exercise][ideal]. Its two isotherms and two
+constant-volume transfers separate the processes for study. Both sliders of
+a crank-driven gamma engine move through most of each turn. The two models
+also account for heat recovery differently. One follows the internal energy
+of a fixed charge during each transfer. The other follows the enthalpy
+carried by the mass crossing between zones.
+
+## Carnot and the reversible limit
+
+The [OpenStax Carnot cycle][carnot] needs two reservoirs and a way to
+insulate the gas. In [ThermoKit](../js/thermo.js) the piston first moves
+out while heat enters at the hot temperature. It continues out under
+insulation until the gas reaches the cold temperature. Compression then
+rejects heat to the cold reservoir before insulated compression returns the
+gas to its starting point.
+
+The piston illustrates a succession of equilibrium states. Playback time
+does not specify shaft speed or engine power. Try changing the gas model at
+fixed reservoir temperatures. The loop area can change while the reversible
+efficiency remains 1 − T꜀/Tₕ, with both temperatures in kelvin.
+
+## Otto and Diesel on the same crank
+
+The [ME 40 Otto][otto] and [Diesel][diesel] exercises use the same
+air-standard comparison as [ThermoKit](../js/engine.js). Both compress
+and expand a closed charge adiabatically and reversibly. Pause at the
+start of heat addition.
+
+| Model | What the piston does as heat enters | What the pressure–volume plot shows |
+| --- | --- | --- |
+| Otto | Remains at top dead centre | Pressure rises vertically at fixed volume. |
+| Diesel | Starts its outward stroke | Volume increases at constant pressure until heat addition ends. |
+
+Both reject heat at bottom dead centre. The animation holds the crank at
+dead centre to make instantaneous heat exchange visible. The model fits
+one closed loop into 360°. A conventional four-stroke engine also needs
+intake and exhaust strokes, completing a cycle in 720°. The
+[Cantera diesel example][cantera] shows how valves and injection near top
+dead centre enter that longer sequence. The lab's heat arrows stand for
+energy crossing the model boundary. They do not specify valve or ignition
+timing.
+
+## Two crank revolutions in the four-stroke lab
+
+Switch to **Four-stroke** for the valve events and finite burn interval.
+**Petrol** uses a premixed charge. **Diesel** admits only air on the first
+stroke. The [Cantera example][cantera] illustrates how valve flows and
+fuel injection can be modelled with finite rates. ThermoKit uses the
+following simplified schedule to isolate the effect of heat release.
+
+| Crank angle | Mechanical event | Energy transfer |
+| --- | --- | --- |
+| 0–180° | Inlet opens as the piston moves down | Gas entering brings enthalpy. |
+| 180–360° | Both valves shut, piston rises | Compression raises temperature. The spark or injection can occur before top dead centre. |
+| 360–540° | Expanding gas drives the piston down | Heat release can continue while the gas does work. |
+| 540–720° | Exhaust opens, then the piston rises | Pressure first falls at fixed volume. Hot exhaust leaves and a small residual remains. |
+
+The example spark fires 15° before top dead centre and starts a 36° burn.
+Diesel injection starts 8° before top dead centre. An illustrative 8° delay
+precedes the 54° burn. The spray symbol lasts through the first half of
+the burn. The larger view of the plug or nozzle is a timing aid. The lab
+does not compute flame shape or predict ignition. See the [energy balance
+and residual gas derivation](../README.md#four-stroke-petrol-and-diesel).
+
+### Check the moving parts
+
+The [EXUDYN piston engine example][exudyn] separates the shaft bearings,
+crank webs and offset crankpin. A connecting rod pivots on that pin and on
+the piston's gudgeon pin. The cylinder guides the piston along one axis.
+A flywheel on the shaft stores energy between strokes and needs axial
+clearance from the rod's sweep.
+
+Two checks help when inspecting a cutaway.
+
+1. Follow both ends of the rod for a full turn. If its length is *L* and
+   the crank radius is *a*, its axial projection is
+   √(L² − a² sin² θ). The piston travels 2a. Measure this in the mechanism's
+   plane because an angled view foreshortens the rod.
+2. Check the gas space above the crown. ThermoKit sets the **total volume
+   at bottom dead centre** to 500 mL. At compression ratio 10 the clearance
+   volume is 500/10 = 50 mL and the swept volume is 450 mL. Calling this a
+   500 mL displacement would overstate the stroke volume.
+
+These are kinematic and thermodynamic teaching models. Bearing loads,
+lubrication, thermal expansion, leakage and friction would all need separate
+checks before building hardware.
+
+## Sources and credits
+
+The linked teaching materials and simulations informed this comparison.
+ThermoKit uses its own diagrams and calculations.
+
+- MathWorks, [Gamma Stirling Engine][mathworks], example archived in GammaStirlingEngineParams.
+- Cambridge Hands-On Science, [Engines][chaos], working gamma and four-stroke demonstrations.
+- University of Minnesota, [Stirling Engine Analysis & Flywheel Design][beta], ME 4053, 2025, course brief archived by Chenshuo Aiden Wang.
+- MTSN Lab, ME 40 thermodynamics notebooks on [Stirling][ideal], [Otto][otto] and [Diesel][diesel] cycles.
+- OpenStax, Rice University, [University Physics Volume 2, The Carnot Cycle][carnot].
+- Johannes Gerstmayr, [EXUDYN piston engine example][exudyn].
+- Cantera developers, [Diesel-type internal combustion engine simulation][cantera].
+
+[mathworks]: https://github.com/huangyuxin1217/GammaStirlingEngineParams/blob/64b5aa73a4dbd5bc5e8980e289e2571bea088a2d/GammaStirlingEngineExample/GammaStirlingEngineExample.m
+[chaos]: https://github.com/Cambridge-Hands-On-Science/Experiments/blob/86d0cee0a1fdd5dac68ec9d8f43e0262f6b6fc9b/Experiments/Engineering/Engines.md
+[beta]: https://github.com/chenshuo-aiden-wang/Stirling_Flywheel_Analysis/blob/7c394ad9283969d470fd4269057fae054694c0c9/project_folder/Project01_StirlingEngine_description.pdf
+[ideal]: https://github.com/mtsn-lab/me40/blob/558d1216a7922c5a2f353de24a097a6d486fd7a4/scripts/stirlingCycleAir.ipynb
+[otto]: https://github.com/mtsn-lab/me40/blob/558d1216a7922c5a2f353de24a097a6d486fd7a4/scripts/ottoCycle.ipynb
+[diesel]: https://github.com/mtsn-lab/me40/blob/558d1216a7922c5a2f353de24a097a6d486fd7a4/scripts/dieselCycle.ipynb
+[carnot]: https://github.com/openstax/osbooks-university-physics/blob/12ebc76dc68a2026b8f6a7b876234d438568836d/modules/m58406/index.cnxml
+[exudyn]: https://github.com/jgerstmayr/EXUDYN/blob/ab699d7f177609a6c40750702187140d28457c07/python/Examples/demos/pistonEngine.py
+[cantera]: https://github.com/Cantera/cantera/blob/01dc5fd1ad71a279fa81ff300ae6031e6d83fa08/samples/python/reactors/ic_engine.py

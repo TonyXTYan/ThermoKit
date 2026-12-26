@@ -1,0 +1,149 @@
+# ThermoKit in Lean
+
+The [Lake package](../lean/) contains 85 machine-checked theorems. It uses
+Lean 4.36.0 and its standard library. It has no external packages or
+submodules. The experiments still run entirely offline without Lean.
+
+## Reproduce the checks
+
+From the project root, with Lean available through elan or the matching
+toolchain on PATH, run the following commands. The last step also uses
+Node.js 22.7 or newer to inspect the JavaScript registry.
+
+```sh
+cd lean
+lake build
+lake env lean Check.lean
+```
+
+The [audit](../lean/Check.lean) compares the lab keys with the theorem
+namespaces, requires a theorem in each and inspects the dependencies of
+every public ThermoKit theorem. It rejects extra axioms, including any
+admitted proof. The allowed Lean foundations are propositional
+extensionality, classical choice and quotient soundness.
+
+## Scope
+
+Each result is an implication from stated assumptions in exact arithmetic.
+The proofs use natural numbers for lattice indices and integer thresholds,
+and abstract fields for thermodynamic quantities. The field proofs assume
+characteristic zero where needed for division by positive integers and an
+ordered field for inequalities. Exact rationals are one instance. No
+floating-point tolerance enters the proofs.
+
+The [common foundations](../lean/ThermoKit/Core.lean) cover composition
+of energy balances, a closed cycle and the relation of useful work to
+Helmholtz and Gibbs energy at fixed temperature and pressure. Heat enters
+the system, work leaves it and net transported enthalpy is positive on
+inflow. A closed charge uses zero transport. All energies in an equation
+have the same units and basis.
+
+The second law enters as an assumption about the entropy of two reservoirs.
+For an engine receiving heat $Q_h>0$ and discharging $Q_c$, the
+hypothesis $Q_c/T_c-Q_h/T_h\ge0$ and the cyclic energy balance imply
+$W/Q_h\le1-T_c/T_h$. The formal bound only needs positive temperatures and positive heat input.
+For the heat engine $T_h>T_c>0$ and both heats denote magnitudes. The reversible result uses equal and opposite entropy transfers.
+
+| Lab | Theorem namespace | Count | Selected conclusions |
+|---|---|---:|---|
+| Gas laws | [Gas](../lean/ThermoKit/Gas.lean) | 9 | Pressure times volume or area, van der Waals form, exact virial remainder, internal energy differences, adiabatic entropy cancellation |
+| Temperature | [Temperature](../lean/ThermoKit/Gas.lean) | 6 | Equilibrium temperature and signed heat, dimensional scaling, mean kinetic energy, remaining temperature gap, stationary point and non-negative entropy slope along the transfer |
+| First law | [FirstLaw](../lean/ThermoKit/Gas.lean) | 1 | For any internal energy state function the difference in heat between the two routes is the signed area between them |
+| Carnot | [Carnot](../lean/ThermoKit/Core.lean) | 4 | Reversible efficiency, work, reversed coefficients of performance and the two-reservoir bound |
+| Otto and Diesel | [AirStandard](../lean/ThermoKit/Pistons.lean) | 3 | Otto efficiency, Diesel heat rejection and recovery of wheel energy over one revolution |
+| Four-stroke | [FourStroke](../lean/ThermoKit/Pistons.lean) | 4 | Integrating factor cancellation, periodic residual mixing, intake work and cycle energy |
+| Stirling | [Stirling](../lean/ThermoKit/Pistons.lean) | 5 | Rod length, gamma mass and temperature, storage inventory, ideal work and entropy production |
+| Brayton | [Brayton](../lean/ThermoKit/Propulsion.lean) | 2 | Net shaft work and ideal efficiency |
+| Burner | [Burner](../lean/ThermoKit/Propulsion.lean) | 2 | Complete combustion of a generic hydrocarbon or hydrogen with excess air, product mass per kg of air |
+| Ramjet | [Ramjet](../lean/ThermoKit/Propulsion.lean) | 3 | Stagnation energy, heat transfer and equal squared speeds in a matched lossless cold engine |
+| Staged combustion | [Rocket](../lean/ThermoKit/Propulsion.lean) | 2 | Mass conservation and main chamber power for all three model routing choices |
+| Rankine | [Rankine](../lean/ThermoKit/Thermal.lean) | 3 | Linear-volume pump work, energy balance and efficiency with turbine losses |
+| Refrigeration | [Refrigeration](../lean/ThermoKit/Thermal.lean) | 3 | Isenthalpic valve balance, heating and cooling performance, compressor efficiency scaling |
+| Vortex tube | [Vortex](../lean/ThermoKit/Thermal.lean) | 3 | Enthalpy balance, outlet transfers and maximum cooling at a 50% split for a fixed temperature gap |
+| Entropy and microstates | [Entropy](../lean/ThermoKit/Statistics.lean) | 2 | Multiplicity and neighbouring energy splits |
+| Expansion and mixing | [Mixing](../lean/ThermoKit/Statistics.lean) | 2 | Species contributions and identical-gas cancellation |
+| Boltzmann distribution | [Boltzmann](../lean/ThermoKit/Statistics.lean) | 2 | Six-level normalisation and variance of a mixture |
+| Brownian motion | [Brownian](../lean/ThermoKit/Statistics.lean) | 3 | Projected mean square increment, spread after any number of steps and Stokes scaling |
+| Ising magnet | [Ising](../lean/ThermoKit/Statistics.lean) | 2 | Local spin reversal and detailed balance |
+| Lattice gas | [Lattice](../lean/ThermoKit/Statistics.lean) | 9 | Ising mapping, particle–hole transformation, local detailed balance, threshold rounding, checkerboard updates and spatial correlations |
+| Quantum statistics | [Quantum](../lean/ThermoKit/Statistics.lean) | 3 | Classical corrections, Bose tail probability and the first moment omitted at any cut-off |
+| Blackbody radiation | [Radiation](../lean/ThermoKit/Statistics.lean) | 2 | Planck factor, peak wavelength and total flux scaling |
+| Liquid and vapour | [Phases](../lean/ThermoKit/Statistics.lean) | 4 | Critical isotherm, equivalence of equal areas and equal Gibbs energies, coexistence pressures and the lever rule |
+
+Three further [Fluid](../lean/ThermoKit/Thermal.lean) theorems shared by
+the water and refrigerant cycles establish exact reproduction of a cubic
+by the uniform-grid Lagrange interpolator, the saturation entropy jump and constant
+specific Gibbs energy across a wet mixture. Together with the three common
+foundations, these account for the six shared theorems outside the table.
+
+### Thermal contact
+
+Two sealed, rigid samples exchange heat only with each other. For constant
+positive heat capacities $C_A,C_B$, the two energy balances give a common
+temperature weighted by those capacities. The heat $Q_{\rm eq}$ from A to B at
+equilibrium has the sign of the initial temperature difference. Transferring
+a fraction $f$ leaves the fraction $1-f$ of that difference.
+
+For a monatomic ideal gas with $d$ translational degrees of freedom,
+$C_i=d n_i R/2$. The proof cancels the common molar factor $dR/2$ in
+the equilibrium temperature. At the same starting temperatures and
+amounts the signed heat is proportional to that factor. In 2D it is
+two thirds of the heat in 3D. Assuming the mean-square speed law
+$\langle v^2\rangle=d k_B T/m$ and $N k_B=nR$, the kinetic energy
+proof recovers $d k_B T/2$ per atom and $d n R T/2$ for the sample.
+
+Each entropy slope is $1/T$ at fixed particle count and fixed area (2D)
+or volume (3D). The total slope per joule transferred from A to B
+is $1/T_B-1/T_A$. It vanishes
+exactly when the temperatures agree. The proof shows that the slope per
+unit progress $Q_{\rm eq}(1/T_B-1/T_A)$ is non-negative for $0\le f\le1$ and
+positive absolute temperatures, in either direction of heat flow. This
+last result is algebraic. The [Wolfram check](../wolfram/Check.wls)
+differentiates the logarithmic entropy function separately.
+
+### Lattice gas
+
+An even periodic square has opposite checkerboard colours at both ends
+of every nearest-neighbour bond, including bonds across the boundary.
+This is the reason a pass can update one colour in place.
+
+For a site with fixed neighbours, let $a,b$ be its empty and occupied
+weights. An ideal heat bath fills the site with probability $p=b/(a+b)$.
+The two local probability currents then agree. The
+[simulation](../js/lattice.js) rounds the fill probability to a threshold
+for a [31-bit draw](../js/lattice-kernel.js). For non-negative integer
+weights with $a+b>0$ and $M=2^{31}$, the exact rounding rule gives
+
+$$
+c=\lfloor Mp+1/2\rfloor,\qquad
+-2^{-32}<\frac{c}{M}-p
+=\frac{a c-b(M-c)}{(a+b)M}\le 2^{-32}.
+$$
+
+The middle expression is the difference between the two normalised
+currents for a uniform draw. This bound isolates rounding of a rational
+input. It excludes the error in evaluating the exponential, any bias in
+the random draws and the effects of many sweeps.
+
+The Range plot uses the occupied fraction $\rho$ and the mean product
+$A$ of pairs of occupations at a given separation. For $0<\rho<1$,
+the non-negative pair frequencies imply
+$-1\le (A-\rho^2)/(\rho(1-\rho))\le 1$. Mapping occupations to spins
+leaves that ratio unchanged. If two consecutive samples bracket $1/e$
+on a downward crossing, the linearly interpolated estimate lies between
+the two separations and attains the target on the line segment.
+
+## What remains outside the proofs
+
+The inputs include physical laws, state equations and component models.
+For example, the four-stroke proof assumes the derivative of the compression
+factor, and the Stirling proof assumes the axial rod projection. The proofs
+do not derive those assumptions from molecular dynamics or analyse the
+numerical quadrature. The vortex optimum depends on a prescribed temperature
+gap independent of the split. The interpolation proof gives no error bound
+on actual fluid properties and does not cover the nonuniform superheat grid.
+
+These statements establish exact relations between model quantities.
+They do not verify executable source, property data, browser behaviour,
+mechanical clearances or real engine performance. See the
+[verification inventory](verification.md) for separate implementation tests.

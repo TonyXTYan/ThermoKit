@@ -2,9 +2,10 @@
 
 Tony decides these. Recommend, but don't settle them.
 
-- **Scope:** which parts of thermodynamics and statistical mechanics come first.
-- **Languages:** QMKit has Python with JavaScript, and Rust, behind one specification. SRKit and GRKit are Rust first.
-- **Code layout:** follows from the languages, so there are no code folders yet.
+- The [lab page layout](../../docs/workbench.md) follows the v21 interaction prototype while the common design evolves. Keep it replaceable and preserve the offline gallery, existing links and TeXCast components. The final design and timing of integration remain open.
+
+- **Next labs:** the first three cover the ideal gas, the first law and the Carnot cycle. A microscopic pressure measurement and the Ehrenfest model are candidates for statistical mechanics.
+- **Languages and layout:** JavaScript in `js/` and `labs/`, the standalone page in `dist/`, and a Python standard-library reference calculation in `oracle/`. A larger Python API remains open. The additional model checks are described in [verification](../../docs/verification.md).
 - **Licence:** MIT for now, as in the other kits (picked at setup, not confirmed).
 - **GitHub Actions:** none. Ask him before adding any while the repository is private.
 - **Going public:** not decided.

@@ -1,0 +1,149 @@
+% From the ThermoKit root, with TeXCast installed separately
+% node tools/build.mjs
+% path/to/TeXCast/tools/texcast -H -S examples/texcast/thermokit-slides.tex
+\documentclass[aspectratio=169]{beamer}
+\usepackage[short]{texcast}
+\begin{document}
+\begin{tcslide}[name=stirling,steps=3]{Where does the flywheel get its energy?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={drive=gamma,time=0,hot=900,cold=300},
+    at={2}{time=2,duration=5},
+    at={3}{time=4,duration=5}]{thermokit-stirling}
+  \Column{
+    \From{1}{The flame heats the long tube. Follow the smaller power piston as it moves towards the flywheel.}
+
+    \From{2}{At half a turn the volume is greatest. Expansion gave the wheel more energy than the load took.}
+
+    \From{3}{Compression uses some of that energy. After one turn the wheel returns to its starting speed.}}
+\end{tcslide}
+
+\begin{tcslide}[name=vortex,steps=2]{How much cooling does a vortex tube deliver?}
+  \Component[in=figure,align=north,script=../../dist/thermokit-demos.js,width=88,height=54,id=tube,
+    params={picture=cooling,split=10,play=off},
+    at={2}{split=50,duration=2}]{thermokit-vortex}
+  \Control[in=figure,align=south west,width=48,label={Cold fraction},label above,
+    min=10,max=90,by=1,digits=0,unit=percent]{tube}{split}
+  \Column{
+    \From{1}{Suppose the gap between outlet temperatures stays fixed. Let $f$ be the mass fraction leaving the cold end.}
+
+    \From{2}{The cooling per kilogram supplied is proportional to $f(1-f)$. Where is its maximum?}}
+\end{tcslide}
+
+\begin{tcslide}[name=carnot]{When does heat enter the gas?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={hot=500,cold=300}]{thermokit-carnot}
+  \Column{Follow the two isotherms and the two insulated strokes. Which strokes exchange heat with a reservoir?
+
+  Compare the efficiency with $1-T_c/T_h$.}
+\end{tcslide}
+\begin{tcslide}[name=fourstroke,steps=4]{When does diesel fuel ignite?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={cycle=diesel,time=0.5},
+    at={2}{time=1.96,duration=4},
+    at={3}{time=2.06,duration=1.5},
+    at={4}{time=3.5,duration=4}]{thermokit-four-stroke}
+  \Column{
+    \From{1}{During intake the cylinder draws in air. A petrol engine can draw in fuel with it.}
+
+    \From{2}{Both valves close. Compression heats the air. Here injection begins eight degrees before top dead centre.}
+
+    \From{3}{After a short delay the fuel ignites. The gas pushes the piston down.}
+
+    \From{4}{The exhaust valve opens. The piston rises and expels the hot gas.}}
+\end{tcslide}
+
+\begin{tcslide}[name=temperature,steps=3]{Do equal energies mean equal temperatures?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={time=0,ta=600,tb=300,na=1,nb=2},
+    at={2}{time=0.5,duration=3},
+    at={3}{time=1,duration=3}]{thermokit-temperature}
+  \Column{
+    \From{1}{One mole of helium and two moles of argon hold equal energies. Which gas will warm up?}
+
+    \From{2}{The colder argon gains more entropy per joule than the helium loses.}
+
+    \From{3}{At 400 K the slopes $1/T$ agree. Heat flow stops even though the argon now holds twice as much energy.}}
+\end{tcslide}
+\begin{tcslide}[name=entropy,steps=2]{Why do small systems fluctuate?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={n=3,share=100,speed=slow,time=0},
+    at={2}{time=16,duration=8}]{thermokit-entropy}
+  \Column{
+    \From{1}{Six quanta, six oscillators. Compare the number of ways to put all six quanta in A with the number of ways to share them equally.}
+
+    \From{2}{A pair of rings marks each successful exchange. Watch for a move that decreases the entropy of the split.}}
+\end{tcslide}
+
+\begin{tcslide}[name=mixing,steps=2]{Does the gas remember its side?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={mode=distinct,time=0},at={2}{time=2,duration=5}]{thermokit-mixing}
+  \Column{
+    \From{1}{Two distinct gases occupy equal volumes at the same temperature and pressure.}
+
+    \From{2}{Each species can now occupy twice its initial volume. Why would the bulk entropy gain vanish for identical gases?}}
+\end{tcslide}
+
+\begin{tcslide}[name=boltzmann,steps=2]{Can an excited level win?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={picture=population,T=400,g=1,time=48},
+    at={2}{g=3,duration=1}]{thermokit-boltzmann}
+  \Column{
+    \From{1}{Each atom sees six levels with spacing $\Delta/k_{\rm B}=250$ K. Compare the ground and first excited populations.}
+
+    \From{2}{Give the first excited level three states at the same energy. The level weight now includes a factor of three.}}
+\end{tcslide}
+
+\begin{tcslide}[name=brownian,steps=2]{How far does a tracer wander?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={time=1},at={2}{time=4,duration=5}]{thermokit-brownian}
+  \Column{
+    \From{1}{In a microscope we see two components of the displacement. Each contributes $2Dt$ to its mean square.}
+
+    \From{2}{Four times the elapsed time doubles the radius of the predicted RMS circle. Does every tracer stay inside it?}}
+\end{tcslide}
+
+\begin{tcslide}[name=ising,steps=2]{When does a magnet lose its order?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={start=up,temp=3.5,time=0},at={2}{time=45,duration=5}]{thermokit-ising}
+  \Column{
+    \From{1}{Every spin starts up. The bath is hotter than the infinite square lattice's critical temperature.}
+
+    \From{2}{One sweep attempts one flip per site on average. Compare the sizes of the up and down domains.}}
+\end{tcslide}
+
+\begin{tcslide}[name=quantum,steps=2]{How many particles fit in a state?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={offset=60,T=600,time=1},at={2}{time=9,duration=4}]{thermokit-quantum}
+  \Column{
+    \From{1}{Each square is an independent measurement at $(E-\mu)/(k_{\rm B}T)=0.1$.}
+
+    \From{2}{Compare the three rows. Which one never has two particles in the same single-particle state?}}
+\end{tcslide}
+
+\begin{tcslide}[name=radiation,steps=2]{Where does classical radiation fail?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={picture=radiance,probe=4,T=5800},at={2}{probe=-2,duration=5}]{thermokit-radiation}
+  \Column{
+    \From{1}{At long wavelengths Planck's law agrees closely with the classical prediction. Both axes are logarithmic.}
+
+    \From{2}{Follow the detector towards the ultraviolet. What happens to the two predictions beyond the thermal peak?}}
+\end{tcslide}
+
+\begin{tcslide}[name=phases,steps=2]{Why does the pressure stop rising?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={picture=isotherm,temp=0.85,volume=4},at={2}{volume=0.8,duration=5}]{thermokit-phases}
+  \Column{
+    \From{1}{Compress the vapour at $T=0.85T_c$. Find the first point where a droplet can coexist with the vapour.}
+
+    \From{2}{On the plateau compression changes the liquid fraction. Maxwell's equal areas select the coexistence pressure.}}
+\end{tcslide}
+
+\begin{tcslide}[name=lattice,steps=2]{Can a liquid droplet evaporate?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={start=drop,extent=30,temp=0.5,mu=-2.12,time=0},at={2}{time=100,duration=5}]{thermokit-lattice}
+  \Column{
+    \From{1}{Start with a liquid droplet surrounded by empty sites. Each occupied neighbour favours filling a site.}
+
+    \From{2}{At $\mu=-2.12\varepsilon$ the reservoir favours vapour. Follow the occupied fraction over 100 Monte Carlo sweeps.}}
+\end{tcslide}
+\end{document}

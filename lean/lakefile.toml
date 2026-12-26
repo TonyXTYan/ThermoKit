@@ -1,0 +1,5 @@
+name = "ThermoKit"
+defaultTargets = ["ThermoKit"]
+
+[[lean_lib]]
+name = "ThermoKit"

@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ThermoKit</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="labs/style.css">
+</head>
+<body>
+<header>
+  <div class="lab-bar">
+    <button class="brand" id="gallery-open" aria-label="ThermoKit simulations" aria-haspopup="dialog" aria-controls="gallery" title="Browse all simulations"><i data-icon="grid"></i>ThermoKit</button>
+    <label for="lab-picker">Lab</label>
+    <select id="lab-picker" aria-label="Lab"></select>
+    <div class="lab-actions">
+      <button id="show-panel" title="Show parameters" aria-label="Show parameters" hidden><i data-icon="panel"></i><span>Show parameters</span></button>
+      <button id="guide" title="Lab guide" aria-label="Lab guide"><i data-icon="guide"></i><span>Lab guide</span></button>
+      <button id="view-options" popovertarget="view-menu" aria-label="View options"><i data-icon="adjust"></i><span>View<span> options</span></span></button>
+      <button id="export-options" popovertarget="export-menu" aria-label="Export options"><i data-icon="share"></i><span>Export<span> options</span></span></button>
+    </div>
+  </div>
+  <div class="intro"><h1></h1><p id="line"></p></div>
+</header>
+<div id="view-menu" class="lab-menu" popover="auto" role="group" aria-label="View options">
+  <fieldset>
+    <legend>Theme</legend>
+    <label><input type="radio" name="layout" value="workbench"> Modern</label>
+    <label><input type="radio" name="layout" value="plain"> Academic</label>
+  </fieldset>
+  <fieldset>
+    <legend>Appearance</legend>
+    <label><input type="radio" name="theme" value="light"> Light</label>
+    <label><input type="radio" name="theme" value="dark"> Dark</label>
+    <label><input type="radio" name="theme" value="contrast"> High contrast</label>
+    <label class="canvas-choice">Canvas
+      <select id="canvas-mode" name="canvas" aria-label="Simulation canvas appearance">
+        <option value="match">Match page</option>
+        <option value="dark">Black</option>
+        <option value="light">White</option>
+      </select>
+    </label>
+  </fieldset>
+  <fieldset>
+    <legend>Parameters and readings</legend>
+    <label><input type="radio" name="panel" value="auto"> Theme default</label>
+    <label><input type="radio" name="panel" value="left"> Left</label>
+    <label><input type="radio" name="panel" value="right"> Right</label>
+    <label><input type="radio" name="panel" value="hidden"> Hidden</label>
+    <p>On narrow screens the panel sits below the experiment.</p>
+  </fieldset>
+  <fieldset>
+    <legend>Accessibility</legend>
+    <label><input type="checkbox" id="large-text" name="largeText"> Larger text and controls</label>
+  </fieldset>
+  <button id="view-done" class="done">Done</button>
+</div>
+<div id="export-menu" class="lab-menu" popover="auto" role="group" aria-label="Export options">
+  <section>
+    <h2>Share settings</h2>
+    <p>Start a fresh run with these settings.</p>
+    <button id="share-settings"><i data-icon="share"></i>Copy lab URL</button>
+    <input id="settings-url" type="text" aria-label="Settings link" readonly hidden>
+    <p id="copy-status" role="status"></p>
+  </section>
+  <section>
+    <h2>Current view</h2>
+    <p>Keep the selected view and playback position.</p>
+    <button id="share"><i data-icon="share"></i>Share this view</button>
+    <div class="buttons">
+      <button id="save-stage"><i data-icon="download"></i>Apparatus SVG</button>
+      <button id="save"><i data-icon="download"></i>Plot SVG</button>
+    </div>
+  </section>
+  <button id="export-done" class="done">Done</button>
+</div>
+<main>
+  <section class="stage" aria-label="Experiment">
+    <div class="law">
+      <div id="equation" role="math" aria-label="Equation of state"></div>
+      <dl id="readings" aria-label="Variables in the equation"></dl>
+    </div>
+    <div class="views" role="group" aria-label="View">
+      <button id="chamber-view" aria-controls="device">Chamber</button>
+      <button id="slope-view" value="slope" aria-controls="plot" hidden>Slope</button>
+      <button id="equilibrium-view" value="equilibrium" aria-controls="plot" hidden>Equilibrium</button>
+      <button id="atoms-view" value="atoms" aria-controls="plot" hidden>Atoms</button>
+      <button id="timing-view" value="timing" aria-controls="plot" hidden>Timing</button>
+      <button id="plot-view" value="pv" aria-controls="plot">P–V</button>
+      <button id="switch" value="ts" aria-controls="plot" title="Temperature and entropy">T–S</button>
+      <button id="ph-view" value="ph" aria-controls="plot" title="Pressure and enthalpy" hidden>P–h</button>
+      <button id="products-view" value="products" aria-controls="plot" hidden>Exhaust</button>
+      <button id="outlet-view" value="outlet" aria-controls="plot" hidden>Temperature</button>
+      <button id="route-view" value="routing" aria-controls="plot" hidden>Mass flow</button>
+      <button id="release-view" value="release" aria-controls="plot" hidden>Heat</button>
+      <button id="energy-view" value="energy" aria-controls="plot" hidden>Energy</button>
+      <button id="pressure-view" value="pressure" aria-controls="plot" hidden>Pressure</button>
+      <button id="outlets-view" value="outlets" aria-controls="plot" hidden>Outlets</button>
+      <button id="cooling-view" value="cooling" aria-controls="plot" hidden>Cooling</button>
+      <button id="strokes-view" value="strokes" aria-controls="plot" hidden>Motion</button>
+      <button id="wheel-view" value="flywheel" aria-controls="plot" hidden>Flywheel</button>
+      <button id="speed-view" value="speeds" aria-controls="plot">Speeds</button>
+      <button id="spectrum-view" value="spectrum" aria-controls="plot">Spectrum</button>
+      <button id="correction-view" value="corrections" aria-controls="plot" aria-label="Pressure corrections"><span>Corrections</span><span>ΔP</span></button>
+    </div>
+    <div class="instruments">
+      <div id="device">
+        <svg id="stage" viewBox="0 0 510 312" role="img" aria-label="Piston with pressure gauge and volume scale" aria-describedby="heat-description"></svg>
+        <div id="heat-controls" role="group" aria-label="Heat transfer">
+          <button id="remove-heat" title="Tap or hold to remove heat">
+            <svg viewBox="-35 -2 70 70" width="36" height="36" aria-hidden="true">
+              <g class="ice" transform="translate(0 7)" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="var(--blue)">
+                <path d="M-24 10L-2 0L24 8L2 19Z" fill-opacity=".12"/>
+                <path d="M-24 10L2 19V47L-24 37Z" fill-opacity=".28"/>
+                <path d="M2 19L24 8V36L2 47Z" fill-opacity=".5"/>
+                <path d="M-18 25L-12 19M-17 32L-6 21M10 25L17 21" fill="none"/>
+                <path d="M-32 41L-27 43M19 44L29 40" opacity=".65"/>
+              </g>
+            </svg>Remove heat
+          </button>
+          <button id="add-heat" title="Tap or hold to add heat">
+            <svg viewBox="-35 -2 70 70" width="36" height="36" aria-hidden="true">
+              <g class="burner" stroke-linejoin="round">
+                <path d="M0 0C2 13 14 15 11 26A11 11 0 0 1-11 24C-12 18-8 16-7 12L-5 17Q0 11 0 0Z" fill="var(--accent)"/>
+                <path d="M0 15C0 20-7 23-4 29Q0 36 5 29Q7 24 0 15Z" fill="var(--paper)" opacity=".86"/>
+                <g stroke="var(--ink)" stroke-width="2" fill="var(--trough)">
+                  <path d="M-6 35H6V58H-6Z"/>
+                  <path d="M-11 61L-8 51H8L11 61M-9 54L-24 49" stroke-linecap="round"/>
+                  <path d="M-19 60H19L23 66H-23Z"/>
+                </g>
+                <path d="M-2 38V48" stroke="var(--soft)" stroke-width="2"/>
+              </g>
+            </svg>Add heat
+          </button>
+        </div>
+        <div id="phases" role="group" aria-label="Inspect a process" hidden>
+          <button>Compress</button><button>Heat</button><button>Expand</button><button>Cool</button>
+        </div>
+        <div id="scenarios" role="group" aria-label="Prepare gases" hidden></div>
+        <div id="fuels" role="group" aria-label="Burner fuel" hidden>
+          <button value="methane">Methane</button><button value="hydrogen">Hydrogen</button>
+        </div>
+        <output id="transfer" role="status"></output>
+        <div id="caption"></div>
+        <div id="orbit-tools" hidden>
+          <span>Drag to rotate</span>
+          <button id="recenter" title="Restore the starting 3D view">Reset view</button>
+        </div>
+      </div>
+      <div id="plot">
+        <svg id="chart" viewBox="0 0 510 314" role="img"></svg>
+        <div id="legend"></div>
+      </div>
+    </div>
+    <div id="substitution" role="math" aria-label="Equation with current values"></div>
+    <div class="transport">
+      <div id="stat-presets" role="group" aria-label="Starting settings" hidden></div>
+      <div id="timeline">
+        <button id="play"></button>
+        <button id="previous" aria-label="Previous corner" title="Previous corner"><i data-icon="previous"></i></button>
+        <input type="range" min="0" step="0.001" id="time" aria-label="Position on path">
+        <button id="next" aria-label="Next corner" title="Next corner"><i data-icon="next"></i></button>
+        <button id="loop" hidden aria-pressed="false" aria-label="Repeat" title="Repeat"><i data-icon="repeat"></i><span>Repeat</span></button>
+        <button id="live" hidden title="Return to the latest recorded step and resume">Go live</button>
+        <span id="leg"></span>
+      </div>
+      <div id="record-bar" hidden>
+        <span id="record-range"></span>
+        <label><input type="number" id="moment" inputmode="decimal" autocomplete="off" aria-label="Jump to step"><span id="step-unit"></span></label>
+      </div>
+      <div id="burner-ports" hidden>
+        <span>Show on cycle</span>
+        <button id="burner-in" title="Show compressor outlet on the turbine cycle"></button>
+        <span aria-hidden="true">→</span>
+        <button id="burner-out" title="Show turbine inlet on the turbine cycle"></button>
+      </div>
+      <div class="buttons">
+        <div id="dim" role="group" aria-label="Dimensions">
+          <button value="3" title="Three-dimensional gas in a cylinder">3D</button>
+          <button value="2" title="Two-dimensional gas in a plane">2D</button>
+        </div>
+        <div id="cycles" role="group" aria-label="Cycle" hidden>
+          <button value="otto">Otto</button><button value="diesel">Diesel</button>
+        </div>
+        <button id="fire" hidden>Ignition</button>
+        <div class="camera-controls">
+          <div id="projection" role="group" aria-label="Projection">
+            <button value="flat">Flat</button><button value="iso">Isometric</button><button value="3d" title="Perspective projection">Perspective</button>
+          </div>
+          <button id="rotate" aria-pressed="false" title="Drag to rotate the view">Rotate</button>
+        </div>
+        <div id="drive" role="group" aria-label="Stirling mechanism" hidden>
+          <button value="gamma">Gamma crank</button><button value="wheel">Ideal cams</button><button value="pistons">Pistons only</button>
+        </div>
+        <div id="brayton-mode" role="group" aria-label="Brayton view" hidden>
+          <button id="cycle-panel">Turbine cycle</button><button id="burner-panel">Burner</button>
+        </div>
+        <a id="related" hidden>Four-stroke</a>
+        <button id="motion"></button>
+        <button id="resample" title="Restart with a different random seed" hidden>New sample</button>
+        <button id="reset">Reset</button>
+      </div>
+    </div>
+  </section>
+  <section class="column" aria-label="Settings and results">
+    <div id="controls"></div>
+    <div class="numbers">
+      <dl id="internal" aria-label="Internal energy"></dl>
+      <div class="balance">
+        <h2>Energy balance</h2><span>ΔU = Q − W</span>
+      </div>
+      <dl id="energy" aria-label="Energy balance"></dl>
+      <p>Heat in and work done by the gas are positive.</p>
+    </div>
+    <div id="compare"></div>
+    <div class="under">
+      <div id="try"><h2>Try it</h2><p></p><a href="#engines" hidden>Explore a crank and flywheel in Piston engines</a></div>
+      <button id="credits">Physics, references and credits</button>
+    </div>
+  </section>
+</main>
+<dialog id="details" aria-labelledby="dialog-title">
+  <div class="panelhead"><h2 id="dialog-title"></h2><button id="close" aria-label="Close"><i data-icon="close"></i></button></div>
+  <article></article>
+</dialog>
+<dialog id="gallery" aria-labelledby="gallery-title">
+  <div class="gallery-head">
+    <h2 id="gallery-title">Simulations</h2>
+    <div id="gallery-filters" role="group" aria-label="Filter simulations"></div>
+    <button id="gallery-close" aria-label="Close gallery" title="Close gallery" autofocus><i data-icon="close"></i></button>
+  </div>
+  <nav id="gallery-grid" aria-label="Simulations"></nav>
+</dialog>
+<noscript>Enable JavaScript to run the experiments.</noscript>
+<script type="module" src="labs/app.js"></script>
+</body>
+</html>

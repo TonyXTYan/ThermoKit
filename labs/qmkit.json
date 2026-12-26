@@ -1,0 +1,17 @@
+{
+  "repository": "https://github.com/TonyXTYan/QMKit",
+  "commit": "adba4ab1d2e9a4741fa63ff2a57715703d11b267",
+  "licence": "MIT",
+  "files": [
+    {
+      "source": "demos/kit/define.js",
+      "path": "labs/kit/define.js",
+      "sha256": "45323270a56a4d875e1820284e3a6803b96364405a36be9c37ad6cf3bb1fc68e"
+    },
+    {
+      "source": "demos/kit/run.js",
+      "path": "labs/kit/run.js",
+      "sha256": "43b422b8a7801b62a907ece9ab02413a758de06c52ae07d8d571d6a321e54ea9"
+    }
+  ]
+}
