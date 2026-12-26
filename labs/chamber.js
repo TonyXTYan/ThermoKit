@@ -1,3 +1,4 @@
+import { iso, isoPlane, isoRing } from "./iso.js";
 import { position, particleCount } from "./particles.js";
 import { units } from "./units.js";
 import { pressureText } from "./chart.js";
@@ -28,11 +29,11 @@ function dial(P, unit) {
     </g>`;
 }
 
-function scale(capacity, V, y, unit) {
+function scale(capacity, V, y, unit, project = y => y) {
   const step = capacity <= 50 ? 5 : capacity <= 100 ? 10 : capacity <= 240 ? 25 : 50;
   const marks = [];
   for (let v = 0; v <= capacity; v += step) {
-    const yy = heightFor(v, capacity);
+    const yy = project(heightFor(v, capacity));
     if (Math.abs(yy - y) < 18) continue;
     marks.push(`<path d="M363 ${yy}h10" stroke="currentColor"/>
       <text x="381" y="${yy + 5}">${v}</text>`);
@@ -61,15 +62,46 @@ function piston(y, movable, round, locked) {
   </g>`;
 }
 
-export function moveParticles(group, frame, distance, traversals, front = false) {
-  const h = travelHeight(frame), margin = inset(frame);
+// In the isometric cutaway the gas disc has world radius 72. Its
+// projected lower rim is at y ≈ 276. A planar gas stays in the xz plane.
+const baseY = 225;
+const isoHeight = y => baseY - (bottom-y)*.78;
+export function particleProjection(i, frame, distance, traversals, front = false, isometric = false) {
+  const { x, y, z } = position(i, frame.gas.dim, distance, traversals);
+  const level = bottom - inset(frame) - travelHeight(frame)*y;
+  const [u,v] = isometric ? iso(.7*x,.7*z, -isoHeight(level)) : [x,level + (front ? 0 : z/6)];
+  const opacity = frame.gas.dim === 2 ? 1 : .75 + (isometric ? (x+z)/Math.SQRT2 : z)/400;
+  return { transform: `translate(${u.toFixed(2)} ${v.toFixed(2)})`, opacity: opacity.toFixed(2) };
+}
+
+export function moveParticles(group, frame, distance, traversals, front = false, isometric = false) {
   for (let i = 0; i < group.children.length; i++) {
-    const { x, y, z } = position(i, frame.gas.dim, distance, traversals);
-    const screenY = bottom - margin - h * y + (front ? 0 : z / 6);
+    const { transform, opacity } = particleProjection(i, frame, distance, traversals, front, isometric);
     const dot = group.children[i];
-    dot.setAttribute("transform", `translate(${x.toFixed(2)} ${screenY.toFixed(2)})`);
-    if (frame.gas.dim === 3) dot.setAttribute("opacity", (0.75 + z / 400).toFixed(2));
+    dot.setAttribute("transform", transform);
+    if (frame.gas.dim === 3) dot.setAttribute("opacity", opacity);
   }
+}
+
+function isoChamber(y, round, particles) {
+  const h = isoHeight(y);
+  const ring = (level, r = 72) => isoRing("xy",0,0,-level,r);
+  const handle = `<path d="M0 ${h-6}v-53m-19 -11 38 22" stroke="var(--ink)" stroke-width="5"/>`;
+  if (!round) return `<g transform="${isoPlane("xz")}">
+      <path d="M-72 -43V-${baseY}H72V-43" stroke="var(--ink)" fill="none" stroke-width="2"/>
+      <rect class="gas-space" x="-71" y="-${baseY}" width="142" height="${baseY-h}" fill="var(--well)"/>
+      <rect id="piston" x="-71" y="-${h}" width="142" height="8" fill="var(--ink)"/>
+    </g>${particles}${handle}`;
+  return `<path d="${ring(60)}" fill="none" stroke="var(--edge)" stroke-width="1.6"/>
+    <path d="${ring(baseY)}" fill="var(--well)" stroke="var(--soft)" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <rect class="gas-space" x="-88" y="${h}" width="176" height="${baseY-h}" fill="var(--well)" fill-opacity=".65"/>
+    <g id="piston">
+      <path d="${ring(h,71)}" stroke="var(--ink)" fill="var(--trough)" stroke-width="2"/>
+      <path d="${ring(h-8,71)}" stroke="var(--ink)" fill="var(--paper)" fill-opacity=".5" stroke-width="2"/>
+      ${handle}
+    </g>
+    ${particles}
+    <path d="M-88.18 60V225A88.18 50.91 0 0 0 88.18 225V60" fill="none" stroke="var(--ink)" stroke-width="2.3"/>`;
 }
 
 function contact({ gas, kind, leg, path, t }) {
@@ -114,13 +146,16 @@ export function chamber(frame, movable) {
   const { unit, pUnit } = units(dim);
   const y = heightFor(V, capacity);
   const round = dim === 3 && !frame.front;
+  const particles = `<g id="particles" fill="var(--particle)">${`<circle r="${Math.min(2.9, inset(frame) * 0.8)}"/>`.repeat(particleCount(n))}</g>`;
+  if (frame.depth) return `${dial(P,pUnit)}
+    <g transform="translate(${centre} 0)">${isoChamber(y,round,particles)}</g>
+    ${scale(capacity,V,isoHeight(y),unit,isoHeight)}${contact(frame)}`;
   return `${dial(P, pUnit)}
     <g transform="translate(${centre} 0)">
-      ${frame.depth && dim === 2 ? `<path d="M-102 50l7 -5H109V260l-7 5V50Z" stroke="var(--soft)" fill="var(--trough)" stroke-width="1.5"/>` : ""}
       <rect class="gas-space" x="-102" y="${y}" width="204" height="${bottom - y}" fill="var(--well)"/>
       ${round ? `<ellipse cy="50" rx="102" ry="17" fill="none" stroke="var(--soft)" stroke-width="1.6"/>
         <ellipse cy="${bottom}" rx="102" ry="17" fill="var(--well)" stroke="var(--edge)" stroke-width="1.5" stroke-dasharray="5 4"/>` : ""}
-      <g id="particles" fill="var(--particle)">${`<circle r="${Math.min(2.9, inset(frame) * 0.8)}"/>`.repeat(particleCount(n))}</g>
+      ${particles}
       ${piston(y, movable, round, frame.kind === "isochoric")}
       <path d="M-102 50V${bottom}${round ? "a102 17 0 0 0 204 0" : "H102"}V50" fill="none" stroke="var(--ink)" stroke-width="2.5"/>
     </g>

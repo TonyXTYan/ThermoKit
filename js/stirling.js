@@ -57,7 +57,7 @@ export function stirling({ hot = 900, cold = 300, ratio = 2, regeneration = 80 }
     Q: W, W, efficiency: W / heat, carnot: 1 - cold / hot };
 }
 
-// One revolution drives two grooved face cams with a common belt.
+// One flywheel carries a pair of concentric cam grooves.
 // Each quarter-turn completes one leg. A half-cosine lift brings each
 // follower to rest at the four changes of process.
 export function camPosition(t) {
@@ -66,8 +66,8 @@ export function camPosition(t) {
 }
 
 export function stirlingDrive(params = {}) {
-  const { drive = "wheels", inertia = .08 } = params;
-  if (!["wheels", "pistons"].includes(drive) || !Number.isFinite(inertia) || inertia < .04 || inertia > .2) {
+  const { drive = "wheel", inertia = .08 } = params;
+  if (!["wheel", "pistons"].includes(drive) || !Number.isFinite(inertia) || inertia < .04 || inertia > .2) {
     throw new RangeError("Invalid Stirling drive");
   }
   const path = stirling(params);

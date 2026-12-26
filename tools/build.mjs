@@ -23,18 +23,53 @@ function include(name) {
   return id;
 }
 
-include("labs/app.js");
-const script = `"use strict";\n` + [...modules.values()].map(m => m.code).join("\n");
-new Script(script);
 const notices = read("LICENSE") + "\n" + read("THIRD_PARTY_NOTICES.md");
-const html = read("labs/page.html")
-  .replace('<link rel="stylesheet" href="labs/style.css">', () => `<style>\n${read("labs/theme.css")}\n${read("labs/style.css")}</style>`)
-  .replace('<script type="module" src="labs/app.js"></script>', () =>
-    `<script type="text/plain" id="notices">${notices}</script>\n<script>\n${script}\n</script>`);
-const file = "dist/index.html";
-if (process.argv.includes("--check")) {
-  if (html !== read(file)) throw new Error("Rebuild dist/index.html with node tools/build.mjs");
-} else {
-  mkdirSync(new URL("dist/", root), { recursive: true });
-  writeFileSync(new URL(file, root), html);
+const theme = read("labs/theme.css");
+function bundle(name) {
+  modules.clear();
+  const entry = include(name);
+  const script = `"use strict";\n` + [...modules.values()].map(m => m.code).join("\n");
+  new Script(script);
+  return { entry, script };
 }
+
+function output(file, content) {
+  if (process.argv.includes("--check")) {
+    if (content !== read(file)) throw new Error(`Rebuild ${file} with node tools/build.mjs`);
+  } else {
+    mkdirSync(new URL("dist/", root), { recursive: true });
+    writeFileSync(new URL(file, root), content);
+  }
+}
+
+if (!process.argv.includes("--demos-only")) {
+  const { script } = bundle("labs/app.js");
+  const html = read("labs/page.html")
+    .replace('<link rel="stylesheet" href="labs/style.css">', () => `<style>\n${theme}\n${read("labs/style.css")}</style>`)
+    .replace('<script type="module" src="labs/app.js"></script>', () =>
+      `<script type="text/plain" id="notices">${notices}</script>\n<script>\n${script}\n</script>`);
+  output("dist/index.html", html);
+}
+
+// TeXCast evaluates a classic script in both its browser player and its
+// DOM-free still renderer. Embed the same colours without requiring CSS.
+const themes = {};
+for (const name of ["light", "dark"]) {
+  const css = theme.split(`[data-theme="${name}"]`)[1].split("}")[0];
+  const palette = Object.fromEntries([...css.matchAll(/--([\w-]+):\s*(#[\da-f]+)/gi)].map(([, k, v]) => [k, v]));
+  themes[name] = { ...palette, grid: palette.line };
+}
+const { entry, script } = bundle("labs/texcast.js");
+const demos = `/*\n${notices}\n*/
+(() => {
+${script}
+const components = ${entry}.components(${JSON.stringify(themes)});
+function register(deck = globalThis.TeXCast) {
+  for (const [name, spec] of Object.entries(components)) deck.component(name, spec);
+}
+globalThis.ThermoKitDemos = { components, register };
+if (typeof globalThis.TeXCast?.component === "function") register();
+})();
+`;
+new Script(demos);
+output("dist/thermokit-demos.js", demos);

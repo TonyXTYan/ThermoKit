@@ -1,4 +1,5 @@
-import { jetShell, inletSpike } from "./jet-shell.js";
+import { iso } from "./iso.js";
+import { jetShell, inletSpike, station, sectionPath } from "./jet-shell.js";
 
 // Schematic, in the engine frame. The flow streaks indicate direction.
 // The position marker follows the fluid element used in both charts.
@@ -24,26 +25,51 @@ function flame(t, heat) {
   </g>`;
 }
 
-function section(t, heat, lip, throat, colour) {
-  const radius = Math.round(lip + 9);
-  const profile = [[93,40],[203,72],[332,72],...(throat < 450 ? [[throat,33]] : []),[441,radius]];
-  const outlet = `M282 43H324${throat < 450 ? "L395 14" : ""}L${fmt(441-.27*radius)} ${fmt(lip*.54)}`;
-  const flow = [-1, 1].map(sign => `<g transform="scale(1 ${sign})" fill="none" stroke-linecap="round" stroke-linejoin="round">
-      ${streak("M9 16H74L132 32H176L208 43H266", cool, 90*t)}
-      ${streak(outlet, colour, 90*t)}
-      <path d="M40 9L49 16L40 23M158 25L167 32L158 39" stroke="${cool}" stroke-width="3"/>
-    </g>`).join("");
-  const core = `${flow}${inletSpike()}
-    <path d="M232 -20L210 0L232 20L238 18L221 0L238 -18Z" fill="${metal}" stroke="${ink}" stroke-width="1.4"/>
-    ${flame(t,heat)}
-    <path d="M357 0H${fmt(441-.32*radius)}" stroke="${colour}" stroke-width="3"/>`;
-  return `
-    <g transform="rotate(-3 255 0)">
-      ${jetShell(profile,core)}
-      <g stroke="${colour}" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-        ${[-1,0,1].map(sign => `<path d="M454 ${fmt(sign*lip*.57)}h39m-8 -6l8 6-8 6"/>`).join("")}
-      </g>
+function section(path, t, leg, active, colour) {
+  const mach = path.states[4].mach;
+  const radius = 22 + 4*Math.max(0,mach-1);
+  const throat = mach > 1 ? [[249,22]] : [];
+  const profile = [[0,26],[98,42],[196,42],...throat,[296,radius]];
+  const flow = [-1,1].map(k => {
+    const inlet = [[-43,10],[0,10],[53,20],[105,27],[152,27]];
+    const outlet = [[159,27],[192,27],...(mach > 1 ? [[249,10]] : []),[296,.49*radius],[345,.49*radius]];
+    const track = points => sectionPath(points.map(([s,r]) => [s,k*r]));
+    return `<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      ${streak(track(inlet),cool,90*t)}
+      ${streak(track(outlet),colour,90*t)}
+      <path d="${track([[-30,6],[-23,10],[-30,14]])}" stroke="${cool}" stroke-width="3"/>
+      <path d="${track([[337,.49*radius-4],[345,.49*radius],[337,.49*radius+4]])}" stroke="${colour}" stroke-width="3"/>
     </g>`;
+  }).join("");
+  const edges = [-43,0,106,196,345];
+  const s = edges[leg] + (t-leg)*(edges[leg+1]-edges[leg]);
+  const mark = iso(...station(s));
+  const core = `${flow}${inletSpike()}
+    <path d="${sectionPath([[119,-13],[107,0],[119,13]])}" stroke="${ink}" stroke-width="4" fill="none"/>
+    <g transform="translate(${iso(...station(114)).join(" ")}) rotate(-30) scale(.72 .63) translate(-221 0)">
+      ${flame(t,path.heat)}
+    </g>
+    <path d="${sectionPath([[215,0],[345,0],[336,-5]])}" stroke="${colour}" stroke-width="3" fill="none"/>
+    <path d="${sectionPath([[345,0],[336,5]])}" stroke="${colour}" stroke-width="3"/>
+    <circle cx="${mark[0]}" cy="${mark[1]}" r="5.5" fill="${ink}" stroke="${paper}" stroke-width="2"/>`;
+  // Labels stay horizontal, with touch targets covering the inclined duct.
+  const targets = [
+    [48,137,98,185,5,112,105,150],
+    [152,69,158,117,110,44,90,193],
+    [264,31,249,71,200,4,100,205],
+    [429,170,364,108,300,8,185,183],
+  ];
+  return `<g transform="translate(106 214)" data-nozzle="${throat.length ? "divergent" : "convergent"}">
+    ${jetShell(profile,core)}
+  </g>` + targets.map(([x,y,u,v,left,top,width,height],i) => {
+    const on = i === active, tone = on ? (i < 2 ? cool : colour) : ink;
+    return `<g class="plant-unit${on ? " active" : ""}" data-leg="${i}" style="cursor:pointer">
+      <title>Inspect ${names[i].toLowerCase()}</title>
+      <path d="M${x} ${y+(i===3?-22:10)}L${u} ${v}" fill="none" stroke="${on ? tone : soft}" stroke-width="1.5"/>
+      <g font-weight="${on ? 600 : 400}">${text(x,y,names[i],tone,20)}</g>
+      <rect x="${left}" y="${top}" width="${width}" height="${height}" fill="transparent"/>
+    </g>`;
+  }).join("");
 }
 
 export function ramjetStage({ path, gas, t, leg, depth }) {
@@ -65,7 +91,7 @@ export function ramjetStage({ path, gas, t, leg, depth }) {
       <path d="M464 ${fmt(lip * .57)}h35m-8 -7l8 7l-8 7" stroke="${colour}" stroke-width="3"/>
     </g>
   </g>`).join("");
-  const targets = names.map((name, i) => {
+  const targets = depth ? "" : names.map((name, i) => {
     const centre = (edges[i] + edges[i + 1]) / 2;
     const on = i === active, tone = i < 2 ? cool : colour;
     return `<g class="plant-unit${on ? " active" : ""}" data-leg="${i}" style="cursor:pointer">
@@ -78,8 +104,7 @@ export function ramjetStage({ path, gas, t, leg, depth }) {
   }).join("");
   return `<g class="plant ramjet" data-cycle="ramjet">
     <desc id="heat-description">${names[active] ?? "Exhaust"}. ${gas.T.toFixed(1)} K, ${Number(gas.P.toPrecision(4))} kPa, ${gas.speed.toFixed(1)} m/s.</desc>
-    <g transform="translate(0 143)">
-      ${depth ? section(t,path.heat,lip,throat,colour) : `
+    ${depth ? section(path,t,leg,active,colour) : `<g transform="translate(0 143)">
       <path d="M99 -35L201 -62H334L${throat} -24L450 -${fmt(lip)}V${fmt(lip)}L${throat} 24L334 62H201L99 35Z"
         fill="var(--well)"/>
       ${walls}
@@ -88,11 +113,10 @@ export function ramjetStage({ path, gas, t, leg, depth }) {
       <path d="M230 -17L211 0L230 17" stroke="${ink}" stroke-width="5" stroke-linejoin="round" fill="none"/>
       ${flame(t, path.heat)}
       <path d="M364 0H496m-10 -7l10 7l-10 7" stroke="${colour}" stroke-width="3" fill="none" stroke-linejoin="round"/>
-      `}
     </g>
     <path d="M8 238H500" stroke="${line}" stroke-width="2"/>
     <path d="M${x} 230V247" stroke="${ink}" stroke-width="3" stroke-linecap="round"/>
-    ${targets}
+    ${targets}`}
     ${text(88, 272, "Mach", soft)}${text(255, 272, "Speed", soft)}${text(422, 272, "Temperature", soft)}
     ${text(88, 302, gas.mach.toFixed(2), ink, 23)}
     ${text(255, 302, Math.round(gas.speed) + " m/s", ink, 23)}

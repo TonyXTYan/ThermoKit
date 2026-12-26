@@ -1,0 +1,39 @@
+% From the ThermoKit root, with TeXCast installed separately
+% node tools/build.mjs
+% path/to/TeXCast/tools/texcast -H -S examples/texcast/thermokit-slides.tex
+\documentclass[aspectratio=169]{beamer}
+\usepackage[short]{texcast}
+\begin{document}
+\begin{tcslide}[name=stirling,steps=3]{Where does the flywheel get its energy?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={drive=wheel,time=0,hot=900,cold=300},
+    at={2}{time=1,duration=3},
+    at={3}{time=4,duration=7}]{thermokit-stirling}
+  \Column{
+    \From{1}{Watch the speed as the hot gas expands.}
+
+    \From{2}{Expansion gives the wheel more energy than the load takes.}
+
+    \From{3}{Compression uses some of that energy. After one turn the wheel returns to its starting speed.}}
+\end{tcslide}
+
+\begin{tcslide}[name=vortex,steps=2]{How much cooling does a vortex tube deliver?}
+  \Component[in=figure,align=north,script=../../dist/thermokit-demos.js,width=88,height=54,id=tube,
+    params={picture=cooling,split=10,play=off},
+    at={2}{split=50,duration=2}]{thermokit-vortex}
+  \Control[in=figure,align=south west,width=48,label={Cold fraction},label above,
+    min=10,max=90,by=1,digits=0,unit=percent]{tube}{split}
+  \Column{
+    \From{1}{Suppose the gap between outlet temperatures stays fixed. Let $f$ be the mass fraction leaving the cold end.}
+
+    \From{2}{The cooling per kilogram supplied is proportional to $f(1-f)$. Where is its maximum?}}
+\end{tcslide}
+
+\begin{tcslide}[name=carnot]{When does heat enter the gas?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={hot=500,cold=300}]{thermokit-carnot}
+  \Column{Follow the two isotherms and the two insulated strokes. Which strokes exchange heat with a reservoir?
+
+  Compare the efficiency with $1-T_c/T_h$.}
+\end{tcslide}
+\end{document}

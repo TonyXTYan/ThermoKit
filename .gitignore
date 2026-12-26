@@ -6,3 +6,6 @@
 # Agents' local files
 .claude/worktrees/
 .claude/settings.local.json
+
+# Generated TeXCast decks and intermediate files
+examples/texcast/build/

@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { runInNewContext } from "node:vm";
+import { labs } from "../labs/models.js";
+
+const file = name => readFileSync(new URL("../" + name, import.meta.url), "utf8");
+const bundle = file("dist/thermokit-demos.js");
+const box = { width: 88.14, height: 56.14 };
+
+function player(extra = {}) {
+  const components = {};
+  // Like TeXCast's PDF build, no document or other browser APIs are present.
+  const context = { TeXCast: { component(name, spec) { components[name] = spec; } }, ...extra };
+  runInNewContext(bundle, context);
+  return components;
+}
+
+test("a classic script registers all lab names, with or without a player at load time", () => {
+  const expected = labs.map(lab => "thermokit-" + lab.name);
+  assert.deepEqual(Object.keys(player()), expected);
+  const alone = {};
+  runInNewContext(bundle, alone);
+  const names = [];
+  alone.ThermoKitDemos.register({ component(name) { names.push(name); } });
+  assert.deepEqual(names, expected);
+  const deck = file("examples/texcast/thermokit-slides.tex");
+  for (const [, name] of deck.matchAll(/\{(thermokit-[\w-]+)\}/g)) assert.ok(names.includes(name), name);
+  assert.match(bundle, /Copyright \(c\) 2026 Tony Yan/);
+  assert.match(bundle, /CoolProp developers/);
+});
+
+test("every stage and plot draws a deterministic SVG in a DOM-free TeXCast context", () => {
+  const deck = player();
+  for (const demo of labs) {
+    const c = deck["thermokit-" + demo.name];
+    const plots = demo.plots ?? (demo.name === "engines" ? ["pv","ts","flywheel"]
+      : ["pv","speeds","spectrum","corrections", ...(demo.name === "carnot" ? ["ts"] : [])]);
+    for (const picture of ["stage", "chart", ...plots]) {
+      for (const [theme, depth] of [["light","on"],["dark","flat"]]) {
+        const values = { picture, time: .65, theme, depth };
+        const svg = c.svg(values, box);
+        assert.match(svg, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" width="88.14mm" height="56.14mm"/);
+        assert.match(svg, /<\/svg>$/);
+        assert.doesNotMatch(svg, /NaN|Infinity|undefined|null|var\(|<script|<foreignObject|style="cursor:/);
+        for (const [, id] of svg.matchAll(/url\(#([^)]+)\)/g)) assert.ok(svg.includes('id="' + id + '"'));
+        assert.equal(svg, c.svg(values, box));
+      }
+    }
+  }
+});
+
+test("seeking the gas chamber preserves particles and shows only the active heat direction", () => {
+  const deck = player();
+  for (const name of ["ideal-gas", "first-law", "carnot"]) {
+    const c = deck["thermokit-" + name];
+    const input = { time: .5, dim: 2 };
+    const svg = c.svg(input, box);
+    assert.match(svg, /class="flow-in"/);
+    assert.doesNotMatch(svg, /class="flow-out"|class="reference"/);
+    assert.equal(svg.match(/<circle r="[^"]+" transform="translate\(/g).length, 68);
+    assert.notEqual(c.svg({ ...input, time: .75 }, box), svg);
+    assert.equal(c.svg(input, box), svg);
+  }
+  const carnot = deck["thermokit-carnot"];
+  assert.equal(carnot.svg({dim:2.35}, box), carnot.svg({dim:2}, box));
+  assert.equal(carnot.svg({dim:2.65}, box), carnot.svg({dim:3}, box));
+  assert.match(deck["thermokit-ideal-gas"].svg({startT:6500, colour:"blackbody"}, box), /paint-order="stroke"/);
+  assert.match(carnot.svg({time:2.5}, box), /class="flow-out"/);
+  assert.doesNotMatch(carnot.svg({time:1.5}, box), /class="flow-/);
+  assert.notEqual(carnot.svg({time:2},box), carnot.svg({time:2,depth:"flat"},box));
+});
+
+test("live slide steps seek, scrub backwards, update controls and isolate SVG identifiers", () => {
+  const deck = player();
+  const c = deck["thermokit-stirling"];
+  const a = {}, b = {};
+  const initial = { time: 0, drive: "wheel", hot: 900 };
+  const view = c.mount(a, initial, box);
+  const still = a.innerHTML;
+  view.update({ ...initial, time: 1.5, hot: 1000 });
+  assert.notEqual(a.innerHTML, still);
+  assert.match(a.innerHTML, /1000 K/);
+  view.update(initial);
+  assert.equal(a.innerHTML, still);
+  const other = c.mount(b, initial, box);
+  assert.notEqual(a.innerHTML, b.innerHTML);
+  view.destroy();
+  assert.equal(a.innerHTML, "");
+  assert.ok(b.innerHTML);
+  other.destroy();
+  const tube = deck["thermokit-vortex"].mount(a, {picture:"cooling",split:10,play:"off"}, box);
+  assert.match(a.innerHTML, /5.43 kJ\/kg/);
+  tube.update({ picture:"cooling", split:50, play:"off" });
+  assert.match(a.innerHTML, /15.09 kJ\/kg/);
+  tube.destroy();
+});
+
+test("autoplay yields to the slide clock and reduced motion, and stops on leaving", () => {
+  const pending = new Map();
+  let token = 0, change;
+  const reduced = {
+    matches: false,
+    addEventListener(type, listener) { change = listener; },
+    removeEventListener(type, listener) { assert.equal(listener, change); change = null; },
+  };
+  const deck = player({
+    requestAnimationFrame(fn) { pending.set(++token,fn); return token; },
+    cancelAnimationFrame(id) { pending.delete(id); },
+    matchMedia: () => reduced,
+  });
+  function tick(t) {
+    assert.equal(pending.size, 1);
+    const [id, callback] = pending.entries().next().value;
+    pending.delete(id);
+    callback(t);
+  }
+  const el = {};
+  const view = deck["thermokit-stirling"].mount(el, {}, box);
+  const start = el.innerHTML;
+  tick(0);
+  tick(65);
+  assert.notEqual(start, el.innerHTML);
+  view.update({ time:0 });
+  assert.equal(el.innerHTML, start);
+  assert.equal(pending.size,0);
+  view.update({});
+  assert.equal(pending.size,1);
+  reduced.matches = true;
+  change();
+  assert.equal(pending.size,0);
+  reduced.matches = false;
+  change();
+  assert.equal(pending.size,1);
+  view.destroy();
+  assert.equal(change,null);
+  assert.equal(pending.size,0);
+});

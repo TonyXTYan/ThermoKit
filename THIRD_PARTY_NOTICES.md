@@ -41,6 +41,15 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## TeXCast
+
+The slide adapter follows the component API described in
+[TeXCast’s figure guide](https://github.com/TonyXTYan/TeXCast/blob/b253f0e6ea4f94a457e3460a4bcb55aa1086287d/docs/FIGURES.md)
+and the conventions of [QMKit’s adapter](https://github.com/TonyXTYan/QMKit/blob/adba4ab1d2e9a4741fa63ff2a57715703d11b267/demos/texcast.js).
+ThermoKit supplies its own renderer and example deck. TeXCast is a separate
+build tool licensed under the LaTeX Project Public License 1.3c or later.
+Neither the lab page nor the components script includes TeXCast.
+
 ## CoolProp
 
 The offline water and R134a property tables in `js/fluid-data.js` were

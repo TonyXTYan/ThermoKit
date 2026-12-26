@@ -8,7 +8,7 @@ const close = (a, b, tol = 1e-8) => assert.ok(Math.abs(a - b) < tol, a + " versu
 const turn = 2 * Math.PI;
 const frame = (path, t, depth = false) => ({ path, gas: path.at(t), t, leg: Math.min(3, Math.floor(t)), depth });
 
-test("the 1 g Stirling charge drives a constant load and stores the surplus in the two wheels", () => {
+test("the 1 g Stirling charge drives a constant load and stores the surplus in the flywheel", () => {
   for (const hot of [500, 900, 1500]) for (const cold of [250, 450]) for (const ratio of [1.2, 2, 4]) {
     const cycle = stirling({ hot, cold, ratio });
     let swing = Infinity;
@@ -45,7 +45,7 @@ test("the 1 g Stirling charge drives a constant load and stores the surplus in t
 
 test("both Stirling followers stay on the rotating grooves and conserve the total gas volume", () => {
   for (const depth of [false, true]) for (const ratio of [1.2, 4]) {
-    const path = stirlingDrive({ drive: "wheels", ratio });
+    const path = stirlingDrive({ drive: "wheel", ratio });
     const first = stirlingStage(frame(path, 0, depth));
     const tracks = [...first.matchAll(/class="cam-groove" d="M([^"]+)Z"/g)]
       .map(m => m[1].split("L").map(p => p.split(" ").map(Number)));
@@ -57,15 +57,15 @@ test("both Stirling followers stay on the rotating grooves and conserve the tota
       const lifts = [...svg.matchAll(/class="air"[^>]*height="([.\d]+)"/g)].map(m => +m[1]);
       const rollers = [...svg.matchAll(/class="follower" cy="(-?[.\d]+)"/g)].map(m => +m[1]);
       const angles = [...svg.matchAll(/class="flywheel" transform="rotate\(([^)]+)\)"/g)].map(m => +m[1] * turn / 360);
-      assert.deepEqual([lifts.length, rollers.length, angles.length], [2,2,2]);
-      close((lifts[0] + lifts[1]) / 36, f.gas.v / path.vMax, .00003);
+      assert.deepEqual([lifts.length, rollers.length, angles.length], [2,2,1]);
+      close((lifts[0] + lifts[1]) / 25, f.gas.v / path.vMax, .00003);
       for (let side = 0; side < 2; side++) {
-        const a = angles[side], points = tracks[side];
+        const a = angles[0], points = tracks[side];
         const [x,y] = points[Math.round(points.length * i / 240) % points.length];
         close(a, f.gas.angle, .00001);
         close(x * Math.cos(a) - y * Math.sin(a), 0, .002);
         close(x * Math.sin(a) + y * Math.cos(a), rollers[side], .002);
-        close(rollers[side] - lifts[side], -53, .002);
+        close(rollers[side] - lifts[side], side ? 13 : -72, .002);
       }
     }
     const pistons = stirlingStage(frame(stirlingDrive({ drive: "pistons", ratio }), 1.5, depth));

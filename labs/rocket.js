@@ -1,4 +1,4 @@
-import { rocketParts } from "./rocket-section.js";
+import { rocketSection } from "./rocket-section.js";
 
 // Schematic flow paths. Colours follow the fuel and oxidiser, then the
 // dominant reactant in each rich stream. Motion illustrates direction only.
@@ -72,10 +72,7 @@ function chamber(t) {
   </g>`;
 }
 
-const schematic = { pump, preburner, turbine, chamber };
-
 export function rocketStage({ path: {variant, split}, leg, t, depth }) {
-  const partsView = depth ? rocketParts : schematic;
   const pipe = (d, colour, x, y, angle, width) => flow(d, t, colour, x, y, angle, width);
   const full = variant === "full", left = variant !== "oxidiser", right = variant !== "fuel";
   const rich = full ? "Full flow" : left ? "Fuel-rich" : "Oxygen-rich";
@@ -124,6 +121,7 @@ export function rocketStage({ path: {variant, split}, leg, t, depth }) {
     <desc id="heat-description">${rich} staged combustion.
       ${fraction}% of ${crossed}.
       All turbine gas enters the main chamber.</desc>
+    ${depth ? rocketSection({full,left,right,t,frac:fraction,pipe,row,text,fuel,oxidiser}) : `
     ${left ? shaft(110,-1) : ""}${right ? shaft(400,1) : ""}
     ${full ? "" : `<path d="M110 34H400" stroke="${soft}" stroke-width="3" stroke-dasharray="8 4"/>`}
     ${feed(110,fuel,left)}${feed(400,oxidiser,right)}
@@ -131,11 +129,11 @@ export function rocketStage({ path: {variant, split}, leg, t, depth }) {
     ${full ? `<path d="M376 79V94" stroke="${paper}" stroke-width="12"/>` : ""}
     ${right ? branch(true) : ""}
     ${row(0,255,full ? 40 : 19,`
-      ${text(51,22,"Fuel",fuel)}${text(depth ? 465 : 456,22,"Oxygen",oxidiser)}
-      ${pipe(depth ? "M110 6V14" : "M110 3V14",fuel,110,10,90)}${pipe(depth ? "M400 6V14" : "M400 3V14",oxidiser,400,10,90)}
-      ${partsView.pump(110,t,fuel)}${partsView.pump(400,t,oxidiser)}`)}
-    ${row(1,255,122,`${left ? partsView.preburner(110,t,fuel) : ""}${right ? partsView.preburner(400,t,oxidiser) : ""}`)}
-    ${row(2,255,175,`${left ? partsView.turbine(110,t) : ""}${right ? partsView.turbine(400,t) : ""}`)}
-    ${row(3,108,243,partsView.chamber(t))}
+      ${text(51,22,"Fuel",fuel)}${text(456,22,"Oxygen",oxidiser)}
+      ${pipe("M110 3V14",fuel,110,10,90)}${pipe("M400 3V14",oxidiser,400,10,90)}
+      ${pump(110,t,fuel)}${pump(400,t,oxidiser)}`)}
+    ${row(1,255,122,`${left ? preburner(110,t,fuel) : ""}${right ? preburner(400,t,oxidiser) : ""}`)}
+    ${row(2,255,175,`${left ? turbine(110,t) : ""}${right ? turbine(400,t) : ""}`)}
+    ${row(3,108,243,chamber(t))}`}
   </g>`;
 }

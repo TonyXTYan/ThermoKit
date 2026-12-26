@@ -1,69 +1,119 @@
-// A cutaway through the staged rocket. A short vertical axis on the
-// projected circular rims lets us see the tops of the vessels and wheels.
+import { isoPath, isoPlane, isoPoint, isoRing } from "./iso.js";
+
+// The two vertical turbopump assemblies sit on opposite sides of the
+// x = y plane. Their discs turn in xy, with both shafts parallel to z.
 const ink = "var(--ink)", edge = "var(--edge)", paper = "var(--paper)";
 const soft = "var(--soft)", hot = "var(--accent)", well = "var(--well)";
 const side = "var(--trough)";
 const round = n => Number(n.toFixed(2));
 
-function pump(x,t,colour) {
-  const blades = Array.from({length:6},(_,i) =>
-    `<path transform="rotate(${i*60})" d="M-4 4Q-6 10 9 16Q4 11 4 3Z"/>`).join("");
-  return `<g transform="translate(${x} 34)" class="pump plant-rotor">
-    <path d="M-14 -18l8 -4A23 23 0 0 1 22 14l-8 4Z" fill="${edge}" stroke="${edge}"/>
-    <circle r="22" stroke="currentColor" stroke-width="1.8" fill="${side}"/>
-    <circle r="18.6" fill="${well}" stroke="${paper}"/>
-    <g transform="rotate(${round(t*360)})" fill="${colour}">${blades}</g>
-    <circle r="4" fill="${ink}"/>
-  </g>`;
-}
-
-function injector(y,r) {
-  return `<ellipse cy="${y}" rx="${r}" ry="5" fill="${edge}" stroke="currentColor" stroke-width="1.5"/>`;
-}
-
-function preburner(x,t,colour) {
-  return `<g class="preburner" transform="translate(${x} 105)">
-    <path d="M-34 1H34V18Q34 22 14 30Q0 34 -14 30Q-34 22 -34 18Z" fill="${side}" stroke="currentColor" stroke-width="1.5"/>
-    <path d="M-23 3H23V18L9 30H-9L-23 18Z" fill="${well}" stroke="${soft}"/>
-    <path d="M-18 5Q-17 15 -7 20L-9 14Q-6 21 0 26Q6 21 9 14L7 20Q17 15 18 5Z"
-      fill="${colour}" transform="scale(1 ${round(1+.08*Math.sin(12*Math.PI*t))})"/>
-    ${injector(1,34)}
-  </g>`;
-}
-
-function turbine(x,t) {
-  // A turning diameter drawn on each projected rotor disc.
-  const rows = [-10,0,10].map((y,i) => {
-    const r = 13+5*i, angle = 2*Math.PI*t + i;
-    const dx = round(r*Math.cos(angle)), dy = round(3*Math.sin(angle));
-    return `<ellipse cy="${y}" rx="${r}" ry="3" fill="${side}" stroke="${soft}" stroke-width="1.4"/>
-      <path d="M${-dx} ${y-dy}L${dx} ${y+dy}" stroke="${ink}" stroke-width="2.5" stroke-linecap="round"/>`;
+// At each height the transverse radius lies along (1,−1,0). Joining
+// the projected front semicircles gives a revolved shell in section.
+const point = (h,r) => [r/Math.SQRT2,-r/Math.SQRT2,-h];
+function front(h,r) {
+  return Array.from({length:17},(_,i) => {
+    const a = Math.PI*(i/16-.25);
+    return [r*Math.cos(a),r*Math.sin(a),-h];
   });
-  return `<g class="turbine" transform="translate(${x} 169)">
-    <path d="M-18 -17H18L33 16Q0 25 -33 16Z" fill="${side}" stroke="currentColor" stroke-width="1.5"/>
-    <path d="M-13 -17H13L26 17Q0 22 -26 17Z" fill="${well}" stroke="${edge}"/>
-    <g class="plant-rotor">${rows.join("")}</g>
-    <rect x="-3" y="-17" width="6" height="34" fill="${edge}"/>
-    <ellipse cy="-17" rx="18" ry="3" fill="${edge}" stroke="currentColor"/>
-    <path d="M-32 16Q0 24 32 16" fill="none" stroke="${soft}" stroke-width="3"/>
+}
+function casing(profile) {
+  const sides = profile.map(([h,r]) => point(h,r));
+  const back = profile.map(([h,r]) => point(h,-r)).reverse();
+  const outline = sides.concat(front(...profile.at(-1)),back,front(...profile[0]).reverse());
+  return `<path d="${isoPath(outline,true)}" fill="${side}" stroke="currentColor" stroke-width="1.8"/>
+    <path d="${isoRing("xy",0,0,-profile[0][0],profile[0][1])}" fill="${edge}" stroke="currentColor" stroke-width="1.6"/>`;
+}
+
+function pump(t, colour) {
+  const vanes = Array.from({length:6},(_,i) =>
+    `<path transform="rotate(${i*60})" d="M-3 3Q-5 10 9 13Q3 8 3 2Z"/>`).join("");
+  return `<g class="pump plant-rotor">
+    ${casing([[24,20],[42,20]])}
+    <g transform="${isoPlane("xy",0,0,-24)}">
+      <circle r="16" fill="${well}"/>
+      <g transform="rotate(${round(t*360)})" fill="${colour}">${vanes}</g>
+      <circle r="3.5" fill="${ink}"/>
+    </g>
+  </g>`;
+}
+
+function preburner(t,colour) {
+  return `<g class="preburner">
+    ${casing([[105,22],[119,22],[134,9]])}
+    <path d="${isoPath([point(108,-15),point(131,-7),point(131,7),point(108,15)],true)}"
+      fill="${well}" stroke="${soft}" stroke-width="1.5"/>
+    <path d="${isoPath([point(109,-11),point(121,-6),point(118,-5),point(129+2*Math.sin(12*Math.PI*t),0),
+      point(118,5),point(121,6),point(109,11)],true)}" fill="${colour}"/>
+  </g>`;
+}
+
+function turbine(t) {
+  const blades = Array.from({length:6},(_,i) =>
+    `<path transform="rotate(${i*60})" d="M-2 0L-5 15L3 16L2 0Z"/>`).join("");
+  return `<g class="turbine">
+    ${casing([[153,13],[181,20]])}
+    <g class="plant-rotor" transform="${isoPlane("xy",0,0,-173)}">
+      <circle r="17" fill="${well}" stroke="${soft}"/>
+      <g transform="rotate(${round(t*360)})" fill="${soft}">${blades}</g>
+    </g>
+    <path d="${isoPath([[0,0,-153],[0,0,-173]])}" stroke="${ink}" stroke-width="4" stroke-linecap="round"/>
   </g>`;
 }
 
 function chamber(t) {
-  const exhaust = round(306+4*Math.sin(t*10*Math.PI));
-  return `<g class="main-chamber" transform="translate(255 0)">
-    <path d="M-38 218H38V244Q38 250 15 256Q15 275 44 289Q0 301 -44 289Q-15 275 -15 256Q-38 250 -38 244Z"
-      fill="${side}" stroke="currentColor" stroke-width="1.7"/>
-    <path d="M-27 220H27V243Q27 248 9 256Q9 277 27 291Q0 297 -27 291Q-9 277 -9 256Q-27 248 -27 243Z"
-      fill="${well}" stroke="${ink}" stroke-width="1.2"/>
-    <path d="M-26 221H26V243Q26 248 8 256Q8 277 26 291L11 299L7 291L0 ${exhaust}L-8 291L-12 299L-26 291Q-8 277 -8 256Q-26 248 -26 243Z"
-      fill="${hot}"/>
-    <path d="M-20 223H20L9 240L9 236L0 251L-9 236L-9 240Z" fill="${paper}" opacity=".82"/>
-    ${injector(218,38)}
-    <path d="M-44 289Q0 301 44 289M-15 256Q0 261 15 256" stroke="${soft}" stroke-width="2.5" fill="none"/>
-    <path d="M-75 237H-43M32 278H80" stroke="${soft}" stroke-width="1.5"/>
+  return `<g class="main-chamber">
+    ${casing([[221,28],[245,28],[259,12],[269,16],[281,30]])}
+    <path d="M-24 221H24V243L8 258Q8 273 26 283L8 300L6 292L0 ${round(306+4*Math.sin(t*10*Math.PI))}L-6 292L-8 300L-26 283Q-8 273 -8 258L-24 243Z"
+      fill="${hot}" stroke="${ink}" stroke-width="1.4"/>
+    <path d="M-19 223H19L10 239L10 235L0 252L-10 235L-10 239Z" fill="${paper}"/>
+    <path d="${isoPath(front(281,30))}" stroke="${soft}" stroke-width="2.5" fill="none"/>
+    <path d="M-75 237H-42M32 278H80" stroke="${soft}" stroke-width="1.5"/>
     <text x="125" y="284" font-size="19" fill="${ink}">Nozzle</text>
   </g>`;
 }
 
-export const rocketParts = { pump, preburner, turbine, chamber };
+export function rocketSection({full,left,right,t,frac,pipe,row,text,fuel,oxidiser}) {
+  const tower = (sign,body) => `<g transform="translate(255 0) translate(${isoPoint(sign*84,-sign*84,0)})">${body}</g>`;
+  // Reflect the right half through x=y for the fuel tower.
+  const branch = (sign,points) => isoPath(points.map(([x,y,h]) => sign === 1 ? [x,y,-h] : [y,x,-h]));
+  function feed(sign,colour,burns) {
+    const x = sign*145.5;
+    const path = branch(sign,[[84,-84,burns ? 181 : 42],[84,-84,194],[84,-64,194],[19,1,194],[19,1,211]]);
+    return pipe(path,colour,sign*79,204,sign===1?180:0)+
+      (burns ? pipe(branch(sign,[[84,-84,42],[84,-84,105]]),colour,x,94,90)
+           +pipe(branch(sign,[[84,-84,134],[84,-84,153]]),colour,x,143,90)
+        : `<g class="bypass">${text(x+sign*54,121,(100-frac)+"%",colour,18)}${text(x+sign*54,143,"Bypass",soft,18)}</g>`);
+  }
+  function cross(sign,colour,h) {
+    const d = branch(sign,[[84,-84,h],[65,-84,h],[-73,54,h],[-73,73,h],[-73,73,105]]);
+    return `<g class="crossfeed">
+      ${pipe(d,colour,-sign*59,h-9.5,sign===1?180:0,5+frac/10)}
+      <rect x="-25" y="${h-20}" width="50" height="21" fill="${paper}"/>
+      ${text(0,h-4,frac+"%",colour,18)}
+    </g>`;
+  }
+  function drive(sign) {
+    const d = branch(sign,[[84,-84,166],[156,-84,166],[156,-84,32],[84,-84,32]]);
+    return `<g class="drive">
+      <path d="${d}" stroke="${soft}" stroke-dasharray="7 4" stroke-width="2.8" fill="none"/>
+      <path d="M${sign*208-5} 94l5 -7 5 7" fill="none" stroke="${soft}" stroke-width="2.5"/>
+      <rect x="${sign*208-30}" y="109" width="60" height="25" fill="${paper}"/>
+      ${text(sign*208,127,"Shaft",soft,18)}
+    </g>`;
+  }
+  return `<g transform="translate(255 0)">
+    ${left ? drive(-1) : ""}${right ? drive(1) : ""}
+    ${full ? "" : `<path d="${isoPath([[-84,84,-33],[84,-84,-33]])}" stroke="${soft}" stroke-width="3" stroke-dasharray="8 4"/>`}
+    ${feed(-1,fuel,left)}${feed(1,oxidiser,right)}
+    ${left ? cross(1,oxidiser,full?89:77) : ""}
+    ${full ? `<path d="M126.44 73V86" stroke="${paper}" stroke-width="12"/>` : ""}
+    ${right ? cross(-1,fuel,full?67:77) : ""}
+  </g>
+    ${row(0,255,full?30:17,`
+      ${text(51,22,"Fuel",fuel)}${text(465,22,"Oxygen",oxidiser)}
+      ${pipe("M110 4V19",fuel,110,10,90)}${pipe("M400 4V19",oxidiser,400,10,90)}
+      ${tower(-1,pump(t,fuel))}${tower(1,pump(t,oxidiser))}`)}
+    ${row(1,255,122,`${left?tower(-1,preburner(t,fuel)):""}${right?tower(1,preburner(t,oxidiser)):""}`)}
+    ${row(2,255,175,`${left?tower(-1,turbine(t)):""}${right?tower(1,turbine(t)):""}`)}
+    ${row(3,108,243,tower(0,chamber(t)))}`;
+}

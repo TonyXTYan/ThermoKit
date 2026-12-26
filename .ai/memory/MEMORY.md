@@ -9,4 +9,4 @@ Index of active memory files. One line per file.
 ## Results (`results/`)
 
 - [AI workspace](results/2026-12-26-ai-workspace.md): where agents keep decisions and notes, and why the rules stand in `AGENTS.md` (26 Dec 2026, settled).
-- [Symbolic diagrams](results/2026-12-26-symbolic-diagrams.md) for pistons, engines and other ThermoKit apparatus, including 2.5D views.
+- [Symbolic diagrams](results/2026-12-26-symbolic-diagrams.md) for pistons, engines and other ThermoKit apparatus, including isometric views.

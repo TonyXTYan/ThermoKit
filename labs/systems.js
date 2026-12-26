@@ -32,8 +32,8 @@ export const systems = [
     calculate: stirlingDrive, pictures: { stage: stirlingStage,
       chart: (frame, plot) => plot === "flywheel" ? flywheelChart(frame) : processPlot(frame, plot) },
     params: {
-      drive: choice("Drive", [["pistons","Pistons"],["wheels","Twin flywheels"]], "wheels"),
-      inertia: range("Combined wheel inertia", [.04,.20,.01], .08, { unit: "kg·m²", when: p => p.drive === "wheels" }),
+      drive: choice("Drive", [["pistons","Pistons"],["wheel","Shared flywheel"]], "wheel"),
+      inertia: range("Flywheel inertia", [.04,.20,.01], .08, { unit: "kg·m²", when: p => p.drive === "wheel" }),
       hot: control("Hot reservoir", 500, 1500, 10, 900, "K"),
       cold: control("Cold reservoir", 250, 450, 5, 300, "K"),
       ratio: control("Expansion ratio", 1.2, 4, .1, 2, "×"),

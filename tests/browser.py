@@ -551,8 +551,8 @@ with sync_playwright() as playwright:
     page.click("#switch")
     assert page.is_visible("#chart .process-marker")
 
-    # Both cams and the amount of stored wheel energy follow the same shaft.
-    assert page.locator(".flywheel").count() == 2
+    # The pistons share a single wheel and its kinetic energy.
+    assert page.locator(".flywheel").count() == 1
     page.click("#phases button:nth-child(2)")
     page.click("#wheel-view")
     assert page.is_visible(".wheel-speed") and "rad/s" in page.inner_text("#substitution")
@@ -798,7 +798,7 @@ with sync_playwright() as playwright:
     phone.tap("#drive")
     assert phone.is_hidden(".flywheel") and phone.is_hidden("#inertia")
     phone.tap("#drive")
-    assert phone.locator(".flywheel").count() == 2
+    assert phone.locator(".flywheel").count() == 1
     phone.tap("#wheel-view")
     assert phone.is_visible(".wheel-marker")
     select_lab(phone, "vortex")

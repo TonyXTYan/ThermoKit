@@ -1,4 +1,4 @@
-import { vessel, driveShaft, axial, impeller, needle } from "./plant-depth.js";
+import { isoPlant } from "./plant-depth.js";
 
 // Schematics of steady flow. The four legs follow a fluid element. Arrows
 // show flow direction, while rotor speed and flame size are illustrative.
@@ -65,8 +65,7 @@ function blades(t, reverse) {
   </g>`;
 }
 
-function brayton(active, t, gas, burn, depth) {
-  const rotor = depth ? axial : blades;
+function brayton(active, t, gas, burn) {
   const fuel = burn?.fuel === "hydrogen" ? cool : warm;
   const size = fmt(1.3 * (4.5 / (burn?.excess ?? 3.2)) ** .8);
   return `<g class="gas-turbine">
@@ -74,17 +73,16 @@ function brayton(active, t, gas, burn, depth) {
     ${pipe("M10 179H64", 46, 179, 0, cool, t)}
     ${pipe("M166 147H180Q191 147 191 136V76", 191, 101, -90, cool, t)}
     ${pipe("M319 76V136Q319 147 330 147H344", 319, 114, 90, warm, t)}
-    ${depth ? driveShaft : `<path d="M65 158H489" stroke="${metal}" stroke-width="12"/>
-    <path d="M65 158H489" stroke="${ink}" stroke-width="2"/>`}
+    <path d="M65 158H489" stroke="${metal}" stroke-width="12"/>
+    <path d="M65 158H489" stroke="${ink}" stroke-width="2"/>
     ${arrow(490, 158, 0, ink)}
     ${text(476, 190, "Work", ink)}
     ${unit(active, 0, "Compressor", 115, 235, [7, 88, 191, 162], `
       ${text(33, 113, "Air", cool)}
-      <g transform="translate(115 158)">${rotor(t, false)}</g>`, cool)}
+      <g transform="translate(115 158)">${blades(t, false)}</g>`, cool)}
     ${unit(active, 1, "Combustor", 255, 20, [112, 0, 238, 90], `
-      ${depth ? `<g transform="translate(255 62)">${vessel(23,warm,"")}</g>` :
-      `<path d="M184 69V51L204 40H306L326 51V75L306 83H204L184 75Z" fill="${well}" stroke="currentColor" stroke-width="2.5"/>
-      <path d="M192 62H311" stroke="${warm}" stroke-width="22" opacity=".15"/>`}
+      <path d="M184 69V51L204 40H306L326 51V75L306 83H204L184 75Z" fill="${well}" stroke="currentColor" stroke-width="2.5"/>
+      <path d="M192 62H311" stroke="${warm}" stroke-width="22" opacity=".15"/>
       <path d="M132 62H216" stroke="${soft}" stroke-width="4"/>
       ${text(137, 49, burn?.symbol ?? "Fuel", fuel)}
       ${arrow(166, 62, 0, ink)}
@@ -92,7 +90,7 @@ function brayton(active, t, gas, burn, depth) {
       <g transform="translate(226 62) rotate(90) scale(1.1 ${size})">${flame(t, fuel)}</g>
       ${arrow(308, 62, 0, warm)}`, warm)}
     ${unit(active, 2, "Turbine", 395, 235, [327, 105, 120, 145], `
-      <g transform="translate(395 158)">${rotor(t, true)}</g>`, warm)}
+      <g transform="translate(395 158)">${blades(t, true)}</g>`, warm)}
     ${unit(active, 3, "Exhaust", 460, 80, [447, 48, 62, 94], `
       ${pipe("M446 128H454Q467 128 467 115V94", 467, 103, -90, warm, t)}`, warm)}
     ${text(255, 187, "Shaft")}
@@ -118,19 +116,16 @@ function drum(t) {
 
 // Water circulates clockwise through the steam plant. In the refrigerator
 // the top coil rejects heat and the bottom coil absorbs it.
-function coil(y, t, top, steam, depth) {
+function coil(y, t, top, steam) {
   const colour = top ? warm : cool;
   const heat = top === steam ? "Heat in" : "Heat out";
   const direction = top ? 1 : -1;
-  const port = depth ? 89 : 69;
-  const contents = top && steam ? drum(t) : `<g transform="scale(${direction} 1)">
-      ${pipe(`M-${port} 0H-59V-15H38Q48 -15 48 -7Q48 0 38 0H-38Q-48 0 -48 7Q-48 15 -38 15H59V0H${port}`, 5, 0, 180, colour, t)}
-    </g>`;
   return `<g transform="translate(255 ${y})">
-    ${depth ? vessel(27,colour,`<g transform="scale(.78 .8)">${contents}</g>`) :
-    `<rect x="-69" y="-26" width="138" height="52" rx="10" fill="${well}" stroke="currentColor" stroke-width="2.5"/>
+    <rect x="-69" y="-26" width="138" height="52" rx="10" fill="${well}" stroke="currentColor" stroke-width="2.5"/>
     <rect x="-68" y="-25" width="136" height="50" rx="9" fill="${colour}" opacity=".1"/>
-    ${contents}`}
+    ${top && steam ? drum(t) : `<g transform="scale(${direction} 1)">
+      ${pipe("M-69 0H-59V-15H38Q48 -15 48 -7Q48 0 38 0H-38Q-48 0 -48 7Q-48 15 -38 15H59V0H69", 5, 0, 180, colour, t)}
+    </g>`}
     ${text(-151, -direction * 35 + 5, heat, colour)}
     ${[-91, 91].map(x => `<g transform="translate(${x} ${-direction * 32})">
       <path d="M0 -11V11" stroke="${colour}" stroke-width="2.5"/>
@@ -157,17 +152,10 @@ const valve = `<g class="throttle" fill="${metal}" stroke="currentColor" stroke-
   <circle r="5" fill="${well}"/>
 </g>`;
 
-function circuit(active, t, gas, steam, depth) {
+function circuit(active, t, gas, steam) {
   const temp = gas.T.toFixed(1) + " K";
   const pressure = Number(gas.P.toPrecision(4)) + " kPa";
   const phase = gas.quality > 0 && gas.quality < 1 ? Number((100 * gas.quality).toFixed(1)) + "% vapour" : gas.phase;
-  const pumpView = steam ? (depth ? impeller(t) : pump(t)) :
-    `<g transform="rotate(-90) scale(.73)">${depth ? axial(t, false) : blades(t, false)}</g>`;
-  // Looking from below shows the wide inlet of the compressor or
-  // the wide exhaust of the steam turbine.
-  const outletView = steam ?
-    `<g transform="rotate(${depth ? -90 : 90}) scale(.73)">${depth ? axial(t, false) : blades(t, true)}</g>` :
-    (depth ? needle : valve);
   const shaft = x => `<path d="M${x - 23} 156h46" stroke="${ink}" stroke-width="3"/>
     ${arrow(x + 23, 156, 0, ink)}`;
   return `<g class="${steam ? "steam-plant" : "cold-loop"}">
@@ -178,13 +166,13 @@ function circuit(active, t, gas, steam, depth) {
     ${unit(active, 0, steam ? "Pump" : "Compressor", 61, 101, [1, 74, 174, 139], `
       ${shaft(45)}
       ${text(45, 214, "Work in")}
-      <g transform="translate(122 156)">${pumpView}</g>`, cool)}
-    ${unit(active, 1, steam ? "Boiler" : "Condenser", 255, 22, [56, 0, 304, 74], coil(68, t, true, steam, depth), warm)}
+      <g transform="translate(122 156)">${steam ? pump(t) : `<g transform="rotate(-90) scale(.73)">${blades(t, false)}</g>`}</g>`, cool)}
+    ${unit(active, 1, steam ? "Boiler" : "Condenser", 255, 22, [56, 0, 304, 74], coil(68, t, true, steam), warm)}
     ${unit(active, 2, steam ? "Turbine" : "Valve", 451, 101, [335, 74, 174, 139], `
       ${steam ? shaft(466) : ""}
       ${text(461, 214, steam ? "Work out" : "Throttle")}
-      <g transform="translate(388 156)">${outletView}</g>`, warm)}
-    ${unit(active, 3, steam ? "Condenser" : "Evaporator", 255, 301, [56, 236, 304, 76], coil(244, t, false, steam, depth), cool)}
+      <g transform="translate(388 156)">${steam ? `<g transform="rotate(90) scale(.73)">${blades(t, true)}</g>` : valve}</g>`, warm)}
+    ${unit(active, 3, steam ? "Condenser" : "Evaporator", 255, 301, [56, 236, 304, 76], coil(244, t, false, steam), cool)}
     ${text(255, 134, temp, ink, 24)}
     ${text(255, 165, pressure, ink, 21)}
     ${text(255, 194, phase, soft, 18)}
@@ -204,6 +192,7 @@ export function plant({ path, gas, t, leg, depth = false }) {
   const label = active === 4 ? "Cycle complete" : names[cycle][active] + ". " + exchanges[active];
   return `<g class="plant" data-cycle="${cycle}" text-anchor="middle">
     <desc id="heat-description">${label}. ${gas.T.toFixed(1)} K, ${Number(gas.P.toPrecision(4))} kPa.</desc>
-    ${cycle === "brayton" ? brayton(active, t, gas, path.burn, depth) : circuit(active, t, gas, cycle === "rankine", depth)}
+    ${depth ? isoPlant({ cycle, active, t, gas, burn: path.burn }, { unit, arrow, pipe, text, flame })
+      : cycle === "brayton" ? brayton(active, t, gas, path.burn) : circuit(active, t, gas, cycle === "rankine")}
   </g>`;
 }

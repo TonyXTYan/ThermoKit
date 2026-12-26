@@ -229,10 +229,10 @@ function sync() {
   const p = run.params;
   navigate(demo, p);
   if (demo.name === "stirling") {
-    const wheels = p.drive === "wheels";
-    $("#drive").setAttribute("aria-pressed", wheels);
-    $("#wheel-view").hidden = !wheels;
-    if (!wheels && plot === "flywheel") {
+    const wheel = p.drive === "wheel";
+    $("#drive").setAttribute("aria-pressed", wheel);
+    $("#wheel-view").hidden = !wheel;
+    if (!wheel && plot === "flywheel") {
       plot = "pv";
       view(false);
     }
@@ -339,7 +339,7 @@ function details({ kind, path, other, gas: state, leg }) {
     $("#try p").textContent = demo.prompt;
     if (plot === "flywheel") {
       $("#legend").innerHTML = wheelKey(p);
-      $("#try p").textContent = "Increase the combined inertia. Watch the speed swing shrink while the work per cycle stays the same.";
+      $("#try p").textContent = "Increase the inertia. Watch the speed swing shrink while the work per cycle stays the same.";
       highlightPhase(leg);
     } else if (demo.steady) {
       $("#legend").innerHTML = plot === "products" ? "Mass of each product · 1 kg full scale"
@@ -563,7 +563,7 @@ function render() {
 }
 
 function drawDots() {
-  moveParticles($("#particles"), run.frame, distance, traversals, demo === engine && !depth);
+  moveParticles($("#particles"), run.frame, distance, traversals, demo === engine && !depth, demo === engine && depth);
 }
 
 for (const button of document.querySelectorAll("#dim button")) {
@@ -622,9 +622,9 @@ $("#depth").onclick = () => {
   render();
 };
 $("#drive").onclick = () => {
-  const wheels = run.params.drive !== "wheels";
+  const wheel = run.params.drive !== "wheel";
   view(false);
-  change({ drive: wheels ? "wheels" : "pistons" });
+  change({ drive: wheel ? "wheel" : "pistons" });
 };
 $("#theme").onclick = () => {
   const light = root.dataset.theme !== "light";

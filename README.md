@@ -27,7 +27,7 @@ that experiment.
 | Refrigeration | `#refrigeration` | Switch from cooling to heating. Where does the extra heat come from? |
 | Vortex tube | `#vortex` | Reduce the cold fraction. Compare **Outlets** and **Cooling**. Does colder air always mean more cooling? |
 
-The **2.5D** button switches between the cutaway and the flat drawing across
+The **Isometric** button switches between the cutaway and the flat drawing across
 **Engines**, including **Carnot**. The choice follows you between experiments.
 Use `depth=on` for the default cutaway or `depth=flat` for the schematic.
 This changes only the drawing. In Carnot, **2D** and **3D** separately set
@@ -44,9 +44,9 @@ Use **Flywheel** to compare shaft speed against the lightest wheel. The
 **P–V** and **T–S** diagrams show work and heat over one ideal cycle.
 The [piston engine model](#piston-engines-and-flywheel) uses a fixed charge of air.
 
-**Stirling** opens with **Twin flywheels** on. Select **Speed** and increase
-the combined inertia to see the speed swing shrink. Try
-`#stirling?drive=wheels&plot=flywheel&inertia=0.16`. Tap **Twin flywheels**
+**Stirling** opens with **Shared flywheel** on. Select **Speed** and increase
+the inertia to see the speed swing shrink. Try
+`#stirling?drive=wheel&plot=flywheel&inertia=0.16`. Tap **Shared flywheel**
 again to focus on the pistons, or open `#stirling?drive=pistons&depth=flat`.
 
 ### Gas laws, First law and Carnot
@@ -306,10 +306,10 @@ returns it during heating. The external heat supply is therefore
 efficiency. Tests integrate the P–v loop and check the energy balance
 of the gas and regenerator together.
 
-The [Stirling drive](js/stirling.js) uses a belt to keep two grooved cams
-in phase. Each quarter turn completes one leg. Both pistons move during
+The [Stirling drive](js/stirling.js) guides two piston followers along
+separate grooves on one flywheel. Each quarter turn completes one leg. Both pistons move during
 each fixed-volume transfer. The 1 g charge converts 1 kJ/kg of specific
-work into 1 J at the shaft. The wheels start at 900 rpm with combined
+work into 1 J at the shaft. The wheel starts at 900 rpm with
 inertia I and kinetic energy `K = Iω²/2`. A steady load takes the net
 cycle work over one revolution, giving `ΔK = W − Wₙₑₜθ/(2π)` for gas work
 W and shaft angle θ in radians. The model neglects friction, back pressure
@@ -442,6 +442,41 @@ The entropy generated per kilogram of supply air is
 `cₚ[f ln(T꜀/Tᵢₙ) + (1 − f) ln(Tₕ/Tᵢₙ)] + R ln(Pᵢₙ/Pₒᵤₜ)` with
 R = 0.287 kJ/(kg·K).
 
+## TeXCast slides
+
+[Three example slides](examples/texcast/thermokit-slides.tex) step through a turn of
+the Stirling flywheel, vary the cold fraction of a vortex tube and run Carnot
+continuously. With [TeXCast](https://github.com/TonyXTYan/TeXCast) installed
+separately, run these commands from the ThermoKit root.
+
+```sh
+node tools/build.mjs
+path/to/TeXCast/tools/texcast -H -S examples/texcast/thermokit-slides.tex
+```
+
+The HTML deck and PDF go in `examples/texcast/build/`. The [standalone
+script](dist/thermokit-demos.js) registers a component for every lab. Replace
+the fragment's `#` in the table above with `thermokit-` to get its name.
+The script draws the same SVG for the live player and the PDF stills.
+
+```latex
+\Component[in=figure,align=center,script=../../dist/thermokit-demos.js,
+  width=88,height=56,params={time=0,hot=900,drive=wheel},
+  at={2}{time=4,duration=8}]{thermokit-stirling}
+```
+
+* Use the lab's settings as parameters. For example, `inertia=0.16` sets the
+  wheel inertia in kg·m². Use `picture=flywheel` for the speed plot.
+* The default picture is the apparatus. Use `picture=chart` for the first graph
+  or specify a graph such as `picture=cooling` on `thermokit-vortex`.
+* `time` is a position along the path. On a four-leg cycle `time=1.5` is
+  halfway through the second leg. Leave it out to animate the HTML component,
+  or add `play=off` to hold the initial state. Use TeXCast controls to drive
+  parameters on a slide. The full lab page supplies the direct manipulation tools.
+* `theme=dark` selects the dark palette. Engine views default to isometric.
+  Pass `depth=flat` to show the front view. For changes between two and three
+  gas dimensions use `types={dim=discrete}` to switch at the end of a step.
+
 ## Build and check
 
 The [physics modules](js/) calculate the states and energy transfers.
@@ -457,7 +492,7 @@ node tools/build.mjs --check
 node --test tests/*.test.mjs
 ```
 
-Commit the rebuilt `dist/index.html` along with changes to its sources.
+Commit the rebuilt `dist/index.html` and `dist/thermokit-demos.js` with changes to their sources.
 [Independent ideal gas reference values](oracle/README.md) come from numerical integration
 with 50-digit decimal arithmetic. Run `python3 oracle/reference.py --check` to
 reproduce them with the Python standard library. The optional browser test
