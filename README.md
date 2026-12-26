@@ -25,6 +25,13 @@ and **First law** the initial temperature ranges from 100 to 1200 K. With the
 piston locked, the final temperature ranges from 100 to 1500 K. The Carnot
 reservoirs span 375–900 K (hot) and 150–350 K (cold).
 
+The burner marks heat entering the gas and the ice cube marks heat leaving it.
+They indicate direction only. A striped layer means insulation (Q = 0).
+The grey padlock marks a fixed volume or area. In **Gas laws**, the heat
+reading refers to the change from the initial state. During playback the
+chamber shows heat transferred since the start of the current leg, while
+the energy balance keeps the running total. At the end both show net heat.
+
 On phones, switch between the chamber and the plots above the experiment.
 In the Carnot lab, compare P–V or P–A with T–S. **Lab guide** explains each calculation.
 Download a diagram as SVG, or use **Share** to save the settings and position along a path.

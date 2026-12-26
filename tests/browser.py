@@ -78,9 +78,25 @@ with sync_playwright() as playwright:
     assert "476.2 K" in page.inner_text("#readings")
     page.select_option("#kind", "isochoric")
     assert page.is_hidden("#volume") and page.is_visible("#finalT")
+    # The grey padlock replaces the draggable handle. Dragging it has no effect.
+    handle = page.locator("#piston .handle.locked circle").bounding_box()
+    assert not page.is_visible("#stage.free")
+    assert "Piston locked" in page.text_content("#heat-description")
+    x, y = handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y + 80, steps=4)
+    page.mouse.up()
+    assert page.input_value("#volume") == "8" and "16 L" in page.inner_text("#readings")
+    page.fill("#finalT", "150")
+    assert page.is_visible("#stage .ice") and "Heat out" in page.text_content("#stage")
+    page.fill("#finalT", "300")
+    assert page.is_visible('#stage [data-heat="none"]')
     page.fill("#finalT", "600")
+    assert page.is_visible("#stage .burner") and "Heat in" in page.text_content("#stage")
     assert "600.0" in page.inner_text("#readings")
     page.click("#reset")
+    assert page.is_visible("#stage.free") and not page.is_visible("#piston .locked")
     assert page.input_value("#volume") == "24"
     page.click("#guide")
     page.keyboard.press("Escape")
@@ -290,6 +306,11 @@ with sync_playwright() as playwright:
         })
     session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
     assert phone.input_value("#volume") == "8" and phone.evaluate("scrollY") == 0
+    assert phone.is_visible("#stage .ice")
+    phone.select_option("#kind", "isochoric")
+    assert phone.is_visible("#stage .burner") and phone.is_visible("#piston .locked")
+    phone.select_option("#kind", "adiabatic")
+    assert phone.is_visible('#stage [data-heat="insulated"]') and phone.is_visible("#stage.free")
 
     phone.set_viewport_size({"width": 360, "height": 590})
     phone.goto(plot_url)

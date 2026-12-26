@@ -181,7 +181,7 @@ function details({ kind, path, other, gas: state }) {
   const { name, unit, symbol } = units(state.dim);
   $("#compare").hidden = demo === gas;
   if (demo === gas) {
-    $("#line").textContent = kind === "isochoric" ? "The piston is locked. How does heating the gas change its pressure?" : demo.line;
+    $("#line").textContent = kind === "isochoric" ? "The piston is locked. How does the pressure change as you heat or cool the gas?" : demo.line;
     const law = { isothermal: "T fixed", isochoric: symbol + " fixed", isobaric: "P fixed", adiabatic: "No heat transfer" }[kind];
     $("#caption").innerHTML = `<strong>${upper(kind)}</strong><span>${law}</span>`;
     $("#legend").innerHTML = key("", upper(kind)) + key("dot", "Initial state") + (kind === "isochoric" ? "" : key("area", "Work"));
@@ -273,7 +273,7 @@ function render() {
     corrections: "Pressure corrections relative to an ideal gas" }[plot];
   $("#chart").setAttribute("aria-label", title + " diagram");
   $("#internal").innerHTML = stat("Internal energy", s.model !== "ideal" ? "U" : s.dim === 2 ? "U = nRT" : "U = 3nRT/2", num(s.U), "J");
-  $("#energy").innerHTML = stat("Heat", "Q", num(s.Q), "J") + stat("Work", "W", num(s.W), "J") + stat("Change in energy", "ΔU", num(s.dU), "J");
+  $("#energy").innerHTML = stat(demo === gas ? "Heat" : "Total heat", "Q", num(s.Q), "J") + stat("Work", "W", num(s.W), "J") + stat("Change in energy", "ΔU", num(s.dU), "J");
   if (demo !== gas) {
     time.value = run.t;
     $("#previous").disabled = run.t === 0;
@@ -346,7 +346,7 @@ stage.onpointerdown = event => {
   drag = { y: yAt(event), volume: run.params.volume, id: event.pointerId };
 };
 stage.onpointermove = event => {
-  if (drag?.id !== event.pointerId || demo !== gas) return;
+  if (drag?.id !== event.pointerId || !stage.classList.contains("free")) return;
   const scale = heightFor(0, 36) - heightFor(1, 36);
   change({ volume: Math.round((drag.volume + (drag.y - yAt(event)) / scale) * 10) / 10 });
 };

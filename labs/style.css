@@ -29,6 +29,8 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .instruments { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:100%; gap:1vw; min-height:0; flex:0 1 auto }
 #device,#plot { display:flex; flex-direction:column; align-items:center; gap:14px; min-height:0 }
 #stage,#chart { display:block; width:100%; min-height:0; color:var(--soft); user-select:none; overflow:visible }
+#chart { margin-block:auto }
+#piston .locked { cursor:not-allowed }
 #stage.free #piston { cursor:ns-resize }
 #stage.free #piston:hover circle { fill:var(--well); stroke:var(--accent) }
 #caption,#legend { display:flex; justify-content:center; align-items:center; font-size:13px; color:var(--soft); gap:4px 14px; min-height:24px; flex-wrap:wrap }

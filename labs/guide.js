@@ -24,7 +24,7 @@ export function guide(name, dim = 3, model = "ideal", gas = {}) {
     <p>Each run starts at 16 ${unit}. The outlined point marks the start on the P–${x} diagram.</p>
     <p><b>Isothermal.</b> Temperature stays fixed. ${ideal ? `Halving ${x} doubles P. The gas does work W = nRT ln(${x}₂/${x}₁).` : "With attraction, expansion increases potential energy as particles move apart. Some of the heat supplied goes into this change."}</p>
     <p><b>Isobaric.</b> Pressure stays fixed and W = P(${x}₂ − ${x}₁).</p>
-    <p><b>Isochoric.</b> Lock the piston. Heating raises pressure at fixed ${size}. All heat goes into internal energy.</p>
+    <p><b>Isochoric.</b> The grey handle and padlock show that ${size} is fixed. Heating raises pressure and cooling lowers it. The gas does no work, so ΔU = Q.</p>
     <p><b>Adiabatic.</b> Insulate the gas. Q = 0 and entropy stays constant along this reversible path. ${ideal ? `${flat ? "TA and PA²" : "TV<sup>2/3</sup> and PV<sup>5/3</sup>"} stay constant too.` : "Try halving the " + size + " and compare the final temperature with the ideal gas."}</p>`;
 
   const first = `<h3>One change of state, two paths</h3>
@@ -44,7 +44,9 @@ export function guide(name, dim = 3, model = "ideal", gas = {}) {
     ${{ "ideal-gas": piston, "first-law": first, carnot: engine }[name]}
     ${corrections}
     <h3>Energy balance</h3>
-    <p>Each direction of motion contributes nRT/2, so U = ${kinetic}${ideal ? "" : " − na/v"}. Heat into the gas and work by it count as positive. ΔU = Q − W, with W = ∫ P d${x}. The arrows show heat flow for the current leg.</p>
+    <p>Each direction of motion contributes nRT/2, so U = ${kinetic}${ideal ? "" : " − na/v"}. Heat into the gas and work by it count as positive. ΔU = Q − W, with W = ∫ P d${x}.</p>
+    <p>The burner and upward arrows mean heat enters the gas. The ice cube and downward arrows mean heat leaves it. These symbols show direction only. The striped layer means insulation, so Q = 0 even when the gas changes temperature.</p>
+    <p>${name === "ideal-gas" ? "Heat is measured from the initial state. On an isotherm, expand past 16 " + unit + " and then compress below it. The heat changes sign even though the temperature stays constant." : "The chamber shows the heat transferred so far on the current leg. The energy balance adds up all legs since the start. At the end the chamber shows the net heat for the whole path."}</p>
     <h3>Particle speeds</h3>
     <p>The bars show the speed density of the chamber dots${flat ? "" : ", including any hidden by the piston"}. The curve is the ${flat ? "2D Rayleigh" : "3D Maxwell–Boltzmann"} prediction. The mode is the peak, the mean is the average speed and RMS is the square root of the average squared speed.</p>
     <p>The RMS speed in m/s is √(${dim}RT/M) for molar mass M = 0.040 kg/mol. Quadruple T in kelvin to double it. All three models have the same speed law at fixed T. A thermal bath randomly redraws velocities during animation. The dots illustrate equilibrium sampling without simulating pair collisions.</p>`;

@@ -55,6 +55,57 @@ test("the experiments match their prompts", () => {
   assert.equal(machine.frame.gas.dU, 0);
 });
 
+function checkHeat(run, t, expected) {
+  run.seek(t);
+  const { demo, frame } = run;
+  const locked = frame.kind === "isochoric";
+  const svg = demo.pictures.stage(frame, demo === gas && !locked, pressureMax(frame));
+  const label = `${demo.name} ${frame.gas.dim}D ${frame.gas.model} ${frame.kind} at ${t}`;
+  assert.equal(svg.match(/data-heat="([^"]+)"/)?.[1], expected, label);
+  assert.equal(/class="burner"/.test(svg), expected === "in", label);
+  assert.equal(/class="ice"/.test(svg), expected === "out", label);
+  assert.equal(/class="handle locked"/.test(svg), locked, label);
+  const q = expected === "complete" ? frame.gas.Q : frame.gas.Q - frame.path.states[frame.leg].Q;
+  const displayed = svg.match(/>([+−]?[\d.]+) J<\/text>/)?.[1].replace("−", "-");
+  assert.ok(Math.abs(Number(displayed) - q) <= 0.05, label);
+}
+
+for (const dim of ["2", "3"]) {
+  test(`${dim}D gas shows heat direction, zero exchange and a locked isochoric piston`, () => {
+    for (const model of ["ideal", "vdw", "virial"]) {
+      for (const kind of ["isothermal", "isobaric", "isochoric", "adiabatic"]) {
+        const run = new Run(gas, { dim, model, kind });
+        for (const [volume, finalT, heat] of [[8, 200, "out"], [16, 300, "none"], [24, 400, "in"]]) {
+          run.set({ volume, finalT });
+          checkHeat(run, 1, kind === "adiabatic" ? "insulated" : heat);
+        }
+      }
+    }
+  });
+
+  test(`${dim}D paths show heat for the current leg and stop at completion`, () => {
+    for (const model of ["ideal", "vdw", "virial"]) {
+      for (const route of ["heat", "expand"]) {
+        const run = new Run(first, { dim, model, route });
+        checkHeat(run, 0.5, "in");
+        checkHeat(run, 1.5, "in");
+        checkHeat(run, 2, "complete");
+      }
+      for (const mode of ["engine", "fridge", "pump"]) {
+        const run = new Run(engine, { dim, model, mode });
+        const legs = mode === "engine" ? ["in", "insulated", "out", "insulated"]
+          : ["insulated", "in", "insulated", "out"];
+        for (const [i, heat] of legs.entries()) {
+          checkHeat(run, i + 0.5, heat);
+          // At these settings heat leaves the gas while cumulative Q is still positive.
+          if (heat === "out") assert.ok(run.frame.gas.Q > 0);
+        }
+        checkHeat(run, 4, "complete");
+      }
+    }
+  });
+}
+
 test("particle tracks stay inside the circular or flat chamber, including after reflections", () => {
   for (const dim of [2, 3]) {
     for (let i = 0; i < 136; i++) {
