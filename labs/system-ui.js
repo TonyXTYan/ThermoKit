@@ -2,12 +2,36 @@
 const fixed = (value, digits = 1) => Number(value.toFixed(digits)).toFixed(digits).replace("-", "−");
 const pct = n => fixed(100 * n) + "%";
 const amount = x => fixed(x) + " kJ/kg";
+const flowRate = m => fixed(m,2) + " kg/s";
+const power = mw => fixed(mw,2) + " MW";
 const kPa = s => Number(s.P.toPrecision(5));
 const row = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
 const quotient = (a,b,result) => `<span>${fixed(a)} / ${fixed(b)}</span> <strong>≈ ${result}</strong>`;
 
 export function systemMath(demo, { path, gas: s }, params) {
   const { heat, W, rejected, efficiency, burn, states } = path;
+  if (demo.name === "staged-combustion") return {
+    equation: "<var>ṁ</var> = <var>ṁ<sub>turbine</sub></var> + <var>ṁ<sub>direct</sub></var>",
+    readings: [
+      ["ṁf", "Fuel", fixed(path.fuel,2), "kg/s"],
+      ["ṁₒ", "Oxygen", fixed(path.oxygen,2), "kg/s"],
+      ["ṁₜ", "Turbines", fixed(path.through,2), "kg/s"],
+      ["Q̇", "Heat released", fixed(s.released,2), "MW"],
+      ["ṁd", "Direct", fixed(path.direct,2), "kg/s"],
+    ],
+    substitution: `<span>${fixed(path.through,2)} + ${fixed(path.direct,2)}</span> <strong>= ${flowRate(path.feed)}</strong>`,
+  };
+  if (demo.name === "ramjet") return {
+    equation: "<var>F / ṁ</var> = <var>u<sub>e</sub></var> − <var>u<sub>0</sub></var>",
+    readings: [
+      ["P", "Static", kPa(s), "kPa"],
+      ["T", "Temp.", fixed(s.T), "K"],
+      ["u", "Speed", fixed(s.speed), "m/s"],
+      ["Pₜ", "Total pressure", fixed(s.Pt), "kPa"],
+      ["M", "Mach", fixed(s.mach,2), ""],
+    ],
+    substitution: `<span>${fixed(states[4].speed)} − ${fixed(states[0].speed)}</span> <strong>≈ ${fixed(path.thrust)} m/s</strong>`,
+  };
   if (demo.steady) {
     const methane = burn.fuel === "methane";
     return {
@@ -44,6 +68,23 @@ export function systemMath(demo, { path, gas: s }, params) {
 }
 
 export function balance(demo, { path, gas: s }) {
+  if (demo.name === "staged-combustion") return {
+    heading: "Mass balance", law: "ṁᵢₙ = ṁₒᵤₜ",
+    detail: row("Through turbines", pct(path.through / path.feed)),
+    rows: row("Turbine exhaust",flowRate(path.through)) + row("Direct to chamber",flowRate(path.direct))
+      + row("Out of nozzle",flowRate(path.feed)),
+    note: "All turbine exhaust enters the main chamber. Dashed lines are shafts that drive the pumps.",
+  };
+  if (demo.name === "ramjet") {
+    const initial = path.states[0];
+    return {
+      heading: "Energy balance", law: "Δh + Δk = q",
+      detail: row("Specific thrust", fixed(path.thrust) + " N per kg/s"),
+      rows: row("Enthalpy change",amount(s.h - initial.h)) + row("Kinetic energy change",amount(s.ke - initial.ke))
+        + row("Heat added so far",amount(s.Q)),
+      note: "The diffuser converts kinetic energy into enthalpy. The nozzle does the reverse. There is no shaft work.",
+    };
+  }
   if (demo.steady) {
     const { burn } = path;
     return {
@@ -68,6 +109,21 @@ export function balance(demo, { path, gas: s }) {
 
 export function systemSummary(demo, { path }) {
   const { states, heat, rejected, W } = path;
+  if (demo.name === "staged-combustion") {
+    const mode = path.variant === "full" ? "Each pump sends " + pct(path.split) + " of its stream to the opposite preburner."
+      : "The preburner takes " + pct(path.split) + " of the " + (path.variant === "fuel" ? "oxygen" : "fuel") + ". The rest bypasses the turbine.";
+    return `<h2>Where the heat is released</h2><p>${mode}</p><dl>
+      ${row(path.variant === "full" ? "Both preburners" : "Preburner",power(path.early))}
+      ${row("Main chamber",power(path.main))}${row("Total",power(path.total))}</dl>
+      <p>In this idealised reaction, ${pct(path.early/path.total)} of the chemical energy is released before the turbines. Only part of that energy drives the pumps.</p>`;
+  }
+  if (demo.name === "ramjet") {
+    const result = path.thrust < 0 ? "The exhaust leaves more slowly than air enters, so the engine produces net drag."
+      : path.thrust === 0 ? "Air enters and leaves at the same speed. Net thrust is zero."
+      : "The exhaust leaves faster than air enters. The difference in speed gives the thrust per unit mass flow.";
+    return `<h2>From intake to exhaust</h2><dl>${row("Flight speed",fixed(states[0].speed)+" m/s")}
+      ${row("Exhaust speed",fixed(states[4].speed)+" m/s")}${row("Exit Mach number",fixed(states[4].mach,2))}</dl><p>${result}</p>`;
+  }
   if (demo.steady) {
     const { burn } = path;
     return `<h2>Excess air</h2><p>The reaction above uses just enough oxygen. With ${fixed(burn.excess,2)} times the required air, ${fixed(1000*burn.products.O2)} g of oxygen passes through unused.</p>
@@ -102,6 +158,22 @@ const fluids = `<h3>Following a kilogram of fluid</h3>
   <p>Properties are interpolated from tables generated with CoolProp. The paths within machines illustrate changes between the inlet and outlet. Playback speed does not measure residence time. Pressure drops in heat exchangers are neglected.</p>`;
 
 export const systemGuides = {
+  "staged-combustion": `<h3>Why two stages of combustion?</h3>
+    <p>Both fuel and oxygen come from tanks. The pumps raise their pressure. A preburner reacts part of the propellants, making hot gas that spins a turbine. Its shaft drives the pumps. The turbine exhaust still contains unreacted propellant and goes into the main chamber. Hot products then expand through the nozzle.</p>
+    <p>In this closed cycle all the propellant reaches the main chamber. In an open gas-generator cycle the turbine exhaust leaves separately. “Closed” refers to that routing. The rocket still expels mass.</p>
+    <h3>Follow the split</h3>
+    <p>In fuel-rich mode all fuel goes through the preburner with a fraction of the oxygen. In oxidiser-rich mode all oxygen takes that route with a fraction of the fuel. The rest passes directly to the main chamber. In full flow, each pump sends a fraction of its stream to the opposite preburner. Each turbine drives its own pump.</p>
+    <p>Ribbon widths show mass flow. The colours track the original tanks even after reaction. The dot marks the part being inspected. The machines run simultaneously and the animation follows the flow.</p>
+    <h3>Ideal heat release</h3>
+    <p>For CH₄ + 2O₂ → CO₂ + 2H₂O, rounded formula masses give 16 g of methane per 64 g of oxygen. The overall mixture has exactly enough oxygen. Each 80 g releases about 802 kJ with gaseous water. At each preburner the scarcer reactant sets how much can burn. If the crossfeed fraction is x, one preburner releases x of the total chemical energy and two release 2x.</p>
+    <p>The heat plot tracks chemical power released up to the selected point. Motion through each region is illustrative. The model leaves out real rich-gas chemistry, pump and turbine performance, pressures, ignition and thrust. The slider ranges are teaching examples.</p>`,
+  ramjet: `<h3>Compression without a compressor</h3>
+    <p>A ramjet relies on forward speed. Air slows in a diffuser, burns fuel at subsonic speed and expands through a nozzle. The engine carries fuel and gets oxygen from the air. A staged-combustion rocket carries both.</p>
+    <p>Follow a kilogram of air in the engine frame. Enthalpy h = cₚT and kinetic energy k = u²/2000 are in kJ/kg when u is in m/s. The change in their sum equals heat added. The blue band shows kinetic energy above the orange enthalpy band.</p>
+    <h3>Static and total pressure</h3>
+    <p>Air enters at 300 K and 100 kPa. With γ = 1.4 and cₚ = 1.0045 kJ/(kg·K), the total temperature ratio Tₜ/T = 1 + M²/5 and the total pressure ratio Pₜ/P = (Tₜ/T)<sup>3.5</sup>. Recovery is the fraction of inlet total pressure retained after diffusion. Static pressure rises as the air slows even if total pressure falls.</p>
+    <p>The diffuser slows air to Mach 0.2. Heat is added at constant pressure and Mach number. An ideal nozzle expands to ambient pressure. Neglecting fuel mass, thrust per unit air flow is exit speed minus flight speed. One m/s is one newton per kg/s. A negative result means drag.</p>
+    <p>This air-standard model assumes constant heat capacity. It omits shocks, real inlet and burner geometry, fuel chemistry and starting. The diagram interpolates between stations and the playback rate is illustrative.</p>`,
   stirling: `<h3>Two isotherms and two transfers</h3>
     <p>One kilogram of ideal air expands at the hot temperature and compresses at the cold temperature. As the air moves between chambers, the total volume stays fixed. The drawing divides that volume between the two pistons and shows a single mean gas temperature.</p>
     <p>At fixed temperature w = RT ln(v₂/v₁). The net work is R(Tₕ − T꜀) ln r, where r is the expansion ratio. Air uses R = 0.287 and cᵥ = 2.5R in kJ/(kg·K).</p>

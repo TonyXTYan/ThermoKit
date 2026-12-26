@@ -1,5 +1,10 @@
 import { choice, range } from "./kit/define.js";
 import { stirling } from "../js/stirling.js";
+import { staged } from "../js/staged.js";
+import { ramjet } from "../js/ramjet.js";
+import { rocketStage } from "./rocket.js";
+import { rocketChart } from "./routing.js";
+import { ramjetStage, ramjetChart } from "./ramjet.js";
 import { brayton } from "../js/brayton.js";
 import { rankine, refrigeration } from "../js/fluids.js";
 import { stirlingStage } from "./stirling.js";
@@ -37,12 +42,36 @@ export const systems = [
     prompt: "Set both efficiencies to 100%. Increase the pressure ratio and watch the fraction of heat converted to net work.",
   },
   {
-    name: "combustion", tab: "Combustion", title: "Combustion", fluid: "Dry air", steady: true,
+    name: "combustion", tab: "Burner", compact: "Brayton burner", title: "Brayton burner", fluid: "Dry air", steady: true,
     line: "Burn methane or hydrogen in one kilogram of air. Increase the air ratio to dilute the fuel and lower the outlet temperature.",
     plots: ["products", "outlet"], calculate: brayton,
     pictures: { stage: burner, chart: (frame, plot) => plot === "products" ? productsChart(frame) : burnerChart(frame) },
     params: { ...air, turbine: { ...turbine, when: () => false } },
     prompt: "Switch fuels at the same air ratio. Compare carbon dioxide and water in the exhaust, then follow the hot gas through the turbine.",
+  },
+  {
+    name: "ramjet", tab: "Ramjet", title: "Ramjet", fluid: "Ideal air", propulsion: true,
+    line: "Flight supplies the compression. Follow air as it slows in the diffuser, heats in the burner and accelerates out of the nozzle.",
+    phases: ["Flight", "Diffuser", "Burner", "Nozzle"], plots: ["energy", "pressure"],
+    calculate: ramjet, pictures: { stage: ramjetStage, chart: ramjetChart },
+    params: {
+      mach: control("Flight Mach number", 1, 4, .1, 2, ""),
+      heat: control("Burner heat", 0, 1200, 25, 800, "kJ/kg"),
+      recovery: control("Inlet pressure recovery", 80, 100, 1, 95, "%"),
+    },
+    prompt: "Turn off the burner. Raise pressure recovery to 100%. What happens to the difference between flight and exhaust speeds?",
+  },
+  {
+    name: "staged-combustion", tab: "Staged combustion", compact: "Staged rocket", title: "Staged-combustion rocket", fluid: "Methane and oxygen", propulsion: true,
+    line: "The rocket carries its own oxygen. Hot gas drives the pumps through turbines, then enters the main chamber to finish burning.",
+    phases: ["Pump", "Preburn", "Turbine", "Chamber"], plots: ["routing", "release"],
+    calculate: staged, pictures: { stage: rocketStage, chart: rocketChart },
+    params: {
+      variant: choice("Cycle", [["fuel","Fuel-rich"],["oxidiser","Oxidiser-rich"],["full","Full flow"]], "full"),
+      crossfeed: control("Crossfeed per branch", 5, 30, 1, 10, "%"),
+      feed: control("Total propellant flow", 1, 10, 1, 5, "kg/s"),
+    },
+    prompt: "Compare the three cycles at the same crossfeed. Which routes all the propellant through turbines? Switch to Heat to see where it burns.",
   },
   {
     name: "rankine", tab: "Rankine", title: "Rankine steam turbine", fluid: "Water",

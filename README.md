@@ -1,14 +1,14 @@
 # ThermoKit
 
-Follow heat and work through a gas, a piston engine, a turbine or a refrigerator.
+Follow heat and work through a gas, a piston engine, a turbine, a rocket or a refrigerator.
 
 **Open [dist/index.html](dist/index.html) in a browser.** Download the raw file
-if you are reading this on GitHub. The single file contains all nine labs,
+if you are reading this on GitHub. The single file contains all eleven labs,
 diagrams, property tables, guides and credits. You can use it offline without
 installing software or fetching submodules.
 
 Choose **Gas** for the gas laws and the first law, or **Engines** for power
-cycles, combustion and refrigeration. Append a fragment from the table to the
+cycles, propulsion, combustion and refrigeration. Append a fragment from the table to the
 address of the open file to go straight to that experiment.
 
 | Lab | Fragment | Try this |
@@ -19,7 +19,9 @@ address of the open file to go straight to that experiment.
 | Otto & Diesel | `#engines` | Increase the flywheel inertia. What happens to the speed swing and net work? |
 | Stirling | `#stirling` | Turn heat recovery up to 100%. Compare the efficiency with the Carnot limit. |
 | Brayton | `#brayton` | Increase the pressure ratio. How much of the turbine output drives the compressor? |
-| Combustion | `#combustion` | Switch between methane and hydrogen at the same air ratio. Compare water and carbon dioxide in the exhaust. |
+| Brayton burner | `#combustion` | Switch between methane and hydrogen at the same air ratio. Compare water and carbon dioxide in the exhaust. |
+| Ramjet | `#ramjet` | Turn the heat down to zero. How does inlet pressure recovery affect drag? |
+| Staged combustion | `#staged-combustion` | Switch between fuel-rich, oxidiser-rich and full flow. How much mass bypasses the turbines? |
 | Rankine | `#rankine` | Increase steam superheat. How much liquid leaves the turbine? |
 | Refrigeration | `#refrigeration` | Switch from cooling to heating. Where does the extra heat come from? |
 
@@ -311,6 +313,58 @@ and multiply the ideal expansion drop by turbine efficiency. Each shaft
 work magnitude is cₚ times its temperature change. Net work equals turbine
 output minus compressor input. Tests recover `η = 1 − r^(−2/7)` when both
 machines are ideal. The final leg represents fresh air replacing exhaust.
+
+### Ramjet
+
+The [ramjet](js/ramjet.js) takes its oxygen from the air and uses flight
+speed to compress the incoming stream. The [Brayton burner](labs/combustion.js)
+receives air from a shaft-driven compressor. Within **Engines**, **Burner**
+still opens the original `#combustion` experiment.
+
+Take the engine frame. The freestream has T = 300 K, P = 100 kPa. For ideal
+air, γ = 1.4, R = 0.287 and cₚ = 1.0045 in kJ/(kg·K). Specific kinetic energy
+`k = u²/2000` in kJ/kg for u in m/s. With no shaft work, `Δ(h + k) = q`.
+The definition of stagnation enthalpy gives `cₚTₜ = cₚT + k`. Substituting
+`u = M √(1000γRT)` gives `Tₜ/T = 1 + M²/5`. Isentropic deceleration gives
+`Pₜ/P = (Tₜ/T)^(7/2)`.
+
+The diffuser retains the chosen fraction of total pressure and slows air
+to an illustrative Mach 0.2. The burner adds heat at fixed pressure and
+Mach number. An isentropic nozzle returns the air to ambient pressure.
+With fuel mass neglected and pressures matched,
+[specific thrust](https://www.grc.nasa.gov/www/k-12/airplane/ramth.html)
+is the exit speed minus the flight speed. Turning off the burner recovers
+zero thrust at perfect pressure recovery and drag for a lossy inlet.
+The model omits shock structure, real duct geometry and starting.
+
+### Staged-combustion rocket
+
+The [staged combustion cycle](https://en.wikipedia.org/wiki/Staged_combustion_cycle)
+carries its own oxidiser. A preburner produces gas to drive the turbine
+and pumps. Its exhaust continues into the main chamber. The [flow
+model](js/staged.js) traces how every kilogram gets there. Let x be the
+fraction of a stream sent across to the opposite preburner, with F and O
+the incoming mass flows of methane and oxygen.
+
+| Cycle | Through turbines | Direct to chamber |
+|---|---|---|
+| Fuel-rich | F + x O | (1 − x) O |
+| Oxidiser-rich | O + x F | (1 − x) F |
+| Full flow | (1 − x) F + x O and (1 − x) O + x F | 0 |
+
+The overall mixture balances CH₄ + 2O₂ → CO₂ + 2H₂O using rounded formula
+masses of 16 and 32 g/mol for the reactants. Gas formation enthalpies give
+`393.51 + 2 × 241.826 − 74.87 = 802.292` kJ per 80 g. The available
+chemical power in MW is therefore `(F + O) × 802.292 / 80` for flows in
+kg/s. Each preburner consumes all its limiting reactant in this simplified
+model, releasing x of the total power. The main chamber releases the
+remaining fraction, 1 − x or 1 − 2x. Actual rich combustion is chemically
+more complex. This model illustrates routing and heat release, omitting
+pump work, pressure, temperature and thrust predictions.
+
+Both propulsion timelines track progress through a steady flow. Their
+animations illustrate direction and their intermediate states interpolate
+between stations. Playback speed has no physical time scale.
 
 ### Rankine steam and vapour compression
 

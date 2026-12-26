@@ -570,6 +570,44 @@ with sync_playwright() as playwright:
     assert page.input_value("#fuel") == "hydrogen" and page.input_value("#excess") == "4"
     assert page.input_value("#turbine") == "83"
 
+    # The burner, air-breathing ramjet and staged rocket are different experiments.
+    select_lab(page, "ramjet")
+    assert page.is_visible(".ramjet") and page.is_visible(".ramjet-chart")
+    page.fill("#heat", "0")
+    assert page.is_hidden(".plant-flame") and "drag" in page.inner_text("#compare")
+    page.fill("#recovery", "100")
+    assert "0.0 N per kg/s" in page.inner_text("#internal")
+    page.click("#pressure-view")
+    page.click('#stage .plant-unit[data-leg="1"]')
+    assert page.input_value("#time") == "1.5" and "Total" in page.text_content("#chart")
+    page.click("#try a")
+    page.wait_for_selector(".rocket")
+    assert page.locator(".preburner").count() == 2 and "100.0%" in page.inner_text("#internal")
+    page.select_option("#variant", "fuel")
+    assert page.locator(".preburner").count() == 1 and page.is_visible(".bypass")
+    page.fill("#crossfeed", "30")
+    assert "2.20 + 2.80" in page.inner_text("#substitution")
+    page.select_option("#variant", "oxidiser")
+    assert "4.30 + 0.70" in page.inner_text("#substitution")
+    page.click("#release-view")
+    page.click(".turbine")
+    assert page.input_value("#time") == "2.5" and page.is_visible(".release-chart")
+    page.click("#share")
+    rocket_url = page.input_value("article input")
+    assert "#staged-combustion?" in rocket_url and "variant=oxidiser" in rocket_url
+    page.keyboard.press("Escape")
+    page.click("#reset")
+    page.goto(rocket_url)
+    page.wait_for_selector(".release-chart")
+    assert page.input_value("#time") == "2.5" and page.input_value("#crossfeed") == "30"
+    with page.expect_download() as event:
+        page.click("#save")
+    svg = ET.parse(event.value.path()).getroot()
+    assert "Staged" in svg[0].text and "Main chamber" in "".join(svg.itertext())
+    page.click("#guide")
+    assert "open gas-generator" in page.inner_text("article")
+    page.keyboard.press("Escape")
+
     # Hold a click over a redraw of the running diagram.
     page.emulate_media(reduced_motion="no-preference")
     select_lab(page, "rankine")
@@ -701,6 +739,16 @@ with sync_playwright() as playwright:
         phone.tap(plot)
         assert phone.is_visible("#chart") and phone.is_hidden("#stage")
         assert phone.evaluate("document.body.scrollWidth <= innerWidth")
+    select_lab(phone, "staged-combustion")
+    phone.locator(".preburner").first.tap()
+    assert phone.input_value("#time") == "1.5"
+    phone.tap("#route-view")
+    assert phone.is_visible(".route-chart") and phone.evaluate("document.body.scrollWidth <= innerWidth")
+    select_lab(phone, "ramjet")
+    phone.tap('#stage .plant-unit[data-leg="3"]')
+    assert phone.input_value("#time") == "3.5"
+    phone.tap("#energy-view")
+    assert phone.is_visible(".ramjet-chart") and phone.evaluate("document.body.scrollWidth <= innerWidth")
     select_lab(phone, "first-law")
     assert phone.is_visible("#piston") and phone.is_hidden("#related")
     browser.close()

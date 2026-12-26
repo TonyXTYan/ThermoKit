@@ -273,7 +273,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   .system:not(.still) .stream { stroke-dasharray:8 8; animation:airflow .65s linear infinite }
 }
 @keyframes airflow { to { stroke-dashoffset:-32 } }
-@media(max-width:1099px) {
+@media(max-width:1219px) {
   #lab-tabs { display:none }
   #lab-picker { display:block; width:auto; margin-right:auto; height:34px; min-height:34px; max-width:210px; font-size:14px; padding:0 7px }
 }

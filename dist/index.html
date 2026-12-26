@@ -286,7 +286,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   .system:not(.still) .stream { stroke-dasharray:8 8; animation:airflow .65s linear infinite }
 }
 @keyframes airflow { to { stroke-dashoffset:-32 } }
-@media(max-width:1099px) {
+@media(max-width:1219px) {
   #lab-tabs { display:none }
   #lab-picker { display:block; width:auto; margin-right:auto; height:34px; min-height:34px; max-width:210px; font-size:14px; padding:0 7px }
 }
@@ -325,6 +325,10 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
       <button id="ph-view" value="ph" aria-controls="plot" title="Pressure and enthalpy" hidden>P–h</button>
       <button id="products-view" value="products" aria-controls="plot" hidden>Exhaust</button>
       <button id="outlet-view" value="outlet" aria-controls="plot" hidden>Temperature</button>
+      <button id="route-view" value="routing" aria-controls="plot" hidden>Mass flow</button>
+      <button id="release-view" value="release" aria-controls="plot" hidden>Heat</button>
+      <button id="energy-view" value="energy" aria-controls="plot" hidden>Energy</button>
+      <button id="pressure-view" value="pressure" aria-controls="plot" hidden>Pressure</button>
       <button id="wheel-view" value="flywheel" aria-controls="plot" hidden>Flywheel</button>
       <button id="speed-view" value="speeds" aria-controls="plot">Speeds</button>
       <button id="spectrum-view" value="spectrum" aria-controls="plot">Spectrum</button>
@@ -567,7 +571,7 @@ function navigation(labs) {
     if (picker.dataset.group !== active) {
       picker.dataset.group = active;
       picker.innerHTML = labs.filter(lab => group(lab) === active)
-        .map(lab => `<option value="${lab.name}">${lab.tab}</option>`).join("");
+        .map(lab => `<option value="${lab.name}">${lab.compact ?? lab.tab}</option>`).join("");
     }
     picker.value = demo.name;
   };
@@ -581,12 +585,36 @@ const module1 = (() => {
 const fixed = (value, digits = 1) => Number(value.toFixed(digits)).toFixed(digits).replace("-", "−");
 const pct = n => fixed(100 * n) + "%";
 const amount = x => fixed(x) + " kJ/kg";
+const flowRate = m => fixed(m,2) + " kg/s";
+const power = mw => fixed(mw,2) + " MW";
 const kPa = s => Number(s.P.toPrecision(5));
 const row = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
 const quotient = (a,b,result) => `<span>${fixed(a)} / ${fixed(b)}</span> <strong>≈ ${result}</strong>`;
 
 function systemMath(demo, { path, gas: s }, params) {
   const { heat, W, rejected, efficiency, burn, states } = path;
+  if (demo.name === "staged-combustion") return {
+    equation: "<var>ṁ</var> = <var>ṁ<sub>turbine</sub></var> + <var>ṁ<sub>direct</sub></var>",
+    readings: [
+      ["ṁf", "Fuel", fixed(path.fuel,2), "kg/s"],
+      ["ṁₒ", "Oxygen", fixed(path.oxygen,2), "kg/s"],
+      ["ṁₜ", "Turbines", fixed(path.through,2), "kg/s"],
+      ["Q̇", "Heat released", fixed(s.released,2), "MW"],
+      ["ṁd", "Direct", fixed(path.direct,2), "kg/s"],
+    ],
+    substitution: `<span>${fixed(path.through,2)} + ${fixed(path.direct,2)}</span> <strong>= ${flowRate(path.feed)}</strong>`,
+  };
+  if (demo.name === "ramjet") return {
+    equation: "<var>F / ṁ</var> = <var>u<sub>e</sub></var> − <var>u<sub>0</sub></var>",
+    readings: [
+      ["P", "Static", kPa(s), "kPa"],
+      ["T", "Temp.", fixed(s.T), "K"],
+      ["u", "Speed", fixed(s.speed), "m/s"],
+      ["Pₜ", "Total pressure", fixed(s.Pt), "kPa"],
+      ["M", "Mach", fixed(s.mach,2), ""],
+    ],
+    substitution: `<span>${fixed(states[4].speed)} − ${fixed(states[0].speed)}</span> <strong>≈ ${fixed(path.thrust)} m/s</strong>`,
+  };
   if (demo.steady) {
     const methane = burn.fuel === "methane";
     return {
@@ -623,6 +651,23 @@ function systemMath(demo, { path, gas: s }, params) {
 }
 
 function balance(demo, { path, gas: s }) {
+  if (demo.name === "staged-combustion") return {
+    heading: "Mass balance", law: "ṁᵢₙ = ṁₒᵤₜ",
+    detail: row("Through turbines", pct(path.through / path.feed)),
+    rows: row("Turbine exhaust",flowRate(path.through)) + row("Direct to chamber",flowRate(path.direct))
+      + row("Out of nozzle",flowRate(path.feed)),
+    note: "All turbine exhaust enters the main chamber. Dashed lines are shafts that drive the pumps.",
+  };
+  if (demo.name === "ramjet") {
+    const initial = path.states[0];
+    return {
+      heading: "Energy balance", law: "Δh + Δk = q",
+      detail: row("Specific thrust", fixed(path.thrust) + " N per kg/s"),
+      rows: row("Enthalpy change",amount(s.h - initial.h)) + row("Kinetic energy change",amount(s.ke - initial.ke))
+        + row("Heat added so far",amount(s.Q)),
+      note: "The diffuser converts kinetic energy into enthalpy. The nozzle does the reverse. There is no shaft work.",
+    };
+  }
   if (demo.steady) {
     const { burn } = path;
     return {
@@ -647,6 +692,21 @@ function balance(demo, { path, gas: s }) {
 
 function systemSummary(demo, { path }) {
   const { states, heat, rejected, W } = path;
+  if (demo.name === "staged-combustion") {
+    const mode = path.variant === "full" ? "Each pump sends " + pct(path.split) + " of its stream to the opposite preburner."
+      : "The preburner takes " + pct(path.split) + " of the " + (path.variant === "fuel" ? "oxygen" : "fuel") + ". The rest bypasses the turbine.";
+    return `<h2>Where the heat is released</h2><p>${mode}</p><dl>
+      ${row(path.variant === "full" ? "Both preburners" : "Preburner",power(path.early))}
+      ${row("Main chamber",power(path.main))}${row("Total",power(path.total))}</dl>
+      <p>In this idealised reaction, ${pct(path.early/path.total)} of the chemical energy is released before the turbines. Only part of that energy drives the pumps.</p>`;
+  }
+  if (demo.name === "ramjet") {
+    const result = path.thrust < 0 ? "The exhaust leaves more slowly than air enters, so the engine produces net drag."
+      : path.thrust === 0 ? "Air enters and leaves at the same speed. Net thrust is zero."
+      : "The exhaust leaves faster than air enters. The difference in speed gives the thrust per unit mass flow.";
+    return `<h2>From intake to exhaust</h2><dl>${row("Flight speed",fixed(states[0].speed)+" m/s")}
+      ${row("Exhaust speed",fixed(states[4].speed)+" m/s")}${row("Exit Mach number",fixed(states[4].mach,2))}</dl><p>${result}</p>`;
+  }
   if (demo.steady) {
     const { burn } = path;
     return `<h2>Excess air</h2><p>The reaction above uses just enough oxygen. With ${fixed(burn.excess,2)} times the required air, ${fixed(1000*burn.products.O2)} g of oxygen passes through unused.</p>
@@ -681,6 +741,22 @@ const fluids = `<h3>Following a kilogram of fluid</h3>
   <p>Properties are interpolated from tables generated with CoolProp. The paths within machines illustrate changes between the inlet and outlet. Playback speed does not measure residence time. Pressure drops in heat exchangers are neglected.</p>`;
 
 const systemGuides = {
+  "staged-combustion": `<h3>Why two stages of combustion?</h3>
+    <p>Both fuel and oxygen come from tanks. The pumps raise their pressure. A preburner reacts part of the propellants, making hot gas that spins a turbine. Its shaft drives the pumps. The turbine exhaust still contains unreacted propellant and goes into the main chamber. Hot products then expand through the nozzle.</p>
+    <p>In this closed cycle all the propellant reaches the main chamber. In an open gas-generator cycle the turbine exhaust leaves separately. “Closed” refers to that routing. The rocket still expels mass.</p>
+    <h3>Follow the split</h3>
+    <p>In fuel-rich mode all fuel goes through the preburner with a fraction of the oxygen. In oxidiser-rich mode all oxygen takes that route with a fraction of the fuel. The rest passes directly to the main chamber. In full flow, each pump sends a fraction of its stream to the opposite preburner. Each turbine drives its own pump.</p>
+    <p>Ribbon widths show mass flow. The colours track the original tanks even after reaction. The dot marks the part being inspected. The machines run simultaneously and the animation follows the flow.</p>
+    <h3>Ideal heat release</h3>
+    <p>For CH₄ + 2O₂ → CO₂ + 2H₂O, rounded formula masses give 16 g of methane per 64 g of oxygen. The overall mixture has exactly enough oxygen. Each 80 g releases about 802 kJ with gaseous water. At each preburner the scarcer reactant sets how much can burn. If the crossfeed fraction is x, one preburner releases x of the total chemical energy and two release 2x.</p>
+    <p>The heat plot tracks chemical power released up to the selected point. Motion through each region is illustrative. The model leaves out real rich-gas chemistry, pump and turbine performance, pressures, ignition and thrust. The slider ranges are teaching examples.</p>`,
+  ramjet: `<h3>Compression without a compressor</h3>
+    <p>A ramjet relies on forward speed. Air slows in a diffuser, burns fuel at subsonic speed and expands through a nozzle. The engine carries fuel and gets oxygen from the air. A staged-combustion rocket carries both.</p>
+    <p>Follow a kilogram of air in the engine frame. Enthalpy h = cₚT and kinetic energy k = u²/2000 are in kJ/kg when u is in m/s. The change in their sum equals heat added. The blue band shows kinetic energy above the orange enthalpy band.</p>
+    <h3>Static and total pressure</h3>
+    <p>Air enters at 300 K and 100 kPa. With γ = 1.4 and cₚ = 1.0045 kJ/(kg·K), the total temperature ratio Tₜ/T = 1 + M²/5 and the total pressure ratio Pₜ/P = (Tₜ/T)<sup>3.5</sup>. Recovery is the fraction of inlet total pressure retained after diffusion. Static pressure rises as the air slows even if total pressure falls.</p>
+    <p>The diffuser slows air to Mach 0.2. Heat is added at constant pressure and Mach number. An ideal nozzle expands to ambient pressure. Neglecting fuel mass, thrust per unit air flow is exit speed minus flight speed. One m/s is one newton per kg/s. A negative result means drag.</p>
+    <p>This air-standard model assumes constant heat capacity. It omits shocks, real inlet and burner geometry, fuel chemistry and starting. The diagram interpolates between stations and the playback rate is illustrative.</p>`,
   stirling: `<h3>Two isotherms and two transfers</h3>
     <p>One kilogram of ideal air expands at the hot temperature and compresses at the cold temperature. As the air moves between chambers, the total volume stays fixed. The drawing divides that volume between the two pistons and shows a single mean gas temperature.</p>
     <p>At fixed temperature w = RT ln(v₂/v₁). The net work is R(Tₕ − T꜀) ln r, where r is the expansion ratio. Air uses R = 0.287 and cᵥ = 2.5R in kJ/(kg·K).</p>
@@ -1535,8 +1611,448 @@ function stirling({ hot = 900, cold = 300, ratio = 2, regeneration = 80 } = {}) 
 
 return {stirling};
 })();
-// js/brayton.js
+// js/staged.js
 const module11 = (() => {
+// Mass routing in a closed staged-combustion cycle. Use rounded formula
+// masses (g/mol) for CH₄ + 2 O₂ → CO₂ + 2 H₂O. One equivalent weighs 80 g.
+// The ideal heat ledger burns just the matched amounts at each stage.
+// It does not estimate the composition or temperature of real rich gas.
+const batch = 16 + 2 * 32;
+const energy = (393.51 + 2 * 241.826 - 74.87) / batch; // kJ/g = MJ/kg of stoichiometric feed
+
+function staged({ variant = "full", crossfeed = 10, feed = 5 } = {}) {
+  if (!["fuel", "oxidiser", "full"].includes(variant)) throw new RangeError("Unknown staged cycle");
+  if (!Number.isFinite(feed) || feed < 1 || feed > 10 ||
+      !Number.isFinite(crossfeed) || crossfeed < 5 || crossfeed > 30) {
+    throw new RangeError("Outside the staged cycle settings");
+  }
+  const split = crossfeed / 100;
+  const fuel = feed * 16 / batch, oxygen = feed - fuel;
+  // Each branch carries fractions of both tank streams. In full flow
+  // both branches get a turbine. In the single-turbine cases one
+  // branch carries an unreacted stream straight to the main chamber.
+  function branch(name, f, o) {
+    return { name, fuel: fuel * f, oxygen: oxygen * o, mass: fuel * f + oxygen * o,
+      released: Math.min(f, o) * feed * energy };
+  }
+  const otherFuel = variant === "fuel" ? 0 : split;
+  const otherOxygen = variant === "oxidiser" ? 0 : split;
+  const upper = branch(variant === "oxidiser" ? "Direct fuel" : "Fuel-rich turbine", 1 - otherFuel, otherOxygen);
+  const lower = branch(variant === "fuel" ? "Direct oxygen" : "Oxygen-rich turbine", otherFuel, 1 - otherOxygen);
+  const direct = variant === "fuel" ? lower.mass : variant === "oxidiser" ? upper.mass : 0;
+  const through = feed - direct;
+  const total = feed * energy;
+  const early = upper.released + lower.released, main = total - early;
+  const kinds = ["pumps", variant === "full" ? "preburners" : "preburner",
+    variant === "full" ? "turbines" : "turbine", "chamber"];
+  // Playback follows the stages. Linear interpolation within each burn
+  // is only a visual aid, with no assumed reaction or residence time.
+  function at(t) {
+    if (!Number.isFinite(t) || t < 0 || t > 4) throw new RangeError("Outside the flow path");
+    if (t === 4) return { released: total, remaining: 0 };
+    const released = early * Math.min(1, Math.max(0, t - 1)) + main * Math.max(0, t - 3);
+    return { released, remaining: total - released };
+  }
+  return { cycle: "staged-combustion", variant, split, feed, fuel, oxygen, upper, lower, through, direct,
+    early, main, total, kinds, at, states: [0,1,2,3,4].map(at) };
+}
+
+return {staged};
+})();
+// js/ramjet.js
+const module12 = (() => {
+// Air-standard ramjet, evaluated in the engine frame per kilogram of air.
+// T in K, P in kPa, speed in m/s, h and kinetic energy in kJ/kg.
+// A subscript t denotes the state obtained by stopping the air isentropically.
+const R = .287, gamma = 1.4, cp = 3.5 * R;
+const ambientT = 300, ambientP = 100, burnerMach = .2;
+const factor = M => 1 + M ** 2 / 5; // Tt/T from cp (Tt − T) = speed²/2000.
+
+function ramjet({ mach = 2, heat = 800, recovery = 95 } = {}) {
+  for (const [value, lo, hi] of [[mach, 1, 4], [heat, 0, 1200], [recovery, 80, 100]]) {
+    if (!Number.isFinite(value) || value < lo || value > hi) throw new RangeError("Outside the ramjet settings");
+  }
+  const TtIn = ambientT * factor(mach);
+  const PtIn = ambientP * factor(mach) ** (cp / R);
+  const PtBurn = PtIn * (recovery / 100);
+  const ratio = PtBurn / ambientP;
+  // An isentropic nozzle matched to ambient pressure has Pt/P = ratio.
+  const exitMach = recovery === 100 ? mach : Math.sqrt(5 * (ratio ** (R / cp) - 1));
+  function state(M, Pt, Q) {
+    const Tt = TtIn + Q / cp, T = Tt / factor(M);
+    const P = Pt / factor(M) ** (cp / R);
+    const speed = M * Math.sqrt(1000 * gamma * R * T);
+    return { T, P, Tt, Pt, speed, mach: M, ke: speed ** 2 / 2000, h: cp * T,
+      v: R * T / P, s: cp * Math.log(T / ambientT) - R * Math.log(P / ambientP),
+      Q, W: 0, quality: null, phase: "Air" };
+  }
+  const flight = state(mach, PtIn, 0);
+  const exit = state(exitMach, PtBurn, heat);
+  const states = [flight, flight, state(burnerMach, PtBurn, 0), state(burnerMach, PtBurn, heat), exit];
+  const kinds = ["flight", "diffuser", "burner", "nozzle"];
+
+  // Trace a fluid element through four regions. The interpolation describes
+  // the direction of change, without resolving shocks or duct geometry.
+  function at(t) {
+    if (!Number.isFinite(t) || t < 0 || t > 4) throw new RangeError("Position outside the ramjet");
+    if (Number.isInteger(t)) return states[t];
+    if (t < 1) return flight;
+    if (t < 2) {
+      const M = mach + (t - 1) * (burnerMach - mach);
+      const fraction = (mach ** 2 - M ** 2) / (mach ** 2 - burnerMach ** 2);
+      return state(M, PtIn * (recovery / 100) ** fraction, 0);
+    }
+    if (t < 3) return state(burnerMach, PtBurn, heat * (t - 2));
+    return state(burnerMach + (t - 3) * (exitMach - burnerMach), PtBurn, heat);
+  }
+
+  // Specific thrust equals the change in velocity for matched pressure
+  // and negligible fuel mass. A cold, lossy inlet can give net drag.
+  return { cycle: "ramjet", states, at, kinds, mach, heat, recovery, ratio, Q: heat, W: 0,
+    thrust: exit.speed - flight.speed };
+}
+
+return {ramjet};
+})();
+// labs/rocket.js
+const module13 = (() => {
+// Schematic flow paths. Colours follow the fuel and oxidiser, then the
+// dominant reactant in each rich stream. Motion illustrates direction only.
+const fuel = "var(--accent)", oxidiser = "var(--blue)";
+const ink = "var(--ink)", soft = "var(--soft)", paper = "var(--paper)", well = "var(--well)";
+const fmt = n => Number(n.toFixed(2));
+const text = (x, y, word, colour = ink, size = 19) =>
+  `<text x="${x}" y="${y}" font-size="${size}" fill="${colour}">${word}</text>`;
+
+function flow(d, t, colour, x, y, angle, width = 9) {
+  return `<g class="plant-flow" fill="none" stroke="${colour}" stroke-linecap="round" stroke-linejoin="round">
+    <path d="${d}" stroke-width="${width}" opacity=".25"/>
+    <path d="${d}" stroke-width="3.5" stroke-dasharray="1 15" stroke-dashoffset="${fmt(-64*t)}"/>
+    <path d="M-5 -5L2 0L-5 5" transform="translate(${x} ${y}) rotate(${angle})" stroke-width="3"/>
+  </g>`;
+}
+
+function shaft(x, side) {
+  const end = x + side * 75;
+  return `<g class="drive">
+    <path d="M${x} 169H${end}V34H${x}" fill="none" stroke="${soft}" stroke-width="3" stroke-dasharray="8 4"/>
+    <path d="M${end-6} 75l6 -10l6 10" stroke="${soft}" fill="none" stroke-width="3"/>
+    <rect x="${end-30}" y="93" width="60" height="25" fill="${paper}"/>
+    ${text(end,112,"Shaft",soft,18)}
+  </g>`;
+}
+
+function pump(x, t, colour) {
+  return `<g transform="translate(${x} 34)" class="pump plant-rotor">
+    <circle r="20" stroke="currentColor" stroke-width="2.5" fill="${well}"/>
+    <g transform="rotate(${fmt(t*360)})" fill="${colour}">
+      ${Array.from({length:6},(_,i) => `<path transform="rotate(${i*60})" d="M-3 3Q-4 10 7 15Q3 10 3 3Z"/>`).join("")}
+    </g>
+    <circle r="4" fill="${ink}"/>
+  </g>`;
+}
+
+function preburner(x, t, colour) {
+  return `<g class="preburner" transform="translate(${x} 105)">
+    <path d="M-34 0H34V20L14 31H-14L-34 20Z" stroke="currentColor" fill="${well}" stroke-width="2.5"/>
+    <path d="M-28 5H28" stroke="${soft}" stroke-width="3" stroke-dasharray="5 3"/>
+    <path d="M-18 8Q-17 15 -7 20L-9 14Q-6 21 0 26Q6 21 9 14L7 20Q17 15 18 8Z"
+      fill="${colour}" transform="scale(1 ${fmt(1+.08*Math.sin(12*Math.PI*t))})"/>
+  </g>`;
+}
+
+function turbine(x, t) {
+  return `<g class="turbine" transform="translate(${x} 169)">
+    <path d="M-18 -18H18L32 18H-32Z" stroke="currentColor" fill="${well}" stroke-width="2.5"/>
+    <g fill="${soft}" stroke="${ink}" stroke-width="1" class="plant-rotor">
+      ${[-11,0,11].map((y,i) => {
+        const r = fmt((15+5*i)*(.75+.25*Math.cos(6*Math.PI*t-i)));
+        return `<path d="M-${r} ${y-4}L${r} ${y-3}v7L-${r} ${y+3}Z"/>`;
+      }).join("")}
+    </g>
+    <path d="M0 -15V15" stroke="var(--edge)" stroke-width="8" stroke-linecap="round"/>
+  </g>`;
+}
+
+function chamber(t) {
+  const exhaust = fmt(306+4*Math.sin(t*10*Math.PI));
+  return `<g class="main-chamber">
+    <path d="M218 218H292V244Q292 250 270 256Q270 275 298 289H212Q240 275 240 256Q218 250 218 244Z"
+      stroke="currentColor" stroke-width="2.5" fill="${well}"/>
+    <path d="M222 224H288" stroke="${soft}" stroke-width="4" stroke-dasharray="5 3"/>
+    <path d="M224 228H286V243Q286 247 266 254Q265 270 283 285L266 297L262 289L255 ${exhaust}L247 289L244 297L227 285Q245 270 244 254Q224 247 224 243Z"
+      fill="${fuel}" opacity=".9"/>
+    <path d="M236 228H274L264 240L264 236L255 252L246 236L246 240Z" fill="${paper}" opacity=".83"/>
+    <path d="M180 237H212M287 278H335" stroke="${soft}" stroke-width="1.5"/>
+    ${text(380,284,"Nozzle",ink)}
+  </g>`;
+}
+
+function rocketStage({ path: {variant, split}, leg, t }) {
+  const full = variant === "full", left = variant !== "oxidiser", right = variant !== "fuel";
+  const rich = full ? "Full flow" : left ? "Fuel-rich" : "Oxygen-rich";
+  const crossed = full ? "each propellant crosses to the other preburner"
+    : (left ? "oxygen" : "fuel") + " enters the preburner";
+  const active = t === 4 ? 4 : leg;
+  const fraction = Math.round(split*100);
+  const names = ["Pumps",full ? "Preburners" : "Preburner",full ? "Turbines" : "Turbine","Main chamber"];
+  const parts = [[0,56],[56,87],[143,56],[199,113]];
+  function row(i, x, y, body) {
+    const on = active === i, colour = i === 0 ? oxidiser : fuel;
+    return `<g class="plant-unit${on ? " active" : ""}" data-leg="${i}" color="${on ? colour : soft}" style="cursor:pointer">
+      <title>Inspect ${names[i].toLowerCase()}</title>
+      <rect y="${parts[i][0]}" width="510" height="${parts[i][1]}" fill="transparent"/>
+      ${body}
+      <g font-weight="${on ? 600 : 400}">${text(x,y,names[i],on ? colour : ink,19)}</g>
+      ${on ? `<path d="M${x-13} ${y+7}h26" stroke="${colour}" stroke-width="3" stroke-linecap="round"/>` : ""}
+    </g>`;
+  }
+
+  // Each branch takes a fraction of its own pump's output. At a full-flow
+  // crossing a break in the line behind distinguishes it from a junction.
+  function branch(fromFuel) {
+    const colour = fromFuel ? fuel : oxidiser;
+    const y = full ? (fromFuel ? 64 : 86) : 77;
+    const d = `M110 ${y}H366Q376 ${y} 376 ${y+10}V105`;
+    return `<g class="crossfeed">
+      <g transform="${fromFuel ? "translate(0)" : "translate(510 0) scale(-1 1)"}">
+        ${flow(d,t,colour,309,y,0,5+split*10)}
+        <circle cx="110" cy="${y}" r="4.5" fill="${colour}"/>
+      </g>
+      <rect x="229" y="${y-10}" width="52" height="20" fill="${paper}"/>
+      ${text(255,y+6,fraction+"%",colour,18)}
+    </g>`;
+  }
+  function feed(x, colour, burns) {
+    const a = x === 110 ? 1 : -1;
+    const join = x + 122*a;
+    const d = `M${x} ${burns ? 187 : 54}V190Q${x} 203 ${x+13*a} 203H${join-10*a}Q${join} 203 ${join} 213V218`;
+    return `${flow(d,t,colour,x+66*a,203,a === 1 ? 0 : 180)}
+      ${burns ? flow(`M${x} 54V105`,t,colour,x,97,90) + flow(`M${x} 136V151`,t,colour,x,146,90)
+        : `<g class="bypass">${text(x-54*a,121,(100-fraction)+"%",colour,18)}${text(x-54*a,143,"Bypass",soft,18)}</g>`}`;
+  }
+
+  return `<g class="plant rocket" data-cycle="staged-combustion" text-anchor="middle">
+    <desc id="heat-description">${rich} staged combustion.
+      ${fraction}% of ${crossed}.
+      All turbine gas enters the main chamber.</desc>
+    ${left ? shaft(110,-1) : ""}${right ? shaft(400,1) : ""}
+    ${full ? "" : `<path d="M110 34H400" stroke="${soft}" stroke-width="3" stroke-dasharray="8 4"/>`}
+    ${feed(110,fuel,left)}${feed(400,oxidiser,right)}
+    ${left ? branch(false) : ""}
+    ${full ? `<path d="M376 79V94" stroke="${paper}" stroke-width="12"/>` : ""}
+    ${right ? branch(true) : ""}
+    ${row(0,255,full ? 40 : 19,`
+      ${text(51,22,"Fuel",fuel)}${text(456,22,"Oxygen",oxidiser)}
+      ${flow("M110 3V14",t,fuel,110,10,90)}${flow("M400 3V14",t,oxidiser,400,10,90)}
+      ${pump(110,t,fuel)}${pump(400,t,oxidiser)}`)}
+    ${row(1,255,122,`${left ? preburner(110,t,fuel) : ""}${right ? preburner(400,t,oxidiser) : ""}`)}
+    ${row(2,255,175,`${left ? turbine(110,t) : ""}${right ? turbine(400,t) : ""}`)}
+    ${row(3,108,243,chamber(t))}
+  </g>`;
+}
+
+return {rocketStage};
+})();
+// labs/routing.js
+const module14 = (() => {
+// Colours in the mass diagram track where the mass came from. They
+// do not imply intact molecules after combustion.
+const ink = "var(--ink)", soft = "var(--soft)", warm = "var(--accent)", cool = "var(--blue)";
+const text = (x, y, value, colour = ink, size = 18, anchor = "middle") =>
+  `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" fill="${colour}">${value}</text>`;
+const n = x => x.toFixed(2);
+const bar = (x,y,width,height,fill) => `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${fill}"/>`;
+
+function flow({ path: p, t }) {
+  const a = p.upper, b = p.lower;
+  const k = 150 / p.feed;
+  const middle = 64 + k * a.mass;
+  const start = 76, end = 98;
+  const hot = start + k * p.fuel;
+  // A ribbon's thickness is constant all the way to the chamber.
+  function band(x1, y1, x2, y2, m, colour) {
+    if (!m) return "";
+    const mid = (x1 + x2) / 2, h = k * m;
+    return `<path d="M${x1} ${y1} C${mid} ${y1} ${mid} ${y2} ${x2} ${y2} v${h}
+        C${mid} ${y2+h} ${mid} ${y1+h} ${x1} ${y1+h}Z" fill="${colour}" opacity=".55"/>`;
+  }
+  const node = (x,y,f,o) => bar(x,y,6,k*f,warm) + bar(x,y+k*f,6,k*o,cool);
+  const focus = t < 1 ? 102 : t < 3 ? 252 : 399;
+  return `<g class="route-chart">
+    ${text(13,27,"Propellant flow",ink,21,"start")}${text(492,27,"kg/s",soft,18,"end")}
+    ${band(108,start,252,64,a.fuel,warm)}
+    ${band(108,start+k*a.fuel,252,middle+48,b.fuel,warm)}
+    ${band(108,hot+43,252,64+k*a.fuel,a.oxygen,cool)}
+    ${band(108,hot+43+k*a.oxygen,252,262-k*b.oxygen,b.oxygen,cool)}
+    ${band(258,64,399,end,a.fuel,warm)}
+    ${band(258,64+k*a.fuel,399,end+k*a.fuel,a.oxygen,cool)}
+    ${band(258,middle+48,399,end+k*a.mass,b.fuel,warm)}
+    ${band(258,262-k*b.oxygen,399,end+150-k*b.oxygen,b.oxygen,cool)}
+    ${node(102,start,p.fuel,0)}${node(102,hot+43,0,p.oxygen)}
+    ${node(252,64,a.fuel,a.oxygen)}${node(252,middle+48,b.fuel,b.oxygen)}
+    ${bar(399,end,6,150,ink)}
+    ${text(91,86,"Fuel",warm,17,"end")}${text(91,109,n(p.fuel),ink,20,"end")}
+    ${text(91,202,"Oxygen",cool,17,"end")}${text(91,225,n(p.oxygen),ink,20,"end")}
+    ${text(255,53,a.name+" · "+n(a.mass))}
+    ${text(255,289,b.name+" · "+n(b.mass))}
+    ${text(417,164,"Chamber",soft,17,"start")}${text(417,190,n(p.feed),ink,21,"start")}
+    <circle cx="${focus+3}" cy="${focus===102 ? start-11 : focus===252 ? middle+24 : end-11}" r="5" fill="${ink}"/>
+  </g>`;
+}
+
+function release({ path: p, gas }) {
+  const width = x => 458 * x / p.total;
+  const pair = (y,label,value,colour) =>
+    text(26,y,label,soft,18,"start") + text(484,y,n(value)+" MW",ink,19,"end")
+    + bar(26,y+11,458,15,"var(--trough)") + bar(26,y+11,width(value),15,colour);
+  const dot = 26 + width(gas.released);
+  return `<g class="release-chart">
+    ${text(26,29,"Ideal chemical heat release",ink,21,"start")}
+    ${pair(78,p.variant === "full" ? "Both preburners" : "Preburner",p.early,cool)}
+    ${pair(149,"Main chamber",p.main,warm)}
+    ${text(26,225,"Released so far",soft,18,"start")}${text(484,225,n(gas.released)+" MW",ink,19,"end")}
+    ${bar(26,239,width(p.early),19,cool)}${bar(26+width(p.early),239,width(p.main),19,warm)}
+    ${bar(dot,239,Math.max(0,484-dot),19,"var(--trough)")}
+    <path d="M${dot} 234v29" stroke="${ink}" stroke-width="3"/>
+    ${text(26,289,"0",soft,17,"start")}${text(484,289,n(p.total)+" MW",soft,17,"end")}
+  </g>`;
+}
+
+function rocketChart(frame,plot) {
+  return plot === "release" ? release(frame) : flow(frame);
+}
+
+return {rocketChart};
+})();
+// labs/ramjet.js
+const module15 = (() => {
+// Schematic, in the engine frame. The flow streaks indicate direction.
+// The position marker follows the fluid element used in both charts.
+const ink = "var(--ink)", soft = "var(--soft)", line = "var(--line)";
+const paper = "var(--paper)", metal = "var(--trough)";
+const hot = "var(--accent)", cool = "var(--blue)";
+const names = ["Flight", "Diffuser", "Burner", "Nozzle"];
+const fmt = x => Number(x.toFixed(2));
+const text = (x, y, label, colour = ink, size = 18, anchor = "middle") =>
+  `<text x="${x}" y="${y}" text-anchor="${anchor}" fill="${colour}" font-size="${size}">${label}</text>`;
+const streak = (d, colour, offset) =>
+  `<path d="${d}" stroke="${colour}" opacity=".35" stroke-width="3.5"/>
+   <path d="${d}" stroke="${colour}" stroke-width="3.5" stroke-dasharray="9 21" stroke-dashoffset="${fmt(-offset)}"/>`;
+
+function flame(t, heat) {
+  if (!heat) return "";
+  const scale = .25 + .75 * heat / 1200;
+  const flicker = .05 * Math.sin(16 * Math.PI * t);
+  return `<g class="plant-flame" transform="translate(221 0) scale(${fmt(scale + flicker)} ${fmt(.6 + scale / 3 - flicker)})">
+    <path d="M0 0Q18 -40 58 -34L44 -25Q86 -28 117 -6L91 -7L129 3Q92 26 65 20L77 35Q24 40 0 0Z"
+      fill="${hot}" opacity=".86"/>
+    <path d="M0 0Q12 -18 40 -17L29 -8L84 -1L42 6L50 15Q17 13 0 0" fill="${paper}" opacity=".85"/>
+  </g>`;
+}
+
+function ramjetStage({ path, gas, t, leg }) {
+  const active = t === 4 ? 4 : leg;
+  const exhaust = path.states[4], colour = path.heat ? hot : cool;
+  // For a subsonic exit the passage tapers to its end. With supersonic
+  // exhaust it widens again after a throat. Dimensions are illustrative.
+  const lip = 24 + 9 * Math.max(0, exhaust.mach - 1);
+  const throat = exhaust.mach > 1 ? 395 : 450;
+  const edges = [8, 89, 208, 340, 500];
+  const x = fmt(edges[leg] + (t - leg) * (edges[leg + 1] - edges[leg]));
+  const walls = [-1, 1].map(sign => `<g transform="scale(1 ${sign})">
+    <path d="M99 35L201 62H334L${throat} 24L450 ${fmt(lip)}v8L${throat} 32L334 72H201Z"
+      fill="${metal}" stroke="${soft}" stroke-width="2.5" stroke-linejoin="round"/>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      ${streak("M7 17H79L136 34H173L204 43H266", cool, 90 * t)}
+      ${streak(`M282 43H327L${throat} 14L450 ${fmt(lip * .57)}H496`, colour, 90 * t)}
+      <path d="M48 10L57 17L48 24M165 27L174 34L165 41" stroke="${cool}" stroke-width="3"/>
+      <path d="M464 ${fmt(lip * .57)}h35m-8 -7l8 7l-8 7" stroke="${colour}" stroke-width="3"/>
+    </g>
+  </g>`).join("");
+  const targets = names.map((name, i) => {
+    const centre = (edges[i] + edges[i + 1]) / 2;
+    const on = i === active, tone = i < 2 ? cool : colour;
+    return `<g class="plant-unit${on ? " active" : ""}" data-leg="${i}" style="cursor:pointer">
+      <title>Inspect ${name.toLowerCase()}</title>
+      <g font-weight="${on ? 600 : 400}">${text(centre, 26, name, on ? tone : ink, 19)}</g>
+      ${on ? `<path d="M${centre - 14} 34h28" stroke="${tone}" stroke-width="3" stroke-linecap="round"/>` : ""}
+      <path d="M${centre} 43V${[92,75,60,92][i]}" stroke="${on ? tone : soft}" stroke-width="1.5"/>
+      <rect x="${edges[i]}" width="${edges[i+1]-edges[i]}" height="240" fill="transparent"/>
+    </g>`;
+  }).join("");
+  return `<g class="plant ramjet" data-cycle="ramjet">
+    <desc id="heat-description">${names[active] ?? "Exhaust"}. ${gas.T.toFixed(1)} K, ${Number(gas.P.toPrecision(4))} kPa, ${gas.speed.toFixed(1)} m/s.</desc>
+    <g transform="translate(0 143)">
+      <path d="M99 -35L201 -62H334L${throat} -24L450 -${fmt(lip)}V${fmt(lip)}L${throat} 24L334 62H201L99 35Z"
+        fill="var(--well)"/>
+      ${walls}
+      <path d="M70 0L136 -22L194 0L136 22Z" stroke="${soft}" stroke-width="2.5" fill="${metal}"/>
+      <path d="M70 0H194" stroke="${soft}" stroke-width="1.5"/>
+      <path d="M230 -17L211 0L230 17" stroke="${ink}" stroke-width="5" stroke-linejoin="round" fill="none"/>
+      ${flame(t, path.heat)}
+      <path d="M364 0H496m-10 -7l10 7l-10 7" stroke="${colour}" stroke-width="3" fill="none" stroke-linejoin="round"/>
+    </g>
+    <path d="M8 238H500" stroke="${line}" stroke-width="2"/>
+    <path d="M${x} 230V247" stroke="${ink}" stroke-width="3" stroke-linecap="round"/>
+    ${targets}
+    ${text(88, 272, "Mach", soft)}${text(255, 272, "Speed", soft)}${text(422, 272, "Temperature", soft)}
+    ${text(88, 302, gas.mach.toFixed(2), ink, 23)}
+    ${text(255, 302, Math.round(gas.speed) + " m/s", ink, 23)}
+    ${text(422, 302, Math.round(gas.T) + " K", ink, 23)}
+  </g>`;
+}
+
+const diagrams = new WeakMap();
+const left = 66, right = 490, top = 54, bottom = 256;
+const x = t => left + t * (right - left) / 4;
+
+function diagram(path, pressure) {
+  const lower = s => pressure ? s.P : s.h;
+  const upper = s => pressure ? s.Pt : s.h + s.ke;
+  const limit = upper(path.states[pressure ? 0 : 3]);
+  const step = [25, 50, 100, 200, 250, 400, 500, 1000, 2000, 2500, 4000].find(n => limit / n <= 6);
+  const ticks = Array.from({ length: Math.ceil(limit / step) + 1 }, (_, i) => i * step);
+  const y = n => fmt(bottom - (bottom - top) * n / ticks.at(-1));
+  const samples = Array.from({ length: 129 }, (_, i) => path.at(i / 32));
+  const points = fn => samples.map((s, i) => `${fmt(x(i / 32))} ${y(fn(s))}`);
+  const low = points(lower), high = points(upper);
+  const backdrop = `<g stroke="${line}" fill="none">
+    ${ticks.map(n => `<path d="M${left} ${y(n)}H${right}"/>`).join("")}
+    ${path.states.map((_, i) => `<path d="M${x(i)} ${top}V${bottom}"/>`).join("")}
+    </g>
+    ${ticks.map(n => text(left - 9, y(n) + 5, n, soft, 16, "end")).join("")}
+    ${names.map((name, i) => text(x(i + .5), 282, name, soft, 17)).join("")}
+    ${pressure ? "" : `<path d="M${left} ${bottom}L${low.join("L")}V${bottom}Z" fill="${hot}" opacity=".25"/>
+      <path d="M${high.join("L")}L${low.slice().reverse().join("L")}Z" fill="${cool}" opacity=".26"/>`}
+    <path d="M${low.join("L")}" stroke="${hot}" stroke-width="3" stroke-linejoin="round" fill="none"/>
+    <path d="M${high.join("L")}" stroke="${pressure ? cool : soft}" stroke-width="3" fill="none" ${pressure ? 'stroke-dasharray="6 4"' : ""}/>`;
+  return { backdrop, lowY: s => y(lower(s)), highY: s => y(upper(s)) };
+}
+
+function ramjetChart({ path, gas, t }, plot) {
+  const pressure = plot === "pressure";
+  if (!diagrams.has(path)) diagrams.set(path, {});
+  const cache = diagrams.get(path);
+  const { backdrop, lowY, highY } = cache[plot] ??= diagram(path, pressure);
+  const first = pressure ? "Static " + Math.round(gas.P) : "Enthalpy " + Math.round(gas.h);
+  const second = pressure ? "Total " + Math.round(gas.Pt) : "Kinetic " + Math.round(gas.ke);
+  const unit = pressure ? " kPa" : " kJ/kg";
+  return `<g class="ramjet-chart" data-plot="${plot}">
+    ${text(12, 25, first + unit, hot, 19, "start")}
+    ${text(494, 25, second + unit, cool, 19, "end")}
+    ${backdrop}
+    ${pressure ? "" : text(278, 309, "Total " + Math.round(gas.h + gas.ke) + unit, ink, 17)}
+    <path d="M${x(t)} ${top}V${bottom}" stroke="${ink}" stroke-width="1.8" stroke-dasharray="4 4"/>
+    <circle cx="${x(t)}" cy="${highY(gas)}" r="6.5" fill="${pressure ? cool : ink}" stroke="${paper}" stroke-width="2"/>
+    <circle class="process-marker" cx="${x(t)}" cy="${lowY(gas)}" r="5" fill="${hot}" stroke="${paper}" stroke-width="1.5"/>
+  </g>`;
+}
+
+return {ramjetStage, ramjetChart};
+})();
+// js/brayton.js
+const module16 = (() => {
 // Combustion and the open gas turbine share a basis of 1 kg of dry inlet
 // air, represented as O₂ + 3.76 N₂. Molar masses in kg/kmol.
 // Standard formation enthalpies in kJ/mol from the NIST Chemistry WebBook
@@ -1606,7 +2122,7 @@ function brayton({ ratio = 10, compressor = 85, turbine = 90,
 return {combustion, brayton};
 })();
 // js/fluid-data.js
-const module12 = (() => {
+const module17 = (() => {
 // Computed by oracle/fluids.py with CoolProp 7.2.0. See THIRD_PARTY_NOTICES.md.
 const water = {
   start: 30, step: 5, over: [5.0,10.0,20.0,30.0,40.0,50.0,60.0,80.0,100.0,120.0,140.0,160.0,180.0,200.0],
@@ -1809,8 +2325,8 @@ const r134a = {
 return {water, r134a};
 })();
 // js/fluids.js
-const module13 = (() => {
-const { water, r134a } = module12;
+const module18 = (() => {
+const { water, r134a } = module17;
 
 // Fixed-mass basis of 1 kg through steady-flow components. T in kelvin,
 // P in kPa, v in m³/kg, h, Q, W in kJ/kg and s in kJ/(kg K).
@@ -1982,7 +2498,7 @@ function refrigeration({ evaporator = -10, condenser = 40, compressor = 80 } = {
 return {rankine, refrigeration};
 })();
 // labs/stirling.js
-const module14 = (() => {
+const module19 = (() => {
 // Two equal bores share the total swept gas volume. During a transfer their
 // crowns move equal distances in opposite directions. Neglect pipe volume.
 const hot = "var(--accent)", cold = "var(--blue)", soft = "var(--soft)", ink = "var(--ink)";
@@ -2073,7 +2589,7 @@ function stirlingStage({ path, gas, t, leg }) {
 return {stirlingStage};
 })();
 // labs/plant.js
-const module15 = (() => {
+const module20 = (() => {
 // Schematics of steady flow. The four legs follow a fluid element. Arrows
 // show flow direction, while rotor speed and flame size are illustrative.
 const ink = "var(--ink)", soft = "var(--soft)", edge = "var(--edge)";
@@ -2273,8 +2789,8 @@ function plant({ path, gas, t, leg }) {
 return {plant};
 })();
 // labs/combustion.js
-const module16 = (() => {
-const { combustion } = module11;
+const module21 = (() => {
+const { combustion } = module16;
 
 const text = (x, y, label, size = 18, fill = "var(--ink)", anchor = "middle") =>
   `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" text-anchor="${anchor}">${label}</text>`;
@@ -2341,7 +2857,7 @@ function burnerChart({ path }) {
 return {burner, productsChart, burnerChart};
 })();
 // labs/process-plot.js
-const module17 = (() => {
+const module22 = (() => {
 // Temperature–entropy, pressure–volume and pressure–enthalpy paths are
 // drawn from the model states. An irreversible path need not satisfy δq = T ds.
 const plots = new WeakMap();
@@ -2453,15 +2969,20 @@ function processPlot({ path, gas, leg, t }, plot) {
 return {processPlot};
 })();
 // labs/systems.js
-const module18 = (() => {
+const module23 = (() => {
 const { choice, range } = module3;
 const { stirling } = module10;
-const { brayton } = module11;
-const { rankine, refrigeration } = module13;
-const { stirlingStage } = module14;
-const { plant } = module15;
-const { burner, burnerChart, productsChart } = module16;
-const { processPlot } = module17;
+const { staged } = module11;
+const { ramjet } = module12;
+const { rocketStage } = module13;
+const { rocketChart } = module14;
+const { ramjetStage, ramjetChart } = module15;
+const { brayton } = module16;
+const { rankine, refrigeration } = module18;
+const { stirlingStage } = module19;
+const { plant } = module20;
+const { burner, burnerChart, productsChart } = module21;
+const { processPlot } = module22;
 
 const control = (label, min, max, step, initial, unit) => range(label, [min,max,step], initial, {unit});
 const fuel = choice("Fuel", [["methane","Methane · CH₄"],["hydrogen","Hydrogen · H₂"]], "methane");
@@ -2493,12 +3014,36 @@ const systems = [
     prompt: "Set both efficiencies to 100%. Increase the pressure ratio and watch the fraction of heat converted to net work.",
   },
   {
-    name: "combustion", tab: "Combustion", title: "Combustion", fluid: "Dry air", steady: true,
+    name: "combustion", tab: "Burner", compact: "Brayton burner", title: "Brayton burner", fluid: "Dry air", steady: true,
     line: "Burn methane or hydrogen in one kilogram of air. Increase the air ratio to dilute the fuel and lower the outlet temperature.",
     plots: ["products", "outlet"], calculate: brayton,
     pictures: { stage: burner, chart: (frame, plot) => plot === "products" ? productsChart(frame) : burnerChart(frame) },
     params: { ...air, turbine: { ...turbine, when: () => false } },
     prompt: "Switch fuels at the same air ratio. Compare carbon dioxide and water in the exhaust, then follow the hot gas through the turbine.",
+  },
+  {
+    name: "ramjet", tab: "Ramjet", title: "Ramjet", fluid: "Ideal air", propulsion: true,
+    line: "Flight supplies the compression. Follow air as it slows in the diffuser, heats in the burner and accelerates out of the nozzle.",
+    phases: ["Flight", "Diffuser", "Burner", "Nozzle"], plots: ["energy", "pressure"],
+    calculate: ramjet, pictures: { stage: ramjetStage, chart: ramjetChart },
+    params: {
+      mach: control("Flight Mach number", 1, 4, .1, 2, ""),
+      heat: control("Burner heat", 0, 1200, 25, 800, "kJ/kg"),
+      recovery: control("Inlet pressure recovery", 80, 100, 1, 95, "%"),
+    },
+    prompt: "Turn off the burner. Raise pressure recovery to 100%. What happens to the difference between flight and exhaust speeds?",
+  },
+  {
+    name: "staged-combustion", tab: "Staged combustion", compact: "Staged rocket", title: "Staged-combustion rocket", fluid: "Methane and oxygen", propulsion: true,
+    line: "The rocket carries its own oxygen. Hot gas drives the pumps through turbines, then enters the main chamber to finish burning.",
+    phases: ["Pump", "Preburn", "Turbine", "Chamber"], plots: ["routing", "release"],
+    calculate: staged, pictures: { stage: rocketStage, chart: rocketChart },
+    params: {
+      variant: choice("Cycle", [["fuel","Fuel-rich"],["oxidiser","Oxidiser-rich"],["full","Full flow"]], "full"),
+      crossfeed: control("Crossfeed per branch", 5, 30, 1, 10, "%"),
+      feed: control("Total propellant flow", 1, 10, 1, 5, "kg/s"),
+    },
+    prompt: "Compare the three cycles at the same crossfeed. Which routes all the propellant through turbines? Switch to Heat to see where it burns.",
   },
   {
     name: "rankine", tab: "Rankine", title: "Rankine steam turbine", fluid: "Water",
@@ -2531,7 +3076,7 @@ const systems = [
 return {systems};
 })();
 // labs/crank.js
-const module19 = (() => {
+const module24 = (() => {
 // Side elevation of the slider–crank. The crank turns clockwise from bottom
 // dead centre. The connecting rod is 3.5 crank radii long, as in engine.js.
 const radius = 35, rod = 3.5 * radius, axis = 225, pinDepth = 21;
@@ -2631,7 +3176,7 @@ function crank({ path, gas, t, leg, kind }) {
 return {crank};
 })();
 // labs/particles.js
-const module20 = (() => {
+const module25 = (() => {
 const { randomFrom } = module4;
 const { R } = module7;
 
@@ -2708,7 +3253,7 @@ function position(i, dim, distance, traversals) {
 return {thermalScale, particleCount, resetParticles, speeds, refresh, position};
 })();
 // labs/units.js
-const module21 = (() => {
+const module26 = (() => {
 // Both conjugate pairs give joules when multiplied.
 const plane = { name: "Area", symbol: "A", unit: "m²", pressure: "Line pressure", pUnit: "N/m" };
 const space = { name: "Volume", symbol: "V", unit: "L", pressure: "Pressure", pUnit: "kPa" };
@@ -2717,9 +3262,9 @@ const units = dim => dim === 2 ? plane : space;
 return {units};
 })();
 // labs/chart.js
-const module22 = (() => {
+const module27 = (() => {
 const { R, entropyChange } = module7;
-const { units } = module21;
+const { units } = module26;
 
 const line = (x1, y1, x2, y2, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
 const label = (x, y, s, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${s}</text>`;
@@ -2846,10 +3391,10 @@ function chart(frame, ts = false) {
 return {pressureMax, pressureText, chart};
 })();
 // labs/chamber.js
-const module23 = (() => {
-const { position, particleCount } = module20;
-const { units } = module21;
-const { pressureText } = module22;
+const module28 = (() => {
+const { position, particleCount } = module25;
+const { units } = module26;
+const { pressureText } = module27;
 
 // Orthographic projection. The depth of a circular rim is 17 units for a
 // radius of 102. The scale reads the height at the side of the piston.
@@ -2979,16 +3524,16 @@ function chamber(frame, movable) {
 return {heightFor, travelHeight, moveParticles, chamber};
 })();
 // labs/models.js
-const module24 = (() => {
+const module29 = (() => {
 const { choice, define, range } = module3;
 const { state, process, paths, carnot, defaultInteractions } = module7;
 const { hottest, gasFloor, firstFloor, hotFloor, coldLimits } = module8;
 const { engineCycle } = module9;
-const { systems } = module18;
-const { crank } = module19;
+const { systems } = module23;
+const { crank } = module24;
 const { crankTimeline } = module5;
-const { chamber } = module23;
-const { chart } = module22;
+const { chamber } = module28;
+const { chart } = module27;
 
 const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
 const model = choice("Equation of state", [
@@ -3117,10 +3662,10 @@ const labs = [gas, first, engine, machine, ...processLabs];
 return {gas, first, engine, machine, labs};
 })();
 // labs/distributions.js
-const module25 = (() => {
+const module30 = (() => {
 const { corrections } = module7;
-const { thermalScale, speeds } = module20;
-const { units } = module21;
+const { thermalScale, speeds } = module25;
+const { units } = module26;
 
 // Radial density of d independent N(0, σ²) components, with v in m/s.
 function speedLaw({ dim, T }) {
@@ -3234,7 +3779,7 @@ function correctionChart(gas) {
 return {speedLaw, histogram, speedChart, correctionChart};
 })();
 // js/blackbody.js
-const module26 = (() => {
+const module31 = (() => {
 // Second radiation constant hc/k_B in nm·K, from the SI defining constants.
 const c2 = 6.62607015e-34 * 299792458 / 1.380649e-23 * 1e9;
 const xPeak = 4.965114231744276;
@@ -3314,8 +3859,8 @@ function blackbodyRGB(T) {
 return {peakMicrons, relativeRadiance, blackbodyRGB};
 })();
 // labs/spectrum.js
-const module27 = (() => {
-const { blackbodyRGB, peakMicrons, relativeRadiance } = module26;
+const module32 = (() => {
+const { blackbodyRGB, peakMicrons, relativeRadiance } = module31;
 
 const text = (x, y, str, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${str}</text>`;
 const fmt = n => Number(n.toFixed(2));
@@ -3381,9 +3926,9 @@ function spectrumChart({ T }) {
 return {spectrumChart};
 })();
 // labs/colour.js
-const module28 = (() => {
+const module33 = (() => {
 const { temperatureAt, temperatureChange, temperatureRange, travel } = module8;
-const { blackbodyRGB } = module26;
+const { blackbodyRGB } = module31;
 
 // A fixed false-colour scale keeps the same temperature comparable between
 // experiments. Log spacing leaves room for the most common range (100–1500 K)
@@ -3464,9 +4009,9 @@ function referenceSetting(run, target) {
 return {thermalRGB, particleRGB, temperatureKey, temperatureScale, referenceSetting};
 })();
 // labs/equation.js
-const module29 = (() => {
+const module34 = (() => {
 const { R, virialCoefficients } = module7;
-const { units } = module21;
+const { units } = module26;
 
 // Include the division in the linear text used for the accessible name.
 const fraction = (top, bottom) => `<span class="frac"><span>${top}</span><span><i hidden> divided by (</i>${bottom}<i hidden>)</i></span></span>`;
@@ -3524,8 +4069,8 @@ function coefficients(s) {
 return {equation, substitution, variables, coefficients};
 })();
 // labs/guide.js
-const module30 = (() => {
-const { units } = module21;
+const module35 = (() => {
+const { units } = module26;
 const { defaultInteractions } = module7;
 
 function guide(name, dim = 3, model = "ideal", gas = {}) {
@@ -3594,30 +4139,31 @@ const credits = `<h3>Physics</h3>
   <p>The blackbody display uses Planck’s law, the <a href="https://doi.org/10.1080/2165347X.2013.796351">Wyman, Sloan and Shirley colour matching approximation</a> and the <a href="https://physics.nist.gov/cgi-bin/cuu/Value?bwien">Wien wavelength displacement constant</a>.</p>
   <p>The combustion model uses gas formation enthalpies from the NIST Chemistry WebBook for <a href="https://webbook.nist.gov/cgi/cbook.cgi?ID=C74828&amp;Mask=1">methane</a>, <a href="https://webbook.nist.gov/cgi/cbook.cgi?ID=C124389&amp;Mask=1">carbon dioxide</a> and <a href="https://webbook.nist.gov/cgi/cbook.cgi?ID=C7732185&amp;Mask=1">water vapour</a>.</p>
   <p>The steam and refrigeration labs use water and R134a property tables generated with <a href="https://coolprop.org/">CoolProp 7.2.0</a>. The tables travel with the lab and work offline.</p>
+  <p>For the engine layouts, see <a href="https://en.wikipedia.org/wiki/Staged_combustion_cycle">Staged combustion cycle</a> and NASA Glenn’s <a href="https://www.grc.nasa.gov/www/k-12/airplane/ramth.html">ramjet thrust equations</a>. The diagrams are drawn for this lab.</p>
   <h3>Design and teaching</h3>
   <p>Settings, playback and page themes adapted from <a href="https://github.com/TonyXTYan/QMKit">QMKit</a> by Tony Yan, with the offline file checks based on <a href="https://github.com/TonyXTYan/SRKit">SRKit</a>’s approach. The <a href="https://learncheme.github.io/demos/CarnotCycleIdealGas/">LearnChemE ideal-gas Carnot lab</a> inspired the switchable diagrams and heat pump. The apparatus, diagrams and gas calculations here are original.</p>`;
 
 return {guide, credits};
 })();
 // labs/app.js
-const module31 = (() => {
+const module36 = (() => {
 const { navigation } = module0;
 const { systemMath, balance, systemSummary, systemGuides } = module1;
 const { nextHeat } = module2;
 const { Run } = module4;
 const { machineMath, machineSummary, machineGuide, cycleName } = module5;
 const { flywheelChart } = module6;
-const { labs, gas, first, engine, machine } = module24;
-const { moveParticles, heightFor, travelHeight } = module23;
-const { particleCount, refresh, resetParticles } = module20;
-const { speedChart, correctionChart } = module25;
-const { spectrumChart } = module27;
+const { labs, gas, first, engine, machine } = module29;
+const { moveParticles, heightFor, travelHeight } = module28;
+const { particleCount, refresh, resetParticles } = module25;
+const { speedChart, correctionChart } = module30;
+const { spectrumChart } = module32;
 const { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } = module8;
-const { particleRGB, temperatureScale, temperatureKey, referenceSetting } = module28;
-const { peakMicrons, blackbodyRGB } = module26;
-const { equation, substitution, variables, coefficients } = module29;
-const { units } = module21;
-const { guide, credits } = module30;
+const { particleRGB, temperatureScale, temperatureKey, referenceSetting } = module33;
+const { peakMicrons, blackbodyRGB } = module31;
+const { equation, substitution, variables, coefficients } = module34;
+const { units } = module26;
+const { guide, credits } = module35;
 
 const $ = selector => document.querySelector(selector);
 const icons = {
@@ -3730,7 +4276,18 @@ function openLab() {
   $("main").classList.toggle("system", !!demo.system);
   $("main").classList.toggle("still", options.get("motion") === "off");
   $("#loop").hidden = !hasPath();
-  $("#try a").hidden = demo !== engine;
+  const other = $("#try a");
+  other.hidden = demo !== engine && !demo.propulsion && !demo.steady;
+  if (demo === engine) {
+    other.href = "#engines";
+    other.textContent = "Explore a crank and flywheel in Otto & Diesel";
+  } else if (demo.name === "staged-combustion") {
+    other.href = "#ramjet";
+    other.textContent = "Compare with an air-breathing ramjet";
+  } else if (demo.propulsion || demo.steady) {
+    other.href = "#staged-combustion";
+    other.textContent = "Explore staged combustion in a rocket";
+  }
   for (const button of document.querySelectorAll(".views [value]")) button.hidden = !plots.includes(button.value);
   $("#cycles").hidden = !motor;
   $("#phases").hidden = !demo.phases && !motor;
@@ -3738,7 +4295,7 @@ function openLab() {
     b.textContent = (demo.phases ?? ["Compress","Heat","Expand","Cool"])[i];
   });
   for (const id of ["#motion", "#dim", "#heat-controls"]) $(id).hidden = !hasGas();
-  $("#chamber-view").textContent = demo.steady ? "Burner" : demo.system ? "Machine" : motor ? "Engine" : "Chamber";
+  $("#chamber-view").textContent = demo.steady ? "Burner" : demo.propulsion ? "Engine" : demo.system ? "Machine" : motor ? "Engine" : "Chamber";
   $(".balance h2").textContent = "Energy balance";
   $(".balance span").textContent = "ΔU = Q − W";
   $(".numbers p").textContent = "Heat in and work done by the gas are positive.";
@@ -3832,6 +4389,9 @@ function sync() {
       continue;
     }
     if (spec.kind !== "range") continue;
+    if (key === "crossfeed") wrapper.querySelector("label").textContent = {
+      full: "Crossfeed from each pump", fuel: "Oxygen to preburner", oxidiser: "Fuel to preburner",
+    }[p.variant];
     if (key === "volume") wrapper.querySelector("label").textContent = name;
     if (key === "expansion") wrapper.querySelector("label").textContent = name + " ratio";
     if (key === "b") wrapper.querySelector("label").textContent = "Excluded " + name.toLowerCase() + " b";
@@ -3876,6 +4436,22 @@ function details({ kind, path, other, gas: state, leg }) {
   const { name, unit, symbol } = units(state.dim);
   $("#compare").hidden = demo === gas;
   if (demo.system) {
+    if (demo.propulsion) {
+      const rocket = demo.name === "staged-combustion";
+      const action = rocket ? ["Pressure rises", "Partial combustion", "Shaft work to pumps", "Combustion and expansion"]
+        : ["Air enters at flight speed", "Air slows and pressure rises", path.heat ? "Heat added" : "Burner off", "Gas accelerates"];
+      $("#caption").textContent = run.t === run.end ? "Exhaust leaves the nozzle" : action[leg];
+      $("#legend").innerHTML = {
+        routing: key("", "From fuel") + key("cold", "From oxygen") + key("dot", "Stage"),
+        release: key("cold", "Preburn") + key("", "Main chamber"),
+        energy: "The two bands add to stagnation enthalpy",
+        pressure: key("", "Static pressure") + key("alternate", "Total pressure"),
+      }[plot];
+      highlightPhase(leg);
+      $("#compare").innerHTML = systemSummary(demo, run.frame);
+      $("#try p").textContent = demo.prompt;
+      return;
+    }
     const phase = demo.phases?.[leg];
     const status = path.dome ? state.phase : demo.name === "brayton"
       ? ["Work in","Heat in","Work out","Heat out"][leg] : upper(kind);
@@ -3976,7 +4552,8 @@ function updateValues(list, rows) {
   for (const [i, [symbol, label, value, unit]] of rows.entries()) {
     let row = list.children[i];
     if (!row) row = list.appendChild(document.createElement("div"));
-    if (row.dataset.symbol !== symbol || row.dataset.unit !== unit) {
+    if (row.dataset.symbol !== symbol || row.dataset.unit !== unit || row.dataset.label !== label) {
+      row.dataset.label = label;
       row.dataset.symbol = symbol;
       row.dataset.unit = unit;
       const title = list.id === "coefficients" ? `<em>${symbol} = ${label}</em>` : `<em>${symbol}</em> ${label}`;
@@ -4059,19 +4636,25 @@ function render() {
   const title = { pv: demo.system ? "Pressure–specific volume" : "Pressure–" + name.toLowerCase(),
     ts: "Temperature–entropy", ph: "Pressure–enthalpy", products: "Exhaust products by mass",
     outlet: "Outlet temperature against air ratio",
+    energy: "Enthalpy and kinetic energy along a ramjet", pressure: "Static and total pressure along a ramjet",
+    routing: "Propellant flow through the rocket", release: "Chemical heat release by combustion stage",
     flywheel: "Shaft speed against crank angle",
     speeds: "Particle speeds and " + (s.dim === 2 ? "Rayleigh" : "Maxwell–Boltzmann") + " density",
-    spectrum: "Blackbody spectrum at " + num(s.T) + " K",
+    spectrum: plot === "spectrum" ? "Blackbody spectrum at " + num(s.T) + " K" : "",
     corrections: "Pressure corrections relative to an ideal gas" }[plot];
   $("#chart").setAttribute("aria-label", title + " diagram");
   if (demo.system) {
     const info = balance(demo, f);
+    $("#internal").setAttribute("aria-label", "Current reading");
+    $("#energy").setAttribute("aria-label", info.heading);
     $("#internal").innerHTML = info.detail;
     $("#energy").innerHTML = info.rows;
     $(".balance h2").textContent = info.heading;
     $(".balance span").textContent = info.law;
     $(".numbers p").textContent = info.note;
   } else {
+    $("#internal").setAttribute("aria-label", "Internal energy");
+    $("#energy").setAttribute("aria-label", "Energy balance");
     const symbol = demo === machine ? "U = 5nRT/2" : s.model !== "ideal" ? "U" : s.dim === 2 ? "U = nRT" : "U = 3nRT/2";
     $("#internal").innerHTML = stat("Internal energy", symbol, num(s.U), "J");
     $("#energy").innerHTML = stat(demo === gas ? "Heat" : "Total heat", "Q", num(s.Q), "J") + stat("Work", "W", num(s.W), "J") + stat("Change in energy", "ΔU", num(s.dU), "J");
@@ -4080,7 +4663,9 @@ function render() {
     time.value = run.t;
     $("#previous").disabled = run.t === 0;
     $("#next").disabled = run.t === run.end;
-    $("#leg").textContent = run.t === run.end ? (demo === first ? "Path complete" : "Cycle complete") : `Leg ${f.leg + 1} of ${run.end} · ${upper(f.kind)}`;
+    const complete = demo === first || demo.propulsion ? "Path complete" : "Cycle complete";
+    const prefix = demo.propulsion ? "Stage" : "Leg";
+    $("#leg").textContent = run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${upper(f.kind)}`;
   }
   // Preserve button focus and table text while a stroke is playing.
   if (!playing || (demo.system && f.gas.phase !== lastPhase) || f.leg !== lastLeg || lastPath !== f.path || lastPlot !== plot) {

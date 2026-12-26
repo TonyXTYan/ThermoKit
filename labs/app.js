@@ -127,7 +127,18 @@ function openLab() {
   $("main").classList.toggle("system", !!demo.system);
   $("main").classList.toggle("still", options.get("motion") === "off");
   $("#loop").hidden = !hasPath();
-  $("#try a").hidden = demo !== engine;
+  const other = $("#try a");
+  other.hidden = demo !== engine && !demo.propulsion && !demo.steady;
+  if (demo === engine) {
+    other.href = "#engines";
+    other.textContent = "Explore a crank and flywheel in Otto & Diesel";
+  } else if (demo.name === "staged-combustion") {
+    other.href = "#ramjet";
+    other.textContent = "Compare with an air-breathing ramjet";
+  } else if (demo.propulsion || demo.steady) {
+    other.href = "#staged-combustion";
+    other.textContent = "Explore staged combustion in a rocket";
+  }
   for (const button of document.querySelectorAll(".views [value]")) button.hidden = !plots.includes(button.value);
   $("#cycles").hidden = !motor;
   $("#phases").hidden = !demo.phases && !motor;
@@ -135,7 +146,7 @@ function openLab() {
     b.textContent = (demo.phases ?? ["Compress","Heat","Expand","Cool"])[i];
   });
   for (const id of ["#motion", "#dim", "#heat-controls"]) $(id).hidden = !hasGas();
-  $("#chamber-view").textContent = demo.steady ? "Burner" : demo.system ? "Machine" : motor ? "Engine" : "Chamber";
+  $("#chamber-view").textContent = demo.steady ? "Burner" : demo.propulsion ? "Engine" : demo.system ? "Machine" : motor ? "Engine" : "Chamber";
   $(".balance h2").textContent = "Energy balance";
   $(".balance span").textContent = "ΔU = Q − W";
   $(".numbers p").textContent = "Heat in and work done by the gas are positive.";
@@ -229,6 +240,9 @@ function sync() {
       continue;
     }
     if (spec.kind !== "range") continue;
+    if (key === "crossfeed") wrapper.querySelector("label").textContent = {
+      full: "Crossfeed from each pump", fuel: "Oxygen to preburner", oxidiser: "Fuel to preburner",
+    }[p.variant];
     if (key === "volume") wrapper.querySelector("label").textContent = name;
     if (key === "expansion") wrapper.querySelector("label").textContent = name + " ratio";
     if (key === "b") wrapper.querySelector("label").textContent = "Excluded " + name.toLowerCase() + " b";
@@ -273,6 +287,22 @@ function details({ kind, path, other, gas: state, leg }) {
   const { name, unit, symbol } = units(state.dim);
   $("#compare").hidden = demo === gas;
   if (demo.system) {
+    if (demo.propulsion) {
+      const rocket = demo.name === "staged-combustion";
+      const action = rocket ? ["Pressure rises", "Partial combustion", "Shaft work to pumps", "Combustion and expansion"]
+        : ["Air enters at flight speed", "Air slows and pressure rises", path.heat ? "Heat added" : "Burner off", "Gas accelerates"];
+      $("#caption").textContent = run.t === run.end ? "Exhaust leaves the nozzle" : action[leg];
+      $("#legend").innerHTML = {
+        routing: key("", "From fuel") + key("cold", "From oxygen") + key("dot", "Stage"),
+        release: key("cold", "Preburn") + key("", "Main chamber"),
+        energy: "The two bands add to stagnation enthalpy",
+        pressure: key("", "Static pressure") + key("alternate", "Total pressure"),
+      }[plot];
+      highlightPhase(leg);
+      $("#compare").innerHTML = systemSummary(demo, run.frame);
+      $("#try p").textContent = demo.prompt;
+      return;
+    }
     const phase = demo.phases?.[leg];
     const status = path.dome ? state.phase : demo.name === "brayton"
       ? ["Work in","Heat in","Work out","Heat out"][leg] : upper(kind);
@@ -373,7 +403,8 @@ function updateValues(list, rows) {
   for (const [i, [symbol, label, value, unit]] of rows.entries()) {
     let row = list.children[i];
     if (!row) row = list.appendChild(document.createElement("div"));
-    if (row.dataset.symbol !== symbol || row.dataset.unit !== unit) {
+    if (row.dataset.symbol !== symbol || row.dataset.unit !== unit || row.dataset.label !== label) {
+      row.dataset.label = label;
       row.dataset.symbol = symbol;
       row.dataset.unit = unit;
       const title = list.id === "coefficients" ? `<em>${symbol} = ${label}</em>` : `<em>${symbol}</em> ${label}`;
@@ -456,19 +487,25 @@ function render() {
   const title = { pv: demo.system ? "Pressure–specific volume" : "Pressure–" + name.toLowerCase(),
     ts: "Temperature–entropy", ph: "Pressure–enthalpy", products: "Exhaust products by mass",
     outlet: "Outlet temperature against air ratio",
+    energy: "Enthalpy and kinetic energy along a ramjet", pressure: "Static and total pressure along a ramjet",
+    routing: "Propellant flow through the rocket", release: "Chemical heat release by combustion stage",
     flywheel: "Shaft speed against crank angle",
     speeds: "Particle speeds and " + (s.dim === 2 ? "Rayleigh" : "Maxwell–Boltzmann") + " density",
-    spectrum: "Blackbody spectrum at " + num(s.T) + " K",
+    spectrum: plot === "spectrum" ? "Blackbody spectrum at " + num(s.T) + " K" : "",
     corrections: "Pressure corrections relative to an ideal gas" }[plot];
   $("#chart").setAttribute("aria-label", title + " diagram");
   if (demo.system) {
     const info = balance(demo, f);
+    $("#internal").setAttribute("aria-label", "Current reading");
+    $("#energy").setAttribute("aria-label", info.heading);
     $("#internal").innerHTML = info.detail;
     $("#energy").innerHTML = info.rows;
     $(".balance h2").textContent = info.heading;
     $(".balance span").textContent = info.law;
     $(".numbers p").textContent = info.note;
   } else {
+    $("#internal").setAttribute("aria-label", "Internal energy");
+    $("#energy").setAttribute("aria-label", "Energy balance");
     const symbol = demo === machine ? "U = 5nRT/2" : s.model !== "ideal" ? "U" : s.dim === 2 ? "U = nRT" : "U = 3nRT/2";
     $("#internal").innerHTML = stat("Internal energy", symbol, num(s.U), "J");
     $("#energy").innerHTML = stat(demo === gas ? "Heat" : "Total heat", "Q", num(s.Q), "J") + stat("Work", "W", num(s.W), "J") + stat("Change in energy", "ΔU", num(s.dU), "J");
@@ -477,7 +514,9 @@ function render() {
     time.value = run.t;
     $("#previous").disabled = run.t === 0;
     $("#next").disabled = run.t === run.end;
-    $("#leg").textContent = run.t === run.end ? (demo === first ? "Path complete" : "Cycle complete") : `Leg ${f.leg + 1} of ${run.end} · ${upper(f.kind)}`;
+    const complete = demo === first || demo.propulsion ? "Path complete" : "Cycle complete";
+    const prefix = demo.propulsion ? "Stage" : "Leg";
+    $("#leg").textContent = run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${upper(f.kind)}`;
   }
   // Preserve button focus and table text while a stroke is playing.
   if (!playing || (demo.system && f.gas.phase !== lastPhase) || f.leg !== lastLeg || lastPath !== f.path || lastPlot !== plot) {

@@ -8,9 +8,8 @@ import { R, corrections } from "../js/thermo.js";
 import { position } from "../labs/particles.js";
 import { balance, systemMath, systemSummary } from "../labs/system-ui.js";
 
-function checkSystemFrame({ demo, frame, params }) {
+function checkCycle({ demo, frame, params }, math, info, summary, label) {
   const { path, gas, leg, t } = frame;
-  const label = demo.name + " at " + t;
   const { P, T, v, s, h, Q, W, quality } = gas;
   assert.ok([P, T, v, s, h, Q, W].every(Number.isFinite), label);
   assert.ok(P > 0 && T > 0 && v > 0, label);
@@ -26,10 +25,6 @@ function checkSystemFrame({ demo, frame, params }) {
     for (const field of ["P", "T", "v", "s"]) assert.equal(gas[field], initial[field], label);
   }
 
-  const math = systemMath(demo, frame, params);
-  const info = balance(demo, frame);
-  const summary = systemSummary(demo, frame);
-  assert.equal(math.readings.length, 5);
   assert.equal(info.heading, demo.steady ? "Mass balance" : "Energy balance");
   if (demo.steady) {
     const { fuelMass, products, lhv } = path.burn;
@@ -47,6 +42,35 @@ function checkSystemFrame({ demo, frame, params }) {
       : (100 * path.W / path.heat).toFixed(1) + "%";
     assert.ok(math.substitution.includes(result), label);
     assert.ok(summary.includes(Math.abs(path.W).toFixed(1) + " kJ/kg"), label);
+  }
+}
+
+function checkSystemFrame(run) {
+  const { demo, frame, params } = run;
+  const { path, gas, leg, t } = frame;
+  const label = demo.name + " at " + t;
+  const math = systemMath(demo, frame, params);
+  const info = balance(demo, frame);
+  const summary = systemSummary(demo, frame);
+  assert.equal(math.readings.length, 5);
+  if (demo.propulsion) {
+    assert.equal(path.cycle, demo.name);
+    assert.ok(demo.phases[leg], label);
+  }
+  if (demo.name === "staged-combustion") {
+    assert.ok(Math.abs(gas.remaining + gas.released - path.total) < 1e-8, label);
+    assert.equal(info.heading, "Mass balance");
+    assert.ok(info.rows.includes(path.through.toFixed(2) + " kg/s"));
+    assert.ok(math.substitution.includes(path.feed.toFixed(2) + " kg/s"));
+    assert.ok(summary.includes(path.total.toFixed(2) + " MW"));
+  } else if (demo.name === "ramjet") {
+    const inlet = path.states[0];
+    assert.ok(Math.abs(gas.h - inlet.h + gas.ke - inlet.ke - gas.Q) < 1e-8, label);
+    assert.equal(info.heading, "Energy balance");
+    assert.ok(info.rows.includes(gas.Q.toFixed(1) + " kJ/kg"));
+    assert.ok(math.substitution.includes(Math.abs(path.thrust).toFixed(1) + " m/s"));
+  } else {
+    checkCycle(run, math, info, summary, label);
   }
   const stage = demo.pictures.stage(frame, false);
   assert.match(stage, /id="heat-description"/);

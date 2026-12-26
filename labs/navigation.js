@@ -38,7 +38,7 @@ export function navigation(labs) {
     if (picker.dataset.group !== active) {
       picker.dataset.group = active;
       picker.innerHTML = labs.filter(lab => group(lab) === active)
-        .map(lab => `<option value="${lab.name}">${lab.tab}</option>`).join("");
+        .map(lab => `<option value="${lab.name}">${lab.compact ?? lab.tab}</option>`).join("");
     }
     picker.value = demo.name;
   };
