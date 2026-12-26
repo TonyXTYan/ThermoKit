@@ -119,15 +119,39 @@ with sync_playwright() as playwright:
     page.click("#plot-view")
     page.click("#switch")
     page.click("#share")
-    phone = page.input_value("article input")
+    plot_url = page.input_value("article input")
     page.keyboard.press("Escape")
     page.click("#reset")
-    page.goto(phone)
+    page.goto(plot_url)
     page.wait_for_selector(".show-plot #chart")
     assert "Temperature" in page.get_attribute("#chart", "aria-label")
     page.goto(saved + "&embed=1")
     page.wait_for_selector("html.embed")
     assert not page.is_visible("header")
+
+    # A mouse drag cannot catch the browser scrolling and cancelling a touch.
+    phone = browser.new_page(offline=True, is_mobile=True, has_touch=True,
+                             viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    phone.on("pageerror", lambda error: errors.append(str(error)))
+    phone.route("**/*", serve)
+    phone.goto(address)
+    handle = phone.locator("#piston circle").bounding_box()
+    x, y = handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2
+    session = phone.context.new_cdp_session(phone)
+    for step in range(6):
+        session.send("Input.dispatchTouchEvent", {
+            "type": "touchMove" if step else "touchStart",
+            "touchPoints": [{"x": x, "y": y + 15 * step}],
+        })
+    session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    assert phone.input_value("#volume") == "8" and phone.evaluate("scrollY") == 0
+
+    phone.set_viewport_size({"width": 360, "height": 590})
+    phone.goto(plot_url)
+    phone.wait_for_selector(".show-plot #chart")
+    assert phone.locator("#chart").bounding_box()["height"] >= 200
+    phone.click("#chamber-view")
+    assert phone.locator("#stage").bounding_box()["height"] >= 200
     browser.close()
 assert not errors, errors
 print("Browser passed with only the standalone document supplied")

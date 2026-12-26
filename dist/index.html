@@ -41,7 +41,8 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .instruments { display:grid; grid-template-columns:1fr 1fr; gap:1vw; align-items:center; min-height:0 }
 #device,#plot { display:flex; flex-direction:column; align-items:center; gap:14px; min-height:0 }
 #stage,#chart { display:block; width:100%; max-height:calc(100svh - var(--head) - 228px); color:var(--soft); user-select:none; overflow:visible }
-#stage.free #piston { cursor:ns-resize; touch-action:none }
+#stage.free { touch-action:pan-x pinch-zoom }
+#stage.free #piston { cursor:ns-resize }
 #stage.free #piston:hover circle { fill:var(--well); stroke:var(--accent) }
 #caption,#legend { display:flex; justify-content:center; align-items:center; font-size:13px; color:var(--soft); gap:4px 14px; min-height:24px; flex-wrap:wrap }
 #caption span,#legend span { display:flex; gap:6px; align-items:center }
@@ -126,7 +127,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   #legend { gap:3px 9px; font-size:12px }
   #legend i { width:10px }
 }
-@media(max-height:580px) {
+@media(max-height:580px), (max-width:700px) and (max-height:700px) {
   :root { scroll-padding-top:var(--head) }
   .stage { position:relative; top:0; height:auto; min-height:330px }
   #stage,#chart { flex:none; height:240px; max-height:none }
