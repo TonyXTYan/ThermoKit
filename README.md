@@ -12,7 +12,9 @@ the guides and the credits. No installation, network connection or submodules ar
 | First law | Raise the pressure before expanding, then swap the order. Compare the shaded work and the final internal energy. |
 | Carnot engine | Step around a cycle on the pressure–volume and temperature–entropy diagrams. Reverse the cycle and compare the refrigerator and heat pump. |
 
-The volume slider is a keyboard alternative to dragging. **Lab guide** explains each calculation.
+The volume slider is a keyboard alternative to dragging. On phones, switch
+between **Chamber** and **Diagram** above the experiment. In the Carnot lab,
+choose **Diagram** to switch between P–V and T–S. **Lab guide** explains each calculation.
 Download a diagram as SVG, or use **Share** to save the settings and position along a path.
 For local copies, send the file along with the part of the link starting with \`#\`.
 To embed a lab from a copy you host, use a relative URL such as this one.

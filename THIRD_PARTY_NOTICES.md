@@ -10,8 +10,9 @@ and worker code and uses JavaScript throughout.
 
 The page uses a local snapshot in `labs/theme.css` of the same revision’s
 `demos/kit/style.js` variables generated with `tools/look.mjs`, with the two
-diagram colours taken from QMKit’s `apart` palette. The typography in
-`labs/style.css` follows `demos/style.css`.
+diagram colours taken from QMKit’s `apart` palette. The typography, sticky
+layout, tabs and controls in `labs/style.css` adapt `demos/style.css` to a
+paired chamber and diagram with a single view on small screens.
 
 The [manifest](labs/qmkit.json) records the two JavaScript files’ revision, source paths and local
 checksums. Run `node tools/from-qmkit.mjs --sums` to check these files offline.

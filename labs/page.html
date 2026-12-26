@@ -9,67 +9,66 @@
 </head>
 <body>
 <header>
-  <div class="wrap top">
-    <a href="#ideal-gas" class="brand" aria-label="ThermoKit home">
-      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" aria-hidden="true">
-        <path d="M6 24c7-7-6-8 2-17M15 27c9-10-7-12 2-23M24 24c7-7-6-8 2-17"/>
-      </svg>ThermoKit
-    </a>
-    <nav aria-label="Labs"></nav>
-    <div class="actions">
-      <button id="guide"><i data-icon="book"></i>Lab guide</button>
-      <button id="theme" aria-label="Toggle theme" title="Toggle theme"></button>
-    </div>
-  </div>
+  <span class="brand">ThermoKit</span>
+  <nav aria-label="Labs"></nav>
+  <button id="theme" aria-label="Toggle theme" title="Toggle theme"></button>
 </header>
-<main class="wrap">
-  <div class="intro">
-    <div><h1></h1><p id="line"></p></div>
-    <div class="tools">
-      <button id="reset"><i data-icon="reset"></i>Reset</button>
-      <button id="share"><i data-icon="share"></i>Share</button>
+<main>
+  <section class="stage" aria-label="Experiment">
+    <div class="views" aria-label="View">
+      <button id="chamber-view" aria-controls="device">Chamber</button>
+      <button id="plot-view" aria-controls="plot">Diagram</button>
     </div>
-  </div>
-  <div class="instruments">
-    <section class="device">
-      <div class="panelhead">
-        <h2>Gas chamber</h2>
-        <button id="motion" class="small"></button>
+    <div class="instruments">
+      <div id="device">
+        <svg id="stage" viewBox="0 0 510 314" role="img" aria-label="Piston with pressure gauge and volume scale"></svg>
+        <div id="caption"></div>
       </div>
-      <svg id="stage" viewBox="0 0 510 314" role="img" aria-label="Piston with pressure gauge and volume scale"></svg>
-      <div id="caption"></div>
-    </section>
-    <section class="plot">
-      <div class="panelhead">
-        <h2 id="chart-title"></h2>
-        <div class="actions">
-          <button id="switch" class="small"></button>
-          <button id="save" class="small" title="Save diagram as SVG" aria-label="Save diagram as SVG"><i data-icon="download"></i></button>
-        </div>
+      <div id="plot">
+        <svg id="chart" viewBox="0 0 510 314" role="img"></svg>
+        <div id="legend"></div>
       </div>
-      <svg id="chart" viewBox="0 0 510 314" role="img"></svg>
-      <div id="legend"></div>
-    </section>
-  </div>
-  <section class="settings" aria-label="Experiment controls">
-    <div id="timeline">
-      <button id="play"></button>
-      <button id="previous" aria-label="Previous corner" title="Previous corner"><i data-icon="previous"></i></button>
-      <input type="range" min="0" step="0.001" id="time" aria-label="Position on path">
-      <button id="next" aria-label="Next corner" title="Next corner"><i data-icon="next"></i></button>
-      <span id="leg"></span>
+    </div>
+    <div class="transport">
+      <div id="timeline">
+        <button id="play"></button>
+        <button id="previous" aria-label="Previous corner" title="Previous corner"><i data-icon="previous"></i></button>
+        <input type="range" min="0" step="0.001" id="time" aria-label="Position on path">
+        <button id="next" aria-label="Next corner" title="Next corner"><i data-icon="next"></i></button>
+        <span id="leg"></span>
+      </div>
+      <div class="buttons">
+        <button id="motion"></button>
+        <button id="reset">Reset</button>
+        <button id="switch"></button>
+      </div>
+    </div>
+  </section>
+  <section class="column" aria-label="Settings and results">
+    <div class="intro">
+      <h1></h1>
+      <p id="line"></p>
     </div>
     <div id="controls"></div>
+    <div class="numbers">
+      <dl id="readings" aria-label="State of the gas"></dl>
+      <div class="balance">
+        <h2>Energy balance</h2><span>ΔU = Q − W</span>
+      </div>
+      <dl id="energy" aria-label="Energy balance"></dl>
+      <p>Heat in and work done by the gas are positive.</p>
+    </div>
+    <div id="compare"></div>
+    <div class="under">
+      <div id="try"><h2>Try it</h2><p></p></div>
+      <div class="buttons">
+        <button id="guide">Lab guide</button>
+        <button id="share">Share</button>
+        <button id="save" title="Save diagram as SVG">Save SVG</button>
+      </div>
+      <button id="credits">Physics, references and credits</button>
+    </div>
   </section>
-  <section id="readings" aria-label="State of the gas"></section>
-  <section class="balance">
-    <div class="sectionTitle"><h2>Energy balance</h2><span>ΔU = Q − W</span></div>
-    <div id="energy"></div>
-    <p>Heat into the gas is positive. Work done by the gas is positive.</p>
-  </section>
-  <section id="compare"></section>
-  <div id="try"><i data-icon="bulb"></i><div><h2>Try it</h2><p></p></div></div>
-  <footer><span>ThermoKit</span><button id="credits">Physics, references and credits <i data-icon="book"></i></button></footer>
 </main>
 <dialog aria-labelledby="dialog-title">
   <div class="panelhead"><h2 id="dialog-title"></h2><button id="close" aria-label="Close"><i data-icon="close"></i></button></div>

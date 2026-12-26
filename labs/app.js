@@ -6,22 +6,15 @@ import { guide, credits } from "./guide.js";
 
 const $ = selector => document.querySelector(selector);
 const icons = {
-  reset: "M3 11a9 9 0 1 1 2 7M3 4v7h7",
-  share: "M10 14l4-4M8 11l-3 3a4.25 4.25 0 0 0 6 6l3-3M16 13l3-3a4.25 4.25 0 0 0-6-6l-3 3",
   play: "M6 4l13 8-13 8Z", pause: "M8 5v14M16 5v14",
   previous: "M6 5v14M19 5L9 12l10 7Z", next: "M18 5v14M5 5l10 7-10 7Z",
   moon: "M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z",
   sun: "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
-  book: "M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15",
-  download: "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
-  close: "M5 5l14 14M19 5 5 19", bulb: "M9 17v-2a7 7 0 1 1 6 0v2ZM10 21h4",
-  "ideal-gas": "M4 4v16h16V4M4 9h16M12 9V2M9 2h6M9 15h.2M15 13h.2M14 17h.2",
-  "first-law": "M3 3v18h18M7 15V6h12v9ZM7 6l4 3m8 6-4-3",
-  carnot: "M21 11a9 9 0 0 0-16-5L3 9m0-5v5h5M3 13a9 9 0 0 0 16 5l2-3m0 5v-5h-5",
+  close: "M5 5l14 14M19 5 5 19",
 };
 const icon = name => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${name === "pause" ? 3 : 1.8}"><path d="${icons[name]}"/></svg>`;
 for (const i of document.querySelectorAll("[data-icon]")) i.outerHTML = icon(i.dataset.icon);
-$("nav").innerHTML = labs.map(d => `<a href="#${d.name}">${icon(d.name)}${d.tab}</a>`).join("");
+$("nav").innerHTML = labs.map(d => `<a href="#${d.name}">${d.tab}</a>`).join("");
 const root = document.documentElement;
 const time = $("#time");
 const stage = $("#stage");
@@ -36,6 +29,14 @@ function setting(key, value) {
   if (p.kind !== "range" || !Number.isFinite(Number(value)) || value === "") return value;
   return Number((Math.round(Number(value) / p.step) * p.step).toFixed(2));
 }
+
+function view(plot) {
+  $(".stage").classList.toggle("show-plot", plot);
+  $("#plot-view").setAttribute("aria-pressed", plot);
+  $("#chamber-view").setAttribute("aria-pressed", !plot);
+}
+$("#plot-view").onclick = () => view(true);
+$("#chamber-view").onclick = () => view(false);
 
 function openLab() {
   const [name, query] = location.hash.slice(1).split("?");
@@ -66,13 +67,11 @@ function openLab() {
   }
   $("#timeline").hidden = demo === gas;
   $("#switch").hidden = demo !== engine;
+  view(options.get("view") === "plot");
+  window.scrollTo(0, 0);
   time.max = run.end;
   controls();
   render();
-}
-
-function track(el) {
-  el.style.setProperty("--value", `${100 * (el.value - el.min) / (el.max - el.min)}%`);
 }
 
 function controls() {
@@ -96,7 +95,6 @@ function sync() {
     const value = num(p[key], spec.step === 0.05 ? 2 : spec.step === 0.1 ? 1 : 0) + " " + spec.unit;
     wrapper.querySelector("output").textContent = value;
     el.setAttribute("aria-valuetext", value);
-    track(el);
   }
   stage.classList.toggle("free", demo === gas && p.kind !== "isochoric");
 }
@@ -109,13 +107,14 @@ function change(settings) {
   render();
 }
 
-const stat = (name, symbol, value, unit) => `<div class="stat">${name} <em>${symbol}</em><b>${value} <small>${unit}</small></b></div>`;
+const stat = (name, symbol, value, unit) => `<div><dt>${name} <em>${symbol}</em></dt><dd>${value} ${unit}</dd></div>`;
 const joules = value => `${num(value)} J`;
 const key = (type, label) => `<span><i class="${type}"></i>${label}</span>`;
 function details({ kind, path, other }) {
   const { params: p } = run;
   $("#compare").hidden = demo === gas;
   if (demo === gas) {
+    $("#line").textContent = kind === "isochoric" ? "The piston is locked. How does heating the gas change its pressure?" : demo.line;
     const law = { isothermal: "T fixed", isochoric: "V fixed", isobaric: "P fixed", adiabatic: "No heat transfer" }[kind];
     $("#caption").innerHTML = `<b>PV = nRT</b><span>${law}</span>`;
     $("#legend").innerHTML = key("", upper(kind)) + key("dot", "Initial state") + (kind === "isochoric" ? "" : key("area", "Work"));
@@ -146,7 +145,7 @@ function details({ kind, path, other }) {
 }
 
 function playback() {
-  $("#motion").innerHTML = icon(motion ? "pause" : "play") + (motion ? "Pause particles" : "Animate particles");
+  $("#motion").textContent = motion ? "Pause particles" : "Animate particles";
   $("#play").innerHTML = icon(playing ? "pause" : "play") + (playing ? "Pause" : run.t === run.end ? "Replay" : "Play");
 }
 
@@ -155,15 +154,14 @@ function render() {
   stage.innerHTML = demo.pictures.stage(f, stage.classList.contains("free"), pressureMax(f));
   drawDots();
   $("#chart").innerHTML = demo.pictures.chart(f, ts);
-  $("#chart-title").textContent = ts ? "Temperature–entropy" : "Pressure–volume";
-  $("#chart").setAttribute("aria-label", $("#chart-title").textContent + " diagram");
+  const title = ts ? "Temperature–entropy" : "Pressure–volume";
+  $("#chart").setAttribute("aria-label", title + " diagram");
   $("#switch").textContent = ts ? "Show P–V" : "Show T–S";
   $("#readings").innerHTML = stat("Pressure", "P", num(s.P), "kPa") + stat("Volume", "V", num(s.V), "L") +
     stat("Temperature", "T", num(s.T), "K") + stat("Amount", "n", num(s.n, 2), "mol");
   $("#energy").innerHTML = stat("Heat", "Q", num(s.Q), "J") + stat("Work", "W", num(s.W), "J") + stat("Change in energy", "ΔU", num(s.dU), "J");
   if (demo !== gas) {
     time.value = run.t;
-    track(time);
     $("#previous").disabled = run.t === 0;
     $("#next").disabled = run.t === run.end;
     $("#leg").textContent = run.t === run.end ? (demo === engine ? "Cycle complete" : "Path complete") : `Leg ${f.leg + 1} of ${run.end} · ${upper(f.kind)}`;
@@ -190,10 +188,11 @@ $("#reset").onclick = () => {
   distance = 0;
   playing = ts = false;
   motion = !reduced.matches;
+  view(false);
   sync();
   render();
 };
-$("#switch").onclick = () => { ts = !ts; render(); };
+$("#switch").onclick = () => { ts = !ts; view(true); render(); };
 $("#theme").onclick = () => {
   const light = root.dataset.theme !== "light";
   root.dataset.theme = light ? "light" : "dark";
@@ -245,7 +244,7 @@ modal.onclick = event => { if (event.target === modal) modal.close(); };
 $("#share").onclick = () => {
   const url = new URL(location.href);
   const params = new URLSearchParams({ ...run.params, t: run.t, theme: root.dataset.theme,
-    plot: ts ? "ts" : "pv", motion: motion ? "on" : "off" });
+    plot: ts ? "ts" : "pv", view: $(".stage").classList.contains("show-plot") ? "plot" : "chamber", motion: motion ? "on" : "off" });
   url.hash = `${demo.name}?${params}`;
   show("Share this experiment", `<p>${url.protocol === "file:" ? "This file link works on this computer. To share offline, send the HTML file and the part of the link starting with #." : "The link opens this experiment with the same settings and position."}</p>
     <input aria-label="Experiment link" readonly><button id="copy">Copy link</button><h3>Embed in a page</h3><p>Append <code>&amp;embed=1</code> to the link for a compact view.</p>`);
@@ -266,8 +265,8 @@ $("#share").onclick = () => {
 $("#save").onclick = () => {
   const style = getComputedStyle(root);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="628" viewBox="0 0 510 314" color="var(--soft)" font-family="sans-serif">
-    <title>${demo.title} · ${$("#chart-title").textContent}</title>
-    <rect width="510" height="314" fill="var(--panel)"/>${$("#chart").innerHTML}</svg>`.replace(/var\((--\w+)\)/g, (_, k) => style.getPropertyValue(k));
+    <title>${demo.title} · ${$("#chart").getAttribute("aria-label")}</title>
+    <rect width="510" height="314" fill="var(--paper)"/>${$("#chart").innerHTML}</svg>`.replace(/var\((--\w+)\)/g, (_, k) => style.getPropertyValue(k));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   a.download = `${demo.name}-${ts ? "ts" : "pv"}.svg`;

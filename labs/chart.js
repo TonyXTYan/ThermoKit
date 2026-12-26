@@ -28,25 +28,25 @@ export function chart(frame, ts = false) {
   const bound = locus ? 36 : Math.max(...route.states.map(u));
   const horizontal = axis(bound * 1.06, 7);
   const vertical = axis(ts ? a.T * 1.06 : pressureMax(frame), 6);
-  const left = 63, right = 489, top = 17, base = 262;
+  const left = 74, right = 489, top = 17, base = 262;
   const x = w => left + (right - left) * w / horizontal.max;
   const y = h => base - (base - top) * h / vertical.max;
   const point = s => [x(u(s)).toFixed(2), y(v(s)).toFixed(2)];
   const curve = (states, colour, style = "") => path(states.map(point), `fill="none" stroke="${colour}" ${style}`);
   const shaded = states => path([[x(u(states[0])), base], ...states.map(point), [x(u(states.at(-1))), base]], 'fill="url(#work)"');
-  const dot = s => `<circle cx="${x(u(s))}" cy="${y(v(s))}" r="4" fill="var(--panel)" stroke="var(--soft)" stroke-width="2"/>`;
+  const dot = s => `<circle cx="${x(u(s))}" cy="${y(v(s))}" r="4" fill="var(--paper)" stroke="var(--soft)" stroke-width="2"/>`;
   const X = x(u(gas)), Y = y(v(gas));
   const ink = "var(--accent)";
   let picture = `<defs><linearGradient id="work" x2="0" y2="1">
     <stop stop-color="${ink}" stop-opacity=".32"/><stop offset="1" stop-color="${ink}" stop-opacity=".045"/>
     </linearGradient></defs>
-    <g fill="currentColor" font-size="12.5" stroke="var(--grid)" stroke-width="1">
+    <g fill="currentColor" font-size="15" stroke="var(--grid)" stroke-width="1">
     ${horizontal.ticks.map(w => line(x(w), top, x(w), base)).join("")}
     ${vertical.ticks.map(h => line(left, y(h), right, y(h))).join("")}
     <g stroke="none">
     ${horizontal.ticks.map(w => label(x(w), base + 20, w)).join("")}
     ${vertical.ticks.map(h => label(left - 11, y(h) + 4, h, "end")).join("")}
-    <g font-size="13" font-weight="500" fill="var(--ink)">
+    <g font-size="16" font-weight="500" fill="var(--ink)">
       ${label((left + right) / 2, 306, ts ? "Entropy change (J/K)" : "Volume (L)")}
       <g transform="translate(14 140) rotate(-90)">${label(0, 0, ts ? "Temperature (K)" : "Pressure (kPa)")}</g>
     </g></g></g>
@@ -83,12 +83,12 @@ export function chart(frame, ts = false) {
 
   picture += `<path d="M${left} ${Y}H${X}V${base}" fill="none" stroke="${ink}" stroke-width="1.4" stroke-dasharray="4 4" opacity=".75"/>
     <circle cx="${X}" cy="${Y}" r="13" fill="${ink}" opacity=".17"/>
-    <circle cx="${X}" cy="${Y}" r="5.5" fill="${ink}" stroke="var(--panel)" stroke-width="2"/>`;
+    <circle cx="${X}" cy="${Y}" r="5.5" fill="${ink}" stroke="var(--paper)" stroke-width="2"/>`;
   if (locus) {
     const tagX = X > right - 117 ? X - 116 : X + 12;
     const tagY = Y < top + 30 ? Y + 10 : Y - 34;
-    picture += `<g transform="translate(${tagX} ${tagY})"><rect width="104" height="27" rx="5" fill="var(--panel)" stroke="${ink}"/>
-      <g font-size="13" font-weight="600" fill="${ink}">${label(52, 18, gas.P.toFixed(1) + " kPa")}</g></g>`;
+    picture += `<g transform="translate(${tagX} ${tagY})"><rect width="104" height="27" rx="5" fill="var(--paper)" stroke="${ink}"/>
+      <g font-size="15" font-weight="600" fill="${ink}">${label(52, 19, gas.P.toFixed(1) + " kPa")}</g></g>`;
   }
   return picture;
 }

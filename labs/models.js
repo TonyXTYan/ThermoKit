@@ -25,7 +25,7 @@ function simulation(model) {
 
 export const gas = define({
   name: "ideal-gas", title: "Ideal gas law", tab: "Ideal gas",
-  line: "Drag the piston or adjust a setting to see how pressure, volume and temperature are linked.",
+  line: "Drag the piston. How does the pressure change?",
   pictures, clock: clock(1),
   params: {
     kind: choice("Process", [
@@ -49,7 +49,7 @@ export const gas = define({
 
 export const first = define({
   name: "first-law", title: "First law of thermodynamics", tab: "First law",
-  line: "Take two routes between the same states. Which one makes the gas do more work?",
+  line: "Which path makes the gas do more work?",
   pictures, clock: clock(2),
   params: {
     route: choice("Path", [["heat", "Raise pressure first"], ["expand", "Expand first"]], "heat"),
@@ -66,7 +66,7 @@ export const first = define({
 
 export const engine = define({
   name: "carnot", title: "Carnot engine", tab: "Carnot engine",
-  line: "Follow a reversible cycle through two reservoirs, then run it backwards to move heat uphill.",
+  line: "Play the cycle, then reverse it to pump heat from cold to hot.",
   pictures, clock: clock(4),
   params: {
     mode: choice("Machine", [["engine", "Heat engine"], ["fridge", "Refrigerator"], ["pump", "Heat pump"]], "engine"),

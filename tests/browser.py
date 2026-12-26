@@ -80,6 +80,28 @@ with sync_playwright() as playwright:
             page.wait_for_selector(f'nav a[aria-current][href="#{name}"]')
             assert page.evaluate("document.body.scrollWidth <= innerWidth"), (width, name)
             assert "NaN" not in page.inner_text("body")
+            assert page.is_visible("#stage")
+            assert page.is_visible("#chart") == (width > 700)
+            if width <= 700:
+                page.click("#plot-view")
+                assert page.is_visible("#chart") and page.is_hidden("#stage")
+                page.click("#chamber-view")
+                assert page.is_visible("#stage") and page.is_hidden("#chart")
+    for width in [390, 1280]:
+        page.set_viewport_size({"width": width, "height": 720})
+        top = page.locator(".stage").bounding_box()["y"]
+        page.locator("#credits").scroll_into_view_if_needed()
+        assert abs(page.locator(".stage").bounding_box()["y"] - top) < 1
+    page.set_viewport_size({"width": 390, "height": 720})
+    page.click("#plot-view")
+    page.click("#switch")
+    page.click("#share")
+    phone = page.input_value("article input")
+    page.keyboard.press("Escape")
+    page.click("#reset")
+    page.goto(phone)
+    page.wait_for_selector(".show-plot #chart")
+    assert "Temperature" in page.get_attribute("#chart", "aria-label")
     page.goto(saved + "&embed=1")
     page.wait_for_selector("html.embed")
     assert not page.is_visible("header")
