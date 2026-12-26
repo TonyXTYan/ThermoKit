@@ -1,39 +1,48 @@
 import { units } from "./units.js";
 
-export function guide(name, dim = 3) {
-  const flat = dim === 2;
+export function guide(name, dim = 3, model = "ideal") {
   const { symbol: x, unit, name: measure } = units(dim);
   const size = measure.toLowerCase();
-  const model = flat
-    ? "In the plane, pressure is force per unit length along a wall. One N/m times one m² gives one joule."
-    : "In the cylinder, pressure is force per unit area. One kPa·L gives one joule.";
-  const energy = flat ? "nRT" : "3nRT/2";
+  const flat = dim === 2, ideal = model === "ideal";
+  const pressure = flat ? "Force per unit length in N/m" : "Force per unit area in kPa";
+  const kinetic = flat ? "nRT" : "3nRT/2";
+  const equation = {
+    ideal: `Ideal gas · P${x} = nRT`,
+    vdw: "Van der Waals · P = RT/(v − b) − a/v²",
+    virial: "Virial · P = RT/v + (RTb − a)/v² + RTb²/v³",
+  }[model];
+  const corrections = ideal ? "" : `
+    <h3>Pressure corrections</h3>
+    <p>For molar ${size} v = ${x}/n, <b>Corrections</b> compares pressure with RT/v at the same v and T. Excluded ${size} raises pressure and attraction lowers it. ${model === "virial" ? "The third term RTb²/v³ adds a smaller rise. This expansion works best when b/v is small." : "Each mole has only v − b available to move in."}</p>
+    <p>These illustrative values describe a single gas phase, with a = 900 ${flat ? "(N/m)·m⁴" : "kPa·L²"}/mol² and b = 0.8 ${unit}/mol. The model omits condensation.</p>`;
+
   const gas = `<h3>What stays constant?</h3>
-    <p>Each run starts at 16 ${unit}. The outlined point marks the start and the orange point marks the end.</p>
-    <p><b>Isothermal.</b> At constant temperature, halving ${x} doubles P. Integrating pressure gives W = nRT ln(${x}₂/${x}₁). Heat replaces the work the gas does.</p>
-    <p><b>Isobaric.</b> At constant pressure, temperature scales with ${size} and W = P(${x}₂ − ${x}₁).</p>
+    <p>Each run starts at 16 ${unit}. The outlined point marks the start on the P–${x} diagram.</p>
+    <p><b>Isothermal.</b> Temperature stays fixed. ${ideal ? `Halving ${x} doubles P. The gas does work W = nRT ln(${x}₂/${x}₁).` : "Expansion increases the potential energy as particles move apart. Some of the heat supplied goes into this change."}</p>
+    <p><b>Isobaric.</b> Pressure stays fixed and W = P(${x}₂ − ${x}₁).</p>
     <p><b>Isochoric.</b> Lock the piston. Heating raises pressure at fixed ${size}. All heat goes into internal energy.</p>
-    <p><b>Adiabatic.</b> Insulate the gas. With Q = 0, dU = −P d${x}, so ${flat ? "TA and PA²" : "TV<sup>2/3</sup> and PV<sup>5/3</sup>"} stay constant.</p>
-    <p><b>Compare.</b> Start at 300 K and compress adiabatically from 16 to 8. In 2D the temperature doubles to 600 K. In 3D it rises to 300 × 2<sup>2/3</sup> ≈ 476 K. A third direction of motion lets the gas store more energy per kelvin.</p>`;
+    <p><b>Adiabatic.</b> Insulate the gas. Q = 0 and entropy stays constant along this reversible path. ${ideal ? `${flat ? "TA and PA²" : "TV<sup>2/3</sup> and PV<sup>5/3</sup>"} stay constant too.` : "Try halving the " + size + " and compare the final temperature with the ideal gas."}</p>`;
 
   const first = `<h3>One change of state, two paths</h3>
-    <p>Start with 1 mol in 12 ${unit}. Choose pressure and ${size} ratios. Play one path, switch at the same stage or step between corners.</p>
-    <p>At fixed ${size} the piston does no work. Raising pressure first gives W = P₂(${x}₂ − ${x}₁). Expanding first gives W = P₁(${x}₂ − ${x}₁). The difference equals the area of the rectangle on the diagram.</p>
-    <p>Both paths end at T₂ = T₁(P₂/P₁)(${x}₂/${x}₁). They share the same ΔU, so the gas needs more heat on the path where it does more work. The balance shows the path so far. The table compares complete paths.</p>
-    <p><b>Compare.</b> Keep both ratios and the starting temperature fixed, then switch dimensions. The work on each path stays the same because P₁${x}₁ = nRT₁. The rise in internal energy is larger in 3D.</p>`;
+    <p>Start with 1 mol in 12 ${unit}. Choose pressure and ${size} ratios. Step to a corner and swap paths.</p>
+    <p>At fixed ${size} the gas does no work. Raising pressure first gives W = P₂(${x}₂ − ${x}₁). Expanding first gives W = P₁(${x}₂ − ${x}₁). The difference equals the area of the rectangle between the paths.</p>
+    <p>Both paths reach the same final state, so ΔU agrees. The gas needs more heat on the path where it does more work. Compare the complete paths in the table.</p>`;
 
   const engine = `<h3>Two reservoirs and four reversible legs</h3>
-    <p>Start with 1 mol in 10 ${unit} at the hot temperature. Expand isothermally by a ratio r, expand adiabatically to the cold temperature, compress isothermally by the same ratio, then compress adiabatically back to the start.</p>
-    <p>The first adiabat multiplies the ${size} by ${flat ? "Tₕ/T<sub>c</sub>" : "(Tₕ/T<sub>c</sub>)<sup>3/2</sup>"}. The T–S diagram measures entropy from the start, ΔS = nR[${flat ? "" : "1.5 "}ln(T/T₁) + ln(${x}/${x}₁)]. The isotherms change entropy by ±nR ln r.</p>
-    <p>The signed area inside the P–${x} loop gives net work. The T–S loop gives net heat because δQ = T dS on reversible paths. They agree over a full cycle.</p>
-    <p>For the engine, Qₕ = nRTₕ ln r and Q<sub>c</sub> = −nRT<sub>c</sub> ln r. Efficiency is 1 − T<sub>c</sub>/Tₕ. Reversing the path needs work input. Divide useful heat by that work to get the coefficient of performance (COP). Cooling gives T<sub>c</sub>/(Tₕ − T<sub>c</sub>), heating gives Tₕ/(Tₕ − T<sub>c</sub>).</p>
-    <p><b>Compare.</b> Switch dimensions at the same reservoir temperatures and ratio r. The P–${x} loop changes shape. The T–S rectangle and efficiency stay the same. These are reversible limits. Playback speed tells us nothing about power.</p>`;
+    <p>Start with 1 mol in 10 ${unit}. Set the expansion ratio on the hot isotherm. Follow an adiabat to the cold reservoir, compress isothermally, then return along the second adiabat.</p>
+    <p>The adiabats join points of equal entropy. The cold stroke must undo the hot stroke’s entropy change. ${ideal ? "For a hot expansion ratio r the entropy gain is ΔS = nR ln r." : "The two isotherms can therefore have different " + size + " ratios."}</p>
+    <p>Over a cycle, net work on P–${x} equals net heat on T–S. Each is the signed area inside its loop. Efficiency is 1 − T<sub>c</sub>/Tₕ for every model.</p>
+    <p>Reverse the cycle to move heat uphill. Cooling gives COP = T<sub>c</sub>/(Tₕ − T<sub>c</sub>) and heating gives Tₕ/(Tₕ − T<sub>c</sub>). These are reversible limits. Playback speed cannot predict power.</p>`;
 
-  return `<p><b>${dim}D gas · P${x} = nRT.</b> ${model} Use absolute pressure, temperature in kelvin and R = N<sub>A</sub> k<sub>B</sub> ≈ 8.31446 J/(mol K). Each path is reversible and quasistatic, with a fixed amount of monatomic ideal gas.</p>
+  return `<p><b>${dim}D ${equation}</b></p>
+    <p>${pressure} times ${size} in ${unit} gives joules. The gauge uses the selected equation of state, with R ≈ 8.31446 J/(mol K). Each path is reversible and keeps the amount of monatomic gas fixed.</p>
     ${{ "ideal-gas": gas, "first-law": first, carnot: engine }[name]}
-    <h3>Reading the instruments</h3>
-    <p>Each direction of motion contributes nRT/2 to internal energy, so U = ${energy}. Heat into the gas adds energy. Work by the gas removes it. ΔU = Q − W, with W = ∫ P d${x}. Compression makes work negative.</p>
-    <p>${flat ? "The dots move in a flat rectangular chamber." : "The dots move in three dimensions. As the piston descends it hides some of the dots at the back of the cylinder. The amount of gas stays fixed."} The gauge uses the equilibrium gas law. Arrows show heat flow for the current leg. At a corner they show the next leg.</p>`;
+    ${corrections}
+    <h3>Energy balance</h3>
+    <p>Each direction of motion contributes nRT/2, so U = ${kinetic}${ideal ? "" : " − na/v"}. Heat into the gas and work by it count as positive. ΔU = Q − W, with W = ∫ P d${x}. The arrows show heat flow for the current leg.</p>
+    <h3>Particle speeds</h3>
+    <p>The bars show the speed density of the chamber dots${flat ? "" : ", including any hidden by the piston"}. The curve is the ${flat ? "2D Rayleigh" : "3D Maxwell–Boltzmann"} prediction. The mode is the peak, the mean is the average speed and RMS is the square root of the average squared speed.</p>
+    <p>The RMS speed in m/s is √(${dim}RT/M) for molar mass M = 0.040 kg/mol. Quadruple T in kelvin to double it. All three models have the same speed law at fixed T. A thermal bath randomly redraws velocities during animation. The dots illustrate equilibrium sampling without simulating pair collisions.</p>`;
 }
 
 export const credits = `<h3>Physics</h3>

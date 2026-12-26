@@ -158,7 +158,7 @@ with sync_playwright() as playwright:
     page.fill("#time", "1.5")
     page.click("#plot-view")
     page.click("#switch")
-    assert "Show P–A" in page.inner_text("#switch")
+    assert "P–A" in page.inner_text("#plot-view")
     page.click("#share")
     planar_url = page.input_value("article input")
     assert "dim=2" in planar_url
@@ -166,14 +166,62 @@ with sync_playwright() as playwright:
     page.click('#dim button[value="3"]')
     page.goto(planar_url)
     page.wait_for_selector('#dim button[value="2"][aria-pressed="true"]')
-    assert page.input_value("#time") == "1.5" and "Show P–A" in page.inner_text("#switch")
-    page.click("#switch")
+    assert page.input_value("#time") == "1.5" and "P–A" in page.inner_text("#plot-view")
+    page.click("#plot-view")
     with page.expect_download() as event:
         page.click("#save")
     diagram = "".join(ET.parse(event.value.path()).getroot().itertext())
     assert "Area (m²)" in diagram and "N/m" in diagram
     page.click("#reset")
     assert page.is_visible('#dim button[value="2"][aria-pressed="true"]')
+
+    # The overlay compares this chamber's sample with equilibrium theory.
+    page.goto(address + "#ideal-gas?plot=speeds&kind=isochoric&finalT=300")
+    page.wait_for_selector("#chart .density")
+    assert page.input_value("#model") == "ideal" and not page.is_visible("#correction-view")
+    assert "Maxwell" in page.inner_text("#legend")
+    assert "RMS 433" in page.text_content("#chart")
+    page.fill("#finalT", "1200")
+    assert "1200 K" in page.text_content("#chart")
+    assert "RMS 865" in page.text_content("#chart")
+    page.click('#dim button[value="2"]')
+    assert "Rayleigh" in page.inner_text("#legend") and "RMS 706" in page.text_content("#chart")
+    page.fill("#amount", "2")
+    assert "136 particles" in page.inner_text("#legend")
+    assert page.locator("#particles circle").count() == 136
+    sample = page.inner_html("#chart .bins")
+    page.click("#motion")
+    page.wait_for_function("s => document.querySelector('#chart .bins').innerHTML !== s", arg=sample)
+    page.click("#motion")
+    page.select_option("#kind", "isothermal")
+    page.fill("#volume", "8")
+    page.select_option("#model", "vdw")
+    page.click("#correction-view")
+    assert "Excluded area" in page.text_content("#chart")
+    assert "N/m" in page.text_content("#chart")
+    page.select_option("#model", "virial")
+    assert "Third virial" in page.text_content("#chart")
+    page.click("#share")
+    link = page.input_value("article input")
+    assert "plot=corrections" in link and "model=virial" in link
+    page.keyboard.press("Escape")
+    page.select_option("#model", "ideal")
+    assert page.is_hidden("#correction-view") and "Area (m²)" in page.text_content("#chart")
+    page.goto(link)
+    page.wait_for_selector('#correction-view[aria-pressed="true"]')
+    assert "Third virial" in page.text_content("#chart")
+    page.click('nav a[href^="#carnot"]')
+    page.wait_for_selector("#mode")
+    assert page.input_value("#model") == "virial"
+    page.fill("#hot", "900")
+    page.fill("#cold", "150")
+    page.click("#speed-view")
+    page.fill("#time", "2")
+    assert "RMS 250" in page.text_content("#chart")
+    with page.expect_download() as event:
+        page.click("#save")
+    diagram = "".join(ET.parse(event.value.path()).getroot().itertext())
+    assert "Rayleigh" in diagram and "Speed (m/s)" in diagram
 
     # A mouse drag cannot catch the browser scrolling and cancelling a touch.
     phone = browser.new_page(offline=True, is_mobile=True, has_touch=True,
@@ -202,6 +250,13 @@ with sync_playwright() as playwright:
     assert "N/m" in phone.text_content("#stage")
     phone.tap('#dim button[value="3"]')
     assert "kPa" in phone.text_content("#stage")
+    phone.select_option("#model", "virial")
+    phone.set_viewport_size({"width": 320, "height": 720})
+    phone.tap("#speed-view")
+    assert phone.is_visible("#chart .density") and phone.is_visible("#motion")
+    phone.tap("#correction-view")
+    assert "Third virial" in phone.text_content("#chart")
+    assert phone.evaluate("document.body.scrollWidth <= innerWidth")
     browser.close()
 assert not errors, errors
 print("Browser passed with only the standalone document supplied")

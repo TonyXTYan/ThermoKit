@@ -1,6 +1,8 @@
 import { Run } from "./kit/run.js";
 import { labs, gas, first, engine } from "./models.js";
 import { moveParticles, heightFor, travelHeight } from "./chamber.js";
+import { particleCount, refresh, resetParticles } from "./particles.js";
+import { speedChart, correctionChart } from "./distributions.js";
 import { pressureMax } from "./chart.js";
 import { units } from "./units.js";
 import { guide, credits } from "./guide.js";
@@ -21,7 +23,7 @@ const time = $("#time");
 const stage = $("#stage");
 const modal = $("dialog");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-let demo, run, ts, playing, motion, distance, traversals;
+let demo, run, plot, playing, motion, distance, traversals;
 const num = (n, digits = 1) => Number(n.toFixed(digits)).toFixed(digits).replace("-", "−");
 const upper = s => s[0].toUpperCase() + s.slice(1);
 
@@ -31,13 +33,30 @@ function setting(key, value) {
   return Number((Math.round(Number(value) / p.step) * p.step).toFixed(2));
 }
 
-function view(plot) {
-  $(".stage").classList.toggle("show-plot", plot);
-  $("#plot-view").setAttribute("aria-pressed", plot);
-  $("#chamber-view").setAttribute("aria-pressed", !plot);
+const narrow = window.matchMedia("(max-width:700px)");
+function view(showPlot) {
+  $(".stage").classList.toggle("show-plot", showPlot);
+  $(".stage").classList.toggle("speeds", plot === "speeds");
+  const chamberOnly = narrow.matches && !showPlot;
+  $("#chamber-view").setAttribute("aria-pressed", chamberOnly);
+  for (const button of document.querySelectorAll(".views [value]")) {
+    button.setAttribute("aria-pressed", !chamberOnly && plot === button.value);
+  }
 }
-$("#plot-view").onclick = () => view(true);
+narrow.onchange = () => view($(".stage").classList.contains("show-plot"));
 $("#chamber-view").onclick = () => view(false);
+for (const button of document.querySelectorAll(".views [value]")) {
+  button.onclick = () => {
+    plot = button.value;
+    view(true);
+    render();
+  };
+}
+
+function newSample() {
+  resetParticles();
+  distance = traversals = 0;
+}
 
 function openLab() {
   const [name, query] = location.hash.slice(1).split("?");
@@ -52,10 +71,12 @@ function openLab() {
   }
   const t = Number(options.get("t"));
   run.seek(demo === gas ? 1 : Number.isFinite(t) ? t : 0);
-  ts = demo === engine && options.get("plot") === "ts";
+  const request = options.get("plot");
+  plot = request === "speeds" || (request === "ts" && demo === engine) ||
+    (request === "corrections" && run.params.model !== "ideal") ? request : "pv";
   motion = !reduced.matches && options.get("motion") !== "off";
   playing = false;
-  distance = traversals = 0;
+  newSample();
   root.classList.toggle("embed", options.get("embed") === "1");
   if (options.has("theme")) root.dataset.theme = options.get("theme") === "light" ? "light" : "dark";
   $("#theme").innerHTML = icon(root.dataset.theme === "light" ? "moon" : "sun");
@@ -64,7 +85,7 @@ function openLab() {
   $("#line").textContent = demo.line;
   $("#timeline").hidden = demo === gas;
   $("#switch").hidden = demo !== engine;
-  view(options.get("view") === "plot");
+  view(options.has("view") ? options.get("view") === "plot" : plot !== "pv");
   window.scrollTo(0, 0);
   time.max = run.end;
   syncModel();
@@ -88,8 +109,18 @@ function syncModel() {
   for (const button of document.querySelectorAll("#dim button")) {
     button.setAttribute("aria-pressed", button.value === p.dim);
   }
+  const query = new URLSearchParams();
+  if (p.dim === "2") query.set("dim", "2");
+  if (p.model !== "ideal") query.set("model", p.model);
+  $("#correction-view").hidden = p.model === "ideal";
+  $("#plot-view").textContent = p.dim === "2" ? "P–A" : "P–V";
+  $("#plot-view").title = p.dim === "2" ? "Pressure and area" : "Pressure and volume";
+  if (plot === "corrections" && p.model === "ideal") {
+    plot = "pv";
+    view(true);
+  }
   document.querySelectorAll("nav a").forEach((a, i) => {
-    a.setAttribute("href", "#" + labs[i].name + (p.dim === "2" ? "?dim=2" : ""));
+    a.setAttribute("href", "#" + labs[i].name + (query.size ? "?" + query : ""));
     if (labs[i] === demo) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   });
@@ -118,7 +149,9 @@ function sync() {
 
 function change(settings) {
   const t = run.t;
+  if (settings.dim && settings.dim !== run.params.dim) newSample();
   run.set(settings);
+  if (settings.dim || settings.model) syncModel();
   run.seek(t);
   sync();
   render();
@@ -134,7 +167,8 @@ function details({ kind, path, other, gas: state }) {
   if (demo === gas) {
     $("#line").textContent = kind === "isochoric" ? "The piston is locked. How does heating the gas change its pressure?" : demo.line;
     const law = { isothermal: "T fixed", isochoric: symbol + " fixed", isobaric: "P fixed", adiabatic: "No heat transfer" }[kind];
-    $("#caption").innerHTML = `<b>P${symbol} = nRT</b><span>${law}</span>`;
+    const equation = p.model === "ideal" ? `P${symbol} = nRT` : p.model === "vdw" ? "van der Waals" : "Virial through B₃";
+    $("#caption").innerHTML = `<b>${equation}</b><span>${law}</span>`;
     $("#legend").innerHTML = key("", upper(kind)) + key("dot", "Initial state") + (kind === "isochoric" ? "" : key("area", "Work"));
     $("#try p").textContent = {
       isothermal: `Halve the ${name.toLowerCase()} from 16 ${unit} to 8 ${unit}. What happens to the pressure? Expand back to 16 ${unit} and check the energy balance.`,
@@ -154,11 +188,23 @@ function details({ kind, path, other, gas: state }) {
     const reversed = p.mode !== "engine";
     const result = reversed ? `COP ${(p.mode === "fridge" ? path.copCooling : path.copHeating).toFixed(2)}` : `Efficiency ${num(100 * path.efficiency)}%`;
     $("#caption").innerHTML = `<span>${p.hot} K ↔ ${p.cold} K</span><strong>${result}</strong>`;
-    $("#legend").innerHTML = key("", "Hot") + key("cold", "Cold") + key("grey", "Adiabatic") + key("area", ts ? "Net heat" : "Net work");
+    $("#legend").innerHTML = key("", "Hot") + key("cold", "Cold") + key("grey", "Adiabatic") + key("area", plot === "ts" ? "Net heat" : "Net work");
     $("#compare").innerHTML = `<h2>One full cycle · ${result}</h2><table><thead><tr><th>Hot reservoir</th><th>Cold reservoir</th><th>Work ${reversed ? "in" : "out"}</th></tr></thead>
       <tbody><tr><td>${joules(Math.abs(path.Qhot))} ${reversed ? "to" : "from"} hot</td><td>${joules(Math.abs(path.Qcold))} ${reversed ? "from" : "to"} cold</td><td>${joules(Math.abs(path.W))}</td></tr></tbody></table>
       <p>${reversed ? "The coefficient of performance divides heat " + (p.mode === "fridge" ? "removed from the cold reservoir" : "delivered to the hot reservoir") + " by work supplied." : "Efficiency is work output divided by heat taken from the hot reservoir."}</p>`;
     $("#try p").textContent = "Change the expansion ratio. Compare the area inside the loop with the machine’s performance. What changes when you bring the two temperatures closer?";
+  }
+  if (plot === "speeds") {
+    const law = state.dim === 2 ? "Rayleigh" : "Maxwell–Boltzmann";
+    $("#legend").innerHTML = key("sample", particleCount(state.n) + " particles") + key("", law);
+    $("#try p").textContent = demo === gas
+      ? "Choose Isochoric and raise the temperature from 300 K to 1200 K. Which speeds double? Pause the particles to compare the sample with the curve."
+      : "Step through the path. Compare the most probable speed (mode), mean and root mean square (RMS) as the gas heats and cools.";
+  } else if (plot === "corrections") {
+    $("#legend").innerHTML = key("", "Raises pressure") + key("cold", "Lowers pressure");
+    $("#try p").textContent = "Z is the pressure divided by its ideal value. " + (p.model === "vdw"
+      ? `Switch to the virial expansion. How well do its two positive terms approximate the correction for excluded ${name.toLowerCase()}?`
+      : "Compare the two repulsive terms. How does their ratio change as the gas expands?");
   }
 }
 
@@ -172,13 +218,15 @@ function render() {
   const { name, symbol, unit, pressure, pUnit } = units(s.dim);
   stage.innerHTML = demo.pictures.stage(f, stage.classList.contains("free"), pressureMax(f));
   drawDots();
-  $("#chart").innerHTML = demo.pictures.chart(f, ts);
-  const title = ts ? "Temperature–entropy" : "Pressure–" + name.toLowerCase();
+  $("#chart").innerHTML = plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
+    : demo.pictures.chart(f, plot === "ts");
+  const title = { pv: "Pressure–" + name.toLowerCase(), ts: "Temperature–entropy",
+    speeds: "Particle speeds and " + (s.dim === 2 ? "Rayleigh" : "Maxwell–Boltzmann") + " density",
+    corrections: "Pressure corrections relative to an ideal gas" }[plot];
   $("#chart").setAttribute("aria-label", title + " diagram");
-  $("#switch").textContent = ts ? "Show P–" + symbol : "Show T–S";
   $("#readings").innerHTML = stat(pressure, "P", num(s.P), pUnit) + stat(name, symbol, num(s.V), unit) +
     stat("Temperature", "T", num(s.T), "K") + stat("Amount", "n", num(s.n, 2), "mol") +
-    stat("Internal energy", s.dim === 2 ? "U = nRT" : "U = 3nRT/2", num(s.U), "J");
+    stat("Internal energy", s.model !== "ideal" ? "U" : s.dim === 2 ? "U = nRT" : "U = 3nRT/2", num(s.U), "J");
   $("#energy").innerHTML = stat("Heat", "Q", num(s.Q), "J") + stat("Work", "W", num(s.W), "J") + stat("Change in energy", "ΔU", num(s.dU), "J");
   if (demo !== gas) {
     time.value = run.t;
@@ -187,10 +235,11 @@ function render() {
     $("#leg").textContent = run.t === run.end ? (demo === engine ? "Cycle complete" : "Path complete") : `Leg ${f.leg + 1} of ${run.end} · ${upper(f.kind)}`;
   }
   // Preserve button focus and table text while a stroke is playing.
-  if (!playing || f.leg !== lastLeg || lastPath !== f.path) {
+  if (!playing || f.leg !== lastLeg || lastPath !== f.path || lastPlot !== plot) {
     details(f);
     playback();
     lastPath = f.path;
+    lastPlot = plot;
     lastLeg = f.leg;
   }
 }
@@ -200,24 +249,21 @@ function drawDots() {
 }
 
 for (const button of document.querySelectorAll("#dim button")) {
-  button.onclick = () => {
-    change({ dim: button.value });
-    syncModel();
-  };
+  button.onclick = () => change({ dim: button.value });
 }
 $("#controls").oninput = ({ target }) => change({ [target.id]: target.value });
 $("#reset").onclick = () => {
   run.close();
-  run = new Run(demo, { dim: run.params.dim });
+  run = new Run(demo, { dim: run.params.dim, model: run.params.model });
   if (demo === gas) run.seek(1);
-  distance = traversals = 0;
-  playing = ts = false;
+  newSample();
+  playing = false;
+  plot = "pv";
   motion = !reduced.matches;
   view(false);
   sync();
   render();
 };
-$("#switch").onclick = () => { ts = !ts; view(true); render(); };
 $("#theme").onclick = () => {
   const light = root.dataset.theme !== "light";
   root.dataset.theme = light ? "light" : "dark";
@@ -265,20 +311,21 @@ function show(title, content) {
   modal.showModal();
   modal.scrollTop = 0;
 }
-$("#guide").onclick = () => show(demo.title, guide(demo.name, run.frame.gas.dim));
+$("#guide").onclick = () => show(demo.title, guide(demo.name, run.frame.gas.dim, run.params.model));
 $("#credits").onclick = () => {
-  show("Physics, references and credits", guide(demo.name, run.frame.gas.dim) + credits + "<pre></pre>");
+  show("Physics, references and credits", guide(demo.name, run.frame.gas.dim, run.params.model) + credits + "<pre></pre>");
   $("pre").textContent = $("#notices").textContent;
 };
 $("#close").onclick = () => modal.close();
 modal.onclick = event => { if (event.target === modal) modal.close(); };
-const plotCode = () => ts ? "ts" : run.params.dim === "2" ? "pa" : "pv";
+const plotCode = () => plot === "pv" && run.params.dim === "2" ? "pa" : plot;
 $("#share").onclick = () => {
   const url = new URL(location.href);
   const params = new URLSearchParams({ ...run.params, t: run.t, theme: root.dataset.theme,
     plot: plotCode(), view: $(".stage").classList.contains("show-plot") ? "plot" : "chamber", motion: motion ? "on" : "off" });
   url.hash = `${demo.name}?${params}`;
   show("Share this experiment", `<p>${url.protocol === "file:" ? "This file link works on this computer. To share offline, send the HTML file and the part of the link starting with #." : "The link opens this experiment with the same settings and position."}</p>
+    ${plot === "speeds" ? "<p>The particle sample restarts. Use Save SVG to keep this exact histogram.</p>" : ""}
     <input aria-label="Experiment link" readonly><button id="copy">Copy link</button><h3>Embed in a page</h3><p>Append <code>&amp;embed=1</code> to the link for a compact view.</p>`);
   const field = $("article input");
   field.value = url.href;
@@ -297,7 +344,7 @@ $("#share").onclick = () => {
 $("#save").onclick = () => {
   const style = getComputedStyle(root);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="628" viewBox="0 0 510 314" color="var(--soft)" font-family="sans-serif">
-    <title>${demo.title} · ${run.params.dim}D · ${$("#chart").getAttribute("aria-label")}</title>
+    <title>${demo.title} · ${demo.params.model.text(run.params.model)} · ${run.params.dim}D · ${$("#chart").getAttribute("aria-label")}</title>
     <rect width="510" height="314" fill="var(--paper)"/>${$("#chart").innerHTML}</svg>`.replace(/var\((--\w+)\)/g, (_, k) => style.getPropertyValue(k));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
@@ -306,22 +353,27 @@ $("#save").onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 
-let last = 0, lastPath, lastLeg;
+let last = 0, lastPath, lastLeg, lastPlot;
 function tick(now) {
   const elapsed = Math.min((now - last) / 1000, 0.08);
   if (elapsed >= 1 / 32) {
     last = now;
     if (!modal.open) {
+      let changed = false;
       if (motion) {
         const step = elapsed * 34 * Math.sqrt(run.frame.gas.T / 300);
         distance += step;
         traversals += step / travelHeight(run.frame);
+        changed = refresh(run.frame.gas, distance, traversals, elapsed);
       }
       if (playing) {
         run.advance(run.pace * elapsed);
         if (run.t >= run.end) playing = false;
         render();
-      } else if (motion) drawDots();
+      } else if (motion) {
+        drawDots();
+        if (changed && plot === "speeds") $("#chart").innerHTML = speedChart(run.frame.gas);
+      }
     }
   }
   requestAnimationFrame(tick);

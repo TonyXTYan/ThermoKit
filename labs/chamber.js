@@ -1,4 +1,4 @@
-import { position } from "./particles.js";
+import { position, particleCount } from "./particles.js";
 import { units } from "./units.js";
 
 // Orthographic projection. The depth of a circular rim is 17 units for a
@@ -6,7 +6,9 @@ import { units } from "./units.js";
 const bottom = 265;
 const centre = 247;
 export const heightFor = (V, capacity) => bottom - 185 * V / capacity;
-export const travelHeight = ({ gas, capacity }) => Math.max(1, bottom - heightFor(gas.V, capacity) - 8);
+// At the most compressed Carnot corner the projected gap can be only 4 px.
+const inset = ({ gas, capacity }) => Math.min(4, (bottom - heightFor(gas.V, capacity)) / 3);
+export const travelHeight = frame => bottom - heightFor(frame.gas.V, frame.capacity) - 2 * inset(frame);
 
 function dial(P, max, unit) {
   const angle = fraction => -120 + 240 * fraction;
@@ -24,7 +26,7 @@ function dial(P, max, unit) {
 }
 
 function scale(capacity, V, y, unit) {
-  const step = capacity <= 50 ? 5 : capacity <= 100 ? 10 : 25;
+  const step = capacity <= 50 ? 5 : capacity <= 100 ? 10 : capacity <= 240 ? 25 : 50;
   const marks = [];
   for (let v = 0; v <= capacity; v += step) {
     const yy = heightFor(v, capacity);
@@ -51,10 +53,10 @@ function piston(y, movable, round) {
 }
 
 export function moveParticles(group, frame, distance, traversals) {
-  const h = travelHeight(frame);
+  const h = travelHeight(frame), margin = inset(frame);
   for (let i = 0; i < group.children.length; i++) {
     const { x, y, z } = position(i, frame.gas.dim, distance, traversals);
-    const screenY = bottom - 4 - h * y + z / 6;
+    const screenY = bottom - margin - h * y + z / 6;
     const dot = group.children[i];
     dot.setAttribute("transform", `translate(${x.toFixed(2)} ${screenY.toFixed(2)})`);
     if (frame.gas.dim === 3) dot.setAttribute("opacity", (0.75 + z / 400).toFixed(2));
@@ -87,7 +89,7 @@ export function chamber(frame, movable, maxP) {
       <rect class="gas-space" x="-102" y="${y}" width="204" height="${bottom - y}" fill="var(--well)"/>
       ${round ? `<ellipse cy="50" rx="102" ry="17" fill="none" stroke="var(--soft)" stroke-width="1.6"/>
         <ellipse cy="${bottom}" rx="102" ry="17" fill="var(--well)" stroke="var(--edge)" stroke-width="1.5" stroke-dasharray="5 4"/>` : ""}
-      <g id="particles" fill="var(--accent)">${'<circle r="2.9"/>'.repeat(Math.round(n * 68))}</g>
+      <g id="particles" fill="var(--accent)">${`<circle r="${Math.min(2.9, inset(frame) * 0.8)}"/>`.repeat(particleCount(n))}</g>
       ${piston(y, movable, round)}
       <path d="M-102 50V${bottom}${round ? "a102 17 0 0 0 204 0" : "H102"}V50" fill="none" stroke="var(--ink)" stroke-width="2.5"/>
     </g>

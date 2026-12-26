@@ -1,4 +1,4 @@
-import { R } from "../js/thermo.js";
+import { entropyChange } from "../js/thermo.js";
 import { units } from "./units.js";
 
 const line = (x1, y1, x2, y2, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
@@ -24,7 +24,7 @@ export function chart(frame, ts = false) {
   const a = route.states[0];
   const { name, unit, pressure, pUnit } = units(a.dim);
   const cycle = route.kinds.length === 4;
-  const entropy = s => s.n * R * (a.dim / 2 * Math.log(s.T / a.T) + Math.log(s.V / a.V));
+  const entropy = s => entropyChange(a, s);
   const u = ts ? entropy : s => s.V;
   const v = ts ? s => s.T : s => s.P;
   const bound = locus ? 36 : Math.max(...route.states.map(u));

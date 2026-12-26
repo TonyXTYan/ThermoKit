@@ -1,25 +1,77 @@
-// Reversible, quasistatic paths of a fixed amount of monatomic ideal gas.
+// Reversible, quasistatic paths of a fixed amount of monatomic gas.
 // Q enters the gas and W is done by the gas. 1 kPa·L = 1 (N/m)·m² = 1 J.
 // The molar gas constant R = N_A k_B in J/(mol K), from the defining SI constants
 // https://www.bipm.org/en/measurement-units/si-defining-constants
 export const R = 6.02214076e23 * 1.380649e-23;
+
+// Illustrative constants for the single gas phase. If X denotes L in 3D or
+// m² in 2D, a has units J X/mol² and b has units X/mol.
+const A = 900, B = 0.8;
 
 function positive(value, name) {
   if (!(Number.isFinite(value) && value > 0)) throw new RangeError(name + " must be positive and finite");
   return value;
 }
 
-/** Equilibrium at amount n (mol) and absolute T (K). In 3D, V is volume (L)
- * and P is pressure (kPa). In 2D, V holds area (m²) and P is force per unit
- * length (N/m). Equipartition gives nRT/2 per translational dimension. */
-export function state(n, T, V, dim = 3) {
-  if (dim !== 2 && dim !== 3) throw new RangeError("Gas dimension must be 2 or 3");
-  const PV = positive(n, "Amount") * R * positive(T, "Temperature");
-  const P = positive(PV / positive(V, dim === 2 ? "Area" : "Volume"), "Pressure");
-  return { n, T, V, P, dim, U: positive((dim / 2) * PV, "Energy") };
+/** Signed contributions to P. For molar density ρ = n/V the van der Waals
+ * thermal pressure is ρRT/(1 − bρ). Expanding through (bρ)² gives the
+ * virial coefficients B₂(T) = b − a/(RT) and B₃ = b². */
+export function corrections({ n, T, V, model = "ideal" }) {
+  const ideal = n * R * T / V;
+  if (model === "ideal") return { ideal, excluded: 0, attraction: 0, third: 0 };
+  if (model !== "vdw" && model !== "virial") throw new RangeError("Unknown gas model " + model);
+  const rho = n / V, packing = B * rho;
+  if (packing >= 1) throw new RangeError("Molar size must exceed the excluded size");
+  const attraction = -A * rho ** 2;
+  const excluded = ideal * packing;
+  return model === "vdw"
+    ? { ideal, excluded: excluded / (1 - packing), attraction, third: 0 }
+    : { ideal, excluded, attraction, third: excluded * packing };
 }
 
-const energyChange = (a, b) => (a.dim / 2) * a.n * R * (b.T - a.T);
+/** Equilibrium at amount n (mol) and absolute T (K). In 3D, V is volume (L)
+ * and P is pressure (kPa). In 2D, V holds area (m²) and P is force per unit
+ * length (N/m). Each translational dimension contributes nRT/2 to U.
+ * Integrating (∂U/∂V) at fixed T = T(∂P/∂T) at fixed V − P gives −an²/V. */
+export function state(n, T, V, dim = 3, model = "ideal") {
+  if (dim !== 2 && dim !== 3) throw new RangeError("Gas dimension must be 2 or 3");
+  positive(n, "Amount");
+  positive(T, "Temperature");
+  positive(V, dim === 2 ? "Area" : "Volume");
+  const { ideal, excluded, attraction, third } = corrections({ n, T, V, model });
+  const P = positive(ideal + excluded + attraction + third, "Pressure");
+  const U = (dim / 2) * (n * R * T) + attraction * V;
+  if (!Number.isFinite(U)) throw new RangeError("Energy out of range");
+  return { n, T, V, P, dim, model, U };
+}
+
+function logRatio(from, to) {
+  const change = (to - from) / from;
+  return Math.abs(change) < 0.5 ? Math.log1p(change) : Math.log(to / from);
+}
+
+// Integral of (∂P/∂T) dV / (nR) from the starting size to x. The attraction
+// is independent of T so contributes to energy but drops out of entropy.
+function expansion({ n, V, model }, x) {
+  if (model === "vdw") return logRatio(V - n * B, x - n * B);
+  const ideal = logRatio(V, x);
+  if (model === "ideal") return ideal;
+  const change = (B * n / V) * ((x - V) / x);
+  return ideal + change * (1 + B * n * (1 / V + 1 / x) / 2);
+}
+
+/** Entropy change in J/K along a path of a fixed sample. */
+export function entropyChange(start, end) {
+  if (start.n !== end.n || start.dim !== end.dim || start.model !== end.model) {
+    throw new RangeError("Entropy change requires the same gas sample");
+  }
+  return start.n * R * (start.dim / 2 * logRatio(start.T, end.T) + expansion(start, end.V));
+}
+
+function energyChange(a, b) {
+  const kinetic = (a.dim / 2) * a.n * R * (b.T - a.T);
+  return a.model === "ideal" ? kinetic : kinetic + A * a.n ** 2 / a.V * ((b.V - a.V) / b.V);
+}
 
 // Integrate W = ∫ P dV, then use ΔU = Q − W. For an adiabat Q is zero by definition.
 function work(a, b, kind) {
@@ -27,11 +79,7 @@ function work(a, b, kind) {
     case "isochoric": return 0;
     case "isobaric": return a.P * (b.V - a.V);
     case "adiabatic": return -energyChange(a, b);
-    case "isothermal": {
-      const change = (b.V - a.V) / a.V;
-      const logRatio = Math.abs(change) < 0.5 ? Math.log1p(change) : Math.log(b.V / a.V);
-      return a.n * R * a.T * logRatio;
-    }
+    case "isothermal": return a.T * entropyChange(a, b) - energyChange(a, b);
     default: throw new RangeError("Unknown process " + kind);
   }
 }
@@ -45,17 +93,23 @@ function advance(initial, from, to, kind) {
   return { ...to, Q, W, dU };
 }
 
-function endpoint({ n, T, V, dim }, kind, x) {
-  // From dU = −P dV along an adiabat, (dim/2) dT/T = −dV/V.
-  if (kind === "isochoric") return state(n, x, V, dim);
+// At fixed size thermal pressure is linear in T. Evaluate its slope at 1 K.
+function atPressure({ n, dim, model }, P, V) {
+  const { ideal, excluded, attraction, third } = corrections({ n, T: 1, V, model });
+  return state(n, (P - attraction) / (ideal + excluded + third), V, dim, model);
+}
+
+function endpoint(start, kind, x) {
+  const { n, T, V, dim, model } = start;
+  if (kind === "isochoric") return state(n, x, V, dim, model);
   positive(x, dim === 2 ? "Area" : "Volume");
-  if (kind === "isobaric") return state(n, T * (x / V), x, dim);
-  if (kind === "adiabatic") return state(n, T * (V / x) ** (2 / dim), x, dim);
-  if (kind === "isothermal") return state(n, T, x, dim);
+  if (kind === "isobaric") return x === V ? start : atPressure(start, start.P, x);
+  if (kind === "adiabatic") return state(n, T * Math.exp(-2 * expansion(start, x) / dim), x, dim, model);
+  if (kind === "isothermal") return state(n, T, x, dim, model);
   throw new RangeError("Unknown process " + kind);
 }
 
-const origin = (s) => ({ ...state(s.n, s.T, s.V, s.dim), Q: 0, W: 0, dU: 0 });
+const origin = (s) => ({ ...state(s.n, s.T, s.V, s.dim, s.model), Q: 0, W: 0, dU: 0 });
 
 /** Take one leg to x (L in 3D, m² in 2D), or to temperature x in kelvin for an
  * isochoric leg. The returned Q, W and dU refer to this leg alone. */
@@ -88,33 +142,57 @@ function route(corners, kinds) {
  * fixed pressure first. states[i] and at(t) include cumulative Q, W and dU. */
 export function paths(start, pFactor, vFactor) {
   const a = origin(start);
-  const b = state(a.n, a.T * positive(pFactor, "Pressure factor"), a.V, a.dim);
-  const c = state(a.n, a.T * positive(vFactor, "Expansion factor"), a.V * vFactor, a.dim);
-  const end = state(a.n, b.T * vFactor, c.V, a.dim);
+  const P = a.P * positive(pFactor, "Pressure factor");
+  const V = a.V * positive(vFactor, "Expansion factor");
+  const b = atPressure(a, P, a.V);
+  const c = atPressure(a, a.P, V);
+  const end = atPressure(a, P, V);
   return [
     route([a, b, end], ["isochoric", "isobaric"]),
     route([a, c, end], ["isobaric", "isochoric"]),
   ];
 }
 
-/** A reversible Carnot cycle starting at (hot, V0). Reversing exchanges work
+// Find the point on the cold isotherm with the same entropy as hot.
+// For the virial polynomial the expansion integral is strictly increasing
+// and exceeds ln(V/Vhot), so the ideal gas provides an upper bound.
+function coldCorner(hot, T) {
+  const { n, V, dim, model } = hot;
+  const ratio = (hot.T / T) ** (dim / 2);
+  let x = V * ratio;
+  if (model === "vdw") x = n * B + (V - n * B) * ratio;
+  if (model === "virial") {
+    const target = dim / 2 * logRatio(T, hot.T);
+    let lo = V, hi = x;
+    for (let i = 0; i < 60; i++) {
+      x = lo + (hi - lo) / 2;
+      if (x === lo || x === hi) break;
+      if (expansion(hot, x) < target) lo = x;
+      else hi = x;
+    }
+  }
+  return state(n, T, x, dim, model);
+}
+
+/** A reversible Carnot cycle starting at (hot, V0). The ratio specifies
+ * expansion on the hot isotherm only. Reversing exchanges work
  * output for work input. Qhot and Qcold are signed heats entering the gas.
  * The efficiency and both coefficients of performance describe the reservoir
  * pair, independent of which direction is being displayed. */
-export function carnot(n, hot, cold, ratio, V0 = 10, reverse = false, dim = 3) {
-  const a = state(n, hot, V0, dim);
+export function carnot(n, hot, cold, ratio, V0 = 10, reverse = false, dim = 3, model = "ideal") {
+  const a = state(n, hot, V0, dim, model);
   if (positive(cold, "Cold temperature") >= hot) throw new RangeError("Cold temperature must be below hot");
   if (positive(ratio, "Expansion ratio") <= 1) throw new RangeError("Expansion ratio must exceed one");
-  const b = state(n, hot, V0 * ratio, dim);
-  const d = state(n, cold, V0 * (hot / cold) ** (dim / 2), dim);
-  const c = state(n, cold, d.V * ratio, dim);
+  const b = state(n, hot, V0 * ratio, dim, model);
+  const d = coldCorner(a, cold);
+  const c = coldCorner(b, cold);
   const corners = [a, b, c, d, a];
   const kinds = ["isothermal", "adiabatic", "isothermal", "adiabatic"];
   const path = reverse ? route(corners.reverse(), kinds.reverse()) : route(corners, kinds);
 
-  // The isotherms transfer opposite entropies ±nR ln(r). Compute W from ΔT
+  // The isotherms transfer opposite entropies. Compute W from ΔT
   // directly to avoid subtracting two large, nearly equal reservoir heats.
-  const entropy = (reverse ? -1 : 1) * n * R * Math.log(ratio);
+  const entropy = (reverse ? -1 : 1) * entropyChange(a, b);
   const gap = hot - cold;
   const W = entropy * gap;
   Object.assign(path.states[4], { Q: W, W });

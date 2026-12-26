@@ -37,10 +37,10 @@ nav a:focus-visible { outline-offset:-3px }
 #theme:hover,#close:hover { color:var(--strong) }
 
 main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-items:start }
-.stage { position:sticky; top:var(--head); height:calc(100svh - var(--head)); z-index:1; background:var(--paper); display:flex; flex-direction:column; justify-content:center; padding:20px 2vw; gap:clamp(20px,6vh,72px) }
+.stage { position:sticky; top:var(--head); height:calc(100svh - var(--head)); z-index:1; background:var(--paper); display:flex; flex-direction:column; justify-content:center; padding:20px 2vw; gap:clamp(16px,4vh,48px) }
 .instruments { display:grid; grid-template-columns:1fr 1fr; gap:1vw; align-items:center; min-height:0 }
 #device,#plot { display:flex; flex-direction:column; align-items:center; gap:14px; min-height:0 }
-#stage,#chart { display:block; width:100%; max-height:calc(100svh - var(--head) - 228px); color:var(--soft); user-select:none; overflow:visible }
+#stage,#chart { display:block; width:100%; max-height:calc(100svh - var(--head) - 280px); color:var(--soft); user-select:none; overflow:visible }
 #stage.free #piston { cursor:ns-resize }
 #stage.free #piston:hover circle { fill:var(--well); stroke:var(--accent) }
 #caption,#legend { display:flex; justify-content:center; align-items:center; font-size:13px; color:var(--soft); gap:4px 14px; min-height:24px; flex-wrap:wrap }
@@ -51,6 +51,7 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 #legend .dot { width:9px; height:9px; border-radius:50%; border:2px solid var(--soft) }
 #legend .area { width:12px; height:10px; background:color-mix(in srgb, var(--accent) 30%, transparent); border:1px solid var(--accent) }
 #legend .cold { border-color:var(--blue) }
+#legend .sample { width:13px; height:11px; background:var(--blue); opacity:.6; border:0 }
 #legend .grey { border-color:var(--soft) }
 #legend .alternate { border-top:2px dashed var(--blue) }
 .transport { display:grid; gap:12px; align-self:center; width:min(100%,720px) }
@@ -66,7 +67,8 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 #previous,#next { padding:0 8px }
 #time { flex:1 }
 #leg { width:186px; font-size:14px; text-align:right; color:var(--soft) }
-.views { display:none }
+.views { display:flex; justify-content:center; gap:5px }
+#chamber-view { display:none }
 
 .column { display:grid; align-content:start; gap:18px; font-size:15px; padding:19px 22px 32px 16px }
 .column p { margin-top:7px }
@@ -120,16 +122,20 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   nav a { padding-inline:8px; font-size:14px; display:flex; align-items:center }
   .column { grid-template-columns:1fr }
   .stage { padding:8px 10px 12px; gap:7px }
-  .views { display:flex; justify-content:center; gap:4px }
-  .views button { font-size:13px; min-height:32px }
+  #chamber-view { display:inline-flex }
+  .views { gap:3px }
+  .views button { font-size:13px; min-height:34px; padding-inline:clamp(5px,2vw,12px) }
   .transport .buttons button { padding-inline:8px }
   .instruments { grid-template-columns:1fr }
-  .stage:not(.show-plot) #plot,.show-plot #device,.show-plot #motion,.stage:not(.show-plot) #switch { display:none }
+  .stage:not(.show-plot) #plot,.show-plot #device,.show-plot:not(.speeds) #motion { display:none }
   #timeline { flex-wrap:wrap; justify-content:center; gap:4px }
   #play { min-width:75px; padding:0 6px }
   #leg { width:100%; text-align:center; font-size:13px }
   #legend { gap:3px 9px; font-size:12px }
   #legend i { width:10px }
+}
+@media(max-width:370px) {
+  .views button { font-size:12px; padding-inline:4px }
 }
 @media(max-height:580px), (max-width:700px) and (max-height:700px) {
   :root { scroll-padding-top:var(--head) }
@@ -150,9 +156,12 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 </header>
 <main>
   <section class="stage" aria-label="Experiment">
-    <div class="views" aria-label="View">
+    <div class="views" role="group" aria-label="View">
       <button id="chamber-view" aria-controls="device">Chamber</button>
-      <button id="plot-view" aria-controls="plot">Diagram</button>
+      <button id="plot-view" value="pv" aria-controls="plot">P–V</button>
+      <button id="switch" value="ts" aria-controls="plot" title="Temperature and entropy">T–S</button>
+      <button id="speed-view" value="speeds" aria-controls="plot">Speeds</button>
+      <button id="correction-view" value="corrections" aria-controls="plot">Corrections</button>
     </div>
     <div class="instruments">
       <div id="device">
@@ -179,7 +188,6 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
         </div>
         <button id="motion"></button>
         <button id="reset">Reset</button>
-        <button id="switch"></button>
       </div>
     </div>
   </section>
@@ -451,28 +459,80 @@ return {randomFrom, Run, stepOf};
 })();
 // js/thermo.js
 const module2 = (() => {
-// Reversible, quasistatic paths of a fixed amount of monatomic ideal gas.
+// Reversible, quasistatic paths of a fixed amount of monatomic gas.
 // Q enters the gas and W is done by the gas. 1 kPa·L = 1 (N/m)·m² = 1 J.
 // The molar gas constant R = N_A k_B in J/(mol K), from the defining SI constants
 // https://www.bipm.org/en/measurement-units/si-defining-constants
 const R = 6.02214076e23 * 1.380649e-23;
+
+// Illustrative constants for the single gas phase. If X denotes L in 3D or
+// m² in 2D, a has units J X/mol² and b has units X/mol.
+const A = 900, B = 0.8;
 
 function positive(value, name) {
   if (!(Number.isFinite(value) && value > 0)) throw new RangeError(name + " must be positive and finite");
   return value;
 }
 
-/** Equilibrium at amount n (mol) and absolute T (K). In 3D, V is volume (L)
- * and P is pressure (kPa). In 2D, V holds area (m²) and P is force per unit
- * length (N/m). Equipartition gives nRT/2 per translational dimension. */
-function state(n, T, V, dim = 3) {
-  if (dim !== 2 && dim !== 3) throw new RangeError("Gas dimension must be 2 or 3");
-  const PV = positive(n, "Amount") * R * positive(T, "Temperature");
-  const P = positive(PV / positive(V, dim === 2 ? "Area" : "Volume"), "Pressure");
-  return { n, T, V, P, dim, U: positive((dim / 2) * PV, "Energy") };
+/** Signed contributions to P. For molar density ρ = n/V the van der Waals
+ * thermal pressure is ρRT/(1 − bρ). Expanding through (bρ)² gives the
+ * virial coefficients B₂(T) = b − a/(RT) and B₃ = b². */
+function corrections({ n, T, V, model = "ideal" }) {
+  const ideal = n * R * T / V;
+  if (model === "ideal") return { ideal, excluded: 0, attraction: 0, third: 0 };
+  if (model !== "vdw" && model !== "virial") throw new RangeError("Unknown gas model " + model);
+  const rho = n / V, packing = B * rho;
+  if (packing >= 1) throw new RangeError("Molar size must exceed the excluded size");
+  const attraction = -A * rho ** 2;
+  const excluded = ideal * packing;
+  return model === "vdw"
+    ? { ideal, excluded: excluded / (1 - packing), attraction, third: 0 }
+    : { ideal, excluded, attraction, third: excluded * packing };
 }
 
-const energyChange = (a, b) => (a.dim / 2) * a.n * R * (b.T - a.T);
+/** Equilibrium at amount n (mol) and absolute T (K). In 3D, V is volume (L)
+ * and P is pressure (kPa). In 2D, V holds area (m²) and P is force per unit
+ * length (N/m). Each translational dimension contributes nRT/2 to U.
+ * Integrating (∂U/∂V) at fixed T = T(∂P/∂T) at fixed V − P gives −an²/V. */
+function state(n, T, V, dim = 3, model = "ideal") {
+  if (dim !== 2 && dim !== 3) throw new RangeError("Gas dimension must be 2 or 3");
+  positive(n, "Amount");
+  positive(T, "Temperature");
+  positive(V, dim === 2 ? "Area" : "Volume");
+  const { ideal, excluded, attraction, third } = corrections({ n, T, V, model });
+  const P = positive(ideal + excluded + attraction + third, "Pressure");
+  const U = (dim / 2) * (n * R * T) + attraction * V;
+  if (!Number.isFinite(U)) throw new RangeError("Energy out of range");
+  return { n, T, V, P, dim, model, U };
+}
+
+function logRatio(from, to) {
+  const change = (to - from) / from;
+  return Math.abs(change) < 0.5 ? Math.log1p(change) : Math.log(to / from);
+}
+
+// Integral of (∂P/∂T) dV / (nR) from the starting size to x. The attraction
+// is independent of T so contributes to energy but drops out of entropy.
+function expansion({ n, V, model }, x) {
+  if (model === "vdw") return logRatio(V - n * B, x - n * B);
+  const ideal = logRatio(V, x);
+  if (model === "ideal") return ideal;
+  const change = (B * n / V) * ((x - V) / x);
+  return ideal + change * (1 + B * n * (1 / V + 1 / x) / 2);
+}
+
+/** Entropy change in J/K along a path of a fixed sample. */
+function entropyChange(start, end) {
+  if (start.n !== end.n || start.dim !== end.dim || start.model !== end.model) {
+    throw new RangeError("Entropy change requires the same gas sample");
+  }
+  return start.n * R * (start.dim / 2 * logRatio(start.T, end.T) + expansion(start, end.V));
+}
+
+function energyChange(a, b) {
+  const kinetic = (a.dim / 2) * a.n * R * (b.T - a.T);
+  return a.model === "ideal" ? kinetic : kinetic + A * a.n ** 2 / a.V * ((b.V - a.V) / b.V);
+}
 
 // Integrate W = ∫ P dV, then use ΔU = Q − W. For an adiabat Q is zero by definition.
 function work(a, b, kind) {
@@ -480,11 +540,7 @@ function work(a, b, kind) {
     case "isochoric": return 0;
     case "isobaric": return a.P * (b.V - a.V);
     case "adiabatic": return -energyChange(a, b);
-    case "isothermal": {
-      const change = (b.V - a.V) / a.V;
-      const logRatio = Math.abs(change) < 0.5 ? Math.log1p(change) : Math.log(b.V / a.V);
-      return a.n * R * a.T * logRatio;
-    }
+    case "isothermal": return a.T * entropyChange(a, b) - energyChange(a, b);
     default: throw new RangeError("Unknown process " + kind);
   }
 }
@@ -498,17 +554,23 @@ function advance(initial, from, to, kind) {
   return { ...to, Q, W, dU };
 }
 
-function endpoint({ n, T, V, dim }, kind, x) {
-  // From dU = −P dV along an adiabat, (dim/2) dT/T = −dV/V.
-  if (kind === "isochoric") return state(n, x, V, dim);
+// At fixed size thermal pressure is linear in T. Evaluate its slope at 1 K.
+function atPressure({ n, dim, model }, P, V) {
+  const { ideal, excluded, attraction, third } = corrections({ n, T: 1, V, model });
+  return state(n, (P - attraction) / (ideal + excluded + third), V, dim, model);
+}
+
+function endpoint(start, kind, x) {
+  const { n, T, V, dim, model } = start;
+  if (kind === "isochoric") return state(n, x, V, dim, model);
   positive(x, dim === 2 ? "Area" : "Volume");
-  if (kind === "isobaric") return state(n, T * (x / V), x, dim);
-  if (kind === "adiabatic") return state(n, T * (V / x) ** (2 / dim), x, dim);
-  if (kind === "isothermal") return state(n, T, x, dim);
+  if (kind === "isobaric") return x === V ? start : atPressure(start, start.P, x);
+  if (kind === "adiabatic") return state(n, T * Math.exp(-2 * expansion(start, x) / dim), x, dim, model);
+  if (kind === "isothermal") return state(n, T, x, dim, model);
   throw new RangeError("Unknown process " + kind);
 }
 
-const origin = (s) => ({ ...state(s.n, s.T, s.V, s.dim), Q: 0, W: 0, dU: 0 });
+const origin = (s) => ({ ...state(s.n, s.T, s.V, s.dim, s.model), Q: 0, W: 0, dU: 0 });
 
 /** Take one leg to x (L in 3D, m² in 2D), or to temperature x in kelvin for an
  * isochoric leg. The returned Q, W and dU refer to this leg alone. */
@@ -541,33 +603,57 @@ function route(corners, kinds) {
  * fixed pressure first. states[i] and at(t) include cumulative Q, W and dU. */
 function paths(start, pFactor, vFactor) {
   const a = origin(start);
-  const b = state(a.n, a.T * positive(pFactor, "Pressure factor"), a.V, a.dim);
-  const c = state(a.n, a.T * positive(vFactor, "Expansion factor"), a.V * vFactor, a.dim);
-  const end = state(a.n, b.T * vFactor, c.V, a.dim);
+  const P = a.P * positive(pFactor, "Pressure factor");
+  const V = a.V * positive(vFactor, "Expansion factor");
+  const b = atPressure(a, P, a.V);
+  const c = atPressure(a, a.P, V);
+  const end = atPressure(a, P, V);
   return [
     route([a, b, end], ["isochoric", "isobaric"]),
     route([a, c, end], ["isobaric", "isochoric"]),
   ];
 }
 
-/** A reversible Carnot cycle starting at (hot, V0). Reversing exchanges work
+// Find the point on the cold isotherm with the same entropy as hot.
+// For the virial polynomial the expansion integral is strictly increasing
+// and exceeds ln(V/Vhot), so the ideal gas provides an upper bound.
+function coldCorner(hot, T) {
+  const { n, V, dim, model } = hot;
+  const ratio = (hot.T / T) ** (dim / 2);
+  let x = V * ratio;
+  if (model === "vdw") x = n * B + (V - n * B) * ratio;
+  if (model === "virial") {
+    const target = dim / 2 * logRatio(T, hot.T);
+    let lo = V, hi = x;
+    for (let i = 0; i < 60; i++) {
+      x = lo + (hi - lo) / 2;
+      if (x === lo || x === hi) break;
+      if (expansion(hot, x) < target) lo = x;
+      else hi = x;
+    }
+  }
+  return state(n, T, x, dim, model);
+}
+
+/** A reversible Carnot cycle starting at (hot, V0). The ratio specifies
+ * expansion on the hot isotherm only. Reversing exchanges work
  * output for work input. Qhot and Qcold are signed heats entering the gas.
  * The efficiency and both coefficients of performance describe the reservoir
  * pair, independent of which direction is being displayed. */
-function carnot(n, hot, cold, ratio, V0 = 10, reverse = false, dim = 3) {
-  const a = state(n, hot, V0, dim);
+function carnot(n, hot, cold, ratio, V0 = 10, reverse = false, dim = 3, model = "ideal") {
+  const a = state(n, hot, V0, dim, model);
   if (positive(cold, "Cold temperature") >= hot) throw new RangeError("Cold temperature must be below hot");
   if (positive(ratio, "Expansion ratio") <= 1) throw new RangeError("Expansion ratio must exceed one");
-  const b = state(n, hot, V0 * ratio, dim);
-  const d = state(n, cold, V0 * (hot / cold) ** (dim / 2), dim);
-  const c = state(n, cold, d.V * ratio, dim);
+  const b = state(n, hot, V0 * ratio, dim, model);
+  const d = coldCorner(a, cold);
+  const c = coldCorner(b, cold);
   const corners = [a, b, c, d, a];
   const kinds = ["isothermal", "adiabatic", "isothermal", "adiabatic"];
   const path = reverse ? route(corners.reverse(), kinds.reverse()) : route(corners, kinds);
 
-  // The isotherms transfer opposite entropies ±nR ln(r). Compute W from ΔT
+  // The isotherms transfer opposite entropies. Compute W from ΔT
   // directly to avoid subtracting two large, nearly equal reservoir heats.
-  const entropy = (reverse ? -1 : 1) * n * R * Math.log(ratio);
+  const entropy = (reverse ? -1 : 1) * entropyChange(a, b);
   const gap = hot - cold;
   const W = entropy * gap;
   Object.assign(path.states[4], { Q: W, W });
@@ -577,32 +663,65 @@ function carnot(n, hot, cold, ratio, V0 = 10, reverse = false, dim = 3) {
   };
 }
 
-return {R, state, process, paths, carnot};
+return {R, corrections, state, entropyChange, process, paths, carnot};
 })();
 // labs/particles.js
 const module3 = (() => {
 const { randomFrom } = module1;
+const { R } = module2;
 
-// Illustrative trajectories with independent Gaussian components. Distances
-// are in drawing units. The gas law and the energy balance do not use them.
-const random = randomFrom(217);
+// Each canonical velocity component has variance k_B T/m = RT/M. Use a
+// model molar mass of 0.040 kg/mol for the scale in m/s. Animation distances
+// are in drawing units and the sample does not set the equilibrium pressure.
+const thermalScale = T => Math.sqrt(R * T / 0.040);
+const particleCount = n => Math.round(n * 68);
+
+let random, tracks;
 const angle = () => random() * 2 * Math.PI;
 const normal = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(angle());
 const radius = 97;
 
-const tracks = Array.from({ length: 136 }, () => {
+function track(point, distance = 0, traversals = 0) {
   const vx = normal(), vz = normal();
-  // Uniform point in the circular cross-section, in a basis aligned with
-  // the horizontal velocity. Each reflection rotates the same chord.
-  const r = radius * Math.sqrt(random()), a = angle();
+  const direction = Math.atan2(vz, vx);
+  // In the circular cross-section each reflection rotates the same chord.
+  // Start uniformly in the disc, or project the current point onto the new
+  // velocity and its normal when a particle changes direction.
+  const r = point ? Math.hypot(point.x, point.z) : radius * Math.sqrt(random());
+  const a = point ? Math.atan2(point.z, point.x) - direction : angle();
   const offset = r * Math.sin(a);
-  const half = Math.sqrt(radius ** 2 - offset ** 2);
+  const half = Math.sqrt(Math.max(Number.EPSILON, radius ** 2 - offset ** 2));
   return {
-    x: random(), y: random(), vx, vy: normal(),
-    direction: Math.atan2(vz, vx), speed: Math.hypot(vx, vz),
+    x: point ? (point.x / radius + 1) / 2 : random(), y: point ? point.y : random(),
+    distance, traversals, vx, vy: normal(), direction, speed: Math.hypot(vx, vz),
     offset, half, along: half + r * Math.cos(a), turn: 2 * Math.atan2(offset, half) - Math.PI,
   };
-});
+}
+
+function resetParticles() {
+  random = randomFrom(217);
+  tracks = Array.from({ length: particleCount(2) }, () => track());
+}
+resetParticles();
+
+function speeds({ n, T, dim }) {
+  const scale = thermalScale(T);
+  return tracks.slice(0, particleCount(n)).map(p => scale * Math.hypot(dim === 2 ? p.vx : p.speed, p.vy));
+}
+
+// A Poisson thermal bath redraws velocities at an illustrative rate of 1.25
+// per playback second per particle. It does not model pairwise collisions.
+function refresh({ n, dim }, distance, traversals, elapsed) {
+  if (elapsed <= 0) return false;
+  const probability = -Math.expm1(-1.25 * elapsed);
+  let changed = false;
+  for (let i = 0; i < particleCount(n); i++) {
+    if (random() >= probability) continue;
+    tracks[i] = track(position(i, dim, distance, traversals), distance, traversals);
+    changed = true;
+  }
+  return changed;
+}
 
 const reflect = x => 1 - Math.abs(Math.abs(x % 2) - 1);
 
@@ -610,7 +729,8 @@ const reflect = x => 1 - Math.abs(Math.abs(x % 2) - 1);
 // separately so that moving the piston never rewinds the particle clock.
 function position(i, dim, distance, traversals) {
   const p = tracks[i];
-  const y = reflect(p.y + p.vy * traversals);
+  distance -= p.distance;
+  const y = reflect(p.y + p.vy * (traversals - p.traversals));
   if (dim === 2) return { x: radius * (2 * reflect(p.x + p.vx * distance / (2 * radius)) - 1), y, z: 0 };
   const travel = p.along + p.speed * distance;
   const chord = 2 * p.half;
@@ -620,7 +740,7 @@ function position(i, dim, distance, traversals) {
   return { x: along * c - p.offset * s, y, z: along * s + p.offset * c };
 }
 
-return {position};
+return {thermalScale, particleCount, resetParticles, speeds, refresh, position};
 })();
 // labs/units.js
 const module4 = (() => {
@@ -633,7 +753,7 @@ return {units};
 })();
 // labs/chamber.js
 const module5 = (() => {
-const { position } = module3;
+const { position, particleCount } = module3;
 const { units } = module4;
 
 // Orthographic projection. The depth of a circular rim is 17 units for a
@@ -641,7 +761,9 @@ const { units } = module4;
 const bottom = 265;
 const centre = 247;
 const heightFor = (V, capacity) => bottom - 185 * V / capacity;
-const travelHeight = ({ gas, capacity }) => Math.max(1, bottom - heightFor(gas.V, capacity) - 8);
+// At the most compressed Carnot corner the projected gap can be only 4 px.
+const inset = ({ gas, capacity }) => Math.min(4, (bottom - heightFor(gas.V, capacity)) / 3);
+const travelHeight = frame => bottom - heightFor(frame.gas.V, frame.capacity) - 2 * inset(frame);
 
 function dial(P, max, unit) {
   const angle = fraction => -120 + 240 * fraction;
@@ -659,7 +781,7 @@ function dial(P, max, unit) {
 }
 
 function scale(capacity, V, y, unit) {
-  const step = capacity <= 50 ? 5 : capacity <= 100 ? 10 : 25;
+  const step = capacity <= 50 ? 5 : capacity <= 100 ? 10 : capacity <= 240 ? 25 : 50;
   const marks = [];
   for (let v = 0; v <= capacity; v += step) {
     const yy = heightFor(v, capacity);
@@ -686,10 +808,10 @@ function piston(y, movable, round) {
 }
 
 function moveParticles(group, frame, distance, traversals) {
-  const h = travelHeight(frame);
+  const h = travelHeight(frame), margin = inset(frame);
   for (let i = 0; i < group.children.length; i++) {
     const { x, y, z } = position(i, frame.gas.dim, distance, traversals);
-    const screenY = bottom - 4 - h * y + z / 6;
+    const screenY = bottom - margin - h * y + z / 6;
     const dot = group.children[i];
     dot.setAttribute("transform", `translate(${x.toFixed(2)} ${screenY.toFixed(2)})`);
     if (frame.gas.dim === 3) dot.setAttribute("opacity", (0.75 + z / 400).toFixed(2));
@@ -722,7 +844,7 @@ function chamber(frame, movable, maxP) {
       <rect class="gas-space" x="-102" y="${y}" width="204" height="${bottom - y}" fill="var(--well)"/>
       ${round ? `<ellipse cy="50" rx="102" ry="17" fill="none" stroke="var(--soft)" stroke-width="1.6"/>
         <ellipse cy="${bottom}" rx="102" ry="17" fill="var(--well)" stroke="var(--edge)" stroke-width="1.5" stroke-dasharray="5 4"/>` : ""}
-      <g id="particles" fill="var(--accent)">${'<circle r="2.9"/>'.repeat(Math.round(n * 68))}</g>
+      <g id="particles" fill="var(--accent)">${`<circle r="${Math.min(2.9, inset(frame) * 0.8)}"/>`.repeat(particleCount(n))}</g>
       ${piston(y, movable, round)}
       <path d="M-102 50V${bottom}${round ? "a102 17 0 0 0 204 0" : "H102"}V50" fill="none" stroke="var(--ink)" stroke-width="2.5"/>
     </g>
@@ -734,7 +856,7 @@ return {heightFor, travelHeight, moveParticles, chamber};
 })();
 // labs/chart.js
 const module6 = (() => {
-const { R } = module2;
+const { entropyChange } = module2;
 const { units } = module4;
 
 const line = (x1, y1, x2, y2, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
@@ -760,7 +882,7 @@ function chart(frame, ts = false) {
   const a = route.states[0];
   const { name, unit, pressure, pUnit } = units(a.dim);
   const cycle = route.kinds.length === 4;
-  const entropy = s => s.n * R * (a.dim / 2 * Math.log(s.T / a.T) + Math.log(s.V / a.V));
+  const entropy = s => entropyChange(a, s);
   const u = ts ? entropy : s => s.V;
   const v = ts ? s => s.T : s => s.P;
   const bound = locus ? 36 : Math.max(...route.states.map(u));
@@ -840,9 +962,12 @@ const { state, process, paths, carnot } = module2;
 const { chamber } = module5;
 const { chart } = module6;
 
-const dim = choice("Gas model", [["3", "3D"], ["2", "2D"]], "3");
+const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
+const model = choice("Equation of state", [
+  ["ideal", "Ideal gas"], ["vdw", "van der Waals"], ["virial", "Virial expansion (through B₃)"],
+], "ideal");
 const amount = range("Amount of gas", [0.5, 2, 0.05], 1, { unit: "mol" });
-const startT = range("Initial temperature", [200, 500, 5], 300, { unit: "K" });
+const startT = range("Initial temperature", [100, 1200, 5], 300, { unit: "K" });
 const scale = (label, min, max, value) => range(label, [min, max, 0.05], value, { unit: "×" });
 const pictures = { stage: chamber, chart };
 const clock = (end) => ({ end, pace: () => 1 / 3, step: 1, unit: "leg" });
@@ -862,27 +987,27 @@ function simulation(model) {
 }
 
 const gas = define({
-  name: "ideal-gas", title: "Ideal gas law", tab: "Ideal gas",
+  name: "ideal-gas", title: "Gas laws", tab: "Gas laws",
   line: "Drag the piston. How does the pressure change?",
   pictures, clock: clock(1),
   params: {
-    dim,
+    dim, model,
     kind: choice("Process", [
       ["isothermal", "Isothermal"], ["isobaric", "Isobaric"], ["isochoric", "Isochoric"], ["adiabatic", "Adiabatic"],
     ], "isothermal"),
     volume: range("Volume", [8, 36, 0.1], 24, { unit: "L", when: p => p.kind !== "isochoric" }),
-    finalT: range("Temperature", [150, 900, 5], 450, { unit: "K", when: p => p.kind === "isochoric" }),
+    finalT: range("Temperature", [100, 1500, 5], 450, { unit: "K", when: p => p.kind === "isochoric" }),
     startT, amount,
   },
-  simulate({ dim, kind, startT, amount, volume, finalT }) {
-    const a = state(amount, startT, 16, Number(dim));
+  simulate({ dim, model, kind, startT, amount, volume, finalT }) {
+    const a = state(amount, startT, 16, Number(dim), model);
     const fixed = kind === "isochoric";
     const x0 = fixed ? a.T : a.V;
     const x1 = fixed ? finalT : volume;
     const locus = x => process(a, kind, x);
     const at = t => locus(x0 + t * (x1 - x0));
     const path = { kinds: [kind], states: [at(0), at(1)], at };
-    return simulation({ path, locus, limits: fixed ? [150, 900] : [8, 36], capacity: 36 });
+    return simulation({ path, locus, limits: fixed ? [100, 1500] : [8, 36], capacity: 36 });
   },
 });
 
@@ -891,14 +1016,14 @@ const first = define({
   line: "Which path makes the gas do more work?",
   pictures, clock: clock(2),
   params: {
-    dim,
+    dim, model,
     route: choice("Path", [["heat", "Raise pressure first"], ["expand", "Expand first"]], "heat"),
     pressure: scale("Pressure ratio", 1.2, 2.5, 2),
     expansion: scale("Volume ratio", 1.2, 2.5, 2),
     startT,
   },
-  simulate({ dim, route, startT, pressure, expansion }) {
-    const both = paths(state(1, startT, 12, Number(dim)), pressure, expansion);
+  simulate({ dim, model, route, startT, pressure, expansion }) {
+    const both = paths(state(1, startT, 12, Number(dim), model), pressure, expansion);
     const i = route === "heat" ? 0 : 1;
     return simulation({ path: both[i], other: both[1 - i], capacity: 32 });
   },
@@ -909,14 +1034,14 @@ const engine = define({
   line: "Play the cycle, then reverse it to pump heat from cold to hot.",
   pictures, clock: clock(4),
   params: {
-    dim,
+    dim, model,
     mode: choice("Machine", [["engine", "Heat engine"], ["fridge", "Refrigerator"], ["pump", "Heat pump"]], "engine"),
-    hot: range("Hot reservoir", [400, 700, 5], 500, { unit: "K" }),
-    cold: range("Cold reservoir", [200, 350, 5], 300, { unit: "K" }),
-    ratio: scale("Isothermal ratio", 1.2, 3, 2),
+    hot: range("Hot reservoir", [375, 900, 5], 500, { unit: "K" }),
+    cold: range("Cold reservoir", [150, 350, 5], 300, { unit: "K" }),
+    ratio: scale("Hot isotherm ratio", 1.2, 3, 2),
   },
-  simulate({ dim, hot, cold, ratio, mode }) {
-    const path = carnot(1, hot, cold, ratio, 10, mode !== "engine", Number(dim));
+  simulate({ dim, model, hot, cold, ratio, mode }) {
+    const path = carnot(1, hot, cold, ratio, 10, mode !== "engine", Number(dim), model);
     return simulation({ path, capacity: Math.max(...path.states.map(s => s.V)) });
   },
 });
@@ -925,44 +1050,165 @@ const labs = [gas, first, engine];
 
 return {gas, first, engine, labs};
 })();
-// labs/guide.js
+// labs/distributions.js
 const module8 = (() => {
+const { corrections } = module2;
+const { thermalScale, speeds } = module3;
 const { units } = module4;
 
-function guide(name, dim = 3) {
-  const flat = dim === 2;
+// Radial density of d independent N(0, σ²) components, with v in m/s.
+function speedLaw({ dim, T }) {
+  const sigma = thermalScale(T);
+  const density = v => {
+    if (v < 0) return 0;
+    const x = v / sigma;
+    return (dim === 2 ? x : Math.sqrt(2 / Math.PI) * x ** 2) * Math.exp(-x * x / 2) / sigma;
+  };
+  return {
+    density, sigma,
+    mode: sigma * Math.sqrt(dim - 1),
+    mean: sigma * (dim === 2 ? Math.sqrt(Math.PI / 2) : Math.sqrt(8 / Math.PI)),
+    rms: sigma * Math.sqrt(dim),
+  };
+}
+
+// Keep common scales over a temperature interval so broadening is visible.
+// Never discard a particle in the tail. The histogram integrates to one.
+function histogram(values, sigma) {
+  const bound = Math.max(5 * sigma, ...values);
+  const max = [1000, 2500, 4000, 6500].find(limit => limit >= bound) ?? Math.ceil(bound / 500) * 500;
+  const counts = Array(25).fill(0);
+  const width = max / counts.length;
+  for (const v of values) counts[Math.min(counts.length - 1, Math.floor(v / width))]++;
+  const density = counts.map(n => n / (values.length * width));
+  return { counts, width, max, density };
+}
+
+const ticks = n => Array.from({ length: n + 1 }, (_, i) => i / n);
+const fmt = n => Number(n.toFixed(2));
+const text = (x, y, str, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${str}</text>`;
+
+function speedChart(gas) {
+  const law = speedLaw(gas);
+  const { counts, width, max, density } = histogram(speeds(gas), law.sigma);
+  const top = 48, base = 255, left = 74, right = 484;
+  const x = v => fmt(left + (right - left) * v / max);
+  const peak = Math.max(...density, 12 / max);
+  const ymax = Math.ceil(peak * 1000 / 0.4) * 0.4;
+  const y = p => fmt(base - (base - top) * p * 1000 / ymax);
+  const curve = ticks(140).map(t => [x(max * t), y(law.density(max * t))]);
+  const markers = [
+    ["Mode", law.mode, "ink", "4 3"],
+    ["Mean", law.mean, "blue", "7 3"],
+    ["RMS", law.rms, "accent", "2 2"],
+  ];
+  return `<g font-size="16" fill="currentColor">
+    <g fill="var(--ink)" font-size="18" font-weight="600">${text(12, 25, Number(gas.T.toFixed(1)) + " K", "start")}</g>
+    <g stroke="var(--grid)">
+      ${ticks(4).map(t => `<path d="M${left} ${y(t * ymax / 1000)}H${right}"/>`).join("")}
+    </g>
+    ${ticks(4).map(t => text(left - 9, y(t * ymax / 1000) + 5, Number((t * ymax).toFixed(1)), "end")).join("")}
+    ${ticks(5).map(t => text(x(t * max), base + 21, Math.round(t * max))).join("")}
+    <path d="M${left} ${top}V${base}H${right}" fill="none" stroke="var(--edge)"/>
+    <g fill="var(--ink)" font-size="17">
+      <g transform="translate(15 151) rotate(-90)">${text(0, 0, "Density (10⁻³ s/m)")}</g>
+      ${text((left + right) / 2, 304, "Speed (m/s)")}
+    </g>
+    <g class="bins" fill="var(--blue)" fill-opacity=".4">
+      ${density.map((p, i) => `<rect x="${x(width * i) + 1}" y="${y(p)}" width="${(right - left) / counts.length - 2}" height="${fmt(base - y(p))}"><title>${i * width}–${(i + 1) * width} m/s · ${counts[i]} particle${counts[i] === 1 ? "" : "s"}</title></rect>`).join("")}
+    </g>
+    <path class="density" d="M${curve.join("L")}" stroke="var(--accent)" stroke-width="3" fill="none"/>
+    ${markers.map(([name, v, colour, dash], i) => `<g fill="var(--${colour})" font-size="18">
+      <path d="M${x(v)} ${top}V${base}" stroke="var(--${colour})" stroke-width="1.6" stroke-dasharray="${dash}"/>
+      ${text(176 + i * 134, 25, name + " " + Math.round(v))}
+    </g>`).join("")}
+  </g>`;
+}
+
+const signed = n => (n > 0 ? "+" : n < 0 ? "−" : "") + Number(Math.abs(n).toPrecision(4));
+
+// Compare models at the same temperature, size and amount. The bars share
+// a zero and a linear pressure scale, including the small third virial term.
+function correctionChart(gas) {
+  const { ideal, excluded, attraction, third } = corrections(gas);
+  const { pUnit, name } = units(gas.dim);
+  const virial = gas.model === "virial";
+  const rows = [
+    [virial ? "Repulsion (B₂)" : "Excluded " + name.toLowerCase(), excluded],
+    [virial ? "Attraction (B₂)" : "Attraction", attraction],
+  ];
+  if (virial) rows.push(["Third virial (B₃)", third]);
+  rows.push(["Net change", gas.P - ideal]);
+  const max = Math.max(...rows.map(([, v]) => Math.abs(v)));
+  const zero = 276;
+  return `<g fill="var(--ink)" font-size="18">
+    ${text(16, 25, "Pressure corrections (" + pUnit + ")", "start")}
+    ${text(492, 25, "Z = " + (gas.P / ideal).toFixed(4), "end")}
+    <g stroke="var(--line)"><path d="M16 45H494M16 251H494M${zero} 45V251"/></g>
+    ${rows.map(([label, value], i) => {
+      const y = 45 + (i + 0.5) * 206 / rows.length;
+      const length = 112 * value / max;
+      const colour = value < 0 ? "blue" : "accent";
+      return `<g transform="translate(0 ${y})" font-size="17" font-weight="${i === rows.length - 1 ? 600 : 400}">
+        ${text(16, 6, label, "start")}
+        <rect x="${zero + Math.min(length, 0)}" y="-10" width="${Math.abs(length)}" height="20" fill="var(--${colour})" fill-opacity=".8"/>
+        ${text(492, 6, signed(value), "end")}
+      </g>`;
+    }).join("")}
+    ${text(16, 287, "Ideal  " + ideal.toFixed(2) + " " + pUnit, "start")}
+    ${text(492, 287, "Model  " + gas.P.toFixed(2) + " " + pUnit, "end")}
+  </g>`;
+}
+
+return {speedLaw, histogram, speedChart, correctionChart};
+})();
+// labs/guide.js
+const module9 = (() => {
+const { units } = module4;
+
+function guide(name, dim = 3, model = "ideal") {
   const { symbol: x, unit, name: measure } = units(dim);
   const size = measure.toLowerCase();
-  const model = flat
-    ? "In the plane, pressure is force per unit length along a wall. One N/m times one m² gives one joule."
-    : "In the cylinder, pressure is force per unit area. One kPa·L gives one joule.";
-  const energy = flat ? "nRT" : "3nRT/2";
+  const flat = dim === 2, ideal = model === "ideal";
+  const pressure = flat ? "Force per unit length in N/m" : "Force per unit area in kPa";
+  const kinetic = flat ? "nRT" : "3nRT/2";
+  const equation = {
+    ideal: `Ideal gas · P${x} = nRT`,
+    vdw: "Van der Waals · P = RT/(v − b) − a/v²",
+    virial: "Virial · P = RT/v + (RTb − a)/v² + RTb²/v³",
+  }[model];
+  const corrections = ideal ? "" : `
+    <h3>Pressure corrections</h3>
+    <p>For molar ${size} v = ${x}/n, <b>Corrections</b> compares pressure with RT/v at the same v and T. Excluded ${size} raises pressure and attraction lowers it. ${model === "virial" ? "The third term RTb²/v³ adds a smaller rise. This expansion works best when b/v is small." : "Each mole has only v − b available to move in."}</p>
+    <p>These illustrative values describe a single gas phase, with a = 900 ${flat ? "(N/m)·m⁴" : "kPa·L²"}/mol² and b = 0.8 ${unit}/mol. The model omits condensation.</p>`;
+
   const gas = `<h3>What stays constant?</h3>
-    <p>Each run starts at 16 ${unit}. The outlined point marks the start and the orange point marks the end.</p>
-    <p><b>Isothermal.</b> At constant temperature, halving ${x} doubles P. Integrating pressure gives W = nRT ln(${x}₂/${x}₁). Heat replaces the work the gas does.</p>
-    <p><b>Isobaric.</b> At constant pressure, temperature scales with ${size} and W = P(${x}₂ − ${x}₁).</p>
+    <p>Each run starts at 16 ${unit}. The outlined point marks the start on the P–${x} diagram.</p>
+    <p><b>Isothermal.</b> Temperature stays fixed. ${ideal ? `Halving ${x} doubles P. The gas does work W = nRT ln(${x}₂/${x}₁).` : "Expansion increases the potential energy as particles move apart. Some of the heat supplied goes into this change."}</p>
+    <p><b>Isobaric.</b> Pressure stays fixed and W = P(${x}₂ − ${x}₁).</p>
     <p><b>Isochoric.</b> Lock the piston. Heating raises pressure at fixed ${size}. All heat goes into internal energy.</p>
-    <p><b>Adiabatic.</b> Insulate the gas. With Q = 0, dU = −P d${x}, so ${flat ? "TA and PA²" : "TV<sup>2/3</sup> and PV<sup>5/3</sup>"} stay constant.</p>
-    <p><b>Compare.</b> Start at 300 K and compress adiabatically from 16 to 8. In 2D the temperature doubles to 600 K. In 3D it rises to 300 × 2<sup>2/3</sup> ≈ 476 K. A third direction of motion lets the gas store more energy per kelvin.</p>`;
+    <p><b>Adiabatic.</b> Insulate the gas. Q = 0 and entropy stays constant along this reversible path. ${ideal ? `${flat ? "TA and PA²" : "TV<sup>2/3</sup> and PV<sup>5/3</sup>"} stay constant too.` : "Try halving the " + size + " and compare the final temperature with the ideal gas."}</p>`;
 
   const first = `<h3>One change of state, two paths</h3>
-    <p>Start with 1 mol in 12 ${unit}. Choose pressure and ${size} ratios. Play one path, switch at the same stage or step between corners.</p>
-    <p>At fixed ${size} the piston does no work. Raising pressure first gives W = P₂(${x}₂ − ${x}₁). Expanding first gives W = P₁(${x}₂ − ${x}₁). The difference equals the area of the rectangle on the diagram.</p>
-    <p>Both paths end at T₂ = T₁(P₂/P₁)(${x}₂/${x}₁). They share the same ΔU, so the gas needs more heat on the path where it does more work. The balance shows the path so far. The table compares complete paths.</p>
-    <p><b>Compare.</b> Keep both ratios and the starting temperature fixed, then switch dimensions. The work on each path stays the same because P₁${x}₁ = nRT₁. The rise in internal energy is larger in 3D.</p>`;
+    <p>Start with 1 mol in 12 ${unit}. Choose pressure and ${size} ratios. Step to a corner and swap paths.</p>
+    <p>At fixed ${size} the gas does no work. Raising pressure first gives W = P₂(${x}₂ − ${x}₁). Expanding first gives W = P₁(${x}₂ − ${x}₁). The difference equals the area of the rectangle between the paths.</p>
+    <p>Both paths reach the same final state, so ΔU agrees. The gas needs more heat on the path where it does more work. Compare the complete paths in the table.</p>`;
 
   const engine = `<h3>Two reservoirs and four reversible legs</h3>
-    <p>Start with 1 mol in 10 ${unit} at the hot temperature. Expand isothermally by a ratio r, expand adiabatically to the cold temperature, compress isothermally by the same ratio, then compress adiabatically back to the start.</p>
-    <p>The first adiabat multiplies the ${size} by ${flat ? "Tₕ/T<sub>c</sub>" : "(Tₕ/T<sub>c</sub>)<sup>3/2</sup>"}. The T–S diagram measures entropy from the start, ΔS = nR[${flat ? "" : "1.5 "}ln(T/T₁) + ln(${x}/${x}₁)]. The isotherms change entropy by ±nR ln r.</p>
-    <p>The signed area inside the P–${x} loop gives net work. The T–S loop gives net heat because δQ = T dS on reversible paths. They agree over a full cycle.</p>
-    <p>For the engine, Qₕ = nRTₕ ln r and Q<sub>c</sub> = −nRT<sub>c</sub> ln r. Efficiency is 1 − T<sub>c</sub>/Tₕ. Reversing the path needs work input. Divide useful heat by that work to get the coefficient of performance (COP). Cooling gives T<sub>c</sub>/(Tₕ − T<sub>c</sub>), heating gives Tₕ/(Tₕ − T<sub>c</sub>).</p>
-    <p><b>Compare.</b> Switch dimensions at the same reservoir temperatures and ratio r. The P–${x} loop changes shape. The T–S rectangle and efficiency stay the same. These are reversible limits. Playback speed tells us nothing about power.</p>`;
+    <p>Start with 1 mol in 10 ${unit}. Set the expansion ratio on the hot isotherm. Follow an adiabat to the cold reservoir, compress isothermally, then return along the second adiabat.</p>
+    <p>The adiabats join points of equal entropy. The cold stroke must undo the hot stroke’s entropy change. ${ideal ? "For a hot expansion ratio r the entropy gain is ΔS = nR ln r." : "The two isotherms can therefore have different " + size + " ratios."}</p>
+    <p>Over a cycle, net work on P–${x} equals net heat on T–S. Each is the signed area inside its loop. Efficiency is 1 − T<sub>c</sub>/Tₕ for every model.</p>
+    <p>Reverse the cycle to move heat uphill. Cooling gives COP = T<sub>c</sub>/(Tₕ − T<sub>c</sub>) and heating gives Tₕ/(Tₕ − T<sub>c</sub>). These are reversible limits. Playback speed cannot predict power.</p>`;
 
-  return `<p><b>${dim}D gas · P${x} = nRT.</b> ${model} Use absolute pressure, temperature in kelvin and R = N<sub>A</sub> k<sub>B</sub> ≈ 8.31446 J/(mol K). Each path is reversible and quasistatic, with a fixed amount of monatomic ideal gas.</p>
+  return `<p><b>${dim}D ${equation}</b></p>
+    <p>${pressure} times ${size} in ${unit} gives joules. The gauge uses the selected equation of state, with R ≈ 8.31446 J/(mol K). Each path is reversible and keeps the amount of monatomic gas fixed.</p>
     ${{ "ideal-gas": gas, "first-law": first, carnot: engine }[name]}
-    <h3>Reading the instruments</h3>
-    <p>Each direction of motion contributes nRT/2 to internal energy, so U = ${energy}. Heat into the gas adds energy. Work by the gas removes it. ΔU = Q − W, with W = ∫ P d${x}. Compression makes work negative.</p>
-    <p>${flat ? "The dots move in a flat rectangular chamber." : "The dots move in three dimensions. As the piston descends it hides some of the dots at the back of the cylinder. The amount of gas stays fixed."} The gauge uses the equilibrium gas law. Arrows show heat flow for the current leg. At a corner they show the next leg.</p>`;
+    ${corrections}
+    <h3>Energy balance</h3>
+    <p>Each direction of motion contributes nRT/2, so U = ${kinetic}${ideal ? "" : " − na/v"}. Heat into the gas and work by it count as positive. ΔU = Q − W, with W = ∫ P d${x}. The arrows show heat flow for the current leg.</p>
+    <h3>Particle speeds</h3>
+    <p>The bars show the speed density of the chamber dots${flat ? "" : ", including any hidden by the piston"}. The curve is the ${flat ? "2D Rayleigh" : "3D Maxwell–Boltzmann"} prediction. The mode is the peak, the mean is the average speed and RMS is the square root of the average squared speed.</p>
+    <p>The RMS speed in m/s is √(${dim}RT/M) for molar mass M = 0.040 kg/mol. Quadruple T in kelvin to double it. All three models have the same speed law at fixed T. A thermal bath randomly redraws velocities during animation. The dots illustrate equilibrium sampling without simulating pair collisions.</p>`;
 }
 
 const credits = `<h3>Physics</h3>
@@ -973,13 +1219,15 @@ const credits = `<h3>Physics</h3>
 return {guide, credits};
 })();
 // labs/app.js
-const module9 = (() => {
+const module10 = (() => {
 const { Run } = module1;
 const { labs, gas, first, engine } = module7;
 const { moveParticles, heightFor, travelHeight } = module5;
+const { particleCount, refresh, resetParticles } = module3;
+const { speedChart, correctionChart } = module8;
 const { pressureMax } = module6;
 const { units } = module4;
-const { guide, credits } = module8;
+const { guide, credits } = module9;
 
 const $ = selector => document.querySelector(selector);
 const icons = {
@@ -997,7 +1245,7 @@ const time = $("#time");
 const stage = $("#stage");
 const modal = $("dialog");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-let demo, run, ts, playing, motion, distance, traversals;
+let demo, run, plot, playing, motion, distance, traversals;
 const num = (n, digits = 1) => Number(n.toFixed(digits)).toFixed(digits).replace("-", "−");
 const upper = s => s[0].toUpperCase() + s.slice(1);
 
@@ -1007,13 +1255,30 @@ function setting(key, value) {
   return Number((Math.round(Number(value) / p.step) * p.step).toFixed(2));
 }
 
-function view(plot) {
-  $(".stage").classList.toggle("show-plot", plot);
-  $("#plot-view").setAttribute("aria-pressed", plot);
-  $("#chamber-view").setAttribute("aria-pressed", !plot);
+const narrow = window.matchMedia("(max-width:700px)");
+function view(showPlot) {
+  $(".stage").classList.toggle("show-plot", showPlot);
+  $(".stage").classList.toggle("speeds", plot === "speeds");
+  const chamberOnly = narrow.matches && !showPlot;
+  $("#chamber-view").setAttribute("aria-pressed", chamberOnly);
+  for (const button of document.querySelectorAll(".views [value]")) {
+    button.setAttribute("aria-pressed", !chamberOnly && plot === button.value);
+  }
 }
-$("#plot-view").onclick = () => view(true);
+narrow.onchange = () => view($(".stage").classList.contains("show-plot"));
 $("#chamber-view").onclick = () => view(false);
+for (const button of document.querySelectorAll(".views [value]")) {
+  button.onclick = () => {
+    plot = button.value;
+    view(true);
+    render();
+  };
+}
+
+function newSample() {
+  resetParticles();
+  distance = traversals = 0;
+}
 
 function openLab() {
   const [name, query] = location.hash.slice(1).split("?");
@@ -1028,10 +1293,12 @@ function openLab() {
   }
   const t = Number(options.get("t"));
   run.seek(demo === gas ? 1 : Number.isFinite(t) ? t : 0);
-  ts = demo === engine && options.get("plot") === "ts";
+  const request = options.get("plot");
+  plot = request === "speeds" || (request === "ts" && demo === engine) ||
+    (request === "corrections" && run.params.model !== "ideal") ? request : "pv";
   motion = !reduced.matches && options.get("motion") !== "off";
   playing = false;
-  distance = traversals = 0;
+  newSample();
   root.classList.toggle("embed", options.get("embed") === "1");
   if (options.has("theme")) root.dataset.theme = options.get("theme") === "light" ? "light" : "dark";
   $("#theme").innerHTML = icon(root.dataset.theme === "light" ? "moon" : "sun");
@@ -1040,7 +1307,7 @@ function openLab() {
   $("#line").textContent = demo.line;
   $("#timeline").hidden = demo === gas;
   $("#switch").hidden = demo !== engine;
-  view(options.get("view") === "plot");
+  view(options.has("view") ? options.get("view") === "plot" : plot !== "pv");
   window.scrollTo(0, 0);
   time.max = run.end;
   syncModel();
@@ -1064,8 +1331,18 @@ function syncModel() {
   for (const button of document.querySelectorAll("#dim button")) {
     button.setAttribute("aria-pressed", button.value === p.dim);
   }
+  const query = new URLSearchParams();
+  if (p.dim === "2") query.set("dim", "2");
+  if (p.model !== "ideal") query.set("model", p.model);
+  $("#correction-view").hidden = p.model === "ideal";
+  $("#plot-view").textContent = p.dim === "2" ? "P–A" : "P–V";
+  $("#plot-view").title = p.dim === "2" ? "Pressure and area" : "Pressure and volume";
+  if (plot === "corrections" && p.model === "ideal") {
+    plot = "pv";
+    view(true);
+  }
   document.querySelectorAll("nav a").forEach((a, i) => {
-    a.setAttribute("href", "#" + labs[i].name + (p.dim === "2" ? "?dim=2" : ""));
+    a.setAttribute("href", "#" + labs[i].name + (query.size ? "?" + query : ""));
     if (labs[i] === demo) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   });
@@ -1094,7 +1371,9 @@ function sync() {
 
 function change(settings) {
   const t = run.t;
+  if (settings.dim && settings.dim !== run.params.dim) newSample();
   run.set(settings);
+  if (settings.dim || settings.model) syncModel();
   run.seek(t);
   sync();
   render();
@@ -1110,7 +1389,8 @@ function details({ kind, path, other, gas: state }) {
   if (demo === gas) {
     $("#line").textContent = kind === "isochoric" ? "The piston is locked. How does heating the gas change its pressure?" : demo.line;
     const law = { isothermal: "T fixed", isochoric: symbol + " fixed", isobaric: "P fixed", adiabatic: "No heat transfer" }[kind];
-    $("#caption").innerHTML = `<b>P${symbol} = nRT</b><span>${law}</span>`;
+    const equation = p.model === "ideal" ? `P${symbol} = nRT` : p.model === "vdw" ? "van der Waals" : "Virial through B₃";
+    $("#caption").innerHTML = `<b>${equation}</b><span>${law}</span>`;
     $("#legend").innerHTML = key("", upper(kind)) + key("dot", "Initial state") + (kind === "isochoric" ? "" : key("area", "Work"));
     $("#try p").textContent = {
       isothermal: `Halve the ${name.toLowerCase()} from 16 ${unit} to 8 ${unit}. What happens to the pressure? Expand back to 16 ${unit} and check the energy balance.`,
@@ -1130,11 +1410,23 @@ function details({ kind, path, other, gas: state }) {
     const reversed = p.mode !== "engine";
     const result = reversed ? `COP ${(p.mode === "fridge" ? path.copCooling : path.copHeating).toFixed(2)}` : `Efficiency ${num(100 * path.efficiency)}%`;
     $("#caption").innerHTML = `<span>${p.hot} K ↔ ${p.cold} K</span><strong>${result}</strong>`;
-    $("#legend").innerHTML = key("", "Hot") + key("cold", "Cold") + key("grey", "Adiabatic") + key("area", ts ? "Net heat" : "Net work");
+    $("#legend").innerHTML = key("", "Hot") + key("cold", "Cold") + key("grey", "Adiabatic") + key("area", plot === "ts" ? "Net heat" : "Net work");
     $("#compare").innerHTML = `<h2>One full cycle · ${result}</h2><table><thead><tr><th>Hot reservoir</th><th>Cold reservoir</th><th>Work ${reversed ? "in" : "out"}</th></tr></thead>
       <tbody><tr><td>${joules(Math.abs(path.Qhot))} ${reversed ? "to" : "from"} hot</td><td>${joules(Math.abs(path.Qcold))} ${reversed ? "from" : "to"} cold</td><td>${joules(Math.abs(path.W))}</td></tr></tbody></table>
       <p>${reversed ? "The coefficient of performance divides heat " + (p.mode === "fridge" ? "removed from the cold reservoir" : "delivered to the hot reservoir") + " by work supplied." : "Efficiency is work output divided by heat taken from the hot reservoir."}</p>`;
     $("#try p").textContent = "Change the expansion ratio. Compare the area inside the loop with the machine’s performance. What changes when you bring the two temperatures closer?";
+  }
+  if (plot === "speeds") {
+    const law = state.dim === 2 ? "Rayleigh" : "Maxwell–Boltzmann";
+    $("#legend").innerHTML = key("sample", particleCount(state.n) + " particles") + key("", law);
+    $("#try p").textContent = demo === gas
+      ? "Choose Isochoric and raise the temperature from 300 K to 1200 K. Which speeds double? Pause the particles to compare the sample with the curve."
+      : "Step through the path. Compare the most probable speed (mode), mean and root mean square (RMS) as the gas heats and cools.";
+  } else if (plot === "corrections") {
+    $("#legend").innerHTML = key("", "Raises pressure") + key("cold", "Lowers pressure");
+    $("#try p").textContent = "Z is the pressure divided by its ideal value. " + (p.model === "vdw"
+      ? `Switch to the virial expansion. How well do its two positive terms approximate the correction for excluded ${name.toLowerCase()}?`
+      : "Compare the two repulsive terms. How does their ratio change as the gas expands?");
   }
 }
 
@@ -1148,13 +1440,15 @@ function render() {
   const { name, symbol, unit, pressure, pUnit } = units(s.dim);
   stage.innerHTML = demo.pictures.stage(f, stage.classList.contains("free"), pressureMax(f));
   drawDots();
-  $("#chart").innerHTML = demo.pictures.chart(f, ts);
-  const title = ts ? "Temperature–entropy" : "Pressure–" + name.toLowerCase();
+  $("#chart").innerHTML = plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
+    : demo.pictures.chart(f, plot === "ts");
+  const title = { pv: "Pressure–" + name.toLowerCase(), ts: "Temperature–entropy",
+    speeds: "Particle speeds and " + (s.dim === 2 ? "Rayleigh" : "Maxwell–Boltzmann") + " density",
+    corrections: "Pressure corrections relative to an ideal gas" }[plot];
   $("#chart").setAttribute("aria-label", title + " diagram");
-  $("#switch").textContent = ts ? "Show P–" + symbol : "Show T–S";
   $("#readings").innerHTML = stat(pressure, "P", num(s.P), pUnit) + stat(name, symbol, num(s.V), unit) +
     stat("Temperature", "T", num(s.T), "K") + stat("Amount", "n", num(s.n, 2), "mol") +
-    stat("Internal energy", s.dim === 2 ? "U = nRT" : "U = 3nRT/2", num(s.U), "J");
+    stat("Internal energy", s.model !== "ideal" ? "U" : s.dim === 2 ? "U = nRT" : "U = 3nRT/2", num(s.U), "J");
   $("#energy").innerHTML = stat("Heat", "Q", num(s.Q), "J") + stat("Work", "W", num(s.W), "J") + stat("Change in energy", "ΔU", num(s.dU), "J");
   if (demo !== gas) {
     time.value = run.t;
@@ -1163,10 +1457,11 @@ function render() {
     $("#leg").textContent = run.t === run.end ? (demo === engine ? "Cycle complete" : "Path complete") : `Leg ${f.leg + 1} of ${run.end} · ${upper(f.kind)}`;
   }
   // Preserve button focus and table text while a stroke is playing.
-  if (!playing || f.leg !== lastLeg || lastPath !== f.path) {
+  if (!playing || f.leg !== lastLeg || lastPath !== f.path || lastPlot !== plot) {
     details(f);
     playback();
     lastPath = f.path;
+    lastPlot = plot;
     lastLeg = f.leg;
   }
 }
@@ -1176,24 +1471,21 @@ function drawDots() {
 }
 
 for (const button of document.querySelectorAll("#dim button")) {
-  button.onclick = () => {
-    change({ dim: button.value });
-    syncModel();
-  };
+  button.onclick = () => change({ dim: button.value });
 }
 $("#controls").oninput = ({ target }) => change({ [target.id]: target.value });
 $("#reset").onclick = () => {
   run.close();
-  run = new Run(demo, { dim: run.params.dim });
+  run = new Run(demo, { dim: run.params.dim, model: run.params.model });
   if (demo === gas) run.seek(1);
-  distance = traversals = 0;
-  playing = ts = false;
+  newSample();
+  playing = false;
+  plot = "pv";
   motion = !reduced.matches;
   view(false);
   sync();
   render();
 };
-$("#switch").onclick = () => { ts = !ts; view(true); render(); };
 $("#theme").onclick = () => {
   const light = root.dataset.theme !== "light";
   root.dataset.theme = light ? "light" : "dark";
@@ -1241,20 +1533,21 @@ function show(title, content) {
   modal.showModal();
   modal.scrollTop = 0;
 }
-$("#guide").onclick = () => show(demo.title, guide(demo.name, run.frame.gas.dim));
+$("#guide").onclick = () => show(demo.title, guide(demo.name, run.frame.gas.dim, run.params.model));
 $("#credits").onclick = () => {
-  show("Physics, references and credits", guide(demo.name, run.frame.gas.dim) + credits + "<pre></pre>");
+  show("Physics, references and credits", guide(demo.name, run.frame.gas.dim, run.params.model) + credits + "<pre></pre>");
   $("pre").textContent = $("#notices").textContent;
 };
 $("#close").onclick = () => modal.close();
 modal.onclick = event => { if (event.target === modal) modal.close(); };
-const plotCode = () => ts ? "ts" : run.params.dim === "2" ? "pa" : "pv";
+const plotCode = () => plot === "pv" && run.params.dim === "2" ? "pa" : plot;
 $("#share").onclick = () => {
   const url = new URL(location.href);
   const params = new URLSearchParams({ ...run.params, t: run.t, theme: root.dataset.theme,
     plot: plotCode(), view: $(".stage").classList.contains("show-plot") ? "plot" : "chamber", motion: motion ? "on" : "off" });
   url.hash = `${demo.name}?${params}`;
   show("Share this experiment", `<p>${url.protocol === "file:" ? "This file link works on this computer. To share offline, send the HTML file and the part of the link starting with #." : "The link opens this experiment with the same settings and position."}</p>
+    ${plot === "speeds" ? "<p>The particle sample restarts. Use Save SVG to keep this exact histogram.</p>" : ""}
     <input aria-label="Experiment link" readonly><button id="copy">Copy link</button><h3>Embed in a page</h3><p>Append <code>&amp;embed=1</code> to the link for a compact view.</p>`);
   const field = $("article input");
   field.value = url.href;
@@ -1273,7 +1566,7 @@ $("#share").onclick = () => {
 $("#save").onclick = () => {
   const style = getComputedStyle(root);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="628" viewBox="0 0 510 314" color="var(--soft)" font-family="sans-serif">
-    <title>${demo.title} · ${run.params.dim}D · ${$("#chart").getAttribute("aria-label")}</title>
+    <title>${demo.title} · ${demo.params.model.text(run.params.model)} · ${run.params.dim}D · ${$("#chart").getAttribute("aria-label")}</title>
     <rect width="510" height="314" fill="var(--paper)"/>${$("#chart").innerHTML}</svg>`.replace(/var\((--\w+)\)/g, (_, k) => style.getPropertyValue(k));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
@@ -1282,22 +1575,27 @@ $("#save").onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 
-let last = 0, lastPath, lastLeg;
+let last = 0, lastPath, lastLeg, lastPlot;
 function tick(now) {
   const elapsed = Math.min((now - last) / 1000, 0.08);
   if (elapsed >= 1 / 32) {
     last = now;
     if (!modal.open) {
+      let changed = false;
       if (motion) {
         const step = elapsed * 34 * Math.sqrt(run.frame.gas.T / 300);
         distance += step;
         traversals += step / travelHeight(run.frame);
+        changed = refresh(run.frame.gas, distance, traversals, elapsed);
       }
       if (playing) {
         run.advance(run.pace * elapsed);
         if (run.t >= run.end) playing = false;
         render();
-      } else if (motion) drawDots();
+      } else if (motion) {
+        drawDots();
+        if (changed && plot === "speeds") $("#chart").innerHTML = speedChart(run.frame.gas);
+      }
     }
   }
   requestAnimationFrame(tick);

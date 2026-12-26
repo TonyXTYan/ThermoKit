@@ -15,9 +15,12 @@
 </header>
 <main>
   <section class="stage" aria-label="Experiment">
-    <div class="views" aria-label="View">
+    <div class="views" role="group" aria-label="View">
       <button id="chamber-view" aria-controls="device">Chamber</button>
-      <button id="plot-view" aria-controls="plot">Diagram</button>
+      <button id="plot-view" value="pv" aria-controls="plot">P–V</button>
+      <button id="switch" value="ts" aria-controls="plot" title="Temperature and entropy">T–S</button>
+      <button id="speed-view" value="speeds" aria-controls="plot">Speeds</button>
+      <button id="correction-view" value="corrections" aria-controls="plot">Corrections</button>
     </div>
     <div class="instruments">
       <div id="device">
@@ -44,7 +47,6 @@
         </div>
         <button id="motion"></button>
         <button id="reset">Reset</button>
-        <button id="switch"></button>
       </div>
     </div>
   </section>

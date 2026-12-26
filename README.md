@@ -6,19 +6,23 @@ Explore thermodynamics with a piston, a pressure gauge and a live energy balance
 you are reading this on GitHub. The single file contains all three labs, the diagrams,
 the guides and the credits. No installation, network connection or submodules are needed.
 
-Each lab opens in **3D** by default. Choose **2D** to confine the gas to a plane.
-The same numerical ranges now describe area in m² and force per unit length in N/m,
-so you can compare expansion ratios in the two models.
+Each lab starts with a **3D ideal gas**. Choose **van der Waals** or **virial**
+to see how attraction and excluded volume change the pressure. Switch to
+**2D** to confine the gas to a plane, where area takes the place of volume.
 
 | Lab | Try this |
 |---|---|
-| Ideal gas law | Choose adiabatic compression at 300 K. Halve the volume from 16 L to 8 L, then halve the area from 16 m² to 8 m² in 2D. Why does the planar gas get hotter? |
-| First law | Raise the pressure before expanding, then swap the order. Switch dimensions and compare the shaded work and the change in internal energy. |
-| Carnot engine | Switch dimensions at the same reservoir temperatures and expansion ratio. Which diagram changes shape? Reverse the cycle to try the refrigerator and heat pump. |
+| Gas laws | Select isochoric heating. In **Speeds**, compare 300 K with 1200 K. How far does the peak move? |
+| First law | Raise the pressure before expanding, then swap the order. Compare the shaded work and the change in internal energy. |
+| Carnot engine | Switch gas models at the same reservoir temperatures and hot expansion ratio. Which changes, the net work or the efficiency? |
 
-The volume or area slider is a keyboard alternative to dragging. On phones, switch
-between **Chamber** and **Diagram** above the experiment. In the Carnot lab,
-choose **Diagram** to switch from P–V or P–A to T–S. **Lab guide** explains each calculation.
+The volume or area slider is a keyboard alternative to dragging. In **Gas laws**
+and **First law** the initial temperature ranges from 100 to 1200 K. With the
+piston locked, the final temperature ranges from 100 to 1500 K. The Carnot
+reservoirs span 375–900 K (hot) and 150–350 K (cold).
+
+On phones, switch between the chamber and the plots above the experiment.
+In the Carnot lab, compare P–V or P–A with T–S. **Lab guide** explains each calculation.
 Download a diagram as SVG, or use **Share** to save the settings and position along a path.
 Links for the planar gas include `dim=2`.
 For local copies, send the file along with the part of the link starting with `#`.
@@ -31,32 +35,89 @@ To embed a lab from a copy you host, use a relative URL such as this one.
 
 ## Physics and limits
 
-Each path describes a fixed amount of monatomic ideal gas in successive equilibrium
-states. All paths are reversible. The default view projects three-dimensional
-motion onto the screen. In 2D the particles move only in the plane. Both
-animations illustrate thermal motion. The gauge uses the ideal gas law.
-Playback follows the legs of a path and cannot predict the power of a real engine.
+Each path describes a fixed amount of monatomic gas in successive equilibrium
+states. All paths are reversible. The gauge uses the selected equation of state.
+The models assume a single gas phase throughout and omit phase transitions.
+The parameters illustrate the effects of interactions and have no calibration
+to a particular substance.
 
-| Model | Gas law | Absolute pressure | Work by gas | Internal energy | Reversible adiabat |
-|---|---|---|---|---|---|
-| 3D | PV = nRT | Force per area, kPa | ∫ P dV | 3nRT/2 | PV<sup>5/3</sup> constant |
-| 2D | PA = nRT | Force per length, N/m | ∫ P dA | nRT | PA² constant |
+Write X for the size of the sample, v = X/n for its molar size and D for
+the number of dimensions. Use moles for n and kelvin for T. Both kPa·L and
+(N/m)·m² give joules. The molar gas constant R is the product of the
+[SI defining constants](https://www.bipm.org/en/measurement-units/si-defining-constants)
+for Avogadro’s number and Boltzmann’s constant.
 
-Both kPa·L and (N/m)·m² give joules. Use moles for n and kelvin for T.
-The molar gas constant R is the product of the [SI defining constants](https://www.bipm.org/en/measurement-units/si-defining-constants)
-for Avogadro's number and Boltzmann's constant.
+| Dimension | X | Absolute pressure P | Attraction a | Excluded size b |
+|---|---|---|---|---|
+| 3D | Volume V (L) | Force per area (kPa) | 900 kPa·L²/mol² | 0.8 L/mol |
+| 2D | Area A (m²) | Force per length (N/m) | 900 (N/m)·m⁴/mol² | 0.8 m²/mol |
 
-Each direction of motion contributes nRT/2 to U. Heat into the gas and work
-done by it are positive, so ΔU = Q − W. For an insulated reversible path in
-D dimensions, set Q = 0 and substitute the gas law. This gives
-`(D/2) dT/T = −dX/X`, where X is volume or area. Integrating gives
-`PX^γ = constant` with γ = 1 + 2/D.
-Halving X raises the temperature by a factor of 2<sup>2/D</sup>, giving
-about 476 K in 3D and 600 K in 2D from a start at 300 K.
+### Pressure corrections
 
-In either dimension the Carnot isotherms exchange equal and opposite
-entropies of magnitude `nR ln r`, where r is the isothermal expansion ratio.
-The engine delivers work `nR (Th − Tc) ln r`. The reverse cycle consumes the same work.
+Write `P = RT f(v) − a/v²`. Set a and b to zero for the ideal gas.
+For either interacting model, open **Corrections** to compare the signed
+terms with the ideal pressure RT/v at the current temperature and molar size.
+
+| Gas | f(v) | Expansion integral F from v₁ to v₂ |
+|---|---|---|
+| Ideal | 1/v | ln(v₂/v₁) |
+| Van der Waals | 1/(v − b) | ln[(v₂ − b)/(v₁ − b)] |
+| Virial through the third coefficient | 1/v + b/v² + b²/v³ | ln(v₂/v₁) + b(1/v₁ − 1/v₂) + (b²/2)(1/v₁² − 1/v₂²) |
+
+Expanding the van der Waals factor `1/(1 − b/v)` through `(b/v)²` gives
+the virial coefficients `B(T) = b − a/(RT)` and `C = b²` in
+`Pv/(RT) = 1 + B/v + C/v²`. The approximation improves as b/v decreases.
+
+**Try a dense sample.** Set 2 mol in 8 L at 300 K on the 3D isotherm.
+Here v = 4 L/mol and b/v = 0.2. The ideal pressure is 623.6 kPa.
+Van der Waals adds 155.9 kPa from excluded volume and subtracts 56.25 kPa
+from attraction. The virial expansion replaces the 155.9 kPa rise with
+two terms of 124.7 and 24.9 kPa. Expand to 36 L and compare the two
+predictions again.
+
+### Heat, work and entropy
+
+Heat into the gas and work by it count as positive. Then `ΔU = Q − W`
+and `W = ∫ P dX`. Each translational degree of freedom contributes nRT/2
+by equipartition. At fixed T the identity
+`(∂U/∂X)ₜ = T(∂P/∂T)ₓ − P = a/v²` gives the interaction term on integration,
+so `U = n(DRT/2 − a/v)`. Substituting in `T dS = dU + P dX` cancels the
+attraction term. The entropy change is `ΔS = nR[(D/2) ln(T₂/T₁) + F]`,
+where `F = ∫ f(v) dv` over the interval in the table.
+
+On a reversible adiabat ΔS = 0, so `T₂/T₁ = exp(−2F/D)`. For an ideal
+gas, halving X raises T by a factor of 2<sup>2/D</sup>. A 300 K sample
+reaches about 476 K in 3D and 600 K in 2D.
+
+A Carnot cycle sets the ratio on the hot isotherm. Each adiabat joins
+points of equal entropy, fixing the two cold corners. If the hot stroke
+adds entropy ΔS, the cold stroke removes exactly ΔS. The engine delivers
+`(Th − Tc)ΔS` of work at efficiency `1 − Tc/Th`. The reverse cycle consumes
+the same work. Playback follows the path and cannot predict engine power.
+
+### Particle speeds
+
+The histogram samples the same dots that move in the chamber, including
+ones obscured by the piston. In the classical canonical ensemble the kinetic
+energy separates from position-dependent interactions. Each velocity
+component is Gaussian with variance `σ² = RT/M` for molar mass
+`M = 0.040 kg/mol`. All three gas models therefore have the same speed
+law at the same T, M and dimension.
+
+Integrate the Gaussian over directions to obtain the probability density
+for speed u ≥ 0. Circular shells contribute a factor 2πu in 2D and
+spherical shells contribute 4πu² in 3D.
+
+| Speed law | Density | Most probable | Mean | Root mean square |
+|---|---|---|---|---|
+| Rayleigh (2D) | (u/σ²) exp[−u²/(2σ²)] | σ | σ√(π/2) | σ√2 |
+| Maxwell–Boltzmann (3D) | √(2/π) (u²/σ³) exp[−u²/(2σ²)] | σ√2 | σ√(8/π) | σ√3 |
+
+The bars fluctuate around the theoretical curve. Wall reflections preserve
+speed at fixed piston height. During animation a thermal bath redraws each
+particle’s velocity independently at an illustrative rate of 1.25 per playback
+second. The dots illustrate equilibrium sampling. The animation does not
+resolve pair collisions or determine heat transfer.
 
 See OpenStax on the [first law](https://openstax.org/books/university-physics-volume-2/pages/3-3-first-law-of-thermodynamics)
 and the [Carnot cycle](https://openstax.org/books/university-physics-volume-2/pages/4-5-the-carnot-cycle).
@@ -77,7 +138,7 @@ node --test tests/*.test.mjs
 ```
 
 Commit the rebuilt `dist/index.html` along with changes to its sources.
-[Independent reference values](oracle/README.md) come from numerical integration
+[Independent ideal gas reference values](oracle/README.md) come from numerical integration
 with 50-digit decimal arithmetic. Run `python3 oracle/reference.py --check` to
 reproduce them with the Python standard library. The optional browser test
 `python3 tests/browser.py` uses Playwright and Chromium to exercise the bundled

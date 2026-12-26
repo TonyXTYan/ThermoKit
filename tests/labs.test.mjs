@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { Run } from "../labs/kit/run.js";
 import { labs, gas, first, engine } from "../labs/models.js";
 import { pressureMax } from "../labs/chart.js";
-import { R } from "../js/thermo.js";
+import { R, corrections } from "../js/thermo.js";
 import { position } from "../labs/particles.js";
 
 for (const demo of labs) {
@@ -27,7 +27,8 @@ for (const demo of labs) {
           assert.equal(run.t, Math.min(t, run.end));
           const { V, T, P, n, Q, W, dU } = f.gas;
           assert.ok(V <= f.capacity && P <= pressureMax(f));
-          assert.ok(Math.abs(P * V - n * R * T) < 1e-9);
+          const { excluded, attraction, third } = corrections(f.gas);
+          assert.ok(Math.abs((P - excluded - attraction - third) * V - n * R * T) < 1e-9);
           assert.ok(Math.abs(Q - W - dU) < 1e-9);
           const svg = demo.pictures.stage(f, false, pressureMax(f)) + demo.pictures.chart(f)
             + (demo === engine ? demo.pictures.chart(f, true) : "");

@@ -3,9 +3,12 @@ import { state, process, paths, carnot } from "../js/thermo.js";
 import { chamber } from "./chamber.js";
 import { chart } from "./chart.js";
 
-const dim = choice("Gas model", [["3", "3D"], ["2", "2D"]], "3");
+const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
+const model = choice("Equation of state", [
+  ["ideal", "Ideal gas"], ["vdw", "van der Waals"], ["virial", "Virial expansion (through B₃)"],
+], "ideal");
 const amount = range("Amount of gas", [0.5, 2, 0.05], 1, { unit: "mol" });
-const startT = range("Initial temperature", [200, 500, 5], 300, { unit: "K" });
+const startT = range("Initial temperature", [100, 1200, 5], 300, { unit: "K" });
 const scale = (label, min, max, value) => range(label, [min, max, 0.05], value, { unit: "×" });
 const pictures = { stage: chamber, chart };
 const clock = (end) => ({ end, pace: () => 1 / 3, step: 1, unit: "leg" });
@@ -25,27 +28,27 @@ function simulation(model) {
 }
 
 export const gas = define({
-  name: "ideal-gas", title: "Ideal gas law", tab: "Ideal gas",
+  name: "ideal-gas", title: "Gas laws", tab: "Gas laws",
   line: "Drag the piston. How does the pressure change?",
   pictures, clock: clock(1),
   params: {
-    dim,
+    dim, model,
     kind: choice("Process", [
       ["isothermal", "Isothermal"], ["isobaric", "Isobaric"], ["isochoric", "Isochoric"], ["adiabatic", "Adiabatic"],
     ], "isothermal"),
     volume: range("Volume", [8, 36, 0.1], 24, { unit: "L", when: p => p.kind !== "isochoric" }),
-    finalT: range("Temperature", [150, 900, 5], 450, { unit: "K", when: p => p.kind === "isochoric" }),
+    finalT: range("Temperature", [100, 1500, 5], 450, { unit: "K", when: p => p.kind === "isochoric" }),
     startT, amount,
   },
-  simulate({ dim, kind, startT, amount, volume, finalT }) {
-    const a = state(amount, startT, 16, Number(dim));
+  simulate({ dim, model, kind, startT, amount, volume, finalT }) {
+    const a = state(amount, startT, 16, Number(dim), model);
     const fixed = kind === "isochoric";
     const x0 = fixed ? a.T : a.V;
     const x1 = fixed ? finalT : volume;
     const locus = x => process(a, kind, x);
     const at = t => locus(x0 + t * (x1 - x0));
     const path = { kinds: [kind], states: [at(0), at(1)], at };
-    return simulation({ path, locus, limits: fixed ? [150, 900] : [8, 36], capacity: 36 });
+    return simulation({ path, locus, limits: fixed ? [100, 1500] : [8, 36], capacity: 36 });
   },
 });
 
@@ -54,14 +57,14 @@ export const first = define({
   line: "Which path makes the gas do more work?",
   pictures, clock: clock(2),
   params: {
-    dim,
+    dim, model,
     route: choice("Path", [["heat", "Raise pressure first"], ["expand", "Expand first"]], "heat"),
     pressure: scale("Pressure ratio", 1.2, 2.5, 2),
     expansion: scale("Volume ratio", 1.2, 2.5, 2),
     startT,
   },
-  simulate({ dim, route, startT, pressure, expansion }) {
-    const both = paths(state(1, startT, 12, Number(dim)), pressure, expansion);
+  simulate({ dim, model, route, startT, pressure, expansion }) {
+    const both = paths(state(1, startT, 12, Number(dim), model), pressure, expansion);
     const i = route === "heat" ? 0 : 1;
     return simulation({ path: both[i], other: both[1 - i], capacity: 32 });
   },
@@ -72,14 +75,14 @@ export const engine = define({
   line: "Play the cycle, then reverse it to pump heat from cold to hot.",
   pictures, clock: clock(4),
   params: {
-    dim,
+    dim, model,
     mode: choice("Machine", [["engine", "Heat engine"], ["fridge", "Refrigerator"], ["pump", "Heat pump"]], "engine"),
-    hot: range("Hot reservoir", [400, 700, 5], 500, { unit: "K" }),
-    cold: range("Cold reservoir", [200, 350, 5], 300, { unit: "K" }),
-    ratio: scale("Isothermal ratio", 1.2, 3, 2),
+    hot: range("Hot reservoir", [375, 900, 5], 500, { unit: "K" }),
+    cold: range("Cold reservoir", [150, 350, 5], 300, { unit: "K" }),
+    ratio: scale("Hot isotherm ratio", 1.2, 3, 2),
   },
-  simulate({ dim, hot, cold, ratio, mode }) {
-    const path = carnot(1, hot, cold, ratio, 10, mode !== "engine", Number(dim));
+  simulate({ dim, model, hot, cold, ratio, mode }) {
+    const path = carnot(1, hot, cold, ratio, 10, mode !== "engine", Number(dim), model);
     return simulation({ path, capacity: Math.max(...path.states.map(s => s.V)) });
   },
 });
