@@ -41,6 +41,15 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## Temperature equations
+
+[The generator](tools/contact-equations.py) uses pdfLaTeX with amsmath and
+Poppler’s pdftocairo to typeset six equations as inline SVG. The Computer
+Modern Type 1 fonts by Blue Sky Research and Y&Y are copyright © 1997
+American Mathematical Society. All rights reserved. Their distribution
+terms permit electronic publication of typeset documents and use in
+applications. This gallery includes the rendered equations as paths.
+
 ## TeXCast
 
 The slide adapter follows the component API described in

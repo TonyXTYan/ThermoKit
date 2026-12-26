@@ -79,6 +79,7 @@ export const temperature = define({
   clock: {end:1, pace:()=>1/6, step:.1, unit:"fraction"},
   pictures: {stage:contactStage, chart:contactChart}, plots:["slope","equilibrium","atoms"],
   params: {
+    dim,
     ta: range("Helium · initial temperature", [150,900,5], 600, {unit:"K"}),
     tb: range("Argon · initial temperature", [150,900,5], 300, {unit:"K"}),
     na: range("Helium", [.5,4,.1], 1, {unit:"mol"}),

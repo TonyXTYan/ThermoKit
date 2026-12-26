@@ -745,9 +745,50 @@ with sync_playwright() as playwright:
     page.click("#rotate")
     page.click('#projection [value="iso"]')
 
+    # This lab couples the camera to the physical dimension. Even an old
+    # shared camera link should leave only the two dimension choices.
+    page.goto(address+"#temperature?depth=3d&rotate=on&yaw=40&t=0.5")
+    page.wait_for_selector("#stage .thermal-contact")
+    assert page.is_hidden(".camera-controls") and page.is_hidden("#orbit-tools")
+    assert page.locator("#dim button").all_text_contents() == ["2D", "3D (isometric)"]
+    for dim, mode, heat, law in [(3, "depth", "1.247", "V, N. U = 3/2 nRT"),
+                                 (2, "flat", "0.831", "A, N. U = nRT")]:
+        page.click(f'#dim [value="{dim}"]')
+        assert page.get_attribute("#stage", "data-view") == mode
+        assert page.input_value("#time") == "0.5"
+        assert "500.0 K" in page.inner_text("#readings") and "350.0 K" in page.inner_text("#readings")
+        assert f"Heat out −{heat} kJ" in page.text_content("#stage")
+        assert f"Heat in +{heat} kJ" in page.text_content("#stage")
+        assert law in page.get_attribute("#equation", "aria-label")
+        assert page.locator("#equation svg.contact-tex path").count() > 10
+    page.click("#share")
+    saved = page.input_value("article input")
+    assert "dim=2" in saved and "depth=" not in saved and "yaw=" not in saved
+    page.keyboard.press("Escape")
+    page.click('#dim [value="3"]')
+    page.goto(saved)
+    page.wait_for_selector('#dim [value="2"][aria-pressed="true"]')
+    assert page.input_value("#time") == "0.5" and "Heat in +0.831 kJ" in page.text_content("#stage")
+    with page.expect_download() as event:
+        page.click("#save-stage")
+    assert "2d-apparatus" in event.value.suggested_filename
+    assert "Heat out −0.831 kJ" in "".join(ET.parse(event.value.path()).getroot().itertext())
+    page.click("#reset")
+    assert page.get_attribute("#stage", "data-view") == "flat" and page.input_value("#time") == "0"
+
+    # A short screen should scroll before the heat labels become tiny.
+    original_size = page.viewport_size
+    page.click("#equilibrium-view")
+    for width, height in [(720, 735), (1000, 601)]:
+        page.set_viewport_size({"width": width, "height": height})
+        heat = page.locator(".contact-cell text").filter(has_text="Heat").first
+        assert heat.bounding_box()["height"] >= 12
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    page.set_viewport_size(original_size)
+
     # The same gas model can be drawn flat or as a cutaway. All engine
     # pictures respond to the shared switch without resetting the model.
-    for lab in ("ideal-gas", "temperature", "first-law", "carnot", "engines", "four-stroke", "stirling", "brayton", "ramjet",
+    for lab in ("ideal-gas", "first-law", "carnot", "engines", "four-stroke", "stirling", "brayton", "ramjet",
                 "staged-combustion", "rankine", "refrigeration", "vortex"):
         select_lab(page, lab)
         before = page.inner_text("#energy"), page.input_value("#time")
@@ -1119,6 +1160,8 @@ with sync_playwright() as playwright:
     # Compare equal internal energy with equal temperature. On a phone the
     # preparation buttons must remain available beside each plot as well.
     select_lab(phone, "temperature")
+    assert phone.is_hidden("#rotate") and phone.is_hidden("#orbit-tools")
+    assert phone.get_attribute("#stage", "data-view") == "depth"
     phone.tap("#reset")
     assert "Isolated" in phone.text_content("#stage")
     assert phone.get_attribute("#next", "aria-label") == "Jump to equilibrium"
@@ -1134,7 +1177,14 @@ with sync_playwright() as playwright:
     assert phone.is_disabled("#play") and phone.is_disabled("#time")
     assert "1579 m/s" in phone.text_content("#chart") and "500 m/s" in phone.text_content("#chart")
     assert phone.inner_text("#substitution").count("8.28 zJ") == 2
+    phone.tap('#dim [value="2"]')
+    assert "1289 m/s" in phone.text_content("#chart") and "408 m/s" in phone.text_content("#chart")
+    assert "Rayleigh" in phone.get_attribute("#chart", "aria-label")
+    assert phone.inner_text("#substitution").count("5.52 zJ") == 2
+    assert "√(2RT/M)" in phone.text_content("#equation")
+    assert phone.locator("#equation svg").bounding_box()["width"] <= 300
     phone.tap("#equilibrium-view")
+    assert "Q = n_B R" in phone.text_content("#equation")
     phone.tap("#scenarios button:last-child")
     assert phone.is_visible("#chart") and phone.is_enabled("#time")
     phone.fill("#time", "0.5")
@@ -1143,14 +1193,20 @@ with sync_playwright() as playwright:
     assert "∂S" in phone.text_content("#equation") and phone.input_value("#time") == "0.5"
     phone.tap("#chamber-view")
     assert "B → A" in phone.text_content("#stage")
+    assert "Heat in +" in phone.locator(".contact-cell").first.text_content()
+    assert "Heat out −" in phone.locator(".contact-cell").last.text_content()
     phone.fill("#ta", "445")
     assert phone.input_value("#time") == "0" and "Isolated" in phone.text_content("#stage")
     assert phone.evaluate("document.body.scrollWidth <= innerWidth")
     phone.tap("#guide")
     assert "zeroth law" in phone.inner_text("article")
+    assert "fixed area" in phone.inner_text("article") and "Rayleigh" in phone.inner_text("article")
+    assert phone.locator("article .contact-tex").count() == 3
     phone.tap("#close")
     select_lab(phone, "first-law")
     assert phone.is_hidden("#scenarios") and phone.is_enabled("#play")
+    assert phone.is_visible("#rotate") and phone.get_attribute("#rotate", "aria-pressed") == "true"
+    assert phone.locator("#dim button").all_text_contents() == ["3D", "2D"]
     assert phone.get_attribute("#next", "aria-label") == "Next corner"
     browser.close()
 assert not errors, errors

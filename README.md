@@ -29,7 +29,8 @@ that experiment.
 | Refrigeration | `#refrigeration` | Switch from cooling to heating. Where does the extra heat come from? |
 | Vortex tube | `#vortex` | Reduce the cold fraction. Compare **Outlets** and **Cooling**. Does colder air always mean more cooling? |
 
-All experiments have **Flat**, **Isometric** and **Perspective** views.
+Temperature pairs **2D** with a plane and **3D** with an isometric cube.
+All other experiments have **Flat**, **Isometric** and **Perspective** views.
 In either projected view, select **Rotate**, then drag the diagram or
 focus it and use the arrow keys. Select **Rotate** again to lock the angle.
 **Home** or **Reset view** recentres the camera. Switching between projections
@@ -88,32 +89,47 @@ to that state on the cycle. The old `#combustion` links still work.
 
 ### What is temperature?
 
-In **Gas → Temperature**, one mole of helium at 600 K and two moles of
-argon at 300 K each have 7.48 kJ of internal energy. Press **Connect**
-or tap the open switch. The helium gives the argon 2.49 kJ. Both settle at
-400 K. Change the starting amounts to see why the final temperature moves.
+In **Gas → Temperature**, start with **Equal energy**. One mole of helium
+at 600 K and two moles of argon at 300 K have the same internal energy.
+Press **Connect** or tap the open switch. Each cell shows how much heat
+it has received (+) or lost (−) since contact. The arrow shows which way
+heat flows. The totals remain visible at equilibrium.
 
-* **Slope** shows the definition $1/T=(\partial S/\partial U)_{V,N}$.
-  Each point gives a gas's energy per mole and its molar entropy change
-  from its own 300 K reference. A steeper tangent means a lower temperature.
+Pause at any point and switch dimensions. The slider keeps the same
+fraction of the transfer. Both heat capacities change by the same factor,
+so the two temperatures at that point stay fixed.
+
+| Default experiment | 2D | 3D (isometric) |
+|---|---:|---:|
+| Internal energy per cell before contact | 4.99 kJ | 7.48 kJ |
+| Heat from helium to argon at equilibrium | 1.663 kJ | 2.494 kJ |
+| Combined entropy gain | 1.413 J/K | 2.119 J/K |
+| Final temperature | 400 K | 400 K |
+
+* **Slope** shows the definition $1/T=(\partial S/\partial U)_{A,N}$
+  at fixed area in 2D or $1/T=(\partial S/\partial U)_{V,N}$ at fixed volume
+  in 3D. Each gas keeps its particle number. The graph shows energy per
+  mole and the molar entropy change from each gas's own 300 K reference.
+  A steeper tangent means a lower temperature.
 * **Equilibrium** shows how total entropy varies as the gases share energy.
   Try **Hotter argon** to reverse the flow. The graph measures entropy
   relative to the maximum, per mole of the combined system.
-* **Atoms** shows the two Maxwell speed distributions. Choose **Equal
-  temperature**. Both gases have the same mean kinetic energy per atom,
-  yet helium has the larger root mean square speed.
+* **Atoms** shows Rayleigh speed distributions in 2D and Maxwell speed
+  distributions in 3D. Choose **Equal temperature**. The mean kinetic
+  energy $d k_{\rm B}T/2$ per atom is the same for both gases. Helium's
+  smaller molar mass $M$ gives it a larger RMS speed $\sqrt{dRT/M}$.
 
 The [model](js/contact.js) treats each gas as internally equilibrated,
 monatomic, classical and ideal. Both cells are rigid and sealed. The pair
 exchanges no heat or work with its surroundings. Each sample has
-$C_i=3n_iR/2$ and $U_i=C_iT_i$. Transfer $Q$ from A to B and the slope
-of the total entropy is $1/T_B-1/T_A$. It vanishes at the maximum, where
+$C_i=d n_iR/2$ and $U_i=C_iT_i$ for $d=2$ or $3$. For heat $Q$ from
+A to B the slope of the total entropy is $1/T_B-1/T_A$. It vanishes at the maximum, where
 the temperatures equal $(C_A T_{A0}+C_B T_{B0})/(C_A+C_B)$. The slider
 runs from zero to the full transfer, with no assumed conduction rate.
 The coloured dots illustrate thermal motion. The entropy model determines
 the heat transfer independently of the dots.
 
-For a saved example, use `#temperature?ta=300&tb=750&na=3&nb=1&t=0.5&plot=equilibrium`.
+For a saved 2D example, use `#temperature?dim=2&ta=300&tb=750&na=3&nb=1&t=0.5&plot=equilibrium`.
 The settings use kelvin and moles. Set `play=on` without `t` for automatic
 playback. The [checks](tests/contact.test.mjs) compare entropy changes
 against the gas model, including transfers in both directions.
@@ -615,7 +631,8 @@ The HTML deck and PDF go in `examples/texcast/build/`. The [standalone
 script](dist/thermokit-demos.js) registers a component for every lab. Replace
 the fragment's `#` in the table above with `thermokit-` to get its name.
 For the Brayton burner use `thermokit-combustion`. The temperature component
-takes `time=0` before contact and `time=1` at equilibrium. Its plots are
+takes `time=0` before contact and `time=1` at equilibrium. Set `dim=2`
+to use planar cells and the 2D equations. The default is `dim=3`. Its plots are
 `picture=slope`, `picture=equilibrium` and `picture=atoms`.
 The script draws the same SVG for the live player and the PDF stills.
 
@@ -653,6 +670,12 @@ node tools/build.mjs
 node tools/build.mjs --check
 node --test tests/*.test.mjs
 ```
+
+The Temperature lab and its guide use [LaTeX equations](tools/contact-equations.py)
+embedded as SVG. To regenerate the [equation module](labs/contact-tex.js)
+after editing those formulae, run `python3 tools/contact-equations.py`
+with pdfLaTeX, standalone, amsmath and Poppler’s pdftocairo installed,
+then rebuild. The normal build and the offline page need no TeX installation.
 
 Commit the rebuilt `dist/index.html` and `dist/thermokit-demos.js` with changes to their sources.
 [Independent ideal gas reference values](oracle/README.md) come from numerical integration

@@ -40,11 +40,12 @@ export function fluidMatch({id,inputs}, controls) {
   return inputs.slice(0,id === 11 ? 4 : 3).every((h,i) => Math.abs(h-path.states[i].h) < 1e-9);
 }
 
-const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,5];
+const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6];
 
 // Zero-based columns for the flags and three-way selectors.
 const flags = {3:5, 4:0, 5:0, 7:3, 8:0};
 const choices = {1:4, 10:0};
+const dimensions = {1:3, 2:3, 3:6, 15:5};
 
 export function references(csv = readFileSync(new URL("models.csv", import.meta.url),"utf8")) {
   const [header,...rows] = csv.trim().split(/\r?\n/);
@@ -54,6 +55,7 @@ export function references(csv = readFileSync(new URL("models.csv", import.meta.
     assert.ok(row.length === 11 && row.every(x => x.trim() && Number.isFinite(+x)), "Invalid row "+(i+2));
     const [id,...values] = row.map(Number);
     assert.ok(Number.isInteger(id) && models[id-1], "Unknown calculation "+id);
+    if (id in dimensions) assert.ok([2,3].includes(values[dimensions[id]]),"Invalid dimension on line "+(i+2));
     if (id in flags) assert.ok([0,1].includes(values[flags[id]]),"Invalid flag on line "+(i+2));
     if (id in choices) assert.ok([0,1,2].includes(values[choices[id]]),"Invalid selector on line "+(i+2));
     assert.ok(values.slice(arity[id-1],7).every(x => x === 0),"Nonzero padding on line "+(i+2));
@@ -132,7 +134,7 @@ export function javascript({id,inputs}) {
       return [P,v,T];
     }
     case 15: {
-      const {ta,tb,ds} = contact({ta:a,tb:b,na:c,nb:d},e);
+      const {ta,tb,ds} = contact({ta:a,tb:b,na:c,nb:d,dim:f},e);
       return [ta,tb,ds];
     }
     default: throw new RangeError("Unknown lab calculation");

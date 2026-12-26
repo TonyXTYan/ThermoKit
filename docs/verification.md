@@ -7,10 +7,10 @@ without changing the browser or fetching submodules.
 
 | Method | Coverage | What a pass means |
 |---|---|---|
-| [Lean](lean.md) | 54 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
-| [SymPy](sympy.md) | 87 identities and 65 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
+| [Lean](lean.md) | 56 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
+| [SymPy](sympy.md) | 90 identities and 68 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
 | [Rust and WebAssembly](rust.md) | 15 calculations across 14 labs | Both builds agree with the reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
-| [Wolfram Language](../wolfram/README.md) | 21 identities, the same 65 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
+| [Wolfram Language](../wolfram/README.md) | 25 identities, the same 68 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
 | [Direct fluid checks](../oracle/check_fluids.py) | 1,528 water and 1,032 R134a settings | Interpolated heat, work and efficiency or COP stay within regression thresholds against direct CoolProp calculations. |
 
 ## Per-lab inventory
@@ -23,7 +23,7 @@ The [parameter table](rust.md#model-rows) gives units and input order.
 | Lab and selected JS tests | Lean | SymPy | Shared calculation |
 |---|---:|---:|---|
 | [Gas laws](../tests/nonideal.test.mjs) | 9 | 21 | Pressure, internal energy and compressibility in 2D and 3D for ideal, van der Waals and truncated virial gases |
-| [Temperature](../tests/contact.test.mjs) | 4 | 7 | Two gas temperatures and total entropy gain during thermal contact at fixed volumes and amounts |
+| [Temperature](../tests/contact.test.mjs) | 6 | 10 | Two gas temperatures and total entropy gain during thermal contact at fixed area (2D) or volume (3D) and fixed amounts |
 | [First law](../tests/oracle.test.mjs) | 1 | 8 | Heat along two ideal-gas routes and change in internal energy |
 | [Carnot](../tests/physics.test.mjs) | 4 | 4 | Signed reservoir heats and work in both directions for ideal gas |
 | [Otto and Diesel](../tests/engine.test.mjs) | 3 | 4 | Temperature after heat addition, work and efficiency |

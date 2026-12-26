@@ -33,6 +33,8 @@ assert.ok(Number.isNaN(thermo_liquid(11.8,0,250,40,100,85)));
 assert.ok(Number.isNaN(thermo_eval(0,0,...rows[0].inputs)));
 assert.ok(Number.isNaN(thermo_eval(1,3,...rows[0].inputs)));
 assert.ok(Number.isNaN(thermo_eval(1,0,1,300,0,3,0,0,0)));
+assert.ok(Number.isNaN(thermo_eval(15,2,600,300,1,2,.5,2.5,0)));
+assert.equal(thermo_eval(15,2,600,300,1,2,.5,0,0),thermo_eval(15,2,600,300,1,2,.5,3,0));
 console.log(rows.length+" cases each, maximum scaled errors: native "+nativeError+", WASM "+wasmError);
 
 // Probe controls between the tabulated cases as well. These compare two
@@ -69,6 +71,6 @@ for (let i=0;i<60;i++) {
   crossCheck(14,hot,cold,between(60,120),between(0,360));
 }
 for (let i=0;i<60;i++) {
-  crossCheck(15,between(150,900),between(150,900),between(.5,4),between(.5,4),between(0,1));
+  crossCheck(15,between(150,900),between(150,900),between(.5,4),between(.5,4),between(0,1),2+i%2);
 }
 console.log(count+" additional JS and WASM comparisons, peak scaled error "+peak);

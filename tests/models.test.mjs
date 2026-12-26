@@ -25,6 +25,8 @@ models.forEach((lab,i) => test(lab+" shares calculation "+(i+1)+" with the numer
 
 test("a malformed fixture cannot silently select a valid calculation", () => {
   const header = "id,a,b,c,d,e,f,g,x,y,z\n";
+  assert.throws(() => references(header+"15,600,300,1,2,1,2.5,0,1,2,3"), /dimension/);
+  assert.throws(() => references(header+"15,600,300,1,2,1,0,0,1,2,3"), /dimension/);
   assert.throws(() => references(header+"8,1.5,4.5,0,0,0,0,0,1,2,3"), /flag/);
   assert.throws(() => references(header+"10,0.5,5,5,0,0,0,0,1,2,3"), /selector/);
   assert.throws(() => references(header+"11,100,200,300,250,0,0,1,1,2,3"), /padding/);

@@ -63,7 +63,8 @@ function populate(svg, frame, seconds) {
 
 function pictureOf(run, options, seconds) {
   const { demo } = run;
-  const { picture, depth } = options;
+  const { picture } = options;
+  const depth = options.depth && !(demo.name==="temperature" && run.frame.gas.dim===2);
   const frame = { ...run.frame, depth, light:options.theme==="light", camera:projectionCamera(depth,options.camera), plot:options.plot, front: !depth };
   if (picture === "stage") {
     const projected = frame.camera && spatial(demo,frame);

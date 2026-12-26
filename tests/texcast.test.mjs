@@ -71,6 +71,15 @@ test("seeking the gas chamber preserves particles and shows only the active heat
   assert.notEqual(carnot.svg({time:2},box), carnot.svg({time:2,depth:"flat"},box));
 });
 
+test("temperature slides share the physical dimension, heat signs and planar projection", () => {
+  const c = player()["thermokit-temperature"];
+  const end = dim => c.svg({time:1, dim}, box);
+  assert.match(end(2), /Heat out −1.663 kJ/);
+  assert.match(end(3), /Heat in \+2.494 kJ/);
+  assert.equal(end(2), c.svg({time:1, dim:2, depth:"3d", yaw:40}, box));
+  assert.match(c.svg({time:1, dim:2, picture:"atoms"}, box), /1289 m\/s/);
+});
+
 test("live slide steps seek, scrub backwards, update controls and isolate SVG identifiers", () => {
   const deck = player();
   const c = deck["thermokit-stirling"];

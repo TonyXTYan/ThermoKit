@@ -12,12 +12,21 @@ pressure = n r t/(v - n b) - a n^2/v^2;
 energy = d n r t/2 - a n^2/v;
 zero["Gas caloric consistency", D[energy,v] + pressure - t D[pressure,t]];
 (* f measures progress. qEq is signed heat in J from A to B at f = 1. *)
-{ta,tb,ds} = ThermoKit`LabResult[15,{a,b,na,nb,f}];
-{ca,cb} = 3 ThermoKit`Private`gasR {na,nb}/2;
-qEq = ca cb (a-b)/(ca+cb);
-zero["Contact energy", ca (ta-a)+cb (tb-b)];
-zero["Entropy slope", D[ds,f]-qEq (1/tb-1/ta)];
-zero["Entropy curvature", D[ds,{f,2}]+qEq^2 (1/(ca ta^2)+1/(cb tb^2))];
+Do[
+  {ta,tb,ds} = ThermoKit`LabResult[15,{a,b,na,nb,f,dim}];
+  {ca,cb} = dim ThermoKit`Private`gasR {na,nb}/2;
+  qEq = ca cb (a-b)/(ca+cb);
+  zero[{"Contact energy",dim}, ca (ta-a)+cb (tb-b)];
+  zero[{"Entropy slope",dim}, D[ds,f]-qEq (1/tb-1/ta)];
+  zero[{"Entropy curvature",dim}, D[ds,{f,2}]+qEq^2 (1/(ca ta^2)+1/(cb tb^2))],
+  {dim,2,3}];
+plane = ThermoKit`LabResult[15,{a,b,na,nb,f,2}];
+space = ThermoKit`LabResult[15,{a,b,na,nb,f,3}];
+zero["Contact entropy scaling", 3 Last[plane] - 2 Last[space]];
+check["Same temperature paths", Take[plane,2] === Take[space,2]];
+check["Legacy three-dimensional contact", ThermoKit`LabResult[15,{a,b,na,nb,f}] === space];
+check["Legacy padded contact", ThermoKit`LabResult[15,{a,b,na,nb,f,0,0}] === space];
+check["Invalid contact dimension", ThermoKit`LabResult[15,{600,300,1,2,1,5/2}] === $Failed];
 check["Equal temperatures", Last[ThermoKit`LabResult[15,{300,300,0.6,1.1,1}]] == 0];
 (* For one mole on each side the entropy change at equilibrium is
    (3 R/2) Log[1 + (a-b)^2/(4 a b)]. Test the tiny residual relatively. *)
@@ -78,6 +87,6 @@ Do[
     And @@ MapThread[Abs[#1-#2] <= tol Max[1,Abs[#2]] &, {result,reference}]];
   tested++,
   {row,cases}];
-check["All checks completed", proofs == 21 && tested == Length[cases]];
+check["All checks completed", proofs == 25 && tested == Length[cases]];
 Print[proofs, " identities, ", tested, " reference cases, ", failures, " failures"];
 Quit[If[failures == 0, 0, 1]];

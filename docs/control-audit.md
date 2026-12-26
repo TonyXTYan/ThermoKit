@@ -39,13 +39,18 @@ three preparations and plots, nearly equal temperatures, theme changes,
 sharing, SVG downloads and returning to another lab. Chromium checks used
 mouse, keyboard and emulated touch at widths from 320 to 1322 px.
 
-* The initial apparatus now shows an open switch until the gases make
-  contact. A tap connects them even with **Rotate** enabled. Dragging
-  rotates the view.
+* **2D** selects planar motion and **3D (isometric)** selects cubic cells.
+  Either choice keeps the current transfer fraction. The lab ignores
+  camera controls carried over from another lab and preserves them for
+  the return trip. Shared links store the dimension.
+* Tapping the switch connects the cells. Each shows signed heat received
+  since contact. Both totals remain visible when the arrow disappears.
+* Browser checks cover the typeset equations, speed markers and heat
+  totals in both dimensions. A short tablet or desktop can scroll to
+  keep the labels below the cells readable.
 * Each plot keeps the three preparation buttons on a phone. **Jump to
   equilibrium** and the **Equilibrium** graph have distinct accessible names.
-* The thermal link meets the projected outlines at its own height. An
-  independent check swept 4,380 camera poses after the correction.
+* The thermal link meets each cell at the height of the bridge.
 * Readings retain extra digits near equilibrium. A regression covers
   initial temperatures of 900 K and 895 K at 99% of the heat transfer.
 

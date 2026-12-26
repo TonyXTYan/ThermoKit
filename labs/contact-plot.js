@@ -1,9 +1,8 @@
 import { ink, soft, hot, cold, paper, stroke, label, round, samples } from "./space.js";
 import { pair, small } from "./contact-values.js";
-import { R } from "../js/thermo.js";
+import { speedDensity } from "./distributions.js";
 import { entropyAt } from "../js/contact.js";
 
-const cv = 1.5 * R;
 const dashed = 'stroke-dasharray="6 5"';
 const curve = (points, colour, width=2.5, attr="") =>
   stroke("M"+points.map(([x,y])=>round(x)+" "+round(y)).join("L"),colour,width,"none",attr);
@@ -22,6 +21,7 @@ function grid(xs,ys,xTitle,yTitle) {
 }
 
 function slopes(s) {
+  const cv = s.ca / s.na;
   const {x,y,svg} = grid([0,2,4,6,8,10,12],[-10,-5,0,5,10,15],"Energy per mole (kJ/mol)","Δs (J/(mol·K))");
   const point = T => [x(cv*T/1000), y(cv*Math.log(T/300))];
   function tangent(T,colour,attr) {
@@ -33,7 +33,7 @@ function slopes(s) {
   }
   const [a,b] = pair(1/s.ta,1/s.tb,5);
   return heading("A   "+a+" K⁻¹","B   "+b+" K⁻¹")
-    +svg+curve(samples(144,t=>point(135+825*t)),ink)
+    +svg+curve(samples(144,t=>point(300*Math.exp(-10/cv)*(1-t) + (12000/cv)*t)),ink)
     +tangent(s.ta,hot,"")+tangent(s.tb,cold,dashed)
     +dot(point(s.ta),hot,8)+dot(point(s.tb),cold,5);
 }
@@ -62,8 +62,8 @@ function maximum({path,gas:s}) {
 function atoms(s) {
   const {x,y,svg} = grid([0,1,2,3,4,5],[0,1,2,3,4,5],"Speed (km/s)","Density (s/km)");
   function distribution(rms,colour,attr) {
-    const sigma = rms/1000/Math.sqrt(3);
-    const point = v => [x(v),y(Math.sqrt(2/Math.PI)*(v/sigma)**2*Math.exp(-.5*(v/sigma)**2)/sigma)];
+    const sigma = rms/1000/Math.sqrt(s.dim);
+    const point = v => [x(v),y(speedDensity(v,sigma,s.dim))];
     const mark = point(rms/1000);
     return curve(samples(220,f=>point(5*f)),colour,2.7,attr)
       +curve([[mark[0],250],mark],colour,1.5,dashed)+dot(mark,colour,5);

@@ -18,8 +18,9 @@ gas[n_, t_, v_, dim_, model_, a_, b_] := Module[{z, thermal, attraction, p},
 ]
 
 (* Rigid monatomic samples in thermal contact. f is the fraction of
-   equilibration heat transferred. Total entropy change is in J/K. *)
-contact[ta_, tb_, na_, nb_, f_] := Module[{row = {ta,tb,na,nb,f}, eq, a, b},
+   equilibration heat transferred. Each sample has capacity dim n R/2.
+   The common factor dim R/2 cancels from the equilibrium temperature. *)
+contact[ta_, tb_, na_, nb_, f_, dim_] := Module[{row = {ta,tb,na,nb,f,dim}, eq, a, b},
   (* Near equilibrium the two logarithms cancel to first order. For
      machine inputs form exact ratios before evaluating with guard digits. *)
   If[VectorQ[row, NumberQ] && AnyTrue[row, MachineNumberQ],
@@ -27,7 +28,7 @@ contact[ta_, tb_, na_, nb_, f_] := Module[{row = {ta,tb,na,nb,f}, eq, a, b},
   eq = (na ta + nb tb)/(na + nb);
   a = (1-f) ta + f eq;
   b = (1-f) tb + f eq;
-  {a, b, 3 gasR (na Log[a/ta] + nb Log[b/tb])/2}
+  {a, b, dim gasR (na Log[a/ta] + nb Log[b/tb])/2}
 ]
 
 routes[n_, t_, dim_, pr_, vr_] := Module[{pv, du},
@@ -123,10 +124,15 @@ gammaState[hot_,cold_,lead_,angle_] := Module[{travel, vh, vc, vp, p},
 
 LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
   If[id < 1 || id > 15, Return[$Failed]];
-  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,5}[[id]]},
+  (* The original five-argument contact model is three-dimensional. *)
+  If[id == 15 && Length[input] == 5, Return[LabResult[15,Append[input,3]]]];
+  If[id == 15 && Length[input] == 7 && Take[input,-2] == {0,0},
+    Return[LabResult[15,Take[input,5]]]];
+  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6}[[id]]},
     If[Length[input] < n || Length[input] > 7 ||
        !And @@ (TrueQ[# == 0] & /@ Drop[input,n]), Return[$Failed]]];
   {a,b,c,d,e,f,g} = PadRight[input,7];
+  If[id == 15 && !MemberQ[{2,3}, f], Return[$Failed]];
   With[{binary = Switch[id, 3, f, 4|5|8, a, 7, d, _, 0],
         choice = Switch[id, 1, e, 10, a, _, 0]},
     If[!MemberQ[{0,1}, binary] || !MemberQ[{0,1,2}, choice], Return[$Failed]]];
@@ -136,7 +142,7 @@ LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
     5, fourStroke[a,b,c,d,e], 6, stirling[a,b,c,d],
     7, turbine[a,b,c,d,e], 8, burn[a,b], 9, jet[a,b,c],
     10, rocket[a,b,c], 11, steam[a,b,c,d], 12, chiller[a,b,c],
-    13, tube[a,b,c,d], 14, gammaState[a,b,c,d], 15, contact[a,b,c,d,e], _, $Failed]
+    13, tube[a,b,c,d], 14, gammaState[a,b,c,d], 15, contact[a,b,c,d,e,f], _, $Failed]
 ]
 End[]
 EndPackage[]

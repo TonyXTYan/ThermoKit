@@ -55,7 +55,9 @@ fn invalid_values_and_fractional_selectors_are_rejected() {
         (12, [300., 300., 250., 0., 0., 0., 0.]),
         (13, [300., 1., 50., 50., 0., 0., 0.]),
         (14, [900., 300., 90., 361., 0., 0., 0.]),
-        (15, [300., 600., 2., 1., 1.01, 0., 0.]),
+        (15, [300., 600., 2., 1., 1.01, 2., 0.]),
+        (15, [300., 600., 2., 1., 1., 2.5, 0.]),
+        (15, [300., 600., 2., 1., 1., 4., 0.]),
     ] {
         assert!(
             evaluate(id, p).is_err(),
@@ -96,6 +98,10 @@ fn path_area_and_reversed_carnot_cycle() {
 
 #[test]
 fn thermal_contact_in_both_directions() {
+    assert_eq!(
+        evaluate(15, [600., 300., 1., 2., 0.5, 0., 0.]),
+        gas::contact(600., 300., 1., 2., 0.5)
+    );
     for (a, b) in [
         (150., 900.),
         (900., 150.),
@@ -106,6 +112,10 @@ fn thermal_contact_in_both_directions() {
         for i in 0..=100 {
             let f = i as f64 / 100.;
             let [ta, tb, ds] = gas::contact(a, b, 0.5, 4., f).unwrap();
+            let [ta2, tb2, ds2] = gas::contact_in_dimension(a, b, 0.5, 4., f, Plane).unwrap();
+            near(ta2, ta, 1e-12);
+            near(tb2, tb, 1e-12);
+            near(ds2, ds * 2. / 3., 1e-12);
             near(0.5 * ta + 4. * tb, 0.5 * a + 4. * b, 1e-11);
             near(ta - tb, (1. - f) * (a - b), 1e-12);
             assert!(ds >= previous);
@@ -121,6 +131,8 @@ fn thermal_contact_in_both_directions() {
     let ds = gas::contact(a, b, 1., 1., 1.).unwrap()[2];
     let exact = 1.5 * gas::R * ((a - b).powi(2) / (4. * a * b)).ln_1p();
     near(ds / exact, 1., 1e-14);
+    let ds2 = gas::contact_in_dimension(a, b, 1., 1., 1., Plane).unwrap()[2];
+    near(ds2 / exact, 2. / 3., 1e-14);
     assert!(gas::contact(600., 300., 0., 1., 0.5).is_err());
     assert!(gas::contact(0., 300., 1., 2., 0.5).is_err());
 }

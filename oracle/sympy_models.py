@@ -179,13 +179,13 @@ def _gamma(hot, cold, lead, angle, *_):
     return R_AIR*temp/total, total, temp
 
 
-def _contact(a, b, na, nb, f, *_):
+def _contact(a, b, na, nb, f, dim, _):
     if not (150 <= a <= 900 and 150 <= b <= 900 and 0 <= f <= 1
             and s.Rational(1, 2) <= na <= 4 and s.Rational(1, 2) <= nb <= 4):
         raise ValueError("Outside thermal contact limits")
     # Solve for the state from the remaining temperature gap and fixed
     # total energy. Integrate dS = C dT/T in each rigid chamber.
-    ca, cb = 3*na*R_MOLAR/2, 3*nb*R_MOLAR/2
+    ca, cb = dim*na*R_MOLAR/2, dim*nb*R_MOLAR/2
     A, B, T = s.symbols("A B T", positive=True)
     temps = s.solve([ca*(A-a) + cb*(B-b), A-B - (1-f)*(a-b)], [A, B])
     ds = s.integrate(ca/T, (T, a, temps[A])) + s.integrate(cb/T, (T, b, temps[B]))
@@ -207,7 +207,8 @@ def evaluate(model_id: int, params: list[str]):
     flags = {3: 5, 4: 0, 5: 0, 7: 3, 8: 0}
     if model_id in flags and inputs[flags[model_id]] not in (0, 1):
         raise ValueError("Expected a binary flag")
-    if model_id in (1, 2, 3) and inputs[6 if model_id == 3 else 3] not in (2, 3):
+    dimensions = {1: 3, 2: 3, 3: 6, 15: 5}
+    if model_id in dimensions and inputs[dimensions[model_id]] not in (2, 3):
         raise ValueError("Expected two or three dimensions")
     values = MODELS[model_id](*inputs)
     result = tuple(s.N(value, 50) for value in values)

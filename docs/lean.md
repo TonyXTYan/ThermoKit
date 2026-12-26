@@ -1,6 +1,6 @@
 # ThermoKit in Lean
 
-The [Lake package](../lean/) contains 54 machine-checked theorems. It uses
+The [Lake package](../lean/) contains 56 machine-checked theorems. It uses
 Lean 4.36.0 and its standard library. It has no external packages or
 submodules. The experiments still run entirely offline without Lean.
 
@@ -47,7 +47,7 @@ For the heat engine $T_h>T_c>0$ and both heats denote magnitudes. The reversible
 | Lab | Theorem namespace | Count | Selected conclusions |
 |---|---|---:|---|
 | Gas laws | [Gas](../lean/ThermoKit/Gas.lean) | 9 | Pressure times volume or area, van der Waals form, exact virial remainder, internal energy differences, adiabatic entropy cancellation |
-| Temperature | [Temperature](../lean/ThermoKit/Gas.lean) | 4 | Equilibrium temperature and signed heat, remaining temperature gap, zero slope at equal temperatures and non-negative entropy slope along the transfer |
+| Temperature | [Temperature](../lean/ThermoKit/Gas.lean) | 6 | Equilibrium temperature and signed heat, dimensional scaling, mean kinetic energy, remaining temperature gap, stationary point and non-negative entropy slope along the transfer |
 | First law | [FirstLaw](../lean/ThermoKit/Gas.lean) | 1 | For any internal energy state function the difference in heat between the two routes is the signed area between them |
 | Carnot | [Carnot](../lean/ThermoKit/Core.lean) | 4 | Reversible efficiency, work, reversed coefficients of performance and the two-reservoir bound |
 | Otto and Diesel | [AirStandard](../lean/ThermoKit/Pistons.lean) | 3 | Otto efficiency, Diesel heat rejection and recovery of wheel energy over one revolution |
@@ -75,8 +75,17 @@ temperature weighted by those capacities. The heat $Q_{\rm eq}$ from A to B at
 equilibrium has the sign of the initial temperature difference. Transferring
 a fraction $f$ leaves the fraction $1-f$ of that difference.
 
-Taking $1/T$ as the entropy slope at fixed volume and particle count, the
-total slope per joule transferred from A to B is $1/T_B-1/T_A$. It vanishes
+For a monatomic ideal gas with $d$ translational degrees of freedom,
+$C_i=d n_i R/2$. The proof cancels the common molar factor $dR/2$ in
+the equilibrium temperature. At the same starting temperatures and
+amounts the signed heat is proportional to that factor. In 2D it is
+two thirds of the heat in 3D. Assuming the mean-square speed law
+$\langle v^2\rangle=d k_B T/m$ and $N k_B=nR$, the kinetic energy
+proof recovers $d k_B T/2$ per atom and $d n R T/2$ for the sample.
+
+Each entropy slope is $1/T$ at fixed particle count and fixed area (2D)
+or volume (3D). The total slope per joule transferred from A to B
+is $1/T_B-1/T_A$. It vanishes
 exactly when the temperatures agree. The proof shows that the slope per
 unit progress $Q_{\rm eq}(1/T_B-1/T_A)$ is non-negative for $0\le f\le1$ and
 positive absolute temperatures, in either direction of heat flow. This

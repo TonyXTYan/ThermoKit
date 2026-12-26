@@ -103,10 +103,22 @@ pub fn carnot(
     finite([hot * ds, -cold * ds, (hot - cold) * ds])
 }
 
-/// Rigid, closed monatomic gases exchanging only heat. Inputs are the two
-/// initial temperatures (K), amounts (mol) and fraction of equilibration
-/// heat passed. Return current temperatures (K) and total entropy gain (J/K).
+/// Three-dimensional [contact_in_dimension] for the original five-input API.
 pub fn contact(ta: f64, tb: f64, na: f64, nb: f64, fraction: f64) -> Output {
+    contact_in_dimension(ta, tb, na, nb, fraction, Dimension::Space)
+}
+
+/// Rigid, closed monatomic gases exchanging only heat. Inputs are the two
+/// initial temperatures (K), amounts (mol), fraction of equilibration heat
+/// passed and shared dimension. Return temperatures (K) and entropy gain (J/K).
+pub fn contact_in_dimension(
+    ta: f64,
+    tb: f64,
+    na: f64,
+    nb: f64,
+    fraction: f64,
+    dim: Dimension,
+) -> Output {
     require(
         bounded(ta, 150., 900.)
             && bounded(tb, 150., 900.)
@@ -118,8 +130,8 @@ pub fn contact(ta: f64, tb: f64, na: f64, nb: f64, fraction: f64) -> Output {
     if fraction == 0. || ta == tb {
         return Ok([ta, tb, 0.]);
     }
-    let ca = 1.5 * R * na;
-    let cb = 1.5 * R * nb;
+    let ca = dim.half_d() * R * na;
+    let cb = dim.half_d() * R * nb;
     let q = fraction * (ta - tb) * ca * cb / (ca + cb);
     let (a, b) = if fraction == 1. {
         let eq = (na * ta + nb * tb) / (na + nb);

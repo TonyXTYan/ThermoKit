@@ -91,10 +91,10 @@ def distributions():
 
 def thermal_contact():
     lab = "temperature"
-    # Each chamber has fixed volume and amount, U = C T, C = 3 n R / 2.
+    # For fixed size (area or volume) and amount, U = C T, C = d n R / 2.
     U, Ca, Cb, a, b = s.symbols("U Ca Cb a b", positive=True)
     entropy = Ca*s.log(U/(Ca*a))
-    check(lab, "inverse temperature at fixed volume", entropy.diff(U) - 1/(U/Ca))
+    check(lab, "inverse temperature at fixed size", entropy.diff(U) - 1/(U/Ca))
 
     # Positive Q passes from A to B. The allowed interval is -Cb b < Q < Ca a.
     Q, f = s.symbols("Q f", real=True)
@@ -112,6 +112,15 @@ def thermal_contact():
     check(lab, "temperature gap", A-B - (1-f)*(a-b))
     check(lab, "entropy production", ds.subs(Q, f*q_eq).diff(f)
           - Ca*Cb*(1-f)*(a-b)**2/((Ca+Cb)*A*B))
+
+    # At the same progress, removing one of three translational degrees
+    # of freedom scales both heat capacities by 2/3. Compare both paths.
+    ratio = s.Rational(2, 3)
+    plane = {Ca: ratio*Ca, Cb: ratio*Cb}
+    check(lab, "planar heat transfer", q_eq.subs(plane) - ratio*q_eq)
+    check(lab, "planar temperature", A.subs(plane) - A)
+    gain = ds.subs(Q, f*q_eq)
+    check(lab, "planar entropy gain", gain.subs(plane) - ratio*gain)
 
 
 def reservoirs():

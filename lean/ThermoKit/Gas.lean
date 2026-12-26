@@ -88,6 +88,29 @@ theorem equilibrium {a b ca cb t q : K} (capacity : ca+cb ≠ 0)
   unfold balance at *
   grind
 
+/-- In d = 2 or 3 dimensions each mole of monatomic ideal gas has
+capacity c = d R / 2 at fixed area or volume. This common factor cancels
+from the equilibrium temperature but scales the signed heat from A to B. -/
+theorem dimensional_scaling (a b na nb d R : K) (amount : na+nb ≠ 0)
+    (capacity : d*R/2 ≠ 0) :
+    let c := d*R/2
+    let ca := c*na
+    let cb := c*nb
+    (ca*a+cb*b)/(ca+cb) = (na*a+nb*b)/(na+nb) ∧
+    ca*cb*(a-b)/(ca+cb) = c*(na*nb*(a-b)/(na+nb)) := by
+  dsimp
+  have total : d*R/2*na + d*R/2*nb ≠ 0 := by
+    rw [show d*R/2*na + d*R/2*nb = d*R/2*(na+nb) by grind]
+    grind
+  grind
+
+/-- Under the ideal gas mean-square speed law, summing the mean kinetic
+energy of N atoms gives the same U as the molar heat capacity model.
+The molar and particle constants satisfy n R = N kB. -/
+theorem kinetic_energy [IsCharP K 0] {n R N kB m d t v₂ : K}
+    (mass : m ≠ 0) (constants : n*R = N*kB) (speed : v₂ = d*kB*t/m) :
+    m*v₂/2 = d*kB*t/2 ∧ N*(m*v₂/2) = d*n*R*t/2 := by grind
+
 /-- Transfer a fraction f of the signed equilibrium heat. The initial
 temperature difference shrinks in the same proportion in either direction. -/
 theorem residual_gap (a b ca cb f : K) (left : ca ≠ 0) (right : cb ≠ 0)
@@ -97,7 +120,7 @@ theorem residual_gap (a b ca cb f : K) (left : ca ≠ 0) (right : cb ≠ 0)
   dsimp
   grind
 
-/-- At fixed volume and particle count we take ∂S/∂U = 1/T as given.
+/-- At fixed area or volume and particle count we take ∂S/∂U = 1/T as given.
 For an infinitesimal transfer from A to B, the total entropy slope
 with respect to that heat vanishes precisely at equal temperatures. -/
 theorem stationary {ta tb : K} (left : ta ≠ 0) (right : tb ≠ 0) :

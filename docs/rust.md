@@ -68,7 +68,7 @@ pressure unit is kPa or N/m, so pressure times size is always in J.
 | 12 | R134a enthalpies at compressor inlet and outlet, condenser outlet (kJ/kg) | Cooling and signed work (kJ/kg), cooling COP |
 | 13 | Supply T, absolute pressure (bar), cold fraction (%), separation (%) | Cold T, hot T, cooling (kJ/kg supplied) |
 | 14 | Hot T, cold T, lead, crank angle | Gamma Stirling pressure (kPa), volume (m³/kg), mean T |
-| 15 | Initial T of A and B, amounts of A and B (mol), fraction of equilibration heat transferred | Current T of A and B, total entropy change (J/K) |
+| 15 | Initial T of A and B, amounts of A and B (mol), fraction of equilibration heat transferred, dimension (2 or 3) | Current T of A and B, total entropy change (J/K) |
 
 Flags are 0 or 1. The alternative to diesel is Otto in model 4 and petrol
 in model 5. The alternative to hydrogen is methane. Routing 0, 1 and 2
@@ -94,7 +94,13 @@ of a and b are J times size per mol² and size per mol respectively.
   compressor efficiency in percent. Outputs match the corresponding row.
 - Model 15 couples two rigid cells of monatomic ideal gas. Each starts
   at 150–900 K with 0.5–4 mol. Enter a fraction from 0 (initial state)
-  to 1 (thermal equilibrium). There is no assumed heat transfer rate.
+  to 1 (thermal equilibrium), then the dimension of both gases. There is
+  no assumed heat transfer rate. At the same fraction, the 2D gases
+  have the same temperatures as in 3D but gain two thirds as much total
+  entropy. The typed Rust function `gas::contact` keeps its 3D default.
+  Use `gas::contact_in_dimension` to choose the dimension explicitly.
+  The Rust and WebAssembly adapters also accept legacy seven-input
+  calls with two trailing zeros as 3D. New reference rows require 2 or 3.
   When the temperatures nearly match, the individual entropy changes
   almost cancel. Rust combines the linear terms analytically and uses
   the series for the inverse hyperbolic tangent for small corrections.

@@ -88,7 +88,9 @@ pub fn evaluate(id: u32, p: [f64; 7]) -> Output {
         12 => steam::refrigeration(a, b, c),
         13 => flow::vortex(a, b, c, d),
         14 => cycles::gamma(a, b, c, d),
-        15 => gas::contact(a, b, c, d, e),
+        // Older seven-input callers padded the last two positions with zeros.
+        15 if f == 0. && g == 0. => gas::contact(a, b, c, d, e),
+        15 => gas::contact_in_dimension(a, b, c, d, e, dim(f)?),
         _ => Err("unknown model id"),
     }
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { contact, entropyAt } from "../js/contact.js";
-import { entropyChange, state } from "../js/thermo.js";
+import { R, entropyChange, state } from "../js/thermo.js";
 import { temperature } from "../labs/models.js";
 import { Run } from "../labs/kit/run.js";
 import { systemMath } from "../labs/system-ui.js";
@@ -30,11 +30,28 @@ test("equal initial energies can drive heat flow and equal temperatures allow di
   }
 });
 
-test("both directions conserve energy, agree with fixed-volume gas entropies and increase total entropy", () => {
+test("changing the dimension scales heat, entropy and kinetic energy at the same progress", () => {
+  assert.deepEqual(contact(),contact({dim:3}));
+  for (const dim of [2,3]) assert.deepEqual(contact({dim}),contact({dim:String(dim)}));
+  for (const dim of [0,1,2.5,4,NaN,Infinity,"2D",null]) {
+    assert.throws(() => contact({dim}),RangeError);
+    assert.throws(() => entropyAt({dim},0),RangeError);
+  }
+  for (const p of [{},{ta:250,tb:850,na:2.1,nb:.7}]) for (const f of [0,.3,1]) {
+    const a = contact({...p,dim:2},f), b = contact({...p,dim:3},f);
+    for (const key of ["ta","tb","eq"]) near(a[key],b[key]);
+    for (const key of ["ca","cb","ua","ub","q","qEq","dsa","dsb","ds","ka","kb"]) {
+      near(a[key],2*b[key]/3);
+    }
+    for (const key of ["va","vb"]) near(a[key],Math.sqrt(2/3)*b[key]);
+  }
+});
+
+for (const dim of [2,3]) test(`${dim}D contact in both directions conserves energy and agrees with the rigid gas entropies`, () => {
   for (const ta of [150,300,900]) for (const tb of [150,300,900]) {
     for (const na of [.5,1.3,4]) for (const nb of [.5,2,4]) {
-      const p = { ta, tb, na, nb }, start = contact(p);
-      const a = state(na, ta, 10), b = state(nb, tb, 10);
+      const p = { ta, tb, na, nb, dim }, start = contact(p);
+      const a = state(na, ta, 10, dim), b = state(nb, tb, 10, dim);
       let previous = 0;
       for (const f of [0,.01,.25,.5,.9,1]) {
         const s = contact(p, f);
@@ -42,8 +59,8 @@ test("both directions conserve energy, agree with fixed-volume gas entropies and
         near(a.U - s.ua, s.q);
         near(s.ub - b.U, s.q);
         near(s.ta - s.tb, (1-f) * (ta-tb));
-        near(s.dsa, entropyChange(a, state(na, s.ta, 10)));
-        near(s.dsb, entropyChange(b, state(nb, s.tb, 10)));
+        near(s.dsa, entropyChange(a, state(na, s.ta, 10, dim)));
+        near(s.dsb, entropyChange(b, state(nb, s.tb, 10, dim)));
         near(s.ds, s.dsa + s.dsb);
         near(s.ds, entropyAt(p, s.q));
         if (ta === tb || !f) {
@@ -65,7 +82,7 @@ test("both directions conserve energy, agree with fixed-volume gas entropies and
 });
 
 test("the entropy slope is 1/Tb − 1/Ta and the maximum occurs at thermal equilibrium", () => {
-  for (const p of [{}, { ta:150, tb:900, na:4, nb:.5 }, { ta:300, tb:300 }]) {
+  for (const dim of [2,3]) for (const p of [{dim}, {dim,ta:150,tb:900,na:4,nb:.5}, {dim,ta:300,tb:300}]) {
     const h = .01, end = contact(p, 1);
     for (const f of [0,.1,.5,.9,1]) {
       const { q, ta, tb } = contact(p, f);
@@ -115,19 +132,58 @@ test("an open switch precedes signed heat transfer and vanishing net flux", () =
   }
 });
 
-test("the full heat path fits the entropy graph even at extreme amounts", () => {
-  for (const na of [.5,4]) for (const nb of [.5,4]) for (const ta of [150,900]) {
-    const run = new Run(temperature,{na,nb,ta,tb:1050-ta});
+const markers = svg => Array.from(svg.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g),
+  ([,x,y]) => [+x,+y]);
+
+for (const dim of [2,3]) test(`${dim}D entropy plots retain calibrated axes at both temperature limits`, () => {
+  for (const na of [.5,2.2,4]) for (const nb of [.5,4]) for (const ta of [150,900]) {
+    const run = new Run(temperature,{na,nb,ta,tb:1050-ta,dim});
     for (const f of [0,.5,1]) {
       run.seek(f);
       const svg = temperature.pictures.chart(run.frame,"equilibrium");
       assert.doesNotMatch(svg,/NaN|Infinity|undefined/);
-      const [,peak,marker] = [...svg.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g)];
-      near(+peak[1],70+410*nb/(na+nb),.006);
-      near(+peak[2],54);
-      const {ua,ub} = run.frame.gas;
-      near(+marker[1],70+410*ub/(ua+ub),.006);
-      assert.ok(+marker[2]>=54 && +marker[2]<=250);
+      const [,peak,marker] = markers(svg);
+      near(peak[0],70+410*nb/(na+nb),.006);
+      near(peak[1],54);
+      const s = run.frame.gas;
+      near(marker[0],70+410*s.ub/(s.ua+s.ub),.006);
+      assert.ok(marker[1]>=54 && marker[1]<=250);
+      const dots = markers(temperature.pictures.chart(run.frame,"slope"));
+      const cv = dim*R/2;
+      for (const [i,T] of [s.ta,s.tb].entries()) {
+        const [x,y] = dots[i];
+        assert.ok(x>=70 && x<=480 && y>=54 && y<=250);
+        near(x,70+410*cv*T/12000,.006);
+        near(y,250-196*(cv*Math.log(T/300)+10)/25,.006);
+      }
+    }
+  }
+});
+
+test("the plotted Rayleigh and Maxwell densities integrate to one and match the RMS markers", () => {
+  // At 150 K, 5 km/s is over eight component standard deviations for
+  // either gas. The visible range then captures essentially all atoms.
+  for (const dim of [2,3]) {
+    const run = new Run(temperature,{dim,ta:150,tb:150});
+    const svg = temperature.pictures.chart(run.frame,"atoms");
+    const curves = Array.from(svg.matchAll(/<path d="M([^"]+)"/g), ([,d])=>d.split("L"))
+      .filter(points=>points.length>2);
+    assert.equal(curves.length,2);
+    const dots = markers(svg);
+    for (const [i,curve] of curves.entries()) {
+      const dv = 5/(curve.length-1);
+      let area = 0, second = 0;
+      for (const point of curve) {
+        const [x,y] = point.split(" ").map(Number);
+        assert.ok(x>=70 && x<=480 && y>=54 && y<=250);
+        const speed = 5*(x-70)/410, density = 5*(250-y)/196;
+        area += density*dv;
+        second += speed**2*density*dv;
+      }
+      const rms = Math.sqrt(dim*R*150/[.004002602,.039948][i])/1000;
+      near(area,1,.002);
+      near(Math.sqrt(second),rms,.0005);
+      near(dots[i][0],70+410*rms/5,.006);
     }
   }
 });

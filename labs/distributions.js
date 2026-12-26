@@ -3,13 +3,15 @@ import { thermalScale, speeds } from "./particles.js";
 import { units } from "./units.js";
 
 // Radial density of d independent N(0, σ²) components, with v in m/s.
+export function speedDensity(v, sigma, dim) {
+  if (v < 0) return 0;
+  const x = v / sigma;
+  return (dim === 2 ? x : Math.sqrt(2 / Math.PI) * x ** 2) * Math.exp(-x * x / 2) / sigma;
+}
+
 export function speedLaw({ dim, T }) {
   const sigma = thermalScale(T);
-  const density = v => {
-    if (v < 0) return 0;
-    const x = v / sigma;
-    return (dim === 2 ? x : Math.sqrt(2 / Math.PI) * x ** 2) * Math.exp(-x * x / 2) / sigma;
-  };
+  const density = v => speedDensity(v, sigma, dim);
   return {
     density, sigma,
     mode: sigma * Math.sqrt(dim - 1),

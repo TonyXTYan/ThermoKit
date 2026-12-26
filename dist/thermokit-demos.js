@@ -64,6 +64,15 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## Temperature equations
+
+[The generator](tools/contact-equations.py) uses pdfLaTeX with amsmath and
+Poppler’s pdftocairo to typeset six equations as inline SVG. The Computer
+Modern Type 1 fonts by Blue Sky Research and Y&Y are copyright © 1997
+American Mathematical Society. All rights reserved. Their distribution
+terms permit electronic publication of typeset documents and use in
+applications. This gallery includes the rendered equations as paths.
+
 ## TeXCast
 
 The slide adapter follows the component API described in
@@ -600,19 +609,25 @@ const module4 = (() => {
 const { R } = module1;
 
 // Two closed, rigid cells, each internally equilibrated. The pair is isolated.
-// For a classical monatomic ideal gas in 3D, U = Cv T and Cv = 3 n R / 2.
+// For a classical monatomic ideal gas with d translational degrees
+// of freedom, U = C T and C = d n R / 2 at fixed area or volume.
 // Representative molar masses in kg/mol (NIST Chemistry WebBook, He and Ar).
 const helium = .004002602, argon = .039948;
 const kB = 1.380649e-2; // exact SI Boltzmann constant in zJ/K
 
-function initial({ ta = 600, tb = 300, na = 1, nb = 2 } = {}) {
+function initial({ ta = 600, tb = 300, na = 1, nb = 2, dim = 3 } = {}) {
+  // The shared dimension selector supplies strings. The numerical API
+  // also accepts the corresponding integer.
+  if (dim === "2" || dim === "3") dim = Number(dim);
+  if (dim !== 2 && dim !== 3) throw new RangeError("Gas dimension must be 2 or 3");
   for (const [x, lo, hi] of [[ta,150,900],[tb,150,900],[na,.5,4],[nb,.5,4]]) {
     if (!Number.isFinite(x) || x < lo || x > hi) throw new RangeError("Outside the thermal contact settings");
   }
-  return { ta, tb, na, nb, ca: 1.5 * R * na, cb: 1.5 * R * nb };
+  const c = dim * R / 2;
+  return { ta, tb, na, nb, dim, ca: c * na, cb: c * nb };
 }
 
-// At fixed volume and amount, integrating dS = dU/T gives Cv ln(T/T₀).
+// At fixed area or volume and amount, integrating dS = dU/T gives Cv ln(T/T₀).
 // With nearly equal temperatures the two first-order terms almost cancel.
 // Combine them algebraically, then add the series for ln(1+x) − x.
 function remainder(x) {
@@ -639,12 +654,12 @@ function entropyAt(settings, q) {
 }
 
 /** f is the fraction of the heat required to reach equilibrium, not time.
- * Settings are initial temperatures (K) and amounts (mol). Returned ta and
+ * Settings are initial temperatures (K), amounts (mol) and dim (2 or 3). Returned ta and
  * tb are current temperatures. Energies and heat are in J, capacities in J/K. */
 function contact(settings, f = 0) {
   if (!Number.isFinite(f) || f < 0 || f > 1) throw new RangeError("Outside the thermal contact path");
   const start = initial(settings);
-  const { na, nb, ca, cb } = start;
+  const { na, nb, ca, cb, dim } = start;
   // At the entropy maximum, dS/dq = 1/Tb − 1/Ta = 0 and total U is fixed.
   const gap = start.ta - start.tb;
   const eq = start.ta - gap * nb / (na + nb);
@@ -652,11 +667,11 @@ function contact(settings, f = 0) {
   const q = f === 0 ? 0 : f * qEq;
   const ta = f === 1 ? eq : start.ta - q / ca;
   const tb = f === 1 ? eq : start.tb + q / cb;
-  return { ta, tb, na, nb, ca, cb, eq, q, qEq, ua: ca * ta, ub: cb * tb,
+  return { ta, tb, na, nb, dim, ca, cb, eq, q, qEq, ua: ca * ta, ub: cb * tb,
     ...entropy(start, q),
     // RMS speeds (m/s) and mean translational kinetic energies per atom (zJ).
-    va: Math.sqrt(3 * R * ta / helium), vb: Math.sqrt(3 * R * tb / argon),
-    ka: 1.5 * kB * ta, kb: 1.5 * kB * tb };
+    va: Math.sqrt(dim * R * ta / helium), vb: Math.sqrt(dim * R * tb / argon),
+    ka: dim / 2 * kB * ta, kb: dim / 2 * kB * tb };
 }
 
 return {entropyAt, contact};
@@ -1069,11 +1084,13 @@ return {thermalRGB, particleRGB, temperatureKey, temperatureScale, referenceSett
 const module10 = (() => {
 const { randomFrom } = module5;
 const { scene, projectionCamera, isoPitch, ink, soft, paper, hot, cold, label, stroke, round } = module6;
-const { pair } = module7;
+const { pair, small } = module7;
 const { thermalRGB } = module9;
 
 // The two cells are shown side by side, each about its own centre. The link
-// between them carries heat only. All views project the same reflecting box.
+// between them carries heat only. In 2D every trajectory lies in the xz plane.
+const front = {yaw:-45, pitch:-isoPitch, perspective:false};
+const square = [[-1,0,-1],[1,0,-1],[1,0,1],[-1,0,1],[-1,0,-1]];
 const corners = Array.from({length:8}, (_,i) => [i&1 ? 1:-1, i&2 ? 1:-1, i&4 ? 1:-1]);
 const tracks = [43, 89].map(seed => {
   const random = randomFrom(seed);
@@ -1082,9 +1099,12 @@ const tracks = [43, 89].map(seed => {
 });
 const bounce = x => 1 - Math.abs(x - 4*Math.floor(x/4) - 2);
 
-function cell(c, centre, side, n, T, reading, U, distance, light, perspective) {
-  c.fit(corners, 204, 194, centre, 158);
-  const colour = "rgb(" + thermalRGB(T, light) + ")";
+function chamber(c, centre, side, colour, planar, perspective) {
+  c.fit(planar ? square : corners, 204, 186, centre, 158);
+  if (planar) return {
+    edge:c.pt(square[side ? 0 : 1])[0],
+    svg:c.line(square,soft,2,colour,'fill-opacity=".065"'),
+  };
   const edges = [], faces = [], crossings = [];
   for (const [i,p] of corners.entries()) {
     for (let axis=0; axis<3; axis++) {
@@ -1104,38 +1124,56 @@ function cell(c, centre, side, n, T, reading, U, distance, light, perspective) {
     faces.push(c.line([i,i+a,i+a+b,i+b].map(k=>corners[k]),"none",0,colour,
       'fill-opacity="'+[.055,.03,.09][axis]+'"'));
   }
-  const dots = tracks[side].slice(0,Math.round(n*30)).map(track => {
-    const at = d => c.pt(track.map(([x,v])=>.955*bounce(x+v*d)));
-    const [x,y] = at(distance);
-    return stroke("M"+at(distance-.067).join(" ")+"L"+x+" "+y,colour,2,"none",'opacity=".38"')
-      + '<circle cx="'+x+'" cy="'+y+'" r="3.3"/>';
-  });
-  const edge = round((side ? Math.min : Math.max)(...crossings));
-  const svg = '<g class="contact-cell">'+faces.join("")+edges.join("")+'<g fill="'+colour+'">'+dots.join("")+'</g>'
-    + label(centre,23,side ? "B · Argon" : "A · Helium",side ? cold : hot,20)
-    + label(centre,51,reading+" K",ink,25)
-    + label(centre,286,(U/1000).toFixed(2)+" kJ",ink,23)+'</g>';
-  return {edge,svg};
+  return {edge:round((side ? Math.min : Math.max)(...crossings)),svg:faces.join("")+edges.join("")};
+}
+
+// The totals remain visible when net heat flow has stopped. A positive
+// reading always means heat received by this cell, in either direction.
+function heatLabel(q) {
+  if (q===0) return "Heat 0.000 kJ";
+  const amount = Math.abs(q);
+  return (q>0 ? "Heat in +" : "Heat out −") + (amount<1 ? small(amount)+" J" : small(amount/1000)+" kJ");
 }
 
 // A common slow-motion scale. Unit normal components get the physical
-// standard deviation v_rms/√3 before conversion to box half-widths.
-const flightStep = (rms,seconds) => seconds*rms/(Math.sqrt(3)*540);
+// standard deviation v_rms/√d before conversion to box half-widths.
+const flightStep = (rms,seconds,dim=3) => seconds*rms/(Math.sqrt(dim)*540);
+
+function cell(c, side, s, reading, distance, light, perspective) {
+  const centre = side ? 395 : 115;
+  const [n,T,U,q,rms] = side ? [s.nb,s.tb,s.ub,s.q,s.vb] : [s.na,s.ta,s.ua,-s.q,s.va];
+  const colour = "rgb(" + thermalRGB(T,light) + ")";
+  const planar = s.dim===2;
+  const box = chamber(c,centre,side,colour,planar,perspective);
+  const tail = flightStep(rms,.055,s.dim);
+  const dots = tracks[side].slice(0,Math.round(n*30)).map(track => {
+    const at = d => c.pt(track.map(([x,v],k)=>planar && k===1 ? 0 : .955*bounce(x+v*d)));
+    const [x,y] = at(distance);
+    return stroke("M"+at(distance-tail).join(" ")+"L"+x+" "+y,colour,2,"none",'opacity=".38"')
+      + '<circle cx="'+x+'" cy="'+y+'" r="3.3"/>';
+  });
+  const svg = '<g class="contact-cell">'+box.svg+'<g fill="'+colour+'">'+dots.join("")+'</g>'
+    + label(centre,23,side ? "B · Argon" : "A · Helium",side ? cold : hot,20)
+    + label(centre,51,reading+" K",ink,25)
+    + label(centre,276,"U = "+(U/1000).toFixed(2)+" kJ",soft,20)
+    + label(centre,303,heatLabel(q),ink,21)+'</g>';
+  return {edge:box.edge,svg};
+}
 
 // Integrate the varying thermal speed for repeatable slide frames. Live
 // playback supplies its own accumulated distances so atoms can move while
 // the viewer holds the heat transfer fixed.
-function travel(v0,v,t) {
-  return flightStep((2/3)*(v0*v0 + v*v0 + v*v)/(v0+v),t*6);
+function travel(v0,v,t,dim) {
+  return flightStep((2/3)*(v0*v0 + v*v0 + v*v)/(v0+v),t*6,dim);
 }
 function contactSpace({gas:s, path, t, camera, light, flights}) {
-  const projection = camera ?? { yaw:-45, pitch:-isoPitch, perspective:false };
+  const projection = s.dim===2 ? front : camera ?? front;
   const views = [0,1].map(()=>scene(projection,[0,0,0],7));
   const initial = path.states[0];
-  const distances = flights ?? [travel(initial.va,s.va,t),travel(initial.vb,s.vb,t)];
+  const distances = flights ?? [travel(initial.va,s.va,t,s.dim),travel(initial.vb,s.vb,t,s.dim)];
   const [ta,tb] = pair(s.ta,s.tb);
-  const a = cell(views[0],115,0,s.na,s.ta,ta,s.ua,distances[0],light,projection.perspective);
-  const b = cell(views[1],395,1,s.nb,s.tb,tb,s.ub,distances[1],light,projection.perspective);
+  const a = cell(views[0],0,s,ta,distances[0],light,projection.perspective);
+  const b = cell(views[1],1,s,tb,distances[1],light,projection.perspective);
   const equal = s.ta === s.tb;
   const apart = !equal && t===0;
   const sign = s.ta > s.tb ? 1 : -1;
@@ -1144,29 +1182,233 @@ function contactSpace({gas:s, path, t, camera, light, flights}) {
   const link = stroke(bridge,soft,17)+stroke(bridge,paper,14)
     + (apart ? stroke("M235 147v22M275 147v22M235 158l33 -22",ink,3) : equal ? "" : '<g transform="translate(255 158) scale('+sign+' 1)">'
       + stroke("M-24 0H24m-8 -6 8 6 -8 6",ink,2.8)+"</g>");
-  const description = "Helium "+ta+" K. Argon "+tb+" K. "+direction+".";
+  const description = s.dim+"D. Helium "+ta+" K. "+heatLabel(-s.q)+". Argon "+tb+" K. "+heatLabel(s.q)+". "+direction+".";
   const target = apart && flights ? '<rect class="thermal-switch" x="217" y="116" width="76" height="88" fill="transparent"><title>Connect gases</title></rect>' : "";
   const model = '<g class="thermal-contact">'+link+a.svg+b.svg
-    +label(255,126,apart ? "" : equal ? "Equal T" : "Heat",soft,18)
-    +label(255,195,apart ? "Isolated" : equal ? "Q̇ = 0" : direction,ink,18)+target+'</g>';
+    +label(255,126,apart ? "" : equal ? "No net" : "Heat",soft,18)
+    +label(255,195,apart ? "Isolated" : equal ? "flow" : direction,ink,18)+target+'</g>';
   return {c:views[0],model,description,labels:[]};
 }
 
 function contactStage(frame) {
-  const {model,description} = contactSpace({...frame,camera:projectionCamera(frame.depth,frame.camera)});
+  const {model,description} = contactSpace({...frame,camera:projectionCamera(frame.depth ?? true,frame.camera)});
   return '<g stroke-linecap="round" stroke-linejoin="round"><desc id="heat-description">'+description+'</desc>'+model+'</g>';
 }
 
 return {flightStep, contactSpace, contactStage};
 })();
-// labs/contact-plot.js
+// labs/particles.js
 const module11 = (() => {
+const { randomFrom } = module5;
+const { R } = module1;
+
+// Each canonical velocity component has variance k_B T/m = RT/M. Use a
+// model molar mass of 0.040 kg/mol for the scale in m/s. Animation distances
+// are in drawing units and the sample does not set the equilibrium pressure.
+const thermalScale = T => Math.sqrt(R * T / 0.040);
+const particleCount = n => Math.round(n * 68);
+
+let random, tracks;
+const angle = () => random() * 2 * Math.PI;
+const normal = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(angle());
+const radius = 97;
+
+function track(point, distance = 0, traversals = 0) {
+  const vx = normal(), vz = normal();
+  const direction = Math.atan2(vz, vx);
+  // In the circular cross-section each reflection rotates the same chord.
+  // Start uniformly in the disc, or project the current point onto the new
+  // velocity and its normal when a particle changes direction.
+  const r = point ? Math.hypot(point.x, point.z) : radius * Math.sqrt(random());
+  const a = point ? Math.atan2(point.z, point.x) - direction : angle();
+  const offset = r * Math.sin(a);
+  const half = Math.sqrt(Math.max(Number.EPSILON, radius ** 2 - offset ** 2));
+  return {
+    x: point ? (point.x / radius + 1) / 2 : random(), y: point ? point.y : random(),
+    distance, traversals, vx, vy: normal(), direction, speed: Math.hypot(vx, vz),
+    offset, half, along: half + r * Math.cos(a), turn: 2 * Math.atan2(offset, half) - Math.PI,
+  };
+}
+
+function resetParticles() {
+  random = randomFrom(217);
+  tracks = Array.from({ length: particleCount(2) }, () => track());
+}
+resetParticles();
+
+function speeds({ n, T, dim }) {
+  const scale = thermalScale(T);
+  return tracks.slice(0, particleCount(n)).map(p => scale * Math.hypot(dim === 2 ? p.vx : p.speed, p.vy));
+}
+
+// A Poisson thermal bath redraws velocities at an illustrative rate of 1.25
+// per playback second per particle. It does not model pairwise collisions.
+function refresh({ n, dim }, distance, traversals, elapsed) {
+  if (elapsed <= 0) return false;
+  const probability = -Math.expm1(-1.25 * elapsed);
+  let changed = false;
+  for (let i = 0; i < particleCount(n); i++) {
+    if (random() >= probability) continue;
+    tracks[i] = track(position(i, dim, distance, traversals), distance, traversals);
+    changed = true;
+  }
+  return changed;
+}
+
+const reflect = x => 1 - Math.abs(Math.abs(x % 2) - 1);
+
+// At a fixed height the motion is specular. Count vertical traversals
+// separately so that moving the piston never rewinds the particle clock.
+function position(i, dim, distance, traversals) {
+  const p = tracks[i];
+  distance -= p.distance;
+  const y = reflect(p.y + p.vy * (traversals - p.traversals));
+  if (dim === 2) return { x: radius * (2 * reflect(p.x + p.vx * distance / (2 * radius)) - 1), y, z: 0 };
+  const travel = p.along + p.speed * distance;
+  const chord = 2 * p.half;
+  const theta = p.direction + Math.floor(travel / chord) * p.turn;
+  const along = travel % chord - p.half;
+  const c = Math.cos(theta), s = Math.sin(theta);
+  return { x: along * c - p.offset * s, y, z: along * s + p.offset * c };
+}
+
+return {thermalScale, particleCount, resetParticles, speeds, refresh, position};
+})();
+// labs/units.js
+const module12 = (() => {
+// Both conjugate pairs give joules when multiplied.
+const plane = { name: "Area", symbol: "A", unit: "m²", pressure: "Line pressure", pUnit: "N/m" };
+const space = { name: "Volume", symbol: "V", unit: "L", pressure: "Pressure", pUnit: "kPa" };
+const units = dim => dim === 2 ? plane : space;
+
+return {units};
+})();
+// labs/distributions.js
+const module13 = (() => {
+const { corrections } = module1;
+const { thermalScale, speeds } = module11;
+const { units } = module12;
+
+// Radial density of d independent N(0, σ²) components, with v in m/s.
+function speedDensity(v, sigma, dim) {
+  if (v < 0) return 0;
+  const x = v / sigma;
+  return (dim === 2 ? x : Math.sqrt(2 / Math.PI) * x ** 2) * Math.exp(-x * x / 2) / sigma;
+}
+
+function speedLaw({ dim, T }) {
+  const sigma = thermalScale(T);
+  const density = v => speedDensity(v, sigma, dim);
+  return {
+    density, sigma,
+    mode: sigma * Math.sqrt(dim - 1),
+    mean: sigma * (dim === 2 ? Math.sqrt(Math.PI / 2) : Math.sqrt(8 / Math.PI)),
+    rms: sigma * Math.sqrt(dim),
+  };
+}
+
+// Keep common scales over a temperature interval so broadening is visible.
+// Never discard a particle in the tail. The histogram integrates to one.
+function histogram(values, sigma) {
+  const bound = Math.max(5 * sigma, ...values);
+  const scales = [100, 150, 250, 400, 650, 1000, 2500, 4000, 6500, 10000, 15000, 25000, 40000];
+  const max = scales.find(limit => limit >= bound) ?? Math.ceil(bound / 5000) * 5000;
+  const counts = Array(25).fill(0);
+  const width = max / counts.length;
+  for (const v of values) counts[Math.min(counts.length - 1, Math.floor(v / width))]++;
+  const density = counts.map(n => n / (values.length * width));
+  return { counts, width, max, density };
+}
+
+const ticks = n => Array.from({ length: n + 1 }, (_, i) => i / n);
+const fmt = n => Number(n.toFixed(2));
+const text = (x, y, str, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${str}</text>`;
+
+function speedChart(gas) {
+  const law = speedLaw(gas);
+  const { counts, width, max, density } = histogram(speeds(gas), law.sigma);
+  const top = 48, base = 255, left = 74, right = 484;
+  const x = v => fmt(left + (right - left) * v / max);
+  // Include the analytical peak even when this finite sample misses it.
+  // Round the tick interval in the displayed units (10⁻³ s/m).
+  const peak = 1000 * Math.max(...density, law.density(law.mode), 9 / max);
+  const step = 4 * 10 ** Math.floor(Math.log10(peak / 8));
+  const ymax = Math.ceil(peak / step) * step;
+  const y = p => fmt(base - (base - top) * p * 1000 / ymax);
+  const curve = ticks(140).map(t => [x(max * t), y(law.density(max * t))]);
+  const markers = [
+    ["Mode", law.mode, "ink", "4 3"],
+    ["Mean", law.mean, "blue", "7 3"],
+    ["RMS", law.rms, "accent", "2 2"],
+  ];
+  return `<g font-size="16" fill="currentColor">
+    <g fill="var(--ink)" font-size="18" font-weight="600">${text(12, 25, Number(gas.T.toFixed(1)) + " K", "start")}</g>
+    <g stroke="var(--grid)">
+      ${ticks(4).map(t => `<path d="M${left} ${y(t * ymax / 1000)}H${right}"/>`).join("")}
+    </g>
+    ${ticks(4).map(t => text(left - 9, y(t * ymax / 1000) + 5, Number((t * ymax).toPrecision(3)), "end")).join("")}
+    ${ticks(5).map(t => text(x(t * max), base + 21, Math.round(t * max))).join("")}
+    <path d="M${left} ${top}V${base}H${right}" fill="none" stroke="var(--edge)"/>
+    <g fill="var(--ink)" font-size="17">
+      <g transform="translate(15 151) rotate(-90)">${text(0, 0, "Density (10⁻³ s/m)")}</g>
+      ${text((left + right) / 2, 304, "Speed (m/s)")}
+    </g>
+    <g class="bins" fill="var(--blue)" fill-opacity=".4">
+      ${density.map((p, i) => `<rect x="${x(width * i) + 1}" y="${y(p)}" width="${(right - left) / counts.length - 2}" height="${fmt(base - y(p))}"><title>${i * width}–${(i + 1) * width} m/s · ${counts[i]} particle${counts[i] === 1 ? "" : "s"}</title></rect>`).join("")}
+    </g>
+    <path class="density" d="M${curve.join("L")}" stroke="var(--accent)" stroke-width="3" fill="none"/>
+    ${markers.map(([name, v, colour, dash], i) => `<g fill="var(--${colour})" font-size="18">
+      <path d="M${x(v)} ${top}V${base}" stroke="var(--${colour})" stroke-width="1.6" stroke-dasharray="${dash}"/>
+      ${text(176 + i * 134, 25, name + " " + Math.round(v))}
+    </g>`).join("")}
+  </g>`;
+}
+
+const signed = n => (n > 0 ? "+" : n < 0 ? "−" : "") + Number(Math.abs(n).toPrecision(4));
+
+// Compare models at the same temperature, size and amount. The bars share
+// a zero and a linear pressure scale, including the small third virial term.
+function correctionChart(gas) {
+  const { ideal, excluded, attraction, third } = corrections(gas);
+  const { pUnit, name } = units(gas.dim);
+  const virial = gas.model === "virial";
+  const rows = [
+    [virial ? "Repulsion (B₂)" : "Excluded " + name.toLowerCase(), excluded],
+    [virial ? "Attraction (B₂)" : "Attraction", attraction],
+  ];
+  if (virial) rows.push(["Third virial (B₃)", third]);
+  rows.push(["Net change", gas.P - ideal]);
+  // With a = b = 0 every bar has zero length.
+  const max = Math.max(...rows.map(([, v]) => Math.abs(v))) || 1;
+  const zero = 276;
+  return `<g fill="var(--ink)" font-size="18">
+    ${text(16, 25, "Pressure corrections (" + pUnit + ")", "start")}
+    ${text(492, 25, "Z = " + (gas.P / ideal).toFixed(4), "end")}
+    <g stroke="var(--line)"><path d="M16 45H494M16 251H494M${zero} 45V251"/></g>
+    ${rows.map(([label, value], i) => {
+      const y = 45 + (i + 0.5) * 206 / rows.length;
+      const length = 112 * value / max;
+      const colour = value < 0 ? "blue" : "accent";
+      return `<g transform="translate(0 ${y})" font-size="17" font-weight="${i === rows.length - 1 ? 600 : 400}">
+        ${text(16, 6, label, "start")}
+        <rect x="${zero + Math.min(length, 0)}" y="-10" width="${Math.abs(length)}" height="20" fill="var(--${colour})" fill-opacity=".8"/>
+        ${text(492, 6, signed(value), "end")}
+      </g>`;
+    }).join("")}
+    ${text(16, 287, "Ideal  " + ideal.toFixed(2) + " " + pUnit, "start")}
+    ${text(492, 287, "Model  " + gas.P.toFixed(2) + " " + pUnit, "end")}
+  </g>`;
+}
+
+return {speedDensity, speedLaw, histogram, speedChart, correctionChart};
+})();
+// labs/contact-plot.js
+const module14 = (() => {
 const { ink, soft, hot, cold, paper, stroke, label, round, samples } = module6;
 const { pair, small } = module7;
-const { R } = module1;
+const { speedDensity } = module13;
 const { entropyAt } = module4;
 
-const cv = 1.5 * R;
 const dashed = 'stroke-dasharray="6 5"';
 const curve = (points, colour, width=2.5, attr="") =>
   stroke("M"+points.map(([x,y])=>round(x)+" "+round(y)).join("L"),colour,width,"none",attr);
@@ -1185,6 +1427,7 @@ function grid(xs,ys,xTitle,yTitle) {
 }
 
 function slopes(s) {
+  const cv = s.ca / s.na;
   const {x,y,svg} = grid([0,2,4,6,8,10,12],[-10,-5,0,5,10,15],"Energy per mole (kJ/mol)","Δs (J/(mol·K))");
   const point = T => [x(cv*T/1000), y(cv*Math.log(T/300))];
   function tangent(T,colour,attr) {
@@ -1196,7 +1439,7 @@ function slopes(s) {
   }
   const [a,b] = pair(1/s.ta,1/s.tb,5);
   return heading("A   "+a+" K⁻¹","B   "+b+" K⁻¹")
-    +svg+curve(samples(144,t=>point(135+825*t)),ink)
+    +svg+curve(samples(144,t=>point(300*Math.exp(-10/cv)*(1-t) + (12000/cv)*t)),ink)
     +tangent(s.ta,hot,"")+tangent(s.tb,cold,dashed)
     +dot(point(s.ta),hot,8)+dot(point(s.tb),cold,5);
 }
@@ -1225,8 +1468,8 @@ function maximum({path,gas:s}) {
 function atoms(s) {
   const {x,y,svg} = grid([0,1,2,3,4,5],[0,1,2,3,4,5],"Speed (km/s)","Density (s/km)");
   function distribution(rms,colour,attr) {
-    const sigma = rms/1000/Math.sqrt(3);
-    const point = v => [x(v),y(Math.sqrt(2/Math.PI)*(v/sigma)**2*Math.exp(-.5*(v/sigma)**2)/sigma)];
+    const sigma = rms/1000/Math.sqrt(s.dim);
+    const point = v => [x(v),y(speedDensity(v,sigma,s.dim))];
     const mark = point(rms/1000);
     return curve(samples(220,f=>point(5*f)),colour,2.7,attr)
       +curve([[mark[0],250],mark],colour,1.5,dashed)+dot(mark,colour,5);
@@ -1243,7 +1486,7 @@ function contactChart(frame,plot) {
 return {contactChart};
 })();
 // js/four-stroke.js
-const module12 = (() => {
+const module15 = (() => {
 // Ideal single-cylinder engine. The angle starts at exhaust TDC. Absolute
 // pressure in kPa, volume in litres, 1 kPa L = 1 J. The pressure trace
 // follows the first law for a well-mixed diatomic gas with constant γ.
@@ -1336,7 +1579,7 @@ function fourStroke({cycle="petrol", compression, heat=650, advance, duration} =
 return {fourStroke};
 })();
 // labs/iso.js
-const module13 = (() => {
+const module16 = (() => {
 // Orthographic projection towards (1,1,1). The projected unit vectors
 // have length one and are 120° apart. World +z points up on the page.
 const c = Math.sqrt(3) / 2;
@@ -1368,8 +1611,8 @@ function isoRing(axis, x, y, z, r) {
 return {iso, isoPoint, isoPath, isoPlane, isoRing};
 })();
 // labs/rim.js
-const module14 = (() => {
-const { isoPlane, isoRing } = module13;
+const module17 = (() => {
+const { isoPlane, isoRing } = module16;
 
 // Both crank-driven engines use the same six-spoke rim. A single index
 // shows rotation even at small angular increments.
@@ -1412,9 +1655,9 @@ function wheelFace(depth, radius, angle, details) {
 return {spokedWheel, wheelFace};
 })();
 // labs/slider-crank.js
-const module15 = (() => {
-const { iso, isoPlane } = module13;
-const { wheelFace } = module14;
+const module18 = (() => {
+const { iso, isoPlane } = module16;
+const { wheelFace } = module17;
 
 // Drawing coordinates are x across the bore, y along the crankshaft and
 // h down from the cylinder head end of the page (world z = −h).
@@ -1570,8 +1813,8 @@ function cylinder(mechanism, hot, direction, colour, depth) {
 return {mechanism, sliderCrank, runningGear, sectionPlane, cylinder};
 })();
 // labs/four-stroke.js
-const module16 = (() => {
-const { sliderCrank, runningGear, cylinder, sectionPlane } = module15;
+const module19 = (() => {
+const { sliderCrank, runningGear, cylinder, sectionPlane } = module18;
 
 const ink = "var(--ink)", soft = "var(--soft)", hot = "var(--accent)", cold = "var(--blue)";
 const idle = "var(--trough)", paper = "var(--paper)";
@@ -1681,7 +1924,7 @@ function fourStrokeStage({path,gas:s,depth}) {
 return {detail, fourStrokeStage};
 })();
 // labs/focus.js
-const module17 = (() => {
+const module20 = (() => {
 // Only shade a chart interval when its horizontal axis really is the
 // cycle coordinate. Isochoric dwells can have zero angular width.
 function stageBand(x0,x1,y0,y1,colour="var(--accent)") {
@@ -1692,8 +1935,8 @@ function stageBand(x0,x1,y0,y1,colour="var(--accent)") {
 return {stageBand};
 })();
 // labs/four-stroke-plot.js
-const module18 = (() => {
-const { stageBand } = module17;
+const module21 = (() => {
+const { stageBand } = module20;
 // Both plots follow the same two turns as the piston, including the
 // rapid release of pressure when the exhaust opens at bottom dead centre.
 const left = 76, right = 482, top = 48, axis = 254;
@@ -1764,7 +2007,7 @@ function fourStrokePlot({path,gas},plot) {
 return {fourStrokePlot};
 })();
 // js/gamma.js
-const module19 = (() => {
+const module22 = (() => {
 // Isothermal gamma Stirling engine. Both gas spaces share one pressure,
 // with all cold connecting volume lumped into the power cylinder clearance.
 // Dimensions in drawing units. The bores and stroke set all volume ratios.
@@ -1894,7 +2137,7 @@ function gammaStirling({hot=900, cold=300, lead=90, inertia=.08, regeneration=80
 return {linkage, gammaStirling};
 })();
 // labs/orbit.js
-const module20 = (() => {
+const module23 = (() => {
 // Orthographic orbit about the Stirling bench. Measure yaw from the
 // positive shaft axis towards the cylinders' x axis. Keep the camera
 // above the bench, facing the exposed cams, clear of edge-on views.
@@ -1938,9 +2181,9 @@ function benchFrame(cam, model, discs, labels) {
 return {orbit, axes, benchFrame};
 })();
 // labs/bench.js
-const module21 = (() => {
-const { axes } = module20;
-const { iso } = module13;
+const module24 = (() => {
+const { axes } = module23;
+const { iso } = module16;
 
 const fmt = n => Number(n.toFixed(2));
 const line = (d,colour) => `<path d="${d}" fill="none" stroke="${colour}" stroke-width="2"/>`;
@@ -1980,11 +2223,11 @@ function stirlingBench(depth, ox, oy, camera) {
 return {stirlingBench};
 })();
 // labs/gamma.js
-const module22 = (() => {
-const { benchFrame } = module20;
-const { spokedWheel } = module14;
-const { stirlingBench } = module21;
-const { linkage } = module19;
+const module25 = (() => {
+const { benchFrame } = module23;
+const { spokedWheel } = module17;
+const { stirlingBench } = module24;
+const { linkage } = module22;
 
 const ink="var(--ink)", soft="var(--soft)", edge="var(--edge)", pale="var(--well)";
 const hot="var(--accent)", cold="var(--blue)", paper="var(--paper)", fill="var(--trough)";
@@ -2141,8 +2384,8 @@ function gammaStage({path,gas,depth=false,camera}) {
 return {gammaStage};
 })();
 // labs/gamma-plot.js
-const module23 = (() => {
-const { stageBand } = module17;
+const module26 = (() => {
+const { stageBand } = module20;
 const left = 82, right = 484, top = 48, base = 254;
 const round = n => Number(n.toFixed(2));
 const x = angle => round(left + (right - left) * angle / (2 * Math.PI));
@@ -2193,7 +2436,7 @@ function strokeChart({ path, gas }) {
 return {strokeChart};
 })();
 // js/stirling.js
-const module24 = (() => {
+const module27 = (() => {
 // Closed Stirling cycle, per kg of ideal diatomic air. Pressure in kPa,
 // v in m³/kg and specific energies in kJ/kg. Five active degrees of freedom.
 const R = 0.287;
@@ -2301,8 +2544,8 @@ function stirlingDrive(params = {}) {
 return {stirling, camPosition, stirlingDrive};
 })();
 // labs/flywheel.js
-const module25 = (() => {
-const { stageBand } = module17;
+const module28 = (() => {
+const { stageBand } = module20;
 const light = 0.04; // kg m²
 const left = 82, right = 484, top = 48, base = 254;
 const text = (x, y, value, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${value}</text>`;
@@ -2372,7 +2615,7 @@ function flywheelChart({ path, gas, leg, t }) {
 return {flywheelChart};
 })();
 // js/vortex.js
-const module26 = (() => {
+const module29 = (() => {
 // Steady adiabatic separator. All readings are stagnation quantities
 // in the supply and outlet reservoirs. One kg of dry ideal air enters.
 // The split is a phenomenological input, not a vortex-flow prediction.
@@ -2409,8 +2652,8 @@ function vortex({ inlet = 300, pressure = 6, split = 50, separation = 50 } = {})
 return {vortex};
 })();
 // labs/vortex.js
-const module27 = (() => {
-const { iso } = module13;
+const module30 = (() => {
+const { iso } = module16;
 // Counterflow Ranque–Hilsch tube. The two helices rotate in the same
 // sense but advance in opposite axial directions. Their pitch, speed
 // and the cone travel illustrate how the streams move.
@@ -2610,7 +2853,7 @@ function vortexStage({ path, t, leg, depth = false }) {
 return {endView, vortexStage};
 })();
 // labs/separation.js
-const module28 = (() => {
+const module31 = (() => {
 const hot = "var(--accent)", cold = "var(--blue)", ink = "var(--ink)", soft = "var(--soft)";
 const text = (x, y, label, colour = ink, size = 17, anchor = "middle") =>
   `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}" text-anchor="${anchor}">${label}</text>`;
@@ -2658,7 +2901,7 @@ function separationChart({ path: p }, plot) {
 return {separationChart};
 })();
 // js/staged.js
-const module29 = (() => {
+const module32 = (() => {
 // Mass routing in a closed staged-combustion cycle. Use rounded formula
 // masses (g/mol) for CH₄ + 2 O₂ → CO₂ + 2 H₂O. One equivalent weighs 80 g.
 // The ideal heat ledger burns just the matched amounts at each stage.
@@ -2706,7 +2949,7 @@ function staged({ variant = "full", crossfeed = 10, feed = 5 } = {}) {
 return {staged};
 })();
 // js/ramjet.js
-const module30 = (() => {
+const module33 = (() => {
 // Air-standard ramjet, evaluated in the engine frame per kilogram of air.
 // T in K, P in kPa, speed in m/s, h and kinetic energy in kJ/kg.
 // A subscript t denotes the state obtained by stopping the air isentropically.
@@ -2761,8 +3004,8 @@ function ramjet({ mach = 2, heat = 800, recovery = 95 } = {}) {
 return {ramjet};
 })();
 // labs/rocket-section.js
-const module31 = (() => {
-const { isoPath, isoPlane, isoPoint, isoRing } = module13;
+const module34 = (() => {
+const { isoPath, isoPlane, isoPoint, isoRing } = module16;
 
 // The two vertical turbopump assemblies sit on opposite sides of the
 // x = y plane. Their discs turn in xy, with both shafts parallel to z.
@@ -2885,8 +3128,8 @@ function rocketSection({full,left,right,t,frac,pipe,row,text,fuel,oxidiser,prebu
 return {rocketSection};
 })();
 // labs/rocket.js
-const module32 = (() => {
-const { rocketSection } = module31;
+const module35 = (() => {
+const { rocketSection } = module34;
 
 // Schematic flow paths. Colours follow the fuel and oxidiser, then the
 // dominant reactant in each rich stream. Motion illustrates direction only.
@@ -3038,8 +3281,8 @@ function rocketStage({ path: {variant, split}, leg, t, depth, plot = "routing" }
 return {rocketNames, rocketStage};
 })();
 // labs/routing.js
-const module33 = (() => {
-const { rocketNames } = module32;
+const module36 = (() => {
+const { rocketNames } = module35;
 
 // Colours in the mass diagram track where the mass came from. They
 // do not imply intact molecules after combustion.
@@ -3122,8 +3365,8 @@ function rocketChart(frame,plot) {
 return {rocketChart};
 })();
 // labs/jet-shell.js
-const module34 = (() => {
-const { isoPath, isoRing } = module13;
+const module37 = (() => {
+const { isoPath, isoRing } = module16;
 
 // Air moves along −y. The section plane passes through the centreline
 // and the two tangent points of every circular xz cross-section.
@@ -3168,9 +3411,9 @@ function inletSpike() {
 return {station, sectionPath, jetShell, inletSpike};
 })();
 // labs/ramjet.js
-const module35 = (() => {
-const { iso } = module13;
-const { jetShell, inletSpike, station, sectionPath } = module34;
+const module38 = (() => {
+const { iso } = module16;
+const { jetShell, inletSpike, station, sectionPath } = module37;
 
 // Schematic, in the engine frame. The flow streaks indicate direction.
 // The position marker follows the fluid element used in both charts.
@@ -3405,7 +3648,7 @@ function ramjetChart({ path, gas, t }, plot) {
 return {tracer, ramjetStage, jetReadings, ramjetChart};
 })();
 // js/brayton.js
-const module36 = (() => {
+const module39 = (() => {
 // Combustion and the open gas turbine share a basis of 1 kg of dry inlet
 // air, represented as O₂ + 3.76 N₂. Molar masses in kg/kmol.
 // Standard formation enthalpies in kJ/mol from the NIST Chemistry WebBook
@@ -3475,7 +3718,7 @@ function brayton({ ratio = 10, compressor = 85, turbine = 90,
 return {combustion, brayton};
 })();
 // js/fluid-data.js
-const module37 = (() => {
+const module40 = (() => {
 // Computed by oracle/fluids.py with CoolProp 7.2.0. See THIRD_PARTY_NOTICES.md.
 const water = {
   start: 30, step: 5, over: [5.0,10.0,20.0,30.0,40.0,50.0,60.0,80.0,100.0,120.0,140.0,160.0,180.0,200.0],
@@ -3678,8 +3921,8 @@ const r134a = {
 return {water, r134a};
 })();
 // js/fluids.js
-const module38 = (() => {
-const { water, r134a } = module37;
+const module41 = (() => {
+const { water, r134a } = module40;
 
 // Fixed-mass basis of 1 kg through steady-flow components. T in kelvin,
 // P in kPa, v in m³/kg, h, Q, W in kJ/kg and s in kJ/(kg K).
@@ -3851,9 +4094,9 @@ function refrigeration({ evaporator = -10, condenser = 40, compressor = 80 } = {
 return {rankine, refrigeration};
 })();
 // labs/cams.js
-const module39 = (() => {
-const { camPosition } = module24;
-const { wheelFace } = module14;
+const module42 = (() => {
+const { camPosition } = module27;
+const { wheelFace } = module17;
 
 const ink = "var(--ink)", paper = "var(--paper)";
 const colours = ["var(--accent)", "var(--blue)"];
@@ -3915,10 +4158,10 @@ function camDrive({ gas, path, depth }, cam, hotTravel, coldTravel, yoke, rodSta
 return {stroke, camDrive};
 })();
 // labs/stirling.js
-const module40 = (() => {
-const { benchFrame } = module20;
-const { camDrive, stroke } = module39;
-const { stirlingBench } = module21;
+const module43 = (() => {
+const { benchFrame } = module23;
+const { camDrive, stroke } = module42;
+const { stirlingBench } = module24;
 
 // Equal bores stacked on one bench. The volume transfer moves the crowns
 // by equal distances in opposite directions. Neglect duct volume and
@@ -4043,8 +4286,8 @@ function stirlingStage(frame) {
 return {stirlingStage};
 })();
 // labs/plant-depth.js
-const module41 = (() => {
-const { iso, isoPath, isoPlane, isoPoint, isoRing } = module13;
+const module44 = (() => {
+const { iso, isoPath, isoPlane, isoPoint, isoRing } = module16;
 
 // World-space x and y are the two horizontal pipe runs. The z axis is
 // vertical. Text and hit areas stay in screen coordinates.
@@ -4202,8 +4445,8 @@ function isoPlant(frame, drawing) {
 return {isoPlant};
 })();
 // labs/plant.js
-const module42 = (() => {
-const { isoPlant } = module41;
+const module45 = (() => {
+const { isoPlant } = module44;
 
 // Schematics of steady flow. The four legs follow a fluid element. Arrows
 // show flow direction, while rotor speed and flame size are illustrative.
@@ -4406,10 +4649,10 @@ function plant({ path, gas, t, leg, depth = false }) {
 return {plant};
 })();
 // labs/combustion.js
-const module43 = (() => {
-const { iso, isoRing } = module13;
-const { jetShell, station, sectionPath } = module34;
-const { combustion } = module36;
+const module46 = (() => {
+const { iso, isoRing } = module16;
+const { jetShell, station, sectionPath } = module37;
+const { combustion } = module39;
 
 const text = (x, y, label, size = 18, fill = "var(--ink)", anchor = "middle") =>
   `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" text-anchor="${anchor}">${label}</text>`;
@@ -4500,7 +4743,7 @@ function burnerChart({ path }) {
 return {burner, productsChart, burnerChart};
 })();
 // labs/process-plot.js
-const module44 = (() => {
+const module47 = (() => {
 // Temperature–entropy, pressure–volume and pressure–enthalpy paths are
 // drawn from the model states. An irreversible path need not satisfy δq = T ds.
 const plots = new WeakMap();
@@ -4612,30 +4855,30 @@ function processPlot({ path, gas, leg, t }, plot) {
 return {processPlot};
 })();
 // labs/systems.js
-const module45 = (() => {
+const module48 = (() => {
 const { choice, range } = module0;
-const { fourStroke } = module12;
-const { fourStrokeStage } = module16;
-const { fourStrokePlot } = module18;
-const { gammaStirling } = module19;
-const { gammaStage } = module22;
-const { strokeChart } = module23;
-const { stirlingDrive } = module24;
-const { flywheelChart } = module25;
-const { vortex } = module26;
-const { vortexStage } = module27;
-const { separationChart } = module28;
-const { staged } = module29;
-const { ramjet } = module30;
-const { rocketStage } = module32;
-const { rocketChart } = module33;
-const { ramjetStage, ramjetChart } = module35;
-const { brayton } = module36;
-const { rankine, refrigeration } = module38;
-const { stirlingStage } = module40;
-const { plant } = module42;
-const { burner, burnerChart, productsChart } = module43;
-const { processPlot } = module44;
+const { fourStroke } = module15;
+const { fourStrokeStage } = module19;
+const { fourStrokePlot } = module21;
+const { gammaStirling } = module22;
+const { gammaStage } = module25;
+const { strokeChart } = module26;
+const { stirlingDrive } = module27;
+const { flywheelChart } = module28;
+const { vortex } = module29;
+const { vortexStage } = module30;
+const { separationChart } = module31;
+const { staged } = module32;
+const { ramjet } = module33;
+const { rocketStage } = module35;
+const { rocketChart } = module36;
+const { ramjetStage, ramjetChart } = module38;
+const { brayton } = module39;
+const { rankine, refrigeration } = module41;
+const { stirlingStage } = module43;
+const { plant } = module45;
+const { burner, burnerChart, productsChart } = module46;
+const { processPlot } = module47;
 
 const control = (label, min, max, step, initial, unit) => range(label, [min,max,step], initial, {unit});
 const fuel = choice("Fuel", [["methane","Methane · CH₄"],["hydrogen","Hydrogen · H₂"]], "methane");
@@ -4766,8 +5009,8 @@ const systems = [
 return {systems};
 })();
 // labs/crank.js
-const module46 = (() => {
-const { mechanism, sliderCrank, runningGear, cylinder } = module15;
+const module49 = (() => {
+const { mechanism, sliderCrank, runningGear, cylinder } = module18;
 
 const ink = "var(--ink)", soft = "var(--soft)", warm = "var(--accent)", cool = "var(--blue)";
 const fmt = x => Number(x.toFixed(3));
@@ -4820,7 +5063,7 @@ function crank({ path, gas, t, leg, kind, depth }) {
 return {crank};
 })();
 // labs/machine.js
-const module47 = (() => {
+const module50 = (() => {
 // The cycle is drawn slowly enough to follow. Advance in proportion to
 // shaft speed during motion, then hold dead centre to show heat transfer.
 function crankTimeline(path) {
@@ -4896,96 +5139,10 @@ const machineGuide = `<h3>A piston, a crank and a flywheel</h3>
 
 return {crankTimeline, cycleName, machineMath, machineSummary, machineGuide};
 })();
-// labs/particles.js
-const module48 = (() => {
-const { randomFrom } = module5;
-const { R } = module1;
-
-// Each canonical velocity component has variance k_B T/m = RT/M. Use a
-// model molar mass of 0.040 kg/mol for the scale in m/s. Animation distances
-// are in drawing units and the sample does not set the equilibrium pressure.
-const thermalScale = T => Math.sqrt(R * T / 0.040);
-const particleCount = n => Math.round(n * 68);
-
-let random, tracks;
-const angle = () => random() * 2 * Math.PI;
-const normal = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(angle());
-const radius = 97;
-
-function track(point, distance = 0, traversals = 0) {
-  const vx = normal(), vz = normal();
-  const direction = Math.atan2(vz, vx);
-  // In the circular cross-section each reflection rotates the same chord.
-  // Start uniformly in the disc, or project the current point onto the new
-  // velocity and its normal when a particle changes direction.
-  const r = point ? Math.hypot(point.x, point.z) : radius * Math.sqrt(random());
-  const a = point ? Math.atan2(point.z, point.x) - direction : angle();
-  const offset = r * Math.sin(a);
-  const half = Math.sqrt(Math.max(Number.EPSILON, radius ** 2 - offset ** 2));
-  return {
-    x: point ? (point.x / radius + 1) / 2 : random(), y: point ? point.y : random(),
-    distance, traversals, vx, vy: normal(), direction, speed: Math.hypot(vx, vz),
-    offset, half, along: half + r * Math.cos(a), turn: 2 * Math.atan2(offset, half) - Math.PI,
-  };
-}
-
-function resetParticles() {
-  random = randomFrom(217);
-  tracks = Array.from({ length: particleCount(2) }, () => track());
-}
-resetParticles();
-
-function speeds({ n, T, dim }) {
-  const scale = thermalScale(T);
-  return tracks.slice(0, particleCount(n)).map(p => scale * Math.hypot(dim === 2 ? p.vx : p.speed, p.vy));
-}
-
-// A Poisson thermal bath redraws velocities at an illustrative rate of 1.25
-// per playback second per particle. It does not model pairwise collisions.
-function refresh({ n, dim }, distance, traversals, elapsed) {
-  if (elapsed <= 0) return false;
-  const probability = -Math.expm1(-1.25 * elapsed);
-  let changed = false;
-  for (let i = 0; i < particleCount(n); i++) {
-    if (random() >= probability) continue;
-    tracks[i] = track(position(i, dim, distance, traversals), distance, traversals);
-    changed = true;
-  }
-  return changed;
-}
-
-const reflect = x => 1 - Math.abs(Math.abs(x % 2) - 1);
-
-// At a fixed height the motion is specular. Count vertical traversals
-// separately so that moving the piston never rewinds the particle clock.
-function position(i, dim, distance, traversals) {
-  const p = tracks[i];
-  distance -= p.distance;
-  const y = reflect(p.y + p.vy * (traversals - p.traversals));
-  if (dim === 2) return { x: radius * (2 * reflect(p.x + p.vx * distance / (2 * radius)) - 1), y, z: 0 };
-  const travel = p.along + p.speed * distance;
-  const chord = 2 * p.half;
-  const theta = p.direction + Math.floor(travel / chord) * p.turn;
-  const along = travel % chord - p.half;
-  const c = Math.cos(theta), s = Math.sin(theta);
-  return { x: along * c - p.offset * s, y, z: along * s + p.offset * c };
-}
-
-return {thermalScale, particleCount, resetParticles, speeds, refresh, position};
-})();
-// labs/units.js
-const module49 = (() => {
-// Both conjugate pairs give joules when multiplied.
-const plane = { name: "Area", symbol: "A", unit: "m²", pressure: "Line pressure", pUnit: "N/m" };
-const space = { name: "Volume", symbol: "V", unit: "L", pressure: "Pressure", pUnit: "kPa" };
-const units = dim => dim === 2 ? plane : space;
-
-return {units};
-})();
 // labs/chart.js
-const module50 = (() => {
+const module51 = (() => {
 const { R, entropyChange } = module1;
-const { units } = module49;
+const { units } = module12;
 
 const line = (x1, y1, x2, y2, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
 const label = (x, y, s, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${s}</text>`;
@@ -5112,11 +5269,11 @@ function chart(frame, ts = false) {
 return {pressureMax, pressureText, chart};
 })();
 // labs/chamber.js
-const module51 = (() => {
-const { iso, isoPlane, isoRing } = module13;
-const { position, particleCount } = module48;
-const { units } = module49;
-const { pressureText } = module50;
+const module52 = (() => {
+const { iso, isoPlane, isoRing } = module16;
+const { position, particleCount } = module11;
+const { units } = module12;
+const { pressureText } = module51;
 
 // Orthographic projection. The depth of a circular rim is 17 units for a
 // radius of 102. The scale reads the height at the side of the piston.
@@ -5307,19 +5464,19 @@ function chamber(frame, movable) {
 return {heightFor, travelHeight, dial, scale, isoHeight, particleProjection, moveParticles, chamber};
 })();
 // labs/models.js
-const module52 = (() => {
+const module53 = (() => {
 const { choice, define, range } = module0;
 const { state, process, paths, carnot, defaultInteractions } = module1;
 const { hottest, gasFloor, firstFloor, hotFloor, coldLimits } = module2;
 const { engineCycle } = module3;
 const { contact } = module4;
 const { contactStage } = module10;
-const { contactChart } = module11;
-const { systems } = module45;
-const { crank } = module46;
-const { crankTimeline } = module47;
-const { chamber } = module51;
-const { chart } = module50;
+const { contactChart } = module14;
+const { systems } = module48;
+const { crank } = module49;
+const { crankTimeline } = module50;
+const { chamber } = module52;
+const { chart } = module51;
 
 const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
 const model = choice("Equation of state", [
@@ -5389,6 +5546,7 @@ const temperature = define({
   clock: {end:1, pace:()=>1/6, step:.1, unit:"fraction"},
   pictures: {stage:contactStage, chart:contactChart}, plots:["slope","equilibrium","atoms"],
   params: {
+    dim,
     ta: range("Helium · initial temperature", [150,900,5], 600, {unit:"K"}),
     tb: range("Argon · initial temperature", [150,900,5], 300, {unit:"K"}),
     na: range("Helium", [.5,4,.1], 1, {unit:"mol"}),
@@ -5467,123 +5625,6 @@ const labs = [gas, temperature, first, engine, machine, ...processLabs];
 
 return {gas, temperature, first, engine, machine, labs};
 })();
-// labs/distributions.js
-const module53 = (() => {
-const { corrections } = module1;
-const { thermalScale, speeds } = module48;
-const { units } = module49;
-
-// Radial density of d independent N(0, σ²) components, with v in m/s.
-function speedLaw({ dim, T }) {
-  const sigma = thermalScale(T);
-  const density = v => {
-    if (v < 0) return 0;
-    const x = v / sigma;
-    return (dim === 2 ? x : Math.sqrt(2 / Math.PI) * x ** 2) * Math.exp(-x * x / 2) / sigma;
-  };
-  return {
-    density, sigma,
-    mode: sigma * Math.sqrt(dim - 1),
-    mean: sigma * (dim === 2 ? Math.sqrt(Math.PI / 2) : Math.sqrt(8 / Math.PI)),
-    rms: sigma * Math.sqrt(dim),
-  };
-}
-
-// Keep common scales over a temperature interval so broadening is visible.
-// Never discard a particle in the tail. The histogram integrates to one.
-function histogram(values, sigma) {
-  const bound = Math.max(5 * sigma, ...values);
-  const scales = [100, 150, 250, 400, 650, 1000, 2500, 4000, 6500, 10000, 15000, 25000, 40000];
-  const max = scales.find(limit => limit >= bound) ?? Math.ceil(bound / 5000) * 5000;
-  const counts = Array(25).fill(0);
-  const width = max / counts.length;
-  for (const v of values) counts[Math.min(counts.length - 1, Math.floor(v / width))]++;
-  const density = counts.map(n => n / (values.length * width));
-  return { counts, width, max, density };
-}
-
-const ticks = n => Array.from({ length: n + 1 }, (_, i) => i / n);
-const fmt = n => Number(n.toFixed(2));
-const text = (x, y, str, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${str}</text>`;
-
-function speedChart(gas) {
-  const law = speedLaw(gas);
-  const { counts, width, max, density } = histogram(speeds(gas), law.sigma);
-  const top = 48, base = 255, left = 74, right = 484;
-  const x = v => fmt(left + (right - left) * v / max);
-  // Include the analytical peak even when this finite sample misses it.
-  // Round the tick interval in the displayed units (10⁻³ s/m).
-  const peak = 1000 * Math.max(...density, law.density(law.mode), 9 / max);
-  const step = 4 * 10 ** Math.floor(Math.log10(peak / 8));
-  const ymax = Math.ceil(peak / step) * step;
-  const y = p => fmt(base - (base - top) * p * 1000 / ymax);
-  const curve = ticks(140).map(t => [x(max * t), y(law.density(max * t))]);
-  const markers = [
-    ["Mode", law.mode, "ink", "4 3"],
-    ["Mean", law.mean, "blue", "7 3"],
-    ["RMS", law.rms, "accent", "2 2"],
-  ];
-  return `<g font-size="16" fill="currentColor">
-    <g fill="var(--ink)" font-size="18" font-weight="600">${text(12, 25, Number(gas.T.toFixed(1)) + " K", "start")}</g>
-    <g stroke="var(--grid)">
-      ${ticks(4).map(t => `<path d="M${left} ${y(t * ymax / 1000)}H${right}"/>`).join("")}
-    </g>
-    ${ticks(4).map(t => text(left - 9, y(t * ymax / 1000) + 5, Number((t * ymax).toPrecision(3)), "end")).join("")}
-    ${ticks(5).map(t => text(x(t * max), base + 21, Math.round(t * max))).join("")}
-    <path d="M${left} ${top}V${base}H${right}" fill="none" stroke="var(--edge)"/>
-    <g fill="var(--ink)" font-size="17">
-      <g transform="translate(15 151) rotate(-90)">${text(0, 0, "Density (10⁻³ s/m)")}</g>
-      ${text((left + right) / 2, 304, "Speed (m/s)")}
-    </g>
-    <g class="bins" fill="var(--blue)" fill-opacity=".4">
-      ${density.map((p, i) => `<rect x="${x(width * i) + 1}" y="${y(p)}" width="${(right - left) / counts.length - 2}" height="${fmt(base - y(p))}"><title>${i * width}–${(i + 1) * width} m/s · ${counts[i]} particle${counts[i] === 1 ? "" : "s"}</title></rect>`).join("")}
-    </g>
-    <path class="density" d="M${curve.join("L")}" stroke="var(--accent)" stroke-width="3" fill="none"/>
-    ${markers.map(([name, v, colour, dash], i) => `<g fill="var(--${colour})" font-size="18">
-      <path d="M${x(v)} ${top}V${base}" stroke="var(--${colour})" stroke-width="1.6" stroke-dasharray="${dash}"/>
-      ${text(176 + i * 134, 25, name + " " + Math.round(v))}
-    </g>`).join("")}
-  </g>`;
-}
-
-const signed = n => (n > 0 ? "+" : n < 0 ? "−" : "") + Number(Math.abs(n).toPrecision(4));
-
-// Compare models at the same temperature, size and amount. The bars share
-// a zero and a linear pressure scale, including the small third virial term.
-function correctionChart(gas) {
-  const { ideal, excluded, attraction, third } = corrections(gas);
-  const { pUnit, name } = units(gas.dim);
-  const virial = gas.model === "virial";
-  const rows = [
-    [virial ? "Repulsion (B₂)" : "Excluded " + name.toLowerCase(), excluded],
-    [virial ? "Attraction (B₂)" : "Attraction", attraction],
-  ];
-  if (virial) rows.push(["Third virial (B₃)", third]);
-  rows.push(["Net change", gas.P - ideal]);
-  // With a = b = 0 every bar has zero length.
-  const max = Math.max(...rows.map(([, v]) => Math.abs(v))) || 1;
-  const zero = 276;
-  return `<g fill="var(--ink)" font-size="18">
-    ${text(16, 25, "Pressure corrections (" + pUnit + ")", "start")}
-    ${text(492, 25, "Z = " + (gas.P / ideal).toFixed(4), "end")}
-    <g stroke="var(--line)"><path d="M16 45H494M16 251H494M${zero} 45V251"/></g>
-    ${rows.map(([label, value], i) => {
-      const y = 45 + (i + 0.5) * 206 / rows.length;
-      const length = 112 * value / max;
-      const colour = value < 0 ? "blue" : "accent";
-      return `<g transform="translate(0 ${y})" font-size="17" font-weight="${i === rows.length - 1 ? 600 : 400}">
-        ${text(16, 6, label, "start")}
-        <rect x="${zero + Math.min(length, 0)}" y="-10" width="${Math.abs(length)}" height="20" fill="var(--${colour})" fill-opacity=".8"/>
-        ${text(492, 6, signed(value), "end")}
-      </g>`;
-    }).join("")}
-    ${text(16, 287, "Ideal  " + ideal.toFixed(2) + " " + pUnit, "start")}
-    ${text(492, 287, "Model  " + gas.P.toFixed(2) + " " + pUnit, "end")}
-  </g>`;
-}
-
-return {speedLaw, histogram, speedChart, correctionChart};
-})();
 // labs/spectrum.js
 const module54 = (() => {
 const { blackbodyRGB, peakMicrons, relativeRadiance } = module8;
@@ -5654,11 +5695,11 @@ return {spectrumChart};
 // labs/space-engines.js
 const module55 = (() => {
 const { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, label } = module6;
-const { linkage } = module19;
-const { sliderCrank, mechanism } = module15;
-const { camPosition } = module24;
-const { detail } = module16;
-const { stroke } = module39;
+const { linkage } = module22;
+const { sliderCrank, mechanism } = module18;
+const { camPosition } = module27;
+const { detail } = module19;
+const { stroke } = module42;
 
 const turn=2*Math.PI;
 function callout(c,x,title,point) {
@@ -5834,9 +5875,9 @@ return {stirlingSpace, pistonSpace};
 // labs/space-flow.js
 const module56 = (() => {
 const { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, add, label } = module6;
-const { jetReadings, tracer } = module35;
-const { endView } = module27;
-const { station } = module34;
+const { jetReadings, tracer } = module38;
+const { endView } = module30;
+const { station } = module37;
 
 // Use the projected positions, including when the camera is behind
 // the apparatus. The text stays horizontal and outside the moving parts.
@@ -6097,10 +6138,10 @@ const module57 = (() => {
 const { scene, circle, ink, soft, paper, wall, hot, cold, label, repeat } = module6;
 const { stirlingSpace, pistonSpace } = module55;
 const { plantSpace, rocketSpace, ductSpace, vortexSpace } = module56;
-const { particleCount, position } = module48;
-const { heightFor, isoHeight, dial, scale } = module51;
+const { particleCount, position } = module11;
+const { heightFor, isoHeight, dial, scale } = module52;
 const { contactSpace } = module10;
-const { units } = module49;
+const { units } = module12;
 
 
 function gasSpace(f,movable) {
@@ -6182,14 +6223,14 @@ const module58 = (() => {
 // TeXCast calls svg() in Node for a PDF page and mount() in the live deck.
 // Every mount has its own clock. A slide's time is the lab's path position
 // (one per leg), so reversing a transition reproduces the same picture.
-const { labs, gas, first, engine, machine } = module52;
+const { labs, gas, first, engine, machine } = module53;
 const { Run } = module5;
 const { settle } = module0;
-const { particleProjection, travelHeight } = module51;
+const { particleProjection, travelHeight } = module52;
 const { particleRGB } = module9;
-const { speedChart, correctionChart } = module53;
+const { speedChart, correctionChart } = module13;
 const { spectrumChart } = module54;
-const { flywheelChart } = module25;
+const { flywheelChart } = module28;
 const { cameraState, projectionCamera } = module6;
 const { spatial } = module57;
 
@@ -6244,7 +6285,8 @@ function populate(svg, frame, seconds) {
 
 function pictureOf(run, options, seconds) {
   const { demo } = run;
-  const { picture, depth } = options;
+  const { picture } = options;
+  const depth = options.depth && !(demo.name==="temperature" && run.frame.gas.dim===2);
   const frame = { ...run.frame, depth, light:options.theme==="light", camera:projectionCamera(depth,options.camera), plot:options.plot, front: !depth };
   if (picture === "stage") {
     const projected = frame.camera && spatial(demo,frame);

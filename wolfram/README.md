@@ -12,16 +12,19 @@ From a kernel in the repository root, try the following.
 Get["wolfram/Models.wl"]
 LabResult[3, {1, 600, 300, 2, 10, 0, 3}]
 N[LabResult[13, {300, 6, 50, 50}]]
-N[LabResult[15, {600, 300, 1, 2, 1}]]
+N[LabResult[15, {600, 300, 1, 2, 1, 2}]]
+N[LabResult[15, {600, 300, 1, 2, 1, 3}]]
 ```
 
 The Carnot result gives signed heat from the hot bath, signed heat from
 the cold bath and work in joules. The vortex result gives cold and hot
-temperatures in kelvin and cooling in kJ/kg. The final example brings
+temperatures in kelvin and cooling in kJ/kg. The last two examples bring
 one mole at 600 K into thermal contact with two moles at 300 K. Both
-monatomic gases reach 400 K and their combined entropy increases by
-about 2.119 J/K. Change the last argument to `1/2` to transfer half
-the heat required for equilibrium. The [input and output
+monatomic gases reach 400 K. Their combined entropy increases by about
+1.413 J/K in 2D and 2.119 J/K in 3D. Change the fifth input to `1/2`
+to transfer half the heat required for equilibrium. The sixth input
+selects fixed area in 2D or fixed volume in 3D. Five-input calls and legacy
+seven-input calls with two trailing zeros retain the original 3D behaviour. The [input and output
 table](../docs/rust.md#model-rows) covers every ID. Supply the stated
 inputs or pad the remaining positions with zeros. Use valid lab settings.
 The symbolic expressions assume their physical domain and allow symbols
@@ -38,14 +41,18 @@ wolframscript -file wolfram/Check.wls
 mathics -q -f wolfram/Check.wls
 ```
 
-[Check.wls](Check.wls) evaluates 21 symbolic identities and compares the
+[Check.wls](Check.wls) evaluates 25 symbolic identities and compares the
 package's three outputs for every row of the [shared table](../oracle/models.csv).
 For example, it checks hydrogen balance for both fuels and expresses the
 shortfall from maximum vortex cooling as a non-negative square at a fixed
 non-negative temperature gap.
 
-For thermal contact, the checks conserve total energy and differentiate
-the entropy twice with respect to the transferred fraction $f$. If $Q_{\rm eq}$
+For thermal contact, each gas has heat capacity $C_i=d n_i R/2$ in
+$d$ dimensions. The checks show that switching from 2D to 3D preserves
+both temperatures at any fixed progress and multiplies the entropy
+change by $3/2$. In each dimension they check energy conservation and
+differentiate the entropy twice with respect to the transferred
+fraction $f$. If $Q_{\rm eq}$
 is the signed equilibration heat from A to B in joules, the slope is
 $Q_{\rm eq}(1/T_B-1/T_A)$. The curvature is
 $-Q_{\rm eq}^2(1/(C_A T_A^2)+1/(C_B T_B^2))$. For unequal starting temperatures
