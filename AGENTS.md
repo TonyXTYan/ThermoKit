@@ -4,7 +4,7 @@ For AI agents that work on ThermoKit.
 
 ## Where it stands
 
-ThermoKit is for thermodynamics and statistical mechanics, beside SRKit, GRKit and QMKit. Only the repository is set up. Build something only when Tony asks for it: what comes first, in which languages and in which layout is [open](.ai/memory/project_open-questions.md).
+ThermoKit is for thermodynamics and statistical mechanics, beside SRKit, GRKit and QMKit. The first three labs use the ideal gas model. The [README](README.md) gives the build and checks. Keep the gallery self-contained and preserve the [credits](THIRD_PARTY_NOTICES.md) in the offline file.
 
 ## Rules
 

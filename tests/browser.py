@@ -1,0 +1,88 @@
+"""Optional browser checks. Supply only dist/index.html to a network-isolated Chromium."""
+import shutil
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+bundle = Path(__file__).resolve().parents[1] / "dist" / "index.html"
+address = "http://localhost/thermokit/"
+errors = []
+
+
+def serve(route):
+    if route.request.url == address:
+        route.fulfill(path=bundle, content_type="text/html; charset=utf-8")
+    else:
+        errors.append(route.request.url)
+        route.abort()
+
+
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch(executable_path=shutil.which("chromium"))
+    page = browser.new_page(offline=True, reduced_motion="reduce")
+    page.set_default_timeout(4000)
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("**/*", serve)
+    page.goto(address)
+    page.click("#motion")
+    handle = page.locator("#piston circle").bounding_box()
+    x, y = handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y + 120, steps=5)
+    page.mouse.up()
+    assert page.input_value("#volume") == "8"
+    page.select_option("#kind", "isochoric")
+    assert page.is_hidden("#volume") and page.is_visible("#finalT")
+    page.fill("#finalT", "600")
+    assert "600.0" in page.inner_text("#readings")
+    page.click("#reset")
+    assert page.input_value("#volume") == "24"
+    page.click("#guide")
+    page.keyboard.press("Escape")
+    page.click('nav a[href="#first-law"]')
+    page.click("#next")
+    page.click("#next")
+    a = page.inner_text("#energy")
+    page.select_option("#route", "expand")
+    assert page.input_value("#time") == "2" and page.inner_text("#energy") != a
+    page.click("#previous")
+    page.click("#play")
+    page.wait_for_function("Number(document.querySelector('#time').value) > 1.05")
+    page.click("#play")
+    page.click('nav a[href="#carnot"]')
+    page.select_option("#mode", "pump")
+    page.fill("#hot", "600")
+    page.fill("#time", "2.5")
+    page.click("#switch")
+    assert "COP 2.00" in page.inner_text("#caption")
+    page.click("#theme")
+    page.click("#share")
+    saved = page.input_value("article input")
+    page.keyboard.press("Escape")
+    before = page.inner_text("#energy")
+    page.click("#reset")
+    page.goto(saved)
+    page.wait_for_selector("html[data-theme=light]")
+    assert page.inner_text("#energy") == before and page.input_value("#time") == "2.5"
+    with page.expect_download() as event:
+        page.click("#save")
+    svg = ET.parse(event.value.path())
+    assert "Temperature" in svg.getroot()[0].text
+    page.click("#credits")
+    assert "MIT License" in page.inner_text("dialog")
+    page.click("#close")
+    for width in [320, 390, 768, 1024, 1440]:
+        page.set_viewport_size({"width": width, "height": 820})
+        for name in ["ideal-gas", "first-law", "carnot"]:
+            page.click(f'nav a[href="#{name}"]')
+            page.wait_for_selector(f'nav a[aria-current][href="#{name}"]')
+            assert page.evaluate("document.body.scrollWidth <= innerWidth"), (width, name)
+            assert "NaN" not in page.inner_text("body")
+    page.goto(saved + "&embed=1")
+    page.wait_for_selector("html.embed")
+    assert not page.is_visible("header")
+    browser.close()
+assert not errors, errors
+print("Browser passed with only the standalone document supplied")
