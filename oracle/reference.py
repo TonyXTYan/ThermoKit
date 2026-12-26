@@ -1,4 +1,4 @@
-"""Reference states and work from high-precision quadrature, in mol, K, L, kPa and J."""
+"""Quadrature in mol, K and J, using L and kPa in 3D or m² and N/m in 2D."""
 
 import sys
 from decimal import Decimal as D, getcontext
@@ -32,7 +32,7 @@ def work(nrt, volume_ratio, power):
     raise ArithmeticError("Work integral did not converge")
 
 
-def cases():
+def cases(dim):
     # Vertices carry the exponent for the leg into them. A fixed volume gives zero work.
     def path(n, t, v, legs):
         start = n * R * t
@@ -41,22 +41,25 @@ def cases():
             w += work(n * R * t, D(volume) / v, power)
             t, v = temperature, volume
             pv = n * R * t
-            du = (pv - start) * 3 / 2
-            yield name, pv / v, v, t, pv * 3 / 2, w, du + w, du
+            du = (pv - start) * dim / 2
+            yield name, pv / v, v, t, pv * dim / 2, w, du + w, du
 
+    # P V^(5/3) stays fixed in 3D, P V² in 2D. The integration variable is x³ = V/V₀.
+    power = 5 if dim == 3 else 6
+    t_end = D(300) * 4 / 9 if dim == 3 else D(300) * 24 / 81
     for leg in [("gas", 300, 24, 0), ("isothermal", 300, 12, 3),
                 ("isobaric", 600, 48, 0), ("isochoric", 600, 24, 0),
-                ("adiabatic", D(300) * 4 / 9, 81, 5)]:
+                ("adiabatic", t_end, 81, power)]:
         yield from path(1, 300, 24, [leg])
     yield from path(1, 300, 24, [("heat", 600, 24, 0), ("heat-first", 1200, 48, 0)])
     yield from path(1, 300, 24, [("expand", 600, 48, 0), ("expand-first", 1200, 48, 0)])
 
-    # T^3 V^2 is constant along each adiabat. The hot isotherm doubles the volume.
-    factor = D(8).sqrt()
-    yield from path(1, 600, 10, [("B", 600, 20, 3), ("C", 300, 20 * factor, 5),
-                                 ("D", 300, 10 * factor, 3), ("A", 600, 10, 5)])
-    yield from path(1, 600, 10, [("back-D", 300, 10 * factor, 5), ("back-C", 300, 20 * factor, 3),
-                                 ("back-B", 600, 20, 5), ("back-A", 600, 10, 3)])
+    # T^dim V² is constant along each adiabat. The cold temperature is half the hot one.
+    factor = D(8).sqrt() if dim == 3 else D(2)
+    yield from path(1, 600, 10, [("B", 600, 20, 3), ("C", 300, 20 * factor, power),
+                                 ("D", 300, 10 * factor, 3), ("A", 600, 10, power)])
+    yield from path(1, 600, 10, [("back-D", 300, 10 * factor, power), ("back-C", 300, 20 * factor, 3),
+                                 ("back-B", 600, 20, power), ("back-A", 600, 10, 3)])
 
 
 def number(x):
@@ -64,8 +67,9 @@ def number(x):
 
 
 lines = ["case,P,V,T,U,W,Q,dU"]
-for case, *values in cases():
-    lines.append(",".join([case, *map(number, values)]))
+for dim, prefix in [(3, ""), (2, "2D-")]:
+    for case, *values in cases(dim):
+        lines.append(",".join([prefix + case, *map(number, values)]))
 table = "\n".join(lines) + "\n"
 if sys.argv[1:] == ["--check"]:
     if Path(__file__).with_name("cases.csv").read_text() != table:

@@ -5,6 +5,7 @@ import { Run } from "../labs/kit/run.js";
 import { labs, gas, first, engine } from "../labs/models.js";
 import { pressureMax } from "../labs/chart.js";
 import { R } from "../js/thermo.js";
+import { position } from "../labs/particles.js";
 
 for (const demo of labs) {
   test(`${demo.name} settings, playback and SVG stay in range`, () => {
@@ -51,6 +52,37 @@ test("the experiments match their prompts", () => {
   assert.equal(machine.frame.path.copHeating, 2);
   assert.ok(machine.frame.gas.W < 0);
   assert.equal(machine.frame.gas.dU, 0);
+});
+
+test("particle tracks stay inside the circular or flat chamber, including after reflections", () => {
+  for (const dim of [2, 3]) {
+    for (let i = 0; i < 136; i++) {
+      let previous = position(i, dim, 0, 0);
+      for (let d = 1; d <= 500; d++) {
+        const p = position(i, dim, d, d / 80);
+        assert.ok(p.y >= 0 && p.y <= 1 && Math.hypot(p.x, p.z) <= 97);
+        if (dim === 2) assert.equal(p.z, 0);
+        // A wall reflection must not teleport the particle to another chord.
+        assert.ok(Math.hypot(p.x - previous.x, p.z - previous.z) < 6);
+        previous = p;
+      }
+    }
+  }
+});
+
+test("the T–S diagram has vertical adiabats in both dimensions and cycle directions", () => {
+  for (const dim of ["2", "3"]) {
+    for (const mode of ["engine", "fridge"]) {
+      const run = new Run(engine, { dim, mode });
+      const leg = mode === "engine" ? 1 : 0;
+      const xs = [leg, leg + 0.5, leg + 1].map(t => {
+        run.seek(t);
+        const svg = engine.pictures.chart(run.frame, true);
+        return Number(svg.match(/<circle cx="([^"]+)" cy="[^"]+" r="5.5"/)[1]);
+      });
+      assert.ok(Math.max(...xs) - Math.min(...xs) < 1e-8);
+    }
+  }
 });
 
 test("the release carries its own scripts, styles and attribution", () => {

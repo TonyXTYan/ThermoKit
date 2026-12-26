@@ -1,5 +1,5 @@
 // Reversible, quasistatic paths of a fixed amount of monatomic ideal gas.
-// Q enters the gas and W is done by the gas. Energies are in J (1 kPa L = 1 J).
+// Q enters the gas and W is done by the gas. 1 kPa·L = 1 (N/m)·m² = 1 J.
 // The molar gas constant R = N_A k_B in J/(mol K), from the defining SI constants
 // https://www.bipm.org/en/measurement-units/si-defining-constants
 export const R = 6.02214076e23 * 1.380649e-23;
@@ -9,20 +9,24 @@ function positive(value, name) {
   return value;
 }
 
-/** An equilibrium state with amount n (mol), absolute T (K), V (L) and absolute P (kPa).
- * Three translational degrees of freedom give U = 3 nRT / 2 by equipartition. */
-export function state(n, T, V) {
+/** Equilibrium at amount n (mol) and absolute T (K). In 3D, V is volume (L)
+ * and P is pressure (kPa). In 2D, V holds area (m²) and P is force per unit
+ * length (N/m). Equipartition gives nRT/2 per translational dimension. */
+export function state(n, T, V, dim = 3) {
+  if (dim !== 2 && dim !== 3) throw new RangeError("Gas dimension must be 2 or 3");
   const PV = positive(n, "Amount") * R * positive(T, "Temperature");
-  const P = positive(PV / positive(V, "Volume"), "Pressure");
-  return { n, T, V, P, U: positive(1.5 * PV, "Energy") };
+  const P = positive(PV / positive(V, dim === 2 ? "Area" : "Volume"), "Pressure");
+  return { n, T, V, P, dim, U: positive((dim / 2) * PV, "Energy") };
 }
+
+const energyChange = (a, b) => (a.dim / 2) * a.n * R * (b.T - a.T);
 
 // Integrate W = ∫ P dV, then use ΔU = Q − W. For an adiabat Q is zero by definition.
 function work(a, b, kind) {
   switch (kind) {
     case "isochoric": return 0;
     case "isobaric": return a.P * (b.V - a.V);
-    case "adiabatic": return 1.5 * a.n * R * (a.T - b.T);
+    case "adiabatic": return -energyChange(a, b);
     case "isothermal": {
       const change = (b.V - a.V) / a.V;
       const logRatio = Math.abs(change) < 0.5 ? Math.log1p(change) : Math.log(b.V / a.V);
@@ -35,25 +39,25 @@ function work(a, b, kind) {
 // Accumulate from a common starting state to avoid drift in the internal energy.
 function advance(initial, from, to, kind) {
   const W = from.W + work(from, to, kind);
-  const dU = 1.5 * initial.n * R * (to.T - initial.T);
+  const dU = energyChange(initial, to);
   const Q = kind === "adiabatic" ? from.Q : W + dU;
   if (!Number.isFinite(W) || !Number.isFinite(Q)) throw new RangeError("Energy transfer out of range");
   return { ...to, Q, W, dU };
 }
 
-function endpoint({ n, T, V }, kind, x) {
-  // From dU = −P dV along an adiabat, (3/2) dT/T = −dV/V.
-  if (kind === "isochoric") return state(n, x, V);
-  positive(x, "Volume");
-  if (kind === "isobaric") return state(n, T * (x / V), x);
-  if (kind === "adiabatic") return state(n, T * (V / x) ** (2 / 3), x);
-  if (kind === "isothermal") return state(n, T, x);
+function endpoint({ n, T, V, dim }, kind, x) {
+  // From dU = −P dV along an adiabat, (dim/2) dT/T = −dV/V.
+  if (kind === "isochoric") return state(n, x, V, dim);
+  positive(x, dim === 2 ? "Area" : "Volume");
+  if (kind === "isobaric") return state(n, T * (x / V), x, dim);
+  if (kind === "adiabatic") return state(n, T * (V / x) ** (2 / dim), x, dim);
+  if (kind === "isothermal") return state(n, T, x, dim);
   throw new RangeError("Unknown process " + kind);
 }
 
-const origin = (s) => ({ ...state(s.n, s.T, s.V), Q: 0, W: 0, dU: 0 });
+const origin = (s) => ({ ...state(s.n, s.T, s.V, s.dim), Q: 0, W: 0, dU: 0 });
 
-/** Take one leg to volume x in litres, or to temperature x in kelvin for an
+/** Take one leg to x (L in 3D, m² in 2D), or to temperature x in kelvin for an
  * isochoric leg. The returned Q, W and dU refer to this leg alone. */
 export function process(start, kind, x) {
   const a = origin(start);
@@ -61,7 +65,7 @@ export function process(start, kind, x) {
 }
 
 // Prescribe the exact corners so that a closed cycle returns to its initial state.
-// The parameter t counts legs, with linear progress in volume (T at constant V).
+// The parameter t counts legs, with linear progress in V (T at constant V).
 function route(corners, kinds) {
   const states = [origin(corners[0])];
   for (const [i, kind] of kinds.entries()) {
@@ -80,13 +84,13 @@ function route(corners, kinds) {
   return { states, kinds, at, Q, W, dU };
 }
 
-/** Two routes to (pFactor P, vFactor V), at fixed volume first and then at
+/** Two routes to (pFactor P, vFactor V), at fixed V first and then at
  * fixed pressure first. states[i] and at(t) include cumulative Q, W and dU. */
 export function paths(start, pFactor, vFactor) {
   const a = origin(start);
-  const b = state(a.n, a.T * positive(pFactor, "Pressure factor"), a.V);
-  const c = state(a.n, a.T * positive(vFactor, "Volume factor"), a.V * vFactor);
-  const end = state(a.n, b.T * vFactor, c.V);
+  const b = state(a.n, a.T * positive(pFactor, "Pressure factor"), a.V, a.dim);
+  const c = state(a.n, a.T * positive(vFactor, "Expansion factor"), a.V * vFactor, a.dim);
+  const end = state(a.n, b.T * vFactor, c.V, a.dim);
   return [
     route([a, b, end], ["isochoric", "isobaric"]),
     route([a, c, end], ["isobaric", "isochoric"]),
@@ -97,13 +101,13 @@ export function paths(start, pFactor, vFactor) {
  * output for work input. Qhot and Qcold are signed heats entering the gas.
  * The efficiency and both coefficients of performance describe the reservoir
  * pair, independent of which direction is being displayed. */
-export function carnot(n, hot, cold, ratio, V0 = 10, reverse = false) {
-  const a = state(n, hot, V0);
+export function carnot(n, hot, cold, ratio, V0 = 10, reverse = false, dim = 3) {
+  const a = state(n, hot, V0, dim);
   if (positive(cold, "Cold temperature") >= hot) throw new RangeError("Cold temperature must be below hot");
   if (positive(ratio, "Expansion ratio") <= 1) throw new RangeError("Expansion ratio must exceed one");
-  const b = state(n, hot, V0 * ratio);
-  const d = state(n, cold, V0 * (hot / cold) ** 1.5);
-  const c = state(n, cold, d.V * ratio);
+  const b = state(n, hot, V0 * ratio, dim);
+  const d = state(n, cold, V0 * (hot / cold) ** (dim / 2), dim);
+  const c = state(n, cold, d.V * ratio, dim);
   const corners = [a, b, c, d, a];
   const kinds = ["isothermal", "adiabatic", "isothermal", "adiabatic"];
   const path = reverse ? route(corners.reverse(), kinds.reverse()) : route(corners, kinds);

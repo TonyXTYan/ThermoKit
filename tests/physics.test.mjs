@@ -8,6 +8,7 @@ function close(actual, expected, tolerance = 1e-12) {
 }
 
 function checkBalance(start, s) {
+  assert.equal(s.dim, start.dim);
   close(s.P * s.V, s.n * R * s.T);
   close(s.dU, s.U - start.U);
   close(s.Q - s.W, s.dU);
@@ -16,11 +17,33 @@ function checkBalance(start, s) {
 test("molar gas law, pressure in kPa and work in J", () => {
   close(R, 8.31446261815324);
   const gas = state(1, 300, 24);
+  assert.equal(gas.dim, 3);
   close(gas.U, 1.5 * gas.P * gas.V);
   for (const factor of [0.5, 2, 5]) {
     close(state(factor, 300, 24).P, gas.P * factor);
     close(state(1, 300 * factor, 24).P, gas.P * factor);
     close(state(1, 300, 24 * factor).P, gas.P / factor);
+  }
+});
+
+test("a planar gas has U = PA and doubles T on adiabatic compression to half the area", () => {
+  const gas = state(1, 300, 16, 2);
+  assert.equal(gas.dim, 2);
+  close(gas.P, R * 300 / 16);
+  close(gas.U, gas.P * gas.V);
+  const compressed = process(gas, "adiabatic", 8);
+  close(compressed.T, 600);
+  close(compressed.P, 4 * gas.P);
+  close(compressed.W, -gas.U);
+  assert.equal(compressed.Q, 0);
+  checkBalance(gas, compressed);
+
+  const [heat, expand] = paths(gas, 2, 2);
+  close(heat.at(1).Q, gas.U); // C_A = nR
+  close(expand.at(1).Q, 2 * gas.U); // C_P = 2nR
+  for (const path of [heat, expand]) {
+    close(path.dU, 3 * gas.U);
+    for (const t of [0, 0.5, 1, 1.5, 2]) checkBalance(gas, path.at(t));
   }
 });
 
@@ -83,6 +106,27 @@ function area(path) {
   return total;
 }
 
+test("2D Carnot adiabats preserve TA while cycle work and efficiency are dimension independent", () => {
+  for (const reverse of [false, true]) {
+    const planar = carnot(1, 600, 300, 3, 10, reverse, 2);
+    const spatial = carnot(1, 600, 300, 3, 10, reverse);
+    close(planar.at(2).V, 60); // area ratio r times the temperature ratio
+    close(planar.W, spatial.W);
+    close(planar.efficiency, spatial.efficiency);
+    close(area(planar), planar.W, 1e-8);
+    for (let t = 0; t <= 4; t += 0.125) checkBalance(planar.at(0), planar.at(t));
+    for (const [i, kind] of planar.kinds.entries()) {
+      if (kind !== "adiabatic") continue;
+      const start = planar.at(i);
+      for (const t of [i + 0.5, i + 1]) {
+        const s = planar.at(t);
+        close(s.Q, start.Q);
+        close(s.T * s.V, start.T * start.V);
+      }
+    }
+  }
+});
+
 test("reversing a Carnot engine retraces the loop, reversing signed heat and work", () => {
   for (const [n, hot, cold, ratio, V0] of [[1, 600, 300, 2], [0.25, 750, 250, 3, 9]]) {
     const engine = carnot(n, hot, cold, ratio, V0);
@@ -124,6 +168,10 @@ test("reversing a Carnot engine retraces the loop, reversing signed heat and wor
 
 test("invalid states, processes and cycles are rejected before plotting", () => {
   const gas = state(1, 300, 20);
+  for (const dim of [1, 2.5, 4, "2", NaN]) {
+    assert.throws(() => state(1, 300, 20, dim), RangeError);
+    assert.throws(() => carnot(1, 600, 300, 2, 10, false, dim), RangeError);
+  }
   for (const bad of [0, -1, NaN, Infinity, "4"]) {
     assert.throws(() => state(bad, 300, 20), RangeError);
     assert.throws(() => state(1, bad, 20), RangeError);

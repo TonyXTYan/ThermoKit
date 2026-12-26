@@ -41,7 +41,6 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .instruments { display:grid; grid-template-columns:1fr 1fr; gap:1vw; align-items:center; min-height:0 }
 #device,#plot { display:flex; flex-direction:column; align-items:center; gap:14px; min-height:0 }
 #stage,#chart { display:block; width:100%; max-height:calc(100svh - var(--head) - 228px); color:var(--soft); user-select:none; overflow:visible }
-#stage.free { touch-action:pan-x pinch-zoom }
 #stage.free #piston { cursor:ns-resize }
 #stage.free #piston:hover circle { fill:var(--well); stroke:var(--accent) }
 #caption,#legend { display:flex; justify-content:center; align-items:center; font-size:13px; color:var(--soft); gap:4px 14px; min-height:24px; flex-wrap:wrap }
@@ -58,7 +57,11 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .buttons,#timeline,.panelhead,.balance { display:flex; align-items:center; gap:8px }
 .buttons { flex-wrap:wrap }
 .transport .buttons { justify-content:center }
-#play,.views [aria-pressed="true"] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
+#dim { display:flex }
+#dim button { min-width:42px; padding:0 10px }
+#dim button:first-child { border-radius:var(--corner) 0 0 var(--corner) }
+#dim button:last-child { border-radius:0 var(--corner) var(--corner) 0 }
+#play,button[aria-pressed="true"] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
 #play { min-width:92px }
 #previous,#next { padding:0 8px }
 #time { flex:1 }
@@ -119,6 +122,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   .stage { padding:8px 10px 12px; gap:7px }
   .views { display:flex; justify-content:center; gap:4px }
   .views button { font-size:13px; min-height:32px }
+  .transport .buttons button { padding-inline:8px }
   .instruments { grid-template-columns:1fr }
   .stage:not(.show-plot) #plot,.show-plot #device,.show-plot #motion,.stage:not(.show-plot) #switch { display:none }
   #timeline { flex-wrap:wrap; justify-content:center; gap:4px }
@@ -169,6 +173,10 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
         <span id="leg"></span>
       </div>
       <div class="buttons">
+        <div id="dim" role="group" aria-label="Gas model">
+          <button value="3" title="Three-dimensional gas in a cylinder">3D</button>
+          <button value="2" title="Two-dimensional gas in a plane">2D</button>
+        </div>
         <button id="motion"></button>
         <button id="reset">Reset</button>
         <button id="switch"></button>
@@ -444,7 +452,7 @@ return {randomFrom, Run, stepOf};
 // js/thermo.js
 const module2 = (() => {
 // Reversible, quasistatic paths of a fixed amount of monatomic ideal gas.
-// Q enters the gas and W is done by the gas. Energies are in J (1 kPa L = 1 J).
+// Q enters the gas and W is done by the gas. 1 kPa·L = 1 (N/m)·m² = 1 J.
 // The molar gas constant R = N_A k_B in J/(mol K), from the defining SI constants
 // https://www.bipm.org/en/measurement-units/si-defining-constants
 const R = 6.02214076e23 * 1.380649e-23;
@@ -454,20 +462,24 @@ function positive(value, name) {
   return value;
 }
 
-/** An equilibrium state with amount n (mol), absolute T (K), V (L) and absolute P (kPa).
- * Three translational degrees of freedom give U = 3 nRT / 2 by equipartition. */
-function state(n, T, V) {
+/** Equilibrium at amount n (mol) and absolute T (K). In 3D, V is volume (L)
+ * and P is pressure (kPa). In 2D, V holds area (m²) and P is force per unit
+ * length (N/m). Equipartition gives nRT/2 per translational dimension. */
+function state(n, T, V, dim = 3) {
+  if (dim !== 2 && dim !== 3) throw new RangeError("Gas dimension must be 2 or 3");
   const PV = positive(n, "Amount") * R * positive(T, "Temperature");
-  const P = positive(PV / positive(V, "Volume"), "Pressure");
-  return { n, T, V, P, U: positive(1.5 * PV, "Energy") };
+  const P = positive(PV / positive(V, dim === 2 ? "Area" : "Volume"), "Pressure");
+  return { n, T, V, P, dim, U: positive((dim / 2) * PV, "Energy") };
 }
+
+const energyChange = (a, b) => (a.dim / 2) * a.n * R * (b.T - a.T);
 
 // Integrate W = ∫ P dV, then use ΔU = Q − W. For an adiabat Q is zero by definition.
 function work(a, b, kind) {
   switch (kind) {
     case "isochoric": return 0;
     case "isobaric": return a.P * (b.V - a.V);
-    case "adiabatic": return 1.5 * a.n * R * (a.T - b.T);
+    case "adiabatic": return -energyChange(a, b);
     case "isothermal": {
       const change = (b.V - a.V) / a.V;
       const logRatio = Math.abs(change) < 0.5 ? Math.log1p(change) : Math.log(b.V / a.V);
@@ -480,25 +492,25 @@ function work(a, b, kind) {
 // Accumulate from a common starting state to avoid drift in the internal energy.
 function advance(initial, from, to, kind) {
   const W = from.W + work(from, to, kind);
-  const dU = 1.5 * initial.n * R * (to.T - initial.T);
+  const dU = energyChange(initial, to);
   const Q = kind === "adiabatic" ? from.Q : W + dU;
   if (!Number.isFinite(W) || !Number.isFinite(Q)) throw new RangeError("Energy transfer out of range");
   return { ...to, Q, W, dU };
 }
 
-function endpoint({ n, T, V }, kind, x) {
-  // From dU = −P dV along an adiabat, (3/2) dT/T = −dV/V.
-  if (kind === "isochoric") return state(n, x, V);
-  positive(x, "Volume");
-  if (kind === "isobaric") return state(n, T * (x / V), x);
-  if (kind === "adiabatic") return state(n, T * (V / x) ** (2 / 3), x);
-  if (kind === "isothermal") return state(n, T, x);
+function endpoint({ n, T, V, dim }, kind, x) {
+  // From dU = −P dV along an adiabat, (dim/2) dT/T = −dV/V.
+  if (kind === "isochoric") return state(n, x, V, dim);
+  positive(x, dim === 2 ? "Area" : "Volume");
+  if (kind === "isobaric") return state(n, T * (x / V), x, dim);
+  if (kind === "adiabatic") return state(n, T * (V / x) ** (2 / dim), x, dim);
+  if (kind === "isothermal") return state(n, T, x, dim);
   throw new RangeError("Unknown process " + kind);
 }
 
-const origin = (s) => ({ ...state(s.n, s.T, s.V), Q: 0, W: 0, dU: 0 });
+const origin = (s) => ({ ...state(s.n, s.T, s.V, s.dim), Q: 0, W: 0, dU: 0 });
 
-/** Take one leg to volume x in litres, or to temperature x in kelvin for an
+/** Take one leg to x (L in 3D, m² in 2D), or to temperature x in kelvin for an
  * isochoric leg. The returned Q, W and dU refer to this leg alone. */
 function process(start, kind, x) {
   const a = origin(start);
@@ -506,7 +518,7 @@ function process(start, kind, x) {
 }
 
 // Prescribe the exact corners so that a closed cycle returns to its initial state.
-// The parameter t counts legs, with linear progress in volume (T at constant V).
+// The parameter t counts legs, with linear progress in V (T at constant V).
 function route(corners, kinds) {
   const states = [origin(corners[0])];
   for (const [i, kind] of kinds.entries()) {
@@ -525,13 +537,13 @@ function route(corners, kinds) {
   return { states, kinds, at, Q, W, dU };
 }
 
-/** Two routes to (pFactor P, vFactor V), at fixed volume first and then at
+/** Two routes to (pFactor P, vFactor V), at fixed V first and then at
  * fixed pressure first. states[i] and at(t) include cumulative Q, W and dU. */
 function paths(start, pFactor, vFactor) {
   const a = origin(start);
-  const b = state(a.n, a.T * positive(pFactor, "Pressure factor"), a.V);
-  const c = state(a.n, a.T * positive(vFactor, "Volume factor"), a.V * vFactor);
-  const end = state(a.n, b.T * vFactor, c.V);
+  const b = state(a.n, a.T * positive(pFactor, "Pressure factor"), a.V, a.dim);
+  const c = state(a.n, a.T * positive(vFactor, "Expansion factor"), a.V * vFactor, a.dim);
+  const end = state(a.n, b.T * vFactor, c.V, a.dim);
   return [
     route([a, b, end], ["isochoric", "isobaric"]),
     route([a, c, end], ["isobaric", "isochoric"]),
@@ -542,13 +554,13 @@ function paths(start, pFactor, vFactor) {
  * output for work input. Qhot and Qcold are signed heats entering the gas.
  * The efficiency and both coefficients of performance describe the reservoir
  * pair, independent of which direction is being displayed. */
-function carnot(n, hot, cold, ratio, V0 = 10, reverse = false) {
-  const a = state(n, hot, V0);
+function carnot(n, hot, cold, ratio, V0 = 10, reverse = false, dim = 3) {
+  const a = state(n, hot, V0, dim);
   if (positive(cold, "Cold temperature") >= hot) throw new RangeError("Cold temperature must be below hot");
   if (positive(ratio, "Expansion ratio") <= 1) throw new RangeError("Expansion ratio must exceed one");
-  const b = state(n, hot, V0 * ratio);
-  const d = state(n, cold, V0 * (hot / cold) ** 1.5);
-  const c = state(n, cold, d.V * ratio);
+  const b = state(n, hot, V0 * ratio, dim);
+  const d = state(n, cold, V0 * (hot / cold) ** (dim / 2), dim);
+  const c = state(n, cold, d.V * ratio, dim);
   const corners = [a, b, c, d, a];
   const kinds = ["isothermal", "adiabatic", "isothermal", "adiabatic"];
   const path = reverse ? route(corners.reverse(), kinds.reverse()) : route(corners, kinds);
@@ -567,18 +579,71 @@ function carnot(n, hot, cold, ratio, V0 = 10, reverse = false) {
 
 return {R, state, process, paths, carnot};
 })();
-// labs/chamber.js
+// labs/particles.js
 const module3 = (() => {
 const { randomFrom } = module1;
 
-// The face of the piston moves linearly with V. The apparatus and moving
-// specks are illustrations, never inputs to the equation of state.
-const bottom = 265;
-const stroke = 185;
-const centre = 247;
-const heightFor = (V, capacity) => bottom - stroke * V / capacity;
+// Illustrative trajectories with independent Gaussian components. Distances
+// are in drawing units. The gas law and the energy balance do not use them.
+const random = randomFrom(217);
+const angle = () => random() * 2 * Math.PI;
+const normal = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(angle());
+const radius = 97;
 
-function dial(P, max) {
+const tracks = Array.from({ length: 136 }, () => {
+  const vx = normal(), vz = normal();
+  // Uniform point in the circular cross-section, in a basis aligned with
+  // the horizontal velocity. Each reflection rotates the same chord.
+  const r = radius * Math.sqrt(random()), a = angle();
+  const offset = r * Math.sin(a);
+  const half = Math.sqrt(radius ** 2 - offset ** 2);
+  return {
+    x: random(), y: random(), vx, vy: normal(),
+    direction: Math.atan2(vz, vx), speed: Math.hypot(vx, vz),
+    offset, half, along: half + r * Math.cos(a), turn: 2 * Math.atan2(offset, half) - Math.PI,
+  };
+});
+
+const reflect = x => 1 - Math.abs(Math.abs(x % 2) - 1);
+
+// At a fixed height the motion is specular. Count vertical traversals
+// separately so that moving the piston never rewinds the particle clock.
+function position(i, dim, distance, traversals) {
+  const p = tracks[i];
+  const y = reflect(p.y + p.vy * traversals);
+  if (dim === 2) return { x: radius * (2 * reflect(p.x + p.vx * distance / (2 * radius)) - 1), y, z: 0 };
+  const travel = p.along + p.speed * distance;
+  const chord = 2 * p.half;
+  const theta = p.direction + Math.floor(travel / chord) * p.turn;
+  const along = travel % chord - p.half;
+  const c = Math.cos(theta), s = Math.sin(theta);
+  return { x: along * c - p.offset * s, y, z: along * s + p.offset * c };
+}
+
+return {position};
+})();
+// labs/units.js
+const module4 = (() => {
+// Both conjugate pairs give joules when multiplied.
+const plane = { name: "Area", symbol: "A", unit: "m²", pressure: "Line pressure", pUnit: "N/m" };
+const space = { name: "Volume", symbol: "V", unit: "L", pressure: "Pressure", pUnit: "kPa" };
+const units = dim => dim === 2 ? plane : space;
+
+return {units};
+})();
+// labs/chamber.js
+const module5 = (() => {
+const { position } = module3;
+const { units } = module4;
+
+// Orthographic projection. The depth of a circular rim is 17 units for a
+// radius of 102. The scale reads the height at the side of the piston.
+const bottom = 265;
+const centre = 247;
+const heightFor = (V, capacity) => bottom - 185 * V / capacity;
+const travelHeight = ({ gas, capacity }) => Math.max(1, bottom - heightFor(gas.V, capacity) - 8);
+
+function dial(P, max, unit) {
   const angle = fraction => -120 + 240 * fraction;
   const ticks = Array.from({ length: 17 }, (_, i) =>
     `<path transform="rotate(${angle(i / 16)})" d="M0 -41v${i % 4 ? 4 : 8}"/>`);
@@ -589,11 +654,11 @@ function dial(P, max) {
       <path transform="rotate(${angle(P / max)})" d="M0 0V-31" stroke="var(--accent)" stroke-width="3"/>
       <circle r="4" fill="var(--accent)"/>
       <text y="23" fill="var(--ink)" font-size="16">${P.toFixed(1)}</text>
-      <text y="38" fill="currentColor" font-size="13">kPa</text>
+      <text y="38" fill="currentColor" font-size="13">${unit}</text>
     </g>`;
 }
 
-function scale(capacity, V, y) {
+function scale(capacity, V, y, unit) {
   const step = capacity <= 50 ? 5 : capacity <= 100 ? 10 : 25;
   const marks = [];
   for (let v = 0; v <= capacity; v += step) {
@@ -604,38 +669,34 @@ function scale(capacity, V, y) {
   }
   return `<g font-size="14" fill="currentColor">${marks.join("")}</g>
     <path d="M350 ${y}H386" stroke="var(--accent)" stroke-width="2"/>
-    <text x="394" y="${y + 5}" font-size="16" fill="var(--accent)">${V.toFixed(1)} L</text>`;
+    <text x="394" y="${y + 5}" font-size="16" fill="var(--accent)">${V.toFixed(1)} ${unit}</text>`;
 }
 
-function piston(y, movable) {
+function piston(y, movable, round) {
   return `<g id="piston" transform="translate(0 ${y})" fill="var(--ink)">
-    <path d="M0 -6V-62M-36 -62H36" stroke="var(--ink)" stroke-width="6"/>
     <rect class="piston-face" x="-102" y="-10" width="204" height="10"/>
-    ${movable ? `<rect x="-102" y="-72" width="204" height="80" fill="transparent"/>
-      <circle cy="-35" r="17" fill="var(--paper)" stroke="var(--ink)" stroke-width="2"/>
-      <path d="M-5 -39l5 -5 5 5m-10 8l5 5 5 -5" stroke="var(--ink)" stroke-width="2" fill="none"/>` : ""}
+    ${round ? `<ellipse rx="102" ry="17"/>
+      <ellipse cy="-10" rx="101" ry="17" fill="var(--trough)" stroke="var(--ink)" stroke-width="2"/>
+      <ellipse cy="-10" rx="10" ry="3"/>` : ""}
+    <path d="M0 -10V-65M-36 -65H36" stroke="var(--ink)" stroke-width="6"/>
+    ${movable ? `<rect x="-102" y="-76" width="204" height="94" fill="none" pointer-events="all"/>
+      <circle cy="-43" r="16" fill="var(--paper)" stroke="var(--ink)" stroke-width="2"/>
+      <path d="M-5 -47l5 -5 5 5m-10 8l5 5 5 -5" stroke="var(--ink)" stroke-width="2" fill="none"/>` : ""}
   </g>`;
 }
 
-// A reproducible set of reflected tracks. No attempt to simulate collisions.
-const random = randomFrom(217);
-const tracks = Array.from({ length: 150 }, () => {
-  const angle = 2 * Math.PI * random();
-  return { x: random(), y: random(), dx: Math.cos(angle), dy: Math.sin(angle), r: 1.9 + 1.25 * random() };
-});
-const bounce = x => 1 - Math.abs(Math.abs(x % 2) - 1);
-
-function moveParticles(group, time, height) {
-  const h = Math.max(1, height - 9);
+function moveParticles(group, frame, distance, traversals) {
+  const h = travelHeight(frame);
   for (let i = 0; i < group.children.length; i++) {
-    const p = tracks[i];
-    const x = 187 * bounce(p.x + p.dx * time / 187) - 93.5;
-    const y = bottom - 5 - h * bounce(p.y + p.dy * time / h);
-    group.children[i].setAttribute("transform", `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
+    const { x, y, z } = position(i, frame.gas.dim, distance, traversals);
+    const screenY = bottom - 4 - h * y + z / 6;
+    const dot = group.children[i];
+    dot.setAttribute("transform", `translate(${x.toFixed(2)} ${screenY.toFixed(2)})`);
+    if (frame.gas.dim === 3) dot.setAttribute("opacity", (0.75 + z / 400).toFixed(2));
   }
 }
 
-function contact({ gas: { T }, kind, leg, path, t }) {
+function contact({ gas: { T, dim }, kind, leg, path, t }) {
   const delta = path.states[leg + 1].Q - path.states[leg].Q;
   const closed = path.kinds.length === 4 && t === 4;
   const colour = closed || !delta ? "currentColor" : delta > 0 ? "var(--accent)" : "var(--blue)";
@@ -645,32 +706,36 @@ function contact({ gas: { T }, kind, leg, path, t }) {
   return `<g text-anchor="middle">
     <text x="78" y="58" font-size="16" font-weight="600" fill="var(--ink)">${T.toFixed(1)} K</text>
     <text x="78" y="80" font-size="15" fill="${colour}">${text}</text>
-    ${closed || !delta ? "" : `<g stroke="${colour}" stroke-width="2.3" stroke-linecap="round" fill="none" transform="translate(${centre} 287) scale(1 ${delta > 0 ? 1 : -1})">
+    ${closed || !delta ? "" : `<g stroke="${colour}" stroke-width="2.3" stroke-linecap="round" fill="none" transform="translate(${centre} ${dim === 3 ? 299 : 287}) scale(1 ${delta > 0 ? 1 : -1})">
       ${[-30, 0, 30].map(x => `<path d="M${x} 6v-12m-4 4 4-4 4 4"/>`).join("")}
     </g>`}
   </g>`;
 }
 
 function chamber(frame, movable, maxP) {
-  const { gas: { P, V, n }, capacity } = frame;
+  const { gas: { P, V, n, dim }, capacity } = frame;
+  const { unit, pUnit } = units(dim);
   const y = heightFor(V, capacity);
-  return `${dial(P, 500 * Math.ceil(maxP / 500))}
+  const round = dim === 3;
+  return `${dial(P, 500 * Math.ceil(maxP / 500), pUnit)}
     <g transform="translate(${centre} 0)">
       <rect class="gas-space" x="-102" y="${y}" width="204" height="${bottom - y}" fill="var(--well)"/>
-      <g id="particles" fill="var(--accent)">${tracks.slice(0, Math.round(n * 68)).map(p =>
-        `<circle r="${p.r}"/>`).join("")}</g>
-      <path d="M-102 50V${bottom}H102V50" fill="none" stroke="var(--ink)" stroke-width="3"/>
-      ${piston(y, movable)}
+      ${round ? `<ellipse cy="50" rx="102" ry="17" fill="none" stroke="var(--soft)" stroke-width="1.6"/>
+        <ellipse cy="${bottom}" rx="102" ry="17" fill="var(--well)" stroke="var(--edge)" stroke-width="1.5" stroke-dasharray="5 4"/>` : ""}
+      <g id="particles" fill="var(--accent)">${'<circle r="2.9"/>'.repeat(Math.round(n * 68))}</g>
+      ${piston(y, movable, round)}
+      <path d="M-102 50V${bottom}${round ? "a102 17 0 0 0 204 0" : "H102"}V50" fill="none" stroke="var(--ink)" stroke-width="2.5"/>
     </g>
-    ${scale(capacity, V, y)}
+    ${scale(capacity, V, y, unit)}
     ${contact(frame)}`;
 }
 
-return {heightFor, moveParticles, chamber};
+return {heightFor, travelHeight, moveParticles, chamber};
 })();
 // labs/chart.js
-const module4 = (() => {
+const module6 = (() => {
 const { R } = module2;
+const { units } = module4;
 
 const line = (x1, y1, x2, y2, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
 const label = (x, y, s, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${s}</text>`;
@@ -693,8 +758,9 @@ function pressureMax({ path, locus, limits }) {
 function chart(frame, ts = false) {
   const { path: route, other, gas, locus, limits, t } = frame;
   const a = route.states[0];
+  const { name, unit, pressure, pUnit } = units(a.dim);
   const cycle = route.kinds.length === 4;
-  const entropy = s => s.n * R * (1.5 * Math.log(s.T / a.T) + Math.log(s.V / a.V));
+  const entropy = s => s.n * R * (a.dim / 2 * Math.log(s.T / a.T) + Math.log(s.V / a.V));
   const u = ts ? entropy : s => s.V;
   const v = ts ? s => s.T : s => s.P;
   const bound = locus ? 36 : Math.max(...route.states.map(u));
@@ -719,8 +785,8 @@ function chart(frame, ts = false) {
     ${horizontal.ticks.map(w => label(x(w), base + 20, w)).join("")}
     ${vertical.ticks.map(h => label(left - 11, y(h) + 4, h, "end")).join("")}
     <g font-size="16" font-weight="500" fill="var(--ink)">
-      ${label((left + right) / 2, 306, ts ? "Entropy change (J/K)" : "Volume (L)")}
-      <g transform="translate(14 140) rotate(-90)">${label(0, 0, ts ? "Temperature (K)" : "Pressure (kPa)")}</g>
+      ${label((left + right) / 2, 306, ts ? "Entropy change (J/K)" : `${name} (${unit})`)}
+      <g transform="translate(14 140) rotate(-90)">${label(0, 0, ts ? "Temperature (K)" : `${pressure} (${pUnit})`)}</g>
     </g></g></g>
     <path d="M${left} ${top}V${base}H${right}" stroke="var(--edge)" fill="none"/>`;
 
@@ -760,7 +826,7 @@ function chart(frame, ts = false) {
     const tagX = X > right - 117 ? X - 116 : X + 12;
     const tagY = Y < top + 30 ? Y + 10 : Y - 34;
     picture += `<g transform="translate(${tagX} ${tagY})"><rect width="104" height="27" rx="5" fill="var(--paper)" stroke="${ink}"/>
-      <g font-size="15" font-weight="600" fill="${ink}">${label(52, 19, gas.P.toFixed(1) + " kPa")}</g></g>`;
+      <g font-size="15" font-weight="600" fill="${ink}">${label(52, 19, gas.P.toFixed(1) + " " + pUnit)}</g></g>`;
   }
   return picture;
 }
@@ -768,12 +834,13 @@ function chart(frame, ts = false) {
 return {pressureMax, chart};
 })();
 // labs/models.js
-const module5 = (() => {
+const module7 = (() => {
 const { choice, define, range } = module0;
 const { state, process, paths, carnot } = module2;
-const { chamber } = module3;
-const { chart } = module4;
+const { chamber } = module5;
+const { chart } = module6;
 
+const dim = choice("Gas model", [["3", "3D"], ["2", "2D"]], "3");
 const amount = range("Amount of gas", [0.5, 2, 0.05], 1, { unit: "mol" });
 const startT = range("Initial temperature", [200, 500, 5], 300, { unit: "K" });
 const scale = (label, min, max, value) => range(label, [min, max, 0.05], value, { unit: "×" });
@@ -799,6 +866,7 @@ const gas = define({
   line: "Drag the piston. How does the pressure change?",
   pictures, clock: clock(1),
   params: {
+    dim,
     kind: choice("Process", [
       ["isothermal", "Isothermal"], ["isobaric", "Isobaric"], ["isochoric", "Isochoric"], ["adiabatic", "Adiabatic"],
     ], "isothermal"),
@@ -806,8 +874,8 @@ const gas = define({
     finalT: range("Temperature", [150, 900, 5], 450, { unit: "K", when: p => p.kind === "isochoric" }),
     startT, amount,
   },
-  simulate({ kind, startT, amount, volume, finalT }) {
-    const a = state(amount, startT, 16);
+  simulate({ dim, kind, startT, amount, volume, finalT }) {
+    const a = state(amount, startT, 16, Number(dim));
     const fixed = kind === "isochoric";
     const x0 = fixed ? a.T : a.V;
     const x1 = fixed ? finalT : volume;
@@ -823,13 +891,14 @@ const first = define({
   line: "Which path makes the gas do more work?",
   pictures, clock: clock(2),
   params: {
+    dim,
     route: choice("Path", [["heat", "Raise pressure first"], ["expand", "Expand first"]], "heat"),
     pressure: scale("Pressure ratio", 1.2, 2.5, 2),
     expansion: scale("Volume ratio", 1.2, 2.5, 2),
     startT,
   },
-  simulate({ route, startT, pressure, expansion }) {
-    const both = paths(state(1, startT, 12), pressure, expansion);
+  simulate({ dim, route, startT, pressure, expansion }) {
+    const both = paths(state(1, startT, 12, Number(dim)), pressure, expansion);
     const i = route === "heat" ? 0 : 1;
     return simulation({ path: both[i], other: both[1 - i], capacity: 32 });
   },
@@ -840,13 +909,14 @@ const engine = define({
   line: "Play the cycle, then reverse it to pump heat from cold to hot.",
   pictures, clock: clock(4),
   params: {
+    dim,
     mode: choice("Machine", [["engine", "Heat engine"], ["fridge", "Refrigerator"], ["pump", "Heat pump"]], "engine"),
     hot: range("Hot reservoir", [400, 700, 5], 500, { unit: "K" }),
     cold: range("Cold reservoir", [200, 350, 5], 300, { unit: "K" }),
     ratio: scale("Isothermal ratio", 1.2, 3, 2),
   },
-  simulate({ hot, cold, ratio, mode }) {
-    const path = carnot(1, hot, cold, ratio, 10, mode !== "engine");
+  simulate({ dim, hot, cold, ratio, mode }) {
+    const path = carnot(1, hot, cold, ratio, 10, mode !== "engine", Number(dim));
     return simulation({ path, capacity: Math.max(...path.states.map(s => s.V)) });
   },
 });
@@ -856,32 +926,43 @@ const labs = [gas, first, engine];
 return {gas, first, engine, labs};
 })();
 // labs/guide.js
-const module6 = (() => {
-const gas = `<h3>What stays constant?</h3>
-<p>Begin with 16 litres of monatomic ideal gas. Each slider change defines a new experiment from this starting volume. The outlined point marks the initial state. The orange point is the final state.</p>
-<p><b>Isothermal</b> holds temperature fixed. Halving V doubles P. Integrating nRT/V gives W = nRT ln(V₂/V₁). Heat replaces the work the gas does.</p>
-<p><b>Isobaric</b> holds pressure fixed. Temperature scales with volume and W = P(V₂ − V₁).</p>
-<p><b>Isochoric</b> locks the piston. Temperature changes the pressure at fixed volume. All heat goes into internal energy.</p>
-<p><b>Adiabatic</b> insulates the gas. For a reversible change, 3nR dT/2 = −P dV, so TV<sup>2/3</sup> and PV<sup>5/3</sup> stay constant.</p>`;
+const module8 = (() => {
+const { units } = module4;
 
-const first = `<h3>One change of state, two paths</h3>
-<p>Start with 1 mol in 12 L. Pick the final pressure and volume as multiples of their starting values. Play one path, switch paths at the same stage, or step between corners. A leg at constant volume does no work.</p>
-<p>Raising pressure first gives W = P₂(V₂ − V₁). Expanding first gives W = P₁(V₂ − V₁). The difference is exactly the area of the rectangle between the paths.</p>
-<p>Both end at T₂ = T₁(P₂/P₁)(V₂/V₁), so ΔU is the same. Supplying more work requires more heat input. The balance shows the path so far. The table compares complete paths.</p>`;
+function guide(name, dim = 3) {
+  const flat = dim === 2;
+  const { symbol: x, unit, name: measure } = units(dim);
+  const size = measure.toLowerCase();
+  const model = flat
+    ? "In the plane, pressure is force per unit length along a wall. One N/m times one m² gives one joule."
+    : "In the cylinder, pressure is force per unit area. One kPa·L gives one joule.";
+  const energy = flat ? "nRT" : "3nRT/2";
+  const gas = `<h3>What stays constant?</h3>
+    <p>Each run starts at 16 ${unit}. The outlined point marks the start and the orange point marks the end.</p>
+    <p><b>Isothermal.</b> At constant temperature, halving ${x} doubles P. Integrating pressure gives W = nRT ln(${x}₂/${x}₁). Heat replaces the work the gas does.</p>
+    <p><b>Isobaric.</b> At constant pressure, temperature scales with ${size} and W = P(${x}₂ − ${x}₁).</p>
+    <p><b>Isochoric.</b> Lock the piston. Heating raises pressure at fixed ${size}. All heat goes into internal energy.</p>
+    <p><b>Adiabatic.</b> Insulate the gas. With Q = 0, dU = −P d${x}, so ${flat ? "TA and PA²" : "TV<sup>2/3</sup> and PV<sup>5/3</sup>"} stay constant.</p>
+    <p><b>Compare.</b> Start at 300 K and compress adiabatically from 16 to 8. In 2D the temperature doubles to 600 K. In 3D it rises to 300 × 2<sup>2/3</sup> ≈ 476 K. A third direction of motion lets the gas store more energy per kelvin.</p>`;
 
-const engine = `<h3>Two reservoirs and four reversible legs</h3>
-<p>Start with 1 mol in 10 L at the hot temperature. Expand isothermally by a ratio r, expand adiabatically to the cold temperature, compress isothermally by the same ratio, then compress adiabatically back to the start.</p>
-<p>Across the first adiabat the volume multiplies by (Tₕ/T<sub>c</sub>)<sup>3/2</sup>. On the isotherms the entropy changes by ±nR ln r. The T–S diagram uses entropy relative to the initial state, ΔS = nR[1.5 ln(T/T₁) + ln(V/V₁)].</p>
-<p>The enclosed P–V area gives net work. The T–S area gives net heat because δQ = T dS for reversible changes. They agree over a full cycle.</p>
-<p>For the engine, Qₕ = nRTₕ ln r and Q<sub>c</sub> = −nRT<sub>c</sub> ln r. The efficiency is 1 − T<sub>c</sub>/Tₕ. Reversing the path needs work input. The coefficient of performance (COP) divides useful heat by that work. Cooling gives T<sub>c</sub>/(Tₕ − T<sub>c</sub>), heating gives Tₕ/(Tₕ − T<sub>c</sub>).</p>
-<p>These are reversible limits. The playback speed says nothing about power.</p>`;
+  const first = `<h3>One change of state, two paths</h3>
+    <p>Start with 1 mol in 12 ${unit}. Choose pressure and ${size} ratios. Play one path, switch at the same stage or step between corners.</p>
+    <p>At fixed ${size} the piston does no work. Raising pressure first gives W = P₂(${x}₂ − ${x}₁). Expanding first gives W = P₁(${x}₂ − ${x}₁). The difference equals the area of the rectangle on the diagram.</p>
+    <p>Both paths end at T₂ = T₁(P₂/P₁)(${x}₂/${x}₁). They share the same ΔU, so the gas needs more heat on the path where it does more work. The balance shows the path so far. The table compares complete paths.</p>
+    <p><b>Compare.</b> Keep both ratios and the starting temperature fixed, then switch dimensions. The work on each path stays the same because P₁${x}₁ = nRT₁. The rise in internal energy is larger in 3D.</p>`;
 
-function guide(name) {
-  return `<p><b>PV = nRT.</b> Pressure is absolute, temperature is in kelvin, and R = N<sub>A</sub> k<sub>B</sub> ≈ 8.31446 J/(mol K). One kPa·L is one joule. Each path is quasistatic and reversible, with a fixed amount of monatomic ideal gas.</p>
+  const engine = `<h3>Two reservoirs and four reversible legs</h3>
+    <p>Start with 1 mol in 10 ${unit} at the hot temperature. Expand isothermally by a ratio r, expand adiabatically to the cold temperature, compress isothermally by the same ratio, then compress adiabatically back to the start.</p>
+    <p>The first adiabat multiplies the ${size} by ${flat ? "Tₕ/T<sub>c</sub>" : "(Tₕ/T<sub>c</sub>)<sup>3/2</sup>"}. The T–S diagram measures entropy from the start, ΔS = nR[${flat ? "" : "1.5 "}ln(T/T₁) + ln(${x}/${x}₁)]. The isotherms change entropy by ±nR ln r.</p>
+    <p>The signed area inside the P–${x} loop gives net work. The T–S loop gives net heat because δQ = T dS on reversible paths. They agree over a full cycle.</p>
+    <p>For the engine, Qₕ = nRTₕ ln r and Q<sub>c</sub> = −nRT<sub>c</sub> ln r. Efficiency is 1 − T<sub>c</sub>/Tₕ. Reversing the path needs work input. Divide useful heat by that work to get the coefficient of performance (COP). Cooling gives T<sub>c</sub>/(Tₕ − T<sub>c</sub>), heating gives Tₕ/(Tₕ − T<sub>c</sub>).</p>
+    <p><b>Compare.</b> Switch dimensions at the same reservoir temperatures and ratio r. The P–${x} loop changes shape. The T–S rectangle and efficiency stay the same. These are reversible limits. Playback speed tells us nothing about power.</p>`;
+
+  return `<p><b>${dim}D gas · P${x} = nRT.</b> ${model} Use absolute pressure, temperature in kelvin and R = N<sub>A</sub> k<sub>B</sub> ≈ 8.31446 J/(mol K). Each path is reversible and quasistatic, with a fixed amount of monatomic ideal gas.</p>
     ${{ "ideal-gas": gas, "first-law": first, carnot: engine }[name]}
     <h3>Reading the instruments</h3>
-    <p>Internal energy U = 3nRT/2 follows from three translational degrees of freedom. Heat into the gas adds energy. Work by the gas removes it. ΔU = Q − W, with W = ∫ P dV. Compression makes work negative.</p>
-    <p>These are closed-form equilibrium calculations. The moving dots illustrate thermal motion. The gauge uses the gas law, not collision counts. The dial covers the plot’s pressure range in multiples of 500 kPa. Arrows at the base show heat flow for the indicated leg. At a corner the next leg is shown.</p>`;
+    <p>Each direction of motion contributes nRT/2 to internal energy, so U = ${energy}. Heat into the gas adds energy. Work by the gas removes it. ΔU = Q − W, with W = ∫ P d${x}. Compression makes work negative.</p>
+    <p>${flat ? "The dots move in a flat rectangular chamber." : "The dots move in three dimensions. As the piston descends it hides some of the dots at the back of the cylinder. The amount of gas stays fixed."} The gauge uses the equilibrium gas law. Arrows show heat flow for the current leg. At a corner they show the next leg.</p>`;
 }
 
 const credits = `<h3>Physics</h3>
@@ -892,12 +973,13 @@ const credits = `<h3>Physics</h3>
 return {guide, credits};
 })();
 // labs/app.js
-const module7 = (() => {
+const module9 = (() => {
 const { Run } = module1;
-const { labs, gas, first, engine } = module5;
-const { moveParticles, heightFor } = module3;
-const { pressureMax } = module4;
-const { guide, credits } = module6;
+const { labs, gas, first, engine } = module7;
+const { moveParticles, heightFor, travelHeight } = module5;
+const { pressureMax } = module6;
+const { units } = module4;
+const { guide, credits } = module8;
 
 const $ = selector => document.querySelector(selector);
 const icons = {
@@ -915,7 +997,7 @@ const time = $("#time");
 const stage = $("#stage");
 const modal = $("dialog");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-let demo, run, ts, playing, motion, distance;
+let demo, run, ts, playing, motion, distance, traversals;
 const num = (n, digits = 1) => Number(n.toFixed(digits)).toFixed(digits).replace("-", "−");
 const upper = s => s[0].toUpperCase() + s.slice(1);
 
@@ -949,28 +1031,26 @@ function openLab() {
   ts = demo === engine && options.get("plot") === "ts";
   motion = !reduced.matches && options.get("motion") !== "off";
   playing = false;
-  distance = 0;
+  distance = traversals = 0;
   root.classList.toggle("embed", options.get("embed") === "1");
   if (options.has("theme")) root.dataset.theme = options.get("theme") === "light" ? "light" : "dark";
   $("#theme").innerHTML = icon(root.dataset.theme === "light" ? "moon" : "sun");
   document.title = demo.title + " · ThermoKit";
   $("h1").textContent = demo.title;
   $("#line").textContent = demo.line;
-  for (const a of document.querySelectorAll("nav a")) {
-    if (a.hash === "#" + demo.name) a.setAttribute("aria-current", "page");
-    else a.removeAttribute("aria-current");
-  }
   $("#timeline").hidden = demo === gas;
   $("#switch").hidden = demo !== engine;
   view(options.get("view") === "plot");
   window.scrollTo(0, 0);
   time.max = run.end;
+  syncModel();
   controls();
   render();
 }
 
 function controls() {
   $("#controls").innerHTML = Object.entries(demo.params).map(([key, p]) => {
+    if (key === "dim") return "";
     const field = p.kind === "choice" ?
       `<select id="${key}">${p.options.map(([v, title]) => `<option value="${v}">${title}</option>`).join("")}</select>` :
       `<input id="${key}" type="range" min="${p.min}" max="${p.max}" step="${p.step}">`;
@@ -979,15 +1059,33 @@ function controls() {
   sync();
 }
 
+function syncModel() {
+  const p = run.params;
+  for (const button of document.querySelectorAll("#dim button")) {
+    button.setAttribute("aria-pressed", button.value === p.dim);
+  }
+  document.querySelectorAll("nav a").forEach((a, i) => {
+    a.setAttribute("href", "#" + labs[i].name + (p.dim === "2" ? "?dim=2" : ""));
+    if (labs[i] === demo) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+  stage.setAttribute("aria-label", p.dim === "2" ? "Planar gas with line pressure gauge and area scale"
+    : "Cylindrical gas chamber with pressure gauge and volume scale");
+}
+
 function sync() {
   const p = run.params;
+  const { name, unit } = units(run.frame.gas.dim);
   for (const [key, spec] of Object.entries(demo.params)) {
+    if (key === "dim") continue;
     const el = $("#" + key);
     const wrapper = el.closest(".control");
     wrapper.hidden = spec.when && !spec.when(p);
     el.value = p[key];
     if (spec.kind !== "range") continue;
-    const value = num(p[key], spec.step === 0.05 ? 2 : spec.step === 0.1 ? 1 : 0) + " " + spec.unit;
+    if (key === "volume") wrapper.querySelector("label").textContent = name;
+    if (key === "expansion") wrapper.querySelector("label").textContent = name + " ratio";
+    const value = num(p[key], spec.step === 0.05 ? 2 : spec.step === 0.1 ? 1 : 0) + " " + (key === "volume" ? unit : spec.unit);
     wrapper.querySelector("output").textContent = value;
     el.setAttribute("aria-valuetext", value);
   }
@@ -1005,19 +1103,20 @@ function change(settings) {
 const stat = (name, symbol, value, unit) => `<div><dt>${name} <em>${symbol}</em></dt><dd>${value} ${unit}</dd></div>`;
 const joules = value => `${num(value)} J`;
 const key = (type, label) => `<span><i class="${type}"></i>${label}</span>`;
-function details({ kind, path, other }) {
+function details({ kind, path, other, gas: state }) {
   const { params: p } = run;
+  const { name, unit, symbol } = units(state.dim);
   $("#compare").hidden = demo === gas;
   if (demo === gas) {
     $("#line").textContent = kind === "isochoric" ? "The piston is locked. How does heating the gas change its pressure?" : demo.line;
-    const law = { isothermal: "T fixed", isochoric: "V fixed", isobaric: "P fixed", adiabatic: "No heat transfer" }[kind];
-    $("#caption").innerHTML = `<b>PV = nRT</b><span>${law}</span>`;
+    const law = { isothermal: "T fixed", isochoric: symbol + " fixed", isobaric: "P fixed", adiabatic: "No heat transfer" }[kind];
+    $("#caption").innerHTML = `<b>P${symbol} = nRT</b><span>${law}</span>`;
     $("#legend").innerHTML = key("", upper(kind)) + key("dot", "Initial state") + (kind === "isochoric" ? "" : key("area", "Work"));
     $("#try p").textContent = {
-      isothermal: "Set the volume to 8 L, half the initial 16 L. What happens to the pressure? Expand back to 16 L and check the energy balance.",
-      isochoric: "With the piston locked at 16 L, double the initial temperature using the temperature slider. Where does the heat go?",
-      isobaric: "Expand from 16 L to 32 L. The pressure stays fixed. How much of the heat supplied goes into work?",
-      adiabatic: "Compress to 8 L, then switch to isothermal. Why does insulation make the same compression take more work?",
+      isothermal: `Halve the ${name.toLowerCase()} from 16 ${unit} to 8 ${unit}. What happens to the pressure? Expand back to 16 ${unit} and check the energy balance.`,
+      isochoric: `With the piston locked at 16 ${unit}, raise the temperature by 100 K. How much heat does that take in 2D and in 3D?`,
+      isobaric: `Expand from 16 ${unit} to 32 ${unit}. The pressure stays fixed. How much of the heat supplied goes into work?`,
+      adiabatic: `Compress to 8 ${unit}, then switch between 2D and 3D. Which gas gets hotter for the same compression ratio?`,
     }[kind];
   } else if (demo === first) {
     $("#caption").textContent = `${run.t === 2 ? "Final state" : upper(kind)} · ${p.route === "heat" ? "Raise pressure first" : "Expand first"}`;
@@ -1046,14 +1145,16 @@ function playback() {
 
 function render() {
   const f = run.frame, s = f.gas;
+  const { name, symbol, unit, pressure, pUnit } = units(s.dim);
   stage.innerHTML = demo.pictures.stage(f, stage.classList.contains("free"), pressureMax(f));
   drawDots();
   $("#chart").innerHTML = demo.pictures.chart(f, ts);
-  const title = ts ? "Temperature–entropy" : "Pressure–volume";
+  const title = ts ? "Temperature–entropy" : "Pressure–" + name.toLowerCase();
   $("#chart").setAttribute("aria-label", title + " diagram");
-  $("#switch").textContent = ts ? "Show P–V" : "Show T–S";
-  $("#readings").innerHTML = stat("Pressure", "P", num(s.P), "kPa") + stat("Volume", "V", num(s.V), "L") +
-    stat("Temperature", "T", num(s.T), "K") + stat("Amount", "n", num(s.n, 2), "mol");
+  $("#switch").textContent = ts ? "Show P–" + symbol : "Show T–S";
+  $("#readings").innerHTML = stat(pressure, "P", num(s.P), pUnit) + stat(name, symbol, num(s.V), unit) +
+    stat("Temperature", "T", num(s.T), "K") + stat("Amount", "n", num(s.n, 2), "mol") +
+    stat("Internal energy", s.dim === 2 ? "U = nRT" : "U = 3nRT/2", num(s.U), "J");
   $("#energy").innerHTML = stat("Heat", "Q", num(s.Q), "J") + stat("Work", "W", num(s.W), "J") + stat("Change in energy", "ΔU", num(s.dU), "J");
   if (demo !== gas) {
     time.value = run.t;
@@ -1071,16 +1172,21 @@ function render() {
 }
 
 function drawDots() {
-  const { gas: s, capacity } = run.frame;
-  moveParticles($("#particles"), distance, heightFor(0, capacity) - heightFor(s.V, capacity));
+  moveParticles($("#particles"), run.frame, distance, traversals);
 }
 
+for (const button of document.querySelectorAll("#dim button")) {
+  button.onclick = () => {
+    change({ dim: button.value });
+    syncModel();
+  };
+}
 $("#controls").oninput = ({ target }) => change({ [target.id]: target.value });
 $("#reset").onclick = () => {
   run.close();
-  run = new Run(demo);
+  run = new Run(demo, { dim: run.params.dim });
   if (demo === gas) run.seek(1);
-  distance = 0;
+  distance = traversals = 0;
   playing = ts = false;
   motion = !reduced.matches;
   view(false);
@@ -1111,8 +1217,14 @@ $("#next").onclick = () => seek(Math.floor(run.t) + 1);
 
 let drag;
 const yAt = event => new DOMPoint(event.clientX, event.clientY).matrixTransform(stage.getScreenCTM().inverse()).y;
+const onPiston = target => stage.classList.contains("free") && target.closest("#piston");
+// Reserve a piston drag for the gas. Scrolling can start anywhere else on
+// the SVG, and a fast drag won't consume the next tap on the model switch.
+stage.addEventListener("touchstart", event => {
+  if (event.touches.length === 1 && onPiston(event.target)) event.preventDefault();
+}, { passive: false });
 stage.onpointerdown = event => {
-  if (!stage.classList.contains("free") || !event.target.closest("#piston") || event.button !== 0) return;
+  if (!onPiston(event.target) || event.button !== 0) return;
   stage.setPointerCapture(event.pointerId);
   drag = { y: yAt(event), volume: run.params.volume, id: event.pointerId };
 };
@@ -1129,17 +1241,18 @@ function show(title, content) {
   modal.showModal();
   modal.scrollTop = 0;
 }
-$("#guide").onclick = () => show(demo.title, guide(demo.name));
+$("#guide").onclick = () => show(demo.title, guide(demo.name, run.frame.gas.dim));
 $("#credits").onclick = () => {
-  show("Physics, references and credits", guide(demo.name) + credits + "<pre></pre>");
+  show("Physics, references and credits", guide(demo.name, run.frame.gas.dim) + credits + "<pre></pre>");
   $("pre").textContent = $("#notices").textContent;
 };
 $("#close").onclick = () => modal.close();
 modal.onclick = event => { if (event.target === modal) modal.close(); };
+const plotCode = () => ts ? "ts" : run.params.dim === "2" ? "pa" : "pv";
 $("#share").onclick = () => {
   const url = new URL(location.href);
   const params = new URLSearchParams({ ...run.params, t: run.t, theme: root.dataset.theme,
-    plot: ts ? "ts" : "pv", view: $(".stage").classList.contains("show-plot") ? "plot" : "chamber", motion: motion ? "on" : "off" });
+    plot: plotCode(), view: $(".stage").classList.contains("show-plot") ? "plot" : "chamber", motion: motion ? "on" : "off" });
   url.hash = `${demo.name}?${params}`;
   show("Share this experiment", `<p>${url.protocol === "file:" ? "This file link works on this computer. To share offline, send the HTML file and the part of the link starting with #." : "The link opens this experiment with the same settings and position."}</p>
     <input aria-label="Experiment link" readonly><button id="copy">Copy link</button><h3>Embed in a page</h3><p>Append <code>&amp;embed=1</code> to the link for a compact view.</p>`);
@@ -1160,11 +1273,11 @@ $("#share").onclick = () => {
 $("#save").onclick = () => {
   const style = getComputedStyle(root);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="628" viewBox="0 0 510 314" color="var(--soft)" font-family="sans-serif">
-    <title>${demo.title} · ${$("#chart").getAttribute("aria-label")}</title>
+    <title>${demo.title} · ${run.params.dim}D · ${$("#chart").getAttribute("aria-label")}</title>
     <rect width="510" height="314" fill="var(--paper)"/>${$("#chart").innerHTML}</svg>`.replace(/var\((--\w+)\)/g, (_, k) => style.getPropertyValue(k));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-  a.download = `${demo.name}-${ts ? "ts" : "pv"}.svg`;
+  a.download = `${demo.name}-${run.params.dim}d-${plotCode()}.svg`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
@@ -1175,7 +1288,11 @@ function tick(now) {
   if (elapsed >= 1 / 32) {
     last = now;
     if (!modal.open) {
-      if (motion) distance += elapsed * 38 * Math.sqrt(run.frame.gas.T / 300);
+      if (motion) {
+        const step = elapsed * 34 * Math.sqrt(run.frame.gas.T / 300);
+        distance += step;
+        traversals += step / travelHeight(run.frame);
+      }
       if (playing) {
         run.advance(run.pace * elapsed);
         if (run.t >= run.end) playing = false;

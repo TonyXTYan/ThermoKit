@@ -3,6 +3,7 @@ import { state, process, paths, carnot } from "../js/thermo.js";
 import { chamber } from "./chamber.js";
 import { chart } from "./chart.js";
 
+const dim = choice("Gas model", [["3", "3D"], ["2", "2D"]], "3");
 const amount = range("Amount of gas", [0.5, 2, 0.05], 1, { unit: "mol" });
 const startT = range("Initial temperature", [200, 500, 5], 300, { unit: "K" });
 const scale = (label, min, max, value) => range(label, [min, max, 0.05], value, { unit: "×" });
@@ -28,6 +29,7 @@ export const gas = define({
   line: "Drag the piston. How does the pressure change?",
   pictures, clock: clock(1),
   params: {
+    dim,
     kind: choice("Process", [
       ["isothermal", "Isothermal"], ["isobaric", "Isobaric"], ["isochoric", "Isochoric"], ["adiabatic", "Adiabatic"],
     ], "isothermal"),
@@ -35,8 +37,8 @@ export const gas = define({
     finalT: range("Temperature", [150, 900, 5], 450, { unit: "K", when: p => p.kind === "isochoric" }),
     startT, amount,
   },
-  simulate({ kind, startT, amount, volume, finalT }) {
-    const a = state(amount, startT, 16);
+  simulate({ dim, kind, startT, amount, volume, finalT }) {
+    const a = state(amount, startT, 16, Number(dim));
     const fixed = kind === "isochoric";
     const x0 = fixed ? a.T : a.V;
     const x1 = fixed ? finalT : volume;
@@ -52,13 +54,14 @@ export const first = define({
   line: "Which path makes the gas do more work?",
   pictures, clock: clock(2),
   params: {
+    dim,
     route: choice("Path", [["heat", "Raise pressure first"], ["expand", "Expand first"]], "heat"),
     pressure: scale("Pressure ratio", 1.2, 2.5, 2),
     expansion: scale("Volume ratio", 1.2, 2.5, 2),
     startT,
   },
-  simulate({ route, startT, pressure, expansion }) {
-    const both = paths(state(1, startT, 12), pressure, expansion);
+  simulate({ dim, route, startT, pressure, expansion }) {
+    const both = paths(state(1, startT, 12, Number(dim)), pressure, expansion);
     const i = route === "heat" ? 0 : 1;
     return simulation({ path: both[i], other: both[1 - i], capacity: 32 });
   },
@@ -69,13 +72,14 @@ export const engine = define({
   line: "Play the cycle, then reverse it to pump heat from cold to hot.",
   pictures, clock: clock(4),
   params: {
+    dim,
     mode: choice("Machine", [["engine", "Heat engine"], ["fridge", "Refrigerator"], ["pump", "Heat pump"]], "engine"),
     hot: range("Hot reservoir", [400, 700, 5], 500, { unit: "K" }),
     cold: range("Cold reservoir", [200, 350, 5], 300, { unit: "K" }),
     ratio: scale("Isothermal ratio", 1.2, 3, 2),
   },
-  simulate({ hot, cold, ratio, mode }) {
-    const path = carnot(1, hot, cold, ratio, 10, mode !== "engine");
+  simulate({ dim, hot, cold, ratio, mode }) {
+    const path = carnot(1, hot, cold, ratio, 10, mode !== "engine", Number(dim));
     return simulation({ path, capacity: Math.max(...path.states.map(s => s.V)) });
   },
 });

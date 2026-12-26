@@ -1,28 +1,39 @@
-const gas = `<h3>What stays constant?</h3>
-<p>Begin with 16 litres of monatomic ideal gas. Each slider change defines a new experiment from this starting volume. The outlined point marks the initial state. The orange point is the final state.</p>
-<p><b>Isothermal</b> holds temperature fixed. Halving V doubles P. Integrating nRT/V gives W = nRT ln(V₂/V₁). Heat replaces the work the gas does.</p>
-<p><b>Isobaric</b> holds pressure fixed. Temperature scales with volume and W = P(V₂ − V₁).</p>
-<p><b>Isochoric</b> locks the piston. Temperature changes the pressure at fixed volume. All heat goes into internal energy.</p>
-<p><b>Adiabatic</b> insulates the gas. For a reversible change, 3nR dT/2 = −P dV, so TV<sup>2/3</sup> and PV<sup>5/3</sup> stay constant.</p>`;
+import { units } from "./units.js";
 
-const first = `<h3>One change of state, two paths</h3>
-<p>Start with 1 mol in 12 L. Pick the final pressure and volume as multiples of their starting values. Play one path, switch paths at the same stage, or step between corners. A leg at constant volume does no work.</p>
-<p>Raising pressure first gives W = P₂(V₂ − V₁). Expanding first gives W = P₁(V₂ − V₁). The difference is exactly the area of the rectangle between the paths.</p>
-<p>Both end at T₂ = T₁(P₂/P₁)(V₂/V₁), so ΔU is the same. Supplying more work requires more heat input. The balance shows the path so far. The table compares complete paths.</p>`;
+export function guide(name, dim = 3) {
+  const flat = dim === 2;
+  const { symbol: x, unit, name: measure } = units(dim);
+  const size = measure.toLowerCase();
+  const model = flat
+    ? "In the plane, pressure is force per unit length along a wall. One N/m times one m² gives one joule."
+    : "In the cylinder, pressure is force per unit area. One kPa·L gives one joule.";
+  const energy = flat ? "nRT" : "3nRT/2";
+  const gas = `<h3>What stays constant?</h3>
+    <p>Each run starts at 16 ${unit}. The outlined point marks the start and the orange point marks the end.</p>
+    <p><b>Isothermal.</b> At constant temperature, halving ${x} doubles P. Integrating pressure gives W = nRT ln(${x}₂/${x}₁). Heat replaces the work the gas does.</p>
+    <p><b>Isobaric.</b> At constant pressure, temperature scales with ${size} and W = P(${x}₂ − ${x}₁).</p>
+    <p><b>Isochoric.</b> Lock the piston. Heating raises pressure at fixed ${size}. All heat goes into internal energy.</p>
+    <p><b>Adiabatic.</b> Insulate the gas. With Q = 0, dU = −P d${x}, so ${flat ? "TA and PA²" : "TV<sup>2/3</sup> and PV<sup>5/3</sup>"} stay constant.</p>
+    <p><b>Compare.</b> Start at 300 K and compress adiabatically from 16 to 8. In 2D the temperature doubles to 600 K. In 3D it rises to 300 × 2<sup>2/3</sup> ≈ 476 K. A third direction of motion lets the gas store more energy per kelvin.</p>`;
 
-const engine = `<h3>Two reservoirs and four reversible legs</h3>
-<p>Start with 1 mol in 10 L at the hot temperature. Expand isothermally by a ratio r, expand adiabatically to the cold temperature, compress isothermally by the same ratio, then compress adiabatically back to the start.</p>
-<p>Across the first adiabat the volume multiplies by (Tₕ/T<sub>c</sub>)<sup>3/2</sup>. On the isotherms the entropy changes by ±nR ln r. The T–S diagram uses entropy relative to the initial state, ΔS = nR[1.5 ln(T/T₁) + ln(V/V₁)].</p>
-<p>The enclosed P–V area gives net work. The T–S area gives net heat because δQ = T dS for reversible changes. They agree over a full cycle.</p>
-<p>For the engine, Qₕ = nRTₕ ln r and Q<sub>c</sub> = −nRT<sub>c</sub> ln r. The efficiency is 1 − T<sub>c</sub>/Tₕ. Reversing the path needs work input. The coefficient of performance (COP) divides useful heat by that work. Cooling gives T<sub>c</sub>/(Tₕ − T<sub>c</sub>), heating gives Tₕ/(Tₕ − T<sub>c</sub>).</p>
-<p>These are reversible limits. The playback speed says nothing about power.</p>`;
+  const first = `<h3>One change of state, two paths</h3>
+    <p>Start with 1 mol in 12 ${unit}. Choose pressure and ${size} ratios. Play one path, switch at the same stage or step between corners.</p>
+    <p>At fixed ${size} the piston does no work. Raising pressure first gives W = P₂(${x}₂ − ${x}₁). Expanding first gives W = P₁(${x}₂ − ${x}₁). The difference equals the area of the rectangle on the diagram.</p>
+    <p>Both paths end at T₂ = T₁(P₂/P₁)(${x}₂/${x}₁). They share the same ΔU, so the gas needs more heat on the path where it does more work. The balance shows the path so far. The table compares complete paths.</p>
+    <p><b>Compare.</b> Keep both ratios and the starting temperature fixed, then switch dimensions. The work on each path stays the same because P₁${x}₁ = nRT₁. The rise in internal energy is larger in 3D.</p>`;
 
-export function guide(name) {
-  return `<p><b>PV = nRT.</b> Pressure is absolute, temperature is in kelvin, and R = N<sub>A</sub> k<sub>B</sub> ≈ 8.31446 J/(mol K). One kPa·L is one joule. Each path is quasistatic and reversible, with a fixed amount of monatomic ideal gas.</p>
+  const engine = `<h3>Two reservoirs and four reversible legs</h3>
+    <p>Start with 1 mol in 10 ${unit} at the hot temperature. Expand isothermally by a ratio r, expand adiabatically to the cold temperature, compress isothermally by the same ratio, then compress adiabatically back to the start.</p>
+    <p>The first adiabat multiplies the ${size} by ${flat ? "Tₕ/T<sub>c</sub>" : "(Tₕ/T<sub>c</sub>)<sup>3/2</sup>"}. The T–S diagram measures entropy from the start, ΔS = nR[${flat ? "" : "1.5 "}ln(T/T₁) + ln(${x}/${x}₁)]. The isotherms change entropy by ±nR ln r.</p>
+    <p>The signed area inside the P–${x} loop gives net work. The T–S loop gives net heat because δQ = T dS on reversible paths. They agree over a full cycle.</p>
+    <p>For the engine, Qₕ = nRTₕ ln r and Q<sub>c</sub> = −nRT<sub>c</sub> ln r. Efficiency is 1 − T<sub>c</sub>/Tₕ. Reversing the path needs work input. Divide useful heat by that work to get the coefficient of performance (COP). Cooling gives T<sub>c</sub>/(Tₕ − T<sub>c</sub>), heating gives Tₕ/(Tₕ − T<sub>c</sub>).</p>
+    <p><b>Compare.</b> Switch dimensions at the same reservoir temperatures and ratio r. The P–${x} loop changes shape. The T–S rectangle and efficiency stay the same. These are reversible limits. Playback speed tells us nothing about power.</p>`;
+
+  return `<p><b>${dim}D gas · P${x} = nRT.</b> ${model} Use absolute pressure, temperature in kelvin and R = N<sub>A</sub> k<sub>B</sub> ≈ 8.31446 J/(mol K). Each path is reversible and quasistatic, with a fixed amount of monatomic ideal gas.</p>
     ${{ "ideal-gas": gas, "first-law": first, carnot: engine }[name]}
     <h3>Reading the instruments</h3>
-    <p>Internal energy U = 3nRT/2 follows from three translational degrees of freedom. Heat into the gas adds energy. Work by the gas removes it. ΔU = Q − W, with W = ∫ P dV. Compression makes work negative.</p>
-    <p>These are closed-form equilibrium calculations. The moving dots illustrate thermal motion. The gauge uses the gas law, not collision counts. The dial covers the plot’s pressure range in multiples of 500 kPa. Arrows at the base show heat flow for the indicated leg. At a corner the next leg is shown.</p>`;
+    <p>Each direction of motion contributes nRT/2 to internal energy, so U = ${energy}. Heat into the gas adds energy. Work by the gas removes it. ΔU = Q − W, with W = ∫ P d${x}. Compression makes work negative.</p>
+    <p>${flat ? "The dots move in a flat rectangular chamber." : "The dots move in three dimensions. As the piston descends it hides some of the dots at the back of the cylinder. The amount of gas stays fixed."} The gauge uses the equilibrium gas law. Arrows show heat flow for the current leg. At a corner they show the next leg.</p>`;
 }
 
 export const credits = `<h3>Physics</h3>

@@ -1,4 +1,5 @@
 import { R } from "../js/thermo.js";
+import { units } from "./units.js";
 
 const line = (x1, y1, x2, y2, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
 const label = (x, y, s, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${s}</text>`;
@@ -21,8 +22,9 @@ export function pressureMax({ path, locus, limits }) {
 export function chart(frame, ts = false) {
   const { path: route, other, gas, locus, limits, t } = frame;
   const a = route.states[0];
+  const { name, unit, pressure, pUnit } = units(a.dim);
   const cycle = route.kinds.length === 4;
-  const entropy = s => s.n * R * (1.5 * Math.log(s.T / a.T) + Math.log(s.V / a.V));
+  const entropy = s => s.n * R * (a.dim / 2 * Math.log(s.T / a.T) + Math.log(s.V / a.V));
   const u = ts ? entropy : s => s.V;
   const v = ts ? s => s.T : s => s.P;
   const bound = locus ? 36 : Math.max(...route.states.map(u));
@@ -47,8 +49,8 @@ export function chart(frame, ts = false) {
     ${horizontal.ticks.map(w => label(x(w), base + 20, w)).join("")}
     ${vertical.ticks.map(h => label(left - 11, y(h) + 4, h, "end")).join("")}
     <g font-size="16" font-weight="500" fill="var(--ink)">
-      ${label((left + right) / 2, 306, ts ? "Entropy change (J/K)" : "Volume (L)")}
-      <g transform="translate(14 140) rotate(-90)">${label(0, 0, ts ? "Temperature (K)" : "Pressure (kPa)")}</g>
+      ${label((left + right) / 2, 306, ts ? "Entropy change (J/K)" : `${name} (${unit})`)}
+      <g transform="translate(14 140) rotate(-90)">${label(0, 0, ts ? "Temperature (K)" : `${pressure} (${pUnit})`)}</g>
     </g></g></g>
     <path d="M${left} ${top}V${base}H${right}" stroke="var(--edge)" fill="none"/>`;
 
@@ -88,7 +90,7 @@ export function chart(frame, ts = false) {
     const tagX = X > right - 117 ? X - 116 : X + 12;
     const tagY = Y < top + 30 ? Y + 10 : Y - 34;
     picture += `<g transform="translate(${tagX} ${tagY})"><rect width="104" height="27" rx="5" fill="var(--paper)" stroke="${ink}"/>
-      <g font-size="15" font-weight="600" fill="${ink}">${label(52, 19, gas.P.toFixed(1) + " kPa")}</g></g>`;
+      <g font-size="15" font-weight="600" fill="${ink}">${label(52, 19, gas.P.toFixed(1) + " " + pUnit)}</g></g>`;
   }
   return picture;
 }

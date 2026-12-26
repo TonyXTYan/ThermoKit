@@ -1,7 +1,8 @@
 import { Run } from "./kit/run.js";
 import { labs, gas, first, engine } from "./models.js";
-import { moveParticles, heightFor } from "./chamber.js";
+import { moveParticles, heightFor, travelHeight } from "./chamber.js";
 import { pressureMax } from "./chart.js";
+import { units } from "./units.js";
 import { guide, credits } from "./guide.js";
 
 const $ = selector => document.querySelector(selector);
@@ -20,7 +21,7 @@ const time = $("#time");
 const stage = $("#stage");
 const modal = $("dialog");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-let demo, run, ts, playing, motion, distance;
+let demo, run, ts, playing, motion, distance, traversals;
 const num = (n, digits = 1) => Number(n.toFixed(digits)).toFixed(digits).replace("-", "−");
 const upper = s => s[0].toUpperCase() + s.slice(1);
 
@@ -54,28 +55,26 @@ function openLab() {
   ts = demo === engine && options.get("plot") === "ts";
   motion = !reduced.matches && options.get("motion") !== "off";
   playing = false;
-  distance = 0;
+  distance = traversals = 0;
   root.classList.toggle("embed", options.get("embed") === "1");
   if (options.has("theme")) root.dataset.theme = options.get("theme") === "light" ? "light" : "dark";
   $("#theme").innerHTML = icon(root.dataset.theme === "light" ? "moon" : "sun");
   document.title = demo.title + " · ThermoKit";
   $("h1").textContent = demo.title;
   $("#line").textContent = demo.line;
-  for (const a of document.querySelectorAll("nav a")) {
-    if (a.hash === "#" + demo.name) a.setAttribute("aria-current", "page");
-    else a.removeAttribute("aria-current");
-  }
   $("#timeline").hidden = demo === gas;
   $("#switch").hidden = demo !== engine;
   view(options.get("view") === "plot");
   window.scrollTo(0, 0);
   time.max = run.end;
+  syncModel();
   controls();
   render();
 }
 
 function controls() {
   $("#controls").innerHTML = Object.entries(demo.params).map(([key, p]) => {
+    if (key === "dim") return "";
     const field = p.kind === "choice" ?
       `<select id="${key}">${p.options.map(([v, title]) => `<option value="${v}">${title}</option>`).join("")}</select>` :
       `<input id="${key}" type="range" min="${p.min}" max="${p.max}" step="${p.step}">`;
@@ -84,15 +83,33 @@ function controls() {
   sync();
 }
 
+function syncModel() {
+  const p = run.params;
+  for (const button of document.querySelectorAll("#dim button")) {
+    button.setAttribute("aria-pressed", button.value === p.dim);
+  }
+  document.querySelectorAll("nav a").forEach((a, i) => {
+    a.setAttribute("href", "#" + labs[i].name + (p.dim === "2" ? "?dim=2" : ""));
+    if (labs[i] === demo) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+  stage.setAttribute("aria-label", p.dim === "2" ? "Planar gas with line pressure gauge and area scale"
+    : "Cylindrical gas chamber with pressure gauge and volume scale");
+}
+
 function sync() {
   const p = run.params;
+  const { name, unit } = units(run.frame.gas.dim);
   for (const [key, spec] of Object.entries(demo.params)) {
+    if (key === "dim") continue;
     const el = $("#" + key);
     const wrapper = el.closest(".control");
     wrapper.hidden = spec.when && !spec.when(p);
     el.value = p[key];
     if (spec.kind !== "range") continue;
-    const value = num(p[key], spec.step === 0.05 ? 2 : spec.step === 0.1 ? 1 : 0) + " " + spec.unit;
+    if (key === "volume") wrapper.querySelector("label").textContent = name;
+    if (key === "expansion") wrapper.querySelector("label").textContent = name + " ratio";
+    const value = num(p[key], spec.step === 0.05 ? 2 : spec.step === 0.1 ? 1 : 0) + " " + (key === "volume" ? unit : spec.unit);
     wrapper.querySelector("output").textContent = value;
     el.setAttribute("aria-valuetext", value);
   }
@@ -110,19 +127,20 @@ function change(settings) {
 const stat = (name, symbol, value, unit) => `<div><dt>${name} <em>${symbol}</em></dt><dd>${value} ${unit}</dd></div>`;
 const joules = value => `${num(value)} J`;
 const key = (type, label) => `<span><i class="${type}"></i>${label}</span>`;
-function details({ kind, path, other }) {
+function details({ kind, path, other, gas: state }) {
   const { params: p } = run;
+  const { name, unit, symbol } = units(state.dim);
   $("#compare").hidden = demo === gas;
   if (demo === gas) {
     $("#line").textContent = kind === "isochoric" ? "The piston is locked. How does heating the gas change its pressure?" : demo.line;
-    const law = { isothermal: "T fixed", isochoric: "V fixed", isobaric: "P fixed", adiabatic: "No heat transfer" }[kind];
-    $("#caption").innerHTML = `<b>PV = nRT</b><span>${law}</span>`;
+    const law = { isothermal: "T fixed", isochoric: symbol + " fixed", isobaric: "P fixed", adiabatic: "No heat transfer" }[kind];
+    $("#caption").innerHTML = `<b>P${symbol} = nRT</b><span>${law}</span>`;
     $("#legend").innerHTML = key("", upper(kind)) + key("dot", "Initial state") + (kind === "isochoric" ? "" : key("area", "Work"));
     $("#try p").textContent = {
-      isothermal: "Set the volume to 8 L, half the initial 16 L. What happens to the pressure? Expand back to 16 L and check the energy balance.",
-      isochoric: "With the piston locked at 16 L, double the initial temperature using the temperature slider. Where does the heat go?",
-      isobaric: "Expand from 16 L to 32 L. The pressure stays fixed. How much of the heat supplied goes into work?",
-      adiabatic: "Compress to 8 L, then switch to isothermal. Why does insulation make the same compression take more work?",
+      isothermal: `Halve the ${name.toLowerCase()} from 16 ${unit} to 8 ${unit}. What happens to the pressure? Expand back to 16 ${unit} and check the energy balance.`,
+      isochoric: `With the piston locked at 16 ${unit}, raise the temperature by 100 K. How much heat does that take in 2D and in 3D?`,
+      isobaric: `Expand from 16 ${unit} to 32 ${unit}. The pressure stays fixed. How much of the heat supplied goes into work?`,
+      adiabatic: `Compress to 8 ${unit}, then switch between 2D and 3D. Which gas gets hotter for the same compression ratio?`,
     }[kind];
   } else if (demo === first) {
     $("#caption").textContent = `${run.t === 2 ? "Final state" : upper(kind)} · ${p.route === "heat" ? "Raise pressure first" : "Expand first"}`;
@@ -151,14 +169,16 @@ function playback() {
 
 function render() {
   const f = run.frame, s = f.gas;
+  const { name, symbol, unit, pressure, pUnit } = units(s.dim);
   stage.innerHTML = demo.pictures.stage(f, stage.classList.contains("free"), pressureMax(f));
   drawDots();
   $("#chart").innerHTML = demo.pictures.chart(f, ts);
-  const title = ts ? "Temperature–entropy" : "Pressure–volume";
+  const title = ts ? "Temperature–entropy" : "Pressure–" + name.toLowerCase();
   $("#chart").setAttribute("aria-label", title + " diagram");
-  $("#switch").textContent = ts ? "Show P–V" : "Show T–S";
-  $("#readings").innerHTML = stat("Pressure", "P", num(s.P), "kPa") + stat("Volume", "V", num(s.V), "L") +
-    stat("Temperature", "T", num(s.T), "K") + stat("Amount", "n", num(s.n, 2), "mol");
+  $("#switch").textContent = ts ? "Show P–" + symbol : "Show T–S";
+  $("#readings").innerHTML = stat(pressure, "P", num(s.P), pUnit) + stat(name, symbol, num(s.V), unit) +
+    stat("Temperature", "T", num(s.T), "K") + stat("Amount", "n", num(s.n, 2), "mol") +
+    stat("Internal energy", s.dim === 2 ? "U = nRT" : "U = 3nRT/2", num(s.U), "J");
   $("#energy").innerHTML = stat("Heat", "Q", num(s.Q), "J") + stat("Work", "W", num(s.W), "J") + stat("Change in energy", "ΔU", num(s.dU), "J");
   if (demo !== gas) {
     time.value = run.t;
@@ -176,16 +196,21 @@ function render() {
 }
 
 function drawDots() {
-  const { gas: s, capacity } = run.frame;
-  moveParticles($("#particles"), distance, heightFor(0, capacity) - heightFor(s.V, capacity));
+  moveParticles($("#particles"), run.frame, distance, traversals);
 }
 
+for (const button of document.querySelectorAll("#dim button")) {
+  button.onclick = () => {
+    change({ dim: button.value });
+    syncModel();
+  };
+}
 $("#controls").oninput = ({ target }) => change({ [target.id]: target.value });
 $("#reset").onclick = () => {
   run.close();
-  run = new Run(demo);
+  run = new Run(demo, { dim: run.params.dim });
   if (demo === gas) run.seek(1);
-  distance = 0;
+  distance = traversals = 0;
   playing = ts = false;
   motion = !reduced.matches;
   view(false);
@@ -216,8 +241,14 @@ $("#next").onclick = () => seek(Math.floor(run.t) + 1);
 
 let drag;
 const yAt = event => new DOMPoint(event.clientX, event.clientY).matrixTransform(stage.getScreenCTM().inverse()).y;
+const onPiston = target => stage.classList.contains("free") && target.closest("#piston");
+// Reserve a piston drag for the gas. Scrolling can start anywhere else on
+// the SVG, and a fast drag won't consume the next tap on the model switch.
+stage.addEventListener("touchstart", event => {
+  if (event.touches.length === 1 && onPiston(event.target)) event.preventDefault();
+}, { passive: false });
 stage.onpointerdown = event => {
-  if (!stage.classList.contains("free") || !event.target.closest("#piston") || event.button !== 0) return;
+  if (!onPiston(event.target) || event.button !== 0) return;
   stage.setPointerCapture(event.pointerId);
   drag = { y: yAt(event), volume: run.params.volume, id: event.pointerId };
 };
@@ -234,17 +265,18 @@ function show(title, content) {
   modal.showModal();
   modal.scrollTop = 0;
 }
-$("#guide").onclick = () => show(demo.title, guide(demo.name));
+$("#guide").onclick = () => show(demo.title, guide(demo.name, run.frame.gas.dim));
 $("#credits").onclick = () => {
-  show("Physics, references and credits", guide(demo.name) + credits + "<pre></pre>");
+  show("Physics, references and credits", guide(demo.name, run.frame.gas.dim) + credits + "<pre></pre>");
   $("pre").textContent = $("#notices").textContent;
 };
 $("#close").onclick = () => modal.close();
 modal.onclick = event => { if (event.target === modal) modal.close(); };
+const plotCode = () => ts ? "ts" : run.params.dim === "2" ? "pa" : "pv";
 $("#share").onclick = () => {
   const url = new URL(location.href);
   const params = new URLSearchParams({ ...run.params, t: run.t, theme: root.dataset.theme,
-    plot: ts ? "ts" : "pv", view: $(".stage").classList.contains("show-plot") ? "plot" : "chamber", motion: motion ? "on" : "off" });
+    plot: plotCode(), view: $(".stage").classList.contains("show-plot") ? "plot" : "chamber", motion: motion ? "on" : "off" });
   url.hash = `${demo.name}?${params}`;
   show("Share this experiment", `<p>${url.protocol === "file:" ? "This file link works on this computer. To share offline, send the HTML file and the part of the link starting with #." : "The link opens this experiment with the same settings and position."}</p>
     <input aria-label="Experiment link" readonly><button id="copy">Copy link</button><h3>Embed in a page</h3><p>Append <code>&amp;embed=1</code> to the link for a compact view.</p>`);
@@ -265,11 +297,11 @@ $("#share").onclick = () => {
 $("#save").onclick = () => {
   const style = getComputedStyle(root);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="628" viewBox="0 0 510 314" color="var(--soft)" font-family="sans-serif">
-    <title>${demo.title} · ${$("#chart").getAttribute("aria-label")}</title>
+    <title>${demo.title} · ${run.params.dim}D · ${$("#chart").getAttribute("aria-label")}</title>
     <rect width="510" height="314" fill="var(--paper)"/>${$("#chart").innerHTML}</svg>`.replace(/var\((--\w+)\)/g, (_, k) => style.getPropertyValue(k));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-  a.download = `${demo.name}-${ts ? "ts" : "pv"}.svg`;
+  a.download = `${demo.name}-${run.params.dim}d-${plotCode()}.svg`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
@@ -280,7 +312,11 @@ function tick(now) {
   if (elapsed >= 1 / 32) {
     last = now;
     if (!modal.open) {
-      if (motion) distance += elapsed * 38 * Math.sqrt(run.frame.gas.T / 300);
+      if (motion) {
+        const step = elapsed * 34 * Math.sqrt(run.frame.gas.T / 300);
+        distance += step;
+        traversals += step / travelHeight(run.frame);
+      }
       if (playing) {
         run.advance(run.pace * elapsed);
         if (run.t >= run.end) playing = false;

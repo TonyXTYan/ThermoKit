@@ -28,7 +28,6 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .instruments { display:grid; grid-template-columns:1fr 1fr; gap:1vw; align-items:center; min-height:0 }
 #device,#plot { display:flex; flex-direction:column; align-items:center; gap:14px; min-height:0 }
 #stage,#chart { display:block; width:100%; max-height:calc(100svh - var(--head) - 228px); color:var(--soft); user-select:none; overflow:visible }
-#stage.free { touch-action:pan-x pinch-zoom }
 #stage.free #piston { cursor:ns-resize }
 #stage.free #piston:hover circle { fill:var(--well); stroke:var(--accent) }
 #caption,#legend { display:flex; justify-content:center; align-items:center; font-size:13px; color:var(--soft); gap:4px 14px; min-height:24px; flex-wrap:wrap }
@@ -45,7 +44,11 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .buttons,#timeline,.panelhead,.balance { display:flex; align-items:center; gap:8px }
 .buttons { flex-wrap:wrap }
 .transport .buttons { justify-content:center }
-#play,.views [aria-pressed="true"] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
+#dim { display:flex }
+#dim button { min-width:42px; padding:0 10px }
+#dim button:first-child { border-radius:var(--corner) 0 0 var(--corner) }
+#dim button:last-child { border-radius:0 var(--corner) var(--corner) 0 }
+#play,button[aria-pressed="true"] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
 #play { min-width:92px }
 #previous,#next { padding:0 8px }
 #time { flex:1 }
@@ -106,6 +109,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   .stage { padding:8px 10px 12px; gap:7px }
   .views { display:flex; justify-content:center; gap:4px }
   .views button { font-size:13px; min-height:32px }
+  .transport .buttons button { padding-inline:8px }
   .instruments { grid-template-columns:1fr }
   .stage:not(.show-plot) #plot,.show-plot #device,.show-plot #motion,.stage:not(.show-plot) #switch { display:none }
   #timeline { flex-wrap:wrap; justify-content:center; gap:4px }

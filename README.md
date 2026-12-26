@@ -6,41 +6,57 @@ Explore thermodynamics with a piston, a pressure gauge and a live energy balance
 you are reading this on GitHub. The single file contains all three labs, the diagrams,
 the guides and the credits. No installation, network connection or submodules are needed.
 
+Each lab opens in **3D** by default. Choose **2D** to confine the gas to a plane.
+The same numerical ranges now describe area in m² and force per unit length in N/m,
+so you can compare expansion ratios in the two models.
+
 | Lab | Try this |
 |---|---|
-| Ideal gas law | Drag the piston to 8 L. Compare the pressure after compressing the gas from 16 L with the temperature held fixed and with the cylinder insulated. |
-| First law | Raise the pressure before expanding, then swap the order. Compare the shaded work and the final internal energy. |
-| Carnot engine | Step around a cycle on the pressure–volume and temperature–entropy diagrams. Reverse the cycle and compare the refrigerator and heat pump. |
+| Ideal gas law | Choose adiabatic compression at 300 K. Halve the volume from 16 L to 8 L, then halve the area from 16 m² to 8 m² in 2D. Why does the planar gas get hotter? |
+| First law | Raise the pressure before expanding, then swap the order. Switch dimensions and compare the shaded work and the change in internal energy. |
+| Carnot engine | Switch dimensions at the same reservoir temperatures and expansion ratio. Which diagram changes shape? Reverse the cycle to try the refrigerator and heat pump. |
 
-The volume slider is a keyboard alternative to dragging. On phones, switch
+The volume or area slider is a keyboard alternative to dragging. On phones, switch
 between **Chamber** and **Diagram** above the experiment. In the Carnot lab,
-choose **Diagram** to switch between P–V and T–S. **Lab guide** explains each calculation.
+choose **Diagram** to switch from P–V or P–A to T–S. **Lab guide** explains each calculation.
 Download a diagram as SVG, or use **Share** to save the settings and position along a path.
-For local copies, send the file along with the part of the link starting with \`#\`.
+Links for the planar gas include `dim=2`.
+For local copies, send the file along with the part of the link starting with `#`.
 To embed a lab from a copy you host, use a relative URL such as this one.
 
-\`\`\`html
+```html
 <iframe title="Carnot engine" width="100%" height="950"
   src="dist/index.html#carnot?hot=600&amp;cold=300&amp;plot=ts&amp;embed=1"></iframe>
-\`\`\`
+```
 
 ## Physics and limits
 
 Each path describes a fixed amount of monatomic ideal gas in successive equilibrium
-states. All paths are reversible. The illustrated particles show thermal motion.
-The gauge uses the ideal gas law. The playback clock measures progress through
-the legs, so it cannot predict the power of a real engine.
+states. All paths are reversible. The default view projects three-dimensional
+motion onto the screen. In 2D the particles move only in the plane. Both
+animations illustrate thermal motion. The gauge uses the ideal gas law.
+Playback follows the legs of a path and cannot predict the power of a real engine.
 
-- \`PV = nRT\` with absolute pressure in kPa, volume in litres, amount in mol and
-  temperature in kelvin. One kPa·L is one joule. The molar gas constant is the product
-  of the [SI defining constants](https://www.bipm.org/en/measurement-units/si-defining-constants)
-  for Avogadro's number and Boltzmann's constant.
-- \`U = 3nRT/2\` from the three translational degrees of freedom. Heat into the gas
-  and work done by it are positive, so \`ΔU = Q − W\` and \`W = ∫ P dV\`. On reversible
-  adiabats \`Q = 0\` gives \`TV^(2/3) = constant\`.
-- On a Carnot cycle, the isotherms exchange equal and opposite entropies of
-  magnitude \`nR ln r\`, where r is the isothermal expansion ratio. The engine delivers
-  work \`nR (Th − Tc) ln r\`. The reverse cycle consumes the same work.
+| Model | Gas law | Absolute pressure | Work by gas | Internal energy | Reversible adiabat |
+|---|---|---|---|---|---|
+| 3D | PV = nRT | Force per area, kPa | ∫ P dV | 3nRT/2 | PV<sup>5/3</sup> constant |
+| 2D | PA = nRT | Force per length, N/m | ∫ P dA | nRT | PA² constant |
+
+Both kPa·L and (N/m)·m² give joules. Use moles for n and kelvin for T.
+The molar gas constant R is the product of the [SI defining constants](https://www.bipm.org/en/measurement-units/si-defining-constants)
+for Avogadro's number and Boltzmann's constant.
+
+Each direction of motion contributes nRT/2 to U. Heat into the gas and work
+done by it are positive, so ΔU = Q − W. For an insulated reversible path in
+D dimensions, set Q = 0 and substitute the gas law. This gives
+`(D/2) dT/T = −dX/X`, where X is volume or area. Integrating gives
+`PX^γ = constant` with γ = 1 + 2/D.
+Halving X raises the temperature by a factor of 2<sup>2/D</sup>, giving
+about 476 K in 3D and 600 K in 2D from a start at 300 K.
+
+In either dimension the Carnot isotherms exchange equal and opposite
+entropies of magnitude `nR ln r`, where r is the isothermal expansion ratio.
+The engine delivers work `nR (Th − Tc) ln r`. The reverse cycle consumes the same work.
 
 See OpenStax on the [first law](https://openstax.org/books/university-physics-volume-2/pages/3-3-first-law-of-thermodynamics)
 and the [Carnot cycle](https://openstax.org/books/university-physics-volume-2/pages/4-5-the-carnot-cycle).
@@ -53,18 +69,18 @@ Edit the physics in [js/thermo.js](js/thermo.js) and the labs in [labs/](labs/).
 The definition of each experiment lives in [models.js](labs/models.js).
 Use Node.js 22.7 or newer. The build and tests use only Node's standard library.
 
-\`\`\`sh
+```sh
 node tools/from-qmkit.mjs --sums
 node tools/build.mjs
 node tools/build.mjs --check
 node --test tests/*.test.mjs
-\`\`\`
+```
 
-Commit the rebuilt \`dist/index.html\` along with changes to its sources.
+Commit the rebuilt `dist/index.html` along with changes to its sources.
 [Independent reference values](oracle/README.md) come from numerical integration
-with 50-digit decimal arithmetic. Run \`python3 oracle/reference.py --check\` to
+with 50-digit decimal arithmetic. Run `python3 oracle/reference.py --check` to
 reproduce them with the Python standard library. The optional browser test
-\`python3 tests/browser.py\` uses Playwright and Chromium to exercise the bundled
+`python3 tests/browser.py` uses Playwright and Chromium to exercise the bundled
 file offline at phone and desktop widths.
 
 ## Reuse

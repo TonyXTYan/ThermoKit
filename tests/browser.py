@@ -56,6 +56,23 @@ with sync_playwright() as playwright:
     assert page.input_value("#volume") == "8"
     page.click("#theme")
     assert chamber_colours(page) == dark and page.input_value("#volume") == "8"
+    page.select_option("#kind", "adiabatic")
+    assert page.is_visible("#piston ellipse")
+    assert "476.2 K" in page.inner_text("#readings")
+    page.click('#dim button[value="2"]')
+    assert page.is_hidden("#piston ellipse")
+    assert page.input_value("#volume") == "8" and chamber_colours(page) == dark
+    assert "600.0 K" in page.inner_text("#readings")
+    assert "PA = nRT" in page.inner_text("#caption")
+    assert "Area" in page.inner_text("#volume-control") and "m²" in page.inner_text("#volume-control")
+    for selector in ["#stage", "#chart", "#readings"]:
+        labels = page.text_content(selector)
+        assert "N/m" in labels and "m²" in labels and "kPa" not in labels
+    page.click("#guide")
+    assert "PA²" in page.inner_text("article")
+    page.keyboard.press("Escape")
+    page.click('#dim button[value="3"]')
+    assert "476.2 K" in page.inner_text("#readings")
     page.select_option("#kind", "isochoric")
     assert page.is_hidden("#volume") and page.is_visible("#finalT")
     page.fill("#finalT", "600")
@@ -129,6 +146,35 @@ with sync_playwright() as playwright:
     page.wait_for_selector("html.embed")
     assert not page.is_visible("header")
 
+    page.goto(address + "#first-law?dim=2&t=2")
+    page.wait_for_selector('#dim button[value="2"][aria-pressed="true"]')
+    assert "Area ratio" in page.inner_text("#controls")
+    planar = page.inner_text("#energy")
+    page.click('#dim button[value="3"]')
+    assert page.input_value("#time") == "2" and page.inner_text("#energy") != planar
+    page.click('#dim button[value="2"]')
+    page.click('nav a[href="#carnot?dim=2"]')
+    page.wait_for_selector("#mode")
+    page.fill("#time", "1.5")
+    page.click("#plot-view")
+    page.click("#switch")
+    assert "Show P–A" in page.inner_text("#switch")
+    page.click("#share")
+    planar_url = page.input_value("article input")
+    assert "dim=2" in planar_url
+    page.keyboard.press("Escape")
+    page.click('#dim button[value="3"]')
+    page.goto(planar_url)
+    page.wait_for_selector('#dim button[value="2"][aria-pressed="true"]')
+    assert page.input_value("#time") == "1.5" and "Show P–A" in page.inner_text("#switch")
+    page.click("#switch")
+    with page.expect_download() as event:
+        page.click("#save")
+    diagram = "".join(ET.parse(event.value.path()).getroot().itertext())
+    assert "Area (m²)" in diagram and "N/m" in diagram
+    page.click("#reset")
+    assert page.is_visible('#dim button[value="2"][aria-pressed="true"]')
+
     # A mouse drag cannot catch the browser scrolling and cancelling a touch.
     phone = browser.new_page(offline=True, is_mobile=True, has_touch=True,
                              viewport={"width": 390, "height": 844}, reduced_motion="reduce")
@@ -152,6 +198,10 @@ with sync_playwright() as playwright:
     assert phone.locator("#chart").bounding_box()["height"] >= 200
     phone.click("#chamber-view")
     assert phone.locator("#stage").bounding_box()["height"] >= 200
+    phone.tap('#dim button[value="2"]')
+    assert "N/m" in phone.text_content("#stage")
+    phone.tap('#dim button[value="3"]')
+    assert "kPa" in phone.text_content("#stage")
     browser.close()
 assert not errors, errors
 print("Browser passed with only the standalone document supplied")
