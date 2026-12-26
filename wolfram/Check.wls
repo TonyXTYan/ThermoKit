@@ -66,15 +66,47 @@ zero["Vortex cooling deficit", gap/4 - f (1-f) gap - gap (f-1/2)^2];
 
 (* Count all energy splits for a small pair of Einstein solids. *)
 zero["Normalised splits", Sum[Binomial[2+j,j] Binomial[8-j,6-j],{j,0,6}]-Binomial[11,6]];
+(* For n=16 oscillators per solid and q=32 shared quanta the variance
+   q (2 n+q)/(4 (2 n+1)) follows from the second factorial moment. *)
+zero["Microcanonical split variance",
+  Total[Table[(j-16)^2 First[ThermoKit`LabResult[16,{16,32,j}]],{j,0,32}]]-512/33];
 zero["Mixing curvature", D[-x Log[x]-(1-x) Log[1-x],{x,2}]+1/(x (1-x))];
+(* One species has fraction y in the left volume fraction x. *)
+deficit = y Log[y/x] + (1-y) Log[(1-y)/(1-x)];
+zero["Deficit near uniform density", (D[deficit,{y,2}] /. y->x)-1/(x (1-x))];
 zero["Two-level energy variance", z D[z/(1+z),z]-z/(1+z)^2];
+levels = ThermoKit`LabResult[18,{t,gap,g}];
+zero["Six-level heat capacity", gap D[levels[[2]],t]-levels[[3]]];
 zero["Planar diffusion", ThermoKit`LabResult[19,{t,r,vis,time}][[2]]-
   4 time ThermoKit`LabResult[19,{t,r,vis,time}][[1]]];
+(* The planar Gaussian gives an exponential law for u = r^2/(4 D t). *)
+zero["Relative variance of squared displacement", Integrate[(u-1)^2 Exp[-u],{u,0,Infinity}]-1];
 zero["Flip energy", -(-spin) (neighbours+field)+spin (neighbours+field)-2 spin (neighbours+field)];
+(* Opposite flips with the same neighbours, kB T/J=2, h/J=1/4. *)
+{forward,reverse} = Table[ThermoKit`LabResult[20,{2,s,2,1/4}],{s,{1,-1}}];
+zero["Metropolis detailed balance", forward[[2]]/reverse[[2]]-Exp[-forward[[1]]/2]];
 zero["Fermi occupation", z D[Log[1+z],z]-z/(1+z)];
+(* With x=(E-mu)/(kB T), minus the slope is the number variance. *)
+populations = ThermoKit`LabResult[21,{x}];
+Do[zero[{"Orbital fluctuations",j}, With[{mean=populations[[j]]},
+  -D[mean,x]-mean (1+(2-j) mean)]],{j,1,3}];
 zero["Rayleigh-Jeans limit", Limit[x/(Exp[x]-1),x->0]-1];
+(* Expand the Planck factor in exponentials. The nth integral gives
+   1/n^4 times the first. The projected solid angle contributes Pi. *)
+zero["Integrated Planck flux", 2 Pi (ThermoKit`Private`kb t)^4 Zeta[4]
+  Integrate[u^3 Exp[-u],{u,0,Infinity}]/((662607015/10^42)^3 299792458^2)-
+  Last[ThermoKit`LabResult[22,{t,w}]]];
 zero["Maxwell integrand", D[ThermoKit`LabResult[23,{t,v,w}][[3]],w]-
   ThermoKit`Private`rawPressure[t,w]];
+(* y=Exp[u]>1 and r>0. The remaining area equation selects r. *)
+ch = (y+1/y)/2;
+sh = (y-1/y)/2;
+denom = (1+2 r ch+r^2)^2;
+{liquid,vapour} = {(1+r/y)/3,(1+r y)/3};
+{pl,pv,area} = ThermoKit`LabResult[23,{27 r^2 (1+r ch)/(4 denom),liquid,vapour}];
+zero["Coexistence pressures", pl-pv];
+zero["Equal-area reduction", (area-pl (vapour-liquid)) denom/(36 r^2)
+  - (1+r ch) Log[y^2]/2 + (r+ch) sh];
 (* At fixed neighbours compare insertion to a spin flip in ε units.
    The bulk critical condition is Sinh[2 J/(kB Tc)] == 1 at zero field. *)
 {fill,isingField,critical} = ThermoKit`LabResult[24,{t,mu,m}];
@@ -82,6 +114,30 @@ zero["Lattice occupation response", t D[fill,mu] - fill (1-fill)];
 zero["Lattice insertion", -(2 m-4+isingField)/2 + m + mu];
 zero["Lattice bulk critical point", With[{u=Exp[1/(2 critical)]}, (u-1/u)/2-1]];
 check["Fractional neighbour", ThermoKit`LabResult[24,{1/2,-2,3/2}] === $Failed];
+
+(* Periodic 4 x 4 lattice at mu/epsilon=-2 and kB T/epsilon=1/Log[4].
+   Each unlike bond contributes 1/2 to the weight. One transfer counts
+   horizontal bonds of row x and vertical bonds from x to the next row y. *)
+rows4 = Tuples[{0,1},4];
+distance[x_,y_] := Total[Abs[x-y]];
+transfer = Table[2^(-distance[x,RotateLeft[x]]-distance[x,y]),{x,rows4},{y,rows4}];
+count = DiagonalMatrix[Total /@ rows4];
+two = transfer.transfer;
+three = two.transfer;
+four = two.two;
+z4 = Tr[four];
+zero["Finite lattice mean", 4 Tr[count.four]/(16 z4)-1/2];
+(* For each first row, the second is at separation 0, 1, 2 or 3.
+   The exact target comes from the independent enumeration in symbolic.py. *)
+second = 4 (Tr[count.count.four]+2 Tr[count.transfer.count.three]+Tr[count.two.count.two]);
+zero["Finite density variance", second/(16^2 z4)-1/4-2947402817/24001207553];
+
+(* The initial slab occupies half the columns of an even square.
+   Average horizontal and vertical pair counts at 0 <= j <= side/2. *)
+slab[j_] := ((side (side/2-j)+side^2/2)/(2 side^2)-1/4)/(1/4);
+zero["Slab correlation", slab[j]-(1-2 j/side)];
+zero["Interpolated slab range", j-1+(slab[j-1]-Exp[-1])/(slab[j-1]-slab[j])
+  -side (1-Exp[-1])/2];
 
 (* Some importers return numbers, others return strings. Only parse
    decimal literals. Do not evaluate arbitrary content from the CSV. *)
@@ -106,6 +162,6 @@ Do[
     And @@ MapThread[Abs[#1-#2] <= tol Max[1,Abs[#2]] &, {result,reference}]];
   tested++,
   {row,cases}];
-check["All checks completed", proofs == 36 && tested == Length[cases]];
+check["All checks completed", proofs == 51 && tested == Length[cases]];
 Print[proofs, " identities, ", tested, " reference cases, ", failures, " failures"];
 Quit[If[failures == 0, 0, 1]];

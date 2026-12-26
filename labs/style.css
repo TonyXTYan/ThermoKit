@@ -1,5 +1,6 @@
 :root { --head:49px; --view:clamp(505px,62svh,630px); --side:clamp(340px,28vw,440px); --grid:var(--line) }
 * { box-sizing:border-box; min-width:0 }
+html { scroll-padding-top:calc(var(--head) + var(--pinned,0px) + 10px) }
 [hidden] { display:none !important }
 body { margin:0; font:16px/1.55 var(--sans); color:var(--ink); background:var(--paper); font-variant-numeric:tabular-nums }
 h1,h2,h3,p,dl,dd { margin:0 }
@@ -8,11 +9,15 @@ h1,h2,h3 { font:500 1.25rem/1.1 var(--serif); text-wrap:balance }
 h1 { font-size:1.5rem }
 a { color:var(--ink); text-underline-offset:.25em }
 button,input,select { font:inherit; color:inherit; cursor:pointer }
-button,select { font-size:14px; padding:0 12px; min-height:36px; border:1px solid var(--edge); border-radius:var(--corner); background:var(--paper) }
+button,select { font-size:14px; padding:0 12px; min-height:36px; border:1px solid var(--edge); border-radius:var(--corner); background:var(--paper); touch-action:manipulation }
 button { display:inline-flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap }
-button:hover,select:hover { border-color:var(--strong) }
-button:disabled,input:disabled { opacity:.4; cursor:default }
+button svg { flex:none; pointer-events:none }
+button:enabled:hover,select:enabled:hover { border-color:var(--strong) }
+button:enabled:hover:not([aria-pressed=true],#play) { background-color:var(--well); color:var(--ink) }
+button:enabled:active { opacity:.78 }
+button:disabled,input:disabled,select:disabled { opacity:.46; cursor:default }
 :focus-visible { outline:2px solid var(--strong); outline-offset:3px }
+button:focus-visible { position:relative; z-index:1 }
 header { position:sticky; top:0; z-index:2; display:flex; height:var(--head); align-items:center; gap:18px; background:var(--paper); border-bottom:1px solid var(--line); padding:0 var(--gutter) }
 .brand { font-weight:500 }
 nav { display:flex; flex:1; height:100%; overflow-x:auto; scrollbar-width:none }
@@ -74,11 +79,15 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 :is(#dim,#cycles,#brayton-mode,#projection,#drive,#fuels,#phases) button:first-child { border-radius:var(--corner) 0 0 var(--corner) }
 :is(#dim,#cycles,#brayton-mode,#projection,#drive,#fuels,#phases) button:last-child { border-radius:0 var(--corner) var(--corner) 0 }
 #play,button[aria-pressed="true"] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
-#play { min-width:92px }
-#previous,#next { padding:0 8px }
+#play { flex:0 0 92px; padding-inline:5px; font-weight:500 }
+.contact #play { flex-basis:100px }
+#previous,#next { padding:0; flex:0 0 36px }
 #time { flex:1 }
 #leg { width:186px; font-size:14px; text-align:right; color:var(--soft) }
-.views { display:flex; justify-content:center; gap:5px }
+.views { align-self:center; display:flex; justify-content:center; max-width:100%; gap:2px;
+  background:var(--well); border:1px solid var(--line); border-radius:calc(var(--corner) + 3px); padding:3px }
+.views button { background:none; color:var(--soft); min-height:32px; border-color:transparent }
+.views button[aria-pressed=true] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
 #chamber-view { display:none }
 #fuels,#phases { margin:5px auto 1px }
 #phases button { font-size:13px }
@@ -93,13 +102,16 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .machine #equation var { font-family:var(--serif) }
 
 .column { display:grid; align-content:start; gap:18px; font-size:15px; padding:19px 22px 32px 16px }
-.column p { margin-top:7px }
-#controls { display:grid; gap:10px; align-content:start }
+.column p { margin-top:7px; text-wrap:pretty }
+#controls { display:grid; gap:13px; align-content:start }
 .control { display:grid; gap:3px; font-size:14px; color:var(--soft) }
 .control>div,dl>div,.balance,.panelhead { display:flex; justify-content:space-between; align-items:baseline; gap:8px }
 output { color:var(--ink) }
 select { color:var(--ink); width:100%; height:38px; padding:0 10px; font-size:15px; background:var(--well) }
-input[type=range] { appearance:none; height:24px; width:100%; margin:0; background:linear-gradient(var(--edge),var(--edge)) center/100% 3px no-repeat }
+input[type=range] { appearance:none; height:26px; width:100%; margin:0;
+  background:linear-gradient(to right,var(--soft) var(--fill,0%),var(--line) var(--fill,0%)) center / 100% 3px no-repeat }
+input[type=range]:enabled:hover { --soft:var(--ink) }
+input[type=range]:disabled { opacity:.65 }
 input[type=range]::-webkit-slider-thumb { appearance:none; width:20px; height:20px; border-radius:50%; background:var(--ink); border:0 }
 input[type=range]::-moz-range-thumb { width:20px; height:20px; border-radius:50%; background:var(--ink); border:0 }
 dl>div { padding:5px 0; border-bottom:1px solid var(--line) }
@@ -153,13 +165,17 @@ td,th { padding:6px 2px; border-bottom:1px solid var(--line) }
 th:first-child,td:first-child { text-align:left }
 th,tr:not(.active) { color:var(--soft); font-weight:400 }
 #compare tbody:has(tr:only-child) tr { color:var(--ink) }
-.under { display:grid; gap:16px; justify-items:start }
+.under { display:grid; gap:16px; border-top:1px solid var(--line); padding-top:18px }
+#credits { justify-self:start }
 #credits { border:0; padding:0; color:var(--soft); text-decoration:underline; text-underline-offset:4px; white-space:normal; text-align:left }
-dialog { background:var(--paper); color:var(--ink); border:1px solid var(--line); padding:0; border-radius:var(--corner); width:min(560px,93vw); max-height:86dvh }
+dialog { background:var(--paper); color:var(--ink); border:1px solid var(--edge); padding:0; border-radius:var(--corner); width:min(600px,94vw); max-height:86dvh; scroll-padding-top:64px; overscroll-behavior:contain }
 dialog::backdrop { background:#05080dbb }
 .panelhead { position:sticky; top:0; background:var(--paper); padding:10px 22px; border-bottom:1px solid var(--line); align-items:center }
 dialog article { padding:21px 24px 26px; overflow-wrap:anywhere }
 dialog p+p,dialog h3 { margin-top:14px }
+dialog article h2:not(:first-child) { margin-top:22px }
+dialog article h2 { margin-bottom:8px }
+dialog article p { color:var(--text) }
 dialog h3 { margin-bottom:6px }
 dialog pre { font-size:12px; white-space:pre-wrap }
 dialog input { display:block; width:100%; background:var(--well); border:1px solid var(--line); border-radius:var(--corner); padding:10px; margin:12px 0; cursor:text }
@@ -167,7 +183,6 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 .embed header,.embed .under,.embed #line { display:none }
 
 @media(max-width:999px) {
-  :root { scroll-padding-top:calc(var(--head) + var(--view) + 12px) }
   main { display:block }
   .stage { height:var(--view); border-bottom:1px solid var(--line); gap:8px; padding:8px var(--gutter) }
   .instruments { flex:1 }
@@ -197,14 +212,16 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   #readings dt,#readings dd { font-size:13px }
   #readings em { font-size:16px }
   #chamber-view { display:inline-flex }
-  .views { gap:3px }
+  .views { gap:1px; padding:2px }
   .views button { font-size:13px; min-height:34px; padding-inline:clamp(5px,2vw,12px) }
   .transport .buttons button { padding-inline:8px }
   .instruments { grid-template-columns:1fr }
   .stage:not(.show-plot) #plot,.show-plot #device,.show-plot:not(.speeds) #motion { display:none }
   #timeline { flex-wrap:wrap; justify-content:center; gap:4px }
   #loop span { display:none }
-  #play { min-width:75px; padding:0 6px }
+  #play { flex-basis:82px; padding-inline:4px }
+  .contact #play { flex-basis:94px }
+  main:not(.machine):has(#timeline:not([hidden])) #substitution { min-height:2.4em }
   #leg { width:100%; text-align:center; font-size:13px }
   #legend { gap:3px 9px; font-size:12px }
   #legend i { width:10px }
@@ -222,14 +239,16 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   .transport .buttons { gap:5px }
   .transport .buttons button { padding-inline:6px }
 }
-@media(max-height:600px), (max-width:999px) and (max-height:700px), (max-width:700px) and (max-height:780px) {
-  :root { scroll-padding-top:var(--head) }
+@media(max-height:700px), (max-width:700px) and (max-height:780px) {
   .stage { position:relative; top:0; height:auto; min-height:330px }
   #stage,#chart { flex:none; height:240px; max-height:none }
 }
 @media(pointer:coarse) {
   .control input,select { height:40px }
   select { font-size:16px }
+  #time,#recenter { min-height:36px }
+  #theme,#close { height:40px }
+  #moment { min-height:36px; font-size:16px }
 }
 
 /* Exact kelvin entry alongside the wide-range sliders. */
@@ -260,6 +279,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 #lab-tabs::before { content:""; position:absolute; left:0; height:24px; width:1px; background:var(--line) }
 #lab-tabs a { font-size:14px; padding:5px 10px; border:none; border-radius:var(--corner) }
 #lab-tabs a[aria-current] { background:var(--trough) }
+#lab-tabs a:hover:not([aria-current]) { background:var(--well) }
 #lab-picker { display:none }
 #try a { display:inline-block; font-size:14px; margin-top:8px }
 .system #phases button { padding-inline:8px }
@@ -271,6 +291,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 #stage .plant-unit:hover text { text-decoration:underline; text-underline-offset:3px }
 @media(prefers-reduced-motion:no-preference) {
   .system:not(.still) .stream { stroke-dasharray:8 8; animation:airflow .65s linear infinite }
+  .system.paused .stream,body:has(dialog[open]) .system .stream { animation-play-state:paused }
 }
 @keyframes airflow { to { stroke-dashoffset:-32 } }
 @media(min-width:1220px) and (max-width:1340px) {
@@ -292,7 +313,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 #related:hover { border-color:var(--ink) }
 
 @media(max-width:430px) {
-
+  #substitution:has(.frac:nth-of-type(3)) > strong { flex-basis:100% }
   .transport .buttons { gap:5px }
   .transport .buttons button,#related { padding-inline:6px; font-size:13px }
   #dim button { min-width:34px }
@@ -353,7 +374,9 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   .instruments { grid-template-rows:auto; flex:1 0 auto }
   #stage,#chart { height:clamp(196px,26svh,228px); flex:1 0 auto }
 }
-.under .buttons { display:grid; grid-template-columns:1fr 1fr }
+.under .buttons { display:grid; grid-template-columns:1.2fr 1fr }
+.under .buttons button { padding-inline:5px; min-height:40px }
+.under .buttons svg { width:16px; height:16px }
 
 /* Keep each pair of typeset equations on a single line, even on a phone. */
 .contact #equation { width:100%; min-width:0; font-size:clamp(22px,2vw,28px) }
@@ -365,7 +388,6 @@ article .contact-tex { margin:12px auto; font-size:20px }
 }
 @media(min-width:701px) and (max-width:999px) and (max-height:819px),
       (min-width:1000px) and (max-height:715px) {
-  :root:has(main.contact,main.stats) { scroll-padding-top:var(--head) }
   :is(.contact,.stats) .stage { position:relative; top:0; height:auto; gap:8px }
   :is(.contact,.stats) .instruments { flex:none; grid-template-rows:auto }
   :is(.contact,.stats) :is(#stage,#chart) { flex:none; height:clamp(194px,21vw,240px) }
@@ -385,7 +407,9 @@ article .contact-tex { margin:12px auto; font-size:20px }
 .stats #readings>div { padding-inline:clamp(8px,1.15vw,20px) }
 .stats #substitution { min-height:1.2em }
 .stats #stage,.stats #chart { overflow:hidden }
-.stats .stat-options,#stat-presets { display:flex; gap:4px; flex-wrap:wrap; justify-content:center }
+.stats .stat-options,#stat-presets { display:flex; gap:5px; flex-wrap:wrap; justify-content:center }
+.stat-options button[aria-pressed=false] { background:var(--well); border-color:var(--line); color:var(--text) }
+.stats .balance { margin-top:0 }
 .stat-options button,#stat-presets button { padding-inline:8px; font-size:13px }
 .stat-options button { flex:1 0 auto }
 .stats .views { flex-wrap:wrap }
@@ -407,7 +431,6 @@ article .contact-tex { margin:12px auto; font-size:20px }
   .stats .stage { height:auto; position:relative; top:0 }
   .stats .instruments { flex:none }
   .stats #stage,.stats #chart { flex:none; height:min(60vw,290px) }
-  :root:has(main.stats) { scroll-padding-top:var(--head) }
 }
 @media(max-width:370px) {
   #lab-picker { max-width:calc(100% - 184px); font-size:14px }
@@ -417,7 +440,6 @@ article .contact-tex { margin:12px auto; font-size:20px }
 @media(max-width:700px) and (min-height:780px) {
   .stats .stage { position:sticky; top:var(--head); min-height:0 }
   .stats #stage,.stats #chart { height:clamp(192px,26svh,248px) }
-  :root:has(main.stats) { scroll-padding-top:calc(var(--head) + 560px) }
 }
 
 .lattice-grid,.bath-map { cursor:crosshair }
@@ -428,7 +450,7 @@ article .contact-tex { margin:12px auto; font-size:20px }
 /* The scrubber spans only the retained observations. */
 #live { min-width:86px; padding-inline:9px }
 #live::before { content:""; width:7px; height:7px; border-radius:50%; border:1.5px solid currentColor }
-#live:disabled { color:var(--blue); opacity:1 }
+#live:disabled { color:var(--blue); border-color:var(--line); opacity:1 }
 #live:disabled::before { background:currentColor }
 #record-bar,#record-bar label { display:flex; align-items:center; gap:7px; font-size:13px; color:var(--soft) }
 #record-bar { justify-content:space-between; flex-wrap:wrap; margin-top:-6px; row-gap:2px }
@@ -440,6 +462,21 @@ article .contact-tex { margin:12px auto; font-size:20px }
   #moment { width:82px; font-size:16px }
   #live { min-width:72px; padding-inline:5px; font-size:13px }
   .stats #timeline { flex-wrap:nowrap }
-  .stats #play { flex:0 0 80px }
-  .stats #next,.stats #previous { padding-inline:5px }
+}
+
+/* Keep the model visible when a smaller display still has room for
+   settings. Short windows scroll as a single page. */
+main .stage.flow { position:relative; top:0 }
+@media(min-width:1000px) {
+  .column { border-left:1px solid var(--line); padding-inline:20px; min-height:calc(100svh - var(--head)) }
+  .stats .transport { grid-template-columns:minmax(0,1fr) auto; gap:8px 16px }
+  .stats :is(#timeline,#record-bar) { grid-column:1/-1 }
+  .stats .transport .buttons { grid-column:2; grid-row:1 }
+  #stat-presets { justify-content:start }
+  .stats #record-bar { margin-top:-2px }
+}
+@media(min-width:1000px) and (max-height:825px) {
+  .stage { gap:clamp(9px,calc(7svh - 40px),18px) }
+  .law { gap:8px }
+  .transport { row-gap:8px }
 }

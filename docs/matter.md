@@ -16,11 +16,36 @@ $$
 Each bond occurs once. A uniform state at zero field has two bonds per
 site, hence $E/(NJ)=-2$. Flipping site $i$ changes the energy by
 $\Delta E/J=2s_i(q_i+H)$, where $q_i$ sums its four neighbours.
-Each proposal chooses a site uniformly and independently. It succeeds
+**Metropolis** is the default. Each proposal chooses a site uniformly
+and independently. It succeeds
 with probability $\min(1,\exp(-\Delta E/(Jt)))$. The ratio of the
 forward and reverse probabilities equals the ratio of the canonical
 weights. The code counts all proposals, including rejections, and
 samples once per $N$ proposals.
+
+**Heat bath** redraws each spin from its conditional distribution.
+For $k$ positive neighbours the sum is $q_i=2k-4$. Dividing the positive
+spin weight $\exp[(q_i+H)/t]$ by the sum of the two weights gives
+
+$$
+P(s_i=+1\mid q_i)=\frac{1}{1+\exp[-2(q_i+H)/t]}.
+$$
+
+The even periodic grid splits into two checkerboard colours. Sites of
+one colour are conditionally independent given the opposite colour.
+A sweep redraws one colour and then the other. The two conditional
+updates preserve the canonical distribution in exact arithmetic. One
+sweep visits each site once, so the display counts the fraction of
+sites that changed. Metropolis instead reports the fraction of accepted
+proposals, which may include repeated visits.
+
+Both rules start from the same spins for a given seed. Their trajectories
+and relaxation rates differ. Substituting $k_BT/\varepsilon=t/4$ and
+$\mu/\varepsilon=H/2-2$ in the [lattice gas](lattice.md) gives the
+same heat-bath probabilities. Both labs use the same 31-bit thresholds,
+periodic stencil and counter-based draws. Auto tries WebGL 2 and falls
+back to the CPU. Long seeks run on the CPU. Switching between Auto and
+CPU keeps the recording. Changing the rule prepares a fresh run.
 
 The Order plot compares individual samples and the running mean of
 $|m|$ with the spontaneous magnetisation of an infinite lattice in the

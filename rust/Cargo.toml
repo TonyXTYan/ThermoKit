@@ -13,3 +13,7 @@ crate-type = ["rlib", "cdylib"]
 lto = true
 opt-level = "s"
 strip = true
+
+# Keep the optional SIMD checker alongside the portable Wasm build.
+[profile.simd]
+inherits = "release"

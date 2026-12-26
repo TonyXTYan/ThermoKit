@@ -4,14 +4,22 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
+import { spinThresholds } from "../js/ising.js";
+import { latticeKernel } from "../js/lattice-kernel.js";
+import { latticeLaw } from "../js/lattice.js";
 import { compare, javascript, references } from "../oracle/compare.mjs";
 
 const target = process.env.CARGO_TARGET_DIR || fileURLToPath(new URL("../rust/target",import.meta.url));
 const native = resolve(target,"release",process.platform === "win32" ? "thermokit.exe" : "thermokit");
-const bytes = readFileSync(resolve(target,"wasm32-unknown-unknown/release/thermokit.wasm"));
-const {module,instance} = await WebAssembly.instantiate(bytes);
-assert.deepEqual(WebAssembly.Module.imports(module),[]);
-const {thermo_eval,thermo_liquid} = instance.exports;
+async function loadWasm(profile, lanes) {
+  const bytes = readFileSync(resolve(target,"wasm32-unknown-unknown",profile,"thermokit.wasm"));
+  const {module,instance} = await WebAssembly.instantiate(bytes);
+  assert.deepEqual(WebAssembly.Module.imports(module),[]);
+  assert.equal(instance.exports.thermo_lattice_lanes(),lanes);
+  return instance.exports;
+}
+const scalar = await loadWasm("release",1), simd = await loadWasm("simd",4);
+const {thermo_eval,thermo_liquid} = scalar;
 const rows = references();
 const input = rows.map(({id,inputs}) => [id,...inputs].join(",")).join("\n")+"\n";
 const lines = execFileSync(native,[],{input,encoding:"utf8"}).trim().split(/\r?\n/);
@@ -85,3 +93,57 @@ for (let i=0;i<60;i++) {
 }
 for (let i=0;i<60;i++) crossCheck(24,between(.15,1.2),between(-3,-1),i%5);
 console.log(count+" additional JS and WASM comparisons, peak scaled error "+peak);
+
+// Supply identical quantised probabilities to each implementation. The
+// grid comparison is exact, including the row ends and both periodic seams.
+let grids = 0;
+const unit = 2**31;
+const table = f => Uint32Array.from([0,1,2,3,4], k => Math.round(unit*f(k)));
+const gas = table(k => latticeLaw(.48,-2,k).fill);
+// For h/J = -0.07 and kBT/J = 2.2 the equivalent gas has
+// μ/ε = (h/J)/2 - 2 and kBT/ε = (kBT/J)/4.
+const magnet = spinThresholds(2.2,-.07);
+assert.deepEqual(magnet,table(k => thermo_eval(24,0,2.2/4,-.07/2-2,k,0,0,0,0)));
+function checkSweep(size, seed, step, count, thresholds) {
+  const start = Uint8Array.from({length:size**2},(_,i) => (i*i+17*i)%107 < 54);
+  const expected = start.slice();
+  latticeKernel(size).sweep(expected,thresholds,seed,step,count);
+  const args = [size,seed,step,count,...thresholds];
+  const result = execFileSync(native,["--lattice",...args.map(String)],{input:start});
+  assert.deepEqual(new Uint8Array(result),expected,"native lattice "+args);
+  for (const wasm of [scalar,simd]) {
+    const grid = new Uint8Array(wasm.memory.buffer,wasm.thermo_lattice_cells(),start.length);
+    grid.set(start);
+    assert.equal(wasm.thermo_lattice(...args),1);
+    assert.deepEqual(grid,expected,"WASM lanes "+wasm.thermo_lattice_lanes()+" lattice "+args);
+  }
+  grids++;
+}
+for (let size=8;size<=128;size+=2) {
+  checkSweep(size,42,0,3,gas);
+  checkSweep(size,0xffffffff,2**32-7,17,magnet);
+}
+for (let k=0;k<=4;k++) checkSweep(18,0,0,1,table(n => Number(n===k)));
+for (const value of [1918103641,1918103642]) {
+  checkSweep(8,0,0,1,new Uint32Array(5).fill(value));
+}
+checkSweep(30,0x80000000,Number.MAX_SAFE_INTEGER-2,2,gas);
+checkSweep(128,0,Number.MAX_SAFE_INTEGER,0,magnet);
+
+for (const wasm of [scalar,simd]) {
+  const grid = new Uint8Array(wasm.memory.buffer,wasm.thermo_lattice_cells(),64);
+  grid.fill(1);
+  for (const args of [
+    [7,0,0,1], [9,0,0,1], [130,0,0,1], [8.1,0,0,1], [8,-1,0,1],
+    [8,2**32,0,1], [8,0,NaN,1], [8,0,1.5,1], [8,0,Number.MAX_SAFE_INTEGER,1],
+    [8,0,0,-1], [8,0,0,.5], [8,0,0,Infinity], [8,0,0,1,unit+1], [8,0,0,1,.5],
+  ]) assert.equal(wasm.thermo_lattice(...args,...gas),0);
+  assert.ok(grid.every(v => v===1));
+  grid[63] = 2;
+  const before = grid.slice();
+  for (const count of [0,1]) {
+    assert.equal(wasm.thermo_lattice(8,0,0,count,...gas),0);
+    assert.deepEqual(grid,before);
+  }
+}
+console.log(grids+" grids agree exactly across JavaScript, native Rust, WASM scalar and SIMD128");

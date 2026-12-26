@@ -8,6 +8,7 @@
 pub mod cycles;
 pub mod flow;
 pub mod gas;
+pub mod lattice;
 pub mod statistics;
 pub mod steam;
 

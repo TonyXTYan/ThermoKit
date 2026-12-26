@@ -104,3 +104,12 @@ The width of the play button stays fixed while a drag pauses playback.
 The mixing checks include a shared position between two recorded
 observations. Focusing the jump field and leaving it unchanged must
 preserve the particle positions.
+
+The [browser regression](../tests/browser.py) holds a press on the
+Pause icon across multiple lattice sweeps. Previously an animation frame
+replaced the icon before pointer release and cancelled a mouse click.
+The test checks that the grid, chart and recorded position all freeze
+and that a separate Pause press during a brush stroke survives release.
+It also checks keyboard resume, a fresh sample while paused, minimum
+slider travel on phones, plot height on short laptops and whether pinned
+content covers controls when navigating back from the footer.

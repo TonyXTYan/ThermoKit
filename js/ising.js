@@ -1,3 +1,5 @@
+import { latticeKernel } from "./lattice-kernel.js";
+
 // Ferromagnetic square lattice. Energies and the uniform field are in units
 // of the coupling J > 0, temperature in J/kB. Spins are +1 or −1.
 export const isingCritical = 2 / Math.asinh(1);
@@ -36,13 +38,21 @@ export function unpackSites(code, n) {
   return cells;
 }
 
-// One sweep means L² uniformly random proposals with replacement. Each
+// At fixed neighbours the two Boltzmann weights are exp(±(q+h)/T).
+// In the binary grid k neighbours are positive, hence q = 2k − 4.
+export function spinThresholds(temp, field) {
+  return Uint32Array.from({length:5}, (_, k) =>
+    Math.round(2**31 / (1 + Math.exp(-2 * (2*k - 4 + field) / temp))));
+}
+
+// A Metropolis sweep means L² uniformly random proposals with replacement. Each
 // proposal has a symmetric reverse, so Metropolis acceptance yields the
 // Boltzmann weight ratio. Measure after a fixed number of *proposals*,
 // including rejections, to avoid bias towards frequently flipping states.
-export function squareIsing({ size, temp, field, start }, random) {
+export function squareIsing({ size, temp, field, start, sampler = "metropolis", compute = "cpu" }, random) {
   if (!Number.isInteger(size) || size < 3 || size > 128 || !Number.isFinite(temp)
-      || temp <= 0 || !Number.isFinite(field) || !["random", "up", "down"].includes(start)) {
+      || temp <= 0 || !Number.isFinite(field) || !["random", "up", "down"].includes(start)
+      || !["metropolis","bath"].includes(sampler) || !["cpu","auto"].includes(compute)) {
     throw new RangeError("Invalid Ising lattice settings");
   }
   const n = size ** 2, spin = new Int8Array(n);
@@ -66,6 +76,19 @@ export function squareIsing({ size, temp, field, start }, random) {
     }
   }
   recount();
+  // The optional heat bath redraws each site once per sweep, in two
+  // independent sets. Draw the counter seed after preparing the spins so
+  // both methods begin from exactly the same grid for a fixed lab seed.
+  const bath = sampler === "bath";
+  const cpu = bath && latticeKernel(size);
+  const seed = bath && Math.floor(random() * 2**32);
+  const thresholds = bath && spinThresholds(temp, field);
+  const bits = bath && Uint8Array.from(spin, s => s > 0);
+  let live, backend = null, sweepIndex = 0;
+  function close() {
+    live?.close();
+    live = null;
+  }
   const table = new Float64Array(18);
   for (const s of [-1, 1]) {
     for (let q = -4; q <= 4; q += 2) {
@@ -76,18 +99,40 @@ export function squareIsing({ size, temp, field, start }, random) {
     m: moment / n, up: (moment + n) / 2, energy: (bonds - field * moment) / n, accepted,
   });
   return {
+    close,
+    get backend() { return backend; },
+    setCompute(value) {
+      if (value === "cpu") close();
+      compute = value;
+    },
     initial: read(null),
     snapshot: () => spin.slice(),
     grid: () => packSites(spin),
-    restore(grid, flips) {
-      const bits = unpackSites(grid, n);
-      if (!bits) return null;
-      for (let i = 0; i < n; i++) spin[i] = 2 * bits[i] - 1;
+    restore(grid, flips, step = 0) {
+      const restored = unpackSites(grid, n);
+      if (!restored) return null;
+      if (bath) bits.set(restored);
+      sweepIndex = step;
+      backend = null;
+      for (let i = 0; i < n; i++) spin[i] = 2 * restored[i] - 1;
       recount();
       return read(flips == null ? null : flips / n);
     },
-    sweep() {
+    sweep(fastForward = false) {
       let accepted = 0;
+      if (bath) {
+        // Keep every observation on long seeks without per-sweep readback.
+        const kernel = compute === "auto" && !fastForward ? (live ??= latticeKernel(size,true)) : cpu;
+        kernel.sweep(bits, thresholds, seed, sweepIndex++);
+        backend = kernel.accelerated ? "WebGL 2" : "CPU";
+        for (let i = 0; i < n; i++) {
+          const next = 2*bits[i] - 1;
+          if (next !== spin[i]) accepted++;
+          spin[i] = next;
+        }
+        recount();
+        return read(accepted / n);
+      }
       for (let j = 0; j < n; j++) {
         const i = Math.floor(random() * n), s = spin[i];
         const q = spin[right[i]] + spin[left[i]] + spin[above[i]] + spin[below[i]];

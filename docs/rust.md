@@ -16,9 +16,16 @@ need no network or third-party crates.
 cargo test --locked --offline --manifest-path rust/Cargo.toml
 cargo build --release --locked --offline --manifest-path rust/Cargo.toml
 cargo build --release --locked --offline --manifest-path rust/Cargo.toml --target wasm32-unknown-unknown --lib
+cargo rustc --profile simd --locked --offline --manifest-path rust/Cargo.toml --target wasm32-unknown-unknown --lib -- -Ctarget-feature=+simd128
 node tools/check-rust.mjs
 node rust/tests/fluid-grid.mjs
 ```
+
+The portable WebAssembly module stays in the `release` directory.
+The `simd` profile builds a separate module using SIMD128. The full
+checker needs a Node version with SIMD128 support. Neither module is
+required by the gallery. Run `python tools/verify.py --rust` for the
+same builds and checks alongside the core tests.
 
 The two Node scripts follow `CARGO_TARGET_DIR` when set. Use an absolute
 path if building and checking from different directories.
@@ -42,6 +49,40 @@ are binary64. Model and output selectors must be exact integers in range.
 This keeps JavaScript from silently truncating fractions at the boundary.
 Select output 0, 1 or 2. Invalid selectors, out-of-domain inputs and
 non-finite results return NaN. The module has no host imports.
+
+## Lattice sweeps
+
+The [Rust heat bath](../rust/src/lattice.rs) updates a periodic square
+in place. Use `lattice::sweep(side, cells, thresholds, seed, step, count)`.
+The even width ranges from 8 to 128. Supply one byte per site in row-major
+order, with 1 for occupied or spin +1 and 0 for vacant or spin −1.
+The five integer thresholds are the conditional fill probabilities
+rounded in units of 2⁻³¹, in order of increasing neighbour count from
+zero through four. A draw equal to the threshold leaves the site empty.
+
+The seed is an unsigned 32-bit integer. The first counter is `step`.
+Both counter words contribute to each draw, including after 2³² sweeps.
+Supply non-negative integers with `step + count` at most 2⁵³ − 1.
+Each sweep updates the even checkerboard sites before the odd sites.
+The SIMD128 build mixes and compares four sites of the same colour
+at once, then handles up to three remaining sites per row individually.
+
+* Run `thermokit --lattice side seed step count p0 p1 p2 p3 p4` to read
+  a binary grid on standard input and write the resulting bytes to
+  standard output. The default command still uses CSV.
+* In WebAssembly, write the grid to `memory.buffer` at the byte offset
+  returned by `thermo_lattice_cells()`. Call
+  `thermo_lattice(side, seed, step, count, p0, p1, p2, p3, p4)`.
+  The result is 1 on success or 0 on invalid input. Read the grid back
+  from the same offset. Each instance owns one scratch grid.
+  `thermo_lattice_lanes()` returns 1 for scalar or 4 for SIMD128.
+
+The [checker](../tools/check-rust.mjs) compares every byte against the
+[JavaScript kernel](../js/lattice-kernel.js) on all even widths for
+both a lattice gas and an Ising heat bath. It also checks deterministic
+neighbour rules, threshold equality, an empty batch and counter limits.
+All implementations receive the same quantised table. Model 24 separately
+checks the unrounded lattice gas probabilities.
 
 ## Model rows
 

@@ -29,6 +29,28 @@ function state(frame) {
   return data;
 }
 
+test("Ising heat bath restores the counter after rollover and keeps the run across backend changes",()=>{
+  const demo = experiments.find(d=>d.name==="ising");
+  const run = newRun(demo,{sampler:"bath",size:8,field:-.07});
+  run.advance(1371);
+  const final = run.frame;
+  run.seek(881);
+  const selected = run.frame;
+  assert.equal(run.set({compute:"cpu"}),"kept");
+  assert.deepEqual(run.frame.spins,selected.spins);
+  const other = reopen(demo,run);
+  assert.deepEqual(other.frame.spins,selected.spins);
+  other.seek(1371);
+  assert.deepEqual(other.frame.spins,final.spins);
+  assert.deepEqual(other.frame.history,final.history);
+  run.seek(1371);
+  run.advance(1);
+  other.advance(1);
+  assert.deepEqual(other.frame.spins,run.frame.spins);
+  assert.equal(other.set({sampler:"metropolis"}),"fresh");
+  assert.equal(other.t,0);
+});
+
 for (const demo of experiments) {
   test(demo.name+" keeps the same sample through rollover, scrubbing, sharing and resuming",()=>{
     const run = newRun(demo);

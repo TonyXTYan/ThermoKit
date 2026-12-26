@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomFrom, Run } from "../labs/kit/run.js";
-import { acceptance, flipCost, isingCritical, spontaneous, squareIsing } from "../js/ising.js";
+import { acceptance, flipCost, isingCritical, spontaneous, squareIsing, spinThresholds } from "../js/ising.js";
 import { coexistence, equilibriumFluid, pressure } from "../js/phases.js";
 import { ising } from "../labs/ising.js";
 import { phases } from "../labs/phases.js";
@@ -40,6 +40,37 @@ test("Ising sweep energy matches recounting every periodic bond and field", () =
       if (i) assert.ok(step.accepted>=0 && step.accepted<=1);
     }
   }
+});
+
+test("Ising heat bath agrees with both local Boltzmann weights to half a threshold unit", () => {
+  for (const field of [-.5,0,.21]) for (const t of [.5,2,4]) {
+    const table = spinThresholds(t,field);
+    for (let k=0;k<=4;k++) {
+      const weight = Math.exp((2*k-4+field)/t);
+      const exact = weight / (weight + 1/weight);
+      close(table[k]/2**31,exact,2**-32 + Number.EPSILON);
+    }
+  }
+});
+
+test("heat bath and Metropolis start alike, each heat-bath pass measures distinct changed sites", () => {
+  const p = {size:8, temp:2.2, field:-.07, start:"random"};
+  const model = squareIsing({...p,sampler:"bath"},randomFrom(5));
+  let before = squareIsing(p,randomFrom(5)).snapshot();
+  assert.deepEqual(model.snapshot(),before);
+  for (let j=0;j<32;j++) {
+    const {m,energy,accepted} = model.sweep(), now = model.snapshot();
+    assert.equal(accepted,now.filter((s,i)=>s!==before[i]).length/64);
+    const total = now.reduce((a,b)=>a+b,0);
+    let bonds = 0;
+    for (let i=0;i<64;i++) {
+      bonds -= now[i]*(now[(i+8)%64]+now[i%8===7 ? i-7 : i+1]);
+    }
+    close(energy,(bonds-p.field*total)/64);
+    assert.equal(m,total/64);
+    before = now;
+  }
+  assert.throws(()=>squareIsing({...p,size:9,sampler:"bath"},randomFrom(5)),RangeError);
 });
 
 test("Ising simulation samples the small-lattice Boltzmann distribution", () => {

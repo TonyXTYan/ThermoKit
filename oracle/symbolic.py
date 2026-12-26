@@ -331,11 +331,22 @@ def statistical_mechanics():
     u = s.Symbol("u", positive=True)
     limit = (1+u)*s.log(1+u)-u*s.log(u)
     check("entropy", "limiting slope", limit.diff(u)-s.log((1+u)/u))
+    # Mark the share A in (1-y x)^(-n) (1-x)^(-n). Two y derivatives
+    # at y=1 give the factorial moment after extracting [x^q], q >= 2.
+    factorial = n*(n+1)*s.binomial(2*n+q-1,q-2)/s.binomial(2*n+q-1,q)
+    check("entropy", "variance of the split",
+          factorial + q/2 - (q/2)**2 - q*(q+2*n)/(4*(2*n+1)))
 
     x = s.Symbol("x", positive=True)
     h = -x*s.log(x)-(1-x)*s.log(1-x)
     check("mixing", "equal fractions", h.subs(x,s.Rational(1,2))-s.log(2))
     check("mixing", "strict concavity on (0,1)", h.diff(x,2)+1/(x*(1-x)))
+    # y is the fraction of one species in a region of volume fraction x.
+    y = s.Symbol("y", positive=True)
+    deficit = y*s.log(y/x)+(1-y)*s.log((1-y)/(1-x))
+    check("mixing", "zero deficit slope at uniform density", deficit.diff(y).subs(y,x))
+    check("mixing", "deficit curvature at uniform density",
+          deficit.diff(y,2).subs(y,x) - 1/(x*(1-x)))
 
     # z = exp(-gap/kT). The log derivative generates energy cumulants.
     z,g = s.symbols("z g", positive=True)
@@ -345,30 +356,59 @@ def statistical_mechanics():
     second = sum(i*i*w for i,w in enumerate(weights))/Z
     check("boltzmann", "mean energy", z*s.log(Z).diff(z)-mean)
     check("boltzmann", "fluctuations", z*mean.diff(z)-(second-mean**2))
+    # Gibbs entropy counts each degenerate state separately.
+    degeneracies = [1,g,1,1,1,1]
+    entropy = -sum(w/Z*s.log(w/(mult*Z)) for w,mult in zip(weights,degeneracies))
+    check("boltzmann", "canonical entropy", s.expand_log(entropy)-s.log(Z)+mean*s.log(z))
 
     D,t,r = s.symbols("D t r", positive=True)
     radial = r/(2*D*t)*s.exp(-r*r/(4*D*t))
     check("brownian", "normalised radial density", s.integrate(radial,(r,0,s.oo))-1)
     check("brownian", "observed mean square", s.integrate(r*r*radial,(r,0,s.oo))-4*D*t)
+    check("brownian", "variance of squared displacement",
+          s.integrate((r*r-4*D*t)**2*radial,(r,0,s.oo)) - (4*D*t)**2)
 
     spin,neighbours,field = s.symbols("spin neighbours field", real=True)
     local = -spin*(neighbours+field)
     check("ising", "single flip", local.subs(spin,-spin)-local-2*spin*(neighbours+field))
     check("ising", "critical coupling", s.sinh(s.log(1+s.sqrt(2))).rewrite(s.exp)-1)
-    for name, partition, occupancy in [
-        ("Bose", 1/(1-z), z/(1-z)), ("Maxwell", s.exp(z), z), ("Fermi", 1+z, z/(1+z))
+    # Hold the four neighbours fixed. The conditional second moment is one.
+    up = s.exp((neighbours+field)/t)
+    moment = (up-1/up)/(up+1/up)
+    check("ising", "conditional field response", t*moment.diff(field) - (1-moment**2))
+    for name, partition, occupancy, sign in [
+        ("Bose", 1/(1-z), z/(1-z), 1), ("Maxwell", s.exp(z), z, 0), ("Fermi", 1+z, z/(1+z), -1)
     ]:
         check("quantum", name, z*s.log(partition).diff(z)-occupancy)
+        # G(y) generates occupation probabilities, with 0 < z < 1.
+        generating = partition.subs(z,z*y)/partition
+        variance = generating.diff(y,2).subs(y,1) + occupancy - occupancy**2
+        check("quantum", name+" variance", variance - occupancy*(1+sign*occupancy))
 
     check("radiation", "classical limit", s.limit(x/(s.exp(x)-1),x,0)-1)
     scaled = x**5/(s.exp(x)-1)
     check("radiation", "Wien stationary point", scaled.diff(x)*x/scaled-5+x/(1-s.exp(-x)))
+    # Expand 1/(exp(x)-1) in positive exponentials and integrate each term.
+    integral = s.integrate(x**3*s.exp(-n*x),(x,0,s.oo))
+    check("radiation", "Stefan–Boltzmann integral", s.summation(integral,(n,1,s.oo))-s.pi**4/15)
 
     v = s.Symbol("v", positive=True)
     p = 8*t/(3*v-1)-3/v**2
     for i in (1,2):
         check("phases", "critical derivative", p.diff(v,i).subs({v:1,t:1}))
     check("phases", "Maxwell area primitive", (8*t/3*s.log(3*v-1)+3/v).diff(v)-p)
+    # With y = exp(u) > 1, solve the common-pressure condition first.
+    c = (y+1/y)/2
+    liquid, vapour = (1+r/y)/3, (1+r*y)/3
+    sat = s.solve(p.subs(v,liquid)-p.subs(v,vapour),t)[0]
+    denom = (1+2*r*c+r**2)**2
+    check("phases", "coexistence temperature", sat - 27*r**2*(1+r*c)/(4*denom))
+    check("phases", "common pressure", p.subs({v:liquid,t:sat})-27*(r**2-1)/denom)
+    # The log volume ratio in the primitive is 2 log(y).
+    area = 16*sat*s.log(y)/3 + 3/vapour-3/liquid - 27*(r**2-1)*(vapour-liquid)/denom
+    sh = (y-1/y)/2
+    check("phases", "Maxwell area reduction",
+          area*denom/(36*r**2) - ((1+r*c)*s.log(y)-(r+c)*sh))
 
     # Square lattice. Each end of a bond carries one quarter of the
     # chemical term. Compare its grand energy in units of J = ε/4.
@@ -391,6 +431,38 @@ def statistical_mechanics():
           s.tanh(coupling).rewrite(s.exp) - s.exp(-2*coupling))
 
 
+def finite_lattice():
+    # Exact 4 × 4 torus. At t=1/log(4), μ=-2, a state with N particles
+    # and B occupied bonds weighs 4^(B-2N). Scale by 4^16 for integer sums.
+    sites = range(16)
+    bonds = [(i,4*(i//4)+(i+1)%4) for i in sites] + [(i,(i+4)%16) for i in sites]
+    weights = Counter()
+    for state in range(1 << 16):
+        count = state.bit_count()
+        pairs = sum((state >> i) & (state >> j) & 1 for i,j in bonds)
+        weights[count] += 4**(16+pairs-2*count)
+    # z = exp((μ+2)/t) shifts the potential away from symmetry.
+    z = s.Symbol("z", positive=True)
+    partition = sum(w*z**k for k,w in weights.items())
+    rho = sum(k*w*z**k for k,w in weights.items())/(16*partition)
+    second = sum(k*k*w*z**k for k,w in weights.items())/(256*partition)
+    check("lattice", "finite mean at symmetry", rho.subs(z,1)-s.Rational(1,2))
+    check("lattice", "grand-canonical response", z*rho.diff(z)-16*(second-rho**2))
+    # Cross-check against the row transfer matrix in wolfram/Check.wls.
+    check("lattice", "finite density variance",
+          (second-rho**2).subs(z,1)-s.Rational(2947402817,24001207553))
+
+    # Half-filled vertical slab, even L and axial distance 0 <= r <= L/2.
+    # Count the occupied pairs along x and y before subtracting the mean.
+    L,r = s.symbols("L r", positive=True)
+    pairs_x, pairs_y = L*(L/2-r), L**2/2
+    corr = ((pairs_x+pairs_y)/(2*L**2)-s.Rational(1,4))/s.Rational(1,4)
+    check("lattice", "slab correlation", corr-(1-2*r/L))
+    prev = corr.subs(r,r-1)
+    crossing = r-1+(prev-s.exp(-1))/(prev-corr)
+    check("lattice", "slab domain scale", crossing - L*(1-s.exp(-1))/2)
+
+
 def main():
     counts.clear()
     gas_equations()
@@ -404,6 +476,7 @@ def main():
     real_fluids()
     vortex()
     statistical_mechanics()
+    finite_lattice()
 
     # Consult the JavaScript registry for names only. A new or renamed lab
     # must have an explicit independent derivation before this can pass.

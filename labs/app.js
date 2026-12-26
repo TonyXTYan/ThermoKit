@@ -31,6 +31,9 @@ const icons = {
   moon: "M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z",
   sun: "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
   close: "M5 5l14 14M19 5 5 19",
+  guide: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
+  share: "M12 15V3m-5 5 5-5 5 5M5 12H3v9h18v-9h-2",
+  download: "M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5",
 };
 const icon = name => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${name === "pause" ? 3 : 1.8}"><path d="${icons[name]}"/></svg>`;
 for (const i of document.querySelectorAll("[data-icon]")) i.outerHTML = icon(i.dataset.icon);
@@ -82,6 +85,19 @@ function setting(key, value) {
 }
 
 const narrow = window.matchMedia("(max-width:700px)");
+// Leave room to read and focus settings below a sticky apparatus. The
+// equation, plots and controls all change height independently of width.
+const apparatus = $(".stage");
+function fitStage() {
+  const stacked = window.matchMedia("(max-width:999px)").matches;
+  const height = apparatus.offsetHeight;
+  const header = $("header").offsetHeight;
+  apparatus.classList.toggle("flow", stacked && innerHeight - height - header < 200);
+  const sticky = stacked && getComputedStyle(apparatus).position === "sticky";
+  root.style.setProperty("--pinned", (sticky ? height : 0) + "px");
+}
+new ResizeObserver(fitStage).observe(apparatus);
+window.addEventListener("resize",fitStage);
 function view(showPlot) {
   $(".stage").classList.toggle("show-plot", showPlot);
   $(".stage").classList.toggle("speeds", plot === "speeds");
@@ -97,13 +113,19 @@ function view(showPlot) {
   }
 }
 // Phone screens need the full stage width for the active instrument.
-function positionReadings() {
-  if (narrow.matches) $(".column").prepend($("#readings"));
-  else $(".law").append($("#readings"));
+function positionControls() {
+  if (narrow.matches) {
+    $(".column").prepend($("#readings"));
+    // Give the recorded interval the full space between the step buttons.
+    $(".transport .buttons").prepend($("#live"));
+  } else {
+    $(".law").append($("#readings"));
+    $("#leg").before($("#live"));
+  }
 }
-positionReadings();
+positionControls();
 narrow.onchange = () => {
-  positionReadings();
+  positionControls();
   view($(".stage").classList.contains("show-plot"));
 };
 $("#chamber-view").onclick = () => view(false);
@@ -348,7 +370,18 @@ function syncModel() {
     : "Cylindrical gas chamber with pressure gauge and volume scale");
 }
 
+function fillTrack(slider) {
+  const length = slider.max - slider.min;
+  const fraction = length > 0 ? (slider.valueAsNumber - slider.min) / length : 0;
+  slider.style.setProperty("--fill", (100 * fraction).toFixed(2) + "%");
+}
+
 function sync() {
+  syncControls();
+  for (const slider of document.querySelectorAll('#controls input[type=range]:not(#thermal-key)')) fillTrack(slider);
+}
+
+function syncControls() {
   const p = run.params;
   navigate(demo, p);
   if (demo.stats) return statSync(run);
@@ -623,17 +656,24 @@ function highlightPhase(leg) {
 }
 function playback() {
   $("#loop").setAttribute("aria-pressed", loop);
-  $("#motion").textContent = motion ? "Pause particles" : "Animate particles";
-  $("#play").disabled = time.disabled = $("#loop").disabled = noTransfer();
+  const particles = motion ? "Pause particles" : "Animate particles";
+  if ($("#motion").textContent !== particles) $("#motion").textContent = particles;
+  const play = $("#play");
+  play.disabled = $("#loop").disabled = noTransfer();
+  time.disabled = run.recording ? run.recording.head===run.recording.start : noTransfer();
+  $("main").classList.toggle("paused", !playing && !demo.steady);
   if (run.recording) {
-    const {head,cursor,start} = run.recording;
-    time.disabled = head===start;
+    const {head,cursor} = run.recording;
     const live = $("#live"), following = playing && cursor===head;
-    live.textContent = following ? "Live" : "Go live";
+    const status = following ? "Live" : "Go live";
+    if (live.textContent !== status) live.textContent = status;
     live.disabled = following;
   }
   const start = demo === temperature ? (run.t===0 ? "Connect" : "Resume") : "Play";
-  $("#play").innerHTML = icon(playing ? "pause" : "play") + (playing ? "Pause" : run.t === run.end ? "Replay" : start);
+  const label = playing ? "Pause" : run.t === run.end ? "Replay" : start;
+  // Replacing the pressed SVG between pointerdown and pointerup cancels
+  // the click. Keep the same target through every frame of a running lab.
+  if (play.textContent !== label) play.innerHTML = icon(playing ? "pause" : "play") + label;
 }
 
 // Keep the label nodes stable while the piston moves. Only numbers that
@@ -727,9 +767,13 @@ function render() {
   if (demo.stats) {
     delete $("#device").dataset.transfer;
     statRender(run,plot,showMath,updateValues);
-    if (demo.name==="lattice") {
-      drawBrush(run);
-      $("#stat-compute-label").textContent = run.frame.backend ? "Last sweep · "+run.frame.backend : "Computation";
+    if (run.recording) fillTrack(time);
+    if (demo.name==="lattice") brush.drawCursor(run);
+    if (demo.params.compute) {
+      const field = $("#stat-compute-label");
+      const status = run.frame.backend ? "Last sweep · "+run.frame.backend
+        : run.frame.step ? "Computation · restored sweep" : "Computation";
+      if (field.textContent !== status) field.textContent = status;
     }
     playback();
     return;
@@ -783,6 +827,7 @@ function render() {
   }
   if (hasPath()) {
     time.value = run.t;
+    fillTrack(time);
     $("#previous").disabled = run.t === 0 || noTransfer();
     $("#next").disabled = run.t === run.end || noTransfer();
     if (demo === temperature) {
@@ -848,15 +893,10 @@ $("#controls").onkeydown = event => {
   adjustTemperature(key, run.params[key] + step);
 };
 for (const svg of [stage,$("#chart")]) bindInspection(svg, () => ({demo,plot,params:run.params}),change);
-const drawBrush = latticeInput(stage,$("#chart"),()=>({run,plot}),change,()=>{
-  const wasPlaying = playing;
-  playing = false;
-  return () => { playing = wasPlaying; playback(); };
-},render);
+const brush = latticeInput(stage,$("#chart"),()=>({run,plot}),change,render);
 $("#resample").onclick = () => {
   run.close();
   run = galleryRun(demo,run.params,{seed:(run.sample+1)>>>0});
-  playing = !reduced.matches;
   render();
 };
 $("#reset").onclick = () => {
@@ -1137,7 +1177,7 @@ function currentGuide() {
   if (demo.stats) {
     const playbackGuide = run.recording ? `<h3>Rolling history</h3>
       <p>The run continues as long as you let it play. The slider records the last ${demo.clock.end} ${demo.clock.unit} of progress. Drag to pause and rewind. Play replays those steps before continuing. Go live jumps to the newest step and resumes.</p>
-      <p>Enter a position beside the recorded range to jump within it or simulate up to one window ahead. Share saves the current position and recorded interval. New sample starts a fresh experiment.</p>` : "";
+      <p>Enter a position beside the recorded range to jump within it or simulate up to one window ahead. Share saves the current position and recorded interval. New sample keeps your settings, including whether the run is paused.</p>` : "";
     return $("#equation").innerHTML + playbackGuide + demo.guide;
   }
   const body = demo === temperature ? systemGuides.temperature(run.frame.gas.dim)
@@ -1247,7 +1287,7 @@ function tick(now) {
         traversals += step / travelHeight(run.frame);
         changed = refresh(run.frame.gas, distance, traversals, elapsed);
       }
-      if (playing && hasPath()) {
+      if (playing && hasPath() && !brush.holding(run)) {
         const previous = run.t;
         if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, elapsed));
         else run.advance(run.pace * elapsed);

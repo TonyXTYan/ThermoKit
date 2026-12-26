@@ -8,7 +8,7 @@ python3 oracle/symbolic.py
 python3 oracle/models.py
 ```
 
-[Symbolic checks](../oracle/symbolic.py) simplify 113 residuals to exact
+[Symbolic checks](../oracle/symbolic.py) simplify 131 residuals to exact
 zero. They load only the list of lab names from the JavaScript registry.
 An unevaluated residual fails the check. Every registered lab must appear.
 
@@ -46,15 +46,15 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 13 | Vortex tube | 5 | Cold and hot outlet temperatures, cooling per kilogram supplied |
 | 14 | Gamma Stirling | Counted in 6 | Instantaneous pressure, specific volume, mass-weighted temperature |
 | 15 | Temperature | 10 | Current temperatures of A and B, total entropy change (J/K) in 2D and 3D |
-| 16 | Entropy and microstates | 2 | Split probability, combined entropy in kB, forward kBT/ε for A |
-| 17 | Expansion and mixing | 2 | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases |
-| 18 | Boltzmann distribution | 2 | Partition function, mean level index, heat capacity in kB |
-| 19 | Brownian motion | 2 | Diffusivity (µm²/s), planar mean squared distance (µm²), RMS distance (µm) |
-| 20 | Ising magnet | 2 | Flip cost in J units, Metropolis acceptance, bulk zero-field order |
-| 21 | Quantum statistics | 3 | Bose–Einstein, Maxwell–Boltzmann and Fermi–Dirac mean occupancies |
-| 22 | Blackbody radiation | 2 | Planck and Rayleigh–Jeans radiance in W/(m² sr µm), emitted flux (W/m²) |
-| 23 | Liquid and vapour | 3 | Raw reduced pressures at a and b, integral of reduced pressure from a to b |
-| 24 | Lattice gas | 5 | Conditional occupation, magnetic field h/J and bulk critical temperature kBTc/ε |
+| 16 | Entropy and microstates | 3 | Split probability, combined entropy in kB, forward kBT/ε for A |
+| 17 | Expansion and mixing | 4 | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases |
+| 18 | Boltzmann distribution | 3 | Partition function, mean level index, heat capacity in kB |
+| 19 | Brownian motion | 3 | Diffusivity (µm²/s), planar mean squared distance (µm²), RMS distance (µm) |
+| 20 | Ising magnet | 3 | Flip cost in J units, Metropolis acceptance, bulk zero-field order |
+| 21 | Quantum statistics | 6 | Bose–Einstein, Maxwell–Boltzmann and Fermi–Dirac mean occupancies |
+| 22 | Blackbody radiation | 3 | Planck and Rayleigh–Jeans radiance in W/(m² sr µm), emitted flux (W/m²) |
+| 23 | Liquid and vapour | 6 | Raw reduced pressures at a and b, integral of reduced pressure from a to b |
+| 24 | Lattice gas | 10 | Conditional occupation, magnetic field h/J and bulk critical temperature kBTc/ε |
 
 Model 24 uses energy units of ε. Temperatures in the gas and piston labs are in K. The gas and piston labs (1–5) use J and kPa·L,
 or N/m times m² for two-dimensional gas. Air cycles use specific energies
@@ -164,3 +164,64 @@ $T_s$. Entropy generation is then the weighted mean of
 $c_p\log(T_{\rm outlet}/T_s)$, which is non-negative. The checks
 establish the factorisation and the lower-bound expression. They do
 not predict a turbulent flow field or an empirical separation.
+
+## Statistical mechanics
+
+**Sharing energy.** Two identical Einstein solids with $n$ oscillators each
+share $q$ quanta in the microcanonical ensemble. In
+$(1-yx)^{-n}(1-x)^{-n}$, the coefficient of $x^q y^a$ counts the states
+where A holds $a$ quanta. Differentiating twice in $y$ at $y=1$ gives the
+sum of $a(a-1)$ over these states. Dividing by the total multiplicity and
+using $\langle a\rangle=q/2$ gives
+$\mathrm{Var}(a)=q(q+2n)/[4(2n+1)]$ for $q\ge2$.
+
+**Mixing and diffusion.** If a fraction $y$ of one species occupies
+volume fraction $x$, the entropy deficit per particle in units of $k_B$
+is $y\ln(y/x)+(1-y)\ln[(1-y)/(1-x)]$. For $0<x,y<1$ its slope in $y$
+vanishes at $y=x$, with curvature $1/[x(1-x)]$. For a diffusing tracer
+observed in two dimensions, integrating the radial Gaussian gives
+$\langle r^2\rangle=4Dt$ and $\mathrm{Var}(r^2)=(4Dt)^2$ at time $t>0$.
+
+**Level and orbital populations.** The canonical six-level calculation
+uses the probability of each individual state in the Gibbs entropy.
+The $g$ states of the first excited level share that level's probability
+equally. For a single grand-canonical orbital at $z=\exp[(\mu-E)/(k_BT)]$
+with $0<z<1$, the probability generating function is $G(y)=Z(zy)/Z(z)$.
+Its first two derivatives at one give the mean $m$ and the second
+factorial moment. The number variances are $m(1+m)$ for bosons, $m$
+for classical particles and $m(1-m)$ for fermions.
+
+**Thermal radiation.** With $x=hc/(\lambda k_BT)$, the wavelength
+integral contains $x^3/(\exp x-1)$. Expanding the denominator's reciprocal
+as a sum of positive exponentials permits integration term by term.
+The resulting sum $\sum_{n\ge1}6/n^4=\pi^4/15$ fixes the dimensionless
+factor in the Stefan–Boltzmann law.
+
+**Liquid and vapour.** In the [Maxwell construction](matter.md), write
+$3v_l-1=r/y$ and $3v_g-1=ry$ with $r>0$ and $y=\exp u>1$. Solving the
+common-pressure equation recovers the reduced temperature and saturation
+pressure. Substitution into the area integral leaves
+$u(1+r\cosh u)=(r+\cosh u)\sinh u$. This checks the algebra of the
+parametrisation. The JavaScript tests check the numerical root finder.
+
+**Spin and density fluctuations.** With four fixed neighbours, the two
+spin weights give $t\,\partial\langle s\rangle/\partial H=1-\langle s\rangle^2$
+where $t=k_BT/J$ and $H=h/J$. For the
+[lattice gas](lattice.md) use $\tau=k_BT/\varepsilon$ and
+$\nu=\mu/\varepsilon$. The script counts all 65,536 configurations
+on a periodic $4\times4$ square, smaller than the interactive grids.
+At $\tau=1/\ln 4$ a configuration with $N$ particles and $B$ occupied
+bonds has weight $4^{B-2N}z^N$, where $z=\exp[(\nu+2)/\tau]$.
+The exact density moments satisfy
+$z\,d\langle\rho\rangle/dz=16\,\mathrm{Var}(\rho)$ for $\rho=N/16$.
+At $z=1$ the mean is $1/2$ and the variance is $2947402817/24001207553$.
+A separate [row transfer matrix](../wolfram/README.md#batch-checks)
+gives the same pair of values.
+
+For a vertical slab filling half the columns of an even square of side
+$L$, the horizontal and vertical pair counts at $0\le r\le L/2$ are
+$L(L/2-r)$ and $L^2/2$. The normalised axial correlation is $1-2r/L$,
+so linear interpolation gives the first $1/e$ crossing at
+$L(1-e^{-1})/2$ sites. This describes a prepared snapshot. The density
+spread in a short run also depends on relaxation and correlations between
+sweeps, even when the equilibrium variance is known exactly.

@@ -60,7 +60,7 @@ wolframscript -file wolfram/Check.wls
 mathics -q -f wolfram/Check.wls
 ```
 
-[Check.wls](Check.wls) evaluates 36 symbolic identities and compares the
+[Check.wls](Check.wls) evaluates 51 exact identities and compares the
 package's three outputs for every row of the [shared table](../oracle/models.csv).
 For example, it checks hydrogen balance for both fuels and expresses the
 shortfall from maximum vortex cooling as a non-negative square at a fixed
@@ -81,6 +81,29 @@ Two regressions check equal and nearly equal temperatures. For numerical
 inputs containing machine numbers, the contact calculation forms exact
 ratios and uses 40 digits internally to limit cancellation. The input
 precision still limits the accuracy of the result.
+
+The statistical mechanics checks include fluctuations in the energy
+shared by two Einstein solids, the curvature of the mixing entropy
+deficit, the six-level heat capacity and the variance of planar squared
+displacement. They compare forward and reverse Metropolis probabilities
+for one spin flip and differentiate the three orbital population laws.
+The radiation check integrates the Planck series to recover the emitted
+flux. The fluid checks reduce the two coexistence conditions to the
+[Maxwell equation](../docs/matter.md) used in the lab.
+
+An exact finite [lattice gas](../docs/lattice.md) calculation uses a
+periodic square of four rows, each with 16 possible states. At
+$\mu/\varepsilon=-2$ and $k_BT/\varepsilon=1/\ln 4$, each bond joining
+unlike sites contributes a factor $1/2$ to the weight. The transfer
+matrix $T$ counts the horizontal bonds in one row and the vertical
+bonds to the next. Closing the square gives $Z=\mathrm{tr}(T^4)$.
+Inserting a diagonal matrix of row particle counts once or twice gives
+the first and second moments. The density mean $1/2$ and variance
+$2947402817/24001207553$ agree with [direct enumeration](../docs/sympy.md#statistical-mechanics).
+This is an equilibrium benchmark for a small square. For the initial
+half-filled slab on any even square, counting occupied pairs along
+each axis gives an interpolated $1/e$ range of $L(1-e^{-1})/2$ sites,
+where $L$ is the side length.
 
 The batch suite passed under Mathics3 10.0.1. The example expressions
 also ran there with the local package loaded. Mathics uses SymPy for some

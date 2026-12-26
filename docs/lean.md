@@ -1,6 +1,6 @@
 # ThermoKit in Lean
 
-The [Lake package](../lean/) contains 75 machine-checked theorems. It uses
+The [Lake package](../lean/) contains 85 machine-checked theorems. It uses
 Lean 4.36.0 and its standard library. It has no external packages or
 submodules. The experiments still run entirely offline without Lean.
 
@@ -25,11 +25,11 @@ extensionality, classical choice and quotient soundness.
 ## Scope
 
 Each result is an implication from stated assumptions in exact arithmetic.
-The proofs work over abstract fields using Lean's standard algebraic
-interfaces. Results involving division by positive integers use
-characteristic zero where needed. Inequalities assume an ordered field.
-Exact rationals are one instance. No floating-point tolerance enters the
-proofs.
+The proofs use natural numbers for lattice indices and integer thresholds,
+and abstract fields for thermodynamic quantities. The field proofs assume
+characteristic zero where needed for division by positive integers and an
+ordered field for inequalities. Exact rationals are one instance. No
+floating-point tolerance enters the proofs.
 
 The [common foundations](../lean/ThermoKit/Core.lean) cover composition
 of energy balances, a closed cycle and the relation of useful work to
@@ -63,12 +63,12 @@ For the heat engine $T_h>T_c>0$ and both heats denote magnitudes. The reversible
 | Entropy and microstates | [Entropy](../lean/ThermoKit/Statistics.lean) | 2 | Multiplicity and neighbouring energy splits |
 | Expansion and mixing | [Mixing](../lean/ThermoKit/Statistics.lean) | 2 | Species contributions and identical-gas cancellation |
 | Boltzmann distribution | [Boltzmann](../lean/ThermoKit/Statistics.lean) | 2 | Six-level normalisation and variance of a mixture |
-| Brownian motion | [Brownian](../lean/ThermoKit/Statistics.lean) | 2 | Projected mean square increment and Stokes scaling |
+| Brownian motion | [Brownian](../lean/ThermoKit/Statistics.lean) | 3 | Projected mean square increment, spread after any number of steps and Stokes scaling |
 | Ising magnet | [Ising](../lean/ThermoKit/Statistics.lean) | 2 | Local spin reversal and detailed balance |
-| Lattice gas | [Lattice](../lean/ThermoKit/Statistics.lean) | 3 | Bond energy mapping, particle–hole transformation and local detailed balance |
-| Quantum statistics | [Quantum](../lean/ThermoKit/Statistics.lean) | 2 | Classical corrections and Bose tail probability |
+| Lattice gas | [Lattice](../lean/ThermoKit/Statistics.lean) | 9 | Ising mapping, particle–hole transformation, local detailed balance, threshold rounding, checkerboard updates and spatial correlations |
+| Quantum statistics | [Quantum](../lean/ThermoKit/Statistics.lean) | 3 | Classical corrections, Bose tail probability and the first moment omitted at any cut-off |
 | Blackbody radiation | [Radiation](../lean/ThermoKit/Statistics.lean) | 2 | Planck factor, peak wavelength and total flux scaling |
-| Liquid and vapour | [Phases](../lean/ThermoKit/Statistics.lean) | 2 | Critical isotherm and equivalence of equal areas and equal Gibbs energies |
+| Liquid and vapour | [Phases](../lean/ThermoKit/Statistics.lean) | 4 | Critical isotherm, equivalence of equal areas and equal Gibbs energies, coexistence pressures and the lever rule |
 
 Three further [Fluid](../lean/ThermoKit/Thermal.lean) theorems shared by
 the water and refrigerant cycles establish exact reproduction of a cubic
@@ -100,6 +100,38 @@ unit progress $Q_{\rm eq}(1/T_B-1/T_A)$ is non-negative for $0\le f\le1$ and
 positive absolute temperatures, in either direction of heat flow. This
 last result is algebraic. The [Wolfram check](../wolfram/Check.wls)
 differentiates the logarithmic entropy function separately.
+
+### Lattice gas
+
+An even periodic square has opposite checkerboard colours at both ends
+of every nearest-neighbour bond, including bonds across the boundary.
+This is the reason a pass can update one colour in place.
+
+For a site with fixed neighbours, let $a,b$ be its empty and occupied
+weights. An ideal heat bath fills the site with probability $p=b/(a+b)$.
+The two local probability currents then agree. The
+[simulation](../js/lattice.js) rounds the fill probability to a threshold
+for a [31-bit draw](../js/lattice-kernel.js). For non-negative integer
+weights with $a+b>0$ and $M=2^{31}$, the exact rounding rule gives
+
+$$
+c=\lfloor Mp+1/2\rfloor,\qquad
+-2^{-32}<\frac{c}{M}-p
+=\frac{a c-b(M-c)}{(a+b)M}\le 2^{-32}.
+$$
+
+The middle expression is the difference between the two normalised
+currents for a uniform draw. This bound isolates rounding of a rational
+input. It excludes the error in evaluating the exponential, any bias in
+the random draws and the effects of many sweeps.
+
+The Range plot uses the occupied fraction $\rho$ and the mean product
+$A$ of pairs of occupations at a given separation. For $0<\rho<1$,
+the non-negative pair frequencies imply
+$-1\le (A-\rho^2)/(\rho(1-\rho))\le 1$. Mapping occupations to spins
+leaves that ratio unchanged. If two consecutive samples bracket $1/e$
+on a downward crossing, the linearly interpolated estimate lies between
+the two separations and attains the target on the line segment.
 
 ## What remains outside the proofs
 

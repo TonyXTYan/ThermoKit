@@ -50,8 +50,10 @@ largest multiplicity, yet a small system often visits other splits.
   exchange, the Gibbs paradox and the Stokes–Einstein relation.
 * [Distributions](docs/stat-distributions.md) explains the six-level atom,
   single-state occupations and the spectrum of a thermal cavity.
-* [Collective behaviour](docs/matter.md) derives the Ising flip rule and
-  the liquid–vapour coexistence construction.
+* [Collective behaviour](docs/matter.md) derives both Ising update rules
+  and the liquid–vapour coexistence construction. Open `#ising?sampler=bath`
+  to try checkerboard updates. Compare the magnetisation with **Metropolis**
+  using the same initial spins. Both methods target the same equilibrium.
 * [Lattice gas](docs/lattice.md) relates a grand canonical fluid to a magnet.
   Try `#lattice?start=drop&temp=0.5&mu=-2.12`. Drag on **Phase** to change
   the bath. Paint on the grid to prepare a droplet or a bubble. Each edit
@@ -77,7 +79,8 @@ from the original preparation. Once the plots scroll, zero on their time axis
 marks the newest recorded step. Running averages still use the full run.
 The lattice gas density spread keeps its own 60-sweep sample.
 
-**New sample** starts a different reproducible run. **Share** saves the
+**New sample** changes the seed and preserves the playback state.
+**Share** saves the
 current position and the retained window, even when paused partway through
 a replay. Try `#entropy?n=3&share=100&speed=slow&seed=42&t=16` to revisit
 one split. [Recording and replay](docs/recording.md) explains checkpoint
@@ -763,13 +766,18 @@ The standalone labs and Node.js tests read the bundled data directly.
 
 All 23 labs have [Lean proofs](docs/lean.md), [SymPy derivations](docs/sympy.md),
 [native Rust and WebAssembly calculations](docs/rust.md) and
-[Wolfram Language examples](wolfram/README.md). The browser still uses
-self-contained JavaScript. The [verification inventory](docs/verification.md)
+[Wolfram Language examples](wolfram/README.md). The self-contained gallery
+uses JavaScript. In **Lattice gas** and **Ising → Heat bath**, Auto tries
+WebGL 2 and falls back to the CPU. Native Rust, scalar WebAssembly and
+WebAssembly SIMD128 independently check the same grid updates offline.
+The [verification inventory](docs/verification.md)
 lists the assumptions, shared reference values and limits for each lab.
 
 Run `python3 tools/verify.py` for the base checks. With the optional
 toolchains installed, `python3 tools/verify.py --all --wolfram mathics`
 also runs the formal, symbolic, fluid, Rust and Wolfram Language checks.
+With Playwright and Chromium, run `python3 tests/browser.py` for controls
+and `python3 tests/lattice-gpu.py` for WebGL agreement and recovery.
 
 ## Credits
 

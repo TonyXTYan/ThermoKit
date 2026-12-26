@@ -7,10 +7,12 @@ without changing the browser or fetching submodules.
 
 | Method | Coverage | What a pass means |
 |---|---|---|
-| [Lean](lean.md) | 75 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
-| [SymPy](sympy.md) | 113 identities and 105 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
+| [Lean](lean.md) | 85 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
+| [SymPy](sympy.md) | 131 identities and 105 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
 | [Rust and WebAssembly](rust.md) | 24 calculations across 23 labs | Both builds agree with the reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
-| [Wolfram Language](../wolfram/README.md) | 36 identities, the same 105 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
+| [Wolfram Language](../wolfram/README.md) | 51 identities, the same 105 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
+| [Heat-bath sweeps](rust.md#lattice-sweeps) | 131 grids for Ising and lattice gas | JavaScript, native Rust, scalar WebAssembly and WebAssembly SIMD128 agree exactly. |
+| [WebGL 2](../tests/lattice-gpu.py) | Two heat-bath labs | The software WebGL implementation agrees with the CPU through replay. A forced context loss exercises the CPU fallback. |
 | [Direct fluid checks](../oracle/check_fluids.py) | 1,528 water and 1,032 R134a settings | Interpolated heat, work and efficiency or COP stay within regression thresholds against direct CoolProp calculations. |
 
 ## Per-lab inventory
@@ -36,15 +38,15 @@ The [parameter table](rust.md#model-rows) gives units and input order.
 | [Rankine](../tests/fluids.test.mjs) | 3 | 4 | Boiler heat, net work and efficiency from corner enthalpies |
 | [Refrigeration](../tests/fluids.test.mjs) | 3 | 3 | Evaporator heat, signed net work and cooling COP from corner enthalpies |
 | [Vortex tube](../tests/vortex.test.mjs) | 3 | 5 | Outlet temperatures and cooling per kilogram supplied for an assumed separation |
-| [Entropy and microstates](../tests/microstates.test.mjs) | 2 | 2 | Split probability, combined entropy in kB, forward kBT/ε for A |
-| [Expansion and mixing](../tests/microstates.test.mjs) | 2 | 2 | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases |
-| [Boltzmann distribution](../tests/stat-distributions.test.mjs) | 2 | 2 | Partition function, mean level index, heat capacity in kB |
-| [Brownian motion](../tests/microstates.test.mjs) | 2 | 2 | Diffusivity (µm²/s), planar mean squared distance (µm²), RMS distance (µm) |
-| [Ising magnet](../tests/matter.test.mjs) | 2 | 2 | Flip cost in J units, Metropolis acceptance, bulk zero-field order |
-| [Lattice gas](../tests/lattice.test.mjs) | 3 | 5 | Local occupation probability, equivalent field h/J, critical kBTc/ε |
-| [Quantum statistics](../tests/stat-distributions.test.mjs) | 2 | 3 | Bose–Einstein, Maxwell–Boltzmann and Fermi–Dirac mean occupancies |
-| [Blackbody radiation](../tests/stat-distributions.test.mjs) | 2 | 2 | Planck and Rayleigh–Jeans radiance in W/(m² sr µm), emitted flux (W/m²) |
-| [Liquid and vapour](../tests/matter.test.mjs) | 2 | 3 | Raw reduced pressures at a and b, integral of reduced pressure from a to b |
+| [Entropy and microstates](../tests/microstates.test.mjs) | 2 | 3 | Split probability, combined entropy in kB, forward kBT/ε for A |
+| [Expansion and mixing](../tests/microstates.test.mjs) | 2 | 4 | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases |
+| [Boltzmann distribution](../tests/stat-distributions.test.mjs) | 2 | 3 | Partition function, mean level index, heat capacity in kB |
+| [Brownian motion](../tests/microstates.test.mjs) | 3 | 3 | Diffusivity (µm²/s), planar mean squared distance (µm²), RMS distance (µm) |
+| [Ising magnet](../tests/matter.test.mjs) | 2 | 3 | Flip cost in J units, Metropolis acceptance, bulk zero-field order |
+| [Lattice gas](../tests/lattice.test.mjs) | 9 | 10 | Local occupation probability, equivalent field h/J, critical kBTc/ε |
+| [Quantum statistics](../tests/stat-distributions.test.mjs) | 3 | 6 | Bose–Einstein, Maxwell–Boltzmann and Fermi–Dirac mean occupancies |
+| [Blackbody radiation](../tests/stat-distributions.test.mjs) | 2 | 3 | Planck and Rayleigh–Jeans radiance in W/(m² sr µm), emitted flux (W/m²) |
+| [Liquid and vapour](../tests/matter.test.mjs) | 4 | 6 | Raw reduced pressures at a and b, integral of reduced pressure from a to b |
 
 ## Reproduce the checks
 
@@ -116,6 +118,17 @@ The [sampler tests](../tests/lattice-kernel.test.mjs) check the periodic
 stencil, threshold comparisons and counter-based replay. Run
 `python3 tests/lattice-gpu.py` with Chromium and Playwright to compare
 WebGL 2 via SwiftShader with the CPU, including a forced context loss.
+The same test checks recorded observations, statistics and rendered grids
+in both the lattice gas and the Ising magnet. This tests numerical agreement
+on a software renderer. Hardware speed and device support vary.
+
+The Rust comparison covers every even width from 8 to 128, including
+counter rollover at 2³² sweeps. The Wolfram Language and SymPy
+equilibrium checks use a separate 4 × 4 torus.
+A row transfer matrix and direct enumeration of 65,536 states agree on
+the mean and variance of occupied fraction at coexistence. These describe
+an equilibrium ensemble. The 60-sweep spread in the lab is a measurement
+on one trajectory.
 
 The Lean proofs do not certify floating-point execution. The shared
 calculations cover selected states and totals. Flywheel trajectories,

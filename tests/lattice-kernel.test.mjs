@@ -94,10 +94,11 @@ test("for independent half-filled sites, neighbours, sweeps and seeds decorrelat
 });
 
 test("invalid dimensions, occupancies, probability tables and sweep counters are rejected", () => {
-  for (const n of [14, 17, 32.5, 130]) assert.throws(() => latticeKernel(n), RangeError);
+  for (const n of [6, 9, 17, 32.5, 130]) assert.throws(() => latticeKernel(n), RangeError);
   const kernel = latticeKernel(16), cells = initial(16), table = new Uint32Array(5);
   for (const args of [
     [cells.subarray(1), table, 0, 0], [cells.slice().fill(2), table, 0, 0],
+    [cells.slice().fill(2, -1), table, 0, 0, 0],
     [cells, table.slice(1), 0, 0], [cells, table.slice().fill(unit + 1), 0, 0],
     [cells, table, -1, 0], [cells, table, 0, 1.5], [cells, table, 0, 0, -1],
   ]) assert.throws(() => kernel.sweep(...args), RangeError);

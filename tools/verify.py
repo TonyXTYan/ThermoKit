@@ -38,6 +38,8 @@ def main():
         run("cargo", "test", *flags)
         run("cargo", "build", "--release", *flags)
         run("cargo", "build", "--release", *flags, "--target", "wasm32-unknown-unknown", "--lib")
+        run("cargo", "rustc", "--profile", "simd", *flags, "--target", "wasm32-unknown-unknown",
+            "--lib", "--", "-Ctarget-feature=+simd128")
         run("node", "tools/check-rust.mjs")
         run("node", "rust/tests/fluid-grid.mjs")
     if args.wolfram:

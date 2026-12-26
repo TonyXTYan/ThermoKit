@@ -14,6 +14,13 @@ function simulate(params, { random }) {
   const reading = s => step ? { ...s, mean: sum / step, order: abs / step } : s;
   return {
     t: 0,
+    destroy: model.close,
+    set(next, keys) {
+      if (keys.some(k => k !== "compute")) return false;
+      model.setCompute(next.compute);
+      params = next;
+      return true;
+    },
     save() {
       const flips = step ? Math.round(n * history.at(-1).accepted) : null;
       return { t: step, grid: model.grid(), flips, sum, abs };
@@ -24,7 +31,7 @@ function simulate(params, { random }) {
       if (!Number.isSafeInteger(t) || t < 0 || !Number.isFinite(total) || !Number.isFinite(magnitude)
           || Math.abs(total) > magnitude || magnitude > t
           || (t ? !Number.isInteger(flips) || flips < 0 || flips > n : flips !== null)) return false;
-      const state = model.restore(grid, flips);
+      const state = model.restore(grid, flips, t);
       if (!state) return false;
       this.t = step = t;
       sum = total;
@@ -35,8 +42,9 @@ function simulate(params, { random }) {
     advance(by) {
       this.t += by;
       const count = Math.floor(this.t + 1e-9);
+      const fastForward = count - step >= 5;
       while (step < count) {
-        const state = model.sweep();
+        const state = model.sweep(fastForward);
         step++;
         sum += state.m;
         abs += Math.abs(state.m);
@@ -45,7 +53,7 @@ function simulate(params, { random }) {
       }
     },
     frame() {
-      return { ...params, ...history.at(-1), step, history: history.slice(), spins: model.snapshot() };
+      return { ...params, ...history.at(-1), step, history: history.slice(), spins: model.snapshot(), backend:model.backend };
     },
   };
 }
@@ -109,12 +117,12 @@ function chart(f, key) {
     + dot(step, now, hot);
 }
 
-function info({ m, size, up, temp, field, energy, accepted, order, step }, key) {
+function info({ m, size, up, temp, field, energy, accepted, order, step, sampler }, key) {
   const n = size ** 2, down = n - up;
   return {
     variables: [["N","Spins",String(n)],["T","Bath",temp.toFixed(2)+" J/kB"],["h","Field",field.toFixed(2)+" J"],["m","Net spin",signed(m)]],
     rows: [["Energy per spin",fmt(energy)+" J"],["Mean |m|",order == null ? "—" : fmt(order)],
-      ["Flips in last sweep",accepted == null ? "—" : percent(accepted)],["Bulk |m| at zero field",fmt(spontaneous(temp))]],
+      [sampler==="bath" ? "Sites changed" : "Accepted proposals",accepted == null ? "—" : percent(accepted)],["Bulk |m| at zero field",fmt(spontaneous(temp))]],
     substitution: `m = (${up} − ${down}) / ${n} ≈ ${signed(m)}`,
     caption: size+" × "+size+" lattice · periodic edges",
     legend: key === "order" ? [["Bulk",hot],["Mean |m|",cold],["Now",ink]]
@@ -134,6 +142,8 @@ export const ising = define({
     field: range("Magnetic field energy", [-.5, .5, .01], 0, { unit: "J" }),
     size: choice("Sites per side", [8,16,24,32].map(n => [n,String(n)]), 24, { whole: true }),
     start: choice("Initial spins", [["random","Random"],["up","All up"],["down","All down"]], "random"),
+    sampler: choice("Update rule", [["metropolis","Metropolis"],["bath","Heat bath"]], "metropolis"),
+    compute: choice("Computation", [["auto","Auto · WebGL 2"],["cpu","CPU"]], "auto", {when:p=>p.sampler==="bath"}),
   },
   clock: { end, step: 1, pace: () => 16, unit: "sweeps" }, simulate,
   plots: ["trace", "order", "energytrace"], plotLabels: ["History","Order","Energy"],
@@ -145,7 +155,10 @@ export const ising = define({
   formula: "Energy equals −J times the sum of neighbouring spin products minus h times the sum of spins.",
   guide: `<h2>From local flips to collective order</h2>
     <p>Each arrow is a spin s = ±1 on a periodic square lattice. Each neighbouring pair contributes −J for agreement or +J for disagreement. J is the positive coupling energy, used as the unit here. The field energy h favours up spins when positive.</p>
-    <p>The heat bath sets T in units of J/kB. One Monte Carlo sweep attempts N random single-spin flips, with replacement. A flip costing ΔE is accepted with probability min(1, exp(−ΔE/kBT)). This samples the canonical ensemble. Sweeps measure computation, with no conversion to physical seconds.</p>
+    <h2>Two ways to sample the same equilibrium</h2>
+    <p>Temperature is in units of J/kB. Metropolis tries N flips per sweep at random sites, with replacement. A flip costing ΔE is accepted with probability min(1, exp(−ΔE/kBT)). The percentage counts successful proposals, even if a spin flips twice.</p>
+    <p>Heat bath visits each site once. With neighbour sum q, the chance of an up spin is 1 / (1 + exp(−2(Jq + h)/kBT)). Sites of one checkerboard colour can be redrawn together, then the other colour. Auto tries WebGL 2 and falls back to the CPU. The percentage counts sites that changed sign.</p>
+    <p>Both rules target the canonical ensemble. Their trajectories and relaxation rates differ. Sweeps measure computation, with no conversion to physical seconds.</p>
     <h2>Three measurements</h2>
     <p>History shows signed magnetisation m = Σsᵢ/N and its running mean. Order compares |m| and its running mean with the exact spontaneous magnetisation of one phase of an infinite square lattice at vanishing field. The dashed line marks kBTc/J = 2/ln(1 + √2). The bulk reference is [1 − sinh⁻⁴(2J/kBT)]¹⁄⁸ below this point and zero above. Energy counts each bond once.</p>
     <p>Changing a physical setting prepares a new run. A finite lattice has a smooth crossover. Its exact zero-field equilibrium mean m vanishes by symmetry. It may take many sweeps to reverse or equilibrate, especially near criticality.</p>

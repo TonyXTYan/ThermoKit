@@ -82,6 +82,93 @@ def chamber_colours(page):
     }""")
 
 
+def check_pause(browser, mobile=False):
+    """Hold the pointer over the icon while several frames are drawn."""
+    size = {"width": 390, "height": 844} if mobile else {"width": 1280, "height": 720}
+    page = browser.new_page(viewport=size, is_mobile=mobile, has_touch=mobile, offline=True)
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("**/*", serve)
+    page.set_default_timeout(4000)
+    page.goto(address + "#lattice?pace=60&compute=cpu")
+    page.wait_for_function("Number(document.querySelector('#time').value) > 2")
+    icon = page.eval_on_selector("#play svg", """s => {
+        const {x,y,width,height} = s.getBoundingClientRect()
+        return {x:x+width/2, y:y+height/2}
+    }""")
+    if mobile:
+        client = page.context.new_cdp_session(page)
+        client.send("Input.dispatchTouchEvent", {"type":"touchStart","touchPoints":[icon]})
+    else:
+        page.mouse.move(**icon)
+        page.mouse.down()
+    page.wait_for_function("n => +document.querySelector('#time').value >= n+3",
+                           arg=float(page.input_value("#time")))
+    if mobile:
+        client.send("Input.dispatchTouchEvent", {"type":"touchEnd","touchPoints":[]})
+    else:
+        page.mouse.up()
+    assert page.inner_text("#play") == "Play"
+    def snapshot():
+        return (page.input_value("#time"), page.inner_html("#stage"), page.inner_html("#chart"))
+    paused = snapshot()
+    page.wait_for_timeout(220)
+    assert snapshot() == paused
+    page.click("#resample")
+    assert page.inner_text("#play") == "Play" and page.input_value("#time") == "0"
+    page.press("#play", "Space")
+    page.wait_for_function("+document.querySelector('#time').value > 1")
+    if not mobile:
+        # A separate Pause press while the brush holds the grid must win
+        # over any remembered playback state when the pointer is released.
+        grid = page.evaluate("document.querySelector('.lattice-grid').getBoundingClientRect().toJSON()")
+        page.mouse.move(grid["x"] + grid["width"]/2, grid["y"] + grid["height"]/2)
+        page.mouse.down()
+        assert page.inner_text("#play") == "Pause" and page.input_value("#time") == "0"
+        page.press("#play", "Space")
+        page.mouse.up()
+        page.wait_for_timeout(200)
+        assert page.inner_text("#play") == "Play" and page.input_value("#time") == "0"
+    page.close()
+
+
+def check_layout(browser):
+    page = browser.new_page(offline=True, reduced_motion="reduce", has_touch=True)
+    page.route("**/*", serve)
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(address)
+    for width,height in [(320,781), (390,844), (1024,768), (1280,720), (1366,620)]:
+        page.set_viewport_size(dict(width=width,height=height))
+        for lab in ["lattice","boltzmann","first-law","carnot?model=virial"]:
+            page.goto(address+"#"+lab)
+            page.wait_for_selector(f'#lab-tabs [data-lab="{lab.split("?")[0]}"][aria-current]', state="attached")
+            page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+            if width == 1280 or height == 620:
+                assert page.locator("#chart").bounding_box()["height"] >= 200, lab
+            if width <= 390 and lab == "lattice":
+                assert page.locator("#time").bounding_box()["width"] >= 126
+                for key in ("#time", "#previous", "#next", "#moment"):
+                    assert page.locator(key).bounding_box()["height"] >= 36
+                assert page.eval_on_selector("#stat-size [aria-pressed=true]", """el =>
+                    getComputedStyle(el).backgroundColor !== getComputedStyle(el.previousElementSibling).backgroundColor""")
+            if lab.startswith("carnot") and width == 390:
+                positions = []
+                for t in ["0", "1.456", "2.45", "3"]:
+                    page.fill("#time",t)
+                    positions.append(page.locator("#play").bounding_box()["y"])
+                assert max(positions)-min(positions) < 1, positions
+            # Return from the footer as a keyboard user would. Focused
+            # controls must clear the header and any pinned apparatus.
+            page.focus("#credits")
+            assert page.eval_on_selector("#controls input[type=range]:not(:disabled):visible", """el => {
+                el.scrollIntoView({block:"nearest"})
+                const stage=document.querySelector(".stage")
+                const edge = innerWidth < 1000 && getComputedStyle(stage).position==="sticky"
+                    ? stage : document.querySelector("header")
+                return el.getBoundingClientRect().top >= edge.getBoundingClientRect().bottom
+            }"""), (width, lab)
+    page.close()
+
+
 def check_statistics(browser, mobile=False):
     device = {"width": 390, "height": 844} if mobile else {"width": 1322, "height": 930}
     page = browser.new_page(viewport=device, is_mobile=mobile, has_touch=mobile,
@@ -1426,6 +1513,9 @@ with sync_playwright() as playwright:
     assert phone.is_visible("#rotate") and phone.get_attribute("#rotate", "aria-pressed") == "true"
     assert phone.locator("#dim button").all_text_contents() == ["3D", "2D"]
     assert phone.get_attribute("#next", "aria-label") == "Next corner"
+    check_pause(browser)
+    check_pause(browser, mobile=True)
+    check_layout(browser)
     check_statistics(browser)
     check_statistics(browser, mobile=True)
     browser.close()

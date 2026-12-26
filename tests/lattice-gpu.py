@@ -24,7 +24,7 @@ with sync_playwright() as playwright:
             return context;
         };
         const unit = 2 ** 31;
-        for (const size of [16, 30, 128]) {
+        for (const size of [8, 16, 24, 30, 32, 64, 96, 128]) {
             const cpu = latticeKernel(size), gpu = latticeKernel(size, true);
             const expected = Uint8Array.from({length: size ** 2}, (_, i) => i % 7 < 3);
             const cells = expected.slice();
@@ -33,7 +33,7 @@ with sync_playwright() as playwright:
                 [0, 0, 1, Array(5).fill(1918103642)],
                 [0, 0, 1, [0, 1, unit / 2, unit - 1, unit]],
                 [0xffffffff, 1, 13, [10692073, 269200323, 869061511, 1775733643, 2113411983]],
-                [0x81234567, 0xfffffff9, 7, [unit, 0, 715827883, 0, unit]],
+                [0x81234567, 0xfffffff9, 17, [unit, 0, 715827883, 0, unit]],
             ]) {
                 const thresholds = new Uint32Array(table);
                 for (let j = 0; j < count; j++) cpu.sweep(expected, thresholds, seed, step + j);
@@ -55,6 +55,24 @@ with sync_playwright() as playwright:
             gpu.close();
         }
     }""", kernel.read_text(encoding="utf-8"))
+    # Exercise the actual gallery and its checkpoint loader, including a
+    # large CPU seek between two live WebGL updates.
+    bundle = kernel.parents[1] / "dist" / "index.html"
+    page.route("**/*", lambda route: route.fulfill(path=bundle, content_type="text/html; charset=utf-8"))
+    for lab in ["ising?sampler=bath&field=-0.07", "lattice?mu=-2.1"]:
+        def sample(mode):
+            page.goto("http://localhost/thermokit/#" + lab + "&compute=" + mode + "&size=32&seed=421&t=0")
+            page.wait_for_selector(f'#stat-compute [value="{mode}"][aria-pressed=true]')
+            frames = []
+            for pos in [1, 2, 3, 597, 598, 599, 600, 601, 602, 603, 420, 421]:
+                page.fill("#moment", str(pos))
+                page.press("#moment", "Enter")
+                assert int(page.input_value("#time")) == pos
+                if pos in (1, 2, 3, 598, 601, 603, 421):
+                    assert page.inner_text("#stat-compute-label").endswith("WebGL 2" if mode == "auto" else "CPU")
+                frames.append((page.inner_html("#stage"),page.inner_text("#energy"),page.inner_html("#chart")))
+            return frames
+        assert sample("cpu") == sample("auto"), lab
     browser.close()
 
-print("WebGL2 and CPU lattice sweeps agree cell for cell, including after context loss.")
+print("WebGL2 and CPU agree for lattice gas and Ising heat baths, including replay and kernel context loss.")

@@ -1156,333 +1156,8 @@ const brownian = define({
 
 return {brownian};
 })();
-// js/ising.js
-const module11 = (() => {
-// Ferromagnetic square lattice. Energies and the uniform field are in units
-// of the coupling J > 0, temperature in J/kB. Spins are +1 or −1.
-const isingCritical = 2 / Math.asinh(1);
-
-// Spontaneous magnetisation in one symmetry-broken phase, in the limit of
-// infinite size then vanishing positive field (Yang, Phys. Rev. 85, 808).
-function spontaneous(temp) {
-  if (!(temp > 0)) throw new RangeError("Temperature must be positive");
-  return temp < isingCritical ? Math.max(0, 1 - Math.sinh(2 / temp) ** -4) ** .125 : 0;
-}
-
-const flipCost = (spin, neighbours, field) => 2 * spin * (neighbours + field);
-const acceptance = (delta, temp) => delta <= 0 ? 1 : Math.exp(-delta / temp);
-
-// Both the magnet and lattice gas pack six sites per URL-safe character.
-// A set bit denotes a positive spin or an occupied site.
-const digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-function packSites(cells) {
-  let code = "";
-  for (let i = 0; i < cells.length; i += 6) {
-    let bits = 0;
-    for (let k = 0; k < 6; k++) if (cells[i+k] > 0) bits |= 1 << k;
-    code += digits[bits];
-  }
-  return code;
-}
-
-function unpackSites(code, n) {
-  if (typeof code !== "string" || code.length !== Math.ceil(n/6)) return null;
-  const cells = new Uint8Array(n);
-  for (let i = 0; i < n; i += 6) {
-    const bits = digits.indexOf(code[i/6]);
-    if (bits < 0 || (i+6 > n && bits >> (n-i))) return null;
-    for (let k = 0; k < 6 && i+k < n; k++) cells[i+k] = (bits >> k) & 1;
-  }
-  return cells;
-}
-
-// One sweep means L² uniformly random proposals with replacement. Each
-// proposal has a symmetric reverse, so Metropolis acceptance yields the
-// Boltzmann weight ratio. Measure after a fixed number of *proposals*,
-// including rejections, to avoid bias towards frequently flipping states.
-function squareIsing({ size, temp, field, start }, random) {
-  if (!Number.isInteger(size) || size < 3 || size > 128 || !Number.isFinite(temp)
-      || temp <= 0 || !Number.isFinite(field) || !["random", "up", "down"].includes(start)) {
-    throw new RangeError("Invalid Ising lattice settings");
-  }
-  const n = size ** 2, spin = new Int8Array(n);
-  const right = new Int32Array(n), left = new Int32Array(n);
-  const above = new Int32Array(n), below = new Int32Array(n);
-  for (let i = 0; i < n; i++) {
-    spin[i] = start === "random" ? (random() < .5 ? 1 : -1) : start === "up" ? 1 : -1;
-    right[i] = (i + 1) % size ? i + 1 : i + 1 - size;
-    left[right[i]] = i;
-    below[i] = (i + size) % n;
-    above[below[i]] = i;
-  }
-  // Store integer bond energy and signed spin count separately. Each
-  // undirected bond appears once in the initial energy.
-  let bonds, moment;
-  function recount() {
-    bonds = moment = 0;
-    for (let i = 0; i < n; i++) {
-      bonds -= spin[i] * (spin[right[i]] + spin[below[i]]);
-      moment += spin[i];
-    }
-  }
-  recount();
-  const table = new Float64Array(18);
-  for (const s of [-1, 1]) {
-    for (let q = -4; q <= 4; q += 2) {
-      table[(s === 1 ? 13 : 4) + q] = acceptance(flipCost(s, q, field), temp);
-    }
-  }
-  const read = accepted => ({
-    m: moment / n, up: (moment + n) / 2, energy: (bonds - field * moment) / n, accepted,
-  });
-  return {
-    initial: read(null),
-    snapshot: () => spin.slice(),
-    grid: () => packSites(spin),
-    restore(grid, flips) {
-      const bits = unpackSites(grid, n);
-      if (!bits) return null;
-      for (let i = 0; i < n; i++) spin[i] = 2 * bits[i] - 1;
-      recount();
-      return read(flips == null ? null : flips / n);
-    },
-    sweep() {
-      let accepted = 0;
-      for (let j = 0; j < n; j++) {
-        const i = Math.floor(random() * n), s = spin[i];
-        const q = spin[right[i]] + spin[left[i]] + spin[above[i]] + spin[below[i]];
-        if (random() < table[(s === 1 ? 13 : 4) + q]) {
-          bonds += 2 * s * q;
-          moment -= 2 * s;
-          spin[i] = -s;
-          accepted++;
-        }
-      }
-      return read(accepted / n);
-    },
-  };
-}
-
-return {isingCritical, spontaneous, flipCost, acceptance, packSites, unpackSites, squareIsing};
-})();
-// labs/ising.js
-const module12 = (() => {
-const { define, range, choice } = module0;
-const { label, stroke, hot, cold, ink, soft, round, samples } = module2;
-const { axes, timeAxis } = module3;
-const { isingCritical, spontaneous, squareIsing } = module11;
-
-const end = 600;
-const fmt = x => x.toFixed(3).replace("-", "−");
-const percent = x => (100*x).toFixed(1) + "%";
-const signed = x => (x > 0 ? "+" : "") + fmt(x);
-
-function simulate(params, { random }) {
-  const model = squareIsing(params, random), n = params.size ** 2;
-  let step = 0, sum = 0, abs = 0, history = [model.initial];
-  const reading = s => step ? { ...s, mean: sum / step, order: abs / step } : s;
-  return {
-    t: 0,
-    save() {
-      const flips = step ? Math.round(n * history.at(-1).accepted) : null;
-      return { t: step, grid: model.grid(), flips, sum, abs };
-    },
-    load(data) {
-      if (!data) return false;
-      const { t, grid, flips, sum: total, abs: magnitude } = data;
-      if (!Number.isSafeInteger(t) || t < 0 || !Number.isFinite(total) || !Number.isFinite(magnitude)
-          || Math.abs(total) > magnitude || magnitude > t
-          || (t ? !Number.isInteger(flips) || flips < 0 || flips > n : flips !== null)) return false;
-      const state = model.restore(grid, flips);
-      if (!state) return false;
-      this.t = step = t;
-      sum = total;
-      abs = magnitude;
-      history = [reading(state)];
-      return true;
-    },
-    advance(by) {
-      this.t += by;
-      const count = Math.floor(this.t + 1e-9);
-      while (step < count) {
-        const state = model.sweep();
-        step++;
-        sum += state.m;
-        abs += Math.abs(state.m);
-        history.push(reading(state));
-        if (history.length > end + 1) history.shift();
-      }
-    },
-    frame() {
-      return { ...params, ...history.at(-1), step, history: history.slice(), spins: model.snapshot() };
-    },
-  };
-}
-
-// Each tile and its arrow share a sign. Four paths suffice even for a
-// thousand sites, and the arrowheads keep the signs legible without colour.
-function stage({ size, spins, m, up }) {
-  const w = 288 / size, cells = ["", ""], arrows = ["", ""];
-  for (let i = 0; i < spins.length; i++) {
-    const s = spins[i], k = s === 1 ? 0 : 1;
-    const x = 14 + (i % size + .5) * w, y = 12 + (Math.floor(i / size) + .5) * w;
-    const r = w * .32 * s;
-    cells[k] += "M" + (x - w/2) + " " + (y - w/2) + "h" + w + "v" + w + "h-" + w + "Z";
-    arrows[k] += `M${x} ${round(y+r)}V${round(y-r)}m${round(-.62*r)} ${round(.67*r)}L${x} ${round(y-r)}l${round(.62*r)} ${round(.67*r)}`;
-  }
-  const lattice = [hot, cold].map((colour,k) => cells[k] ?
-    stroke(cells[k], "none", 0, colour, 'fill-opacity=".32"')
-    + stroke(arrows[k], colour, round(w * .13), "none", 'stroke-linecap="round" stroke-linejoin="round"') : "").join("");
-  const extent = round(134 * m);
-  const colour = m > 0 ? hot : m < 0 ? cold : ink;
-  return '<g class="ising-lattice">' + lattice + stroke("M14 12h288v288H14Z", soft, 1) + "</g>"
-    + stroke("M340 22V290", "var(--trough)", 20)
-    + stroke("M340 156v" + (-extent), colour, 20)
-    + stroke("M324 156h32M329 22h22M329 290h22", soft, 1.6)
-    + stroke("M326 " + round(156-extent) + "h28", ink, 3)
-    + label(428, 38, "↑ Up", hot, 21) + label(428, 68, up, ink, 26)
-    + label(428, 143, "Net spin / site", soft, 19) + label(428, 178, signed(m), colour, 30)
-    + label(428, 261, "↓ Down", cold, 21) + label(428, 291, spins.length-up, ink, 26);
-}
-
-function orderPlot({ temp, m, order }) {
-  const { grid, curve, dot, x } = axes({ x: [.5, 4], y: [0, 1], xticks: [.5,1,1.5,2,2.5,3,3.5,4],
-    xlabel: "Temperature  kBT/J", ylabel: "Order  |m|", title: "Zero-field limit",
-    value: "Tc = 2.269 J/kB" });
-  // Approach the critical point with a shrinking spacing. The slope
-  // diverges there, although the order parameter itself is continuous.
-  const bulk = samples(140, u => {
-    const t = isingCritical - (isingCritical - .5) * (1-u) ** 5;
-    return [t, spontaneous(t)];
-  });
-  bulk.push([4, 0]);
-  return grid + stroke("M" + x(isingCritical) + " 40V258", soft, 1.8, "none", 'stroke-dasharray="5 5"')
-    + curve(bulk, hot) + (order == null ? "" : dot(temp, order, cold, 8)) + dot(temp, Math.abs(m), ink, 5);
-}
-
-function chart(f, key) {
-  if (key === "order") return orderPlot(f);
-  const { history, step, m, energy } = f;
-  const bounds = f.window ?? [Math.max(0, step-end), Math.max(end, step)];
-  const start = step + 1 - history.length, first = Math.max(start, bounds[0]);
-  const visible = history.slice(first-start);
-  const trace = field => visible.map((s,i) => [first+i, s[field]]);
-  const energyView = key === "energytrace", now = energyView ? energy : m;
-  const { grid, curve, dot } = axes({ ...timeAxis(bounds, "Monte Carlo sweeps"),
-    y: energyView ? [-2.5, 2.5] : [-1, 1], yticks: energyView ? [-2,-1,0,1,2] : [-1,-.5,0,.5,1],
-    ylabel: energyView ? "E / (N J)" : "Magnetisation  m",
-    title: energyView ? "Energy per spin" : "Magnetisation", value: signed(now) + (energyView ? " J" : "") });
-  return grid + curve([[bounds[0],0], [bounds[1],0]], soft, 1.3)
-    + curve(trace(energyView ? "energy" : "m"), hot, 2)
-    + (energyView ? "" : curve(trace("mean").slice(first ? 0 : 1), cold, 2.5))
-    + dot(step, now, hot);
-}
-
-function info({ m, size, up, temp, field, energy, accepted, order, step }, key) {
-  const n = size ** 2, down = n - up;
-  return {
-    variables: [["N","Spins",String(n)],["T","Bath",temp.toFixed(2)+" J/kB"],["h","Field",field.toFixed(2)+" J"],["m","Net spin",signed(m)]],
-    rows: [["Energy per spin",fmt(energy)+" J"],["Mean |m|",order == null ? "—" : fmt(order)],
-      ["Flips in last sweep",accepted == null ? "—" : percent(accepted)],["Bulk |m| at zero field",fmt(spontaneous(temp))]],
-    substitution: `m = (${up} − ${down}) / ${n} ≈ ${signed(m)}`,
-    caption: size+" × "+size+" lattice · periodic edges",
-    legend: key === "order" ? [["Bulk",hot],["Mean |m|",cold],["Now",ink]]
-      : key === "energytrace" ? [["Energy per spin",hot]] : [["Now",hot],["Mean m",cold]],
-    note: (field ? "The field favours " + (field > 0 ? "up" : "down") + " spins. The bulk reference assumes zero field."
-      : "Below 2.269 J/kB the infinite lattice can order spontaneously. Small lattices can reverse their magnetisation.")
-      + " Means include every completed sweep, even during relaxation.",
-    description: `Square Ising lattice after ${step} ${step===1 ? "sweep" : "sweeps"}. ${up} spins up, ${down} down. Magnetisation ${signed(m)}.`,
-  };
-}
-
-const ising = define({
-  name: "ising", tab: "Ising", title: "Ising magnet", stats: true,
-  line: "Neighbours prefer to align. Raise the temperature and watch thermal fluctuations break up the domains.",
-  params: {
-    temp: range("Temperature", [.5, 4, .01], 2.2, { unit: "J/kB" }),
-    field: range("Magnetic field energy", [-.5, .5, .01], 0, { unit: "J" }),
-    size: choice("Sites per side", [8,16,24,32].map(n => [n,String(n)]), 24, { whole: true }),
-    start: choice("Initial spins", [["random","Random"],["up","All up"],["down","All down"]], "random"),
-  },
-  clock: { end, step: 1, pace: () => 16, unit: "sweeps" }, simulate,
-  plots: ["trace", "order", "energytrace"], plotLabels: ["History","Order","Energy"],
-  stageLabel: "Spins", pictures: { stage, chart }, info,
-  resultTitle: "Spin statistics",
-  presets: [["Cold",{temp:1.5,field:0}],["Near critical",{temp:2.27,field:0}],["Hot",{temp:3.5,field:0}]],
-  tryIt: "Start with all spins up. Compare a cold run with a hot one in Order. At which temperature does the lattice forget its initial direction?",
-  tex: String.raw`E=-J\!\sum_{\langle i,j\rangle}s_i s_j-h\sum_i s_i`,
-  formula: "Energy equals −J times the sum of neighbouring spin products minus h times the sum of spins.",
-  guide: `<h2>From local flips to collective order</h2>
-    <p>Each arrow is a spin s = ±1 on a periodic square lattice. Each neighbouring pair contributes −J for agreement or +J for disagreement. J is the positive coupling energy, used as the unit here. The field energy h favours up spins when positive.</p>
-    <p>The heat bath sets T in units of J/kB. One Monte Carlo sweep attempts N random single-spin flips, with replacement. A flip costing ΔE is accepted with probability min(1, exp(−ΔE/kBT)). This samples the canonical ensemble. Sweeps measure computation, with no conversion to physical seconds.</p>
-    <h2>Three measurements</h2>
-    <p>History shows signed magnetisation m = Σsᵢ/N and its running mean. Order compares |m| and its running mean with the exact spontaneous magnetisation of one phase of an infinite square lattice at vanishing field. The dashed line marks kBTc/J = 2/ln(1 + √2). The bulk reference is [1 − sinh⁻⁴(2J/kBT)]¹⁄⁸ below this point and zero above. Energy counts each bond once.</p>
-    <p>Changing a physical setting prepares a new run. A finite lattice has a smooth crossover. Its exact zero-field equilibrium mean m vanishes by symmetry. It may take many sweeps to reverse or equilibrate, especially near criticality.</p>
-    <p>References include L. Onsager, Physical Review 65, 117 (1944), C. N. Yang, Physical Review 85, 808 (1952), and N. Metropolis et al., Journal of Chemical Physics 21, 1087 (1953).</p>`,
-});
-
-return {ising};
-})();
-// js/phases.js
-const module13 = (() => {
-// Van der Waals fluid. Reduced T/Tc, v/vc (molar volume), p/pc. At the
-// critical point vc = 3b, pc = a/(27b²), Tc = 8a/(27Rb).
-const pressure = (temp, volume) => 8 * temp / (3 * volume - 1) - 3 / volume ** 2;
-
-// Put x = 3v−1 and choose the two coexisting phases xₗ = r exp(−u)
-// and xᵥ = r exp(u). Equal pressures and ∫(p−p_sat)dv = 0 give r(u)
-// explicitly, leaving one monotone temperature equation. See docs/matter.md.
-function saturation(u) {
-  const c = Math.cosh(u), s = Math.sinh(u), z = u * u;
-  // At the critical point the numerator and denominator both vanish as
-  // u³. Expand their ratio through u⁶ for a smooth limit.
-  const r = u < .03
-    ? 2 + z * (1/5 + z * (23/2100 + z * 11/63000))
-    : (s * c - u) / (u * c - s);
-  const d = (1 + 2 * r * c + r * r) ** 2;
-  return {
-    temp: 27 / 4 * r * r * (1 + r * c) / d,
-    p: 27 * (r * r - 1) / d,
-    liquid: (1 + r * Math.exp(-u)) / 3,
-    vapour: (1 + r * Math.exp(u)) / 3,
-  };
-}
-
-function coexistence(temp) {
-  if (!Number.isFinite(temp) || temp < .8) throw new RangeError("Reduced temperature must be at least 0.8");
-  if (temp > 1) return null;
-  if (temp === 1) return { liquid: 1, vapour: 1, p: 1 };
-  let lo = 0, hi = 4;
-  for (let i = 0; i < 52; i++) {
-    const mid = (lo + hi) / 2;
-    if (saturation(mid).temp > temp) lo = mid;
-    else hi = mid;
-  }
-  const { liquid, vapour, p } = saturation((lo + hi) / 2);
-  return { liquid, vapour, p };
-}
-
-// In the two-phase region x is the vapour *mole* fraction, distinct
-// from the volume fraction x vᵥ/v which sets the width of the vapour.
-function equilibriumFluid(temp, volume) {
-  if (!Number.isFinite(volume) || volume <= 1 / 3) throw new RangeError("Volume must exceed the excluded volume");
-  const sat = coexistence(temp), raw = pressure(temp, volume);
-  if (temp >= 1) return {
-    temp, volume, sat, raw, p: raw, fraction: null,
-    state: temp === 1 && volume === 1 ? "Critical point" : temp > 1 && raw > 1 ? "Supercritical" : "Single phase",
-  };
-  const fraction = Math.max(0, Math.min(1, (volume - sat.liquid) / (sat.vapour - sat.liquid)));
-  return {
-    temp, volume, sat, raw, fraction,
-    p: fraction > 0 && fraction < 1 ? sat.p : raw,
-    state: fraction === 0 ? "Liquid" : fraction === 1 ? "Vapour" : "Liquid + vapour",
-  };
-}
-
-return {pressure, coexistence, equilibriumFluid};
-})();
 // js/lattice-kernel.js
-const module14 = (() => {
+const module11 = (() => {
 // Heat bath on an even periodic square. Within each colour no sites share a
 // bond, so in-place updates have exactly the same inputs as a parallel pass.
 // thresholds[k] is the probability of filling next to k occupied sites, in
@@ -1625,8 +1300,8 @@ function webGL(size) {
 }
 
 function latticeKernel(size, accelerate = false) {
-  if (!Number.isInteger(size) || size < 16 || size > 128 || size % 2) {
-    throw new RangeError("Expected an even lattice width from 16 to 128");
+  if (!Number.isInteger(size) || size < 8 || size > 128 || size % 2) {
+    throw new RangeError("Expected an even lattice width from 8 to 128");
   }
   let gpu = null;
   if (accelerate && typeof document !== "undefined") {
@@ -1648,10 +1323,10 @@ function latticeKernel(size, accelerate = false) {
           || count < 0 || !Number.isSafeInteger(step + count)) {
         throw new RangeError("Invalid lattice sweep settings");
       }
-      if (!count) return;
       for (let i = 0; i < cells.length; i++) {
         if (cells[i] > 1) throw new RangeError("Expected binary site occupancies");
       }
+      if (!count) return;
       if (gpu) {
         try {
           if (gpu.available() && gpu.run(cells, thresholds, seed, step, count)) return;
@@ -1665,10 +1340,393 @@ function latticeKernel(size, accelerate = false) {
 
 return {latticeKernel};
 })();
+// js/ising.js
+const module12 = (() => {
+const { latticeKernel } = module11;
+
+// Ferromagnetic square lattice. Energies and the uniform field are in units
+// of the coupling J > 0, temperature in J/kB. Spins are +1 or −1.
+const isingCritical = 2 / Math.asinh(1);
+
+// Spontaneous magnetisation in one symmetry-broken phase, in the limit of
+// infinite size then vanishing positive field (Yang, Phys. Rev. 85, 808).
+function spontaneous(temp) {
+  if (!(temp > 0)) throw new RangeError("Temperature must be positive");
+  return temp < isingCritical ? Math.max(0, 1 - Math.sinh(2 / temp) ** -4) ** .125 : 0;
+}
+
+const flipCost = (spin, neighbours, field) => 2 * spin * (neighbours + field);
+const acceptance = (delta, temp) => delta <= 0 ? 1 : Math.exp(-delta / temp);
+
+// Both the magnet and lattice gas pack six sites per URL-safe character.
+// A set bit denotes a positive spin or an occupied site.
+const digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+function packSites(cells) {
+  let code = "";
+  for (let i = 0; i < cells.length; i += 6) {
+    let bits = 0;
+    for (let k = 0; k < 6; k++) if (cells[i+k] > 0) bits |= 1 << k;
+    code += digits[bits];
+  }
+  return code;
+}
+
+function unpackSites(code, n) {
+  if (typeof code !== "string" || code.length !== Math.ceil(n/6)) return null;
+  const cells = new Uint8Array(n);
+  for (let i = 0; i < n; i += 6) {
+    const bits = digits.indexOf(code[i/6]);
+    if (bits < 0 || (i+6 > n && bits >> (n-i))) return null;
+    for (let k = 0; k < 6 && i+k < n; k++) cells[i+k] = (bits >> k) & 1;
+  }
+  return cells;
+}
+
+// At fixed neighbours the two Boltzmann weights are exp(±(q+h)/T).
+// In the binary grid k neighbours are positive, hence q = 2k − 4.
+function spinThresholds(temp, field) {
+  return Uint32Array.from({length:5}, (_, k) =>
+    Math.round(2**31 / (1 + Math.exp(-2 * (2*k - 4 + field) / temp))));
+}
+
+// A Metropolis sweep means L² uniformly random proposals with replacement. Each
+// proposal has a symmetric reverse, so Metropolis acceptance yields the
+// Boltzmann weight ratio. Measure after a fixed number of *proposals*,
+// including rejections, to avoid bias towards frequently flipping states.
+function squareIsing({ size, temp, field, start, sampler = "metropolis", compute = "cpu" }, random) {
+  if (!Number.isInteger(size) || size < 3 || size > 128 || !Number.isFinite(temp)
+      || temp <= 0 || !Number.isFinite(field) || !["random", "up", "down"].includes(start)
+      || !["metropolis","bath"].includes(sampler) || !["cpu","auto"].includes(compute)) {
+    throw new RangeError("Invalid Ising lattice settings");
+  }
+  const n = size ** 2, spin = new Int8Array(n);
+  const right = new Int32Array(n), left = new Int32Array(n);
+  const above = new Int32Array(n), below = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    spin[i] = start === "random" ? (random() < .5 ? 1 : -1) : start === "up" ? 1 : -1;
+    right[i] = (i + 1) % size ? i + 1 : i + 1 - size;
+    left[right[i]] = i;
+    below[i] = (i + size) % n;
+    above[below[i]] = i;
+  }
+  // Store integer bond energy and signed spin count separately. Each
+  // undirected bond appears once in the initial energy.
+  let bonds, moment;
+  function recount() {
+    bonds = moment = 0;
+    for (let i = 0; i < n; i++) {
+      bonds -= spin[i] * (spin[right[i]] + spin[below[i]]);
+      moment += spin[i];
+    }
+  }
+  recount();
+  // The optional heat bath redraws each site once per sweep, in two
+  // independent sets. Draw the counter seed after preparing the spins so
+  // both methods begin from exactly the same grid for a fixed lab seed.
+  const bath = sampler === "bath";
+  const cpu = bath && latticeKernel(size);
+  const seed = bath && Math.floor(random() * 2**32);
+  const thresholds = bath && spinThresholds(temp, field);
+  const bits = bath && Uint8Array.from(spin, s => s > 0);
+  let live, backend = null, sweepIndex = 0;
+  function close() {
+    live?.close();
+    live = null;
+  }
+  const table = new Float64Array(18);
+  for (const s of [-1, 1]) {
+    for (let q = -4; q <= 4; q += 2) {
+      table[(s === 1 ? 13 : 4) + q] = acceptance(flipCost(s, q, field), temp);
+    }
+  }
+  const read = accepted => ({
+    m: moment / n, up: (moment + n) / 2, energy: (bonds - field * moment) / n, accepted,
+  });
+  return {
+    close,
+    get backend() { return backend; },
+    setCompute(value) {
+      if (value === "cpu") close();
+      compute = value;
+    },
+    initial: read(null),
+    snapshot: () => spin.slice(),
+    grid: () => packSites(spin),
+    restore(grid, flips, step = 0) {
+      const restored = unpackSites(grid, n);
+      if (!restored) return null;
+      if (bath) bits.set(restored);
+      sweepIndex = step;
+      backend = null;
+      for (let i = 0; i < n; i++) spin[i] = 2 * restored[i] - 1;
+      recount();
+      return read(flips == null ? null : flips / n);
+    },
+    sweep(fastForward = false) {
+      let accepted = 0;
+      if (bath) {
+        // Keep every observation on long seeks without per-sweep readback.
+        const kernel = compute === "auto" && !fastForward ? (live ??= latticeKernel(size,true)) : cpu;
+        kernel.sweep(bits, thresholds, seed, sweepIndex++);
+        backend = kernel.accelerated ? "WebGL 2" : "CPU";
+        for (let i = 0; i < n; i++) {
+          const next = 2*bits[i] - 1;
+          if (next !== spin[i]) accepted++;
+          spin[i] = next;
+        }
+        recount();
+        return read(accepted / n);
+      }
+      for (let j = 0; j < n; j++) {
+        const i = Math.floor(random() * n), s = spin[i];
+        const q = spin[right[i]] + spin[left[i]] + spin[above[i]] + spin[below[i]];
+        if (random() < table[(s === 1 ? 13 : 4) + q]) {
+          bonds += 2 * s * q;
+          moment -= 2 * s;
+          spin[i] = -s;
+          accepted++;
+        }
+      }
+      return read(accepted / n);
+    },
+  };
+}
+
+return {isingCritical, spontaneous, flipCost, acceptance, packSites, unpackSites, spinThresholds, squareIsing};
+})();
+// labs/ising.js
+const module13 = (() => {
+const { define, range, choice } = module0;
+const { label, stroke, hot, cold, ink, soft, round, samples } = module2;
+const { axes, timeAxis } = module3;
+const { isingCritical, spontaneous, squareIsing } = module12;
+
+const end = 600;
+const fmt = x => x.toFixed(3).replace("-", "−");
+const percent = x => (100*x).toFixed(1) + "%";
+const signed = x => (x > 0 ? "+" : "") + fmt(x);
+
+function simulate(params, { random }) {
+  const model = squareIsing(params, random), n = params.size ** 2;
+  let step = 0, sum = 0, abs = 0, history = [model.initial];
+  const reading = s => step ? { ...s, mean: sum / step, order: abs / step } : s;
+  return {
+    t: 0,
+    destroy: model.close,
+    set(next, keys) {
+      if (keys.some(k => k !== "compute")) return false;
+      model.setCompute(next.compute);
+      params = next;
+      return true;
+    },
+    save() {
+      const flips = step ? Math.round(n * history.at(-1).accepted) : null;
+      return { t: step, grid: model.grid(), flips, sum, abs };
+    },
+    load(data) {
+      if (!data) return false;
+      const { t, grid, flips, sum: total, abs: magnitude } = data;
+      if (!Number.isSafeInteger(t) || t < 0 || !Number.isFinite(total) || !Number.isFinite(magnitude)
+          || Math.abs(total) > magnitude || magnitude > t
+          || (t ? !Number.isInteger(flips) || flips < 0 || flips > n : flips !== null)) return false;
+      const state = model.restore(grid, flips, t);
+      if (!state) return false;
+      this.t = step = t;
+      sum = total;
+      abs = magnitude;
+      history = [reading(state)];
+      return true;
+    },
+    advance(by) {
+      this.t += by;
+      const count = Math.floor(this.t + 1e-9);
+      const fastForward = count - step >= 5;
+      while (step < count) {
+        const state = model.sweep(fastForward);
+        step++;
+        sum += state.m;
+        abs += Math.abs(state.m);
+        history.push(reading(state));
+        if (history.length > end + 1) history.shift();
+      }
+    },
+    frame() {
+      return { ...params, ...history.at(-1), step, history: history.slice(), spins: model.snapshot(), backend:model.backend };
+    },
+  };
+}
+
+// Each tile and its arrow share a sign. Four paths suffice even for a
+// thousand sites, and the arrowheads keep the signs legible without colour.
+function stage({ size, spins, m, up }) {
+  const w = 288 / size, cells = ["", ""], arrows = ["", ""];
+  for (let i = 0; i < spins.length; i++) {
+    const s = spins[i], k = s === 1 ? 0 : 1;
+    const x = 14 + (i % size + .5) * w, y = 12 + (Math.floor(i / size) + .5) * w;
+    const r = w * .32 * s;
+    cells[k] += "M" + (x - w/2) + " " + (y - w/2) + "h" + w + "v" + w + "h-" + w + "Z";
+    arrows[k] += `M${x} ${round(y+r)}V${round(y-r)}m${round(-.62*r)} ${round(.67*r)}L${x} ${round(y-r)}l${round(.62*r)} ${round(.67*r)}`;
+  }
+  const lattice = [hot, cold].map((colour,k) => cells[k] ?
+    stroke(cells[k], "none", 0, colour, 'fill-opacity=".32"')
+    + stroke(arrows[k], colour, round(w * .13), "none", 'stroke-linecap="round" stroke-linejoin="round"') : "").join("");
+  const extent = round(134 * m);
+  const colour = m > 0 ? hot : m < 0 ? cold : ink;
+  return '<g class="ising-lattice">' + lattice + stroke("M14 12h288v288H14Z", soft, 1) + "</g>"
+    + stroke("M340 22V290", "var(--trough)", 20)
+    + stroke("M340 156v" + (-extent), colour, 20)
+    + stroke("M324 156h32M329 22h22M329 290h22", soft, 1.6)
+    + stroke("M326 " + round(156-extent) + "h28", ink, 3)
+    + label(428, 38, "↑ Up", hot, 21) + label(428, 68, up, ink, 26)
+    + label(428, 143, "Net spin / site", soft, 19) + label(428, 178, signed(m), colour, 30)
+    + label(428, 261, "↓ Down", cold, 21) + label(428, 291, spins.length-up, ink, 26);
+}
+
+function orderPlot({ temp, m, order }) {
+  const { grid, curve, dot, x } = axes({ x: [.5, 4], y: [0, 1], xticks: [.5,1,1.5,2,2.5,3,3.5,4],
+    xlabel: "Temperature  kBT/J", ylabel: "Order  |m|", title: "Zero-field limit",
+    value: "Tc = 2.269 J/kB" });
+  // Approach the critical point with a shrinking spacing. The slope
+  // diverges there, although the order parameter itself is continuous.
+  const bulk = samples(140, u => {
+    const t = isingCritical - (isingCritical - .5) * (1-u) ** 5;
+    return [t, spontaneous(t)];
+  });
+  bulk.push([4, 0]);
+  return grid + stroke("M" + x(isingCritical) + " 40V258", soft, 1.8, "none", 'stroke-dasharray="5 5"')
+    + curve(bulk, hot) + (order == null ? "" : dot(temp, order, cold, 8)) + dot(temp, Math.abs(m), ink, 5);
+}
+
+function chart(f, key) {
+  if (key === "order") return orderPlot(f);
+  const { history, step, m, energy } = f;
+  const bounds = f.window ?? [Math.max(0, step-end), Math.max(end, step)];
+  const start = step + 1 - history.length, first = Math.max(start, bounds[0]);
+  const visible = history.slice(first-start);
+  const trace = field => visible.map((s,i) => [first+i, s[field]]);
+  const energyView = key === "energytrace", now = energyView ? energy : m;
+  const { grid, curve, dot } = axes({ ...timeAxis(bounds, "Monte Carlo sweeps"),
+    y: energyView ? [-2.5, 2.5] : [-1, 1], yticks: energyView ? [-2,-1,0,1,2] : [-1,-.5,0,.5,1],
+    ylabel: energyView ? "E / (N J)" : "Magnetisation  m",
+    title: energyView ? "Energy per spin" : "Magnetisation", value: signed(now) + (energyView ? " J" : "") });
+  return grid + curve([[bounds[0],0], [bounds[1],0]], soft, 1.3)
+    + curve(trace(energyView ? "energy" : "m"), hot, 2)
+    + (energyView ? "" : curve(trace("mean").slice(first ? 0 : 1), cold, 2.5))
+    + dot(step, now, hot);
+}
+
+function info({ m, size, up, temp, field, energy, accepted, order, step, sampler }, key) {
+  const n = size ** 2, down = n - up;
+  return {
+    variables: [["N","Spins",String(n)],["T","Bath",temp.toFixed(2)+" J/kB"],["h","Field",field.toFixed(2)+" J"],["m","Net spin",signed(m)]],
+    rows: [["Energy per spin",fmt(energy)+" J"],["Mean |m|",order == null ? "—" : fmt(order)],
+      [sampler==="bath" ? "Sites changed" : "Accepted proposals",accepted == null ? "—" : percent(accepted)],["Bulk |m| at zero field",fmt(spontaneous(temp))]],
+    substitution: `m = (${up} − ${down}) / ${n} ≈ ${signed(m)}`,
+    caption: size+" × "+size+" lattice · periodic edges",
+    legend: key === "order" ? [["Bulk",hot],["Mean |m|",cold],["Now",ink]]
+      : key === "energytrace" ? [["Energy per spin",hot]] : [["Now",hot],["Mean m",cold]],
+    note: (field ? "The field favours " + (field > 0 ? "up" : "down") + " spins. The bulk reference assumes zero field."
+      : "Below 2.269 J/kB the infinite lattice can order spontaneously. Small lattices can reverse their magnetisation.")
+      + " Means include every completed sweep, even during relaxation.",
+    description: `Square Ising lattice after ${step} ${step===1 ? "sweep" : "sweeps"}. ${up} spins up, ${down} down. Magnetisation ${signed(m)}.`,
+  };
+}
+
+const ising = define({
+  name: "ising", tab: "Ising", title: "Ising magnet", stats: true,
+  line: "Neighbours prefer to align. Raise the temperature and watch thermal fluctuations break up the domains.",
+  params: {
+    temp: range("Temperature", [.5, 4, .01], 2.2, { unit: "J/kB" }),
+    field: range("Magnetic field energy", [-.5, .5, .01], 0, { unit: "J" }),
+    size: choice("Sites per side", [8,16,24,32].map(n => [n,String(n)]), 24, { whole: true }),
+    start: choice("Initial spins", [["random","Random"],["up","All up"],["down","All down"]], "random"),
+    sampler: choice("Update rule", [["metropolis","Metropolis"],["bath","Heat bath"]], "metropolis"),
+    compute: choice("Computation", [["auto","Auto · WebGL 2"],["cpu","CPU"]], "auto", {when:p=>p.sampler==="bath"}),
+  },
+  clock: { end, step: 1, pace: () => 16, unit: "sweeps" }, simulate,
+  plots: ["trace", "order", "energytrace"], plotLabels: ["History","Order","Energy"],
+  stageLabel: "Spins", pictures: { stage, chart }, info,
+  resultTitle: "Spin statistics",
+  presets: [["Cold",{temp:1.5,field:0}],["Near critical",{temp:2.27,field:0}],["Hot",{temp:3.5,field:0}]],
+  tryIt: "Start with all spins up. Compare a cold run with a hot one in Order. At which temperature does the lattice forget its initial direction?",
+  tex: String.raw`E=-J\!\sum_{\langle i,j\rangle}s_i s_j-h\sum_i s_i`,
+  formula: "Energy equals −J times the sum of neighbouring spin products minus h times the sum of spins.",
+  guide: `<h2>From local flips to collective order</h2>
+    <p>Each arrow is a spin s = ±1 on a periodic square lattice. Each neighbouring pair contributes −J for agreement or +J for disagreement. J is the positive coupling energy, used as the unit here. The field energy h favours up spins when positive.</p>
+    <h2>Two ways to sample the same equilibrium</h2>
+    <p>Temperature is in units of J/kB. Metropolis tries N flips per sweep at random sites, with replacement. A flip costing ΔE is accepted with probability min(1, exp(−ΔE/kBT)). The percentage counts successful proposals, even if a spin flips twice.</p>
+    <p>Heat bath visits each site once. With neighbour sum q, the chance of an up spin is 1 / (1 + exp(−2(Jq + h)/kBT)). Sites of one checkerboard colour can be redrawn together, then the other colour. Auto tries WebGL 2 and falls back to the CPU. The percentage counts sites that changed sign.</p>
+    <p>Both rules target the canonical ensemble. Their trajectories and relaxation rates differ. Sweeps measure computation, with no conversion to physical seconds.</p>
+    <h2>Three measurements</h2>
+    <p>History shows signed magnetisation m = Σsᵢ/N and its running mean. Order compares |m| and its running mean with the exact spontaneous magnetisation of one phase of an infinite square lattice at vanishing field. The dashed line marks kBTc/J = 2/ln(1 + √2). The bulk reference is [1 − sinh⁻⁴(2J/kBT)]¹⁄⁸ below this point and zero above. Energy counts each bond once.</p>
+    <p>Changing a physical setting prepares a new run. A finite lattice has a smooth crossover. Its exact zero-field equilibrium mean m vanishes by symmetry. It may take many sweeps to reverse or equilibrate, especially near criticality.</p>
+    <p>References include L. Onsager, Physical Review 65, 117 (1944), C. N. Yang, Physical Review 85, 808 (1952), and N. Metropolis et al., Journal of Chemical Physics 21, 1087 (1953).</p>`,
+});
+
+return {ising};
+})();
+// js/phases.js
+const module14 = (() => {
+// Van der Waals fluid. Reduced T/Tc, v/vc (molar volume), p/pc. At the
+// critical point vc = 3b, pc = a/(27b²), Tc = 8a/(27Rb).
+const pressure = (temp, volume) => 8 * temp / (3 * volume - 1) - 3 / volume ** 2;
+
+// Put x = 3v−1 and choose the two coexisting phases xₗ = r exp(−u)
+// and xᵥ = r exp(u). Equal pressures and ∫(p−p_sat)dv = 0 give r(u)
+// explicitly, leaving one monotone temperature equation. See docs/matter.md.
+function saturation(u) {
+  const c = Math.cosh(u), s = Math.sinh(u), z = u * u;
+  // At the critical point the numerator and denominator both vanish as
+  // u³. Expand their ratio through u⁶ for a smooth limit.
+  const r = u < .03
+    ? 2 + z * (1/5 + z * (23/2100 + z * 11/63000))
+    : (s * c - u) / (u * c - s);
+  const d = (1 + 2 * r * c + r * r) ** 2;
+  return {
+    temp: 27 / 4 * r * r * (1 + r * c) / d,
+    p: 27 * (r * r - 1) / d,
+    liquid: (1 + r * Math.exp(-u)) / 3,
+    vapour: (1 + r * Math.exp(u)) / 3,
+  };
+}
+
+function coexistence(temp) {
+  if (!Number.isFinite(temp) || temp < .8) throw new RangeError("Reduced temperature must be at least 0.8");
+  if (temp > 1) return null;
+  if (temp === 1) return { liquid: 1, vapour: 1, p: 1 };
+  let lo = 0, hi = 4;
+  for (let i = 0; i < 52; i++) {
+    const mid = (lo + hi) / 2;
+    if (saturation(mid).temp > temp) lo = mid;
+    else hi = mid;
+  }
+  const { liquid, vapour, p } = saturation((lo + hi) / 2);
+  return { liquid, vapour, p };
+}
+
+// In the two-phase region x is the vapour *mole* fraction, distinct
+// from the volume fraction x vᵥ/v which sets the width of the vapour.
+function equilibriumFluid(temp, volume) {
+  if (!Number.isFinite(volume) || volume <= 1 / 3) throw new RangeError("Volume must exceed the excluded volume");
+  const sat = coexistence(temp), raw = pressure(temp, volume);
+  if (temp >= 1) return {
+    temp, volume, sat, raw, p: raw, fraction: null,
+    state: temp === 1 && volume === 1 ? "Critical point" : temp > 1 && raw > 1 ? "Supercritical" : "Single phase",
+  };
+  const fraction = Math.max(0, Math.min(1, (volume - sat.liquid) / (sat.vapour - sat.liquid)));
+  return {
+    temp, volume, sat, raw, fraction,
+    p: fraction > 0 && fraction < 1 ? sat.p : raw,
+    state: fraction === 0 ? "Liquid" : fraction === 1 ? "Vapour" : "Liquid + vapour",
+  };
+}
+
+return {pressure, coexistence, equilibriumFluid};
+})();
 // js/lattice.js
 const module15 = (() => {
-const { isingCritical, packSites, unpackSites } = module11;
-const { latticeKernel } = module14;
+const { isingCritical, packSites, unpackSites } = module12;
+const { latticeKernel } = module11;
 
 const latticeWindow = 600;
 const word = 2**32;
@@ -1867,8 +1925,8 @@ const module16 = (() => {
 const { define, range, choice } = module0;
 const { label, stroke, hot, cold, ink, soft, wall, round, samples } = module2;
 const { axes, timeAxis } = module3;
-const { spontaneous, isingCritical } = module11;
-const { coexistence } = module13;
+const { spontaneous, isingCritical } = module12;
+const { coexistence } = module14;
 const { latticeSimulation, latticeWindow } = module15;
 
 const end = latticeWindow;
@@ -2451,7 +2509,7 @@ const module22 = (() => {
 const { define, range } = module0;
 const { label, stroke, hot, cold, ink, soft, paper, round, samples, repeat } = module2;
 const { axes } = module3;
-const { pressure, coexistence, equilibriumFluid } = module13;
+const { pressure, coexistence, equilibriumFluid } = module14;
 
 const fixed = x => x.toFixed(3).replace("-", "−");
 const pct = x => (100*x).toFixed(1) + "%";
@@ -2627,7 +2685,7 @@ const { entropy } = module4;
 const { mixing } = module6;
 const { boltzmannLab } = module8;
 const { brownian } = module10;
-const { ising } = module12;
+const { ising } = module13;
 const { lattice } = module16;
 const { quantumLab } = module18;
 const { radiationLab } = module21;

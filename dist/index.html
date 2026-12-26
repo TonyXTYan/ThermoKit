@@ -13,6 +13,7 @@
 
 :root { --head:49px; --view:clamp(505px,62svh,630px); --side:clamp(340px,28vw,440px); --grid:var(--line) }
 * { box-sizing:border-box; min-width:0 }
+html { scroll-padding-top:calc(var(--head) + var(--pinned,0px) + 10px) }
 [hidden] { display:none !important }
 body { margin:0; font:16px/1.55 var(--sans); color:var(--ink); background:var(--paper); font-variant-numeric:tabular-nums }
 h1,h2,h3,p,dl,dd { margin:0 }
@@ -21,11 +22,15 @@ h1,h2,h3 { font:500 1.25rem/1.1 var(--serif); text-wrap:balance }
 h1 { font-size:1.5rem }
 a { color:var(--ink); text-underline-offset:.25em }
 button,input,select { font:inherit; color:inherit; cursor:pointer }
-button,select { font-size:14px; padding:0 12px; min-height:36px; border:1px solid var(--edge); border-radius:var(--corner); background:var(--paper) }
+button,select { font-size:14px; padding:0 12px; min-height:36px; border:1px solid var(--edge); border-radius:var(--corner); background:var(--paper); touch-action:manipulation }
 button { display:inline-flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap }
-button:hover,select:hover { border-color:var(--strong) }
-button:disabled,input:disabled { opacity:.4; cursor:default }
+button svg { flex:none; pointer-events:none }
+button:enabled:hover,select:enabled:hover { border-color:var(--strong) }
+button:enabled:hover:not([aria-pressed=true],#play) { background-color:var(--well); color:var(--ink) }
+button:enabled:active { opacity:.78 }
+button:disabled,input:disabled,select:disabled { opacity:.46; cursor:default }
 :focus-visible { outline:2px solid var(--strong); outline-offset:3px }
+button:focus-visible { position:relative; z-index:1 }
 header { position:sticky; top:0; z-index:2; display:flex; height:var(--head); align-items:center; gap:18px; background:var(--paper); border-bottom:1px solid var(--line); padding:0 var(--gutter) }
 .brand { font-weight:500 }
 nav { display:flex; flex:1; height:100%; overflow-x:auto; scrollbar-width:none }
@@ -87,11 +92,15 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 :is(#dim,#cycles,#brayton-mode,#projection,#drive,#fuels,#phases) button:first-child { border-radius:var(--corner) 0 0 var(--corner) }
 :is(#dim,#cycles,#brayton-mode,#projection,#drive,#fuels,#phases) button:last-child { border-radius:0 var(--corner) var(--corner) 0 }
 #play,button[aria-pressed="true"] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
-#play { min-width:92px }
-#previous,#next { padding:0 8px }
+#play { flex:0 0 92px; padding-inline:5px; font-weight:500 }
+.contact #play { flex-basis:100px }
+#previous,#next { padding:0; flex:0 0 36px }
 #time { flex:1 }
 #leg { width:186px; font-size:14px; text-align:right; color:var(--soft) }
-.views { display:flex; justify-content:center; gap:5px }
+.views { align-self:center; display:flex; justify-content:center; max-width:100%; gap:2px;
+  background:var(--well); border:1px solid var(--line); border-radius:calc(var(--corner) + 3px); padding:3px }
+.views button { background:none; color:var(--soft); min-height:32px; border-color:transparent }
+.views button[aria-pressed=true] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
 #chamber-view { display:none }
 #fuels,#phases { margin:5px auto 1px }
 #phases button { font-size:13px }
@@ -106,13 +115,16 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .machine #equation var { font-family:var(--serif) }
 
 .column { display:grid; align-content:start; gap:18px; font-size:15px; padding:19px 22px 32px 16px }
-.column p { margin-top:7px }
-#controls { display:grid; gap:10px; align-content:start }
+.column p { margin-top:7px; text-wrap:pretty }
+#controls { display:grid; gap:13px; align-content:start }
 .control { display:grid; gap:3px; font-size:14px; color:var(--soft) }
 .control>div,dl>div,.balance,.panelhead { display:flex; justify-content:space-between; align-items:baseline; gap:8px }
 output { color:var(--ink) }
 select { color:var(--ink); width:100%; height:38px; padding:0 10px; font-size:15px; background:var(--well) }
-input[type=range] { appearance:none; height:24px; width:100%; margin:0; background:linear-gradient(var(--edge),var(--edge)) center/100% 3px no-repeat }
+input[type=range] { appearance:none; height:26px; width:100%; margin:0;
+  background:linear-gradient(to right,var(--soft) var(--fill,0%),var(--line) var(--fill,0%)) center / 100% 3px no-repeat }
+input[type=range]:enabled:hover { --soft:var(--ink) }
+input[type=range]:disabled { opacity:.65 }
 input[type=range]::-webkit-slider-thumb { appearance:none; width:20px; height:20px; border-radius:50%; background:var(--ink); border:0 }
 input[type=range]::-moz-range-thumb { width:20px; height:20px; border-radius:50%; background:var(--ink); border:0 }
 dl>div { padding:5px 0; border-bottom:1px solid var(--line) }
@@ -166,13 +178,17 @@ td,th { padding:6px 2px; border-bottom:1px solid var(--line) }
 th:first-child,td:first-child { text-align:left }
 th,tr:not(.active) { color:var(--soft); font-weight:400 }
 #compare tbody:has(tr:only-child) tr { color:var(--ink) }
-.under { display:grid; gap:16px; justify-items:start }
+.under { display:grid; gap:16px; border-top:1px solid var(--line); padding-top:18px }
+#credits { justify-self:start }
 #credits { border:0; padding:0; color:var(--soft); text-decoration:underline; text-underline-offset:4px; white-space:normal; text-align:left }
-dialog { background:var(--paper); color:var(--ink); border:1px solid var(--line); padding:0; border-radius:var(--corner); width:min(560px,93vw); max-height:86dvh }
+dialog { background:var(--paper); color:var(--ink); border:1px solid var(--edge); padding:0; border-radius:var(--corner); width:min(600px,94vw); max-height:86dvh; scroll-padding-top:64px; overscroll-behavior:contain }
 dialog::backdrop { background:#05080dbb }
 .panelhead { position:sticky; top:0; background:var(--paper); padding:10px 22px; border-bottom:1px solid var(--line); align-items:center }
 dialog article { padding:21px 24px 26px; overflow-wrap:anywhere }
 dialog p+p,dialog h3 { margin-top:14px }
+dialog article h2:not(:first-child) { margin-top:22px }
+dialog article h2 { margin-bottom:8px }
+dialog article p { color:var(--text) }
 dialog h3 { margin-bottom:6px }
 dialog pre { font-size:12px; white-space:pre-wrap }
 dialog input { display:block; width:100%; background:var(--well); border:1px solid var(--line); border-radius:var(--corner); padding:10px; margin:12px 0; cursor:text }
@@ -180,7 +196,6 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 .embed header,.embed .under,.embed #line { display:none }
 
 @media(max-width:999px) {
-  :root { scroll-padding-top:calc(var(--head) + var(--view) + 12px) }
   main { display:block }
   .stage { height:var(--view); border-bottom:1px solid var(--line); gap:8px; padding:8px var(--gutter) }
   .instruments { flex:1 }
@@ -210,14 +225,16 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   #readings dt,#readings dd { font-size:13px }
   #readings em { font-size:16px }
   #chamber-view { display:inline-flex }
-  .views { gap:3px }
+  .views { gap:1px; padding:2px }
   .views button { font-size:13px; min-height:34px; padding-inline:clamp(5px,2vw,12px) }
   .transport .buttons button { padding-inline:8px }
   .instruments { grid-template-columns:1fr }
   .stage:not(.show-plot) #plot,.show-plot #device,.show-plot:not(.speeds) #motion { display:none }
   #timeline { flex-wrap:wrap; justify-content:center; gap:4px }
   #loop span { display:none }
-  #play { min-width:75px; padding:0 6px }
+  #play { flex-basis:82px; padding-inline:4px }
+  .contact #play { flex-basis:94px }
+  main:not(.machine):has(#timeline:not([hidden])) #substitution { min-height:2.4em }
   #leg { width:100%; text-align:center; font-size:13px }
   #legend { gap:3px 9px; font-size:12px }
   #legend i { width:10px }
@@ -235,14 +252,16 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   .transport .buttons { gap:5px }
   .transport .buttons button { padding-inline:6px }
 }
-@media(max-height:600px), (max-width:999px) and (max-height:700px), (max-width:700px) and (max-height:780px) {
-  :root { scroll-padding-top:var(--head) }
+@media(max-height:700px), (max-width:700px) and (max-height:780px) {
   .stage { position:relative; top:0; height:auto; min-height:330px }
   #stage,#chart { flex:none; height:240px; max-height:none }
 }
 @media(pointer:coarse) {
   .control input,select { height:40px }
   select { font-size:16px }
+  #time,#recenter { min-height:36px }
+  #theme,#close { height:40px }
+  #moment { min-height:36px; font-size:16px }
 }
 
 /* Exact kelvin entry alongside the wide-range sliders. */
@@ -273,6 +292,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 #lab-tabs::before { content:""; position:absolute; left:0; height:24px; width:1px; background:var(--line) }
 #lab-tabs a { font-size:14px; padding:5px 10px; border:none; border-radius:var(--corner) }
 #lab-tabs a[aria-current] { background:var(--trough) }
+#lab-tabs a:hover:not([aria-current]) { background:var(--well) }
 #lab-picker { display:none }
 #try a { display:inline-block; font-size:14px; margin-top:8px }
 .system #phases button { padding-inline:8px }
@@ -284,6 +304,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 #stage .plant-unit:hover text { text-decoration:underline; text-underline-offset:3px }
 @media(prefers-reduced-motion:no-preference) {
   .system:not(.still) .stream { stroke-dasharray:8 8; animation:airflow .65s linear infinite }
+  .system.paused .stream,body:has(dialog[open]) .system .stream { animation-play-state:paused }
 }
 @keyframes airflow { to { stroke-dashoffset:-32 } }
 @media(min-width:1220px) and (max-width:1340px) {
@@ -305,7 +326,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 #related:hover { border-color:var(--ink) }
 
 @media(max-width:430px) {
-
+  #substitution:has(.frac:nth-of-type(3)) > strong { flex-basis:100% }
   .transport .buttons { gap:5px }
   .transport .buttons button,#related { padding-inline:6px; font-size:13px }
   #dim button { min-width:34px }
@@ -366,7 +387,9 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   .instruments { grid-template-rows:auto; flex:1 0 auto }
   #stage,#chart { height:clamp(196px,26svh,228px); flex:1 0 auto }
 }
-.under .buttons { display:grid; grid-template-columns:1fr 1fr }
+.under .buttons { display:grid; grid-template-columns:1.2fr 1fr }
+.under .buttons button { padding-inline:5px; min-height:40px }
+.under .buttons svg { width:16px; height:16px }
 
 /* Keep each pair of typeset equations on a single line, even on a phone. */
 .contact #equation { width:100%; min-width:0; font-size:clamp(22px,2vw,28px) }
@@ -378,7 +401,6 @@ article .contact-tex { margin:12px auto; font-size:20px }
 }
 @media(min-width:701px) and (max-width:999px) and (max-height:819px),
       (min-width:1000px) and (max-height:715px) {
-  :root:has(main.contact,main.stats) { scroll-padding-top:var(--head) }
   :is(.contact,.stats) .stage { position:relative; top:0; height:auto; gap:8px }
   :is(.contact,.stats) .instruments { flex:none; grid-template-rows:auto }
   :is(.contact,.stats) :is(#stage,#chart) { flex:none; height:clamp(194px,21vw,240px) }
@@ -398,7 +420,9 @@ article .contact-tex { margin:12px auto; font-size:20px }
 .stats #readings>div { padding-inline:clamp(8px,1.15vw,20px) }
 .stats #substitution { min-height:1.2em }
 .stats #stage,.stats #chart { overflow:hidden }
-.stats .stat-options,#stat-presets { display:flex; gap:4px; flex-wrap:wrap; justify-content:center }
+.stats .stat-options,#stat-presets { display:flex; gap:5px; flex-wrap:wrap; justify-content:center }
+.stat-options button[aria-pressed=false] { background:var(--well); border-color:var(--line); color:var(--text) }
+.stats .balance { margin-top:0 }
 .stat-options button,#stat-presets button { padding-inline:8px; font-size:13px }
 .stat-options button { flex:1 0 auto }
 .stats .views { flex-wrap:wrap }
@@ -420,7 +444,6 @@ article .contact-tex { margin:12px auto; font-size:20px }
   .stats .stage { height:auto; position:relative; top:0 }
   .stats .instruments { flex:none }
   .stats #stage,.stats #chart { flex:none; height:min(60vw,290px) }
-  :root:has(main.stats) { scroll-padding-top:var(--head) }
 }
 @media(max-width:370px) {
   #lab-picker { max-width:calc(100% - 184px); font-size:14px }
@@ -430,7 +453,6 @@ article .contact-tex { margin:12px auto; font-size:20px }
 @media(max-width:700px) and (min-height:780px) {
   .stats .stage { position:sticky; top:var(--head); min-height:0 }
   .stats #stage,.stats #chart { height:clamp(192px,26svh,248px) }
-  :root:has(main.stats) { scroll-padding-top:calc(var(--head) + 560px) }
 }
 
 .lattice-grid,.bath-map { cursor:crosshair }
@@ -441,7 +463,7 @@ article .contact-tex { margin:12px auto; font-size:20px }
 /* The scrubber spans only the retained observations. */
 #live { min-width:86px; padding-inline:9px }
 #live::before { content:""; width:7px; height:7px; border-radius:50%; border:1.5px solid currentColor }
-#live:disabled { color:var(--blue); opacity:1 }
+#live:disabled { color:var(--blue); border-color:var(--line); opacity:1 }
 #live:disabled::before { background:currentColor }
 #record-bar,#record-bar label { display:flex; align-items:center; gap:7px; font-size:13px; color:var(--soft) }
 #record-bar { justify-content:space-between; flex-wrap:wrap; margin-top:-6px; row-gap:2px }
@@ -453,8 +475,23 @@ article .contact-tex { margin:12px auto; font-size:20px }
   #moment { width:82px; font-size:16px }
   #live { min-width:72px; padding-inline:5px; font-size:13px }
   .stats #timeline { flex-wrap:nowrap }
-  .stats #play { flex:0 0 80px }
-  .stats #next,.stats #previous { padding-inline:5px }
+}
+
+/* Keep the model visible when a smaller display still has room for
+   settings. Short windows scroll as a single page. */
+main .stage.flow { position:relative; top:0 }
+@media(min-width:1000px) {
+  .column { border-left:1px solid var(--line); padding-inline:20px; min-height:calc(100svh - var(--head)) }
+  .stats .transport { grid-template-columns:minmax(0,1fr) auto; gap:8px 16px }
+  .stats :is(#timeline,#record-bar) { grid-column:1/-1 }
+  .stats .transport .buttons { grid-column:2; grid-row:1 }
+  #stat-presets { justify-content:start }
+  .stats #record-bar { margin-top:-2px }
+}
+@media(min-width:1000px) and (max-height:825px) {
+  .stage { gap:clamp(9px,calc(7svh - 40px),18px) }
+  .law { gap:8px }
+  .transport { row-gap:8px }
 }
 </style>
 </head>
@@ -614,10 +651,10 @@ article .contact-tex { margin:12px auto; font-size:20px }
     <div class="under">
       <div id="try"><h2>Try it</h2><p></p><a href="#engines" hidden>Explore a crank and flywheel in Piston engines</a></div>
       <div class="buttons">
-        <button id="guide">Lab guide</button>
-        <button id="share">Share</button>
-        <button id="save-stage" title="Save the apparatus as SVG">Apparatus SVG</button>
-        <button id="save" title="Save the plot as SVG">Plot SVG</button>
+        <button id="guide"><i data-icon="guide"></i>Lab guide</button>
+        <button id="share"><i data-icon="share"></i>Share</button>
+        <button id="save-stage" title="Save the apparatus as SVG"><i data-icon="download"></i>Apparatus SVG</button>
+        <button id="save" title="Save the plot as SVG"><i data-icon="download"></i>Plot SVG</button>
       </div>
       <button id="credits">Physics, references and credits</button>
     </div>
@@ -757,7 +794,7 @@ const module0 = (() => {
 // The SVG roots survive each redraw. Convert pointer positions through their
 // actual viewBox transforms, including letterboxing on a narrow phone.
 const clamp = (v,lo,hi) => Math.min(hi,Math.max(lo,v));
-function latticeInput(stage,chart,current,change,pause,redraw) {
+function latticeInput(stage,chart,current,change,redraw) {
   let drag, cursor;
   const point = (e,svg) => new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
   function move(e) {
@@ -792,15 +829,13 @@ function latticeInput(stage,chart,current,change,pause,redraw) {
           plot!=="phase" || x<70 || x>498 || y<31 || y>267) return;
       cursor = null;
       svg.setPointerCapture(e.pointerId);
-      drag = {id:e.pointerId,svg,run,resume:pause()};
+      drag = {id:e.pointerId,svg,run};
       move(e);
     });
     svg.addEventListener("pointermove",move);
     svg.addEventListener("lostpointercapture",e=>{
       if (drag?.id!==e.pointerId) return;
-      const last = drag;
       drag = null;
-      if (current().run === last.run) last.resume();
     });
   }
 
@@ -820,14 +855,16 @@ function latticeInput(stage,chart,current,change,pause,redraw) {
     redraw();
   });
   stage.addEventListener("blur",()=>{ cursor = null; stage.querySelector(".paint-cursor")?.remove(); });
-  return function drawCursor({params:{size,radius}}) {
+  function drawCursor({params:{size,radius}}) {
     if (cursor) {
       const scale = 288/size;
       const coords = cursor.map(v=>12+(v+.5)*scale);
       stage.insertAdjacentHTML("beforeend",'<circle class="paint-cursor" cx="'+coords[0]+'" cy="'+coords[1]
         +'" r="'+(radius+.5)*scale+'" stroke="var(--ink)" stroke-width="2" fill="none"/>');
     }
-  };
+  }
+  // A drag suspends the clock without overriding a separate Pause press.
+  return {drawCursor, holding: run => drag?.run === run};
 }
 
 return {latticeInput};
@@ -3808,333 +3845,8 @@ const brownian = define({
 
 return {brownian};
 })();
-// js/ising.js
-const module31 = (() => {
-// Ferromagnetic square lattice. Energies and the uniform field are in units
-// of the coupling J > 0, temperature in J/kB. Spins are +1 or −1.
-const isingCritical = 2 / Math.asinh(1);
-
-// Spontaneous magnetisation in one symmetry-broken phase, in the limit of
-// infinite size then vanishing positive field (Yang, Phys. Rev. 85, 808).
-function spontaneous(temp) {
-  if (!(temp > 0)) throw new RangeError("Temperature must be positive");
-  return temp < isingCritical ? Math.max(0, 1 - Math.sinh(2 / temp) ** -4) ** .125 : 0;
-}
-
-const flipCost = (spin, neighbours, field) => 2 * spin * (neighbours + field);
-const acceptance = (delta, temp) => delta <= 0 ? 1 : Math.exp(-delta / temp);
-
-// Both the magnet and lattice gas pack six sites per URL-safe character.
-// A set bit denotes a positive spin or an occupied site.
-const digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-function packSites(cells) {
-  let code = "";
-  for (let i = 0; i < cells.length; i += 6) {
-    let bits = 0;
-    for (let k = 0; k < 6; k++) if (cells[i+k] > 0) bits |= 1 << k;
-    code += digits[bits];
-  }
-  return code;
-}
-
-function unpackSites(code, n) {
-  if (typeof code !== "string" || code.length !== Math.ceil(n/6)) return null;
-  const cells = new Uint8Array(n);
-  for (let i = 0; i < n; i += 6) {
-    const bits = digits.indexOf(code[i/6]);
-    if (bits < 0 || (i+6 > n && bits >> (n-i))) return null;
-    for (let k = 0; k < 6 && i+k < n; k++) cells[i+k] = (bits >> k) & 1;
-  }
-  return cells;
-}
-
-// One sweep means L² uniformly random proposals with replacement. Each
-// proposal has a symmetric reverse, so Metropolis acceptance yields the
-// Boltzmann weight ratio. Measure after a fixed number of *proposals*,
-// including rejections, to avoid bias towards frequently flipping states.
-function squareIsing({ size, temp, field, start }, random) {
-  if (!Number.isInteger(size) || size < 3 || size > 128 || !Number.isFinite(temp)
-      || temp <= 0 || !Number.isFinite(field) || !["random", "up", "down"].includes(start)) {
-    throw new RangeError("Invalid Ising lattice settings");
-  }
-  const n = size ** 2, spin = new Int8Array(n);
-  const right = new Int32Array(n), left = new Int32Array(n);
-  const above = new Int32Array(n), below = new Int32Array(n);
-  for (let i = 0; i < n; i++) {
-    spin[i] = start === "random" ? (random() < .5 ? 1 : -1) : start === "up" ? 1 : -1;
-    right[i] = (i + 1) % size ? i + 1 : i + 1 - size;
-    left[right[i]] = i;
-    below[i] = (i + size) % n;
-    above[below[i]] = i;
-  }
-  // Store integer bond energy and signed spin count separately. Each
-  // undirected bond appears once in the initial energy.
-  let bonds, moment;
-  function recount() {
-    bonds = moment = 0;
-    for (let i = 0; i < n; i++) {
-      bonds -= spin[i] * (spin[right[i]] + spin[below[i]]);
-      moment += spin[i];
-    }
-  }
-  recount();
-  const table = new Float64Array(18);
-  for (const s of [-1, 1]) {
-    for (let q = -4; q <= 4; q += 2) {
-      table[(s === 1 ? 13 : 4) + q] = acceptance(flipCost(s, q, field), temp);
-    }
-  }
-  const read = accepted => ({
-    m: moment / n, up: (moment + n) / 2, energy: (bonds - field * moment) / n, accepted,
-  });
-  return {
-    initial: read(null),
-    snapshot: () => spin.slice(),
-    grid: () => packSites(spin),
-    restore(grid, flips) {
-      const bits = unpackSites(grid, n);
-      if (!bits) return null;
-      for (let i = 0; i < n; i++) spin[i] = 2 * bits[i] - 1;
-      recount();
-      return read(flips == null ? null : flips / n);
-    },
-    sweep() {
-      let accepted = 0;
-      for (let j = 0; j < n; j++) {
-        const i = Math.floor(random() * n), s = spin[i];
-        const q = spin[right[i]] + spin[left[i]] + spin[above[i]] + spin[below[i]];
-        if (random() < table[(s === 1 ? 13 : 4) + q]) {
-          bonds += 2 * s * q;
-          moment -= 2 * s;
-          spin[i] = -s;
-          accepted++;
-        }
-      }
-      return read(accepted / n);
-    },
-  };
-}
-
-return {isingCritical, spontaneous, flipCost, acceptance, packSites, unpackSites, squareIsing};
-})();
-// labs/ising.js
-const module32 = (() => {
-const { define, range, choice } = module10;
-const { label, stroke, hot, cold, ink, soft, round, samples } = module16;
-const { axes, timeAxis } = module23;
-const { isingCritical, spontaneous, squareIsing } = module31;
-
-const end = 600;
-const fmt = x => x.toFixed(3).replace("-", "−");
-const percent = x => (100*x).toFixed(1) + "%";
-const signed = x => (x > 0 ? "+" : "") + fmt(x);
-
-function simulate(params, { random }) {
-  const model = squareIsing(params, random), n = params.size ** 2;
-  let step = 0, sum = 0, abs = 0, history = [model.initial];
-  const reading = s => step ? { ...s, mean: sum / step, order: abs / step } : s;
-  return {
-    t: 0,
-    save() {
-      const flips = step ? Math.round(n * history.at(-1).accepted) : null;
-      return { t: step, grid: model.grid(), flips, sum, abs };
-    },
-    load(data) {
-      if (!data) return false;
-      const { t, grid, flips, sum: total, abs: magnitude } = data;
-      if (!Number.isSafeInteger(t) || t < 0 || !Number.isFinite(total) || !Number.isFinite(magnitude)
-          || Math.abs(total) > magnitude || magnitude > t
-          || (t ? !Number.isInteger(flips) || flips < 0 || flips > n : flips !== null)) return false;
-      const state = model.restore(grid, flips);
-      if (!state) return false;
-      this.t = step = t;
-      sum = total;
-      abs = magnitude;
-      history = [reading(state)];
-      return true;
-    },
-    advance(by) {
-      this.t += by;
-      const count = Math.floor(this.t + 1e-9);
-      while (step < count) {
-        const state = model.sweep();
-        step++;
-        sum += state.m;
-        abs += Math.abs(state.m);
-        history.push(reading(state));
-        if (history.length > end + 1) history.shift();
-      }
-    },
-    frame() {
-      return { ...params, ...history.at(-1), step, history: history.slice(), spins: model.snapshot() };
-    },
-  };
-}
-
-// Each tile and its arrow share a sign. Four paths suffice even for a
-// thousand sites, and the arrowheads keep the signs legible without colour.
-function stage({ size, spins, m, up }) {
-  const w = 288 / size, cells = ["", ""], arrows = ["", ""];
-  for (let i = 0; i < spins.length; i++) {
-    const s = spins[i], k = s === 1 ? 0 : 1;
-    const x = 14 + (i % size + .5) * w, y = 12 + (Math.floor(i / size) + .5) * w;
-    const r = w * .32 * s;
-    cells[k] += "M" + (x - w/2) + " " + (y - w/2) + "h" + w + "v" + w + "h-" + w + "Z";
-    arrows[k] += `M${x} ${round(y+r)}V${round(y-r)}m${round(-.62*r)} ${round(.67*r)}L${x} ${round(y-r)}l${round(.62*r)} ${round(.67*r)}`;
-  }
-  const lattice = [hot, cold].map((colour,k) => cells[k] ?
-    stroke(cells[k], "none", 0, colour, 'fill-opacity=".32"')
-    + stroke(arrows[k], colour, round(w * .13), "none", 'stroke-linecap="round" stroke-linejoin="round"') : "").join("");
-  const extent = round(134 * m);
-  const colour = m > 0 ? hot : m < 0 ? cold : ink;
-  return '<g class="ising-lattice">' + lattice + stroke("M14 12h288v288H14Z", soft, 1) + "</g>"
-    + stroke("M340 22V290", "var(--trough)", 20)
-    + stroke("M340 156v" + (-extent), colour, 20)
-    + stroke("M324 156h32M329 22h22M329 290h22", soft, 1.6)
-    + stroke("M326 " + round(156-extent) + "h28", ink, 3)
-    + label(428, 38, "↑ Up", hot, 21) + label(428, 68, up, ink, 26)
-    + label(428, 143, "Net spin / site", soft, 19) + label(428, 178, signed(m), colour, 30)
-    + label(428, 261, "↓ Down", cold, 21) + label(428, 291, spins.length-up, ink, 26);
-}
-
-function orderPlot({ temp, m, order }) {
-  const { grid, curve, dot, x } = axes({ x: [.5, 4], y: [0, 1], xticks: [.5,1,1.5,2,2.5,3,3.5,4],
-    xlabel: "Temperature  kBT/J", ylabel: "Order  |m|", title: "Zero-field limit",
-    value: "Tc = 2.269 J/kB" });
-  // Approach the critical point with a shrinking spacing. The slope
-  // diverges there, although the order parameter itself is continuous.
-  const bulk = samples(140, u => {
-    const t = isingCritical - (isingCritical - .5) * (1-u) ** 5;
-    return [t, spontaneous(t)];
-  });
-  bulk.push([4, 0]);
-  return grid + stroke("M" + x(isingCritical) + " 40V258", soft, 1.8, "none", 'stroke-dasharray="5 5"')
-    + curve(bulk, hot) + (order == null ? "" : dot(temp, order, cold, 8)) + dot(temp, Math.abs(m), ink, 5);
-}
-
-function chart(f, key) {
-  if (key === "order") return orderPlot(f);
-  const { history, step, m, energy } = f;
-  const bounds = f.window ?? [Math.max(0, step-end), Math.max(end, step)];
-  const start = step + 1 - history.length, first = Math.max(start, bounds[0]);
-  const visible = history.slice(first-start);
-  const trace = field => visible.map((s,i) => [first+i, s[field]]);
-  const energyView = key === "energytrace", now = energyView ? energy : m;
-  const { grid, curve, dot } = axes({ ...timeAxis(bounds, "Monte Carlo sweeps"),
-    y: energyView ? [-2.5, 2.5] : [-1, 1], yticks: energyView ? [-2,-1,0,1,2] : [-1,-.5,0,.5,1],
-    ylabel: energyView ? "E / (N J)" : "Magnetisation  m",
-    title: energyView ? "Energy per spin" : "Magnetisation", value: signed(now) + (energyView ? " J" : "") });
-  return grid + curve([[bounds[0],0], [bounds[1],0]], soft, 1.3)
-    + curve(trace(energyView ? "energy" : "m"), hot, 2)
-    + (energyView ? "" : curve(trace("mean").slice(first ? 0 : 1), cold, 2.5))
-    + dot(step, now, hot);
-}
-
-function info({ m, size, up, temp, field, energy, accepted, order, step }, key) {
-  const n = size ** 2, down = n - up;
-  return {
-    variables: [["N","Spins",String(n)],["T","Bath",temp.toFixed(2)+" J/kB"],["h","Field",field.toFixed(2)+" J"],["m","Net spin",signed(m)]],
-    rows: [["Energy per spin",fmt(energy)+" J"],["Mean |m|",order == null ? "—" : fmt(order)],
-      ["Flips in last sweep",accepted == null ? "—" : percent(accepted)],["Bulk |m| at zero field",fmt(spontaneous(temp))]],
-    substitution: `m = (${up} − ${down}) / ${n} ≈ ${signed(m)}`,
-    caption: size+" × "+size+" lattice · periodic edges",
-    legend: key === "order" ? [["Bulk",hot],["Mean |m|",cold],["Now",ink]]
-      : key === "energytrace" ? [["Energy per spin",hot]] : [["Now",hot],["Mean m",cold]],
-    note: (field ? "The field favours " + (field > 0 ? "up" : "down") + " spins. The bulk reference assumes zero field."
-      : "Below 2.269 J/kB the infinite lattice can order spontaneously. Small lattices can reverse their magnetisation.")
-      + " Means include every completed sweep, even during relaxation.",
-    description: `Square Ising lattice after ${step} ${step===1 ? "sweep" : "sweeps"}. ${up} spins up, ${down} down. Magnetisation ${signed(m)}.`,
-  };
-}
-
-const ising = define({
-  name: "ising", tab: "Ising", title: "Ising magnet", stats: true,
-  line: "Neighbours prefer to align. Raise the temperature and watch thermal fluctuations break up the domains.",
-  params: {
-    temp: range("Temperature", [.5, 4, .01], 2.2, { unit: "J/kB" }),
-    field: range("Magnetic field energy", [-.5, .5, .01], 0, { unit: "J" }),
-    size: choice("Sites per side", [8,16,24,32].map(n => [n,String(n)]), 24, { whole: true }),
-    start: choice("Initial spins", [["random","Random"],["up","All up"],["down","All down"]], "random"),
-  },
-  clock: { end, step: 1, pace: () => 16, unit: "sweeps" }, simulate,
-  plots: ["trace", "order", "energytrace"], plotLabels: ["History","Order","Energy"],
-  stageLabel: "Spins", pictures: { stage, chart }, info,
-  resultTitle: "Spin statistics",
-  presets: [["Cold",{temp:1.5,field:0}],["Near critical",{temp:2.27,field:0}],["Hot",{temp:3.5,field:0}]],
-  tryIt: "Start with all spins up. Compare a cold run with a hot one in Order. At which temperature does the lattice forget its initial direction?",
-  tex: String.raw`E=-J\!\sum_{\langle i,j\rangle}s_i s_j-h\sum_i s_i`,
-  formula: "Energy equals −J times the sum of neighbouring spin products minus h times the sum of spins.",
-  guide: `<h2>From local flips to collective order</h2>
-    <p>Each arrow is a spin s = ±1 on a periodic square lattice. Each neighbouring pair contributes −J for agreement or +J for disagreement. J is the positive coupling energy, used as the unit here. The field energy h favours up spins when positive.</p>
-    <p>The heat bath sets T in units of J/kB. One Monte Carlo sweep attempts N random single-spin flips, with replacement. A flip costing ΔE is accepted with probability min(1, exp(−ΔE/kBT)). This samples the canonical ensemble. Sweeps measure computation, with no conversion to physical seconds.</p>
-    <h2>Three measurements</h2>
-    <p>History shows signed magnetisation m = Σsᵢ/N and its running mean. Order compares |m| and its running mean with the exact spontaneous magnetisation of one phase of an infinite square lattice at vanishing field. The dashed line marks kBTc/J = 2/ln(1 + √2). The bulk reference is [1 − sinh⁻⁴(2J/kBT)]¹⁄⁸ below this point and zero above. Energy counts each bond once.</p>
-    <p>Changing a physical setting prepares a new run. A finite lattice has a smooth crossover. Its exact zero-field equilibrium mean m vanishes by symmetry. It may take many sweeps to reverse or equilibrate, especially near criticality.</p>
-    <p>References include L. Onsager, Physical Review 65, 117 (1944), C. N. Yang, Physical Review 85, 808 (1952), and N. Metropolis et al., Journal of Chemical Physics 21, 1087 (1953).</p>`,
-});
-
-return {ising};
-})();
-// js/phases.js
-const module33 = (() => {
-// Van der Waals fluid. Reduced T/Tc, v/vc (molar volume), p/pc. At the
-// critical point vc = 3b, pc = a/(27b²), Tc = 8a/(27Rb).
-const pressure = (temp, volume) => 8 * temp / (3 * volume - 1) - 3 / volume ** 2;
-
-// Put x = 3v−1 and choose the two coexisting phases xₗ = r exp(−u)
-// and xᵥ = r exp(u). Equal pressures and ∫(p−p_sat)dv = 0 give r(u)
-// explicitly, leaving one monotone temperature equation. See docs/matter.md.
-function saturation(u) {
-  const c = Math.cosh(u), s = Math.sinh(u), z = u * u;
-  // At the critical point the numerator and denominator both vanish as
-  // u³. Expand their ratio through u⁶ for a smooth limit.
-  const r = u < .03
-    ? 2 + z * (1/5 + z * (23/2100 + z * 11/63000))
-    : (s * c - u) / (u * c - s);
-  const d = (1 + 2 * r * c + r * r) ** 2;
-  return {
-    temp: 27 / 4 * r * r * (1 + r * c) / d,
-    p: 27 * (r * r - 1) / d,
-    liquid: (1 + r * Math.exp(-u)) / 3,
-    vapour: (1 + r * Math.exp(u)) / 3,
-  };
-}
-
-function coexistence(temp) {
-  if (!Number.isFinite(temp) || temp < .8) throw new RangeError("Reduced temperature must be at least 0.8");
-  if (temp > 1) return null;
-  if (temp === 1) return { liquid: 1, vapour: 1, p: 1 };
-  let lo = 0, hi = 4;
-  for (let i = 0; i < 52; i++) {
-    const mid = (lo + hi) / 2;
-    if (saturation(mid).temp > temp) lo = mid;
-    else hi = mid;
-  }
-  const { liquid, vapour, p } = saturation((lo + hi) / 2);
-  return { liquid, vapour, p };
-}
-
-// In the two-phase region x is the vapour *mole* fraction, distinct
-// from the volume fraction x vᵥ/v which sets the width of the vapour.
-function equilibriumFluid(temp, volume) {
-  if (!Number.isFinite(volume) || volume <= 1 / 3) throw new RangeError("Volume must exceed the excluded volume");
-  const sat = coexistence(temp), raw = pressure(temp, volume);
-  if (temp >= 1) return {
-    temp, volume, sat, raw, p: raw, fraction: null,
-    state: temp === 1 && volume === 1 ? "Critical point" : temp > 1 && raw > 1 ? "Supercritical" : "Single phase",
-  };
-  const fraction = Math.max(0, Math.min(1, (volume - sat.liquid) / (sat.vapour - sat.liquid)));
-  return {
-    temp, volume, sat, raw, fraction,
-    p: fraction > 0 && fraction < 1 ? sat.p : raw,
-    state: fraction === 0 ? "Liquid" : fraction === 1 ? "Vapour" : "Liquid + vapour",
-  };
-}
-
-return {pressure, coexistence, equilibriumFluid};
-})();
 // js/lattice-kernel.js
-const module34 = (() => {
+const module31 = (() => {
 // Heat bath on an even periodic square. Within each colour no sites share a
 // bond, so in-place updates have exactly the same inputs as a parallel pass.
 // thresholds[k] is the probability of filling next to k occupied sites, in
@@ -4277,8 +3989,8 @@ function webGL(size) {
 }
 
 function latticeKernel(size, accelerate = false) {
-  if (!Number.isInteger(size) || size < 16 || size > 128 || size % 2) {
-    throw new RangeError("Expected an even lattice width from 16 to 128");
+  if (!Number.isInteger(size) || size < 8 || size > 128 || size % 2) {
+    throw new RangeError("Expected an even lattice width from 8 to 128");
   }
   let gpu = null;
   if (accelerate && typeof document !== "undefined") {
@@ -4300,10 +4012,10 @@ function latticeKernel(size, accelerate = false) {
           || count < 0 || !Number.isSafeInteger(step + count)) {
         throw new RangeError("Invalid lattice sweep settings");
       }
-      if (!count) return;
       for (let i = 0; i < cells.length; i++) {
         if (cells[i] > 1) throw new RangeError("Expected binary site occupancies");
       }
+      if (!count) return;
       if (gpu) {
         try {
           if (gpu.available() && gpu.run(cells, thresholds, seed, step, count)) return;
@@ -4317,10 +4029,393 @@ function latticeKernel(size, accelerate = false) {
 
 return {latticeKernel};
 })();
+// js/ising.js
+const module32 = (() => {
+const { latticeKernel } = module31;
+
+// Ferromagnetic square lattice. Energies and the uniform field are in units
+// of the coupling J > 0, temperature in J/kB. Spins are +1 or −1.
+const isingCritical = 2 / Math.asinh(1);
+
+// Spontaneous magnetisation in one symmetry-broken phase, in the limit of
+// infinite size then vanishing positive field (Yang, Phys. Rev. 85, 808).
+function spontaneous(temp) {
+  if (!(temp > 0)) throw new RangeError("Temperature must be positive");
+  return temp < isingCritical ? Math.max(0, 1 - Math.sinh(2 / temp) ** -4) ** .125 : 0;
+}
+
+const flipCost = (spin, neighbours, field) => 2 * spin * (neighbours + field);
+const acceptance = (delta, temp) => delta <= 0 ? 1 : Math.exp(-delta / temp);
+
+// Both the magnet and lattice gas pack six sites per URL-safe character.
+// A set bit denotes a positive spin or an occupied site.
+const digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+function packSites(cells) {
+  let code = "";
+  for (let i = 0; i < cells.length; i += 6) {
+    let bits = 0;
+    for (let k = 0; k < 6; k++) if (cells[i+k] > 0) bits |= 1 << k;
+    code += digits[bits];
+  }
+  return code;
+}
+
+function unpackSites(code, n) {
+  if (typeof code !== "string" || code.length !== Math.ceil(n/6)) return null;
+  const cells = new Uint8Array(n);
+  for (let i = 0; i < n; i += 6) {
+    const bits = digits.indexOf(code[i/6]);
+    if (bits < 0 || (i+6 > n && bits >> (n-i))) return null;
+    for (let k = 0; k < 6 && i+k < n; k++) cells[i+k] = (bits >> k) & 1;
+  }
+  return cells;
+}
+
+// At fixed neighbours the two Boltzmann weights are exp(±(q+h)/T).
+// In the binary grid k neighbours are positive, hence q = 2k − 4.
+function spinThresholds(temp, field) {
+  return Uint32Array.from({length:5}, (_, k) =>
+    Math.round(2**31 / (1 + Math.exp(-2 * (2*k - 4 + field) / temp))));
+}
+
+// A Metropolis sweep means L² uniformly random proposals with replacement. Each
+// proposal has a symmetric reverse, so Metropolis acceptance yields the
+// Boltzmann weight ratio. Measure after a fixed number of *proposals*,
+// including rejections, to avoid bias towards frequently flipping states.
+function squareIsing({ size, temp, field, start, sampler = "metropolis", compute = "cpu" }, random) {
+  if (!Number.isInteger(size) || size < 3 || size > 128 || !Number.isFinite(temp)
+      || temp <= 0 || !Number.isFinite(field) || !["random", "up", "down"].includes(start)
+      || !["metropolis","bath"].includes(sampler) || !["cpu","auto"].includes(compute)) {
+    throw new RangeError("Invalid Ising lattice settings");
+  }
+  const n = size ** 2, spin = new Int8Array(n);
+  const right = new Int32Array(n), left = new Int32Array(n);
+  const above = new Int32Array(n), below = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    spin[i] = start === "random" ? (random() < .5 ? 1 : -1) : start === "up" ? 1 : -1;
+    right[i] = (i + 1) % size ? i + 1 : i + 1 - size;
+    left[right[i]] = i;
+    below[i] = (i + size) % n;
+    above[below[i]] = i;
+  }
+  // Store integer bond energy and signed spin count separately. Each
+  // undirected bond appears once in the initial energy.
+  let bonds, moment;
+  function recount() {
+    bonds = moment = 0;
+    for (let i = 0; i < n; i++) {
+      bonds -= spin[i] * (spin[right[i]] + spin[below[i]]);
+      moment += spin[i];
+    }
+  }
+  recount();
+  // The optional heat bath redraws each site once per sweep, in two
+  // independent sets. Draw the counter seed after preparing the spins so
+  // both methods begin from exactly the same grid for a fixed lab seed.
+  const bath = sampler === "bath";
+  const cpu = bath && latticeKernel(size);
+  const seed = bath && Math.floor(random() * 2**32);
+  const thresholds = bath && spinThresholds(temp, field);
+  const bits = bath && Uint8Array.from(spin, s => s > 0);
+  let live, backend = null, sweepIndex = 0;
+  function close() {
+    live?.close();
+    live = null;
+  }
+  const table = new Float64Array(18);
+  for (const s of [-1, 1]) {
+    for (let q = -4; q <= 4; q += 2) {
+      table[(s === 1 ? 13 : 4) + q] = acceptance(flipCost(s, q, field), temp);
+    }
+  }
+  const read = accepted => ({
+    m: moment / n, up: (moment + n) / 2, energy: (bonds - field * moment) / n, accepted,
+  });
+  return {
+    close,
+    get backend() { return backend; },
+    setCompute(value) {
+      if (value === "cpu") close();
+      compute = value;
+    },
+    initial: read(null),
+    snapshot: () => spin.slice(),
+    grid: () => packSites(spin),
+    restore(grid, flips, step = 0) {
+      const restored = unpackSites(grid, n);
+      if (!restored) return null;
+      if (bath) bits.set(restored);
+      sweepIndex = step;
+      backend = null;
+      for (let i = 0; i < n; i++) spin[i] = 2 * restored[i] - 1;
+      recount();
+      return read(flips == null ? null : flips / n);
+    },
+    sweep(fastForward = false) {
+      let accepted = 0;
+      if (bath) {
+        // Keep every observation on long seeks without per-sweep readback.
+        const kernel = compute === "auto" && !fastForward ? (live ??= latticeKernel(size,true)) : cpu;
+        kernel.sweep(bits, thresholds, seed, sweepIndex++);
+        backend = kernel.accelerated ? "WebGL 2" : "CPU";
+        for (let i = 0; i < n; i++) {
+          const next = 2*bits[i] - 1;
+          if (next !== spin[i]) accepted++;
+          spin[i] = next;
+        }
+        recount();
+        return read(accepted / n);
+      }
+      for (let j = 0; j < n; j++) {
+        const i = Math.floor(random() * n), s = spin[i];
+        const q = spin[right[i]] + spin[left[i]] + spin[above[i]] + spin[below[i]];
+        if (random() < table[(s === 1 ? 13 : 4) + q]) {
+          bonds += 2 * s * q;
+          moment -= 2 * s;
+          spin[i] = -s;
+          accepted++;
+        }
+      }
+      return read(accepted / n);
+    },
+  };
+}
+
+return {isingCritical, spontaneous, flipCost, acceptance, packSites, unpackSites, spinThresholds, squareIsing};
+})();
+// labs/ising.js
+const module33 = (() => {
+const { define, range, choice } = module10;
+const { label, stroke, hot, cold, ink, soft, round, samples } = module16;
+const { axes, timeAxis } = module23;
+const { isingCritical, spontaneous, squareIsing } = module32;
+
+const end = 600;
+const fmt = x => x.toFixed(3).replace("-", "−");
+const percent = x => (100*x).toFixed(1) + "%";
+const signed = x => (x > 0 ? "+" : "") + fmt(x);
+
+function simulate(params, { random }) {
+  const model = squareIsing(params, random), n = params.size ** 2;
+  let step = 0, sum = 0, abs = 0, history = [model.initial];
+  const reading = s => step ? { ...s, mean: sum / step, order: abs / step } : s;
+  return {
+    t: 0,
+    destroy: model.close,
+    set(next, keys) {
+      if (keys.some(k => k !== "compute")) return false;
+      model.setCompute(next.compute);
+      params = next;
+      return true;
+    },
+    save() {
+      const flips = step ? Math.round(n * history.at(-1).accepted) : null;
+      return { t: step, grid: model.grid(), flips, sum, abs };
+    },
+    load(data) {
+      if (!data) return false;
+      const { t, grid, flips, sum: total, abs: magnitude } = data;
+      if (!Number.isSafeInteger(t) || t < 0 || !Number.isFinite(total) || !Number.isFinite(magnitude)
+          || Math.abs(total) > magnitude || magnitude > t
+          || (t ? !Number.isInteger(flips) || flips < 0 || flips > n : flips !== null)) return false;
+      const state = model.restore(grid, flips, t);
+      if (!state) return false;
+      this.t = step = t;
+      sum = total;
+      abs = magnitude;
+      history = [reading(state)];
+      return true;
+    },
+    advance(by) {
+      this.t += by;
+      const count = Math.floor(this.t + 1e-9);
+      const fastForward = count - step >= 5;
+      while (step < count) {
+        const state = model.sweep(fastForward);
+        step++;
+        sum += state.m;
+        abs += Math.abs(state.m);
+        history.push(reading(state));
+        if (history.length > end + 1) history.shift();
+      }
+    },
+    frame() {
+      return { ...params, ...history.at(-1), step, history: history.slice(), spins: model.snapshot(), backend:model.backend };
+    },
+  };
+}
+
+// Each tile and its arrow share a sign. Four paths suffice even for a
+// thousand sites, and the arrowheads keep the signs legible without colour.
+function stage({ size, spins, m, up }) {
+  const w = 288 / size, cells = ["", ""], arrows = ["", ""];
+  for (let i = 0; i < spins.length; i++) {
+    const s = spins[i], k = s === 1 ? 0 : 1;
+    const x = 14 + (i % size + .5) * w, y = 12 + (Math.floor(i / size) + .5) * w;
+    const r = w * .32 * s;
+    cells[k] += "M" + (x - w/2) + " " + (y - w/2) + "h" + w + "v" + w + "h-" + w + "Z";
+    arrows[k] += `M${x} ${round(y+r)}V${round(y-r)}m${round(-.62*r)} ${round(.67*r)}L${x} ${round(y-r)}l${round(.62*r)} ${round(.67*r)}`;
+  }
+  const lattice = [hot, cold].map((colour,k) => cells[k] ?
+    stroke(cells[k], "none", 0, colour, 'fill-opacity=".32"')
+    + stroke(arrows[k], colour, round(w * .13), "none", 'stroke-linecap="round" stroke-linejoin="round"') : "").join("");
+  const extent = round(134 * m);
+  const colour = m > 0 ? hot : m < 0 ? cold : ink;
+  return '<g class="ising-lattice">' + lattice + stroke("M14 12h288v288H14Z", soft, 1) + "</g>"
+    + stroke("M340 22V290", "var(--trough)", 20)
+    + stroke("M340 156v" + (-extent), colour, 20)
+    + stroke("M324 156h32M329 22h22M329 290h22", soft, 1.6)
+    + stroke("M326 " + round(156-extent) + "h28", ink, 3)
+    + label(428, 38, "↑ Up", hot, 21) + label(428, 68, up, ink, 26)
+    + label(428, 143, "Net spin / site", soft, 19) + label(428, 178, signed(m), colour, 30)
+    + label(428, 261, "↓ Down", cold, 21) + label(428, 291, spins.length-up, ink, 26);
+}
+
+function orderPlot({ temp, m, order }) {
+  const { grid, curve, dot, x } = axes({ x: [.5, 4], y: [0, 1], xticks: [.5,1,1.5,2,2.5,3,3.5,4],
+    xlabel: "Temperature  kBT/J", ylabel: "Order  |m|", title: "Zero-field limit",
+    value: "Tc = 2.269 J/kB" });
+  // Approach the critical point with a shrinking spacing. The slope
+  // diverges there, although the order parameter itself is continuous.
+  const bulk = samples(140, u => {
+    const t = isingCritical - (isingCritical - .5) * (1-u) ** 5;
+    return [t, spontaneous(t)];
+  });
+  bulk.push([4, 0]);
+  return grid + stroke("M" + x(isingCritical) + " 40V258", soft, 1.8, "none", 'stroke-dasharray="5 5"')
+    + curve(bulk, hot) + (order == null ? "" : dot(temp, order, cold, 8)) + dot(temp, Math.abs(m), ink, 5);
+}
+
+function chart(f, key) {
+  if (key === "order") return orderPlot(f);
+  const { history, step, m, energy } = f;
+  const bounds = f.window ?? [Math.max(0, step-end), Math.max(end, step)];
+  const start = step + 1 - history.length, first = Math.max(start, bounds[0]);
+  const visible = history.slice(first-start);
+  const trace = field => visible.map((s,i) => [first+i, s[field]]);
+  const energyView = key === "energytrace", now = energyView ? energy : m;
+  const { grid, curve, dot } = axes({ ...timeAxis(bounds, "Monte Carlo sweeps"),
+    y: energyView ? [-2.5, 2.5] : [-1, 1], yticks: energyView ? [-2,-1,0,1,2] : [-1,-.5,0,.5,1],
+    ylabel: energyView ? "E / (N J)" : "Magnetisation  m",
+    title: energyView ? "Energy per spin" : "Magnetisation", value: signed(now) + (energyView ? " J" : "") });
+  return grid + curve([[bounds[0],0], [bounds[1],0]], soft, 1.3)
+    + curve(trace(energyView ? "energy" : "m"), hot, 2)
+    + (energyView ? "" : curve(trace("mean").slice(first ? 0 : 1), cold, 2.5))
+    + dot(step, now, hot);
+}
+
+function info({ m, size, up, temp, field, energy, accepted, order, step, sampler }, key) {
+  const n = size ** 2, down = n - up;
+  return {
+    variables: [["N","Spins",String(n)],["T","Bath",temp.toFixed(2)+" J/kB"],["h","Field",field.toFixed(2)+" J"],["m","Net spin",signed(m)]],
+    rows: [["Energy per spin",fmt(energy)+" J"],["Mean |m|",order == null ? "—" : fmt(order)],
+      [sampler==="bath" ? "Sites changed" : "Accepted proposals",accepted == null ? "—" : percent(accepted)],["Bulk |m| at zero field",fmt(spontaneous(temp))]],
+    substitution: `m = (${up} − ${down}) / ${n} ≈ ${signed(m)}`,
+    caption: size+" × "+size+" lattice · periodic edges",
+    legend: key === "order" ? [["Bulk",hot],["Mean |m|",cold],["Now",ink]]
+      : key === "energytrace" ? [["Energy per spin",hot]] : [["Now",hot],["Mean m",cold]],
+    note: (field ? "The field favours " + (field > 0 ? "up" : "down") + " spins. The bulk reference assumes zero field."
+      : "Below 2.269 J/kB the infinite lattice can order spontaneously. Small lattices can reverse their magnetisation.")
+      + " Means include every completed sweep, even during relaxation.",
+    description: `Square Ising lattice after ${step} ${step===1 ? "sweep" : "sweeps"}. ${up} spins up, ${down} down. Magnetisation ${signed(m)}.`,
+  };
+}
+
+const ising = define({
+  name: "ising", tab: "Ising", title: "Ising magnet", stats: true,
+  line: "Neighbours prefer to align. Raise the temperature and watch thermal fluctuations break up the domains.",
+  params: {
+    temp: range("Temperature", [.5, 4, .01], 2.2, { unit: "J/kB" }),
+    field: range("Magnetic field energy", [-.5, .5, .01], 0, { unit: "J" }),
+    size: choice("Sites per side", [8,16,24,32].map(n => [n,String(n)]), 24, { whole: true }),
+    start: choice("Initial spins", [["random","Random"],["up","All up"],["down","All down"]], "random"),
+    sampler: choice("Update rule", [["metropolis","Metropolis"],["bath","Heat bath"]], "metropolis"),
+    compute: choice("Computation", [["auto","Auto · WebGL 2"],["cpu","CPU"]], "auto", {when:p=>p.sampler==="bath"}),
+  },
+  clock: { end, step: 1, pace: () => 16, unit: "sweeps" }, simulate,
+  plots: ["trace", "order", "energytrace"], plotLabels: ["History","Order","Energy"],
+  stageLabel: "Spins", pictures: { stage, chart }, info,
+  resultTitle: "Spin statistics",
+  presets: [["Cold",{temp:1.5,field:0}],["Near critical",{temp:2.27,field:0}],["Hot",{temp:3.5,field:0}]],
+  tryIt: "Start with all spins up. Compare a cold run with a hot one in Order. At which temperature does the lattice forget its initial direction?",
+  tex: String.raw`E=-J\!\sum_{\langle i,j\rangle}s_i s_j-h\sum_i s_i`,
+  formula: "Energy equals −J times the sum of neighbouring spin products minus h times the sum of spins.",
+  guide: `<h2>From local flips to collective order</h2>
+    <p>Each arrow is a spin s = ±1 on a periodic square lattice. Each neighbouring pair contributes −J for agreement or +J for disagreement. J is the positive coupling energy, used as the unit here. The field energy h favours up spins when positive.</p>
+    <h2>Two ways to sample the same equilibrium</h2>
+    <p>Temperature is in units of J/kB. Metropolis tries N flips per sweep at random sites, with replacement. A flip costing ΔE is accepted with probability min(1, exp(−ΔE/kBT)). The percentage counts successful proposals, even if a spin flips twice.</p>
+    <p>Heat bath visits each site once. With neighbour sum q, the chance of an up spin is 1 / (1 + exp(−2(Jq + h)/kBT)). Sites of one checkerboard colour can be redrawn together, then the other colour. Auto tries WebGL 2 and falls back to the CPU. The percentage counts sites that changed sign.</p>
+    <p>Both rules target the canonical ensemble. Their trajectories and relaxation rates differ. Sweeps measure computation, with no conversion to physical seconds.</p>
+    <h2>Three measurements</h2>
+    <p>History shows signed magnetisation m = Σsᵢ/N and its running mean. Order compares |m| and its running mean with the exact spontaneous magnetisation of one phase of an infinite square lattice at vanishing field. The dashed line marks kBTc/J = 2/ln(1 + √2). The bulk reference is [1 − sinh⁻⁴(2J/kBT)]¹⁄⁸ below this point and zero above. Energy counts each bond once.</p>
+    <p>Changing a physical setting prepares a new run. A finite lattice has a smooth crossover. Its exact zero-field equilibrium mean m vanishes by symmetry. It may take many sweeps to reverse or equilibrate, especially near criticality.</p>
+    <p>References include L. Onsager, Physical Review 65, 117 (1944), C. N. Yang, Physical Review 85, 808 (1952), and N. Metropolis et al., Journal of Chemical Physics 21, 1087 (1953).</p>`,
+});
+
+return {ising};
+})();
+// js/phases.js
+const module34 = (() => {
+// Van der Waals fluid. Reduced T/Tc, v/vc (molar volume), p/pc. At the
+// critical point vc = 3b, pc = a/(27b²), Tc = 8a/(27Rb).
+const pressure = (temp, volume) => 8 * temp / (3 * volume - 1) - 3 / volume ** 2;
+
+// Put x = 3v−1 and choose the two coexisting phases xₗ = r exp(−u)
+// and xᵥ = r exp(u). Equal pressures and ∫(p−p_sat)dv = 0 give r(u)
+// explicitly, leaving one monotone temperature equation. See docs/matter.md.
+function saturation(u) {
+  const c = Math.cosh(u), s = Math.sinh(u), z = u * u;
+  // At the critical point the numerator and denominator both vanish as
+  // u³. Expand their ratio through u⁶ for a smooth limit.
+  const r = u < .03
+    ? 2 + z * (1/5 + z * (23/2100 + z * 11/63000))
+    : (s * c - u) / (u * c - s);
+  const d = (1 + 2 * r * c + r * r) ** 2;
+  return {
+    temp: 27 / 4 * r * r * (1 + r * c) / d,
+    p: 27 * (r * r - 1) / d,
+    liquid: (1 + r * Math.exp(-u)) / 3,
+    vapour: (1 + r * Math.exp(u)) / 3,
+  };
+}
+
+function coexistence(temp) {
+  if (!Number.isFinite(temp) || temp < .8) throw new RangeError("Reduced temperature must be at least 0.8");
+  if (temp > 1) return null;
+  if (temp === 1) return { liquid: 1, vapour: 1, p: 1 };
+  let lo = 0, hi = 4;
+  for (let i = 0; i < 52; i++) {
+    const mid = (lo + hi) / 2;
+    if (saturation(mid).temp > temp) lo = mid;
+    else hi = mid;
+  }
+  const { liquid, vapour, p } = saturation((lo + hi) / 2);
+  return { liquid, vapour, p };
+}
+
+// In the two-phase region x is the vapour *mole* fraction, distinct
+// from the volume fraction x vᵥ/v which sets the width of the vapour.
+function equilibriumFluid(temp, volume) {
+  if (!Number.isFinite(volume) || volume <= 1 / 3) throw new RangeError("Volume must exceed the excluded volume");
+  const sat = coexistence(temp), raw = pressure(temp, volume);
+  if (temp >= 1) return {
+    temp, volume, sat, raw, p: raw, fraction: null,
+    state: temp === 1 && volume === 1 ? "Critical point" : temp > 1 && raw > 1 ? "Supercritical" : "Single phase",
+  };
+  const fraction = Math.max(0, Math.min(1, (volume - sat.liquid) / (sat.vapour - sat.liquid)));
+  return {
+    temp, volume, sat, raw, fraction,
+    p: fraction > 0 && fraction < 1 ? sat.p : raw,
+    state: fraction === 0 ? "Liquid" : fraction === 1 ? "Vapour" : "Liquid + vapour",
+  };
+}
+
+return {pressure, coexistence, equilibriumFluid};
+})();
 // js/lattice.js
 const module35 = (() => {
-const { isingCritical, packSites, unpackSites } = module31;
-const { latticeKernel } = module34;
+const { isingCritical, packSites, unpackSites } = module32;
+const { latticeKernel } = module31;
 
 const latticeWindow = 600;
 const word = 2**32;
@@ -4519,8 +4614,8 @@ const module36 = (() => {
 const { define, range, choice } = module10;
 const { label, stroke, hot, cold, ink, soft, wall, round, samples } = module16;
 const { axes, timeAxis } = module23;
-const { spontaneous, isingCritical } = module31;
-const { coexistence } = module33;
+const { spontaneous, isingCritical } = module32;
+const { coexistence } = module34;
 const { latticeSimulation, latticeWindow } = module35;
 
 const end = latticeWindow;
@@ -5023,7 +5118,7 @@ const module41 = (() => {
 const { define, range } = module10;
 const { label, stroke, hot, cold, ink, soft, paper, round, samples, repeat } = module16;
 const { axes } = module23;
-const { pressure, coexistence, equilibriumFluid } = module33;
+const { pressure, coexistence, equilibriumFluid } = module34;
 
 const fixed = x => x.toFixed(3).replace("-", "−");
 const pct = x => (100*x).toFixed(1) + "%";
@@ -5199,7 +5294,7 @@ const { entropy } = module24;
 const { mixing } = module26;
 const { boltzmannLab } = module28;
 const { brownian } = module30;
-const { ising } = module32;
+const { ising } = module33;
 const { lattice } = module36;
 const { quantumLab } = module38;
 const { radiationLab } = module40;
@@ -10447,6 +10542,9 @@ const icons = {
   moon: "M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z",
   sun: "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
   close: "M5 5l14 14M19 5 5 19",
+  guide: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
+  share: "M12 15V3m-5 5 5-5 5 5M5 12H3v9h18v-9h-2",
+  download: "M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5",
 };
 const icon = name => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${name === "pause" ? 3 : 1.8}"><path d="${icons[name]}"/></svg>`;
 for (const i of document.querySelectorAll("[data-icon]")) i.outerHTML = icon(i.dataset.icon);
@@ -10498,6 +10596,19 @@ function setting(key, value) {
 }
 
 const narrow = window.matchMedia("(max-width:700px)");
+// Leave room to read and focus settings below a sticky apparatus. The
+// equation, plots and controls all change height independently of width.
+const apparatus = $(".stage");
+function fitStage() {
+  const stacked = window.matchMedia("(max-width:999px)").matches;
+  const height = apparatus.offsetHeight;
+  const header = $("header").offsetHeight;
+  apparatus.classList.toggle("flow", stacked && innerHeight - height - header < 200);
+  const sticky = stacked && getComputedStyle(apparatus).position === "sticky";
+  root.style.setProperty("--pinned", (sticky ? height : 0) + "px");
+}
+new ResizeObserver(fitStage).observe(apparatus);
+window.addEventListener("resize",fitStage);
 function view(showPlot) {
   $(".stage").classList.toggle("show-plot", showPlot);
   $(".stage").classList.toggle("speeds", plot === "speeds");
@@ -10513,13 +10624,19 @@ function view(showPlot) {
   }
 }
 // Phone screens need the full stage width for the active instrument.
-function positionReadings() {
-  if (narrow.matches) $(".column").prepend($("#readings"));
-  else $(".law").append($("#readings"));
+function positionControls() {
+  if (narrow.matches) {
+    $(".column").prepend($("#readings"));
+    // Give the recorded interval the full space between the step buttons.
+    $(".transport .buttons").prepend($("#live"));
+  } else {
+    $(".law").append($("#readings"));
+    $("#leg").before($("#live"));
+  }
 }
-positionReadings();
+positionControls();
 narrow.onchange = () => {
-  positionReadings();
+  positionControls();
   view($(".stage").classList.contains("show-plot"));
 };
 $("#chamber-view").onclick = () => view(false);
@@ -10764,7 +10881,18 @@ function syncModel() {
     : "Cylindrical gas chamber with pressure gauge and volume scale");
 }
 
+function fillTrack(slider) {
+  const length = slider.max - slider.min;
+  const fraction = length > 0 ? (slider.valueAsNumber - slider.min) / length : 0;
+  slider.style.setProperty("--fill", (100 * fraction).toFixed(2) + "%");
+}
+
 function sync() {
+  syncControls();
+  for (const slider of document.querySelectorAll('#controls input[type=range]:not(#thermal-key)')) fillTrack(slider);
+}
+
+function syncControls() {
   const p = run.params;
   navigate(demo, p);
   if (demo.stats) return statSync(run);
@@ -11039,17 +11167,24 @@ function highlightPhase(leg) {
 }
 function playback() {
   $("#loop").setAttribute("aria-pressed", loop);
-  $("#motion").textContent = motion ? "Pause particles" : "Animate particles";
-  $("#play").disabled = time.disabled = $("#loop").disabled = noTransfer();
+  const particles = motion ? "Pause particles" : "Animate particles";
+  if ($("#motion").textContent !== particles) $("#motion").textContent = particles;
+  const play = $("#play");
+  play.disabled = $("#loop").disabled = noTransfer();
+  time.disabled = run.recording ? run.recording.head===run.recording.start : noTransfer();
+  $("main").classList.toggle("paused", !playing && !demo.steady);
   if (run.recording) {
-    const {head,cursor,start} = run.recording;
-    time.disabled = head===start;
+    const {head,cursor} = run.recording;
     const live = $("#live"), following = playing && cursor===head;
-    live.textContent = following ? "Live" : "Go live";
+    const status = following ? "Live" : "Go live";
+    if (live.textContent !== status) live.textContent = status;
     live.disabled = following;
   }
   const start = demo === temperature ? (run.t===0 ? "Connect" : "Resume") : "Play";
-  $("#play").innerHTML = icon(playing ? "pause" : "play") + (playing ? "Pause" : run.t === run.end ? "Replay" : start);
+  const label = playing ? "Pause" : run.t === run.end ? "Replay" : start;
+  // Replacing the pressed SVG between pointerdown and pointerup cancels
+  // the click. Keep the same target through every frame of a running lab.
+  if (play.textContent !== label) play.innerHTML = icon(playing ? "pause" : "play") + label;
 }
 
 // Keep the label nodes stable while the piston moves. Only numbers that
@@ -11143,9 +11278,13 @@ function render() {
   if (demo.stats) {
     delete $("#device").dataset.transfer;
     statRender(run,plot,showMath,updateValues);
-    if (demo.name==="lattice") {
-      drawBrush(run);
-      $("#stat-compute-label").textContent = run.frame.backend ? "Last sweep · "+run.frame.backend : "Computation";
+    if (run.recording) fillTrack(time);
+    if (demo.name==="lattice") brush.drawCursor(run);
+    if (demo.params.compute) {
+      const field = $("#stat-compute-label");
+      const status = run.frame.backend ? "Last sweep · "+run.frame.backend
+        : run.frame.step ? "Computation · restored sweep" : "Computation";
+      if (field.textContent !== status) field.textContent = status;
     }
     playback();
     return;
@@ -11199,6 +11338,7 @@ function render() {
   }
   if (hasPath()) {
     time.value = run.t;
+    fillTrack(time);
     $("#previous").disabled = run.t === 0 || noTransfer();
     $("#next").disabled = run.t === run.end || noTransfer();
     if (demo === temperature) {
@@ -11264,15 +11404,10 @@ $("#controls").onkeydown = event => {
   adjustTemperature(key, run.params[key] + step);
 };
 for (const svg of [stage,$("#chart")]) bindInspection(svg, () => ({demo,plot,params:run.params}),change);
-const drawBrush = latticeInput(stage,$("#chart"),()=>({run,plot}),change,()=>{
-  const wasPlaying = playing;
-  playing = false;
-  return () => { playing = wasPlaying; playback(); };
-},render);
+const brush = latticeInput(stage,$("#chart"),()=>({run,plot}),change,render);
 $("#resample").onclick = () => {
   run.close();
   run = galleryRun(demo,run.params,{seed:(run.sample+1)>>>0});
-  playing = !reduced.matches;
   render();
 };
 $("#reset").onclick = () => {
@@ -11553,7 +11688,7 @@ function currentGuide() {
   if (demo.stats) {
     const playbackGuide = run.recording ? `<h3>Rolling history</h3>
       <p>The run continues as long as you let it play. The slider records the last ${demo.clock.end} ${demo.clock.unit} of progress. Drag to pause and rewind. Play replays those steps before continuing. Go live jumps to the newest step and resumes.</p>
-      <p>Enter a position beside the recorded range to jump within it or simulate up to one window ahead. Share saves the current position and recorded interval. New sample starts a fresh experiment.</p>` : "";
+      <p>Enter a position beside the recorded range to jump within it or simulate up to one window ahead. Share saves the current position and recorded interval. New sample keeps your settings, including whether the run is paused.</p>` : "";
     return $("#equation").innerHTML + playbackGuide + demo.guide;
   }
   const body = demo === temperature ? systemGuides.temperature(run.frame.gas.dim)
@@ -11663,7 +11798,7 @@ function tick(now) {
         traversals += step / travelHeight(run.frame);
         changed = refresh(run.frame.gas, distance, traversals, elapsed);
       }
-      if (playing && hasPath()) {
+      if (playing && hasPath() && !brush.holding(run)) {
         const previous = run.t;
         if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, elapsed));
         else run.advance(run.pace * elapsed);

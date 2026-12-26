@@ -16,7 +16,8 @@ Boltzmann and Quantum count the initial preparation as batch one.
   recorded step. A paused experiment stays paused until resumed.
 * Enter a position beside the range to jump. A forward jump can generate
   up to one additional window at a time. **Reset** restores the default
-  controls and seed. **New sample** keeps the controls and changes the seed.
+  controls and seed. **New sample** changes the seed and keeps the
+  controls and playback state. A paused sample starts at step zero.
 * Before the first window fills, history charts show time from the start.
   Once the plot scrolls, its right edge is the newest recording and the
   tick labels measure time relative to that edge. While rewinding the
@@ -40,7 +41,9 @@ the initial release. Mixing uses the original partition for its entropy
 reference and the original trajectories for particle positions.
 
 Changing an initial preparation creates a fresh recording. Zoom,
-representation and playback speed preserve it. Changing the lattice bath
+representation, CPU or Auto selection and playback speed preserve it.
+Changing between Metropolis and heat bath starts a new Ising recording.
+Changing the lattice bath
 or painting starts the new recording from the selected grid, including
 when the slider is rewound. The previous future is discarded. Within
 the first six seconds a change to the Brownian physics recomputes the

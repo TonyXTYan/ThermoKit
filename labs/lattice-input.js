@@ -1,7 +1,7 @@
 // The SVG roots survive each redraw. Convert pointer positions through their
 // actual viewBox transforms, including letterboxing on a narrow phone.
 const clamp = (v,lo,hi) => Math.min(hi,Math.max(lo,v));
-export function latticeInput(stage,chart,current,change,pause,redraw) {
+export function latticeInput(stage,chart,current,change,redraw) {
   let drag, cursor;
   const point = (e,svg) => new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
   function move(e) {
@@ -36,15 +36,13 @@ export function latticeInput(stage,chart,current,change,pause,redraw) {
           plot!=="phase" || x<70 || x>498 || y<31 || y>267) return;
       cursor = null;
       svg.setPointerCapture(e.pointerId);
-      drag = {id:e.pointerId,svg,run,resume:pause()};
+      drag = {id:e.pointerId,svg,run};
       move(e);
     });
     svg.addEventListener("pointermove",move);
     svg.addEventListener("lostpointercapture",e=>{
       if (drag?.id!==e.pointerId) return;
-      const last = drag;
       drag = null;
-      if (current().run === last.run) last.resume();
     });
   }
 
@@ -64,12 +62,14 @@ export function latticeInput(stage,chart,current,change,pause,redraw) {
     redraw();
   });
   stage.addEventListener("blur",()=>{ cursor = null; stage.querySelector(".paint-cursor")?.remove(); });
-  return function drawCursor({params:{size,radius}}) {
+  function drawCursor({params:{size,radius}}) {
     if (cursor) {
       const scale = 288/size;
       const coords = cursor.map(v=>12+(v+.5)*scale);
       stage.insertAdjacentHTML("beforeend",'<circle class="paint-cursor" cx="'+coords[0]+'" cy="'+coords[1]
         +'" r="'+(radius+.5)*scale+'" stroke="var(--ink)" stroke-width="2" fill="none"/>');
     }
-  };
+  }
+  // A drag suspends the clock without overriding a separate Pause press.
+  return {drawCursor, holding: run => drag?.run === run};
 }

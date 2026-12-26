@@ -140,8 +140,8 @@ function webGL(size) {
 }
 
 export function latticeKernel(size, accelerate = false) {
-  if (!Number.isInteger(size) || size < 16 || size > 128 || size % 2) {
-    throw new RangeError("Expected an even lattice width from 16 to 128");
+  if (!Number.isInteger(size) || size < 8 || size > 128 || size % 2) {
+    throw new RangeError("Expected an even lattice width from 8 to 128");
   }
   let gpu = null;
   if (accelerate && typeof document !== "undefined") {
@@ -163,10 +163,10 @@ export function latticeKernel(size, accelerate = false) {
           || count < 0 || !Number.isSafeInteger(step + count)) {
         throw new RangeError("Invalid lattice sweep settings");
       }
-      if (!count) return;
       for (let i = 0; i < cells.length; i++) {
         if (cells[i] > 1) throw new RangeError("Expected binary site occupancies");
       }
+      if (!count) return;
       if (gpu) {
         try {
           if (gpu.available() && gpu.run(cells, thresholds, seed, step, count)) return;
