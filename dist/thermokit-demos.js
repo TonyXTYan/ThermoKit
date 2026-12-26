@@ -231,14 +231,19 @@ function prepare(n,q,random) {
   return sites;
 }
 
+const sum = xs => xs.reduce((a,b)=>a+b,0);
+const integers = (xs,length,max) => Array.isArray(xs) && xs.length===length
+  && xs.every(x=>Number.isSafeInteger(x) && x>=0 && x<=max);
+const copyMove = move => move && {donor:move.donor, indices:[...move.indices], step:move.step};
+
 // Pick an ordered cross-solid pair uniformly. If the donor is empty, retain
 // the state and count that attempt too. This makes each move and its reverse
 // equally likely, so the walk samples the uniform microcanonical ensemble.
 function exchange({n,share},{random}) {
   const total = 2*n, initial = Math.round(total*share/100);
   const splits = Array.from({length:total+1},(_,a)=>einstein(n,total,a));
-  const counts = splits.map(()=>0);
-  const sites = [prepare(n,initial,random), prepare(n,total-initial,random)];
+  let counts = splits.map(()=>0);
+  let sites = [prepare(n,initial,random), prepare(n,total-initial,random)];
   let a = initial, steps = 0, last = null;
   function attempt() {
     const donor = +(random()<.5), i = Math.floor(random()*n), j = Math.floor(random()*n);
@@ -253,6 +258,36 @@ function exchange({n,share},{random}) {
   }
   return {
     t:0,
+    save() {
+      return {t:this.t,sites:sites.map(row=>[...row]),counts:[...counts],last:copyMove(last)};
+    },
+    load(data) {
+      if (!data) return false;
+      const {t,sites:rows,counts:visits,last:move} = data;
+      if (!Number.isSafeInteger(t) || t<0 || !Array.isArray(rows) || rows.length!==2
+          || !rows.every(row=>integers(row,n,total)) || !integers(visits,total+1,t)
+          || sum(visits)!==t) return false;
+      const q = sum(rows[0]);
+      if (q+sum(rows[1])!==total) return false;
+      // Rejected attempts since the last transfer all count at the current split.
+      if (move===null) {
+        if (q!==initial || visits[q]!==t) return false;
+      } else {
+        if (!move) return false;
+        const {donor,indices,step} = move;
+        if ((donor!==0 && donor!==1) || !integers(indices,2,n-1)
+            || !Number.isSafeInteger(step) || step<1 || step>t
+            || !rows[1-donor][indices[1-donor]] || visits[q]<t-step+1) return false;
+        const prior = q+(donor ? -1:1);
+        if (Math.abs(prior-initial)>step-1 || (step>1 && !visits[prior])) return false;
+      }
+      sites = rows.map(row=>[...row]);
+      counts = [...visits];
+      a = q;
+      last = copyMove(move);
+      this.t = steps = t;
+      return true;
+    },
     advance(by) {
       this.t += by;
       while (steps<Math.floor(this.t+1e-8)) attempt();
@@ -401,12 +436,12 @@ const { label, stroke, hot, ink, soft, round } = module2;
 
 const ticks = ([a,b]) => Array.from({length:5},(_,i)=>a+(b-a)*i/4);
 const tick = v => String(+v.toPrecision(4)).replace("-", "−");
-function axes({x:xs,y:ys,xlabel,ylabel,xticks=ticks(xs),yticks=ticks(ys),title="",value=""}) {
+function axes({x:xs,y:ys,xlabel,ylabel,xticks=ticks(xs),yticks=ticks(ys),title="",value="",xtickLabel=tick,ytickLabel=tick}) {
   const x = v => round(79+410*(v-xs[0])/(xs[1]-xs[0]));
   const y = v => round(258-218*(v-ys[0])/(ys[1]-ys[0]));
   const grid = label(8,22,title,ink,18,"start")+label(502,22,value,soft,18,"end")
-    + xticks.map(v=>stroke("M"+x(v)+" 40V258","var(--grid)",1)+label(x(v),279,tick(v),soft,16)).join("")
-    + yticks.map(v=>stroke("M79 "+y(v)+"H489","var(--grid)",1)+label(70,y(v)+5,tick(v),soft,16,"end")).join("")
+    + xticks.map(v=>stroke("M"+x(v)+" 40V258","var(--grid)",1)+label(x(v),279,xtickLabel(v),soft,16)).join("")
+    + yticks.map(v=>stroke("M79 "+y(v)+"H489","var(--grid)",1)+label(70,y(v)+5,ytickLabel(v),soft,16,"end")).join("")
     + stroke("M79 40V258H489","var(--edge)",1.4)
     + label(284,307,xlabel,ink,18)
     + '<g transform="translate(16 149) rotate(-90)">'+label(0,0,ylabel,ink,18)+'</g>';
@@ -417,7 +452,15 @@ function axes({x:xs,y:ys,xlabel,ylabel,xticks=ticks(xs),yticks=ticks(ys),title="
   return {x,y,grid,curve,dot};
 }
 
-return {axes};
+// Once the plot starts scrolling, keep tick labels stationary and put
+// the newest recorded sample at zero. Scrubbing leaves that origin fixed.
+function timeAxis([lo,hi],xlabel) {
+  const xticks = Array.from({length:7},(_,i)=>lo+(hi-lo)*i/6);
+  return { x:[lo,hi], xticks, xlabel:lo>0 ? xlabel+" · 0 = latest" : xlabel,
+    xtickLabel:v=>tick(round(lo>0 ? v-hi : v)) };
+}
+
+return {axes, timeAxis};
 })();
 // labs/entropy.js
 const module4 = (() => {
@@ -576,6 +619,8 @@ const bounce = x => 1-Math.abs(x-2*Math.floor(x/2)-1);
 // Time is measured in box widths travelled at the one-axis thermal speed.
 // Initial Cartesian velocities are independent unit normal variates.
 function expansion({mode,count,left},{random}) {
+  const rate = 50, intervals = 6*rate;
+  const tick = t => Math.floor(t*rate+Math.max(1e-8,Number.EPSILON*t*rate));
   const x = Math.round(count*left/100)/count;
   const na = mode==="vacuum" ? count : Math.round(x*count), nb = count-na;
   const ds = mixingEntropy(mode,count,x);
@@ -601,8 +646,22 @@ function expansion({mode,count,left},{random}) {
   return {
     t:0,
     advance(by) {
-      this.t += by;
-      while (trace.length/50<=this.t+1e-10) trace.push(measure(trace.length/50));
+      const t = this.t+by, end = tick(t);
+      if (!(by>0 && Number.isSafeInteger(end))) return;
+      // The initial velocities give the exact positions at any time.
+      for (let n=Math.max(tick(this.t)+1,end-intervals);n<=end;n++) trace.push(measure(n/rate));
+      if (trace.length>intervals+1) trace.splice(0,trace.length-intervals-1);
+      this.t = Math.abs(t-end/rate)<1e-10 ? end/rate : t;
+    },
+    save() {
+      return {t:this.t};
+    },
+    load(data) {
+      if (!Number.isFinite(data?.t) || data.t<0 || !Number.isSafeInteger(tick(data.t))) return false;
+      this.t = data.t;
+      trace.length = 0;
+      trace.push(measure(tick(data.t)/rate));
+      return true;
     },
     frame() {
       const {t} = this;
@@ -618,7 +677,7 @@ return {mixingEntropy, expansion};
 const module6 = (() => {
 const { define, range, choice } = module0;
 const { expansion, mixingEntropy } = module5;
-const { axes } = module3;
+const { axes, timeAxis } = module3;
 const { ink, soft, hot, cold, label, stroke, round } = module2;
 
 const modes = [["vacuum","Vacuum"],["distinct","Two gases"],["same","Same gas"]];
@@ -662,15 +721,20 @@ function limit({mode,x,ds,count}) {
   return grid+lines+dot(x*100,ds/count,ink,6.5);
 }
 
-function occupancy({mode,trace,x,t,la,lb,na,nb,count}) {
+function occupancy({mode,trace,x,t,la,lb,na,nb,count,window}) {
   const distinct = mode==="distinct";
-  const {grid,curve,dot} = axes({x:[0,duration],y:[0,100],xlabel:"Time (box crossings)",ylabel:"On the left (%)",
-    title:"Fraction on the left",value:"Uniform · "+amount(x),xticks:[0,1,2,3,4,5,6]});
+  const end = Math.max(duration,trace.at(-1).t), bounds = window ?? [end-duration,end];
+  const {grid,curve,dot} = axes({...timeAxis(bounds,"Time (box crossings)"),y:[0,100],ylabel:"On the left (%)",
+    title:"Fraction on the left",value:"Uniform · "+amount(x)});
   const fraction = ({la,lb}) => distinct ? 100*la/na:100*(la+lb)/count;
-  const frames = [...trace,{t,la,lb}];
-  return grid+curve([[0,x*100],[duration,x*100]],soft,2,'stroke-dasharray="6 5"')
-    +curve(frames.map(s=>[s.t,fraction(s)]),hot,2.6)+dot(t,fraction({la,lb}),hot)
-    +(distinct ? curve(frames.map(s=>[s.t,100*s.lb/nb]),cold,2.6)+dot(t,100*lb/nb,cold):"");
+  // Particles move between recorded samples. At the live edge show the
+  // current counts on the last tick until the next full step is recorded.
+  const last = {t:Math.min(t,bounds[1]),la,lb};
+  const frames = trace.filter(s=>s.t>=bounds[0]-1e-9 && s.t<last.t);
+  frames.push(last);
+  return grid+curve(bounds.map(v=>[v,x*100]),soft,2,'stroke-dasharray="6 5"')
+    +curve(frames.map(s=>[s.t,fraction(s)]),hot,2.6)+dot(last.t,fraction(last),hot)
+    +(distinct ? curve(frames.map(s=>[s.t,100*s.lb/nb]),cold,2.6)+dot(last.t,100*last.lb/nb,cold):"");
 }
 
 const mixing = define({
@@ -765,7 +829,7 @@ const tick = t => Math.floor(t+1e-9);
 
 function simulate(params,{random}) {
   const law = boltzmann(params);
-  const totals = levels.map(()=>0);
+  let totals = levels.map(()=>0);
   let batch, counts;
   function prepare() {
     counts = levels.map(()=>0);
@@ -779,6 +843,28 @@ function simulate(params,{random}) {
   prepare();
   return {
     t:0,
+    save() {
+      return {t:this.t,batch:[...batch],totals:[...totals]};
+    },
+    load(data) {
+      if (!data) return false;
+      const {t,batch:sample,totals:all} = data;
+      if (!Number.isSafeInteger(t) || t<0 || !Number.isSafeInteger((t+1)*atoms)
+          || !Array.isArray(sample) || sample.length!==atoms
+          || !Array.isArray(all) || all.length!==levels.length) return false;
+      const current = levels.map(()=>0);
+      for (const i of sample) {
+        if (!Number.isInteger(i) || i<0 || i>=levels.length) return false;
+        current[i]++;
+      }
+      if (!all.every((n,i)=>Number.isSafeInteger(n) && n>=current[i])
+          || all.reduce((a,b)=>a+b,0)!==(t+1)*atoms) return false;
+      this.t = t;
+      counts = current;
+      batch = [...sample];
+      totals = [...all];
+      return true;
+    },
     advance(by) {
       const end = this.t+by;
       for (let n=tick(this.t); n<tick(end); n++) prepare();
@@ -877,24 +963,50 @@ function diffusion(T,radius,viscosity) {
 // A microscope sees two coordinates of each independent 3D Brownian motion.
 // Exact Gaussian increments on a 20 ms time grid. All tracers start at zero.
 function suspension({bath,radius,viscosity,tracers},{random}) {
-  const D = diffusion(bath,radius,viscosity), sigma = Math.sqrt(2*D/50);
+  const rate = 50, intervals = 6*rate;
+  const tick = t => Math.floor(t*rate+Math.max(1e-8,Number.EPSILON*t*rate));
+  const D = diffusion(bath,radius,viscosity), sigma = Math.sqrt(2*D/rate);
   const xy = new Float64Array(2*tracers);
-  const trace = [{time:0,x:0,y:0,msd:0}];
   function step() {
-    let sum = 0;
     for (let i=0;i<xy.length;i+=2) {
       const r = sigma*Math.sqrt(-2*Math.log1p(-random())), a = 2*Math.PI*random();
       xy[i] += r*Math.cos(a);
       xy[i+1] += r*Math.sin(a);
-      sum += xy[i]**2+xy[i+1]**2;
     }
-    trace.push({time:trace.length/50,x:xy[0],y:xy[1],msd:sum/tracers});
   }
+  function measure(n) {
+    let sum = 0;
+    for (let i=0;i<xy.length;i+=2) sum += xy[i]**2+xy[i+1]**2;
+    return {time:n/rate,x:xy[0],y:xy[1],msd:sum/tracers};
+  }
+  const trace = [measure(0)];
   return {
     t:0,
     advance(by) {
-      this.t += by;
-      while (trace.length<=Math.floor(this.t*50+1e-8)) step();
+      const t = this.t+by, end = tick(t);
+      if (!(by>0 && Number.isSafeInteger(end))) return;
+      // Keep integrating from the original release even after its trace expires.
+      for (let n=tick(this.t)+1;n<=end;n++) {
+        step();
+        if (n>=end-intervals) trace.push(measure(n));
+      }
+      if (trace.length>intervals+1) trace.splice(0,trace.length-intervals-1);
+      this.t = Math.abs(t-end/rate)<1e-10 ? end/rate : t;
+    },
+    save() {
+      return {t:this.t,xy:[...xy]};
+    },
+    load(data) {
+      if (!Number.isFinite(data?.t) || data.t<0 || !Number.isSafeInteger(tick(data.t))
+        || !Array.isArray(data.xy) || data.xy.length!==xy.length) return false;
+      const n = tick(data.t);
+      // For a JS number below 1, Box–Muller gives r ≤ σ√(106 ln 2) < 9σ.
+      for (const v of data.xy) if (!Number.isFinite(v) || Math.abs(v)>9*sigma*n) return false;
+      this.t = data.t;
+      xy.set(data.xy);
+      trace.length = 0;
+      trace.push(measure(n));
+      return true;
     },
     frame() {
       const {time,msd} = trace.at(-1);
@@ -909,19 +1021,30 @@ return {diffusion, suspension};
 const module10 = (() => {
 const { define, range, choice } = module0;
 const { suspension } = module9;
-const { axes } = module3;
+const { axes, timeAxis } = module3;
 const { ink, soft, hot, cold, paper, label, stroke, round } = module2;
 
 const duration = 6;
 const fixed = v => v.toFixed(3);
 const radii = ({xy,tracers}) => Array.from({length:tracers},(_,i)=>Math.hypot(xy[2*i],xy[2*i+1]));
 
-// A fixed, calibrated microscope field, not a reflecting container. Include
-// tracers beyond this field in every ensemble average and distribution.
-function stage({trace,tracers,xy,theory,params}) {
+const visibleTrack = ({trace,window}) => window
+  ? trace.filter(p=>p.time>=window[0]-1e-9 && p.time<=window[1]+1e-9) : trace;
+
+// Keep the scale fixed. Pan only as far as needed to show the trail.
+// If it spans more than the field, keep its moving tip in view.
+function stage(frame) {
+  const {tracers,xy,theory,params} = frame, trace = visibleTrack(frame);
   const magnification = Number(params?.zoom ?? 1.5), scale = 20*magnification;
   const bar = magnification===1 ? 5 : magnification===1.5 ? 3 : 2;
-  const x = u => round(255+scale*u), y = v => round(153-scale*v);
+  function pan(key,half) {
+    const points = trace.map(p=>scale*p[key]), tip = points.at(-1);
+    const lo = Math.max(...points)-half, hi = Math.min(...points)+half;
+    const centre = lo>hi ? (lo+hi)/2 : Math.max(lo,Math.min(hi,0));
+    return Math.max(tip-half,Math.min(tip+half,centre));
+  }
+  const dx = pan("x",215), dy = pan("y",96);
+  const x = u => round(255+scale*u-dx), y = v => round(153-scale*v+dy);
   const window = '<rect x="15" y="37" width="480" height="232" rx="4"/>';
   const clip = '<defs><clipPath id="microscope">'+window+'</clipPath></defs>';
   const panel = '<g fill="var(--well)" stroke="var(--edge)" stroke-width="1.5">'+window+'</g>';
@@ -931,49 +1054,58 @@ function stage({trace,tracers,xy,theory,params}) {
   let cloud = "", visible = 0;
   for (let i=0;i<tracers;i++) {
     const u = xy[2*i], v = xy[2*i+1];
-    if (Math.abs(u)*scale<=240 && Math.abs(v)*scale<=116) visible++;
+    if (Math.abs(u*scale-dx)<=240 && Math.abs(v*scale-dy)<=116) visible++;
     if (i) cloud += dot(u,v,3.3,soft,.78);
   }
-  const ring = `<circle cx="255" cy="153" r="${round(scale*Math.sqrt(theory))}" fill="none" stroke="${cold}" stroke-width="2.3" stroke-dasharray="6 5"/>`;
+  const ring = `<circle cx="${x(0)}" cy="${y(0)}" r="${round(scale*Math.sqrt(theory))}" fill="none" stroke="${cold}" stroke-width="2.3" stroke-dasharray="6 5"/>`;
+  const cross = stroke("M"+round(x(0)-8)+" "+y(0)+"h16m-8 -8v16",ink,2);
   return label(15,23,"One track",hot,20,"start")+label(495,23,visible+" / "+tracers+" in view",soft,19,"end")
     +clip+panel+'<g clip-path="url(#microscope)" stroke-linejoin="round">'
     +cloud+ring+stroke(path,paper,5)+stroke(path,hot,2.4)
-    +stroke("M247 153H263M255 145V161",ink,2)+dot(xy[0],xy[1],7.5,paper)+dot(xy[0],xy[1],5.5,hot)+"</g>"
+    +cross+dot(xy[0],xy[1],7.5,paper)+dot(xy[0],xy[1],5.5,hot)+"</g>"
     +stroke("M18 289v10m0 -5h"+(scale*bar)+"m0 -5v10",ink,2)+label(29+scale*bar,301,bar+" μm",ink,19,"start")
     +label(495,301,"RMS radius · "+Math.sqrt(theory).toFixed(2)+" μm",cold,19,"end");
 }
 
-function msdPlot({D,trace,time,msd,theory}) {
-  const top = 24, beyond = trace.some(p=>p.msd>top);
-  const {x,y,grid,curve,dot} = axes({x:[0,duration],y:[0,top],xlabel:"Time (s)",ylabel:"Mean r² (μm²)",
-    title:"Ensemble mean",value:beyond ? "Some samples above scale":msd.toFixed(2)+" μm²",
-    xticks:[0,1,2,3,4,5,6]});
+// Retain the initial scale until the cloud outgrows it, then enlarge in
+// discrete steps with simple tick values.
+function upper(base,value) {
+  if (value<=base) return base;
+  const step = 2*10**(Math.ceil(Math.log10(value))-1);
+  return Math.ceil(value/step)*step;
+}
+
+function msdPlot(frame) {
+  const {D,time,msd,theory,window} = frame, trace = visibleTrack(frame);
+  const end = Math.max(duration,time), bounds = window ?? [end-duration,end];
+  const top = upper(24,Math.max(4*D*bounds[1],...trace.map(p=>p.msd)));
+  const {grid,curve,dot} = axes({...timeAxis(bounds,"Time (s)"),y:[0,top],ylabel:"Mean r² (μm²)",
+    ytickLabel:v=>v>=1e6 ? v/1e6+"M" : v>=1e4 ? v/1e3+"k" : String(v),
+    title:"Ensemble mean",value:msd.toFixed(2)+" μm²"});
   const measured = curve(trace.map(p=>[p.time,p.msd]),hot,2.5);
-  const sample = msd>top ? stroke("M"+(x(time)-6)+" "+y(top)+"l6 -8 6 8Z",hot,1,hot):dot(time,msd,hot);
-  return grid+curve([[0,0],[duration,4*D*duration]],cold)
-    +'<defs><clipPath id="msd"><rect x="77" y="40" width="415" height="220"/></clipPath></defs>'
-    +'<g clip-path="url(#msd)" stroke-linejoin="round">'+measured+'</g>'+dot(time,theory,cold,5)+sample;
+  return grid+curve(bounds.map(t=>[t,4*D*t]),cold)
+    +'<g stroke-linejoin="round">'+measured+'</g>'+dot(time,theory,cold)+dot(time,msd,hot);
 }
 
 function distribution(f) {
-  const {theory,tracers} = f, range = 10;
+  const {theory,tracers} = f, distances = radii(f).sort((a,b)=>a-b);
+  const radius = Math.sqrt(theory), range = upper(10,Math.max(2*radius,distances.at(-1)));
   const {grid,curve} = axes({x:[0,range],y:[0,100],xlabel:"Distance from start (μm)",ylabel:"Within radius (%)",
-    title:"Cumulative fraction",value:"t = "+f.time.toFixed(2)+" s",xticks:[0,2,4,6,8,10]});
+    title:"Cumulative fraction",value:"t = "+f.time.toFixed(2)+" s",xticks:Array.from({length:6},(_,i)=>i*range/5)});
   // Integrating the isotropic planar Gaussian gives 1 − exp(−r²/(4Dt)).
   const exact = Array.from({length:201},(_,i)=>{
     const r = range*i/200;
     return [r,theory ? -100*Math.expm1(-r*r/theory):100];
   });
   if (theory===0) return grid+curve(exact,cold,5)+curve([[0,100],[range,100]],hot,2);
-  const steps = [[0,0]], distances = radii(f).sort((a,b)=>a-b);
+  const steps = [[0,0]];
   let percentage = 0;
-  for (let i=0;i<tracers && distances[i]<=range;i++) {
+  for (let i=0;i<tracers;i++) {
     steps.push([distances[i],percentage]);
     percentage = 100*(i+1)/tracers;
     steps.push([distances[i],percentage]);
   }
   steps.push([range,percentage]);
-  const radius = Math.sqrt(theory);
   return grid+curve(exact,cold,3.5)+curve(steps,hot,2)
     +curve([[radius,0],[radius,100]],cold,1.8,'stroke-dasharray="6 5"');
 }
@@ -1013,6 +1145,7 @@ const brownian = define({
   presets:[["1×",{zoom:"1"}],["1.5×",{zoom:"1.5"}],["3×",{zoom:"3"}]],
   tryIt:"Compare small and large beads at the same time. Then raise the number of tracers. Does the measured curve follow the prediction more closely?",
   guide:`<h2>A random walk in a fluid</h2><p>Observe a planar projection of dilute, independent spherical tracers in a bulk fluid. All tracks start at the origin. Each represents a separate run. Symbols are enlarged for visibility, and the edge of the field is not a wall.</p>
+    <p>The microscope follows one tracer. Its trail shows up to six seconds of motion. The cross and ring can leave the field as it pans. All distances are measured from the original release. Magnification changes only the view. Once the first six seconds have passed, changing the fluid or the tracers starts a new run.</p>
     <h3>Drag and diffusion</h3><p>For a sphere with no slip, Stokes drag per unit speed is 6πηa, where η is the dynamic viscosity and a the particle radius. The Einstein relation divides kBT by this drag coefficient to obtain D. The sliders vary viscosity and temperature independently in a hypothetical liquid.</p>
     <h3>From one track to an ensemble</h3><p>At times long compared with momentum relaxation, each projected displacement component is Gaussian with variance 2Dt. We sample each coordinate at 20 ms intervals with that increment law. Lines join sampled points. A third, unobserved direction would add another 2Dt to the full mean squared distance.</p>
     <p>At t &gt; 0 the projected fraction within radius r is 1 − exp[−r²/(4Dt)]. At the root-mean-square radius this gives 1 − 1/e ≈ 63.2%. Divide the measured mean r² by 4t to estimate D.</p>
@@ -1039,6 +1172,30 @@ function spontaneous(temp) {
 const flipCost = (spin, neighbours, field) => 2 * spin * (neighbours + field);
 const acceptance = (delta, temp) => delta <= 0 ? 1 : Math.exp(-delta / temp);
 
+// Both the magnet and lattice gas pack six sites per URL-safe character.
+// A set bit denotes a positive spin or an occupied site.
+const digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+function packSites(cells) {
+  let code = "";
+  for (let i = 0; i < cells.length; i += 6) {
+    let bits = 0;
+    for (let k = 0; k < 6; k++) if (cells[i+k] > 0) bits |= 1 << k;
+    code += digits[bits];
+  }
+  return code;
+}
+
+function unpackSites(code, n) {
+  if (typeof code !== "string" || code.length !== Math.ceil(n/6)) return null;
+  const cells = new Uint8Array(n);
+  for (let i = 0; i < n; i += 6) {
+    const bits = digits.indexOf(code[i/6]);
+    if (bits < 0 || (i+6 > n && bits >> (n-i))) return null;
+    for (let k = 0; k < 6 && i+k < n; k++) cells[i+k] = (bits >> k) & 1;
+  }
+  return cells;
+}
+
 // One sweep means L² uniformly random proposals with replacement. Each
 // proposal has a symmetric reverse, so Metropolis acceptance yields the
 // Boltzmann weight ratio. Measure after a fixed number of *proposals*,
@@ -1060,11 +1217,15 @@ function squareIsing({ size, temp, field, start }, random) {
   }
   // Store integer bond energy and signed spin count separately. Each
   // undirected bond appears once in the initial energy.
-  let bonds = 0, moment = 0;
-  for (let i = 0; i < n; i++) {
-    bonds -= spin[i] * (spin[right[i]] + spin[below[i]]);
-    moment += spin[i];
+  let bonds, moment;
+  function recount() {
+    bonds = moment = 0;
+    for (let i = 0; i < n; i++) {
+      bonds -= spin[i] * (spin[right[i]] + spin[below[i]]);
+      moment += spin[i];
+    }
   }
+  recount();
   const table = new Float64Array(18);
   for (const s of [-1, 1]) {
     for (let q = -4; q <= 4; q += 2) {
@@ -1077,6 +1238,14 @@ function squareIsing({ size, temp, field, start }, random) {
   return {
     initial: read(null),
     snapshot: () => spin.slice(),
+    grid: () => packSites(spin),
+    restore(grid, flips) {
+      const bits = unpackSites(grid, n);
+      if (!bits) return null;
+      for (let i = 0; i < n; i++) spin[i] = 2 * bits[i] - 1;
+      recount();
+      return read(flips == null ? null : flips / n);
+    },
     sweep() {
       let accepted = 0;
       for (let j = 0; j < n; j++) {
@@ -1094,13 +1263,13 @@ function squareIsing({ size, temp, field, start }, random) {
   };
 }
 
-return {isingCritical, spontaneous, flipCost, acceptance, squareIsing};
+return {isingCritical, spontaneous, flipCost, acceptance, packSites, unpackSites, squareIsing};
 })();
 // labs/ising.js
 const module12 = (() => {
 const { define, range, choice } = module0;
 const { label, stroke, hot, cold, ink, soft, round, samples } = module2;
-const { axes } = module3;
+const { axes, timeAxis } = module3;
 const { isingCritical, spontaneous, squareIsing } = module11;
 
 const end = 600;
@@ -1109,22 +1278,43 @@ const percent = x => (100*x).toFixed(1) + "%";
 const signed = x => (x > 0 ? "+" : "") + fmt(x);
 
 function simulate(params, { random }) {
-  const model = squareIsing(params, random), history = [model.initial];
-  let sum = 0, abs = 0;
+  const model = squareIsing(params, random), n = params.size ** 2;
+  let step = 0, sum = 0, abs = 0, history = [model.initial];
+  const reading = s => step ? { ...s, mean: sum / step, order: abs / step } : s;
   return {
     t: 0,
+    save() {
+      const flips = step ? Math.round(n * history.at(-1).accepted) : null;
+      return { t: step, grid: model.grid(), flips, sum, abs };
+    },
+    load(data) {
+      if (!data) return false;
+      const { t, grid, flips, sum: total, abs: magnitude } = data;
+      if (!Number.isSafeInteger(t) || t < 0 || !Number.isFinite(total) || !Number.isFinite(magnitude)
+          || Math.abs(total) > magnitude || magnitude > t
+          || (t ? !Number.isInteger(flips) || flips < 0 || flips > n : flips !== null)) return false;
+      const state = model.restore(grid, flips);
+      if (!state) return false;
+      this.t = step = t;
+      sum = total;
+      abs = magnitude;
+      history = [reading(state)];
+      return true;
+    },
     advance(by) {
       this.t += by;
       const count = Math.floor(this.t + 1e-9);
-      while (history.length <= count) {
-        const step = model.sweep();
-        sum += step.m;
-        abs += Math.abs(step.m);
-        history.push({ ...step, mean: sum / history.length, order: abs / history.length });
+      while (step < count) {
+        const state = model.sweep();
+        step++;
+        sum += state.m;
+        abs += Math.abs(state.m);
+        history.push(reading(state));
+        if (history.length > end + 1) history.shift();
       }
     },
     frame() {
-      return { ...params, ...history.at(-1), history: history.slice(), spins: model.snapshot() };
+      return { ...params, ...history.at(-1), step, history: history.slice(), spins: model.snapshot() };
     },
   };
 }
@@ -1172,19 +1362,23 @@ function orderPlot({ temp, m, order }) {
 
 function chart(f, key) {
   if (key === "order") return orderPlot(f);
-  const { history, m, energy } = f;
+  const { history, step, m, energy } = f;
+  const bounds = f.window ?? [Math.max(0, step-end), Math.max(end, step)];
+  const start = step + 1 - history.length, first = Math.max(start, bounds[0]);
+  const visible = history.slice(first-start);
+  const trace = field => visible.map((s,i) => [first+i, s[field]]);
   const energyView = key === "energytrace", now = energyView ? energy : m;
-  const { grid, curve, dot } = axes({ x: [0, end], y: energyView ? [-2.5, 2.5] : [-1, 1],
-    xticks: [0,100,200,300,400,500,600], yticks: energyView ? [-2,-1,0,1,2] : [-1,-.5,0,.5,1],
-    xlabel: "Monte Carlo sweeps", ylabel: energyView ? "E / (N J)" : "Magnetisation  m",
+  const { grid, curve, dot } = axes({ ...timeAxis(bounds, "Monte Carlo sweeps"),
+    y: energyView ? [-2.5, 2.5] : [-1, 1], yticks: energyView ? [-2,-1,0,1,2] : [-1,-.5,0,.5,1],
+    ylabel: energyView ? "E / (N J)" : "Magnetisation  m",
     title: energyView ? "Energy per spin" : "Magnetisation", value: signed(now) + (energyView ? " J" : "") });
-  return grid + curve([[0,0], [end,0]], soft, 1.3)
-    + curve(history.map((s,i) => [i, energyView ? s.energy : s.m]), hot, 2)
-    + (energyView ? "" : curve(history.slice(1).map((s,i) => [i+1,s.mean]), cold, 2.5))
-    + dot(history.length-1, now, hot);
+  return grid + curve([[bounds[0],0], [bounds[1],0]], soft, 1.3)
+    + curve(trace(energyView ? "energy" : "m"), hot, 2)
+    + (energyView ? "" : curve(trace("mean").slice(first ? 0 : 1), cold, 2.5))
+    + dot(step, now, hot);
 }
 
-function info({ m, size, up, temp, field, energy, accepted, order, history }, key) {
+function info({ m, size, up, temp, field, energy, accepted, order, step }, key) {
   const n = size ** 2, down = n - up;
   return {
     variables: [["N","Spins",String(n)],["T","Bath",temp.toFixed(2)+" J/kB"],["h","Field",field.toFixed(2)+" J"],["m","Net spin",signed(m)]],
@@ -1197,7 +1391,7 @@ function info({ m, size, up, temp, field, energy, accepted, order, history }, ke
     note: (field ? "The field favours " + (field > 0 ? "up" : "down") + " spins. The bulk reference assumes zero field."
       : "Below 2.269 J/kB the infinite lattice can order spontaneously. Small lattices can reverse their magnetisation.")
       + " Means include every completed sweep, even during relaxation.",
-    description: `Square Ising lattice after ${history.length-1} sweeps. ${up} spins up, ${down} down. Magnetisation ${signed(m)}.`,
+    description: `Square Ising lattice after ${step} ${step===1 ? "sweep" : "sweeps"}. ${up} spins up, ${down} down. Magnetisation ${signed(m)}.`,
   };
 }
 
@@ -1473,8 +1667,13 @@ return {latticeKernel};
 })();
 // js/lattice.js
 const module15 = (() => {
-const { isingCritical } = module11;
+const { isingCritical, packSites, unpackSites } = module11;
 const { latticeKernel } = module14;
+
+const latticeWindow = 600;
+const word = 2**32;
+// A restored stream must have room for the recorded interval and a replay.
+const validOffset = n => Number.isSafeInteger(n) && n >= 0 && Number.isSafeInteger(n + 2*latticeWindow);
 
 // Grand energy in units of the nearest-neighbour attraction ε.
 // Adding a particle changes (E − μN)/ε by −(k + μ/ε).
@@ -1515,19 +1714,6 @@ function correlations(cells, size, rho = count(cells) / cells.length) {
   return { values, length };
 }
 
-// Share just the preparation and random stream offset. Six sites per
-// URL-safe character, with a fixed length even for a random mixture.
-const digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-function encode(cells) {
-  let code = "";
-  for (let i = 0; i < cells.length; i += 6) {
-    let bits = 0;
-    for (let k = 0; k < 6; k++) bits |= cells[i+k] << k;
-    code += digits[bits];
-  }
-  return code;
-}
-
 function prepare({size,start,density,extent}, random) {
   return Uint8Array.from({length:size*size}, (_,i) => {
     const x = i % size + .5, y = Math.floor(i / size) + .5;
@@ -1544,9 +1730,9 @@ function prepare({size,start,density,extent}, random) {
 function latticeSimulation(params, {random}) {
   const size = params.size, seed = Math.floor(random() * 2**32);
   const cpu = latticeKernel(size);
-  let live, backend, record;
+  let live, backend = null, record;
   const cells = prepare(params, random);
-  let resetCells = cells.slice(), offset = 0, edited = false, history = [];
+  let step = 0, origin = null, history = [];
   const thresholds = new Uint32Array(5);
   function bath() {
     for (let k=0;k<5;k++) thresholds[k] = Math.round(latticeLaw(params.temp,params.mu,k).fill * 2**31);
@@ -1555,16 +1741,20 @@ function latticeSimulation(params, {random}) {
   function measure() {
     record = null;
     history.push(count(cells)/cells.length);
+    if (history.length > latticeWindow + 1) history.shift();
   }
   measure();
-  function rebase() {
-    offset = (offset + history.length - 1) >>> 0;
+  const recent = () => history.slice(history.length - Math.min(step,60));
+  const preparation = () => ({step, cells:cells.slice(), history:history.slice(), backend});
+  const initial = preparation();
+  let reset = initial;
+  function rebase(offset = (origin ?? 0) + step) {
+    origin = offset;
     backend = null;
-    edited = true;
-    resetCells = cells.slice();
-    sim.t = 0;
+    sim.t = step = 0;
     history = [];
     measure();
+    reset = preparation();
   }
   function paint(x,y,radius,value) {
     for (let j = -radius; j <= radius; j++) {
@@ -1574,17 +1764,49 @@ function latticeSimulation(params, {random}) {
     }
     rebase();
   }
-  function restore(code, origin) {
-    if (code?.length !== Math.ceil(cells.length/6) || /[^A-Za-z0-9_-]/.test(code)
-        || !Number.isInteger(origin) || origin < 0 || origin > 0xffffffff) return false;
-    for (let i=0;i<cells.length;i++) cells[i] = (digits.indexOf(code[Math.floor(i/6)]) >> (i%6)) & 1;
-    rebase();
-    offset = origin;
+  // Keep the original 32-bit URL field and add the high word only when needed.
+  function snapshot() {
+    if (origin === null) return null;
+    const offset = origin + reset.step, epoch = Math.floor(offset / word);
+    return {grid:packSites(reset.cells), origin:offset >>> 0, ...(epoch ? {epoch} : {})};
+  }
+  function restore(code, low, epoch = 0) {
+    if (!Number.isInteger(low) || low < 0 || low >= word || !Number.isInteger(epoch) || epoch < 0) return false;
+    const offset = epoch * word + low;
+    const grid = unpackSites(code, cells.length);
+    if (!grid || !validOffset(offset)) return false;
+    cells.set(grid);
+    rebase(offset);
     return true;
   }
   const sim = {
     t: 0,
     destroy() { live?.close(); },
+    save() {
+      const counts = recent().map(rho => Math.round(rho*cells.length));
+      return { t:step, grid:packSites(cells), origin, counts, backend };
+    },
+    load(data) {
+      if (!data) return false;
+      const {t, origin:offset, counts, backend:last} = data;
+      if (!Number.isSafeInteger(t) || t < 0 || (offset !== null && !validOffset(offset))
+          || !validOffset(t + (offset ?? 0)) || ![null,"CPU","WebGL 2"].includes(last)
+          || !Array.isArray(counts) || counts.length !== Math.min(t,60)
+          || counts.some(v => !Number.isInteger(v) || v < 0 || v > cells.length)) return false;
+      const grid = unpackSites(data.grid, cells.length);
+      if (!grid || (t && counts.at(-1) !== count(grid))) return false;
+      cells.set(grid);
+      this.t = step = t;
+      backend = last;
+      record = null;
+      history = t ? counts.map(v => v/cells.length) : [count(cells)/cells.length];
+      // A shared checkpoint may omit the original painting. In that case
+      // this grid is the earliest preparation available for replay.
+      if (offset === null) reset = initial;
+      else if (origin !== offset || t <= reset.step) reset = preparation();
+      origin = offset;
+      return true;
+    },
     set(next,keys) {
       if (keys.some(k => !["temp","mu","compute"].includes(k))) return false;
       if (next.compute !== params.compute) {
@@ -1600,38 +1822,37 @@ function latticeSimulation(params, {random}) {
     },
     seek(t) {
       if (t < this.t) {
-        backend = null;
-        cells.set(resetCells);
-        history = [];
-        this.t = 0;
-        measure();
+        record = null;
+        backend = reset.backend;
+        cells.set(reset.cells);
+        history = reset.history.slice();
+        this.t = step = reset.step;
       }
-      this.advance(t - this.t);
+      this.advance(Math.max(0,t - this.t));
     },
     advance(by) {
       this.t += by;
       const end = Math.floor(this.t+1e-9);
-      if (end < history.length) return;
-      // A seek needs a reading at every sweep. For long jumps it is cheaper
-      // to keep the entire history on the CPU than to read back each pass.
-      const fastForward = end - history.length >= 4;
+      if (end <= step) return;
+      // Long jumps are cheaper on the CPU than reading back each pass.
+      const fastForward = end - step >= 5;
       const kernel = params.compute === "auto" && !fastForward ? (live ??= latticeKernel(size,true)) : cpu;
-      while (history.length <= end) {
-        kernel.sweep(cells, thresholds, seed, (offset+history.length-1) >>> 0);
+      while (step < end) {
+        kernel.sweep(cells, thresholds, seed, (origin ?? 0) + step);
+        step++;
         measure();
       }
       backend = kernel.accelerated ? "WebGL 2" : "CPU";
     },
     frame() {
       if (!record) {
-        const window = history.slice(Math.max(1,history.length-60));
+        const window = recent();
         const mean = window.length ? window.reduce((a,b) => a+b,0)/window.length : 0;
         const sigma = window.length < 2 ? null :
           Math.sqrt(window.reduce((a,b) => a+(b-mean)**2,0)/window.length);
         const rho = history.at(-1);
-        record = { rho, sigma, n:window.length, history:history.slice(), cells:cells.slice(),
-          correlation:correlations(cells,size,rho), backend, paint, restore,
-          snapshot:edited ? {grid:encode(resetCells), origin:offset} : null };
+        record = { step, rho, sigma, n:window.length, history:history.slice(), cells:cells.slice(),
+          correlation:correlations(cells,size,rho), backend, paint, restore, snapshot:snapshot() };
       }
       return { ...record, ...latticeLaw(params.temp,params.mu,2) };
     },
@@ -1639,18 +1860,18 @@ function latticeSimulation(params, {random}) {
   return sim;
 }
 
-return {latticeLaw, correlations, latticeSimulation};
+return {latticeWindow, latticeLaw, correlations, latticeSimulation};
 })();
 // labs/lattice.js
 const module16 = (() => {
 const { define, range, choice } = module0;
 const { label, stroke, hot, cold, ink, soft, wall, round, samples } = module2;
-const { axes } = module3;
+const { axes, timeAxis } = module3;
 const { spontaneous, isingCritical } = module11;
 const { coexistence } = module13;
-const { latticeSimulation } = module15;
+const { latticeSimulation, latticeWindow } = module15;
 
-const end = 600;
+const end = latticeWindow;
 const fixed = (n,d=2) => n.toFixed(d).replace("-", "−");
 // Resolve a single particle or vacancy even at the largest width.
 const pct = n => fixed(n*100,n>0 && n<1 && Math.min(n,1-n)<.0005 ? 2 : 1)+"%";
@@ -1736,12 +1957,14 @@ function chart(f,key) {
     return grid + curve([[0,0],[limit,0]],soft,1) + curve([[0,1/Math.E],[limit,1/Math.E]],hot,2,dash)
       + curve(values.map((v,i)=>[i,v]),cold,2.5) + (length==null ? "" : dot(length,1/Math.E,ink));
   }
-  const {grid,curve,dot} = axes({x:[0,end],y:[0,1],xticks:[0,100,200,300,400,500,600],
-    xlabel:"Monte Carlo sweeps",ylabel:"Occupied fraction  ρ",title:"Density history",value:"ρ = "+fixed(f.rho,4)});
-  return grid + curve(f.history.map((v,i)=>[i,v]),cold,2.5) + dot(f.history.length-1,f.rho,ink);
+  const bounds = f.window ?? [Math.max(0,f.step-end),Math.max(end,f.step)];
+  const start = f.step+1-f.history.length, first = Math.max(start,bounds[0]);
+  const {grid,curve,dot} = axes({...timeAxis(bounds,"Monte Carlo sweeps"),y:[0,1],
+    ylabel:"Occupied fraction  ρ",title:"Density history",value:"ρ = "+fixed(f.rho,4)});
+  return grid + curve(f.history.slice(first-start).map((v,i)=>[first+i,v]),cold,2.5) + dot(f.step,f.rho,ink);
 }
 
-function info({params:{temp,mu,size,brush,radius},critical,field,rho,history,n,sigma,correlation},key) {
+function info({params:{temp,mu,size,brush,radius},critical,field,rho,step,n,sigma,correlation},key) {
   const {length,values} = correlation;
   const scale = length == null ? (values.length ? "Beyond plot" : "Uniform grid") : fixed(length)+" sites";
   const lower = temp < critical;
@@ -1765,7 +1988,7 @@ function info({params:{temp,mu,size,brush,radius},critical,field,rho,history,n,s
       ["Correlation range",scale],["Ising field h/J",fixed(field)]],
     caption:"Paint "+(brush==="fill" ? "liquid" : "vapour")+" · "+(radius===0 ? "one site" : "radius "+radius)+" · "+size+" × "+size,
     legend:legends[key],note:notes[key],
-    description:size+" by "+size+" periodic lattice after "+(history.length-1)+(history.length===2 ? " sweep. " : " sweeps. ")+pct(rho)+" occupied. Drag to paint.",
+    description:size+" by "+size+" periodic lattice after "+step+(step===1 ? " sweep. " : " sweeps. ")+pct(rho)+" occupied. Drag to paint.",
   };
 }
 
@@ -1855,10 +2078,12 @@ const laws = [
 const copies = 12;
 const mean = n=>n.toFixed(3);
 const tick = t=>Math.floor(t+1e-9);
+const pack = ({be,mb,fd}) => [be,mb,fd];
+const unpack = ([be,mb,fd]) => ({be,mb,fd});
 
 function simulate({offset,T},{random}) {
   const law = quantum({x:offset/T});
-  const totals = {be:0,mb:0,fd:0};
+  let totals = {be:0,mb:0,fd:0};
   let trials;
   function prepare() {
     trials = Array.from({length:copies},()=>{
@@ -1870,6 +2095,30 @@ function simulate({offset,T},{random}) {
   prepare();
   return {
     t:0,
+    save() {
+      return {t:this.t,trials:trials.map(pack),totals:pack(totals)};
+    },
+    load(data) {
+      if (!data) return false;
+      const {t,trials:rows,totals:all} = data;
+      const triple = row => Array.isArray(row) && row.length===3
+        && row.every(n=>Number.isSafeInteger(n) && n>=0);
+      if (!Number.isSafeInteger(t) || t<0 || !Number.isSafeInteger((t+1)*copies)
+          || !Array.isArray(rows) || rows.length!==copies || !rows.every(triple)
+          || !triple(all)) return false;
+      // For the inverse geometric CDF the smallest possible 1 − u is 2⁻⁵³.
+      // The Poisson law has no upper cut-off. A fermion count is zero or one.
+      const limits = [Math.floor(-Math.log(Number.EPSILON/2)/law.x),Number.MAX_SAFE_INTEGER,1];
+      for (const [i,max] of limits.entries()) {
+        if (rows.some(row=>row[i]>max)) return false;
+        const prior = all[i]-rows.reduce((sum,row)=>sum+row[i],0);
+        if (prior<0 || prior>t*copies*max) return false;
+      }
+      this.t = t;
+      trials = rows.map(unpack);
+      totals = unpack(all);
+      return true;
+    },
     advance(by) {
       const end = this.t+by;
       for (let i=tick(this.t); i<tick(end); i++) prepare();
@@ -1887,7 +2136,7 @@ function cell(n,x,y,colour) {
   const side = Math.ceil(Math.sqrt(n));
   const gap = side===2 ? 12 : 8.5;
   return `<rect x="${x-17}" y="${y-19}" width="34" height="38" rx="5" stroke="${n ? colour : "var(--edge)"}" stroke-width="1.6" fill="${colour}" fill-opacity="${n ? .09 : 0}"/>`
-    + (n>9 ? label(x,y+6,n,colour,n>99 ? 14 : 18) : repeat(n,i=>{
+    + (n>9 ? label(x,y+6,n,colour,Math.min(18,42/String(n).length)) : repeat(n,i=>{
       const row = Math.floor(i/side);
       const dx = i%side - (Math.min(side,n-row*side)-1)/2;
       const dy = row - (Math.ceil(n/side)-1)/2;

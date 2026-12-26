@@ -11,7 +11,7 @@ const tick = t => Math.floor(t+1e-9);
 
 function simulate(params,{random}) {
   const law = boltzmann(params);
-  const totals = levels.map(()=>0);
+  let totals = levels.map(()=>0);
   let batch, counts;
   function prepare() {
     counts = levels.map(()=>0);
@@ -25,6 +25,28 @@ function simulate(params,{random}) {
   prepare();
   return {
     t:0,
+    save() {
+      return {t:this.t,batch:[...batch],totals:[...totals]};
+    },
+    load(data) {
+      if (!data) return false;
+      const {t,batch:sample,totals:all} = data;
+      if (!Number.isSafeInteger(t) || t<0 || !Number.isSafeInteger((t+1)*atoms)
+          || !Array.isArray(sample) || sample.length!==atoms
+          || !Array.isArray(all) || all.length!==levels.length) return false;
+      const current = levels.map(()=>0);
+      for (const i of sample) {
+        if (!Number.isInteger(i) || i<0 || i>=levels.length) return false;
+        current[i]++;
+      }
+      if (!all.every((n,i)=>Number.isSafeInteger(n) && n>=current[i])
+          || all.reduce((a,b)=>a+b,0)!==(t+1)*atoms) return false;
+      this.t = t;
+      counts = current;
+      batch = [...sample];
+      totals = [...all];
+      return true;
+    },
     advance(by) {
       const end = this.t+by;
       for (let n=tick(this.t); n<tick(end); n++) prepare();

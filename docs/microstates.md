@@ -117,7 +117,11 @@ this is $1-1/e$, about 63.2%. At time zero all tracers are at the origin.
 
 All particles enter the statistics, including those outside the microscope
 field. **Spread** shows a sample mean over tracers at fixed time. The orange
-trail connects observations of one tracer.
+trail connects the last six seconds of observations of one tracer.
+The calibrated microscope pans to keep that tracer in view. Its original
+release point and the RMS ring can leave the field. The clock, displacements
+and predicted spread still use the original release. See the
+[recording notes](recording.md) for the effect of changing parameters.
 
 ## References and checks
 

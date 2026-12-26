@@ -1,6 +1,6 @@
 import { define, range, choice } from "./kit/define.js";
 import { label, stroke, hot, cold, ink, soft, round, samples } from "./space.js";
-import { axes } from "./stat-axes.js";
+import { axes, timeAxis } from "./stat-axes.js";
 import { isingCritical, spontaneous, squareIsing } from "../js/ising.js";
 
 const end = 600;
@@ -9,22 +9,43 @@ const percent = x => (100*x).toFixed(1) + "%";
 const signed = x => (x > 0 ? "+" : "") + fmt(x);
 
 function simulate(params, { random }) {
-  const model = squareIsing(params, random), history = [model.initial];
-  let sum = 0, abs = 0;
+  const model = squareIsing(params, random), n = params.size ** 2;
+  let step = 0, sum = 0, abs = 0, history = [model.initial];
+  const reading = s => step ? { ...s, mean: sum / step, order: abs / step } : s;
   return {
     t: 0,
+    save() {
+      const flips = step ? Math.round(n * history.at(-1).accepted) : null;
+      return { t: step, grid: model.grid(), flips, sum, abs };
+    },
+    load(data) {
+      if (!data) return false;
+      const { t, grid, flips, sum: total, abs: magnitude } = data;
+      if (!Number.isSafeInteger(t) || t < 0 || !Number.isFinite(total) || !Number.isFinite(magnitude)
+          || Math.abs(total) > magnitude || magnitude > t
+          || (t ? !Number.isInteger(flips) || flips < 0 || flips > n : flips !== null)) return false;
+      const state = model.restore(grid, flips);
+      if (!state) return false;
+      this.t = step = t;
+      sum = total;
+      abs = magnitude;
+      history = [reading(state)];
+      return true;
+    },
     advance(by) {
       this.t += by;
       const count = Math.floor(this.t + 1e-9);
-      while (history.length <= count) {
-        const step = model.sweep();
-        sum += step.m;
-        abs += Math.abs(step.m);
-        history.push({ ...step, mean: sum / history.length, order: abs / history.length });
+      while (step < count) {
+        const state = model.sweep();
+        step++;
+        sum += state.m;
+        abs += Math.abs(state.m);
+        history.push(reading(state));
+        if (history.length > end + 1) history.shift();
       }
     },
     frame() {
-      return { ...params, ...history.at(-1), history: history.slice(), spins: model.snapshot() };
+      return { ...params, ...history.at(-1), step, history: history.slice(), spins: model.snapshot() };
     },
   };
 }
@@ -72,19 +93,23 @@ function orderPlot({ temp, m, order }) {
 
 function chart(f, key) {
   if (key === "order") return orderPlot(f);
-  const { history, m, energy } = f;
+  const { history, step, m, energy } = f;
+  const bounds = f.window ?? [Math.max(0, step-end), Math.max(end, step)];
+  const start = step + 1 - history.length, first = Math.max(start, bounds[0]);
+  const visible = history.slice(first-start);
+  const trace = field => visible.map((s,i) => [first+i, s[field]]);
   const energyView = key === "energytrace", now = energyView ? energy : m;
-  const { grid, curve, dot } = axes({ x: [0, end], y: energyView ? [-2.5, 2.5] : [-1, 1],
-    xticks: [0,100,200,300,400,500,600], yticks: energyView ? [-2,-1,0,1,2] : [-1,-.5,0,.5,1],
-    xlabel: "Monte Carlo sweeps", ylabel: energyView ? "E / (N J)" : "Magnetisation  m",
+  const { grid, curve, dot } = axes({ ...timeAxis(bounds, "Monte Carlo sweeps"),
+    y: energyView ? [-2.5, 2.5] : [-1, 1], yticks: energyView ? [-2,-1,0,1,2] : [-1,-.5,0,.5,1],
+    ylabel: energyView ? "E / (N J)" : "Magnetisation  m",
     title: energyView ? "Energy per spin" : "Magnetisation", value: signed(now) + (energyView ? " J" : "") });
-  return grid + curve([[0,0], [end,0]], soft, 1.3)
-    + curve(history.map((s,i) => [i, energyView ? s.energy : s.m]), hot, 2)
-    + (energyView ? "" : curve(history.slice(1).map((s,i) => [i+1,s.mean]), cold, 2.5))
-    + dot(history.length-1, now, hot);
+  return grid + curve([[bounds[0],0], [bounds[1],0]], soft, 1.3)
+    + curve(trace(energyView ? "energy" : "m"), hot, 2)
+    + (energyView ? "" : curve(trace("mean").slice(first ? 0 : 1), cold, 2.5))
+    + dot(step, now, hot);
 }
 
-function info({ m, size, up, temp, field, energy, accepted, order, history }, key) {
+function info({ m, size, up, temp, field, energy, accepted, order, step }, key) {
   const n = size ** 2, down = n - up;
   return {
     variables: [["N","Spins",String(n)],["T","Bath",temp.toFixed(2)+" J/kB"],["h","Field",field.toFixed(2)+" J"],["m","Net spin",signed(m)]],
@@ -97,7 +122,7 @@ function info({ m, size, up, temp, field, energy, accepted, order, history }, ke
     note: (field ? "The field favours " + (field > 0 ? "up" : "down") + " spins. The bulk reference assumes zero field."
       : "Below 2.269 J/kB the infinite lattice can order spontaneously. Small lattices can reverse their magnetisation.")
       + " Means include every completed sweep, even during relaxation.",
-    description: `Square Ising lattice after ${history.length-1} sweeps. ${up} spins up, ${down} down. Magnetisation ${signed(m)}.`,
+    description: `Square Ising lattice after ${step} ${step===1 ? "sweep" : "sweeps"}. ${up} spins up, ${down} down. Magnetisation ${signed(m)}.`,
   };
 }
 

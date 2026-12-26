@@ -1,11 +1,11 @@
 import { define, range, choice } from "./kit/define.js";
 import { label, stroke, hot, cold, ink, soft, wall, round, samples } from "./space.js";
-import { axes } from "./stat-axes.js";
+import { axes, timeAxis } from "./stat-axes.js";
 import { spontaneous, isingCritical } from "../js/ising.js";
 import { coexistence } from "../js/phases.js";
-import { latticeSimulation } from "../js/lattice.js";
+import { latticeSimulation, latticeWindow } from "../js/lattice.js";
 
-const end = 600;
+const end = latticeWindow;
 const fixed = (n,d=2) => n.toFixed(d).replace("-", "−");
 // Resolve a single particle or vacancy even at the largest width.
 const pct = n => fixed(n*100,n>0 && n<1 && Math.min(n,1-n)<.0005 ? 2 : 1)+"%";
@@ -91,12 +91,14 @@ function chart(f,key) {
     return grid + curve([[0,0],[limit,0]],soft,1) + curve([[0,1/Math.E],[limit,1/Math.E]],hot,2,dash)
       + curve(values.map((v,i)=>[i,v]),cold,2.5) + (length==null ? "" : dot(length,1/Math.E,ink));
   }
-  const {grid,curve,dot} = axes({x:[0,end],y:[0,1],xticks:[0,100,200,300,400,500,600],
-    xlabel:"Monte Carlo sweeps",ylabel:"Occupied fraction  ρ",title:"Density history",value:"ρ = "+fixed(f.rho,4)});
-  return grid + curve(f.history.map((v,i)=>[i,v]),cold,2.5) + dot(f.history.length-1,f.rho,ink);
+  const bounds = f.window ?? [Math.max(0,f.step-end),Math.max(end,f.step)];
+  const start = f.step+1-f.history.length, first = Math.max(start,bounds[0]);
+  const {grid,curve,dot} = axes({...timeAxis(bounds,"Monte Carlo sweeps"),y:[0,1],
+    ylabel:"Occupied fraction  ρ",title:"Density history",value:"ρ = "+fixed(f.rho,4)});
+  return grid + curve(f.history.slice(first-start).map((v,i)=>[first+i,v]),cold,2.5) + dot(f.step,f.rho,ink);
 }
 
-function info({params:{temp,mu,size,brush,radius},critical,field,rho,history,n,sigma,correlation},key) {
+function info({params:{temp,mu,size,brush,radius},critical,field,rho,step,n,sigma,correlation},key) {
   const {length,values} = correlation;
   const scale = length == null ? (values.length ? "Beyond plot" : "Uniform grid") : fixed(length)+" sites";
   const lower = temp < critical;
@@ -120,7 +122,7 @@ function info({params:{temp,mu,size,brush,radius},critical,field,rho,history,n,s
       ["Correlation range",scale],["Ising field h/J",fixed(field)]],
     caption:"Paint "+(brush==="fill" ? "liquid" : "vapour")+" · "+(radius===0 ? "one site" : "radius "+radius)+" · "+size+" × "+size,
     legend:legends[key],note:notes[key],
-    description:size+" by "+size+" periodic lattice after "+(history.length-1)+(history.length===2 ? " sweep. " : " sweeps. ")+pct(rho)+" occupied. Drag to paint.",
+    description:size+" by "+size+" periodic lattice after "+step+(step===1 ? " sweep. " : " sweeps. ")+pct(rho)+" occupied. Drag to paint.",
   };
 }
 

@@ -1,6 +1,6 @@
 import { define, range, choice } from "./kit/define.js";
 import { expansion, mixingEntropy } from "../js/mixing.js";
-import { axes } from "./stat-axes.js";
+import { axes, timeAxis } from "./stat-axes.js";
 import { ink, soft, hot, cold, label, stroke, round } from "./space.js";
 
 const modes = [["vacuum","Vacuum"],["distinct","Two gases"],["same","Same gas"]];
@@ -44,15 +44,20 @@ function limit({mode,x,ds,count}) {
   return grid+lines+dot(x*100,ds/count,ink,6.5);
 }
 
-function occupancy({mode,trace,x,t,la,lb,na,nb,count}) {
+function occupancy({mode,trace,x,t,la,lb,na,nb,count,window}) {
   const distinct = mode==="distinct";
-  const {grid,curve,dot} = axes({x:[0,duration],y:[0,100],xlabel:"Time (box crossings)",ylabel:"On the left (%)",
-    title:"Fraction on the left",value:"Uniform · "+amount(x),xticks:[0,1,2,3,4,5,6]});
+  const end = Math.max(duration,trace.at(-1).t), bounds = window ?? [end-duration,end];
+  const {grid,curve,dot} = axes({...timeAxis(bounds,"Time (box crossings)"),y:[0,100],ylabel:"On the left (%)",
+    title:"Fraction on the left",value:"Uniform · "+amount(x)});
   const fraction = ({la,lb}) => distinct ? 100*la/na:100*(la+lb)/count;
-  const frames = [...trace,{t,la,lb}];
-  return grid+curve([[0,x*100],[duration,x*100]],soft,2,'stroke-dasharray="6 5"')
-    +curve(frames.map(s=>[s.t,fraction(s)]),hot,2.6)+dot(t,fraction({la,lb}),hot)
-    +(distinct ? curve(frames.map(s=>[s.t,100*s.lb/nb]),cold,2.6)+dot(t,100*lb/nb,cold):"");
+  // Particles move between recorded samples. At the live edge show the
+  // current counts on the last tick until the next full step is recorded.
+  const last = {t:Math.min(t,bounds[1]),la,lb};
+  const frames = trace.filter(s=>s.t>=bounds[0]-1e-9 && s.t<last.t);
+  frames.push(last);
+  return grid+curve(bounds.map(v=>[v,x*100]),soft,2,'stroke-dasharray="6 5"')
+    +curve(frames.map(s=>[s.t,fraction(s)]),hot,2.6)+dot(last.t,fraction(last),hot)
+    +(distinct ? curve(frames.map(s=>[s.t,100*s.lb/nb]),cold,2.6)+dot(last.t,100*last.lb/nb,cold):"");
 }
 
 export const mixing = define({

@@ -424,3 +424,22 @@ article .contact-tex { margin:12px auto; font-size:20px }
 #stage:has(.lattice-grid),#chart:has(.bath-map) { touch-action:none }
 #stat-start button { flex:1 0 28% }
 .stats #compare p+p { margin-top:6px }
+
+/* The scrubber spans only the retained observations. */
+#live { min-width:86px; padding-inline:9px }
+#live::before { content:""; width:7px; height:7px; border-radius:50%; border:1.5px solid currentColor }
+#live:disabled { color:var(--blue); opacity:1 }
+#live:disabled::before { background:currentColor }
+#record-bar,#record-bar label { display:flex; align-items:center; gap:7px; font-size:13px; color:var(--soft) }
+#record-bar { justify-content:space-between; flex-wrap:wrap; margin-top:-6px; row-gap:2px }
+#moment { width:92px; height:30px; text-align:right; cursor:text; color:var(--ink); background:var(--well);
+  border:1px solid var(--edge); border-radius:var(--corner); padding:2px 7px; appearance:textfield }
+#moment::-webkit-inner-spin-button,#moment::-webkit-outer-spin-button { appearance:none; margin:0 }
+@media(max-width:700px) {
+  #record-bar { margin-top:-1px }
+  #moment { width:82px; font-size:16px }
+  #live { min-width:72px; padding-inline:5px; font-size:13px }
+  .stats #timeline { flex-wrap:nowrap }
+  .stats #play { flex:0 0 80px }
+  .stats #next,.stats #previous { padding-inline:5px }
+}

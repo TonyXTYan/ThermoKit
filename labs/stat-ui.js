@@ -101,17 +101,29 @@ export function statRender(run,plot,showMath,updateValues) {
   $("#compare").hidden = !demo.credit;
   $("#try p").textContent = demo.tryIt;
   if (demo.static) return;
-  $("#previous").disabled = demo.name==="lattice" ? frame.history.length===1 : run.t === 0;
-  $("#next").disabled = run.t >= run.end;
-  const status = Math.floor(run.t / demo.clock.step + 1e-9)*demo.clock.step;
-  $("#time").value = status;
+  const {start,head,cursor,span} = run.recording;
+  $("#previous").disabled = cursor<=start;
+  $("#next").disabled = false;
+  const slider = $("#time"), moment = $("#moment");
+  slider.min = start;
+  slider.max = head;
+  slider.value = cursor;
   // Occupation and level experiments include one preparation at t = 0.
-  const batches = demo.clock.unit==="batches";
-  const count = +status.toFixed(4)+(batches ? 1 : 0);
+  const shift = demo.clock.unit==="batches" ? 1 : 0;
+  const count = cursor+shift;
   const singular = {batches:"batch",sweeps:"sweep",attempts:"attempt",crossings:"crossing"};
   const unit = count===1 ? singular[demo.clock.unit] ?? demo.clock.unit : demo.clock.unit;
-  $("#leg").textContent = count+" "+unit;
-  $("#time").setAttribute("aria-valuetext",$("#leg").textContent);
+  const range = (start+shift)+"–"+(head+shift);
+  $("#record-range").textContent = "Recorded "+range;
+  $("#step-unit").textContent = unit;
+  moment.min = start+shift;
+  moment.max = +(head+span+shift).toFixed(6);
+  moment.step = demo.clock.step;
+  moment.title = "Jump to a position from "+moment.min+" to "+moment.max;
+  moment.setAttribute("aria-label","Jump to position in "+demo.clock.unit);
+  if (document.activeElement!==moment) moment.value = count;
+  slider.setAttribute("aria-label","Recorded "+demo.clock.unit);
+  slider.setAttribute("aria-valuetext",count+" "+unit+" · recorded "+range);
 }
 
 // A gesture uses the same scale as the diagram. Capture on the persistent

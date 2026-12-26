@@ -94,3 +94,13 @@ test also parses both downloaded SVGs for each experiment.
 * The wavelength ruler and the pressure plot use the same scales as the
   controls. Tests tap the ruler on a phone and drag the piston on desktop.
   Additional checks covered 320 px width and short tablet layouts.
+
+## Rolling playback
+
+The desktop and phone checks exercise playback beyond the former time
+limit, stepping from the oldest sample, opening a shared link while
+rewound, returning to live playback and resetting the recording.
+The width of the play button stays fixed while a drag pauses playback.
+The mixing checks include a shared position between two recorded
+observations. Focusing the jump field and leaving it unchanged must
+preserve the particle positions.

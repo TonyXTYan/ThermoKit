@@ -437,6 +437,25 @@ article .contact-tex { margin:12px auto; font-size:20px }
 #stage:has(.lattice-grid),#chart:has(.bath-map) { touch-action:none }
 #stat-start button { flex:1 0 28% }
 .stats #compare p+p { margin-top:6px }
+
+/* The scrubber spans only the retained observations. */
+#live { min-width:86px; padding-inline:9px }
+#live::before { content:""; width:7px; height:7px; border-radius:50%; border:1.5px solid currentColor }
+#live:disabled { color:var(--blue); opacity:1 }
+#live:disabled::before { background:currentColor }
+#record-bar,#record-bar label { display:flex; align-items:center; gap:7px; font-size:13px; color:var(--soft) }
+#record-bar { justify-content:space-between; flex-wrap:wrap; margin-top:-6px; row-gap:2px }
+#moment { width:92px; height:30px; text-align:right; cursor:text; color:var(--ink); background:var(--well);
+  border:1px solid var(--edge); border-radius:var(--corner); padding:2px 7px; appearance:textfield }
+#moment::-webkit-inner-spin-button,#moment::-webkit-outer-spin-button { appearance:none; margin:0 }
+@media(max-width:700px) {
+  #record-bar { margin-top:-1px }
+  #moment { width:82px; font-size:16px }
+  #live { min-width:72px; padding-inline:5px; font-size:13px }
+  .stats #timeline { flex-wrap:nowrap }
+  .stats #play { flex:0 0 80px }
+  .stats #next,.stats #previous { padding-inline:5px }
+}
 </style>
 </head>
 <body>
@@ -536,7 +555,12 @@ article .contact-tex { margin:12px auto; font-size:20px }
         <input type="range" min="0" step="0.001" id="time" aria-label="Position on path">
         <button id="next" aria-label="Next corner" title="Next corner"><i data-icon="next"></i></button>
         <button id="loop" hidden aria-pressed="false" aria-label="Repeat" title="Repeat"><i data-icon="repeat"></i><span>Repeat</span></button>
+        <button id="live" hidden title="Return to the latest recorded step and resume">Go live</button>
         <span id="leg"></span>
+      </div>
+      <div id="record-bar" hidden>
+        <span id="record-range"></span>
+        <label><input type="number" id="moment" inputmode="decimal" autocomplete="off" aria-label="Jump to step"><span id="step-unit"></span></label>
       </div>
       <div id="burner-ports" hidden>
         <span>Show on cycle</span>
@@ -1114,17 +1138,29 @@ function statRender(run,plot,showMath,updateValues) {
   $("#compare").hidden = !demo.credit;
   $("#try p").textContent = demo.tryIt;
   if (demo.static) return;
-  $("#previous").disabled = demo.name==="lattice" ? frame.history.length===1 : run.t === 0;
-  $("#next").disabled = run.t >= run.end;
-  const status = Math.floor(run.t / demo.clock.step + 1e-9)*demo.clock.step;
-  $("#time").value = status;
+  const {start,head,cursor,span} = run.recording;
+  $("#previous").disabled = cursor<=start;
+  $("#next").disabled = false;
+  const slider = $("#time"), moment = $("#moment");
+  slider.min = start;
+  slider.max = head;
+  slider.value = cursor;
   // Occupation and level experiments include one preparation at t = 0.
-  const batches = demo.clock.unit==="batches";
-  const count = +status.toFixed(4)+(batches ? 1 : 0);
+  const shift = demo.clock.unit==="batches" ? 1 : 0;
+  const count = cursor+shift;
   const singular = {batches:"batch",sweeps:"sweep",attempts:"attempt",crossings:"crossing"};
   const unit = count===1 ? singular[demo.clock.unit] ?? demo.clock.unit : demo.clock.unit;
-  $("#leg").textContent = count+" "+unit;
-  $("#time").setAttribute("aria-valuetext",$("#leg").textContent);
+  const range = (start+shift)+"–"+(head+shift);
+  $("#record-range").textContent = "Recorded "+range;
+  $("#step-unit").textContent = unit;
+  moment.min = start+shift;
+  moment.max = +(head+span+shift).toFixed(6);
+  moment.step = demo.clock.step;
+  moment.title = "Jump to a position from "+moment.min+" to "+moment.max;
+  moment.setAttribute("aria-label","Jump to position in "+demo.clock.unit);
+  if (document.activeElement!==moment) moment.value = count;
+  slider.setAttribute("aria-label","Recorded "+demo.clock.unit);
+  slider.setAttribute("aria-valuetext",count+" "+unit+" · recorded "+range);
 }
 
 // A gesture uses the same scale as the diagram. Capture on the persistent
@@ -1903,8 +1939,185 @@ const stepOf = (demo, end) => demo.clock.step ?? (Number.isFinite(end) ? end / 2
 
 return {randomFrom, Run, stepOf};
 })();
-// labs/machine.js
+// labs/recording.js
 const module12 = (() => {
+// Only the live gallery records. Explicit finite runs for slides, stills
+// and numerical tests use the same simulation with its ordinary clock.
+const { Run, randomFrom } = module11;
+
+const clamp = (n,lo,hi) => Math.max(lo,Math.min(hi,n));
+
+// The kit's mulberry32 increments its internal state by this constant on
+// every draw. Keep the cursor alongside the model so replay never depends
+// on how many animation frames elapsed or how often someone scrubbed.
+function stream(seed) {
+  let state = seed, next = randomFrom(seed);
+  return {
+    random() {
+      state = (state + 0x6d2b79f5) >>> 0;
+      return next();
+    },
+    get state() { return state; },
+    restore(s) { state = s; next = randomFrom(s); },
+  };
+}
+
+function recorder(demo, params, seed) {
+  const {step,end} = demo.clock;
+  const capacity = Math.round(end/step);
+  const stride = Math.ceil(capacity/32);
+  // Match the sampling grids in the models, including 20 ms intervals.
+  const rate = 1/step;
+  const tolerance = step<1 || demo.name==="entropy" ? 1e-8 : 1e-9;
+  const index = t => Math.floor(t*rate + Math.max(tolerance, Number.EPSILON*t*rate));
+  const at = i => +(i*step).toFixed(6);
+  const rng = stream(seed);
+  const sim = demo.simulate(params,rng);
+  let latest = 0, points = [], point0 = 0, checkpoints = [];
+  const first = () => Math.max(0,latest-capacity);
+  const mark = () => ({data:sim.save(),state:rng.state});
+
+  // The recorder retains small scalar traces separately from the sparse
+  // checkpoints. Full microstates are needed only every 'stride' samples.
+  function restart() {
+    latest = index(sim.t);
+    points = [];
+    point0 = latest;
+    checkpoints = [mark()];
+  }
+  restart();
+
+  function load({data,state}) {
+    if (!Number.isInteger(state) || state<0 || state>0xffffffff || !sim.load(data)) return false;
+    rng.restore(state);
+    return true;
+  }
+
+  function collect() {
+    const f = sim.frame();
+    const samples = f.history ?? f.trace;
+    if (!samples) return;
+    const begin = latest - samples.length + 1;
+    const kept = begin>first() ? points.slice(first()-point0,begin-point0) : [];
+    points = kept.concat(samples.slice(Math.max(0,first()-begin)));
+    point0 = Math.max(first(),Math.min(point0,begin));
+  }
+
+  function move(to) {
+    const old = index(sim.t), target = index(to);
+    // A backwards move, or a large jump through recorded time, starts
+    // at the closest saved state on the left. Keep the future intact.
+    if (to < sim.t || (target-old>stride && old<latest)) {
+      const saved = checkpoints.findLast(c => index(c.data.t)<=target);
+      if (!saved || !load(saved)) throw new Error("Missing recording checkpoint");
+    }
+    // Store at most one window plus the preceding checkpoint, even for
+    // fast-forward. The random generator is never reseeded at rollover.
+    let next = index(checkpoints.at(-1).data.t)+stride;
+    while (next <= target) {
+      sim.advance(at(next)-sim.t);
+      sim.t = at(next);
+      checkpoints.push(mark());
+      if (checkpoints.length>34) checkpoints.shift();
+      next += stride;
+    }
+    if (to>sim.t) {
+      sim.advance(to-sim.t);
+      sim.t = to;
+    }
+    if (target>latest) {
+      latest = target;
+      collect();
+      while (checkpoints.length>1 && index(checkpoints[1].data.t)<=first()) checkpoints.shift();
+    }
+  }
+
+  function frame() {
+    const f = sim.frame();
+    // Hide the future while scrubbing, without discarding its checkpoints.
+    if (points.length) {
+      const past = points.slice(0,index(sim.t)-point0+1);
+      if (f.history) f.history = past;
+      else f.trace = past;
+    }
+    if (f.paint) {
+      const {paint,restore} = f;
+      f.paint = (...args) => { paint(...args); restart(); };
+      f.restore = (...args) => {
+        if (!restore(...args)) return false;
+        restart();
+        return true;
+      };
+    }
+    f.window = [at(first()), at(first()+capacity)];
+    return f;
+  }
+
+  return {
+    get end() { return Infinity; },
+    get t() { return sim.t; },
+    get start() { return at(first()); },
+    get head() { return at(latest); },
+    get cursor() { return at(index(sim.t)); },
+    get span() { return end; },
+    get count() { return checkpoints.length; },
+    destroy() { sim.destroy?.(); },
+    set(settings,keys) {
+      if (!sim.set?.(settings,keys)) return false;
+      if (keys.includes("temp") || keys.includes("mu")) restart();
+      return true;
+    },
+    seek(t) {
+      move(clamp(t,at(first()),at(latest+capacity)));
+    },
+    advance(by) { if (Number.isFinite(by)) move(sim.t+by); },
+    frame,
+    write(options) {
+      if (latest>index(sim.t)) options.set("latest",this.head);
+      if (checkpoints[0].data.t>0) options.set("checkpoint",JSON.stringify(checkpoints[0]));
+    },
+    open(options) {
+      // Bound work for arbitrary URLs. A generated link names the checkpoint
+      // at most one stride before the oldest accessible sample.
+      const requested = Number(options.get("t"));
+      const t = Number.isFinite(requested) ? Math.max(0,requested) : 0;
+      const tail = Number(options.get("latest"));
+      const head = Number.isFinite(tail) ? Math.max(t,tail) : t;
+      const raw = options.get("checkpoint");
+      if (raw && raw.length<=32768) {
+        try {
+          const saved = JSON.parse(raw), time = saved?.data?.t;
+          if (Number.isFinite(time) && time>0 && time<=t && time<=1e12
+              && at(index(time))===time && index(head)-index(time)>=capacity
+              && index(head)-index(time)<capacity+stride && load(saved)) restart();
+        } catch { /* Ignore malformed checkpoint data. */ }
+      }
+      const limit = latest+capacity+stride-1;
+      const until = index(head)<=limit ? head : at(limit);
+      move(until);
+      move(clamp(t,at(first()),until));
+    },
+  };
+}
+
+// Run owns parameter validation, the frame cache and reset semantics.
+function galleryRun(demo,settings,{seed}={}) {
+  if (!demo.stats || demo.static) return new Run(demo,settings,{seed});
+  seed ??= Math.floor(Math.random()*2**32);
+  let recording;
+  const live = {...demo,simulate(params) {
+    recording = recorder(demo,params,seed);
+    return recording;
+  }};
+  const run = new Run(live,settings,{seed});
+  Object.defineProperty(run,"recording",{get:()=>recording});
+  return run;
+}
+
+return {galleryRun};
+})();
+// labs/machine.js
+const module13 = (() => {
 // The cycle is drawn slowly enough to follow. Advance in proportion to
 // shaft speed during motion, then hold dead centre to show heat transfer.
 function crankTimeline(path) {
@@ -1981,7 +2194,7 @@ const machineGuide = `<h3>A piston, a crank and a flywheel</h3>
 return {crankTimeline, cycleName, machineMath, machineSummary, machineGuide};
 })();
 // labs/focus.js
-const module13 = (() => {
+const module14 = (() => {
 // Only shade a chart interval when its horizontal axis really is the
 // cycle coordinate. Isochoric dwells can have zero angular width.
 function stageBand(x0,x1,y0,y1,colour="var(--accent)") {
@@ -1992,8 +2205,8 @@ function stageBand(x0,x1,y0,y1,colour="var(--accent)") {
 return {stageBand};
 })();
 // labs/flywheel.js
-const module14 = (() => {
-const { stageBand } = module13;
+const module15 = (() => {
+const { stageBand } = module14;
 const light = 0.04; // kg m²
 const left = 82, right = 484, top = 48, base = 254;
 const text = (x, y, value, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${value}</text>`;
@@ -2063,7 +2276,7 @@ function flywheelChart({ path, gas, leg, t }) {
 return {flywheelChart};
 })();
 // labs/space.js
-const module15 = (() => {
+const module16 = (() => {
 // The camera looks towards the centre of a bounding sphere. Screen y
 // points down. The two projections share the same axes and target.
 const rad = Math.PI/180;
@@ -2191,7 +2404,7 @@ function scene(camera,centre,distance,azimuth=45) {
 return {isoPitch, round, ink, soft, paper, wall, hot, cold, repeat, samples, label, stroke, add, cameraState, projectionCamera, basis, circle, scene};
 })();
 // js/thermo.js
-const module16 = (() => {
+const module17 = (() => {
 // Reversible, quasistatic paths of a fixed amount of monatomic gas.
 // Q enters the gas and W is done by the gas. 1 kPa·L = 1 (N/m)·m² = 1 J.
 // The molar gas constant R = N_A k_B in J/(mol K), from the defining SI constants
@@ -2421,8 +2634,8 @@ function carnot(n, hot, cold, ratio, V0 = 10, reverse = false, dim = 3, model = 
 return {R, defaultInteractions, virialCoefficients, corrections, state, entropyChange, process, paths, carnot};
 })();
 // labs/temperature.js
-const module17 = (() => {
-const { R } = module16;
+const module18 = (() => {
+const { R } = module17;
 
 const hottest = 40000;
 const temperatureKeys = ["startT", "finalT", "hot", "cold"];
@@ -2478,7 +2691,7 @@ function positionAt(T, { min, max }) {
 return {hottest, temperatureKeys, gasFloor, firstFloor, hotFloor, coldLimits, temperatureChange, temperatureRange, travel, temperatureAt, positionAt};
 })();
 // js/blackbody.js
-const module18 = (() => {
+const module19 = (() => {
 // Second radiation constant hc/k_B in nm·K, from the SI defining constants.
 const c2 = 6.62607015e-34 * 299792458 / 1.380649e-23 * 1e9;
 const xPeak = 4.965114231744276;
@@ -2558,9 +2771,9 @@ function blackbodyRGB(T) {
 return {peakMicrons, relativeRadiance, blackbodyRGB};
 })();
 // labs/colour.js
-const module19 = (() => {
-const { temperatureAt, temperatureChange, temperatureRange, travel } = module17;
-const { blackbodyRGB } = module18;
+const module20 = (() => {
+const { temperatureAt, temperatureChange, temperatureRange, travel } = module18;
+const { blackbodyRGB } = module19;
 
 // A fixed false-colour scale keeps the same temperature comparable between
 // experiments. Log spacing leaves room for the most common range (100–1500 K)
@@ -2641,11 +2854,11 @@ function referenceSetting(run, target) {
 return {thermalRGB, particleRGB, temperatureKey, temperatureScale, referenceSetting};
 })();
 // labs/contact.js
-const module20 = (() => {
+const module21 = (() => {
 const { randomFrom } = module11;
-const { scene, projectionCamera, isoPitch, ink, soft, paper, hot, cold, label, stroke, round } = module15;
+const { scene, projectionCamera, isoPitch, ink, soft, paper, hot, cold, label, stroke, round } = module16;
 const { pair, small, signedEntropy } = module6;
-const { thermalRGB } = module19;
+const { thermalRGB } = module20;
 
 // The two cells are shown side by side, each about its own centre. The link
 // between them carries heat only. In 2D every trajectory lies in the xz plane.
@@ -2763,7 +2976,7 @@ function contactStage(frame) {
 return {flightStep, contactSpace, contactStage};
 })();
 // js/entropy.js
-const module21 = (() => {
+const module22 = (() => {
 // Stars and bars. Keep integer multiplicities exact until taking logs or ratios.
 function multiplicity(n,q) {
   if (!Number.isSafeInteger(n) || n<1 || !Number.isSafeInteger(q) || q<0) throw new RangeError("Invalid oscillator or quantum count");
@@ -2798,14 +3011,19 @@ function prepare(n,q,random) {
   return sites;
 }
 
+const sum = xs => xs.reduce((a,b)=>a+b,0);
+const integers = (xs,length,max) => Array.isArray(xs) && xs.length===length
+  && xs.every(x=>Number.isSafeInteger(x) && x>=0 && x<=max);
+const copyMove = move => move && {donor:move.donor, indices:[...move.indices], step:move.step};
+
 // Pick an ordered cross-solid pair uniformly. If the donor is empty, retain
 // the state and count that attempt too. This makes each move and its reverse
 // equally likely, so the walk samples the uniform microcanonical ensemble.
 function exchange({n,share},{random}) {
   const total = 2*n, initial = Math.round(total*share/100);
   const splits = Array.from({length:total+1},(_,a)=>einstein(n,total,a));
-  const counts = splits.map(()=>0);
-  const sites = [prepare(n,initial,random), prepare(n,total-initial,random)];
+  let counts = splits.map(()=>0);
+  let sites = [prepare(n,initial,random), prepare(n,total-initial,random)];
   let a = initial, steps = 0, last = null;
   function attempt() {
     const donor = +(random()<.5), i = Math.floor(random()*n), j = Math.floor(random()*n);
@@ -2820,6 +3038,36 @@ function exchange({n,share},{random}) {
   }
   return {
     t:0,
+    save() {
+      return {t:this.t,sites:sites.map(row=>[...row]),counts:[...counts],last:copyMove(last)};
+    },
+    load(data) {
+      if (!data) return false;
+      const {t,sites:rows,counts:visits,last:move} = data;
+      if (!Number.isSafeInteger(t) || t<0 || !Array.isArray(rows) || rows.length!==2
+          || !rows.every(row=>integers(row,n,total)) || !integers(visits,total+1,t)
+          || sum(visits)!==t) return false;
+      const q = sum(rows[0]);
+      if (q+sum(rows[1])!==total) return false;
+      // Rejected attempts since the last transfer all count at the current split.
+      if (move===null) {
+        if (q!==initial || visits[q]!==t) return false;
+      } else {
+        if (!move) return false;
+        const {donor,indices,step} = move;
+        if ((donor!==0 && donor!==1) || !integers(indices,2,n-1)
+            || !Number.isSafeInteger(step) || step<1 || step>t
+            || !rows[1-donor][indices[1-donor]] || visits[q]<t-step+1) return false;
+        const prior = q+(donor ? -1:1);
+        if (Math.abs(prior-initial)>step-1 || (step>1 && !visits[prior])) return false;
+      }
+      sites = rows.map(row=>[...row]);
+      counts = [...visits];
+      a = q;
+      last = copyMove(move);
+      this.t = steps = t;
+      return true;
+    },
     advance(by) {
       this.t += by;
       while (steps<Math.floor(this.t+1e-8)) attempt();
@@ -2834,18 +3082,18 @@ function exchange({n,share},{random}) {
 return {multiplicity, einstein, largeSolid, exchange};
 })();
 // labs/stat-axes.js
-const module22 = (() => {
+const module23 = (() => {
 // Common coordinates for the statistical mechanics plots, in SVG units.
-const { label, stroke, hot, ink, soft, round } = module15;
+const { label, stroke, hot, ink, soft, round } = module16;
 
 const ticks = ([a,b]) => Array.from({length:5},(_,i)=>a+(b-a)*i/4);
 const tick = v => String(+v.toPrecision(4)).replace("-", "−");
-function axes({x:xs,y:ys,xlabel,ylabel,xticks=ticks(xs),yticks=ticks(ys),title="",value=""}) {
+function axes({x:xs,y:ys,xlabel,ylabel,xticks=ticks(xs),yticks=ticks(ys),title="",value="",xtickLabel=tick,ytickLabel=tick}) {
   const x = v => round(79+410*(v-xs[0])/(xs[1]-xs[0]));
   const y = v => round(258-218*(v-ys[0])/(ys[1]-ys[0]));
   const grid = label(8,22,title,ink,18,"start")+label(502,22,value,soft,18,"end")
-    + xticks.map(v=>stroke("M"+x(v)+" 40V258","var(--grid)",1)+label(x(v),279,tick(v),soft,16)).join("")
-    + yticks.map(v=>stroke("M79 "+y(v)+"H489","var(--grid)",1)+label(70,y(v)+5,tick(v),soft,16,"end")).join("")
+    + xticks.map(v=>stroke("M"+x(v)+" 40V258","var(--grid)",1)+label(x(v),279,xtickLabel(v),soft,16)).join("")
+    + yticks.map(v=>stroke("M79 "+y(v)+"H489","var(--grid)",1)+label(70,y(v)+5,ytickLabel(v),soft,16,"end")).join("")
     + stroke("M79 40V258H489","var(--edge)",1.4)
     + label(284,307,xlabel,ink,18)
     + '<g transform="translate(16 149) rotate(-90)">'+label(0,0,ylabel,ink,18)+'</g>';
@@ -2856,14 +3104,22 @@ function axes({x:xs,y:ys,xlabel,ylabel,xticks=ticks(xs),yticks=ticks(ys),title="
   return {x,y,grid,curve,dot};
 }
 
-return {axes};
+// Once the plot starts scrolling, keep tick labels stationary and put
+// the newest recorded sample at zero. Scrubbing leaves that origin fixed.
+function timeAxis([lo,hi],xlabel) {
+  const xticks = Array.from({length:7},(_,i)=>lo+(hi-lo)*i/6);
+  return { x:[lo,hi], xticks, xlabel:lo>0 ? xlabel+" · 0 = latest" : xlabel,
+    xtickLabel:v=>tick(round(lo>0 ? v-hi : v)) };
+}
+
+return {axes, timeAxis};
 })();
 // labs/entropy.js
-const module23 = (() => {
+const module24 = (() => {
 const { define, range, choice } = module10;
-const { exchange, largeSolid, multiplicity } = module21;
-const { axes } = module22;
-const { ink, soft, hot, cold, paper, label, stroke, round } = module15;
+const { exchange, largeSolid, multiplicity } = module22;
+const { axes } = module23;
+const { ink, soft, hot, cold, paper, label, stroke, round } = module16;
 
 function circle(x,y,r,fill,colour,width=2,opacity=1) {
   return `<circle cx="${round(x)}" cy="${round(y)}" r="${round(r)}" fill="${fill}" stroke="${colour}" stroke-width="${width}" fill-opacity="${opacity}"/>`;
@@ -2997,7 +3253,7 @@ const entropy = define({
 return {entropy};
 })();
 // js/mixing.js
-const module24 = (() => {
+const module25 = (() => {
 // Thermodynamic entropy difference in kB, ideal gas in an insulated rigid
 // container. For two filled chambers equal density makes x both the volume
 // fraction on the left and its mole fraction. The vacuum starts on the right.
@@ -3015,6 +3271,8 @@ const bounce = x => 1-Math.abs(x-2*Math.floor(x/2)-1);
 // Time is measured in box widths travelled at the one-axis thermal speed.
 // Initial Cartesian velocities are independent unit normal variates.
 function expansion({mode,count,left},{random}) {
+  const rate = 50, intervals = 6*rate;
+  const tick = t => Math.floor(t*rate+Math.max(1e-8,Number.EPSILON*t*rate));
   const x = Math.round(count*left/100)/count;
   const na = mode==="vacuum" ? count : Math.round(x*count), nb = count-na;
   const ds = mixingEntropy(mode,count,x);
@@ -3040,8 +3298,22 @@ function expansion({mode,count,left},{random}) {
   return {
     t:0,
     advance(by) {
-      this.t += by;
-      while (trace.length/50<=this.t+1e-10) trace.push(measure(trace.length/50));
+      const t = this.t+by, end = tick(t);
+      if (!(by>0 && Number.isSafeInteger(end))) return;
+      // The initial velocities give the exact positions at any time.
+      for (let n=Math.max(tick(this.t)+1,end-intervals);n<=end;n++) trace.push(measure(n/rate));
+      if (trace.length>intervals+1) trace.splice(0,trace.length-intervals-1);
+      this.t = Math.abs(t-end/rate)<1e-10 ? end/rate : t;
+    },
+    save() {
+      return {t:this.t};
+    },
+    load(data) {
+      if (!Number.isFinite(data?.t) || data.t<0 || !Number.isSafeInteger(tick(data.t))) return false;
+      this.t = data.t;
+      trace.length = 0;
+      trace.push(measure(tick(data.t)/rate));
+      return true;
     },
     frame() {
       const {t} = this;
@@ -3054,11 +3326,11 @@ function expansion({mode,count,left},{random}) {
 return {mixingEntropy, expansion};
 })();
 // labs/mixing.js
-const module25 = (() => {
+const module26 = (() => {
 const { define, range, choice } = module10;
-const { expansion, mixingEntropy } = module24;
-const { axes } = module22;
-const { ink, soft, hot, cold, label, stroke, round } = module15;
+const { expansion, mixingEntropy } = module25;
+const { axes, timeAxis } = module23;
+const { ink, soft, hot, cold, label, stroke, round } = module16;
 
 const modes = [["vacuum","Vacuum"],["distinct","Two gases"],["same","Same gas"]];
 const duration = 6;
@@ -3101,15 +3373,20 @@ function limit({mode,x,ds,count}) {
   return grid+lines+dot(x*100,ds/count,ink,6.5);
 }
 
-function occupancy({mode,trace,x,t,la,lb,na,nb,count}) {
+function occupancy({mode,trace,x,t,la,lb,na,nb,count,window}) {
   const distinct = mode==="distinct";
-  const {grid,curve,dot} = axes({x:[0,duration],y:[0,100],xlabel:"Time (box crossings)",ylabel:"On the left (%)",
-    title:"Fraction on the left",value:"Uniform · "+amount(x),xticks:[0,1,2,3,4,5,6]});
+  const end = Math.max(duration,trace.at(-1).t), bounds = window ?? [end-duration,end];
+  const {grid,curve,dot} = axes({...timeAxis(bounds,"Time (box crossings)"),y:[0,100],ylabel:"On the left (%)",
+    title:"Fraction on the left",value:"Uniform · "+amount(x)});
   const fraction = ({la,lb}) => distinct ? 100*la/na:100*(la+lb)/count;
-  const frames = [...trace,{t,la,lb}];
-  return grid+curve([[0,x*100],[duration,x*100]],soft,2,'stroke-dasharray="6 5"')
-    +curve(frames.map(s=>[s.t,fraction(s)]),hot,2.6)+dot(t,fraction({la,lb}),hot)
-    +(distinct ? curve(frames.map(s=>[s.t,100*s.lb/nb]),cold,2.6)+dot(t,100*lb/nb,cold):"");
+  // Particles move between recorded samples. At the live edge show the
+  // current counts on the last tick until the next full step is recorded.
+  const last = {t:Math.min(t,bounds[1]),la,lb};
+  const frames = trace.filter(s=>s.t>=bounds[0]-1e-9 && s.t<last.t);
+  frames.push(last);
+  return grid+curve(bounds.map(v=>[v,x*100]),soft,2,'stroke-dasharray="6 5"')
+    +curve(frames.map(s=>[s.t,fraction(s)]),hot,2.6)+dot(last.t,fraction(last),hot)
+    +(distinct ? curve(frames.map(s=>[s.t,100*s.lb/nb]),cold,2.6)+dot(last.t,100*last.lb/nb,cold):"");
 }
 
 const mixing = define({
@@ -3157,7 +3434,7 @@ const mixing = define({
 return {mixing};
 })();
 // js/boltzmann.js
-const module26 = (() => {
+const module27 = (() => {
 // An exactly six-level canonical system. Each of the g distinct states at
 // the first excited energy has the same weight. Other levels are singlets.
 // T and gap = Δ/k_B are in kelvin. mean is in units of Δ, S and C in k_B.
@@ -3190,11 +3467,11 @@ function drawLevel(prob, random) {
 return {boltzmann, drawLevel};
 })();
 // labs/boltzmann.js
-const module27 = (() => {
+const module28 = (() => {
 const { define, range } = module10;
-const { ink, soft, hot, cold, paper, label, stroke, samples, repeat } = module15;
-const { axes } = module22;
-const { boltzmann, drawLevel } = module26;
+const { ink, soft, hot, cold, paper, label, stroke, samples, repeat } = module16;
+const { axes } = module23;
+const { boltzmann, drawLevel } = module27;
 
 const atoms = 42;
 const levels = ["0","Δ","2Δ","3Δ","4Δ","5Δ"];
@@ -3204,7 +3481,7 @@ const tick = t => Math.floor(t+1e-9);
 
 function simulate(params,{random}) {
   const law = boltzmann(params);
-  const totals = levels.map(()=>0);
+  let totals = levels.map(()=>0);
   let batch, counts;
   function prepare() {
     counts = levels.map(()=>0);
@@ -3218,6 +3495,28 @@ function simulate(params,{random}) {
   prepare();
   return {
     t:0,
+    save() {
+      return {t:this.t,batch:[...batch],totals:[...totals]};
+    },
+    load(data) {
+      if (!data) return false;
+      const {t,batch:sample,totals:all} = data;
+      if (!Number.isSafeInteger(t) || t<0 || !Number.isSafeInteger((t+1)*atoms)
+          || !Array.isArray(sample) || sample.length!==atoms
+          || !Array.isArray(all) || all.length!==levels.length) return false;
+      const current = levels.map(()=>0);
+      for (const i of sample) {
+        if (!Number.isInteger(i) || i<0 || i>=levels.length) return false;
+        current[i]++;
+      }
+      if (!all.every((n,i)=>Number.isSafeInteger(n) && n>=current[i])
+          || all.reduce((a,b)=>a+b,0)!==(t+1)*atoms) return false;
+      this.t = t;
+      counts = current;
+      batch = [...sample];
+      totals = [...all];
+      return true;
+    },
     advance(by) {
       const end = this.t+by;
       for (let n=tick(this.t); n<tick(end); n++) prepare();
@@ -3305,7 +3604,7 @@ const boltzmannLab = define({
 return {boltzmannLab};
 })();
 // js/brownian.js
-const module28 = (() => {
+const module29 = (() => {
 // Stokes–Einstein diffusion of a spherical tracer with no slip in bulk fluid.
 // Radius in μm, viscosity in mPa s. Return D in μm²/s from SI base units.
 function diffusion(T,radius,viscosity) {
@@ -3316,24 +3615,50 @@ function diffusion(T,radius,viscosity) {
 // A microscope sees two coordinates of each independent 3D Brownian motion.
 // Exact Gaussian increments on a 20 ms time grid. All tracers start at zero.
 function suspension({bath,radius,viscosity,tracers},{random}) {
-  const D = diffusion(bath,radius,viscosity), sigma = Math.sqrt(2*D/50);
+  const rate = 50, intervals = 6*rate;
+  const tick = t => Math.floor(t*rate+Math.max(1e-8,Number.EPSILON*t*rate));
+  const D = diffusion(bath,radius,viscosity), sigma = Math.sqrt(2*D/rate);
   const xy = new Float64Array(2*tracers);
-  const trace = [{time:0,x:0,y:0,msd:0}];
   function step() {
-    let sum = 0;
     for (let i=0;i<xy.length;i+=2) {
       const r = sigma*Math.sqrt(-2*Math.log1p(-random())), a = 2*Math.PI*random();
       xy[i] += r*Math.cos(a);
       xy[i+1] += r*Math.sin(a);
-      sum += xy[i]**2+xy[i+1]**2;
     }
-    trace.push({time:trace.length/50,x:xy[0],y:xy[1],msd:sum/tracers});
   }
+  function measure(n) {
+    let sum = 0;
+    for (let i=0;i<xy.length;i+=2) sum += xy[i]**2+xy[i+1]**2;
+    return {time:n/rate,x:xy[0],y:xy[1],msd:sum/tracers};
+  }
+  const trace = [measure(0)];
   return {
     t:0,
     advance(by) {
-      this.t += by;
-      while (trace.length<=Math.floor(this.t*50+1e-8)) step();
+      const t = this.t+by, end = tick(t);
+      if (!(by>0 && Number.isSafeInteger(end))) return;
+      // Keep integrating from the original release even after its trace expires.
+      for (let n=tick(this.t)+1;n<=end;n++) {
+        step();
+        if (n>=end-intervals) trace.push(measure(n));
+      }
+      if (trace.length>intervals+1) trace.splice(0,trace.length-intervals-1);
+      this.t = Math.abs(t-end/rate)<1e-10 ? end/rate : t;
+    },
+    save() {
+      return {t:this.t,xy:[...xy]};
+    },
+    load(data) {
+      if (!Number.isFinite(data?.t) || data.t<0 || !Number.isSafeInteger(tick(data.t))
+        || !Array.isArray(data.xy) || data.xy.length!==xy.length) return false;
+      const n = tick(data.t);
+      // For a JS number below 1, Box–Muller gives r ≤ σ√(106 ln 2) < 9σ.
+      for (const v of data.xy) if (!Number.isFinite(v) || Math.abs(v)>9*sigma*n) return false;
+      this.t = data.t;
+      xy.set(data.xy);
+      trace.length = 0;
+      trace.push(measure(n));
+      return true;
     },
     frame() {
       const {time,msd} = trace.at(-1);
@@ -3345,22 +3670,33 @@ function suspension({bath,radius,viscosity,tracers},{random}) {
 return {diffusion, suspension};
 })();
 // labs/brownian.js
-const module29 = (() => {
+const module30 = (() => {
 const { define, range, choice } = module10;
-const { suspension } = module28;
-const { axes } = module22;
-const { ink, soft, hot, cold, paper, label, stroke, round } = module15;
+const { suspension } = module29;
+const { axes, timeAxis } = module23;
+const { ink, soft, hot, cold, paper, label, stroke, round } = module16;
 
 const duration = 6;
 const fixed = v => v.toFixed(3);
 const radii = ({xy,tracers}) => Array.from({length:tracers},(_,i)=>Math.hypot(xy[2*i],xy[2*i+1]));
 
-// A fixed, calibrated microscope field, not a reflecting container. Include
-// tracers beyond this field in every ensemble average and distribution.
-function stage({trace,tracers,xy,theory,params}) {
+const visibleTrack = ({trace,window}) => window
+  ? trace.filter(p=>p.time>=window[0]-1e-9 && p.time<=window[1]+1e-9) : trace;
+
+// Keep the scale fixed. Pan only as far as needed to show the trail.
+// If it spans more than the field, keep its moving tip in view.
+function stage(frame) {
+  const {tracers,xy,theory,params} = frame, trace = visibleTrack(frame);
   const magnification = Number(params?.zoom ?? 1.5), scale = 20*magnification;
   const bar = magnification===1 ? 5 : magnification===1.5 ? 3 : 2;
-  const x = u => round(255+scale*u), y = v => round(153-scale*v);
+  function pan(key,half) {
+    const points = trace.map(p=>scale*p[key]), tip = points.at(-1);
+    const lo = Math.max(...points)-half, hi = Math.min(...points)+half;
+    const centre = lo>hi ? (lo+hi)/2 : Math.max(lo,Math.min(hi,0));
+    return Math.max(tip-half,Math.min(tip+half,centre));
+  }
+  const dx = pan("x",215), dy = pan("y",96);
+  const x = u => round(255+scale*u-dx), y = v => round(153-scale*v+dy);
   const window = '<rect x="15" y="37" width="480" height="232" rx="4"/>';
   const clip = '<defs><clipPath id="microscope">'+window+'</clipPath></defs>';
   const panel = '<g fill="var(--well)" stroke="var(--edge)" stroke-width="1.5">'+window+'</g>';
@@ -3370,49 +3706,58 @@ function stage({trace,tracers,xy,theory,params}) {
   let cloud = "", visible = 0;
   for (let i=0;i<tracers;i++) {
     const u = xy[2*i], v = xy[2*i+1];
-    if (Math.abs(u)*scale<=240 && Math.abs(v)*scale<=116) visible++;
+    if (Math.abs(u*scale-dx)<=240 && Math.abs(v*scale-dy)<=116) visible++;
     if (i) cloud += dot(u,v,3.3,soft,.78);
   }
-  const ring = `<circle cx="255" cy="153" r="${round(scale*Math.sqrt(theory))}" fill="none" stroke="${cold}" stroke-width="2.3" stroke-dasharray="6 5"/>`;
+  const ring = `<circle cx="${x(0)}" cy="${y(0)}" r="${round(scale*Math.sqrt(theory))}" fill="none" stroke="${cold}" stroke-width="2.3" stroke-dasharray="6 5"/>`;
+  const cross = stroke("M"+round(x(0)-8)+" "+y(0)+"h16m-8 -8v16",ink,2);
   return label(15,23,"One track",hot,20,"start")+label(495,23,visible+" / "+tracers+" in view",soft,19,"end")
     +clip+panel+'<g clip-path="url(#microscope)" stroke-linejoin="round">'
     +cloud+ring+stroke(path,paper,5)+stroke(path,hot,2.4)
-    +stroke("M247 153H263M255 145V161",ink,2)+dot(xy[0],xy[1],7.5,paper)+dot(xy[0],xy[1],5.5,hot)+"</g>"
+    +cross+dot(xy[0],xy[1],7.5,paper)+dot(xy[0],xy[1],5.5,hot)+"</g>"
     +stroke("M18 289v10m0 -5h"+(scale*bar)+"m0 -5v10",ink,2)+label(29+scale*bar,301,bar+" μm",ink,19,"start")
     +label(495,301,"RMS radius · "+Math.sqrt(theory).toFixed(2)+" μm",cold,19,"end");
 }
 
-function msdPlot({D,trace,time,msd,theory}) {
-  const top = 24, beyond = trace.some(p=>p.msd>top);
-  const {x,y,grid,curve,dot} = axes({x:[0,duration],y:[0,top],xlabel:"Time (s)",ylabel:"Mean r² (μm²)",
-    title:"Ensemble mean",value:beyond ? "Some samples above scale":msd.toFixed(2)+" μm²",
-    xticks:[0,1,2,3,4,5,6]});
+// Retain the initial scale until the cloud outgrows it, then enlarge in
+// discrete steps with simple tick values.
+function upper(base,value) {
+  if (value<=base) return base;
+  const step = 2*10**(Math.ceil(Math.log10(value))-1);
+  return Math.ceil(value/step)*step;
+}
+
+function msdPlot(frame) {
+  const {D,time,msd,theory,window} = frame, trace = visibleTrack(frame);
+  const end = Math.max(duration,time), bounds = window ?? [end-duration,end];
+  const top = upper(24,Math.max(4*D*bounds[1],...trace.map(p=>p.msd)));
+  const {grid,curve,dot} = axes({...timeAxis(bounds,"Time (s)"),y:[0,top],ylabel:"Mean r² (μm²)",
+    ytickLabel:v=>v>=1e6 ? v/1e6+"M" : v>=1e4 ? v/1e3+"k" : String(v),
+    title:"Ensemble mean",value:msd.toFixed(2)+" μm²"});
   const measured = curve(trace.map(p=>[p.time,p.msd]),hot,2.5);
-  const sample = msd>top ? stroke("M"+(x(time)-6)+" "+y(top)+"l6 -8 6 8Z",hot,1,hot):dot(time,msd,hot);
-  return grid+curve([[0,0],[duration,4*D*duration]],cold)
-    +'<defs><clipPath id="msd"><rect x="77" y="40" width="415" height="220"/></clipPath></defs>'
-    +'<g clip-path="url(#msd)" stroke-linejoin="round">'+measured+'</g>'+dot(time,theory,cold,5)+sample;
+  return grid+curve(bounds.map(t=>[t,4*D*t]),cold)
+    +'<g stroke-linejoin="round">'+measured+'</g>'+dot(time,theory,cold)+dot(time,msd,hot);
 }
 
 function distribution(f) {
-  const {theory,tracers} = f, range = 10;
+  const {theory,tracers} = f, distances = radii(f).sort((a,b)=>a-b);
+  const radius = Math.sqrt(theory), range = upper(10,Math.max(2*radius,distances.at(-1)));
   const {grid,curve} = axes({x:[0,range],y:[0,100],xlabel:"Distance from start (μm)",ylabel:"Within radius (%)",
-    title:"Cumulative fraction",value:"t = "+f.time.toFixed(2)+" s",xticks:[0,2,4,6,8,10]});
+    title:"Cumulative fraction",value:"t = "+f.time.toFixed(2)+" s",xticks:Array.from({length:6},(_,i)=>i*range/5)});
   // Integrating the isotropic planar Gaussian gives 1 − exp(−r²/(4Dt)).
   const exact = Array.from({length:201},(_,i)=>{
     const r = range*i/200;
     return [r,theory ? -100*Math.expm1(-r*r/theory):100];
   });
   if (theory===0) return grid+curve(exact,cold,5)+curve([[0,100],[range,100]],hot,2);
-  const steps = [[0,0]], distances = radii(f).sort((a,b)=>a-b);
+  const steps = [[0,0]];
   let percentage = 0;
-  for (let i=0;i<tracers && distances[i]<=range;i++) {
+  for (let i=0;i<tracers;i++) {
     steps.push([distances[i],percentage]);
     percentage = 100*(i+1)/tracers;
     steps.push([distances[i],percentage]);
   }
   steps.push([range,percentage]);
-  const radius = Math.sqrt(theory);
   return grid+curve(exact,cold,3.5)+curve(steps,hot,2)
     +curve([[radius,0],[radius,100]],cold,1.8,'stroke-dasharray="6 5"');
 }
@@ -3452,6 +3797,7 @@ const brownian = define({
   presets:[["1×",{zoom:"1"}],["1.5×",{zoom:"1.5"}],["3×",{zoom:"3"}]],
   tryIt:"Compare small and large beads at the same time. Then raise the number of tracers. Does the measured curve follow the prediction more closely?",
   guide:`<h2>A random walk in a fluid</h2><p>Observe a planar projection of dilute, independent spherical tracers in a bulk fluid. All tracks start at the origin. Each represents a separate run. Symbols are enlarged for visibility, and the edge of the field is not a wall.</p>
+    <p>The microscope follows one tracer. Its trail shows up to six seconds of motion. The cross and ring can leave the field as it pans. All distances are measured from the original release. Magnification changes only the view. Once the first six seconds have passed, changing the fluid or the tracers starts a new run.</p>
     <h3>Drag and diffusion</h3><p>For a sphere with no slip, Stokes drag per unit speed is 6πηa, where η is the dynamic viscosity and a the particle radius. The Einstein relation divides kBT by this drag coefficient to obtain D. The sliders vary viscosity and temperature independently in a hypothetical liquid.</p>
     <h3>From one track to an ensemble</h3><p>At times long compared with momentum relaxation, each projected displacement component is Gaussian with variance 2Dt. We sample each coordinate at 20 ms intervals with that increment law. Lines join sampled points. A third, unobserved direction would add another 2Dt to the full mean squared distance.</p>
     <p>At t &gt; 0 the projected fraction within radius r is 1 − exp[−r²/(4Dt)]. At the root-mean-square radius this gives 1 − 1/e ≈ 63.2%. Divide the measured mean r² by 4t to estimate D.</p>
@@ -3463,7 +3809,7 @@ const brownian = define({
 return {brownian};
 })();
 // js/ising.js
-const module30 = (() => {
+const module31 = (() => {
 // Ferromagnetic square lattice. Energies and the uniform field are in units
 // of the coupling J > 0, temperature in J/kB. Spins are +1 or −1.
 const isingCritical = 2 / Math.asinh(1);
@@ -3477,6 +3823,30 @@ function spontaneous(temp) {
 
 const flipCost = (spin, neighbours, field) => 2 * spin * (neighbours + field);
 const acceptance = (delta, temp) => delta <= 0 ? 1 : Math.exp(-delta / temp);
+
+// Both the magnet and lattice gas pack six sites per URL-safe character.
+// A set bit denotes a positive spin or an occupied site.
+const digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+function packSites(cells) {
+  let code = "";
+  for (let i = 0; i < cells.length; i += 6) {
+    let bits = 0;
+    for (let k = 0; k < 6; k++) if (cells[i+k] > 0) bits |= 1 << k;
+    code += digits[bits];
+  }
+  return code;
+}
+
+function unpackSites(code, n) {
+  if (typeof code !== "string" || code.length !== Math.ceil(n/6)) return null;
+  const cells = new Uint8Array(n);
+  for (let i = 0; i < n; i += 6) {
+    const bits = digits.indexOf(code[i/6]);
+    if (bits < 0 || (i+6 > n && bits >> (n-i))) return null;
+    for (let k = 0; k < 6 && i+k < n; k++) cells[i+k] = (bits >> k) & 1;
+  }
+  return cells;
+}
 
 // One sweep means L² uniformly random proposals with replacement. Each
 // proposal has a symmetric reverse, so Metropolis acceptance yields the
@@ -3499,11 +3869,15 @@ function squareIsing({ size, temp, field, start }, random) {
   }
   // Store integer bond energy and signed spin count separately. Each
   // undirected bond appears once in the initial energy.
-  let bonds = 0, moment = 0;
-  for (let i = 0; i < n; i++) {
-    bonds -= spin[i] * (spin[right[i]] + spin[below[i]]);
-    moment += spin[i];
+  let bonds, moment;
+  function recount() {
+    bonds = moment = 0;
+    for (let i = 0; i < n; i++) {
+      bonds -= spin[i] * (spin[right[i]] + spin[below[i]]);
+      moment += spin[i];
+    }
   }
+  recount();
   const table = new Float64Array(18);
   for (const s of [-1, 1]) {
     for (let q = -4; q <= 4; q += 2) {
@@ -3516,6 +3890,14 @@ function squareIsing({ size, temp, field, start }, random) {
   return {
     initial: read(null),
     snapshot: () => spin.slice(),
+    grid: () => packSites(spin),
+    restore(grid, flips) {
+      const bits = unpackSites(grid, n);
+      if (!bits) return null;
+      for (let i = 0; i < n; i++) spin[i] = 2 * bits[i] - 1;
+      recount();
+      return read(flips == null ? null : flips / n);
+    },
     sweep() {
       let accepted = 0;
       for (let j = 0; j < n; j++) {
@@ -3533,14 +3915,14 @@ function squareIsing({ size, temp, field, start }, random) {
   };
 }
 
-return {isingCritical, spontaneous, flipCost, acceptance, squareIsing};
+return {isingCritical, spontaneous, flipCost, acceptance, packSites, unpackSites, squareIsing};
 })();
 // labs/ising.js
-const module31 = (() => {
+const module32 = (() => {
 const { define, range, choice } = module10;
-const { label, stroke, hot, cold, ink, soft, round, samples } = module15;
-const { axes } = module22;
-const { isingCritical, spontaneous, squareIsing } = module30;
+const { label, stroke, hot, cold, ink, soft, round, samples } = module16;
+const { axes, timeAxis } = module23;
+const { isingCritical, spontaneous, squareIsing } = module31;
 
 const end = 600;
 const fmt = x => x.toFixed(3).replace("-", "−");
@@ -3548,22 +3930,43 @@ const percent = x => (100*x).toFixed(1) + "%";
 const signed = x => (x > 0 ? "+" : "") + fmt(x);
 
 function simulate(params, { random }) {
-  const model = squareIsing(params, random), history = [model.initial];
-  let sum = 0, abs = 0;
+  const model = squareIsing(params, random), n = params.size ** 2;
+  let step = 0, sum = 0, abs = 0, history = [model.initial];
+  const reading = s => step ? { ...s, mean: sum / step, order: abs / step } : s;
   return {
     t: 0,
+    save() {
+      const flips = step ? Math.round(n * history.at(-1).accepted) : null;
+      return { t: step, grid: model.grid(), flips, sum, abs };
+    },
+    load(data) {
+      if (!data) return false;
+      const { t, grid, flips, sum: total, abs: magnitude } = data;
+      if (!Number.isSafeInteger(t) || t < 0 || !Number.isFinite(total) || !Number.isFinite(magnitude)
+          || Math.abs(total) > magnitude || magnitude > t
+          || (t ? !Number.isInteger(flips) || flips < 0 || flips > n : flips !== null)) return false;
+      const state = model.restore(grid, flips);
+      if (!state) return false;
+      this.t = step = t;
+      sum = total;
+      abs = magnitude;
+      history = [reading(state)];
+      return true;
+    },
     advance(by) {
       this.t += by;
       const count = Math.floor(this.t + 1e-9);
-      while (history.length <= count) {
-        const step = model.sweep();
-        sum += step.m;
-        abs += Math.abs(step.m);
-        history.push({ ...step, mean: sum / history.length, order: abs / history.length });
+      while (step < count) {
+        const state = model.sweep();
+        step++;
+        sum += state.m;
+        abs += Math.abs(state.m);
+        history.push(reading(state));
+        if (history.length > end + 1) history.shift();
       }
     },
     frame() {
-      return { ...params, ...history.at(-1), history: history.slice(), spins: model.snapshot() };
+      return { ...params, ...history.at(-1), step, history: history.slice(), spins: model.snapshot() };
     },
   };
 }
@@ -3611,19 +4014,23 @@ function orderPlot({ temp, m, order }) {
 
 function chart(f, key) {
   if (key === "order") return orderPlot(f);
-  const { history, m, energy } = f;
+  const { history, step, m, energy } = f;
+  const bounds = f.window ?? [Math.max(0, step-end), Math.max(end, step)];
+  const start = step + 1 - history.length, first = Math.max(start, bounds[0]);
+  const visible = history.slice(first-start);
+  const trace = field => visible.map((s,i) => [first+i, s[field]]);
   const energyView = key === "energytrace", now = energyView ? energy : m;
-  const { grid, curve, dot } = axes({ x: [0, end], y: energyView ? [-2.5, 2.5] : [-1, 1],
-    xticks: [0,100,200,300,400,500,600], yticks: energyView ? [-2,-1,0,1,2] : [-1,-.5,0,.5,1],
-    xlabel: "Monte Carlo sweeps", ylabel: energyView ? "E / (N J)" : "Magnetisation  m",
+  const { grid, curve, dot } = axes({ ...timeAxis(bounds, "Monte Carlo sweeps"),
+    y: energyView ? [-2.5, 2.5] : [-1, 1], yticks: energyView ? [-2,-1,0,1,2] : [-1,-.5,0,.5,1],
+    ylabel: energyView ? "E / (N J)" : "Magnetisation  m",
     title: energyView ? "Energy per spin" : "Magnetisation", value: signed(now) + (energyView ? " J" : "") });
-  return grid + curve([[0,0], [end,0]], soft, 1.3)
-    + curve(history.map((s,i) => [i, energyView ? s.energy : s.m]), hot, 2)
-    + (energyView ? "" : curve(history.slice(1).map((s,i) => [i+1,s.mean]), cold, 2.5))
-    + dot(history.length-1, now, hot);
+  return grid + curve([[bounds[0],0], [bounds[1],0]], soft, 1.3)
+    + curve(trace(energyView ? "energy" : "m"), hot, 2)
+    + (energyView ? "" : curve(trace("mean").slice(first ? 0 : 1), cold, 2.5))
+    + dot(step, now, hot);
 }
 
-function info({ m, size, up, temp, field, energy, accepted, order, history }, key) {
+function info({ m, size, up, temp, field, energy, accepted, order, step }, key) {
   const n = size ** 2, down = n - up;
   return {
     variables: [["N","Spins",String(n)],["T","Bath",temp.toFixed(2)+" J/kB"],["h","Field",field.toFixed(2)+" J"],["m","Net spin",signed(m)]],
@@ -3636,7 +4043,7 @@ function info({ m, size, up, temp, field, energy, accepted, order, history }, ke
     note: (field ? "The field favours " + (field > 0 ? "up" : "down") + " spins. The bulk reference assumes zero field."
       : "Below 2.269 J/kB the infinite lattice can order spontaneously. Small lattices can reverse their magnetisation.")
       + " Means include every completed sweep, even during relaxation.",
-    description: `Square Ising lattice after ${history.length-1} sweeps. ${up} spins up, ${down} down. Magnetisation ${signed(m)}.`,
+    description: `Square Ising lattice after ${step} ${step===1 ? "sweep" : "sweeps"}. ${up} spins up, ${down} down. Magnetisation ${signed(m)}.`,
   };
 }
 
@@ -3669,7 +4076,7 @@ const ising = define({
 return {ising};
 })();
 // js/phases.js
-const module32 = (() => {
+const module33 = (() => {
 // Van der Waals fluid. Reduced T/Tc, v/vc (molar volume), p/pc. At the
 // critical point vc = 3b, pc = a/(27b²), Tc = 8a/(27Rb).
 const pressure = (temp, volume) => 8 * temp / (3 * volume - 1) - 3 / volume ** 2;
@@ -3727,7 +4134,7 @@ function equilibriumFluid(temp, volume) {
 return {pressure, coexistence, equilibriumFluid};
 })();
 // js/lattice-kernel.js
-const module33 = (() => {
+const module34 = (() => {
 // Heat bath on an even periodic square. Within each colour no sites share a
 // bond, so in-place updates have exactly the same inputs as a parallel pass.
 // thresholds[k] is the probability of filling next to k occupied sites, in
@@ -3911,9 +4318,14 @@ function latticeKernel(size, accelerate = false) {
 return {latticeKernel};
 })();
 // js/lattice.js
-const module34 = (() => {
-const { isingCritical } = module30;
-const { latticeKernel } = module33;
+const module35 = (() => {
+const { isingCritical, packSites, unpackSites } = module31;
+const { latticeKernel } = module34;
+
+const latticeWindow = 600;
+const word = 2**32;
+// A restored stream must have room for the recorded interval and a replay.
+const validOffset = n => Number.isSafeInteger(n) && n >= 0 && Number.isSafeInteger(n + 2*latticeWindow);
 
 // Grand energy in units of the nearest-neighbour attraction ε.
 // Adding a particle changes (E − μN)/ε by −(k + μ/ε).
@@ -3954,19 +4366,6 @@ function correlations(cells, size, rho = count(cells) / cells.length) {
   return { values, length };
 }
 
-// Share just the preparation and random stream offset. Six sites per
-// URL-safe character, with a fixed length even for a random mixture.
-const digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-function encode(cells) {
-  let code = "";
-  for (let i = 0; i < cells.length; i += 6) {
-    let bits = 0;
-    for (let k = 0; k < 6; k++) bits |= cells[i+k] << k;
-    code += digits[bits];
-  }
-  return code;
-}
-
 function prepare({size,start,density,extent}, random) {
   return Uint8Array.from({length:size*size}, (_,i) => {
     const x = i % size + .5, y = Math.floor(i / size) + .5;
@@ -3983,9 +4382,9 @@ function prepare({size,start,density,extent}, random) {
 function latticeSimulation(params, {random}) {
   const size = params.size, seed = Math.floor(random() * 2**32);
   const cpu = latticeKernel(size);
-  let live, backend, record;
+  let live, backend = null, record;
   const cells = prepare(params, random);
-  let resetCells = cells.slice(), offset = 0, edited = false, history = [];
+  let step = 0, origin = null, history = [];
   const thresholds = new Uint32Array(5);
   function bath() {
     for (let k=0;k<5;k++) thresholds[k] = Math.round(latticeLaw(params.temp,params.mu,k).fill * 2**31);
@@ -3994,16 +4393,20 @@ function latticeSimulation(params, {random}) {
   function measure() {
     record = null;
     history.push(count(cells)/cells.length);
+    if (history.length > latticeWindow + 1) history.shift();
   }
   measure();
-  function rebase() {
-    offset = (offset + history.length - 1) >>> 0;
+  const recent = () => history.slice(history.length - Math.min(step,60));
+  const preparation = () => ({step, cells:cells.slice(), history:history.slice(), backend});
+  const initial = preparation();
+  let reset = initial;
+  function rebase(offset = (origin ?? 0) + step) {
+    origin = offset;
     backend = null;
-    edited = true;
-    resetCells = cells.slice();
-    sim.t = 0;
+    sim.t = step = 0;
     history = [];
     measure();
+    reset = preparation();
   }
   function paint(x,y,radius,value) {
     for (let j = -radius; j <= radius; j++) {
@@ -4013,17 +4416,49 @@ function latticeSimulation(params, {random}) {
     }
     rebase();
   }
-  function restore(code, origin) {
-    if (code?.length !== Math.ceil(cells.length/6) || /[^A-Za-z0-9_-]/.test(code)
-        || !Number.isInteger(origin) || origin < 0 || origin > 0xffffffff) return false;
-    for (let i=0;i<cells.length;i++) cells[i] = (digits.indexOf(code[Math.floor(i/6)]) >> (i%6)) & 1;
-    rebase();
-    offset = origin;
+  // Keep the original 32-bit URL field and add the high word only when needed.
+  function snapshot() {
+    if (origin === null) return null;
+    const offset = origin + reset.step, epoch = Math.floor(offset / word);
+    return {grid:packSites(reset.cells), origin:offset >>> 0, ...(epoch ? {epoch} : {})};
+  }
+  function restore(code, low, epoch = 0) {
+    if (!Number.isInteger(low) || low < 0 || low >= word || !Number.isInteger(epoch) || epoch < 0) return false;
+    const offset = epoch * word + low;
+    const grid = unpackSites(code, cells.length);
+    if (!grid || !validOffset(offset)) return false;
+    cells.set(grid);
+    rebase(offset);
     return true;
   }
   const sim = {
     t: 0,
     destroy() { live?.close(); },
+    save() {
+      const counts = recent().map(rho => Math.round(rho*cells.length));
+      return { t:step, grid:packSites(cells), origin, counts, backend };
+    },
+    load(data) {
+      if (!data) return false;
+      const {t, origin:offset, counts, backend:last} = data;
+      if (!Number.isSafeInteger(t) || t < 0 || (offset !== null && !validOffset(offset))
+          || !validOffset(t + (offset ?? 0)) || ![null,"CPU","WebGL 2"].includes(last)
+          || !Array.isArray(counts) || counts.length !== Math.min(t,60)
+          || counts.some(v => !Number.isInteger(v) || v < 0 || v > cells.length)) return false;
+      const grid = unpackSites(data.grid, cells.length);
+      if (!grid || (t && counts.at(-1) !== count(grid))) return false;
+      cells.set(grid);
+      this.t = step = t;
+      backend = last;
+      record = null;
+      history = t ? counts.map(v => v/cells.length) : [count(cells)/cells.length];
+      // A shared checkpoint may omit the original painting. In that case
+      // this grid is the earliest preparation available for replay.
+      if (offset === null) reset = initial;
+      else if (origin !== offset || t <= reset.step) reset = preparation();
+      origin = offset;
+      return true;
+    },
     set(next,keys) {
       if (keys.some(k => !["temp","mu","compute"].includes(k))) return false;
       if (next.compute !== params.compute) {
@@ -4039,38 +4474,37 @@ function latticeSimulation(params, {random}) {
     },
     seek(t) {
       if (t < this.t) {
-        backend = null;
-        cells.set(resetCells);
-        history = [];
-        this.t = 0;
-        measure();
+        record = null;
+        backend = reset.backend;
+        cells.set(reset.cells);
+        history = reset.history.slice();
+        this.t = step = reset.step;
       }
-      this.advance(t - this.t);
+      this.advance(Math.max(0,t - this.t));
     },
     advance(by) {
       this.t += by;
       const end = Math.floor(this.t+1e-9);
-      if (end < history.length) return;
-      // A seek needs a reading at every sweep. For long jumps it is cheaper
-      // to keep the entire history on the CPU than to read back each pass.
-      const fastForward = end - history.length >= 4;
+      if (end <= step) return;
+      // Long jumps are cheaper on the CPU than reading back each pass.
+      const fastForward = end - step >= 5;
       const kernel = params.compute === "auto" && !fastForward ? (live ??= latticeKernel(size,true)) : cpu;
-      while (history.length <= end) {
-        kernel.sweep(cells, thresholds, seed, (offset+history.length-1) >>> 0);
+      while (step < end) {
+        kernel.sweep(cells, thresholds, seed, (origin ?? 0) + step);
+        step++;
         measure();
       }
       backend = kernel.accelerated ? "WebGL 2" : "CPU";
     },
     frame() {
       if (!record) {
-        const window = history.slice(Math.max(1,history.length-60));
+        const window = recent();
         const mean = window.length ? window.reduce((a,b) => a+b,0)/window.length : 0;
         const sigma = window.length < 2 ? null :
           Math.sqrt(window.reduce((a,b) => a+(b-mean)**2,0)/window.length);
         const rho = history.at(-1);
-        record = { rho, sigma, n:window.length, history:history.slice(), cells:cells.slice(),
-          correlation:correlations(cells,size,rho), backend, paint, restore,
-          snapshot:edited ? {grid:encode(resetCells), origin:offset} : null };
+        record = { step, rho, sigma, n:window.length, history:history.slice(), cells:cells.slice(),
+          correlation:correlations(cells,size,rho), backend, paint, restore, snapshot:snapshot() };
       }
       return { ...record, ...latticeLaw(params.temp,params.mu,2) };
     },
@@ -4078,18 +4512,18 @@ function latticeSimulation(params, {random}) {
   return sim;
 }
 
-return {latticeLaw, correlations, latticeSimulation};
+return {latticeWindow, latticeLaw, correlations, latticeSimulation};
 })();
 // labs/lattice.js
-const module35 = (() => {
+const module36 = (() => {
 const { define, range, choice } = module10;
-const { label, stroke, hot, cold, ink, soft, wall, round, samples } = module15;
-const { axes } = module22;
-const { spontaneous, isingCritical } = module30;
-const { coexistence } = module32;
-const { latticeSimulation } = module34;
+const { label, stroke, hot, cold, ink, soft, wall, round, samples } = module16;
+const { axes, timeAxis } = module23;
+const { spontaneous, isingCritical } = module31;
+const { coexistence } = module33;
+const { latticeSimulation, latticeWindow } = module35;
 
-const end = 600;
+const end = latticeWindow;
 const fixed = (n,d=2) => n.toFixed(d).replace("-", "−");
 // Resolve a single particle or vacancy even at the largest width.
 const pct = n => fixed(n*100,n>0 && n<1 && Math.min(n,1-n)<.0005 ? 2 : 1)+"%";
@@ -4175,12 +4609,14 @@ function chart(f,key) {
     return grid + curve([[0,0],[limit,0]],soft,1) + curve([[0,1/Math.E],[limit,1/Math.E]],hot,2,dash)
       + curve(values.map((v,i)=>[i,v]),cold,2.5) + (length==null ? "" : dot(length,1/Math.E,ink));
   }
-  const {grid,curve,dot} = axes({x:[0,end],y:[0,1],xticks:[0,100,200,300,400,500,600],
-    xlabel:"Monte Carlo sweeps",ylabel:"Occupied fraction  ρ",title:"Density history",value:"ρ = "+fixed(f.rho,4)});
-  return grid + curve(f.history.map((v,i)=>[i,v]),cold,2.5) + dot(f.history.length-1,f.rho,ink);
+  const bounds = f.window ?? [Math.max(0,f.step-end),Math.max(end,f.step)];
+  const start = f.step+1-f.history.length, first = Math.max(start,bounds[0]);
+  const {grid,curve,dot} = axes({...timeAxis(bounds,"Monte Carlo sweeps"),y:[0,1],
+    ylabel:"Occupied fraction  ρ",title:"Density history",value:"ρ = "+fixed(f.rho,4)});
+  return grid + curve(f.history.slice(first-start).map((v,i)=>[first+i,v]),cold,2.5) + dot(f.step,f.rho,ink);
 }
 
-function info({params:{temp,mu,size,brush,radius},critical,field,rho,history,n,sigma,correlation},key) {
+function info({params:{temp,mu,size,brush,radius},critical,field,rho,step,n,sigma,correlation},key) {
   const {length,values} = correlation;
   const scale = length == null ? (values.length ? "Beyond plot" : "Uniform grid") : fixed(length)+" sites";
   const lower = temp < critical;
@@ -4204,7 +4640,7 @@ function info({params:{temp,mu,size,brush,radius},critical,field,rho,history,n,s
       ["Correlation range",scale],["Ising field h/J",fixed(field)]],
     caption:"Paint "+(brush==="fill" ? "liquid" : "vapour")+" · "+(radius===0 ? "one site" : "radius "+radius)+" · "+size+" × "+size,
     legend:legends[key],note:notes[key],
-    description:size+" by "+size+" periodic lattice after "+(history.length-1)+(history.length===2 ? " sweep. " : " sweeps. ")+pct(rho)+" occupied. Drag to paint.",
+    description:size+" by "+size+" periodic lattice after "+step+(step===1 ? " sweep. " : " sweeps. ")+pct(rho)+" occupied. Drag to paint.",
   };
 }
 
@@ -4249,7 +4685,7 @@ const lattice = define({
 return {lattice};
 })();
 // js/quantum.js
-const module36 = (() => {
+const module37 = (() => {
 // Grand canonical occupations of one ideal, non-degenerate orbital. Hold
 // x = (E−μ)/(k_B T) positive so all three laws are defined at the same x.
 function quantum({x=.8}={}) {
@@ -4280,11 +4716,11 @@ function drawOccupations({x,mb,fd}, random) {
 return {quantum, occupancyProb, drawOccupations};
 })();
 // labs/quantum.js
-const module37 = (() => {
+const module38 = (() => {
 const { define, range } = module10;
-const { ink, soft, hot, cold, stroke, label, samples, repeat } = module15;
-const { axes } = module22;
-const { quantum, drawOccupations, occupancyProb } = module36;
+const { ink, soft, hot, cold, stroke, label, samples, repeat } = module16;
+const { axes } = module23;
+const { quantum, drawOccupations, occupancyProb } = module37;
 
 const laws = [
   ["be","Bose–Einstein","Bosons",hot],
@@ -4294,10 +4730,12 @@ const laws = [
 const copies = 12;
 const mean = n=>n.toFixed(3);
 const tick = t=>Math.floor(t+1e-9);
+const pack = ({be,mb,fd}) => [be,mb,fd];
+const unpack = ([be,mb,fd]) => ({be,mb,fd});
 
 function simulate({offset,T},{random}) {
   const law = quantum({x:offset/T});
-  const totals = {be:0,mb:0,fd:0};
+  let totals = {be:0,mb:0,fd:0};
   let trials;
   function prepare() {
     trials = Array.from({length:copies},()=>{
@@ -4309,6 +4747,30 @@ function simulate({offset,T},{random}) {
   prepare();
   return {
     t:0,
+    save() {
+      return {t:this.t,trials:trials.map(pack),totals:pack(totals)};
+    },
+    load(data) {
+      if (!data) return false;
+      const {t,trials:rows,totals:all} = data;
+      const triple = row => Array.isArray(row) && row.length===3
+        && row.every(n=>Number.isSafeInteger(n) && n>=0);
+      if (!Number.isSafeInteger(t) || t<0 || !Number.isSafeInteger((t+1)*copies)
+          || !Array.isArray(rows) || rows.length!==copies || !rows.every(triple)
+          || !triple(all)) return false;
+      // For the inverse geometric CDF the smallest possible 1 − u is 2⁻⁵³.
+      // The Poisson law has no upper cut-off. A fermion count is zero or one.
+      const limits = [Math.floor(-Math.log(Number.EPSILON/2)/law.x),Number.MAX_SAFE_INTEGER,1];
+      for (const [i,max] of limits.entries()) {
+        if (rows.some(row=>row[i]>max)) return false;
+        const prior = all[i]-rows.reduce((sum,row)=>sum+row[i],0);
+        if (prior<0 || prior>t*copies*max) return false;
+      }
+      this.t = t;
+      trials = rows.map(unpack);
+      totals = unpack(all);
+      return true;
+    },
     advance(by) {
       const end = this.t+by;
       for (let i=tick(this.t); i<tick(end); i++) prepare();
@@ -4326,7 +4788,7 @@ function cell(n,x,y,colour) {
   const side = Math.ceil(Math.sqrt(n));
   const gap = side===2 ? 12 : 8.5;
   return `<rect x="${x-17}" y="${y-19}" width="34" height="38" rx="5" stroke="${n ? colour : "var(--edge)"}" stroke-width="1.6" fill="${colour}" fill-opacity="${n ? .09 : 0}"/>`
-    + (n>9 ? label(x,y+6,n,colour,n>99 ? 14 : 18) : repeat(n,i=>{
+    + (n>9 ? label(x,y+6,n,colour,Math.min(18,42/String(n).length)) : repeat(n,i=>{
       const row = Math.floor(i/side);
       const dx = i%side - (Math.min(side,n-row*side)-1)/2;
       const dy = row - (Math.ceil(n/side)-1)/2;
@@ -4412,8 +4874,8 @@ const quantumLab = define({
 return {quantumLab};
 })();
 // js/radiation.js
-const module38 = (() => {
-const { peakMicrons } = module18;
+const module39 = (() => {
+const { peakMicrons } = module19;
 
 // Defining constants of the SI. Both polarisations are included in Bλ.
 const h = 6.62607015e-34, c = 299792458, k = 1.380649e-23;
@@ -4433,12 +4895,12 @@ function radiation({T=5800,wavelength=.5}={}) {
 return {radiation};
 })();
 // labs/radiation.js
-const module39 = (() => {
+const module40 = (() => {
 const { define, range } = module10;
-const { label, stroke, round, samples, hot, cold, ink, soft } = module15;
-const { axes } = module22;
-const { radiation } = module38;
-const { blackbodyRGB } = module18;
+const { label, stroke, round, samples, hot, cold, ink, soft } = module16;
+const { axes } = module23;
+const { radiation } = module39;
+const { blackbodyRGB } = module19;
 
 const log = Math.log2;
 const wavelengths = [.125,.25,.5,1,2,4,8,16,32];
@@ -4557,11 +5019,11 @@ const radiationLab = define({
 return {radiationLab};
 })();
 // labs/phases.js
-const module40 = (() => {
+const module41 = (() => {
 const { define, range } = module10;
-const { label, stroke, hot, cold, ink, soft, paper, round, samples, repeat } = module15;
-const { axes } = module22;
-const { pressure, coexistence, equilibriumFluid } = module32;
+const { label, stroke, hot, cold, ink, soft, paper, round, samples, repeat } = module16;
+const { axes } = module23;
+const { pressure, coexistence, equilibriumFluid } = module33;
 
 const fixed = x => x.toFixed(3).replace("-", "−");
 const pct = x => (100*x).toFixed(1) + "%";
@@ -4731,25 +5193,25 @@ const phases = define({
 return {phases};
 })();
 // labs/statistics.js
-const module41 = (() => {
+const module42 = (() => {
 // The order follows the route from counting states to collective behaviour.
-const { entropy } = module23;
-const { mixing } = module25;
-const { boltzmannLab } = module27;
-const { brownian } = module29;
-const { ising } = module31;
-const { lattice } = module35;
-const { quantumLab } = module37;
-const { radiationLab } = module39;
-const { phases } = module40;
+const { entropy } = module24;
+const { mixing } = module26;
+const { boltzmannLab } = module28;
+const { brownian } = module30;
+const { ising } = module32;
+const { lattice } = module36;
+const { quantumLab } = module38;
+const { radiationLab } = module40;
+const { phases } = module41;
 
 const statistics = [entropy,mixing,boltzmannLab,brownian,ising,lattice,quantumLab,radiationLab,phases];
 
 return {statistics};
 })();
 // js/engine.js
-const module42 = (() => {
-const { R } = module16;
+const module43 = (() => {
+const { R } = module17;
 
 // Air-standard closed cycle. Ideal diatomic air with three translational
 // and two rotational degrees of freedom gives Cv = 5nR/2 and γ = 7/5.
@@ -4877,8 +5339,8 @@ function engineCycle({ cycle = "otto", compression = 10, heat = 750, inertia = 0
 return {engineCycle};
 })();
 // js/contact.js
-const module43 = (() => {
-const { R } = module16;
+const module44 = (() => {
+const { R } = module17;
 
 // Two closed, rigid cells, each internally equilibrated. The pair is isolated.
 // For a classical monatomic ideal gas with d translational degrees
@@ -4949,9 +5411,9 @@ function contact(settings, f = 0) {
 return {entropyAt, contact};
 })();
 // labs/particles.js
-const module44 = (() => {
+const module45 = (() => {
 const { randomFrom } = module11;
-const { R } = module16;
+const { R } = module17;
 
 // Each canonical velocity component has variance k_B T/m = RT/M. Use a
 // model molar mass of 0.040 kg/mol for the scale in m/s. Animation distances
@@ -5026,7 +5488,7 @@ function position(i, dim, distance, traversals) {
 return {thermalScale, particleCount, resetParticles, speeds, refresh, position};
 })();
 // labs/units.js
-const module45 = (() => {
+const module46 = (() => {
 // Both conjugate pairs give joules when multiplied.
 const plane = { name: "Area", symbol: "A", unit: "m²", pressure: "Line pressure", pUnit: "N/m" };
 const space = { name: "Volume", symbol: "V", unit: "L", pressure: "Pressure", pUnit: "kPa" };
@@ -5035,10 +5497,10 @@ const units = dim => dim === 2 ? plane : space;
 return {units};
 })();
 // labs/distributions.js
-const module46 = (() => {
-const { corrections } = module16;
-const { thermalScale, speeds } = module44;
-const { units } = module45;
+const module47 = (() => {
+const { corrections } = module17;
+const { thermalScale, speeds } = module45;
+const { units } = module46;
 
 // Radial density of d independent N(0, σ²) components, with v in m/s.
 function speedDensity(v, sigma, dim) {
@@ -5154,11 +5616,11 @@ function correctionChart(gas) {
 return {speedDensity, speedLaw, histogram, speedChart, correctionChart};
 })();
 // labs/contact-plot.js
-const module47 = (() => {
-const { ink, soft, hot, cold, paper, stroke, label, round, samples } = module15;
+const module48 = (() => {
+const { ink, soft, hot, cold, paper, stroke, label, round, samples } = module16;
 const { pair, small } = module6;
-const { speedDensity } = module46;
-const { entropyAt } = module43;
+const { speedDensity } = module47;
+const { entropyAt } = module44;
 
 const dashed = 'stroke-dasharray="6 5"';
 const curve = (points, colour, width=2.5, attr="") =>
@@ -5237,7 +5699,7 @@ function contactChart(frame,plot) {
 return {contactChart};
 })();
 // js/four-stroke.js
-const module48 = (() => {
+const module49 = (() => {
 // Ideal single-cylinder engine. The angle starts at exhaust TDC. Absolute
 // pressure in kPa, volume in litres, 1 kPa L = 1 J. The pressure trace
 // follows the first law for a well-mixed diatomic gas with constant γ.
@@ -5330,7 +5792,7 @@ function fourStroke({cycle="petrol", compression, heat=650, advance, duration} =
 return {fourStroke};
 })();
 // labs/iso.js
-const module49 = (() => {
+const module50 = (() => {
 // Orthographic projection towards (1,1,1). The projected unit vectors
 // have length one and are 120° apart. World +z points up on the page.
 const c = Math.sqrt(3) / 2;
@@ -5362,8 +5824,8 @@ function isoRing(axis, x, y, z, r) {
 return {iso, isoPoint, isoPath, isoPlane, isoRing};
 })();
 // labs/rim.js
-const module50 = (() => {
-const { isoPlane, isoRing } = module49;
+const module51 = (() => {
+const { isoPlane, isoRing } = module50;
 
 // Both crank-driven engines use the same six-spoke rim. A single index
 // shows rotation even at small angular increments.
@@ -5406,9 +5868,9 @@ function wheelFace(depth, radius, angle, details) {
 return {spokedWheel, wheelFace};
 })();
 // labs/slider-crank.js
-const module51 = (() => {
-const { iso, isoPlane } = module49;
-const { wheelFace } = module50;
+const module52 = (() => {
+const { iso, isoPlane } = module50;
+const { wheelFace } = module51;
 
 // Drawing coordinates are x across the bore, y along the crankshaft and
 // h down from the cylinder head end of the page (world z = −h).
@@ -5564,8 +6026,8 @@ function cylinder(mechanism, hot, direction, colour, depth) {
 return {mechanism, sliderCrank, runningGear, sectionPlane, cylinder};
 })();
 // labs/four-stroke.js
-const module52 = (() => {
-const { sliderCrank, runningGear, cylinder, sectionPlane } = module51;
+const module53 = (() => {
+const { sliderCrank, runningGear, cylinder, sectionPlane } = module52;
 
 const ink = "var(--ink)", soft = "var(--soft)", hot = "var(--accent)", cold = "var(--blue)";
 const idle = "var(--trough)", paper = "var(--paper)";
@@ -5675,8 +6137,8 @@ function fourStrokeStage({path,gas:s,depth}) {
 return {detail, fourStrokeStage};
 })();
 // labs/four-stroke-plot.js
-const module53 = (() => {
-const { stageBand } = module13;
+const module54 = (() => {
+const { stageBand } = module14;
 // Both plots follow the same two turns as the piston, including the
 // rapid release of pressure when the exhaust opens at bottom dead centre.
 const left = 76, right = 482, top = 48, axis = 254;
@@ -5747,7 +6209,7 @@ function fourStrokePlot({path,gas},plot) {
 return {fourStrokePlot};
 })();
 // js/gamma.js
-const module54 = (() => {
+const module55 = (() => {
 // Isothermal gamma Stirling engine. Both gas spaces share one pressure,
 // with all cold connecting volume lumped into the power cylinder clearance.
 // Dimensions in drawing units. The bores and stroke set all volume ratios.
@@ -5877,7 +6339,7 @@ function gammaStirling({hot=900, cold=300, lead=90, inertia=.08, regeneration=80
 return {linkage, gammaStirling};
 })();
 // labs/orbit.js
-const module55 = (() => {
+const module56 = (() => {
 // Orthographic orbit about the Stirling bench. Measure yaw from the
 // positive shaft axis towards the cylinders' x axis. Keep the camera
 // above the bench, facing the exposed cams, clear of edge-on views.
@@ -5921,9 +6383,9 @@ function benchFrame(cam, model, discs, labels) {
 return {orbit, axes, benchFrame};
 })();
 // labs/bench.js
-const module56 = (() => {
-const { axes } = module55;
-const { iso } = module49;
+const module57 = (() => {
+const { axes } = module56;
+const { iso } = module50;
 
 const fmt = n => Number(n.toFixed(2));
 const line = (d,colour) => `<path d="${d}" fill="none" stroke="${colour}" stroke-width="2"/>`;
@@ -5963,11 +6425,11 @@ function stirlingBench(depth, ox, oy, camera) {
 return {stirlingBench};
 })();
 // labs/gamma.js
-const module57 = (() => {
-const { benchFrame } = module55;
-const { spokedWheel } = module50;
-const { stirlingBench } = module56;
-const { linkage } = module54;
+const module58 = (() => {
+const { benchFrame } = module56;
+const { spokedWheel } = module51;
+const { stirlingBench } = module57;
+const { linkage } = module55;
 
 const ink="var(--ink)", soft="var(--soft)", edge="var(--edge)", pale="var(--well)";
 const hot="var(--accent)", cold="var(--blue)", paper="var(--paper)", fill="var(--trough)";
@@ -6124,8 +6586,8 @@ function gammaStage({path,gas,depth=false,camera}) {
 return {gammaStage};
 })();
 // labs/gamma-plot.js
-const module58 = (() => {
-const { stageBand } = module13;
+const module59 = (() => {
+const { stageBand } = module14;
 const left = 82, right = 484, top = 48, base = 254;
 const round = n => Number(n.toFixed(2));
 const x = angle => round(left + (right - left) * angle / (2 * Math.PI));
@@ -6176,7 +6638,7 @@ function strokeChart({ path, gas }) {
 return {strokeChart};
 })();
 // js/stirling.js
-const module59 = (() => {
+const module60 = (() => {
 // Closed Stirling cycle, per kg of ideal diatomic air. Pressure in kPa,
 // v in m³/kg and specific energies in kJ/kg. Five active degrees of freedom.
 const R = 0.287;
@@ -6284,7 +6746,7 @@ function stirlingDrive(params = {}) {
 return {stirling, camPosition, stirlingDrive};
 })();
 // js/vortex.js
-const module60 = (() => {
+const module61 = (() => {
 // Steady adiabatic separator. All readings are stagnation quantities
 // in the supply and outlet reservoirs. One kg of dry ideal air enters.
 // The split is a phenomenological input, not a vortex-flow prediction.
@@ -6321,8 +6783,8 @@ function vortex({ inlet = 300, pressure = 6, split = 50, separation = 50 } = {})
 return {vortex};
 })();
 // labs/vortex.js
-const module61 = (() => {
-const { iso } = module49;
+const module62 = (() => {
+const { iso } = module50;
 // Counterflow Ranque–Hilsch tube. The two helices rotate in the same
 // sense but advance in opposite axial directions. Their pitch, speed
 // and the cone travel illustrate how the streams move.
@@ -6522,7 +6984,7 @@ function vortexStage({ path, t, leg, depth = false }) {
 return {endView, vortexStage};
 })();
 // labs/separation.js
-const module62 = (() => {
+const module63 = (() => {
 const hot = "var(--accent)", cold = "var(--blue)", ink = "var(--ink)", soft = "var(--soft)";
 const text = (x, y, label, colour = ink, size = 17, anchor = "middle") =>
   `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}" text-anchor="${anchor}">${label}</text>`;
@@ -6570,7 +7032,7 @@ function separationChart({ path: p }, plot) {
 return {separationChart};
 })();
 // js/staged.js
-const module63 = (() => {
+const module64 = (() => {
 // Mass routing in a closed staged-combustion cycle. Use rounded formula
 // masses (g/mol) for CH₄ + 2 O₂ → CO₂ + 2 H₂O. One equivalent weighs 80 g.
 // The ideal heat ledger burns just the matched amounts at each stage.
@@ -6618,7 +7080,7 @@ function staged({ variant = "full", crossfeed = 10, feed = 5 } = {}) {
 return {staged};
 })();
 // js/ramjet.js
-const module64 = (() => {
+const module65 = (() => {
 // Air-standard ramjet, evaluated in the engine frame per kilogram of air.
 // T in K, P in kPa, speed in m/s, h and kinetic energy in kJ/kg.
 // A subscript t denotes the state obtained by stopping the air isentropically.
@@ -6673,8 +7135,8 @@ function ramjet({ mach = 2, heat = 800, recovery = 95 } = {}) {
 return {ramjet};
 })();
 // labs/rocket-section.js
-const module65 = (() => {
-const { isoPath, isoPlane, isoPoint, isoRing } = module49;
+const module66 = (() => {
+const { isoPath, isoPlane, isoPoint, isoRing } = module50;
 
 // The two vertical turbopump assemblies sit on opposite sides of the
 // x = y plane. Their discs turn in xy, with both shafts parallel to z.
@@ -6797,8 +7259,8 @@ function rocketSection({full,left,right,t,frac,pipe,row,text,fuel,oxidiser,prebu
 return {rocketSection};
 })();
 // labs/rocket.js
-const module66 = (() => {
-const { rocketSection } = module65;
+const module67 = (() => {
+const { rocketSection } = module66;
 
 // Schematic flow paths. Colours follow the fuel and oxidiser, then the
 // dominant reactant in each rich stream. Motion illustrates direction only.
@@ -6950,8 +7412,8 @@ function rocketStage({ path: {variant, split}, leg, t, depth, plot = "routing" }
 return {rocketNames, rocketStage};
 })();
 // labs/routing.js
-const module67 = (() => {
-const { rocketNames } = module66;
+const module68 = (() => {
+const { rocketNames } = module67;
 
 // Colours in the mass diagram track where the mass came from. They
 // do not imply intact molecules after combustion.
@@ -7034,8 +7496,8 @@ function rocketChart(frame,plot) {
 return {rocketChart};
 })();
 // labs/jet-shell.js
-const module68 = (() => {
-const { isoPath, isoRing } = module49;
+const module69 = (() => {
+const { isoPath, isoRing } = module50;
 
 // Air moves along −y. The section plane passes through the centreline
 // and the two tangent points of every circular xz cross-section.
@@ -7080,9 +7542,9 @@ function inletSpike() {
 return {station, sectionPath, jetShell, inletSpike};
 })();
 // labs/ramjet.js
-const module69 = (() => {
-const { iso } = module49;
-const { jetShell, inletSpike, station, sectionPath } = module68;
+const module70 = (() => {
+const { iso } = module50;
+const { jetShell, inletSpike, station, sectionPath } = module69;
 
 // Schematic, in the engine frame. The flow streaks indicate direction.
 // The position marker follows the fluid element used in both charts.
@@ -7317,7 +7779,7 @@ function ramjetChart({ path, gas, t }, plot) {
 return {tracer, ramjetStage, jetReadings, ramjetChart};
 })();
 // js/brayton.js
-const module70 = (() => {
+const module71 = (() => {
 // Combustion and the open gas turbine share a basis of 1 kg of dry inlet
 // air, represented as O₂ + 3.76 N₂. Molar masses in kg/kmol.
 // Standard formation enthalpies in kJ/mol from the NIST Chemistry WebBook
@@ -7387,7 +7849,7 @@ function brayton({ ratio = 10, compressor = 85, turbine = 90,
 return {combustion, brayton};
 })();
 // js/fluid-data.js
-const module71 = (() => {
+const module72 = (() => {
 // Computed by oracle/fluids.py with CoolProp 7.2.0. See THIRD_PARTY_NOTICES.md.
 const water = {
   start: 30, step: 5, over: [5.0,10.0,20.0,30.0,40.0,50.0,60.0,80.0,100.0,120.0,140.0,160.0,180.0,200.0],
@@ -7590,8 +8052,8 @@ const r134a = {
 return {water, r134a};
 })();
 // js/fluids.js
-const module72 = (() => {
-const { water, r134a } = module71;
+const module73 = (() => {
+const { water, r134a } = module72;
 
 // Fixed-mass basis of 1 kg through steady-flow components. T in kelvin,
 // P in kPa, v in m³/kg, h, Q, W in kJ/kg and s in kJ/(kg K).
@@ -7763,9 +8225,9 @@ function refrigeration({ evaporator = -10, condenser = 40, compressor = 80 } = {
 return {rankine, refrigeration};
 })();
 // labs/cams.js
-const module73 = (() => {
-const { camPosition } = module59;
-const { wheelFace } = module50;
+const module74 = (() => {
+const { camPosition } = module60;
+const { wheelFace } = module51;
 
 const ink = "var(--ink)", paper = "var(--paper)";
 const colours = ["var(--accent)", "var(--blue)"];
@@ -7827,10 +8289,10 @@ function camDrive({ gas, path, depth }, cam, hotTravel, coldTravel, yoke, rodSta
 return {stroke, camDrive};
 })();
 // labs/stirling.js
-const module74 = (() => {
-const { benchFrame } = module55;
-const { camDrive, stroke } = module73;
-const { stirlingBench } = module56;
+const module75 = (() => {
+const { benchFrame } = module56;
+const { camDrive, stroke } = module74;
+const { stirlingBench } = module57;
 
 // Equal bores stacked on one bench. The volume transfer moves the crowns
 // by equal distances in opposite directions. Neglect duct volume and
@@ -7955,8 +8417,8 @@ function stirlingStage(frame) {
 return {stirlingStage};
 })();
 // labs/plant-depth.js
-const module75 = (() => {
-const { iso, isoPath, isoPlane, isoPoint, isoRing } = module49;
+const module76 = (() => {
+const { iso, isoPath, isoPlane, isoPoint, isoRing } = module50;
 
 // World-space x and y are the two horizontal pipe runs. The z axis is
 // vertical. Text and hit areas stay in screen coordinates.
@@ -8114,8 +8576,8 @@ function isoPlant(frame, drawing) {
 return {isoPlant};
 })();
 // labs/plant.js
-const module76 = (() => {
-const { isoPlant } = module75;
+const module77 = (() => {
+const { isoPlant } = module76;
 
 // Schematics of steady flow. The four legs follow a fluid element. Arrows
 // show flow direction, while rotor speed and flame size are illustrative.
@@ -8318,10 +8780,10 @@ function plant({ path, gas, t, leg, depth = false }) {
 return {plant};
 })();
 // labs/combustion.js
-const module77 = (() => {
-const { iso, isoRing } = module49;
-const { jetShell, station, sectionPath } = module68;
-const { combustion } = module70;
+const module78 = (() => {
+const { iso, isoRing } = module50;
+const { jetShell, station, sectionPath } = module69;
+const { combustion } = module71;
 
 const text = (x, y, label, size = 18, fill = "var(--ink)", anchor = "middle") =>
   `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" text-anchor="${anchor}">${label}</text>`;
@@ -8412,7 +8874,7 @@ function burnerChart({ path }) {
 return {burner, productsChart, burnerChart};
 })();
 // labs/process-plot.js
-const module78 = (() => {
+const module79 = (() => {
 // Temperature–entropy, pressure–volume and pressure–enthalpy paths are
 // drawn from the model states. An irreversible path need not satisfy δq = T ds.
 const plots = new WeakMap();
@@ -8524,30 +8986,30 @@ function processPlot({ path, gas, leg, t }, plot) {
 return {processPlot};
 })();
 // labs/systems.js
-const module79 = (() => {
+const module80 = (() => {
 const { choice, range } = module10;
-const { fourStroke } = module48;
-const { fourStrokeStage } = module52;
-const { fourStrokePlot } = module53;
-const { gammaStirling } = module54;
-const { gammaStage } = module57;
-const { strokeChart } = module58;
-const { stirlingDrive } = module59;
-const { flywheelChart } = module14;
-const { vortex } = module60;
-const { vortexStage } = module61;
-const { separationChart } = module62;
-const { staged } = module63;
-const { ramjet } = module64;
-const { rocketStage } = module66;
-const { rocketChart } = module67;
-const { ramjetStage, ramjetChart } = module69;
-const { brayton } = module70;
-const { rankine, refrigeration } = module72;
-const { stirlingStage } = module74;
-const { plant } = module76;
-const { burner, burnerChart, productsChart } = module77;
-const { processPlot } = module78;
+const { fourStroke } = module49;
+const { fourStrokeStage } = module53;
+const { fourStrokePlot } = module54;
+const { gammaStirling } = module55;
+const { gammaStage } = module58;
+const { strokeChart } = module59;
+const { stirlingDrive } = module60;
+const { flywheelChart } = module15;
+const { vortex } = module61;
+const { vortexStage } = module62;
+const { separationChart } = module63;
+const { staged } = module64;
+const { ramjet } = module65;
+const { rocketStage } = module67;
+const { rocketChart } = module68;
+const { ramjetStage, ramjetChart } = module70;
+const { brayton } = module71;
+const { rankine, refrigeration } = module73;
+const { stirlingStage } = module75;
+const { plant } = module77;
+const { burner, burnerChart, productsChart } = module78;
+const { processPlot } = module79;
 
 const control = (label, min, max, step, initial, unit) => range(label, [min,max,step], initial, {unit});
 const fuel = choice("Fuel", [["methane","Methane · CH₄"],["hydrogen","Hydrogen · H₂"]], "methane");
@@ -8678,8 +9140,8 @@ const systems = [
 return {systems};
 })();
 // labs/crank.js
-const module80 = (() => {
-const { mechanism, sliderCrank, runningGear, cylinder } = module51;
+const module81 = (() => {
+const { mechanism, sliderCrank, runningGear, cylinder } = module52;
 
 const ink = "var(--ink)", soft = "var(--soft)", warm = "var(--accent)", cool = "var(--blue)";
 const fmt = x => Number(x.toFixed(3));
@@ -8732,9 +9194,9 @@ function crank({ path, gas, t, leg, kind, depth }) {
 return {crank};
 })();
 // labs/chart.js
-const module81 = (() => {
-const { R, entropyChange } = module16;
-const { units } = module45;
+const module82 = (() => {
+const { R, entropyChange } = module17;
+const { units } = module46;
 
 const line = (x1, y1, x2, y2, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
 const label = (x, y, s, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${s}</text>`;
@@ -8861,11 +9323,11 @@ function chart(frame, ts = false) {
 return {pressureMax, pressureText, chart};
 })();
 // labs/chamber.js
-const module82 = (() => {
-const { iso, isoPlane, isoRing } = module49;
-const { position, particleCount } = module44;
-const { units } = module45;
-const { pressureText } = module81;
+const module83 = (() => {
+const { iso, isoPlane, isoRing } = module50;
+const { position, particleCount } = module45;
+const { units } = module46;
+const { pressureText } = module82;
 
 // Orthographic projection. The depth of a circular rim is 17 units for a
 // radius of 102. The scale reads the height at the side of the piston.
@@ -9056,20 +9518,20 @@ function chamber(frame, movable) {
 return {heightFor, travelHeight, dial, scale, isoHeight, particleProjection, moveParticles, chamber};
 })();
 // labs/models.js
-const module83 = (() => {
-const { statistics } = module41;
+const module84 = (() => {
+const { statistics } = module42;
 const { choice, define, range } = module10;
-const { state, process, paths, carnot, defaultInteractions } = module16;
-const { hottest, gasFloor, firstFloor, hotFloor, coldLimits } = module17;
-const { engineCycle } = module42;
-const { contact } = module43;
-const { contactStage } = module20;
-const { contactChart } = module47;
-const { systems } = module79;
-const { crank } = module80;
-const { crankTimeline } = module12;
-const { chamber } = module82;
-const { chart } = module81;
+const { state, process, paths, carnot, defaultInteractions } = module17;
+const { hottest, gasFloor, firstFloor, hotFloor, coldLimits } = module18;
+const { engineCycle } = module43;
+const { contact } = module44;
+const { contactStage } = module21;
+const { contactChart } = module48;
+const { systems } = module80;
+const { crank } = module81;
+const { crankTimeline } = module13;
+const { chamber } = module83;
+const { chart } = module82;
 
 const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
 const model = choice("Equation of state", [
@@ -9219,8 +9681,8 @@ const labs = [gas, temperature, first, engine, machine, ...processLabs, ...stati
 return {gas, temperature, first, engine, machine, labs};
 })();
 // labs/spectrum.js
-const module84 = (() => {
-const { blackbodyRGB, peakMicrons, relativeRadiance } = module18;
+const module85 = (() => {
+const { blackbodyRGB, peakMicrons, relativeRadiance } = module19;
 
 const text = (x, y, str, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${str}</text>`;
 const fmt = n => Number(n.toFixed(2));
@@ -9286,9 +9748,9 @@ function spectrumChart({ T }) {
 return {spectrumChart};
 })();
 // labs/equation.js
-const module85 = (() => {
-const { R, virialCoefficients } = module16;
-const { units } = module45;
+const module86 = (() => {
+const { R, virialCoefficients } = module17;
+const { units } = module46;
 
 // Include the division in the linear text used for the accessible name.
 const fraction = (top, bottom) => `<span class="frac"><span>${top}</span><span><i hidden> divided by (</i>${bottom}<i hidden>)</i></span></span>`;
@@ -9346,9 +9808,9 @@ function coefficients(s) {
 return {equation, substitution, variables, coefficients};
 })();
 // labs/guide.js
-const module86 = (() => {
-const { units } = module45;
-const { defaultInteractions } = module16;
+const module87 = (() => {
+const { units } = module46;
+const { defaultInteractions } = module17;
 
 function guide(name, dim = 3, model = "ideal", gas = {}) {
   const { symbol: x, unit, name: measure } = units(dim);
@@ -9425,13 +9887,13 @@ const credits = `<h3>Physics</h3>
 return {guide, credits};
 })();
 // labs/space-engines.js
-const module87 = (() => {
-const { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, label } = module15;
-const { linkage } = module54;
-const { sliderCrank, mechanism } = module51;
-const { camPosition } = module59;
-const { detail } = module52;
-const { stroke } = module73;
+const module88 = (() => {
+const { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, label } = module16;
+const { linkage } = module55;
+const { sliderCrank, mechanism } = module52;
+const { camPosition } = module60;
+const { detail } = module53;
+const { stroke } = module74;
 
 const turn=2*Math.PI;
 function callout(c,x,title,point) {
@@ -9605,11 +10067,11 @@ function pistonSpace(f,four) {
 return {stirlingSpace, pistonSpace};
 })();
 // labs/space-flow.js
-const module88 = (() => {
-const { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, add, label } = module15;
-const { jetReadings, tracer } = module69;
-const { endView } = module61;
-const { station } = module68;
+const module89 = (() => {
+const { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, add, label } = module16;
+const { jetReadings, tracer } = module70;
+const { endView } = module62;
+const { station } = module69;
 
 // Use the projected positions, including when the camera is behind
 // the apparatus. The text stays horizontal and outside the moving parts.
@@ -9866,14 +10328,14 @@ function vortexSpace(f) {
 return {ductSpace, plantSpace, rocketSpace, vortexSpace};
 })();
 // labs/spatial.js
-const module89 = (() => {
-const { scene, circle, ink, soft, paper, wall, hot, cold, label, repeat } = module15;
-const { stirlingSpace, pistonSpace } = module87;
-const { plantSpace, rocketSpace, ductSpace, vortexSpace } = module88;
-const { particleCount, position } = module44;
-const { heightFor, isoHeight, dial, scale } = module82;
-const { contactSpace } = module20;
-const { units } = module45;
+const module90 = (() => {
+const { scene, circle, ink, soft, paper, wall, hot, cold, label, repeat } = module16;
+const { stirlingSpace, pistonSpace } = module88;
+const { plantSpace, rocketSpace, ductSpace, vortexSpace } = module89;
+const { particleCount, position } = module45;
+const { heightFor, isoHeight, dial, scale } = module83;
+const { contactSpace } = module21;
+const { units } = module46;
 
 
 function gasSpace(f,movable) {
@@ -9951,31 +10413,31 @@ function spatial(demo,frame,movable=false) {
 return {spatial};
 })();
 // labs/app.js
-const module90 = (() => {
+const module91 = (() => {
 const { latticeInput } = module0;
 const { designNote } = module1;
 const { statViews, statControls, statSync, statRender, bindInspection } = module3;
 const { navigation } = module4;
 const { systemMath, balance, systemSummary, systemGuides } = module8;
 const { nextHeat } = module9;
-const { Run } = module11;
-const { machineMath, machineSummary, machineGuide, cycleName } = module12;
-const { flywheelChart } = module14;
-const { flightStep } = module20;
+const { galleryRun } = module12;
+const { machineMath, machineSummary, machineGuide, cycleName } = module13;
+const { flywheelChart } = module15;
+const { flightStep } = module21;
 const { scenarios, prompts } = module7;
-const { labs, gas, temperature, first, engine, machine } = module83;
-const { moveParticles, heightFor, isoHeight, travelHeight } = module82;
-const { particleCount, refresh, resetParticles } = module44;
-const { speedChart, correctionChart } = module46;
-const { spectrumChart } = module84;
-const { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } = module17;
-const { particleRGB, temperatureScale, temperatureKey, referenceSetting } = module19;
-const { peakMicrons, blackbodyRGB } = module18;
-const { equation, substitution, variables, coefficients } = module85;
-const { units } = module45;
-const { guide, credits } = module86;
-const { cameraState, projectionCamera } = module15;
-const { spatial } = module89;
+const { labs, gas, temperature, first, engine, machine } = module84;
+const { moveParticles, heightFor, isoHeight, travelHeight } = module83;
+const { particleCount, refresh, resetParticles } = module45;
+const { speedChart, correctionChart } = module47;
+const { spectrumChart } = module85;
+const { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } = module18;
+const { particleRGB, temperatureScale, temperatureKey, referenceSetting } = module20;
+const { peakMicrons, blackbodyRGB } = module19;
+const { equation, substitution, variables, coefficients } = module86;
+const { units } = module46;
+const { guide, credits } = module87;
+const { cameraState, projectionCamera } = module16;
+const { spatial } = module90;
 
 const $ = selector => document.querySelector(selector);
 const icons = {
@@ -10086,7 +10548,7 @@ function openLab() {
   panels.clear();
   run?.close();
   const seed = demo.stats ? (options.has("seed") ? Number(options.get("seed")) >>> 0 : 42) : null;
-  run = new Run(demo, {}, {seed});
+  run = galleryRun(demo, {}, {seed});
   // Apply temperature bounds after the gas model, amount and process.
   const temperatures = {};
   for (const key of Object.keys(demo.params)) {
@@ -10109,10 +10571,13 @@ function openLab() {
       ? cameraState(options.get("yaw"), options.get("pitch"), perspective, free) : undefined;
   }
   if (demo.name === "lattice" && options.has("grid")) {
-    run.frame.restore(options.get("grid"),Number(options.get("origin")));
+    run.frame.restore(options.get("grid"),Number(options.get("origin")),Number(options.get("epoch")));
   }
   const t = Number(options.get("t"));
-  run.seek(demo === gas ? 1 : Number.isFinite(t) && !noTransfer() ? t : 0);
+  if (run.recording) {
+    run.recording.open(options);
+    run.seek(run.t);
+  } else run.seek(demo === gas ? 1 : Number.isFinite(t) && !noTransfer() ? t : 0);
   if (detail) {
     demo = burner;
     panels.set(brayton, { plot: options.get("cyclePlot") === "pv" ? "pv" : "ts", showPlot: options.get("cycleView") === "plot" });
@@ -10153,7 +10618,9 @@ function present(plots, showPlot) {
   $("main").classList.toggle("contact", demo === temperature);
   $("main").classList.toggle("stats", !!demo.stats);
   $("main").classList.toggle("inspect", !!demo.inspect);
-  $("#loop").hidden = !hasPath();
+  $("#loop").hidden = !hasPath() || !!run.recording;
+  $("#live").hidden = $("#record-bar").hidden = !run.recording;
+  $("#leg").hidden = !!run.recording;
   $("#scenarios").hidden = demo !== temperature;
   time.setAttribute("aria-label",demo === temperature ? "Progress towards thermal equilibrium" : "Position on path");
   time.removeAttribute("aria-valuetext");
@@ -10209,7 +10676,8 @@ function present(plots, showPlot) {
   $(".numbers p").textContent = "Heat in and work done by the gas are positive.";
   $("#related").hidden = !motor;
   view(showPlot);
-  time.max = run.end;
+  time.min = 0;
+  time.max = run.recording ? 0 : run.end;
   syncModel();
   controls();
   render();
@@ -10403,7 +10871,7 @@ function change(settings) {
   const outcome = run.set(settings);
   if (demo.stats) {
     if (demo.name==="lattice" && settings.start && outcome!=="fresh") run.reset();
-    if (demo.keepTime) run.seek(t);
+    if (demo.keepTime && outcome==="fresh" && t<=demo.clock.end) run.seek(t);
     sync();
     render();
     return;
@@ -10573,6 +11041,13 @@ function playback() {
   $("#loop").setAttribute("aria-pressed", loop);
   $("#motion").textContent = motion ? "Pause particles" : "Animate particles";
   $("#play").disabled = time.disabled = $("#loop").disabled = noTransfer();
+  if (run.recording) {
+    const {head,cursor,start} = run.recording;
+    time.disabled = head===start;
+    const live = $("#live"), following = playing && cursor===head;
+    live.textContent = following ? "Live" : "Go live";
+    live.disabled = following;
+  }
   const start = demo === temperature ? (run.t===0 ? "Connect" : "Resume") : "Play";
   $("#play").innerHTML = icon(playing ? "pause" : "play") + (playing ? "Pause" : run.t === run.end ? "Replay" : start);
 }
@@ -10796,7 +11271,7 @@ const drawBrush = latticeInput(stage,$("#chart"),()=>({run,plot}),change,()=>{
 },render);
 $("#resample").onclick = () => {
   run.close();
-  run = new Run(demo,run.params,{seed:(run.sample+1)>>>0});
+  run = galleryRun(demo,run.params,{seed:(run.sample+1)>>>0});
   playing = !reduced.matches;
   render();
 };
@@ -10804,7 +11279,7 @@ $("#reset").onclick = () => {
   run.close();
   panels.clear();
   if (!demo.stats && demo !== temperature && camera) camera = cameraState(0,0,camera.perspective,camera.free);
-  run = demo.stats ? new Run(demo, {}, {seed:42}) : new Run(run.demo, { dim: run.params.dim, model: run.params.model, colour: run.params.colour });
+  run = demo.stats ? galleryRun(demo, {}, {seed:42}) : galleryRun(run.demo, { dim: run.params.dim, model: run.params.model, colour: run.params.colour });
   if (demo === gas) run.seek(1);
   newSample();
   playing = false;
@@ -10869,15 +11344,43 @@ function seek(t) {
   run.seek(t);
   render();
 }
+// Freeze the recorded interval at pointer-down, before the thumb moves.
+time.addEventListener("pointerdown",()=>{
+  if (run.recording && playing) { playing = false; playback(); }
+});
 time.oninput = () => seek(Number(time.value));
+$("#live").onclick = () => {
+  if (!run.recording) return;
+  if (run.recording.cursor < run.recording.head) run.seek(run.recording.head);
+  playing = true;
+  render();
+};
+const moment = $("#moment");
+moment.onfocus = () => { playing = false; playback(); moment.select(); };
+moment.onkeydown = event => {
+  if (event.key==="Escape") moment.value = "";
+  if (event.key==="Enter" || event.key==="Escape") moment.blur();
+};
+moment.onblur = () => {
+  if (!run.recording) return;
+  const value = moment.valueAsNumber;
+  const {step,unit} = demo.clock;
+  const shift = unit==="batches" ? 1 : 0;
+  if (value===run.recording.cursor+shift) return;
+  const t = Math.round((value-shift)/step)*step;
+  if (Number.isFinite(t) && value>=+moment.min && value<=+moment.max)
+    seek(+t.toFixed(6));
+  else render();
+};
 $("#fire").onclick = () => {
   view(false);
   seek(run.frame.path.trigger/180);
 };
 function stepBy(direction) {
   const step = demo.stats ? demo.clock.step : 1;
-  // A fractional lattice clock still shows the last completed sweep.
-  const index = direction>0 || demo.name==="lattice" ? Math.floor(run.t/step+1e-9) : Math.ceil(run.t/step-1e-9);
+  // A fractional clock still shows the last completed sample.
+  if (run.recording) return seek(+(run.recording.cursor + direction*step).toFixed(6));
+  const index = direction>0 ? Math.floor(run.t/step+1e-9) : Math.ceil(run.t/step-1e-9);
   seek(+((index+direction)*step).toFixed(8));
 }
 $("#previous").onclick = () => stepBy(-1);
@@ -11047,7 +11550,12 @@ function show(title, content) {
   modal.scrollTop = 0;
 }
 function currentGuide() {
-  if (demo.stats) return $("#equation").innerHTML + demo.guide;
+  if (demo.stats) {
+    const playbackGuide = run.recording ? `<h3>Rolling history</h3>
+      <p>The run continues as long as you let it play. The slider records the last ${demo.clock.end} ${demo.clock.unit} of progress. Drag to pause and rewind. Play replays those steps before continuing. Go live jumps to the newest step and resumes.</p>
+      <p>Enter a position beside the recorded range to jump within it or simulate up to one window ahead. Share saves the current position and recorded interval. New sample starts a fresh experiment.</p>` : "";
+    return $("#equation").innerHTML + playbackGuide + demo.guide;
+  }
   const body = demo === temperature ? systemGuides.temperature(run.frame.gas.dim)
     : demo.system ? systemGuides[demo.name] : demo === machine ? machineGuide : guide(demo.name, run.frame.gas.dim, run.params.model, run.frame.gas);
   return body + designNote(demo.name);
@@ -11064,7 +11572,8 @@ $("#share").onclick = () => {
   const url = new URL(location.href);
   const params = new URLSearchParams({ ...run.params, t: run.t, theme: root.dataset.theme,
     plot: plotCode(), view: $(".stage").classList.contains("show-plot") ? "plot" : "chamber", motion: motion ? "on" : "off" });
-  if (hasPath() || demo === burner) params.set("loop", loop ? "on" : "off");
+  if (run.recording) run.recording.write(params);
+  else if (hasPath() || demo === burner) params.set("loop", loop ? "on" : "off");
   if (demo === burner) {
     params.set("detail", "burner");
     if (panels.get(brayton)?.showPlot) params.set("cycleView", "plot");

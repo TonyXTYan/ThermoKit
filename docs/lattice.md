@@ -110,6 +110,8 @@ Bath edits and painting preserve the current grid, restart the measurement
 clock and advance the random counter origin by the completed sweeps.
 **Share** stores the seed, controls and time in the URL fragment. For an
 edited grid it adds the counter origin and the preparation at six sites per
-character. Unedited grids regenerate from their seed and settings. A preset
+character. Once the history rolls forward the link also carries a
+[checkpoint](recording.md) so replay can begin near the oldest recorded
+sweep. A preset
 or starting pattern prepares a fresh grid. **New sample** discards edits
 and changes the seed. No simulation data needs to go to a server.

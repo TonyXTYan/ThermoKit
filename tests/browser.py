@@ -91,12 +91,17 @@ def check_statistics(browser, mobile=False):
     page.set_default_timeout(3500)
     page.goto(address)
     activate = page.tap if mobile else page.click
+    def jump(position):
+        page.fill("#moment", str(position))
+        page.press("#moment", "Enter")
     for name in statistics:
         select_lab(page, name)
         assert page.is_visible("#stage") and page.is_hidden("#rotate")
         assert page.locator("#equation svg path").count() > 1
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
         assert page.is_visible("#timeline") == (name not in ("radiation", "phases"))
+        assert page.is_hidden("#loop")
+        assert page.is_visible("#record-bar") == page.is_visible("#timeline")
         if page.is_visible("#timeline"):
             activate("#resample")
             activate("#next")
@@ -110,7 +115,7 @@ def check_statistics(browser, mobile=False):
         if mobile:
             activate("#chamber-view")
         if name == "brownian":
-            page.fill("#time", "3")
+            jump("3")
             before = page.inner_text("#energy")
             activate("#stat-presets button:last-child")
             assert before == page.inner_text("#energy")
@@ -169,16 +174,16 @@ def check_statistics(browser, mobile=False):
                 activate("#chamber-view")
             activate('#stat-presets button:nth-child(3)')
             draw("#stage", [118,120], [186,175])
-            page.fill("#time", "17")
+            jump("17")
             before = page.inner_html("#stage")
             page.fill("#stat-mu", "-1.85")
             assert before == page.inner_html("#stage") and page.input_value("#time") == "0"
-            page.fill("#time", "9")
+            jump("9")
         elif name == "entropy":
-            page.fill("#time", "317")
+            jump("317")
             activate("#stat-presets button:first-child")
             assert page.input_value("#stat-n") == "3"
-            page.fill("#time", "16")
+            jump("16")
         if not mobile:
             for selector in ["#save", "#save-stage"]:
                 with page.expect_download() as event:
@@ -200,6 +205,60 @@ def check_statistics(browser, mobile=False):
         activate("#guide")
         assert page.locator("article svg path").count() > 1
         activate("#close")
+
+    page.goto(address+"#mixing?t=6.184012&plot=occupancy")
+    page.wait_for_function("document.querySelector('#time').value==='6.18'")
+    partial = page.inner_html("#stage")
+    page.focus("#moment")
+    page.keyboard.press("Tab")
+    assert partial == page.inner_html("#stage")
+    activate("#share")
+    url = page.input_value("article input")
+    activate("#close")
+    page.goto(url)
+    page.wait_for_timeout(100)
+    assert partial == page.inner_html("#stage")
+    select_lab(page, "phases")
+    # Cross the old stop, rewind and share. The upper bound of the
+    # recording stays fixed while the playhead moves backwards.
+    for name, end, step in [("ising", 600, 1), ("mixing", 6, .02), ("quantum", 1999, 1)]:
+        select_lab(page, name)
+        jump(end + (1 if name == "quantum" else 0))
+        assert float(page.input_value("#time")) == end
+        activate("#play")
+        page.wait_for_function("end => Number(document.querySelector('#time').max) > end", arg=end)
+        activate("#play")
+        assert page.inner_text("#play") == "Play"
+        head = float(page.get_attribute("#time", "max"))
+        start = float(page.get_attribute("#time", "min"))
+        assert abs(head - start - end) < 1e-8
+        assert page.is_enabled("#next")
+        at_front = page.inner_html("#stage")
+        page.fill("#time", f"{start:g}")
+        assert page.is_disabled("#previous")
+        assert page.inner_text("#live") == "Go live"
+        assert float(page.get_attribute("#time", "max")) == head
+        activate("#next")
+        assert abs(float(page.input_value("#time")) - start - step) < 1e-8
+        activate("#share")
+        url = page.input_value("article input")
+        assert "latest=" in url
+        activate("#close")
+        visible = page.inner_html("#stage")
+        page.goto(url)
+        page.wait_for_timeout(120)
+        assert visible == page.inner_html("#stage")
+        assert head == float(page.get_attribute("#time", "max"))
+        page.fill("#time", f"{head:g}")
+        if name != "mixing":  # The gas also moves between whole observations.
+            assert page.inner_html("#stage") == at_front
+        page.fill("#time", f"{start:g}")
+        activate("#live")
+        page.wait_for_function("end => Number(document.querySelector('#time').max) > end", arg=head)
+        assert page.inner_text("#play") == "Pause"
+        activate("#reset")
+        assert page.input_value("#time") == page.get_attribute("#time", "min") == "0"
+    select_lab(page, "phases")
 
     # A grab on the piston handle must not jump to the pointer's absolute volume.
     def point(x, y):

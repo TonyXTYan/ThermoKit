@@ -57,16 +57,35 @@ largest multiplicity, yet a small system often visits other splits.
   the bath. Paint on the grid to prepare a droplet or a bubble. Each edit
   starts a new density trace and **Share** preserves the edited grid.
 
-Seven experiments run automatically unless motion is reduced. **New sample**
-starts a different reproducible run. **Share** saves the random seed and
-position. Use `#entropy?n=3&share=100&speed=slow&seed=42&t=16` to revisit
-one split. A step is an attempted transfer, a box crossing increment,
-a fresh batch, a Brownian time increment or a lattice sweep, as labelled.
-Changes to Brownian settings preserve elapsed time. In the other sampled
-experiments, changing the preparation restarts the run. **Blackbody** and
-**Phases** show equilibrium states. Drag on the wavelength ruler, piston or
-graph to change the state directly. All nine experiments use fixed planar
-views. On narrow screens switch between the apparatus and plots above it.
+Seven experiments run continuously unless motion is reduced. **Play** starts
+or resumes the run. Drag the slider to pause and rewind. **Play** retraces
+the recorded steps before continuing. **Go live** skips to the newest step
+and resumes immediately. Enter a position in the number field to jump within
+the recording or simulate up to one window ahead.
+
+| Experiment | Recording window |
+|---|---|
+| Entropy | 60,000 attempted transfers |
+| Mixing | 6 box crossings in increments of 0.02 |
+| Brownian | 6 seconds in increments of 20 ms |
+| Ising and Lattice gas | 600 sweeps |
+| Boltzmann | 1,000 batches including the first |
+| Quantum | 2,000 batches including the first |
+
+The window slides forward as new samples arrive. The readout keeps counting
+from the original preparation. Once the plots scroll, zero on their time axis
+marks the newest recorded step. Running averages still use the full run.
+The lattice gas density spread keeps its own 60-sweep sample.
+
+**New sample** starts a different reproducible run. **Share** saves the
+current position and the retained window, even when paused partway through
+a replay. Try `#entropy?n=3&share=100&speed=slow&seed=42&t=16` to revisit
+one split. [Recording and replay](docs/recording.md) explains checkpoint
+storage, parameter changes and the checks for reproducibility.
+
+**Blackbody** and **Phases** show equilibrium states. Drag on the wavelength
+ruler, piston or graph to change the state directly. All nine experiments use
+planar views. On narrow screens switch between the apparatus and plots above it.
 
 ### Gas and engine views
 

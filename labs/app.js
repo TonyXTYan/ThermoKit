@@ -4,7 +4,7 @@ import { statViews, statControls, statSync, statRender, bindInspection } from ".
 import { navigation } from "./navigation.js";
 import { systemMath, balance, systemSummary, systemGuides } from "./system-ui.js";
 import { nextHeat } from "./heat.js";
-import { Run } from "./kit/run.js";
+import { galleryRun } from "./recording.js";
 import { machineMath, machineSummary, machineGuide, cycleName } from "./machine.js";
 import { flywheelChart } from "./flywheel.js";
 import { flightStep } from "./contact.js";
@@ -132,7 +132,7 @@ function openLab() {
   panels.clear();
   run?.close();
   const seed = demo.stats ? (options.has("seed") ? Number(options.get("seed")) >>> 0 : 42) : null;
-  run = new Run(demo, {}, {seed});
+  run = galleryRun(demo, {}, {seed});
   // Apply temperature bounds after the gas model, amount and process.
   const temperatures = {};
   for (const key of Object.keys(demo.params)) {
@@ -155,10 +155,13 @@ function openLab() {
       ? cameraState(options.get("yaw"), options.get("pitch"), perspective, free) : undefined;
   }
   if (demo.name === "lattice" && options.has("grid")) {
-    run.frame.restore(options.get("grid"),Number(options.get("origin")));
+    run.frame.restore(options.get("grid"),Number(options.get("origin")),Number(options.get("epoch")));
   }
   const t = Number(options.get("t"));
-  run.seek(demo === gas ? 1 : Number.isFinite(t) && !noTransfer() ? t : 0);
+  if (run.recording) {
+    run.recording.open(options);
+    run.seek(run.t);
+  } else run.seek(demo === gas ? 1 : Number.isFinite(t) && !noTransfer() ? t : 0);
   if (detail) {
     demo = burner;
     panels.set(brayton, { plot: options.get("cyclePlot") === "pv" ? "pv" : "ts", showPlot: options.get("cycleView") === "plot" });
@@ -199,7 +202,9 @@ function present(plots, showPlot) {
   $("main").classList.toggle("contact", demo === temperature);
   $("main").classList.toggle("stats", !!demo.stats);
   $("main").classList.toggle("inspect", !!demo.inspect);
-  $("#loop").hidden = !hasPath();
+  $("#loop").hidden = !hasPath() || !!run.recording;
+  $("#live").hidden = $("#record-bar").hidden = !run.recording;
+  $("#leg").hidden = !!run.recording;
   $("#scenarios").hidden = demo !== temperature;
   time.setAttribute("aria-label",demo === temperature ? "Progress towards thermal equilibrium" : "Position on path");
   time.removeAttribute("aria-valuetext");
@@ -255,7 +260,8 @@ function present(plots, showPlot) {
   $(".numbers p").textContent = "Heat in and work done by the gas are positive.";
   $("#related").hidden = !motor;
   view(showPlot);
-  time.max = run.end;
+  time.min = 0;
+  time.max = run.recording ? 0 : run.end;
   syncModel();
   controls();
   render();
@@ -449,7 +455,7 @@ function change(settings) {
   const outcome = run.set(settings);
   if (demo.stats) {
     if (demo.name==="lattice" && settings.start && outcome!=="fresh") run.reset();
-    if (demo.keepTime) run.seek(t);
+    if (demo.keepTime && outcome==="fresh" && t<=demo.clock.end) run.seek(t);
     sync();
     render();
     return;
@@ -619,6 +625,13 @@ function playback() {
   $("#loop").setAttribute("aria-pressed", loop);
   $("#motion").textContent = motion ? "Pause particles" : "Animate particles";
   $("#play").disabled = time.disabled = $("#loop").disabled = noTransfer();
+  if (run.recording) {
+    const {head,cursor,start} = run.recording;
+    time.disabled = head===start;
+    const live = $("#live"), following = playing && cursor===head;
+    live.textContent = following ? "Live" : "Go live";
+    live.disabled = following;
+  }
   const start = demo === temperature ? (run.t===0 ? "Connect" : "Resume") : "Play";
   $("#play").innerHTML = icon(playing ? "pause" : "play") + (playing ? "Pause" : run.t === run.end ? "Replay" : start);
 }
@@ -842,7 +855,7 @@ const drawBrush = latticeInput(stage,$("#chart"),()=>({run,plot}),change,()=>{
 },render);
 $("#resample").onclick = () => {
   run.close();
-  run = new Run(demo,run.params,{seed:(run.sample+1)>>>0});
+  run = galleryRun(demo,run.params,{seed:(run.sample+1)>>>0});
   playing = !reduced.matches;
   render();
 };
@@ -850,7 +863,7 @@ $("#reset").onclick = () => {
   run.close();
   panels.clear();
   if (!demo.stats && demo !== temperature && camera) camera = cameraState(0,0,camera.perspective,camera.free);
-  run = demo.stats ? new Run(demo, {}, {seed:42}) : new Run(run.demo, { dim: run.params.dim, model: run.params.model, colour: run.params.colour });
+  run = demo.stats ? galleryRun(demo, {}, {seed:42}) : galleryRun(run.demo, { dim: run.params.dim, model: run.params.model, colour: run.params.colour });
   if (demo === gas) run.seek(1);
   newSample();
   playing = false;
@@ -915,15 +928,43 @@ function seek(t) {
   run.seek(t);
   render();
 }
+// Freeze the recorded interval at pointer-down, before the thumb moves.
+time.addEventListener("pointerdown",()=>{
+  if (run.recording && playing) { playing = false; playback(); }
+});
 time.oninput = () => seek(Number(time.value));
+$("#live").onclick = () => {
+  if (!run.recording) return;
+  if (run.recording.cursor < run.recording.head) run.seek(run.recording.head);
+  playing = true;
+  render();
+};
+const moment = $("#moment");
+moment.onfocus = () => { playing = false; playback(); moment.select(); };
+moment.onkeydown = event => {
+  if (event.key==="Escape") moment.value = "";
+  if (event.key==="Enter" || event.key==="Escape") moment.blur();
+};
+moment.onblur = () => {
+  if (!run.recording) return;
+  const value = moment.valueAsNumber;
+  const {step,unit} = demo.clock;
+  const shift = unit==="batches" ? 1 : 0;
+  if (value===run.recording.cursor+shift) return;
+  const t = Math.round((value-shift)/step)*step;
+  if (Number.isFinite(t) && value>=+moment.min && value<=+moment.max)
+    seek(+t.toFixed(6));
+  else render();
+};
 $("#fire").onclick = () => {
   view(false);
   seek(run.frame.path.trigger/180);
 };
 function stepBy(direction) {
   const step = demo.stats ? demo.clock.step : 1;
-  // A fractional lattice clock still shows the last completed sweep.
-  const index = direction>0 || demo.name==="lattice" ? Math.floor(run.t/step+1e-9) : Math.ceil(run.t/step-1e-9);
+  // A fractional clock still shows the last completed sample.
+  if (run.recording) return seek(+(run.recording.cursor + direction*step).toFixed(6));
+  const index = direction>0 ? Math.floor(run.t/step+1e-9) : Math.ceil(run.t/step-1e-9);
   seek(+((index+direction)*step).toFixed(8));
 }
 $("#previous").onclick = () => stepBy(-1);
@@ -1093,7 +1134,12 @@ function show(title, content) {
   modal.scrollTop = 0;
 }
 function currentGuide() {
-  if (demo.stats) return $("#equation").innerHTML + demo.guide;
+  if (demo.stats) {
+    const playbackGuide = run.recording ? `<h3>Rolling history</h3>
+      <p>The run continues as long as you let it play. The slider records the last ${demo.clock.end} ${demo.clock.unit} of progress. Drag to pause and rewind. Play replays those steps before continuing. Go live jumps to the newest step and resumes.</p>
+      <p>Enter a position beside the recorded range to jump within it or simulate up to one window ahead. Share saves the current position and recorded interval. New sample starts a fresh experiment.</p>` : "";
+    return $("#equation").innerHTML + playbackGuide + demo.guide;
+  }
   const body = demo === temperature ? systemGuides.temperature(run.frame.gas.dim)
     : demo.system ? systemGuides[demo.name] : demo === machine ? machineGuide : guide(demo.name, run.frame.gas.dim, run.params.model, run.frame.gas);
   return body + designNote(demo.name);
@@ -1110,7 +1156,8 @@ $("#share").onclick = () => {
   const url = new URL(location.href);
   const params = new URLSearchParams({ ...run.params, t: run.t, theme: root.dataset.theme,
     plot: plotCode(), view: $(".stage").classList.contains("show-plot") ? "plot" : "chamber", motion: motion ? "on" : "off" });
-  if (hasPath() || demo === burner) params.set("loop", loop ? "on" : "off");
+  if (run.recording) run.recording.write(params);
+  else if (hasPath() || demo === burner) params.set("loop", loop ? "on" : "off");
   if (demo === burner) {
     params.set("detail", "burner");
     if (panels.get(brayton)?.showPlot) params.set("cycleView", "plot");

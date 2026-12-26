@@ -15,6 +15,8 @@ const bounce = x => 1-Math.abs(x-2*Math.floor(x/2)-1);
 // Time is measured in box widths travelled at the one-axis thermal speed.
 // Initial Cartesian velocities are independent unit normal variates.
 export function expansion({mode,count,left},{random}) {
+  const rate = 50, intervals = 6*rate;
+  const tick = t => Math.floor(t*rate+Math.max(1e-8,Number.EPSILON*t*rate));
   const x = Math.round(count*left/100)/count;
   const na = mode==="vacuum" ? count : Math.round(x*count), nb = count-na;
   const ds = mixingEntropy(mode,count,x);
@@ -40,8 +42,22 @@ export function expansion({mode,count,left},{random}) {
   return {
     t:0,
     advance(by) {
-      this.t += by;
-      while (trace.length/50<=this.t+1e-10) trace.push(measure(trace.length/50));
+      const t = this.t+by, end = tick(t);
+      if (!(by>0 && Number.isSafeInteger(end))) return;
+      // The initial velocities give the exact positions at any time.
+      for (let n=Math.max(tick(this.t)+1,end-intervals);n<=end;n++) trace.push(measure(n/rate));
+      if (trace.length>intervals+1) trace.splice(0,trace.length-intervals-1);
+      this.t = Math.abs(t-end/rate)<1e-10 ? end/rate : t;
+    },
+    save() {
+      return {t:this.t};
+    },
+    load(data) {
+      if (!Number.isFinite(data?.t) || data.t<0 || !Number.isSafeInteger(tick(data.t))) return false;
+      this.t = data.t;
+      trace.length = 0;
+      trace.push(measure(tick(data.t)/rate));
+      return true;
     },
     frame() {
       const {t} = this;

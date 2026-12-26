@@ -32,14 +32,19 @@ function prepare(n,q,random) {
   return sites;
 }
 
+const sum = xs => xs.reduce((a,b)=>a+b,0);
+const integers = (xs,length,max) => Array.isArray(xs) && xs.length===length
+  && xs.every(x=>Number.isSafeInteger(x) && x>=0 && x<=max);
+const copyMove = move => move && {donor:move.donor, indices:[...move.indices], step:move.step};
+
 // Pick an ordered cross-solid pair uniformly. If the donor is empty, retain
 // the state and count that attempt too. This makes each move and its reverse
 // equally likely, so the walk samples the uniform microcanonical ensemble.
 export function exchange({n,share},{random}) {
   const total = 2*n, initial = Math.round(total*share/100);
   const splits = Array.from({length:total+1},(_,a)=>einstein(n,total,a));
-  const counts = splits.map(()=>0);
-  const sites = [prepare(n,initial,random), prepare(n,total-initial,random)];
+  let counts = splits.map(()=>0);
+  let sites = [prepare(n,initial,random), prepare(n,total-initial,random)];
   let a = initial, steps = 0, last = null;
   function attempt() {
     const donor = +(random()<.5), i = Math.floor(random()*n), j = Math.floor(random()*n);
@@ -54,6 +59,36 @@ export function exchange({n,share},{random}) {
   }
   return {
     t:0,
+    save() {
+      return {t:this.t,sites:sites.map(row=>[...row]),counts:[...counts],last:copyMove(last)};
+    },
+    load(data) {
+      if (!data) return false;
+      const {t,sites:rows,counts:visits,last:move} = data;
+      if (!Number.isSafeInteger(t) || t<0 || !Array.isArray(rows) || rows.length!==2
+          || !rows.every(row=>integers(row,n,total)) || !integers(visits,total+1,t)
+          || sum(visits)!==t) return false;
+      const q = sum(rows[0]);
+      if (q+sum(rows[1])!==total) return false;
+      // Rejected attempts since the last transfer all count at the current split.
+      if (move===null) {
+        if (q!==initial || visits[q]!==t) return false;
+      } else {
+        if (!move) return false;
+        const {donor,indices,step} = move;
+        if ((donor!==0 && donor!==1) || !integers(indices,2,n-1)
+            || !Number.isSafeInteger(step) || step<1 || step>t
+            || !rows[1-donor][indices[1-donor]] || visits[q]<t-step+1) return false;
+        const prior = q+(donor ? -1:1);
+        if (Math.abs(prior-initial)>step-1 || (step>1 && !visits[prior])) return false;
+      }
+      sites = rows.map(row=>[...row]);
+      counts = [...visits];
+      a = q;
+      last = copyMove(move);
+      this.t = steps = t;
+      return true;
+    },
     advance(by) {
       this.t += by;
       while (steps<Math.floor(this.t+1e-8)) attempt();

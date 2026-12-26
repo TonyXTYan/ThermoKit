@@ -12,6 +12,30 @@ export function spontaneous(temp) {
 export const flipCost = (spin, neighbours, field) => 2 * spin * (neighbours + field);
 export const acceptance = (delta, temp) => delta <= 0 ? 1 : Math.exp(-delta / temp);
 
+// Both the magnet and lattice gas pack six sites per URL-safe character.
+// A set bit denotes a positive spin or an occupied site.
+const digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+export function packSites(cells) {
+  let code = "";
+  for (let i = 0; i < cells.length; i += 6) {
+    let bits = 0;
+    for (let k = 0; k < 6; k++) if (cells[i+k] > 0) bits |= 1 << k;
+    code += digits[bits];
+  }
+  return code;
+}
+
+export function unpackSites(code, n) {
+  if (typeof code !== "string" || code.length !== Math.ceil(n/6)) return null;
+  const cells = new Uint8Array(n);
+  for (let i = 0; i < n; i += 6) {
+    const bits = digits.indexOf(code[i/6]);
+    if (bits < 0 || (i+6 > n && bits >> (n-i))) return null;
+    for (let k = 0; k < 6 && i+k < n; k++) cells[i+k] = (bits >> k) & 1;
+  }
+  return cells;
+}
+
 // One sweep means L² uniformly random proposals with replacement. Each
 // proposal has a symmetric reverse, so Metropolis acceptance yields the
 // Boltzmann weight ratio. Measure after a fixed number of *proposals*,
@@ -33,11 +57,15 @@ export function squareIsing({ size, temp, field, start }, random) {
   }
   // Store integer bond energy and signed spin count separately. Each
   // undirected bond appears once in the initial energy.
-  let bonds = 0, moment = 0;
-  for (let i = 0; i < n; i++) {
-    bonds -= spin[i] * (spin[right[i]] + spin[below[i]]);
-    moment += spin[i];
+  let bonds, moment;
+  function recount() {
+    bonds = moment = 0;
+    for (let i = 0; i < n; i++) {
+      bonds -= spin[i] * (spin[right[i]] + spin[below[i]]);
+      moment += spin[i];
+    }
   }
+  recount();
   const table = new Float64Array(18);
   for (const s of [-1, 1]) {
     for (let q = -4; q <= 4; q += 2) {
@@ -50,6 +78,14 @@ export function squareIsing({ size, temp, field, start }, random) {
   return {
     initial: read(null),
     snapshot: () => spin.slice(),
+    grid: () => packSites(spin),
+    restore(grid, flips) {
+      const bits = unpackSites(grid, n);
+      if (!bits) return null;
+      for (let i = 0; i < n; i++) spin[i] = 2 * bits[i] - 1;
+      recount();
+      return read(flips == null ? null : flips / n);
+    },
     sweep() {
       let accepted = 0;
       for (let j = 0; j < n; j++) {

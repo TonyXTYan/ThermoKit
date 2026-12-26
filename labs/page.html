@@ -104,7 +104,12 @@
         <input type="range" min="0" step="0.001" id="time" aria-label="Position on path">
         <button id="next" aria-label="Next corner" title="Next corner"><i data-icon="next"></i></button>
         <button id="loop" hidden aria-pressed="false" aria-label="Repeat" title="Repeat"><i data-icon="repeat"></i><span>Repeat</span></button>
+        <button id="live" hidden title="Return to the latest recorded step and resume">Go live</button>
         <span id="leg"></span>
+      </div>
+      <div id="record-bar" hidden>
+        <span id="record-range"></span>
+        <label><input type="number" id="moment" inputmode="decimal" autocomplete="off" aria-label="Jump to step"><span id="step-unit"></span></label>
       </div>
       <div id="burner-ports" hidden>
         <span>Show on cycle</span>

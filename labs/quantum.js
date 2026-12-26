@@ -11,10 +11,12 @@ const laws = [
 const copies = 12;
 const mean = n=>n.toFixed(3);
 const tick = t=>Math.floor(t+1e-9);
+const pack = ({be,mb,fd}) => [be,mb,fd];
+const unpack = ([be,mb,fd]) => ({be,mb,fd});
 
 function simulate({offset,T},{random}) {
   const law = quantum({x:offset/T});
-  const totals = {be:0,mb:0,fd:0};
+  let totals = {be:0,mb:0,fd:0};
   let trials;
   function prepare() {
     trials = Array.from({length:copies},()=>{
@@ -26,6 +28,30 @@ function simulate({offset,T},{random}) {
   prepare();
   return {
     t:0,
+    save() {
+      return {t:this.t,trials:trials.map(pack),totals:pack(totals)};
+    },
+    load(data) {
+      if (!data) return false;
+      const {t,trials:rows,totals:all} = data;
+      const triple = row => Array.isArray(row) && row.length===3
+        && row.every(n=>Number.isSafeInteger(n) && n>=0);
+      if (!Number.isSafeInteger(t) || t<0 || !Number.isSafeInteger((t+1)*copies)
+          || !Array.isArray(rows) || rows.length!==copies || !rows.every(triple)
+          || !triple(all)) return false;
+      // For the inverse geometric CDF the smallest possible 1 − u is 2⁻⁵³.
+      // The Poisson law has no upper cut-off. A fermion count is zero or one.
+      const limits = [Math.floor(-Math.log(Number.EPSILON/2)/law.x),Number.MAX_SAFE_INTEGER,1];
+      for (const [i,max] of limits.entries()) {
+        if (rows.some(row=>row[i]>max)) return false;
+        const prior = all[i]-rows.reduce((sum,row)=>sum+row[i],0);
+        if (prior<0 || prior>t*copies*max) return false;
+      }
+      this.t = t;
+      trials = rows.map(unpack);
+      totals = unpack(all);
+      return true;
+    },
     advance(by) {
       const end = this.t+by;
       for (let i=tick(this.t); i<tick(end); i++) prepare();
@@ -43,7 +69,7 @@ function cell(n,x,y,colour) {
   const side = Math.ceil(Math.sqrt(n));
   const gap = side===2 ? 12 : 8.5;
   return `<rect x="${x-17}" y="${y-19}" width="34" height="38" rx="5" stroke="${n ? colour : "var(--edge)"}" stroke-width="1.6" fill="${colour}" fill-opacity="${n ? .09 : 0}"/>`
-    + (n>9 ? label(x,y+6,n,colour,n>99 ? 14 : 18) : repeat(n,i=>{
+    + (n>9 ? label(x,y+6,n,colour,Math.min(18,42/String(n).length)) : repeat(n,i=>{
       const row = Math.floor(i/side);
       const dx = i%side - (Math.min(side,n-row*side)-1)/2;
       const dy = row - (Math.ceil(n/side)-1)/2;
