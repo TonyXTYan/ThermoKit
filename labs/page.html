@@ -10,7 +10,7 @@
 <body>
 <header>
   <div class="lab-bar">
-    <span class="brand">ThermoKit</span>
+    <button class="brand" id="gallery-open" aria-label="ThermoKit simulations" aria-haspopup="dialog" aria-controls="gallery" title="Browse all simulations"><i data-icon="grid"></i>ThermoKit</button>
     <label for="lab-picker">Lab</label>
     <select id="lab-picker" aria-label="Lab"></select>
     <div class="lab-actions">
@@ -219,9 +219,17 @@
     </div>
   </section>
 </main>
-<dialog aria-labelledby="dialog-title">
+<dialog id="details" aria-labelledby="dialog-title">
   <div class="panelhead"><h2 id="dialog-title"></h2><button id="close" aria-label="Close"><i data-icon="close"></i></button></div>
   <article></article>
+</dialog>
+<dialog id="gallery" aria-labelledby="gallery-title">
+  <div class="gallery-head">
+    <h2 id="gallery-title">Simulations</h2>
+    <div id="gallery-filters" role="group" aria-label="Filter simulations"></div>
+    <button id="gallery-close" aria-label="Close gallery" title="Close gallery" autofocus><i data-icon="close"></i></button>
+  </div>
+  <nav id="gallery-grid" aria-label="Simulations"></nav>
 </dialog>
 <noscript>Enable JavaScript to run the experiments.</noscript>
 <script type="module" src="labs/app.js"></script>

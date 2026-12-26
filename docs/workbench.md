@@ -3,8 +3,17 @@
 ThermoKit follows the [v21 interaction review](https://github.com/TonyXTYan/TonyXTYan.github.io/blob/labs-shared/PROGRESS.md#v21--independent-interaction-review-and-corrections).
 The common design is still evolving. This first pass implements the page
 controls locally so that all 23 experiments continue to work in a single
-offline file. A common catalogue, bundled fonts and separate windows can
-wait for the shared design.
+offline file. The gallery covers ThermoKit. A catalogue across kits,
+bundled fonts and separate windows can wait for the shared design.
+
+## Browsing the simulations
+
+Tap **ThermoKit** in the top left to see all 23 thumbnails. The gallery
+opens on **All** each time. **Gas**, **Engines** and **Stats** narrow the
+grid. The highlighted picture marks the current experiment. Its clock
+waits while you browse. Choose that picture, close the gallery or press
+Escape to return with the same settings, position and playback state.
+The burner has its own thumbnail and opens inside Brayton.
 
 ## Comparing the layouts
 
@@ -45,8 +54,10 @@ two SVG downloads for still images of the displayed sample.
   opens the menus and marks numerical and narrative readings.
   [workbench.css](../labs/workbench.css) handles layout and type.
   The menus sit outside the grid so opening one cannot displace a plot.
-* [navigation.js](../labs/navigation.js) builds the grouped picker from
-  the existing lab list. The burner remains a view within Brayton.
+* [navigation.js](../labs/navigation.js) builds the picker and thumbnail
+  links from one lab list. [thumbnails.js](../labs/thumbnails.js) renders
+  representative SVG stills on first opening using the TeXCast components.
+  They use separate runs and require no downloads or animation timers.
   [settings-link.js](../labs/settings-link.js) reconstructs the settings
   for a fresh run in model order, including dependent temperature limits.
 * [app.js](../labs/app.js) continues to own the simulation clock, interaction,

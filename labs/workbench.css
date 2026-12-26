@@ -14,7 +14,8 @@ button,select,input { font-family:var(--sans) }
 header { position:sticky; top:0; z-index:3; background:var(--paper); border-bottom:1px solid var(--line) }
 .lab-bar,.lab-actions,.intro { display:flex; align-items:center; gap:8px }
 .lab-bar { padding:7px var(--page-gutter); min-height:50px }
-.brand { font-size:17px; font-weight:600; border-right:1px solid var(--line); padding-right:18px; margin-right:10px }
+.brand { flex:none; font-size:17px; font-weight:600; gap:8px; padding:0 8px; margin:0 10px 0 -8px; border-color:transparent }
+.brand svg { color:var(--soft) }
 .lab-bar label { color:var(--soft); font-size:14px }
 #lab-picker { width:clamp(164px,20vw,300px); height:36px; background:var(--paper); text-overflow:ellipsis }
 .lab-actions { margin-left:auto; flex:none }
@@ -114,10 +115,13 @@ dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty
   .column .numbers { border-top:none; padding-top:0 }
   #readings dd { font-size:13px }
 }
+@media(max-width:840px) {
+  #show-panel span,#guide span { display:none }
+}
 @media(max-width:700px) {
   .lab-bar { padding:6px 10px; gap:6px }
-  .brand { font-size:15px; padding:0 8px 0 0; margin:0; border:none }
-  .lab-bar label,#guide span,#show-panel span { display:none }
+  .brand { font-size:15px; padding:0 3px; margin:0; gap:5px; border:none }
+  .lab-bar label { display:none }
   #lab-picker { width:auto; flex:1; height:38px; padding-inline:5px; font-size:16px }
   .lab-actions { gap:4px }
   .lab-actions button { padding-inline:7px; min-height:38px; font-size:13px; gap:4px }
@@ -125,13 +129,14 @@ dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty
   .lab-menu label { min-height:36px }
 }
 @media(max-width:510px) {
-  .brand { display:none }
-  .lab-actions :is(#view-options,#export-options) svg { display:none }
-  .lab-actions :is(#view-options,#export-options) { padding-inline:9px }
+  .lab-actions button span { display:none }
+  .lab-actions button { width:36px; padding:0 }
+  .brand { min-height:38px }
 }
-@media(max-width:360px) {
+@media(max-width:380px) {
   .lab-bar { padding-inline:6px; gap:3px }
-  .lab-actions :is(#view-options,#export-options) { padding-inline:6px }
+  .brand svg { display:none }
+  .lab-actions button { width:32px }
   #lab-picker { font-size:14px }
   #guide,#show-panel { width:32px }
 }
@@ -148,4 +153,38 @@ dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty
   [data-large-text=true] #readings>div { display:grid; justify-items:start }
   [data-large-text=true] .stage :is(#projection,#drive,#phases,#stat-presets,.views) { flex-wrap:wrap; justify-content:center }
   [data-large-text=true] .transport .buttons button { min-width:0; padding-inline:5px }
+}
+
+/* The gallery stays outside the experiment grid, including on phones. */
+#gallery { width:min(1180px,96vw); max-height:94dvh; overflow:hidden }
+/* Pin the filter row while switching to a shorter list. */
+@media(min-width:701px) {
+  #gallery { margin:max(3dvh,50dvh - 345px) auto auto; max-height:min(94dvh,50dvh + 345px - 3dvh) }
+}
+#gallery[open] { display:flex; flex-direction:column }
+.gallery-head,#gallery-filters { display:flex; align-items:center; gap:4px }
+.gallery-head { padding:12px 20px; border-bottom:1px solid var(--line); gap:24px }
+.gallery-head h2 { font:600 21px/1.2 var(--prose) }
+#gallery-close { margin-left:auto; width:38px; padding:0; border-color:transparent }
+#gallery-filters button { color:var(--text); padding:0 12px; border-color:transparent }
+#gallery-filters button[aria-pressed=true] { color:var(--paper); background:var(--ink) }
+#gallery-grid {
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:16px;
+  padding:20px; overflow:auto; overscroll-behavior:contain; scroll-padding:12px }
+#gallery-grid a {
+  display:flex; flex-direction:column; align-items:center; gap:6px; text-decoration:none;
+  padding:7px 5px 9px; border:1px solid var(--line); border-radius:var(--corner);
+  font:500 15px/1.3 var(--prose); color:var(--ink); text-align:center }
+#gallery-grid svg { display:block; width:100%; height:auto; aspect-ratio:1.8; pointer-events:none }
+#gallery-grid a:hover { border-color:var(--soft); background:var(--well) }
+#gallery-grid a[aria-current] { color:var(--blue); border-color:currentColor; font-weight:700; box-shadow:inset 0 0 0 1px }
+[data-large-text=true] #gallery-grid a { font-size:18px }
+html:has(#gallery[open]) .stage * { animation-play-state:paused }
+@media(max-width:700px) {
+  #gallery { width:100%; height:100%; max-width:100%; max-height:100dvh; border:0; border-radius:0 }
+  .gallery-head { flex-wrap:wrap; padding:10px 14px; gap:6px }
+  #gallery-filters { width:100%; order:1 }
+  #gallery-filters button { padding-inline:4px; flex:auto; min-height:40px }
+  #gallery-grid { grid-template-columns:repeat(auto-fill,minmax(min(136px,47%),1fr)); padding:12px; gap:10px }
+  #gallery-grid a { font-size:14px }
 }

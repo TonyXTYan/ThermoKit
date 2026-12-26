@@ -89,16 +89,90 @@ def check_panel(page, edge):
         assert box["y"] >= stage["y"] + stage["height"] - 1, (page.url, box, stage)
 
 
-def check_gallery(page):
+def check_picker(page, lab):
+    picker = page.locator("#lab-picker")
+    expect(picker).to_be_visible()
+    expect(picker).to_have_value("brayton" if lab == "combustion" else lab)
+    if lab in ("brayton", "combustion"):
+        expect(page.locator("#burner-panel")).to_have_attribute(
+            "aria-pressed", "true" if lab == "combustion" else "false")
+
+
+def check_gallery(page, touch=False):
+    page.goto(ADDRESS + "#carnot?t=1.5&hot=800&plot=ts")
+    activate = page.tap if touch else page.click
+    button = page.locator("#gallery-open")
+    gallery = page.locator("#gallery")
+    current = gallery.locator('a[aria-current="page"]')
+
+    def invoke(control):
+        if touch:
+            control.tap()
+        else:
+            control.press("Enter")
+
+    check_picker(page, "carnot")
+    expect(page.locator('#lab-picker option[value="combustion"]')).to_have_count(0)
+    # Move beyond the initial URL so reloading it would lose this frame.
+    activate("#next")
+    frame = page.input_value("#time")
+    assert float(frame) > 1.5
+    url = page.url
+    invoke(button)
+    expect(gallery).to_be_visible()
+    expect(current).to_have_attribute("data-lab", "carnot")
+    assert gallery.evaluate("""el => el.contains(document.activeElement)
+        && el.scrollWidth <= el.clientWidth + 1
+        && el.getBoundingClientRect().width <= innerWidth"""), page.viewport_size
+    links = gallery.locator("a[data-lab]")
+    expect(links).to_have_count(len(LABS))
+    assert links.evaluate_all("""links => links.every(link => {
+        const svg = link.querySelector('svg');
+        return link.innerText.trim() && svg && svg.childElementCount && svg.getBoundingClientRect().width;
+    })""")
+    engines = page.locator('#lab-picker optgroup[label="Engines"] option')
+    visible = gallery.locator("a[data-lab]:visible")
+    activate('#gallery-filters button[value="engines"]')
+    expected = set(engines.evaluate_all("options => options.map(o => o.value)")) | {"combustion"}
+    assert set(visible.evaluate_all("cards => cards.map(a => a.dataset.lab)")) == expected
+    activate('#gallery-filters button[value="all"]')
+    expect(visible).to_have_count(len(LABS))
+    page.keyboard.press("Escape")
+    expect(gallery).to_be_hidden()
+    expect(button).to_be_focused()
+    activate("#gallery-open")
+    invoke(current)
+    expect(gallery).to_be_hidden()
+    expect(button).to_be_focused()
+    assert page.url == url and page.input_value("#time") == frame
+    expect(page.locator("#hot")).to_have_value("800")
+    expect(page.locator("#switch")).to_have_attribute("aria-pressed", "true")
+
+    # Toggling the detail within Brayton keeps the URL, but changes the active card.
+    page.select_option("#lab-picker", "brayton")
+    activate("#burner-panel")
+    check_picker(page, "combustion")
+    active = "combustion"
+    for lab in (("phases", "combustion") if touch else LABS):
+        activate("#gallery-open")
+        expect(current).to_have_attribute("data-lab", active)
+        activate(f'#gallery a[data-lab="{lab}"]')
+        expect(gallery).to_be_hidden()
+        check_picker(page, lab)
+        assert urlsplit(page.url).fragment.partition("?")[0] == lab, page.url
+        active = lab
+    activate("#gallery-open")
+    expect(current).to_have_attribute("data-lab", active)
+    activate("#gallery-close")
+    expect(gallery).to_be_hidden()
+    expect(button).to_be_focused()
+
+
+def check_layouts(page):
     for layout, edge in (("workbench", "left"), ("plain", "right")):
         for lab in LABS:
             page.goto(f"{ADDRESS}#{lab}?layout={layout}&panel=auto&motion=off&play=off")
-            picker = page.locator("#lab-picker")
-            expect(picker).to_be_visible()
-            expect(picker).to_have_value("brayton" if lab == "combustion" else lab)
-            if lab in ("brayton", "combustion"):
-                expect(page.locator("#burner-panel")).to_have_attribute(
-                    "aria-pressed", "true" if lab == "combustion" else "false")
+            check_picker(page, lab)
             expect(page.locator("html")).to_have_attribute("data-layout", layout)
             expect(page.locator("html")).to_have_attribute("data-panel", "auto")
             check_panel(page, edge)
@@ -283,6 +357,9 @@ def check_phone(page):
     page.set_viewport_size({"width": 320, "height": 568})
     for name in ("view", "export"):
         check_menu(page, name, page.tap)
+    check_gallery(page, touch=True)
+    page.set_viewport_size({"width": 390, "height": 844})
+    check_gallery(page, touch=True)
 
 
 def main():
@@ -291,6 +368,7 @@ def main():
         browser = playwright.chromium.launch(executable_path=shutil.which("chromium"))
         gallery = offline_page(browser, errors)
         check_gallery(gallery)
+        check_layouts(gallery)
         gallery.close()
         desktop = offline_page(browser, errors)
         check_keyboard(desktop)
@@ -299,7 +377,7 @@ def main():
         check_phone(offline_page(browser, errors, phone=True))
         browser.close()
     assert not errors, errors
-    print(f"Checked {len(LABS)} labs in both layouts, menu geometry, keyboard, links and phone controls.")
+    print(f"Checked {len(LABS)} gallery links, both layouts, menus, keyboard, sharing and phone controls.")
 
 
 if __name__ == "__main__":

@@ -7,7 +7,11 @@ if you are reading this on GitHub. The single file contains all 23 experiments,
 diagrams, property tables, guides and credits. You can use it offline without
 installing software or fetching submodules.
 
-The **Lab** menu groups experiments under **Gas**, **Engines** and **Stats**.
+Tap **ThermoKit** at the top left to browse all 23 simulations by thumbnail.
+Choose a picture to open its lab. Close the gallery or select the highlighted
+picture to continue the current experiment.
+
+The **Lab** menu also groups experiments under **Gas**, **Engines** and **Stats**.
 Choose **Brayton** and then **Burner** for the combustor. Append a fragment
 from the table to the address of the open file to go straight to an experiment.
 

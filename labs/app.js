@@ -27,6 +27,7 @@ import { spatial } from "./spatial.js";
 
 const $ = selector => document.querySelector(selector);
 const icons = {
+  grid: "M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z",
   repeat: "M4 11V9a3 3 0 0 1 3-3h13m-4-4 4 4-4 4M20 13v2a3 3 0 0 1-3 3H4m4 4-4-4 4-4",
   play: "M6 4l13 8-13 8Z", pause: "M8 5v14M16 5v14",
   previous: "M6 5v14M19 5L9 12l10 7Z", next: "M18 5v14M5 5l10 7-10 7Z",
@@ -40,7 +41,7 @@ const icons = {
 const icon = name => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${name === "pause" ? 3 : 1.8}"><path d="${icons[name]}"/></svg>`;
 for (const i of document.querySelectorAll("[data-icon]")) i.outerHTML = icon(i.dataset.icon);
 const workbench = installWorkbench(() => render(),() => settingsLink(location.href,run,demo));
-const navigate = navigation(labs,workbench.write);
+const navigate = navigation(labs,workbench.write,openLab);
 const brayton = labs.find(d => d.name === "brayton");
 const burner = labs.find(d => d.name === "combustion");
 // The burner is a steady close-up of the same Run. Keep both chart
@@ -49,7 +50,8 @@ const panels = new Map();
 const root = document.documentElement;
 const time = $("#time");
 const stage = $("#stage");
-const modal = $("dialog");
+const modal = $("#details");
+const gallery = $("#gallery");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 let depth = true, camera, scene;
 // Keep the camera for other labs when visiting the two fixed contact views.
@@ -158,6 +160,7 @@ function newSample() {
 }
 
 function openLab() {
+  gallery.close();
   stopHeating();
   const [name, query] = location.hash.slice(1).split("?");
   const options = new URLSearchParams(query);
@@ -1290,7 +1293,7 @@ function tick(now) {
   const elapsed = Math.min((now - last) / 1000, 0.08);
   if (elapsed >= 1 / 32) {
     last = now;
-    if (!modal.open && !document.hidden) {
+    if (!modal.open && !gallery.open && !document.hidden) {
       let changed = false;
       if (motion && demo === temperature) {
         const {va,vb} = run.frame.gas;

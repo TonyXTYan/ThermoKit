@@ -9,6 +9,12 @@ kept the apparatus and plot rectangles and paused playhead unchanged in
 and zero SVG mutations during those checks. Separate checks covered keyboard focus, hidden panel
 recovery, larger text and emulated phone widths down to 320 px.
 
+The gallery review exercised all 23 thumbnail links, the three subject
+filters and the full grid. Selecting the current lab preserved the
+apparatus, chart and playhead. Live lattice playback waited while the
+gallery was open and resumed on dismissal. The book and panel buttons
+use their icons at tablet widths to keep the wordmark and picker separate.
+
 The review caught a clipped View menu on phones, readings left in the
 header after resizing and overlapping temperature labels in Carnot.
 The menu now stays within the window, the introduction and readings move
