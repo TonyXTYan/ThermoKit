@@ -13,7 +13,7 @@ function backdrop(path) {
   // Set the range from the light wheel so adjusting inertia leaves the axes fixed.
   const low = compare(path.minRpm), high = compare(path.maxRpm);
   const span = high - low;
-  const step = [50, 75, 100, 150, 200, 250, 300, 400].find(s => 5 * s >= span);
+  const step = [5, 10, 20, 25, 50, 75, 100, 150, 200, 250, 300, 400].find(s => 5 * s >= span);
   const bottom = start - step * Math.ceil((start - low + span * .04) / step);
   const ceiling = start + step * Math.ceil((high - start + span * .04) / step);
   const y = rpm => round(base - (base - top) * (rpm - bottom) / (ceiling - bottom));
@@ -27,9 +27,9 @@ function backdrop(path) {
     grid.push(`<path d="M${X} ${top}V${base}" stroke="var(--grid)"/>${text(X, base + 22, deg)}`);
   }
   const states = [path.states[0]];
-  for (const [i, kind] of path.kinds.entries()) {
-    // The crank stays at dead centre during constant-volume heat transfer.
-    if (kind === "isochoric") continue;
+  for (let i = 0; i < path.kinds.length; i++) {
+    // The Otto and Diesel cranks dwell on isochores. Stirling cams keep turning.
+    if (path.states[i].angle === path.states[i + 1].angle) continue;
     const count = Math.ceil(120 * (path.states[i + 1].angle - path.states[i].angle) / Math.PI);
     for (let j = 1; j <= count; j++) states.push(path.at(i + j / count));
   }
@@ -37,7 +37,7 @@ function backdrop(path) {
   const svg = `<g font-size="17" fill="currentColor">
     ${grid.join("")}
     <g fill="var(--ink)" font-size="18">
-      ${text((left + right) / 2, 305, "Crank angle (°)")}
+      ${text((left + right) / 2, 305, path.cycle === "stirling" ? "Shaft angle (°)" : "Crank angle (°)")}
       <g transform="translate(18 151) rotate(-90)">${text(0, 0, "Speed (rpm)")}</g>
     </g></g>
     <path d="M${left} ${top}V${base}H${right}" fill="none" stroke="var(--edge)"/>

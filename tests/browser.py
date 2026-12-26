@@ -551,6 +551,61 @@ with sync_playwright() as playwright:
     page.click("#switch")
     assert page.is_visible("#chart .process-marker")
 
+    # Both cams and the amount of stored wheel energy follow the same shaft.
+    assert page.locator(".flywheel").count() == 2
+    page.click("#phases button:nth-child(2)")
+    page.click("#wheel-view")
+    assert page.is_visible(".wheel-speed") and "rad/s" in page.inner_text("#substitution")
+    page.fill("#inertia", "0.04")
+    light = int(page.text_content("#chart").split("Swing ")[1].split(" rpm")[0])
+    page.fill("#inertia", "0.2")
+    assert int(page.text_content("#chart").split("Swing ")[1].split(" rpm")[0]) < light
+    page.click("#depth")
+    assert page.is_hidden(".rim-depth")
+    page.click("#share")
+    shaft_url = page.input_value("article input")
+    assert "plot=flywheel" in shaft_url and "depth=flat" in shaft_url
+    page.keyboard.press("Escape")
+    page.click("#drive")
+    assert page.is_hidden(".flywheel") and page.is_hidden("#inertia")
+    assert page.is_hidden("#wheel-view") and page.is_visible(".process-marker")
+    page.goto(shaft_url)
+    page.wait_for_selector(".wheel-marker")
+    assert page.input_value("#time") == "1.5" and page.input_value("#inertia") == "0.2"
+    assert page.get_attribute("#depth", "aria-pressed") == "false"
+    page.click("#depth")
+    assert page.is_visible(".rim-depth")
+
+    # The same gas model can be drawn flat or as a cutaway. All engine
+    # pictures respond to the shared switch without resetting the model.
+    for lab in ("carnot", "engines", "stirling", "brayton", "combustion", "ramjet",
+                "staged-combustion", "rankine", "refrigeration", "vortex"):
+        select_lab(page, lab)
+        before = page.inner_text("#energy"), page.input_value("#time")
+        relief = page.inner_html("#stage")
+        assert page.get_attribute("#stage", "data-view") == "depth"
+        page.click("#depth")
+        assert page.get_attribute("#stage", "data-view") == "flat"
+        assert page.inner_html("#stage") != relief, lab
+        assert before == (page.inner_text("#energy"), page.input_value("#time"))
+        page.click("#depth")
+    assert page.is_visible(".vortex") and "50%" in page.text_content("#stage")
+    page.fill("#split", "20")
+    page.fill("#separation", "0")
+    assert page.text_content("#stage").count("300.0 K") >= 3
+    page.fill("#separation", "65")
+    page.click("#cooling-view")
+    assert "Cooling per kg" in page.text_content("#chart")
+    page.fill("#split", "50")
+    handle = page.locator(".valve-handle").bounding_box()
+    x, y = handle["x"] + handle["width"]/2, handle["y"] + handle["height"]/2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x - 30, y, steps=6)
+    page.mouse.up()
+    assert page.input_value("#split") == "70" and page.input_value("#time") == "2.5"
+    assert "Cold · 70%" in page.text_content("#stage")
+
     # The combustor inherits the compressor settings and preserves turbine efficiency.
     select_lab(page, "brayton")
     page.select_option("#fuel", "hydrogen")
@@ -739,6 +794,29 @@ with sync_playwright() as playwright:
         phone.tap(plot)
         assert phone.is_visible("#chart") and phone.is_hidden("#stage")
         assert phone.evaluate("document.body.scrollWidth <= innerWidth")
+    phone.tap("#chamber-view")
+    phone.tap("#drive")
+    assert phone.is_hidden(".flywheel") and phone.is_hidden("#inertia")
+    phone.tap("#drive")
+    assert phone.locator(".flywheel").count() == 2
+    phone.tap("#wheel-view")
+    assert phone.is_visible(".wheel-marker")
+    select_lab(phone, "vortex")
+    phone.tap("#depth")
+    assert phone.is_visible(".vortex") and phone.is_hidden("#tube-bore")
+    phone.tap("#depth")
+    box = phone.locator(".valve-handle").bounding_box()
+    x, y = box["x"] + box["width"]/2, box["y"] + box["height"]/2
+    for step in range(7):
+        session.send("Input.dispatchTouchEvent", {
+            "type": "touchMove" if step else "touchStart",
+            "touchPoints": [{"x": x - 5*step, "y": y}],
+        })
+    session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    assert phone.input_value("#split") == "70" and phone.evaluate("scrollY") == 0
+    phone.tap("#cooling-view")
+    assert phone.is_visible(".separation-chart") and phone.evaluate("document.body.scrollWidth <= innerWidth")
+
     select_lab(phone, "staged-combustion")
     phone.locator(".preburner").first.tap()
     assert phone.input_value("#time") == "1.5"

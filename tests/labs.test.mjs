@@ -57,7 +57,12 @@ function checkSystemFrame(run) {
     assert.equal(path.cycle, demo.name);
     assert.ok(demo.phases[leg], label);
   }
-  if (demo.name === "staged-combustion") {
+  if (demo.name === "vortex") {
+    assert.ok(Math.abs(path.input - path.coldEnergy - path.hotEnergy) < 1e-9, label);
+    assert.ok(math.substitution.includes(path.inlet.toFixed(1) + " K"));
+    assert.ok(info.rows.includes(path.hotEnergy.toFixed(1) + " kJ/kg"));
+    assert.ok(summary.includes(path.cooling.toFixed(1) + " kJ/kg"));
+  } else if (demo.name === "staged-combustion") {
     assert.ok(Math.abs(gas.remaining + gas.released - path.total) < 1e-8, label);
     assert.equal(info.heading, "Mass balance");
     assert.ok(info.rows.includes(path.through.toFixed(2) + " kg/s"));
@@ -119,6 +124,21 @@ for (const demo of labs) {
     run.close();
   });
 }
+
+test("engine views use symbolic geometry with the same physical state", () => {
+  for (const demo of labs.filter(lab => lab !== first && lab !== gas)) {
+    const run = new Run(demo);
+    for (const t of [.4,1.5,2.7,3.8]) {
+      run.seek(t);
+      const flat = demo.pictures.stage({ ...run.frame, depth:false, front:true }, false);
+      const depth = demo.pictures.stage({ ...run.frame, depth:true }, false);
+      assert.notEqual(depth, flat, demo.name);
+      assert.doesNotMatch(flat + depth, /Gradient|<filter|<image|drop-shadow|NaN|undefined|Infinity/);
+      assert.deepEqual(depth.match(/<desc[^>]*>[\s\S]*?<\/desc>/g),
+        flat.match(/<desc[^>]*>[\s\S]*?<\/desc>/g), demo.name);
+    }
+  }
+});
 
 test("the experiments match their prompts", () => {
   const piston = new Run(gas, { volume: 8 });

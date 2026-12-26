@@ -127,7 +127,10 @@ export const machine = define({
 
 const processLabs = systems.map(spec => define({
   ...spec, system: true, clock: clock(4),
-  simulate(params) { return simulation({ path: spec.calculate(params) }); },
+  simulate(params) {
+    const path = spec.calculate(params);
+    return simulation({ path, crankTime: path.drive === "wheels" ? crankTimeline(path) : null });
+  },
 }));
 
 export const labs = [gas, first, engine, machine, ...processLabs];

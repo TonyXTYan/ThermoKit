@@ -1,3 +1,5 @@
+import { rocketParts } from "./rocket-section.js";
+
 // Schematic flow paths. Colours follow the fuel and oxidiser, then the
 // dominant reactant in each rich stream. Motion illustrates direction only.
 const fuel = "var(--accent)", oxidiser = "var(--blue)";
@@ -70,7 +72,11 @@ function chamber(t) {
   </g>`;
 }
 
-export function rocketStage({ path: {variant, split}, leg, t }) {
+const schematic = { pump, preburner, turbine, chamber };
+
+export function rocketStage({ path: {variant, split}, leg, t, depth }) {
+  const partsView = depth ? rocketParts : schematic;
+  const pipe = (d, colour, x, y, angle, width) => flow(d, t, colour, x, y, angle, width);
   const full = variant === "full", left = variant !== "oxidiser", right = variant !== "fuel";
   const rich = full ? "Full flow" : left ? "Fuel-rich" : "Oxygen-rich";
   const crossed = full ? "each propellant crosses to the other preburner"
@@ -98,7 +104,7 @@ export function rocketStage({ path: {variant, split}, leg, t }) {
     const d = `M110 ${y}H366Q376 ${y} 376 ${y+10}V105`;
     return `<g class="crossfeed">
       <g transform="${fromFuel ? "translate(0)" : "translate(510 0) scale(-1 1)"}">
-        ${flow(d,t,colour,309,y,0,5+split*10)}
+        ${pipe(d,colour,309,y,0,5+split*10)}
         <circle cx="110" cy="${y}" r="4.5" fill="${colour}"/>
       </g>
       <rect x="229" y="${y-10}" width="52" height="20" fill="${paper}"/>
@@ -109,8 +115,8 @@ export function rocketStage({ path: {variant, split}, leg, t }) {
     const a = x === 110 ? 1 : -1;
     const join = x + 122*a;
     const d = `M${x} ${burns ? 187 : 54}V190Q${x} 203 ${x+13*a} 203H${join-10*a}Q${join} 203 ${join} 213V218`;
-    return `${flow(d,t,colour,x+66*a,203,a === 1 ? 0 : 180)}
-      ${burns ? flow(`M${x} 54V105`,t,colour,x,97,90) + flow(`M${x} 136V151`,t,colour,x,146,90)
+    return `${pipe(d,colour,x+66*a,203,a === 1 ? 0 : 180)}
+      ${burns ? pipe(`M${x} 54V105`,colour,x,97,90) + pipe(`M${x} 136V151`,colour,x,146,90)
         : `<g class="bypass">${text(x-54*a,121,(100-fraction)+"%",colour,18)}${text(x-54*a,143,"Bypass",soft,18)}</g>`}`;
   }
 
@@ -125,11 +131,11 @@ export function rocketStage({ path: {variant, split}, leg, t }) {
     ${full ? `<path d="M376 79V94" stroke="${paper}" stroke-width="12"/>` : ""}
     ${right ? branch(true) : ""}
     ${row(0,255,full ? 40 : 19,`
-      ${text(51,22,"Fuel",fuel)}${text(456,22,"Oxygen",oxidiser)}
-      ${flow("M110 3V14",t,fuel,110,10,90)}${flow("M400 3V14",t,oxidiser,400,10,90)}
-      ${pump(110,t,fuel)}${pump(400,t,oxidiser)}`)}
-    ${row(1,255,122,`${left ? preburner(110,t,fuel) : ""}${right ? preburner(400,t,oxidiser) : ""}`)}
-    ${row(2,255,175,`${left ? turbine(110,t) : ""}${right ? turbine(400,t) : ""}`)}
-    ${row(3,108,243,chamber(t))}
+      ${text(51,22,"Fuel",fuel)}${text(depth ? 465 : 456,22,"Oxygen",oxidiser)}
+      ${pipe(depth ? "M110 6V14" : "M110 3V14",fuel,110,10,90)}${pipe(depth ? "M400 6V14" : "M400 3V14",oxidiser,400,10,90)}
+      ${partsView.pump(110,t,fuel)}${partsView.pump(400,t,oxidiser)}`)}
+    ${row(1,255,122,`${left ? partsView.preburner(110,t,fuel) : ""}${right ? partsView.preburner(400,t,oxidiser) : ""}`)}
+    ${row(2,255,175,`${left ? partsView.turbine(110,t) : ""}${right ? partsView.turbine(400,t) : ""}`)}
+    ${row(3,108,243,partsView.chamber(t))}
   </g>`;
 }

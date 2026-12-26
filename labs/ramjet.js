@@ -1,3 +1,5 @@
+import { jetShell, inletSpike } from "./jet-shell.js";
+
 // Schematic, in the engine frame. The flow streaks indicate direction.
 // The position marker follows the fluid element used in both charts.
 const ink = "var(--ink)", soft = "var(--soft)", line = "var(--line)";
@@ -22,7 +24,29 @@ function flame(t, heat) {
   </g>`;
 }
 
-export function ramjetStage({ path, gas, t, leg }) {
+function section(t, heat, lip, throat, colour) {
+  const radius = Math.round(lip + 9);
+  const profile = [[93,40],[203,72],[332,72],...(throat < 450 ? [[throat,33]] : []),[441,radius]];
+  const outlet = `M282 43H324${throat < 450 ? "L395 14" : ""}L${fmt(441-.27*radius)} ${fmt(lip*.54)}`;
+  const flow = [-1, 1].map(sign => `<g transform="scale(1 ${sign})" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      ${streak("M9 16H74L132 32H176L208 43H266", cool, 90*t)}
+      ${streak(outlet, colour, 90*t)}
+      <path d="M40 9L49 16L40 23M158 25L167 32L158 39" stroke="${cool}" stroke-width="3"/>
+    </g>`).join("");
+  const core = `${flow}${inletSpike()}
+    <path d="M232 -20L210 0L232 20L238 18L221 0L238 -18Z" fill="${metal}" stroke="${ink}" stroke-width="1.4"/>
+    ${flame(t,heat)}
+    <path d="M357 0H${fmt(441-.32*radius)}" stroke="${colour}" stroke-width="3"/>`;
+  return `
+    <g transform="rotate(-3 255 0)">
+      ${jetShell(profile,core)}
+      <g stroke="${colour}" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        ${[-1,0,1].map(sign => `<path d="M454 ${fmt(sign*lip*.57)}h39m-8 -6l8 6-8 6"/>`).join("")}
+      </g>
+    </g>`;
+}
+
+export function ramjetStage({ path, gas, t, leg, depth }) {
   const active = t === 4 ? 4 : leg;
   const exhaust = path.states[4], colour = path.heat ? hot : cool;
   // For a subsonic exit the passage tapers to its end. With supersonic
@@ -31,7 +55,7 @@ export function ramjetStage({ path, gas, t, leg }) {
   const throat = exhaust.mach > 1 ? 395 : 450;
   const edges = [8, 89, 208, 340, 500];
   const x = fmt(edges[leg] + (t - leg) * (edges[leg + 1] - edges[leg]));
-  const walls = [-1, 1].map(sign => `<g transform="scale(1 ${sign})">
+  const walls = depth ? "" : [-1, 1].map(sign => `<g transform="scale(1 ${sign})">
     <path d="M99 35L201 62H334L${throat} 24L450 ${fmt(lip)}v8L${throat} 32L334 72H201Z"
       fill="${metal}" stroke="${soft}" stroke-width="2.5" stroke-linejoin="round"/>
     <g fill="none" stroke-linecap="round" stroke-linejoin="round">
@@ -55,6 +79,7 @@ export function ramjetStage({ path, gas, t, leg }) {
   return `<g class="plant ramjet" data-cycle="ramjet">
     <desc id="heat-description">${names[active] ?? "Exhaust"}. ${gas.T.toFixed(1)} K, ${Number(gas.P.toPrecision(4))} kPa, ${gas.speed.toFixed(1)} m/s.</desc>
     <g transform="translate(0 143)">
+      ${depth ? section(t,path.heat,lip,throat,colour) : `
       <path d="M99 -35L201 -62H334L${throat} -24L450 -${fmt(lip)}V${fmt(lip)}L${throat} 24L334 62H201L99 35Z"
         fill="var(--well)"/>
       ${walls}
@@ -63,6 +88,7 @@ export function ramjetStage({ path, gas, t, leg }) {
       <path d="M230 -17L211 0L230 17" stroke="${ink}" stroke-width="5" stroke-linejoin="round" fill="none"/>
       ${flame(t, path.heat)}
       <path d="M364 0H496m-10 -7l10 7l-10 7" stroke="${colour}" stroke-width="3" fill="none" stroke-linejoin="round"/>
+      `}
     </g>
     <path d="M8 238H500" stroke="${line}" stroke-width="2"/>
     <path d="M${x} 230V247" stroke="${ink}" stroke-width="3" stroke-linecap="round"/>

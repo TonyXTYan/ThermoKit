@@ -1,3 +1,5 @@
+import { wheelRim } from "./rim.js";
+
 // Side elevation of the slider–crank. The crank turns clockwise from bottom
 // dead centre. The connecting rod is 3.5 crank radii long, as in engine.js.
 const radius = 35, rod = 3.5 * radius, axis = 225, pinDepth = 21;
@@ -6,26 +8,25 @@ const fmt = x => Number(x.toFixed(3));
 const text = (x, y, label, colour = soft, size = 18) =>
   `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}">${label}</text>`;
 
-// Keep the rim, crank web, counterweight and crank pin on the same shaft.
+// Keep the rim, crank web and crank pin on the same shaft.
 // The bright index on the rim makes a full turn easy to follow.
 const spokes = Array.from({ length: 6 }, (_, i) =>
-  `<path transform="rotate(${60 * i})" d="M-8 10H8L4 60H-4Z"/>`).join("");
-function wheel(degrees) {
-  return `<g class="flywheel" transform="translate(0 ${axis}) rotate(${degrees})">
-    <circle r="73" fill="var(--trough)" stroke="${ink}" stroke-width="2"/>
-    <circle r="59" fill="var(--well)" stroke="${soft}" stroke-width="1.5"/>
-    <g fill="var(--edge)">${spokes}</g>
-    <circle r="66" fill="none" stroke="var(--edge)" stroke-width="1.5"/>
-    <path d="M-6 66H6" stroke="${warm}" stroke-width="8" stroke-linecap="round"/>
-    <circle r="18" fill="var(--trough)" stroke="${soft}" stroke-width="2"/>
-    <path d="M-9 35L-13 -4L-25 -17Q0 -38 25 -17L13 -4L9 35Z" fill="${soft}" stroke="var(--paper)" stroke-width="2"/>
-    <circle r="10" fill="var(--paper)" stroke="${ink}" stroke-width="2"/>
-    <circle r="3" fill="${soft}"/>
-  </g>`;
+  `<path transform="rotate(${60 * i})" d="M0 10V64" stroke="var(--edge)" stroke-width="3"/>`).join("");
+function wheel(degrees, depth) {
+  return `${depth ? `<g transform="translate(0 ${axis})">${wheelRim(73, depth)}</g>` : ""}
+    <g class="flywheel" transform="translate(0 ${axis}) rotate(${degrees})">
+      <circle r="73" fill="var(--trough)" stroke="${ink}" stroke-width="2"/>
+      <circle r="64" fill="var(--paper)" stroke="${soft}" stroke-width="1.5"/>
+      ${spokes}
+      <path d="M-6 68H6" stroke="${warm}" stroke-width="7" stroke-linecap="round"/>
+      <path d="M0 35V0" stroke="${warm}" stroke-width="7"/>
+      <circle r="9" fill="var(--paper)" stroke="${ink}" stroke-width="2"/>
+    </g>`;
 }
 
-function heatSource(y, direction, colour) {
-  const strip = `<rect x="-54" y="${y - 9}" width="108" height="9" fill="var(--trough)" stroke="${colour}" stroke-width="2"/>`;
+function heatSource(y, direction, colour, depth) {
+  const strip = `${depth ? `<ellipse cy="${y-9}" rx="58" ry="7" fill="var(--well)" stroke="${colour}" stroke-width="2"/>` : ""}
+    <rect x="-54" y="${y - 9}" width="108" height="9" fill="var(--trough)" stroke="${colour}" stroke-width="2"/>`;
   if (!direction) return strip + `<g transform="translate(0 ${y})" stroke="${colour}" stroke-width="1.5">
     ${Array.from({ length: 9 }, (_, i) => `<path d="M${-53 + i * 12} -1l8 -7"/>`).join("")}</g>`;
   return `${strip}<g transform="translate(0 ${y - 22}) scale(1 ${direction})" stroke="${colour}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none">
@@ -33,7 +34,7 @@ function heatSource(y, direction, colour) {
   </g>`;
 }
 
-export function crank({ path, gas, t, leg, kind }) {
+export function crank({ path, gas, t, leg, kind, depth }) {
   const degrees = fmt(gas.angle * 180 / Math.PI);
   const x = fmt(-radius * Math.sin(gas.angle)), y = fmt(axis + radius * Math.cos(gas.angle));
   const pin = fmt(y - Math.sqrt(rod ** 2 - x ** 2));
@@ -58,24 +59,24 @@ export function crank({ path, gas, t, leg, kind }) {
       <path d="M-115 226H-74"/>
       <path d="M115 226H85L72 204"/>
     </g>
-    ${wheel(degrees)}
+    ${wheel(degrees, depth)}
     <g class="cylinder">
+      ${depth ? `<path d="M-63 ${roof}V152Q0 168 63 152V${roof}Z" fill="var(--well)" stroke="${soft}" stroke-width="1.6"/>` : ""}
       <path d="M-63 152V${roof}H63V152H54V${roof}H-54V152Z" fill="var(--trough)" stroke="${soft}" stroke-width="2"/>
       <path d="M-68 152h20m96 0h20" stroke="${ink}" stroke-width="3"/>
       <g class="charge" transform="translate(0 ${roof})">
         <rect x="-53" width="106" height="${fmt(crown - roof)}" fill="${cool}" opacity="${fmt(.33 * (1 - hot))}"/>
         <rect x="-53" width="106" height="${fmt(crown - roof)}" fill="${warm}" opacity="${fmt(.92 * hot)}"/>
       </g>
-      ${heatSource(roof, direction, colour)}
+      ${heatSource(roof, direction, colour, depth)}
       <g class="piston" transform="translate(0 ${pin})">
         <path d="M-52 -21H52V11H32L25 0H-25L-32 11H-52Z" fill="var(--trough)" stroke="${ink}" stroke-width="2"/>
-        <path d="M-51 -14H51M-51 -8H51" stroke="${soft}" stroke-width="2"/>
+        <path d="${depth ? "M-51 -16q51 11 102 0" : "M-51 -14H51"}" stroke="${soft}" fill="none" stroke-width="2"/>
       </g>
     </g>
     <g class="connecting-rod" fill="none" stroke-linecap="round">
-      <path d="M0 ${pin}L${x} ${y}" stroke="var(--paper)" stroke-width="16"/>
-      <path d="M0 ${pin}L${x} ${y}" stroke="${ink}" stroke-width="11"/>
-      <path d="M0 ${pin}L${x} ${y}" stroke="var(--edge)" stroke-width="4"/>
+      <path d="M0 ${pin}L${x} ${y}" stroke="var(--paper)" stroke-width="10"/>
+      <path d="M0 ${pin}L${x} ${y}" stroke="${ink}" stroke-width="6"/>
       <circle cy="${pin}" r="8" fill="var(--paper)" stroke="${ink}" stroke-width="3"/>
       <circle cy="${pin}" r="3" fill="${soft}"/>
       <circle cx="${x}" cy="${y}" r="10" fill="var(--paper)" stroke="${ink}" stroke-width="3"/>

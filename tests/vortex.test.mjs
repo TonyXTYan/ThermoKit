@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { vortex } from "../js/vortex.js";
+import { vortexStage } from "../labs/vortex.js";
+import { separationChart } from "../labs/separation.js";
+
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + " vs " + b);
+const R = .287, cv = 2.5 * R, cp = cv + R;
+
+test("vortex outlets conserve stagnation enthalpy and generate entropy", () => {
+  for (const inlet of [260,300,360]) for (const pressure of [2,3.5,6,10]) {
+    // Independent ideal air entropy calculation in T and specific volume.
+    // The pressure ratio converts temperature ratio to volume ratio.
+    const ds = T => cv * Math.log(T / inlet) + R * Math.log(pressure * T / inlet);
+    const isentropic = inlet * pressure ** (-2 / 7);
+    for (const separation of [0,1,50,99,100]) for (let split = 10; split <= 90; split++) {
+      const p = vortex({ inlet, pressure, split, separation });
+      const f = split / 100;
+      near(p.fraction, f);
+      near(p.input, cp * inlet);
+      near(p.coldEnergy, f * cp * p.cold);
+      near(p.hotEnergy, (1 - f) * cp * p.hot);
+      near(p.input, p.coldEnergy + p.hotEnergy);
+      near(p.cooling, f * cp * (inlet - p.cold));
+      near(p.cooling, (1 - f) * cp * (p.hot - inlet));
+      near(p.hot - p.cold, (inlet - isentropic) * separation / 100);
+      near(p.entropy, f * ds(p.cold) + (1 - f) * ds(p.hot));
+      assert.ok(p.entropy > 0 && p.entropy <= R * Math.log(pressure) + 1e-12);
+      assert.ok(isentropic <= p.cold && p.cold <= inlet && inlet <= p.hot);
+    }
+  }
+});
+
+test("zero separation gives equal outlets and the assumed fixed span maximises cooling at an equal split", () => {
+  const off = vortex({ separation: 0, split: 10 });
+  assert.equal(off.cold, off.inlet);
+  assert.equal(off.hot, off.inlet);
+  assert.equal(off.cooling, 0);
+  near(off.entropy, R * Math.log(off.pressure));
+  const path = vortex({ separation: 100 });
+  near(path.span, path.idealDrop);
+  for (let split = 10; split < 50; ++split) {
+    const low = path.outlets(split / 100), high = path.outlets(1 - split / 100);
+    near(low.cooling, high.cooling);
+    assert.ok(low.cold < path.cold && low.cooling < path.cooling);
+    assert.ok(high.hot > path.hot && high.cooling < path.cooling);
+  }
+});
+
+test("vortex tube rejects invalid settings and inspection positions", () => {
+  for (const [param, min, max] of [["inlet",260,360],["pressure",2,10],["split",10,90],["separation",0,100]]) {
+    for (const n of [min - 1, max + 1, NaN, Infinity, String(min)]) {
+      assert.throws(() => vortex({ [param]: n }), RangeError);
+    }
+  }
+  const p = vortex();
+  for (const t of [-.01,4.01,NaN,Infinity]) assert.throws(() => p.at(t), RangeError);
+});
+
+// The standalone SVG relies on the same theme tokens as the rest of the kit.
+const theme = readFileSync(new URL("../labs/theme.css", import.meta.url), "utf8");
+const style = readFileSync(new URL("../labs/style.css", import.meta.url), "utf8");
+const root = style.match(/:root\s*\{([^}]+)/)[1];
+function checkSvg(svg) {
+  assert.doesNotMatch(svg, /NaN|Infinity|undefined|null/);
+  for (const [, id] of svg.matchAll(/url\(#([^)]+)\)/g)) assert.ok(svg.includes('id="' + id + '"'));
+  const tokens = new Set([...svg.matchAll(/var\((--[\w-]+)\)/g)].map(m => m[1]));
+  for (const name of ["light","dark"]) {
+    const colours = root + theme.split('[data-theme="' + name + '"]')[1].split("}")[0];
+    for (const token of tokens) assert.ok(colours.includes(token + ":"), name + " " + token);
+  }
+}
+
+test("flat and cutaway vortex views preserve four selectable regions, split and temperatures", () => {
+  const phases = ["inlet","swirl","hot","cold","outlets"];
+  for (const depth of [false,true]) for (const split of [10,50,90]) {
+    const path = vortex({ split, inlet: 360, pressure: 10, separation: 100 });
+    for (const t of [0,.5,1.5,2.5,3.5,4]) {
+      const leg = Math.min(Math.floor(t),3);
+      const svg = vortexStage({ path, t, leg, depth });
+      checkSvg(svg);
+      assert.equal(path.at(t).phase, phases[Math.floor(t)]);
+      assert.equal(svg.includes('id="tube-bore"'), depth);
+      assert.match(svg, /id="heat-description"/);
+      assert.deepEqual([...svg.matchAll(/data-leg="(\d)"/g)].map(m => +m[1]), [0,1,2,3]);
+      assert.equal(svg.match(/plant-unit active" data-leg="(\d)"/)?.[1], t === 4 ? undefined : String(leg));
+      for (const T of [path.inlet,path.hot,path.cold]) assert.ok(svg.includes(T.toFixed(1) + " K"));
+      assert.ok(svg.includes("Cold · " + split + "%") && svg.includes("Hot · " + (100-split) + "%"));
+    }
+  }
+});
+
+test("both vortex plots keep the selected split on each plotted curve, even with no separation", () => {
+  for (const split of [10,50,90]) for (const separation of [0,100]) for (const pressure of [2,10]) {
+    for (const inlet of [260,360]) for (const plot of ["outlets","cooling"]) {
+      const path = vortex({ inlet, pressure, split, separation });
+      const svg = separationChart({ path }, plot);
+      checkSvg(svg);
+      const markers = [...svg.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g)];
+      assert.equal(markers.length, plot === "cooling" ? 1 : 2);
+      for (const [, x, y] of markers) {
+        assert.ok(+x >= 65 && +x <= 485 && +y >= 59 && +y <= 250);
+        assert.ok(svg.includes("M"+x+" "+y) || svg.includes("L"+x+" "+y));
+      }
+      if (plot === "cooling") assert.ok(svg.includes(path.cooling.toFixed(2) + " kJ/kg"));
+      else assert.ok(+markers[0][2] <= +markers[1][2]);
+    }
+  }
+});

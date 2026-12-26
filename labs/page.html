@@ -34,6 +34,8 @@
       <button id="release-view" value="release" aria-controls="plot" hidden>Heat</button>
       <button id="energy-view" value="energy" aria-controls="plot" hidden>Energy</button>
       <button id="pressure-view" value="pressure" aria-controls="plot" hidden>Pressure</button>
+      <button id="outlets-view" value="outlets" aria-controls="plot" hidden>Outlets</button>
+      <button id="cooling-view" value="cooling" aria-controls="plot" hidden>Cooling</button>
       <button id="wheel-view" value="flywheel" aria-controls="plot" hidden>Flywheel</button>
       <button id="speed-view" value="speeds" aria-controls="plot">Speeds</button>
       <button id="spectrum-view" value="spectrum" aria-controls="plot">Spectrum</button>
@@ -98,6 +100,10 @@
         <div id="cycles" role="group" aria-label="Cycle" hidden>
           <button value="otto">Otto</button><button value="diesel">Diesel</button>
         </div>
+        <button id="depth" aria-label="2.5D cutaway" title="Toggle 2.5D cutaway" aria-pressed="true" hidden>
+          <svg viewBox="0 0 18 18" width="16" height="16" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M9 1L16 5V13L9 17L2 13V5ZM2 5L9 9L16 5M9 9V17"/></svg>2.5D
+        </button>
+        <button id="drive" aria-pressed="false" hidden>Twin flywheels</button>
         <a id="related" hidden></a>
         <button id="motion"></button>
         <button id="reset">Reset</button>

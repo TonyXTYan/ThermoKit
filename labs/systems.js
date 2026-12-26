@@ -1,5 +1,9 @@
 import { choice, range } from "./kit/define.js";
-import { stirling } from "../js/stirling.js";
+import { stirlingDrive } from "../js/stirling.js";
+import { flywheelChart } from "./flywheel.js";
+import { vortex } from "../js/vortex.js";
+import { vortexStage } from "./vortex.js";
+import { separationChart } from "./separation.js";
 import { staged } from "../js/staged.js";
 import { ramjet } from "../js/ramjet.js";
 import { rocketStage } from "./rocket.js";
@@ -24,9 +28,12 @@ export const systems = [
   {
     name: "stirling", tab: "Stirling", title: "Stirling engine", fluid: "Ideal air",
     line: "Watch the regenerator store heat as the air cools, then return it on the next heating stroke.",
-    phases: ["Expand", "Cool", "Compress", "Heat"], plots: ["pv", "ts"],
-    calculate: stirling, pictures: { stage: stirlingStage, chart: processPlot },
+    phases: ["Expand", "Cool", "Compress", "Heat"], plots: ["pv", "ts", "flywheel"],
+    calculate: stirlingDrive, pictures: { stage: stirlingStage,
+      chart: (frame, plot) => plot === "flywheel" ? flywheelChart(frame) : processPlot(frame, plot) },
     params: {
+      drive: choice("Drive", [["pistons","Pistons"],["wheels","Twin flywheels"]], "wheels"),
+      inertia: range("Combined wheel inertia", [.04,.20,.01], .08, { unit: "kg·m²", when: p => p.drive === "wheels" }),
       hot: control("Hot reservoir", 500, 1500, 10, 900, "K"),
       cold: control("Cold reservoir", 250, 450, 5, 300, "K"),
       ratio: control("Expansion ratio", 1.2, 4, .1, 2, "×"),
@@ -98,5 +105,18 @@ export const systems = [
       compressor: control("Compressor efficiency", 60, 100, 1, 80, "%"),
     },
     prompt: "Try cooling and heating with the same settings. Why does the heating COP exceed the cooling COP by exactly one?",
+  },
+  {
+    name: "vortex", tab: "Vortex tube", title: "Ranque–Hilsch vortex tube", fluid: "Dry air",
+    line: "One stream of compressed air splits into hot and cold air with no moving rotor. Drag the valve left for more cold air or right for less.",
+    phases: ["Inlet", "Swirl", "Hot end", "Cold core"], plots: ["outlets", "cooling"],
+    calculate: vortex, pictures: { stage: vortexStage, chart: separationChart },
+    params: {
+      split: control("Cold fraction by mass", 10, 90, 1, 50, "%"),
+      inlet: control("Inlet temperature", 260, 360, 1, 300, "K"),
+      pressure: control("Supply pressure (absolute)", 2, 10, .1, 6, "bar"),
+      separation: control("Assumed separation", 0, 100, 1, 50, "%"),
+    },
+    prompt: "Reduce the cold fraction. The cold outlet gets colder, but does it remove more energy per kilogram of supplied air? Check Cooling.",
   },
 ];

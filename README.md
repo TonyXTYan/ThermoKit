@@ -3,13 +3,14 @@
 Follow heat and work through a gas, a piston engine, a turbine, a rocket or a refrigerator.
 
 **Open [dist/index.html](dist/index.html) in a browser.** Download the raw file
-if you are reading this on GitHub. The single file contains all eleven labs,
+if you are reading this on GitHub. The single file contains all twelve labs,
 diagrams, property tables, guides and credits. You can use it offline without
 installing software or fetching submodules.
 
 Choose **Gas** for the gas laws and the first law, or **Engines** for power
-cycles, propulsion, combustion and refrigeration. Append a fragment from the table to the
-address of the open file to go straight to that experiment.
+cycles, propulsion, combustion, refrigeration and the vortex tube. Append a
+fragment from the table to the address of the open file to go straight to
+that experiment.
 
 | Lab | Fragment | Try this |
 |---|---|---|
@@ -24,6 +25,13 @@ address of the open file to go straight to that experiment.
 | Staged combustion | `#staged-combustion` | Switch between fuel-rich, oxidiser-rich and full flow. How much mass bypasses the turbines? |
 | Rankine | `#rankine` | Increase steam superheat. How much liquid leaves the turbine? |
 | Refrigeration | `#refrigeration` | Switch from cooling to heating. Where does the extra heat come from? |
+| Vortex tube | `#vortex` | Reduce the cold fraction. Compare **Outlets** and **Cooling**. Does colder air always mean more cooling? |
+
+The **2.5D** button switches between the cutaway and the flat drawing across
+**Engines**, including **Carnot**. The choice follows you between experiments.
+Use `depth=on` for the default cutaway or `depth=flat` for the schematic.
+This changes only the drawing. In Carnot, **2D** and **3D** separately set
+the physical dimension of the gas.
 
 **First law** starts automatically and holds at the end. The cycles repeat.
 Toggle **Repeat** beside the timeline to change this. Dragging the timeline or
@@ -35,6 +43,11 @@ In **Otto & Diesel**, select a phase under the piston to inspect its midpoint.
 Use **Flywheel** to compare shaft speed against the lightest wheel. The
 **P–V** and **T–S** diagrams show work and heat over one ideal cycle.
 The [piston engine model](#piston-engines-and-flywheel) uses a fixed charge of air.
+
+**Stirling** opens with **Twin flywheels** on. Select **Speed** and increase
+the combined inertia to see the speed swing shrink. Try
+`#stirling?drive=wheels&plot=flywheel&inertia=0.16`. Tap **Twin flywheels**
+again to focus on the pistons, or open `#stirling?drive=pistons&depth=flat`.
 
 ### Gas laws, First law and Carnot
 
@@ -281,8 +294,8 @@ display second. The rpm readout always follows the energy calculation.
 
 ### Stirling and heat recovery
 
-One kilogram of ideal air expands isothermally at Tₕ and compresses
-isothermally at T꜀. Each isotherm contributes `w = RT ln(v₂/v₁)`. The
+Ideal air expands isothermally at Tₕ and compresses isothermally at T꜀.
+Each isotherm contributes `w = RT ln(v₂/v₁)` per kilogram. The
 fixed-volume transfers between chambers do no work, so for expansion
 ratio r the net work is `R(Tₕ − T꜀) ln r`. Here R = 0.287 kJ/(kg·K)
 and cᵥ = 2.5R. Both chambers share a single modelled gas temperature.
@@ -292,6 +305,15 @@ returns it during heating. The external heat supply is therefore
 `RTₕ ln r + (1 − ε)cᵥ(Tₕ − T꜀)`. Perfect recovery gives the Carnot
 efficiency. Tests integrate the P–v loop and check the energy balance
 of the gas and regenerator together.
+
+The [Stirling drive](js/stirling.js) uses a belt to keep two grooved cams
+in phase. Each quarter turn completes one leg. Both pistons move during
+each fixed-volume transfer. The 1 g charge converts 1 kJ/kg of specific
+work into 1 J at the shaft. The wheels start at 900 rpm with combined
+inertia I and kinetic energy `K = Iω²/2`. A steady load takes the net
+cycle work over one revolution, giving `ΔK = W − Wₙₑₜθ/(2π)` for gas work
+W and shaft angle θ in radians. The model neglects friction, back pressure
+and follower inertia. Playback slows the motion for inspection.
 
 ### Brayton gas turbine and combustion
 
@@ -394,6 +416,31 @@ at constant entropy retains the first pressure correction to specific
 volume. Tests compare the cycle corners with direct CoolProp evaluations
 and check heat and work along each leg. The timeline illustrates process
 order and does not represent residence time.
+
+### Ranque–Hilsch vortex tube
+
+Compressed air enters the [vortex tube](https://en.wikipedia.org/wiki/Vortex_tube)
+tangentially. The outer flow travels towards the hot valve while a cold
+core returns to the opposite end. Both streams flow simultaneously.
+Try `#vortex?split=25&plot=cooling` and move the cold fraction towards 50%.
+
+The [balance model](js/vortex.js) assumes steady, adiabatic flow of dry
+ideal air without shaft work. Temperatures refer to streams brought to
+rest, with both outlets at 1 bar. For cold mass fraction f, conservation
+of enthalpy gives `Tᵢₙ = fT꜀ + (1 − f)Tₕ`. The **Assumed separation**
+slider sets the outlet gap D = Tₕ − T꜀ as a fraction of the isentropic
+temperature drop `Tᵢₙ[1 − (Pₒᵤₜ/Pᵢₙ)^(2/7)]`. Hence
+`T꜀ = Tᵢₙ − (1 − f)D` and `Tₕ = Tᵢₙ + fD`.
+
+If the cold stream warms to Tᵢₙ, the available cooling per kilogram supplied
+is `cₚf(1 − f)D` with cₚ = 1.0045 kJ/(kg·K). For a fixed positive gap it
+peaks at f = ½. In a real tube the gap also depends on the flow split.
+The animation illustrates the flow paths. Real valve behaviour and the
+internal fluid dynamics are outside this model.
+
+The entropy generated per kilogram of supply air is
+`cₚ[f ln(T꜀/Tᵢₙ) + (1 − f) ln(Tₕ/Tᵢₙ)] + R ln(Pᵢₙ/Pₒᵤₜ)` with
+R = 0.287 kJ/(kg·K).
 
 ## Build and check
 

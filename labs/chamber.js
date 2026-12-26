@@ -61,11 +61,11 @@ function piston(y, movable, round, locked) {
   </g>`;
 }
 
-export function moveParticles(group, frame, distance, traversals) {
+export function moveParticles(group, frame, distance, traversals, front = false) {
   const h = travelHeight(frame), margin = inset(frame);
   for (let i = 0; i < group.children.length; i++) {
     const { x, y, z } = position(i, frame.gas.dim, distance, traversals);
-    const screenY = bottom - margin - h * y + z / 6;
+    const screenY = bottom - margin - h * y + (front ? 0 : z / 6);
     const dot = group.children[i];
     dot.setAttribute("transform", `translate(${x.toFixed(2)} ${screenY.toFixed(2)})`);
     if (frame.gas.dim === 3) dot.setAttribute("opacity", (0.75 + z / 400).toFixed(2));
@@ -113,9 +113,10 @@ export function chamber(frame, movable) {
   const { gas: { P, V, n, dim }, capacity } = frame;
   const { unit, pUnit } = units(dim);
   const y = heightFor(V, capacity);
-  const round = dim === 3;
+  const round = dim === 3 && !frame.front;
   return `${dial(P, pUnit)}
     <g transform="translate(${centre} 0)">
+      ${frame.depth && dim === 2 ? `<path d="M-102 50l7 -5H109V260l-7 5V50Z" stroke="var(--soft)" fill="var(--trough)" stroke-width="1.5"/>` : ""}
       <rect class="gas-space" x="-102" y="${y}" width="204" height="${bottom - y}" fill="var(--well)"/>
       ${round ? `<ellipse cy="50" rx="102" ry="17" fill="none" stroke="var(--soft)" stroke-width="1.6"/>
         <ellipse cy="${bottom}" rx="102" ry="17" fill="var(--well)" stroke="var(--edge)" stroke-width="1.5" stroke-dasharray="5 4"/>` : ""}

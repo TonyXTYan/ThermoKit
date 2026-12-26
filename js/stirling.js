@@ -56,3 +56,48 @@ export function stirling({ hot = 900, cold = 300, ratio = 2, regeneration = 80 }
     hot, cold, ratio, regeneration, vMin, vMax, capacity, recovered, heat, rejected,
     Q: W, W, efficiency: W / heat, carnot: 1 - cold / hot };
 }
+
+// One revolution drives two grooved face cams with a common belt.
+// Each quarter-turn completes one leg. A half-cosine lift brings each
+// follower to rest at the four changes of process.
+export function camPosition(t) {
+  const leg = Math.floor(t);
+  return leg + (1 - Math.cos(Math.PI * (t - leg))) / 2;
+}
+
+export function stirlingDrive(params = {}) {
+  const { drive = "wheels", inertia = .08 } = params;
+  if (!["wheels", "pistons"].includes(drive) || !Number.isFinite(inertia) || inertia < .04 || inertia > .2) {
+    throw new RangeError("Invalid Stirling drive");
+  }
+  const path = stirling(params);
+  const rpm0 = 900, turn = 2 * Math.PI;
+  // With 1 g of air the numerical work per kg in kJ/kg equals the work
+  // in J. Use evacuated piston backs, massless followers and zero friction.
+  const initial = inertia * (turn * rpm0 / 60) ** 2 / 2;
+  const torque = path.W / turn;
+  function at(t) {
+    if (!Number.isFinite(t) || t < 0 || t > 4) throw new RangeError("Position outside the cycle");
+    const progress = camPosition(t);
+    const s = path.at(progress);
+    const angle = turn * t / 4, loadWork = path.W * t / 4;
+    const kinetic = initial + (s.W - loadWork);
+    const rpm = rpm0 * Math.sqrt(kinetic / initial);
+    return { ...s, progress, angle, loadWork, kinetic, rpm };
+  }
+  // The wheel slows throughout cooling, compression and heating.
+  // On expansion dK/dθ = P dv/dθ − torque. There is one zero either
+  // side of the midpoint because the pressure times lift rate is
+  // unimodal, vanishes at both ends and exceeds the load at mid-stroke.
+  function extremum(left, right, rising) {
+    for (let i = 0; i < 40; i++) {
+      const t = (left + right) / 2;
+      const dv = (path.vMax - path.vMin) * Math.sin(Math.PI * t);
+      if ((at(t).P * dv > torque) === rising) right = t;
+      else left = t;
+    }
+    return at((left + right) / 2).rpm;
+  }
+  return { ...path, drive, inertia, torque, at, states: [0,1,2,3,4].map(at),
+    minRpm: extremum(0, .5, true), maxRpm: extremum(.5, 1, false) };
+}
