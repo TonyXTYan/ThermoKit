@@ -32,9 +32,10 @@ All experiments have **Flat**, **Isometric** and **Perspective** views.
 In either projected view, select **Rotate**, then drag the diagram or
 focus it and use the arrow keys. Select **Rotate** again to lock the angle.
 **Home** or **Reset view** recentres the camera. Switching between projections
-keeps the viewing direction. The rotated and perspective views put key
-readings in the corners to keep labels clear of moving parts. Return to
-the starting isometric view for the full annotations.
+keeps the viewing direction. Both projections use the same parts, labels
+and flow paths, including at the starting angle. On the vortex tube, turn
+the valve end away from you and watch the near and far labels swap.
+The cold fraction slider works even when the tube hides the valve.
 
 Use `depth=on` for isometric, `depth=flat` for the drawing or
 `depth=perspective` for a pinhole camera. Shared links include the angle
@@ -126,7 +127,10 @@ point on the path. The middle label names the setting the bar changes.
 
 On phones, switch between the chamber and the plots above the experiment.
 In the Carnot lab, compare P–V or P–A with T–S. **Lab guide** explains each calculation.
-Download a diagram as SVG, or use **Share** to save the settings and position along a path.
+Choose **Apparatus SVG** for a snapshot of the machine at its current angle
+or **Plot SVG** for the graph. Both work on a phone even when only one
+picture is visible. Use **Share** to save the settings and position along a path.
+See the [control audit](docs/control-audit.md) for checks and known limitations.
 Links for the planar gas include `dim=2`.
 For local copies, send the file along with the part of the link starting with `#`.
 To embed a lab from a copy you host, use a relative URL such as this one.

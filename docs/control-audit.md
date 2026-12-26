@@ -1,0 +1,49 @@
+# ThermoKit control audit
+
+Three reviewers exercised the standalone HTML in offline Chromium. Each used a
+1322 × 1022 desktop with a mouse and a 390 × 844 phone viewport with emulated
+touch. They checked the original build, reported issues and repeated their
+checks after the fixes. Additional layout checks included a 320 × 720 phone.
+
+## What the reviewers found
+
+| Observation | Change and recheck |
+|---|---|
+| The first degree of rotation replaced the detailed isometric drawing with a different illustration. | The app and TeXCast now project one scene per apparatus. The checks compare the paused drawing before and after enabling Rotate, exercise a drag and restore the starting angle. |
+| The first tap on Reset view could disappear after a quick touch drag. | Rotate now handles the single-finger gesture from the start. The first tap restored the view in all three groups. |
+| Save SVG downloaded a hidden graph when the phone showed only the apparatus. | The buttons now say Apparatus SVG and Plot SVG. The downloaded XML was checked for content and resolved colours. |
+| A long virial gas equation squeezed the Carnot chamber to 92 px on a short phone. | The chamber now gets at least 196 px in the same 320 × 720 case. The picture scrolls away on short phones so the controls remain accessible. |
+| Some camera angles clipped the vortex outlets and parts of the steam and refrigeration loops. | The camera fit includes both ends of each component. The flow reviewer sampled 4,032 poses and checked ten previously suspect views in the browser. |
+| A half-turn placed some flow labels beside the wrong part. A vortex arrow crossed the hot outlet reading. | The outlet keys and component labels follow their projected positions. The vortex drawing leaves space above the arrows. Both projections were checked from the front and back. |
+| The refrigeration compressor widened towards its outlet. | The casing now narrows in the direction of compression. Arrows show flow even while paused. |
+| The Stirling gas duct and regenerator labels were hard to match to their pipes. | Dotted leaders now follow the connection through camera changes. |
+
+## Scope
+
+| Group | Controls exercised | Recheck |
+|---|---|---|
+| Gas laws, First law, Carnot | All three equations of state, 2D and 3D gas, processes, heat controls, piston, temperature strip and presets, both colour schemes, corrections, plots and Carnot modes | 290 button and link activations |
+| Otto and Diesel, four-stroke, Stirling | Both cycles, petrol and diesel ignition, fuel off, valve timing, flywheel, three Stirling drives, wheel drags, phase and plot choices | 532 button and link activations across seven configurations |
+| Brayton and its Burner, Ramjet, Rocket, Rankine, Refrigeration, Vortex | Fuel and port shortcuts, three rocket variants, cooling and heating, valve drags, phase and plot choices | 455 lab and control combinations plus 144 direct stage taps |
+
+The counts use different units. They include repeat actions on desktop and
+phone. Common controls included navigation, theme, playback, stepping, seeking,
+repeat, projections, rotation, both resets, guides, credits, link sharing,
+copy and downloads. Reviewers reopened shared links. Copy checks covered the
+button response without inspecting the system clipboard.
+
+## Limits and repeatable checks
+
+A component can be hidden behind another when the camera is turned. For
+example, at 225° yaw the vortex valve can be hidden behind the tube. Use
+the cold fraction slider or Reset view. At 701 px wide the diagrams appear
+side by side and small captions can be harder to read.
+
+The sweep covered enabled controls, conditional views and representative
+slider limits. It did not exhaust every combination, open third-party credit
+links or test physical devices, Safari or assistive technology.
+
+Run `python3 tests/browser.py` after building for the repeatable browser
+regressions. These include immediate touch reset, wheel gestures, projected
+apparatus exports and the short-phone case. Run `node --test tests/*.test.mjs`
+for the model and drawing checks, including the camera and TeXCast tests.

@@ -38,11 +38,38 @@ def toggle_projection(page):
     page.click(f'#projection [value="{mode}"]')
 
 
+def check_apparatus(page):
+    path = page.locator("#stage .orbit-model path").first.get_attribute("d")
+    with page.expect_download() as event:
+        page.click("#save-stage")
+    assert event.value.suggested_filename.endswith("-apparatus.svg")
+    svg = ET.parse(event.value.path())
+    assert "var(" not in ET.tostring(svg.getroot(), encoding="unicode")
+    assert svg.find('.//{*}g[@class="orbit-model"]/{*}desc') is not None
+    assert path in [el.get("d") for el in svg.iter("{http://www.w3.org/2000/svg}path")]
+    if page.locator("#particles").count():
+        assert svg.find('.//{*}g[@id="particles"]//{*}circle') is not None
+
+
+def quarter_turn(page):
+    return page.eval_on_selector(".wheel-handle", """el => {
+        const wheel = el.ownerSVGElement.querySelector(".wheel-plane")
+        const pts = wheel ? Array.from({length:10}, (_,i) =>
+          [60*Math.cos(i*Math.PI/18),60*Math.sin(i*Math.PI/18)]) :
+          el.getAttribute('d').slice(1).split('L').slice(-10).reverse().map(pair=>pair.split(' ').map(Number))
+        const m = (wheel || el).getScreenCTM()
+        return pts.map(([x,y]) => {
+            const p = new DOMPoint(x,y).matrixTransform(m)
+            return [p.x,p.y]
+        })
+    }""")
+
+
 def chamber_colours(page):
     return page.eval_on_selector("#stage", """stage => {
         const swatch = document.createElementNS(stage.namespaceURI, "g");
         stage.append(swatch);
-        const parts = [["#piston rect.piston-face", "ink"], ["#particles circle", "particle"], ["rect.gas-space", "well"]];
+        const parts = [["#piston .piston-face", "ink"], ["#particles circle", "particle"], [".gas-space", "well"]];
         const colours = parts.map(([selector, token]) => {
             swatch.style.fill = `var(--${token})`;
             const fill = getComputedStyle(stage.querySelector(selector)).fill;
@@ -67,9 +94,9 @@ with sync_playwright() as playwright:
         select_lab(page,name)
         before = page.inner_text("#energy")
         toggle_projection(page)
-        assert page.is_hidden("#piston ellipse") and before == page.inner_text("#energy")
+        assert page.is_hidden("#piston[data-shape=disc]") and before == page.inner_text("#energy")
         toggle_projection(page)
-        assert page.is_visible("#piston ellipse") and before == page.inner_text("#energy")
+        assert page.is_visible("#piston[data-shape=disc]") and before == page.inner_text("#energy")
     # Dragging a handle in orbit mode still compresses the gas.
     page.click('#projection [value="3d"]')
     page.click("#rotate")
@@ -100,13 +127,13 @@ with sync_playwright() as playwright:
     page.select_option("#kind", "adiabatic")
     compressed = chamber_colours(page)
     assert compressed[1] != dark[1] and compressed[::2] == dark[::2]
-    assert page.is_visible("#piston ellipse")
+    assert page.is_visible("#piston[data-shape=disc]")
     assert "476.2 K" in page.inner_text("#readings")
     assert "PV = nRT" == page.text_content("#equation")
     assert "1.00 × 8.31446 × 476.2" in page.text_content("#substitution")
     assert page.is_hidden("#a") and page.is_hidden("#b")
     page.click('#dim button[value="2"]')
-    assert page.is_hidden("#piston ellipse")
+    assert page.is_hidden("#piston[data-shape=disc]")
     assert page.input_value("#volume") == "8" and chamber_colours(page)[1] != compressed[1]
     assert "600.0 K" in page.inner_text("#readings")
     assert "PA=nRT" in "".join(page.text_content("#equation").split())
@@ -201,6 +228,7 @@ with sync_playwright() as playwright:
         page.click("#save")
     svg = ET.parse(event.value.path())
     assert "Temperature" in svg.getroot()[0].text
+    check_apparatus(page)
     page.click("#credits")
     assert "MIT License" in page.inner_text("dialog")
     page.click("#close")
@@ -219,8 +247,8 @@ with sync_playwright() as playwright:
                 assert page.is_visible("#stage") and page.is_hidden("#chart")
     select_lab(page, "carnot")
     page.wait_for_selector("#mode")
-    for width in [390, 1280]:
-        page.set_viewport_size({"width": width, "height": 720})
+    for width, height in [(390,844), (1280,720)]:
+        page.set_viewport_size({"width": width, "height": height})
         top = page.locator(".stage").bounding_box()["y"]
         page.locator("#credits").scroll_into_view_if_needed()
         assert abs(page.locator(".stage").bounding_box()["y"] - top) < 1
@@ -617,14 +645,12 @@ with sync_playwright() as playwright:
     # a projected circle. Use the wheel's SVG transform to aim the drag.
     page.click("#phases button:first-child")
     for view in ("depth", "flat"):
-        pts = page.eval_on_selector(".wheel-plane", """g => [[60,0],[0,60]].map(([x,y]) => {
-          const p = new DOMPoint(x,y).matrixTransform(g.getScreenCTM())
-          return [p.x,p.y]
-        })""")
+        pts = quarter_turn(page)
         before = float(page.input_value("#time"))
         page.mouse.move(*pts[0])
         page.mouse.down()
-        page.mouse.move(*pts[1], steps=8)
+        for point in pts[1:]:
+            page.mouse.move(*point)
         page.mouse.up()
         assert abs(float(page.input_value("#time")) - before - 1) < .015
         toggle_projection(page)
@@ -735,9 +761,14 @@ with sync_playwright() as playwright:
         # Arming free rotation keeps the annotated home view. Switching
         # projections preserves a rotated camera and the physical state.
         page.click("#rotate")
-        assert not page.locator(".orbit-model").count(), lab
+        assert page.is_visible(".orbit-model"), lab
+        if lab not in ("ideal-gas", "first-law", "carnot"):
+            assert relief == page.inner_html("#stage"), lab
         page.locator("#stage").press("ArrowRight")
         turned = page.inner_html("#stage")
+        assert turned != relief, lab
+        if lab == "vortex":
+            check_apparatus(page)
         assert page.is_visible(".orbit-model"), lab
         page.click('#projection [value="3d"]')
         assert page.inner_html("#stage") != turned, lab
@@ -745,7 +776,9 @@ with sync_playwright() as playwright:
         if lab not in ("ideal-gas", "first-law", "carnot"):
             assert page.inner_html("#stage") == turned, lab
         page.click("#recenter")
-        assert not page.locator(".orbit-model").count(), lab
+        assert page.is_visible(".orbit-model"), lab
+        if lab not in ("ideal-gas", "first-law", "carnot"):
+            assert relief == page.inner_html("#stage"), lab
         page.click("#rotate")
         assert before == (page.inner_text("#energy"), page.input_value("#time")), lab
     assert page.is_visible(".vortex") and "50%" in page.text_content("#stage")
@@ -1022,11 +1055,7 @@ with sync_playwright() as playwright:
     for view in ("depth", "flat"):
         assert phone.get_attribute("#stage", "data-view") == view
         before = float(phone.input_value("#time"))
-        points = phone.eval_on_selector(".wheel-plane", """g => Array.from({length:9}, (_,i) => {
-          const a = i*Math.PI/16
-          const p = new DOMPoint(60*Math.cos(a),60*Math.sin(a)).matrixTransform(g.getScreenCTM())
-          return {x:p.x,y:p.y}
-        })""")
+        points = [dict(x=x, y=y) for x,y in quarter_turn(phone)]
         for step, point in enumerate(points):
             session.send("Input.dispatchTouchEvent", {
                 "type": "touchMove" if step else "touchStart", "touchPoints": [point],
@@ -1049,6 +1078,7 @@ with sync_playwright() as playwright:
     assert model != phone.inner_html(".orbit-model") and phone.evaluate("scrollY") == 0
     assert before == phone.input_value("#time")
     phone.tap("#recenter")
+    assert model == phone.inner_html(".orbit-model")
     phone.tap("#rotate")
     phone.tap('#projection [value="iso"]')
     phone.tap("#wheel-view")
@@ -1081,6 +1111,11 @@ with sync_playwright() as playwright:
     assert phone.is_visible(".ramjet-chart") and phone.evaluate("document.body.scrollWidth <= innerWidth")
     select_lab(phone, "first-law")
     assert phone.is_visible("#piston") and phone.is_hidden("#related")
+    phone.set_viewport_size({"width":320,"height":720})
+    phone.goto(address+"#carnot?hot=40000&cold=39995&mode=fridge&model=virial&t=1&depth=3d&rotate=on")
+    phone.wait_for_selector("#stage .orbit-model")
+    assert phone.locator("#stage").bounding_box()["height"] >= 190
+    assert phone.evaluate("document.body.scrollWidth <= innerWidth && getComputedStyle(document.querySelector('.stage')).position !== 'sticky'")
     browser.close()
 assert not errors, errors
 print("Browser passed with only the standalone document supplied")

@@ -149,3 +149,57 @@ test("3D slide views use the same camera for each Stirling drive", () => {
     assert.equal(a, stirling.svg(options, box));
   }
 });
+
+test("each projected lab keeps its apparatus and readings when the camera changes", () => {
+  const deck = player();
+  const labels = svg => Array.from(svg.matchAll(/<text [^>]*>([^<]*)<\/text>/g), m => m[1]);
+  for (const { name } of labs) {
+    const render = opts => deck["thermokit-" + name].svg({ time:1.3, ...opts }, box);
+    const home = render({});
+    assert.match(home, /class="orbit-model"/, name);
+    assert.equal(home, render({ depth:"on", yaw:0, pitch:0 }), name);
+    for (const depth of ["on","perspective"]) {
+      const other = render({ depth, yaw:50, pitch:-11 });
+      assert.notEqual(home, other, name);
+      assert.deepEqual(labels(other).sort(), labels(home).sort(), name);
+      if (name === "vortex") {
+        for (const part of ["valve-handle","near-turns","far-turns","plant vortex"]) {
+          assert.ok(other.includes('class="' + part + '"'), part);
+        }
+      }
+      if (["brayton","rankine","refrigeration"].includes(name)) {
+        assert.equal(other.match(/class="stage-band"/g)?.length, 1, name);
+      }
+    }
+  }
+});
+
+
+test("vortex outlet keys follow the camera through a half-turn", () => {
+  const tube = player()["thermokit-vortex"];
+  for (const depth of ["on","3d"]) {
+    const front=tube.svg({depth, time:1.5},box), back=tube.svg({depth, time:1.5,yaw:180},box);
+    assert.match(front, /Far · 270.0 K[\s\S]*Near · 330.0 K[\s\S]*Cold · 50%[\s\S]*Hot · 50%/);
+    assert.match(back, /Far · 330.0 K[\s\S]*Near · 270.0 K[\s\S]*Hot · 50%[\s\S]*Cold · 50%/);
+  }
+});
+
+test("flow keys follow their components when viewed from behind", () => {
+  const deck=player();
+  for(const [name,keys] of Object.entries({
+    brayton:["Compressor","Turbine"],
+    combustion:["Inlet ·","Outlet ·"],
+    "staged-combustion":["Fuel ·","Oxygen ·"],
+    rankine:["Pump","Boiler","Condenser","Turbine"],
+    refrigeration:["Compressor","Condenser","Evaporator","Valve"],
+  })) {
+    for (const depth of ["on","3d"]) {
+      for (const yaw of [0,180]) {
+        const svg=deck["thermokit-"+name].svg({depth,yaw,time:1.5},box);
+        const text=Array.from(svg.matchAll(/<text [^>]*>([^<]*)<\/text>/g),m=>m[1]);
+        const order=text.flatMap(label=>keys.filter(key=>label.startsWith(key)));
+        assert.deepEqual(order,yaw?[...keys].reverse():keys,name);
+      }
+    }
+  }
+});

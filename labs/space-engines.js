@@ -1,10 +1,17 @@
-import { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold } from "./space.js";
+import { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, label } from "./space.js";
 import { linkage } from "../js/gamma.js";
 import { sliderCrank, mechanism } from "./slider-crank.js";
 import { camPosition } from "../js/stirling.js";
+import { detail } from "./four-stroke.js";
 import { stroke } from "./cams.js";
 
 const turn=2*Math.PI;
+function callout(c,x,title,point) {
+  const [u,v]=c.pt(point);
+  return `<g pointer-events="none">${label(x,22,title,soft,17)}
+    <path d="M${x} 30L${u} ${v}" fill="none" stroke="${soft}" stroke-width="1.5" stroke-dasharray="3 4"/>
+    ${c.pin(point,3)}</g>`;
+}
 function wheel(c,y,z,r,a,draggable=false) {
   const at=(angle,radius)=>[radius*Math.cos(angle),y,z-radius*Math.sin(angle)];
   const rim= [[0,y,z], [0,y-8,z]];
@@ -55,13 +62,13 @@ function gamma(f) {
   const duct=`<g class="transfer-duct">${pipe([[port,rear+powerBore,0],[port,bend,0],[tee,bend,0],[tee,front,38],[tee,front,26]],cold,-g.powerMass*2.5)}
     ${pipe([[left+hotGap/2,front,26],[left+hotGap/2,front,38],[tee,front,38]],hot,-g.hotMass*2.2)}
     ${pin([tee,front,38],4,cold)}
-    ${repeat(7,i=>line([[-242+i*6,front,32],[-242+i*6,front,44]],i<7*g.inventory/path.capacity?hot:soft,3))}</g>`;
+    <g class="regenerator">${repeat(7,i=>line([[-242+i*6,front,32],[-242+i*6,front,44]],i<7*g.inventory/path.capacity?hot:soft,3))}</g></g>`;
   const x=left+15, lamp=tube([x,front,-85],[x,front,-74],2,22,17,soft,wall,1)+
     line([[x,front,-74],[x,front,-65]],ink,4)+line([[x-8,front,-63],[x,front,-32],[x+9,front,-62],[x-8,front,-63]],hot,3,hot);
   const model=support+c.order([[[0,rear,0],power],[[0,-45,0],shaft],[[0,0,0],wheel(c,0,0,71,g.angle,true)],
     [[0,front,0],displacer]])+duct+lamp;
-  return {c,model,labels:[["Hot end · "+path.hot+" K",hot],["Power piston · "+path.cold+" K",cold],
-    ["Lead · "+path.lead+"°"],["Shared shaft · "+Math.round(g.rpm)+" rpm"]]};
+  return {c,model:`<g class="gamma-engine">${model}</g>`,notes:callout(c,233,"Gas duct",[tee,bend,0]),labels:[["Hot end · "+path.hot+" K",hot],["Power piston · "+path.cold+" K",cold],
+    ["Displacer · "+path.lead+"° lead",hot],["Flywheel · "+Math.round(g.rpm)+" rpm"]]};
 }
 
 function ideal(f) {
@@ -75,7 +82,7 @@ function ideal(f) {
   const total=(driven?stroke:118)*g.v/p.vMax;
   let model=c.flow([[head,y,-48],[-289,y,-48],[-289,y,48],[head,y,48]],ink,leg===1?f.t:leg===3?-f.t:0,4);
   model+=repeat(8,i=>line([[-299,y,i*6-21],[-279,y,i*6-21]],i<8*g.stored/p.capacity?hot:soft,3));
-  if (driven) model+=`<g class="flywheel">${tube([0,-10,0],[0,0,0],1,82,82,ink,wall,.95)}${pin([0,0,0],6)}</g>`;
+  if (driven) model+=`<g class="cam-drive"><g class="flywheel"><g class="rim-depth">${tube([0,-10,0],[0,0,0],1,82,82,ink,wall,.95)}${pin([0,0,0],6)}</g></g></g>`;
   for (const side of [-1,1]) {
     const z=48*side, col=side<0?hot:cold;
     const dx=total*(side<0?1-share:share), x=head+dx;
@@ -98,7 +105,7 @@ function ideal(f) {
     const arm=[[x+14,y,z],[u,y,z],[u,y,0],[u,0,0]];
     model+=line(track,col,5)+line(track,paper,2)+line(arm,paper,8)+line(arm,ink,4)+pin([u,0,0],4,col);
   }
-  return {c,model,labels:[["Hot · "+p.hot+" K",hot],["Cold · "+p.cold+" K",cold],
+  return {c,model,notes:callout(c,255,"Regenerator",[-289,y,0]),labels:[["Hot · "+p.hot+" K",hot],["Cold · "+p.cold+" K",cold],
     ["Stored · "+g.stored.toFixed(1)+" kJ/kg"],[driven ? Math.round(g.rpm)+" rpm" : g.T.toFixed(1)+" K"]]};
 }
 
@@ -113,7 +120,7 @@ export function pistonSpace(f,four) {
   const c=scene(f.camera,[0,-6,-146],570);
   const {line,tube,pin}=c;
   c.fit([...circle([0,0,0],2,61),...circle([0,0,-barrelEnd],2,42),...circle([0,wheelY,-axis],1,62),
-    [-16,33,-290],[16,33,-290],[-16,-33,-290],[16,-33,-290]],420,277);
+    [-16,33,-290],[16,33,-290],[-16,-33,-290],[16,-33,-290]],220,282);
   const gasColour=g.T>550?hot:cold;
   const block=tube([0,0,-roof],[0,0,-barrelEnd],2,41,41,soft,wall,.18)+
     tube([0,0,-roof],[0,0,-crown],2,bore,bore,gasColour,gasColour,.32)+
@@ -136,11 +143,33 @@ export function pistonSpace(f,four) {
       model+=line([[side*60,0,12-roof],[u,0,12-roof],[u,0,-roof]],tone,9)+
         line([[u,0,26-roof-lift],[u,0,-roof-lift]],ink,3)+c.ring([u,0,-roof-lift],2,9,tone,2,wall);
     }
-    model+=line([[0,0,28-roof],[0,0,-roof]],ink,5);
-    if (g.injecting || g.spark) model+=repeat(5,i=>line([[0,0,-roof],[(i-2)*5,0,-roof-Math.min(10,crown-roof)]],hot,2));
+    model+=`<g class="${path.diesel?"injector":"spark-plug"}">${tube([0,0,28-roof],[0,0,-roof],2,4,2,ink,wall,.96)}`;
+    if (g.injecting || g.spark) model+=`<g class="ignition">${repeat(5,i=>line([[0,0,-roof],[(i-2)*5,0,-roof-Math.min(10,crown-roof)]],hot,2))}</g>`;
+    model=`<g class="four-stroke">${model}</g></g>`;
   }
-  return {c,model,labels:four ? [
-    ["Inlet · "+(g.inletLift?"open":"shut"),cold],["Exhaust · "+(g.exhaustLift?"open":"shut"),hot],
-    [Math.round(g.deg)+"°"],[g.injecting?"Injection":g.spark?"Spark":Math.round(g.T)+" K",hot]]
-    : [[Math.round(g.T)+" K",gasColour],[Math.round(g.rpm)+" rpm"],[Math.round(a*360/turn)+"°"],[g.W.toFixed(1)+" J"]]};
+  // Fixed side columns keep the readouts outside the swept volume.
+  const pair=(x,y,key,value,tone=ink)=>label(x,y,key,soft,18)+label(x,y+26,value,tone,21);
+  const degrees=Math.round(four?g.deg:a*360/turn);
+  let notes=pair(72,236,"Crank",degrees+"°")+pair(436,236,"Flywheel",
+    four ? g.deg<360?"Turn 1":"Turn 2" : Math.round(g.rpm)+" rpm");
+  if (four) {
+    const event=!path.heat?"Fuel off":g.spark?"Spark":g.injecting?"Spray":path.trigger+"°";
+    notes+=pair(72,34,"Inlet valve",g.deg===0?"Opening":g.inletLift?"Open":"Shut",g.inletLift?cold:ink)+
+      pair(436,34,"Exhaust valve",g.deg===540?"Opening":g.exhaustLift?"Open":"Shut",g.exhaustLift?hot:ink)+
+      pair(436,126,g.burning?"Burning":"Cylinder",Math.round(g.T)+" K",gasColour)+
+      label(72,94,path.diesel?"Injector":"Spark plug",soft,18)+label(72,193,event,g.spark||g.injecting?hot:ink)+
+      `<g transform="translate(249 0)">${detail(g,path)}</g>`;
+  } else {
+    const done=f.t===4, sign=done?0:f.leg===1?1:f.leg===3?-1:0;
+    const q=done?path.Q:sign?g.Q-path.states[f.leg].Q:0;
+    const work=done?path.W.toFixed(1)+" J":f.kind==="isochoric"?"0.0 J":f.leg===0?"Shaft → gas":"Gas → shaft";
+    notes+=pair(72,45,done?"Net heat":sign>0?"Heat in":sign<0?"Heat out":"Insulated",
+      q.toFixed(1)+" J",sign>0?hot:sign<0?cold:ink)+pair(436,45,"Air",Math.round(g.T)+" K",gasColour)+
+      pair(436,132,done?"Net work":"Piston work",work);
+    if (sign) for (const x of [-12,12]) {
+      const top=[x,0,32-roof],bottom=[x,0,5-roof], col=sign>0?hot:cold;
+      model+=line([top,bottom],col,3)+(sign>0?c.arrow(top,bottom,col):c.arrow(bottom,top,col));
+    }
+  }
+  return {c,model,labels:[],notes,description:degrees+"°. "+(g.phase??f.kind)+". "+Math.round(g.T)+" K"};
 }

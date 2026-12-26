@@ -21,10 +21,9 @@ export function cameraState(yaw=0,pitch=0,perspective=true,free=false) {
   const angle = n=>Number.isFinite(+n) ? Math.round(+n) : 0;
   return {yaw:angle(yaw)%360, pitch:Math.min(54,Math.max(-124,angle(pitch))),perspective,free};
 }
-// Arming drag, resetting the view or sharing the home pose should
-// preserve the detailed labels on the fixed isometric cutaway.
-export function activeView(camera) {
-  return camera?.perspective || camera?.yaw || camera?.pitch ? camera : undefined;
+// All non-flat views, including the zero-angle pose, use one scene.
+export function projectionCamera(depth,camera) {
+  return depth ? camera ?? cameraState(0,0,false) : undefined;
 }
 export function basis(camera, azimuth=45) {
   const a=(azimuth+camera.yaw)*rad, b=(isoPitch+camera.pitch)*rad;
@@ -92,11 +91,25 @@ export function scene(camera,centre,distance,azimuth=45) {
     return line(points,tone,width+3,"none",'opacity=".22"')+
       line(points,tone,width,"none",`stroke-dasharray="3 12" stroke-dashoffset="${round(-60*t)}"`);
   }
+  // Screen-space arrowheads stay legible when a flow is foreshortened.
+  function arrow(from,to,tone,size=8) {
+    const [x,y]=pt(from), [u,v]=pt(to);
+    const len=Math.hypot(u-x,v-y);
+    if (len<3) return "";
+    const a=round(Math.atan2(v-y,u-x)/rad);
+    return `<path d="M-${size} -${size*.65}L0 0L-${size} ${size*.65}" transform="translate(${u} ${v}) rotate(${a})" fill="none" stroke="${tone}" stroke-width="3"/>`;
+  }
   function order(parts) {
     return parts.sort(([p],[q])=>local(p)[2]-local(q)[2]).map(([,svg])=>svg).join("");
   }
-  function unit(i,active,body,tone=hot) {
-    return `<g class="plant-unit${i===active?" active":""}" data-leg="${i}" style="cursor:pointer" color="${i===active?tone:soft}">${body}</g>`;
+  function band(points) {
+    const projected=points.map(pt), xs=projected.map(p=>p[0]), ys=projected.map(p=>p[1]);
+    const x=round(Math.min(...xs)-7), y=round(Math.min(...ys)-7);
+    return `<rect class="stage-band" x="${x}" y="${y}" width="${round(Math.max(...xs)-x+7)}" height="${round(Math.max(...ys)-y+7)}"
+      rx="9" fill="currentColor" fill-opacity=".09" stroke="currentColor" stroke-opacity=".45" stroke-width="1.5" pointer-events="none"/>`;
+  }
+  function unit(i,active,body,tone=hot,bounds) {
+    return `<g class="plant-unit${i===active?" active":""}" data-leg="${i}" style="cursor:pointer" color="${i===active?tone:soft}">${i===active && bounds ? band(bounds):""}${body}</g>`;
   }
   // Invert the ray through a screen point on a coordinate plane. Wheel
   // and piston gestures therefore use the displayed perspective geometry.
@@ -106,5 +119,5 @@ export function scene(camera,centre,distance,azimuth=45) {
     if (Math.abs(ray[axis])<.025) return null;
     return start.map((n,i)=>n+ray[i]*(value-start[axis])/ray[axis]);
   }
-  return { fit,pt,line,ring,tube,pin,order,unit,flow,hit,eye,zoom:()=>zoom };
+  return { fit,pt,line,ring,tube,pin,order,unit,flow,arrow,hit,eye,zoom:()=>zoom };
 }

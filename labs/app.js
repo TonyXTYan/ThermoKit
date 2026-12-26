@@ -16,7 +16,7 @@ import { peakMicrons, blackbodyRGB } from "../js/blackbody.js";
 import { equation, substitution, variables, coefficients } from "./equation.js";
 import { units } from "./units.js";
 import { guide, credits } from "./guide.js";
-import { cameraState, activeView } from "./space.js";
+import { cameraState, projectionCamera } from "./space.js";
 import { spatial } from "./spatial.js";
 
 const $ = selector => document.querySelector(selector);
@@ -629,7 +629,7 @@ function render() {
     updateValues($("#readings"), math.readings);
   } else renderGas(s);
   stage.dataset.view = camera?.perspective ? "3d" : depth ? "depth" : "flat";
-  const frame = { ...f, plot, depth, camera:activeView(camera), front: !depth };
+  const frame = { ...f, plot, depth, camera:projectionCamera(depth,camera), front: !depth };
   const movable = stage.classList.contains("free");
   const projected = frame.camera && spatial(demo,frame,movable);
   scene = projected?.c;
@@ -742,7 +742,7 @@ $("#reset").onclick = () => {
   render();
 };
 function setProjection(next) {
-  camera = next?.free ? next : activeView(next);
+  camera = next;
   projection();
   view(false);
   render();
@@ -854,7 +854,7 @@ const onPiston = target => stage.classList.contains("free") && target.closest("#
 // Reserve piston, wheel and valve drags. Scrolling can start anywhere else on
 // the SVG, and a fast drag won't consume the next tap on the model switch.
 stage.addEventListener("touchstart", event => {
-  if (event.touches.length === 1 && (onPiston(event.target) || event.target.closest(".valve-handle,.wheel-handle"))) event.preventDefault();
+  if (event.touches.length === 1 && (camera?.free || onPiston(event.target) || event.target.closest(".valve-handle,.wheel-handle"))) event.preventDefault();
 }, { passive: false });
 // Playback replaces the SVG children every frame. Capture the gesture
 // on the persistent stage so even a slow tap reaches the intended unit.
@@ -986,7 +986,7 @@ $("#share").onclick = () => {
   }
   url.hash = `${run.demo.name}?${params}`;
   show("Share this experiment", `<p>${url.protocol === "file:" ? "This file link works on this computer. To share offline, send the HTML file and the part of the link starting with #." : "The link opens this experiment with the same settings and position."}</p>
-    ${plot === "speeds" ? "<p>The particle sample restarts. Use Save SVG to keep this exact histogram.</p>" : ""}
+    ${plot === "speeds" ? "<p>The particle sample restarts. Use Plot SVG to keep this exact histogram.</p>" : ""}
     <input aria-label="Experiment link" readonly><button id="copy">Copy link</button><h3>Embed in a page</h3><p>Append <code>&amp;embed=1</code> to the link for a compact view.</p>`);
   const field = $("article input");
   field.value = url.href;
@@ -1002,20 +1002,43 @@ $("#share").onclick = () => {
   };
 };
 
-$("#save").onclick = () => {
-  const style = getComputedStyle(root);
+$("#save").onclick = () => savePicture($("#chart"),plotCode());
+$("#save-stage").onclick = () => savePicture(stage,"apparatus");
+function savePicture(picture,code) {
+  // Save the displayed frame, including the current angle, particle
+  // locations, heat arrows and palette. Strip invisible drag targets.
+  const style = getComputedStyle(picture);
+  const copy = picture.cloneNode(true);
+  if (picture === stage) {
+    const dependent = ".direction,.reference,.flow-in,.flow-out,.stream";
+    const live = picture.querySelectorAll(dependent);
+    copy.querySelectorAll(dependent).forEach((el,i) => {
+      const paint = getComputedStyle(live[i]);
+      if (paint.display==="none") el.remove();
+      else if (el.matches(".stream")) {
+        el.setAttribute("stroke-dasharray",paint.strokeDasharray);
+        el.setAttribute("stroke-dashoffset",paint.strokeDashoffset);
+      }
+    });
+    copy.querySelectorAll('[fill="transparent"],[stroke="transparent"],[pointer-events="all"]').forEach(el=>el.remove());
+    if (stage.matches(".blackbody") && root.dataset.theme==="light") {
+      copy.querySelector("#particles")?.setAttribute("style","paint-order:stroke;stroke:var(--soft);stroke-width:1.4");
+    }
+  }
   const model = fourStroke() ? upper(run.params.cycle) : demo.system ? demo.fluid : demo === machine ? cycleName(run.frame.path) + " · Ideal air"
     : demo.params.model.text(run.params.model) + " · " + run.params.dim + "D";
+  const title = [demo.title,model,picture.getAttribute("aria-label")].join(" · ")
+    .replaceAll("&","&amp;").replaceAll("<","&lt;");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="628" viewBox="0 0 510 314" color="var(--soft)" font-family="sans-serif">
-    <title>${demo.title} · ${model} · ${$("#chart").getAttribute("aria-label")}</title>
-    <rect width="510" height="314" fill="var(--paper)"/>${$("#chart").innerHTML}</svg>`.replace(/var\((--\w+)\)/g, (_, k) => style.getPropertyValue(k));
+    <title>${title}</title>
+    <rect width="510" height="314" fill="var(--paper)"/>${copy.innerHTML}</svg>`.replace(/var\((--[\w-]+)\)/g, (_, k) => style.getPropertyValue(k));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   const substance = run.params.cycle || (demo.system ? demo.fluid.toLowerCase().replace(" ", "-") : run.params.dim + "d");
-  a.download = `${demo.name}-${substance}-${plotCode()}.svg`;
+  a.download = `${demo.name}-${substance}-${code}.svg`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-};
+}
 
 let last = 0, lastPath, lastLeg, lastPlot, lastPhase;
 function tick(now) {

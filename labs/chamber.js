@@ -12,7 +12,7 @@ export const heightFor = (V, capacity) => bottom - 185 * V / capacity;
 const inset = ({ gas, capacity }) => Math.min(4, (bottom - heightFor(gas.V, capacity)) / 3);
 export const travelHeight = frame => bottom - heightFor(frame.gas.V, frame.capacity) - 2 * inset(frame);
 
-function dial(P, unit, port = "M78 206V260H145") {
+export function dial(P, unit, port = "M78 206V260H145") {
   // Fix the dial from 0.1 to 10⁶ in the indicated units. Each major mark
   // is a decade, so resizing the plot never sends the needle backwards.
   const angle = exponent => -105 + 30 * (exponent + 1);
@@ -29,7 +29,7 @@ function dial(P, unit, port = "M78 206V260H145") {
     </g>`;
 }
 
-function scale(capacity, V, y, unit, project = y => y, edge = 350) {
+export function scale(capacity, V, y, unit, project = y => y, edge = 350) {
   const step = capacity <= 50 ? 5 : capacity <= 100 ? 10 : capacity <= 240 ? 25 : 50;
   const marks = [];
   for (let v = 0; v <= capacity; v += step) {

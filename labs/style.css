@@ -222,7 +222,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   .transport .buttons { gap:5px }
   .transport .buttons button { padding-inline:6px }
 }
-@media(max-height:600px), (max-width:999px) and (max-height:700px) {
+@media(max-height:600px), (max-width:999px) and (max-height:700px), (max-width:700px) and (max-height:780px) {
   :root { scroll-padding-top:var(--head) }
   .stage { position:relative; top:0; height:auto; min-height:330px }
   #stage,#chart { flex:none; height:240px; max-height:none }
@@ -313,7 +313,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 #stage.rotating { touch-action:none; cursor:grab }
 #stage.rotating:active { cursor:grabbing }
 #orbit-tools { display:flex; align-items:center; gap:16px; font-size:13px; color:var(--soft) }
-#recenter { min-height:28px; background:none; border:0; padding:0 4px; font-size:inherit; color:var(--ink); text-decoration:underline; text-underline-offset:3px }
+#recenter { min-height:24px; background:none; border:0; padding:0 4px; font-size:inherit; color:var(--ink); text-decoration:underline; text-underline-offset:3px }
 @media(max-width:430px) {
   #projection button,#brayton-mode button { min-width:32px; padding-inline:6px; font-size:13px }
 }
@@ -346,3 +346,11 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   #projection button,#rotate,#drive button { padding-inline:4px; font-size:12px }
   #drive button { font-size:11px }
 }
+
+/* Keep an entire apparatus readable under multi-line gas equations. */
+@media(max-width:700px) and (min-height:701px) {
+  .stage { min-height:var(--view); height:auto }
+  .instruments { grid-template-rows:auto; flex:1 0 auto }
+  #stage,#chart { height:clamp(196px,26svh,228px); flex:1 0 auto }
+}
+.under .buttons { display:grid; grid-template-columns:1fr 1fr }

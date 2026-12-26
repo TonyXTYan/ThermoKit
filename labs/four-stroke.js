@@ -42,7 +42,7 @@ function ignition(s,diesel,room) {
 
 // The head clearance is only a few pixels on a phone. Show an enlarged
 // section of the active component, driven by the same angular events.
-function detail(s,path) {
+export function detail(s,path) {
   const progress = (s.deg-path.start)/path.duration;
   const tone = s.burning ? hot : soft;
   const spray = [-1,-.5,0,.5,1].map(k => {

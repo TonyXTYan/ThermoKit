@@ -104,7 +104,7 @@ function valve(tip, cone, depth) {
 }
 
 // The end view makes the inlet's tangential orientation visible.
-function endView(t,depth) {
+export function endView(t,depth) {
   return `<g transform="translate(${depth ? "55 193" : "45 53"})">
     <circle r="29" fill="${wall}" stroke="${soft}" stroke-width="2"/>
     <path d="M16 -42V-15A22 22 0 1 0 22 0V-42" fill="${bore}"/>

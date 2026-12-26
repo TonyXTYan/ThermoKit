@@ -9,7 +9,7 @@ import { particleRGB } from "./colour.js";
 import { speedChart, correctionChart } from "./distributions.js";
 import { spectrumChart } from "./spectrum.js";
 import { flywheelChart } from "./flywheel.js";
-import { cameraState, activeView } from "./space.js";
+import { cameraState, projectionCamera } from "./space.js";
 import { spatial } from "./spatial.js";
 
 const off = value => ["off", "false", "0", "no", "flat"].includes(String(value));
@@ -64,7 +64,7 @@ function populate(svg, frame, seconds) {
 function pictureOf(run, options, seconds) {
   const { demo } = run;
   const { picture, depth } = options;
-  const frame = { ...run.frame, depth, camera:activeView(options.camera), plot:options.plot, front: !depth };
+  const frame = { ...run.frame, depth, camera:projectionCamera(depth,options.camera), plot:options.plot, front: !depth };
   if (picture === "stage") {
     const projected = frame.camera && spatial(demo,frame);
     const body = projected?.svg ?? demo.pictures.stage(frame, false);
