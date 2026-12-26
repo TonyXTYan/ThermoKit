@@ -136,3 +136,16 @@ test("autoplay yields to the slide clock and reduced motion, and stops on leavin
   assert.equal(change,null);
   assert.equal(pending.size,0);
 });
+
+test("3D slide views use the same camera for each Stirling drive", () => {
+  const stirling = player()["thermokit-stirling"];
+  for (const drive of ["gamma", "wheel", "pistons"]) {
+    const options = { drive, time: 1.33, depth:"3d", yaw:-32, pitch:47 };
+    const a = stirling.svg(options, box);
+    assert.match(a, /class="orbit-model"/);
+    assert.doesNotMatch(a, /NaN|Infinity|undefined|null|var\(/);
+    assert.notEqual(a, stirling.svg({...options, yaw:25}, box));
+    assert.notEqual(a, stirling.svg({...options, pitch:30}, box));
+    assert.equal(a, stirling.svg(options, box));
+  }
+});

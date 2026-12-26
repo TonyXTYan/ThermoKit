@@ -76,8 +76,15 @@
         <div id="phases" role="group" aria-label="Inspect a process" hidden>
           <button>Compress</button><button>Heat</button><button>Expand</button><button>Cool</button>
         </div>
+        <div id="fuels" role="group" aria-label="Burner fuel" hidden>
+          <button value="methane">Methane</button><button value="hydrogen">Hydrogen</button>
+        </div>
         <output id="transfer" role="status"></output>
         <div id="caption"></div>
+        <div id="orbit-tools" hidden>
+          <span>Drag to rotate</span>
+          <button id="recenter" title="Restore the starting 3D view">Reset view</button>
+        </div>
       </div>
       <div id="plot">
         <svg id="chart" viewBox="0 0 510 314" role="img"></svg>
@@ -94,6 +101,12 @@
         <button id="loop" hidden aria-pressed="false" aria-label="Repeat" title="Repeat"><i data-icon="repeat"></i><span>Repeat</span></button>
         <span id="leg"></span>
       </div>
+      <div id="burner-ports" hidden>
+        <span>Show on cycle</span>
+        <button id="burner-in" title="Show compressor outlet on the turbine cycle"></button>
+        <span aria-hidden="true">→</span>
+        <button id="burner-out" title="Show turbine inlet on the turbine cycle"></button>
+      </div>
       <div class="buttons">
         <div id="dim" role="group" aria-label="Dimensions">
           <button value="3" title="Three-dimensional gas in a cylinder">3D</button>
@@ -103,11 +116,17 @@
           <button value="otto">Otto</button><button value="diesel">Diesel</button>
         </div>
         <button id="fire" hidden>Ignition</button>
+        <div id="projection" role="group" aria-label="Projection" hidden>
+          <button value="flat">Flat</button><button value="iso">Isometric</button><button value="3d">3D</button>
+        </div>
         <button id="depth" aria-label="isometric view" title="Toggle isometric view" aria-pressed="true">
           <svg viewBox="0 0 18 18" width="16" height="16" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M9 1L16 5V13L9 17L2 13V5ZM2 5L9 9L16 5M9 9V17"/></svg>Isometric
         </button>
         <select id="drive" aria-label="Stirling mechanism" hidden></select>
-        <a id="related" hidden></a>
+        <div id="brayton-mode" role="group" aria-label="Brayton view" hidden>
+          <button id="cycle-panel">Turbine cycle</button><button id="burner-panel">Burner</button>
+        </div>
+        <a id="related" hidden>Four-stroke</a>
         <button id="motion"></button>
         <button id="reset">Reset</button>
       </div>

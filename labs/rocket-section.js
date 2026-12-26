@@ -72,7 +72,7 @@ function chamber(t) {
   </g>`;
 }
 
-export function rocketSection({full,left,right,t,frac,pipe,row,text,fuel,oxidiser}) {
+export function rocketSection({full,left,right,t,frac,pipe,row,text,fuel,oxidiser,preburn}) {
   const tower = (sign,body) => `<g transform="translate(255 0) translate(${isoPoint(sign*84,-sign*84,0)})">${body}</g>`;
   // Reflect the right half through x=y for the fuel tower.
   const branch = (sign,points) => isoPath(points.map(([x,y,h]) => sign === 1 ? [x,y,-h] : [y,x,-h]));
@@ -113,7 +113,7 @@ export function rocketSection({full,left,right,t,frac,pipe,row,text,fuel,oxidise
       ${text(51,22,"Fuel",fuel)}${text(465,22,"Oxygen",oxidiser)}
       ${pipe("M110 4V19",fuel,110,10,90)}${pipe("M400 4V19",oxidiser,400,10,90)}
       ${tower(-1,pump(t,fuel))}${tower(1,pump(t,oxidiser))}`)}
-    ${row(1,255,122,`${left?tower(-1,preburner(t,fuel)):""}${right?tower(1,preburner(t,oxidiser)):""}`)}
+    ${row(1,255,122,`${left?tower(-1,preburner(t,preburn)):""}${right?tower(1,preburner(t,oxidiser)):""}`)}
     ${row(2,255,175,`${left?tower(-1,turbine(t)):""}${right?tower(1,turbine(t)):""}`)}
     ${row(3,108,243,tower(0,chamber(t)))}`;
 }

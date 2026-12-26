@@ -72,7 +72,12 @@ function chamber(t) {
   </g>`;
 }
 
-export function rocketStage({ path: {variant, split}, leg, t, depth }) {
+export function rocketNames(variant) {
+  const full = variant === "full";
+  return ["Pumps",full ? "Preburners" : "Preburner",full ? "Turbines" : "Turbine","Main chamber"];
+}
+
+export function rocketStage({ path: {variant, split}, leg, t, depth, plot = "routing" }) {
   const pipe = (d, colour, x, y, angle, width) => flow(d, t, colour, x, y, angle, width);
   const full = variant === "full", left = variant !== "oxidiser", right = variant !== "fuel";
   const rich = full ? "Full flow" : left ? "Fuel-rich" : "Oxygen-rich";
@@ -80,13 +85,17 @@ export function rocketStage({ path: {variant, split}, leg, t, depth }) {
     : (left ? "oxygen" : "fuel") + " enters the preburner";
   const active = t === 4 ? 4 : leg;
   const fraction = Math.round(split*100);
-  const names = ["Pumps",full ? "Preburners" : "Preburner",full ? "Turbines" : "Turbine","Main chamber"];
+  const names = rocketNames(variant);
+  const heat = plot === "release";
+  const preburn = heat ? oxidiser : fuel;
   const parts = [[0,56],[56,87],[143,56],[199,113]];
   function row(i, x, y, body) {
-    const on = active === i, colour = i === 0 ? oxidiser : fuel;
+    const on = active === i, colour = heat && i===1 ? oxidiser : heat && i===3 ? fuel : ink;
+    const branch = i===1 || i===2;
+    const start = branch && !left ? 176 : 0, end = branch && !right ? 334 : 510;
     return `<g class="plant-unit${on ? " active" : ""}" data-leg="${i}" color="${on ? colour : soft}" style="cursor:pointer">
       <title>Inspect ${names[i].toLowerCase()}</title>
-      <rect y="${parts[i][0]}" width="510" height="${parts[i][1]}" fill="transparent"/>
+      <rect x="${start}" y="${parts[i][0]}" width="${end-start}" height="${parts[i][1]}" fill="${colour}" opacity="${on ? .08 : 0}"/>
       ${body}
       <g font-weight="${on ? 600 : 400}">${text(x,y,names[i],on ? colour : ink,19)}</g>
       ${on ? `<path d="M${x-13} ${y+7}h26" stroke="${colour}" stroke-width="3" stroke-linecap="round"/>` : ""}
@@ -117,11 +126,11 @@ export function rocketStage({ path: {variant, split}, leg, t, depth }) {
         : `<g class="bypass">${text(x-54*a,121,(100-fraction)+"%",colour,18)}${text(x-54*a,143,"Bypass",soft,18)}</g>`}`;
   }
 
-  return `<g class="plant rocket" data-cycle="staged-combustion" text-anchor="middle">
+  return `<g class="plant rocket" data-cycle="staged-combustion" data-plot="${plot}" text-anchor="middle">
     <desc id="heat-description">${rich} staged combustion.
       ${fraction}% of ${crossed}.
       All turbine gas enters the main chamber.</desc>
-    ${depth ? rocketSection({full,left,right,t,frac:fraction,pipe,row,text,fuel,oxidiser}) : `
+    ${depth ? rocketSection({full,left,right,t,frac:fraction,pipe,row,text,fuel,oxidiser,preburn}) : `
     ${left ? shaft(110,-1) : ""}${right ? shaft(400,1) : ""}
     ${full ? "" : `<path d="M110 34H400" stroke="${soft}" stroke-width="3" stroke-dasharray="8 4"/>`}
     ${feed(110,fuel,left)}${feed(400,oxidiser,right)}
@@ -132,7 +141,7 @@ export function rocketStage({ path: {variant, split}, leg, t, depth }) {
       ${text(51,22,"Fuel",fuel)}${text(456,22,"Oxygen",oxidiser)}
       ${pipe("M110 3V14",fuel,110,10,90)}${pipe("M400 3V14",oxidiser,400,10,90)}
       ${pump(110,t,fuel)}${pump(400,t,oxidiser)}`)}
-    ${row(1,255,122,`${left ? preburner(110,t,fuel) : ""}${right ? preburner(400,t,oxidiser) : ""}`)}
+    ${row(1,255,122,`${left ? preburner(110,t,preburn) : ""}${right ? preburner(400,t,oxidiser) : ""}`)}
     ${row(2,255,175,`${left ? turbine(110,t) : ""}${right ? turbine(400,t) : ""}`)}
     ${row(3,108,243,chamber(t))}`}
   </g>`;

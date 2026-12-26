@@ -1,3 +1,5 @@
+import { rocketNames } from "./rocket.js";
+
 // Colours in the mass diagram track where the mass came from. They
 // do not imply intact molecules after combustion.
 const ink = "var(--ink)", soft = "var(--soft)", warm = "var(--accent)", cool = "var(--blue)";
@@ -20,9 +22,18 @@ function flow({ path: p, t }) {
         C${mid} ${y2+h} ${mid} ${y1+h} ${x1} ${y1+h}Z" fill="${colour}" opacity=".55"/>`;
   }
   const node = (x,y,f,o) => bar(x,y,6,k*f,warm) + bar(x,y+k*f,6,k*o,cool);
-  const focus = t < 1 ? 102 : t < 3 ? 252 : 399;
+  // The inlet and outlet of the middle nodes carry the same mass.
+  // Mark the preburner on the inlet side and the turbine on the outlet.
+  // A bypass participates in neither operation.
+  const stage = rocketNames(p.variant)[Math.floor(t)];
+  const dot = (x,y) => `<circle class="branch-marker" cx="${x}" cy="${y}" r="6" fill="${ink}" stroke="var(--paper)" stroke-width="2"/>`;
+  const focus = t < 2 ? 243 : 267;
+  const markers = t < 1 ? dot(105,start-11)+dot(105,hot+32)
+    : t < 3 ? (p.variant==="oxidiser" ? "" : dot(focus,(64+middle)/2))
+      + (p.variant==="fuel" ? "" : dot(focus,(middle+48+262)/2))
+    : dot(402,end-11);
   return `<g class="route-chart">
-    ${text(13,27,"Propellant flow",ink,21,"start")}${text(492,27,"kg/s",soft,18,"end")}
+    ${text(13,27,stage ? "Propellant flow · "+stage : "Propellant flow",ink,21,"start")}${text(492,27,"kg/s",soft,18,"end")}
     ${band(108,start,252,64,a.fuel,warm)}
     ${band(108,start+k*a.fuel,252,middle+48,b.fuel,warm)}
     ${band(108,hot+43,252,64+k*a.fuel,a.oxygen,cool)}
@@ -39,20 +50,22 @@ function flow({ path: p, t }) {
     ${text(255,53,a.name+" · "+n(a.mass))}
     ${text(255,289,b.name+" · "+n(b.mass))}
     ${text(417,164,"Chamber",soft,17,"start")}${text(417,190,n(p.feed),ink,21,"start")}
-    <circle cx="${focus+3}" cy="${focus===102 ? start-11 : focus===252 ? middle+24 : end-11}" r="5" fill="${ink}"/>
+    ${markers}
   </g>`;
 }
 
-function release({ path: p, gas }) {
+function release({ path: p, gas, t }) {
+  const leg = Math.floor(t), stage = rocketNames(p.variant)[leg];
+  const reaction = ["no reaction", "partial burn", "no reaction", "final burn"];
   const width = x => 458 * x / p.total;
-  const pair = (y,label,value,colour) =>
-    text(26,y,label,soft,18,"start") + text(484,y,n(value)+" MW",ink,19,"end")
+  const pair = (i,y,label,value,colour) =>
+    text(26,y,label,leg===i ? colour : soft,18,"start") + text(484,y,n(value)+" MW",ink,19,"end")
     + bar(26,y+11,458,15,"var(--trough)") + bar(26,y+11,width(value),15,colour);
   const dot = 26 + width(gas.released);
   return `<g class="release-chart">
-    ${text(26,29,"Ideal chemical heat release",ink,21,"start")}
-    ${pair(78,p.variant === "full" ? "Both preburners" : "Preburner",p.early,cool)}
-    ${pair(149,"Main chamber",p.main,warm)}
+    ${text(26,29,stage ? stage+" · "+reaction[leg] : "Ideal chemical heat release",ink,21,"start")}
+    ${pair(1,78,p.variant === "full" ? "Both preburners" : "Preburner",p.early,cool)}
+    ${pair(3,149,"Main chamber",p.main,warm)}
     ${text(26,225,"Released so far",soft,18,"start")}${text(484,225,n(gas.released)+" MW",ink,19,"end")}
     ${bar(26,239,width(p.early),19,cool)}${bar(26+width(p.early),239,width(p.main),19,warm)}
     ${bar(dot,239,Math.max(0,484-dot),19,"var(--trough)")}

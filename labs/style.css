@@ -69,10 +69,10 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .buttons,#timeline,.panelhead,.balance { display:flex; align-items:center; gap:8px }
 .buttons { flex-wrap:wrap }
 .transport .buttons { justify-content:center }
-#dim,#cycles,#phases { display:flex }
-:is(#dim,#cycles,#phases) button { min-width:42px; padding:0 10px }
-:is(#dim,#cycles,#phases) button:first-child { border-radius:var(--corner) 0 0 var(--corner) }
-:is(#dim,#cycles,#phases) button:last-child { border-radius:0 var(--corner) var(--corner) 0 }
+#dim,#cycles,#brayton-mode,#projection,#fuels,#phases { display:flex }
+:is(#dim,#cycles,#brayton-mode,#projection,#fuels,#phases) button { min-width:42px; padding:0 10px }
+:is(#dim,#cycles,#brayton-mode,#projection,#fuels,#phases) button:first-child { border-radius:var(--corner) 0 0 var(--corner) }
+:is(#dim,#cycles,#brayton-mode,#projection,#fuels,#phases) button:last-child { border-radius:0 var(--corner) var(--corner) 0 }
 #play,button[aria-pressed="true"] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
 #play { min-width:92px }
 #previous,#next { padding:0 8px }
@@ -80,10 +80,10 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 #leg { width:186px; font-size:14px; text-align:right; color:var(--soft) }
 .views { display:flex; justify-content:center; gap:5px }
 #chamber-view { display:none }
-#phases { margin:5px auto 1px }
+#fuels,#phases { margin:5px auto 1px }
 #phases button { font-size:13px }
-#phases button:not(:first-child,:last-child) { border-radius:0 }
-#phases button+button { margin-left:-1px }
+:is(#phases,#projection) button:not(:first-child,:last-child) { border-radius:0 }
+:is(#phases,#projection) button+button { margin-left:-1px }
 #loop { padding:0 8px }
 #loop[aria-pressed=true] { background:var(--trough); border-color:var(--ink); color:var(--ink) }
 .machine #readings [data-symbol=T] em::before { display:none }
@@ -308,4 +308,24 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   .machine #cycles button { min-width:0; padding-inline:4px }
   .machine .transport .buttons { gap:3px }
   .machine .transport .buttons button,#related { padding-inline:4px }
+}
+
+#stage[data-view="3d"] { touch-action:none; cursor:grab }
+#stage[data-view="3d"]:active { cursor:grabbing }
+#orbit-tools { display:flex; align-items:center; gap:16px; font-size:13px; color:var(--soft) }
+#recenter { min-height:28px; background:none; border:0; padding:0 4px; font-size:inherit; color:var(--ink); text-decoration:underline; text-underline-offset:3px }
+@media(max-width:430px) {
+  #projection button,#brayton-mode button { min-width:32px; padding-inline:6px; font-size:13px }
+}
+@media(max-width:365px) {
+  #projection button,#brayton-mode button { min-width:27px; padding-inline:4px; font-size:12px }
+  #drive { font-size:12px; padding:0 }
+}
+
+#burner-ports { display:flex; justify-content:center; align-items:center; gap:8px; color:var(--soft); font-size:14px }
+#fuels button { font-size:13px }
+@media (max-width:700px) {
+  #burner-ports { flex-wrap:wrap; gap:4px 8px; font-size:13px }
+  #burner-ports span:first-child { text-align:center; width:100% }
+  #burner-ports button { font-size:13px; padding-inline:8px }
 }

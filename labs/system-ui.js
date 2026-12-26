@@ -237,6 +237,7 @@ export const systemGuides = {
     <p>The upstream compressor supplies the pressure difference. The tube itself has no rotor. Air exchanges energy internally as it swirls. The detailed fluid dynamics of the separation are beyond this balance model.</p>
     <h3>Follow one kilogram of air</h3>
     <p>Let f be the fraction leaving cold. With no heat exchange or shaft work, the two outlet enthalpy flows sum to the inlet flow. For ideal air with constant cₚ = 1.0045 kJ/(kg·K) this gives Tᵢₙ = fT꜀ + (1 − f)Tₕ. Temperatures refer to streams brought to rest. Both outlets discharge at 1 bar.</p>
+    <p>The chart axes stay fixed. Pressure, inlet temperature and separation change the curves. Adjusting the cold fraction moves the marker along each curve.</p>
     <p>The balance needs a second input. Set the difference D = Tₕ − T꜀ as a fraction of the ideal isentropic temperature drop Tᵢₙ[1 − (Pₒᵤₜ/Pᵢₙ)<sup>2/7</sup>]. This reference scale is a teaching assumption. No valve calibration or computational fluid dynamics is implied.</p>
     <p>Then T꜀ = Tᵢₙ − (1 − f)D and Tₕ = Tᵢₙ + fD. If cold air warms back to inlet temperature, the cooling per kilogram supplied is cₚf(1 − f)D. It peaks at f = ½ for a fixed gap. A real tube's gap also depends on f.</p>
     <p>Entropy generated per kilogram is cₚ[f ln(T꜀/Tᵢₙ) + (1 − f) ln(Tₕ/Tᵢₙ)] + R ln(Pᵢₙ/Pₒᵤₜ), with R = 0.287 kJ/(kg·K).</p>`,
@@ -245,7 +246,7 @@ export const systemGuides = {
     <p>In this closed cycle all the propellant reaches the main chamber. In an open gas-generator cycle the turbine exhaust leaves separately. “Closed” refers to that routing. The rocket still expels mass.</p>
     <h3>Follow the split</h3>
     <p>In fuel-rich mode all fuel goes through the preburner with a fraction of the oxygen. In oxidiser-rich mode all oxygen takes that route with a fraction of the fuel. The rest passes directly to the main chamber. In full flow, each pump sends a fraction of its stream to the opposite preburner. Each turbine drives its own pump.</p>
-    <p>Ribbon widths show mass flow. The colours track the original tanks even after reaction. The dot marks the part being inspected. The machines run simultaneously and the animation follows the flow.</p>
+    <p>Ribbon widths show mass flow. The colours track the original tanks even after reaction. Dots mark the active branches. In Heat, blue marks heat released in the preburners and orange marks heat released in the main chamber. The machines run simultaneously and the animation follows the flow.</p>
     <h3>Ideal heat release</h3>
     <p>For CH₄ + 2O₂ → CO₂ + 2H₂O, rounded formula masses give 16 g of methane per 64 g of oxygen. The overall mixture has exactly enough oxygen. Each 80 g releases about 802 kJ with gaseous water. At each preburner the scarcer reactant sets how much can burn. If the crossfeed fraction is x, one preburner releases x of the total chemical energy and two release 2x.</p>
     <p>The heat plot tracks chemical power released up to the selected point. Motion through each region is illustrative. The model leaves out real rich-gas chemistry, pump and turbine performance, pressures, ignition and thrust. The slider ranges are teaching examples.</p>`,
@@ -255,9 +256,10 @@ export const systemGuides = {
     <h3>Static and total pressure</h3>
     <p>Air enters at 300 K and 100 kPa. With γ = 1.4 and cₚ = 1.0045 kJ/(kg·K), the total temperature ratio Tₜ/T = 1 + M²/5 and the total pressure ratio Pₜ/P = (Tₜ/T)<sup>3.5</sup>. Recovery is the fraction of inlet total pressure retained after diffusion. Static pressure rises as the air slows even if total pressure falls.</p>
     <p>The diffuser slows air to Mach 0.2. Heat is added at constant pressure and Mach number. An ideal nozzle expands to ambient pressure. Neglecting fuel mass, thrust per unit air flow is exit speed minus flight speed. One m/s is one newton per kg/s. A negative result means drag.</p>
-    <p>This air-standard model assumes constant heat capacity. It omits shocks, real inlet and burner geometry, fuel chemistry and starting. The diagram interpolates between stations and the playback rate is illustrative.</p>`,
+    <p>This air-standard model assumes constant heat capacity. It omits shocks, real inlet and burner geometry, fuel chemistry and starting. The marker follows the same air as the chart. Select Pressure or Energy to compare the bars below the engine with the chart. The diagram interpolates between stations and the playback rate is illustrative.</p>`,
   stirling: `<h3>Gamma engine</h3>
     <p>The flame heats the left end of the long cylinder. A displacer shuttles sealed air through a regenerator to the cool end. The smaller power piston changes the total volume. Separate crankpins on one shaft keep the displacer ahead of the power piston. Drag the flywheel, then select Motion to compare their timing. The flat view separates the crank planes for clarity.</p>
+    <p>Select 3D in any Stirling view. Drag the bench or focus it and use the arrow keys. Home and Reset view restore the initial camera. The camera stays on the working side of the mechanism. Dragging the gamma flywheel turns the crank at the current viewing angle.</p>
     <p>Each space stays at its reservoir temperature. Both have the same pressure, so P = R / (vₕ/Tₕ + v꜀/T꜀). The volumes are per kilogram of the whole charge. The displayed temperature is a mass-weighted mean. The power piston does work ∫P dv. The heat and volume changes overlap throughout a turn.</p>
     <p>The regenerator recovers a fraction of the enthalpy carried by the air between the spaces. The chamber walls have ideal thermal contact with the reservoirs. The model neglects pressure drops, rod volume and mechanical losses.</p>
     <h3>Ideal cycle with cams or pistons</h3>
@@ -271,6 +273,7 @@ export const systemGuides = {
     <p>The regenerator stores a fraction ε of cᵥ(Tₕ − T꜀) while the air cools. It returns that energy during heating. Only the shortfall needs external heat. The balance includes both gas energy u and energy e stored in the regenerator. At ε = 1 the efficiency reaches 1 − T꜀/Tₕ.</p>`,
   combustion: fuels,
   brayton: `<h3>One shaft, two machines</h3>
+    <p>Switch to Burner to inspect the same fuel and air at steady flow. The timeline waits while you change the mixture. Turbine cycle returns to the previous position. Inlet and Outlet jump to the corresponding states on the cycle.</p>
     <p>Air enters at 300 K and 100 kPa. The compressor spends shaft work raising the pressure. The combustor adds heat at constant pressure. The turbine expands the hot gas back to the inlet pressure and drives both the compressor and the load.</p>
     <p>For an ideal compressor the temperature ratio is the pressure ratio raised to 2/7. Divide its ideal temperature rise by compressor efficiency. Multiply the ideal expansion temperature drop by turbine efficiency. Work per kilogram equals cₚ times the corresponding temperature change in magnitude.</p>
     <p>The final leg accounts for the heat carried away as fresh air replaces exhaust. It closes the air-standard diagram. The exhaust does not recirculate in the drawing. The paths inside the compressor and turbine are illustrative polytropes.</p>` + fuels,

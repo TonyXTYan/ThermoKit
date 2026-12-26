@@ -99,3 +99,30 @@ test("invalid staged cycle settings and positions are rejected", () => {
   const p = staged();
   for (const t of [-.01, 4.01, NaN, Infinity]) assert.throws(() => p.at(t), RangeError);
 });
+
+test("the rocket charts identify each stage and leave bypass streams unmarked", () => {
+  for (const variant of variants) for (const depth of [false,true]) {
+    const path = staged({variant});
+    for (const leg of [0,1,2,3]) {
+      const t = leg+.5;
+      const frame = { path, t, gas:path.at(t), leg, depth };
+      const heat = rocketStage({...frame,plot:"release"});
+      const heading = heat.match(/class="plant-unit active"[^>]*>\s*<title>Inspect ([^<]+)<\/title>/)[1];
+      const routing = rocketChart(frame,"routing");
+      const release = rocketChart(frame,"release");
+      for (const chart of [routing,release]) assert.ok(chart.match(/<text[^>]*>([^<]*)<\/text>/)[1].toLowerCase().includes(heading));
+      const dots = [...routing.matchAll(/class="branch-marker" cx="(\d+)" cy="([.\d]+)"/g)];
+      assert.equal(dots.length,leg===0 ? 2 : leg===3 || variant!=="full" ? 1 : 2);
+      if (leg===1 || leg===2) {
+        for (const [,x,y] of dots) {
+          assert.equal(+x,leg===1 ? 243 : 267);
+          if (variant==="fuel") assert.ok(+y<130);
+          if (variant==="oxidiser") assert.ok(+y>130);
+        }
+      }
+      const colour = heat.match(/class="plant-unit active"[^>]*color="([^"]+)"/)[1];
+      assert.equal(colour,leg===1 ? "var(--blue)" : leg===3 ? "var(--accent)" : "var(--ink)");
+      assert.equal(release.includes("no reaction"),leg===0 || leg===2);
+    }
+  }
+});

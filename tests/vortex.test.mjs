@@ -149,3 +149,37 @@ test("both vortex plots keep the selected split on each plotted curve, even with
     }
   }
 });
+
+test("the vortex axes stay fixed while the outlet and cooling curves respond to each slider", () => {
+  for (const plot of ["outlets","cooling"]) {
+    const energy = plot === "cooling";
+    const render = settings => {
+      const svg = separationChart({ path:vortex(settings) }, plot);
+      const axes = [...svg.matchAll(/<text [^>]*>\d+<\/text>|<path [^>]*stroke="var\(--grid\)"\/>/g)].map(m => m[0]);
+      const curves = [...svg.matchAll(/<path d="M([^"]+L[^"]+)"/g)].map(m => m[1]);
+      return { axes, curves };
+    };
+    const base = render({});
+    assert.equal(base.curves.length, energy ? 1 : 2);
+    const ticks = energy ? [0,10,20,30,40,50] : [120,180,240,300,360,420,480,540];
+    assert.deepEqual(base.axes.filter(s => s.startsWith("<text")).map(s => +s.match(/>(\d+)</)[1]),
+      [...ticks,10,30,50,70,90]);
+    for (const settings of [{pressure:2},{pressure:5.7},{pressure:10},{inlet:260},{inlet:360},
+      {separation:0},{separation:100},{split:10},{split:90}]) {
+      const { axes, curves } = render(settings);
+      assert.deepEqual(axes, base.axes);
+      assert.equal(curves.length, base.curves.length);
+      // Changing the selected fraction moves only the marker along the same curves.
+      if ("split" in settings) assert.deepEqual(curves, base.curves);
+      else curves.forEach((curve,i) => assert.notEqual(curve, base.curves[i]));
+    }
+  }
+});
+
+test("overlapping outlet temperatures retain both colours at their true positions", () => {
+  const svg = separationChart({ path:vortex({separation:0}) }, "outlets");
+  assert.match(svg, /stroke="var\(--blue\)"[^>]*stroke-dasharray=/);
+  const markers = [...svg.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"[^>]* r="(\d+)"/g)];
+  assert.deepEqual(markers[0].slice(1,3),markers[1].slice(1,3));
+  assert.ok(+markers[0][3] > +markers[1][3]);
+});

@@ -1,3 +1,4 @@
+import { orbit } from "./orbit.js";
 // TeXCast calls svg() in Node for a PDF page and mount() in the live deck.
 // Every mount has its own clock. A slide's time is the lab's path position
 // (one per leg), so reversing a transition reproduces the same picture.
@@ -14,7 +15,7 @@ const off = value => ["off", "false", "0", "no", "flat"].includes(String(value))
 const start = demo => demo === gas ? 1 : demo.steady ? 2 : 0;
 
 function settings(demo, values) {
-  const { time, play, depth, picture, plot, theme = "light", ...params } = values;
+  const { time, play, depth, yaw, pitch, picture, plot, theme = "light", ...params } = values;
   if (time != null && !Number.isFinite(+time)) throw new RangeError("Expected a finite lab time");
   if (theme !== "dark" && theme !== "light") throw new RangeError("Expected a light or dark theme");
   // TeXCast interpolates numeric keys unless the author sets types={dim=discrete}.
@@ -27,7 +28,8 @@ function settings(demo, values) {
   return {
     params: settle(demo, params), theme, picture: name, time: time == null ? null : +time,
     play: time == null && !off(play) && (name === "stage" || !(demo === gas || demo.steady || demo.name === "vortex")),
-    depth: !off(depth),
+    depth: !off(depth), plot: plots.includes(plot) ? plot : undefined,
+    camera: demo.name === "stirling" && depth === "3d" ? orbit(yaw,pitch) : undefined,
   };
 }
 
@@ -60,7 +62,7 @@ function populate(svg, frame, seconds) {
 function pictureOf(run, options, seconds) {
   const { demo } = run;
   const { picture, depth } = options;
-  const frame = { ...run.frame, depth, front: !depth };
+  const frame = { ...run.frame, depth, camera:options.camera, plot:options.plot, front: !depth };
   if (picture === "stage") {
     const body = demo.pictures.stage(frame, false);
     if (demo === gas || demo === first || demo === engine) return populate(body, frame, seconds);

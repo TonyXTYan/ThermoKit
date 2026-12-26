@@ -33,6 +33,14 @@ def select_lab(page, name):
     assert page.input_value("#lab-picker") == name
 
 
+def toggle_projection(page):
+    if page.is_visible("#depth"):
+        page.click("#depth")
+    else:
+        mode = "iso" if page.get_attribute("#stage", "data-view") == "flat" else "flat"
+        page.click(f'#projection [value="{mode}"]')
+
+
 def chamber_colours(page):
     return page.eval_on_selector("#stage", """stage => {
         const swatch = document.createElementNS(stage.namespaceURI, "g");
@@ -609,7 +617,7 @@ with sync_playwright() as playwright:
         page.mouse.move(*pts[1], steps=8)
         page.mouse.up()
         assert abs(float(page.input_value("#time")) - before - 1) < .015
-        page.click("#depth")
+        toggle_projection(page)
     page.click("#guide")
     assert "Gamma engine" in page.inner_text("article") and "Cambridge" in page.inner_text("article")
     page.keyboard.press("Escape")
@@ -629,7 +637,7 @@ with sync_playwright() as playwright:
     light = int(page.text_content("#chart").split("Swing ")[1].split(" rpm")[0])
     page.fill("#inertia", "0.2")
     assert int(page.text_content("#chart").split("Swing ")[1].split(" rpm")[0]) < light
-    page.click("#depth")
+    toggle_projection(page)
     assert page.is_hidden(".rim-depth")
     page.click("#share")
     shaft_url = page.input_value("article input")
@@ -642,22 +650,58 @@ with sync_playwright() as playwright:
     page.wait_for_selector(".wheel-marker")
     assert page.input_value("#time") == "1.5" and page.input_value("#inertia") == "0.2"
     assert page.get_attribute("#depth", "aria-pressed") == "false"
-    page.click("#depth")
+    toggle_projection(page)
     assert page.is_visible(".rim-depth")
+
+    # Camera drags leave the timing, cycle and readings untouched.
+    page.click('#projection [value="3d"]')
+    for drive in ["gamma", "pistons", "wheel"]:
+        page.select_option("#drive",drive)
+        stage = page.locator("#stage")
+        before = page.inner_text("#energy"), page.input_value("#time"), page.inner_html("#chart")
+        model = stage.locator(".orbit-model")
+        home = model.inner_html()
+        bounds = stage.bounding_box()
+        x, y = bounds["x"]+bounds["width"]*.3, bounds["y"]+bounds["height"]*.5
+        page.mouse.move(x,y)
+        page.mouse.down()
+        page.mouse.move(x-100,y+28,steps=8)
+        page.mouse.up()
+        assert home != model.inner_html()
+        assert page.locator(".flywheel").count() == (0 if drive == "pistons" else 1)
+        stage.press("Home")
+        assert home == model.inner_html()
+        stage.press("ArrowLeft")
+        stage.press("ArrowUp")
+        assert home != model.inner_html()
+        assert before == (page.inner_text("#energy"), page.input_value("#time"), page.inner_html("#chart"))
+        page.click("#recenter")
+        assert home == model.inner_html()
+    stage.press("ArrowRight")
+    rotated = stage.inner_html()
+    page.click("#share")
+    orbit_url = page.input_value("article input")
+    assert "depth=3d" in orbit_url and "yaw=" in orbit_url and "pitch=" in orbit_url
+    page.keyboard.press("Escape")
+    page.click("#recenter")
+    page.goto(orbit_url)
+    page.wait_for_selector(".orbit-model")
+    assert rotated == stage.inner_html()
+    page.click('#projection [value="iso"]')
 
     # The same gas model can be drawn flat or as a cutaway. All engine
     # pictures respond to the shared switch without resetting the model.
-    for lab in ("ideal-gas", "first-law", "carnot", "engines", "four-stroke", "stirling", "brayton", "combustion", "ramjet",
+    for lab in ("ideal-gas", "first-law", "carnot", "engines", "four-stroke", "stirling", "brayton", "ramjet",
                 "staged-combustion", "rankine", "refrigeration", "vortex"):
         select_lab(page, lab)
         before = page.inner_text("#energy"), page.input_value("#time")
         relief = page.inner_html("#stage")
         assert page.get_attribute("#stage", "data-view") == "depth"
-        page.click("#depth")
+        toggle_projection(page)
         assert page.get_attribute("#stage", "data-view") == "flat"
         assert page.inner_html("#stage") != relief, lab
         assert before == (page.inner_text("#energy"), page.input_value("#time"))
-        page.click("#depth")
+        toggle_projection(page)
     assert page.is_visible(".vortex") and "50%" in page.text_content("#stage")
     page.fill("#split", "20")
     page.fill("#separation", "0")
@@ -674,6 +718,15 @@ with sync_playwright() as playwright:
     page.mouse.up()
     assert page.input_value("#split") == "70" and page.input_value("#time") == "2.5"
     assert "Cold · 70%" in page.text_content("#stage")
+    # Varying the pressure moves the curves while the scale stays fixed.
+    for button in ("#outlets-view", "#cooling-view"):
+        page.click(button)
+        ticks = page.locator(".separation-chart text").all_text_contents()[2:]
+        line = page.locator('.separation-chart path[stroke-width="3.5"]').first
+        page.fill("#pressure", "2")
+        low = line.get_attribute("d")
+        page.fill("#pressure", "10")
+        assert low != line.get_attribute("d") and ticks == page.locator(".separation-chart text").all_text_contents()[2:]
 
     # The combustor inherits the compressor settings and preserves turbine efficiency.
     select_lab(page, "brayton")
@@ -681,7 +734,11 @@ with sync_playwright() as playwright:
     page.fill("#excess", "3.5")
     page.fill("#ratio", "15")
     page.fill("#turbine", "83")
-    page.click("#related")
+    page.click("#plot-view")
+    page.click("#phases button:nth-child(3)")
+    page.click("#burner-panel")
+    assert "#brayton" in page.url and page.input_value("#lab-picker") == "brayton"
+    assert not page.locator('[data-lab="combustion"],#lab-picker option[value="combustion"]').count()
     page.wait_for_selector(".burner-core")
     assert "H₂" in page.text_content("#equation") and page.is_hidden("#timeline")
     assert page.locator("#chart .product").last.get_attribute("width") == "0"
@@ -689,10 +746,32 @@ with sync_playwright() as playwright:
     page.click("#outlet-view")
     assert "Outlet temperature" in page.text_content("#chart")
     page.fill("#excess", "4")
-    page.click("#related")
+    page.click("#cycle-panel")
+    assert page.input_value("#time") == "2.5" and page.get_attribute("#plot-view","aria-pressed") == "true"
     page.wait_for_selector(".gas-turbine")
     assert page.input_value("#fuel") == "hydrogen" and page.input_value("#excess") == "4"
     assert page.input_value("#turbine") == "83"
+
+    page.click("#burner-panel")
+    assert page.get_attribute("#outlet-view","aria-pressed") == "true"
+    page.click('#fuels [value="methane"]')
+    page.click("#share")
+    burner_url = page.input_value("article input")
+    assert "#brayton?" in burner_url and "detail=burner" in burner_url and "t=2.5" in burner_url
+    page.keyboard.press("Escape")
+    page.goto(address+"#combustion?fuel=hydrogen")
+    page.wait_for_selector(".burner-core")
+    assert page.input_value("#lab-picker") == "brayton" and "H₂" in page.text_content("#equation")
+    page.goto(burner_url)
+    page.wait_for_selector("#outlet-view[aria-pressed=true]")
+    assert "CH₄" in page.text_content("#equation")
+    for port, t in [("in","1"),("out","2")]:
+        page.click("#burner-"+port)
+        assert page.input_value("#time") == t and page.inner_text("#play") == "Play"
+        page.click("#burner-panel")
+    toggle_projection(page)
+    assert page.is_visible(".burner-core") and page.get_attribute("#stage", "data-view") == "flat"
+    toggle_projection(page)
 
     # The burner, air-breathing ramjet and staged rocket are different experiments.
     select_lab(page, "ramjet")
@@ -701,7 +780,9 @@ with sync_playwright() as playwright:
     assert page.is_hidden(".plant-flame") and "drag" in page.inner_text("#compare")
     page.fill("#recovery", "100")
     assert "0.0 N per kg/s" in page.inner_text("#internal")
+    assert "Enthalpy" in page.text_content(".jet-readings")
     page.click("#pressure-view")
+    assert "Static" in page.text_content(".jet-readings")
     page.click('#stage .plant-unit[data-leg="1"]')
     assert page.input_value("#time") == "1.5" and "Total" in page.text_content("#chart")
     page.click("#try a")
@@ -866,12 +947,26 @@ with sync_playwright() as playwright:
     phone.tap("#ph-view")
     assert phone.is_visible("#chart .saturation")
     for lab, plot in [("refrigeration", "#switch"), ("brayton", "#plot-view"),
-                      ("combustion", "#outlet-view"), ("stirling", "#strokes-view")]:
-        select_lab(phone, lab)
+                      ("burner", "#outlet-view"), ("stirling", "#strokes-view")]:
+        if lab == "burner":
+            phone.tap("#burner-panel")
+        else:
+            select_lab(phone, lab)
         assert phone.is_visible("#stage") and phone.is_hidden("#chart")
         phone.tap(plot)
         assert phone.is_visible("#chart") and phone.is_hidden("#stage")
         assert phone.evaluate("document.body.scrollWidth <= innerWidth")
+        if lab == "burner":
+            phone.tap('#fuels [value="hydrogen"]')
+            assert "H₂" in phone.text_content("#equation")
+            phone.tap("#share")
+            saved = phone.input_value("article input")
+            phone.tap("#close")
+            phone.goto(saved)
+            phone.wait_for_selector("#outlet-view[aria-pressed=true]")
+            phone.tap("#cycle-panel")
+            assert phone.get_attribute("#plot-view","aria-pressed") == "true"
+            assert phone.is_visible("#chart") and phone.input_value("#fuel") == "hydrogen"
     phone.tap("#chamber-view")
     phone.select_option("#drive", "pistons")
     assert phone.is_hidden(".flywheel") and phone.is_hidden("#inertia")
@@ -893,7 +988,20 @@ with sync_playwright() as playwright:
         session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         assert abs(float(phone.input_value("#time")) - before - 1) < .02
         assert phone.evaluate("scrollY") == 0
-        phone.tap("#depth")
+        toggle_projection(phone)
+    phone.tap('#projection [value="3d"]')
+    bounds = phone.locator("#stage").bounding_box()
+    model = phone.inner_html(".orbit-model")
+    before = phone.input_value("#time")
+    for step in range(7):
+        session.send("Input.dispatchTouchEvent", {
+            "type": "touchMove" if step else "touchStart",
+            "touchPoints": [{"x":bounds["x"]+bounds["width"]*.30+12*step, "y":bounds["y"]+55+6*step}],
+        })
+    session.send("Input.dispatchTouchEvent", {"type":"touchEnd","touchPoints":[]})
+    assert model != phone.inner_html(".orbit-model") and phone.evaluate("scrollY") == 0
+    assert before == phone.input_value("#time")
+    phone.tap('#projection [value="iso"]')
     phone.tap("#wheel-view")
     assert phone.is_visible(".wheel-marker")
     select_lab(phone, "vortex")

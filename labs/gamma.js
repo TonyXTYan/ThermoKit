@@ -1,3 +1,4 @@
+import { benchFrame } from "./orbit.js";
 import { spokedWheel } from "./rim.js";
 import { stirlingBench } from "./bench.js";
 import { linkage } from "../js/gamma.js";
@@ -51,8 +52,8 @@ function lamp(x,y,theta) {
   </g>`;
 }
 
-export function gammaStage({path,gas,depth=false}) {
-  const cam=stirlingBench(depth,depth?391:393,depth?115:149), {plane,p,shell,end,point} = cam;
+export function gammaStage({path,gas,depth=false,camera}) {
+  const cam=stirlingBench(depth,depth?391:393,depth?115:149,camera), {plane,p,shell,end,point} = cam;
   const theta=gas.angle, lead=path.lead*Math.PI/180;
   const xp = fmt(-powerRod-r+2*r*gas.power), xd = fmt(-displacerRod-r+2*r*gas.displacer);
   const head = -powerRod-r-8-powerGap, right = -146, left = right-96-2*r-hotGap-coldGap;
@@ -72,9 +73,7 @@ export function gammaStage({path,gas,depth=false}) {
   const passage = `M${p(port,rear+powerBore)}L${p(port,bend)}L${p(tee,bend)}L${p(tee,front,38)}`;
   const bypass = `M${left+hotGap/2} ${-displacerBore}V-38H${tee}`;
   const [tx,ty] = point(port,bend);
-  return `<g class="gamma-engine" text-anchor="middle" stroke-linejoin="round" stroke-linecap="round">
-    <desc id="heat-description">Gamma Stirling engine. Displacer leads the power piston by ${path.lead}°. One shared flywheel at ${rpm}. Hot end ${path.hot} K, cold end ${path.cold} K.</desc>
-    <g class="shaft-stand">
+  const model = `    <g class="shaft-stand">
       ${line(`M${p(-168,front,-85)}L${p(0,front,-85)}L${p(0,-82,-85)}L${p(-117,-82,-85)}L${p(-117,rear,-85)}`,edge,5)}
       ${[-82,-27].map(y => `<path d="M${p(-12,y,-85)}L${p(0,y)}L${p(12,y,-85)}Z" fill="${fill}" stroke="${soft}" stroke-width="2"/>
         ${pin(...point(0,y),11,fill)}`).join("")}
@@ -117,7 +116,16 @@ export function gammaStage({path,gas,depth=false}) {
     ${linkageView(cam,theta+lead,front,xd,hot)}
     <circle class="wheel-handle" transform="${plane(0,0)}" r="77" fill="transparent"/>
     ${lamp(lampX,fmt(lampY+85),theta)}
-    <g class="machine-labels">
+`;
+  const body = camera ? benchFrame(cam,model,[
+    [left,front,0,displacerBore], [right,front,0,displacerBore], [left+15,front,-85],
+    [head,rear,0,powerBore], [-104,rear,0,powerBore], [-117,rear,-85],
+    [-168,front,-85], [0,front,-85], [0,-82,-85], [-242,front,46], [tee,front,46],
+    [0,0,0,77,"y"], [0,-9,0,77,"y"], [0,rear,0,r+9,"y"],
+  ],[
+    ["Hot end · "+path.hot+" K",hot], ["Power piston · "+path.cold+" K",cold],
+    ["Displacer lead · "+path.lead+"°",ink], ["Flywheel · "+rpm,ink],
+  ]) : model + `    <g class="machine-labels">
       ${text(72,23,"Power piston",cold,19)}
       ${text(72,48,path.cold+" K",ink,19)}
       ${line(`M134 24H${depth ? px : 168}V${py}H${px}`,soft,1.5)}
@@ -132,5 +140,9 @@ export function gammaStage({path,gas,depth=false}) {
       ${text(391,guide+40,rpm,ink,22)}
       ${text(155,guide+40,"Lead "+path.lead+"°",ink,20)}
     </g>
+`;
+  return `<g class="gamma-engine" text-anchor="middle" stroke-linejoin="round" stroke-linecap="round">
+    <desc id="heat-description">Gamma Stirling engine. Displacer leads the power piston by ${path.lead}°. One shared flywheel at ${rpm}. Hot end ${path.hot} K, cold end ${path.cold} K.</desc>
+    ${body}
   </g>`;
 }

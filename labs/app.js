@@ -1,3 +1,4 @@
+import { orbit } from "./orbit.js";
 import { designNote } from "./designs.js";
 import { navigation } from "./navigation.js";
 import { systemMath, balance, systemSummary, systemGuides } from "./system-ui.js";
@@ -29,12 +30,32 @@ const icons = {
 const icon = name => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${name === "pause" ? 3 : 1.8}"><path d="${icons[name]}"/></svg>`;
 for (const i of document.querySelectorAll("[data-icon]")) i.outerHTML = icon(i.dataset.icon);
 const navigate = navigation(labs);
+const brayton = labs.find(d => d.name === "brayton");
+const burner = labs.find(d => d.name === "combustion");
+// The burner is a steady close-up of the same Run. Keep both chart
+// selections and suspend the turbine clock while inspecting its burner.
+const panels = new Map();
 const root = document.documentElement;
 const time = $("#time");
 const stage = $("#stage");
 const modal = $("dialog");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-let depth = true;
+let depth = true, camera;
+function projection() {
+  const stirling = demo.name === "stirling";
+  const mode = camera ? "3d" : depth ? "iso" : "flat";
+  $("#projection").hidden = !stirling;
+  $("#depth").hidden = stirling;
+  $("#depth").setAttribute("aria-pressed", depth);
+  for (const button of document.querySelectorAll("#projection button")) {
+    button.setAttribute("aria-pressed", button.value === mode);
+  }
+  $("#orbit-tools").hidden = !camera;
+  $("#caption").hidden = !!camera;
+  stage.setAttribute("aria-describedby", camera ? "heat-description orbit-tools" : "heat-description");
+  if (camera) stage.setAttribute("tabindex", "0");
+  else stage.removeAttribute("tabindex");
+}
 let demo, run, plot, playing, loop, motion, distance, traversals;
 const hasGas = () => demo !== machine && !demo.system;
 const fourStroke = () => demo.name === "four-stroke";
@@ -53,6 +74,9 @@ const narrow = window.matchMedia("(max-width:700px)");
 function view(showPlot) {
   $(".stage").classList.toggle("show-plot", showPlot);
   $(".stage").classList.toggle("speeds", plot === "speeds");
+  // Keep the two fuel buttons available when the phone shows just the chart.
+  if (narrow.matches && showPlot && demo === burner) $("#legend").before($("#fuels"));
+  else $("#transfer").before($("#fuels"));
   const chamberOnly = narrow.matches && !showPlot;
   $("#chamber-view").setAttribute("aria-pressed", chamberOnly);
   for (const button of document.querySelectorAll(".views [value]")) {
@@ -89,6 +113,9 @@ function openLab() {
   const [name, query] = location.hash.slice(1).split("?");
   const options = new URLSearchParams(query);
   demo = labs.find(d => d.name === name) || gas;
+  const detail = demo === burner || (demo === brayton && options.get("detail") === "burner");
+  if (detail) demo = brayton;
+  panels.clear();
   run?.close();
   run = new Run(demo);
   // Apply temperature bounds after the gas model, amount and process.
@@ -106,14 +133,21 @@ function openLab() {
   if (hasGas() && options.get("plot") === "spectrum" && !options.has("colour")) temperatures.colour = "blackbody";
   run.set(temperatures);
   if (options.has("depth")) depth = options.get("depth") !== "flat";
+  camera = demo.name === "stirling" && options.get("depth") === "3d"
+    ? orbit(options.get("yaw"),options.get("pitch")) : undefined;
   const t = Number(options.get("t"));
-  run.seek(demo === gas ? 1 : demo.steady ? 2 : Number.isFinite(t) ? t : 0);
+  run.seek(demo === gas ? 1 : Number.isFinite(t) ? t : 0);
+  if (detail) {
+    demo = burner;
+    panels.set(brayton, { plot: options.get("cyclePlot") === "pv" ? "pv" : "ts", showPlot: options.get("cycleView") === "plot" });
+  }
   const request = options.get("plot");
-  const motor = demo === machine, cycle = hasPath() && demo !== first;
+  const motor = demo === machine, cycle = demo !== first && demo !== gas;
   const plots = demo.plots ?? (motor ? ["pv", "ts", "flywheel"] : ["pv", "speeds", "spectrum"]);
   if (demo === engine) plots.push("ts");
   if (hasGas() && run.params.model !== "ideal") plots.push("corrections");
   plot = plots.includes(request) ? request : defaultPlot();
+  $("main").classList.toggle("still", options.get("motion") === "off");
   const animate = !reduced.matches && options.get("motion") !== "off";
   motion = hasGas() && animate;
   // Saved links name a precise frame, including t=0. Leave it still.
@@ -123,13 +157,22 @@ function openLab() {
   root.classList.toggle("embed", options.get("embed") === "1");
   if (options.has("theme")) root.dataset.theme = options.get("theme") === "light" ? "light" : "dark";
   $("#theme").innerHTML = icon(root.dataset.theme === "light" ? "moon" : "sun");
+  present(plots, options.has("view") ? options.get("view") === "plot" : !!request && plot !== "pv");
+  window.scrollTo(0, 0);
+}
+
+function present(plots, showPlot) {
+  const motor = demo === machine;
+  $("#brayton-mode").hidden = run.demo !== brayton;
+  $("#burner-ports").hidden = $("#fuels").hidden = demo !== burner;
+  $("#cycle-panel").setAttribute("aria-pressed", demo === brayton);
+  $("#burner-panel").setAttribute("aria-pressed", demo === burner);
   document.title = demo.title + " · ThermoKit";
   $("h1").textContent = demo.title;
   $("#line").textContent = demo.line;
   $("#timeline").hidden = !hasPath();
   $("main").classList.toggle("machine", !hasGas());
   $("main").classList.toggle("system", !!demo.system);
-  $("main").classList.toggle("still", options.get("motion") === "off");
   $("#loop").hidden = !hasPath();
   const other = $("#try a");
   other.hidden = demo !== engine && demo !== machine && !fourStroke() && !demo.propulsion && !demo.steady;
@@ -154,7 +197,7 @@ function openLab() {
       [button.value,button.textContent] = demo.params.cycle.options[i];
     });
   }
-  $("#depth").setAttribute("aria-pressed", depth);
+  projection();
   $("#drive").hidden = demo.name !== "stirling";
   $("#wheel-view").textContent = demo.name === "stirling" ? "Speed" : "Flywheel";
   $("#phases").hidden = !demo.phases && !motor;
@@ -162,19 +205,37 @@ function openLab() {
     b.textContent = (demo.phases ?? ["Compress","Heat","Expand","Cool"])[i];
   });
   for (const id of ["#motion", "#dim", "#heat-controls"]) $(id).hidden = !hasGas();
-  $("#chamber-view").textContent = demo.steady ? "Burner" : demo.propulsion || fourStroke() ? "Engine" : demo.system ? "Machine" : motor ? "Engine" : "Chamber";
+  $("#chamber-view").textContent = demo.steady ? "Chamber" : demo.propulsion || fourStroke() ? "Engine" : demo.system ? "Machine" : motor ? "Engine" : "Chamber";
   $(".balance h2").textContent = "Energy balance";
   $(".balance span").textContent = "ΔU = Q − W";
   $(".numbers p").textContent = "Heat in and work done by the gas are positive.";
-  $("#related").hidden = !motor && !["brayton", "combustion"].includes(demo.name);
-  $("#related").textContent = motor ? "Four-stroke" : demo.steady ? "Run gas turbine" : "Inspect burner";
-  view(options.has("view") ? options.get("view") === "plot" : !!request && plot !== "pv");
-  window.scrollTo(0, 0);
+  $("#related").hidden = !motor;
+  view(showPlot);
   time.max = run.end;
   syncModel();
   controls();
   render();
 }
+
+function braytonPanel(next, station) {
+  if (next === demo) return;
+  panels.set(demo, { plot, showPlot: $(".stage").classList.contains("show-plot") });
+  demo = next;
+  const previous = panels.get(next);
+  plot = previous?.plot ?? defaultPlot();
+  if (station) {
+    playing = false;
+    run.seek(station);
+  }
+  present(demo.plots, station ? true : previous?.showPlot ?? false);
+}
+$("#burner-in").onclick = () => braytonPanel(brayton, 1);
+$("#burner-out").onclick = () => braytonPanel(brayton, 2);
+for (const button of document.querySelectorAll("#fuels button")) {
+  button.onclick = () => change({ fuel: button.value });
+}
+$("#cycle-panel").onclick = () => braytonPanel(brayton);
+$("#burner-panel").onclick = () => braytonPanel(burner);
 
 function controls() {
   $("#controls").innerHTML = Object.entries(demo.params).map(([key, p]) => {
@@ -243,7 +304,7 @@ function sync() {
     const drive = $("#drive");
     if (!drive.options.length) drive.innerHTML = demo.params.drive.options.map(([v,title]) => `<option value="${v}">${title}</option>`).join("");
     drive.value = p.drive;
-    $("#line").textContent = gamma ? "Turn the flywheel. The displacer shifts the gas between hot and cold ends. The smaller piston delivers work." : demo.line;
+    $("#line").textContent = camera ? "Drag the model or use the arrow keys to change the viewing angle." + (gamma ? " Drag the flywheel to turn the crank." : "") : gamma ? "Turn the flywheel. The displacer shifts the gas between hot and cold ends. The smaller piston delivers work." : demo.line;
     $("#wheel-view").hidden = p.drive === "pistons";
     $("#switch").hidden = gamma;
     $("#strokes-view").hidden = !gamma;
@@ -255,7 +316,6 @@ function sync() {
       view(false);
     }
   }
-  if (demo.system) $("#related").href = $(`#lab-tabs a[data-lab="${demo.steady ? "brayton" : "combustion"}"]`).hash;
   const { name, unit } = units(run.frame.gas.dim);
   for (const [key, spec] of Object.entries(demo.params)) {
     if (key === "dim" || key === "cycle" || key === "drive") continue;
@@ -283,6 +343,14 @@ function sync() {
     const value = num(p[key], spec.step < 0.1 ? 2 : spec.step < 1 ? 1 : 0) + " " + suffix;
     wrapper.querySelector("output").textContent = value;
     el.setAttribute("aria-valuetext", value);
+  }
+  if (demo === burner) {
+    for (const button of document.querySelectorAll("#fuels button")) {
+      button.setAttribute("aria-pressed", button.value === p.fuel);
+    }
+    const { states } = run.frame.path;
+    $("#burner-in").textContent = "Inlet · " + Math.round(states[1].T) + " K";
+    $("#burner-out").textContent = "Outlet · " + Math.round(states[2].T) + " K";
   }
   stage.classList.toggle("free", demo === gas && p.kind !== "isochoric");
   stage.classList.toggle("blackbody", p.colour === "blackbody");
@@ -555,8 +623,8 @@ function render() {
     showMath($("#substitution"), math.substitution);
     updateValues($("#readings"), math.readings);
   } else renderGas(s);
-  stage.dataset.view = depth ? "depth" : "flat";
-  stage.innerHTML = demo.pictures.stage({ ...f, depth, front: !depth }, stage.classList.contains("free"));
+  stage.dataset.view = camera ? "3d" : depth ? "depth" : "flat";
+  stage.innerHTML = demo.pictures.stage({ ...f, plot, depth, camera, front: !depth }, stage.classList.contains("free"));
   if (hasGas()) drawDots();
   $("#chart").innerHTML = demo.system ? demo.pictures.chart(f, plot)
     : plot === "flywheel" ? flywheelChart(f)
@@ -651,9 +719,10 @@ $("#controls").onkeydown = event => {
 };
 $("#reset").onclick = () => {
   run.close();
-  run = new Run(demo, { dim: run.params.dim, model: run.params.model, colour: run.params.colour });
+  panels.clear();
+  if (camera) camera = orbit();
+  run = new Run(run.demo, { dim: run.params.dim, model: run.params.model, colour: run.params.colour });
   if (demo === gas) run.seek(1);
-  if (demo.steady) run.seek(2);
   newSample();
   playing = false;
   plot = defaultPlot();
@@ -668,6 +737,29 @@ $("#depth").onclick = () => {
   $("#depth").setAttribute("aria-pressed", depth);
   view(false);
   render();
+};
+for (const button of document.querySelectorAll("#projection button")) {
+  button.onclick = () => {
+    camera = button.value === "3d" ? camera ?? orbit() : undefined;
+    depth = button.value !== "flat";
+    projection();
+    sync();
+    view(false);
+    render();
+  };
+}
+function rotate(next) {
+  camera = next;
+  render();
+}
+$("#recenter").onclick = () => rotate(orbit());
+stage.onkeydown = event => {
+  if (!camera) return;
+  const step = { ArrowRight:[5,0], ArrowLeft:[-5,0], ArrowUp:[0,5], ArrowDown:[0,-5] }[event.key];
+  if (step) rotate(orbit(camera.yaw+step[0], camera.pitch+step[1]));
+  else if (event.key === "Home") rotate(orbit());
+  else return;
+  event.preventDefault();
 };
 $("#drive").onchange = () => {
   view(false);
@@ -776,6 +868,11 @@ stage.onpointerdown = event => {
     playback();
     return;
   }
+  if (camera && event.isPrimary && event.button === 0) {
+    stage.setPointerCapture(event.pointerId);
+    drag = { camera, x:event.clientX, y:event.clientY, id:event.pointerId };
+    return;
+  }
   const unit = event.target.closest(".plant-unit");
   if (unit && event.isPrimary && event.button === 0) {
     stage.setPointerCapture(event.pointerId);
@@ -790,6 +887,11 @@ stage.onpointerdown = event => {
   drag = { y: yAt(event), volume: run.params.volume, id: event.pointerId };
 };
 stage.onpointermove = event => {
+  if (drag?.camera && camera && drag.id === event.pointerId) {
+    rotate(orbit(drag.camera.yaw + (event.clientX-drag.x)*.45,
+      drag.camera.pitch + (drag.y-event.clientY)*.32));
+    return;
+  }
   if (drag?.wheel && drag.id === event.pointerId) {
     const point = new DOMPoint(event.clientX,event.clientY).matrixTransform(drag.matrix);
     if (Math.hypot(point.x,point.y) < 10) return;
@@ -838,10 +940,19 @@ $("#share").onclick = () => {
   const url = new URL(location.href);
   const params = new URLSearchParams({ ...run.params, t: run.t, theme: root.dataset.theme,
     plot: plotCode(), view: $(".stage").classList.contains("show-plot") ? "plot" : "chamber", motion: motion ? "on" : "off" });
-  if (hasPath()) params.set("loop", loop ? "on" : "off");
+  if (hasPath() || demo === burner) params.set("loop", loop ? "on" : "off");
+  if (demo === burner) {
+    params.set("detail", "burner");
+    if (panels.get(brayton)?.showPlot) params.set("cycleView", "plot");
+    params.set("cyclePlot", panels.get(brayton)?.plot ?? "ts");
+  }
   if (!hasGas()) params.delete("motion");
-  params.set("depth", depth ? "on" : "flat");
-  url.hash = `${demo.name}?${params}`;
+  params.set("depth", camera ? "3d" : depth ? "on" : "flat");
+  if (camera) {
+    params.set("yaw", camera.yaw);
+    params.set("pitch", camera.pitch);
+  }
+  url.hash = `${run.demo.name}?${params}`;
   show("Share this experiment", `<p>${url.protocol === "file:" ? "This file link works on this computer. To share offline, send the HTML file and the part of the link starting with #." : "The link opens this experiment with the same settings and position."}</p>
     ${plot === "speeds" ? "<p>The particle sample restarts. Use Save SVG to keep this exact histogram.</p>" : ""}
     <input aria-label="Experiment link" readonly><button id="copy">Copy link</button><h3>Embed in a page</h3><p>Append <code>&amp;embed=1</code> to the link for a compact view.</p>`);
@@ -887,7 +998,7 @@ function tick(now) {
         traversals += step / travelHeight(run.frame);
         changed = refresh(run.frame.gas, distance, traversals, elapsed);
       }
-      if (playing) {
+      if (playing && hasPath()) {
         if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, elapsed));
         else run.advance(run.pace * elapsed);
         if (run.t >= run.end) {

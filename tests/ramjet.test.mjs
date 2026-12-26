@@ -79,3 +79,57 @@ test("ramjet view follows each component and a cold burner produces no flame", (
     }
   }
 });
+
+test("ramjet meters use the chart scale and match both selected quantities in each region", () => {
+  for (const path of [ramjet(), ramjet({mach:4, heat:1200}), ramjet({mach:1,heat:0,recovery:80})]) {
+    for (const plot of ["energy", "pressure"]) for (const t of [0,.75,1.25,2.1,3.45,4]) {
+      const gas = path.at(t), leg = Math.min(Math.floor(t),3);
+      const frame = { path, gas, leg, t, plot };
+      const chart = ramjetChart(frame,plot);
+      const max = Math.max(...[...chart.matchAll(/>(\d+)<\/text>/g)].map(m => +m[1]));
+      for (const depth of [false,true]) {
+        const svg = ramjetStage({...frame, depth});
+        const meters = svg.split('class="jet-readings"')[1];
+        const labels = [...meters.matchAll(/>([^<>]+)<\/text>/g)].map(m => m[1]);
+        assert.equal(labels.length,2);
+        for (const label of labels) assert.ok(chart.includes(">"+label+"</text>"));
+        assert.equal(svg.includes('class="jet-zone"'), t < 4);
+        const tone = svg.match(/class="jet-zone" fill="([^"]+)"/)?.[1];
+        const band = chart.match(/class="jet-zone" x="(\d+)"[^>]+fill="([^"]+)"/);
+        assert.equal(band?.[2],tone);
+        if (t < 4) assert.equal(+band[1],66+106*leg);
+        // Energy shares one stacked bar. The two pressures are compared
+        // side by side at the same scale, never added together.
+        const [a,b] = [...meters.matchAll(/<rect x="([.\d]+)"[^>]+width="([.\d]+)"/g)].slice(-2);
+        const pressure = plot === "pressure";
+        const unit = (pressure ? 224 : 480) / max;
+        assert.ok(Math.abs(+a[2] - (pressure ? gas.P : gas.h)*unit) < .006);
+        assert.ok(Math.abs(+b[2] - (pressure ? gas.Pt : gas.ke)*unit) < .006);
+        near(+b[1],pressure ? 270 : +a[1]+ +a[2]);
+      }
+    }
+  }
+});
+
+test("the tracked parcel clears the inlet spike and reaches Mach 1 at the nozzle throat", () => {
+  for (const mach of [1.2,2,4]) for (const depth of [false,true]) {
+    const path = ramjet({mach});
+    function marker(t) {
+      const svg = ramjetStage({path, t, depth, gas:path.at(t), leg:Math.min(3,Math.floor(t))});
+      const [,x,y] = svg.match(/class="jet-tracer" cx="([-\d.]+)" cy="([-\d.]+)"/);
+      // The axial and transverse vectors project into perpendicular
+      // directions. The transverse length is multiplied by sqrt(3/2).
+      const c = Math.sqrt(3)/2;
+      return depth ? [x*c-y/2,(x/2+y*c)/Math.sqrt(1.5)] : [+x,+y];
+    }
+    const [s,r] = marker(1+(depth ? 53/98 : 37/102));
+    assert.ok(Math.abs(s-(depth ? 53 : 136)) < .01);
+    assert.ok(-r > (depth ? 14 : 22) && -r < (depth ? 28 : 44));
+    const t = 3 + .8/(path.states[4].mach-.2);
+    near(path.at(t).mach,1);
+    const [throat,offset] = marker(t);
+    assert.ok(Math.abs(throat-(depth ? 249 : 395)) < .01);
+    assert.ok(-offset > 0 && -offset < (depth ? 15 : 24));
+    assert.ok(Math.abs(marker(4)[0]-(depth ? 296 : 450)) < .01);
+  }
+});

@@ -3,7 +3,7 @@
 Follow heat and work through a gas, a piston engine, a turbine, a rocket or a refrigerator.
 
 **Open [dist/index.html](dist/index.html) in a browser.** Download the raw file
-if you are reading this on GitHub. The single file contains all thirteen labs,
+if you are reading this on GitHub. The single file contains all thirteen experiments,
 diagrams, property tables, guides and credits. You can use it offline without
 installing software or fetching submodules.
 
@@ -21,15 +21,16 @@ that experiment.
 | Four-stroke | `#four-stroke` | Stop at **Spark** or **Injection**. When does the pressure peak relative to 360°? |
 | Stirling | `#stirling` | Turn heat recovery up to 100%. Compare the efficiency with the Carnot limit. |
 | Brayton | `#brayton` | Increase the pressure ratio. How much of the turbine output drives the compressor? |
-| Brayton burner | `#combustion` | Switch between methane and hydrogen at the same air ratio. Compare water and carbon dioxide in the exhaust. |
+| Brayton → Burner | `#brayton?detail=burner` | Switch between methane and hydrogen at the same air ratio. Compare water and carbon dioxide in the exhaust. |
 | Ramjet | `#ramjet` | Turn the heat down to zero. How does inlet pressure recovery affect drag? |
 | Rocket · staged combustion | `#staged-combustion` | Switch between fuel-rich, oxidiser-rich and full flow. How much mass bypasses the turbines? |
 | Rankine | `#rankine` | Increase steam superheat. How much liquid leaves the turbine? |
 | Refrigeration | `#refrigeration` | Switch from cooling to heating. Where does the extra heat come from? |
 | Vortex tube | `#vortex` | Reduce the cold fraction. Compare **Outlets** and **Cooling**. Does colder air always mean more cooling? |
 
-The **Isometric** button switches all thirteen labs between a projected view
-and a flat diagram. The choice follows you between experiments.
+All experiments have a flat drawing and an isometric view. In **Stirling**
+choose **Flat**, **Isometric** or **3D**. Elsewhere, toggle **Isometric**.
+The choice of flat or projected view follows you between experiments.
 Use `depth=on` for the default view or `depth=flat` for the flat drawing.
 In Gas laws, First law and Carnot, **2D** and **3D** separately set
 the physical dimension of the gas.
@@ -62,6 +63,17 @@ Select **Motion** and vary the crank lead to compare the strokes. Try
 `#stirling?drive=gamma&plot=strokes&lead=90`. Select **Speed** and increase
 the inertia to see the speed swing shrink. For the ideal four-step cycle
 choose **Ideal cams** (`drive=wheel`) or **Pistons only** (`drive=pistons`).
+
+Select **3D** to turn the Stirling bench by dragging it. The gamma flywheel
+still drives the crank when you drag its rim. The arrow keys rotate the
+focused bench. **Home** or **Reset view** restores the starting camera.
+The camera stays above the bench and on the working side of the cams.
+Shared links save the angles, as in `#stirling?depth=3d&yaw=24&pitch=37`.
+
+In **Brayton**, **Turbine cycle** and **Burner** share fuel, air ratio,
+pressure ratio and efficiencies. Opening the burner holds the timeline.
+Return to the same position, or select **Inlet** or **Outlet** to jump
+to that state on the cycle. The old `#combustion` links still work.
 
 ### Gas laws, First law and Carnot
 
@@ -433,8 +445,10 @@ machines are ideal. The final leg represents fresh air replacing exhaust.
 
 The [ramjet](js/ramjet.js) takes its oxygen from the air and uses flight
 speed to compress the incoming stream. The [Brayton burner](labs/combustion.js)
-receives air from a shaft-driven compressor. Within **Engines**, **Burner**
-still opens the original `#combustion` experiment.
+receives air from a shaft-driven compressor. In the ramjet, the highlighted region
+follows one air parcel through the duct. Select **Pressure** to compare static
+and total pressure, or **Energy** to see the sum of enthalpy and kinetic
+energy. The bars under the engine use the chart scale.
 
 Take the engine frame. The freestream has T = 300 K, P = 100 kPa. For ideal
 air, γ = 1.4, R = 0.287 and cₚ = 1.0045 in kJ/(kg·K). Specific kinetic energy
@@ -512,6 +526,10 @@ order and does not represent residence time.
 
 ### Ranque–Hilsch vortex tube
 
+Both plots use fixed axes across the full slider ranges. Pressure, inlet
+temperature and separation change the curves. The cold fraction moves
+the marker along them.
+
 Compressed air enters the [vortex tube](https://en.wikipedia.org/wiki/Vortex_tube)
 tangentially. The outer flow travels towards the hot valve while a cold
 core returns to the opposite end. Both streams flow simultaneously.
@@ -550,6 +568,7 @@ path/to/TeXCast/tools/texcast -H -S examples/texcast/thermokit-slides.tex
 The HTML deck and PDF go in `examples/texcast/build/`. The [standalone
 script](dist/thermokit-demos.js) registers a component for every lab. Replace
 the fragment's `#` in the table above with `thermokit-` to get its name.
+For the Brayton burner use `thermokit-combustion`.
 The script draws the same SVG for the live player and the PDF stills.
 
 ```latex
@@ -568,7 +587,8 @@ The script draws the same SVG for the live player and the PDF stills.
   or add `play=off` to hold the initial state. Use TeXCast controls to drive
   parameters on a slide. The full lab page supplies the direct manipulation tools.
 * `theme=dark` selects the dark palette. All views default to isometric.
-  Pass `depth=flat` to show the front view. For changes between two and three
+  Pass `depth=flat` to show the front view. The Stirling component also
+  accepts `depth=3d,yaw=24,pitch=37`. For changes between two and three
   gas dimensions use `types={dim=discrete}` to switch at the end of a step.
 
 ## Build and check

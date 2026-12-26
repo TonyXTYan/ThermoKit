@@ -1,3 +1,4 @@
+import { axes } from "./orbit.js";
 import { iso } from "./iso.js";
 
 const fmt = n => Number(n.toFixed(2));
@@ -9,13 +10,12 @@ const line = (d,colour) => `<path d="${d}" fill="none" stroke="${colour}" stroke
 const yaw = -68*Math.PI/180;
 const along = iso(Math.cos(yaw),Math.sin(yaw),0);
 const shaft = iso(-Math.sin(yaw),Math.cos(yaw),0);
-export function stirlingBench(depth, ox, oy) {
-  const [dx,dy] = depth ? along : [1,0];
-  const [bx,by] = depth ? shaft : [0,.9];
+export function stirlingBench(depth, ox, oy, camera) {
+  const [[dx,dy],[bx,by]] = camera ? axes(camera) : depth ? [along, shaft] : [[1,0],[0,.9]];
   const point = (x,y,z=0) => [fmt(ox+dx*x+bx*y),fmt(oy+dy*x+by*y-z)];
   const p = (...xyz) => point(...xyz).join(" ");
   const plane = (x,y,z=0) => `matrix(${dx} ${dy} 0 1 ${p(x,y,z)})`;
-  const end = (x,y,radius,colour,bg="none") => depth ?
+  const end = (x,y,radius,colour,bg="none") => bx ?
     `<circle transform="matrix(${bx} ${by} 0 1 ${p(x,y)})" r="${radius}" fill="${bg}" stroke="${colour}" stroke-width="2"/>` :
     line(`M${p(x,y,radius)}v${2*radius}`,colour);
   // Offset of the two tangent generators in the local axial plane.
@@ -33,5 +33,5 @@ export function stirlingBench(depth, ox, oy) {
       ${line(`M${a} -${h}h${w}M${a+2*u} ${h}h${w}`,colour)}
     </g>${end(x0,y,radius,colour)}${end(x1,y,radius,colour)}`;
   }
-  return {point,p,plane,end,shell,depth};
+  return {point,p,plane,end,shell,depth,radialScale:scale,along:[dx,dy],shaft:[bx,by], camera};
 }
