@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 bundle = Path(__file__).resolve().parents[1] / "dist" / "index.html"
 address = "http://localhost/thermokit/"
 errors = []
-statistics = ("entropy", "mixing", "boltzmann", "brownian", "ising", "quantum", "radiation", "phases")
+statistics = ("entropy", "mixing", "boltzmann", "brownian", "ising", "lattice", "quantum", "radiation", "phases")
 
 
 def serve(route):
@@ -119,6 +119,61 @@ def check_statistics(browser, mobile=False):
         elif name == "mixing":
             activate('#stat-mode button[value="same"]')
             assert "0.00 kB" in page.inner_text("#energy")
+        elif name == "lattice":
+            page.goto(address+"#lattice?seed=43&t=5.55")
+            page.wait_for_function("document.querySelector('#time').value==='5'")
+            activate("#previous")
+            assert page.input_value("#time") == "4"
+            assert "Vilas Winstein" in page.inner_text("#compare")
+            def draw(svg, start, finish):
+                page.eval_on_selector(svg, "s => s.scrollIntoView({block:'center'})")
+                def project(pt):
+                    return page.eval_on_selector(svg, """(s,p) => {
+                        const q = new DOMPoint(...p).matrixTransform(s.getScreenCTM());
+                        return [q.x,q.y];
+                    }""", pt)
+                if mobile:
+                    session = page.context.new_cdp_session(page)
+                    a, b = project(start), project(finish)
+                    for i in range(6):
+                        x, y = [a[j]+i*(b[j]-a[j])/5 for j in range(2)]
+                        session.send("Input.dispatchTouchEvent", {
+                            "type": "touchStart" if i == 0 else "touchMove",
+                            "touchPoints": [{"x": x, "y": y}]})
+                    session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+                    session.detach()
+                else:
+                    page.mouse.move(*project(start))
+                    page.mouse.down()
+                    page.mouse.move(*project(finish), steps=4)
+                    page.mouse.up()
+            activate('#stat-start button[value="vapour"]')
+            activate('#stat-size button[value="16"]')
+            page.fill("#stat-radius", "0")
+            draw("#stage", [21,21], [291,291])
+            assert "6.3% occupied" in page.get_attribute("#stage", "aria-label")
+            assert page.get_attribute("#stage","tabindex") == "0"
+            page.focus("#stage")
+            page.keyboard.press("ArrowRight")
+            page.keyboard.press("Enter")
+            assert "6.6% occupied" in page.get_attribute("#stage", "aria-label")
+            activate('#stat-representation button[value="spins"]')
+            assert "+1 spins" in page.inner_text("#device")
+            activate('#stat-start button[value="vapour"]')
+            assert "0.0% occupied" in page.get_attribute("#stage", "aria-label")
+            activate('.stat-plot[value="phase"]')
+            draw("#chart", [110,60], [284,149])
+            assert page.input_value("#stat-mu") == "-2"
+            assert abs(float(page.input_value("#stat-temp"))-.675) < .012
+            if mobile:
+                activate("#chamber-view")
+            activate('#stat-presets button:nth-child(3)')
+            draw("#stage", [118,120], [186,175])
+            page.fill("#time", "17")
+            before = page.inner_html("#stage")
+            page.fill("#stat-mu", "-1.85")
+            assert before == page.inner_html("#stage") and page.input_value("#time") == "0"
+            page.fill("#time", "9")
         elif name == "entropy":
             page.fill("#time", "317")
             activate("#stat-presets button:first-child")
@@ -133,6 +188,8 @@ def check_statistics(browser, mobile=False):
         snapshot = [page.inner_html(s) for s in ("#stage", "#chart", "#energy")]
         activate("#share")
         url = page.input_value("article input")
+        if name == "lattice":
+            assert "grid=" in url and "origin=17" in url
         assert ("seed=43" in url) == page.is_visible("#timeline")
         activate("#close")
         page.goto(url)

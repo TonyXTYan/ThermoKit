@@ -3,13 +3,13 @@
 Follow heat and work through gases and engines, then explore how microscopic fluctuations give rise to thermodynamic laws.
 
 **Open [dist/index.html](dist/index.html) in a browser.** Download the raw file
-if you are reading this on GitHub. The single file contains all 22 experiments,
+if you are reading this on GitHub. The single file contains all 23 experiments,
 diagrams, property tables, guides and credits. You can use it offline without
 installing software or fetching submodules.
 
 Choose **Gas** for gas laws, temperature and the first law. **Engines** covers power
 cycles, propulsion, combustion, refrigeration and the vortex tube. Open **Stats**
-for eight statistical mechanics experiments. Append a
+for nine statistical mechanics experiments. Append a
 fragment from the table to the address of the open file to go straight to
 that experiment.
 
@@ -34,6 +34,7 @@ that experiment.
 | Boltzmann distribution | `#boltzmann` | Select **Triplet**. Why is the first excited level more populated than the ground level? |
 | Brownian motion | `#brownian` | Pause at 3 s. Double the bead radius and compare the mean squared distances. |
 | Ising magnet | `#ising` | Start with all spins up. Compare **Cold** and **Hot** after 50 sweeps. |
+| Lattice gas | `#lattice` | Choose **Nucleate**, paint two drops of different sizes and switch to **Ising spins**. |
 | Quantum statistics | `#quantum` | Choose **Crowded**. Which particles can share a single state? |
 | Blackbody radiation | `#radiation` | Drag the wavelength probe from infrared to ultraviolet. Where does the classical prediction fail? |
 | Liquid and vapour | `#phases` | Drag the piston across the plateau. Compare the volume and mole fractions. |
@@ -51,16 +52,20 @@ largest multiplicity, yet a small system often visits other splits.
   single-state occupations and the spectrum of a thermal cavity.
 * [Collective behaviour](docs/matter.md) derives the Ising flip rule and
   the liquid–vapour coexistence construction.
+* [Lattice gas](docs/lattice.md) relates a grand canonical fluid to a magnet.
+  Try `#lattice?start=drop&temp=0.5&mu=-2.12`. Drag on **Phase** to change
+  the bath. Paint on the grid to prepare a droplet or a bubble. Each edit
+  starts a new density trace and **Share** preserves the edited grid.
 
-Six experiments run automatically unless motion is reduced. **New sample**
+Seven experiments run automatically unless motion is reduced. **New sample**
 starts a different reproducible run. **Share** saves the random seed and
 position. Use `#entropy?n=3&share=100&speed=slow&seed=42&t=16` to revisit
 one split. A step is an attempted transfer, a box crossing increment,
-a fresh batch, a Brownian time increment or a spin sweep, as labelled.
+a fresh batch, a Brownian time increment or a lattice sweep, as labelled.
 Changes to Brownian settings preserve elapsed time. In the other sampled
 experiments, changing the preparation restarts the run. **Blackbody** and
 **Phases** show equilibrium states. Drag on the wavelength ruler, piston or
-graph to change the state directly. All eight experiments use fixed planar
+graph to change the state directly. All nine experiments use fixed planar
 views. On narrow screens switch between the apparatus and plots above it.
 
 ### Gas and engine views
@@ -676,7 +681,7 @@ For the Brayton burner use `thermokit-combustion`. The temperature component
 takes `time=0` before contact and `time=1` at equilibrium. Set `dim=2`
 to use planar cells and the 2D equations. The default is `dim=3`. Its plots are
 `picture=slope`, `picture=equilibrium` and `picture=atoms`.
-All eight Stats labs also have slides in the [example deck](examples/texcast/thermokit-slides.tex).
+All nine Stats labs also have slides in the [example deck](examples/texcast/thermokit-slides.tex).
 Try `picture=probability,time=1500` for the exact and sampled Einstein
 distributions in `thermokit-entropy`. Stochastic components use seed 42 for
 repeatable slide frames. The script draws the same SVG for the live player
@@ -717,7 +722,7 @@ node tools/build.mjs --check
 node --test tests/*.test.mjs
 ```
 
-Temperature and the eight Stats labs use [LaTeX equations](tools/contact-equations.py)
+Temperature and the nine Stats labs use [LaTeX equations](tools/contact-equations.py)
 embedded as SVG. To regenerate the [Temperature](labs/contact-tex.js) and [Stats](labs/stat-tex.js) modules
 after editing those formulae, run `python3 tools/contact-equations.py`
 with pdfLaTeX, standalone, amsmath and Poppler’s pdftocairo installed,
@@ -737,7 +742,7 @@ The standalone labs and Node.js tests read the bundled data directly.
 
 ## Physics verification
 
-All 22 labs have [Lean proofs](docs/lean.md), [SymPy derivations](docs/sympy.md),
+All 23 labs have [Lean proofs](docs/lean.md), [SymPy derivations](docs/sympy.md),
 [native Rust and WebAssembly calculations](docs/rust.md) and
 [Wolfram Language examples](wolfram/README.md). The browser still uses
 self-contained JavaScript. The [verification inventory](docs/verification.md)
@@ -751,7 +756,10 @@ also runs the formal, symbolic, fluid, Rust and Wolfram Language checks.
 
 Tony Yan proposed the temperature lab. OpenAI Codex designed and implemented
 the experiment, its animations, the lab guide and its verification checks.
-Codex also designed and built the eight statistical mechanics labs.
+Codex also designed and built the nine statistical mechanics labs.
+The [liquid–vapour simulation by Vilas Winstein](https://vilas.us/simulations/liquidvapor/)
+inspired the lattice gas experiment. ThermoKit implements the model, sampler,
+graphics and interface independently.
 Tony also credits **ChatGPT 6.3 Astra** for ThermoKit.
 
 ## Reuse

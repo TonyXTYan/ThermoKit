@@ -139,7 +139,10 @@ function mount(demo, el, values, box, themes) {
     if (closed) return;
     const previous = options, t = previous ? run.t : start(demo);
     options = settings(demo, next);
-    run.set(options.params);
+    // Slide settings specify the bath from sweep zero. Only the live
+    // gallery retains an evolved grid when the bath is changed.
+    const outcome = run.set(options.params);
+    if (demo.name==="lattice" && outcome==="kept") run.reset();
     run.seek(options.time ?? t);
     if (options.time !== null) seconds = 0;
     render();

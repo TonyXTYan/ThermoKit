@@ -8,12 +8,12 @@ python3 oracle/symbolic.py
 python3 oracle/models.py
 ```
 
-[Symbolic checks](../oracle/symbolic.py) simplify 108 residuals to exact
+[Symbolic checks](../oracle/symbolic.py) simplify 113 residuals to exact
 zero. They load only the list of lab names from the JavaScript registry.
 An unevaluated residual fails the check. Every registered lab must appear.
 
-[Reference calculations](../oracle/sympy_models.py) evaluate 23 selections
-of outputs across the same 22 labs. Stirling has two calculations. The
+[Reference calculations](../oracle/sympy_models.py) evaluate 24 selections
+of outputs across the same 23 labs. Stirling has two calculations. The
 [fixture checker](../oracle/models.py) compares those results with the
 [shared cases](../oracle/models.csv). Inputs are exact decimal strings.
 Closed forms use SymPy expressions, rounded to 50 significant digits.
@@ -54,8 +54,9 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 21 | Quantum statistics | 3 | Bose–Einstein, Maxwell–Boltzmann and Fermi–Dirac mean occupancies |
 | 22 | Blackbody radiation | 2 | Planck and Rayleigh–Jeans radiance in W/(m² sr µm), emitted flux (W/m²) |
 | 23 | Liquid and vapour | 3 | Raw reduced pressures at a and b, integral of reduced pressure from a to b |
+| 24 | Lattice gas | 5 | Conditional occupation, magnetic field h/J and bulk critical temperature kBTc/ε |
 
-Temperatures are in K. The gas and piston labs (1–5) use J and kPa·L,
+Model 24 uses energy units of ε. Temperatures in the gas and piston labs are in K. The gas and piston labs (1–5) use J and kPa·L,
 or N/m times m² for two-dimensional gas. Air cycles use specific energies
 in kJ/kg, pressure in kPa and specific volume in m³/kg. The burner uses
 kg and kJ per kg of dry inlet air. Matched-pressure specific thrust has

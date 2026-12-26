@@ -137,4 +137,13 @@
 
     \From{2}{On the plateau compression changes the liquid fraction. Maxwell's equal areas select the coexistence pressure.}}
 \end{tcslide}
+
+\begin{tcslide}[name=lattice,steps=2]{Can a liquid droplet evaporate?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={start=drop,extent=30,temp=0.5,mu=-2.12,time=0},at={2}{time=100,duration=5}]{thermokit-lattice}
+  \Column{
+    \From{1}{Start with a liquid droplet surrounded by empty sites. Each occupied neighbour favours filling a site.}
+
+    \From{2}{At $\mu=-2.12\varepsilon$ the reservoir favours vapour. Follow the occupied fraction over 100 Monte Carlo sweeps.}}
+\end{tcslide}
 \end{document}

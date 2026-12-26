@@ -75,6 +75,13 @@ zero["Fermi occupation", z D[Log[1+z],z]-z/(1+z)];
 zero["Rayleigh-Jeans limit", Limit[x/(Exp[x]-1),x->0]-1];
 zero["Maxwell integrand", D[ThermoKit`LabResult[23,{t,v,w}][[3]],w]-
   ThermoKit`Private`rawPressure[t,w]];
+(* At fixed neighbours compare insertion to a spin flip in ε units.
+   The bulk critical condition is Sinh[2 J/(kB Tc)] == 1 at zero field. *)
+{fill,isingField,critical} = ThermoKit`LabResult[24,{t,mu,m}];
+zero["Lattice occupation response", t D[fill,mu] - fill (1-fill)];
+zero["Lattice insertion", -(2 m-4+isingField)/2 + m + mu];
+zero["Lattice bulk critical point", With[{u=Exp[1/(2 critical)]}, (u-1/u)/2-1]];
+check["Fractional neighbour", ThermoKit`LabResult[24,{1/2,-2,3/2}] === $Failed];
 
 (* Some importers return numbers, others return strings. Only parse
    decimal literals. Do not evaluate arbitrary content from the CSV. *)
@@ -87,7 +94,7 @@ If[!ListQ[rows] || Length[rows] < 2 || First[rows] =!=
 cases = Map[decimal, Rest[rows], {2}];
 If[!FreeQ[cases,$Failed] || !And @@ (Length[#] == 11 & /@ cases),
   Print["Invalid numeric fields"]; Quit[1]];
-check["Reference coverage", Union[First /@ cases] === Range[23]];
+check["Reference coverage", Union[First /@ cases] === Range[24]];
 check["Invalid flags", ThermoKit`LabResult[8,{3/2,4}] === $Failed];
 tested = 0;
 Do[
@@ -99,6 +106,6 @@ Do[
     And @@ MapThread[Abs[#1-#2] <= tol Max[1,Abs[#2]] &, {result,reference}]];
   tested++,
   {row,cases}];
-check["All checks completed", proofs == 33 && tested == Length[cases]];
+check["All checks completed", proofs == 36 && tested == Length[cases]];
 Print[proofs, " identities, ", tested, " reference cases, ", failures, " failures"];
 Quit[If[failures == 0, 0, 1]];

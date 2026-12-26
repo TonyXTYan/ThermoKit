@@ -1,3 +1,4 @@
+import { latticeInput } from "./lattice-input.js";
 import { designNote } from "./designs.js";
 import { statViews, statControls, statSync, statRender, bindInspection } from "./stat-ui.js";
 import { navigation } from "./navigation.js";
@@ -60,7 +61,7 @@ function projection() {
   $("#caption").hidden = free;
   stage.classList.toggle("rotating",free);
   stage.setAttribute("aria-describedby", free ? "heat-description orbit-tools" : "heat-description");
-  if (free) stage.setAttribute("tabindex", "0");
+  if (free || demo.name === "lattice") stage.setAttribute("tabindex", "0");
   else stage.removeAttribute("tabindex");
 }
 let demo, run, plot, playing, loop, motion, distance, traversals;
@@ -152,6 +153,9 @@ function openLab() {
     const free = options.get("rotate") === "on" || (!options.has("rotate") && options.get("depth")==="3d");
     camera = depth && (perspective || free || options.has("yaw") || options.has("pitch"))
       ? cameraState(options.get("yaw"), options.get("pitch"), perspective, free) : undefined;
+  }
+  if (demo.name === "lattice" && options.has("grid")) {
+    run.frame.restore(options.get("grid"),Number(options.get("origin")));
   }
   const t = Number(options.get("t"));
   run.seek(demo === gas ? 1 : Number.isFinite(t) && !noTransfer() ? t : 0);
@@ -442,8 +446,9 @@ function change(settings) {
   }
   const t = run.t;
   if (hasGas() && settings.dim && settings.dim !== run.params.dim) newSample();
-  run.set(settings);
+  const outcome = run.set(settings);
   if (demo.stats) {
+    if (demo.name==="lattice" && settings.start && outcome!=="fresh") run.reset();
     if (demo.keepTime) run.seek(t);
     sync();
     render();
@@ -709,6 +714,10 @@ function render() {
   if (demo.stats) {
     delete $("#device").dataset.transfer;
     statRender(run,plot,showMath,updateValues);
+    if (demo.name==="lattice") {
+      drawBrush(run);
+      $("#stat-compute-label").textContent = run.frame.backend ? "Last sweep · "+run.frame.backend : "Computation";
+    }
     playback();
     return;
   }
@@ -826,6 +835,11 @@ $("#controls").onkeydown = event => {
   adjustTemperature(key, run.params[key] + step);
 };
 for (const svg of [stage,$("#chart")]) bindInspection(svg, () => ({demo,plot,params:run.params}),change);
+const drawBrush = latticeInput(stage,$("#chart"),()=>({run,plot}),change,()=>{
+  const wasPlaying = playing;
+  playing = false;
+  return () => { playing = wasPlaying; playback(); };
+},render);
 $("#resample").onclick = () => {
   run.close();
   run = new Run(demo,run.params,{seed:(run.sample+1)>>>0});
@@ -908,7 +922,8 @@ $("#fire").onclick = () => {
 };
 function stepBy(direction) {
   const step = demo.stats ? demo.clock.step : 1;
-  const index = direction>0 ? Math.floor(run.t/step+1e-9) : Math.ceil(run.t/step-1e-9);
+  // A fractional lattice clock still shows the last completed sweep.
+  const index = direction>0 || demo.name==="lattice" ? Math.floor(run.t/step+1e-9) : Math.ceil(run.t/step-1e-9);
   seek(+((index+direction)*step).toFixed(8));
 }
 $("#previous").onclick = () => stepBy(-1);
@@ -1103,6 +1118,9 @@ $("#share").onclick = () => {
   }
   if (!withParticles()) params.delete("motion");
   if (demo.stats && !demo.static) params.set("seed", run.sample);
+  if (demo.name === "lattice" && run.frame.snapshot) {
+    for (const [key,value] of Object.entries(run.frame.snapshot)) params.set(key,value);
+  }
   if (!demo.stats && demo !== temperature) params.set("depth", camera?.perspective ? "3d" : depth ? "on" : "flat");
   if (!demo.stats && demo !== temperature && camera) {
     params.set("rotate",camera.free?"on":"off");

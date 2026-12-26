@@ -432,6 +432,11 @@ article .contact-tex { margin:12px auto; font-size:20px }
   .stats #stage,.stats #chart { height:clamp(192px,26svh,248px) }
   :root:has(main.stats) { scroll-padding-top:calc(var(--head) + 560px) }
 }
+
+.lattice-grid,.bath-map { cursor:crosshair }
+#stage:has(.lattice-grid),#chart:has(.bath-map) { touch-action:none }
+#stat-start button { flex:1 0 28% }
+.stats #compare p+p { margin-top:6px }
 </style>
 </head>
 <body>
@@ -664,10 +669,17 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## Lattice gas inspiration
+
+[Vilas Winstein’s liquid–vapour simulation](https://vilas.us/simulations/liquidvapor/)
+inspired this experiment. ThermoKit implements the square lattice gas from
+the statistical mechanics described in [the model notes](docs/lattice.md).
+No code, text, graphics or other assets from that simulation are included.
+
 ## Temperature and statistical mechanics equations
 
 [The generator](tools/contact-equations.py) uses pdfLaTeX with amsmath and
-Poppler’s pdftocairo to typeset fourteen equations as inline SVG. The Computer
+Poppler’s pdftocairo to typeset fifteen equations as inline SVG. The Computer
 Modern Type 1 fonts by Blue Sky Research and Y&Y are copyright © 1997
 American Mathematical Society. All rights reserved. Their distribution
 terms permit electronic publication of typeset documents and use in
@@ -716,8 +728,88 @@ SOFTWARE.
 </script>
 <script>
 "use strict";
-// labs/designs.js
+// labs/lattice-input.js
 const module0 = (() => {
+// The SVG roots survive each redraw. Convert pointer positions through their
+// actual viewBox transforms, including letterboxing on a narrow phone.
+const clamp = (v,lo,hi) => Math.min(hi,Math.max(lo,v));
+function latticeInput(stage,chart,current,change,pause,redraw) {
+  let drag, cursor;
+  const point = (e,svg) => new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  function move(e) {
+    if (!drag || e.pointerId !== drag.id || current().run !== drag.run) return;
+    const {svg,run} = drag;
+    const {x,y} = point(e,svg);
+    if (svg === chart) {
+      const temp = .15 + 1.05*(x-79)/410;
+      const mu = -3 + 2*(258-y)/218;
+      change({temp:+temp.toFixed(2),mu:Math.abs(mu+2)<.05 ? -2 : +mu.toFixed(2)});
+      return;
+    }
+    const {size,brush,radius} = run.params;
+    const cell = v => clamp(Math.floor((v-12)*size/288),0,size-1);
+    const a = cell(x), b = cell(y), dx = a-(drag.a ?? a), dy = b-(drag.b ?? b);
+    const steps = Math.max(1,Math.abs(dx),Math.abs(dy));
+    const paint = run.frame.paint;
+    for (let i=steps-1;i>=0;i--) {
+      paint(Math.round(a-i*dx/steps), Math.round(b-i*dy/steps),radius,brush==="fill" ? 1 : 0);
+    }
+    drag.a = a;
+    drag.b = b;
+    run.seek(0);
+    redraw();
+  }
+  for (const svg of [stage,chart]) {
+    svg.addEventListener("pointerdown",e=>{
+      const {run,plot} = current();
+      if (run.demo.name!=="lattice" || !e.isPrimary || e.button!==0 || drag) return;
+      const {x,y} = point(e,svg);
+      if (svg===stage ? x<12 || y<12 || x>300 || y>300 :
+          plot!=="phase" || x<70 || x>498 || y<31 || y>267) return;
+      cursor = null;
+      svg.setPointerCapture(e.pointerId);
+      drag = {id:e.pointerId,svg,run,resume:pause()};
+      move(e);
+    });
+    svg.addEventListener("pointermove",move);
+    svg.addEventListener("lostpointercapture",e=>{
+      if (drag?.id!==e.pointerId) return;
+      const last = drag;
+      drag = null;
+      if (current().run === last.run) last.resume();
+    });
+  }
+
+  // Keyboard painting uses the same brush and periodic edges as a finger.
+  const arrows = {ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
+  stage.addEventListener("keydown",e=>{
+    const {run} = current();
+    if (run.demo.name!=="lattice" || !(Object.hasOwn(arrows,e.key) || e.key===" " || e.key==="Enter")) return;
+    e.preventDefault();
+    const {size,radius,brush} = run.params;
+    cursor ??= [size/2,size/2];
+    if (arrows[e.key]) cursor = cursor.map((v,i)=>(v+arrows[e.key][i]+size)%size);
+    else {
+      run.frame.paint(...cursor,radius,brush==="fill" ? 1 : 0);
+      run.seek(0);
+    }
+    redraw();
+  });
+  stage.addEventListener("blur",()=>{ cursor = null; stage.querySelector(".paint-cursor")?.remove(); });
+  return function drawCursor({params:{size,radius}}) {
+    if (cursor) {
+      const scale = 288/size;
+      const coords = cursor.map(v=>12+(v+.5)*scale);
+      stage.insertAdjacentHTML("beforeend",'<circle class="paint-cursor" cx="'+coords[0]+'" cy="'+coords[1]
+        +'" r="'+(radius+.5)*scale+'" stroke="var(--ink)" stroke-width="2" fill="none"/>');
+    }
+  };
+}
+
+return {latticeInput};
+})();
+// labs/designs.js
+const module1 = (() => {
 // Reading links only. The original teaching drawings work offline.
 const designs = {
   "carnot": `<p>A piston alternates between two reservoirs and insulation. Heat transfer at a vanishing temperature difference makes this a reversible limit. Playback speed has no physical time scale.</p>
@@ -750,7 +842,7 @@ function designNote(name) {
 return {designNote};
 })();
 // labs/stat-tex.js
-const module1 = (() => {
+const module2 = (() => {
 // Generated by tools/contact-equations.py from LaTeX. See THIRD_PARTY_NOTICES.md.
 const outlines = [
   "M 6.406 -6.891 C 6.406 -6.922 6.375 -7 6.297 -7 C 6.234 -7 6.234 -6.984 6.109 -6.844 L 5.641 -6.281 C 5.375 -6.75 4.859 -7 4.219 -7 C 2.953 -7 1.766 -5.859 1.766 -4.656 C 1.766 -3.844 2.297 -3.391 2.797 -3.25 L 3.859 -2.969 C 4.234 -2.875 4.766 -2.734 4.766 -1.922 C 4.766 -1.016 3.953 -0.094 2.984 -0.094 C 2.344 -0.094 1.25 -0.312 1.25 -1.531 C 1.25 -1.781 1.297 -2.016 1.312 -2.078 C 1.312 -2.109 1.328 -2.125 1.328 -2.141 C 1.328 -2.25 1.266 -2.25 1.203 -2.25 C 1.156 -2.25 1.141 -2.25 1.109 -2.219 C 1.078 -2.172 0.516 0.094 0.516 0.125 C 0.516 0.172 0.562 0.219 0.625 0.219 C 0.672 0.219 0.688 0.203 0.797 0.062 L 1.297 -0.5 C 1.719 0.078 2.391 0.219 2.969 0.219 C 4.312 0.219 5.484 -1.094 5.484 -2.328 C 5.484 -3.016 5.156 -3.359 5 -3.5 C 4.766 -3.719 4.625 -3.766 3.734 -3.984 C 3.516 -4.047 3.172 -4.141 3.078 -4.172 C 2.812 -4.25 2.469 -4.547 2.469 -5.062 C 2.469 -5.875 3.266 -6.719 4.203 -6.719 C 5.031 -6.719 5.641 -6.297 5.641 -5.172 C 5.641 -4.859 5.594 -4.688 5.594 -4.625 C 5.594 -4.609 5.594 -4.531 5.719 -4.531 C 5.812 -4.531 5.828 -4.547 5.859 -4.719 Z M 6.406 -6.891 ",
@@ -833,6 +925,10 @@ const outlines = [
   "M 2.219 -4.281 C 2.219 -4.391 2.141 -4.547 1.953 -4.547 C 1.766 -4.547 1.562 -4.375 1.562 -4.172 C 1.562 -4.047 1.656 -3.906 1.844 -3.906 C 2.031 -3.906 2.219 -4.109 2.219 -4.281 Z M 0.828 -0.797 C 0.797 -0.719 0.766 -0.625 0.766 -0.516 C 0.766 -0.188 1.031 0.062 1.406 0.062 C 2.094 0.062 2.406 -0.875 2.406 -0.984 C 2.406 -1.062 2.312 -1.062 2.297 -1.062 C 2.188 -1.062 2.188 -1.031 2.156 -0.953 C 2 -0.406 1.703 -0.125 1.438 -0.125 C 1.297 -0.125 1.266 -0.219 1.266 -0.359 C 1.266 -0.516 1.312 -0.656 1.375 -0.797 C 1.438 -0.984 1.516 -1.172 1.594 -1.344 C 1.656 -1.516 1.906 -2.141 1.922 -2.219 C 1.953 -2.297 1.969 -2.375 1.969 -2.438 C 1.969 -2.766 1.688 -3.031 1.312 -3.031 C 0.641 -3.031 0.328 -2.094 0.328 -1.969 C 0.328 -1.891 0.422 -1.891 0.438 -1.891 C 0.531 -1.891 0.547 -1.922 0.562 -2 C 0.734 -2.594 1.047 -2.828 1.297 -2.828 C 1.406 -2.828 1.469 -2.781 1.469 -2.594 C 1.469 -2.438 1.422 -2.328 1.25 -1.906 Z M 0.828 -0.797 ",
   "M 1.453 -0.109 C 1.453 0.266 1.375 0.703 0.906 1.141 C 0.891 1.172 0.859 1.188 0.859 1.234 C 0.859 1.281 0.922 1.328 0.953 1.328 C 1.062 1.328 1.641 0.781 1.641 -0.047 C 1.641 -0.469 1.469 -0.781 1.156 -0.781 C 0.938 -0.781 0.766 -0.609 0.766 -0.391 C 0.766 -0.172 0.922 0 1.172 0 C 1.328 0 1.438 -0.109 1.453 -0.109 Z M 1.453 -0.109 ",
   "M 3.016 -4.281 C 3.016 -4.406 2.922 -4.547 2.734 -4.547 C 2.531 -4.547 2.359 -4.359 2.359 -4.172 C 2.359 -4.062 2.438 -3.906 2.625 -3.906 C 2.812 -3.906 3.016 -4.094 3.016 -4.281 Z M 1.562 0.344 C 1.438 0.812 1.078 1.203 0.672 1.203 C 0.578 1.203 0.5 1.188 0.422 1.172 C 0.609 1.078 0.656 0.922 0.656 0.812 C 0.656 0.656 0.531 0.562 0.391 0.562 C 0.172 0.562 0 0.75 0 0.969 C 0 1.234 0.266 1.406 0.672 1.406 C 1.094 1.406 1.891 1.156 2.109 0.312 L 2.719 -2.141 C 2.75 -2.219 2.75 -2.281 2.75 -2.375 C 2.75 -2.75 2.438 -3.031 2.031 -3.031 C 1.266 -3.031 0.828 -2.078 0.828 -1.969 C 0.828 -1.891 0.922 -1.891 0.938 -1.891 C 1.016 -1.891 1.031 -1.906 1.078 -2.016 C 1.25 -2.406 1.609 -2.828 2 -2.828 C 2.172 -2.828 2.234 -2.719 2.234 -2.5 C 2.234 -2.422 2.219 -2.328 2.219 -2.297 Z M 1.562 0.344 ",
+  "M 2.266 -3.438 C 2.312 -3.656 2.406 -4.016 2.406 -4.078 C 2.406 -4.234 2.297 -4.344 2.125 -4.344 C 2.094 -4.344 1.828 -4.328 1.734 -3.984 L 0.328 1.703 C 0.297 1.812 0.297 1.828 0.297 1.859 C 0.297 2 0.406 2.125 0.562 2.125 C 0.781 2.125 0.891 1.938 0.906 1.906 C 0.953 1.828 1.078 1.312 1.453 -0.203 C 1.766 0.062 2.203 0.109 2.406 0.109 C 3.094 0.109 3.469 -0.328 3.703 -0.609 C 3.797 -0.172 4.156 0.109 4.594 0.109 C 4.938 0.109 5.156 -0.125 5.312 -0.438 C 5.484 -0.781 5.609 -1.391 5.609 -1.406 C 5.609 -1.5 5.531 -1.5 5.5 -1.5 C 5.391 -1.5 5.391 -1.469 5.359 -1.328 C 5.188 -0.688 5.016 -0.109 4.609 -0.109 C 4.344 -0.109 4.312 -0.359 4.312 -0.562 C 4.312 -0.781 4.438 -1.234 4.516 -1.578 L 4.781 -2.641 C 4.812 -2.781 4.922 -3.156 4.953 -3.312 C 5 -3.531 5.109 -3.906 5.109 -3.969 C 5.109 -4.141 4.969 -4.234 4.812 -4.234 C 4.766 -4.234 4.516 -4.219 4.438 -3.891 L 3.969 -2.047 C 3.859 -1.562 3.75 -1.141 3.719 -1.047 C 3.703 -1 3.234 -0.109 2.438 -0.109 C 1.953 -0.109 1.719 -0.438 1.719 -0.969 C 1.719 -1.25 1.781 -1.516 1.859 -1.797 Z M 2.266 -3.438 ",
+  "M 7.422 -5.672 C 7.516 -6.062 7.688 -6.375 8.484 -6.391 C 8.531 -6.391 8.641 -6.406 8.641 -6.594 C 8.641 -6.609 8.641 -6.703 8.516 -6.703 C 8.188 -6.703 7.844 -6.672 7.531 -6.672 C 7.188 -6.672 6.844 -6.703 6.531 -6.703 C 6.469 -6.703 6.344 -6.703 6.344 -6.5 C 6.344 -6.391 6.453 -6.391 6.531 -6.391 C 7.078 -6.391 7.188 -6.188 7.188 -5.969 C 7.188 -5.938 7.172 -5.797 7.156 -5.766 L 6.062 -1.391 L 3.891 -6.516 C 3.812 -6.688 3.812 -6.703 3.578 -6.703 L 2.266 -6.703 C 2.078 -6.703 1.984 -6.703 1.984 -6.5 C 1.984 -6.391 2.078 -6.391 2.25 -6.391 C 2.312 -6.391 2.922 -6.391 2.922 -6.312 L 1.609 -1.047 C 1.516 -0.641 1.344 -0.328 0.547 -0.297 C 0.484 -0.297 0.375 -0.297 0.375 -0.109 C 0.375 -0.047 0.438 0 0.516 0 C 0.828 0 1.172 -0.031 1.484 -0.031 C 1.828 -0.031 2.172 0 2.5 0 C 2.547 0 2.672 0 2.672 -0.203 C 2.672 -0.297 2.594 -0.297 2.484 -0.297 C 1.906 -0.328 1.828 -0.547 1.828 -0.734 C 1.828 -0.797 1.844 -0.859 1.875 -0.969 L 3.172 -6.141 C 3.203 -6.078 3.203 -6.062 3.25 -5.969 L 5.703 -0.188 C 5.766 -0.016 5.797 0 5.891 0 C 6 0 6 -0.031 6.047 -0.203 Z M 7.422 -5.672 ",
+  "M 1.391 -2.234 C 1.703 -2.094 1.984 -2.094 2.234 -2.094 C 2.484 -2.094 3.016 -2.094 3.016 -2.391 C 3.016 -2.625 2.672 -2.656 2.312 -2.656 C 2.094 -2.656 1.75 -2.641 1.391 -2.469 C 1.172 -2.594 1 -2.781 1 -3.047 C 1 -3.641 1.969 -4 2.844 -4 C 3 -4 3.359 -4 3.75 -3.719 C 3.859 -3.641 3.875 -3.625 3.938 -3.625 C 4.078 -3.625 4.203 -3.75 4.203 -3.891 C 4.203 -4.078 3.609 -4.438 2.938 -4.438 C 1.812 -4.438 0.75 -3.781 0.75 -3.047 C 0.75 -2.625 1.109 -2.375 1.141 -2.344 C 0.562 -2.016 0.25 -1.469 0.25 -1.016 C 0.25 -0.375 0.812 0.219 1.859 0.219 C 3.156 0.219 3.703 -0.641 3.703 -0.797 C 3.703 -0.859 3.656 -0.891 3.594 -0.891 C 3.547 -0.891 3.516 -0.859 3.5 -0.828 C 3.359 -0.594 3.125 -0.234 1.938 -0.234 C 1.344 -0.234 0.516 -0.375 0.516 -1.078 C 0.516 -1.406 0.781 -1.938 1.391 -2.234 Z M 1.703 -2.359 C 1.938 -2.438 2.141 -2.438 2.312 -2.438 C 2.547 -2.438 2.594 -2.438 2.766 -2.391 C 2.625 -2.312 2.594 -2.312 2.234 -2.312 C 2.016 -2.312 1.891 -2.312 1.703 -2.359 Z M 1.703 -2.359 ",
+  "M 0.859 -0.578 C 0.828 -0.438 0.781 -0.203 0.781 -0.156 C 0.781 0.016 0.906 0.109 1.062 0.109 C 1.172 0.109 1.359 0.031 1.422 -0.172 C 1.438 -0.188 1.547 -0.641 1.609 -0.891 L 1.828 -1.781 C 1.891 -1.984 1.938 -2.203 1.984 -2.438 C 2.031 -2.594 2.109 -2.891 2.125 -2.922 C 2.266 -3.234 2.781 -4.125 3.719 -4.125 C 4.156 -4.125 4.25 -3.766 4.25 -3.438 C 4.25 -2.828 3.766 -1.562 3.609 -1.141 C 3.516 -0.922 3.516 -0.797 3.516 -0.703 C 3.516 -0.234 3.859 0.109 4.312 0.109 C 5.234 0.109 5.609 -1.328 5.609 -1.406 C 5.609 -1.5 5.516 -1.5 5.484 -1.5 C 5.391 -1.5 5.391 -1.469 5.344 -1.328 C 5.141 -0.656 4.812 -0.109 4.344 -0.109 C 4.172 -0.109 4.109 -0.203 4.109 -0.438 C 4.109 -0.672 4.188 -0.906 4.281 -1.125 C 4.469 -1.656 4.875 -2.734 4.875 -3.281 C 4.875 -3.938 4.453 -4.344 3.75 -4.344 C 2.859 -4.344 2.391 -3.703 2.219 -3.484 C 2.172 -4.031 1.766 -4.344 1.312 -4.344 C 0.859 -4.344 0.672 -3.953 0.578 -3.781 C 0.422 -3.438 0.281 -2.859 0.281 -2.828 C 0.281 -2.734 0.375 -2.734 0.406 -2.734 C 0.5 -2.734 0.516 -2.734 0.562 -2.953 C 0.734 -3.656 0.938 -4.125 1.281 -4.125 C 1.484 -4.125 1.594 -4 1.594 -3.672 C 1.594 -3.469 1.562 -3.359 1.438 -2.844 Z M 0.859 -0.578 ",
   "M 3.25 -7.047 C 3.297 -7.156 3.297 -7.188 3.297 -7.234 C 3.297 -7.344 3.203 -7.438 3.094 -7.438 C 3.016 -7.438 2.938 -7.375 2.875 -7.203 L 1.141 -2.656 C 1.125 -2.594 1.094 -2.531 1.094 -2.484 C 1.094 -2.453 1.094 -2.422 1.141 -2.312 L 2.875 2.234 C 2.906 2.344 2.969 2.484 3.094 2.484 C 3.203 2.484 3.297 2.391 3.297 2.281 C 3.297 2.25 3.297 2.234 3.25 2.125 L 1.5 -2.484 Z M 3.25 -7.047 ",
   "M 2.703 -2.312 C 2.75 -2.422 2.75 -2.453 2.75 -2.484 C 2.75 -2.5 2.75 -2.531 2.703 -2.641 L 0.969 -7.203 C 0.906 -7.375 0.859 -7.438 0.75 -7.438 C 0.641 -7.438 0.547 -7.344 0.547 -7.234 C 0.547 -7.203 0.547 -7.188 0.594 -7.078 L 2.344 -2.484 L 0.594 2.094 C 0.547 2.203 0.547 2.234 0.547 2.281 C 0.547 2.391 0.641 2.484 0.75 2.484 C 0.875 2.484 0.906 2.375 0.953 2.281 Z M 2.703 -2.312 ",
   "M 6.531 -2.281 C 6.703 -2.281 6.875 -2.281 6.875 -2.484 C 6.875 -2.672 6.703 -2.672 6.531 -2.672 L 1.172 -2.672 C 1 -2.672 0.828 -2.672 0.828 -2.484 C 0.828 -2.281 1 -2.281 1.172 -2.281 Z M 6.531 -2.281 ",
@@ -902,9 +998,10 @@ const equations = {
   "boltzmann": "<svg class=\"contact-tex\" viewBox=\"0 0 196.471 31.685\" style=\"width:19.65em\" fill=\"currentColor\" role=\"img\"><title>pᵢ = gᵢ exp(−Eᵢ/(k T)) / Z, where Z is the sum of all level weights</title><path transform=\"translate(1.691 16.419)\" d=\"@33@\"/><path transform=\"translate(6.655 17.898)\" d=\"@38@\"/><path transform=\"translate(12.679 16.419)\" d=\"@44@\"/><path transform=\"translate(24.275 9.745)\" d=\"@34@\"/><path transform=\"translate(28.98 11.224)\" d=\"@38@\"/><path transform=\"translate(32.264 9.745)\" d=\"@35@\"/><path transform=\"translate(36.858 6.166)\" d=\"@45@\"/><path transform=\"translate(43.023 6.166)\" d=\"@39@\"/><path transform=\"translate(48.815 7.152)\" d=\"@46@\"/><path transform=\"translate(51.94 6.166)\" d=\"@40@\"/><path transform=\"translate(55.982 6.166)\" d=\"@48@\"/><path transform=\"translate(59.064 6.166)\" d=\"@41@\"/><path transform=\"translate(63.257 7.152)\" d=\"@50@\"/><path transform=\"translate(68.361 6.166)\" d=\"@42@\"/><path transform=\"translate(74.083 6.166)\" d=\"@49@\"/><path transform=\"matrix(0.990156, 0, 0, -0.990156, 24.274789, 13.952292)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.00136468 -0.000841565 L 53.912159 -0.000841565 \"/><path transform=\"translate(47.247 23.185)\" d=\"@36@\"/><path transform=\"translate(78.842 16.419)\" d=\"@37@\"/><path transform=\"translate(102.959 16.419)\" d=\"@36@\"/><path transform=\"translate(113.135 16.419)\" d=\"@44@\"/><path transform=\"translate(123.548 7.047)\" d=\"@51@\"/><path transform=\"translate(128.84 28.057)\" d=\"@43@\"/><path transform=\"translate(139.441 16.419)\" d=\"@34@\"/><path transform=\"translate(144.145 17.898)\" d=\"@43@\"/><path transform=\"translate(148.302 16.419)\" d=\"@35@\"/><path transform=\"translate(152.895 12.345)\" d=\"@45@\"/><path transform=\"translate(159.061 12.345)\" d=\"@39@\"/><path transform=\"translate(164.852 13.332)\" d=\"@47@\"/><path transform=\"translate(168.538 12.345)\" d=\"@40@\"/><path transform=\"translate(172.578 12.345)\" d=\"@48@\"/><path transform=\"translate(175.662 12.345)\" d=\"@41@\"/><path transform=\"translate(179.855 13.332)\" d=\"@50@\"/><path transform=\"translate(184.958 12.345)\" d=\"@42@\"/><path transform=\"translate(190.679 12.345)\" d=\"@49@\"/></svg>",
   "brownian": "<svg class=\"contact-tex\" viewBox=\"0 0 119.51 24.422\" style=\"width:11.95em\" fill=\"currentColor\" role=\"img\"><title>Mean squared projected distance = 4 D t, with D = kB T / (6 π η a).</title><path transform=\"translate(2.115 14.316)\" d=\"@52@\"/><path transform=\"translate(5.901 14.316)\" d=\"@54@\"/><path transform=\"translate(10.561 10.297)\" d=\"@63@\"/><path transform=\"translate(14.927 14.316)\" d=\"@53@\"/><path transform=\"translate(21.415 14.316)\" d=\"@65@\"/><path transform=\"translate(31.691 14.316)\" d=\"@66@\"/><path transform=\"translate(36.555 14.316)\" d=\"@55@\"/><path transform=\"translate(44.885 14.316)\" d=\"@56@\"/><path transform=\"translate(48.399 14.316)\" d=\"@57@\"/><path transform=\"translate(72.183 14.316)\" d=\"@55@\"/><path transform=\"translate(83.219 14.316)\" d=\"@65@\"/><path transform=\"translate(96.187 7.732)\" d=\"@58@\"/><path transform=\"translate(101.254 9.191)\" d=\"@64@\"/><path transform=\"translate(107.182 7.732)\" d=\"@59@\"/><path transform=\"matrix(0.97688, 0, 0, -0.97688, 94.658922, 11.882768)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M 0.00126305 -0.0000452256 L 21.586245 -0.0000452256 \"/><path transform=\"translate(94.659 20.992)\" d=\"@67@\"/><path transform=\"translate(99.526 20.992)\" d=\"@60@\"/><path transform=\"translate(105.423 20.992)\" d=\"@61@\"/><path transform=\"translate(110.606 20.992)\" d=\"@62@\"/></svg>",
   "ising": "<svg class=\"contact-tex\" viewBox=\"0 0 114.898 27.563\" style=\"width:11.49em\" fill=\"currentColor\" role=\"img\"><title>Energy equals −J times the sum of neighbouring spin products minus h times the sum of spins.</title><path transform=\"translate(1.827 11.278)\" d=\"@68@\"/><path transform=\"translate(12.356 11.278)\" d=\"@72@\"/><path transform=\"translate(22.708 11.278)\" d=\"@73@\"/><path transform=\"translate(30.336 11.278)\" d=\"@69@\"/><path transform=\"translate(37.181 1.961)\" d=\"@74@\"/><path transform=\"translate(36.718 23.455)\" d=\"@75@\"/><path transform=\"translate(39.891 23.455)\" d=\"@77@\"/><path transform=\"translate(42.666 23.455)\" d=\"@78@\"/><path transform=\"translate(44.995 23.455)\" d=\"@79@\"/><path transform=\"translate(48.637 23.455)\" d=\"@76@\"/><path transform=\"translate(53.445 11.278)\" d=\"@70@\"/><path transform=\"translate(58.043 12.749)\" d=\"@77@\"/><path transform=\"translate(61.307 11.278)\" d=\"@70@\"/><path transform=\"translate(65.904 12.749)\" d=\"@79@\"/><path transform=\"translate(72.216 11.278)\" d=\"@73@\"/><path transform=\"translate(82.023 11.278)\" d=\"@71@\"/><path transform=\"translate(89.308 1.961)\" d=\"@74@\"/><path transform=\"translate(95.004 22.849)\" d=\"@77@\"/><path transform=\"translate(105.108 11.278)\" d=\"@70@\"/><path transform=\"translate(109.705 12.749)\" d=\"@77@\"/></svg>",
-  "quantum": "<svg class=\"contact-tex\" viewBox=\"0 0 129.726 23.868\" style=\"width:12.97em\" fill=\"currentColor\" role=\"img\"><title>Mean occupation = 1/(exp(x) + s), with x = (E − μ)/(k T)</title><path transform=\"translate(1.211 14.463)\" d=\"@80@\"/><path transform=\"translate(5.065 14.463)\" d=\"@83@\"/><path transform=\"translate(11.012 14.463)\" d=\"@81@\"/><path transform=\"translate(17.616 14.463)\" d=\"@92@\"/><path transform=\"translate(39.965 7.761)\" d=\"@93@\"/><path transform=\"matrix(0.9945, 0, 0, -0.9945, 29.263878, 11.986708)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M 0.00175666 -0.00158145 L 26.499054 -0.00158145 \"/><path transform=\"translate(29.264 21.259)\" d=\"@84@\"/><path transform=\"translate(33.877 18.397)\" d=\"@95@\"/><path transform=\"translate(41.068 21.259)\" d=\"@94@\"/><path transform=\"translate(50.975 21.259)\" d=\"@85@\"/><path transform=\"translate(56.809 14.463)\" d=\"@86@\"/><path transform=\"translate(81.031 14.463)\" d=\"@87@\"/><path transform=\"translate(89.442 14.463)\" d=\"@92@\"/><path transform=\"translate(101.09 7.761)\" d=\"@88@\"/><path transform=\"translate(111.176 7.761)\" d=\"@82@\"/><path transform=\"translate(121.084 7.761)\" d=\"@89@\"/><path transform=\"matrix(0.9945, 0, 0, -0.9945, 101.089652, 11.986708)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M 0.000193313 -0.00158145 L 26.108633 -0.00158145 \"/><path transform=\"translate(104.893 21.259)\" d=\"@90@\"/><path transform=\"translate(110.05 22.746)\" d=\"@96@\"/><path transform=\"translate(116.085 21.259)\" d=\"@91@\"/></svg>",
-  "radiation": "<svg class=\"contact-tex\" viewBox=\"0 0 129.676 24.685\" style=\"width:12.97em\" fill=\"currentColor\" role=\"img\"><title>Planck spectral radiance Bλ = 2hc² / (λ⁵ (exp(hc/(λ k T)) − 1))</title><path transform=\"translate(1.64 15.646)\" d=\"@97@\"/><path transform=\"translate(9.102 17.122)\" d=\"@103@\"/><path transform=\"translate(14.259 15.646)\" d=\"@109@\"/><path transform=\"translate(18.086 15.646)\" d=\"@98@\"/><path transform=\"translate(25.2 15.646)\" d=\"@110@\"/><path transform=\"translate(31.76 15.646)\" d=\"@111@\"/><path transform=\"translate(43.323 8.991)\" d=\"@112@\"/><path transform=\"translate(48.241 8.991)\" d=\"@99@\"/><path transform=\"translate(53.909 8.991)\" d=\"@100@\"/><path transform=\"translate(58.166 5.422)\" d=\"@114@\"/><path transform=\"matrix(0.9874, 0, 0, -0.9874, 43.322554, 13.186727)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M 0.00168599 -0.000782864 L 19.501287 -0.000782864 \"/><path transform=\"translate(47.874 22.394)\" d=\"@101@\"/><path transform=\"translate(53.613 19.552)\" d=\"@115@\"/><path transform=\"translate(94.098 8.991)\" d=\"@113@\"/><path transform=\"matrix(0.9874, 0, 0, -0.9874, 66.578786, 13.186727)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.000669637 -0.000782864 L 60.72146 -0.000782864 \"/><path transform=\"translate(66.579 22.57)\" d=\"@102@\"/><path transform=\"translate(71.159 19.728)\" d=\"@104@\"/><path transform=\"translate(75.765 19.728)\" d=\"@105@\"/><path transform=\"translate(79.28 19.728)\" d=\"@106@\"/><path transform=\"translate(83.311 19.728)\" d=\"@116@\"/><path transform=\"translate(86.385 19.728)\" d=\"@103@\"/><path transform=\"translate(91.051 19.728)\" d=\"@107@\"/><path transform=\"translate(95.233 20.713)\" d=\"@118@\"/><path transform=\"translate(100.322 19.728)\" d=\"@108@\"/><path transform=\"translate(106.027 19.728)\" d=\"@117@\"/><path transform=\"translate(111.779 22.57)\" d=\"@119@\"/><path transform=\"translate(121.616 22.57)\" d=\"@113@\"/></svg>",
-  "phases": "<svg class=\"contact-tex\" viewBox=\"0 0 194.986 26.227\" style=\"width:19.50em\" fill=\"currentColor\" role=\"img\"><title>Reduced pressure equals 8 times reduced temperature divided by (3 times reduced volume minus 1), minus 3 divided by reduced volume squared. The equal-area integral of pressure minus saturation pressure vanishes.</title><path transform=\"translate(3.752 14.664)\" d=\"@120@\"/><path transform=\"translate(8.621 16.116)\" d=\"@125@\"/><path transform=\"translate(15.595 14.664)\" d=\"@127@\"/><path transform=\"translate(34.822 8.118)\" d=\"@128@\"/><path transform=\"translate(39.661 8.118)\" d=\"@121@\"/><path transform=\"translate(45.316 9.569)\" d=\"@125@\"/><path transform=\"matrix(0.97137, 0, 0, -0.97137, 26.97054, 12.245095)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.00184249 -0.0010283 L 31.381012 -0.0010283 \"/><path transform=\"translate(26.971 21.302)\" d=\"@129@\"/><path transform=\"translate(31.81 21.302)\" d=\"@122@\"/><path transform=\"translate(36.501 22.754)\" d=\"@125@\"/><path transform=\"translate(42.936 21.302)\" d=\"@134@\"/><path transform=\"translate(52.614 21.302)\" d=\"@130@\"/><path transform=\"translate(60.765 14.664)\" d=\"@134@\"/><path transform=\"translate(73.873 8.118)\" d=\"@129@\"/><path transform=\"matrix(0.97137, 0, 0, -0.97137, 71.603066, 12.245095)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.00154732 -0.0010283 L 9.657809 -0.0010283 \"/><path transform=\"translate(71.603 21.302)\" d=\"@122@\"/><path transform=\"translate(76.641 18.507)\" d=\"@135@\"/><path transform=\"translate(76.294 23.695)\" d=\"@125@\"/><path transform=\"translate(82.143 14.664)\" d=\"@123@\"/><path transform=\"translate(105.799 1.492)\" d=\"@139@\"/><path transform=\"translate(115.477 3.885)\" d=\"@126@\"/><path transform=\"translate(119.348 4.852)\" d=\"@140@\"/><path transform=\"translate(111.176 23.482)\" d=\"@126@\"/><path transform=\"translate(115.047 24.509)\" d=\"@141@\"/><path transform=\"translate(122.266 14.664)\" d=\"@131@\"/><path transform=\"translate(126.03 14.664)\" d=\"@120@\"/><path transform=\"translate(133.049 14.664)\" d=\"@134@\"/><path transform=\"translate(142.727 14.664)\" d=\"@120@\"/><path transform=\"translate(147.595 16.116)\" d=\"@136@\"/><path transform=\"translate(150.661 16.116)\" d=\"@137@\"/><path transform=\"translate(154.519 16.116)\" d=\"@138@\"/><path transform=\"translate(158.027 14.664)\" d=\"@132@\"/><path transform=\"translate(163.403 14.664)\" d=\"@124@\"/><path transform=\"translate(168.44 14.664)\" d=\"@122@\"/><path transform=\"translate(176.166 14.664)\" d=\"@127@\"/><path transform=\"translate(186.384 14.664)\" d=\"@133@\"/></svg>"
+  "lattice": "<svg class=\"contact-tex\" viewBox=\"0 0 144.524 27.563\" style=\"width:14.45em\" fill=\"currentColor\" role=\"img\"><title>E − μN equals −ε times occupied neighbour pairs minus μ times the particle count.</title><path transform=\"translate(1.874 11.278)\" d=\"@68@\"/><path transform=\"translate(11.859 11.278)\" d=\"@73@\"/><path transform=\"translate(21.665 11.278)\" d=\"@80@\"/><path transform=\"translate(27.575 11.278)\" d=\"@81@\"/><path transform=\"translate(39.247 11.278)\" d=\"@72@\"/><path transform=\"translate(49.6 11.278)\" d=\"@73@\"/><path transform=\"translate(57.227 11.278)\" d=\"@82@\"/><path transform=\"translate(62.265 1.961)\" d=\"@74@\"/><path transform=\"translate(61.801 23.455)\" d=\"@75@\"/><path transform=\"translate(64.975 23.455)\" d=\"@77@\"/><path transform=\"translate(67.749 23.455)\" d=\"@78@\"/><path transform=\"translate(70.079 23.455)\" d=\"@79@\"/><path transform=\"translate(73.721 23.455)\" d=\"@76@\"/><path transform=\"translate(78.529 11.278)\" d=\"@83@\"/><path transform=\"translate(84.415 12.749)\" d=\"@77@\"/><path transform=\"translate(87.681 11.278)\" d=\"@83@\"/><path transform=\"translate(93.567 12.749)\" d=\"@79@\"/><path transform=\"translate(99.878 11.278)\" d=\"@73@\"/><path transform=\"translate(109.686 11.278)\" d=\"@80@\"/><path transform=\"translate(117.229 1.961)\" d=\"@74@\"/><path transform=\"translate(122.925 22.849)\" d=\"@77@\"/><path transform=\"translate(133.03 11.278)\" d=\"@83@\"/><path transform=\"translate(138.916 12.749)\" d=\"@77@\"/></svg>",
+  "quantum": "<svg class=\"contact-tex\" viewBox=\"0 0 129.726 23.868\" style=\"width:12.97em\" fill=\"currentColor\" role=\"img\"><title>Mean occupation = 1/(exp(x) + s), with x = (E − μ)/(k T)</title><path transform=\"translate(1.211 14.463)\" d=\"@84@\"/><path transform=\"translate(5.065 14.463)\" d=\"@87@\"/><path transform=\"translate(11.012 14.463)\" d=\"@85@\"/><path transform=\"translate(17.616 14.463)\" d=\"@96@\"/><path transform=\"translate(39.965 7.761)\" d=\"@97@\"/><path transform=\"matrix(0.9945, 0, 0, -0.9945, 29.263878, 11.986708)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M 0.00175666 -0.00158145 L 26.499054 -0.00158145 \"/><path transform=\"translate(29.264 21.259)\" d=\"@88@\"/><path transform=\"translate(33.877 18.397)\" d=\"@99@\"/><path transform=\"translate(41.068 21.259)\" d=\"@98@\"/><path transform=\"translate(50.975 21.259)\" d=\"@89@\"/><path transform=\"translate(56.809 14.463)\" d=\"@90@\"/><path transform=\"translate(81.031 14.463)\" d=\"@91@\"/><path transform=\"translate(89.442 14.463)\" d=\"@96@\"/><path transform=\"translate(101.09 7.761)\" d=\"@92@\"/><path transform=\"translate(111.176 7.761)\" d=\"@86@\"/><path transform=\"translate(121.084 7.761)\" d=\"@93@\"/><path transform=\"matrix(0.9945, 0, 0, -0.9945, 101.089652, 11.986708)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M 0.000193313 -0.00158145 L 26.108633 -0.00158145 \"/><path transform=\"translate(104.893 21.259)\" d=\"@94@\"/><path transform=\"translate(110.05 22.746)\" d=\"@100@\"/><path transform=\"translate(116.085 21.259)\" d=\"@95@\"/></svg>",
+  "radiation": "<svg class=\"contact-tex\" viewBox=\"0 0 129.676 24.685\" style=\"width:12.97em\" fill=\"currentColor\" role=\"img\"><title>Planck spectral radiance Bλ = 2hc² / (λ⁵ (exp(hc/(λ k T)) − 1))</title><path transform=\"translate(1.64 15.646)\" d=\"@101@\"/><path transform=\"translate(9.102 17.122)\" d=\"@107@\"/><path transform=\"translate(14.259 15.646)\" d=\"@113@\"/><path transform=\"translate(18.086 15.646)\" d=\"@102@\"/><path transform=\"translate(25.2 15.646)\" d=\"@114@\"/><path transform=\"translate(31.76 15.646)\" d=\"@115@\"/><path transform=\"translate(43.323 8.991)\" d=\"@116@\"/><path transform=\"translate(48.241 8.991)\" d=\"@103@\"/><path transform=\"translate(53.909 8.991)\" d=\"@104@\"/><path transform=\"translate(58.166 5.422)\" d=\"@118@\"/><path transform=\"matrix(0.9874, 0, 0, -0.9874, 43.322554, 13.186727)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M 0.00168599 -0.000782864 L 19.501287 -0.000782864 \"/><path transform=\"translate(47.874 22.394)\" d=\"@105@\"/><path transform=\"translate(53.613 19.552)\" d=\"@119@\"/><path transform=\"translate(94.098 8.991)\" d=\"@117@\"/><path transform=\"matrix(0.9874, 0, 0, -0.9874, 66.578786, 13.186727)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.000669637 -0.000782864 L 60.72146 -0.000782864 \"/><path transform=\"translate(66.579 22.57)\" d=\"@106@\"/><path transform=\"translate(71.159 19.728)\" d=\"@108@\"/><path transform=\"translate(75.765 19.728)\" d=\"@109@\"/><path transform=\"translate(79.28 19.728)\" d=\"@110@\"/><path transform=\"translate(83.311 19.728)\" d=\"@120@\"/><path transform=\"translate(86.385 19.728)\" d=\"@107@\"/><path transform=\"translate(91.051 19.728)\" d=\"@111@\"/><path transform=\"translate(95.233 20.713)\" d=\"@122@\"/><path transform=\"translate(100.322 19.728)\" d=\"@112@\"/><path transform=\"translate(106.027 19.728)\" d=\"@121@\"/><path transform=\"translate(111.779 22.57)\" d=\"@123@\"/><path transform=\"translate(121.616 22.57)\" d=\"@117@\"/></svg>",
+  "phases": "<svg class=\"contact-tex\" viewBox=\"0 0 194.986 26.227\" style=\"width:19.50em\" fill=\"currentColor\" role=\"img\"><title>Reduced pressure equals 8 times reduced temperature divided by (3 times reduced volume minus 1), minus 3 divided by reduced volume squared. The equal-area integral of pressure minus saturation pressure vanishes.</title><path transform=\"translate(3.752 14.664)\" d=\"@124@\"/><path transform=\"translate(8.621 16.116)\" d=\"@129@\"/><path transform=\"translate(15.595 14.664)\" d=\"@131@\"/><path transform=\"translate(34.822 8.118)\" d=\"@132@\"/><path transform=\"translate(39.661 8.118)\" d=\"@125@\"/><path transform=\"translate(45.316 9.569)\" d=\"@129@\"/><path transform=\"matrix(0.97137, 0, 0, -0.97137, 26.97054, 12.245095)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.00184249 -0.0010283 L 31.381012 -0.0010283 \"/><path transform=\"translate(26.971 21.302)\" d=\"@133@\"/><path transform=\"translate(31.81 21.302)\" d=\"@126@\"/><path transform=\"translate(36.501 22.754)\" d=\"@129@\"/><path transform=\"translate(42.936 21.302)\" d=\"@138@\"/><path transform=\"translate(52.614 21.302)\" d=\"@134@\"/><path transform=\"translate(60.765 14.664)\" d=\"@138@\"/><path transform=\"translate(73.873 8.118)\" d=\"@133@\"/><path transform=\"matrix(0.97137, 0, 0, -0.97137, 71.603066, 12.245095)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.00154732 -0.0010283 L 9.657809 -0.0010283 \"/><path transform=\"translate(71.603 21.302)\" d=\"@126@\"/><path transform=\"translate(76.641 18.507)\" d=\"@139@\"/><path transform=\"translate(76.294 23.695)\" d=\"@129@\"/><path transform=\"translate(82.143 14.664)\" d=\"@127@\"/><path transform=\"translate(105.799 1.492)\" d=\"@143@\"/><path transform=\"translate(115.477 3.885)\" d=\"@130@\"/><path transform=\"translate(119.348 4.852)\" d=\"@144@\"/><path transform=\"translate(111.176 23.482)\" d=\"@130@\"/><path transform=\"translate(115.047 24.509)\" d=\"@145@\"/><path transform=\"translate(122.266 14.664)\" d=\"@135@\"/><path transform=\"translate(126.03 14.664)\" d=\"@124@\"/><path transform=\"translate(133.049 14.664)\" d=\"@138@\"/><path transform=\"translate(142.727 14.664)\" d=\"@124@\"/><path transform=\"translate(147.595 16.116)\" d=\"@140@\"/><path transform=\"translate(150.661 16.116)\" d=\"@141@\"/><path transform=\"translate(154.519 16.116)\" d=\"@142@\"/><path transform=\"translate(158.027 14.664)\" d=\"@136@\"/><path transform=\"translate(163.403 14.664)\" d=\"@128@\"/><path transform=\"translate(168.44 14.664)\" d=\"@126@\"/><path transform=\"translate(176.166 14.664)\" d=\"@131@\"/><path transform=\"translate(186.384 14.664)\" d=\"@137@\"/></svg>"
 };
 for (const key of Object.keys(equations)) {
   equations[key] = equations[key].replace(/@(\d+)@/g, (_,i) => outlines[i]);
@@ -913,8 +1010,8 @@ for (const key of Object.keys(equations)) {
 return {equations};
 })();
 // labs/stat-ui.js
-const module2 = (() => {
-const { equations } = module1;
+const module3 = (() => {
+const { equations } = module2;
 
 const $ = selector => document.querySelector(selector);
 
@@ -927,6 +1024,7 @@ function statViews(demo, select, change) {
   presets.replaceChildren();
   $("#resample").hidden = !demo.stats || demo.static;
   if (!demo.stats) return;
+  if (demo.credit) $("#compare").innerHTML = demo.credit;
   for (const [i,key] of demo.plots.entries()) {
     const button = document.createElement("button");
     button.className = "stat-plot";
@@ -1013,10 +1111,10 @@ function statRender(run,plot,showMath,updateValues) {
   $("#energy").innerHTML = info.rows.map(([title,value])=>
     `<div><dt>${title}</dt><dd>${value}</dd></div>`).join("");
   $(".numbers p").textContent = info.note;
-  $("#compare").hidden = true;
+  $("#compare").hidden = !demo.credit;
   $("#try p").textContent = demo.tryIt;
   if (demo.static) return;
-  $("#previous").disabled = run.t === 0;
+  $("#previous").disabled = demo.name==="lattice" ? frame.history.length===1 : run.t === 0;
   $("#next").disabled = run.t >= run.end;
   const status = Math.floor(run.t / demo.clock.step + 1e-9)*demo.clock.step;
   $("#time").value = status;
@@ -1058,7 +1156,7 @@ function bindInspection(svg, current, change) {
 return {statViews, statControls, statSync, statRender, bindInspection};
 })();
 // labs/navigation.js
-const module3 = (() => {
+const module4 = (() => {
 // Three workspaces share one set of controls and playback. The burner is
 // a view of the turbine, with a separate component for older links and slides.
 function navigation(experiments) {
@@ -1110,7 +1208,7 @@ function navigation(experiments) {
 return {navigation};
 })();
 // labs/contact-tex.js
-const module4 = (() => {
+const module5 = (() => {
 // Generated by tools/contact-equations.py from LaTeX. See THIRD_PARTY_NOTICES.md.
 const outlines = [
   "M 2.906 -6.312 C 2.906 -6.562 2.906 -6.578 2.672 -6.578 C 2.062 -5.938 1.188 -5.938 0.875 -5.938 L 0.875 -5.641 C 1.078 -5.641 1.656 -5.641 2.172 -5.891 L 2.172 -0.781 C 2.172 -0.422 2.141 -0.312 1.25 -0.312 L 0.938 -0.312 L 0.938 0 C 1.281 -0.031 2.141 -0.031 2.531 -0.031 C 2.938 -0.031 3.797 -0.031 4.141 0 L 4.141 -0.312 L 3.828 -0.312 C 2.938 -0.312 2.906 -0.422 2.906 -0.781 Z M 2.906 -6.312 ",
@@ -1180,7 +1278,7 @@ for (const key of Object.keys(equations)) {
 return {equations};
 })();
 // labs/contact-values.js
-const module5 = (() => {
+const module6 = (() => {
 // Resolve close approaches to equilibrium without labelling a small positive
 // entropy gain as zero. Keep the same precision on both sides of a comparison.
 function pair(a,b,digits=1) {
@@ -1203,9 +1301,9 @@ function signedEntropy(change,total) {
 return {pair, small, signedEntropy};
 })();
 // labs/contact-ui.js
-const module6 = (() => {
-const { equations } = module4;
-const { pair, small, signedEntropy } = module5;
+const module7 = (() => {
+const { equations } = module5;
+const { pair, small, signedEntropy } = module6;
 
 const fixed = (x,digits=1) => (+x.toFixed(digits)).toFixed(digits).replace("-","−");
 const row = (name,value) => `<div><dt>${name}</dt><dd>${value}</dd></div>`;
@@ -1301,8 +1399,8 @@ function contactGuide(dim) {
 return {scenarios, contactMath, contactBalance, contactSummary, prompts, contactGuide};
 })();
 // labs/system-ui.js
-const module7 = (() => {
-const { contactMath, contactBalance, contactGuide, contactSummary } = module6;
+const module8 = (() => {
+const { contactMath, contactBalance, contactGuide, contactSummary } = module7;
 const fixed = (value, digits = 1) => Number(value.toFixed(digits)).toFixed(digits).replace("-", "−");
 const pct = n => fixed(100 * n) + "%";
 const amount = x => fixed(x) + " kJ/kg";
@@ -1599,7 +1697,7 @@ const systemGuides = {
 return {systemMath, balance, systemSummary, systemGuides};
 })();
 // labs/heat.js
-const module8 = (() => {
+const module9 = (() => {
 // Q is cumulative along a path. An action adds (+1) or removes (−1) heat
 // relative to the current state, even if the total Q has the opposite sign.
 function nextHeat(run, sign) {
@@ -1638,7 +1736,7 @@ function nextHeat(run, sign) {
 return {nextHeat};
 })();
 // labs/kit/define.js
-const module9 = (() => {
+const module10 = (() => {
 // Adapted from QMKit demos/kit/define.js, MIT © 2026 Tony Yan. See THIRD_PARTY_NOTICES.md and tools/from-qmkit.mjs.
 /**
  * A setting on a slider: `[least, most, step]`, then its starting value.
@@ -1709,9 +1807,9 @@ function settle(demo, given = {}, from = defaults(demo)) {
 return {range, choice, define, defaults, settle};
 })();
 // labs/kit/run.js
-const module10 = (() => {
+const module11 = (() => {
 // Adapted from QMKit demos/kit/run.js, MIT © 2026 Tony Yan. See THIRD_PARTY_NOTICES.md and tools/from-qmkit.mjs.
-const { settle } = module9;
+const { settle } = module10;
 
 /** Random numbers from 0 up to 1 that are the same every time for the same seed (mulberry32). */
 function randomFrom(seed) {
@@ -1806,7 +1904,7 @@ const stepOf = (demo, end) => demo.clock.step ?? (Number.isFinite(end) ? end / 2
 return {randomFrom, Run, stepOf};
 })();
 // labs/machine.js
-const module11 = (() => {
+const module12 = (() => {
 // The cycle is drawn slowly enough to follow. Advance in proportion to
 // shaft speed during motion, then hold dead centre to show heat transfer.
 function crankTimeline(path) {
@@ -1883,7 +1981,7 @@ const machineGuide = `<h3>A piston, a crank and a flywheel</h3>
 return {crankTimeline, cycleName, machineMath, machineSummary, machineGuide};
 })();
 // labs/focus.js
-const module12 = (() => {
+const module13 = (() => {
 // Only shade a chart interval when its horizontal axis really is the
 // cycle coordinate. Isochoric dwells can have zero angular width.
 function stageBand(x0,x1,y0,y1,colour="var(--accent)") {
@@ -1894,8 +1992,8 @@ function stageBand(x0,x1,y0,y1,colour="var(--accent)") {
 return {stageBand};
 })();
 // labs/flywheel.js
-const module13 = (() => {
-const { stageBand } = module12;
+const module14 = (() => {
+const { stageBand } = module13;
 const light = 0.04; // kg m²
 const left = 82, right = 484, top = 48, base = 254;
 const text = (x, y, value, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${value}</text>`;
@@ -1965,7 +2063,7 @@ function flywheelChart({ path, gas, leg, t }) {
 return {flywheelChart};
 })();
 // labs/space.js
-const module14 = (() => {
+const module15 = (() => {
 // The camera looks towards the centre of a bounding sphere. Screen y
 // points down. The two projections share the same axes and target.
 const rad = Math.PI/180;
@@ -2093,7 +2191,7 @@ function scene(camera,centre,distance,azimuth=45) {
 return {isoPitch, round, ink, soft, paper, wall, hot, cold, repeat, samples, label, stroke, add, cameraState, projectionCamera, basis, circle, scene};
 })();
 // js/thermo.js
-const module15 = (() => {
+const module16 = (() => {
 // Reversible, quasistatic paths of a fixed amount of monatomic gas.
 // Q enters the gas and W is done by the gas. 1 kPa·L = 1 (N/m)·m² = 1 J.
 // The molar gas constant R = N_A k_B in J/(mol K), from the defining SI constants
@@ -2323,8 +2421,8 @@ function carnot(n, hot, cold, ratio, V0 = 10, reverse = false, dim = 3, model = 
 return {R, defaultInteractions, virialCoefficients, corrections, state, entropyChange, process, paths, carnot};
 })();
 // labs/temperature.js
-const module16 = (() => {
-const { R } = module15;
+const module17 = (() => {
+const { R } = module16;
 
 const hottest = 40000;
 const temperatureKeys = ["startT", "finalT", "hot", "cold"];
@@ -2380,7 +2478,7 @@ function positionAt(T, { min, max }) {
 return {hottest, temperatureKeys, gasFloor, firstFloor, hotFloor, coldLimits, temperatureChange, temperatureRange, travel, temperatureAt, positionAt};
 })();
 // js/blackbody.js
-const module17 = (() => {
+const module18 = (() => {
 // Second radiation constant hc/k_B in nm·K, from the SI defining constants.
 const c2 = 6.62607015e-34 * 299792458 / 1.380649e-23 * 1e9;
 const xPeak = 4.965114231744276;
@@ -2460,9 +2558,9 @@ function blackbodyRGB(T) {
 return {peakMicrons, relativeRadiance, blackbodyRGB};
 })();
 // labs/colour.js
-const module18 = (() => {
-const { temperatureAt, temperatureChange, temperatureRange, travel } = module16;
-const { blackbodyRGB } = module17;
+const module19 = (() => {
+const { temperatureAt, temperatureChange, temperatureRange, travel } = module17;
+const { blackbodyRGB } = module18;
 
 // A fixed false-colour scale keeps the same temperature comparable between
 // experiments. Log spacing leaves room for the most common range (100–1500 K)
@@ -2543,11 +2641,11 @@ function referenceSetting(run, target) {
 return {thermalRGB, particleRGB, temperatureKey, temperatureScale, referenceSetting};
 })();
 // labs/contact.js
-const module19 = (() => {
-const { randomFrom } = module10;
-const { scene, projectionCamera, isoPitch, ink, soft, paper, hot, cold, label, stroke, round } = module14;
-const { pair, small, signedEntropy } = module5;
-const { thermalRGB } = module18;
+const module20 = (() => {
+const { randomFrom } = module11;
+const { scene, projectionCamera, isoPitch, ink, soft, paper, hot, cold, label, stroke, round } = module15;
+const { pair, small, signedEntropy } = module6;
+const { thermalRGB } = module19;
 
 // The two cells are shown side by side, each about its own centre. The link
 // between them carries heat only. In 2D every trajectory lies in the xz plane.
@@ -2665,7 +2763,7 @@ function contactStage(frame) {
 return {flightStep, contactSpace, contactStage};
 })();
 // js/entropy.js
-const module20 = (() => {
+const module21 = (() => {
 // Stars and bars. Keep integer multiplicities exact until taking logs or ratios.
 function multiplicity(n,q) {
   if (!Number.isSafeInteger(n) || n<1 || !Number.isSafeInteger(q) || q<0) throw new RangeError("Invalid oscillator or quantum count");
@@ -2736,9 +2834,9 @@ function exchange({n,share},{random}) {
 return {multiplicity, einstein, largeSolid, exchange};
 })();
 // labs/stat-axes.js
-const module21 = (() => {
+const module22 = (() => {
 // Common coordinates for the statistical mechanics plots, in SVG units.
-const { label, stroke, hot, ink, soft, round } = module14;
+const { label, stroke, hot, ink, soft, round } = module15;
 
 const ticks = ([a,b]) => Array.from({length:5},(_,i)=>a+(b-a)*i/4);
 const tick = v => String(+v.toPrecision(4)).replace("-", "−");
@@ -2761,11 +2859,11 @@ function axes({x:xs,y:ys,xlabel,ylabel,xticks=ticks(xs),yticks=ticks(ys),title="
 return {axes};
 })();
 // labs/entropy.js
-const module22 = (() => {
-const { define, range, choice } = module9;
-const { exchange, largeSolid, multiplicity } = module20;
-const { axes } = module21;
-const { ink, soft, hot, cold, paper, label, stroke, round } = module14;
+const module23 = (() => {
+const { define, range, choice } = module10;
+const { exchange, largeSolid, multiplicity } = module21;
+const { axes } = module22;
+const { ink, soft, hot, cold, paper, label, stroke, round } = module15;
 
 function circle(x,y,r,fill,colour,width=2,opacity=1) {
   return `<circle cx="${round(x)}" cy="${round(y)}" r="${round(r)}" fill="${fill}" stroke="${colour}" stroke-width="${width}" fill-opacity="${opacity}"/>`;
@@ -2899,7 +2997,7 @@ const entropy = define({
 return {entropy};
 })();
 // js/mixing.js
-const module23 = (() => {
+const module24 = (() => {
 // Thermodynamic entropy difference in kB, ideal gas in an insulated rigid
 // container. For two filled chambers equal density makes x both the volume
 // fraction on the left and its mole fraction. The vacuum starts on the right.
@@ -2956,11 +3054,11 @@ function expansion({mode,count,left},{random}) {
 return {mixingEntropy, expansion};
 })();
 // labs/mixing.js
-const module24 = (() => {
-const { define, range, choice } = module9;
-const { expansion, mixingEntropy } = module23;
-const { axes } = module21;
-const { ink, soft, hot, cold, label, stroke, round } = module14;
+const module25 = (() => {
+const { define, range, choice } = module10;
+const { expansion, mixingEntropy } = module24;
+const { axes } = module22;
+const { ink, soft, hot, cold, label, stroke, round } = module15;
 
 const modes = [["vacuum","Vacuum"],["distinct","Two gases"],["same","Same gas"]];
 const duration = 6;
@@ -3059,7 +3157,7 @@ const mixing = define({
 return {mixing};
 })();
 // js/boltzmann.js
-const module25 = (() => {
+const module26 = (() => {
 // An exactly six-level canonical system. Each of the g distinct states at
 // the first excited energy has the same weight. Other levels are singlets.
 // T and gap = Δ/k_B are in kelvin. mean is in units of Δ, S and C in k_B.
@@ -3092,11 +3190,11 @@ function drawLevel(prob, random) {
 return {boltzmann, drawLevel};
 })();
 // labs/boltzmann.js
-const module26 = (() => {
-const { define, range } = module9;
-const { ink, soft, hot, cold, paper, label, stroke, samples, repeat } = module14;
-const { axes } = module21;
-const { boltzmann, drawLevel } = module25;
+const module27 = (() => {
+const { define, range } = module10;
+const { ink, soft, hot, cold, paper, label, stroke, samples, repeat } = module15;
+const { axes } = module22;
+const { boltzmann, drawLevel } = module26;
 
 const atoms = 42;
 const levels = ["0","Δ","2Δ","3Δ","4Δ","5Δ"];
@@ -3207,7 +3305,7 @@ const boltzmannLab = define({
 return {boltzmannLab};
 })();
 // js/brownian.js
-const module27 = (() => {
+const module28 = (() => {
 // Stokes–Einstein diffusion of a spherical tracer with no slip in bulk fluid.
 // Radius in μm, viscosity in mPa s. Return D in μm²/s from SI base units.
 function diffusion(T,radius,viscosity) {
@@ -3247,11 +3345,11 @@ function suspension({bath,radius,viscosity,tracers},{random}) {
 return {diffusion, suspension};
 })();
 // labs/brownian.js
-const module28 = (() => {
-const { define, range, choice } = module9;
-const { suspension } = module27;
-const { axes } = module21;
-const { ink, soft, hot, cold, paper, label, stroke, round } = module14;
+const module29 = (() => {
+const { define, range, choice } = module10;
+const { suspension } = module28;
+const { axes } = module22;
+const { ink, soft, hot, cold, paper, label, stroke, round } = module15;
 
 const duration = 6;
 const fixed = v => v.toFixed(3);
@@ -3365,7 +3463,7 @@ const brownian = define({
 return {brownian};
 })();
 // js/ising.js
-const module29 = (() => {
+const module30 = (() => {
 // Ferromagnetic square lattice. Energies and the uniform field are in units
 // of the coupling J > 0, temperature in J/kB. Spins are +1 or −1.
 const isingCritical = 2 / Math.asinh(1);
@@ -3438,11 +3536,11 @@ function squareIsing({ size, temp, field, start }, random) {
 return {isingCritical, spontaneous, flipCost, acceptance, squareIsing};
 })();
 // labs/ising.js
-const module30 = (() => {
-const { define, range, choice } = module9;
-const { label, stroke, hot, cold, ink, soft, round, samples } = module14;
-const { axes } = module21;
-const { isingCritical, spontaneous, squareIsing } = module29;
+const module31 = (() => {
+const { define, range, choice } = module10;
+const { label, stroke, hot, cold, ink, soft, round, samples } = module15;
+const { axes } = module22;
+const { isingCritical, spontaneous, squareIsing } = module30;
 
 const end = 600;
 const fmt = x => x.toFixed(3).replace("-", "−");
@@ -3570,8 +3668,588 @@ const ising = define({
 
 return {ising};
 })();
+// js/phases.js
+const module32 = (() => {
+// Van der Waals fluid. Reduced T/Tc, v/vc (molar volume), p/pc. At the
+// critical point vc = 3b, pc = a/(27b²), Tc = 8a/(27Rb).
+const pressure = (temp, volume) => 8 * temp / (3 * volume - 1) - 3 / volume ** 2;
+
+// Put x = 3v−1 and choose the two coexisting phases xₗ = r exp(−u)
+// and xᵥ = r exp(u). Equal pressures and ∫(p−p_sat)dv = 0 give r(u)
+// explicitly, leaving one monotone temperature equation. See docs/matter.md.
+function saturation(u) {
+  const c = Math.cosh(u), s = Math.sinh(u), z = u * u;
+  // At the critical point the numerator and denominator both vanish as
+  // u³. Expand their ratio through u⁶ for a smooth limit.
+  const r = u < .03
+    ? 2 + z * (1/5 + z * (23/2100 + z * 11/63000))
+    : (s * c - u) / (u * c - s);
+  const d = (1 + 2 * r * c + r * r) ** 2;
+  return {
+    temp: 27 / 4 * r * r * (1 + r * c) / d,
+    p: 27 * (r * r - 1) / d,
+    liquid: (1 + r * Math.exp(-u)) / 3,
+    vapour: (1 + r * Math.exp(u)) / 3,
+  };
+}
+
+function coexistence(temp) {
+  if (!Number.isFinite(temp) || temp < .8) throw new RangeError("Reduced temperature must be at least 0.8");
+  if (temp > 1) return null;
+  if (temp === 1) return { liquid: 1, vapour: 1, p: 1 };
+  let lo = 0, hi = 4;
+  for (let i = 0; i < 52; i++) {
+    const mid = (lo + hi) / 2;
+    if (saturation(mid).temp > temp) lo = mid;
+    else hi = mid;
+  }
+  const { liquid, vapour, p } = saturation((lo + hi) / 2);
+  return { liquid, vapour, p };
+}
+
+// In the two-phase region x is the vapour *mole* fraction, distinct
+// from the volume fraction x vᵥ/v which sets the width of the vapour.
+function equilibriumFluid(temp, volume) {
+  if (!Number.isFinite(volume) || volume <= 1 / 3) throw new RangeError("Volume must exceed the excluded volume");
+  const sat = coexistence(temp), raw = pressure(temp, volume);
+  if (temp >= 1) return {
+    temp, volume, sat, raw, p: raw, fraction: null,
+    state: temp === 1 && volume === 1 ? "Critical point" : temp > 1 && raw > 1 ? "Supercritical" : "Single phase",
+  };
+  const fraction = Math.max(0, Math.min(1, (volume - sat.liquid) / (sat.vapour - sat.liquid)));
+  return {
+    temp, volume, sat, raw, fraction,
+    p: fraction > 0 && fraction < 1 ? sat.p : raw,
+    state: fraction === 0 ? "Liquid" : fraction === 1 ? "Vapour" : "Liquid + vapour",
+  };
+}
+
+return {pressure, coexistence, equilibriumFluid};
+})();
+// js/lattice-kernel.js
+const module33 = (() => {
+// Heat bath on an even periodic square. Within each colour no sites share a
+// bond, so in-place updates have exactly the same inputs as a parallel pass.
+// thresholds[k] is the probability of filling next to k occupied sites, in
+// units of 2^-31. All randomness depends only on seed, sweep and site.
+function mix(x) {
+  x = Math.imul(x ^ (x >>> 16), 0x9e3779b1);
+  x = Math.imul(x ^ (x >>> 15), 0x85ebca77);
+  return x ^ (x >>> 16);
+}
+
+function sweepKey(seed, step) {
+  const low = step >>> 0, high = Math.floor(step / 2 ** 32);
+  return (mix(low + mix(seed + 0x6a09e667)) ^ seed ^ mix(high)) >>> 0;
+}
+
+function cpuSweep(size, cells, thresholds, key) {
+  for (let colour = 0; colour < 2; colour++) {
+    for (let y = 0; y < size; y++) {
+      const row = y * size;
+      const above = y ? row - size : cells.length - size;
+      const below = y + 1 < size ? row + size : 0;
+      for (let x = (y & 1) ^ colour; x < size; x += 2) {
+        const i = row + x;
+        const k = cells[x ? i - 1 : row + size - 1] + cells[x + 1 < size ? i + 1 : row]
+          + cells[above + x] + cells[below + x];
+        const draw = mix(mix(i) ^ key) >>> 1;
+        cells[i] = draw < thresholds[k] ? 1 : 0;
+      }
+    }
+  }
+}
+
+const vertex = `#version 300 es
+void main() {
+  vec2 corner = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const fragment = `#version 300 es
+precision highp int;
+uniform highp usampler2D grid;
+uniform uint key, thresholds[5];
+uniform int colour;
+out uvec4 result;
+
+uint scramble(uint x) {
+  x = (x ^ (x >> 16u)) * 0x9e3779b1u;
+  x = (x ^ (x >> 15u)) * 0x85ebca77u;
+  return x ^ (x >> 16u);
+}
+
+uint cell(ivec2 p) {
+  ivec2 n = textureSize(grid, 0);
+  return texelFetch(grid, (p + n) % n, 0).r;
+}
+
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  uint value = cell(p);
+  if (((p.x + p.y) & 1) == colour) {
+    uint k = cell(p + ivec2(1,0)) + cell(p - ivec2(1,0))
+           + cell(p + ivec2(0,1)) + cell(p - ivec2(0,1));
+    uint site = uint(p.y * textureSize(grid, 0).x + p.x);
+    uint draw = scramble(scramble(site) ^ key) >> 1u;
+    value = draw < thresholds[k] ? 1u : 0u;
+  }
+  result = uvec4(value, 0u, 0u, 1u);
+}`;
+
+// Two integer textures alternate as input and output after each colour.
+// Keep the original cells until the entire batch has read back successfully,
+// so a lost context can be handled by replaying the batch on the CPU.
+function webGL(size) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const gl = canvas.getContext("webgl2", { antialias: false, depth: false });
+  if (!gl) return null;
+  const close = () => {
+    if (!gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext();
+  };
+  try {
+    const program = gl.createProgram();
+    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+      gl.deleteShader(shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+    gl.useProgram(program);
+    const key = gl.getUniformLocation(program, "key");
+    const colour = gl.getUniformLocation(program, "colour");
+    const table = gl.getUniformLocation(program, "thresholds[0]");
+    gl.viewport(0, 0, size, size);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    const targets = [0, 1].map(() => {
+      const texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8UI, size, size);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      const buffer = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        throw Error("Integer framebuffer unavailable");
+      }
+      return { texture, buffer };
+    });
+    // RGBA_INTEGER with UNSIGNED_INT is portable for unsigned integer targets.
+    const pixels = new Uint32Array(4 * size * size);
+    return {
+      close,
+      available: () => !gl.isContextLost(),
+      run(cells, thresholds, seed, step, count) {
+        gl.bindTexture(gl.TEXTURE_2D, targets[0].texture);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, size, size, gl.RED_INTEGER, gl.UNSIGNED_BYTE, cells);
+        gl.uniform1uiv(table, thresholds);
+        for (let j = 0; j < count; j++) {
+          gl.uniform1ui(key, sweepKey(seed, step + j));
+          for (let pass = 0; pass < 2; pass++) {
+            gl.uniform1i(colour, pass);
+            gl.bindTexture(gl.TEXTURE_2D, targets[pass].texture);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, targets[1 - pass].buffer);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+          }
+        }
+        gl.readPixels(0, 0, size, size, gl.RGBA_INTEGER, gl.UNSIGNED_INT, pixels);
+        if (gl.getError() !== gl.NO_ERROR || gl.isContextLost()) return false;
+        for (let i = 0; i < cells.length; i++) cells[i] = pixels[4 * i];
+        return true;
+      },
+    };
+  } catch {
+    close();
+    return null;
+  }
+}
+
+function latticeKernel(size, accelerate = false) {
+  if (!Number.isInteger(size) || size < 16 || size > 128 || size % 2) {
+    throw new RangeError("Expected an even lattice width from 16 to 128");
+  }
+  let gpu = null;
+  if (accelerate && typeof document !== "undefined") {
+    try { gpu = webGL(size); } catch { /* Context creation may be blocked. */ }
+  }
+  function close() {
+    gpu?.close();
+    gpu = null;
+  }
+  return {
+    close,
+    get accelerated() { return gpu?.available() ?? false; },
+    sweep(cells, thresholds, seed, step, count = 1) {
+      if (!(cells instanceof Uint8Array) || cells.length !== size ** 2
+          || !(thresholds instanceof Uint32Array) || thresholds.length !== 5
+          || thresholds.some(t => t > 2 ** 31)
+          || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff
+          || !Number.isSafeInteger(step) || step < 0 || !Number.isSafeInteger(count)
+          || count < 0 || !Number.isSafeInteger(step + count)) {
+        throw new RangeError("Invalid lattice sweep settings");
+      }
+      if (!count) return;
+      for (let i = 0; i < cells.length; i++) {
+        if (cells[i] > 1) throw new RangeError("Expected binary site occupancies");
+      }
+      if (gpu) {
+        try {
+          if (gpu.available() && gpu.run(cells, thresholds, seed, step, count)) return;
+        } catch { /* Retry on the CPU with the untouched input. */ }
+        close();
+      }
+      for (let j = 0; j < count; j++) cpuSweep(size, cells, thresholds, sweepKey(seed, step + j));
+    },
+  };
+}
+
+return {latticeKernel};
+})();
+// js/lattice.js
+const module34 = (() => {
+const { isingCritical } = module30;
+const { latticeKernel } = module33;
+
+// Grand energy in units of the nearest-neighbour attraction ε.
+// Adding a particle changes (E − μN)/ε by −(k + μ/ε).
+function latticeLaw(temp, mu, neighbours) {
+  if (!(temp > 0) || !Number.isFinite(temp) || !Number.isFinite(mu)
+      || !Number.isInteger(neighbours) || neighbours < 0 || neighbours > 4) {
+    throw new RangeError("Invalid temperature, chemical potential or neighbour count");
+  }
+  return { fill: 1 / (1 + Math.exp(-(neighbours + mu) / temp)),
+    field: 2 * (mu + 2), critical: isingCritical / 4 };
+}
+
+function count(cells) {
+  let total = 0;
+  for (const value of cells) total += value;
+  return total;
+}
+
+// Instantaneous connected correlations, averaged over the two lattice axes.
+// The mean is measured on this same torus. The first crossing estimates a
+// domain scale, with no assumption of an exponential decay or equilibrium.
+function correlations(cells, size, rho = count(cells) / cells.length) {
+  if (rho === 0 || rho === 1) return { values: [], length: null };
+  const values = [1];
+  let length = null;
+  for (let r = 1; r <= size/2; r++) {
+    let sum = 0;
+    for (let i = 0; i < cells.length; i++) {
+      if (!cells[i]) continue;
+      sum += cells[i + r - (i % size + r >= size ? size : 0)]
+        + cells[(i + r * size) % cells.length];
+    }
+    const c = (sum / (2*cells.length) - rho*rho) / (rho*(1-rho));
+    const prev = values.at(-1);
+    if (length == null && c <= Math.exp(-1)) length = r - 1 + (prev - Math.exp(-1))/(prev - c);
+    values.push(c);
+  }
+  return { values, length };
+}
+
+// Share just the preparation and random stream offset. Six sites per
+// URL-safe character, with a fixed length even for a random mixture.
+const digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+function encode(cells) {
+  let code = "";
+  for (let i = 0; i < cells.length; i += 6) {
+    let bits = 0;
+    for (let k = 0; k < 6; k++) bits |= cells[i+k] << k;
+    code += digits[bits];
+  }
+  return code;
+}
+
+function prepare({size,start,density,extent}, random) {
+  return Uint8Array.from({length:size*size}, (_,i) => {
+    const x = i % size + .5, y = Math.floor(i / size) + .5;
+    if (start === "random") return random() < density / 100;
+    if (start === "slab") return x < size/2;
+    if (start === "drop" || start === "bubble") {
+      const inside = Math.hypot(x-size/2,y-size/2) <= size * extent / 100;
+      return start === "drop" ? inside : !inside;
+    }
+    return start === "liquid";
+  });
+}
+
+function latticeSimulation(params, {random}) {
+  const size = params.size, seed = Math.floor(random() * 2**32);
+  const cpu = latticeKernel(size);
+  let live, backend, record;
+  const cells = prepare(params, random);
+  let resetCells = cells.slice(), offset = 0, edited = false, history = [];
+  const thresholds = new Uint32Array(5);
+  function bath() {
+    for (let k=0;k<5;k++) thresholds[k] = Math.round(latticeLaw(params.temp,params.mu,k).fill * 2**31);
+  }
+  bath();
+  function measure() {
+    record = null;
+    history.push(count(cells)/cells.length);
+  }
+  measure();
+  function rebase() {
+    offset = (offset + history.length - 1) >>> 0;
+    backend = null;
+    edited = true;
+    resetCells = cells.slice();
+    sim.t = 0;
+    history = [];
+    measure();
+  }
+  function paint(x,y,radius,value) {
+    for (let j = -radius; j <= radius; j++) {
+      for (let i = -radius; i <= radius; i++) {
+        if (i*i + j*j <= radius*radius) cells[((y+j+size)%size)*size + (x+i+size)%size] = value;
+      }
+    }
+    rebase();
+  }
+  function restore(code, origin) {
+    if (code?.length !== Math.ceil(cells.length/6) || /[^A-Za-z0-9_-]/.test(code)
+        || !Number.isInteger(origin) || origin < 0 || origin > 0xffffffff) return false;
+    for (let i=0;i<cells.length;i++) cells[i] = (digits.indexOf(code[Math.floor(i/6)]) >> (i%6)) & 1;
+    rebase();
+    offset = origin;
+    return true;
+  }
+  const sim = {
+    t: 0,
+    destroy() { live?.close(); },
+    set(next,keys) {
+      if (keys.some(k => !["temp","mu","compute"].includes(k))) return false;
+      if (next.compute !== params.compute) {
+        live?.close();
+        live = backend = record = null;
+      }
+      params = next;
+      if (keys.includes("temp") || keys.includes("mu")) {
+        bath();
+        if (this.t > 0) rebase();
+      }
+      return true;
+    },
+    seek(t) {
+      if (t < this.t) {
+        backend = null;
+        cells.set(resetCells);
+        history = [];
+        this.t = 0;
+        measure();
+      }
+      this.advance(t - this.t);
+    },
+    advance(by) {
+      this.t += by;
+      const end = Math.floor(this.t+1e-9);
+      if (end < history.length) return;
+      // A seek needs a reading at every sweep. For long jumps it is cheaper
+      // to keep the entire history on the CPU than to read back each pass.
+      const fastForward = end - history.length >= 4;
+      const kernel = params.compute === "auto" && !fastForward ? (live ??= latticeKernel(size,true)) : cpu;
+      while (history.length <= end) {
+        kernel.sweep(cells, thresholds, seed, (offset+history.length-1) >>> 0);
+        measure();
+      }
+      backend = kernel.accelerated ? "WebGL 2" : "CPU";
+    },
+    frame() {
+      if (!record) {
+        const window = history.slice(Math.max(1,history.length-60));
+        const mean = window.length ? window.reduce((a,b) => a+b,0)/window.length : 0;
+        const sigma = window.length < 2 ? null :
+          Math.sqrt(window.reduce((a,b) => a+(b-mean)**2,0)/window.length);
+        const rho = history.at(-1);
+        record = { rho, sigma, n:window.length, history:history.slice(), cells:cells.slice(),
+          correlation:correlations(cells,size,rho), backend, paint, restore,
+          snapshot:edited ? {grid:encode(resetCells), origin:offset} : null };
+      }
+      return { ...record, ...latticeLaw(params.temp,params.mu,2) };
+    },
+  };
+  return sim;
+}
+
+return {latticeLaw, correlations, latticeSimulation};
+})();
+// labs/lattice.js
+const module35 = (() => {
+const { define, range, choice } = module10;
+const { label, stroke, hot, cold, ink, soft, wall, round, samples } = module15;
+const { axes } = module22;
+const { spontaneous, isingCritical } = module30;
+const { coexistence } = module32;
+const { latticeSimulation } = module34;
+
+const end = 600;
+const fixed = (n,d=2) => n.toFixed(d).replace("-", "−");
+// Resolve a single particle or vacancy even at the largest width.
+const pct = n => fixed(n*100,n>0 && n<1 && Math.min(n,1-n)<.0005 ? 2 : 1)+"%";
+const dash = 'stroke-dasharray="5 5"';
+const target = "var(--paper)";
+const credit = 'Inspired by <a href="https://vilas.us/simulations/liquidvapor/" target="_blank" rel="noopener noreferrer">Vilas Winstein’s liquid–vapour simulation</a>.';
+
+// Integer view coordinates keep the two drawings aligned at every size.
+// The thermodynamic state is independent of which representation we show.
+function stage({params:{size,representation},cells,rho}) {
+  const spins = representation === "spins";
+  // On the larger grids a stroke would be narrower than a screen pixel.
+  const signs = spins && size<=32;
+  const paths = ["",""];
+  for (let i=0;i<cells.length;i++) {
+    const n = cells[i], x = (i%size)*10, y = Math.floor(i/size)*10;
+    if (signs) {
+      paths[n] += "M"+(x+1)+" "+(y+5)+"h8"+(n ? "m-4 -4v8" : "");
+    } else if (n) {
+      let width = 1;
+      if (size > 32) while ((i+1)%size && cells[i+1]) { i++; width++; }
+      paths[1] += size > 32 ? "M"+x+" "+y+"h"+(width*10)+"v10h-"+(width*10)+"Z"
+        : "M"+(x+1)+" "+(y+1)+"h8v8h-8Z";
+    }
+  }
+  const filled = Math.round(cells.length*rho), edge = round(280-248*rho);
+  const field = signs ? paths.map((d,k) => d ? stroke(d,k ? cold : hot,2.1) : "").join("")
+    : paths[1] ? stroke(paths[1],"none",0,cold,'shape-rendering="crispEdges"') : "";
+  return '<g class="lattice-grid">'+stroke("M12 12h288v288H12Z",soft,1,spins && !signs ? hot : wall)
+    + '<g transform="translate(12 12) scale('+288/(size*10)+')">'+field+'</g></g>'
+    + stroke("M340 32V280",wall,19) + stroke("M340 280V"+edge,cold,19)
+    + stroke("M326 32h28M326 156h28M326 280h28",soft,1.5) + stroke("M325 "+edge+"h30",ink,3)
+    + label(428,47,spins ? "+1 spins" : "Occupied",cold,20) + label(428,78,filled,ink,26)
+    + label(428,143,spins ? "Mean spin" : "Density",soft,19)
+    + label(428,177,spins ? fixed(2*rho-1,3) : pct(rho),ink,30)
+    + label(428,247,spins ? "−1 spins" : "Vacant",spins ? hot : soft,20) + label(428,278,cells.length-filled,ink,26);
+}
+
+function phase({params:{temp,mu},critical}) {
+  const {x,y,grid,curve,dot} = axes({x:[.15,1.2],y:[-3,-1],xticks:[.15,.3,.45,.6,.75,.9,1.05,1.2],
+    xlabel:"Temperature  kBT / ε",ylabel:"Potential  μ / ε",title:"Drag to set the bath",value:"Critical T ≈ "+fixed(critical,3)});
+  const xc = x(critical);
+  return '<g class="bath-map"><rect x="79" y="40" width="410" height="218" fill="transparent"/>'
+    + stroke("M79 40H"+xc+"V149H79Z","none",0,cold,'opacity=".12"')
+    + stroke("M79 149H"+xc+"V258H79Z","none",0,hot,'opacity=".1"')
+    + grid + curve([[.15,-2],[critical,-2]],ink,3) + curve([[critical,-2],[1.2,-2]],soft,1.4,dash)
+    + label(160,92,"Liquid",cold,20) + label(160,218,"Vapour",hot,20)
+    + label(366,110,"One phase",soft,19)
+    + dot(critical,-2,hot,6)
+    + '<circle cx="'+x(temp)+'" cy="'+y(mu)+'" r="10" fill="none" stroke="'+target+'" stroke-width="6"/>'
+    + '<circle cx="'+x(temp)+'" cy="'+y(mu)+'" r="10" fill="none" stroke="'+cold+'" stroke-width="3"/>'
+    + dot(temp,mu,cold,3.5) + '</g>';
+}
+
+// Both materials have their own critical units. Calculate the equilibrium
+// curves just once. A high-order spacing resolves the 1/8 power at Tc.
+let branches;
+function compare({params:{temp},critical,rho}) {
+  const reduced = temp / critical;
+  const {grid,curve,dot} = axes({x:[0,2],y:[.8,1],xlabel:"Density  ρ / ρc",ylabel:"Temperature  T / Tc",
+    title:"Coexistence densities",value: reduced < .8 || reduced > 1 ? "Bath outside plot" : "T / Tc = "+fixed(reduced,3)});
+  if (!branches) {
+    const states = samples(90,u => {
+      const t = 1 - .2*(1-u)**6, m = spontaneous(t*isingCritical);
+      const {liquid,vapour} = coexistence(t);
+      return {t,gas:[1-m,1+m],fluid:[1/vapour,1/liquid]};
+    });
+    branches = ["gas","fluid"].map(key => states.map(s => [s[key][0],s.t])
+      .concat(states.slice().reverse().map(s => [s[key][1],s.t])));
+  }
+  return grid + curve(branches[0],cold,3) + curve(branches[1],hot,3)
+    + label(284,226,"Two-phase mixtures",soft,18)
+    + (reduced>=.8 && reduced<=1 ? dot(2*rho,reduced,ink,6) : "");
+}
+
+function chart(f,key) {
+  if (key === "phase") return phase(f);
+  if (key === "compare") return compare(f);
+  if (key === "range") {
+    const {values,length} = f.correlation, limit = f.params.size/2;
+    const {grid,curve,dot} = axes({x:[0,limit],y:[-1,1],xlabel:"Separation  r  (sites)",ylabel:"C(r) / C(0)",
+      title:"Spatial correlation",value: !values.length ? "Uniform grid" : length == null ? "No crossing" : "1/e at "+fixed(length)+" sites"});
+    return grid + curve([[0,0],[limit,0]],soft,1) + curve([[0,1/Math.E],[limit,1/Math.E]],hot,2,dash)
+      + curve(values.map((v,i)=>[i,v]),cold,2.5) + (length==null ? "" : dot(length,1/Math.E,ink));
+  }
+  const {grid,curve,dot} = axes({x:[0,end],y:[0,1],xticks:[0,100,200,300,400,500,600],
+    xlabel:"Monte Carlo sweeps",ylabel:"Occupied fraction  ρ",title:"Density history",value:"ρ = "+fixed(f.rho,4)});
+  return grid + curve(f.history.map((v,i)=>[i,v]),cold,2.5) + dot(f.history.length-1,f.rho,ink);
+}
+
+function info({params:{temp,mu,size,brush,radius},critical,field,rho,history,n,sigma,correlation},key) {
+  const {length,values} = correlation;
+  const scale = length == null ? (values.length ? "Beyond plot" : "Uniform grid") : fixed(length)+" sites";
+  const lower = temp < critical;
+  const state = temp === critical && mu === -2 ? "Critical point" : !lower ? "Single phase" : mu === -2 ? "Coexistence" : mu > -2 ? "Liquid" : "Vapour";
+  const legends = {
+    phase:[["Coexistence",ink],["Critical point",hot],["Bath",cold]],
+    trace:[["Density",cold],["Now",ink]],range:[["Snapshot",cold],["1/e",hot]],
+    compare:[["Lattice gas",cold],["van der Waals",hot],...(temp/critical>=.8 && temp/critical<=1 ? [["Now",ink]] : [])],
+  };
+  const notes = {
+    phase:"The solid line marks bulk coexistence. Increasing μ favours filling sites. At the critical point liquid and vapour become indistinguishable.",
+    trace:"The spread σρ uses up to 60 completed sweeps, including relaxation. Successive grids are correlated.",
+    range:"The first crossing of 1/e estimates a domain size along the lattice axes. A uniform grid has zero variance, so the normalised curve cannot be drawn.",
+    compare:"The two curves use each model’s own critical units. Within the plotted range the dot shows this finite grid, even away from coexistence. Try μ/ε = −2 and kBT/ε = 0.52.",
+  };
+  return {
+    variables:[["T","Bath",fixed(temp)+" ε/kB"],["μ","Potential",fixed(mu)+" ε"],
+      ["σρ","Spread",sigma==null ? "—" : fixed(sigma,4)],["ξ","1/e range",length==null ? "—" : fixed(length)+" sites"]],
+    substitution:"m = 2ρ − 1 ≈ "+fixed(2*rho-1,3),
+    rows:[["Bulk equilibrium",state],["Mean occupancy",pct(rho)],["Density spread · "+n+(n===1 ? " sweep" : " sweeps"),sigma==null ? "—" : fixed(sigma,4)],
+      ["Correlation range",scale],["Ising field h/J",fixed(field)]],
+    caption:"Paint "+(brush==="fill" ? "liquid" : "vapour")+" · "+(radius===0 ? "one site" : "radius "+radius)+" · "+size+" × "+size,
+    legend:legends[key],note:notes[key],
+    description:size+" by "+size+" periodic lattice after "+(history.length-1)+(history.length===2 ? " sweep. " : " sweeps. ")+pct(rho)+" occupied. Drag to paint.",
+  };
+}
+
+const lattice = define({
+  name:"lattice", tab:"Lattice gas", title:"Liquid–vapour lattice gas", stats:true,
+  line:"Paint a droplet or a bubble on the grid. Drag the ring on the phase diagram to change the bath. Each edit starts a new trace from the current grid.",
+  params:{
+    temp:range("Temperature",[.15,1.2,.01],.48,{unit:"ε/kB",text:n=>fixed(n)}),
+    mu:range("Chemical potential",[-3,-1,.01],-2,{unit:"ε",text:n=>fixed(n)}),
+    brush:choice("Paint", [["fill","Liquid"],["empty","Vapour"]],"fill",{look:true}),
+    radius:range("Brush radius",[0,12,1],4,{whole:true,unit:"sites",look:true}),
+    representation:choice("Show sites as",[["sites","Occupancy"],["spins","Ising spins"]],"sites",{look:true}),
+    size:choice("Sites per side",[16,32,64,96,128].map(n=>[n,String(n)]),64,{whole:true}),
+    start:choice("Prepare a new grid",[["random","Mix"],["slab","Slab"],["drop","Drop"],["bubble","Bubble"],["liquid","Full"],["vapour","Empty"]],"random"),
+    density:range("Initial filling probability",[0,100,1],50,{whole:true,unit:"%",when:p=>p.start==="random"}),
+    extent:range("Initial radius / width",[5,45,1],24,{whole:true,unit:"%",when:p=>["drop","bubble"].includes(p.start)}),
+    pace:range("Playback speed",[1,60,1],18,{whole:true,unit:"sweeps/s",look:true}),
+    compute:choice("Computation",[["auto","Auto · WebGL 2"],["cpu","CPU"]],"auto"),
+  },
+  clock:{end,step:1,pace:p=>p.pace,unit:"sweeps"},simulate:latticeSimulation,
+  plots:["phase","trace","range","compare"],plotLabels:["Phase","Trace","Range","Compare"],
+  stageLabel:"Grid",pictures:{stage,chart},info,resultTitle:"Lattice statistics",
+  presets:[["Separate",{start:"random",density:50,temp:.4,mu:-2}],["Evaporate",{start:"drop",extent:30,temp:.5,mu:-2.12}],
+    ["Nucleate",{start:"vapour",temp:.44,mu:-1.92,brush:"fill"}],["Near critical",{start:"random",density:50,temp:.57,mu:-2}]],
+  tryIt:"Start with Nucleate. Paint a few liquid seeds of different sizes. Which ones survive? Switch to Ising spins to see the same pattern as a magnet.",
+  credit:'<p>'+credit+'</p><p>Compare with <a href="#ising">Ising</a> or <a href="#phases">van der Waals</a>.</p>',
+  tex:String.raw`E-\mu N=-\varepsilon\!\sum_{\langle i,j\rangle} n_i n_j-\mu\sum_i n_i`,
+  formula:"E − μN equals −ε times occupied neighbour pairs minus μ times the particle count.",
+  guide:`<h2>A reservoir of particles</h2>
+    <p>Each site is empty (n = 0) or occupied (n = 1). A pair of occupied nearest neighbours contributes −ε, with ε positive. Count each pair once. Opposite edges meet, including when you paint. With the grid focused, use the arrow keys to move and Space or Enter to paint.</p>
+    <p>The grand canonical reservoir supplies heat and particles. A site with k occupied neighbours fills with probability 1 / [1 + exp(−(kε + μ)/(kBT))]. Each Monte Carlo sweep updates one checkerboard colour, then the other. These are sampling steps. Droplet lifetimes have no calibration in seconds and the model omits fluid flow.</p>
+    <h2>Prepare and replay</h2>
+    <p>Drag the phase marker or use the sliders. Painting or changing the bath keeps the grid and restarts the clock. The timeline replays from that preparation. Share saves it with the random seed. Choose a starting pattern to discard edits. Auto uses WebGL 2 when available for short advances and falls back to CPU for long seeks or unsupported devices.</p>
+    <h2>One lattice, two languages</h2>
+    <p>Blue sites have spin +1 and orange sites have spin −1. At widths of 16 and 32 you can read the signs directly. With s = 2n − 1 the Ising coupling is J = ε/4 and h = μ/2 + ε. The mean spin m = 2ρ − 1. On the infinite square lattice the coexistence line μ = −2ε ends at kBTc/ε = 1 / [2 ln(1 + √2)] ≈ 0.5673. The dashed continuation has a single phase. A finite grid may switch phases or remain metastable. At μ = −2ε its ensemble mean density is exactly ½ by particle–hole symmetry. A single run may spend most of its time in one phase.</p>
+    <p>Compare shows the infinite lattice densities (1 ± |m|)/2 from Yang’s spontaneous magnetisation and the Maxwell construction for a van der Waals fluid. Each axis uses that model’s own critical value. Only the lattice gas is simulated.</p>
+    <h2>Measurements</h2>
+    <p>Density ρ is the occupied fraction. σρ is its population standard deviation over the last 60 completed sweeps or fewer. It includes transients. Range measures C(r) = mean[nᵢ nᵢ₊ᵣ] − ρ² across rows and columns of one snapshot. ξ interpolates the first crossing of C(r)/C(0) through 1/e. This finite-grid estimate can reflect domain sizes and cannot establish the equilibrium correlation length.</p>
+    <p>See L. Onsager, Physical Review 65, 117 (1944) and C. N. Yang, Physical Review 85, 808 (1952). ${credit} ThermoKit’s implementation is independent.</p>`,
+});
+
+return {lattice};
+})();
 // js/quantum.js
-const module31 = (() => {
+const module36 = (() => {
 // Grand canonical occupations of one ideal, non-degenerate orbital. Hold
 // x = (E−μ)/(k_B T) positive so all three laws are defined at the same x.
 function quantum({x=.8}={}) {
@@ -3602,11 +4280,11 @@ function drawOccupations({x,mb,fd}, random) {
 return {quantum, occupancyProb, drawOccupations};
 })();
 // labs/quantum.js
-const module32 = (() => {
-const { define, range } = module9;
-const { ink, soft, hot, cold, stroke, label, samples, repeat } = module14;
-const { axes } = module21;
-const { quantum, drawOccupations, occupancyProb } = module31;
+const module37 = (() => {
+const { define, range } = module10;
+const { ink, soft, hot, cold, stroke, label, samples, repeat } = module15;
+const { axes } = module22;
+const { quantum, drawOccupations, occupancyProb } = module36;
 
 const laws = [
   ["be","Bose–Einstein","Bosons",hot],
@@ -3734,8 +4412,8 @@ const quantumLab = define({
 return {quantumLab};
 })();
 // js/radiation.js
-const module33 = (() => {
-const { peakMicrons } = module17;
+const module38 = (() => {
+const { peakMicrons } = module18;
 
 // Defining constants of the SI. Both polarisations are included in Bλ.
 const h = 6.62607015e-34, c = 299792458, k = 1.380649e-23;
@@ -3755,12 +4433,12 @@ function radiation({T=5800,wavelength=.5}={}) {
 return {radiation};
 })();
 // labs/radiation.js
-const module34 = (() => {
-const { define, range } = module9;
-const { label, stroke, round, samples, hot, cold, ink, soft } = module14;
-const { axes } = module21;
-const { radiation } = module33;
-const { blackbodyRGB } = module17;
+const module39 = (() => {
+const { define, range } = module10;
+const { label, stroke, round, samples, hot, cold, ink, soft } = module15;
+const { axes } = module22;
+const { radiation } = module38;
+const { blackbodyRGB } = module18;
 
 const log = Math.log2;
 const wavelengths = [.125,.25,.5,1,2,4,8,16,32];
@@ -3878,70 +4556,12 @@ const radiationLab = define({
 
 return {radiationLab};
 })();
-// js/phases.js
-const module35 = (() => {
-// Van der Waals fluid. Reduced T/Tc, v/vc (molar volume), p/pc. At the
-// critical point vc = 3b, pc = a/(27b²), Tc = 8a/(27Rb).
-const pressure = (temp, volume) => 8 * temp / (3 * volume - 1) - 3 / volume ** 2;
-
-// Put x = 3v−1 and choose the two coexisting phases xₗ = r exp(−u)
-// and xᵥ = r exp(u). Equal pressures and ∫(p−p_sat)dv = 0 give r(u)
-// explicitly, leaving one monotone temperature equation. See docs/matter.md.
-function saturation(u) {
-  const c = Math.cosh(u), s = Math.sinh(u), z = u * u;
-  // At the critical point the numerator and denominator both vanish as
-  // u³. Expand their ratio through u⁶ for a smooth limit.
-  const r = u < .03
-    ? 2 + z * (1/5 + z * (23/2100 + z * 11/63000))
-    : (s * c - u) / (u * c - s);
-  const d = (1 + 2 * r * c + r * r) ** 2;
-  return {
-    temp: 27 / 4 * r * r * (1 + r * c) / d,
-    p: 27 * (r * r - 1) / d,
-    liquid: (1 + r * Math.exp(-u)) / 3,
-    vapour: (1 + r * Math.exp(u)) / 3,
-  };
-}
-
-function coexistence(temp) {
-  if (!Number.isFinite(temp) || temp < .8) throw new RangeError("Reduced temperature must be at least 0.8");
-  if (temp > 1) return null;
-  if (temp === 1) return { liquid: 1, vapour: 1, p: 1 };
-  let lo = 0, hi = 4;
-  for (let i = 0; i < 52; i++) {
-    const mid = (lo + hi) / 2;
-    if (saturation(mid).temp > temp) lo = mid;
-    else hi = mid;
-  }
-  const { liquid, vapour, p } = saturation((lo + hi) / 2);
-  return { liquid, vapour, p };
-}
-
-// In the two-phase region x is the vapour *mole* fraction, distinct
-// from the volume fraction x vᵥ/v which sets the width of the vapour.
-function equilibriumFluid(temp, volume) {
-  if (!Number.isFinite(volume) || volume <= 1 / 3) throw new RangeError("Volume must exceed the excluded volume");
-  const sat = coexistence(temp), raw = pressure(temp, volume);
-  if (temp >= 1) return {
-    temp, volume, sat, raw, p: raw, fraction: null,
-    state: temp === 1 && volume === 1 ? "Critical point" : temp > 1 && raw > 1 ? "Supercritical" : "Single phase",
-  };
-  const fraction = Math.max(0, Math.min(1, (volume - sat.liquid) / (sat.vapour - sat.liquid)));
-  return {
-    temp, volume, sat, raw, fraction,
-    p: fraction > 0 && fraction < 1 ? sat.p : raw,
-    state: fraction === 0 ? "Liquid" : fraction === 1 ? "Vapour" : "Liquid + vapour",
-  };
-}
-
-return {pressure, coexistence, equilibriumFluid};
-})();
 // labs/phases.js
-const module36 = (() => {
-const { define, range } = module9;
-const { label, stroke, hot, cold, ink, soft, paper, round, samples, repeat } = module14;
-const { axes } = module21;
-const { pressure, coexistence, equilibriumFluid } = module35;
+const module40 = (() => {
+const { define, range } = module10;
+const { label, stroke, hot, cold, ink, soft, paper, round, samples, repeat } = module15;
+const { axes } = module22;
+const { pressure, coexistence, equilibriumFluid } = module32;
 
 const fixed = x => x.toFixed(3).replace("-", "−");
 const pct = x => (100*x).toFixed(1) + "%";
@@ -4111,24 +4731,25 @@ const phases = define({
 return {phases};
 })();
 // labs/statistics.js
-const module37 = (() => {
+const module41 = (() => {
 // The order follows the route from counting states to collective behaviour.
-const { entropy } = module22;
-const { mixing } = module24;
-const { boltzmannLab } = module26;
-const { brownian } = module28;
-const { ising } = module30;
-const { quantumLab } = module32;
-const { radiationLab } = module34;
-const { phases } = module36;
+const { entropy } = module23;
+const { mixing } = module25;
+const { boltzmannLab } = module27;
+const { brownian } = module29;
+const { ising } = module31;
+const { lattice } = module35;
+const { quantumLab } = module37;
+const { radiationLab } = module39;
+const { phases } = module40;
 
-const statistics = [entropy,mixing,boltzmannLab,brownian,ising,quantumLab,radiationLab,phases];
+const statistics = [entropy,mixing,boltzmannLab,brownian,ising,lattice,quantumLab,radiationLab,phases];
 
 return {statistics};
 })();
 // js/engine.js
-const module38 = (() => {
-const { R } = module15;
+const module42 = (() => {
+const { R } = module16;
 
 // Air-standard closed cycle. Ideal diatomic air with three translational
 // and two rotational degrees of freedom gives Cv = 5nR/2 and γ = 7/5.
@@ -4256,8 +4877,8 @@ function engineCycle({ cycle = "otto", compression = 10, heat = 750, inertia = 0
 return {engineCycle};
 })();
 // js/contact.js
-const module39 = (() => {
-const { R } = module15;
+const module43 = (() => {
+const { R } = module16;
 
 // Two closed, rigid cells, each internally equilibrated. The pair is isolated.
 // For a classical monatomic ideal gas with d translational degrees
@@ -4328,9 +4949,9 @@ function contact(settings, f = 0) {
 return {entropyAt, contact};
 })();
 // labs/particles.js
-const module40 = (() => {
-const { randomFrom } = module10;
-const { R } = module15;
+const module44 = (() => {
+const { randomFrom } = module11;
+const { R } = module16;
 
 // Each canonical velocity component has variance k_B T/m = RT/M. Use a
 // model molar mass of 0.040 kg/mol for the scale in m/s. Animation distances
@@ -4405,7 +5026,7 @@ function position(i, dim, distance, traversals) {
 return {thermalScale, particleCount, resetParticles, speeds, refresh, position};
 })();
 // labs/units.js
-const module41 = (() => {
+const module45 = (() => {
 // Both conjugate pairs give joules when multiplied.
 const plane = { name: "Area", symbol: "A", unit: "m²", pressure: "Line pressure", pUnit: "N/m" };
 const space = { name: "Volume", symbol: "V", unit: "L", pressure: "Pressure", pUnit: "kPa" };
@@ -4414,10 +5035,10 @@ const units = dim => dim === 2 ? plane : space;
 return {units};
 })();
 // labs/distributions.js
-const module42 = (() => {
-const { corrections } = module15;
-const { thermalScale, speeds } = module40;
-const { units } = module41;
+const module46 = (() => {
+const { corrections } = module16;
+const { thermalScale, speeds } = module44;
+const { units } = module45;
 
 // Radial density of d independent N(0, σ²) components, with v in m/s.
 function speedDensity(v, sigma, dim) {
@@ -4533,11 +5154,11 @@ function correctionChart(gas) {
 return {speedDensity, speedLaw, histogram, speedChart, correctionChart};
 })();
 // labs/contact-plot.js
-const module43 = (() => {
-const { ink, soft, hot, cold, paper, stroke, label, round, samples } = module14;
-const { pair, small } = module5;
-const { speedDensity } = module42;
-const { entropyAt } = module39;
+const module47 = (() => {
+const { ink, soft, hot, cold, paper, stroke, label, round, samples } = module15;
+const { pair, small } = module6;
+const { speedDensity } = module46;
+const { entropyAt } = module43;
 
 const dashed = 'stroke-dasharray="6 5"';
 const curve = (points, colour, width=2.5, attr="") =>
@@ -4616,7 +5237,7 @@ function contactChart(frame,plot) {
 return {contactChart};
 })();
 // js/four-stroke.js
-const module44 = (() => {
+const module48 = (() => {
 // Ideal single-cylinder engine. The angle starts at exhaust TDC. Absolute
 // pressure in kPa, volume in litres, 1 kPa L = 1 J. The pressure trace
 // follows the first law for a well-mixed diatomic gas with constant γ.
@@ -4709,7 +5330,7 @@ function fourStroke({cycle="petrol", compression, heat=650, advance, duration} =
 return {fourStroke};
 })();
 // labs/iso.js
-const module45 = (() => {
+const module49 = (() => {
 // Orthographic projection towards (1,1,1). The projected unit vectors
 // have length one and are 120° apart. World +z points up on the page.
 const c = Math.sqrt(3) / 2;
@@ -4741,8 +5362,8 @@ function isoRing(axis, x, y, z, r) {
 return {iso, isoPoint, isoPath, isoPlane, isoRing};
 })();
 // labs/rim.js
-const module46 = (() => {
-const { isoPlane, isoRing } = module45;
+const module50 = (() => {
+const { isoPlane, isoRing } = module49;
 
 // Both crank-driven engines use the same six-spoke rim. A single index
 // shows rotation even at small angular increments.
@@ -4785,9 +5406,9 @@ function wheelFace(depth, radius, angle, details) {
 return {spokedWheel, wheelFace};
 })();
 // labs/slider-crank.js
-const module47 = (() => {
-const { iso, isoPlane } = module45;
-const { wheelFace } = module46;
+const module51 = (() => {
+const { iso, isoPlane } = module49;
+const { wheelFace } = module50;
 
 // Drawing coordinates are x across the bore, y along the crankshaft and
 // h down from the cylinder head end of the page (world z = −h).
@@ -4943,8 +5564,8 @@ function cylinder(mechanism, hot, direction, colour, depth) {
 return {mechanism, sliderCrank, runningGear, sectionPlane, cylinder};
 })();
 // labs/four-stroke.js
-const module48 = (() => {
-const { sliderCrank, runningGear, cylinder, sectionPlane } = module47;
+const module52 = (() => {
+const { sliderCrank, runningGear, cylinder, sectionPlane } = module51;
 
 const ink = "var(--ink)", soft = "var(--soft)", hot = "var(--accent)", cold = "var(--blue)";
 const idle = "var(--trough)", paper = "var(--paper)";
@@ -5054,8 +5675,8 @@ function fourStrokeStage({path,gas:s,depth}) {
 return {detail, fourStrokeStage};
 })();
 // labs/four-stroke-plot.js
-const module49 = (() => {
-const { stageBand } = module12;
+const module53 = (() => {
+const { stageBand } = module13;
 // Both plots follow the same two turns as the piston, including the
 // rapid release of pressure when the exhaust opens at bottom dead centre.
 const left = 76, right = 482, top = 48, axis = 254;
@@ -5126,7 +5747,7 @@ function fourStrokePlot({path,gas},plot) {
 return {fourStrokePlot};
 })();
 // js/gamma.js
-const module50 = (() => {
+const module54 = (() => {
 // Isothermal gamma Stirling engine. Both gas spaces share one pressure,
 // with all cold connecting volume lumped into the power cylinder clearance.
 // Dimensions in drawing units. The bores and stroke set all volume ratios.
@@ -5256,7 +5877,7 @@ function gammaStirling({hot=900, cold=300, lead=90, inertia=.08, regeneration=80
 return {linkage, gammaStirling};
 })();
 // labs/orbit.js
-const module51 = (() => {
+const module55 = (() => {
 // Orthographic orbit about the Stirling bench. Measure yaw from the
 // positive shaft axis towards the cylinders' x axis. Keep the camera
 // above the bench, facing the exposed cams, clear of edge-on views.
@@ -5300,9 +5921,9 @@ function benchFrame(cam, model, discs, labels) {
 return {orbit, axes, benchFrame};
 })();
 // labs/bench.js
-const module52 = (() => {
-const { axes } = module51;
-const { iso } = module45;
+const module56 = (() => {
+const { axes } = module55;
+const { iso } = module49;
 
 const fmt = n => Number(n.toFixed(2));
 const line = (d,colour) => `<path d="${d}" fill="none" stroke="${colour}" stroke-width="2"/>`;
@@ -5342,11 +5963,11 @@ function stirlingBench(depth, ox, oy, camera) {
 return {stirlingBench};
 })();
 // labs/gamma.js
-const module53 = (() => {
-const { benchFrame } = module51;
-const { spokedWheel } = module46;
-const { stirlingBench } = module52;
-const { linkage } = module50;
+const module57 = (() => {
+const { benchFrame } = module55;
+const { spokedWheel } = module50;
+const { stirlingBench } = module56;
+const { linkage } = module54;
 
 const ink="var(--ink)", soft="var(--soft)", edge="var(--edge)", pale="var(--well)";
 const hot="var(--accent)", cold="var(--blue)", paper="var(--paper)", fill="var(--trough)";
@@ -5503,8 +6124,8 @@ function gammaStage({path,gas,depth=false,camera}) {
 return {gammaStage};
 })();
 // labs/gamma-plot.js
-const module54 = (() => {
-const { stageBand } = module12;
+const module58 = (() => {
+const { stageBand } = module13;
 const left = 82, right = 484, top = 48, base = 254;
 const round = n => Number(n.toFixed(2));
 const x = angle => round(left + (right - left) * angle / (2 * Math.PI));
@@ -5555,7 +6176,7 @@ function strokeChart({ path, gas }) {
 return {strokeChart};
 })();
 // js/stirling.js
-const module55 = (() => {
+const module59 = (() => {
 // Closed Stirling cycle, per kg of ideal diatomic air. Pressure in kPa,
 // v in m³/kg and specific energies in kJ/kg. Five active degrees of freedom.
 const R = 0.287;
@@ -5663,7 +6284,7 @@ function stirlingDrive(params = {}) {
 return {stirling, camPosition, stirlingDrive};
 })();
 // js/vortex.js
-const module56 = (() => {
+const module60 = (() => {
 // Steady adiabatic separator. All readings are stagnation quantities
 // in the supply and outlet reservoirs. One kg of dry ideal air enters.
 // The split is a phenomenological input, not a vortex-flow prediction.
@@ -5700,8 +6321,8 @@ function vortex({ inlet = 300, pressure = 6, split = 50, separation = 50 } = {})
 return {vortex};
 })();
 // labs/vortex.js
-const module57 = (() => {
-const { iso } = module45;
+const module61 = (() => {
+const { iso } = module49;
 // Counterflow Ranque–Hilsch tube. The two helices rotate in the same
 // sense but advance in opposite axial directions. Their pitch, speed
 // and the cone travel illustrate how the streams move.
@@ -5901,7 +6522,7 @@ function vortexStage({ path, t, leg, depth = false }) {
 return {endView, vortexStage};
 })();
 // labs/separation.js
-const module58 = (() => {
+const module62 = (() => {
 const hot = "var(--accent)", cold = "var(--blue)", ink = "var(--ink)", soft = "var(--soft)";
 const text = (x, y, label, colour = ink, size = 17, anchor = "middle") =>
   `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}" text-anchor="${anchor}">${label}</text>`;
@@ -5949,7 +6570,7 @@ function separationChart({ path: p }, plot) {
 return {separationChart};
 })();
 // js/staged.js
-const module59 = (() => {
+const module63 = (() => {
 // Mass routing in a closed staged-combustion cycle. Use rounded formula
 // masses (g/mol) for CH₄ + 2 O₂ → CO₂ + 2 H₂O. One equivalent weighs 80 g.
 // The ideal heat ledger burns just the matched amounts at each stage.
@@ -5997,7 +6618,7 @@ function staged({ variant = "full", crossfeed = 10, feed = 5 } = {}) {
 return {staged};
 })();
 // js/ramjet.js
-const module60 = (() => {
+const module64 = (() => {
 // Air-standard ramjet, evaluated in the engine frame per kilogram of air.
 // T in K, P in kPa, speed in m/s, h and kinetic energy in kJ/kg.
 // A subscript t denotes the state obtained by stopping the air isentropically.
@@ -6052,8 +6673,8 @@ function ramjet({ mach = 2, heat = 800, recovery = 95 } = {}) {
 return {ramjet};
 })();
 // labs/rocket-section.js
-const module61 = (() => {
-const { isoPath, isoPlane, isoPoint, isoRing } = module45;
+const module65 = (() => {
+const { isoPath, isoPlane, isoPoint, isoRing } = module49;
 
 // The two vertical turbopump assemblies sit on opposite sides of the
 // x = y plane. Their discs turn in xy, with both shafts parallel to z.
@@ -6176,8 +6797,8 @@ function rocketSection({full,left,right,t,frac,pipe,row,text,fuel,oxidiser,prebu
 return {rocketSection};
 })();
 // labs/rocket.js
-const module62 = (() => {
-const { rocketSection } = module61;
+const module66 = (() => {
+const { rocketSection } = module65;
 
 // Schematic flow paths. Colours follow the fuel and oxidiser, then the
 // dominant reactant in each rich stream. Motion illustrates direction only.
@@ -6329,8 +6950,8 @@ function rocketStage({ path: {variant, split}, leg, t, depth, plot = "routing" }
 return {rocketNames, rocketStage};
 })();
 // labs/routing.js
-const module63 = (() => {
-const { rocketNames } = module62;
+const module67 = (() => {
+const { rocketNames } = module66;
 
 // Colours in the mass diagram track where the mass came from. They
 // do not imply intact molecules after combustion.
@@ -6413,8 +7034,8 @@ function rocketChart(frame,plot) {
 return {rocketChart};
 })();
 // labs/jet-shell.js
-const module64 = (() => {
-const { isoPath, isoRing } = module45;
+const module68 = (() => {
+const { isoPath, isoRing } = module49;
 
 // Air moves along −y. The section plane passes through the centreline
 // and the two tangent points of every circular xz cross-section.
@@ -6459,9 +7080,9 @@ function inletSpike() {
 return {station, sectionPath, jetShell, inletSpike};
 })();
 // labs/ramjet.js
-const module65 = (() => {
-const { iso } = module45;
-const { jetShell, inletSpike, station, sectionPath } = module64;
+const module69 = (() => {
+const { iso } = module49;
+const { jetShell, inletSpike, station, sectionPath } = module68;
 
 // Schematic, in the engine frame. The flow streaks indicate direction.
 // The position marker follows the fluid element used in both charts.
@@ -6696,7 +7317,7 @@ function ramjetChart({ path, gas, t }, plot) {
 return {tracer, ramjetStage, jetReadings, ramjetChart};
 })();
 // js/brayton.js
-const module66 = (() => {
+const module70 = (() => {
 // Combustion and the open gas turbine share a basis of 1 kg of dry inlet
 // air, represented as O₂ + 3.76 N₂. Molar masses in kg/kmol.
 // Standard formation enthalpies in kJ/mol from the NIST Chemistry WebBook
@@ -6766,7 +7387,7 @@ function brayton({ ratio = 10, compressor = 85, turbine = 90,
 return {combustion, brayton};
 })();
 // js/fluid-data.js
-const module67 = (() => {
+const module71 = (() => {
 // Computed by oracle/fluids.py with CoolProp 7.2.0. See THIRD_PARTY_NOTICES.md.
 const water = {
   start: 30, step: 5, over: [5.0,10.0,20.0,30.0,40.0,50.0,60.0,80.0,100.0,120.0,140.0,160.0,180.0,200.0],
@@ -6969,8 +7590,8 @@ const r134a = {
 return {water, r134a};
 })();
 // js/fluids.js
-const module68 = (() => {
-const { water, r134a } = module67;
+const module72 = (() => {
+const { water, r134a } = module71;
 
 // Fixed-mass basis of 1 kg through steady-flow components. T in kelvin,
 // P in kPa, v in m³/kg, h, Q, W in kJ/kg and s in kJ/(kg K).
@@ -7142,9 +7763,9 @@ function refrigeration({ evaporator = -10, condenser = 40, compressor = 80 } = {
 return {rankine, refrigeration};
 })();
 // labs/cams.js
-const module69 = (() => {
-const { camPosition } = module55;
-const { wheelFace } = module46;
+const module73 = (() => {
+const { camPosition } = module59;
+const { wheelFace } = module50;
 
 const ink = "var(--ink)", paper = "var(--paper)";
 const colours = ["var(--accent)", "var(--blue)"];
@@ -7206,10 +7827,10 @@ function camDrive({ gas, path, depth }, cam, hotTravel, coldTravel, yoke, rodSta
 return {stroke, camDrive};
 })();
 // labs/stirling.js
-const module70 = (() => {
-const { benchFrame } = module51;
-const { camDrive, stroke } = module69;
-const { stirlingBench } = module52;
+const module74 = (() => {
+const { benchFrame } = module55;
+const { camDrive, stroke } = module73;
+const { stirlingBench } = module56;
 
 // Equal bores stacked on one bench. The volume transfer moves the crowns
 // by equal distances in opposite directions. Neglect duct volume and
@@ -7334,8 +7955,8 @@ function stirlingStage(frame) {
 return {stirlingStage};
 })();
 // labs/plant-depth.js
-const module71 = (() => {
-const { iso, isoPath, isoPlane, isoPoint, isoRing } = module45;
+const module75 = (() => {
+const { iso, isoPath, isoPlane, isoPoint, isoRing } = module49;
 
 // World-space x and y are the two horizontal pipe runs. The z axis is
 // vertical. Text and hit areas stay in screen coordinates.
@@ -7493,8 +8114,8 @@ function isoPlant(frame, drawing) {
 return {isoPlant};
 })();
 // labs/plant.js
-const module72 = (() => {
-const { isoPlant } = module71;
+const module76 = (() => {
+const { isoPlant } = module75;
 
 // Schematics of steady flow. The four legs follow a fluid element. Arrows
 // show flow direction, while rotor speed and flame size are illustrative.
@@ -7697,10 +8318,10 @@ function plant({ path, gas, t, leg, depth = false }) {
 return {plant};
 })();
 // labs/combustion.js
-const module73 = (() => {
-const { iso, isoRing } = module45;
-const { jetShell, station, sectionPath } = module64;
-const { combustion } = module66;
+const module77 = (() => {
+const { iso, isoRing } = module49;
+const { jetShell, station, sectionPath } = module68;
+const { combustion } = module70;
 
 const text = (x, y, label, size = 18, fill = "var(--ink)", anchor = "middle") =>
   `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" text-anchor="${anchor}">${label}</text>`;
@@ -7791,7 +8412,7 @@ function burnerChart({ path }) {
 return {burner, productsChart, burnerChart};
 })();
 // labs/process-plot.js
-const module74 = (() => {
+const module78 = (() => {
 // Temperature–entropy, pressure–volume and pressure–enthalpy paths are
 // drawn from the model states. An irreversible path need not satisfy δq = T ds.
 const plots = new WeakMap();
@@ -7903,30 +8524,30 @@ function processPlot({ path, gas, leg, t }, plot) {
 return {processPlot};
 })();
 // labs/systems.js
-const module75 = (() => {
-const { choice, range } = module9;
-const { fourStroke } = module44;
-const { fourStrokeStage } = module48;
-const { fourStrokePlot } = module49;
-const { gammaStirling } = module50;
-const { gammaStage } = module53;
-const { strokeChart } = module54;
-const { stirlingDrive } = module55;
-const { flywheelChart } = module13;
-const { vortex } = module56;
-const { vortexStage } = module57;
-const { separationChart } = module58;
-const { staged } = module59;
-const { ramjet } = module60;
-const { rocketStage } = module62;
-const { rocketChart } = module63;
-const { ramjetStage, ramjetChart } = module65;
-const { brayton } = module66;
-const { rankine, refrigeration } = module68;
-const { stirlingStage } = module70;
-const { plant } = module72;
-const { burner, burnerChart, productsChart } = module73;
-const { processPlot } = module74;
+const module79 = (() => {
+const { choice, range } = module10;
+const { fourStroke } = module48;
+const { fourStrokeStage } = module52;
+const { fourStrokePlot } = module53;
+const { gammaStirling } = module54;
+const { gammaStage } = module57;
+const { strokeChart } = module58;
+const { stirlingDrive } = module59;
+const { flywheelChart } = module14;
+const { vortex } = module60;
+const { vortexStage } = module61;
+const { separationChart } = module62;
+const { staged } = module63;
+const { ramjet } = module64;
+const { rocketStage } = module66;
+const { rocketChart } = module67;
+const { ramjetStage, ramjetChart } = module69;
+const { brayton } = module70;
+const { rankine, refrigeration } = module72;
+const { stirlingStage } = module74;
+const { plant } = module76;
+const { burner, burnerChart, productsChart } = module77;
+const { processPlot } = module78;
 
 const control = (label, min, max, step, initial, unit) => range(label, [min,max,step], initial, {unit});
 const fuel = choice("Fuel", [["methane","Methane · CH₄"],["hydrogen","Hydrogen · H₂"]], "methane");
@@ -8057,8 +8678,8 @@ const systems = [
 return {systems};
 })();
 // labs/crank.js
-const module76 = (() => {
-const { mechanism, sliderCrank, runningGear, cylinder } = module47;
+const module80 = (() => {
+const { mechanism, sliderCrank, runningGear, cylinder } = module51;
 
 const ink = "var(--ink)", soft = "var(--soft)", warm = "var(--accent)", cool = "var(--blue)";
 const fmt = x => Number(x.toFixed(3));
@@ -8111,9 +8732,9 @@ function crank({ path, gas, t, leg, kind, depth }) {
 return {crank};
 })();
 // labs/chart.js
-const module77 = (() => {
-const { R, entropyChange } = module15;
-const { units } = module41;
+const module81 = (() => {
+const { R, entropyChange } = module16;
+const { units } = module45;
 
 const line = (x1, y1, x2, y2, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
 const label = (x, y, s, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${s}</text>`;
@@ -8240,11 +8861,11 @@ function chart(frame, ts = false) {
 return {pressureMax, pressureText, chart};
 })();
 // labs/chamber.js
-const module78 = (() => {
-const { iso, isoPlane, isoRing } = module45;
-const { position, particleCount } = module40;
-const { units } = module41;
-const { pressureText } = module77;
+const module82 = (() => {
+const { iso, isoPlane, isoRing } = module49;
+const { position, particleCount } = module44;
+const { units } = module45;
+const { pressureText } = module81;
 
 // Orthographic projection. The depth of a circular rim is 17 units for a
 // radius of 102. The scale reads the height at the side of the piston.
@@ -8435,20 +9056,20 @@ function chamber(frame, movable) {
 return {heightFor, travelHeight, dial, scale, isoHeight, particleProjection, moveParticles, chamber};
 })();
 // labs/models.js
-const module79 = (() => {
-const { statistics } = module37;
-const { choice, define, range } = module9;
-const { state, process, paths, carnot, defaultInteractions } = module15;
-const { hottest, gasFloor, firstFloor, hotFloor, coldLimits } = module16;
-const { engineCycle } = module38;
-const { contact } = module39;
-const { contactStage } = module19;
-const { contactChart } = module43;
-const { systems } = module75;
-const { crank } = module76;
-const { crankTimeline } = module11;
-const { chamber } = module78;
-const { chart } = module77;
+const module83 = (() => {
+const { statistics } = module41;
+const { choice, define, range } = module10;
+const { state, process, paths, carnot, defaultInteractions } = module16;
+const { hottest, gasFloor, firstFloor, hotFloor, coldLimits } = module17;
+const { engineCycle } = module42;
+const { contact } = module43;
+const { contactStage } = module20;
+const { contactChart } = module47;
+const { systems } = module79;
+const { crank } = module80;
+const { crankTimeline } = module12;
+const { chamber } = module82;
+const { chart } = module81;
 
 const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
 const model = choice("Equation of state", [
@@ -8598,8 +9219,8 @@ const labs = [gas, temperature, first, engine, machine, ...processLabs, ...stati
 return {gas, temperature, first, engine, machine, labs};
 })();
 // labs/spectrum.js
-const module80 = (() => {
-const { blackbodyRGB, peakMicrons, relativeRadiance } = module17;
+const module84 = (() => {
+const { blackbodyRGB, peakMicrons, relativeRadiance } = module18;
 
 const text = (x, y, str, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${str}</text>`;
 const fmt = n => Number(n.toFixed(2));
@@ -8665,9 +9286,9 @@ function spectrumChart({ T }) {
 return {spectrumChart};
 })();
 // labs/equation.js
-const module81 = (() => {
-const { R, virialCoefficients } = module15;
-const { units } = module41;
+const module85 = (() => {
+const { R, virialCoefficients } = module16;
+const { units } = module45;
 
 // Include the division in the linear text used for the accessible name.
 const fraction = (top, bottom) => `<span class="frac"><span>${top}</span><span><i hidden> divided by (</i>${bottom}<i hidden>)</i></span></span>`;
@@ -8725,9 +9346,9 @@ function coefficients(s) {
 return {equation, substitution, variables, coefficients};
 })();
 // labs/guide.js
-const module82 = (() => {
-const { units } = module41;
-const { defaultInteractions } = module15;
+const module86 = (() => {
+const { units } = module45;
+const { defaultInteractions } = module16;
 
 function guide(name, dim = 3, model = "ideal", gas = {}) {
   const { symbol: x, unit, name: measure } = units(dim);
@@ -8804,13 +9425,13 @@ const credits = `<h3>Physics</h3>
 return {guide, credits};
 })();
 // labs/space-engines.js
-const module83 = (() => {
-const { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, label } = module14;
-const { linkage } = module50;
-const { sliderCrank, mechanism } = module47;
-const { camPosition } = module55;
-const { detail } = module48;
-const { stroke } = module69;
+const module87 = (() => {
+const { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, label } = module15;
+const { linkage } = module54;
+const { sliderCrank, mechanism } = module51;
+const { camPosition } = module59;
+const { detail } = module52;
+const { stroke } = module73;
 
 const turn=2*Math.PI;
 function callout(c,x,title,point) {
@@ -8984,11 +9605,11 @@ function pistonSpace(f,four) {
 return {stirlingSpace, pistonSpace};
 })();
 // labs/space-flow.js
-const module84 = (() => {
-const { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, add, label } = module14;
-const { jetReadings, tracer } = module65;
-const { endView } = module57;
-const { station } = module64;
+const module88 = (() => {
+const { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, add, label } = module15;
+const { jetReadings, tracer } = module69;
+const { endView } = module61;
+const { station } = module68;
 
 // Use the projected positions, including when the camera is behind
 // the apparatus. The text stays horizontal and outside the moving parts.
@@ -9245,14 +9866,14 @@ function vortexSpace(f) {
 return {ductSpace, plantSpace, rocketSpace, vortexSpace};
 })();
 // labs/spatial.js
-const module85 = (() => {
-const { scene, circle, ink, soft, paper, wall, hot, cold, label, repeat } = module14;
-const { stirlingSpace, pistonSpace } = module83;
-const { plantSpace, rocketSpace, ductSpace, vortexSpace } = module84;
-const { particleCount, position } = module40;
-const { heightFor, isoHeight, dial, scale } = module78;
-const { contactSpace } = module19;
-const { units } = module41;
+const module89 = (() => {
+const { scene, circle, ink, soft, paper, wall, hot, cold, label, repeat } = module15;
+const { stirlingSpace, pistonSpace } = module87;
+const { plantSpace, rocketSpace, ductSpace, vortexSpace } = module88;
+const { particleCount, position } = module44;
+const { heightFor, isoHeight, dial, scale } = module82;
+const { contactSpace } = module20;
+const { units } = module45;
 
 
 function gasSpace(f,movable) {
@@ -9330,30 +9951,31 @@ function spatial(demo,frame,movable=false) {
 return {spatial};
 })();
 // labs/app.js
-const module86 = (() => {
-const { designNote } = module0;
-const { statViews, statControls, statSync, statRender, bindInspection } = module2;
-const { navigation } = module3;
-const { systemMath, balance, systemSummary, systemGuides } = module7;
-const { nextHeat } = module8;
-const { Run } = module10;
-const { machineMath, machineSummary, machineGuide, cycleName } = module11;
-const { flywheelChart } = module13;
-const { flightStep } = module19;
-const { scenarios, prompts } = module6;
-const { labs, gas, temperature, first, engine, machine } = module79;
-const { moveParticles, heightFor, isoHeight, travelHeight } = module78;
-const { particleCount, refresh, resetParticles } = module40;
-const { speedChart, correctionChart } = module42;
-const { spectrumChart } = module80;
-const { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } = module16;
-const { particleRGB, temperatureScale, temperatureKey, referenceSetting } = module18;
-const { peakMicrons, blackbodyRGB } = module17;
-const { equation, substitution, variables, coefficients } = module81;
-const { units } = module41;
-const { guide, credits } = module82;
-const { cameraState, projectionCamera } = module14;
-const { spatial } = module85;
+const module90 = (() => {
+const { latticeInput } = module0;
+const { designNote } = module1;
+const { statViews, statControls, statSync, statRender, bindInspection } = module3;
+const { navigation } = module4;
+const { systemMath, balance, systemSummary, systemGuides } = module8;
+const { nextHeat } = module9;
+const { Run } = module11;
+const { machineMath, machineSummary, machineGuide, cycleName } = module12;
+const { flywheelChart } = module14;
+const { flightStep } = module20;
+const { scenarios, prompts } = module7;
+const { labs, gas, temperature, first, engine, machine } = module83;
+const { moveParticles, heightFor, isoHeight, travelHeight } = module82;
+const { particleCount, refresh, resetParticles } = module44;
+const { speedChart, correctionChart } = module46;
+const { spectrumChart } = module84;
+const { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } = module17;
+const { particleRGB, temperatureScale, temperatureKey, referenceSetting } = module19;
+const { peakMicrons, blackbodyRGB } = module18;
+const { equation, substitution, variables, coefficients } = module85;
+const { units } = module45;
+const { guide, credits } = module86;
+const { cameraState, projectionCamera } = module15;
+const { spatial } = module89;
 
 const $ = selector => document.querySelector(selector);
 const icons = {
@@ -9393,7 +10015,7 @@ function projection() {
   $("#caption").hidden = free;
   stage.classList.toggle("rotating",free);
   stage.setAttribute("aria-describedby", free ? "heat-description orbit-tools" : "heat-description");
-  if (free) stage.setAttribute("tabindex", "0");
+  if (free || demo.name === "lattice") stage.setAttribute("tabindex", "0");
   else stage.removeAttribute("tabindex");
 }
 let demo, run, plot, playing, loop, motion, distance, traversals;
@@ -9485,6 +10107,9 @@ function openLab() {
     const free = options.get("rotate") === "on" || (!options.has("rotate") && options.get("depth")==="3d");
     camera = depth && (perspective || free || options.has("yaw") || options.has("pitch"))
       ? cameraState(options.get("yaw"), options.get("pitch"), perspective, free) : undefined;
+  }
+  if (demo.name === "lattice" && options.has("grid")) {
+    run.frame.restore(options.get("grid"),Number(options.get("origin")));
   }
   const t = Number(options.get("t"));
   run.seek(demo === gas ? 1 : Number.isFinite(t) && !noTransfer() ? t : 0);
@@ -9775,8 +10400,9 @@ function change(settings) {
   }
   const t = run.t;
   if (hasGas() && settings.dim && settings.dim !== run.params.dim) newSample();
-  run.set(settings);
+  const outcome = run.set(settings);
   if (demo.stats) {
+    if (demo.name==="lattice" && settings.start && outcome!=="fresh") run.reset();
     if (demo.keepTime) run.seek(t);
     sync();
     render();
@@ -10042,6 +10668,10 @@ function render() {
   if (demo.stats) {
     delete $("#device").dataset.transfer;
     statRender(run,plot,showMath,updateValues);
+    if (demo.name==="lattice") {
+      drawBrush(run);
+      $("#stat-compute-label").textContent = run.frame.backend ? "Last sweep · "+run.frame.backend : "Computation";
+    }
     playback();
     return;
   }
@@ -10159,6 +10789,11 @@ $("#controls").onkeydown = event => {
   adjustTemperature(key, run.params[key] + step);
 };
 for (const svg of [stage,$("#chart")]) bindInspection(svg, () => ({demo,plot,params:run.params}),change);
+const drawBrush = latticeInput(stage,$("#chart"),()=>({run,plot}),change,()=>{
+  const wasPlaying = playing;
+  playing = false;
+  return () => { playing = wasPlaying; playback(); };
+},render);
 $("#resample").onclick = () => {
   run.close();
   run = new Run(demo,run.params,{seed:(run.sample+1)>>>0});
@@ -10241,7 +10876,8 @@ $("#fire").onclick = () => {
 };
 function stepBy(direction) {
   const step = demo.stats ? demo.clock.step : 1;
-  const index = direction>0 ? Math.floor(run.t/step+1e-9) : Math.ceil(run.t/step-1e-9);
+  // A fractional lattice clock still shows the last completed sweep.
+  const index = direction>0 || demo.name==="lattice" ? Math.floor(run.t/step+1e-9) : Math.ceil(run.t/step-1e-9);
   seek(+((index+direction)*step).toFixed(8));
 }
 $("#previous").onclick = () => stepBy(-1);
@@ -10436,6 +11072,9 @@ $("#share").onclick = () => {
   }
   if (!withParticles()) params.delete("motion");
   if (demo.stats && !demo.static) params.set("seed", run.sample);
+  if (demo.name === "lattice" && run.frame.snapshot) {
+    for (const [key,value] of Object.entries(run.frame.snapshot)) params.set(key,value);
+  }
   if (!demo.stats && demo !== temperature) params.set("depth", camera?.perspective ? "3d" : depth ? "on" : "flat");
   if (!demo.stats && demo !== temperature && camera) {
     params.set("rotate",camera.free?"on":"off");

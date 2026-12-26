@@ -4,8 +4,9 @@ import { mixing } from "./mixing.js";
 import { boltzmannLab } from "./boltzmann.js";
 import { brownian } from "./brownian.js";
 import { ising } from "./ising.js";
+import { lattice } from "./lattice.js";
 import { quantumLab } from "./quantum.js";
 import { radiationLab } from "./radiation.js";
 import { phases } from "./phases.js";
 
-export const statistics = [entropy,mixing,boltzmannLab,brownian,ising,quantumLab,radiationLab,phases];
+export const statistics = [entropy,mixing,boltzmannLab,brownian,ising,lattice,quantumLab,radiationLab,phases];

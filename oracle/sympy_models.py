@@ -249,12 +249,32 @@ def _phases(temp, a, b, *_):
     return p.subs(v,a), p.subs(v,b), s.integrate(p,(v,a,b))
 
 
+def _lattice(temp, mu, neighbours, *_):
+    if not (s.Rational("0.15") <= temp <= s.Rational("1.2") and -3 <= mu <= -1
+            and neighbours in range(5)):
+        raise ValueError("Invalid lattice gas settings")
+    # Sum over the two states at fixed neighbours. Differentiate the
+    # conditional grand partition function with respect to μ/ε.
+    u, h = s.symbols("u h", real=True)
+
+    def energy(n):
+        return -n*neighbours-u*n
+
+    partition = sum(s.exp(-energy(n)/temp) for n in (0,1))
+    fill = temp*s.log(partition).diff(u).subs(u,mu)
+    # Match insertion to a −1 → +1 spin flip, with J/ε = 1/4.
+    coupling = s.Rational(1,4)
+    flip = -2*coupling*(2*neighbours-4+h)
+    field = s.solve(flip-(energy(1)-energy(0)).subs(u,mu), h)[0]
+    return fill, field, 2*coupling/s.log(1+s.sqrt(2))
+
+
 MODELS = {
     1: _gas, 2: _paths, 3: _carnot, 4: _engine, 5: _four_stroke, 6: _stirling,
     7: _brayton, 8: _combustion, 9: _ramjet, 10: _staged, 11: _rankine,
     12: _refrigeration, 13: _vortex, 14: _gamma, 15: _contact,
     16: _solid, 17: _mixing, 18: _canonical, 19: _diffusion, 20: _magnet,
-    21: _occupations, 22: _radiation, 23: _phases,
+    21: _occupations, 22: _radiation, 23: _phases, 24: _lattice,
 }
 
 

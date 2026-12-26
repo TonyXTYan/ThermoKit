@@ -100,6 +100,7 @@ pub fn evaluate(id: u32, p: [f64; 7]) -> Output {
         21 => statistics::occupations(a),
         22 => statistics::radiation(a, b),
         23 => statistics::isotherm(a, b, c),
+        24 => statistics::lattice(a, b, c),
         _ => Err("unknown model id"),
     }
 }

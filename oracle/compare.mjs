@@ -22,6 +22,7 @@ import { flipCost, acceptance, spontaneous } from "../js/ising.js";
 import { quantum } from "../js/quantum.js";
 import { radiation } from "../js/radiation.js";
 import { pressure } from "../js/phases.js";
+import { latticeLaw } from "../js/lattice.js";
 
 const steam = [[250,40,100,85], [160,60,200,70], [300,30,0,100], [207,44,65,90]];
 const refrigerant = [[-10,40,80], [-30,55,60], [10,25,100], [2,37,93]];
@@ -42,7 +43,7 @@ export const fluidCases = [
 export const models = ["ideal-gas","first-law","carnot","engines","four-stroke",
   "stirling","brayton","combustion","ramjet","staged-combustion","rankine",
   "refrigeration","vortex","stirling","temperature",
-  "entropy","mixing","boltzmann","brownian","ising","quantum","radiation","phases"];
+  "entropy","mixing","boltzmann","brownian","ising","quantum","radiation","phases","lattice"];
 
 export function fluidMatch({id,inputs}, controls) {
   if (controls.id !== id) return false;
@@ -50,7 +51,7 @@ export function fluidMatch({id,inputs}, controls) {
   return inputs.slice(0,id === 11 ? 4 : 3).every((h,i) => Math.abs(h-path.states[i].h) < 1e-9);
 }
 
-const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3];
+const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3];
 
 // Zero-based columns for the flags and three-way selectors.
 const flags = {3:5, 4:0, 5:0, 7:3, 8:0};
@@ -68,6 +69,7 @@ export function references(csv = readFileSync(new URL("models.csv", import.meta.
     if (id in dimensions) assert.ok([2,3].includes(values[dimensions[id]]),"Invalid dimension on line "+(i+2));
     if (id in flags) assert.ok([0,1].includes(values[flags[id]]),"Invalid flag on line "+(i+2));
     if (id in choices) assert.ok([0,1,2].includes(values[choices[id]]),"Invalid selector on line "+(i+2));
+    if (id === 24) assert.ok([0,1,2,3,4].includes(values[2]),"Invalid neighbour count on line "+(i+2));
     assert.ok(values.slice(arity[id-1],7).every(x => x === 0),"Nonzero padding on line "+(i+2));
     return {id, inputs:values.slice(0,7), expected:values.slice(7), label:models[id-1]+" line "+(i+2)};
   });
@@ -173,6 +175,10 @@ export function javascript({id,inputs}) {
       return [planck,rj,flux];
     }
     case 23: return [pressure(a,b),pressure(a,c),8*a/3*Math.log((3*c-1)/(3*b-1))+3/c-3/b];
+    case 24: {
+      const {fill,field,critical} = latticeLaw(a,b,c);
+      return [fill,field,critical];
+    }
     default: throw new RangeError("Unknown lab calculation");
   }
 }

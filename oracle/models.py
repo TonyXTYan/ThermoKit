@@ -8,7 +8,7 @@ from sympy_models import evaluate
 
 FILE = Path(__file__).with_suffix(".csv")
 HEADER = "id,a,b,c,d,e,f,g,x,y,z".split(",")
-ARITY = (7, 6, 7, 3, 5, 4, 5, 2, 3, 3, 4, 3, 4, 4, 6, 3, 2, 3, 4, 4, 1, 2, 3)
+ARITY = (7, 6, 7, 3, 5, 4, 5, 2, 3, 3, 4, 3, 4, 4, 6, 3, 2, 3, 4, 4, 1, 2, 3, 3)
 
 
 def reference_rows(rows):

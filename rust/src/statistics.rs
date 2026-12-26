@@ -109,3 +109,24 @@ pub fn isotherm(t: f64, a: f64, b: f64) -> Output {
     let area = 8. * t / 3. * (3. * (b - a) / (3. * a - 1.)).ln_1p() - 3. * (b - a) / (a * b);
     finite([p(a), p(b), area])
 }
+
+/// Grand-canonical square lattice with t = kBT/ε and mu = μ/ε. Return
+/// conditional occupation, h/J and the bulk zero-field kBTc/ε.
+pub fn lattice(t: f64, mu: f64, neighbours: f64) -> Output {
+    require(
+        bounded(t, 0.15, 1.2)
+            && bounded(mu, -3., -1.)
+            && bounded(neighbours, 0., 4.)
+            && neighbours.fract() == 0.,
+        "invalid lattice gas settings",
+    )?;
+    // The vacant site has unit weight. In this domain |log(weight)| ≤ 20.
+    let weight = ((neighbours + mu) / t).exp();
+    let coupling = 0.25; // J/ε
+    let field = 4. * coupling + mu / 2.;
+    finite([
+        weight / (1. + weight),
+        field / coupling,
+        2. * coupling / 2.0_f64.sqrt().ln_1p(),
+    ])
+}

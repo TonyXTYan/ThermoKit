@@ -94,5 +94,8 @@ Cell["Cavity T, wavelength (µm). Read the results in this order. Planck and Ray
 Cell[BoxData[RowBox[{"N","[",RowBox[{"LabResult","[",RowBox[{"22",",",RowBox[{"{",RowBox[{"5800",",","0.5"}],"}"}]}],"]"}],"]"}]], "Input"],
 Cell["Liquid and vapour", "Subsection"],
 Cell["Reduced T, two reduced molar volumes a ≤ b. Read the results in this order. Raw reduced pressures at a and b, integral of reduced pressure from a to b.", "Text"],
-Cell[BoxData[RowBox[{"N","[",RowBox[{"LabResult","[",RowBox[{"23",",",RowBox[{"{",RowBox[{"0.9",",","0.603401903178003",",","2.348842376202228"}],"}"}]}],"]"}],"]"}]], "Input"]
+Cell[BoxData[RowBox[{"N","[",RowBox[{"LabResult","[",RowBox[{"23",",",RowBox[{"{",RowBox[{"0.9",",","0.603401903178003",",","2.348842376202228"}],"}"}]}],"]"}],"]"}]], "Input"],
+Cell["Lattice gas", "Subsection"],
+Cell["At kBT/ε = 0.5 and μ/ε = −2, vary the number m of occupied neighbours on a square lattice. Each row gives the conditional probability that the site fills, the equivalent Ising field h/J and the bulk zero-field kBTc/ε. Why do the probabilities for m and 4−m add to one? Try changing the chemical potential.", "Text"],
+Cell[BoxData[RowBox[{"N","[",RowBox[{"Table","[",RowBox[{RowBox[{"LabResult","[",RowBox[{"24",",",RowBox[{"{",RowBox[{"0.5",",",RowBox[{"-","2"}],",","m"}],"}"}]}],"]"}],",",RowBox[{"{",RowBox[{"m",",","0",",","4"}],"}"}]}],"]"}],"]"}]], "Input"]
 }, WindowTitle -> "ThermoKit", StyleDefinitions -> "Default.nb"]

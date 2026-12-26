@@ -1,6 +1,6 @@
 # ThermoKit in Lean
 
-The [Lake package](../lean/) contains 72 machine-checked theorems. It uses
+The [Lake package](../lean/) contains 75 machine-checked theorems. It uses
 Lean 4.36.0 and its standard library. It has no external packages or
 submodules. The experiments still run entirely offline without Lean.
 
@@ -65,6 +65,7 @@ For the heat engine $T_h>T_c>0$ and both heats denote magnitudes. The reversible
 | Boltzmann distribution | [Boltzmann](../lean/ThermoKit/Statistics.lean) | 2 | Six-level normalisation and variance of a mixture |
 | Brownian motion | [Brownian](../lean/ThermoKit/Statistics.lean) | 2 | Projected mean square increment and Stokes scaling |
 | Ising magnet | [Ising](../lean/ThermoKit/Statistics.lean) | 2 | Local spin reversal and detailed balance |
+| Lattice gas | [Lattice](../lean/ThermoKit/Statistics.lean) | 3 | Bond energy mapping, particle–hole transformation and local detailed balance |
 | Quantum statistics | [Quantum](../lean/ThermoKit/Statistics.lean) | 2 | Classical corrections and Bose tail probability |
 | Blackbody radiation | [Radiation](../lean/ThermoKit/Statistics.lean) | 2 | Planck factor, peak wavelength and total flux scaling |
 | Liquid and vapour | [Phases](../lean/ThermoKit/Statistics.lean) | 2 | Critical isotherm and equivalence of equal areas and equal Gibbs energies |

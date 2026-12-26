@@ -1,16 +1,16 @@
 # What ThermoKit checks
 
-All 22 labs have JavaScript implementation tests, Lean theorems, SymPy
+All 23 labs have JavaScript implementation tests, Lean theorems, SymPy
 derivations, Rust calculations and Wolfram Language examples. The offline
 page runs JavaScript. You can check the models in the other languages
 without changing the browser or fetching submodules.
 
 | Method | Coverage | What a pass means |
 |---|---|---|
-| [Lean](lean.md) | 72 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
-| [SymPy](sympy.md) | 108 identities and 100 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
-| [Rust and WebAssembly](rust.md) | 23 calculations across 22 labs | Both builds agree with the reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
-| [Wolfram Language](../wolfram/README.md) | 33 identities, the same 100 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
+| [Lean](lean.md) | 75 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
+| [SymPy](sympy.md) | 113 identities and 105 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
+| [Rust and WebAssembly](rust.md) | 24 calculations across 23 labs | Both builds agree with the reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
+| [Wolfram Language](../wolfram/README.md) | 36 identities, the same 105 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
 | [Direct fluid checks](../oracle/check_fluids.py) | 1,528 water and 1,032 R134a settings | Interpolated heat, work and efficiency or COP stay within regression thresholds against direct CoolProp calculations. |
 
 ## Per-lab inventory
@@ -41,6 +41,7 @@ The [parameter table](rust.md#model-rows) gives units and input order.
 | [Boltzmann distribution](../tests/stat-distributions.test.mjs) | 2 | 2 | Partition function, mean level index, heat capacity in kB |
 | [Brownian motion](../tests/microstates.test.mjs) | 2 | 2 | Diffusivity (µm²/s), planar mean squared distance (µm²), RMS distance (µm) |
 | [Ising magnet](../tests/matter.test.mjs) | 2 | 2 | Flip cost in J units, Metropolis acceptance, bulk zero-field order |
+| [Lattice gas](../tests/lattice.test.mjs) | 3 | 5 | Local occupation probability, equivalent field h/J, critical kBTc/ε |
 | [Quantum statistics](../tests/stat-distributions.test.mjs) | 2 | 3 | Bose–Einstein, Maxwell–Boltzmann and Fermi–Dirac mean occupancies |
 | [Blackbody radiation](../tests/stat-distributions.test.mjs) | 2 | 2 | Planck and Rayleigh–Jeans radiance in W/(m² sr µm), emitted flux (W/m²) |
 | [Liquid and vapour](../tests/matter.test.mjs) | 2 | 3 | Raw reduced pressures at a and b, integral of reduced pressure from a to b |
@@ -89,7 +90,7 @@ coverage. This check counts models, not every branch of their implementations.
 The default numerical tolerance is `2e-11 × max(1, |reference|)`. The
 four-stroke integral allows `2e-9` on that scale in JavaScript and `2e-8`
 in the Wolfram Language check because their quadrature differs. Rust uses
-the default tolerance. Additional sweeps compare 1,260 control combinations
+the default tolerance. Additional sweeps compare 1,320 control combinations
 and 1,992 fluid settings between JavaScript and WebAssembly.
 
 The fluid balances start from enthalpies recorded at the JavaScript corners.
@@ -108,6 +109,13 @@ high-precision solution of the simultaneous pressure and area equations.
 coexistence solver against those endpoints and compare seeded trajectories
 after replay. See the [model documentation](../README.md#statistical-mechanics)
 for ensemble assumptions, units and finite-size limits.
+
+For the [lattice gas](lattice.md), the common calculation checks the
+unrounded conditional probability and the mapping to the Ising model.
+The [sampler tests](../tests/lattice-kernel.test.mjs) check the periodic
+stencil, threshold comparisons and counter-based replay. Run
+`python3 tests/lattice-gpu.py` with Chromium and Playwright to compare
+WebGL 2 via SwiftShader with the CPU, including a forced context loss.
 
 The Lean proofs do not certify floating-point execution. The shared
 calculations cover selected states and totals. Flywheel trajectories,

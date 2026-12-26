@@ -370,6 +370,26 @@ def statistical_mechanics():
         check("phases", "critical derivative", p.diff(v,i).subs({v:1,t:1}))
     check("phases", "Maxwell area primitive", (8*t/3*s.log(3*v-1)+3/v).diff(v)-p)
 
+    # Square lattice. Each end of a bond carries one quarter of the
+    # chemical term. Compare its grand energy in units of J = ε/4.
+    a,b,mu,m = s.symbols("a b mu m", real=True)
+    spin_a,spin_b,h = 2*a-1,2*b-1,2*(mu+2)
+    bond = -a*b - mu*(a+b)/4
+    ising = -spin_a*spin_b - h*(spin_a+spin_b)/4
+    check("lattice", "Ising field and offset", 4*bond - ising + 1 + mu)
+    # m occupied neighbours held fixed. The variance of a binary
+    # occupation is p(1−p), giving the conditional response to μ.
+    partition = 1+s.exp((mu+m)/t)
+    fill = 1/(1+s.exp(-(mu+m)/t))
+    check("lattice", "conditional occupation", t*s.log(partition).diff(mu) - fill)
+    check("lattice", "conditional response", t*fill.diff(mu) - fill*(1-fill))
+    check("lattice", "particle-hole symmetry", fill + fill.subs({mu:-4-mu, m:4-m}) - 1)
+    # The bulk zero-field critical point obeys Ising self-duality at K = J/kBT.
+    critical = 1/(2*s.asinh(1))
+    coupling = s.Rational(1,4)/critical
+    check("lattice", "critical temperature in ε units",
+          s.tanh(coupling).rewrite(s.exp) - s.exp(-2*coupling))
+
 
 def main():
     counts.clear()

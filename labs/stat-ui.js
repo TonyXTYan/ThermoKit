@@ -11,6 +11,7 @@ export function statViews(demo, select, change) {
   presets.replaceChildren();
   $("#resample").hidden = !demo.stats || demo.static;
   if (!demo.stats) return;
+  if (demo.credit) $("#compare").innerHTML = demo.credit;
   for (const [i,key] of demo.plots.entries()) {
     const button = document.createElement("button");
     button.className = "stat-plot";
@@ -97,10 +98,10 @@ export function statRender(run,plot,showMath,updateValues) {
   $("#energy").innerHTML = info.rows.map(([title,value])=>
     `<div><dt>${title}</dt><dd>${value}</dd></div>`).join("");
   $(".numbers p").textContent = info.note;
-  $("#compare").hidden = true;
+  $("#compare").hidden = !demo.credit;
   $("#try p").textContent = demo.tryIt;
   if (demo.static) return;
-  $("#previous").disabled = run.t === 0;
+  $("#previous").disabled = demo.name==="lattice" ? frame.history.length===1 : run.t === 0;
   $("#next").disabled = run.t >= run.end;
   const status = Math.floor(run.t / demo.clock.step + 1e-9)*demo.clock.step;
   $("#time").value = status;

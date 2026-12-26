@@ -30,5 +30,6 @@ test("a malformed fixture cannot silently select a valid calculation", () => {
   assert.throws(() => references(header+"8,1.5,4.5,0,0,0,0,0,1,2,3"), /flag/);
   assert.throws(() => references(header+"10,0.5,5,5,0,0,0,0,1,2,3"), /selector/);
   assert.throws(() => references(header+"11,100,200,300,250,0,0,1,1,2,3"), /padding/);
+  assert.throws(() => references(header+"24,0.5,-2,1.5,0,0,0,0,1,2,3"), /neighbour/);
   assert.throws(() => references(header+"13,300,6,50,50,0,0,0,1,,3"), /Invalid row/);
 });

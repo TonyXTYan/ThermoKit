@@ -419,3 +419,8 @@ article .contact-tex { margin:12px auto; font-size:20px }
   .stats #stage,.stats #chart { height:clamp(192px,26svh,248px) }
   :root:has(main.stats) { scroll-padding-top:calc(var(--head) + 560px) }
 }
+
+.lattice-grid,.bath-map { cursor:crosshair }
+#stage:has(.lattice-grid),#chart:has(.bath-map) { touch-action:none }
+#stat-start button { flex:1 0 28% }
+.stats #compare p+p { margin-top:6px }

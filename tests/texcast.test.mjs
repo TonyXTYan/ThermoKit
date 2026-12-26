@@ -214,3 +214,14 @@ test("flow keys follow their components when viewed from behind", () => {
     }
   }
 });
+
+test("a lattice slide with a changed bath matches its still in both directions", () => {
+  const component = player()["thermokit-lattice"], el = {};
+  const initial = {size:16,start:"slab",time:12,temp:.48,mu:-2};
+  const mounted = component.mount(el,initial,box);
+  for (const next of [{...initial,temp:.55,time:28},{...initial,mu:-1.8,time:3},initial]) {
+    mounted.update(next);
+    assert.equal(el.innerHTML,component.svg(next,box));
+  }
+  mounted.destroy();
+});

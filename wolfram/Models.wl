@@ -144,18 +144,24 @@ spectrum[t_,w_] := With[{c=299792458,h=662607015/10^42,l=w/10^6},
 rawPressure[t_,v_] := 8 t/(3 v-1)-3/v^2
 isotherm[t_,a_,b_] := {rawPressure[t,a],rawPressure[t,b],
   8 t/3 Log[(3 b-1)/(3 a-1)] + 3/b-3/a}
+(* At fixed neighbours the occupied site gains m bonds and one particle.
+   Energies are in ε units. The equivalent Ising coupling is ε/4. *)
+lattice[t_,mu_,m_] := With[{w=Exp[(m+mu)/t]},
+  {w/(1+w), 2 (mu+2), 1/(2 Log[1+Sqrt[2]])}]
 
 LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
-  If[id < 1 || id > 23, Return[$Failed]];
+  If[id < 1 || id > 24, Return[$Failed]];
   (* The original five-argument contact model is three-dimensional. *)
   If[id == 15 && Length[input] == 5, Return[LabResult[15,Append[input,3]]]];
   If[id == 15 && Length[input] == 7 && Take[input,-2] == {0,0},
     Return[LabResult[15,Take[input,5]]]];
-  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3}[[id]]},
+  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3}[[id]]},
     If[Length[input] < n || Length[input] > 7 ||
        !And @@ (TrueQ[# == 0] & /@ Drop[input,n]), Return[$Failed]]];
   {a,b,c,d,e,f,g} = PadRight[input,7];
   If[id == 15 && !MemberQ[{2,3}, f], Return[$Failed]];
+  If[id == 24 && (TrueQ[a < 3/20 || a > 6/5 || b < -3 || b > -1] ||
+      (NumberQ[c] && !MemberQ[Range[0,4],c])), Return[$Failed]];
   With[{binary = Switch[id, 3, f, 4|5|8, a, 7, d, _, 0],
         choice = Switch[id, 1, e, 10, a, _, 0]},
     If[!MemberQ[{0,1}, binary] || !MemberQ[{0,1,2}, choice], Return[$Failed]]];
@@ -168,6 +174,7 @@ LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
     13, tube[a,b,c,d], 14, gammaState[a,b,c,d], 15, contact[a,b,c,d,e,f],
     16, solid[a,b,c], 17, mixing[a,b], 18, levels[a,b,c], 19, brownian[a,b,c,d],
     20, ising[a,b,c,d], 21, occupations[a], 22, spectrum[a,b], 23, isotherm[a,b,c],
+    24, lattice[a,b,c],
     _, $Failed]
 ]
 End[]

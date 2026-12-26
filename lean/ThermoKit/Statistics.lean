@@ -157,4 +157,36 @@ theorem maxwell (fl fg vl vg p area : K) (isotherm : area = fl-fg) :
     area - p*(vg-vl) = 0 ↔ fl+p*vl = fg+p*vg := by grind
 
 end Phases
+
+namespace Lattice
+
+/-- Each endpoint contributes a quarter of its chemical term to a bond.
+With spins 2n−1, the grand energy of the bond in units J = ε/4 equals
+the Ising energy at h/J = 2(μ+2) up to a constant. Here μ is in ε units. -/
+theorem ising_bond [IsCharP K 0] (a b μ : K) :
+    let s := 2*a-1
+    let t := 2*b-1
+    let field := 2*(μ+2)
+    4*(-a*b-μ*(a+b)/4) = -s*t-field*(s+t)/4-(1+μ) := by
+  dsimp
+  grind
+
+/-- A periodic square lattice of L sites has 2L bonds. With N particles and B occupied
+bonds, the number of empty bonds is 2L−4N+B by inclusion and exclusion.
+Swapping particles and holes and reflecting μ about −2 shifts every grand
+energy by the same amount, which vanishes at the symmetry point. -/
+theorem particle_hole (L N B μ : K) :
+    -(2*L-4*N+B)-(-4-μ)*(L-N) = (-B-μ*N)+(μ+2)*L := by grind
+
+/-- At fixed neighbours, let z = exp(−(m+μ)/t) be the ratio of empty to
+occupied weights. Here m is the occupied neighbour count, μ is in ε units
+and t = kBT/ε. A conditional draw gives equal currents in both directions. -/
+theorem detailed_balance (empty occupied z : K)
+    (ratio : empty = z*occupied) (partition : 1+z ≠ 0) :
+    let fill := 1/(1+z)
+    empty*fill = occupied*(1-fill) := by
+  dsimp
+  grind
+
+end Lattice
 end ThermoKit

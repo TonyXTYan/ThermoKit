@@ -34,6 +34,7 @@ assert.ok(Number.isNaN(thermo_eval(0,0,...rows[0].inputs)));
 assert.ok(Number.isNaN(thermo_eval(1,3,...rows[0].inputs)));
 assert.ok(Number.isNaN(thermo_eval(1,0,1,300,0,3,0,0,0)));
 assert.ok(Number.isNaN(thermo_eval(15,2,600,300,1,2,.5,2.5,0)));
+assert.ok(Number.isNaN(thermo_eval(24,0,.5,-2,1.5,0,0,0,0)));
 assert.equal(thermo_eval(15,2,600,300,1,2,.5,0,0),thermo_eval(15,2,600,300,1,2,.5,3,0));
 console.log(rows.length+" cases each, maximum scaled errors: native "+nativeError+", WASM "+wasmError);
 
@@ -82,4 +83,5 @@ for (let i=0;i<60;i++) {
   crossCheck(23,between(.8,1.15),between(.5,1),between(1,4.5));
   crossCheck(15,between(150,900),between(150,900),between(.5,4),between(.5,4),between(0,1),2+i%2);
 }
+for (let i=0;i<60;i++) crossCheck(24,between(.15,1.2),between(-3,-1),i%5);
 console.log(count+" additional JS and WASM comparisons, peak scaled error "+peak);

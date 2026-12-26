@@ -77,6 +77,7 @@ pressure unit is kPa or N/m, so pressure times size is always in J.
 | 21 | Reduced energy (E − μ)/(kBT) > 0 | Bose–Einstein, Maxwell–Boltzmann and Fermi–Dirac mean occupancies |
 | 22 | Cavity T, wavelength (µm) | Planck and Rayleigh–Jeans radiance in W/(m² sr µm), emitted flux (W/m²) |
 | 23 | Reduced T, two reduced molar volumes a ≤ b | Raw reduced pressures at a and b, integral of reduced pressure from a to b |
+| 24 | kBT/ε, μ/ε, occupied neighbours (integer 0–4) | Conditional occupation probability, h/J, critical kBTc/ε |
 
 Flags are 0 or 1. The alternative to diesel is Otto in model 4 and petrol
 in model 5. The alternative to hydrogen is methane. Routing 0, 1 and 2
@@ -112,6 +113,9 @@ of a and b are J times size per mol² and size per mol respectively.
   When the temperatures nearly match, the individual entropy changes
   almost cancel. Rust combines the linear terms analytically and uses
   the series for the inverse hyperbolic tangent for small corrections.
+- Model 24 checks the local law before quantisation. The native tests
+  sum grand canonical weights over all 65,536 configurations on a
+  periodic 4 × 4 lattice to check each conditional fill probability.
 - [The build script](../rust/build.rs) reads numerical entries from the
   generated [CoolProp tables](../js/fluid-data.js) in this checkout.
   Rust independently interpolates saturation and superheat properties,
@@ -119,7 +123,7 @@ of a and b are J times size per mol² and size per mol respectively.
   bisection in superheated vapour. The JavaScript and Rust implementations
   share the data source. [Native tests](../rust/tests/numerics.rs) also
   use six direct CoolProp flash examples independent of the tabulation.
-- The [shared cases](../oracle/models.csv) exercise all 23 calculations.
+- The [shared cases](../oracle/models.csv) exercise all 24 calculations.
   The [fluid grid](../rust/tests/fluid-grid.mjs) compares JavaScript and
   WebAssembly for 1,992 settings. The comparison tolerance is
   `2e-11 × max(1, |reference|)`. This measures numerical agreement under

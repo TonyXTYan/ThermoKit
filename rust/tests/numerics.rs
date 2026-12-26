@@ -1,6 +1,6 @@
 use thermokit::cycles::Ignition::*;
 use thermokit::gas::{Dimension::*, Equation::*};
-use thermokit::{cycles, evaluate, flow, gas, steam};
+use thermokit::{cycles, evaluate, flow, gas, statistics, steam};
 
 fn near(x: f64, expected: f64, tol: f64) {
     assert!(
@@ -11,7 +11,7 @@ fn near(x: f64, expected: f64, tol: f64) {
 
 #[test]
 fn checked_reference_triples() {
-    let mut seen = [false; 23];
+    let mut seen = [false; 24];
     for (i, line) in include_str!("../../oracle/models.csv")
         .lines()
         .enumerate()
@@ -33,11 +33,11 @@ fn checked_reference_triples() {
 
 #[test]
 fn invalid_values_and_fractional_selectors_are_rejected() {
-    for id in 1..=23 {
+    for id in 1..=24 {
         assert!(evaluate(id, [f64::NAN; 7]).is_err());
         assert!(evaluate(id, [f64::INFINITY; 7]).is_err());
     }
-    for id in [0, 24, u32::MAX] {
+    for id in [0, 25, u32::MAX] {
         assert!(evaluate(id, [0.0; 7]).is_err());
     }
     for (id, p) in [
@@ -49,6 +49,10 @@ fn invalid_values_and_fractional_selectors_are_rejected() {
         (21, [0.; 7]),
         (22, [300., -1., 0., 0., 0., 0., 0.]),
         (23, [1., 0.3, 1., 0., 0., 0., 0.]),
+        (24, [0.5, -2., 1.5, 0., 0., 0., 0.]),
+        (24, [0.5, -2., 5., 0., 0., 0., 0.]),
+        (24, [0.5, -0.9, 1., 0., 0., 0., 0.]),
+        (24, [0.1, -2., 1., 0., 0., 0., 0.]),
         (1, [1., 300., 24., 3., 1.1, 0., 0.]),
         (2, [1., 300., 24., 2.5, 2., 2., 0.]),
         (3, [1., 600., 300., 2., 10., 0.1, 3.]),
@@ -71,6 +75,51 @@ fn invalid_values_and_fractional_selectors_are_rejected() {
             evaluate(id, p).is_err(),
             "accepted invalid id {id} settings"
         );
+    }
+}
+
+#[test]
+fn lattice_matches_ising_flip_rates() {
+    for t in [0.15, 0.55, 0.6, 1.2] {
+        for mu in [-3., -2.35, -2., -1.5, -1.] {
+            for m in [0., 1., 2., 3., 4.] {
+                let [fill, field, critical] = statistics::lattice(t, mu, m).unwrap();
+                let holes = statistics::lattice(t, -4. - mu, 4. - m).unwrap();
+                near(fill + holes[0], 1., 1e-15);
+                near((0.5 / critical).sinh(), 1., 1e-15);
+                // In J units T is four times larger. At stationarity the
+                // two Metropolis rates imply the same conditional mean.
+                let q = 2. * m - 4.;
+                let [cost, insert, _] = statistics::ising(4. * t, -1., q, field).unwrap();
+                let remove = statistics::ising(4. * t, 1., q, field).unwrap()[1];
+                near(cost / 4., -m - mu, 1e-15);
+                near(fill, insert / (insert + remove), 1e-15);
+            }
+        }
+    }
+}
+
+#[test]
+fn lattice_conditionals_from_the_full_grand_ensemble() {
+    // Enumerate all 4×4 periodic configurations, counting each bond
+    // once. Group their weights by the neighbourhood of site (0,0).
+    let (t, mu) = (0.6, -2.12);
+    let mut weights = [[0.; 2]; 5];
+    for state in 0..(1_u32 << 16) {
+        let site = |x: u32, y: u32| (state >> (4 * (y % 4) + x % 4)) & 1;
+        let mut bonds = 0;
+        for y in 0..4 {
+            for x in 0..4 {
+                bonds += site(x, y) * (site(x + 1, y) + site(x, y + 1));
+            }
+        }
+        let m = site(1, 0) + site(3, 0) + site(0, 1) + site(0, 3);
+        let grand = -f64::from(bonds) - mu * f64::from(state.count_ones());
+        weights[m as usize][site(0, 0) as usize] += (-grand / t).exp();
+    }
+    for (m, [empty, occupied]) in weights.into_iter().enumerate() {
+        let fill = statistics::lattice(t, mu, m as f64).unwrap()[0];
+        near(fill, occupied / (empty + occupied), 2e-12);
     }
 }
 
