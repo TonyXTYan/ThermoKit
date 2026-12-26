@@ -1,38 +1,48 @@
 # ThermoKit
 
-Explore thermodynamics with a piston, a pressure gauge and a live energy balance.
+Follow heat and work through a gas, a piston engine, a turbine or a refrigerator.
 
-**Open [dist/index.html](dist/index.html) in a browser.** Download the raw file if
-you are reading this on GitHub. The single file contains all four labs, the diagrams,
-the guides and the credits. No installation, network connection or submodules are needed.
+**Open [dist/index.html](dist/index.html) in a browser.** Download the raw file
+if you are reading this on GitHub. The single file contains all nine labs,
+diagrams, property tables, guides and credits. You can use it offline without
+installing software or fetching submodules.
 
-The first three labs start with a **3D ideal gas**. Choose **van der Waals** or **virial**
+Choose **Gas** for the gas laws and the first law, or **Engines** for power
+cycles, combustion and refrigeration. Append a fragment from the table to the
+address of the open file to go straight to that experiment.
+
+| Lab | Fragment | Try this |
+|---|---|---|
+| Gas laws | `#ideal-gas` | Select isochoric heating. In **Speeds**, compare 300 K with 1200 K. How far does the peak move? |
+| First law | `#first-law` | Raise the pressure before expanding, then swap the order. Compare work and the change in internal energy. |
+| Carnot | `#carnot` | Switch gas models at fixed reservoir temperatures and expansion ratio. Which changes, net work or efficiency? |
+| Otto & Diesel | `#engines` | Increase the flywheel inertia. What happens to the speed swing and net work? |
+| Stirling | `#stirling` | Turn heat recovery up to 100%. Compare the efficiency with the Carnot limit. |
+| Brayton | `#brayton` | Increase the pressure ratio. How much of the turbine output drives the compressor? |
+| Combustion | `#combustion` | Switch between methane and hydrogen at the same air ratio. Compare water and carbon dioxide in the exhaust. |
+| Rankine | `#rankine` | Increase steam superheat. How much liquid leaves the turbine? |
+| Refrigeration | `#refrigeration` | Switch from cooling to heating. Where does the extra heat come from? |
+
+**First law** starts automatically and holds at the end. The cycles repeat.
+Toggle **Repeat** beside the timeline to change this. Dragging the timeline or
+stepping to a corner pauses playback. Shared links with a position and devices
+set to reduce motion open paused. Add `play=off` to the lab parameters to
+disable autoplay, or `loop=off` to stop after a cycle.
+
+In **Otto & Diesel**, select a phase under the piston to inspect its midpoint.
+Use **Flywheel** to compare shaft speed against the lightest wheel. The
+**P–V** and **T–S** diagrams show work and heat over one ideal cycle.
+The [piston engine model](#piston-engines-and-flywheel) uses a fixed charge of air.
+
+### Gas laws, First law and Carnot
+
+These labs start with a **3D ideal gas**. Choose **van der Waals** or **virial**
 to see how attraction and excluded volume change the pressure. Switch to
 **2D** to confine the gas to a plane, where area takes the place of volume.
 The live equation labels each variable and substitutes the current readings.
 Follow the pressure calculation as you drag the piston or move a slider.
 For either interacting gas, the molar volume `v = V/n` in 3D becomes the
 molar area `v = A/n` in 2D.
-
-| Lab | Try this |
-|---|---|
-| Gas laws | Select isochoric heating. In **Speeds**, compare 300 K with 1200 K. How far does the peak move? |
-| First law | Raise the pressure before expanding, then swap the order. Compare the shaded work and the change in internal energy. |
-| Carnot engine | Switch gas models at the same reservoir temperatures and hot expansion ratio. Which changes, the net work or the efficiency? |
-| Piston engines | Compare Otto and Diesel with the same heat input and compression. Increase the flywheel inertia. What happens to the speed swing and net work? |
-
-**First law** starts automatically and holds at the end. **Carnot** and
-**Engines** repeat. Toggle **Repeat** beside the timeline to change this.
-Dragging the timeline or stepping to a corner pauses playback. Shared links
-with a position and devices set to reduce motion open paused. Add `play=off`
-to the lab parameters to disable autoplay, or `loop=off` to stop after a cycle.
-
-In **Engines**, select a phase under the piston to inspect its midpoint.
-Use **Flywheel** to compare shaft speed against the lightest wheel. The
-**P–V** and **T–S** diagrams show work and heat over one ideal cycle.
-The [piston engine model](#piston-engines-and-flywheel) uses a fixed charge of air.
-
-### Gas laws, First law and Carnot
 
 Choose **Spectrum** to compare the blackbody colour of a room, a lamp filament,
 the Sun and a hot star. Watch the peak cross the visible band. Why does a
@@ -78,8 +88,9 @@ To embed a lab from a copy you host, use a relative URL such as this one.
 
 ## Physics and limits
 
-The first three labs follow a fixed amount of monatomic gas through
-a sequence of equilibrium states on reversible paths. The gauge uses the selected equation of state.
+Gas laws, First law and Carnot follow a fixed amount of monatomic gas
+through equilibrium states on reversible paths. The gauge uses the selected
+equation of state.
 The pressure dial has a fixed logarithmic scale. Each long tick increases
 the reading tenfold. The plots adapt their axes to the experiment.
 The models assume a single classical gas phase throughout. They omit
@@ -165,7 +176,7 @@ the same work. Playback follows the path and cannot predict engine power.
 ### Particle colour
 
 The dots share the gas temperature. The false-colour palette interpolates
-logarithmically between fixed reference temperatures in the three gas labs.
+logarithmically between reference temperatures in Gas laws, First law and Carnot.
 The controls use equal distances for equal ratios of (T + 180 K), leaving
 room for both laboratory and stellar temperatures. The bar previews the
 gas colour at each position, with 5 K steps in the linked setting. In **Gas laws**, it sets the final temperature
@@ -228,7 +239,7 @@ inspired the two diagrams and heat-pump mode.
 ### Piston engines and flywheel
 
 The **Carnot** lab describes a thermodynamic limit independent of the
-mechanism. The **Engines** lab connects an ideal air cycle to a crank,
+mechanism. **Otto & Diesel** connects an ideal air cycle to a crank,
 flywheel and steady load. This is a closed air-standard cycle in one turn.
 It replaces combustion and gas exchange with heat transfers and neglects
 friction and the inertia of the piston and rod. It does not simulate the
@@ -266,11 +277,76 @@ variation without changing the cycle work. The animation integrates
 dθ/ω in slow motion and holds each instantaneous isochore for one
 display second. The rpm readout always follows the energy calculation.
 
+### Stirling and heat recovery
+
+One kilogram of ideal air expands isothermally at Tₕ and compresses
+isothermally at T꜀. Each isotherm contributes `w = RT ln(v₂/v₁)`. The
+fixed-volume transfers between chambers do no work, so for expansion
+ratio r the net work is `R(Tₕ − T꜀) ln r`. Here R = 0.287 kJ/(kg·K)
+and cᵥ = 2.5R. Both chambers share a single modelled gas temperature.
+
+The regenerator stores a fraction ε of `cᵥ(Tₕ − T꜀)` during cooling and
+returns it during heating. The external heat supply is therefore
+`RTₕ ln r + (1 − ε)cᵥ(Tₕ − T꜀)`. Perfect recovery gives the Carnot
+efficiency. Tests integrate the P–v loop and check the energy balance
+of the gas and regenerator together.
+
+### Brayton gas turbine and combustion
+
+For each kilogram of dry inlet air, the burner mixes methane or hydrogen
+with oxygen and nitrogen in an O₂ to N₂ mole ratio of 1 to 3.76. The air
+ratio λ is the air supplied divided by the amount required for complete
+combustion. Increasing λ reduces fuel mass per kilogram of air. The model
+uses the lower heating value derived from gas formation enthalpies, so
+water leaves as vapour. It omits dissociation, other emissions and heat
+losses. Tests check the products against the balanced reactions and
+conservation of mass.
+
+The turbine model treats the stream as ideal air throughout, neglecting
+the added fuel mass. Air enters at 300 K and 100 kPa. Burning at constant
+pressure raises its temperature by `qᵢₙ/cₚ`, with cₚ = 1.0045 kJ/(kg·K).
+For pressure ratio r the isentropic compression temperature ratio is
+`r^(2/7)`. Divide the ideal temperature rise by compressor efficiency
+and multiply the ideal expansion drop by turbine efficiency. Each shaft
+work magnitude is cₚ times its temperature change. Net work equals turbine
+output minus compressor input. Tests recover `η = 1 − r^(−2/7)` when both
+machines are ideal. The final leg represents fresh air replacing exhaust.
+
+### Rankine steam and vapour compression
+
+Follow one kilogram through steady components. Heat entering the fluid
+and shaft work leaving it are positive. Neglecting kinetic and potential
+energy changes gives `Δh = q − w` in kJ/kg. Heat exchangers operate at
+constant pressure. On T–s and logarithmic P–h diagrams, the saturation
+curve encloses liquid–vapour mixtures. Quality x is the vapour mass
+fraction. A dash indicates a single phase outside the curve.
+
+**Rankine** pumps saturated liquid water isentropically to boiler pressure.
+The boiler heats, vaporises and optionally superheats it. Turbine work
+equals the ideal isentropic enthalpy drop times turbine efficiency. The
+condenser returns the water to saturated liquid. Subtract pump work from
+turbine work and divide by boiler heat to obtain efficiency.
+
+**Refrigeration** compresses saturated R134a vapour. Compressor input is
+the ideal enthalpy rise divided by compressor efficiency. The condenser
+releases heat and the expansion valve drops pressure at fixed enthalpy.
+The evaporator absorbs heat as the remaining liquid boils. Cooling COP
+divides this absorbed heat by compressor input. Heating COP is one larger
+because the condenser delivers the absorbed heat plus the input work.
+
+Both labs interpolate [property tables](js/fluid-data.js) generated with
+[CoolProp](https://coolprop.org/). For the pump, integrating `dh = v dP`
+at constant entropy retains the first pressure correction to specific
+volume. Tests compare the cycle corners with direct CoolProp evaluations
+and check heat and work along each leg. The timeline illustrates process
+order and does not represent residence time.
+
 ## Build and check
 
-Edit the physics in [js/thermo.js](js/thermo.js) and [js/engine.js](js/engine.js).
-The lab interface lives in [labs/](labs/).
-The definition of each experiment lives in [models.js](labs/models.js).
+The [physics modules](js/) calculate the states and energy transfers.
+[Lab definitions](labs/models.js) and [system controls](labs/systems.js)
+connect the models to the [interface](labs/).
+
 Use Node.js 22.7 or newer. The build and tests use only Node's standard library.
 
 ```sh
@@ -286,6 +362,11 @@ with 50-digit decimal arithmetic. Run `python3 oracle/reference.py --check` to
 reproduce them with the Python standard library. The optional browser test
 `python3 tests/browser.py` uses Playwright and Chromium to exercise the bundled
 file offline at phone and desktop widths.
+
+To verify the water and R134a tables, install `CoolProp==7.2.0` in a Python
+environment and run `python3 oracle/fluids.py --check`. Running the script
+without `--check` regenerates the tables. CoolProp is optional for development.
+The standalone labs and Node.js tests read the bundled data directly.
 
 ## Reuse
 

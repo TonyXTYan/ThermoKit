@@ -34,7 +34,7 @@ export function guide(name, dim = 3, model = "ideal", gas = {}) {
 
   const engine = `<h3>Two reservoirs and four reversible legs</h3>
     <p>Start with 1 mol in 10 ${unit}. Set the expansion ratio on the hot isotherm. Follow an adiabat to the cold reservoir, compress isothermally, then return along the second adiabat.</p>
-    <p>The Carnot cycle gives a limit on efficiency. Its equations require no specific mechanism. In a working piston engine, a flywheel can store energy as the gas expands and return it during compression. Open the Engines lab to try it.</p>
+    <p>The Carnot cycle gives a limit on efficiency. Its equations require no specific mechanism. In a working piston engine, a flywheel can store energy as the gas expands and return it during compression. Open Otto &amp; Diesel to try it.</p>
     <p>The reservoirs stay at least 5 K apart. The hot reservoir can be up to six times as hot as the cold one to keep the piston stroke visible. Moving one beyond these limits also moves the other.</p>
     <p>The adiabats join points of equal entropy. The cold stroke must undo the hot stroke’s entropy change. ${ideal ? "For a hot expansion ratio r the entropy gain is ΔS = nR ln r." : "The two isotherms can therefore have different " + size + " ratios."}</p>
     <p>Over a cycle, net work on P–${x} equals net heat on T–S. Each is the signed area inside its loop. Efficiency is 1 − T<sub>c</sub>/Tₕ for every model.</p>
@@ -65,5 +65,7 @@ export function guide(name, dim = 3, model = "ideal", gas = {}) {
 export const credits = `<h3>Physics</h3>
   <p><a href="https://www.bipm.org/en/measurement-units/si-defining-constants">BIPM defining constants</a> for R = N<sub>A</sub> k<sub>B</sub>. See also OpenStax, <a href="https://openstax.org/books/university-physics-volume-2/pages/3-3-first-law-of-thermodynamics">First Law of Thermodynamics</a> and <a href="https://openstax.org/books/university-physics-volume-2/pages/4-5-the-carnot-cycle">The Carnot Cycle</a>.</p>
   <p>The blackbody display uses Planck’s law, the <a href="https://doi.org/10.1080/2165347X.2013.796351">Wyman, Sloan and Shirley colour matching approximation</a> and the <a href="https://physics.nist.gov/cgi-bin/cuu/Value?bwien">Wien wavelength displacement constant</a>.</p>
+  <p>The combustion model uses gas formation enthalpies from the NIST Chemistry WebBook for <a href="https://webbook.nist.gov/cgi/cbook.cgi?ID=C74828&amp;Mask=1">methane</a>, <a href="https://webbook.nist.gov/cgi/cbook.cgi?ID=C124389&amp;Mask=1">carbon dioxide</a> and <a href="https://webbook.nist.gov/cgi/cbook.cgi?ID=C7732185&amp;Mask=1">water vapour</a>.</p>
+  <p>The steam and refrigeration labs use water and R134a property tables generated with <a href="https://coolprop.org/">CoolProp 7.2.0</a>. The tables travel with the lab and work offline.</p>
   <h3>Design and teaching</h3>
   <p>Settings, playback and page themes adapted from <a href="https://github.com/TonyXTYan/QMKit">QMKit</a> by Tony Yan, with the offline file checks based on <a href="https://github.com/TonyXTYan/SRKit">SRKit</a>’s approach. The <a href="https://learncheme.github.io/demos/CarnotCycleIdealGas/">LearnChemE ideal-gas Carnot lab</a> inspired the switchable diagrams and heat pump. The apparatus, diagrams and gas calculations here are original.</p>`;

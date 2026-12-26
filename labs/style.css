@@ -253,3 +253,37 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 @media(pointer:coarse) {
   .kelvin input { font-size:16px; height:32px }
 }
+
+/* Workspace tabs and the active set of experiments. */
+#groups { flex:none }
+#lab-tabs { position:relative; padding-left:16px; gap:2px; align-items:center }
+#lab-tabs::before { content:""; position:absolute; left:0; height:24px; width:1px; background:var(--line) }
+#lab-tabs a { font-size:14px; padding:5px 10px; border:none; border-radius:var(--corner) }
+#lab-tabs a[aria-current] { background:var(--trough) }
+#lab-picker { display:none }
+#try a { display:inline-block; font-size:14px; margin-top:8px }
+.system #phases button { padding-inline:8px }
+.system #readings>div { padding-inline:clamp(9px,1.25vw,24px) }
+.system #compare dl { margin-top:6px; font-size:14px }
+.system .balance span { font-size:16px }
+.system #legend { gap:3px 10px }
+#legend .boundary { border-top:2px dashed var(--soft) }
+#stage .plant-unit:hover { filter:drop-shadow(0 0 3px var(--edge)) }
+@media(prefers-reduced-motion:no-preference) {
+  .system:not(.still) .stream { stroke-dasharray:8 8; animation:airflow .65s linear infinite }
+}
+@keyframes airflow { to { stroke-dashoffset:-32 } }
+@media(max-width:1099px) {
+  #lab-tabs { display:none }
+  #lab-picker { display:block; width:auto; margin-right:auto; height:34px; min-height:34px; max-width:210px; font-size:14px; padding:0 7px }
+}
+@media(max-width:700px) {
+  #lab-picker { margin-left:auto; margin-right:4px; font-size:16px; max-width:calc(100% - 168px) }
+  .system #readings>div { padding-inline:0 }
+}
+@media(max-width:370px) {
+  #lab-picker { max-width:calc(100% - 145px) }
+  .system #phases button { padding-inline:6px; font-size:12px }
+}
+#related { display:inline-flex; align-items:center; padding:0 10px; min-height:36px; font-size:14px; border:1px solid var(--edge); border-radius:var(--corner); text-decoration:none }
+#related:hover { border-color:var(--ink) }

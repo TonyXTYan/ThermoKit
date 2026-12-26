@@ -6,6 +6,55 @@ import { labs, gas, first, engine } from "../labs/models.js";
 import { pressureMax } from "../labs/chart.js";
 import { R, corrections } from "../js/thermo.js";
 import { position } from "../labs/particles.js";
+import { balance, systemMath, systemSummary } from "../labs/system-ui.js";
+
+function checkSystemFrame({ demo, frame, params }) {
+  const { path, gas, leg, t } = frame;
+  const label = demo.name + " at " + t;
+  const { P, T, v, s, h, Q, W, quality } = gas;
+  assert.ok([P, T, v, s, h, Q, W].every(Number.isFinite), label);
+  assert.ok(P > 0 && T > 0 && v > 0, label);
+  assert.ok(quality === null || (quality >= 0 && quality <= 1), label);
+  const initial = path.states[0];
+  // The closed Stirling system includes the regenerator. Steady machines
+  // exchange shaft work and heat with a flowing kilogram of fluid.
+  const delta = demo.name === "stirling" ? gas.u - initial.u + gas.stored : h - initial.h;
+  assert.ok(Math.abs(Q - W - delta) < 1e-8, label);
+  if (t === 4) {
+    assert.ok(Math.abs(delta) < 1e-8 && Math.abs(Q - path.W) < 1e-8, label);
+    assert.ok(Math.abs(path.heat - path.rejected - W) < 1e-8, label);
+    for (const field of ["P", "T", "v", "s"]) assert.equal(gas[field], initial[field], label);
+  }
+
+  const math = systemMath(demo, frame, params);
+  const info = balance(demo, frame);
+  const summary = systemSummary(demo, frame);
+  assert.equal(math.readings.length, 5);
+  assert.equal(info.heading, demo.steady ? "Mass balance" : "Energy balance");
+  if (demo.steady) {
+    const { fuelMass, products, lhv } = path.burn;
+    const exhaust = Object.values(products).reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(1 + fuelMass - exhaust) < 1e-9);
+    assert.ok(Math.abs(path.states[2].h - path.states[1].h - fuelMass * lhv) < 1e-8);
+    assert.ok(math.equation.includes(path.burn.symbol));
+    assert.ok(info.rows.includes((exhaust * 1000).toFixed(1) + " g"));
+  } else {
+    assert.ok(demo.phases[leg], label);
+    assert.ok(Math.abs(Number(math.readings[1][2]) - T) < .05001, label);
+    assert.ok(info.rows.includes(Math.abs(delta).toFixed(1) + " kJ/kg"), label);
+    const result = demo.name === "refrigeration"
+      ? ((params.task === "heating" ? path.rejected : path.heat) / -path.W).toFixed(2)
+      : (100 * path.W / path.heat).toFixed(1) + "%";
+    assert.ok(math.substitution.includes(result), label);
+    assert.ok(summary.includes(Math.abs(path.W).toFixed(1) + " kJ/kg"), label);
+  }
+  const stage = demo.pictures.stage(frame, false);
+  assert.match(stage, /id="heat-description"/);
+  const plots = demo.plots.map(plot => demo.pictures.chart(frame, plot));
+  for (const output of [stage, ...plots, math.equation, math.substitution, ...math.readings.flat(), ...Object.values(info), summary]) {
+    assert.doesNotMatch(String(output), /NaN|Infinity|undefined|null|\[object/, label);
+  }
+}
 
 for (const demo of labs) {
   test(`${demo.name} settings, playback and SVG stay in range`, () => {
@@ -22,10 +71,15 @@ for (const demo of labs) {
         assert.equal(run.t, 0);
         run.seek(0.5);
         assert.deepEqual(run.frame.gas, mid);
-        for (const t of [0, 0.37, 1, run.end - 0.2, run.end + 1]) {
+        const times = demo.system ? [0, .37, 1, 1.5, 2, 2.5, 3, 3.8, 5] : [0, 0.37, 1, run.end - 0.2, run.end + 1];
+        for (const t of times) {
           run.seek(t);
           const f = run.frame;
           assert.equal(run.t, Math.min(t, run.end));
+          if (demo.system) {
+            checkSystemFrame(run);
+            continue;
+          }
           const { V, T, P, n, Q, W, dU } = f.gas;
           assert.ok(V <= f.capacity && P <= pressureMax(f));
           const { excluded, attraction, third } = corrections(f.gas);

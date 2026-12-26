@@ -2,6 +2,7 @@ import { choice, define, range } from "./kit/define.js";
 import { state, process, paths, carnot, defaultInteractions } from "../js/thermo.js";
 import { hottest, gasFloor, firstFloor, hotFloor, coldLimits } from "./temperature.js";
 import { engineCycle } from "../js/engine.js";
+import { systems } from "./systems.js";
 import { crank } from "./crank.js";
 import { crankTimeline } from "./machine.js";
 import { chamber } from "./chamber.js";
@@ -108,7 +109,7 @@ export const engine = define({
 });
 
 export const machine = define({
-  name: "engines", title: "Piston engines", tab: "Engines",
+  name: "engines", title: "Piston engines", tab: "Otto & Diesel",
   line: "Compare Otto and Diesel cycles with ideal air. Change the flywheel inertia and watch the shaft speed.",
   pictures: { stage: crank, chart }, clock: clock(4),
   params: {
@@ -124,4 +125,9 @@ export const machine = define({
   },
 });
 
-export const labs = [gas, first, engine, machine];
+const processLabs = systems.map(spec => define({
+  ...spec, system: true, clock: clock(4),
+  simulate(params) { return simulation({ path: spec.calculate(params) }); },
+}));
+
+export const labs = [gas, first, engine, machine, ...processLabs];

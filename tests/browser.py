@@ -18,6 +18,21 @@ def serve(route):
         route.abort()
 
 
+def select_lab(page, name):
+    group = "gas" if name in ["ideal-gas", "first-law"] else "engines"
+    tab = f'#groups a[data-group="{group}"]'
+    if not page.get_attribute(tab, "aria-current"):
+        page.click(tab)
+        page.wait_for_selector(tab + "[aria-current]")
+    link = f'#lab-tabs a[data-lab="{name}"]'
+    if page.is_visible("#lab-picker"):
+        page.select_option("#lab-picker", name)
+    else:
+        page.click(link)
+    page.wait_for_selector(link + "[aria-current]", state="attached")
+    assert page.input_value("#lab-picker") == name
+
+
 def chamber_colours(page):
     return page.eval_on_selector("#stage", """stage => {
         const swatch = document.createElementNS(stage.namespaceURI, "g");
@@ -116,7 +131,7 @@ with sync_playwright() as playwright:
     assert page.input_value("#volume") == "23.5" and "300.0 K" in page.inner_text("#readings")
     assert page.is_visible("#stage .flow-out") and page.is_hidden("#stage .flow-in")
     assert page.is_visible("#stage .reference") and page.is_hidden("#stage .direction")
-    page.click('nav a[href="#first-law"]')
+    select_lab(page, "first-law")
     page.wait_for_selector("#route")
     assert page.is_disabled("#remove-heat") and page.is_enabled("#add-heat")
     page.click("#add-heat")
@@ -132,7 +147,7 @@ with sync_playwright() as playwright:
     page.click("#play")
     page.wait_for_function("Number(document.querySelector('#time').value) > 1.05")
     page.click("#play")
-    page.click('nav a[href="#carnot"]')
+    select_lab(page, "carnot")
     page.wait_for_selector("#mode")
     page.fill("#time", "1.5")
     assert page.is_disabled("#add-heat") and page.is_disabled("#remove-heat")
@@ -166,8 +181,7 @@ with sync_playwright() as playwright:
     for width in [320, 390, 768, 1024, 1440]:
         page.set_viewport_size({"width": width, "height": 820})
         for name in ["ideal-gas", "first-law", "carnot", "engines"]:
-            page.click(f'nav a[href="#{name}"]')
-            page.wait_for_selector(f'nav a[aria-current][href="#{name}"]')
+            select_lab(page, name)
             assert page.evaluate("document.body.scrollWidth <= innerWidth"), (width, name)
             assert "NaN" not in page.inner_text("body")
             assert page.is_visible("#stage")
@@ -177,7 +191,7 @@ with sync_playwright() as playwright:
                 assert page.is_visible("#chart") and page.is_hidden("#stage")
                 page.click("#chamber-view")
                 assert page.is_visible("#stage") and page.is_hidden("#chart")
-    page.click('nav a[href="#carnot"]')
+    select_lab(page, "carnot")
     page.wait_for_selector("#mode")
     for width in [390, 1280]:
         page.set_viewport_size({"width": width, "height": 720})
@@ -205,7 +219,7 @@ with sync_playwright() as playwright:
     page.click('#dim button[value="3"]')
     assert page.input_value("#time") == "2" and page.inner_text("#energy") != planar
     page.click('#dim button[value="2"]')
-    page.click('nav a[href="#carnot?dim=2"]')
+    select_lab(page, "carnot")
     page.wait_for_selector("#mode")
     page.fill("#time", "1.5")
     page.click("#plot-view")
@@ -262,7 +276,7 @@ with sync_playwright() as playwright:
     page.goto(link)
     page.wait_for_selector('#correction-view[aria-pressed="true"]')
     assert "Third virial" in page.text_content("#chart")
-    page.click('nav a[href^="#carnot"]')
+    select_lab(page, "carnot")
     page.wait_for_selector("#mode")
     assert page.input_value("#model") == "virial"
     page.fill("#hot", "900")
@@ -310,7 +324,7 @@ with sync_playwright() as playwright:
     page.keyboard.press("Escape")
     page.select_option("#model", "virial")
     for name, field in [("first-law", "#route"), ("carnot", "#mode")]:
-        page.click(f'nav a[href^="#{name}"]')
+        select_lab(page, name)
         page.wait_for_selector(field)
         assert page.input_value("#a") == "600" and page.input_value("#b") == "0.37"
         assert "0.1369 m⁴/mol²" in page.inner_text("#coefficients")
@@ -348,14 +362,14 @@ with sync_playwright() as playwright:
     url = page.input_value("article input")
     assert "colour=blackbody" in url
     page.keyboard.press("Escape")
-    page.click('nav a[href^="#first-law"]')
+    select_lab(page, "first-law")
     page.wait_for_selector("#route")
     assert page.input_value("#colour") == "blackbody"
     page.fill("#startT", "1200")
     page.fill("#time", "2")
     assert "visible" in page.inner_text("#blackbody-key")
     page.click("#theme")
-    page.click('nav a[href^="#carnot"]')
+    select_lab(page, "carnot")
     page.wait_for_selector("#mode")
     page.fill("#time", "2")
     assert "9.66 µm" in page.inner_text("#blackbody-key")
@@ -528,6 +542,70 @@ with sync_playwright() as playwright:
     page.wait_for_selector("#mode")
     assert page.input_value("#time") == "0" and page.inner_text("#play") == "Play"
 
+    # Carnot and all the machines share one workspace.
+    assert page.get_attribute('#groups a[data-group="engines"]', "aria-current")
+    select_lab(page, "stirling")
+    assert page.is_visible("#stage .regenerator")
+    page.fill("#regeneration", "100")
+    assert "66.7%" in page.inner_text("#substitution")
+    page.click("#switch")
+    assert page.is_visible("#chart .process-marker")
+
+    # The combustor inherits the compressor settings and preserves turbine efficiency.
+    select_lab(page, "brayton")
+    page.select_option("#fuel", "hydrogen")
+    page.fill("#excess", "3.5")
+    page.fill("#ratio", "15")
+    page.fill("#turbine", "83")
+    page.click("#related")
+    page.wait_for_selector(".burner-core")
+    assert "H₂" in page.text_content("#equation") and page.is_hidden("#timeline")
+    assert page.locator("#chart .product").last.get_attribute("width") == "0"
+    assert page.input_value("#ratio") == "15" and page.input_value("#excess") == "3.5"
+    page.click("#outlet-view")
+    assert "Outlet temperature" in page.text_content("#chart")
+    page.fill("#excess", "4")
+    page.click("#related")
+    page.wait_for_selector(".gas-turbine")
+    assert page.input_value("#fuel") == "hydrogen" and page.input_value("#excess") == "4"
+    assert page.input_value("#turbine") == "83"
+
+    # Hold a click over a redraw of the running diagram.
+    page.emulate_media(reduced_motion="no-preference")
+    select_lab(page, "rankine")
+    page.wait_for_function("Number(document.querySelector('#time').value) > 0.02")
+    box = page.locator('#stage .plant-unit[data-leg="1"]').bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, delay=110)
+    assert page.input_value("#time") == "1.5" and page.inner_text("#play") == "Play"
+    assert "Wet steam" in page.inner_text("#internal")
+    page.fill("#superheat", "0")
+    page.click("#ph-view")
+    assert page.is_visible("#chart .saturation")
+    page.click("#share")
+    steam_url = page.input_value("article input")
+    assert "#rankine?" in steam_url and "plot=ph" in steam_url
+    page.keyboard.press("Escape")
+    page.click("#reset")
+    page.goto(steam_url)
+    page.wait_for_selector('#ph-view[aria-pressed="true"]')
+    assert page.input_value("#superheat") == "0" and page.input_value("#time") == "1.5"
+    assert page.inner_text("#play") == "Play"
+    with page.expect_download() as event:
+        page.click("#save")
+    svg = ET.parse(event.value.path()).getroot()
+    assert "Rankine" in svg[0].text and svg.find(".//*[@class='saturation']") is not None
+
+    page.emulate_media(reduced_motion="reduce")
+    select_lab(page, "refrigeration")
+    assert "3.22" in page.inner_text("#substitution") and "5.26" in page.inner_text("#compare")
+    page.select_option("#task", "heating")
+    assert "4.22" in page.inner_text("#substitution") and "6.26" in page.inner_text("#compare")
+    page.click("#phases button:nth-child(3)")
+    assert "Mixture" in page.inner_text("#internal")
+    page.click("#credits")
+    assert "CoolProp" in page.inner_text("article") and "NIST Chemistry" in page.inner_text("article")
+    page.keyboard.press("Escape")
+
     # A mouse drag cannot catch the browser scrolling and cancelling a touch.
     phone = browser.new_page(offline=True, is_mobile=True, has_touch=True,
                              viewport={"width": 390, "height": 844}, reduced_motion="reduce")
@@ -598,7 +676,7 @@ with sync_playwright() as playwright:
     assert phone.locator("#chart").bounding_box()["height"] >= 160
     assert phone.eval_on_selector("#substitution", "el => el.scrollWidth <= el.clientWidth")
     assert phone.evaluate("document.body.scrollWidth <= innerWidth")
-    phone.tap('nav a[href="#engines"]')
+    select_lab(phone, "engines")
     phone.wait_for_selector(".flywheel")
     assert phone.is_visible("#stage") and phone.is_hidden("#chart")
     phone.tap('#cycles [value="diesel"]')
@@ -610,6 +688,21 @@ with sync_playwright() as playwright:
     assert phone.eval_on_selector("nav", "el => el.scrollWidth <= el.clientWidth")
     phone.tap("#chamber-view")
     assert phone.is_visible(".flywheel")
+
+    select_lab(phone, "rankine")
+    phone.tap('#stage .plant-unit[data-leg="1"]')
+    assert phone.input_value("#time") == "1.5" and "Wet steam" in phone.inner_text("#internal")
+    phone.tap("#ph-view")
+    assert phone.is_visible("#chart .saturation")
+    for lab, plot in [("refrigeration", "#switch"), ("brayton", "#plot-view"),
+                      ("combustion", "#outlet-view"), ("stirling", "#switch")]:
+        select_lab(phone, lab)
+        assert phone.is_visible("#stage") and phone.is_hidden("#chart")
+        phone.tap(plot)
+        assert phone.is_visible("#chart") and phone.is_hidden("#stage")
+        assert phone.evaluate("document.body.scrollWidth <= innerWidth")
+    select_lab(phone, "first-law")
+    assert phone.is_visible("#piston") and phone.is_hidden("#related")
     browser.close()
 assert not errors, errors
 print("Browser passed with only the standalone document supplied")

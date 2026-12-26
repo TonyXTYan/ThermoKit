@@ -266,12 +266,50 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 @media(pointer:coarse) {
   .kelvin input { font-size:16px; height:32px }
 }
+
+/* Workspace tabs and the active set of experiments. */
+#groups { flex:none }
+#lab-tabs { position:relative; padding-left:16px; gap:2px; align-items:center }
+#lab-tabs::before { content:""; position:absolute; left:0; height:24px; width:1px; background:var(--line) }
+#lab-tabs a { font-size:14px; padding:5px 10px; border:none; border-radius:var(--corner) }
+#lab-tabs a[aria-current] { background:var(--trough) }
+#lab-picker { display:none }
+#try a { display:inline-block; font-size:14px; margin-top:8px }
+.system #phases button { padding-inline:8px }
+.system #readings>div { padding-inline:clamp(9px,1.25vw,24px) }
+.system #compare dl { margin-top:6px; font-size:14px }
+.system .balance span { font-size:16px }
+.system #legend { gap:3px 10px }
+#legend .boundary { border-top:2px dashed var(--soft) }
+#stage .plant-unit:hover { filter:drop-shadow(0 0 3px var(--edge)) }
+@media(prefers-reduced-motion:no-preference) {
+  .system:not(.still) .stream { stroke-dasharray:8 8; animation:airflow .65s linear infinite }
+}
+@keyframes airflow { to { stroke-dashoffset:-32 } }
+@media(max-width:1099px) {
+  #lab-tabs { display:none }
+  #lab-picker { display:block; width:auto; margin-right:auto; height:34px; min-height:34px; max-width:210px; font-size:14px; padding:0 7px }
+}
+@media(max-width:700px) {
+  #lab-picker { margin-left:auto; margin-right:4px; font-size:16px; max-width:calc(100% - 168px) }
+  .system #readings>div { padding-inline:0 }
+}
+@media(max-width:370px) {
+  #lab-picker { max-width:calc(100% - 145px) }
+  .system #phases button { padding-inline:6px; font-size:12px }
+}
+#related { display:inline-flex; align-items:center; padding:0 10px; min-height:36px; font-size:14px; border:1px solid var(--edge); border-radius:var(--corner); text-decoration:none }
+#related:hover { border-color:var(--ink) }
 </style>
 </head>
 <body>
 <header>
   <span class="brand">ThermoKit</span>
-  <nav aria-label="Labs"></nav>
+  <nav id="groups" aria-label="Labs">
+    <a data-group="gas">Gas</a><a data-group="engines">Engines</a>
+  </nav>
+  <nav id="lab-tabs" aria-label="Experiments"></nav>
+  <select id="lab-picker" aria-label="Experiment"></select>
   <button id="theme" aria-label="Toggle theme" title="Toggle theme"></button>
 </header>
 <main>
@@ -284,6 +322,9 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
       <button id="chamber-view" aria-controls="device">Chamber</button>
       <button id="plot-view" value="pv" aria-controls="plot">P–V</button>
       <button id="switch" value="ts" aria-controls="plot" title="Temperature and entropy">T–S</button>
+      <button id="ph-view" value="ph" aria-controls="plot" title="Pressure and enthalpy" hidden>P–h</button>
+      <button id="products-view" value="products" aria-controls="plot" hidden>Exhaust</button>
+      <button id="outlet-view" value="outlet" aria-controls="plot" hidden>Temperature</button>
       <button id="wheel-view" value="flywheel" aria-controls="plot" hidden>Flywheel</button>
       <button id="speed-view" value="speeds" aria-controls="plot">Speeds</button>
       <button id="spectrum-view" value="spectrum" aria-controls="plot">Spectrum</button>
@@ -348,6 +389,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
         <div id="cycles" role="group" aria-label="Cycle" hidden>
           <button value="otto">Otto</button><button value="diesel">Diesel</button>
         </div>
+        <a id="related" hidden></a>
         <button id="motion"></button>
         <button id="reset">Reset</button>
       </div>
@@ -448,11 +490,221 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## CoolProp
+
+The offline water and R134a property tables in `js/fluid-data.js` were
+generated with [CoolProp](https://coolprop.org/) 7.2.0 (HEOS backend).
+The optional generator is in `oracle/fluids.py`. ThermoKit uses its own
+interpolation and cycle code. The library is only needed for regenerating
+the tables. See Bell et al., [Pure and Pseudo-pure Fluid Thermophysical
+Property Evaluation and the Open-Source Thermophysical Property Library
+CoolProp](https://doi.org/10.1021/ie4033999).
+
+MIT License
+
+Copyright (c) 2012-2018 Ian H. Bell and other CoolProp developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 </script>
 <script>
 "use strict";
-// labs/heat.js
+// labs/navigation.js
 const module0 = (() => {
+// Two workspaces share one set of controls and playback. Keep the existing
+// fragment names for saved experiments and for links to individual cycles.
+function navigation(labs) {
+  const groups = document.querySelector("#groups");
+  const tabs = document.querySelector("#lab-tabs");
+  const picker = document.querySelector("#lab-picker");
+  const air = new Set(["brayton", "combustion"]);
+  const group = lab => ["ideal-gas","first-law"].includes(lab.name) ? "gas" : "engines";
+  const last = { gas: "ideal-gas", engines: "carnot" };
+  tabs.innerHTML = labs.map(lab => `<a data-lab="${lab.name}">${lab.tab}</a>`).join("");
+  const links = [...tabs.querySelectorAll("a")];
+  picker.onchange = () => {
+    const target = links.find(link => link.dataset.lab === picker.value);
+    location.hash = target.hash;
+  };
+
+  return function update(demo, params) {
+    const active = group(demo);
+    last[active] = demo.name;
+    for (const [i, lab] of labs.entries()) {
+      const link = links[i];
+      const shared = air.has(demo.name) && air.has(lab.name)
+        ? ["ratio", "compressor", "turbine", "fuel", "excess"] : ["dim","model","a","b","colour","startT"];
+      const query = new URLSearchParams();
+      for (const k of shared) {
+        if (lab.params[k] && k in params && params[k] !== lab.params[k].value) query.set(k, params[k]);
+      }
+      link.href = "#" + lab.name + (query.size ? "?" + query : "");
+      link.hidden = group(lab) !== active;
+      if (lab === demo) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    for (const link of groups.querySelectorAll("a")) {
+      link.href = links.find(item => item.dataset.lab === last[link.dataset.group]).hash;
+      if (active === link.dataset.group) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    if (picker.dataset.group !== active) {
+      picker.dataset.group = active;
+      picker.innerHTML = labs.filter(lab => group(lab) === active)
+        .map(lab => `<option value="${lab.name}">${lab.tab}</option>`).join("");
+    }
+    picker.value = demo.name;
+  };
+}
+
+return {navigation};
+})();
+// labs/system-ui.js
+const module1 = (() => {
+// All quantities in these labs refer to 1 kg of working fluid or inlet air.
+const fixed = (value, digits = 1) => Number(value.toFixed(digits)).toFixed(digits).replace("-", "−");
+const pct = n => fixed(100 * n) + "%";
+const amount = x => fixed(x) + " kJ/kg";
+const kPa = s => Number(s.P.toPrecision(5));
+const row = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+const quotient = (a,b,result) => `<span>${fixed(a)} / ${fixed(b)}</span> <strong>≈ ${result}</strong>`;
+
+function systemMath(demo, { path, gas: s }, params) {
+  const { heat, W, rejected, efficiency, burn, states } = path;
+  if (demo.steady) {
+    const methane = burn.fuel === "methane";
+    return {
+      equation: methane ? "CH₄ + 2O₂ → CO₂ + 2H₂O" : "2H₂ + O₂ → 2H₂O",
+      readings: [
+        ["λ", "Air ratio", fixed(burn.excess,2), "×"],
+        ["m", "Fuel", fixed(1000 * burn.fuelMass,2), "g"],
+        ["T₂", "Inlet", fixed(states[1].T), "K"],
+        ["T₃", "Outlet", fixed(states[2].T), "K"],
+        ["Q", "Heat", fixed(heat), "kJ"],
+      ],
+      substitution: `<span>${fixed(1000 * burn.fuelMass,2)} g × ${fixed(burn.lhv/1000,2)} kJ/g</span> <strong>≈ ${fixed(heat)} kJ</strong>`,
+    };
+  }
+  const cold = demo.name === "refrigeration";
+  const heating = params.task === "heating";
+  const stirling = demo.name === "stirling";
+  const output = heating ? rejected : heat;
+  const result = cold ? fixed(output / -W,2) : pct(efficiency);
+  const readings = [
+    ["P", "Pressure", kPa(s), "kPa"],
+    ["T", "Temperature", fixed(s.T), "K"],
+    stirling ? ["v", "Volume", fixed(s.v,3), "m³/kg"] : ["h", "Enthalpy", fixed(s.h), "kJ/kg"],
+    [path.dome ? "s" : "Δs", "Entropy", fixed(s.s,3), "kJ/(kg·K)"],
+    path.dome ? ["x", "Vapour", s.quality === null ? "—" : pct(s.quality), ""]
+      : ["w", "Work", fixed(s.W), "kJ/kg"],
+  ];
+  return {
+    readings,
+    equation: cold ? `<var>COP</var> = <var>${heating ? "Qₕ" : "Q꜀"}</var> / <var>Wᵢₙ</var>`
+      : "<var>η</var> = <var>Wₙₑₜ</var> / <var>Qᵢₙ</var>",
+    substitution: cold ? quotient(output, -W, result) : quotient(W, heat, result),
+  };
+}
+
+function balance(demo, { path, gas: s }) {
+  if (demo.steady) {
+    const { burn } = path;
+    return {
+      heading: "Mass balance", law: "Air + fuel = exhaust",
+      detail: row("Lower heating value", fixed(burn.lhv/1000,2) + " MJ/kg"),
+      rows: row("Dry air", "1000.0 g") + row("Fuel", fixed(burn.fuelMass*1000) + " g")
+        + row("Wet exhaust",fixed(1000 * (1 + burn.fuelMass)) + " g"),
+      note: "Complete combustion with excess oxygen. Water leaves as vapour.",
+    };
+  }
+  const stirling = demo.name === "stirling";
+  const delta = stirling ? s.u - path.states[0].u + s.stored : s.h - path.states[0].h;
+  return {
+    heading: "Energy balance", law: stirling ? "Δu + Δe = q − w" : "Δh = q − w",
+    detail: stirling ? row("In regenerator",amount(s.stored)) : row("Working fluid",path.dome ? demo.fluid + " · " + s.phase : demo.fluid),
+    rows: row("Net heat so far",amount(s.Q)) + row(stirling ? "Gas work" : "Shaft work",amount(s.W))
+      + row(stirling ? "Change in stored energy" : "Enthalpy change",amount(delta)),
+    note: stirling ? "The energy includes both the gas and the regenerator."
+      : "Heat in and shaft work out are positive. All values are per kilogram.",
+  };
+}
+
+function systemSummary(demo, { path }) {
+  const { states, heat, rejected, W } = path;
+  if (demo.steady) {
+    const { burn } = path;
+    return `<h2>Excess air</h2><p>The reaction above uses just enough oxygen. With ${fixed(burn.excess,2)} times the required air, ${fixed(1000*burn.products.O2)} g of oxygen passes through unused.</p>
+      <p>At ${kPa(states[1])} kPa, heat raises the air temperature by ${fixed(states[2].T - states[1].T)} K in the turbine model.</p>`;
+  }
+  const cold = demo.name === "refrigeration";
+  const headline = cold ? "Cooling and heating" : "One full cycle";
+  const rows = cold ? [["Heat absorbed",heat],["Compressor input",-W],["Heat delivered",rejected]]
+    : [["Heat supplied",heat],["Heat rejected",rejected],["Net work",W]];
+  let note;
+  if (cold) {
+    const ideal = states[0].T / (states[2].T - states[0].T);
+    note = `Cooling COP ${fixed(path.cop,2)} · Heating COP ${fixed(path.cop+1,2)}. At the same evaporating and condensing temperatures, the Carnot limits are ${fixed(ideal,2)} and ${fixed(ideal+1,2)} respectively.`;
+  } else if (demo.name === "rankine") {
+    const outlet = states[3];
+    note = `The turbine delivers ${amount(states[2].h-outlet.h)}. ${outlet.quality === null ? "Superheated steam leaves the turbine." : "Liquid at the outlet accounts for " + pct(1-outlet.quality) + " of the mass."}`;
+  } else if (demo.name === "brayton") {
+    note = `The turbine produces ${amount(path.gross)}. The compressor uses ${amount(path.drive)}, or ${pct(path.drive/path.gross)} of that output.`;
+  } else {
+    note = `The regenerator recovers ${amount(path.recovered)} each cycle. At full recovery the efficiency reaches the Carnot limit of ${pct(path.carnot)}.`;
+  }
+  return `<h2>${headline}</h2><dl>${rows.map(([name,value]) => row(name,amount(value))).join("")}</dl><p>${note}</p>`;
+}
+
+const fuels = `<h3>Fuel and air</h3>
+  <p>The burner uses a basis of 1 kg of air. Dry air is approximated by one mole of oxygen for every 3.76 moles of nitrogen. The air ratio λ divides the amount supplied by the amount needed for complete combustion. Above one, extra oxygen and nitrogen absorb some of the energy.</p>
+  <p>Each gram of methane releases about 50 kJ and each gram of hydrogen about 120 kJ, assuming the water stays gaseous. These are lower heating values calculated from the formation enthalpies of the gases. Hydrogen has no carbon in this reaction. The model omits other emissions and the energy required to produce the fuel.</p>
+  <p>The outlet estimate uses ΔT = q / cₚ with constant cₚ = 1.0045 kJ/(kg·K) for air. The chemistry accounts for the fuel mass. The turbine model neglects that small addition to the air stream, changes in heat capacity, dissociation, heat loss and pressure drop. This is an air-standard estimate of turbine inlet temperature.</p>`;
+const fluids = `<h3>Following a kilogram of fluid</h3>
+  <p>The timeline follows one kilogram through steady components. Heat entering the fluid and shaft work leaving it count as positive. Neglecting changes in kinetic and gravitational energy, the first law gives Δh = q − w.</p>
+  <p>On T–s the axes are temperature and specific entropy. P–h shows pressure on a logarithmic scale against specific enthalpy. The saturation curve bounds the mixture of liquid and vapour. Inside it, x is the vapour mass fraction. A dash means quality is undefined in that single phase.</p>
+  <p>Properties are interpolated from tables generated with CoolProp. The paths within machines illustrate changes between the inlet and outlet. Playback speed does not measure residence time. Pressure drops in heat exchangers are neglected.</p>`;
+
+const systemGuides = {
+  stirling: `<h3>Two isotherms and two transfers</h3>
+    <p>One kilogram of ideal air expands at the hot temperature and compresses at the cold temperature. As the air moves between chambers, the total volume stays fixed. The drawing divides that volume between the two pistons and shows a single mean gas temperature.</p>
+    <p>At fixed temperature w = RT ln(v₂/v₁). The net work is R(Tₕ − T꜀) ln r, where r is the expansion ratio. Air uses R = 0.287 and cᵥ = 2.5R in kJ/(kg·K).</p>
+    <p>The regenerator stores a fraction ε of cᵥ(Tₕ − T꜀) while the air cools. It returns that energy during heating. Only the shortfall needs external heat. The balance includes both gas energy u and energy e stored in the regenerator. At ε = 1 the efficiency reaches 1 − T꜀/Tₕ.</p>`,
+  combustion: fuels,
+  brayton: `<h3>One shaft, two machines</h3>
+    <p>Air enters at 300 K and 100 kPa. The compressor spends shaft work raising the pressure. The combustor adds heat at constant pressure. The turbine expands the hot gas back to the inlet pressure and drives both the compressor and the load.</p>
+    <p>For an ideal compressor the temperature ratio is the pressure ratio raised to 2/7. Divide its ideal temperature rise by compressor efficiency. Multiply the ideal expansion temperature drop by turbine efficiency. Work per kilogram equals cₚ times the corresponding temperature change in magnitude.</p>
+    <p>The final leg accounts for the heat carried away as fresh air replaces exhaust. It closes the air-standard diagram. The exhaust does not recirculate in the drawing. The paths inside the compressor and turbine are illustrative polytropes.</p>` + fuels,
+  rankine: `<h3>Turning steam into work</h3>
+    <p>An ideal pump raises the pressure of liquid water. Heating brings the liquid to the chosen boiling point, then turns it into steam at constant pressure and temperature. Superheat measures how far the steam temperature rises above that boiling point.</p>
+    <p>The turbine delivers an adjustable fraction of the ideal isentropic enthalpy drop. The condenser removes heat until only saturated liquid remains. Net work is turbine output minus pump input. Efficiency divides net work by boiler heat.</p>
+    <p>The boiler and condenser temperatures set saturation pressures. The pump calculation retains the first pressure correction to liquid specific volume.</p>` + fluids,
+  refrigeration: `<h3>Moving heat uphill</h3>
+    <p>The compressor takes in saturated R134a vapour. Its work equals the ideal isentropic enthalpy rise divided by compressor efficiency. Heat leaves through the condenser until the refrigerant is saturated liquid.</p>
+    <p>The valve reduces pressure at fixed enthalpy. Some liquid flashes into vapour. In the evaporator, the remaining liquid boils as it takes up heat from the cold space.</p>
+    <p>Refrigerator COP divides heat absorbed by compressor work. Heat pump COP instead uses heat delivered. The delivered heat includes the compressor work, so heating COP is exactly one larger. COP can exceed one because the device moves heat.</p>
+    <p>For a reversible Carnot refrigerator, COP = T꜀/(Tₕ − T꜀). The comparison uses the evaporating and condensing temperatures in kelvin as the two reservoir temperatures.</p>` + fluids,
+};
+
+return {systemMath, balance, systemSummary, systemGuides};
+})();
+// labs/heat.js
+const module2 = (() => {
 // Q is cumulative along a path. An action adds (+1) or removes (−1) heat
 // relative to the current state, even if the total Q has the opposite sign.
 function nextHeat(run, sign) {
@@ -491,7 +743,7 @@ function nextHeat(run, sign) {
 return {nextHeat};
 })();
 // labs/kit/define.js
-const module1 = (() => {
+const module3 = (() => {
 // Adapted from QMKit demos/kit/define.js, MIT © 2026 Tony Yan. See THIRD_PARTY_NOTICES.md and tools/from-qmkit.mjs.
 /**
  * A setting on a slider: `[least, most, step]`, then its starting value.
@@ -562,9 +814,9 @@ function settle(demo, given = {}, from = defaults(demo)) {
 return {range, choice, define, defaults, settle};
 })();
 // labs/kit/run.js
-const module2 = (() => {
+const module4 = (() => {
 // Adapted from QMKit demos/kit/run.js, MIT © 2026 Tony Yan. See THIRD_PARTY_NOTICES.md and tools/from-qmkit.mjs.
-const { settle } = module1;
+const { settle } = module3;
 
 /** Random numbers from 0 up to 1 that are the same every time for the same seed (mulberry32). */
 function randomFrom(seed) {
@@ -659,7 +911,7 @@ const stepOf = (demo, end) => demo.clock.step ?? (Number.isFinite(end) ? end / 2
 return {randomFrom, Run, stepOf};
 })();
 // labs/machine.js
-const module3 = (() => {
+const module5 = (() => {
 // The cycle is drawn slowly enough to follow. Advance in proportion to
 // shaft speed during motion, then hold dead centre to show heat transfer.
 function crankTimeline(path) {
@@ -736,7 +988,7 @@ const machineGuide = `<h3>A piston, a crank and a flywheel</h3>
 return {crankTimeline, cycleName, machineMath, machineSummary, machineGuide};
 })();
 // labs/flywheel.js
-const module4 = (() => {
+const module6 = (() => {
 const light = 0.04; // kg m²
 const left = 82, right = 484, top = 48, base = 254;
 const text = (x, y, value, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${value}</text>`;
@@ -805,7 +1057,7 @@ function flywheelChart({ path, gas }) {
 return {flywheelChart};
 })();
 // js/thermo.js
-const module5 = (() => {
+const module7 = (() => {
 // Reversible, quasistatic paths of a fixed amount of monatomic gas.
 // Q enters the gas and W is done by the gas. 1 kPa·L = 1 (N/m)·m² = 1 J.
 // The molar gas constant R = N_A k_B in J/(mol K), from the defining SI constants
@@ -1035,8 +1287,8 @@ function carnot(n, hot, cold, ratio, V0 = 10, reverse = false, dim = 3, model = 
 return {R, defaultInteractions, virialCoefficients, corrections, state, entropyChange, process, paths, carnot};
 })();
 // labs/temperature.js
-const module6 = (() => {
-const { R } = module5;
+const module8 = (() => {
+const { R } = module7;
 
 const hottest = 40000;
 const temperatureKeys = ["startT", "finalT", "hot", "cold"];
@@ -1092,8 +1344,8 @@ function positionAt(T, { min, max }) {
 return {hottest, temperatureKeys, gasFloor, firstFloor, hotFloor, coldLimits, temperatureChange, temperatureRange, travel, temperatureAt, positionAt};
 })();
 // js/engine.js
-const module7 = (() => {
-const { R } = module5;
+const module9 = (() => {
+const { R } = module7;
 
 // Air-standard closed cycle. Ideal diatomic air with three translational
 // and two rotational degrees of freedom gives Cv = 5nR/2 and γ = 7/5.
@@ -1220,8 +1472,1066 @@ function engineCycle({ cycle = "otto", compression = 10, heat = 750, inertia = 0
 
 return {engineCycle};
 })();
+// js/stirling.js
+const module10 = (() => {
+// Closed Stirling cycle, per kg of ideal diatomic air. Pressure in kPa,
+// v in m³/kg and specific energies in kJ/kg. Five active degrees of freedom.
+const R = 0.287;
+const cv = 2.5 * R;
+
+function stirling({ hot = 900, cold = 300, ratio = 2, regeneration = 80 } = {}) {
+  for (const [name, value, min, max] of [
+    ["Hot reservoir (K)", hot, 500, 1500], ["Cold reservoir (K)", cold, 250, 450],
+    ["Expansion ratio", ratio, 1.2, 4], ["Regeneration (%)", regeneration, 0, 100],
+  ]) {
+    if (!Number.isFinite(value) || value < min || value > max) throw new RangeError(name + " out of range");
+  }
+
+  // Select the charge so the end of cold compression is at 100 kPa.
+  const vMin = R * cold / 100, vMax = vMin * ratio;
+  const capacity = cv * (hot - cold);
+  const recovered = regeneration / 100 * capacity;
+  const loss = capacity - recovered;
+  // W = ∫ P dv = RT ln(v₂/v₁) on each isotherm. The two fixed-volume
+  // transfers do no net piston work. Only unrecovered heat crosses the
+  // external boundary of the gas and regenerator on each isochore.
+  const expansion = R * hot * Math.log(ratio);
+  const compression = R * cold * Math.log(ratio);
+  const heat = expansion + loss, rejected = compression + loss;
+  const W = expansion - compression;
+
+  function state(T, v, work, stored, Q) {
+    return { T, v, P: R * T / v, u: cv * T, h: (cv + R) * T,
+      s: cv * Math.log(T / hot) + R * Math.log(v / vMin),
+      W: work, stored, Q, phase: "Air", quality: null };
+  }
+  const states = [
+    state(hot, vMin, 0, 0, 0),
+    state(hot, vMax, expansion, 0, expansion),
+    state(cold, vMax, expansion, recovered, expansion - loss),
+    state(cold, vMin, W, recovered, W - loss),
+    state(hot, vMin, W, 0, W),
+  ];
+
+  // Linear volume travel on each isotherm and linear temperature change
+  // on each isochore. The teaching timeline has no physical time scale.
+  function at(t) {
+    if (!Number.isFinite(t) || t < 0 || t > 4) throw new RangeError("Position outside the cycle");
+    if (Number.isInteger(t)) return states[t];
+    const i = Math.floor(t), f = t - i;
+    const a = states[i], b = states[i + 1];
+    if (i % 2 === 0) {
+      const v = a.v + (b.v - a.v) * f;
+      const w = R * a.T * Math.log(v / a.v);
+      return state(a.T, v, a.W + w, a.stored, a.Q + w);
+    }
+    return state(a.T + (b.T - a.T) * f, a.v, a.W,
+      a.stored + (b.stored - a.stored) * f, a.Q + (b.Q - a.Q) * f);
+  }
+  return { cycle: "stirling", states, at, kinds: ["isothermal", "isochoric", "isothermal", "isochoric"],
+    hot, cold, ratio, regeneration, vMin, vMax, capacity, recovered, heat, rejected,
+    Q: W, W, efficiency: W / heat, carnot: 1 - cold / hot };
+}
+
+return {stirling};
+})();
+// js/brayton.js
+const module11 = (() => {
+// Combustion and the open gas turbine share a basis of 1 kg of dry inlet
+// air, represented as O₂ + 3.76 N₂. Molar masses in kg/kmol.
+// Standard formation enthalpies in kJ/mol from the NIST Chemistry WebBook
+// for gaseous methane, water and carbon dioxide. Water stays vapour (LHV).
+const H = 1.008, C = 12.011, O = 15.999, N = 14.007;
+const fuels = {
+  methane: { carbon: 1, hydrogen: 4, formation: -74.87, symbol: "CH₄" },
+  hydrogen: { carbon: 0, hydrogen: 2, formation: 0, symbol: "H₂" },
+};
+const R = 0.287, cp = 3.5 * R, T0 = 300, P0 = 100;
+
+function combustion(fuel, excess) {
+  if (!Object.hasOwn(fuels, fuel)) throw new RangeError("Unknown fuel");
+  if (!Number.isFinite(excess) || excess < 1) throw new RangeError("Complete lean combustion needs λ ≥ 1");
+  const { carbon: c, hydrogen: h, formation, symbol } = fuels[fuel];
+  const oxygen = c + h / 4;
+  const mass = c * C + h * H;
+  const stoich = oxygen * (2 * O + 3.76 * 2 * N) / mass;
+  const fuelMass = 1 / (stoich * excess);
+  const amount = fuelMass / mass;
+  const products = {
+    CO2: amount * c * (C + 2 * O),
+    H2O: amount * h / 2 * (2 * H + O),
+    O2: amount * (excess - 1) * oxygen * 2 * O,
+    N2: amount * excess * oxygen * 3.76 * 2 * N,
+  };
+  const lhv = 1000 * (393.51 * c + 241.826 * h / 2 + formation) / mass;
+  return { fuel, symbol, excess, stoich, fuelMass, products, lhv, heat: lhv * fuelMass };
+}
+
+// Air-standard Brayton model with steady flow. The burner adds the fuel's
+// lower heating value to the air. Fuel mass is included in the chemistry
+// balance, but the turbine uses constant-cp air throughout. The return leg
+// represents replacement of the exhaust by ambient air.
+function brayton({ ratio = 10, compressor = 85, turbine = 90,
+  fuel = "methane", excess = 3.2 } = {}) {
+  for (const [value, lo, hi] of [[ratio, 2, 25], [compressor, 76, 100], [turbine, 80, 100], [excess, 2.5, 4.5]]) {
+    if (!Number.isFinite(value) || value < lo || value > hi) throw new RangeError("Outside the gas turbine settings");
+  }
+  const burn = combustion(fuel, excess);
+  const heat = burn.heat;
+  const r = ratio ** (R / cp);
+  const T2 = T0 * (1 + (r - 1) * 100 / compressor);
+  const T3 = T2 + heat / cp;
+  const T4 = T3 * (1 - (1 - 1 / r) * turbine / 100);
+  const rejected = cp * (T4 - T0), W = heat - rejected;
+  const kinds = ["compressor", "combustor", "turbine", "exhaust"];
+  function state(T, P, Q) {
+    return { T, P, v: R * T / P, h: cp * T, s: cp * Math.log(T / T0) - R * Math.log(P / P0),
+      Q, W: Q - cp * (T - T0), phase: "Air", quality: null };
+  }
+  const states = [state(T0, P0, 0), state(T2, P0 * ratio, 0), state(T3, P0 * ratio, heat),
+    state(T4, P0, heat), state(T0, P0, W)];
+  function at(t) {
+    if (!Number.isFinite(t) || t < 0 || t > 4) throw new RangeError("Position outside the cycle");
+    if (Number.isInteger(t)) return states[t];
+    const i = Math.floor(t), f = t - i, a = states[i], b = states[i + 1];
+    // Interpolate log pressure and log temperature on the work legs.
+    // This traces an effective polytrope between calculated endpoints.
+    if (i % 2 === 0) return state(a.T * (b.T / a.T) ** f, a.P * (b.P / a.P) ** f, a.Q);
+    return state(a.T + f * (b.T - a.T), a.P, a.Q + f * (b.Q - a.Q));
+  }
+  return { cycle: "brayton", states, at, kinds, burn, ratio, compressor, turbine, heat,
+    rejected, W, Q: W, efficiency: W / heat, drive: cp * (T2 - T0), gross: cp * (T3 - T4) };
+}
+
+return {combustion, brayton};
+})();
+// js/fluid-data.js
+const module12 = (() => {
+// Computed by oracle/fluids.py with CoolProp 7.2.0. See THIRD_PARTY_NOTICES.md.
+const water = {
+  start: 30, step: 5, over: [5.0,10.0,20.0,30.0,40.0,50.0,60.0,80.0,100.0,120.0,140.0,160.0,180.0,200.0],
+  // p, hf, sf, vf, [water dT/dp and −dlnv/dp at constant s], hg, vg
+  sat: [
+    [4.24697084,125.733973,0.43675486,0.00100441321,2.20930673e-05,4.41103332e-07,2555.5452,32.8782849],
+    [5.62901611,146.633856,0.505130333,0.00100604529,2.5652788e-05,4.35625069e-07,2564.54844,25.2052649],
+    [7.38493807,167.533036,0.572401737,0.0010078866,2.91068883e-05,4.31264952e-07,2573.51032,19.515144],
+    [9.59499884,188.434781,0.638614151,0.00100992474,3.24840152e-05,4.27903501e-07,2582.42566,15.2520716],
+    [12.3519458,209.341761,0.703808626,0.00101214963,3.58076224e-05,4.25442579e-07,2591.28889,12.0269149],
+    [15.7621015,230.256262,0.768023105,0.00101455302,3.90972237e-05,4.23801412e-07,2600.09406,9.5642779],
+    [19.9464343,251.180352,0.831293107,0.00101712822,4.23693158e-05,4.22913541e-07,2608.83487,7.66722862],
+    [25.0415981,272.116007,0.893652225,0.0010198698,4.56380706e-05,4.2272445e-07,2617.50466,6.19354491],
+    [31.20093,293.065193,0.955132498,0.00102277342,4.89158674e-05,4.23189692e-07,2626.0964,5.03954181],
+    [38.5953958,314.029934,1.01576468,0.00102583571,5.22137071e-05,4.24273407e-07,2634.60272,4.12894483],
+    [47.414474,335.012353,1.07557843,0.00102905409,5.55415408e-05,4.25947133e-07,2643.01588,3.40515794],
+    [57.8669717,356.014704,1.13460247,0.00103242671,5.8908534e-05,4.28188856e-07,2651.32779,2.8258389],
+    [70.1817658,377.039386,1.19286466,0.00103595239,6.23232815e-05,4.30982243e-07,2659.53001,2.35905838],
+    [84.6084663,398.088964,1.25039209,0.00103963054,6.57939861e-05,4.34316035e-07,2667.61375,1.98055641],
+    [101.417997,419.166163,1.30721114,0.00104346115,6.93286077e-05,4.38183566e-07,2675.56988,1.67176613],
+    [120.903092,440.273882,1.36334751,0.0010474447,7.29349914e-05,4.42582386e-07,2683.38899,1.41837866],
+    [143.378713,461.41519,1.41882626,0.00105158221,7.66209785e-05,4.47513975e-07,2691.06134,1.20929279],
+    [169.182379,482.593323,1.47367185,0.00105587515,8.03945052e-05,4.52983542e-07,2698.57699,1.03584058],
+    [198.67442,503.811692,1.52790816,0.0010603255,8.42636927e-05,4.58999881e-07,2705.92577,0.891212226],
+    [232.238152,525.073876,1.58155849,0.0010649357,8.82369301e-05,4.65575307e-07,2713.0973,0.770025989],
+    [270.279977,546.383624,1.63464566,0.00106970865,9.23229547e-05,4.72725632e-07,2720.08111,0.66800447],
+    [313.22942,567.744862,1.68719196,0.00107464775,9.653093e-05,4.80470213e-07,2726.86656,0.581729329],
+    [361.539099,589.16169,1.73921923,0.00107975688,0.000100870524,4.88832041e-07,2733.44297,0.508454323],
+    [415.68464,610.638393,1.79074888,0.00108504043,0.000105351989,4.97837891e-07,2739.79955,0.445961934],
+    [476.164538,632.179442,1.8418019,0.00109050334,0.000109986248,5.07518528e-07,2745.92545,0.392452796],
+    [543.499979,653.789507,1.89239894,0.00109615107,0.000114784981,5.17908966e-07,2751.80973,0.346459941],
+    [618.234621,675.473466,1.94256031,0.00110198969,0.000119760726,5.29048793e-07,2757.44135,0.306781949],
+    [700.934351,697.236416,1.99230605,0.00110802589,0.00012492698,5.40982572e-07,2762.80914,0.272430547],
+    [792.187007,719.083691,2.04165596,0.00111426701,0.000130298323,5.53760304e-07,2767.90176,0.242589348],
+    [892.602104,741.020876,2.09062964,0.00112072111,0.000135890546,5.67437993e-07,2772.70764,0.21658119],
+    [1002.81054,763.053826,2.13924655,0.00112739704,0.000141720798,5.82078308e-07,2777.21493,0.193842172],
+    [1123.46429,785.188695,2.18752606,0.00113430445,0.000147807756,5.97751352e-07,2781.41141,0.173900915],
+    [1255.23616,807.431951,2.23548751,0.00114145393,0.000154171818,6.14535584e-07,2785.28444,0.156361926],
+    [1398.81948,829.790417,2.28315025,0.00114885706,0.000160835318,6.32518886e-07,2788.8209,0.140892198],
+    [1554.9279,852.271294,2.33053375,0.00115652649,0.000167822782,6.51799831e-07,2792.00702,0.127210367],
+    [1724.29518,874.882208,2.3776576,0.00116447611,0.000175161221,6.72489177e-07,2794.82839,0.115077912],
+    [1907.67499,897.631244,2.42454167,0.00117272114,0.000182880473,6.94711633e-07,2797.26977,0.104291974],
+    [2105.84088,920.527007,2.47120615,0.00118127827,0.000191013599,7.18607962e-07,2799.31504,0.0946794884],
+    [2319.58617,943.57867,2.51767164,0.00119016589,0.000199597356,7.44337489e-07,2800.94705,0.0860923575],
+    [2549.72401,966.796044,2.56395929,0.00119940422,0.000208672748,7.72081104e-07,2802.1475,0.0784034777],
+    [2797.0875,990.189655,2.61009089,0.00120901563,0.00021828569,8.02044877e-07,2802.89676,0.0715034511],
+    [3062.52994,1013.77083,2.65608905,0.00121902485,0.000228487784,8.34464444e-07,2803.17372,0.0652978585],
+    [3346.92514,1037.55182,2.70197733,0.00122945936,0.00023933727,8.69610326e-07,2802.9556,0.0597049882],
+    [3651.16797,1061.54588,2.74778044,0.00124034974,0.00025090016,9.07794455e-07,2802.21769,0.05465394],
+    [3976.17493,1085.76746,2.79352446,0.00125173017,0.000263251616,9.49378205e-07,2800.93307,0.0500830366],
+    [4322.88507,1110.23237,2.83923711,0.00126363901,0.000276477635,9.94782352e-07,2799.07235,0.0459384891],
+    [4692.26099,1134.95796,2.88494806,0.00127611947,0.000290677114,1.0444995e-06,2796.60322,0.0421732725],
+    [5085.29022,1159.9634,2.9306893,0.00128922042,0.000305964405,1.09910974e-06,2793.49003,0.0387461744],
+    [5502.98678,1185.26999,2.97649559,0.00130299752,0.000322472493,1.15930044e-06,2789.69322,0.0356209897],
+    [5946.39321,1210.90151,3.02240503,0.00131751441,0.000340356979,1.22589166e-06,2785.16864,0.0327658353],
+    [6416.58291,1236.88467,3.06845969,0.00133284434,0.000359801105,1.29986887e-06,2779.86673,0.0301525653],
+    [6914.66311,1263.24972,3.11470654,0.00134907222,0.000381022171,1.38242565e-06,2773.73146,0.027756271],
+    [7441.77834,1290.03115,3.1611984,0.00136629717,0.000404279772,1.47502008e-06,2766.69905,0.0255548514],
+    [7999.11469,1317.26858,3.20799536,0.00138463586,0.00042988653,1.57945007e-06,2758.69636,0.0235286424],
+    [8587.90494,1345.00793,3.25516641,0.00140422687,0.000458222237,1.69795557e-06,2749.63876,0.0216600949]
+  ],
+  // Repeating Δh, Δs, v/vg for superheat values, at twice the saturation step.
+  excess: [
+    [9.55269573,0.031254699,1.01670544,19.0576611,0.0618525256,1.03337928,38.0045761,0.121411285,1.06666908,56.9181204,0.179052762,1.09990772,75.8241636,0.234967061,1.13311045,94.7365715,0.289293301,1.16628616,113.664948,0.34214702,1.19944097,151.597445,0.443824794,1.26570467,189.664668,0.54067026,1.33192571,227.89586,0.633222485,1.39811833,266.312001,0.721926683,1.46429132,304.928716,0.807157233,1.5304503,343.75796,0.889233235,1.59659898,382.80908,0.968429645,1.66273992],
+    [9.61915827,0.0304750484,1.01624196,19.1875529,0.0603164216,1.03244877,38.2497278,0.118411281,1.06479308,57.2651887,0.174649391,1.09707287,76.2631148,0.22922142,1.12930596,95.2599764,0.282266467,1.16150336,114.267298,0.333898835,1.1936728,152.346503,0.433304813,1.25794944,190.551358,0.528088628,1.32216736,228.915392,0.618766872,1.38634546,267.461994,0.705763206,1.45049563,306.208135,0.78943247,1.51462558,345.16651,0.870076554,1.5787405,384.346874,0.947955466,1.64284398],
+    [9.69597751,0.0297750827,1.01582543,19.3388248,0.058939099,1.03161191,38.537728,0.115720161,1.06310275,57.6744874,0.170691227,1.09451361,76.7814223,0.22404379,1.12586501,95.8778387,0.27591829,1.1571703,114.977455,0.326429223,1.1884391,153.225739,0.42373602,1.2508944,191.586051,0.516601235,1.31327095,230.097299,0.60552529,1.37559326,268.786083,0.690915059,1.43787695,307.671304,0.773109487,1.50013232,346.766849,0.852396062,1.56236642,386.083222,0.929022036,1.62458416],
+    [9.78605542,0.0291563309,1.01545585,19.5163116,0.0577207967,1.03086821,38.8762449,0.113333371,1.06159599,58.1560427,0.16716888,1.09222586,77.391247,0.219420569,1.12278134,96.6042802,0.270231576,1.15327839,115.811344,0.31971792,1.18372874,154.25428,0.415093236,1.24452295,192.790604,0.506179211,1.30521394,231.465787,0.593466047,1.36583278,270.310498,0.677348364,1.42639958,309.346223,0.758152693,1.48692779,348.588527,0.836154814,1.54742668,388.049042,0.911591327,1.60790284],
+    [9.89257747,0.0286209648,1.01513377,19.7253854,0.0566632674,1.03021828,39.2738254,0.11124936,1.06027285,58.7209663,0.164077049,1.09020866,78.1059855,0.215343092,1.12005267,97.4547855,0.265194761,1.14982382,116.786374,0.313750893,1.17953623,155.452957,0.407358535,1.23882576,194.188801,0.496801784,1.29798264,233.047198,0.582566282,1.35704558,272.063825,0.665038713,1.41603995,311.263449,0.744536526,1.47498293,350.663851,0.821326382,1.53388652,390.278201,0.895636257,1.59275929],
+    [10.0189585,0.028171556,1.01486029,19.971893,0.0557693906,1.02966379,39.7398723,0.109469097,1.05913536,59.38148,0.161414027,1.08846384,78.9403296,0.211807106,1.11768032,98.4462825,0.260801363,1.14680714,117.921521,0.308519744,1.17586114,156.844392,0.400520511,1.23379997,195.806412,0.488455417,1.29157121,234.87006,0.572810957,1.34922237,274.077017,0.65397003,1.40678496,313.456089,0.732244203,1.46428054,353.027845,0.807893512,1.52172431,392.80744,0.881139271,1.57912726],
+    [10.1689193,0.0278112312,1.01463706,20.262278,0.055043352,1.0292075,40.284831,0.107996242,1.05818751,60.1511517,0.159181852,1.08699596,79.9105367,0.208812915,1.11566903,99.5974345,0.257050087,1.14423298,119.237639,0.304021777,1.17270776,158.453304,0.39457426,1.2294486,197.671495,0.481133665,1.28598082,236.965346,0.564192609,1.34236203,276.383628,0.644134212,1.3986308,315.959996,0.721267256,1.45481379,355.718424,0.795847566,1.51092996,395.676531,0.86809169,1.56699313],
+    [10.3465739,0.0275438302,1.0144663,20.6037165,0.0544908309,1.02885318,40.9203871,0.10683731,1.05743518,61.0451336,0.157386446,1.08581222,81.034696,0.206365481,1.1140268,100.928925,0.253944902,1.14210981,120.75775,0.300260046,1.17008477,160.306812,0.389521338,1.22578014,199.814672,0.474837051,1.28121911,239.366743,0.556711117,1.33647084,279.020055,0.635530804,1.39158202,318.813983,0.711605119,1.44658517,358.776574,0.785188025,1.5015036,398.92842,0.856493151,1.55635443],
+    [10.5564088,0.0273737611,1.01435071,21.0040931,0.0541187461,1.02860558,41.6594579,0.106001287,1.05688601,62.0801766,0.156037159,1.08492221,82.3327621,0.204473927,1.11276468,102.463506,0.251494502,1.14044971,122.5071,0.297242766,1.16800497,162.434488,0.385369104,1.2228081,202.269186,0.469572329,1.27729963,242.110677,0.550372902,1.33156185,282.025534,0.628166116,1.38565072,322.059796,0.703264171,1.43960551,362.246298,0.775921464,1.49345452,402.609152,0.846350512,1.54721867],
+    [10.8031051,0.0273054767,1.01429335,21.4717368,0.0539344339,1.02847018,42.5158747,0.105498522,1.05654911,63.2743094,0.155145544,1.08433771,83.8262408,0.203150236,1.11189643,104.225686,0.249710955,1.13926802,124.512858,0.294981937,1.16648489,164.868056,0.382129276,1.22055064,205.070583,0.465350981,1.27424133,245.235989,0.545189347,1.32765425,285.4418,0.622051591,1.3808559,325.741748,0.696256042,1.43389323,366.174222,0.768059801,1.48680026,406.767449,0.837676047,1.53960226],
+    [11.0912402,0.027342735,1.0142975,22.0149685,0.0539444871,1.02845299,43.5038132,0.105339178,1.05643484,64.6462445,0.154723641,1.08407236,85.5375928,0.202407461,1.1114383,106.241143,0.248607864,1.13858304,126.803522,0.293491454,1.16554453,167.640802,0.379815979,1.21903022,208.256115,0.462187209,1.27206827,248.783323,0.541174756,1.32477301,289.312456,0.617201711,1.37722297,329.906065,0.690595478,1.42947381,370.60893,0.761618117,1.48156605,411.454024,0.830485227,1.53352994],
+    [11.4249803,0.0274879411,1.01436653,22.6416237,0.0541536998,1.02856041,44.6371786,0.105531783,1.05655459,66.2147265,0.154782382,1.08414154,87.4895756,0.202258042,1.11140887,108.53606,0.248198632,1.13841599,129.408265,0.292785343,1.16520729,170.786914,0.378443925,1.21827358,211.864081,0.460096081,1.27080952,252.794454,0.538344458,1.32294885,293.682293,0.613632067,1.37478374,334.600198,0.686298376,1.42637974,375.600249,0.75661266,1.47778474,416.720849,0.82479469,1.52903462],
+    [11.8078892,0.0277418579,1.01450395,23.3587476,0.0545645642,1.02879923,45.9291996,0.106082483,1.05692093,67.9981031,0.155330719,1.08456253,89.7048126,0.202712886,1.11182931,111.136702,0.248495504,1.13879131,132.356507,0.29287677,1.16550033,174.341063,0.378027388,1.21831219,215.933403,0.459092473,1.27049972,257.311866,0.536713727,1.32221878,298.596857,0.61135827,1.373577,339.87238,0.683380675,1.42465111,381.198799,0.753059717,1.47549737,422.620694,0.820621093,1.52615799],
+    [12.2429506,0.0281038456,1.01471352,24.172616,0.0551775831,1.02917693,47.3924473,0.106995354,1.05754802,70.0143518,0.15637592,1.0853551,92.205833,0.203781639,1.11272411,114.069466,0.249509824,1.1397374,135.677979,0.293778291,1.16645545,178.338478,0.378580432,1.21918325,220.503705,0.459191285,1.27118021,262.378828,0.536297985,1.32262735,304.102525,0.610396129,1.37364984,345.77169,0.681858525,1.42433707,387.456057,0.750975769,1.47475471,429.207177,0.817981257,1.52495214],
+    [12.732836,0.0285726204,1.01499961,25.0891445,0.0559924073,1.02970218,49.0393742,0.108273836,1.05845247,72.2816805,0.157925089,1.0865426,95.0157106,0.205474237,1.11412226,117.361545,0.251253606,1.1412881,139.403405,0.295503432,1.16811058,182.815645,0.380118491,1.22093144,225.616029,0.460409019,1.27290093,268.040117,0.537114385,1.32422873,310.247226,0.610763242,1.37505987,352.348786,0.681749873,1.42549808,394.425072,0.750379077,1.47561964,436.535486,0.816893745,1.525482],
+    [13.2803886,0.0291473887,1.01536763,26.1146503,0.0570095948,1.0303857,50.8833491,0.10992305,1.05965457,74.8196864,0.159987696,1.08815346,98.1592915,0.207803536,1.11605907,121.042203,0.253742216,1.14348458,143.565805,0.298069389,1.17051199,187.811651,0.382661112,1.22361136,231.314191,0.46276654,1.27572309,274.343389,0.539184573,1.32708952,317.081827,0.61248176,1.37787826,359.657279,0.683077238,1.42820919,402.161856,0.751292459,1.47817057,444.663757,0.817381646,1.52782892],
+    [13.8892588,0.0298291593,1.01582467,27.2568712,0.0582326957,1.03124123,52.9400786,0.111952649,1.06117989,77.6509665,0.162578738,1.09022319,101.66491,0.210788633,1.11857846,125.144551,0.256997769,1.14637792,148.20232,0.301500497,1.17371696,193.370065,0.386235475,1.22729061,237.646701,0.466292624,1.27972258,281.341107,0.542538266,1.33129253,324.662064,0.615581985,1.38219366,367.755686,0.685871314,1.43256417,410.727333,0.753746901,1.48250579,453.655032,0.819476187,1.53209524],
+    [14.5646205,0.0306220596,1.01638012,28.5261395,0.0596703963,1.03228672,55.229287,0.11437984,1.06306121,80.8030503,0.165722177,1.09279685,105.566466,0.214458507,1.12173578,129.707723,0.261052912,1.15003229,153.356441,0.305832081,1.17779732,199.541237,0.390880336,1.23205375,244.669096,0.471027957,1.28499432,289.092912,0.54721727,1.33694136,333.050937,0.620106405,1.38811721,376.709828,0.690175026,1.43868078,420.189746,0.757785629,1.48874898,463.579672,0.823220823,1.53841003],
+    [15.3139254,0.0315345699,1.01704655,29.9366418,0.0613385771,1.03354583,57.7765727,0.117232396,1.06534091,84.3105709,0.169454435,1.09593206,109.905779,0.218855789,1.12560139,134.779342,0.265954743,1.15452889,159.080562,0.311114478,1.18284368,206.384947,0.396650174,1.23800716,252.446647,0.477029337,1.29165758,297.668357,0.553279735,1.34416623,342.321457,0.626113978,1.39578866,386.595597,0.696047832,1.44670724,430.627441,0.763468426,1.49705607,474.518149,0.82867556,1.54693624],
+    [16.1476989,0.0325806896,1.01784071,31.5077716,0.0632623091,1.03504971,60.6154496,0.120551682,1.06807394,88.2176923,0.173827971,1.09970286,114.735248,0.224040661,1.13026511,140.418323,0.27176891,1.15997096,165.438875,0.317417267,1.18897094,213.973419,0.40361956,1.24528526,261.057437,0.484374129,1.29986283,307.150023,0.560804646,1.35313133,352.559799,0.633684656,1.40538424,397.502124,0.703570273,1.4568306,442.132039,0.7708762,1.50762392,486.564227,0.835921546,1.55787986],
+    [17.0804488,0.0337811876,1.01878485,33.2656789,0.0654779997,1.03683938,63.7897177,0.124395959,1.07133174,92.5809416,0.178915238,1.10420465,120.120956,0.230095184,1.13584204,146.698158,0.278584163,1.16649026,172.510774,0.324833966,1.19632532,222.394867,0.411888036,1.25405855,270.595984,0.493165232,1.30980059,317.637192,0.56989685,1.36404436,363.868999,0.642924444,1.41712684,409.5355,0.712849061,1.46928745,454.812184,0.780116095,1.5207017,499.828726,0.845066194,1.5715017],
+    [18.131815,0.0351651778,1.01990857,35.2452346,0.0680360943,1.03896899,67.3564394,0.128844473,1.07520752,97.4727454,0.184813525,1.10956099,126.146542,0.237128572,1.14248045,153.710996,0.286517905,1.17425594,180.395076,0.333487763,1.20509399,231.757884,0.421586036,1.26454444,281.17772,0.503537105,1.32171333,329.250378,0.58069314,1.37716942,376.373521,0.653971536,1.43129974,422.823369,0.724023235,1.48437846,468.798149,0.791327672,1.5366061,514.44414,0.856249387,1.58813338],
+    [19.3281913,0.0367724112,1.0212515,37.4927303,0.0710048644,1.04151051,71.3899297,0.134003006,1.07982384,102.986114,0.191651415,1.11593314,132.918291,0.245284184,1.15037283,161.572993,0.2957235,1.18348666,189.215541,0.343539019,1.2155183,242.19715,0.432882618,1.2770223,292.944802,0.515663603,1.33591198,342.137201,0.593370163,1.39284471,390.225175,0.667004249,1.44826549,437.520871,0.737272137,1.5024883,484.2478,0.804690907,1.55574226,530.570619,0.869651491,1.60819922],
+    [20.7051142,0.0386567428,1.02286739,40.0697846,0.0744760153,1.04456071,75.9873751,0.140011809,1.08534356,109.241154,0.199597906,1.12353371,140.572159,0.254749281,1.15977165,170.431635,0.306400396,1.19446821,199.128382,0.355195616,1.22791271,253.881163,0.445996047,1.29185475,306.073955,0.529768693,1.35279917,356.480295,0.608155193,1.41150768,405.611063,0.682251853,1.46849261,453.818623,0.752826272,1.52411394,501.354602,0.820437072,1.57863351,548.403996,0.885504262,1.63224726],
+    [22.3109388,0.0408915795,1.0248303,43.0592261,0.0785732993,1.04825177,81.2771298,0.147057556,1.09198641,116.394531,0.20887589,1.13264719,149.283854,0.26576928,1.17101276,180.476179,0.3188088,1.20757916,210.332925,0.368727883,1.24269259,267.023143,0.46120898,1.30951886,320.787498,0.546141748,1.37290342,372.508407,0.625341507,1.43373162,422.764729,0.700009993,1.49259464,471.9539,0.770982757,1.54990575,520.35883,0.838864224,1.60596448,568.187019,0.904106358,1.66099443],
+    [24.2127729,0.0435788045,1.02724477,46.5744198,0.0834663757,1.05276823,87.4314596,0.155391962,1.10005457,124.65373,0.219782749,1.14366125,159.283847,0.278669271,1.18455098,191.953079,0.333291674,1.22332994,223.087285,0.384490849,1.26041615,281.896965,0.478890991,1.3306531,337.369411,0.565160208,1.39693027,390.512543,0.645311112,1.46028075,441.982357,0.72066346,1.52138858,492.226876,0.792128142,1.58072926,541.563838,0.860360047,1.63864602,590.225642,0.925846209,1.69539426],
+    [26.506417,0.04686384,1.03026269,50.774476,0.0893935849,1.05837459,94.686633,0.165361357,1.1099738,134.299103,0.23272246,1.15711632,170.880335,0.293887207,1.20101598,205.189418,0.350308448,1.24242388,237.732074,0.402958253,1.28185002,298.861152,0.49953284,1.35613047,356.189467,0.587323971,1.42584198,410.87018,0.668569215,1.49219563,463.647044,0.744720723,1.55598578,515.024941,0.816772983,1.61776105,565.360412,0.88543647,1.67791566,614.913424,0.951236668,1.73674196],
+    [29.333579,0.0509617862,1.03411271,55.8897904,0.0967002654,1.06546256,103.375465,0.177454719,1.12236168,145.718924,0.24825682,1.17378703,184.495365,0.312026391,1.22130362,220.629566,0.370488069,1.26585662,254.727333,0.424775857,1.30807557,318.396095,0.523800052,1.38717696,377.740589,0.613309087,1.46098633,434.082723,0.695798,1.53093137,488.266326,0.772867771,1.59793863,540.860286,0.845605738,1.66264347,592.264416,0.914783616,1.72550007,642.769203,0.980969008,1.78684404]
+  ],
+  // Saturation curve above the control range, T, p, hf, sf, hg, sg.
+  top: [
+    [578.15,9209.43492,1373.30293,3.30279173,2739.42746,5.66571577],
+    [583.15,9865.05121,1402.21713,3.35096559,2727.94588,5.62435795],
+    [588.15,10556.1707,1431.82657,3.39980034,2715.05482,5.58160473],
+    [593.15,11284.2929,1462.22365,3.4494321,2700.58577,5.53720437],
+    [598.15,12051.0149,1493.52262,3.50002902,2684.33131,5.49084853],
+    [603.15,12858.0516,1525.86833,3.55180435,2666.03114,5.44215138],
+    [608.15,13707.2609,1559.45049,3.60503812,2645.3505,5.39061735],
+    [613.15,14600.6774,1594.52899,3.66011567,2621.84558,5.33558918],
+    [618.15,15540.5541,1631.48077,3.71759931,2594.90431,5.27615878],
+    [623.15,16529.4151,1670.88991,3.77836609,2563.63671,5.21100158],
+    [628.15,17570.1228,1713.72317,3.84387513,2526.64856,5.13803319],
+    [633.15,18666.0066,1761.66462,3.91667362,2481.49248,5.05357303],
+    [638.15,19821.3642,1817.77083,4.00137959,2422.94668,4.94970812],
+    [643.096,21029.9637,1889.70303,4.10966654,2335.80208,4.80334066],
+    [645.096,21539.9927,1933.74046,4.17622469,2277.52642,4.70914686],
+    [646.096,21800.0255,1967.38825,4.22736444,2232.86572,4.63825922],
+    [646.796,21984.2622,2006.11239,4.28652973,2180.26609,4.55578572],
+    [647.046,22050.6566,2039.81647,4.33834499,2135.03001,4.48549609],
+    [647.091,22062.6638,2066.35928,4.37931071,2103.30973,4.43641312],
+    [647.0959,22063.9733,2081.44584,4.4026189,2087.09093,4.41134263],
+    [647.096,22064.0,2084.25626,4.40696189,2084.25626,4.40696189]
+  ],
+};
+const r134a = {
+  start: -30, step: 2.5, over: [2.0,5.0,10.0,15.0,20.0,25.0,30.0,35.0,40.0,45.0,50.0,55.0],
+  // p, hf, sf, vf, [water dT/dp and −dlnv/dp at constant s], hg, vg
+  sat: [
+    [84.3777428,160.791978,0.848625459,0.000720252622,380.318568,0.225944517],
+    [94.8832413,163.983789,0.861654272,0.000724138169,381.886732,0.202323093],
+    [106.399871,167.188137,0.874598791,0.000728094736,383.449203,0.181622525],
+    [118.994236,170.405342,0.887461771,0.000732125331,385.005281,0.163429226],
+    [132.734979,173.635744,0.900245927,0.000736233145,386.554262,0.147394898],
+    [147.692736,176.879692,0.912953946,0.000740421574,388.095436,0.133225244],
+    [163.940084,180.137556,0.925588488,0.000744694228,389.628088,0.120670792],
+    [181.5515,183.409721,0.938152194,0.000749054956,391.151493,0.109519407],
+    [200.603307,186.696591,0.950647691,0.000753507863,392.664914,0.0995901515],
+    [221.173635,189.998593,0.9630776,0.000758057335,394.1676,0.0907282462],
+    [243.34237,193.316174,0.975444541,0.000762708063,395.658782,0.0828009074],
+    [267.191122,196.649806,0.987751141,0.000767465073,397.137672,0.0756939057],
+    [292.803182,199.999989,1.00000004,0.000772333756,398.603454,0.0693087081],
+    [320.263491,203.367248,1.01219389,0.000777319908,400.055285,0.0635600994],
+    [349.658608,206.752142,1.02433538,0.000782429763,401.49229,0.0583741941],
+    [381.076689,210.155262,1.03642724,0.000787670047,402.913554,0.0536867719],
+    [414.607467,213.577237,1.04847223,0.000793048022,404.318118,0.0494418794],
+    [450.34224,217.018735,1.06047317,0.000798571547,405.704974,0.0455906516],
+    [488.373864,220.480468,1.07243295,0.000804249145,407.073058,0.0420903168],
+    [528.796758,223.963195,1.08435454,0.000810090073,408.42124,0.0389033541],
+    [571.706909,227.467731,1.09624098,0.000816104415,409.748321,0.0359967771],
+    [617.2019,230.994946,1.10809543,0.000822303174,411.053017,0.033341525],
+    [665.380933,234.545777,1.11992118,0.000828698388,412.333953,0.0309119427],
+    [716.344873,238.12123,1.13172163,0.000835303261,413.589651,0.0286853359],
+    [770.196303,241.722392,1.14350036,0.000842132315,414.818512,0.0266415895],
+    [827.039593,245.350441,1.15526114,0.000849201569,416.018804,0.0247628401],
+    [886.980984,249.006652,1.16700794,0.000856528747,417.188643,0.0230331937],
+    [950.128689,252.692414,1.17874496,0.000864133526,418.32597,0.0214384813],
+    [1016.59302,256.409245,1.19047671,0.000872037829,419.428524,0.0199660484],
+    [1086.48654,260.158806,1.20220802,0.000880266176,420.493818,0.0186045717],
+    [1159.92424,263.942927,1.21394409,0.000888846109,421.519096,0.0173438998],
+    [1237.02372,267.763629,1.22569056,0.000897808709,422.501296,0.0161749144],
+    [1317.90549,271.623158,1.23745362,0.000907189229,423.436994,0.0150894089],
+    [1402.69321,275.52402,1.24924006,0.000917027885,424.32234,0.0140799819],
+    [1491.51409,279.469032,1.26105742,0.000927370838,425.152985,0.0131399433]
+  ],
+  // Repeating Δh, Δs, v/vg for superheat values, at twice the saturation step.
+  excess: [
+    [1.56216204,0.00639840298,1.00958287,3.90824526,0.0159102932,1.0238611,7.83124509,0.0315619913,1.04744007,11.776577,0.0469948748,1.07079313,15.7492633,0.0622366212,1.09395973,19.752736,0.0773073553,1.11696878,23.7894068,0.0922223121,1.13984225,27.8610114,0.106993444,1.16259744,31.9688244,0.121630419,1.1852483,36.1137964,0.136141264,1.20780636,40.2966452,0.150532791,1.23028131,44.5179159,0.164810879,1.25268142],
+    [1.59576282,0.00640486203,1.00963176,3.99056642,0.015921371,1.02396922,7.99105786,0.0315700885,1.04761496,12.0101525,0.0469899346,1.07100176,16.0535967,0.0622111728,1.09417483,20.1253194,0.0772556679,1.11716721,24.2280871,0.0921398747,1.140004,28.3638999,0.106876635,1.16270489,32.5342369,0.121476293,1.18528579,36.7402129,0.135947403,1.20775982,40.9826807,0.150297198,1.23013804,45.2622995,0.164531908,1.25242986],
+    [1.63097383,0.00641740288,1.00971172,4.07672575,0.0159470323,1.02415323,8.15800932,0.0316055487,1.04793649,12.253757,0.0470237306,1.07142371,16.3705276,0.0622347094,1.09466659,20.5128089,0.0772622938,1.11770289,24.6837677,0.0921243093,1.14056119,28.8857021,0.106834602,1.16326396,33.1203219,0.121404278,1.18582928,37.3889257,0.135842488,1.2082721,41.6925175,0.150156947,1.23060497,46.0318841,0.164354277,1.25283864],
+    [1.66793303,0.00643620587,1.00982445,4.16705409,0.015987707,1.02441724,8.33271858,0.0316691655,1.04841229,12.5082625,0.0470973601,1.07206966,16.7011503,0.0623085781,1.09544839,20.916496,0.0773287841,1.11859151,25.1579158,0.0921773328,1.14153165,29.4280432,0.106869196,1.16429433,33.7288468,0.121416335,1.18690015,38.0618318,0.135828573,1.20936608,42.4281716,0.150114165,1.2317064,46.8287947,0.164280176,1.25393331],
+    [1.7067946,0.00646149917,1.0099721,4.261919,0.0160439314,1.02476634,8.51586833,0.0317619112,1.04905181,12.7746246,0.0472121504,1.07295281,17.0466592,0.0624343954,1.09653668,21.3377849,0.0774569896,1.11985248,25.6521216,0.0923009855,1.14293733,29.992679,0.10698261,1.1658203,34.3617164,0.121514781,1.18852477,38.7609708,0.135908075,1.21107006,43.1918049,0.150171351,1.23347235,47.6553056,0.164312172,1.25574549],
+    [1.74773794,0.00649358757,1.01015735,4.36174492,0.0161164121,1.02520688,8.70823886,0.0318850447,1.04986677,13.0539272,0.0473697993,1.07408953,17.4084002,0.06261421,1.09795191,21.7782499,0.0776492407,1.12150978,26.1681599,0.0924978242,1.14480543,30.581562,0.107177582,1.1678719,35.0210416,0.121702502,1.1907358,39.4885956,0.136083997,1.21341903,43.9857988,0.150331605,1.23593998,48.5139151,0.164453442,1.25831434],
+    [1.79097851,0.00653288527,1.01038359,4.46703751,0.0162060993,1.02574686,8.91074963,0.0320402356,1.05087184,13.3474363,0.0475725344,1.07550021,17.7879338,0.0628506887,1.09971943,22.2397053,0.0779085528,1.12359318,26.7080658,0.0927711421,1.14716961,31.1969206,0.107457629,1.17048634,35.709222,0.121983191,1.1935736,40.2472584,0.136360178,1.21645628,44.8128424,0.15059888,1.23915524,49.407436,0.164708034,1.26168827],
+    [1.83678116,0.0065799537,1.01065505,4.5784135,0.0163142716,1.0263963,9.12450949,0.0322297057,1.05208539,13.6566645,0.0478232952,1.07721029,18.187111,0.0631473275,1.10187082,22.7242893,0.0782388589,1.12613963,27.2742244,0.0931252185,1.15007162,31.8413548,0.107827306,1.17370965,36.4290454,0.122361624,1.19708813,41.0399131,0.13674157,1.22023534,45.6760376,0.150978272,1.24317495,50.3391029,0.165081158,1.26592714],
+    [1.88547669,0.00663554684,1.01097714,4.6966374,0.0164426355,1.02716783,9.35087858,0.0324563964,1.05353042,13.9834512,0.0481259465,1.07925152,18.6081654,0.063508698,1.10444537,23.2345661,0.0786452802,1.12919504,27.8694807,0.0935656069,1.15356325,32.5179507,0.108292509,1.17759891,37.1838077,0.122843973,1.20134122,41.870039,0.137234563,1.22482239,46.5790256,0.151476348,1.24806931,51.312701,0.165579525,1.27110487],
+    [1.93748292,0.00670066757,1.01135667,4.82266817,0.0165934494,1.02807744,9.59154576,0.0327241716,1.05523585,14.3300608,0.0484855355,1.08166368,19.0538277,0.0639407424,1.10749215,23.7736512,0.0791344488,1.13281658,28.4972732,0.0940994783,1.15770882,33.2304214,0.108860834,1.18222484,37.9774577,0.12343817,1.20640945,42.7417898,0.137847361,1.23029933,47.5261394,0.15210153,1.25392512,52.3327215,0.166211732,1.27731281],
+    [1.99333245,0.00677664079,1.01180235,4.95771977,0.016769682,1.02914539,9.84862816,0.0330380754,1.05723821,14.6993091,0.0489086142,1.08449675,19.5274695,0.0644511398,1.11107258,24.3453688,0.0797149039,1.13707559,29.161801,0.0947360391,1.16258846,33.983281,0.109542011,1.18767544,38.8147777,0.124154361,1.21238787,43.6601782,0.138590443,1.23676771,48.5225919,0.152864561,1.2608499,53.4045528,0.166988736,1.28466403],
+    [2.05371011,0.00686521176,1.01232536,5.10334224,0.0169752229,1.03039758,10.1248023,0.0334046678,1.05958383,15.0947265,0.0494036544,1.08781382,20.0332897,0.0650497735,1.11526392,24.9544538,0.0803975956,1.14206157,29.8682372,0.0954870601,1.16830239,34.7820668,0.110348452,1.19406051,39.7016114,0.125005462,1.21939498,44.6313092,0.139477124,1.24435392,49.5747129,0.153779081,1.26897733,54.5347196,0.167924439,1.29329896],
+    [2.11950512,0.006968683,1.01294019,5.26153307,0.0172151719,1.03186741,10.4234815,0.0338324789,1.06233202,15.5207776,0.0499816015,1.09169519,20.5765609,0.0657493482,1.12016402,25.6068168,0.0811965437,1.14788743,30.623007,0.0963675635,1.17497674,35.6336266,0.111295956,1.20151792,40.6451589,0.126007882,1.22757921,45.6626799,0.140524297,1.25321607,50.6902528,0.154862366,1.27847441,55.7311911,0.169036424,1.30339288],
+    [2.19188561,0.00709011036,1.01366584,5.43489422,0.0174962475,1.03359839,10.7490615,0.0343326382,1.06555938,15.9831599,0.050656632,1.09624391,21.1639623,0.0665662255,1.12589784,26.3098998,0.0821297223,1.15469683,31.4341595,0.0973967405,1.18277145,36.5465013,0.112404647,1.21022206,41.6543664,0.127182473,1.237128,46.7635753,0.141753387,1.26355345,51.8787832,0.156136299,1.28955138,57.0037833,0.170346944,1.31516619],
+    [2.27240792,0.00723359131,1.01452762,5.62685951,0.0178273796,1.03564799,11.1072693,0.0349197697,1.06936612,16.4892229,0.0514472146,1.10159377,21.8040421,0.0675215827,1.13262673,27.0731657,0.0832202783,1.16267442,32.3118739,0.0985992064,1.19189139,37.5314439,0.113700258,1.22039571,42.7404542,0.128555831,1.24828021,47.9456021,0.143191667,1.27561961,53.1522345,0.157628687,1.30247529,58.3647012,0.171884229,1.32889848],
+    [2.36318314,0.00740470437,1.01555986,5.84203268,0.0182205921,1.03809345,11.5056704,0.0356132966,1.07388525,17.0485684,0.0523776363,1.10792091,22.5078708,0.0686430599,1.14056175,27.9087849,0.0844982493,1.17206059,33.2691685,0.100006761,1.20260228,38.6021416,0.115215915,1.23232694,43.9176478,0.130162096,1.26134398,49.2234263,0.144874063,1.28974096,54.5256382,0.159375076,1.31758938,59.8292836,0.173684321,1.34494868],
+    [2.46713506,0.00761119176,1.01681009,6.08670452,0.0186923555,1.04104057,11.9544277,0.0364393946,1.07929661,17.6739323,0.0534802477,1.1154611,23.2899924,0.0699671598,1.14998342,28.8326258,0.0860030469,1.18317315,34.3229143,0.101660921,1.21525398,39.7762447,0.116994693,1.24639382,45.2042168,0.132045526,1.2767227,50.6158182,0.146845744,1.30634394,56.0181763,0.161421347,1.33534139,61.4170553,0.175793661,1.36378432],
+    [2.58841985,0.00786406998,1.018346,6.36967219,0.01926573,1.04463791,12.4674674,0.037434,1.08584855,18.3825177,0.0547988644,1.12453642,24.169843,0.0715428402,1.1612719,29.8657213,0.0877871485,1.19644028,35.4953293,0.103616662,1.23031576,41.076877,0.119093396,1.26310173,46.6239942,0.134264287,1.29495413,52.147178,0.149165918,1.32599584,57.6547104,0.16382751,1.35632583,63.153259,0.178272891,1.38602536]
+  ],
+  // Saturation curve above the control range, T, p, hf, sf, hg, sg.
+  top: [
+    [333.15,1681.78422,287.504695,1.28481972,426.629637,1.70242423],
+    [338.15,1889.82176,295.76161,1.30882269,427.817648,1.69934771],
+    [343.15,2116.8257,304.282397,1.33317627,428.649782,1.6956049],
+    [348.15,2364.11999,313.127777,1.35803615,429.030159,1.69094547],
+    [353.15,2633.20333,322.390247,1.38363917,428.813554,1.68499357],
+    [358.15,2925.83262,332.224427,1.41038241,427.760116,1.67713011],
+    [363.15,3244.18261,342.928179,1.43903548,425.415583,1.66617965],
+    [368.15,3591.232,355.24633,1.47154013,420.669486,1.64924802],
+    [370.211967,3743.76891,361.312751,1.48742381,417.261942,1.63855126],
+    [372.211967,3897.77446,368.607381,1.50649,411.937408,1.62290224],
+    [373.211967,3977.36905,373.675087,1.51976638,407.311505,1.60989323],
+    [373.911967,4034.37618,379.58151,1.53533212,400.975324,1.5925483],
+    [374.161967,4055.0949,384.822939,1.54924889,394.879795,1.57612724],
+    [374.206967,4058.85736,387.993424,1.55770329,391.334163,1.56663081],
+    [374.211867,4059.26799,389.399032,1.56145739,389.87456,1.56272813],
+    [374.211967,4059.27637,389.636225,1.56209119,389.636225,1.56209119]
+  ],
+};
+
+return {water, r134a};
+})();
+// js/fluids.js
+const module13 = (() => {
+const { water, r134a } = module12;
+
+// Fixed-mass basis of 1 kg through steady-flow components. T in kelvin,
+// P in kPa, v in m³/kg, h, Q, W in kJ/kg and s in kJ/(kg K).
+// Q is heat into the stream and W is shaft work out, both cumulative.
+// Pressure losses and changes in kinetic and gravitational energy are omitted.
+const mix = (a, b, fraction) => a + (b - a) * fraction;
+function check(label, value, min, max) {
+  if (!Number.isFinite(value) || value < min || value > max) throw new RangeError(label + " out of range");
+}
+
+// Four-point Lagrange interpolation on regular saturation temperature grids.
+function row(rows, index) {
+  if (Number.isInteger(index)) return rows[index];
+  const i = Math.max(0, Math.min(rows.length - 4, Math.floor(index) - 1));
+  const x = index - i;
+  const a = -(x - 1) * (x - 2) * (x - 3) / 6, b = x * (x - 2) * (x - 3) / 2;
+  const c = -x * (x - 1) * (x - 3) / 2, d = x * (x - 1) * (x - 2) / 6;
+  return rows[i].map((v, j) => a * v + b * rows[i + 1][j] + c * rows[i + 2][j] + d * rows[i + 3][j]);
+}
+
+function saturation(data, celsius) {
+  const index = (celsius - data.start) / data.step;
+  const line = row(data.sat, index);
+  const [P, hf, sf, vf, slope, compressibility] = line;
+  const T = celsius + 273.15, hg = line.at(-2), vg = line.at(-1);
+  // The two phases have equal Gibbs free energy, hence hfg = T sfg.
+  const sg = sf + (hg - hf) / T;
+  return { data, index, T, P, hf, sf, vf, slope, compressibility, hg, sg, vg };
+}
+
+function dome(data) {
+  const points = data.sat.map((_, i) => {
+    const { T, P, hf, sf, hg, sg } = saturation(data, data.start + i * data.step);
+    return [T, P, hf, sf, hg, sg];
+  }).concat(data.top);
+  return points.map(([T, P, h, s]) => ({ T, P, h, s }))
+    .concat(points.slice(0, -1).reverse().map(([T, P, , , h, s]) => ({ T, P, h, s })));
+}
+const steamDome = dome(water), refrigerantDome = dome(r134a);
+
+function wet(sat, quality) {
+  const { T, P, hf, sf, vf, hg, sg, vg, data } = sat;
+  const phase = quality === 0 ? "Liquid" : quality === 1 ? (data === water ? "Steam" : "Vapour")
+    : data === water ? "Wet steam" : "Mixture";
+  return { T, P, quality, phase, h: mix(hf, hg, quality), s: mix(sf, sg, quality), v: mix(vf, vg, quality) };
+}
+
+// A superheated state may be specified by temperature (boiler), entropy
+// (ideal compressor/turbine) or enthalpy (actual outlet). Each column is
+// monotone. Invert the same cubic in temperature for h and s, so adjacent
+// legs join continuously. The saturated endpoint is at zero excess.
+function vapour(sat, column, target) {
+  const { data, P, T, hg, sg, vg, index } = sat;
+  const values = row(data.excess, index / 2);
+  const grid = [0, ...data.over];
+  const read = (i, col) => col === 0 ? grid[i] : i === 0 ? (col === 3 ? 1 : 0) : values[3 * (i - 1) + col - 1];
+  let hi = 1;
+  while (hi < grid.length - 1 && read(hi, column) < target) hi++;
+  const lo = Math.max(0, Math.min(grid.length - 4, hi - 2));
+  // Newton divided differences in superheat above saturation.
+  const [x0, x1, x2, x3] = grid.slice(lo, lo + 4);
+  function cubic(col) {
+    const a = read(lo, col), b = read(lo + 1, col), c = read(lo + 2, col), d = read(lo + 3, col);
+    const ab = (b - a) / (x1 - x0), bc = (c - b) / (x2 - x1), cd = (d - c) / (x3 - x2);
+    const abc = (bc - ab) / (x2 - x0), bcd = (cd - bc) / (x3 - x1), abcd = (bcd - abc) / (x3 - x0);
+    return x => a + (x - x0) * (ab + (x - x1) * (abc + (x - x2) * abcd));
+  }
+  const h = cubic(1), s = cubic(2), v = cubic(3);
+  let delta = target;
+  if (column) {
+    let lower = grid[hi - 1], upper = grid[hi];
+    const value = column === 1 ? h : s;
+    for (let i = 0; i < 40; i++) {
+      delta = (lower + upper) / 2;
+      if (value(delta) > target) upper = delta;
+      else lower = delta;
+    }
+  }
+  return { T: T + delta, P, h: hg + h(delta), s: sg + s(delta), v: vg * v(delta),
+    quality: null, phase: data === water ? "Steam" : "Vapour" };
+}
+
+const atH = (sat, h) => h > sat.hg ? vapour(sat, 1, h - sat.hg) : wet(sat, (h - sat.hf) / (sat.hg - sat.hf));
+const atS = (sat, s) => s > sat.sg ? vapour(sat, 2, s - sat.sg) : wet(sat, (s - sat.sf) / (sat.sg - sat.sf));
+
+// At fixed entropy, dh = v dp. Retain the first pressure correction in
+// v and T for liquid water using the derivatives at saturation.
+function compressed(sat, P) {
+  const dp = P - sat.P, correction = sat.compressibility * dp;
+  return { P, T: sat.T + dp * sat.slope, s: sat.sf, v: sat.vf * (1 - correction),
+    h: sat.hf + sat.vf * dp * (1 - correction / 2), quality: null, phase: "Liquid" };
+}
+
+function cycle(kinds, corners, legs, details) {
+  const states = [{ ...corners[0], Q: 0, W: 0 }];
+  function track(i, state) {
+    const from = states[i], dh = state.h - from.h;
+    // Adiabatic machines transfer shaft work. Heat exchangers do no
+    // shaft work. The throttle is both adiabatic and isenthalpic.
+    if (kinds[i] === "valve") return { ...state, Q: from.Q, W: from.W };
+    if (["pump", "turbine", "compressor"].includes(kinds[i])) return { ...state, Q: from.Q, W: from.W - dh };
+    return { ...state, Q: from.Q + dh, W: from.W };
+  }
+  for (let i = 0; i < 4; i++) states.push(track(i, corners[(i + 1) % 4]));
+  function at(t) {
+    check("Position", t, 0, 4);
+    const i = Math.floor(t);
+    return Number.isInteger(t) ? states[i] : track(i, legs[i](t - i));
+  }
+  const { Q, W } = states[4];
+  return { states, kinds, at, Q, W, ...details };
+}
+
+function rankine({ boiler = 250, condenser = 40, superheat = 100, turbine = 85 } = {}) {
+  check("Boiler", boiler, 160, 300);
+  check("Condenser", condenser, 30, 60);
+  check("Superheat", superheat, 0, 200);
+  check("Turbine efficiency", turbine, 70, 100);
+  const low = saturation(water, condenser), high = saturation(water, boiler);
+  const a = wet(low, 0), b = compressed(low, high.P);
+  const c = superheat ? vapour(high, 0, superheat) : wet(high, 1);
+  function expansion(sat) {
+    const ideal = atS(sat, c.s);
+    if (turbine === 100) return ideal;
+    return atH(sat, c.h - turbine / 100 * (c.h - ideal.h));
+  }
+  const d = expansion(low);
+  const heat = c.h - b.h, rejected = d.h - a.h;
+  const legs = [
+    x => compressed(low, mix(low.P, high.P, x)),
+    x => {
+      const h = mix(b.h, c.h, x);
+      if (h >= high.hf) return atH(high, h);
+      // Parameterise the subcooled section by the saturated liquid with
+      // the same entropy. The endpoint reaches the bubble line exactly.
+      const temp = mix(condenser, boiler, (h - b.h) / (high.hf - b.h));
+      return compressed(saturation(water, temp), high.P);
+    },
+    x => expansion(saturation(water, mix(boiler, condenser, x))),
+    x => atH(low, mix(d.h, a.h, x)),
+  ];
+  return cycle(["pump", "boiler", "turbine", "condenser"], [a, b, c, d], legs,
+    { cycle: "rankine", dome: steamDome, heat, rejected, efficiency: 1 - rejected / heat });
+}
+
+function refrigeration({ evaporator = -10, condenser = 40, compressor = 80 } = {}) {
+  check("Evaporator", evaporator, -30, 10);
+  check("Condenser", condenser, 25, 55);
+  check("Compressor efficiency", compressor, 60, 100);
+  const low = saturation(r134a, evaporator), high = saturation(r134a, condenser);
+  const a = wet(low, 1);
+  function compression(sat) {
+    const ideal = atS(sat, a.s);
+    if (compressor === 100) return ideal;
+    return atH(sat, a.h + (ideal.h - a.h) / (compressor / 100));
+  }
+  const b = compression(high), c = wet(high, 0), d = atH(low, c.h);
+  const heat = a.h - d.h, rejected = b.h - c.h;
+  const legs = [
+    x => compression(saturation(r134a, mix(evaporator, condenser, x))),
+    x => atH(high, mix(b.h, c.h, x)),
+    x => atH(saturation(r134a, mix(condenser, evaporator, x)), c.h),
+    x => atH(low, mix(d.h, a.h, x)),
+  ];
+  return cycle(["compressor", "condenser", "valve", "evaporator"], [a, b, c, d], legs,
+    { cycle: "refrigeration", dome: refrigerantDome, heat, rejected, cop: heat / (b.h - a.h) });
+}
+
+return {rankine, refrigeration};
+})();
+// labs/stirling.js
+const module14 = (() => {
+// Two equal bores share the total swept gas volume. During a transfer their
+// crowns move equal distances in opposite directions. Neglect pipe volume.
+const hot = "var(--accent)", cold = "var(--blue)", soft = "var(--soft)", ink = "var(--ink)";
+const fmt = x => Number(x.toFixed(3));
+const label = (x, y, text, fill = soft, size = 18) =>
+  `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}">${text}</text>`;
+
+function cylinder(x, height, side, contact, direction) {
+  const y = fmt(95 + height);
+  const colour = side < 0 ? hot : cold;
+  const arrows = [-19, 0, 19].map(d => `<path d="M-11 ${d}h22m-6 -6 6 6-6 6"/>`).join("");
+  return `<g class="cylinder" transform="translate(${x} 0)">
+    <path d="M-57 236V95H-49V236ZM49 236V95H57V236Z" fill="var(--trough)" stroke="${soft}" stroke-width="2"/>
+    <path d="M-62 236h19m86 0h19" fill="none" stroke="${ink}" stroke-width="3"/>
+    <rect class="air" x="-48" y="95" width="96" height="${fmt(height)}" fill="${colour}" opacity=".25"/>
+    <path d="M-57 95v-9h47v9Zm67 0v-9h47v9Z" stroke="${colour}" stroke-width="2" fill="var(--trough)"/>
+    <g transform="translate(0 ${y})">
+      <path d="M-6 15V73H6V15M-27 73H27V79H-27Z" stroke="${ink}" fill="var(--trough)" stroke-width="2"/>
+      <path d="M-47 0H47V24H25L18 17H-18L-25 24H-47Z" fill="var(--trough)" stroke="${ink}" stroke-width="2"/>
+      <path d="M-46 6H46M-46 11H46" stroke="${soft}" stroke-width="2"/>
+      <circle cy="12" r="6" fill="var(--paper)" stroke="${ink}" stroke-width="2"/>
+      ${direction ? `<path transform="translate(27 48) scale(1 ${direction})" d="M0 -12v24m-6 -6 6 6 6-6" stroke="${ink}" stroke-width="2.5" fill="none"/>` : ""}
+    </g>
+    ${contact ? `<g class="contact" transform="translate(${73 * side} 118)" stroke="${colour}" stroke-width="3" fill="none">${arrows}</g>` : ""}
+  </g>`;
+}
+
+function conduit(direction, fraction) {
+  // Air enters the store from the hot side during cooling and flows
+  // back towards the hot side during reheating.
+  const pipe = "M90 95V69Q90 54 105 54H405Q420 54 420 69V95";
+  const dash = fmt(-direction * fraction * 96);
+  return `<g fill="none" stroke-linecap="butt">
+    <path d="${pipe}" stroke="${soft}" stroke-width="21"/>
+    <path d="${pipe}" stroke="var(--well)" stroke-width="17"/>
+    ${direction ? `<path d="${pipe}" class="flow" stroke="${ink}" stroke-width="4" stroke-dasharray="1 15" stroke-dashoffset="${dash}" stroke-linecap="round"/>` : ""}
+  </g>`;
+}
+
+function store(level, direction) {
+  const cells = Array.from({ length: 13 }, (_, i) => {
+    const fill = Math.max(0, Math.min(1, 13 * level - i));
+    return `<rect x="${-64 + 10 * i}" y="-18" width="8" height="36" rx="1" fill="var(--edge)"/>
+      <rect x="${-64 + 10 * i}" y="-18" width="${fmt(8 * fill)}" height="36" rx="1" fill="${hot}"/>`;
+  });
+  return `<g class="regenerator" transform="translate(255 54)">
+    <rect x="-70" y="-23" width="140" height="46" rx="5" stroke="${ink}" stroke-width="2" fill="var(--well)"/>
+    ${cells.join("")}
+    ${direction ? `<g transform="scale(${direction} 1)">
+      <rect x="-35" y="-11" width="70" height="22" rx="5" fill="var(--paper)"/>
+      <path d="M-24 0H24m-6 -6 6 6-6 6" stroke="${ink}" fill="none" stroke-width="3"/>
+    </g>` : ""}
+  </g>`;
+}
+
+function stirlingStage({ path, gas, t, leg }) {
+  const complete = t === 4;
+  const fraction = t - leg;
+  const right = complete ? 0 : [0, fraction, 1, 1 - fraction][leg];
+  const total = 118 * gas.v / path.vMax;
+  const shift = complete ? 0 : [0, 1, 0, -1][leg];
+  const charge = gas.stored / path.capacity;
+  const fromHot = !complete && (leg === 0 || (leg === 3 && path.regeneration < 100));
+  const toCold = !complete && (leg === 2 || (leg === 1 && path.regeneration < 100));
+  const title = complete ? "Net heat" : fromHot ? "Heat in" : toCold ? "Heat out" : "External heat";
+  const colour = fromHot ? hot : toCold ? cold : ink;
+  const heat = complete ? path.Q : Math.abs(gas.Q - path.states[leg].Q);
+  const stored = gas.stored.toFixed(1) + " kJ/kg";
+  const amount = heat.toFixed(1) + " kJ/kg";
+  return `<g text-anchor="middle" stroke-linecap="round" stroke-linejoin="round">
+    <desc id="heat-description">Air at ${gas.T.toFixed(1)} K. Regenerator stores ${stored}. ${title} ${amount}.</desc>
+    ${label(90, 21, "Hot · " + path.hot + " K", hot)}
+    ${label(255, 21, "Regenerator", ink)}
+    ${label(420, 21, "Cold · " + path.cold + " K", cold)}
+    ${conduit(shift, fraction)}
+    ${store(charge, shift)}
+    ${cylinder(90, total * (1 - right), -1, fromHot, complete ? 0 : [1, -1, 0, 1][leg])}
+    ${cylinder(420, total * right, 1, toCold, complete ? 0 : [0, 1, -1, -1][leg])}
+    ${label(255, 106, "Stored energy")}
+    ${label(255, 132, stored, ink, 21)}
+    ${label(255, 171, "Air temperature")}
+    ${label(255, 197, gas.T.toFixed(1) + " K", ink, 21)}
+    ${label(255, 236, title, colour)}
+    ${label(255, 262, amount, colour, 21)}
+  </g>`;
+}
+
+return {stirlingStage};
+})();
+// labs/plant.js
+const module15 = (() => {
+// Schematics of steady flow. The four legs follow a fluid element. Arrows
+// show flow direction, while rotor speed and flame size are illustrative.
+const ink = "var(--ink)", soft = "var(--soft)", edge = "var(--edge)";
+const paper = "var(--paper)", well = "var(--well)", metal = "var(--trough)";
+const warm = "var(--accent)", cool = "var(--blue)";
+const fmt = n => Number(n.toFixed(2));
+const text = (x, y, label, colour = soft, size = 18) =>
+  `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}">${label}</text>`;
+const repeat = (n, draw) => Array.from({ length: n }, (_, i) => draw(i)).join("");
+
+function arrow(x, y, rotation, colour) {
+  return `<path transform="translate(${x} ${y}) rotate(${rotation})" d="M-6 -6L3 0L-6 6"
+    stroke="${colour}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/>`;
+}
+
+function pipe(d, x, y, angle, colour, t) {
+  return `<g class="plant-flow" stroke="${colour}" fill="none" stroke-linecap="round">
+    <path d="${d}" stroke-width="9" opacity=".22"/>
+    <path d="${d}" stroke-width="3.5" stroke-dasharray="2 18" stroke-dashoffset="${fmt(-60 * t)}"/>
+    ${arrow(x, y, angle, colour)}
+  </g>`;
+}
+
+// A click target spans both the drawing and its label. The step buttons
+// below the schematic offer the same operation by keyboard.
+function unit(active, i, name, x, y, box, body, colour) {
+  const [left, top, w, h] = box;
+  const on = active === i;
+  return `<g class="plant-unit${on ? " active" : ""}" data-leg="${i}" color="${on ? colour : soft}" style="cursor:pointer">
+    <title>Inspect ${name.toLowerCase()}</title>
+    ${body}
+    <g font-weight="${on ? 600 : 400}">${text(x, y, name, on ? colour : ink, 19)}</g>
+    ${on ? `<path d="M${x - 14} ${y + 7}h28" stroke="${colour}" stroke-width="3" stroke-linecap="round"/>` : ""}
+    <rect x="${left}" y="${top}" width="${w}" height="${h}" fill="transparent"/>
+  </g>`;
+}
+
+function flame(t, colour) {
+  const k = fmt(1 + .07 * Math.sin(t * Math.PI * 14));
+  return `<g class="plant-flame" transform="scale(1 ${k})">
+    <path d="M0 -32C0 -19 -16 -18 -12 -7C-7 5 10 3 13 -7C16 -16 9 -22 9 -22Q10 -15 6 -15Q7 -26 0 -32Z" fill="${colour}"/>
+    <path d="M0 -17C-1 -9 -10 -8 -4 -2Q0 2 4 -2C11 -9 0 -17 0 -17" fill="${paper}" opacity=".88"/>
+  </g>`;
+}
+
+// Tapered axial stages in side elevation. A rotating row appears shorter
+// when its blades turn towards the observer. The shaft remains continuous.
+function blades(t, reverse) {
+  return `<g class="plant-rotor" transform="scale(${reverse ? -1 : 1} 1)">
+    <path d="M-51 -48L51 -22V22L-51 48Z" fill="${well}" stroke="currentColor" stroke-width="2.5"/>
+    <path d="M-51 -39L51 -16V16L-51 39Z" fill="currentColor" opacity=".15"/>
+    ${repeat(5, i => {
+      const x = -42 + 21 * i, radius = 44 - i * 5;
+      const phase = t * 2 * Math.PI + i * .2;
+      return `<g transform="translate(${x} 0)" stroke="${ink}" stroke-width="1">
+        ${repeat(4, j => {
+          const h = fmt(radius * Math.sin(phase + j * Math.PI / 2));
+          return `<path d="M-6 0L-1 ${h}h7V0Z" fill="${j % 2 ? edge : soft}"/>`;
+        })}
+      </g>`;
+    })}
+    <rect x="-51" y="-7" width="102" height="14" rx="6" stroke="${ink}" stroke-width="2" fill="${metal}"/>
+  </g>`;
+}
+
+function brayton(active, t, gas, burn) {
+  const fuel = burn?.fuel === "hydrogen" ? cool : warm;
+  const size = fmt(1.3 * (4.5 / (burn?.excess ?? 3.2)) ** .8);
+  return `<g class="gas-turbine">
+    ${pipe("M10 136H64", 46, 136, 0, cool, t)}
+    ${pipe("M10 179H64", 46, 179, 0, cool, t)}
+    ${pipe("M166 147H180Q191 147 191 136V76", 191, 101, -90, cool, t)}
+    ${pipe("M319 76V136Q319 147 330 147H344", 319, 114, 90, warm, t)}
+    <path d="M65 158H489" stroke="${metal}" stroke-width="12"/>
+    <path d="M65 158H489" stroke="${ink}" stroke-width="2"/>
+    ${arrow(490, 158, 0, ink)}
+    ${text(476, 190, "Work", ink)}
+    ${unit(active, 0, "Compressor", 115, 235, [7, 88, 191, 162], `
+      ${text(33, 113, "Air", cool)}
+      <g transform="translate(115 158)">${blades(t, false)}</g>`, cool)}
+    ${unit(active, 1, "Combustor", 255, 20, [112, 0, 238, 90], `
+      <path d="M184 69V51L204 40H306L326 51V75L306 83H204L184 75Z" fill="${well}" stroke="currentColor" stroke-width="2.5"/>
+      <path d="M192 62H311" stroke="${warm}" stroke-width="22" opacity=".15"/>
+      <path d="M132 62H216" stroke="${soft}" stroke-width="4"/>
+      ${text(137, 49, burn?.symbol ?? "Fuel", fuel)}
+      ${arrow(166, 62, 0, ink)}
+      <path d="M209 55L223 52V72L209 69Z" fill="${metal}" stroke="${ink}" stroke-width="2"/>
+      <g transform="translate(226 62) rotate(90) scale(1.1 ${size})">${flame(t, fuel)}</g>
+      ${arrow(308, 62, 0, warm)}`, warm)}
+    ${unit(active, 2, "Turbine", 395, 235, [327, 105, 120, 145], `
+      <g transform="translate(395 158)">${blades(t, true)}</g>`, warm)}
+    ${unit(active, 3, "Exhaust", 460, 80, [447, 48, 62, 94], `
+      ${pipe("M446 128H454Q467 128 467 115V94", 467, 103, -90, warm, t)}`, warm)}
+    ${text(255, 187, "Shaft")}
+    <path d="M40 263H470" stroke="var(--line)"/>
+    ${text(115, 295, Math.round(gas.T) + " K", ink, 22)}
+    ${text(255, 295, Math.round(gas.P) + " kPa", ink, 22)}
+    ${text(395, 295, ["Work in", "Heat in", "Work out", "Heat out", "Cycle end"][active], active === 0 ? cool : warm, 20)}
+  </g>`;
+}
+
+function drum(t) {
+  return `<g class="boiler-drum">
+    <path d="M-67 0q8 -4 17 0t17 0t17 0t17 0t17 0t17 0t17 0t15 0v15q0 9 -9 9h-116q-9 0 -9 -9Z"
+      fill="${cool}" fill-opacity=".38"/>
+    ${repeat(10, i => {
+      const progress = (i * .37 + t) % 1;
+      return `<circle cx="${i * 12 - 54}" cy="${fmt(19 - 19 * progress)}" r="${fmt(1.2 + 2.2 * progress)}"
+        fill="none" stroke="${ink}" stroke-width="1.3"/>`;
+    })}
+    ${[-26, 0, 26].map(x => `<path d="M${x} -4q5 -4 0 -8t0 -9" fill="none" stroke="${warm}" stroke-width="2.6" stroke-linecap="round"/>`).join("")}
+  </g>`;
+}
+
+// Water circulates clockwise through the steam plant. In the refrigerator
+// the top coil rejects heat and the bottom coil absorbs it.
+function coil(y, t, top, steam) {
+  const colour = top ? warm : cool;
+  const heat = top === steam ? "Heat in" : "Heat out";
+  const direction = top ? 1 : -1;
+  return `<g transform="translate(255 ${y})">
+    <rect x="-69" y="-26" width="138" height="52" rx="10" fill="${well}" stroke="currentColor" stroke-width="2.5"/>
+    <rect x="-68" y="-25" width="136" height="50" rx="9" fill="${colour}" opacity=".1"/>
+    ${top && steam ? drum(t) : `<g transform="scale(${direction} 1)">
+      ${pipe("M-69 0H-59V-15H38Q48 -15 48 -7Q48 0 38 0H-38Q-48 0 -48 7Q-48 15 -38 15H59V0H69", 5, 0, 180, colour, t)}
+    </g>`}
+    ${text(-151, -direction * 35 + 5, heat, colour)}
+    ${[-91, 91].map(x => `<g transform="translate(${x} ${-direction * 32})">
+      <path d="M0 -11V11" stroke="${colour}" stroke-width="2.5"/>
+      ${arrow(0, steam ? 11 : -11, steam ? 90 : -90, colour)}
+    </g>`).join("")}
+  </g>`;
+}
+
+function pump(t) {
+  return `<g class="plant-rotor">
+    <circle r="34" stroke="currentColor" stroke-width="3" fill="${well}"/>
+    <circle r="28" fill="${metal}" stroke="${edge}"/>
+    <g transform="rotate(${fmt(t * 360)})" fill="${soft}" stroke="${ink}" stroke-width="1.5">
+      ${repeat(6, i => `<path transform="rotate(${60 * i})" d="M-4 5Q-3 15 12 23Q5 16 4 5Z"/>`)}
+    </g>
+    <circle r="7" fill="${paper}" stroke="${ink}" stroke-width="3"/>
+  </g>`;
+}
+
+const valve = `<g class="throttle" fill="${metal}" stroke="currentColor" stroke-width="3">
+  <path d="M0 -34V-25M0 25V34" stroke-width="6"/>
+  <path d="M-23 -25H23L-23 25H23Z"/>
+  <path d="M0 0H37M37 -14V14" stroke-width="4"/>
+  <circle r="5" fill="${well}"/>
+</g>`;
+
+function circuit(active, t, gas, steam) {
+  const temp = gas.T.toFixed(1) + " K";
+  const pressure = Number(gas.P.toPrecision(4)) + " kPa";
+  const phase = gas.quality > 0 && gas.quality < 1 ? Number((100 * gas.quality).toFixed(1)) + "% vapour" : gas.phase;
+  const shaft = x => `<path d="M${x - 23} 156h46" stroke="${ink}" stroke-width="3"/>
+    ${arrow(x + 23, 156, 0, ink)}`;
+  return `<g class="${steam ? "steam-plant" : "cold-loop"}">
+    ${pipe("M122 122V83Q122 68 137 68H186", 163, 68, 0, steam ? cool : warm, t)}
+    ${pipe("M324 68H373Q388 68 388 83V122", 352, 68, 0, warm, t)}
+    ${pipe("M388 190V229Q388 244 373 244H324", 347, 244, 180, cool, t)}
+    ${pipe("M186 244H137Q122 244 122 229V190", 158, 244, 180, cool, t)}
+    ${unit(active, 0, steam ? "Pump" : "Compressor", 61, 101, [1, 74, 174, 139], `
+      ${shaft(45)}
+      ${text(45, 214, "Work in")}
+      <g transform="translate(122 156)">${steam ? pump(t) : `<g transform="rotate(-90) scale(.73)">${blades(t, false)}</g>`}</g>`, cool)}
+    ${unit(active, 1, steam ? "Boiler" : "Condenser", 255, 22, [56, 0, 304, 74], coil(68, t, true, steam), warm)}
+    ${unit(active, 2, steam ? "Turbine" : "Valve", 451, 101, [335, 74, 174, 139], `
+      ${steam ? shaft(466) : ""}
+      ${text(461, 214, steam ? "Work out" : "Throttle")}
+      <g transform="translate(388 156)">${steam ? `<g transform="rotate(90) scale(.73)">${blades(t, true)}</g>` : valve}</g>`, warm)}
+    ${unit(active, 3, steam ? "Condenser" : "Evaporator", 255, 301, [56, 236, 304, 76], coil(244, t, false, steam), cool)}
+    ${text(255, 134, temp, ink, 24)}
+    ${text(255, 165, pressure, ink, 21)}
+    ${text(255, 194, phase, soft, 18)}
+  </g>`;
+}
+
+function plant({ path, gas, t, leg }) {
+  const cycle = path.cycle, active = t === 4 ? 4 : leg;
+  const names = {
+    brayton: ["Air compressor", "Combustor", "Gas turbine", "Exhaust"],
+    rankine: ["Water pump", "Boiler", "Steam turbine", "Condenser"],
+    refrigeration: ["Compressor", "Condenser", "Throttle valve", "Evaporator"],
+  };
+  const exchanges = cycle === "refrigeration"
+    ? ["Work in", "Heat out", "No shaft work or heat transfer", "Heat in"]
+    : ["Work in", "Heat in", "Work out", "Heat out"];
+  const label = active === 4 ? "Cycle complete" : names[cycle][active] + ". " + exchanges[active];
+  return `<g class="plant" data-cycle="${cycle}" text-anchor="middle">
+    <desc id="heat-description">${label}. ${gas.T.toFixed(1)} K, ${Number(gas.P.toPrecision(4))} kPa.</desc>
+    ${cycle === "brayton" ? brayton(active, t, gas, path.burn) : circuit(active, t, gas, cycle === "rankine")}
+  </g>`;
+}
+
+return {plant};
+})();
+// labs/combustion.js
+const module16 = (() => {
+const { combustion } = module11;
+
+const text = (x, y, label, size = 18, fill = "var(--ink)", anchor = "middle") =>
+  `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" text-anchor="${anchor}">${label}</text>`;
+const grams = kg => (1000 * kg).toFixed(1) + " g";
+
+function burner({ path }) {
+  const { burn, states } = path;
+  const { fuel, symbol, excess, fuelMass, heat } = burn;
+  const hot = fuel === "hydrogen" ? "var(--blue)" : "var(--accent)";
+  const flame = (4.5 / excess) ** .8;
+  return `<desc id="heat-description">Compressed air mixes with ${grams(fuelMass)} of ${symbol} per kg of air, releasing ${heat.toFixed(1)} kJ.</desc>
+    <g class="burner-core" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M23 94H84L128 72H353L422 103H486V204H422L353 235H128L84 213H23Z" fill="var(--well)"/>
+      <path d="M23 97H84L128 75H353L422 106H486M23 210H84L128 232H353L422 201H486" stroke="var(--edge)" stroke-width="8"/>
+      <path d="M114 139L150 108H196M219 108H264M287 108H327L386 130M114 168L150 199H196M219 199H264M287 199H327L386 177" stroke="var(--soft)" stroke-width="5"/>
+      <path d="M36 111H95L140 89H198L218 127M36 196H95L140 218H198L218 180M226 89H263L285 130M226 218H263L285 177" class="stream" stroke-width="3" stroke="var(--blue)"/>
+      <path d="M45 126V181H88L113 165H131V143H113L88 126Z" fill="var(--trough)" stroke="var(--soft)" stroke-width="2"/>
+      <path d="M18 153H131" stroke="${hot}" stroke-width="5"/>
+      <path d="M316 141H484m-12 -8 12 8-12 8M316 166H484m-12 -8 12 8-12 8" stroke="var(--accent)" stroke-width="3" class="stream"/>
+      <g transform="translate(133 154) scale(${flame} 1)">
+        <path d="M0 0Q18 -36 49 -35L80 -22L68 -18Q108 -22 126 1Q106 16 79 14L89 23Q47 48 18 23Z" fill="${hot}" opacity=".78"/>
+        <path d="M0 0Q27 -26 58 -14L49 -7L96 0Q58 9 37 6L53 14Q20 18 0 0" fill="var(--ink)" opacity=".86"/>
+      </g>
+      <path d="M42 57V95M259 45V71M452 58V98" stroke="var(--soft)" stroke-width="1.5"/>
+    </g>
+    ${text(44,22,"Air",18,"var(--blue)")}${text(44,47,Math.round(states[1].T)+" K")}
+    ${text(259,32,"Constant pressure",18,"var(--soft)")}
+    ${text(451,22,"Outlet",18,"var(--accent)")}${text(451,47,Math.round(states[2].T)+" K")}
+    ${text(18,270,symbol+" fuel",18,"var(--soft)","start")}${text(18,298,grams(fuelMass),21,"var(--ink)","start")}
+    ${text(245,270,"Air supplied",18,"var(--soft)")}${text(245,298,excess.toFixed(2)+" × required",20)}
+    ${text(488,270,"Heat released",18,"var(--soft)","end")}${text(488,298,heat.toFixed(1)+" kJ",21,"var(--accent)","end")}`;
+}
+
+function productsChart({ path: { burn } }) {
+  const species = [["N2", "Nitrogen N₂"], ["O2", "Oxygen O₂"], ["H2O", "Water H₂O"], ["CO2", "Carbon dioxide CO₂"]];
+  return `${text(15,26,"Exhaust per kg of air",19,"var(--ink)","start")}
+    ${species.map(([id, label], i) => {
+      const y = 66 + 64 * i;
+      const m = burn.products[id];
+      return `${text(15, y, label, 18, "currentColor", "start")}${text(485, y, grams(m), 19, "var(--ink)", "end")}
+        <rect x="15" y="${y+10}" width="470" height="14" fill="var(--trough)"/>
+        <rect class="product" x="15" y="${y+10}" width="${470*m}" height="14" fill="${i===0 ? "var(--soft)" : i===1 ? "var(--blue)" : "var(--accent)"}"/>`;
+    }).join("")}`;
+}
+
+function burnerChart({ path }) {
+  const { burn, states } = path;
+  const x = lambda => 74 + (lambda - 2.5) * 201;
+  const y = T => 254 - (T - 800) * 198 / 1600;
+  const outlet = (fuel, lambda) => states[1].T + combustion(fuel, lambda).heat / 1.0045;
+  return `${text(74,27,"Outlet temperature (K)",19,"var(--ink)","start")}
+    ${text(478,27,Math.round(states[2].T)+" K",20,"var(--ink)","end")}
+    ${[800,1200,1600,2000,2400].map(T => `<path d="M74 ${y(T)}H476" stroke="var(--grid)"/>${text(63,y(T)+6,T,16,"currentColor","end")}`).join("")}
+    ${[2.5,3,3.5,4,4.5].map(l => text(x(l),275,l,16,"currentColor")).join("")}
+    <path d="M74 56V254H476" stroke="var(--edge)" fill="none"/>
+    ${["methane","hydrogen"].map((fuel,i) => `<path fill="none" stroke="${i ? "var(--blue)" : "var(--accent)"}" stroke-width="${fuel===burn.fuel ? 4 : 2}" d="M${Array.from({length:81},(_,j) => {
+      const l = 2.5 + j/40;
+      return x(l).toFixed(2)+" "+y(outlet(fuel,l)).toFixed(2);
+    }).join("L")}"/>`).join("")}
+    <circle cx="${x(burn.excess)}" cy="${y(states[2].T)}" r="6.5" fill="var(--ink)" stroke="var(--paper)" stroke-width="2"/>
+    ${text(275,306,"Air supplied / air required  λ",18)}`;
+}
+
+return {burner, productsChart, burnerChart};
+})();
+// labs/process-plot.js
+const module17 = (() => {
+// Temperature–entropy, pressure–volume and pressure–enthalpy paths are
+// drawn from the model states. An irreversible path need not satisfy δq = T ds.
+const plots = new WeakMap();
+const left = 84, right = 484, top = 41, base = 258;
+const round = x => Number(x.toFixed(2));
+const fmt = (x, figures = 4) => String(Number(x.toPrecision(figures))).replace("-", "−");
+const text = (x, y, label, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${label}</text>`;
+
+function axis(values, start, end, log = false) {
+  const first = Math.min(...values), last = Math.max(...values);
+  const pad = (last - first) * .055;
+  const min = first >= 0 ? Math.max(0, first - pad) : first - pad;
+  const max = last + pad;
+  const position = n => round(start + (n - min) / (max - min) * (end - start));
+  const ticks = [];
+  if (log) {
+    const factors = max - min < 2.5 ? [1, 2, 5] : [1, 3];
+    for (let i = Math.floor(min); i <= Math.floor(max); i++) {
+      for (const factor of factors) {
+        const n = Math.log10(factor) + i;
+        if (n >= min && n <= max) ticks.push([position(n), factor * 10 ** i]);
+      }
+    }
+  } else {
+    const target = (max - min) / 6;
+    const power = 10 ** Math.floor(Math.log10(target));
+    const step = power * [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(n => power * n >= target);
+    for (let i = Math.ceil(min / step); i * step <= max; i++) {
+      ticks.push([position(i * step), fmt(i * step, 5)]);
+    }
+  }
+  return { ticks, position };
+}
+
+function arrow(points) {
+  // Follow the curve to its middle in screen space. A liquid pump can
+  // have a temperature rise of less than one pixel on a T–s diagram.
+  const lengths = [0];
+  for (let i = 1; i < points.length; i++) {
+    const [x, y] = points[i], [a, b] = points[i - 1];
+    lengths.push(lengths[i - 1] + Math.hypot(x - a, y - b));
+  }
+  if (lengths.at(-1) < 28) return "";
+  const i = lengths.findIndex(n => n >= lengths.at(-1) / 2);
+  const [x, y] = points[i], [a, b] = points[i - 1];
+  const angle = round(Math.atan2(y - b, x - a) * 180 / Math.PI);
+  return `<path transform="translate(${x} ${y}) rotate(${angle})" d="M-6 -6L7 0L-6 6Z" fill="currentColor"/>`;
+}
+
+function diagram(path, plot) {
+  const ts = plot === "ts", ph = plot === "ph";
+  const horizontal = ts ? s => s.s : ph ? s => s.h : s => s.v;
+  const vertical = ts ? s => s.T : ph ? s => Math.log10(s.P) : s => s.P;
+  const symbol = ts ? (path.dome ? "s" : "Δs") : ph ? "h" : "v";
+  const name = ts ? (path.dome ? "Specific entropy" : "Entropy change") : ph ? "Specific enthalpy" : "Specific volume";
+  const unit = ts ? "kJ/(kg·K)" : ph ? "kJ/kg" : "m³/kg";
+  const side = ts ? "Temperature (K)" : ph ? "Pressure (kPa, log scale)" : "Pressure (kPa)";
+  const legs = path.kinds.map((_, i) => Array.from({ length: 97 }, (_, j) => path.at(i + j / 96)));
+  const all = legs.flat().concat(path.dome ?? []);
+  const x = axis(all.map(horizontal), left, right);
+  const y = axis(all.map(vertical), base, top, ph);
+  const point = state => [x.position(horizontal(state)), y.position(vertical(state))];
+  const grid = `<g stroke="var(--grid)" fill="none">
+      ${x.ticks.map(([px]) => `<path d="M${px} ${top}V${base}"/>`).join("")}
+      ${y.ticks.map(([py]) => `<path d="M${left} ${py}H${right}"/>`).join("")}
+    </g>
+    <g font-size="16" fill="currentColor">
+      ${x.ticks.map(([px, n]) => text(px, base + 21, n)).join("")}
+      ${y.ticks.map(([py, n]) => text(left - 10, py + 5, n, "end")).join("")}
+    </g>
+    <g font-size="18" fill="var(--ink)">
+      ${text((left + right) / 2, 306, `${name} (${unit})`)}
+      <g transform="translate(17 149) rotate(-90)">${text(0, 0, side)}</g>
+    </g>
+    <path d="M${left} ${top}V${base}H${right}" stroke="var(--edge)" fill="none"/>
+    ${path.dome ? `<path class="saturation" d="M${path.dome.map(point).join("L")}" stroke="var(--soft)" opacity=".8" stroke-dasharray="5 4" stroke-width="2" fill="none"/>` : ""}`;
+  const strokes = legs.map(leg => {
+    const q = leg.at(-1).Q - leg[0].Q;
+    const colour = Math.abs(q) < 1e-9 ? "var(--soft)" : q > 0 ? "var(--accent)" : "var(--blue)";
+    const points = leg.map(point);
+    return `<g class="process-leg" color="${colour}">
+      <path d="M${points.join("L")}" stroke="currentColor" stroke-linejoin="round" fill="none"/>${arrow(points)}</g>`;
+  });
+  const corners = path.states.slice(0, 4).map(state => {
+    const [px, py] = point(state);
+    return `<circle cx="${px}" cy="${py}" r="4.2" fill="var(--paper)" stroke="var(--soft)" stroke-width="2"/>`;
+  }).join("");
+  const reading = state => `${symbol} = ${fmt(horizontal(state))} ${unit}`;
+  return { grid, point, strokes, corners, reading, ts };
+}
+
+function processPlot({ path, gas, leg, t }, plot) {
+  if (!plots.has(path)) plots.set(path, new Map());
+  const cache = plots.get(path);
+  if (!cache.has(plot)) cache.set(plot, diagram(path, plot));
+  const { grid, point, strokes, corners, reading, ts } = cache.get(plot);
+  const [x, y] = point(gas);
+  const measure = ts ? `T = ${fmt(gas.T)} K` : `P = ${fmt(gas.P, 5)} kPa`;
+  return `<g fill="var(--ink)" font-size="18" font-weight="500">
+      ${text(12, 23, measure, "start")}${text(right, 23, reading(gas), "end")}
+    </g>${grid}
+    ${strokes.map((svg, i) => `<g stroke-width="${i === leg && t < 4 ? 5 : 2.4}">${svg}</g>`).join("")}
+    ${corners}
+    <path d="M${left} ${y}H${x}V${base}" fill="none" stroke="var(--ink)" stroke-dasharray="4 4" stroke-width="1.5" opacity=".6"/>
+    <circle cx="${x}" cy="${y}" r="13" fill="var(--accent)" opacity=".15"/>
+    <circle class="process-marker" cx="${x}" cy="${y}" r="6" fill="var(--accent)" stroke="var(--paper)" stroke-width="2"/>`;
+}
+
+return {processPlot};
+})();
+// labs/systems.js
+const module18 = (() => {
+const { choice, range } = module3;
+const { stirling } = module10;
+const { brayton } = module11;
+const { rankine, refrigeration } = module13;
+const { stirlingStage } = module14;
+const { plant } = module15;
+const { burner, burnerChart, productsChart } = module16;
+const { processPlot } = module17;
+
+const control = (label, min, max, step, initial, unit) => range(label, [min,max,step], initial, {unit});
+const fuel = choice("Fuel", [["methane","Methane · CH₄"],["hydrogen","Hydrogen · H₂"]], "methane");
+const excess = control("Air ratio λ", 2.5, 4.5, .05, 3.2, "×");
+const ratio = control("Pressure ratio", 2, 25, .5, 10, "×");
+const compressor = control("Compressor efficiency", 76, 100, 1, 85, "%");
+const turbine = control("Turbine efficiency", 80, 100, 1, 90, "%");
+const air = { fuel, excess, ratio, compressor, turbine };
+
+const systems = [
+  {
+    name: "stirling", tab: "Stirling", title: "Stirling engine", fluid: "Ideal air",
+    line: "Watch the regenerator store heat as the air cools, then return it on the next heating stroke.",
+    phases: ["Expand", "Cool", "Compress", "Heat"], plots: ["pv", "ts"],
+    calculate: stirling, pictures: { stage: stirlingStage, chart: processPlot },
+    params: {
+      hot: control("Hot reservoir", 500, 1500, 10, 900, "K"),
+      cold: control("Cold reservoir", 250, 450, 5, 300, "K"),
+      ratio: control("Expansion ratio", 1.2, 4, .1, 2, "×"),
+      regeneration: control("Heat recovered", 0, 100, 1, 80, "%"),
+    },
+    prompt: "Move heat recovery from zero to 100%. How does the heat supplied change? Compare efficiency with the Carnot limit.",
+  },
+  {
+    name: "brayton", tab: "Brayton", title: "Brayton gas turbine", fluid: "Ideal air",
+    line: "Follow air from the compressor to the exhaust. Part of the turbine’s output drives the compressor.",
+    phases: ["Compress", "Burn", "Expand", "Exhaust"], plots: ["ts", "pv"],
+    calculate: brayton, pictures: { stage: plant, chart: processPlot }, params: air,
+    prompt: "Set both efficiencies to 100%. Increase the pressure ratio and watch the fraction of heat converted to net work.",
+  },
+  {
+    name: "combustion", tab: "Combustion", title: "Combustion", fluid: "Dry air", steady: true,
+    line: "Burn methane or hydrogen in one kilogram of air. Increase the air ratio to dilute the fuel and lower the outlet temperature.",
+    plots: ["products", "outlet"], calculate: brayton,
+    pictures: { stage: burner, chart: (frame, plot) => plot === "products" ? productsChart(frame) : burnerChart(frame) },
+    params: { ...air, turbine: { ...turbine, when: () => false } },
+    prompt: "Switch fuels at the same air ratio. Compare carbon dioxide and water in the exhaust, then follow the hot gas through the turbine.",
+  },
+  {
+    name: "rankine", tab: "Rankine", title: "Rankine steam turbine", fluid: "Water",
+    line: "Follow water through a steam power plant. Tap the boiler to see the water boil at constant temperature.",
+    phases: ["Pump", "Boil", "Expand", "Condense"], plots: ["ts", "ph"],
+    calculate: rankine, pictures: { stage: plant, chart: processPlot },
+    params: {
+      boiler: control("Boiling point", 160, 300, 5, 250, "°C"),
+      condenser: control("Condensing point", 30, 60, 5, 40, "°C"),
+      superheat: control("Steam superheat", 0, 200, 10, 100, "K"),
+      turbine: control("Turbine efficiency", 70, 100, 1, 85, "%"),
+    },
+    prompt: "Set superheat to zero. Step to the turbine outlet, then increase superheat. How much liquid remains in the steam?",
+  },
+  {
+    name: "refrigeration", tab: "Refrigeration", title: "Vapour compression", fluid: "R134a",
+    line: "The same loop cools one space and warms another. Follow R134a through the compressor, condenser, valve and evaporator.",
+    phases: ["Compress", "Condense", "Valve", "Evaporate"], plots: ["ph", "ts"],
+    calculate: refrigeration, pictures: { stage: plant, chart: processPlot },
+    params: {
+      task: choice("Useful output", [["cooling","Refrigerator · cooling"],["heating","Heat pump · heating"]], "cooling"),
+      evaporator: control("Evaporating point", -30, 10, 1, -10, "°C"),
+      condenser: control("Condensing point", 25, 55, 1, 40, "°C"),
+      compressor: control("Compressor efficiency", 60, 100, 1, 80, "%"),
+    },
+    prompt: "Try cooling and heating with the same settings. Why does the heating COP exceed the cooling COP by exactly one?",
+  },
+];
+
+return {systems};
+})();
 // labs/crank.js
-const module8 = (() => {
+const module19 = (() => {
 // Side elevation of the slider–crank. The crank turns clockwise from bottom
 // dead centre. The connecting rod is 3.5 crank radii long, as in engine.js.
 const radius = 35, rod = 3.5 * radius, axis = 225, pinDepth = 21;
@@ -1321,9 +2631,9 @@ function crank({ path, gas, t, leg, kind }) {
 return {crank};
 })();
 // labs/particles.js
-const module9 = (() => {
-const { randomFrom } = module2;
-const { R } = module5;
+const module20 = (() => {
+const { randomFrom } = module4;
+const { R } = module7;
 
 // Each canonical velocity component has variance k_B T/m = RT/M. Use a
 // model molar mass of 0.040 kg/mol for the scale in m/s. Animation distances
@@ -1398,7 +2708,7 @@ function position(i, dim, distance, traversals) {
 return {thermalScale, particleCount, resetParticles, speeds, refresh, position};
 })();
 // labs/units.js
-const module10 = (() => {
+const module21 = (() => {
 // Both conjugate pairs give joules when multiplied.
 const plane = { name: "Area", symbol: "A", unit: "m²", pressure: "Line pressure", pUnit: "N/m" };
 const space = { name: "Volume", symbol: "V", unit: "L", pressure: "Pressure", pUnit: "kPa" };
@@ -1407,9 +2717,9 @@ const units = dim => dim === 2 ? plane : space;
 return {units};
 })();
 // labs/chart.js
-const module11 = (() => {
-const { R, entropyChange } = module5;
-const { units } = module10;
+const module22 = (() => {
+const { R, entropyChange } = module7;
+const { units } = module21;
 
 const line = (x1, y1, x2, y2, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
 const label = (x, y, s, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${s}</text>`;
@@ -1536,10 +2846,10 @@ function chart(frame, ts = false) {
 return {pressureMax, pressureText, chart};
 })();
 // labs/chamber.js
-const module12 = (() => {
-const { position, particleCount } = module9;
-const { units } = module10;
-const { pressureText } = module11;
+const module23 = (() => {
+const { position, particleCount } = module20;
+const { units } = module21;
+const { pressureText } = module22;
 
 // Orthographic projection. The depth of a circular rim is 17 units for a
 // radius of 102. The scale reads the height at the side of the piston.
@@ -1669,15 +2979,16 @@ function chamber(frame, movable) {
 return {heightFor, travelHeight, moveParticles, chamber};
 })();
 // labs/models.js
-const module13 = (() => {
-const { choice, define, range } = module1;
-const { state, process, paths, carnot, defaultInteractions } = module5;
-const { hottest, gasFloor, firstFloor, hotFloor, coldLimits } = module6;
-const { engineCycle } = module7;
-const { crank } = module8;
-const { crankTimeline } = module3;
-const { chamber } = module12;
-const { chart } = module11;
+const module24 = (() => {
+const { choice, define, range } = module3;
+const { state, process, paths, carnot, defaultInteractions } = module7;
+const { hottest, gasFloor, firstFloor, hotFloor, coldLimits } = module8;
+const { engineCycle } = module9;
+const { systems } = module18;
+const { crank } = module19;
+const { crankTimeline } = module5;
+const { chamber } = module23;
+const { chart } = module22;
 
 const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
 const model = choice("Equation of state", [
@@ -1780,7 +3091,7 @@ const engine = define({
 });
 
 const machine = define({
-  name: "engines", title: "Piston engines", tab: "Engines",
+  name: "engines", title: "Piston engines", tab: "Otto & Diesel",
   line: "Compare Otto and Diesel cycles with ideal air. Change the flywheel inertia and watch the shaft speed.",
   pictures: { stage: crank, chart }, clock: clock(4),
   params: {
@@ -1796,15 +3107,20 @@ const machine = define({
   },
 });
 
-const labs = [gas, first, engine, machine];
+const processLabs = systems.map(spec => define({
+  ...spec, system: true, clock: clock(4),
+  simulate(params) { return simulation({ path: spec.calculate(params) }); },
+}));
+
+const labs = [gas, first, engine, machine, ...processLabs];
 
 return {gas, first, engine, machine, labs};
 })();
 // labs/distributions.js
-const module14 = (() => {
-const { corrections } = module5;
-const { thermalScale, speeds } = module9;
-const { units } = module10;
+const module25 = (() => {
+const { corrections } = module7;
+const { thermalScale, speeds } = module20;
+const { units } = module21;
 
 // Radial density of d independent N(0, σ²) components, with v in m/s.
 function speedLaw({ dim, T }) {
@@ -1918,7 +3234,7 @@ function correctionChart(gas) {
 return {speedLaw, histogram, speedChart, correctionChart};
 })();
 // js/blackbody.js
-const module15 = (() => {
+const module26 = (() => {
 // Second radiation constant hc/k_B in nm·K, from the SI defining constants.
 const c2 = 6.62607015e-34 * 299792458 / 1.380649e-23 * 1e9;
 const xPeak = 4.965114231744276;
@@ -1998,8 +3314,8 @@ function blackbodyRGB(T) {
 return {peakMicrons, relativeRadiance, blackbodyRGB};
 })();
 // labs/spectrum.js
-const module16 = (() => {
-const { blackbodyRGB, peakMicrons, relativeRadiance } = module15;
+const module27 = (() => {
+const { blackbodyRGB, peakMicrons, relativeRadiance } = module26;
 
 const text = (x, y, str, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${str}</text>`;
 const fmt = n => Number(n.toFixed(2));
@@ -2065,9 +3381,9 @@ function spectrumChart({ T }) {
 return {spectrumChart};
 })();
 // labs/colour.js
-const module17 = (() => {
-const { temperatureAt, temperatureChange, temperatureRange, travel } = module6;
-const { blackbodyRGB } = module15;
+const module28 = (() => {
+const { temperatureAt, temperatureChange, temperatureRange, travel } = module8;
+const { blackbodyRGB } = module26;
 
 // A fixed false-colour scale keeps the same temperature comparable between
 // experiments. Log spacing leaves room for the most common range (100–1500 K)
@@ -2148,9 +3464,9 @@ function referenceSetting(run, target) {
 return {thermalRGB, particleRGB, temperatureKey, temperatureScale, referenceSetting};
 })();
 // labs/equation.js
-const module18 = (() => {
-const { R, virialCoefficients } = module5;
-const { units } = module10;
+const module29 = (() => {
+const { R, virialCoefficients } = module7;
+const { units } = module21;
 
 // Include the division in the linear text used for the accessible name.
 const fraction = (top, bottom) => `<span class="frac"><span>${top}</span><span><i hidden> divided by (</i>${bottom}<i hidden>)</i></span></span>`;
@@ -2208,9 +3524,9 @@ function coefficients(s) {
 return {equation, substitution, variables, coefficients};
 })();
 // labs/guide.js
-const module19 = (() => {
-const { units } = module10;
-const { defaultInteractions } = module5;
+const module30 = (() => {
+const { units } = module21;
+const { defaultInteractions } = module7;
 
 function guide(name, dim = 3, model = "ideal", gas = {}) {
   const { symbol: x, unit, name: measure } = units(dim);
@@ -2245,7 +3561,7 @@ function guide(name, dim = 3, model = "ideal", gas = {}) {
 
   const engine = `<h3>Two reservoirs and four reversible legs</h3>
     <p>Start with 1 mol in 10 ${unit}. Set the expansion ratio on the hot isotherm. Follow an adiabat to the cold reservoir, compress isothermally, then return along the second adiabat.</p>
-    <p>The Carnot cycle gives a limit on efficiency. Its equations require no specific mechanism. In a working piston engine, a flywheel can store energy as the gas expands and return it during compression. Open the Engines lab to try it.</p>
+    <p>The Carnot cycle gives a limit on efficiency. Its equations require no specific mechanism. In a working piston engine, a flywheel can store energy as the gas expands and return it during compression. Open Otto &amp; Diesel to try it.</p>
     <p>The reservoirs stay at least 5 K apart. The hot reservoir can be up to six times as hot as the cold one to keep the piston stroke visible. Moving one beyond these limits also moves the other.</p>
     <p>The adiabats join points of equal entropy. The cold stroke must undo the hot stroke’s entropy change. ${ideal ? "For a hot expansion ratio r the entropy gain is ΔS = nR ln r." : "The two isotherms can therefore have different " + size + " ratios."}</p>
     <p>Over a cycle, net work on P–${x} equals net heat on T–S. Each is the signed area inside its loop. Efficiency is 1 − T<sub>c</sub>/Tₕ for every model.</p>
@@ -2276,28 +3592,32 @@ function guide(name, dim = 3, model = "ideal", gas = {}) {
 const credits = `<h3>Physics</h3>
   <p><a href="https://www.bipm.org/en/measurement-units/si-defining-constants">BIPM defining constants</a> for R = N<sub>A</sub> k<sub>B</sub>. See also OpenStax, <a href="https://openstax.org/books/university-physics-volume-2/pages/3-3-first-law-of-thermodynamics">First Law of Thermodynamics</a> and <a href="https://openstax.org/books/university-physics-volume-2/pages/4-5-the-carnot-cycle">The Carnot Cycle</a>.</p>
   <p>The blackbody display uses Planck’s law, the <a href="https://doi.org/10.1080/2165347X.2013.796351">Wyman, Sloan and Shirley colour matching approximation</a> and the <a href="https://physics.nist.gov/cgi-bin/cuu/Value?bwien">Wien wavelength displacement constant</a>.</p>
+  <p>The combustion model uses gas formation enthalpies from the NIST Chemistry WebBook for <a href="https://webbook.nist.gov/cgi/cbook.cgi?ID=C74828&amp;Mask=1">methane</a>, <a href="https://webbook.nist.gov/cgi/cbook.cgi?ID=C124389&amp;Mask=1">carbon dioxide</a> and <a href="https://webbook.nist.gov/cgi/cbook.cgi?ID=C7732185&amp;Mask=1">water vapour</a>.</p>
+  <p>The steam and refrigeration labs use water and R134a property tables generated with <a href="https://coolprop.org/">CoolProp 7.2.0</a>. The tables travel with the lab and work offline.</p>
   <h3>Design and teaching</h3>
   <p>Settings, playback and page themes adapted from <a href="https://github.com/TonyXTYan/QMKit">QMKit</a> by Tony Yan, with the offline file checks based on <a href="https://github.com/TonyXTYan/SRKit">SRKit</a>’s approach. The <a href="https://learncheme.github.io/demos/CarnotCycleIdealGas/">LearnChemE ideal-gas Carnot lab</a> inspired the switchable diagrams and heat pump. The apparatus, diagrams and gas calculations here are original.</p>`;
 
 return {guide, credits};
 })();
 // labs/app.js
-const module20 = (() => {
-const { nextHeat } = module0;
-const { Run } = module2;
-const { machineMath, machineSummary, machineGuide, cycleName } = module3;
-const { flywheelChart } = module4;
-const { labs, gas, first, engine, machine } = module13;
-const { moveParticles, heightFor, travelHeight } = module12;
-const { particleCount, refresh, resetParticles } = module9;
-const { speedChart, correctionChart } = module14;
-const { spectrumChart } = module16;
-const { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } = module6;
-const { particleRGB, temperatureScale, temperatureKey, referenceSetting } = module17;
-const { peakMicrons, blackbodyRGB } = module15;
-const { equation, substitution, variables, coefficients } = module18;
-const { units } = module10;
-const { guide, credits } = module19;
+const module31 = (() => {
+const { navigation } = module0;
+const { systemMath, balance, systemSummary, systemGuides } = module1;
+const { nextHeat } = module2;
+const { Run } = module4;
+const { machineMath, machineSummary, machineGuide, cycleName } = module5;
+const { flywheelChart } = module6;
+const { labs, gas, first, engine, machine } = module24;
+const { moveParticles, heightFor, travelHeight } = module23;
+const { particleCount, refresh, resetParticles } = module20;
+const { speedChart, correctionChart } = module25;
+const { spectrumChart } = module27;
+const { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } = module8;
+const { particleRGB, temperatureScale, temperatureKey, referenceSetting } = module28;
+const { peakMicrons, blackbodyRGB } = module26;
+const { equation, substitution, variables, coefficients } = module29;
+const { units } = module21;
+const { guide, credits } = module30;
 
 const $ = selector => document.querySelector(selector);
 const icons = {
@@ -2310,13 +3630,16 @@ const icons = {
 };
 const icon = name => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${name === "pause" ? 3 : 1.8}"><path d="${icons[name]}"/></svg>`;
 for (const i of document.querySelectorAll("[data-icon]")) i.outerHTML = icon(i.dataset.icon);
-$("nav").innerHTML = labs.map(d => `<a href="#${d.name}">${d.tab}</a>`).join("");
+const navigate = navigation(labs);
 const root = document.documentElement;
 const time = $("#time");
 const stage = $("#stage");
 const modal = $("dialog");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 let demo, run, plot, playing, loop, motion, distance, traversals;
+const hasGas = () => demo !== machine && !demo.system;
+const hasPath = () => demo !== gas && !demo.steady;
+const defaultPlot = () => demo.plots?.[0] ?? (demo === machine ? "flywheel" : "pv");
 const num = (n, digits = 1) => Number(n.toFixed(digits)).toFixed(digits).replace("-", "−");
 const upper = s => s[0].toUpperCase() + s.slice(1);
 
@@ -2372,7 +3695,7 @@ function openLab() {
   const temperatures = {};
   for (const key of Object.keys(demo.params)) {
     if (!options.has(key)) continue;
-    if (temperatureKeys.includes(key)) {
+    if (!demo.system && temperatureKeys.includes(key)) {
       const value = setting(key, options.get(key));
       if (Number.isFinite(value)) temperatures[key] = value;
       continue;
@@ -2380,20 +3703,20 @@ function openLab() {
     try { run.set({ [key]: setting(key, options.get(key)) }); }
     catch (e) { if (!(e instanceof RangeError)) throw e; }
   }
-  if (demo !== machine && options.get("plot") === "spectrum" && !options.has("colour")) temperatures.colour = "blackbody";
+  if (hasGas() && options.get("plot") === "spectrum" && !options.has("colour")) temperatures.colour = "blackbody";
   run.set(temperatures);
   const t = Number(options.get("t"));
-  run.seek(demo === gas ? 1 : Number.isFinite(t) ? t : 0);
+  run.seek(demo === gas ? 1 : demo.steady ? 2 : Number.isFinite(t) ? t : 0);
   const request = options.get("plot");
-  const motor = demo === machine, cycle = motor || demo === engine;
-  const plots = motor ? ["pv", "ts", "flywheel"] : ["pv", "speeds", "spectrum"];
+  const motor = demo === machine, cycle = hasPath() && demo !== first;
+  const plots = demo.plots ?? (motor ? ["pv", "ts", "flywheel"] : ["pv", "speeds", "spectrum"]);
   if (demo === engine) plots.push("ts");
-  if (!motor && run.params.model !== "ideal") plots.push("corrections");
-  plot = plots.includes(request) ? request : motor ? "flywheel" : "pv";
+  if (hasGas() && run.params.model !== "ideal") plots.push("corrections");
+  plot = plots.includes(request) ? request : defaultPlot();
   const animate = !reduced.matches && options.get("motion") !== "off";
-  motion = !motor && animate;
+  motion = hasGas() && animate;
   // Saved links name a precise frame, including t=0. Leave it still.
-  playing = demo !== gas && animate && !options.has("t") && options.get("play") !== "off";
+  playing = hasPath() && animate && !options.has("t") && options.get("play") !== "off";
   loop = options.has("loop") ? options.get("loop") === "on" : cycle;
   newSample();
   root.classList.toggle("embed", options.get("embed") === "1");
@@ -2402,14 +3725,25 @@ function openLab() {
   document.title = demo.title + " · ThermoKit";
   $("h1").textContent = demo.title;
   $("#line").textContent = demo.line;
-  $("#timeline").hidden = demo === gas;
-  $("main").classList.toggle("machine", motor);
-  $("#loop").hidden = demo === gas;
-  $("#switch").hidden = !cycle;
+  $("#timeline").hidden = !hasPath();
+  $("main").classList.toggle("machine", !hasGas());
+  $("main").classList.toggle("system", !!demo.system);
+  $("main").classList.toggle("still", options.get("motion") === "off");
+  $("#loop").hidden = !hasPath();
   $("#try a").hidden = demo !== engine;
-  for (const id of ["#wheel-view", "#cycles", "#phases"]) $(id).hidden = !motor;
-  for (const id of ["#speed-view", "#spectrum-view", "#motion", "#dim", "#heat-controls"]) $(id).hidden = motor;
-  $("#chamber-view").textContent = motor ? "Engine" : "Chamber";
+  for (const button of document.querySelectorAll(".views [value]")) button.hidden = !plots.includes(button.value);
+  $("#cycles").hidden = !motor;
+  $("#phases").hidden = !demo.phases && !motor;
+  document.querySelectorAll("#phases button").forEach((b, i) => {
+    b.textContent = (demo.phases ?? ["Compress","Heat","Expand","Cool"])[i];
+  });
+  for (const id of ["#motion", "#dim", "#heat-controls"]) $(id).hidden = !hasGas();
+  $("#chamber-view").textContent = demo.steady ? "Burner" : demo.system ? "Machine" : motor ? "Engine" : "Chamber";
+  $(".balance h2").textContent = "Energy balance";
+  $(".balance span").textContent = "ΔU = Q − W";
+  $(".numbers p").textContent = "Heat in and work done by the gas are positive.";
+  $("#related").hidden = !["brayton", "combustion"].includes(demo.name);
+  $("#related").textContent = demo.steady ? "Run gas turbine" : "Inspect burner";
   view(options.has("view") ? options.get("view") === "plot" : !!request && plot !== "pv");
   window.scrollTo(0, 0);
   time.max = run.end;
@@ -2421,7 +3755,7 @@ function openLab() {
 function controls() {
   $("#controls").innerHTML = Object.entries(demo.params).map(([key, p]) => {
     if (key === "dim" || key === "cycle") return "";
-    if (temperatureKeys.includes(key)) return `<div class="control" id="${key}-control">
+    if (!demo.system && temperatureKeys.includes(key)) return `<div class="control" id="${key}-control">
       <div><label for="${key}">${p.label}</label><span class="kelvin"><input id="${key}" type="number" inputmode="numeric" step="${p.step}" aria-label="${p.label} in kelvin"> K</span></div>
       <input id="${key}-slider" type="range" data-temperature="${key}" min="0" max="${travel}" aria-label="${p.label}">
       ${key === "cold" ? "<small>The hot reservoir stays at least 5 K warmer and at most six times as hot.</small>" : ""}
@@ -2431,7 +3765,7 @@ function controls() {
       `<input id="${key}" type="range" min="${p.min}" max="${p.max}" step="${p.step}">`;
     return `<div class="control" id="${key}-control"><div><label for="${key}">${p.label}</label><output for="${key}"></output></div>${field}</div>`;
   }).join("");
-  if (demo === machine) return sync();
+  if (!hasGas()) return sync();
   $("#b-control").insertAdjacentHTML("afterend", '<dl id="coefficients" aria-label="Virial coefficients"></dl>');
   $("#colour-control output").setAttribute("aria-live", "off");
   $("#colour-control").insertAdjacentHTML("beforeend", `
@@ -2464,31 +3798,23 @@ function syncModel() {
   for (const button of document.querySelectorAll("#dim button")) {
     button.setAttribute("aria-pressed", button.value === p.dim);
   }
-  const query = new URLSearchParams();
-  if (p.dim === "2") query.set("dim", "2");
-  if (p.model && p.model !== "ideal") query.set("model", p.model);
-  for (const k of ["a", "b", "colour"]) {
-    if (p[k] !== demo.params[k]?.value) query.set(k, p[k]);
-  }
-  $("#correction-view").hidden = demo === machine || p.model === "ideal";
-  $("#plot-view").textContent = p.dim === "2" ? "P–A" : "P–V";
-  $("#plot-view").title = p.dim === "2" ? "Pressure and area" : "Pressure and volume";
+  $("#correction-view").hidden = !hasGas() || p.model === "ideal";
+  $("#plot-view").textContent = demo.system ? "P–v" : p.dim === "2" ? "P–A" : "P–V";
+  $("#plot-view").title = demo.system ? "Pressure and specific volume" : p.dim === "2" ? "Pressure and area" : "Pressure and volume";
+  $("#switch").textContent = demo.system ? "T–s" : "T–S";
   if (plot === "corrections" && p.model === "ideal") {
     plot = "pv";
     view(true);
   }
-  document.querySelectorAll("nav a").forEach((a, i) => {
-    a.setAttribute("href", "#" + labs[i].name + (query.size && labs[i] !== machine ? "?" + query : ""));
-    if (labs[i] === demo) a.setAttribute("aria-current", "page");
-    else a.removeAttribute("aria-current");
-  });
-  stage.setAttribute("aria-label", demo === machine ? "Piston, connecting rod, crank and flywheel"
+  stage.setAttribute("aria-label", demo.system ? demo.title + " schematic" : demo === machine ? "Piston, connecting rod, crank and flywheel"
     : p.dim === "2" ? "Planar gas with line pressure gauge and area scale"
     : "Cylindrical gas chamber with pressure gauge and volume scale");
 }
 
 function sync() {
   const p = run.params;
+  navigate(demo, p);
+  if (demo.system) $("#related").href = $(`#lab-tabs a[data-lab="${demo.steady ? "brayton" : "combustion"}"]`).hash;
   const { name, unit } = units(run.frame.gas.dim);
   for (const [key, spec] of Object.entries(demo.params)) {
     if (key === "dim" || key === "cycle") continue;
@@ -2496,7 +3822,7 @@ function sync() {
     const wrapper = el.closest(".control");
     wrapper.hidden = spec.when && !spec.when(p);
     el.value = p[key];
-    if (temperatureKeys.includes(key)) {
+    if (!demo.system && temperatureKeys.includes(key)) {
       const bounds = temperatureRange(run, key);
       el.min = bounds.min;
       el.max = bounds.max;
@@ -2510,12 +3836,13 @@ function sync() {
     if (key === "expansion") wrapper.querySelector("label").textContent = name + " ratio";
     if (key === "b") wrapper.querySelector("label").textContent = "Excluded " + name.toLowerCase() + " b";
     const suffix = { volume: unit, a: "J·" + unit + "/mol²", b: unit + "/mol" }[key] || spec.unit;
-    const value = num(p[key], spec.step < 0.1 ? 2 : spec.step === 0.1 ? 1 : 0) + " " + suffix;
+    const value = num(p[key], spec.step < 0.1 ? 2 : spec.step < 1 ? 1 : 0) + " " + suffix;
     wrapper.querySelector("output").textContent = value;
     el.setAttribute("aria-valuetext", value);
   }
   stage.classList.toggle("free", demo === gas && p.kind !== "isochoric");
   stage.classList.toggle("blackbody", p.colour === "blackbody");
+  if (demo.system) return;
   if (demo === machine) {
     for (const button of document.querySelectorAll("#cycles button")) {
       button.setAttribute("aria-pressed", button.value === p.cycle);
@@ -2548,6 +3875,24 @@ function details({ kind, path, other, gas: state, leg }) {
   const { params: p } = run;
   const { name, unit, symbol } = units(state.dim);
   $("#compare").hidden = demo === gas;
+  if (demo.system) {
+    const phase = demo.phases?.[leg];
+    const status = path.dome ? state.phase : demo.name === "brayton"
+      ? ["Work in","Heat in","Work out","Heat out"][leg] : upper(kind);
+    $("#caption").textContent = demo.steady ? "Complete combustion · 1 kg dry air"
+      : run.t === run.end ? "Cycle complete" : phase + " · " + status;
+    $("#compare").innerHTML = systemSummary(demo, run.frame);
+    $("#try p").textContent = demo.prompt;
+    if (demo.steady) {
+      $("#legend").innerHTML = plot === "products" ? "Mass of each product · 1 kg full scale"
+        : key("", "Methane") + key("cold", "Hydrogen") + key("dot", "Selected fuel");
+    } else {
+      $("#legend").innerHTML = key("", "Heat in") + key("cold", "Heat out")
+        + key("grey", "Other legs") + (path.dome ? key("boundary", "Saturation") : "");
+      highlightPhase(leg);
+    }
+    return;
+  }
   if (demo === gas) {
     $("#line").textContent = {
       isochoric: "The piston is locked. Tap or hold the burner or ice and watch the pressure.",
@@ -2576,9 +3921,7 @@ function details({ kind, path, other, gas: state, leg }) {
     const phase = ["Compression", "Heat in", "Expansion", "Heat out"][leg];
     const timing = kind === "isochoric" ? "Crank held for display" : "Slow motion";
     $("#caption").innerHTML = run.t === run.end ? "Cycle complete" : `<strong>${phase}</strong><span>${timing}</span>`;
-    document.querySelectorAll("#phases button").forEach((button, i) => {
-      button.setAttribute("aria-pressed", run.t !== run.end && leg === i);
-    });
+    highlightPhase(leg);
     $("#legend").innerHTML = plot !== "flywheel"
       ? key("", "Heat in") + key("cold", "Heat out") + key("grey", "Adiabatic") + key("area", plot === "ts" ? "Net heat" : "Net work")
       : p.inertia === 0.04 ? key("", "Light wheel · 0.04 kg·m²")
@@ -2615,6 +3958,11 @@ function details({ kind, path, other, gas: state, leg }) {
   }
 }
 
+function highlightPhase(leg) {
+  document.querySelectorAll("#phases button").forEach((button, i) => {
+    button.setAttribute("aria-pressed", run.t !== run.end && leg === i);
+  });
+}
 function playback() {
   $("#loop").setAttribute("aria-pressed", loop);
   $("#motion").textContent = motion ? "Pause particles" : "Animate particles";
@@ -2695,39 +4043,53 @@ function render() {
   const f = run.frame, s = f.gas;
   const { name } = units(s.dim);
   delete $("#device").dataset.transfer;
-  if (demo === machine) {
-    const math = machineMath(f, plot === "flywheel");
+  if (!hasGas()) {
+    const math = demo.system ? systemMath(demo, f, run.params) : machineMath(f, plot === "flywheel");
     showMath($("#equation"), math.equation);
     showMath($("#substitution"), math.substitution);
     updateValues($("#readings"), math.readings);
   } else renderGas(s);
   stage.innerHTML = demo.pictures.stage(f, stage.classList.contains("free"));
-  if (demo !== machine) drawDots();
-  $("#chart").innerHTML = plot === "flywheel" ? flywheelChart(f)
+  if (hasGas()) drawDots();
+  $("#chart").innerHTML = demo.system ? demo.pictures.chart(f, plot)
+    : plot === "flywheel" ? flywheelChart(f)
     : plot === "spectrum" ? spectrumChart(s)
     : plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
     : demo.pictures.chart(f, plot === "ts");
-  const title = { pv: "Pressure–" + name.toLowerCase(), ts: "Temperature–entropy",
+  const title = { pv: demo.system ? "Pressure–specific volume" : "Pressure–" + name.toLowerCase(),
+    ts: "Temperature–entropy", ph: "Pressure–enthalpy", products: "Exhaust products by mass",
+    outlet: "Outlet temperature against air ratio",
     flywheel: "Shaft speed against crank angle",
     speeds: "Particle speeds and " + (s.dim === 2 ? "Rayleigh" : "Maxwell–Boltzmann") + " density",
     spectrum: "Blackbody spectrum at " + num(s.T) + " K",
     corrections: "Pressure corrections relative to an ideal gas" }[plot];
   $("#chart").setAttribute("aria-label", title + " diagram");
-  $("#internal").innerHTML = stat("Internal energy", demo === machine ? "U = 5nRT/2" : s.model !== "ideal" ? "U" : s.dim === 2 ? "U = nRT" : "U = 3nRT/2", num(s.U), "J");
-  $("#energy").innerHTML = stat(demo === gas ? "Heat" : "Total heat", "Q", num(s.Q), "J") + stat("Work", "W", num(s.W), "J") + stat("Change in energy", "ΔU", num(s.dU), "J");
-  if (demo !== gas) {
+  if (demo.system) {
+    const info = balance(demo, f);
+    $("#internal").innerHTML = info.detail;
+    $("#energy").innerHTML = info.rows;
+    $(".balance h2").textContent = info.heading;
+    $(".balance span").textContent = info.law;
+    $(".numbers p").textContent = info.note;
+  } else {
+    const symbol = demo === machine ? "U = 5nRT/2" : s.model !== "ideal" ? "U" : s.dim === 2 ? "U = nRT" : "U = 3nRT/2";
+    $("#internal").innerHTML = stat("Internal energy", symbol, num(s.U), "J");
+    $("#energy").innerHTML = stat(demo === gas ? "Heat" : "Total heat", "Q", num(s.Q), "J") + stat("Work", "W", num(s.W), "J") + stat("Change in energy", "ΔU", num(s.dU), "J");
+  }
+  if (hasPath()) {
     time.value = run.t;
     $("#previous").disabled = run.t === 0;
     $("#next").disabled = run.t === run.end;
     $("#leg").textContent = run.t === run.end ? (demo === first ? "Path complete" : "Cycle complete") : `Leg ${f.leg + 1} of ${run.end} · ${upper(f.kind)}`;
   }
   // Preserve button focus and table text while a stroke is playing.
-  if (!playing || f.leg !== lastLeg || lastPath !== f.path || lastPlot !== plot) {
+  if (!playing || (demo.system && f.gas.phase !== lastPhase) || f.leg !== lastLeg || lastPath !== f.path || lastPlot !== plot) {
     details(f);
     playback();
     lastPath = f.path;
     lastPlot = plot;
     lastLeg = f.leg;
+    lastPhase = s.phase;
   }
 }
 
@@ -2774,10 +4136,11 @@ $("#reset").onclick = () => {
   run.close();
   run = new Run(demo, { dim: run.params.dim, model: run.params.model, colour: run.params.colour });
   if (demo === gas) run.seek(1);
+  if (demo.steady) run.seek(2);
   newSample();
   playing = false;
-  plot = demo === machine ? "flywheel" : "pv";
-  motion = demo !== machine && !reduced.matches;
+  plot = defaultPlot();
+  motion = hasGas() && !reduced.matches;
   view(false);
   syncModel();
   sync();
@@ -2787,7 +4150,7 @@ $("#theme").onclick = () => {
   const light = root.dataset.theme !== "light";
   root.dataset.theme = light ? "light" : "dark";
   $("#theme").innerHTML = icon(light ? "moon" : "sun");
-  if (demo !== machine) showColour(run.frame.gas.T);
+  if (hasGas()) showColour(run.frame.gas.T);
 };
 $("#loop").onclick = () => { loop = !loop; playback(); };
 $("#motion").onclick = () => { motion = !motion; playback(); };
@@ -2861,7 +4224,22 @@ const onPiston = target => stage.classList.contains("free") && target.closest("#
 stage.addEventListener("touchstart", event => {
   if (event.touches.length === 1 && onPiston(event.target)) event.preventDefault();
 }, { passive: false });
+// Playback replaces the SVG children every frame. Capture the gesture
+// on the persistent stage so even a slow tap reaches the intended unit.
+let unitTap;
+stage.onpointerup = event => {
+  if (unitTap?.id !== event.pointerId) return;
+  const { lab, leg, x, y } = unitTap;
+  unitTap = null;
+  if (lab === demo && Math.hypot(event.clientX - x, event.clientY - y) < 12) seek(leg + 0.5);
+};
 stage.onpointerdown = event => {
+  const unit = event.target.closest(".plant-unit");
+  if (unit && event.isPrimary && event.button === 0) {
+    stage.setPointerCapture(event.pointerId);
+    unitTap = { id: event.pointerId, lab: demo, leg: Number(unit.dataset.leg), x: event.clientX, y: event.clientY };
+    return;
+  }
   if (!onPiston(event.target) || event.button !== 0) return;
   stage.setPointerCapture(event.pointerId);
   drag = { y: yAt(event), volume: run.params.volume, id: event.pointerId };
@@ -2871,7 +4249,7 @@ stage.onpointermove = event => {
   const scale = heightFor(0, 36) - heightFor(1, 36);
   change({ volume: Math.round((drag.volume + (drag.y - yAt(event)) / scale) * 10) / 10 });
 };
-stage.onlostpointercapture = () => { drag = null; };
+stage.onlostpointercapture = () => { drag = unitTap = null; };
 
 function show(title, content) {
   $("#dialog-title").textContent = title;
@@ -2879,7 +4257,7 @@ function show(title, content) {
   modal.showModal();
   modal.scrollTop = 0;
 }
-const currentGuide = () => demo === machine ? machineGuide : guide(demo.name, run.frame.gas.dim, run.params.model, run.frame.gas);
+const currentGuide = () => demo.system ? systemGuides[demo.name] : demo === machine ? machineGuide : guide(demo.name, run.frame.gas.dim, run.params.model, run.frame.gas);
 $("#guide").onclick = () => show(demo.title, currentGuide());
 $("#credits").onclick = () => {
   show("Physics, references and credits", currentGuide() + credits + "<pre></pre>");
@@ -2892,8 +4270,8 @@ $("#share").onclick = () => {
   const url = new URL(location.href);
   const params = new URLSearchParams({ ...run.params, t: run.t, theme: root.dataset.theme,
     plot: plotCode(), view: $(".stage").classList.contains("show-plot") ? "plot" : "chamber", motion: motion ? "on" : "off" });
-  if (demo !== gas) params.set("loop", loop ? "on" : "off");
-  if (demo === machine) params.delete("motion");
+  if (hasPath()) params.set("loop", loop ? "on" : "off");
+  if (!hasGas()) params.delete("motion");
   url.hash = `${demo.name}?${params}`;
   show("Share this experiment", `<p>${url.protocol === "file:" ? "This file link works on this computer. To share offline, send the HTML file and the part of the link starting with #." : "The link opens this experiment with the same settings and position."}</p>
     ${plot === "speeds" ? "<p>The particle sample restarts. Use Save SVG to keep this exact histogram.</p>" : ""}
@@ -2914,19 +4292,19 @@ $("#share").onclick = () => {
 
 $("#save").onclick = () => {
   const style = getComputedStyle(root);
-  const model = demo === machine ? cycleName(run.frame.path) + " · Ideal air"
+  const model = demo.system ? demo.fluid : demo === machine ? cycleName(run.frame.path) + " · Ideal air"
     : demo.params.model.text(run.params.model) + " · " + run.params.dim + "D";
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="628" viewBox="0 0 510 314" color="var(--soft)" font-family="sans-serif">
     <title>${demo.title} · ${model} · ${$("#chart").getAttribute("aria-label")}</title>
     <rect width="510" height="314" fill="var(--paper)"/>${$("#chart").innerHTML}</svg>`.replace(/var\((--\w+)\)/g, (_, k) => style.getPropertyValue(k));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-  a.download = `${demo.name}-${run.params.cycle || run.params.dim + "d"}-${plotCode()}.svg`;
+  a.download = `${demo.name}-${demo.system ? demo.fluid.toLowerCase().replace(" ", "-") : run.params.cycle || run.params.dim + "d"}-${plotCode()}.svg`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 
-let last = 0, lastPath, lastLeg, lastPlot;
+let last = 0, lastPath, lastLeg, lastPlot, lastPhase;
 function tick(now) {
   const elapsed = Math.min((now - last) / 1000, 0.08);
   if (elapsed >= 1 / 32) {
