@@ -32,9 +32,10 @@ reading refers to the change from the initial state. During playback the
 chamber shows heat transferred since the start of the current leg, while
 the energy balance keeps the running total. At the end both show net heat.
 
-Choose **Particle colour** to switch between the temperature scale and a
-brightened blackbody comparison. Try an adiabatic compression. The dots
-change colour even though no heat crosses the insulated wall.
+Drag the bar under **Particle colour** to change the temperature. It works
+with both the temperature scale and the brightened blackbody comparison.
+The end labels show the range of gas temperatures available at the current
+point on the path. The middle label names the setting the bar changes.
 
 On phones, switch between the chamber and the plots above the experiment.
 In the Carnot lab, compare P–V or P–A with T–S. **Lab guide** explains each calculation.
@@ -117,9 +118,13 @@ the same work. Playback follows the path and cannot predict engine power.
 
 ### Particle colour
 
-The dots share the gas temperature. The default false colours use a fixed
-logarithmic scale from 25 K to 10,000 K across all labs. The marker sits at
-`ln(T/25)/ln(10000/25)` for T in kelvin. Each theme has its own contrast.
+The dots share the gas temperature. The false-colour palette interpolates
+logarithmically between fixed reference temperatures across all labs.
+The bar uses the linked control’s 5 K steps and previews the resulting
+gas colour along the track. In **Gas laws**, it sets the final temperature
+for isochoric changes and the initial temperature otherwise. During
+playback it pauses at the current position. It sets the initial temperature
+in **First law** and the nearer corner’s reservoir temperature in **Carnot**.
 
 The optional blackbody view estimates the hue of an ideal radiator at the
 same temperature. It makes no assumption about the gas’s emissivity.

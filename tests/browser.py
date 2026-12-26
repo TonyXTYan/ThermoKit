@@ -306,7 +306,7 @@ with sync_playwright() as playwright:
         positions, energy = page.inner_html("#particles"), page.inner_text("#energy")
         page.select_option("#colour", "blackbody")
         assert page.inner_html("#particles") == positions and page.inner_text("#energy") == energy
-        assert page.is_hidden("#thermal-key") and "1.93 µm" in page.inner_text("#blackbody-key")
+        assert page.is_visible("#thermal-key") and "1.93 µm" in page.inner_text("#blackbody-key")
         warm = chamber_colours(page)[1]
         page.fill("#finalT", "300")
         assert "9.66 µm" in page.inner_text("#blackbody-key")
@@ -333,6 +333,37 @@ with sync_playwright() as playwright:
     page.wait_for_selector("#finalT")
     assert page.input_value("#colour") == "blackbody" and "9.66 µm" in page.inner_text("#blackbody-key")
 
+    # Drag the colour scale itself, then use the keyboard on the same control.
+    bar = page.locator("#thermal-key")
+    bar.scroll_into_view_if_needed()
+    box = bar.bounding_box()
+    y = box["y"] + box["height"] / 2
+    page.mouse.move(box["x"] + 10, y)
+    page.mouse.down()
+    assert page.input_value("#finalT") == "100"
+    page.mouse.move(box["x"] + box["width"] - 5, y, steps=5)
+    page.mouse.up()
+    assert page.input_value("#finalT") == "1500" and page.input_value("#startT") == "300"
+    assert "1.93 µm" in page.inner_text("#blackbody-key")
+    bar.press("ArrowLeft")
+    assert page.input_value("#finalT") == "1495"
+    page.select_option("#colour", "thermal")
+    page.select_option("#kind", "adiabatic")
+    bar.press("Home")
+    assert page.input_value("#startT") == "100" and bar.input_value() == "100"
+    page.fill("#startT", "750")
+    assert bar.input_value() == "750"
+    page.goto(address + "#carnot?t=2.1")
+    page.wait_for_selector("#mode")
+    page.click("#play")
+    page.wait_for_function("Number(document.querySelector('#time').value) > 2.15")
+    bar.press("Home")
+    assert page.input_value("#cold") == "150" and page.inner_text("#play") == "Play"
+    assert page.input_value("#hot") == "500"
+    page.fill("#time", "0.5")
+    bar.press("End")
+    assert page.input_value("#hot") == "900" and page.input_value("#time") == "0.5"
+
     # A mouse drag cannot catch the browser scrolling and cancelling a touch.
     phone = browser.new_page(offline=True, is_mobile=True, has_touch=True,
                              viewport={"width": 390, "height": 844}, reduced_motion="reduce")
@@ -354,6 +385,21 @@ with sync_playwright() as playwright:
     assert phone.is_visible("#stage .burner") and phone.is_visible("#piston .locked")
     phone.select_option("#kind", "adiabatic")
     assert phone.is_visible('#stage [data-heat="insulated"]') and phone.is_visible("#stage.free")
+
+    phone.select_option("#kind", "isochoric")
+    bar = phone.locator("#thermal-key")
+    bar.evaluate("el => el.scrollIntoView({block:'end'})")
+    box = bar.bounding_box()
+    y = box["y"] + box["height"] / 2
+    scroll = phone.evaluate("scrollY")
+    for step in range(7):
+        session.send("Input.dispatchTouchEvent", {
+            "type": "touchMove" if step else "touchStart",
+            "touchPoints": [{"x": box["x"] + 10 + step * (box["width"] - 20) / 6, "y": y}],
+        })
+    session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    assert phone.input_value("#finalT") == "1500" and phone.evaluate("scrollY") == scroll
+    assert "1500.0 K" in phone.inner_text("#readings")
 
     phone.set_viewport_size({"width": 360, "height": 590})
     phone.goto(plot_url)

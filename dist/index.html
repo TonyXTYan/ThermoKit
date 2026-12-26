@@ -111,18 +111,20 @@ dd { text-align:right }
   content:""; display:inline-block; margin-right:6px; width:9px; height:9px;
   border-radius:50%; background:var(--particle); box-shadow:0 0 0 1px var(--edge)
 }
-#thermal-key,#blackbody-key { font-size:13px; margin-top:6px }
-#blackbody-key { display:grid; gap:3px }
+#thermal-labels,#blackbody-key { font-size:13px }
+#blackbody-key { display:grid; gap:3px; margin-top:5px }
 #blackbody-key span:first-child { color:var(--ink) }
 #thermal-key {
-  position:relative; padding-top:10px; background-repeat:no-repeat; background-size:100% 6px;
-  display:grid; grid-template-columns:1fr auto 1fr
+  min-height:32px; cursor:ew-resize; touch-action:pan-y;
+  background-size:calc(100% - 20px) 9px
 }
-#thermal-key span:last-child { text-align:right }
-#thermal-key::before {
-  content:""; position:absolute; top:-3px; left:var(--position); width:3px; height:12px;
-  transform:translateX(-50%); background:var(--ink); box-shadow:0 0 0 1px var(--paper)
+#thermal-key::-webkit-slider-thumb {
+  background:var(--particle); border:3px solid var(--ink); box-shadow:0 0 0 1px var(--paper)
 }
+#thermal-key::-moz-range-thumb {
+  box-sizing:border-box; background:var(--particle); border:3px solid var(--ink); box-shadow:0 0 0 1px var(--paper)
+}
+#thermal-labels { margin-top:-5px; white-space:nowrap }
 dd span { transition:color .55s }
 dd span.changing { color:var(--accent); transition:none }
 @media(prefers-reduced-motion:reduce) { dd span { transition:none } }
@@ -1309,47 +1311,8 @@ function correctionChart(gas) {
 
 return {speedLaw, histogram, speedChart, correctionChart};
 })();
-// labs/colour.js
-const module9 = (() => {
-// A fixed false-colour scale keeps the same temperature comparable between
-// experiments. Log spacing leaves room for the most common range (100–1500 K)
-// as well as hotter states reached during compression or expansion.
-const stops = [
-  // kelvin, dark background, light background
-  [25,   [153, 130, 255], [91, 60, 177]],
-  [100,  [85,  143, 255], [35, 84, 190]],
-  [200,  [72,  193, 255], [0, 108, 171]],
-  [300,  [85,  219, 203], [0, 117, 111]],
-  [500,  [255, 211, 105], [159, 101, 0]],
-  [900,  [255, 141, 68],  [187, 73, 14]],
-  [1500, [255, 98,  76],  [185, 44, 34]],
-  [3000, [255, 88,  120], [169, 25, 69]],
-  [10000, [255, 170, 225], [133, 24, 107]],
-];
-
-function scalePosition(T) {
-  const min = stops[0][0], max = stops.at(-1)[0];
-  return Math.log(Math.max(min, Math.min(T, max)) / min) / Math.log(max / min);
-}
-
-function thermalRGB(T, light = false) {
-  const i = stops.findIndex(([k]) => k >= T);
-  const palette = light ? 2 : 1;
-  if (i <= 0) return stops.at(i)[palette];
-  const a = stops[i - 1], b = stops[i];
-  const f = Math.log(T / a[0]) / Math.log(b[0] / a[0]);
-  return a[palette].map((v, j) => Math.round(v + f * (b[palette][j] - v)));
-}
-
-function colourRamp(light) {
-  const points = stops.map(([T, dark, pale]) => `rgb(${light ? pale : dark}) ${100 * scalePosition(T)}%`);
-  return `linear-gradient(to right, ${points.join(", ")})`;
-}
-
-return {scalePosition, thermalRGB, colourRamp};
-})();
 // js/blackbody.js
-const module10 = (() => {
+const module9 = (() => {
 // Second radiation constant hc/k_B in nm·K, from the SI defining constants.
 const c2 = 6.62607015e-34 * 299792458 / 1.380649e-23 * 1e9;
 
@@ -1414,6 +1377,64 @@ function blackbodyRGB(T) {
 }
 
 return {peakMicrons, blackbodyRGB};
+})();
+// labs/colour.js
+const module10 = (() => {
+const { blackbodyRGB } = module9;
+
+// A fixed false-colour scale keeps the same temperature comparable between
+// experiments. Log spacing leaves room for the most common range (100–1500 K)
+// as well as hotter states reached during compression or expansion.
+const stops = [
+  // kelvin, dark background, light background
+  [25,   [153, 130, 255], [91, 60, 177]],
+  [100,  [85,  143, 255], [35, 84, 190]],
+  [200,  [72,  193, 255], [0, 108, 171]],
+  [300,  [85,  219, 203], [0, 117, 111]],
+  [500,  [255, 211, 105], [159, 101, 0]],
+  [900,  [255, 141, 68],  [187, 73, 14]],
+  [1500, [255, 98,  76],  [185, 44, 34]],
+  [3000, [255, 88,  120], [169, 25, 69]],
+  [10000, [255, 170, 225], [133, 24, 107]],
+];
+
+function thermalRGB(T, light = false) {
+  const i = stops.findIndex(([k]) => k >= T);
+  const palette = light ? 2 : 1;
+  if (i <= 0) return stops.at(i)[palette];
+  const a = stops[i - 1], b = stops[i];
+  const f = Math.log(T / a[0]) / Math.log(b[0] / a[0]);
+  return a[palette].map((v, j) => Math.round(v + f * (b[palette][j] - v)));
+}
+
+function particleRGB(T, colour, light) {
+  return colour === "blackbody" ? blackbodyRGB(T) : thermalRGB(T, light);
+}
+
+// At fixed path position, change the bath at the nearer Carnot corner.
+// Elsewhere the fixed-volume gas has its own final temperature control.
+function temperatureKey({ params, frame, t }) {
+  if ("hot" in params) return frame.path.states[Math.round(t)].T === params.hot ? "hot" : "cold";
+  return params.kind === "isochoric" ? "finalT" : "startT";
+}
+
+// The control is linear in the setting (5 K per step). Its track shows
+// the resulting gas temperature, which can be nonlinear on an adiabat.
+function temperatureScale(run, light) {
+  const { demo, params, t } = run;
+  const key = temperatureKey(run);
+  const { min, max, step } = demo.params[key];
+  const samples = Array.from({ length: 25 }, (_, i) => {
+    const preview = demo.simulate({ ...params, [key]: min + (max - min) * i / 24 });
+    preview.seek(t);
+    return preview.frame().gas.T;
+  });
+  const points = samples.map(T => `rgb(${particleRGB(T, params.colour, light)})`);
+  return { key, min, max, step, low: samples[0], high: samples.at(-1),
+    gradient: `linear-gradient(to right, ${points.join(", ")})` };
+}
+
+return {thermalRGB, particleRGB, temperatureKey, temperatureScale};
 })();
 // labs/equation.js
 const module11 = (() => {
@@ -1527,7 +1548,8 @@ function guide(name, dim = 3, model = "ideal", gas = {}) {
     <p>The burner and upward arrows mean heat enters the gas. The ice cube and downward arrows mean heat leaves it. These symbols show direction only. The striped layer means insulation, so Q = 0 even when the gas changes temperature.</p>
     <p>${name === "ideal-gas" ? "Heat is measured from the initial state. On an isotherm, expand past 16 " + unit + " and then compress below it. The heat changes sign even though the temperature stays constant." : "The chamber shows the heat transferred so far on the current leg. The energy balance adds up all legs since the start. At the end the chamber shows the net heat for the whole path."}</p>
     <h3>Particle colour</h3>
-    <p>Temperature belongs to the whole gas. The dots share one colour even though their speeds differ. The temperature scale uses equal distances for equal ratios in kelvin. Watch the colour change on an adiabat, even with no heat transfer.</p>
+    <p>Temperature belongs to the whole gas. The dots share one colour even though their speeds differ. Watch the colour change on an adiabat, even with no heat transfer.</p>
+    <p>Drag the colour bar to change the gas temperature. Its ends show the temperatures you can reach at this point on the path. ${name === "ideal-gas" ? "It adjusts the final temperature with the piston locked and the initial temperature otherwise." : name === "first-law" ? "Dragging pauses playback and adjusts the initial temperature while keeping your position on the path." : "Dragging pauses playback. The label tells you which reservoir you are adjusting. On an adiabat that is the reservoir at the nearer end of the leg."}</p>
     <p><b>Blackbody (brightened)</b> shows the visible hue of an ideal radiator at the gas temperature. The gas itself need not glow. At 300 K the visible light is far too faint to see. Brightening this tiny visible tail gives red. The peak wavelength is about 2898 µm·K divided by T, so doubling T halves the wavelength.</p>
     <h3>Particle speeds</h3>
     <p>The bars show the speed density of the chamber dots${flat ? "" : ", including any hidden by the piston"}. The curve is the ${flat ? "2D Rayleigh" : "3D Maxwell–Boltzmann"} prediction. The mode is the peak, the mean is the average speed and RMS is the square root of the average squared speed.</p>
@@ -1549,8 +1571,8 @@ const { labs, gas, first, engine } = module7;
 const { moveParticles, heightFor, travelHeight } = module5;
 const { particleCount, refresh, resetParticles } = module3;
 const { speedChart, correctionChart } = module8;
-const { thermalRGB, scalePosition, colourRamp } = module9;
-const { blackbodyRGB, peakMicrons } = module10;
+const { particleRGB, temperatureScale, temperatureKey } = module10;
+const { peakMicrons } = module9;
 const { pressureMax } = module6;
 const { equation, substitution, variables, coefficients } = module11;
 const { units } = module4;
@@ -1662,14 +1684,16 @@ function controls() {
   $("#b-control").insertAdjacentHTML("afterend", '<dl id="coefficients" aria-label="Virial coefficients"></dl>');
   $("#colour-control output").setAttribute("aria-live", "off");
   $("#colour-control").insertAdjacentHTML("beforeend", `
-    <div id="thermal-key" aria-label="Logarithmic temperature scale">
-      <span>25 K</span><span>500 K</span><span>10,000 K</span>
-    </div>
+    <input id="thermal-key" type="range">
+    <div id="thermal-labels"><span></span><label for="thermal-key"></label><span></span></div>
     <div id="blackbody-key" hidden>
       <span></span>
       <span>Up to 900 K the brightened hue stays red as the infrared peak shifts.</span>
     </div>`);
-  $("#thermal-key").style.backgroundImage = colourRamp(root.dataset.theme === "light");
+  $("#thermal-key").onpointerdown = () => {
+    playing = false;
+    playback();
+  };
   sync();
 }
 
@@ -1721,9 +1745,8 @@ function sync() {
   stage.classList.toggle("free", demo === gas && p.kind !== "isochoric");
   const blackbody = p.colour === "blackbody";
   stage.classList.toggle("blackbody", blackbody);
-  $("#thermal-key").hidden = blackbody;
   $("#blackbody-key").hidden = !blackbody;
-  $("#colour").setAttribute("aria-describedby", blackbody ? "blackbody-key" : "thermal-key");
+  $("#colour").setAttribute("aria-describedby", blackbody ? "blackbody-key" : "thermal-labels");
 }
 
 function change(settings) {
@@ -1821,16 +1844,29 @@ function showMath(element, markup) {
 
 function showColour(T) {
   const blackbody = run.params.colour === "blackbody";
-  const rgb = blackbody ? blackbodyRGB(T) : thermalRGB(T, root.dataset.theme === "light");
+  const light = root.dataset.theme === "light";
+  const rgb = particleRGB(T, run.params.colour, light);
   $("main").style.setProperty("--particle", `rgb(${rgb})`);
   $("#colour-control output").textContent = num(T) + " K";
   if (blackbody) {
     const peak = peakMicrons(T);
     const region = peak > 0.78 ? "infrared" : peak < 0.38 ? "ultraviolet" : "visible";
     $("#blackbody-key span").textContent = `Peak wavelength ${peak.toPrecision(3)} µm · ${region}`;
-  } else {
-    $("#thermal-key").style.setProperty("--position", 100 * scalePosition(T) + "%");
   }
+
+  const bar = $("#thermal-key");
+  const { key, min, max, step, low, high, gradient } = temperatureScale(run, light);
+  const name = { finalT: "final T", startT: "initial T", hot: "hot reservoir", cold: "cold reservoir" }[key];
+  bar.min = min;
+  bar.max = max;
+  bar.step = step;
+  bar.value = run.params[key];
+  bar.style.backgroundImage = gradient;
+  bar.setAttribute("aria-label", "Gas temperature via " + name);
+  bar.setAttribute("aria-valuetext", `${num(T)} K gas, ${name} ${bar.value} K`);
+  $("#thermal-labels span:first-child").textContent = +low.toFixed(1) + " K";
+  $("#thermal-labels label").textContent = "Adjusts " + name;
+  $("#thermal-labels span:last-child").textContent = +high.toFixed(1) + " K";
 }
 
 function render() {
@@ -1875,7 +1911,12 @@ function drawDots() {
 for (const button of document.querySelectorAll("#dim button")) {
   button.onclick = () => change({ dim: button.value });
 }
-$("#controls").oninput = ({ target }) => change({ [target.id]: target.value });
+$("#controls").oninput = ({ target }) => {
+  if (target.id === "thermal-key") {
+    playing = false;
+    change({ [temperatureKey(run)]: target.value });
+  } else change({ [target.id]: target.value });
+};
 $("#reset").onclick = () => {
   run.close();
   run = new Run(demo, { dim: run.params.dim, model: run.params.model, colour: run.params.colour });
@@ -1893,7 +1934,6 @@ $("#theme").onclick = () => {
   const light = root.dataset.theme !== "light";
   root.dataset.theme = light ? "light" : "dark";
   $("#theme").innerHTML = icon(light ? "moon" : "sun");
-  $("#thermal-key").style.backgroundImage = colourRamp(light);
   showColour(run.frame.gas.T);
 };
 $("#motion").onclick = () => { motion = !motion; playback(); };

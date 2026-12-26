@@ -1,3 +1,5 @@
+import { blackbodyRGB } from "../js/blackbody.js";
+
 // A fixed false-colour scale keeps the same temperature comparable between
 // experiments. Log spacing leaves room for the most common range (100–1500 K)
 // as well as hotter states reached during compression or expansion.
@@ -14,11 +16,6 @@ const stops = [
   [10000, [255, 170, 225], [133, 24, 107]],
 ];
 
-export function scalePosition(T) {
-  const min = stops[0][0], max = stops.at(-1)[0];
-  return Math.log(Math.max(min, Math.min(T, max)) / min) / Math.log(max / min);
-}
-
 export function thermalRGB(T, light = false) {
   const i = stops.findIndex(([k]) => k >= T);
   const palette = light ? 2 : 1;
@@ -28,7 +25,29 @@ export function thermalRGB(T, light = false) {
   return a[palette].map((v, j) => Math.round(v + f * (b[palette][j] - v)));
 }
 
-export function colourRamp(light) {
-  const points = stops.map(([T, dark, pale]) => `rgb(${light ? pale : dark}) ${100 * scalePosition(T)}%`);
-  return `linear-gradient(to right, ${points.join(", ")})`;
+export function particleRGB(T, colour, light) {
+  return colour === "blackbody" ? blackbodyRGB(T) : thermalRGB(T, light);
+}
+
+// At fixed path position, change the bath at the nearer Carnot corner.
+// Elsewhere the fixed-volume gas has its own final temperature control.
+export function temperatureKey({ params, frame, t }) {
+  if ("hot" in params) return frame.path.states[Math.round(t)].T === params.hot ? "hot" : "cold";
+  return params.kind === "isochoric" ? "finalT" : "startT";
+}
+
+// The control is linear in the setting (5 K per step). Its track shows
+// the resulting gas temperature, which can be nonlinear on an adiabat.
+export function temperatureScale(run, light) {
+  const { demo, params, t } = run;
+  const key = temperatureKey(run);
+  const { min, max, step } = demo.params[key];
+  const samples = Array.from({ length: 25 }, (_, i) => {
+    const preview = demo.simulate({ ...params, [key]: min + (max - min) * i / 24 });
+    preview.seek(t);
+    return preview.frame().gas.T;
+  });
+  const points = samples.map(T => `rgb(${particleRGB(T, params.colour, light)})`);
+  return { key, min, max, step, low: samples[0], high: samples.at(-1),
+    gradient: `linear-gradient(to right, ${points.join(", ")})` };
 }
