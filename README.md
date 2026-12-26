@@ -7,11 +7,15 @@ if you are reading this on GitHub. The single file contains all 23 experiments,
 diagrams, property tables, guides and credits. You can use it offline without
 installing software or fetching submodules.
 
-Choose **Gas** for gas laws, temperature and the first law. **Engines** covers power
-cycles, propulsion, combustion, refrigeration and the vortex tube. Open **Stats**
-for nine statistical mechanics experiments. Append a
-fragment from the table to the address of the open file to go straight to
-that experiment.
+The **Lab** menu groups experiments under **Gas**, **Engines** and **Stats**.
+Choose **Brayton** and then **Burner** for the combustor. Append a fragment
+from the table to the address of the open file to go straight to an experiment.
+
+**View options** switches between Modern and Academic, moves or hides the
+parameters, and adjusts colour and text size. These [page layouts](docs/workbench.md)
+are provisional. **Export options** offers two kinds of link. **Copy lab URL**
+starts a fresh experiment with the chosen settings. **Share this view**
+also saves the selected plot and playback position.
 
 | Lab | Fragment | Try this |
 |---|---|---|
@@ -57,7 +61,7 @@ largest multiplicity, yet a small system often visits other splits.
 * [Lattice gas](docs/lattice.md) relates a grand canonical fluid to a magnet.
   Try `#lattice?start=drop&temp=0.5&mu=-2.12`. Drag on **Phase** to change
   the bath. Paint on the grid to prepare a droplet or a bubble. Each edit
-  starts a new density trace and **Share** preserves the edited grid.
+  starts a new density trace and **Share this view** preserves the edited grid.
 
 Seven experiments run continuously unless motion is reduced. **Play** starts
 or resumes the run. Drag the slider to pause and rewind. **Play** retraces
@@ -80,7 +84,7 @@ marks the newest recorded step. Running averages still use the full run.
 The lattice gas density spread keeps its own 60-sweep sample.
 
 **New sample** changes the seed and preserves the playback state.
-**Share** saves the
+**Share this view** saves the
 current position and the retained window, even when paused partway through
 a replay. Try `#entropy?n=3&share=100&speed=slow&seed=42&t=16` to revisit
 one split. [Recording and replay](docs/recording.md) explains checkpoint
@@ -245,9 +249,9 @@ point on the path. The middle label names the setting the bar changes.
 
 On phones, switch between the chamber and the plots above the experiment.
 In the Carnot lab, compare P–V or P–A with T–S. **Lab guide** explains each calculation.
-Choose **Apparatus SVG** for a snapshot of the machine at its current angle
+Under **Export options**, choose **Apparatus SVG** for a snapshot of the machine at its current angle
 or **Plot SVG** for the graph. Both work on a phone even when only one
-picture is visible. Use **Share** to save the settings and position along a path.
+picture is visible. Use **Share this view** to save the settings and position along a path.
 See the [control audit](docs/control-audit.md) for checks and known limitations.
 Links for the planar gas include `dim=2`.
 For local copies, send the file along with the part of the link starting with `#`.
@@ -776,8 +780,9 @@ lists the assumptions, shared reference values and limits for each lab.
 Run `python3 tools/verify.py` for the base checks. With the optional
 toolchains installed, `python3 tools/verify.py --all --wolfram mathics`
 also runs the formal, symbolic, fluid, Rust and Wolfram Language checks.
-With Playwright and Chromium, run `python3 tests/browser.py` for controls
-and `python3 tests/lattice-gpu.py` for WebGL agreement and recovery.
+With Playwright and Chromium, run `python3 tests/browser.py` for controls,
+`python3 tests/workbench.py` for layout, menus and links, and
+`python3 tests/lattice-gpu.py` for WebGL agreement and recovery.
 
 ## Credits
 

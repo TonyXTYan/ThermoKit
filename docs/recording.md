@@ -59,7 +59,8 @@ advances the remaining steps. It keeps the checkpoint preceding the
 oldest visible step until a newer one can replace it. Only short traces
 and a bounded number of states are retained.
 
-**Share** puts the seed, settings and current position in the URL fragment.
+In **Export options**, **Copy lab URL** starts a fresh run without its recording.
+**Share this view** puts the seed, settings and current position in the URL fragment.
 When rewound, the link also identifies the newest observation. If the
 start has fallen out of the window the link may include one checkpoint.
 Reconstructing a link takes at most one window plus a checkpoint interval.

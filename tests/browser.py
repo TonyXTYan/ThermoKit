@@ -19,19 +19,48 @@ def serve(route):
         route.abort()
 
 
-def select_lab(page, name):
+def wait_for_lab(page, name):
     group = "statistics" if name in statistics else "gas" if name in ["ideal-gas", "temperature", "first-law"] else "engines"
-    tab = f'#groups a[data-group="{group}"]'
-    if not page.get_attribute(tab, "aria-current"):
-        page.click(tab)
-        page.wait_for_selector(tab + "[aria-current]")
-    link = f'#lab-tabs a[data-lab="{name}"]'
-    if page.is_visible("#lab-picker"):
-        page.select_option("#lab-picker", name)
-    else:
-        page.click(link)
-    page.wait_for_selector(link + "[aria-current]", state="attached")
+    label = {"gas": "Gas", "engines": "Engines", "statistics": "Stats"}[group]
+    page.wait_for_selector(
+        f'#lab-picker[data-group="{group}"] optgroup[label="{label}"] option[value="{name}"]:checked',
+        state="attached")
     assert page.input_value("#lab-picker") == name
+
+
+def select_lab(page, name):
+    previous = page.input_value("#lab-picker")
+    title = page.title()
+    page.select_option("#lab-picker", name)
+    if previous != name:
+        # The native select changes before the hashchange handler renders the lab.
+        page.wait_for_function("old => document.title !== old", arg=title)
+    wait_for_lab(page, name)
+
+
+def set_theme(page, theme):
+    page.click("#view-options")
+    page.check(f'input[name="theme"][value="{theme}"]')
+    page.click("#view-done")
+    assert page.get_attribute("html", "data-theme") == ("dark" if theme == "contrast" else theme)
+    assert (page.get_attribute("html", "data-contrast") == "true") == (theme == "contrast")
+
+
+def check_menu(page, name):
+    menu = page.locator(f"#{name}-menu")
+    menu.wait_for(state="visible")
+    assert menu.evaluate("""el => {
+        const r = el.getBoundingClientRect()
+        return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight
+            && el.scrollWidth <= el.clientWidth
+    }"""), (name, page.viewport_size)
+
+
+def export_action(page, selector, mobile=False):
+    activate = page.tap if mobile else page.click
+    activate("#export-options")
+    activate("#export-menu " + selector)
+    page.wait_for_selector("#export-menu", state="hidden")
 
 
 def toggle_projection(page):
@@ -42,7 +71,7 @@ def toggle_projection(page):
 def check_apparatus(page):
     path = page.locator("#stage .orbit-model path").first.get_attribute("d")
     with page.expect_download() as event:
-        page.click("#save-stage")
+        export_action(page, "#save-stage")
     assert event.value.suggested_filename.endswith("-apparatus.svg")
     svg = ET.parse(event.value.path())
     assert "var(" not in ET.tostring(svg.getroot(), encoding="unicode")
@@ -140,7 +169,7 @@ def check_layout(browser):
         page.set_viewport_size(dict(width=width,height=height))
         for lab in ["lattice","boltzmann","first-law","carnot?model=virial"]:
             page.goto(address+"#"+lab)
-            page.wait_for_selector(f'#lab-tabs [data-lab="{lab.split("?")[0]}"][aria-current]', state="attached")
+            wait_for_lab(page, lab.split("?")[0])
             page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
             if width == 1280 or height == 620:
                 assert page.locator("#chart").bounding_box()["height"] >= 200, lab
@@ -166,6 +195,23 @@ def check_layout(browser):
                     ? stage : document.querySelector("header")
                 return el.getBoundingClientRect().top >= edge.getBoundingClientRect().bottom
             }"""), (width, lab)
+        if width <= 390:
+            # Both menus must stay on screen even when the View trigger
+            # leaves room to its right for Export.
+            page.tap("#view-options")
+            check_menu(page, "view")
+            page.tap("#large-text")
+            assert page.get_attribute("html", "data-large-text") == "true"
+            check_menu(page, "view")
+            page.tap("#view-done")
+            assert page.evaluate("document.body.scrollWidth <= innerWidth")
+            page.tap("#export-options")
+            check_menu(page, "export")
+            page.tap("#export-done")
+            page.tap("#view-options")
+            page.tap("#large-text")
+            page.tap("#view-done")
+            assert page.get_attribute("html", "data-large-text") == "false"
     page.close()
 
 
@@ -237,7 +283,9 @@ def check_statistics(browser, mobile=False):
                 else:
                     page.mouse.move(*project(start))
                     page.mouse.down()
-                    page.mouse.move(*project(finish), steps=4)
+                    # Five steps span the 15-cell diagonal at cell centres.
+                    # A halfway point falls on a four-cell corner after scaling.
+                    page.mouse.move(*project(finish), steps=5)
                     page.mouse.up()
             activate('#stat-start button[value="vapour"]')
             activate('#stat-size button[value="16"]')
@@ -274,11 +322,11 @@ def check_statistics(browser, mobile=False):
         if not mobile:
             for selector in ["#save", "#save-stage"]:
                 with page.expect_download() as event:
-                    activate(selector)
+                    export_action(page, selector, mobile)
                 root = ET.parse(event.value.path()).getroot()
                 assert root.tag.endswith("svg") and "var(" not in ET.tostring(root, encoding="unicode")
         snapshot = [page.inner_html(s) for s in ("#stage", "#chart", "#energy")]
-        activate("#share")
+        export_action(page, "#share", mobile)
         url = page.input_value("article input")
         if name == "lattice":
             assert "grid=" in url and "origin=17" in url
@@ -299,7 +347,7 @@ def check_statistics(browser, mobile=False):
     page.focus("#moment")
     page.keyboard.press("Tab")
     assert partial == page.inner_html("#stage")
-    activate("#share")
+    export_action(page, "#share", mobile)
     url = page.input_value("article input")
     activate("#close")
     page.goto(url)
@@ -327,7 +375,7 @@ def check_statistics(browser, mobile=False):
         assert float(page.get_attribute("#time", "max")) == head
         activate("#next")
         assert abs(float(page.input_value("#time")) - start - step) < 1e-8
-        activate("#share")
+        export_action(page, "#share", mobile)
         url = page.input_value("article input")
         assert "latest=" in url
         activate("#close")
@@ -382,6 +430,8 @@ with sync_playwright() as playwright:
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("**/*", serve)
     page.goto(address)
+    assert page.eval_on_selector_all("#lab-picker optgroup", "groups => groups.map(g => g.label)") == [
+        "Gas", "Engines", "Stats"]
     page.click("#motion")
     assert page.get_attribute('#projection [value="iso"]', "aria-pressed") == "true"
     for name in ("first-law", "ideal-gas"):
@@ -413,10 +463,12 @@ with sync_playwright() as playwright:
     page.mouse.up()
     assert page.input_value("#volume") == "8"
     assert chamber_colours(page) == dark
-    page.click("#theme")
+    set_theme(page, "light")
     assert all(a != b for a, b in zip(dark, chamber_colours(page)))
     assert page.input_value("#volume") == "8"
-    page.click("#theme")
+    set_theme(page, "contrast")
+    assert page.input_value("#volume") == "8"
+    set_theme(page, "dark")
     assert chamber_colours(page) == dark and page.input_value("#volume") == "8"
     page.select_option("#kind", "adiabatic")
     compressed = chamber_colours(page)
@@ -509,8 +561,8 @@ with sync_playwright() as playwright:
     page.fill("#time", "2.5")
     page.click("#switch")
     assert "COP 2.00" in page.inner_text("#caption")
-    page.click("#theme")
-    page.click("#share")
+    set_theme(page, "light")
+    export_action(page, "#share")
     saved = page.input_value("article input")
     page.keyboard.press("Escape")
     before = page.inner_text("#energy")
@@ -519,7 +571,7 @@ with sync_playwright() as playwright:
     page.wait_for_selector("html[data-theme=light]")
     assert page.inner_text("#energy") == before and page.input_value("#time") == "2.5"
     with page.expect_download() as event:
-        page.click("#save")
+        export_action(page, "#save")
     svg = ET.parse(event.value.path())
     assert "Temperature" in svg.getroot()[0].text
     check_apparatus(page)
@@ -543,13 +595,14 @@ with sync_playwright() as playwright:
     page.wait_for_selector("#mode")
     for width, height in [(390,844), (1280,720)]:
         page.set_viewport_size({"width": width, "height": height})
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
         top = page.locator(".stage").bounding_box()["y"]
         page.locator("#credits").scroll_into_view_if_needed()
         assert abs(page.locator(".stage").bounding_box()["y"] - top) < 1
     page.set_viewport_size({"width": 390, "height": 720})
     page.click("#plot-view")
     page.click("#switch")
-    page.click("#share")
+    export_action(page, "#share")
     plot_url = page.input_value("article input")
     page.keyboard.press("Escape")
     page.click("#reset")
@@ -573,7 +626,7 @@ with sync_playwright() as playwright:
     page.click("#plot-view")
     page.click("#switch")
     assert "P–A" in page.inner_text("#plot-view")
-    page.click("#share")
+    export_action(page, "#share")
     planar_url = page.input_value("article input")
     assert "dim=2" in planar_url
     page.keyboard.press("Escape")
@@ -583,7 +636,7 @@ with sync_playwright() as playwright:
     assert page.input_value("#time") == "1.5" and "P–A" in page.inner_text("#plot-view")
     page.click("#plot-view")
     with page.expect_download() as event:
-        page.click("#save")
+        export_action(page, "#save")
     diagram = "".join(ET.parse(event.value.path()).getroot().itertext())
     assert "Area (m²)" in diagram and "N/m" in diagram
     page.click("#reset")
@@ -615,7 +668,7 @@ with sync_playwright() as playwright:
     assert "N/m" in page.text_content("#chart")
     page.select_option("#model", "virial")
     assert "Third virial" in page.text_content("#chart")
-    page.click("#share")
+    export_action(page, "#share")
     link = page.input_value("article input")
     assert "plot=corrections" in link and "model=virial" in link
     page.keyboard.press("Escape")
@@ -633,7 +686,7 @@ with sync_playwright() as playwright:
     page.fill("#time", "2")
     assert "RMS 250" in page.text_content("#chart")
     with page.expect_download() as event:
-        page.click("#save")
+        export_action(page, "#save")
     diagram = "".join(ET.parse(event.value.path()).getroot().itertext())
     assert "Rayleigh" in diagram and "Speed (m/s)" in diagram
 
@@ -676,7 +729,7 @@ with sync_playwright() as playwright:
         page.wait_for_selector(field)
         assert page.input_value("#a") == "600" and page.input_value("#b") == "0.37"
         assert "0.1369 m⁴/mol²" in page.inner_text("#coefficients")
-    page.click("#share")
+    export_action(page, "#share")
     link = page.input_value("article input")
     page.keyboard.press("Escape")
     page.click("#reset")
@@ -706,7 +759,7 @@ with sync_playwright() as playwright:
         assert chamber_colours(page)[1] == "rgb(255, 0, 0)" != warm
         page.select_option("#colour", "thermal")
     page.select_option("#colour", "blackbody")
-    page.click("#share")
+    export_action(page, "#share")
     url = page.input_value("article input")
     assert "colour=blackbody" in url
     page.keyboard.press("Escape")
@@ -716,7 +769,7 @@ with sync_playwright() as playwright:
     page.fill("#startT", "1200")
     page.fill("#time", "2")
     assert "visible" in page.inner_text("#blackbody-key")
-    page.click("#theme")
+    set_theme(page, "light")
     select_lab(page, "carnot")
     page.wait_for_selector("#mode")
     page.fill("#time", "2")
@@ -783,7 +836,7 @@ with sync_playwright() as playwright:
     page.click('#dim button[value="2"]')
     page.click('#references [data-kelvin="2700"]')
     assert page.input_value("#finalT") == "2700" and "1.07 µm · IR" in page.text_content("#chart")
-    page.click("#share")
+    export_action(page, "#share")
     spectrum_url = page.input_value("article input")
     assert "plot=spectrum" in spectrum_url and "dim=2" in spectrum_url
     page.keyboard.press("Escape")
@@ -791,7 +844,7 @@ with sync_playwright() as playwright:
     page.goto(spectrum_url)
     page.wait_for_selector("#chart .planck")
     with page.expect_download() as event:
-        page.click("#save")
+        export_action(page, "#save")
     svg = ET.parse(event.value.path()).getroot()
     assert "Blackbody spectrum at 2700.0 K" in svg[0].text
     assert svg.find('.//*[@id="visible-band"]') is not None
@@ -866,7 +919,7 @@ with sync_playwright() as playwright:
     page.click("#wheel-view")
     page.fill("#compression", "18.5")
     page.fill("#heat", "850")
-    page.click("#share")
+    export_action(page, "#share")
     piston_url = page.input_value("article input")
     assert "cycle=diesel" in piston_url and "plot=flywheel" in piston_url
     page.keyboard.press("Escape")
@@ -877,7 +930,7 @@ with sync_playwright() as playwright:
     assert page.input_value("#heat") == "850" and page.input_value("#compression") == "18.5"
     assert page.input_value("#time") == "1.5" and page.inner_text("#play") == "Play"
     with page.expect_download() as event:
-        page.click("#save")
+        export_action(page, "#save")
     svg = ET.parse(event.value.path()).getroot()
     assert "Diesel" in svg[0].text and "Crank angle" in "".join(svg.itertext())
     page.click("#guide")
@@ -903,7 +956,7 @@ with sync_playwright() as playwright:
     page.fill("#advance", "21")
     page.click("#fire")
     assert "Spark ignition" in page.inner_text("#caption") and "339°" in page.text_content("#chart")
-    page.click("#share")
+    export_action(page, "#share")
     fire_url = page.input_value("article input")
     assert "#four-stroke?cycle=petrol" in fire_url and "advance=21" in fire_url
     page.keyboard.press("Escape")
@@ -916,7 +969,7 @@ with sync_playwright() as playwright:
     page.wait_for_selector(".spark-plug .ignition")
     assert page.is_visible(".pressure-trace")
     with page.expect_download() as event:
-        page.click("#save")
+        export_action(page, "#save")
     svg = ET.parse(event.value.path()).getroot()
     assert "Petrol" in svg[0].text and "valve lift" in svg[0].text
     assert event.value.suggested_filename == "four-stroke-petrol-timing.svg"
@@ -926,7 +979,7 @@ with sync_playwright() as playwright:
     assert page.input_value("#time") == "0" and page.inner_text("#play") == "Play"
 
     # Carnot and all the machines share one workspace.
-    assert page.get_attribute('#groups a[data-group="engines"]', "aria-current")
+    assert page.get_attribute("#lab-picker", "data-group") == "engines"
     select_lab(page, "stirling")
     assert page.is_visible("#stage .regenerator")
     assert page.is_visible(".gamma-engine") and page.locator(".crank-link").count() == 2
@@ -969,7 +1022,7 @@ with sync_playwright() as playwright:
     assert int(page.text_content("#chart").split("Swing ")[1].split(" rpm")[0]) < light
     toggle_projection(page)
     assert page.is_hidden(".rim-depth")
-    page.click("#share")
+    export_action(page, "#share")
     shaft_url = page.input_value("article input")
     assert "plot=flywheel" in shaft_url and "depth=flat" in shaft_url
     page.keyboard.press("Escape")
@@ -1027,7 +1080,7 @@ with sync_playwright() as playwright:
             assert abs((start-float(page.input_value("#time"))) % 4 - 1) < .03
     stage.press("ArrowRight")
     rotated = stage.inner_html()
-    page.click("#share")
+    export_action(page, "#share")
     orbit_url = page.input_value("article input")
     assert "depth=3d" in orbit_url and "yaw=" in orbit_url and "pitch=" in orbit_url
     page.keyboard.press("Escape")
@@ -1058,7 +1111,7 @@ with sync_playwright() as playwright:
         assert page.text_content("#heat-description").count("Entropy change") == 2
         assert law in page.get_attribute("#equation", "aria-label")
         assert page.locator("#equation svg.contact-tex path").count() > 10
-    page.click("#share")
+    export_action(page, "#share")
     saved = page.input_value("article input")
     assert "dim=2" in saved and "depth=" not in saved and "yaw=" not in saved
     page.keyboard.press("Escape")
@@ -1067,7 +1120,7 @@ with sync_playwright() as playwright:
     page.wait_for_selector('#dim [value="2"][aria-pressed="true"]')
     assert page.input_value("#time") == "0.5" and "Heat in +0.831 kJ" in page.text_content("#stage")
     with page.expect_download() as event:
-        page.click("#save-stage")
+        export_action(page, "#save-stage")
     assert "2d-apparatus" in event.value.suggested_filename
     saved_text = [node.text for node in ET.parse(event.value.path()).findall(".//{*}text")]
     assert "Heat out −0.831 kJ" in saved_text and "ΔS +2.563 J/K" in saved_text
@@ -1159,7 +1212,7 @@ with sync_playwright() as playwright:
     page.click("#phases button:nth-child(3)")
     page.click("#burner-panel")
     assert "#brayton" in page.url and page.input_value("#lab-picker") == "brayton"
-    assert not page.locator('[data-lab="combustion"],#lab-picker option[value="combustion"]').count()
+    assert not page.locator('#lab-picker option[value="combustion"]').count()
     page.wait_for_selector(".burner-core")
     assert "H₂" in page.text_content("#equation") and page.is_hidden("#timeline")
     assert page.locator("#chart .product").last.get_attribute("width") == "0"
@@ -1176,7 +1229,7 @@ with sync_playwright() as playwright:
     page.click("#burner-panel")
     assert page.get_attribute("#outlet-view","aria-pressed") == "true"
     page.click('#fuels [value="methane"]')
-    page.click("#share")
+    export_action(page, "#share")
     burner_url = page.input_value("article input")
     assert "#brayton?" in burner_url and "detail=burner" in burner_url and "t=2.5" in burner_url
     page.keyboard.press("Escape")
@@ -1218,7 +1271,7 @@ with sync_playwright() as playwright:
     page.click("#release-view")
     page.click(".turbine")
     assert page.input_value("#time") == "2.5" and page.is_visible(".release-chart")
-    page.click("#share")
+    export_action(page, "#share")
     rocket_url = page.input_value("article input")
     assert "#staged-combustion?" in rocket_url and "variant=oxidiser" in rocket_url
     page.keyboard.press("Escape")
@@ -1227,7 +1280,7 @@ with sync_playwright() as playwright:
     page.wait_for_selector(".release-chart")
     assert page.input_value("#time") == "2.5" and page.input_value("#crossfeed") == "30"
     with page.expect_download() as event:
-        page.click("#save")
+        export_action(page, "#save")
     svg = ET.parse(event.value.path()).getroot()
     assert "Staged" in svg[0].text and "Main chamber" in "".join(svg.itertext())
     page.click("#guide")
@@ -1238,14 +1291,17 @@ with sync_playwright() as playwright:
     page.emulate_media(reduced_motion="no-preference")
     select_lab(page, "rankine")
     page.wait_for_function("Number(document.querySelector('#time').value) > 0.02")
-    box = page.locator('#stage .plant-unit[data-leg="1"]').bounding_box()
+    # The animated plant is redrawn each frame. Read the current unit and
+    # its bounds in one browser task before holding the mouse down.
+    box = page.evaluate("""document.querySelector('#stage .plant-unit[data-leg="1"]')
+        .getBoundingClientRect().toJSON()""")
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, delay=110)
     assert page.input_value("#time") == "1.5" and page.inner_text("#play") == "Play"
     assert "Wet steam" in page.inner_text("#internal")
     page.fill("#superheat", "0")
     page.click("#ph-view")
     assert page.is_visible("#chart .saturation")
-    page.click("#share")
+    export_action(page, "#share")
     steam_url = page.input_value("article input")
     assert "#rankine?" in steam_url and "plot=ph" in steam_url
     page.keyboard.press("Escape")
@@ -1255,7 +1311,7 @@ with sync_playwright() as playwright:
     assert page.input_value("#superheat") == "0" and page.input_value("#time") == "1.5"
     assert page.inner_text("#play") == "Play"
     with page.expect_download() as event:
-        page.click("#save")
+        export_action(page, "#save")
     svg = ET.parse(event.value.path()).getroot()
     assert "Rankine" in svg[0].text and svg.find(".//*[@class='saturation']") is not None
 
@@ -1349,7 +1405,7 @@ with sync_playwright() as playwright:
     phone.tap("#wheel-view")
     assert phone.is_visible(".wheel-speed") and phone.is_hidden("#stage")
     assert phone.evaluate("document.body.scrollWidth <= innerWidth")
-    assert phone.eval_on_selector("nav", "el => el.scrollWidth <= el.clientWidth")
+    assert phone.eval_on_selector("header", "el => el.scrollWidth <= el.clientWidth")
     phone.tap("#chamber-view")
     assert phone.is_visible(".flywheel")
 
@@ -1380,7 +1436,7 @@ with sync_playwright() as playwright:
         if lab == "burner":
             phone.tap('#fuels [value="hydrogen"]')
             assert "H₂" in phone.text_content("#equation")
-            phone.tap("#share")
+            export_action(phone, "#share", mobile=True)
             saved = phone.input_value("article input")
             phone.tap("#close")
             phone.goto(saved)

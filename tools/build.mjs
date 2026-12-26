@@ -45,7 +45,7 @@ function output(file, content) {
 if (!process.argv.includes("--demos-only")) {
   const { script } = bundle("labs/app.js");
   const html = read("labs/page.html")
-    .replace('<link rel="stylesheet" href="labs/style.css">', () => `<style>\n${theme}\n${read("labs/style.css")}</style>`)
+    .replace('<link rel="stylesheet" href="labs/style.css">', () => `<style>\n${theme}\n${read("labs/style.css")}\n${read("labs/workbench.css")}</style>`)
     .replace('<script type="module" src="labs/app.js"></script>', () =>
       `<script type="text/plain" id="notices">${notices}</script>\n<script>\n${script}\n</script>`);
   output("dist/index.html", html);

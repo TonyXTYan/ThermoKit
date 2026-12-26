@@ -1,5 +1,27 @@
 # ThermoKit control audit
 
+## Provisional lab page
+
+The [page controls](workbench.md) were checked in offline Chromium across
+23 labs. Opening and dismissing View and Export in Modern and Academic
+kept the apparatus and plot rectangles and paused playhead unchanged in
+92 desktop checks. Observers on both drawings reported zero resizes
+and zero SVG mutations during those checks. Separate checks covered keyboard focus, hidden panel
+recovery, larger text and emulated phone widths down to 320 px.
+
+The review caught a clipped View menu on phones, readings left in the
+header after resizing and overlapping temperature labels in Carnot.
+The menu now stays within the window, the introduction and readings move
+together on resize, and the temperature scale gets a full row.
+
+Comparisons against the previous offline build covered default and
+customised states on desktop and emulated phone screens. All 92 pairs
+matched for the apparatus and plot contents, equations, values and
+playhead. Saved links also worked across versions, including a painted
+and rewound lattice. Physical phone testing remains open.
+
+## Earlier apparatus reviews
+
 Three reviewers exercised the standalone HTML in offline Chromium. Each used a
 1322 × 1022 desktop with a mouse and a 390 × 844 phone viewport with emulated
 touch. They checked the original build, reported issues and repeated their

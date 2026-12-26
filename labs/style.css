@@ -18,15 +18,8 @@ button:enabled:active { opacity:.78 }
 button:disabled,input:disabled,select:disabled { opacity:.46; cursor:default }
 :focus-visible { outline:2px solid var(--strong); outline-offset:3px }
 button:focus-visible { position:relative; z-index:1 }
-header { position:sticky; top:0; z-index:2; display:flex; height:var(--head); align-items:center; gap:18px; background:var(--paper); border-bottom:1px solid var(--line); padding:0 var(--gutter) }
-.brand { font-weight:500 }
-nav { display:flex; flex:1; height:100%; overflow-x:auto; scrollbar-width:none }
-nav a { flex:none; padding:11px 12px 9px; text-decoration:none; border-bottom:3px solid transparent; color:var(--soft) }
-nav a:hover,nav a[aria-current] { color:var(--ink) }
-nav a[aria-current] { border-color:var(--ink) }
-nav a:focus-visible { outline-offset:-3px }
-#theme,#close { border:0; width:40px; padding:0; color:var(--soft); flex:none }
-#theme:hover,#close:hover { color:var(--strong) }
+#close { border:0; width:40px; padding:0; color:var(--soft); flex:none }
+#close:hover { color:var(--strong) }
 
 main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-items:start }
 .stage { position:sticky; top:var(--head); height:calc(100svh - var(--head)); z-index:1; background:var(--paper); display:flex; flex-direction:column; justify-content:center; padding:16px 2vw; gap:clamp(10px,calc(6vh - 24px),36px) }
@@ -54,7 +47,7 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 #device[data-transfer=in] #transfer { color:var(--accent) }
 #device[data-transfer=out] #transfer { color:var(--blue) }
 #stage,#chart { display:block; width:100%; min-height:0; color:var(--soft); user-select:none; overflow:visible }
-[data-theme=light] #stage.blackbody #particles { paint-order:stroke; stroke:var(--soft); stroke-width:1.4 }
+#stage[data-theme=light].blackbody #particles { paint-order:stroke; stroke:var(--soft); stroke-width:1.4 }
 #chart { margin-block:auto }
 #piston .locked { cursor:not-allowed }
 #stage.free #piston { cursor:ns-resize }
@@ -193,13 +186,10 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   #stage,#chart { flex:1; min-height:0; max-height:none }
   .transport { gap:6px }
   .column { padding:18px var(--gutter) 30px; grid-template-columns:1fr 1fr; column-gap:36px }
-  .intro,.under,#compare { grid-column:1/-1 }
+  .under,#compare { grid-column:1/-1 }
 }
 @media(max-width:700px) {
   :root { --view:clamp(490px,61svh,540px) }
-  header { gap:0; padding-right:6px }
-  .brand { display:none }
-  nav a { padding-inline:8px; font-size:14px; display:flex; align-items:center }
   .column { grid-template-columns:1fr }
   .stage { padding:8px 10px 12px; gap:7px }
   #equation { font-size:22px; flex-wrap:wrap; gap:4px 10px }
@@ -234,8 +224,6 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   :root { --view:clamp(510px,61svh,540px) }
   #heat-controls button { font-size:13px; padding-inline:4px 8px }
   .views button { font-size:12px; padding-inline:4px }
-  nav a { padding-inline:5px; font-size:13px }
-  header { padding-left:5px }
   .transport .buttons { gap:5px }
   .transport .buttons button { padding-inline:6px }
 }
@@ -247,7 +235,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   .control input,select { height:40px }
   select { font-size:16px }
   #time,#recenter { min-height:36px }
-  #theme,#close { height:40px }
+  #close { height:40px }
   #moment { min-height:36px; font-size:16px }
 }
 
@@ -273,14 +261,6 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   .kelvin input { font-size:16px; height:32px }
 }
 
-/* Workspace tabs and the active set of experiments. */
-#groups { flex:none }
-#lab-tabs { position:relative; padding-left:16px; gap:2px; align-items:center }
-#lab-tabs::before { content:""; position:absolute; left:0; height:24px; width:1px; background:var(--line) }
-#lab-tabs a { font-size:14px; padding:5px 10px; border:none; border-radius:var(--corner) }
-#lab-tabs a[aria-current] { background:var(--trough) }
-#lab-tabs a:hover:not([aria-current]) { background:var(--well) }
-#lab-picker { display:none }
 #try a { display:inline-block; font-size:14px; margin-top:8px }
 .system #phases button { padding-inline:8px }
 .system #readings>div { padding-inline:clamp(9px,1.25vw,24px) }
@@ -294,19 +274,10 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   .system.paused .stream,body:has(dialog[open]) .system .stream { animation-play-state:paused }
 }
 @keyframes airflow { to { stroke-dashoffset:-32 } }
-@media(min-width:1220px) and (max-width:1340px) {
-  #lab-tabs a { padding-inline:6px }
-}
-@media(max-width:1219px) {
-  #lab-tabs { display:none }
-  #lab-picker { display:block; width:auto; margin-right:auto; height:34px; min-height:34px; max-width:210px; font-size:14px; padding:0 7px }
-}
 @media(max-width:700px) {
-  #lab-picker { margin-left:auto; margin-right:4px; font-size:16px; max-width:calc(100% - 168px) }
   .system #readings>div { padding-inline:0 }
 }
 @media(max-width:370px) {
-  #lab-picker { max-width:calc(100% - 145px) }
   .system #phases button { padding-inline:6px; font-size:12px }
 }
 #related { display:inline-flex; align-items:center; padding:0 10px; min-height:36px; font-size:14px; border:1px solid var(--edge); border-radius:var(--corner); text-decoration:none }
@@ -374,9 +345,6 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   .instruments { grid-template-rows:auto; flex:1 0 auto }
   #stage,#chart { height:clamp(196px,26svh,228px); flex:1 0 auto }
 }
-.under .buttons { display:grid; grid-template-columns:1.2fr 1fr }
-.under .buttons button { padding-inline:5px; min-height:40px }
-.under .buttons svg { width:16px; height:16px }
 
 /* Keep each pair of typeset equations on a single line, even on a phone. */
 .contact #equation { width:100%; min-width:0; font-size:clamp(22px,2vw,28px) }
@@ -414,14 +382,7 @@ article .contact-tex { margin:12px auto; font-size:20px }
 .stat-options button { flex:1 0 auto }
 .stats .views { flex-wrap:wrap }
 .stats #leg { width:134px }
-@media(min-width:1220px) and (max-width:1440px) {
-  header { gap:10px; padding-inline:2vw }
-  #lab-tabs { padding-left:8px }
-  #lab-tabs a { padding-inline:5px }
-  #groups a { padding-inline:8px }
-}
 @media(max-width:700px) {
-  #lab-picker { max-width:calc(100% - 213px); min-width:0; padding-inline:3px }
   .stats #readings>div { padding:0; display:grid; gap:0; justify-items:start }
   .stats #readings>div:nth-child(4) { grid-column:auto; order:0 }
   .stats #readings>div:last-child:nth-child(odd) { grid-column:1/-1; display:flex }
@@ -433,7 +394,6 @@ article .contact-tex { margin:12px auto; font-size:20px }
   .stats #stage,.stats #chart { flex:none; height:min(60vw,290px) }
 }
 @media(max-width:370px) {
-  #lab-picker { max-width:calc(100% - 184px); font-size:14px }
   #stat-presets button { font-size:12px; padding-inline:5px }
 }
 .stats.inspect :is(#stage,#chart) { cursor:ew-resize; touch-action:pan-y }
@@ -468,7 +428,7 @@ article .contact-tex { margin:12px auto; font-size:20px }
    settings. Short windows scroll as a single page. */
 main .stage.flow { position:relative; top:0 }
 @media(min-width:1000px) {
-  .column { border-left:1px solid var(--line); padding-inline:20px; min-height:calc(100svh - var(--head)) }
+  .column { min-height:calc(100svh - var(--head)) }
   .stats .transport { grid-template-columns:minmax(0,1fr) auto; gap:8px 16px }
   .stats :is(#timeline,#record-bar) { grid-column:1/-1 }
   .stats .transport .buttons { grid-column:2; grid-row:1 }

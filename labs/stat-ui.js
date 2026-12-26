@@ -76,7 +76,7 @@ export function statSync({demo,params}) {
 
 export function statRender(run,plot,showMath,updateValues) {
   const {demo} = run;
-  const frame = {...run.frame,params:run.params,plot,light:document.documentElement.dataset.theme==="light"};
+  const frame = {...run.frame,params:run.params,plot,light:$("#stage").dataset.theme==="light"};
   const info = demo.info(frame,plot);
   const stage = $("#stage"), chart = $("#chart");
   stage.innerHTML = demo.pictures.stage(frame);

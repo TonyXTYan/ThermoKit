@@ -1,3 +1,5 @@
+import { installWorkbench, readingRoles } from "./workbench.js";
+import { settingsLink } from "./settings-link.js";
 import { latticeInput } from "./lattice-input.js";
 import { designNote } from "./designs.js";
 import { statViews, statControls, statSync, statRender, bindInspection } from "./stat-ui.js";
@@ -28,8 +30,8 @@ const icons = {
   repeat: "M4 11V9a3 3 0 0 1 3-3h13m-4-4 4 4-4 4M20 13v2a3 3 0 0 1-3 3H4m4 4-4-4 4-4",
   play: "M6 4l13 8-13 8Z", pause: "M8 5v14M16 5v14",
   previous: "M6 5v14M19 5L9 12l10 7Z", next: "M18 5v14M5 5l10 7-10 7Z",
-  moon: "M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z",
-  sun: "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
+  adjust: "M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
+  panel: "M3 4h18v16H3ZM10 4v16M6 8h1M6 12h1",
   close: "M5 5l14 14M19 5 5 19",
   guide: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
   share: "M12 15V3m-5 5 5-5 5 5M5 12H3v9h18v-9h-2",
@@ -37,7 +39,8 @@ const icons = {
 };
 const icon = name => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${name === "pause" ? 3 : 1.8}"><path d="${icons[name]}"/></svg>`;
 for (const i of document.querySelectorAll("[data-icon]")) i.outerHTML = icon(i.dataset.icon);
-const navigate = navigation(labs);
+const workbench = installWorkbench(() => render(),() => settingsLink(location.href,run,demo));
+const navigate = navigation(labs,workbench.write);
 const brayton = labs.find(d => d.name === "brayton");
 const burner = labs.find(d => d.name === "combustion");
 // The burner is a steady close-up of the same Run. Keep both chart
@@ -97,6 +100,11 @@ function fitStage() {
   root.style.setProperty("--pinned", (sticky ? height : 0) + "px");
 }
 new ResizeObserver(fitStage).observe(apparatus);
+const header = $("header");
+new ResizeObserver(()=>{
+  root.style.setProperty("--head",header.offsetHeight+"px");
+  fitStage();
+}).observe(header);
 window.addEventListener("resize",fitStage);
 function view(showPlot) {
   $(".stage").classList.toggle("show-plot", showPlot);
@@ -113,7 +121,12 @@ function view(showPlot) {
   }
 }
 // Phone screens need the full stage width for the active instrument.
+const stacked = window.matchMedia("(max-width:999px)");
 function positionControls() {
+  // Keep the introduction even when the parameters are hidden.
+  if (stacked.matches) $(".column").before($(".intro"));
+  else if (root.classList.contains("embed")) $(".column").prepend($(".intro"));
+  else $("header").append($(".intro"));
   if (narrow.matches) {
     $(".column").prepend($("#readings"));
     // Give the recorded interval the full space between the step buttons.
@@ -123,7 +136,7 @@ function positionControls() {
     $("#leg").before($("#live"));
   }
 }
-positionControls();
+stacked.onchange = positionControls;
 narrow.onchange = () => {
   positionControls();
   view($(".stage").classList.contains("show-plot"));
@@ -203,8 +216,8 @@ function openLab() {
   loop = options.has("loop") ? options.get("loop") === "on" : cycle;
   newSample();
   root.classList.toggle("embed", options.get("embed") === "1");
-  if (options.has("theme")) root.dataset.theme = options.get("theme") === "light" ? "light" : "dark";
-  $("#theme").innerHTML = icon(root.dataset.theme === "light" ? "moon" : "sun");
+  positionControls();
+  workbench.open(options);
   present(plots, options.has("view") ? options.get("view") === "plot" : !!request && plot !== "pv");
   window.scrollTo(0, 0);
 }
@@ -713,6 +726,8 @@ function showColour(T) {
   const blackbody = run.params.colour === "blackbody";
   const light = root.dataset.theme === "light";
   const rgb = particleRGB(T, run.params.colour, light);
+  if (stage.dataset.theme === root.dataset.theme) stage.style.removeProperty("--particle");
+  else stage.style.setProperty("--particle", `rgb(${particleRGB(T,run.params.colour,!light)})`);
   $("main").style.setProperty("--particle", `rgb(${rgb})`);
   $("#colour-control output").textContent = num(T) + " K";
   if (blackbody) {
@@ -756,7 +771,7 @@ function drawStage(f) {
   const viewCamera = projectionCamera(projectedView, demo === temperature ? undefined : camera);
   stage.dataset.view = viewCamera?.perspective ? "3d" : projectedView ? "depth" : "flat";
   const frame = { ...f, plot, depth:projectedView, camera:viewCamera, front: !projectedView,
-    light:root.dataset.theme==="light", flights };
+    light:stage.dataset.theme==="light", flights };
   const movable = stage.classList.contains("free");
   const projected = frame.camera && spatial(demo,frame,movable);
   scene = projected?.c;
@@ -764,6 +779,11 @@ function drawStage(f) {
 }
 
 function render() {
+  renderLab();
+  readingRoles();
+}
+
+function renderLab() {
   if (demo.stats) {
     delete $("#device").dataset.transfer;
     statRender(run,plot,showMath,updateValues);
@@ -947,14 +967,6 @@ for (const button of document.querySelectorAll("#drive button")) {
     change({drive:button.value});
   };
 }
-$("#theme").onclick = () => {
-  const light = root.dataset.theme !== "light";
-  root.dataset.theme = light ? "light" : "dark";
-  $("#theme").innerHTML = icon(light ? "moon" : "sun");
-  if (hasGas()) showColour(run.frame.gas.T);
-  if (demo === temperature) drawStage(run.frame);
-  if (demo.stats) render();
-};
 $("#loop").onclick = () => { loop = !loop; playback(); };
 $("#motion").onclick = () => { motion = !motion; playback(); };
 $("#play").onclick = () => {
@@ -1177,7 +1189,7 @@ function currentGuide() {
   if (demo.stats) {
     const playbackGuide = run.recording ? `<h3>Rolling history</h3>
       <p>The run continues as long as you let it play. The slider records the last ${demo.clock.end} ${demo.clock.unit} of progress. Drag to pause and rewind. Play replays those steps before continuing. Go live jumps to the newest step and resumes.</p>
-      <p>Enter a position beside the recorded range to jump within it or simulate up to one window ahead. Share saves the current position and recorded interval. New sample keeps your settings, including whether the run is paused.</p>` : "";
+      <p>Enter a position beside the recorded range to jump within it or simulate up to one window ahead. In Export options, choose Share this view to save the current position and recorded interval. Copy lab URL starts a fresh run. New sample keeps your settings, including whether the run is paused.</p>` : "";
     return $("#equation").innerHTML + playbackGuide + demo.guide;
   }
   const body = demo === temperature ? systemGuides.temperature(run.frame.gas.dim)
@@ -1194,8 +1206,10 @@ modal.onclick = event => { if (event.target === modal) modal.close(); };
 const plotCode = () => plot === "pv" && run.params.dim === "2" ? "pa" : plot;
 $("#share").onclick = () => {
   const url = new URL(location.href);
-  const params = new URLSearchParams({ ...run.params, t: run.t, theme: root.dataset.theme,
+  workbench.closeExport();
+  const params = new URLSearchParams({ ...run.params, t: run.t,
     plot: plotCode(), view: $(".stage").classList.contains("show-plot") ? "plot" : "chamber", motion: motion ? "on" : "off" });
+  workbench.write(params);
   if (run.recording) run.recording.write(params);
   else if (hasPath() || demo === burner) params.set("loop", loop ? "on" : "off");
   if (demo === burner) {
@@ -1235,6 +1249,7 @@ $("#share").onclick = () => {
 $("#save").onclick = () => savePicture($("#chart"),plotCode());
 $("#save-stage").onclick = () => savePicture(stage,"apparatus");
 function savePicture(picture,code) {
+  workbench.closeExport();
   // Save the displayed frame, including the current angle, particle
   // locations, heat arrows and palette. Strip invisible drag targets.
   const style = getComputedStyle(picture);
@@ -1251,7 +1266,7 @@ function savePicture(picture,code) {
       }
     });
     copy.querySelectorAll('[fill="transparent"],[stroke="transparent"],[pointer-events="all"]').forEach(el=>el.remove());
-    if (stage.matches(".blackbody") && root.dataset.theme==="light") {
+    if (stage.matches(".blackbody") && stage.dataset.theme==="light") {
       copy.querySelector("#particles")?.setAttribute("style","paint-order:stroke;stroke:var(--soft);stroke-width:1.4");
     }
   }
