@@ -3,6 +3,8 @@ import { labs, gas, first, engine } from "./models.js";
 import { moveParticles, heightFor, travelHeight } from "./chamber.js";
 import { particleCount, refresh, resetParticles } from "./particles.js";
 import { speedChart, correctionChart } from "./distributions.js";
+import { thermalRGB, scalePosition, colourRamp } from "./colour.js";
+import { blackbodyRGB, peakMicrons } from "../js/blackbody.js";
 import { pressureMax } from "./chart.js";
 import { equation, substitution, variables, coefficients } from "./equation.js";
 import { units } from "./units.js";
@@ -112,6 +114,16 @@ function controls() {
     return `<div class="control" id="${key}-control"><div><label for="${key}">${p.label}</label><output for="${key}"></output></div>${field}</div>`;
   }).join("");
   $("#b-control").insertAdjacentHTML("afterend", '<dl id="coefficients" aria-label="Virial coefficients"></dl>');
+  $("#colour-control output").setAttribute("aria-live", "off");
+  $("#colour-control").insertAdjacentHTML("beforeend", `
+    <div id="thermal-key" aria-label="Logarithmic temperature scale">
+      <span>25 K</span><span>500 K</span><span>10,000 K</span>
+    </div>
+    <div id="blackbody-key" hidden>
+      <span></span>
+      <span>Up to 900 K the brightened hue stays red as the infrared peak shifts.</span>
+    </div>`);
+  $("#thermal-key").style.backgroundImage = colourRamp(root.dataset.theme === "light");
   sync();
 }
 
@@ -123,7 +135,7 @@ function syncModel() {
   const query = new URLSearchParams();
   if (p.dim === "2") query.set("dim", "2");
   if (p.model !== "ideal") query.set("model", p.model);
-  for (const k of ["a", "b"]) {
+  for (const k of ["a", "b", "colour"]) {
     if (p[k] !== demo.params[k].value) query.set(k, p[k]);
   }
   $("#correction-view").hidden = p.model === "ideal";
@@ -161,13 +173,18 @@ function sync() {
     el.setAttribute("aria-valuetext", value);
   }
   stage.classList.toggle("free", demo === gas && p.kind !== "isochoric");
+  const blackbody = p.colour === "blackbody";
+  stage.classList.toggle("blackbody", blackbody);
+  $("#thermal-key").hidden = blackbody;
+  $("#blackbody-key").hidden = !blackbody;
+  $("#colour").setAttribute("aria-describedby", blackbody ? "blackbody-key" : "thermal-key");
 }
 
 function change(settings) {
   const t = run.t;
   if (settings.dim && settings.dim !== run.params.dim) newSample();
   run.set(settings);
-  if (["dim", "model", "a", "b"].some(k => k in settings)) syncModel();
+  if (["dim", "model", "a", "b", "colour"].some(k => k in settings)) syncModel();
   run.seek(t);
   sync();
   render();
@@ -256,9 +273,24 @@ function showMath(element, markup) {
   element.setAttribute("aria-label", element.textContent);
 }
 
+function showColour(T) {
+  const blackbody = run.params.colour === "blackbody";
+  const rgb = blackbody ? blackbodyRGB(T) : thermalRGB(T, root.dataset.theme === "light");
+  $("main").style.setProperty("--particle", `rgb(${rgb})`);
+  $("#colour-control output").textContent = num(T) + " K";
+  if (blackbody) {
+    const peak = peakMicrons(T);
+    const region = peak > 0.78 ? "infrared" : peak < 0.38 ? "ultraviolet" : "visible";
+    $("#blackbody-key span").textContent = `Peak wavelength ${peak.toPrecision(3)} µm · ${region}`;
+  } else {
+    $("#thermal-key").style.setProperty("--position", 100 * scalePosition(T) + "%");
+  }
+}
+
 function render() {
   const f = run.frame, s = f.gas;
   const { name } = units(s.dim);
+  showColour(s.T);
   showMath($("#equation"), equation(s));
   showMath($("#substitution"), substitution(s));
   updateValues($("#readings"), variables(s));
@@ -300,7 +332,7 @@ for (const button of document.querySelectorAll("#dim button")) {
 $("#controls").oninput = ({ target }) => change({ [target.id]: target.value });
 $("#reset").onclick = () => {
   run.close();
-  run = new Run(demo, { dim: run.params.dim, model: run.params.model });
+  run = new Run(demo, { dim: run.params.dim, model: run.params.model, colour: run.params.colour });
   if (demo === gas) run.seek(1);
   newSample();
   playing = false;
@@ -315,6 +347,8 @@ $("#theme").onclick = () => {
   const light = root.dataset.theme !== "light";
   root.dataset.theme = light ? "light" : "dark";
   $("#theme").innerHTML = icon(light ? "moon" : "sun");
+  $("#thermal-key").style.backgroundImage = colourRamp(light);
+  showColour(run.frame.gas.T);
 };
 $("#motion").onclick = () => { motion = !motion; playback(); };
 $("#play").onclick = () => {

@@ -32,6 +32,10 @@ reading refers to the change from the initial state. During playback the
 chamber shows heat transferred since the start of the current leg, while
 the energy balance keeps the running total. At the end both show net heat.
 
+Choose **Particle colour** to switch between the temperature scale and a
+brightened blackbody comparison. Try an adiabatic compression. The dots
+change colour even though no heat crosses the insulated wall.
+
 On phones, switch between the chamber and the plots above the experiment.
 In the Carnot lab, compare P–V or P–A with T–S. **Lab guide** explains each calculation.
 Download a diagram as SVG, or use **Share** to save the settings and position along a path.
@@ -110,6 +114,27 @@ points of equal entropy, fixing the two cold corners. If the hot stroke
 adds entropy ΔS, the cold stroke removes exactly ΔS. The engine delivers
 `(Th − Tc)ΔS` of work at efficiency `1 − Tc/Th`. The reverse cycle consumes
 the same work. Playback follows the path and cannot predict engine power.
+
+### Particle colour
+
+The dots share the gas temperature. The default false colours use a fixed
+logarithmic scale from 25 K to 10,000 K across all labs. The marker sits at
+`ln(T/25)/ln(10000/25)` for T in kelvin. Each theme has its own contrast.
+
+The optional blackbody view estimates the hue of an ideal radiator at the
+same temperature. It makes no assumption about the gas’s emissivity.
+The wavelength peak follows [Wien’s law](https://physics.nist.gov/cgi-bin/cuu/Value?bwien),
+`λmax T ≈ 2897.772 µm·K`. At 300 K it lies in the infrared at 9.66 µm.
+For the hue, weight the visible Planck spectrum
+`Bλ ∝ λ⁻⁵ / (exp(hc/(λkT)) − 1)` by the
+[Wyman, Sloan and Shirley (2013)](https://doi.org/10.1080/2165347X.2013.796351)
+approximation of the CIE 1931 colour matching functions, sampled every
+5 nm from 380 to 780 nm. Hold the ratio of the first two functions fixed
+past 640 nm to stabilise the far-red tail of the fit. Convert the sum to
+linear sRGB, clip negative channels and normalise the largest to one before
+encoding. This discards brightness, making even the negligible visible tail
+at room temperature appear red. The tests compare the higher-temperature
+hues with Krystek’s independent approximation of the Planckian locus.
 
 ### Particle speeds
 

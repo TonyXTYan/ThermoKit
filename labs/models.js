@@ -7,6 +7,9 @@ const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
 const model = choice("Equation of state", [
   ["ideal", "Ideal gas"], ["vdw", "van der Waals"], ["virial", "Virial expansion (through B₃)"],
 ], "ideal");
+const colour = choice("Particle colour", [
+  ["thermal", "Temperature scale"], ["blackbody", "Blackbody (brightened)"],
+], "thermal", { look: true });
 const interacting = p => p.model !== "ideal";
 const gasSettings = {
   dim, model,
@@ -44,7 +47,7 @@ export const gas = define({
     ], "isothermal"),
     volume: range("Volume", [8, 36, 0.1], 24, { unit: "L", when: p => p.kind !== "isochoric" }),
     finalT: range("Temperature", [100, 1500, 5], 450, { unit: "K", when: p => p.kind === "isochoric" }),
-    startT, amount,
+    startT, amount, colour,
   },
   simulate(params) {
     const { dim, model, kind, startT, amount, volume, finalT } = params;
@@ -68,7 +71,7 @@ export const first = define({
     route: choice("Path", [["heat", "Raise pressure first"], ["expand", "Expand first"]], "heat"),
     pressure: scale("Pressure ratio", 1.2, 2.5, 2),
     expansion: scale("Volume ratio", 1.2, 2.5, 2),
-    startT,
+    startT, colour,
   },
   simulate(params) {
     const { dim, model, route, startT, pressure, expansion } = params;
@@ -88,6 +91,7 @@ export const engine = define({
     hot: range("Hot reservoir", [375, 900, 5], 500, { unit: "K" }),
     cold: range("Cold reservoir", [150, 350, 5], 300, { unit: "K" }),
     ratio: scale("Hot isotherm ratio", 1.2, 3, 2),
+    colour,
   },
   simulate(params) {
     const { dim, model, hot, cold, ratio, mode } = params;

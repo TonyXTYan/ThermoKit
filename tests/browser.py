@@ -22,7 +22,7 @@ def chamber_colours(page):
     return page.eval_on_selector("#stage", """stage => {
         const swatch = document.createElementNS(stage.namespaceURI, "g");
         stage.append(swatch);
-        const parts = [["#piston rect.piston-face", "ink"], ["#particles circle", "accent"], ["rect.gas-space", "well"]];
+        const parts = [["#piston rect.piston-face", "ink"], ["#particles circle", "particle"], ["rect.gas-space", "well"]];
         const colours = parts.map(([selector, token]) => {
             swatch.style.fill = `var(--${token})`;
             const fill = getComputedStyle(stage.querySelector(selector)).fill;
@@ -57,6 +57,8 @@ with sync_playwright() as playwright:
     page.click("#theme")
     assert chamber_colours(page) == dark and page.input_value("#volume") == "8"
     page.select_option("#kind", "adiabatic")
+    compressed = chamber_colours(page)
+    assert compressed[1] != dark[1] and compressed[::2] == dark[::2]
     assert page.is_visible("#piston ellipse")
     assert "476.2 K" in page.inner_text("#readings")
     assert "PV = nRT" == page.text_content("#equation")
@@ -64,7 +66,7 @@ with sync_playwright() as playwright:
     assert page.is_hidden("#a") and page.is_hidden("#b")
     page.click('#dim button[value="2"]')
     assert page.is_hidden("#piston ellipse")
-    assert page.input_value("#volume") == "8" and chamber_colours(page) == dark
+    assert page.input_value("#volume") == "8" and chamber_colours(page)[1] != compressed[1]
     assert "600.0 K" in page.inner_text("#readings")
     assert "PA=nRT" in "".join(page.text_content("#equation").split())
     assert "Area" in page.inner_text("#volume-control") and "m²" in page.inner_text("#volume-control")
@@ -289,6 +291,47 @@ with sync_playwright() as playwright:
     page.goto(link)
     page.wait_for_function("document.querySelector('#a').value === '600'")
     assert page.input_value("#b") == "0.37"
+
+    # Changing the colour scale leaves the sample and energy balance alone.
+    page.goto(address + "#ideal-gas?kind=isochoric&finalT=300&theme=dark")
+    page.wait_for_selector("#finalT")
+    assert page.is_visible("#thermal-key") and page.is_hidden("#blackbody-key")
+    assert chamber_colours(page)[1] == dark[1]
+    for dim in ["2", "3"]:
+        page.click(f'#dim button[value="{dim}"]')
+        page.fill("#finalT", "100")
+        cold = chamber_colours(page)[1]
+        page.fill("#finalT", "1500")
+        assert len({cold, dark[1], chamber_colours(page)[1]}) == 3
+        positions, energy = page.inner_html("#particles"), page.inner_text("#energy")
+        page.select_option("#colour", "blackbody")
+        assert page.inner_html("#particles") == positions and page.inner_text("#energy") == energy
+        assert page.is_hidden("#thermal-key") and "1.93 µm" in page.inner_text("#blackbody-key")
+        warm = chamber_colours(page)[1]
+        page.fill("#finalT", "300")
+        assert "9.66 µm" in page.inner_text("#blackbody-key")
+        assert chamber_colours(page)[1] == "rgb(255, 0, 0)" != warm
+        page.select_option("#colour", "thermal")
+    page.select_option("#colour", "blackbody")
+    page.click("#share")
+    url = page.input_value("article input")
+    assert "colour=blackbody" in url
+    page.keyboard.press("Escape")
+    page.click('nav a[href^="#first-law"]')
+    page.wait_for_selector("#route")
+    assert page.input_value("#colour") == "blackbody"
+    page.fill("#startT", "1200")
+    page.fill("#time", "2")
+    assert "visible" in page.inner_text("#blackbody-key")
+    page.click("#theme")
+    page.click('nav a[href^="#carnot"]')
+    page.wait_for_selector("#mode")
+    page.fill("#time", "2")
+    assert "9.66 µm" in page.inner_text("#blackbody-key")
+    page.select_option("#colour", "thermal")
+    page.goto(url)
+    page.wait_for_selector("#finalT")
+    assert page.input_value("#colour") == "blackbody" and "9.66 µm" in page.inner_text("#blackbody-key")
 
     # A mouse drag cannot catch the browser scrolling and cancelling a touch.
     phone = browser.new_page(offline=True, is_mobile=True, has_touch=True,
