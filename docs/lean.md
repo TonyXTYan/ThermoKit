@@ -1,0 +1,82 @@
+# ThermoKit in Lean
+
+The [Lake package](../lean/) contains 50 machine-checked theorems. It uses
+Lean 4.36.0 and its standard library. It has no external packages or
+submodules. The experiments still run entirely offline without Lean.
+
+## Reproduce the checks
+
+From the project root, with Lean available through elan or the matching
+toolchain on PATH, run the following commands. The last step also uses
+Node.js 22.7 or newer to inspect the JavaScript registry.
+
+```sh
+cd lean
+lake build
+lake env lean Check.lean
+```
+
+The [audit](../lean/Check.lean) compares the lab keys with the theorem
+namespaces, requires a theorem in each and inspects the dependencies of
+every public ThermoKit theorem. It rejects extra axioms, including any
+admitted proof. The allowed Lean foundations are propositional
+extensionality, classical choice and quotient soundness.
+
+## Scope
+
+Each result is an implication from stated assumptions in exact arithmetic.
+The proofs work over abstract fields using Lean's standard algebraic
+interfaces. Results involving division by positive integers use
+characteristic zero where needed. Inequalities assume an ordered field.
+Exact rationals are one instance. No floating-point tolerance enters the
+proofs.
+
+The [common foundations](../lean/ThermoKit/Core.lean) cover composition
+of energy balances, a closed cycle and the relation of useful work to
+Helmholtz and Gibbs energy at fixed temperature and pressure. Heat enters
+the system, work leaves it and net transported enthalpy is positive on
+inflow. A closed charge uses zero transport. All energies in an equation
+have the same units and basis.
+
+The second law enters as an assumption about the entropy of two reservoirs.
+For an engine receiving heat $Q_h>0$ and discharging $Q_c$, the
+hypothesis $Q_c/T_c-Q_h/T_h\ge0$ and the cyclic energy balance imply
+$W/Q_h\le1-T_c/T_h$. The formal bound only needs positive temperatures and positive heat input.
+For the heat engine $T_h>T_c>0$ and both heats denote magnitudes. The reversible result uses equal and opposite entropy transfers.
+
+| Lab | Theorem namespace | Count | Selected conclusions |
+|---|---|---:|---|
+| Gas laws | [Gas](../lean/ThermoKit/Gas.lean) | 9 | Pressure times volume or area, van der Waals form, exact virial remainder, internal energy differences, adiabatic entropy cancellation |
+| First law | [FirstLaw](../lean/ThermoKit/Gas.lean) | 1 | For any internal energy state function the difference in heat between the two routes is the signed area between them |
+| Carnot | [Carnot](../lean/ThermoKit/Core.lean) | 4 | Reversible efficiency, work, reversed coefficients of performance and the two-reservoir bound |
+| Otto and Diesel | [AirStandard](../lean/ThermoKit/Pistons.lean) | 3 | Otto efficiency, Diesel heat rejection and recovery of wheel energy over one revolution |
+| Four-stroke | [FourStroke](../lean/ThermoKit/Pistons.lean) | 4 | Integrating factor cancellation, periodic residual mixing, intake work and cycle energy |
+| Stirling | [Stirling](../lean/ThermoKit/Pistons.lean) | 5 | Rod length, gamma mass and temperature, storage inventory, ideal work and entropy production |
+| Brayton | [Brayton](../lean/ThermoKit/Propulsion.lean) | 2 | Net shaft work and ideal efficiency |
+| Burner | [Burner](../lean/ThermoKit/Propulsion.lean) | 2 | Complete combustion of a generic hydrocarbon or hydrogen with excess air, product mass per kg of air |
+| Ramjet | [Ramjet](../lean/ThermoKit/Propulsion.lean) | 3 | Stagnation energy, heat transfer and equal squared speeds in a matched lossless cold engine |
+| Staged combustion | [Rocket](../lean/ThermoKit/Propulsion.lean) | 2 | Mass conservation and main chamber power for all three model routing choices |
+| Rankine | [Rankine](../lean/ThermoKit/Thermal.lean) | 3 | Linear-volume pump work, energy balance and efficiency with turbine losses |
+| Refrigeration | [Refrigeration](../lean/ThermoKit/Thermal.lean) | 3 | Isenthalpic valve balance, heating and cooling performance, compressor efficiency scaling |
+| Vortex tube | [Vortex](../lean/ThermoKit/Thermal.lean) | 3 | Enthalpy balance, outlet transfers and maximum cooling at a 50% split for a fixed temperature gap |
+
+Three further [Fluid](../lean/ThermoKit/Thermal.lean) theorems shared by
+the water and refrigerant cycles establish exact reproduction of a cubic
+by the uniform-grid Lagrange interpolator, the saturation entropy jump and constant
+specific Gibbs energy across a wet mixture. Together with the three common
+foundations, these account for the six shared theorems outside the table.
+
+## What remains outside the proofs
+
+The inputs include physical laws, state equations and component models.
+For example, the four-stroke proof assumes the derivative of the compression
+factor, and the Stirling proof assumes the axial rod projection. The proofs
+do not derive those assumptions from molecular dynamics or analyse the
+numerical quadrature. The vortex optimum depends on a prescribed temperature
+gap independent of the split. The interpolation proof gives no error bound
+on actual fluid properties and does not cover the nonuniform superheat grid.
+
+These statements establish exact relations between model quantities.
+They do not verify executable source, property data, browser behaviour,
+mechanical clearances or real engine performance. See the
+[verification inventory](verification.md) for separate implementation tests.

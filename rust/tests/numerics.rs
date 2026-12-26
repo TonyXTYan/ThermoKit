@@ -1,0 +1,165 @@
+use thermokit::cycles::Ignition::*;
+use thermokit::gas::{Dimension::*, Equation::*};
+use thermokit::{cycles, evaluate, flow, gas, steam};
+
+fn near(x: f64, expected: f64, tol: f64) {
+    assert!(
+        (x - expected).abs() <= tol,
+        "got {x}, expected {expected} within {tol}"
+    );
+}
+
+#[test]
+fn checked_reference_triples() {
+    let mut seen = [false; 14];
+    for (i, line) in include_str!("../../oracle/models.csv")
+        .lines()
+        .enumerate()
+        .skip(1)
+    {
+        let mut fields = line.split(',');
+        let id: u32 = fields.next().unwrap().parse().unwrap();
+        let numbers: Vec<f64> = fields.map(|v| v.parse().unwrap()).collect();
+        assert_eq!(numbers.len(), 10);
+        let result = evaluate(id, numbers[..7].try_into().unwrap()).unwrap();
+        for (x, y) in result.iter().zip(&numbers[7..]) {
+            let err = (x - y).abs() / y.abs().max(1.0);
+            assert!(err <= 2e-11, "line {} got {x}, expected {y}", i + 1);
+        }
+        seen[id as usize - 1] = true;
+    }
+    assert!(seen.into_iter().all(|x| x));
+}
+
+#[test]
+fn invalid_values_and_fractional_selectors_are_rejected() {
+    for id in 1..=14 {
+        assert!(evaluate(id, [f64::NAN; 7]).is_err());
+        assert!(evaluate(id, [f64::INFINITY; 7]).is_err());
+    }
+    for id in [0, 15, u32::MAX] {
+        assert!(evaluate(id, [0.0; 7]).is_err());
+    }
+    for (id, p) in [
+        (1, [1., 300., 24., 3., 1.1, 0., 0.]),
+        (2, [1., 300., 24., 2.5, 2., 2., 0.]),
+        (3, [1., 600., 300., 2., 10., 0.1, 3.]),
+        (4, [-1., 10., 700., 0., 0., 0., 0.]),
+        (5, [2., 10., 700., 8., 54., 0., 0.]),
+        (6, [900., 300., 2., 101., 0., 0., 0.]),
+        (7, [10., 85., 90., 0.5, 3.2, 0., 0.]),
+        (8, [0., 0.99, 0., 0., 0., 0., 0.]),
+        (9, [2., 800., 101., 0., 0., 0., 0.]),
+        (10, [2.1, 10., 5., 0., 0., 0., 0.]),
+        (11, [100., 100., 2500., 2000., 0., 0., 0.]),
+        (12, [300., 300., 250., 0., 0., 0., 0.]),
+        (13, [300., 1., 50., 50., 0., 0., 0.]),
+        (14, [900., 300., 90., 361., 0., 0., 0.]),
+    ] {
+        assert!(
+            evaluate(id, p).is_err(),
+            "accepted invalid id {id} settings"
+        );
+    }
+}
+
+#[test]
+fn excluded_volume_and_ideal_limit() {
+    for dim in [Plane, Space] {
+        for model in [VanDerWaals { a: 0., b: 0. }, Virial { a: 0., b: 0. }] {
+            assert_eq!(
+                gas::state(1., 300., 24., dim, model),
+                gas::state(1., 300., 24., dim, Ideal)
+            );
+        }
+        for model in [VanDerWaals { a: 0., b: 1. }, Virial { a: 0., b: 1. }] {
+            assert!(gas::state(1., 300., 1., dim, model).is_err());
+            assert!(gas::state(1., 300., 0.5, dim, model).is_err());
+        }
+        assert!(gas::state(1., 1., 1., dim, Virial { a: 50., b: 0. }).is_err());
+    }
+}
+
+#[test]
+fn path_area_and_reversed_carnot_cycle() {
+    for dim in [Plane, Space] {
+        let [q1, q2, _] = gas::first_law(1., 300., 24., dim, 1.5, 0.8).unwrap();
+        near(q1 - q2, -0.1 * gas::R * 300., 1e-11);
+        let fwd = gas::carnot(1., 600., 300., 2., 10., false, dim).unwrap();
+        let rev = gas::carnot(1., 600., 300., 2., 10., true, dim).unwrap();
+        assert_eq!(fwd.map(|x| -x), rev);
+        near(fwd[2] / fwd[0], 0.5, 1e-14);
+        assert!(gas::carnot(1., 300., 300., 2., 10., false, dim).is_err());
+    }
+}
+
+#[test]
+fn cycles_at_the_limits() {
+    for ratio in [8., 10., 20.] {
+        let [_, _, eta] = cycles::air_standard(Petrol, ratio, 750.).unwrap();
+        near(eta, 1.0 - ratio.powf(-0.4), 1e-14);
+        for kind in [Petrol, Diesel] {
+            assert_eq!(
+                cycles::four_stroke(kind, ratio, 0., 30., 80.).unwrap(),
+                [0., 0., 300.]
+            );
+            let [w, rejected, residual] = cycles::four_stroke(kind, ratio, 900., 30., 80.).unwrap();
+            near(w + rejected, 900., 1e-10);
+            assert!(w > 0.0 && rejected > 0.0 && residual > 300.);
+        }
+    }
+    let [_, _, efficiency] = cycles::stirling(900., 300., 2., 100.).unwrap();
+    near(efficiency, 1.0 - 300.0 / 900., 1e-14);
+    for a in 0..=360 {
+        let [p, v, t] = cycles::gamma(900., 300., 90., a as f64).unwrap();
+        assert!(p > 0.0 && v > 0.0 && t > 300.0 && t < 900.0);
+        near(p * v, 0.287 * t, 1e-12);
+    }
+}
+
+#[test]
+fn ideal_flow_limits_and_conservation() {
+    for ratio in [2., 10., 25.] {
+        let [_, _, eta] = flow::brayton(ratio, 100., 100., flow::Fuel::Methane, 3.2).unwrap();
+        near(eta, 1.0 - ratio.powf(-2.0 / 7.0), 1e-14);
+    }
+    for mach in [1., 2., 4.] {
+        assert_eq!(flow::ramjet(mach, 0., 100.).unwrap(), [mach, 300., 0.]);
+        assert!(flow::ramjet(mach, 0., 80.).unwrap()[2] < 0.);
+    }
+    for split in [10., 50., 90.] {
+        let [cold, hot, cooling] = flow::vortex(300., 10., split, 100.).unwrap();
+        let f = split / 100.;
+        near(f * cold + (1. - f) * hot, 300., 1e-12);
+        near(cooling, 1.0045 * f * (300. - cold), 1e-12);
+    }
+}
+
+#[test]
+fn external_property_flashes() {
+    // The direct HEOS CoolProp 7.2.0 flashes underlying tests/fluids.test.mjs.
+    // Water includes wet and dry exhaust. The extra interpolation error is
+    // much larger than floating-point roundoff in the cycle balance alone.
+    for (boiler, cond, sh, eta, expected) in [
+        (250., 40., 100., 85., 0.30189874),
+        (160., 60., 200., 70., 0.164706883),
+        (300., 30., 0., 100., 0.389233382),
+    ] {
+        near(
+            steam::water(boiler, cond, sh, eta).unwrap()[2],
+            expected,
+            1e-6,
+        );
+    }
+    for (evap, cond, eta, expected) in [
+        (-10., 40., 80., 3.22357673),
+        (-30., 55., 60., 1.00240463),
+        (10., 25., 100., 17.36686075),
+    ] {
+        let [heat, work, cop] = steam::r134a(evap, cond, eta).unwrap();
+        assert!(work < 0. && heat > 0.);
+        near(cop, expected, 1e-5);
+    }
+    assert!(steam::water(159., 30., 0., 100.).is_err());
+    assert!(steam::r134a(-30., 56., 80.).is_err());
+}

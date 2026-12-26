@@ -1,0 +1,70 @@
+(* Run from any directory with wolframscript -file or mathics -f. *)
+dir = DirectoryName[$InputFileName];
+Get[FileNameJoin[{dir, "Models.wl"}]];
+failures = 0;
+proofs = 0;
+check[name_, ok_] := If[! TrueQ[ok], failures++; Print["Failed  ", name]];
+zero[name_, residual_] := (proofs++; check[name, Simplify[Together[residual]] === 0]);
+
+(* Positive absolute temperatures and volumes, fixed gas sample, nonzero
+   denominators. These are algebra checks on the physical domain. *)
+pressure = n r t/(v - n b) - a n^2/v^2;
+energy = d n r t/2 - a n^2/v;
+zero["Gas caloric consistency", D[energy,v] + pressure - t D[pressure,t]];
+zero["First law path area", With[{q=ThermoKit`LabResult[2,{n,t,v,d,p,x}]},
+  q[[1]]-q[[2]]-n ThermoKit`Private`gasR t (p-1) (x-1)]];
+zero["Carnot heat pump", hot/(hot-cold) - cold/(hot-cold) - 1];
+zero["Otto rejection", 5/12 ((300 k + q/(5/12))/k-300)-q/k];
+(* For constant-pressure heating the post-burn expansion ratio is reduced
+   by the cutoff c. The rejected fraction tends to 1/k at small heat input. *)
+zero["Diesel cutoff limit", Limit[(c^(7/5)-1)/((7/5) k (c-1)),c->1] - 1/k];
+zero["Four-stroke burn fraction", Integrate[Pi Sin[Pi x]/2,{x,0,1}] - 1];
+zero["Stirling regenerator", With[{u=ThermoKit`LabResult[6,{hot,cold,x,eps}]},
+  D[u[[1]],eps] + ThermoKit`Private`airR 5 (hot-cold)/200]];
+zero["Gamma two-zone mass", With[{p0=r/(vh/hot+vc/cold)},
+  p0 vh/(r hot)+p0 vc/(r cold)-1]];
+zero["Brayton ideal work", (cp t k+q) (1-1/k)-cp t (k-1)-q (1-1/k)];
+Do[
+  out = ThermoKit`LabResult[8,{fuel,lambda}];
+  (* Product water must contain all incoming hydrogen. *)
+  zero["Burner hydrogen balance", out[[2]] 2016/18015 -
+    out[[1]] If[fuel == 1, 1, 4032/16043]],
+  {fuel,0,1}];
+zero["Ramjet stagnation enthalpy", 7 r t (m^2/5)/2 - 1400 r t m^2/2000];
+Do[
+  out = ThermoKit`LabResult[10,{variant,split,feed}];
+  zero["Rocket total heat", out[[2]]+out[[3]]-feed 802292/80000],
+  {variant,0,2}];
+zero["Rankine shaft balance", ThermoKit`LabResult[11,{h1,h2,h3,h4}][[2]]-
+  (h3-h2)+(h4-h1)];
+zero["Refrigeration COP", (h2-h3)/(h2-h1)-
+  ThermoKit`LabResult[12,{h1,h2,h3}][[3]]-1];
+(* A prescribed non-negative gap gives a global maximum at f = 1/2. *)
+zero["Vortex cooling deficit", gap/4 - f (1-f) gap - gap (f-1/2)^2];
+
+(* Some importers return numbers, others return strings. Only parse
+   decimal literals. Do not evaluate arbitrary content from the CSV. *)
+decimal[x_?NumberQ] := x;
+decimal[x_String] := If[StringMatchQ[x, RegularExpression["-?[0-9]+([.][0-9]+)?"]],
+  ToExpression[x], $Failed];
+rows = Import[FileNameJoin[{dir, "..", "oracle", "models.csv"}], "CSV"];
+If[!ListQ[rows] || Length[rows] < 2 || First[rows] =!=
+   {"id","a","b","c","d","e","f","g","x","y","z"}, Print["Invalid table"]; Quit[1]];
+cases = Map[decimal, Rest[rows], {2}];
+If[!FreeQ[cases,$Failed] || !And @@ (Length[#] == 11 & /@ cases),
+  Print["Invalid numeric fields"]; Quit[1]];
+check["Reference coverage", Union[First /@ cases] === Range[14]];
+check["Invalid flags", ThermoKit`LabResult[8,{3/2,4}] === $Failed];
+tested = 0;
+Do[
+  id = row[[1]];
+  result = N[ThermoKit`LabResult[id, row[[2;;8]]]];
+  reference = N[row[[9;;11]]];
+  tol = If[id == 5, 2*^-8, 2*^-11];
+  check[{id,row[[2;;8]],result,reference}, Length[result] == 3 &&
+    And @@ MapThread[Abs[#1-#2] <= tol Max[1,Abs[#2]] &, {result,reference}]];
+  tested++,
+  {row,cases}];
+check["All checks completed", proofs == 18 && tested == Length[cases]];
+Print[proofs, " identities, ", tested, " reference cases, ", failures, " failures"];
+Quit[If[failures == 0, 0, 1]];

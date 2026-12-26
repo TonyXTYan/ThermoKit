@@ -1,0 +1,108 @@
+# Rust and WebAssembly
+
+The [Rust library](../rust/src/lib.rs) computes a selection of physical
+quantities in every lab. The native library, command-line program and
+WebAssembly module share the same Rust code. The browser labs continue to
+run in JavaScript. The Rust implementation can check results independently
+of the page and supplies no animation, controls or plotting code.
+
+## Build and check
+
+Tested with Rust 1.85.1. Run from the repository root. Install the target
+once with `rustup target add wasm32-unknown-unknown`. After that the builds
+need no network or third-party crates.
+
+```sh
+cargo test --locked --offline --manifest-path rust/Cargo.toml
+cargo build --release --locked --offline --manifest-path rust/Cargo.toml
+cargo build --release --locked --offline --manifest-path rust/Cargo.toml --target wasm32-unknown-unknown --lib
+node tools/check-rust.mjs
+node rust/tests/fluid-grid.mjs
+```
+
+The two Node scripts follow `CARGO_TARGET_DIR` when set. Use an absolute
+path if building and checking from different directories.
+
+For example, this computes the state of one mole of ideal gas at 300 K in
+24 L, using the default Cargo output directory.
+
+```sh
+echo '1,1,300,24,3,0,0,0' | rust/target/release/thermokit
+```
+
+The executable reads headerless numeric CSV, one model ID and seven inputs
+per line. It writes three outputs per line and stops on an error. In Rust,
+`thermokit::evaluate(id, inputs)` returns a `Result<[f64; 3], &'static str>`.
+Typed functions are available in [gas](../rust/src/gas.rs),
+[cycles](../rust/src/cycles.rs), [flow](../rust/src/flow.rs) and
+[steam](../rust/src/steam.rs).
+
+Use `thermo_eval(id, index, a, b, c, d, e, f, g)` from WebAssembly. All arguments
+are binary64. Model and output selectors must be exact integers in range.
+This keeps JavaScript from silently truncating fractions at the boundary.
+Select output 0, 1 or 2. Invalid selectors, out-of-domain inputs and
+non-finite results return NaN. The module has no host imports.
+
+## Model rows
+
+Supply unused trailing inputs as zero. Inputs and outputs use the following
+conventions. Temperatures are in K, angles in degrees, ratios and efficiencies
+on output are fractions. Heat entering the working fluid and work leaving
+it are positive. Each cycle's heat supplied is the positive input, separate
+from its rejected heat. Gas size means L in 3D and m² in 2D. The corresponding
+pressure unit is kPa or N/m, so pressure times size is always in J.
+
+| ID | Inputs in order | Outputs in order |
+|---|---|---|
+| 1 | Amount (mol), T, size, dimension, model, a, b | Pressure, internal energy (J), compressibility factor |
+| 2 | Amount (mol), T, size, dimension, pressure factor, size factor | Heat for constant size first, heat for constant pressure first, change in internal energy (all J) |
+| 3 | Amount (mol), hot T, cold T, expansion ratio, initial size, reverse flag, dimension | Signed hot heat, cold heat and work (J) |
+| 4 | Diesel flag, compression ratio, heat (J) | Temperature after heat addition, work (J), efficiency |
+| 5 | Diesel flag, compression ratio, heat (J), advance, duration | Indicated work (J), net enthalpy loss (J), residual T |
+| 6 | Hot T, cold T, expansion ratio, heat recovery (%) | Ideal Stirling heat supplied and work (kJ/kg), efficiency |
+| 7 | Pressure ratio, compressor efficiency (%), turbine efficiency (%), hydrogen flag, air ratio | Brayton heat supplied and work (kJ/kg air), efficiency |
+| 8 | Hydrogen flag, air ratio | Fuel and product water (kg/kg dry air), heat (kJ/kg dry air) |
+| 9 | Flight Mach, heat (kJ/kg), pressure recovery (%) | Exit Mach, exit T, specific thrust (m/s) |
+| 10 | Routing, crossfeed (%), feed (kg/s) | Turbine flow (kg/s), preburner and main chamber heat release (MW) |
+| 11 | Water enthalpies at pump inlet and outlet, turbine inlet and outlet (kJ/kg) | Boiler heat and net work (kJ/kg), efficiency |
+| 12 | R134a enthalpies at compressor inlet and outlet, condenser outlet (kJ/kg) | Cooling and signed work (kJ/kg), cooling COP |
+| 13 | Supply T, absolute pressure (bar), cold fraction (%), separation (%) | Cold T, hot T, cooling (kJ/kg supplied) |
+| 14 | Hot T, cold T, lead, crank angle | Gamma Stirling pressure (kPa), volume (m³/kg), mean T |
+
+Flags are 0 or 1. The alternative to diesel is Otto in model 4 and petrol
+in model 5. The alternative to hydrogen is methane. Routing 0, 1 and 2
+select fuel-rich, oxidiser-rich and full-flow staged combustion respectively.
+Gas models 0, 1 and 2 select ideal, van der Waals and third virial. The units
+of a and b are J times size per mol² and size per mol respectively.
+
+## Scope and checks
+
+- Models 2 and 3 use ideal gas paths. Size and dimension cancel in the
+  ideal Carnot totals. Model 1 checks a single equilibrium state and does
+  not implement a phase transition or non-ideal process integration.
+- Model 5 integrates the sinusoidal burn with 1,024 Simpson subintervals.
+  It uses the same idealised pressure and residual model as the lab.
+  Model 14 computes a single crank position. Neither model supplies a
+  flywheel trajectory.
+- Models 11 and 12 isolate the cycle balances using corner enthalpies.
+  The additional functions `steam::water` and `steam::r134a` start from
+  the actual lab controls. In WebAssembly call
+  `thermo_liquid(id, index, source, condenser, superheat, efficiency)`.
+  For 11 the source is the boiler, for 12 the evaporator. Both saturation
+  settings use °C. Enter superheat in K, zero for 12, and turbine or
+  compressor efficiency in percent. Outputs match the corresponding row.
+- [The build script](../rust/build.rs) reads numerical entries from the
+  generated [CoolProp tables](../js/fluid-data.js) in this checkout.
+  Rust independently interpolates saturation and superheat properties,
+  then determines the isentropic outlet by the wet tie line or by
+  bisection in superheated vapour. The JavaScript and Rust implementations
+  share the data source. [Native tests](../rust/tests/numerics.rs) also
+  use six direct CoolProp flash examples independent of the tabulation.
+- The [shared cases](../oracle/models.csv) exercise all 14 calculations.
+  The [fluid grid](../rust/tests/fluid-grid.mjs) compares JavaScript and
+  WebAssembly for 1,992 settings. The comparison tolerance is
+  `2e-11 × max(1, |reference|)`. This measures numerical agreement under
+  the lab assumptions. It does not bound the error against real equipment.
+
+See the [lab documentation](../README.md) for physical assumptions and
+[credits](../THIRD_PARTY_NOTICES.md) for data sources.

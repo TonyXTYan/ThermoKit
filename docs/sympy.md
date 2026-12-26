@@ -1,0 +1,141 @@
+# SymPy references for ThermoKit
+
+Run both checks from the repository root with Python, SymPy 1.14, mpmath
+1.3 and Node.js available.
+
+```sh
+python3 oracle/symbolic.py
+python3 oracle/models.py
+```
+
+[Symbolic checks](../oracle/symbolic.py) simplify 80 residuals to exact
+zero. They load only the list of lab names from the JavaScript registry.
+An unevaluated residual fails the check. Every registered lab must appear.
+
+[Reference calculations](../oracle/sympy_models.py) evaluate 14 selections
+of outputs across the same 13 labs. Stirling has two calculations. The
+[fixture checker](../oracle/models.py) compares those results with the
+[shared cases](../oracle/models.csv). Inputs are exact decimal strings.
+Closed forms use SymPy expressions, rounded to 50 significant digits.
+The four-stroke integral uses mpmath at 65 decimal digits. The shared
+file stores 30 significant digits and suppresses residuals smaller than
+10⁻⁴² in magnitude. These are calculation precisions. Input constants,
+tabulated data and physical models have their own limits.
+
+## What each check covers
+
+Positive work leaves the gas or stream. Positive heat enters it.
+Rejected heat in the engine summaries is a positive magnitude. Signed
+Carnot heats retain their direction. Percentages in input rows are
+divided by 100. Each row has seven input slots padded with zeros.
+
+| ID | Model | Exact checks | Three reference outputs in order |
+|---|---|---|---|
+| 1 | Gas laws | 21 | Pressure, internal energy, compressibility factor |
+| 2 | First law | 8 | Heat on each of the two ideal-gas routes, final change in internal energy |
+| 3 | Carnot | 4 | Signed hot heat, signed cold heat, work |
+| 4 | Otto and Diesel | 4 | Temperature after heat addition, work, efficiency |
+| 5 | Four-stroke | 5 | Net work, rejected energy, residual gas temperature |
+| 6 | Ideal Stirling | 7 shared with 14 | External heat input, work, efficiency |
+| 7 | Brayton | 4 | Heat input, work, efficiency |
+| 8 | Burner | 5 | Fuel mass, water mass, heat release |
+| 9 | Ramjet | 4 | Exit Mach number, exit temperature, specific thrust |
+| 10 | Staged combustion | 6 | Mass flow through turbines, preburner and main chamber heat release rates |
+| 11 | Rankine | 4 | Boiler heat, net work, efficiency |
+| 12 | Refrigeration | 3 | Evaporator heat, signed shaft work, cooling COP |
+| 13 | Vortex tube | 5 | Cold and hot outlet temperatures, cooling per kilogram supplied |
+| 14 | Gamma Stirling | Counted in 6 | Instantaneous pressure, specific volume, mass-weighted temperature |
+
+Temperatures are in K. The gas and piston labs (1–5) use J and kPa·L,
+or N/m times m² for two-dimensional gas. Air cycles use specific energies
+in kJ/kg, pressure in kPa and specific volume in m³/kg. The burner uses
+kg and kJ per kg of dry inlet air. Matched-pressure specific thrust has
+units of m/s. Rocket flows are in kg/s and heat rates in MW. Vortex
+pressure is the ratio of absolute supply pressure to the 1 bar outlet.
+Crank angles are input in degrees. Efficiencies, COP and Mach number are
+dimensionless.
+
+## Assumptions and derivations
+
+**Gas laws and the first law.** Use a fixed amount of single-phase gas,
+a positive absolute temperature and size greater than the excluded size.
+The internal energy and entropy generate Helmholtz free energy. Its
+partial derivatives must recover the pressure and entropy. The script
+checks this for ideal, van der Waals and truncated virial gases. It also
+differentiates the isothermal work and checks the zero-heat adiabatic
+equation for each gas. The route difference is the signed area of the
+pressure–volume rectangle for any single-valued internal energy at the
+corners. Only ideal-gas routes are in the shared numerical cases.
+
+**Speeds and the spectrum.** Canonical particles have independent
+Gaussian velocity components with variance $RT/M$ for molar mass
+$M$. Integrating the radial density in two and three dimensions
+checks normalisation, mean speed and equipartition. The logarithmic
+derivative changes sign at $v=\sqrt{d-1}\sqrt{RT/M}$. The separate
+blackbody check differentiates the Planck spectrum per unit wavelength.
+It does not model the light emitted by the simulated gas or check the
+illustrative colour mapping.
+
+**Reservoirs.** For fixed bath temperatures $H>C>0$, the entropy balance
+of a cyclic engine gives
+$W=Q_{\rm in}(1-C/H)-C S_{\rm gen}$.
+The second-law bound assumes non-negative entropy production. SymPy
+checks the algebra of the work deficit, reversibility and reversed-cycle
+COPs. It does not prove the second law. The numerical Carnot cases use
+ideal-gas corner volumes and both directions of travel.
+
+**Piston engines.** Constant heat capacities and an isentropic compression
+temperature ratio give the air-standard Otto and Diesel rejection
+fractions. A separate identity checks the flywheel torque balance at
+non-zero angular speed. In the four-stroke model, a prescribed sinusoidal
+burn profile drives the closed-cylinder equation with integrating factor
+$(V/V_{\rm BDC})^{\gamma-1}$. Quadrature in crank radians weights
+each heat increment by that factor. It splits at top dead centre when
+the burn straddles it. The adiabatic blowdown relation fixes the periodic
+residual after mixing with fresh gas. Combustion chemistry and measured
+ignition timing lie outside this model.
+
+**Stirling.** The ideal regenerative model uses two isotherms and two
+isochores. Unrecovered heat raises entropy production by
+$(1-\epsilon)c_v(H-C)^2/(HC)$. For the gamma mechanism, two
+isothermal spaces share pressure $P$. With specific volumes $v_h$
+and $v_c$, $P(v_h/H+v_c/C)=R$. Differentiation gives
+$P\,d(v_h+v_c)=(1-C/H)P\,dv_h-RC\,d\log P$. The last term
+integrates to zero around a closed path. This checks the perfect
+regeneration limit without requiring sinusoidal volume changes.
+The numerical gamma cases check the two slider positions through their
+effect on pressure, volume and temperature at a given angle. They do
+not integrate a whole gamma cycle.
+
+**Turbine and propulsion.** The Brayton checks cover net shaft work,
+the ideal efficiency limit and the temperature ratios inside the entropy
+changes of adiabatic machines. With efficiencies between zero and one
+and a compression ratio above one, these ratios are at least one.
+The burner assumes complete lean or stoichiometric combustion and water
+vapour at exhaust. Its molar masses and formation enthalpies follow
+[the burner model](../js/brayton.js). The gas turbine uses constant
+specific heat air. The ramjet has matched outlet pressure and negligible
+fuel mass. Its reference derives exit speed from stagnation enthalpy.
+The rocket uses rounded stoichiometric masses for methane and oxygen.
+Each preburner consumes a matched fraction of feed when crossfeed is
+below one half. Mass and chemical heat balances exclude turbopump losses
+and nozzle performance.
+
+**Real fluids.** Saturated phases have equal specific Gibbs energy.
+This gives the wet-mixture identities from latent enthalpy and entropy.
+The pump correction integrates a linearised liquid specific volume at
+constant entropy. Rankine and refrigeration references take corner
+enthalpies as inputs. They cover heat, work and efficiency or COP, with
+an isenthalpic throttle. Precision of an enthalpy balance does not
+establish property accuracy. See [the direct fluid comparisons](../tests/fluids.test.mjs)
+and [the table generator](../oracle/fluids.py).
+
+**Vortex tube.** The steady, adiabatic separator assumes a prescribed
+temperature gap. Its two outlet enthalpy streams balance and the
+cooling is maximal at an equal mass split for a fixed positive gap.
+With $0\le\epsilon,f\le1$ and pressure ratio at least one, both
+outlet temperatures are at least the isentropic reference temperature
+$T_s$. Entropy generation is then the weighted mean of
+$c_p\log(T_{\rm outlet}/T_s)$, which is non-negative. The checks
+establish the factorisation and the lower-bound expression. They do
+not predict a turbulent flow field or an empirical separation.

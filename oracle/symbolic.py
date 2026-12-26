@@ -1,4 +1,4 @@
-"""Optional algebra checks for the lab models. Requires SymPy and Node.js."""
+"""Independent exact checks of ThermoKit's model equations. See docs/sympy.md."""
 from collections import Counter
 import json
 from pathlib import Path
@@ -6,98 +6,313 @@ import subprocess
 
 import sympy as s
 
+
 counts = Counter()
 
 
 def check(lab, claim, residual):
+    """Reject a non-zero residual, including an expression left undecided."""
     result = s.simplify(residual)
     if result != 0:
         raise AssertionError(f"{lab} {claim} gave {result}")
     counts[lab] += 1
 
 
-# All identities assume physical inputs and non-zero denominators.
-T, V, n, R, a, b, d = s.symbols("T V n R a b d", positive=True)
-rho = n/V
-ideal = rho*R*T
-vdw = ideal/(1-b*rho) - a*rho**2
-virial = ideal*(1+(b-a/(R*T))*rho+b**2*rho**2)
-for model, pressure, attraction in [("ideal", ideal, 0), ("vdw", vdw, a), ("virial", virial, a)]:
-    energy = d*n*R*T/2 - attraction*n**2/V
-    check("ideal-gas", model, T*pressure.diff(T)-pressure-energy.diff(V))
-check("ideal-gas", "third virial", vdw.series(n, 0, 4).removeO()-virial)
-for dim in [2, 3]:
-    temp = T*V**(-s.Rational(2, dim))
-    check("ideal-gas", f"{dim}D adiabat", (dim*n*R*temp/2).diff(V)+n*R*temp/V)
+def gas_equations():
+    lab = "ideal-gas"
+    T, V, n, R, a, b, d = s.symbols("T V n R a b d", positive=True)
+    rho = n / V
+    ideal = rho * R * T
+    vdw = ideal / (1 - b*rho) - a*rho**2
+    virial = ideal * (1 + (b - a/(R*T))*rho + b**2*rho**2)
+    check(lab, "third virial", vdw.series(n, 0, 4).removeO() - virial)
 
-P, p, v = s.symbols("P p v", positive=True)
-# Initial and final states (P,V) and (p,v). Sum the heat on both legs.
-q_first = d*V*(p-P)/2+(d+2)*p*(v-V)/2
-q_last = (d+2)*P*(v-V)/2+d*v*(p-P)/2
-check("first-law", "route difference", q_first-q_last-(p-P)*(v-V))
-H, C, ds = s.symbols("H C ds", positive=True)
-check("carnot", "reversible efficiency", (H*ds-C*ds)/(H*ds)-(1-C/H))
+    # At fixed amount, write S = n R (d/2 ln(T/T0) + F(V)). Additive
+    # constants in F cancel. Require V > nb, T > 0. The ODE of an adiabat
+    # follows from T dS = dU + P dV, using dT/dV = -2 T F'(V)/d.
+    V0, T0 = s.symbols("V0 T0", positive=True)
+    for model, pressure, attraction, F in [
+        ("ideal", ideal, 0, s.log(V/V0)),
+        ("vdw", vdw, a, s.log((V-n*b)/(V0-n*b))),
+        ("virial", virial, a, s.log(V/V0) - b*rho - (b*rho)**2/2),
+    ]:
+        U = d*n*R*T/2 - attraction*n**2/V
+        S = n*R*(d*s.log(T/T0)/2 + F)
+        check(lab, model + " caloric consistency", T*pressure.diff(T) - pressure - U.diff(V))
+        # Helmholtz free energy generates both the pressure and entropy.
+        A = U - T*S
+        check(lab, model + " pressure from A", -A.diff(V) - pressure)
+        check(lab, model + " entropy from A", -A.diff(T) - S)
+        W = n*R*T*(F - F.subs(V, V0)) + attraction*n**2*(1/V - 1/V0)
+        check("first-law", model + " isothermal work", W.diff(V) - pressure)
+        check("first-law", model + " adiabatic work",
+              U.diff(V) - U.diff(T)*2*T*F.diff(V)/d + pressure)
+    for dim in [2, 3]:
+        temp = T0 * (V0/V)**s.Rational(2, dim)
+        check(lab, f"{dim}D ideal adiabat", (dim*n*R*temp/2).diff(V) + n*R*temp/V)
 
-# k is the isentropic temperature ratio across the compression stroke.
-k, g, cutoff, Q, cv = s.symbols("k g cutoff Q cv", positive=True)
-otto_exit = (k*T+Q/cv)/k
-check("engines", "Otto heat rejected", cv*(otto_exit-T)-Q/k)
-diesel_exit = k*T*cutoff * cutoff**(g-1)/k
-diesel_in = g*cv*k*T*(cutoff-1)
-check("engines", "Diesel rejection fraction",
-      cv*(diesel_exit-T)/diesel_in - (cutoff**g-1)/(g*k*(cutoff-1)))
+    # Two routes through opposite corners of the same pressure-volume rectangle.
+    P, p, v = s.symbols("P p v", positive=True)
+    q_first = d*V*(p-P)/2 + (d+2)*p*(v-V)/2
+    q_last = (d+2)*P*(v-V)/2 + d*v*(p-P)/2
+    check("first-law", "ideal route difference", q_first - q_last - (p-P)*(v-V))
+    # For any state function U the isochoric and isobaric increments telescope.
+    U = s.Function("U")
 
-x = s.Symbol("x", real=True)
-vol, u = (s.Function(key, positive=True)(x) for key in ("volume", "energy"))
-factor = (vol/V)**(g-1)
-check("four-stroke", "closed cylinder integrating factor",
-      (u*factor).diff(x)-factor*(u.diff(x)+(g-1)*u*vol.diff(x)/vol))
-check("four-stroke", "normalised burn", s.integrate(s.pi*s.sin(s.pi*x)/2, (x, 0, 1))-1)
+    def heat(p1, v1, p2, v2):
+        return U(p2, v2) - U(p1, v1) + p1*(v2-v1)
 
-r, length, vh, vc, recovery = s.symbols("r length vh vc recovery", positive=True)
-pin = -r*s.cos(x)
-wrist = pin-s.sqrt(length**2-r**2*s.sin(x)**2)
-check("stirling", "rigid rod", (wrist-pin)**2+(r*s.sin(x))**2-length**2)
-pressure = R/(vh/H+vc/C)
-hot_mass = pressure*vh/(R*H)
-check("stirling", "gamma mean temperature", C+(H-C)*hot_mass-pressure*(vh+vc)/R)
-loss = (1-recovery)*cv*(H-C)
-check("stirling", "ideal regenerator balance",
-      (R*H*s.log(r)+loss)-(R*C*s.log(r)+loss)-R*(H-C)*s.log(r))
+    check("first-law", "general route difference",
+          heat(P, V, p, V) + heat(p, V, p, v)
+          - heat(P, V, P, v) - heat(P, v, p, v) - (p-P)*(v-V))
 
-cp, M = s.symbols("cp M", positive=True)
-outlet = k*T+Q/cp
-check("brayton", "ideal compressor and turbine", cp*(outlet-outlet/k-(k*T-T))/Q-(1-1/k))
-lam, carbon, hydrogen, nitrogen, oxygen = s.symbols("lambda C_atom H_atom N_atom O_atom", positive=True)
-for c, h in [(1, 4), (0, 2)]:
-    o2 = c+s.Rational(h, 4)
-    ballast = s.Rational(376, 100)*lam*o2*2*nitrogen
-    feed = c*carbon+h*hydrogen+lam*o2*2*oxygen+ballast
-    products = c*(carbon+2*oxygen)+h*(2*hydrogen+oxygen)/2+(lam-1)*o2*2*oxygen+ballast
-    check("combustion", f"C{c}H{h} atom balance", feed-products)
-speed_sq = 1000*s.Rational(7, 5)*R*T*M**2
-check("ramjet", "stagnation enthalpy in kJ/kg", 7*R/2*(T*(1+M**2/5)-T)-speed_sq/2000)
-fuel, oxidant, f, gap = s.symbols("fuel oxidant f gap", positive=True)
-for sf, so in [(0, f), (f, 0), (f, f)]:
-    upper, lower = (1-sf)*fuel+so*oxidant, sf*fuel+(1-so)*oxidant
-    check("staged-combustion", "two-branch mass", upper+lower-fuel-oxidant)
-h1, h2, h3, h4 = s.symbols("h1:5")
-check("rankine", "heat and shaft work", (h3-h2)-(h4-h1)-((h3-h4)-(h2-h1)))
-check("refrigeration", "heating minus cooling COP with h4 = h3",
-      ((h2-h3)-(h1-h4)).subs(h4, h3)/(h2-h1)-1)
-cold, hot = T-(1-f)*gap, T+f*gap
-check("vortex", "outlet balance", f*cold+(1-f)*hot-T)
-check("vortex", "cooling slope", (cp*f*(T-cold)).diff(f)-cp*(1-2*f)*gap)
 
-# Fail on a missing or renamed lab. The identities above are independent
-# of JavaScript execution and do not certify its numerical implementation.
-registry = subprocess.check_output([
-    "node", "--input-type=module", "-e",
-    "import {labs} from './labs/models.js'; console.log(JSON.stringify(labs.map(l=>l.name)))",
-], cwd=Path(__file__).resolve().parents[1])
-names = json.loads(registry)
-if set(names) != counts.keys():
-    raise AssertionError(f"Lab coverage mismatch {set(names) ^ counts.keys()}")
-for name in names:
-    print(f"{name:20} {counts[name]}")
-print(f"{sum(counts.values())} identities across {len(names)} labs")
+def distributions():
+    lab = "ideal-gas"
+    # Canonical, non-relativistic particles with separable kinetic energy.
+    # Integrate the radial measure using x = speed / sigma, sigma² = RT/M.
+    x, R, T, M = s.symbols("x R T M", positive=True)
+    sigma = s.sqrt(R*T/M)
+    for d, area, mean in [(2, 2*s.pi, s.sqrt(s.pi/2)), (3, 4*s.pi, s.sqrt(8/s.pi))]:
+        density = area*x**(d-1)*s.exp(-x**2/2) / (2*s.pi)**s.Rational(d, 2)
+        def moment(k):
+            return s.integrate((sigma*x)**k*density, (x, 0, s.oo))
+        check(lab, f"{d}D speed normalisation", moment(0) - 1)
+        check(lab, f"{d}D mean speed", moment(1) - sigma*mean)
+        check(lab, f"{d}D equipartition", M*moment(2)/2 - d*R*T/2)
+        check(lab, f"{d}D mode", density.diff(x)/density - ((d-1)/x - x))
+
+    # Wavelength Planck spectrum in x = hc/(lambda k_B T). The non-zero
+    # root of the numerator gives the peak used by blackbody.js.
+    radiance = x**5/(s.exp(x)-1)
+    check(lab, "Wien peak equation",
+          x*(1-s.exp(-x))*radiance.diff(x)/radiance - (5*(1-s.exp(-x))-x))
+
+
+def reservoirs():
+    # H > C > 0, positive entropy transfer ds, two fixed-temperature baths.
+    H, C, ds, generated, q_in = s.symbols("H C ds Sgen Qin", positive=True)
+    hot, rejected = H*ds, C*ds
+    work = hot - rejected
+    check("carnot", "reversible efficiency", work/hot - (1-C/H))
+    check("carnot", "reversed cooling COP", rejected/work - C/(H-C))
+    check("carnot", "reversed heating COP", hot/work - H/(H-C))
+    # Clausius balance for an arbitrary cyclic engine. Loss is C times
+    # the entropy generated, so eta cannot exceed Carnot when Sgen >= 0.
+    q_out = s.Symbol("Qout")
+    loss = s.solve(s.Eq(q_out/C - q_in/H, generated), q_out)[0]
+    check("carnot", "irreversible work deficit", q_in*(1-C/H) - (q_in-loss) - C*generated)
+
+
+def piston_engines():
+    # k is the isentropic compression temperature ratio. Heat capacities
+    # include the whole trapped charge. gamma = g > 1.
+    k, g, cutoff, Q, cv, T = s.symbols("k g cutoff Q cv T", positive=True)
+    otto_exit = (k*T+Q/cv)/k
+    check("engines", "Otto heat rejected", cv*(otto_exit-T) - Q/k)
+    diesel_exit = k*T*cutoff * cutoff**(g-1)/k
+    diesel_in = g*cv*k*T*(cutoff-1)
+    fraction = (cutoff**g-1)/(g*k*(cutoff-1))
+    check("engines", "Diesel rejection fraction", cv*(diesel_exit-T)/diesel_in - fraction)
+    check("engines", "small Diesel heat input", s.limit(fraction, cutoff, 1) - 1/k)
+
+    # Changes of flywheel energy, atmospheric work and useful shaft work.
+    x = s.Symbol("x", real=True)
+    V, u, omega = (s.Function(key, positive=True)(x) for key in ("volume", "energy", "omega"))
+    inertia, P, P0, load = s.symbols("I P P0 load", positive=True)
+    K = inertia*omega**2/2
+    torque = (P-P0)*V.diff(x)-load
+    accel = torque/inertia
+    check("engines", "angular acceleration per crank angle",
+          K.diff(x).subs(omega.diff(x), accel/omega) - torque)
+
+    lab = "four-stroke"
+    full, supply, ratio, compression = s.symbols("Vmax Ts B c", positive=True)
+    factor = (V/full)**(g-1)
+    check(lab, "closed cylinder integrating factor",
+          (u*factor).diff(x) - factor*(u.diff(x)+(g-1)*u*V.diff(x)/V))
+    rate = s.pi*s.sin(s.pi*x)/2
+    check(lab, "normalised burn", s.integrate(rate, (x, 0, 1))-1)
+    check(lab, "burn fraction", s.integrate(rate, (x, 0, x)) - (1-s.cos(s.pi*x))/2)
+    # Exhaust blowdown reduces trapped mass by B^(-1/g). With c>1,
+    # clearance gas plus fresh charge must reproduce the next residual.
+    residual = supply*(ratio**(1/g)-1/compression)/(1-1/compression)
+    trapped = P0*full*(1/(compression*residual) + (1-1/compression)/supply)
+    check(lab, "periodic mass after blowdown", trapped*ratio**(-1/g) - P0*full/residual)
+    # Constant-pressure intake. Use total enthalpy entering with fresh air.
+    H = g*P0*(V-full/compression)/(g-1)
+    check(lab, "intake work", (H - P0*(V-full/compression)/(g-1)).diff(x) - P0*V.diff(x))
+
+
+def stirling():
+    lab = "stirling"
+    x = s.Symbol("angle", real=True)
+    R, cv, H, C, ratio, recovery = s.symbols("R cv H C ratio epsilon", positive=True)
+    r, length = s.symbols("r length", positive=True)
+    pin = -r*s.cos(x)
+    wrist = pin - s.sqrt(length**2-r**2*s.sin(x)**2)
+    check(lab, "rigid rod", (wrist-pin)**2 + (r*s.sin(x))**2 - length**2)
+    check(lab, "normalised slider rate",
+          wrist.diff(x)/(2*r) - s.sin(x)*(1+r*s.cos(x)/(pin-wrist))/2)
+
+    # Arbitrary varying specific volumes, both gas spaces isothermal.
+    vh, vc = (s.Function(key, positive=True)(x) for key in ("vh", "vc"))
+    pressure = R/(vh/H + vc/C)
+    hot_fraction = pressure*vh/(R*H)
+    check(lab, "gamma mean temperature",
+          C + (H-C)*hot_fraction - pressure*(vh+vc)/R)
+    check(lab, "gamma mass transfer", hot_fraction.diff(x) -
+          H*C*(vh.diff(x)*(vh+vc) - vh*(vh+vc).diff(x))/(C*vh+H*vc)**2)
+    # The last term integrates to zero on a closed cycle. Thus the two
+    # P dv integrals obey W = eta_Carnot * integral(P dv_hot).
+    check(lab, "gamma perfect regeneration",
+          pressure*((vh+vc).diff(x) - (1-C/H)*vh.diff(x)) + R*C*pressure.diff(x)/pressure)
+
+    loss = (1-recovery)*cv*(H-C)
+    heat = R*H*s.log(ratio) + loss
+    rejected = R*C*s.log(ratio) + loss
+    check(lab, "ideal regenerator balance", heat - rejected - R*(H-C)*s.log(ratio))
+    check(lab, "ideal regenerator entropy generation",
+          rejected/C - heat/H - (1-recovery)*cv*(H-C)**2/(H*C))
+
+
+def turbine():
+    # k = (P2/P1)^(R/cp), with k>1 and efficiencies in (0, 1].
+    k, cp, T, Q, compressor, turbine_eta = s.symbols("k cp T Q ec et", positive=True)
+    t2 = T*(1+(k-1)/compressor)
+    t3 = t2 + Q/cp
+    t4 = t3*(1-(1-1/k)*turbine_eta)
+    net = cp*((t3-t4) - (t2-T))
+    check("brayton", "steady flow balance", net - (Q-cp*(t4-T)))
+    check("brayton", "ideal compressor and turbine",
+          net.subs({compressor: 1, turbine_eta: 1})/Q - (1-1/k))
+    # Ratios inside log(T_actual/T_isentropic) exceed one in lossy stages.
+    check("brayton", "compressor entropy factor",
+          t2/(k*T) - 1 - (1-compressor)*(k-1)/(compressor*k))
+    check("brayton", "turbine entropy factor", t4/(t3/k) - 1 - (1-turbine_eta)*(k-1))
+
+    lam, carbon, hydrogen, nitrogen, oxygen = s.symbols("lambda C H N O", positive=True)
+    # Independent atom labels make equality here a polynomial balance of
+    # each species of atom, irrespective of how masses are rounded.
+    for c, h in [(1, 4), (0, 2)]:
+        o2 = c + s.Rational(h, 4)
+        ballast = s.Rational(376, 100)*lam*o2*2*nitrogen
+        feed = c*carbon + h*hydrogen + lam*o2*2*oxygen + ballast
+        products = (c*(carbon+2*oxygen) + h*(2*hydrogen+oxygen)/2
+                    + (lam-1)*o2*2*oxygen + ballast)
+        check("combustion", f"C{c}H{h} atom balance", feed-products)
+        air = lam*o2*2*oxygen + ballast
+        stoich = air/(lam*(c*carbon+h*hydrogen))
+        check("combustion", f"C{c}H{h} product mass per kg air",
+              products/air - (1 + 1/(stoich*lam)))
+    # Water leaves as vapour. Use the stated NIST formation enthalpies
+    # (kJ/mol) to validate the per-mole LHV constants in sympy_models.py.
+    check("combustion", "methane LHV",
+          s.Rational("393.51") + 2*s.Rational("241.826") - s.Rational("74.87") - s.Rational("802.292"))
+
+
+def propulsion():
+    R, T, M, Q, p = s.symbols("R T M Q p", positive=True)
+    cp = 7*R/2
+    factor = 1 + M**2/5
+    speed_sq = 1000*s.Rational(7, 5)*R*T*M**2
+    check("ramjet", "stagnation enthalpy in kJ/kg", cp*T*(factor-1) - speed_sq/2000)
+    # p = Pt,exit/Pambient > 1, matched nozzle, negligible fuel mass.
+    exit_mach_sq = 5*(p**(R/cp)-1)
+    check("ramjet", "nozzle pressure recovery", (1+exit_mach_sq/5)**(cp/R) - p)
+    exit_temp = (T*factor + Q/cp)/(1+exit_mach_sq/5)
+    exit_speed_sq = 1000*s.Rational(7, 5)*R*exit_temp*exit_mach_sq
+    check("ramjet", "burner and nozzle energy",
+          cp*(exit_temp-T) + (exit_speed_sq-speed_sq)/2000 - Q)
+    check("ramjet", "no thrust without heat or losses",
+          exit_speed_sq.subs({p: factor**(cp/R), Q: 0}) - speed_sq)
+
+    fuel, oxidant, f, energy = s.symbols("fuel oxidant f energy", positive=True)
+    for name, sf, so in [("fuel", 0, f), ("oxidiser", f, 0), ("full", f, f)]:
+        upper, lower = (1-sf)*fuel+so*oxidant, sf*fuel+(1-so)*oxidant
+        check("staged-combustion", name + " mass routing", upper + lower - fuel - oxidant)
+        # For f < 1/2, oxygen limits the upper branch and fuel limits
+        # the lower one. The stoichiometric O2/CH4 mass ratio is 4.
+        early = energy*5*(oxidant*so/4 + fuel*sf)
+        # The main chamber burns the remaining stoichiometric charge.
+        # Use its unsplit equivalent fraction to check the preburn ledger.
+        branches = 2 if name == "full" else 1
+        main = energy*(1-branches*f)*(fuel+oxidant)
+        check("staged-combustion", name + " heat release",
+              (early + main - energy*(fuel+oxidant)).subs(oxidant, 4*fuel))
+
+
+def real_fluids():
+    h1, h2, h3, h4, h_ideal = s.symbols("h1 h2 h3 h4 h_s")
+    vf, dp, kappa, T, eta = s.symbols("vf dp kappa T eta", positive=True)
+    # Isentropic pump dh = v dp, with linearised liquid volume.
+    pump = vf*dp*(1-kappa*dp/2)
+    check("rankine", "liquid compressibility correction", pump.diff(dp) - vf*(1-kappa*dp))
+    check("rankine", "heat and shaft work",
+          (h3-h2) - (h4-h1) - ((h3-h4)-(h2-h1)))
+    work = (h3-h4) - (h2-h1)
+    check("rankine", "turbine work sensitivity",
+          work.subs(h4, h3-eta*(h3-h_ideal)).diff(eta) - (h3-h_ideal))
+
+    cooling = h1-h4
+    check("refrigeration", "heating minus cooling COP with isenthalpic valve",
+          ((h2-h3)-cooling).subs(h4, h3)/(h2-h1) - 1)
+    check("refrigeration", "compressor efficiency dependence",
+          (cooling/(h2-h1)).subs(h2, h1+(h_ideal-h1)/eta) - eta*cooling/(h_ideal-h1))
+    # At phase coexistence g_f = g_g, implying h_fg = T s_fg.
+    # With a two-phase outlet, h and s therefore yield the same quality.
+    sf, sg, hf, hg, s_in, x = s.symbols("sf sg hf hg s_in x")
+    latent = s.solve(s.Eq(hf-T*sf, hg-T*sg), sg)[0]-sf
+    h_wet = hf + x*(hg-hf)
+    check("rankine", "saturated mixture isentropic expansion",
+          h_wet.subs(x, (s_in-sf)/latent) - hf - T*(s_in-sf))
+    check("refrigeration", "valve mixture entropy",
+          (x*latent).subs(x, (h3-hf)/(hg-hf)) - (h3-hf)/T)
+
+
+def vortex():
+    f, gap, T, cp, R, pressure = s.symbols("f gap T cp R p", positive=True)
+    cold, hot = T-(1-f)*gap, T+f*gap
+    cooling = cp*f*(T-cold)
+    check("vortex", "outlet balance", f*cold + (1-f)*hot - T)
+    check("vortex", "cooling slope", cooling.diff(f) - cp*(1-2*f)*gap)
+    check("vortex", "maximum cooling at half split",
+          cp*gap/4 - cooling - cp*gap*(f-s.Rational(1, 2))**2)
+    # Factor the ideal drop out of the entropy balance. Both outlet
+    # temperatures are >= T_is, so a weighted sum of logarithms is >= 0.
+    isentropic = T*pressure**(-R/cp)
+    check("vortex", "isentropic reference", cp*s.log(T/isentropic) - R*s.log(pressure))
+    epsilon = s.Symbol("separation", positive=True)
+    check("vortex", "cold temperature lower bound",
+          cold.subs(gap, epsilon*(T-isentropic)) - isentropic
+          - (1-epsilon+f*epsilon)*(T-isentropic))
+
+
+def main():
+    counts.clear()
+    gas_equations()
+    distributions()
+    reservoirs()
+    piston_engines()
+    stirling()
+    turbine()
+    propulsion()
+    real_fluids()
+    vortex()
+
+    # Consult the JavaScript registry for names only. A new or renamed lab
+    # must have an explicit independent derivation before this can pass.
+    registry = subprocess.check_output([
+        "node", "--input-type=module", "-e",
+        "import {labs} from './labs/models.js'; console.log(JSON.stringify(labs.map(l=>l.name)))",
+    ], cwd=Path(__file__).resolve().parents[1])
+    names = json.loads(registry)
+    if set(names) != counts.keys():
+        raise AssertionError(f"Lab coverage mismatch {set(names) ^ counts.keys()}")
+    for name in names:
+        print(f"{name:20} {counts[name]}")
+    print(f"{sum(counts.values())} identities across {len(names)} labs")
+
+
+if __name__ == "__main__":
+    main()

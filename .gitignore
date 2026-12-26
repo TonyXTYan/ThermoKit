@@ -9,3 +9,6 @@
 
 # Generated TeXCast decks and intermediate files
 examples/texcast/build/
+
+# Python bytecode from optional reference tools
+__pycache__/

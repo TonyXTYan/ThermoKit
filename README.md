@@ -631,8 +631,17 @@ environment and run `python3 oracle/fluids.py --check`. Running the script
 without `--check` regenerates the tables. CoolProp is optional for development.
 The standalone labs and Node.js tests read the bundled data directly.
 
-The [verification table](docs/verification.md) lists the checks for each model.
-Run `python3 oracle/symbolic.py` with SymPy 1.14 to check the algebra.
+## Physics verification
+
+All 13 labs have [Lean proofs](docs/lean.md), [SymPy derivations](docs/sympy.md),
+[native Rust and WebAssembly calculations](docs/rust.md) and
+[Wolfram Language examples](wolfram/README.md). The browser still uses
+self-contained JavaScript. The [verification inventory](docs/verification.md)
+lists the assumptions, shared reference values and limits for each lab.
+
+Run `python3 tools/verify.py` for the base checks. With the optional
+toolchains installed, `python3 tools/verify.py --all --wolfram mathics`
+also runs the formal, symbolic, fluid, Rust and Wolfram Language checks.
 
 ## Reuse
 

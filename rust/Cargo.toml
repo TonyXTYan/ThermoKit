@@ -1,0 +1,15 @@
+[package]
+name = "thermokit"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Numerical thermodynamics for the ThermoKit teaching labs"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[profile.release]
+lto = true
+opt-level = "s"
+strip = true

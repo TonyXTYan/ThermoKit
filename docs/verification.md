@@ -1,45 +1,99 @@
 # What ThermoKit checks
 
-ThermoKit has JavaScript implementation tests for all 13 lab models.
-The optional [SymPy script](../oracle/symbolic.py) checks 26 algebraic identities.
-It reads the lab names from the registry so a new lab cannot silently fall
-outside the table. It derives expressions separately from the JavaScript and
-does not establish that the implementation satisfies them. This repository
-has no Lean proofs, Wolfram notebooks or Wolfram Language checks.
+All 13 labs have JavaScript implementation tests, Lean theorems, SymPy
+derivations, Rust calculations and Wolfram Language examples. The offline
+page runs JavaScript. You can check the models in the other languages
+without changing the browser or fetching submodules.
 
-| Lab | SymPy checks | Selected implementation tests |
+| Method | Coverage | What a pass means |
 |---|---|---|
-| Gas laws | Consistency of pressure and internal energy for three equations of state, virial coefficients, 2D and 3D adiabats | [Ideal gas](../tests/physics.test.mjs), [interactions](../tests/nonideal.test.mjs), [speeds](../tests/distributions.test.mjs) |
-| First law | Difference in heat between the two routes equals the signed area between them for an ideal gas | [Numerical reference cases](../tests/oracle.test.mjs) |
-| Carnot | Efficiency from reversible entropy transfer | [Cycle](../tests/physics.test.mjs), [reference cases](../tests/oracle.test.mjs) |
-| Otto and Diesel | Rejected heat for constant-volume and constant-pressure heat input | [Air-standard cycles](../tests/engine.test.mjs), [shaft](../tests/flywheel.test.mjs) |
-| Four-stroke | Closed-cylinder integrating factor and normalisation of the burn rate | [Pressure, valves and work](../tests/four-stroke.test.mjs) |
-| Stirling | Fixed rod length, gamma mean temperature and ideal regenerator balance | [Gamma](../tests/gamma.test.mjs), [geometry](../tests/gamma-geometry.test.mjs), [cams](../tests/stirling-drive.test.mjs) |
-| Brayton | Ideal compressor and turbine efficiency limit | [Gas turbine](../tests/brayton.test.mjs) |
-| Brayton burner | Methane and hydrogen atom balances with excess air | [Combustion](../tests/brayton.test.mjs) |
-| Ramjet | Stagnation enthalpy with speed in m/s and enthalpy in kJ/kg | [Stations and nozzle](../tests/ramjet.test.mjs) |
-| Staged combustion | Total propellant mass in all three routing variants | [Branch balances](../tests/staged.test.mjs) |
-| Rankine | Net heat equals turbine work less pump work | [Water cycle](../tests/fluids.test.mjs) |
-| Refrigeration | Heating and cooling coefficients of performance differ by one for an isenthalpic valve | [R134a cycle](../tests/fluids.test.mjs) |
-| Vortex tube | Energy balance and slope of cooling versus cold fraction | [Separation and plots](../tests/vortex.test.mjs) |
+| [Lean](lean.md) | 50 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
+| [SymPy](sympy.md) | 80 identities and 60 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
+| [Rust and WebAssembly](rust.md) | 14 calculations across 13 labs | Both builds agree with the reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
+| [Wolfram Language](../wolfram/README.md) | 18 identities, the same 60 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
+| [Direct fluid checks](../oracle/check_fluids.py) | 1,528 water and 1,032 R134a settings | Interpolated heat, work and efficiency or COP stay within regression thresholds against direct CoolProp calculations. |
+
+## Per-lab inventory
+
+The two count columns are Lean theorems specific to that lab and SymPy
+identities. The last column describes the narrower contract checked
+numerically across all three executable languages and the Python reference.
+The [parameter table](rust.md#model-rows) gives units and input order.
+
+| Lab and selected JS tests | Lean | SymPy | Shared calculation |
+|---|---:|---:|---|
+| [Gas laws](../tests/nonideal.test.mjs) | 9 | 21 | Pressure, internal energy and compressibility in 2D and 3D for ideal, van der Waals and truncated virial gases |
+| [First law](../tests/oracle.test.mjs) | 1 | 8 | Heat along two ideal-gas routes and change in internal energy |
+| [Carnot](../tests/physics.test.mjs) | 4 | 4 | Signed reservoir heats and work in both directions for ideal gas |
+| [Otto and Diesel](../tests/engine.test.mjs) | 3 | 4 | Temperature after heat addition, work and efficiency |
+| [Four-stroke](../tests/four-stroke.test.mjs) | 4 | 5 | Integrated work, net exhaust enthalpy loss and residual temperature |
+| [Stirling](../tests/gamma.test.mjs) | 5 | 7 | Ideal cycle heat, work and efficiency, plus gamma pressure, specific volume and temperature at selected crank angles |
+| [Brayton](../tests/brayton.test.mjs) | 2 | 4 | Gas turbine heat, net work and efficiency |
+| [Burner](../tests/brayton.test.mjs) | 2 | 5 | Fuel, product water and heat for methane and hydrogen |
+| [Ramjet](../tests/ramjet.test.mjs) | 3 | 4 | Exit Mach number, temperature and matched-pressure specific thrust |
+| [Staged combustion](../tests/staged.test.mjs) | 2 | 6 | Turbine mass flow and heat release in preburners and chamber |
+| [Rankine](../tests/fluids.test.mjs) | 3 | 4 | Boiler heat, net work and efficiency from corner enthalpies |
+| [Refrigeration](../tests/fluids.test.mjs) | 3 | 3 | Evaporator heat, signed net work and cooling COP from corner enthalpies |
+| [Vortex tube](../tests/vortex.test.mjs) | 3 | 5 | Outlet temperatures and cooling per kilogram supplied for an assumed separation |
 
 ## Reproduce the checks
 
-From the project root, use Node.js 22.7 or newer and a Python environment
-with SymPy 1.14.0 and CoolProp 7.2.0 for the optional calculations.
+Use Python 3.10 or later and Node.js 22.7 or later. The base command checks
+the standalone build, runs the JavaScript tests and verifies the independent
+50-digit [ideal-gas integrals](../oracle/README.md).
 
 ```sh
-node tools/build.mjs --check
-node --test tests/*.test.mjs
-python3 oracle/symbolic.py
-python3 oracle/reference.py --check
-python3 oracle/fluids.py --check
+python3 tools/verify.py
 ```
 
-The [gas reference](../oracle/README.md) independently integrates selected
-ideal-gas paths with 50-digit arithmetic. CoolProp checks that the bundled
-property tables reproduce their source data. Neither exercise validates
-real machines, combustion timing, vortex separation or fluid flow.
-The [camera tests](../tests/spatial.test.mjs) check projection, picking,
-state preservation and stage highlighting. The [offline browser suite](../tests/browser.py)
-uses Playwright and Chromium for touch, keyboard, link and layout checks.
+Add any combination of `--sympy`, `--fluids`, `--lean` and `--rust` or use
+`--all` for those four. Wolfram Language is always opt-in. The following
+command reproduces the complete open-source run.
+
+```sh
+python3 tools/verify.py --all --wolfram mathics
+```
+
+Use SymPy 1.14.0, mpmath 1.3.0, CoolProp 7.2.0, Lean 4.36.0 with Lake,
+and Rust with the `wasm32-unknown-unknown` target. The optional interpreter
+can be Mathics3 10.0.1 or `--wolfram wolframscript` for an installed Wolfram
+kernel. The runner fails when a selected tool is absent. No browser session
+is required. Run [the browser suite](../tests/browser.py) separately for
+touch, keyboard, link and layout checks.
+
+## How the comparisons work
+
+Each row of [models.csv](../oracle/models.csv) contains an integer calculation
+ID, seven inputs padded with zeros and three expected results. The
+[Python reference](../oracle/sympy_models.py) uses exact decimal constants,
+SymPy expressions and high-precision quadrature of the four-stroke burn.
+The test suite compares the [actual JavaScript labs](../oracle/compare.mjs)
+against those values. The Rust executable, WebAssembly exports and Wolfram
+package receive only the inputs for each calculation.
+
+After intentionally changing the model or adding reviewed inputs, run
+`python3 oracle/models.py --write` to recompute the final three columns.
+Inspect the changes and repeat the other checks. Normal verification never
+rewrites the table. A registry comparison catches a newly added lab without
+coverage. This check counts models, not every branch of their implementations.
+
+The default numerical tolerance is `2e-11 × max(1, |reference|)`. The
+four-stroke integral allows `2e-9` on that scale in JavaScript and `2e-8`
+in the Wolfram Language check because their quadrature differs. Rust uses
+the default tolerance. Additional sweeps compare 720 control combinations
+and 1,992 fluid settings between JavaScript and WebAssembly.
+
+The fluid balances start from enthalpies recorded at the JavaScript corners.
+Rust also interpolates the same property tables independently. To check
+the tables and interpolation against their source, the direct CoolProp
+test computes isentropic outlets from pressure and entropy. The largest
+absolute differences in the sampled grid were about 9.39 × 10⁻⁷ in steam
+efficiency and 6.11 × 10⁻⁶ in cooling COP. These are sample results.
+They give no guarantee between samples.
+
+The Lean proofs do not certify floating-point execution. The shared
+calculations cover selected states and totals. Flywheel trajectories,
+particle animation, full gamma-cycle integration, non-ideal process paths
+and rendering still depend on additional JavaScript tests. A model can
+conserve energy and still be a poor fit for a real machine. None of the
+checks establish measured combustion timing or turbulent vortex separation.

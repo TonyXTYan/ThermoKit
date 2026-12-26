@@ -1,0 +1,203 @@
+"""Numerical references for the fixed lab cases. No JavaScript imports.
+
+Pass the seven padded input columns as decimal strings. The contract uses
+the lab units and conventions in docs/sympy.md. Model 5 uses quadrature.
+All other models start from exact decimal constants and SymPy expressions.
+"""
+import mpmath as mp
+import sympy as s
+
+
+R_MOLAR = s.Rational("6.02214076e23") * s.Rational("1.380649e-23")
+R_AIR = s.Rational("0.287")
+CP_AIR = 7 * R_AIR / 2
+GAMMA = s.Rational(7, 5)
+
+
+def _gas(n, temp, size, dim, model, a, b):
+    molar = size/n
+    if model == 0:
+        a = b = 0
+    packing = b/molar
+    if model == 1:
+        pressure = R_MOLAR*temp/(molar-b) - a/molar**2
+    elif model in (0, 2):
+        pressure = R_MOLAR*temp*(1+packing+packing**2)/molar - a/molar**2
+    else:
+        raise ValueError("Unknown equation of state")
+    energy = n*(dim*R_MOLAR*temp/2 - a/molar)
+    return pressure, energy, pressure*molar/(R_MOLAR*temp)
+
+
+def _paths(n, temp, size, dim, p, v, _):
+    # For ideal gas at the four corners T scales as PV.
+    cv = dim*n*R_MOLAR/2
+    cp = cv + n*R_MOLAR
+    return (temp*(cv*(p-1) + cp*p*(v-1)),
+            temp*(cp*(v-1) + cv*v*(p-1)), cv*temp*(p*v-1))
+
+
+def _carnot(n, hot, cold, ratio, initial_size, reverse, dim):
+    # T V^(2/d) constant on both ideal gas adiabats. Derive the heat
+    # on each isotherm via its two corner volumes.
+    a, b = initial_size, initial_size*ratio
+    c, d = (v*(hot/cold)**(dim/2) for v in (b, a))
+    signed_nR = (-1 if reverse else 1)*n*R_MOLAR
+    q_hot = signed_nR*hot*s.log(b/a)
+    q_cold = signed_nR*cold*s.log(d/c)
+    return q_hot, q_cold, q_hot+q_cold
+
+
+def _engine(diesel, compression, heat, *_):
+    # The trapped sample has P1 V1 = 50 J, T1 = 300 K. Use the closed
+    # air-standard efficiency expressions, independently of leg tracking.
+    cv = 50 / ((GAMMA-1)*300)
+    k = compression**(GAMMA-1)
+    rise = heat/(cv*GAMMA if diesel else cv)
+    if diesel:
+        cutoff = 1 + rise/(300*k)
+        eta = 1 - (cutoff**GAMMA-1)/(GAMMA*k*(cutoff-1))
+    else:
+        eta = 1 - 1/k
+    return 300*k+rise, heat*eta, eta
+
+
+def _four_stroke(diesel, compression, heat, advance, duration, *_):
+    # Average the thermal rejection factor (V/V_BDC)^(gamma-1) directly
+    # against the differential heat release. Integrate in crank radians,
+    # splitting at TDC where applicable. Use no cached Simpson panels.
+    with mp.workdps(65):
+        ratio, energy, trigger, width = (mp.mpf(str(s.N(v, 70)))
+                                         for v in (compression, heat, advance, duration))
+        start = mp.radians((8 if diesel else 0) - trigger)
+        width = mp.radians(width)
+        end = start + width
+        rod = mp.mpf("3.5")
+
+        def kernel(angle):
+            axial = mp.cos(angle) + mp.sqrt(rod**2 - mp.sin(angle)**2)
+            volume = 1 - (1 - 1/ratio)*(axial - (rod-1))/2
+            rate = mp.pi/(2*width)*mp.sin(mp.pi*(angle-start)/width)
+            return volume**mp.mpf("0.4") * rate
+
+        breaks = [start, 0, end] if start < 0 < end else [start, end]
+        rejected = energy*mp.quad(kernel, breaks)
+        # Blowdown at fixed volume followed by the periodic fresh intake.
+        mass_ratio = (1 + rejected/125)**(mp.mpf(5)/7)
+        residual = 300*(ratio*mass_ratio-1)/(ratio-1)
+        return tuple(s.Float(mp.nstr(v, 60), 55) for v in (energy-rejected, rejected, residual))
+
+
+def _stirling(hot, cold, ratio, recovery, *_):
+    work = R_AIR*(hot-cold)*s.log(ratio)
+    extra = (CP_AIR-R_AIR)*(hot-cold)*(1-recovery/100)
+    heat = R_AIR*hot*s.log(ratio) + extra
+    return heat, work, work/heat
+
+
+def _combustion(hydrogen, excess, *_):
+    # Per mole of fuel. Use g/mol for molecular masses and kJ/mol for
+    # lower heating value, then divide by inlet air mass in kg.
+    fuel, water, oxygen, lhv = (
+        ("2.016", 1, s.Rational(1, 2), "241.826") if hydrogen
+        else ("16.043", 2, 2, "802.292")
+    )
+    air = excess*oxygen*(s.Rational("31.998") + s.Rational("3.76")*s.Rational("28.014"))
+    return s.Rational(fuel)/air, s.Rational("18.015")*water/air, 1000*s.Rational(lhv)/air
+
+
+def _brayton(ratio, compressor, turbine, hydrogen, excess, *_):
+    heat = _combustion(hydrogen, excess)[2]
+    k = ratio**(R_AIR/CP_AIR)
+    drive = 300*CP_AIR*(k-1)/(compressor/100)
+    inlet_h = 300*CP_AIR + drive + heat
+    gross = inlet_h*(1-1/k)*turbine/100
+    work = gross - drive
+    return heat, work, work/heat
+
+
+def _ramjet(mach, heat, recovery, *_):
+    # Use the mechanical energy equation at ambient exit pressure, then
+    # recover exit Mach from the velocity and the local speed of sound.
+    speed = mach*s.sqrt(1000*GAMMA*R_AIR*300)
+    h0 = 300*CP_AIR + speed**2/2000
+    pressure_ratio = (h0/(300*CP_AIR))**(CP_AIR/R_AIR) * recovery/100
+    temp = (h0+heat)/CP_AIR * pressure_ratio**(-R_AIR/CP_AIR)
+    exit_speed = s.sqrt(2000*(h0+heat-CP_AIR*temp))
+    return exit_speed/s.sqrt(1000*GAMMA*R_AIR*temp), temp, exit_speed-speed
+
+
+def _staged(variant, crossfeed, feed, *_):
+    # Formula masses rounded to 16 g and 64 g per stoichiometric batch.
+    # Each preburner consumes fraction f of a matched batch (f < 1/2).
+    f = crossfeed/100
+    if variant == 0:
+        through, burnt = feed*(1+4*f)/5, f
+    elif variant == 1:
+        through, burnt = feed*(4+f)/5, f
+    elif variant == 2:
+        through, burnt = feed, 2*f
+    else:
+        raise ValueError("Unknown staging variant")
+    total = feed*s.Rational("802.292")/80
+    return through, total*burnt, total*(1-burnt)
+
+
+def _rankine(h1, h2, h3, h4, *_):
+    # Enthalpies are supplied inputs. These checks do not solve for steam
+    # properties, pump compressibility or the isentropic turbine state.
+    work = (h3-h4) - (h2-h1)
+    return h3-h2, work, work/(h3-h2)
+
+
+def _refrigeration(h1, h2, h3, *_):
+    # h4 = h3 for the ideal throttle. Shaft work is signed outwards.
+    cooling = h1-h3
+    return cooling, h1-h2, cooling/(h2-h1)
+
+
+def _vortex(inlet, pressure, split, separation, *_):
+    cold_share = split/100
+    span = inlet*(1-pressure**(-R_AIR/CP_AIR))*separation/100
+    cooling = CP_AIR*span*cold_share*(1-cold_share)
+    return (inlet-cooling/(CP_AIR*cold_share),
+            inlet+cooling/(CP_AIR*(1-cold_share)), cooling)
+
+
+def _gamma(hot, cold, lead, angle, *_):
+    # Mechanical dimensions in drawing units. Convert axial distances
+    # into specific volumes by assigning 0.6 m³/kg to the displacer stroke.
+    def travel(degrees, rod):
+        theta = degrees*s.pi/180
+        return rod+23 - 23*s.cos(theta) - s.sqrt(rod**2 - (23*s.sin(theta))**2)
+    scale = s.Rational("0.6")/46
+    position = travel(angle+lead, 102)
+    vh = scale*(7+position)
+    vc = scale*(7+46-position + s.Rational(20, 26)**2*(8+4+travel(angle, 144)))
+    total = vh + vc
+    temp = total/(vh/hot + vc/cold)
+    return R_AIR*temp/total, total, temp
+
+
+MODELS = {
+    1: _gas, 2: _paths, 3: _carnot, 4: _engine, 5: _four_stroke, 6: _stirling,
+    7: _brayton, 8: _combustion, 9: _ramjet, 10: _staged, 11: _rankine,
+    12: _refrigeration, 13: _vortex, 14: _gamma,
+}
+
+
+def evaluate(model_id: int, params: list[str]):
+    """Evaluate a valid input row and round its three outputs to 50 digits."""
+    if len(params) != 7 or model_id not in MODELS:
+        raise ValueError("Expected a model ID and seven input columns")
+    inputs = [s.Rational(value) for value in params]
+    flags = {3: 5, 4: 0, 5: 0, 7: 3, 8: 0}
+    if model_id in flags and inputs[flags[model_id]] not in (0, 1):
+        raise ValueError("Expected a binary flag")
+    if model_id in (1, 2, 3) and inputs[6 if model_id == 3 else 3] not in (2, 3):
+        raise ValueError("Expected two or three dimensions")
+    values = MODELS[model_id](*inputs)
+    result = tuple(s.N(value, 50) for value in values)
+    if not all(value.is_real and value.is_finite for value in result):
+        raise ValueError(f"Non-physical output in model {model_id}")
+    return result
