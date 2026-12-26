@@ -179,10 +179,23 @@ def _gamma(hot, cold, lead, angle, *_):
     return R_AIR*temp/total, total, temp
 
 
+def _contact(a, b, na, nb, f, *_):
+    if not (150 <= a <= 900 and 150 <= b <= 900 and 0 <= f <= 1
+            and s.Rational(1, 2) <= na <= 4 and s.Rational(1, 2) <= nb <= 4):
+        raise ValueError("Outside thermal contact limits")
+    # Solve for the state from the remaining temperature gap and fixed
+    # total energy. Integrate dS = C dT/T in each rigid chamber.
+    ca, cb = 3*na*R_MOLAR/2, 3*nb*R_MOLAR/2
+    A, B, T = s.symbols("A B T", positive=True)
+    temps = s.solve([ca*(A-a) + cb*(B-b), A-B - (1-f)*(a-b)], [A, B])
+    ds = s.integrate(ca/T, (T, a, temps[A])) + s.integrate(cb/T, (T, b, temps[B]))
+    return temps[A], temps[B], ds
+
+
 MODELS = {
     1: _gas, 2: _paths, 3: _carnot, 4: _engine, 5: _four_stroke, 6: _stirling,
     7: _brayton, 8: _combustion, 9: _ramjet, 10: _staged, 11: _rankine,
-    12: _refrigeration, 13: _vortex, 14: _gamma,
+    12: _refrigeration, 13: _vortex, 14: _gamma, 15: _contact,
 }
 
 

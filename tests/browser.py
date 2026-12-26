@@ -19,7 +19,7 @@ def serve(route):
 
 
 def select_lab(page, name):
-    group = "gas" if name in ["ideal-gas", "first-law"] else "engines"
+    group = "gas" if name in ["ideal-gas", "temperature", "first-law"] else "engines"
     tab = f'#groups a[data-group="{group}"]'
     if not page.get_attribute(tab, "aria-current"):
         page.click(tab)
@@ -747,7 +747,7 @@ with sync_playwright() as playwright:
 
     # The same gas model can be drawn flat or as a cutaway. All engine
     # pictures respond to the shared switch without resetting the model.
-    for lab in ("ideal-gas", "first-law", "carnot", "engines", "four-stroke", "stirling", "brayton", "ramjet",
+    for lab in ("ideal-gas", "temperature", "first-law", "carnot", "engines", "four-stroke", "stirling", "brayton", "ramjet",
                 "staged-combustion", "rankine", "refrigeration", "vortex"):
         select_lab(page, lab)
         before = page.inner_text("#energy"), page.input_value("#time")
@@ -1116,6 +1116,42 @@ with sync_playwright() as playwright:
     phone.wait_for_selector("#stage .orbit-model")
     assert phone.locator("#stage").bounding_box()["height"] >= 190
     assert phone.evaluate("document.body.scrollWidth <= innerWidth && getComputedStyle(document.querySelector('.stage')).position !== 'sticky'")
+    # Compare equal internal energy with equal temperature. On a phone the
+    # preparation buttons must remain available beside each plot as well.
+    select_lab(phone, "temperature")
+    phone.tap("#reset")
+    assert "Isolated" in phone.text_content("#stage")
+    assert phone.get_attribute("#next", "aria-label") == "Jump to equilibrium"
+    phone.tap(".thermal-switch")
+    phone.wait_for_function("document.querySelector('#time').valueAsNumber > 0")
+    phone.tap("#play")
+    assert "A → B" in phone.text_content("#stage")
+    phone.tap("#next")
+    assert phone.locator("#stage .contact-cell").filter(has_text="400.0 K").count() == 2
+    assert "2.119 J/K" in phone.inner_text("#energy")
+    phone.tap("#atoms-view")
+    phone.tap("#scenarios button:nth-child(2)")
+    assert phone.is_disabled("#play") and phone.is_disabled("#time")
+    assert "1579 m/s" in phone.text_content("#chart") and "500 m/s" in phone.text_content("#chart")
+    assert phone.inner_text("#substitution").count("8.28 zJ") == 2
+    phone.tap("#equilibrium-view")
+    phone.tap("#scenarios button:last-child")
+    assert phone.is_visible("#chart") and phone.is_enabled("#time")
+    phone.fill("#time", "0.5")
+    assert "−" in phone.inner_text("#readings")
+    phone.tap("#slope-view")
+    assert "∂S" in phone.text_content("#equation") and phone.input_value("#time") == "0.5"
+    phone.tap("#chamber-view")
+    assert "B → A" in phone.text_content("#stage")
+    phone.fill("#ta", "445")
+    assert phone.input_value("#time") == "0" and "Isolated" in phone.text_content("#stage")
+    assert phone.evaluate("document.body.scrollWidth <= innerWidth")
+    phone.tap("#guide")
+    assert "zeroth law" in phone.inner_text("article")
+    phone.tap("#close")
+    select_lab(phone, "first-law")
+    assert phone.is_hidden("#scenarios") and phone.is_enabled("#play")
+    assert phone.get_attribute("#next", "aria-label") == "Next corner"
     browser.close()
 assert not errors, errors
 print("Browser passed with only the standalone document supplied")

@@ -11,6 +11,19 @@ zero[name_, residual_] := (proofs++; check[name, Simplify[Together[residual]] ==
 pressure = n r t/(v - n b) - a n^2/v^2;
 energy = d n r t/2 - a n^2/v;
 zero["Gas caloric consistency", D[energy,v] + pressure - t D[pressure,t]];
+(* f measures progress. qEq is signed heat in J from A to B at f = 1. *)
+{ta,tb,ds} = ThermoKit`LabResult[15,{a,b,na,nb,f}];
+{ca,cb} = 3 ThermoKit`Private`gasR {na,nb}/2;
+qEq = ca cb (a-b)/(ca+cb);
+zero["Contact energy", ca (ta-a)+cb (tb-b)];
+zero["Entropy slope", D[ds,f]-qEq (1/tb-1/ta)];
+zero["Entropy curvature", D[ds,{f,2}]+qEq^2 (1/(ca ta^2)+1/(cb tb^2))];
+check["Equal temperatures", Last[ThermoKit`LabResult[15,{300,300,0.6,1.1,1}]] == 0];
+(* For one mole on each side the entropy change at equilibrium is
+   (3 R/2) Log[1 + (a-b)^2/(4 a b)]. Test the tiny residual relatively. *)
+near = Last[ThermoKit`LabResult[15,{300.,300.00000001,1,1,1}]];
+expected = N[3 ThermoKit`Private`gasR Log[1 + 10^-16/(4 300 (300+10^-8))]/2,40];
+check["Nearly equal temperatures", Abs[near/expected - 1] < 10^-5];
 zero["First law path area", With[{q=ThermoKit`LabResult[2,{n,t,v,d,p,x}]},
   q[[1]]-q[[2]]-n ThermoKit`Private`gasR t (p-1) (x-1)]];
 zero["Carnot heat pump", hot/(hot-cold) - cold/(hot-cold) - 1];
@@ -53,7 +66,7 @@ If[!ListQ[rows] || Length[rows] < 2 || First[rows] =!=
 cases = Map[decimal, Rest[rows], {2}];
 If[!FreeQ[cases,$Failed] || !And @@ (Length[#] == 11 & /@ cases),
   Print["Invalid numeric fields"]; Quit[1]];
-check["Reference coverage", Union[First /@ cases] === Range[14]];
+check["Reference coverage", Union[First /@ cases] === Range[15]];
 check["Invalid flags", ThermoKit`LabResult[8,{3/2,4}] === $Failed];
 tested = 0;
 Do[
@@ -65,6 +78,6 @@ Do[
     And @@ MapThread[Abs[#1-#2] <= tol Max[1,Abs[#2]] &, {result,reference}]];
   tested++,
   {row,cases}];
-check["All checks completed", proofs == 18 && tested == Length[cases]];
+check["All checks completed", proofs == 21 && tested == Length[cases]];
 Print[proofs, " identities, ", tested, " reference cases, ", failures, " failures"];
 Quit[If[failures == 0, 0, 1]];

@@ -89,6 +89,31 @@ def distributions():
           x*(1-s.exp(-x))*radiance.diff(x)/radiance - (5*(1-s.exp(-x))-x))
 
 
+def thermal_contact():
+    lab = "temperature"
+    # Each chamber has fixed volume and amount, U = C T, C = 3 n R / 2.
+    U, Ca, Cb, a, b = s.symbols("U Ca Cb a b", positive=True)
+    entropy = Ca*s.log(U/(Ca*a))
+    check(lab, "inverse temperature at fixed volume", entropy.diff(U) - 1/(U/Ca))
+
+    # Positive Q passes from A to B. The allowed interval is -Cb b < Q < Ca a.
+    Q, f = s.symbols("Q f", real=True)
+    ta, tb = a-Q/Ca, b+Q/Cb
+    ds = entropy.subs(U, Ca*ta) + Cb*s.log(tb/b)
+    check(lab, "total energy", Ca*(ta-a) + Cb*(tb-b))
+    check(lab, "entropy slope", ds.diff(Q) - (1/tb - 1/ta))
+    check(lab, "strict concavity", ds.diff(Q, 2) + 1/(Ca*ta**2) + 1/(Cb*tb**2))
+
+    # Equilibrium maximises S. For 0 <= f <= 1, dS/df is non-negative
+    # for either sign of the initial temperature difference.
+    q_eq = s.solve(ds.diff(Q), Q)[0]
+    check(lab, "equilibrium temperature", ta.subs(Q, q_eq) - (Ca*a+Cb*b)/(Ca+Cb))
+    A, B = ta.subs(Q, f*q_eq), tb.subs(Q, f*q_eq)
+    check(lab, "temperature gap", A-B - (1-f)*(a-b))
+    check(lab, "entropy production", ds.subs(Q, f*q_eq).diff(f)
+          - Ca*Cb*(1-f)*(a-b)**2/((Ca+Cb)*A*B))
+
+
 def reservoirs():
     # H > C > 0, positive entropy transfer ds, two fixed-temperature baths.
     H, C, ds, generated, q_in = s.symbols("H C ds Sgen Qin", positive=True)
@@ -292,6 +317,7 @@ def main():
     counts.clear()
     gas_equations()
     distributions()
+    thermal_contact()
     reservoirs()
     piston_engines()
     stirling()

@@ -32,6 +32,23 @@ repeat, projections, rotation, both resets, guides, credits, link sharing,
 copy and downloads. Reviewers reopened shared links. Copy checks covered the
 button response without inspecting the system clipboard.
 
+## Temperature lab
+
+A separate review covered thermal contact, both transfer directions, the
+three preparations and plots, nearly equal temperatures, theme changes,
+sharing, SVG downloads and returning to another lab. Chromium checks used
+mouse, keyboard and emulated touch at widths from 320 to 1322 px.
+
+* The initial apparatus now shows an open switch until the gases make
+  contact. A tap connects them even with **Rotate** enabled. Dragging
+  rotates the view.
+* Each plot keeps the three preparation buttons on a phone. **Jump to
+  equilibrium** and the **Equilibrium** graph have distinct accessible names.
+* The thermal link meets the projected outlines at its own height. An
+  independent check swept 4,380 camera poses after the correction.
+* Readings retain extra digits near equilibrium. A regression covers
+  initial temperatures of 900 K and 895 K at 99% of the heat transfer.
+
 ## Limits and repeatable checks
 
 A component can be hidden behind another when the camera is turned. For

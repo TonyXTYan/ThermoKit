@@ -1,6 +1,6 @@
 //! Fixed monatomic gas charge. Use litres and kPa in space, m² and N/m in
 //! the plane. Pressure times size is in joules in either convention.
-use crate::{finite, require, Output};
+use crate::{bounded, finite, require, Output};
 
 /// Molar gas constant in J/(mol K), using the defining SI constants.
 pub const R: f64 = 6.022_140_76e23 * 1.380_649e-23;
@@ -101,4 +101,45 @@ pub fn carnot(
     )?;
     let ds = n * R * ratio.ln() * if reverse { -1.0 } else { 1.0 };
     finite([hot * ds, -cold * ds, (hot - cold) * ds])
+}
+
+/// Rigid, closed monatomic gases exchanging only heat. Inputs are the two
+/// initial temperatures (K), amounts (mol) and fraction of equilibration
+/// heat passed. Return current temperatures (K) and total entropy gain (J/K).
+pub fn contact(ta: f64, tb: f64, na: f64, nb: f64, fraction: f64) -> Output {
+    require(
+        bounded(ta, 150., 900.)
+            && bounded(tb, 150., 900.)
+            && bounded(na, 0.5, 4.)
+            && bounded(nb, 0.5, 4.)
+            && bounded(fraction, 0., 1.),
+        "outside thermal contact limits",
+    )?;
+    if fraction == 0. || ta == tb {
+        return Ok([ta, tb, 0.]);
+    }
+    let ca = 1.5 * R * na;
+    let cb = 1.5 * R * nb;
+    let q = fraction * (ta - tb) * ca * cb / (ca + cb);
+    let (a, b) = if fraction == 1. {
+        let eq = (na * ta + nb * tb) / (na + nb);
+        (eq, eq)
+    } else {
+        (ta - q / ca, tb + q / cb)
+    };
+
+    // In C ln(1 + ΔT/T), combine the two linear terms analytically.
+    // Otherwise almost equal temperatures can cancel the entropy gain.
+    fn remainder(x: f64) -> f64 {
+        if x.abs() < 1e-3 {
+            // ln(1+x) = 2 atanh(z). The first omitted term is 2 z⁷/7.
+            let z = x / (2. + x);
+            -x * z + 2. * z.powi(3) * (1. / 3. + z * z / 5.)
+        } else {
+            x.ln_1p() - x
+        }
+    }
+    let ds =
+        q * (ta - tb) / (ta * tb) + ca * remainder(-q / (ca * ta)) + cb * remainder(q / (cb * tb));
+    finite([a, b, ds])
 }

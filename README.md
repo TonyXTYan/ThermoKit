@@ -3,11 +3,11 @@
 Follow heat and work through a gas, a piston engine, a turbine, a rocket or a refrigerator.
 
 **Open [dist/index.html](dist/index.html) in a browser.** Download the raw file
-if you are reading this on GitHub. The single file contains all thirteen experiments,
+if you are reading this on GitHub. The single file contains all fourteen experiments,
 diagrams, property tables, guides and credits. You can use it offline without
 installing software or fetching submodules.
 
-Choose **Gas** for the gas laws and the first law, or **Engines** for power
+Choose **Gas** for gas laws, temperature and the first law, or **Engines** for power
 cycles, propulsion, combustion, refrigeration and the vortex tube. Append a
 fragment from the table to the address of the open file to go straight to
 that experiment.
@@ -15,6 +15,7 @@ that experiment.
 | Lab | Fragment | Try this |
 |---|---|---|
 | Gas laws | `#ideal-gas` | Select isochoric heating. In **Speeds**, compare 300 K with 1200 K. How far does the peak move? |
+| Temperature | `#temperature` | Start with **Equal energy**. Predict which gas warms up, then press **Connect**. What becomes equal? |
 | First law | `#first-law` | Raise the pressure before expanding, then swap the order. Compare work and the change in internal energy. |
 | Carnot | `#carnot` | Switch gas models at fixed reservoir temperatures and expansion ratio. Which changes, net work or efficiency? |
 | Otto & Diesel | `#engines` | Increase the flywheel inertia. What happens to the speed swing and net work? |
@@ -84,6 +85,38 @@ In **Brayton**, **Turbine cycle** and **Burner** share fuel, air ratio,
 pressure ratio and efficiencies. Opening the burner holds the timeline.
 Return to the same position, or select **Inlet** or **Outlet** to jump
 to that state on the cycle. The old `#combustion` links still work.
+
+### What is temperature?
+
+In **Gas → Temperature**, one mole of helium at 600 K and two moles of
+argon at 300 K each have 7.48 kJ of internal energy. Press **Connect**
+or tap the open switch. The helium gives the argon 2.49 kJ. Both settle at
+400 K. Change the starting amounts to see why the final temperature moves.
+
+* **Slope** shows the definition $1/T=(\partial S/\partial U)_{V,N}$.
+  Each point gives a gas's energy per mole and its molar entropy change
+  from its own 300 K reference. A steeper tangent means a lower temperature.
+* **Equilibrium** shows how total entropy varies as the gases share energy.
+  Try **Hotter argon** to reverse the flow. The graph measures entropy
+  relative to the maximum, per mole of the combined system.
+* **Atoms** shows the two Maxwell speed distributions. Choose **Equal
+  temperature**. Both gases have the same mean kinetic energy per atom,
+  yet helium has the larger root mean square speed.
+
+The [model](js/contact.js) treats each gas as internally equilibrated,
+monatomic, classical and ideal. Both cells are rigid and sealed. The pair
+exchanges no heat or work with its surroundings. Each sample has
+$C_i=3n_iR/2$ and $U_i=C_iT_i$. Transfer $Q$ from A to B and the slope
+of the total entropy is $1/T_B-1/T_A$. It vanishes at the maximum, where
+the temperatures equal $(C_A T_{A0}+C_B T_{B0})/(C_A+C_B)$. The slider
+runs from zero to the full transfer, with no assumed conduction rate.
+The coloured dots illustrate thermal motion. The entropy model determines
+the heat transfer independently of the dots.
+
+For a saved example, use `#temperature?ta=300&tb=750&na=3&nb=1&t=0.5&plot=equilibrium`.
+The settings use kelvin and moles. Set `play=on` without `t` for automatic
+playback. The [checks](tests/contact.test.mjs) compare entropy changes
+against the gas model, including transfers in both directions.
 
 ### Gas laws, First law and Carnot
 
@@ -568,9 +601,9 @@ R = 0.287 kJ/(kg·K).
 
 ## TeXCast slides
 
-[Four example slides](examples/texcast/thermokit-slides.tex) step through a turn of
+[Five example slides](examples/texcast/thermokit-slides.tex) step through a turn of
 the Stirling flywheel, vary the cold fraction of a vortex tube, run Carnot
-continuously and follow a four-stroke diesel engine. With [TeXCast](https://github.com/TonyXTYan/TeXCast) installed
+continuously, follow a four-stroke diesel engine and bring two gases into thermal equilibrium. With [TeXCast](https://github.com/TonyXTYan/TeXCast) installed
 separately, run these commands from the ThermoKit root.
 
 ```sh
@@ -581,7 +614,9 @@ path/to/TeXCast/tools/texcast -H -S examples/texcast/thermokit-slides.tex
 The HTML deck and PDF go in `examples/texcast/build/`. The [standalone
 script](dist/thermokit-demos.js) registers a component for every lab. Replace
 the fragment's `#` in the table above with `thermokit-` to get its name.
-For the Brayton burner use `thermokit-combustion`.
+For the Brayton burner use `thermokit-combustion`. The temperature component
+takes `time=0` before contact and `time=1` at equilibrium. Its plots are
+`picture=slope`, `picture=equilibrium` and `picture=atoms`.
 The script draws the same SVG for the live player and the PDF stills.
 
 ```latex
@@ -633,7 +668,7 @@ The standalone labs and Node.js tests read the bundled data directly.
 
 ## Physics verification
 
-All 13 labs have [Lean proofs](docs/lean.md), [SymPy derivations](docs/sympy.md),
+All 14 labs have [Lean proofs](docs/lean.md), [SymPy derivations](docs/sympy.md),
 [native Rust and WebAssembly calculations](docs/rust.md) and
 [Wolfram Language examples](wolfram/README.md). The browser still uses
 self-contained JavaScript. The [verification inventory](docs/verification.md)
@@ -642,6 +677,12 @@ lists the assumptions, shared reference values and limits for each lab.
 Run `python3 tools/verify.py` for the base checks. With the optional
 toolchains installed, `python3 tools/verify.py --all --wolfram mathics`
 also runs the formal, symbolic, fluid, Rust and Wolfram Language checks.
+
+## Credits
+
+Tony Yan proposed the temperature lab. OpenAI Codex designed and implemented
+the experiment, its animations, the lab guide and its verification checks.
+Tony also credits **ChatGPT 6.3 Astra** for ThermoKit.
 
 ## Reuse
 

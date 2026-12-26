@@ -1,6 +1,6 @@
 //! Numerical kernels for the ThermoKit labs. Positive heat enters the working
 //! fluid and positive work leaves it. Each function documents the units and
-//! order of its three outputs. Settings use percentages, not fractions.
+//! order of its three outputs. Percentages and fractions follow docs/rust.md.
 //!
 //! These kernels describe selected observables of the teaching models. They
 //! do not implement the animations, control schedules or a general flow solver.
@@ -88,6 +88,7 @@ pub fn evaluate(id: u32, p: [f64; 7]) -> Output {
         12 => steam::refrigeration(a, b, c),
         13 => flow::vortex(a, b, c, d),
         14 => cycles::gamma(a, b, c, d),
+        15 => gas::contact(a, b, c, d, e),
         _ => Err("unknown model id"),
     }
 }

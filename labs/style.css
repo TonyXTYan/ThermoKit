@@ -354,3 +354,13 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   #stage,#chart { height:clamp(196px,26svh,228px); flex:1 0 auto }
 }
 .under .buttons { display:grid; grid-template-columns:1fr 1fr }
+
+@media(max-width:700px) {
+  .stage:has(#scenarios:not([hidden])) .transport .buttons .camera-controls { width:100%; justify-content:center }
+}
+#stage:not(.rotating) .thermal-switch { cursor:pointer }
+#scenarios { display:flex; gap:4px; margin-block:4px; flex-wrap:wrap; justify-content:center }
+#scenarios button { font-size:13px; padding-inline:8px }
+@media(max-width:370px), (min-width:1000px) and (max-width:1140px) {
+  #scenarios button { font-size:12px; padding-inline:4px }
+}

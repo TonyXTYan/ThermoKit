@@ -25,6 +25,9 @@
     </div>
     <div class="views" role="group" aria-label="View">
       <button id="chamber-view" aria-controls="device">Chamber</button>
+      <button id="slope-view" value="slope" aria-controls="plot" hidden>Slope</button>
+      <button id="equilibrium-view" value="equilibrium" aria-controls="plot" hidden>Equilibrium</button>
+      <button id="atoms-view" value="atoms" aria-controls="plot" hidden>Atoms</button>
       <button id="timing-view" value="timing" aria-controls="plot" hidden>Timing</button>
       <button id="plot-view" value="pv" aria-controls="plot">P–V</button>
       <button id="switch" value="ts" aria-controls="plot" title="Temperature and entropy">T–S</button>
@@ -76,6 +79,7 @@
         <div id="phases" role="group" aria-label="Inspect a process" hidden>
           <button>Compress</button><button>Heat</button><button>Expand</button><button>Cool</button>
         </div>
+        <div id="scenarios" role="group" aria-label="Prepare gases" hidden></div>
         <div id="fuels" role="group" aria-label="Burner fuel" hidden>
           <button value="methane">Methane</button><button value="hydrogen">Hydrogen</button>
         </div>

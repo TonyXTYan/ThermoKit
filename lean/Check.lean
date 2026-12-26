@@ -10,7 +10,8 @@ The library itself only needs the pinned Lean toolchain.
 open Lean
 
 private def coverage : List (String × Name) :=
-  [("ideal-gas", `ThermoKit.Gas), ("first-law", `ThermoKit.FirstLaw),
+  [("ideal-gas", `ThermoKit.Gas), ("temperature", `ThermoKit.Temperature),
+   ("first-law", `ThermoKit.FirstLaw),
    ("carnot", `ThermoKit.Carnot), ("engines", `ThermoKit.AirStandard),
    ("four-stroke", `ThermoKit.FourStroke), ("stirling", `ThermoKit.Stirling),
    ("brayton", `ThermoKit.Brayton), ("combustion", `ThermoKit.Burner),

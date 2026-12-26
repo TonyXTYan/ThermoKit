@@ -8,12 +8,12 @@ python3 oracle/symbolic.py
 python3 oracle/models.py
 ```
 
-[Symbolic checks](../oracle/symbolic.py) simplify 80 residuals to exact
+[Symbolic checks](../oracle/symbolic.py) simplify 87 residuals to exact
 zero. They load only the list of lab names from the JavaScript registry.
 An unevaluated residual fails the check. Every registered lab must appear.
 
-[Reference calculations](../oracle/sympy_models.py) evaluate 14 selections
-of outputs across the same 13 labs. Stirling has two calculations. The
+[Reference calculations](../oracle/sympy_models.py) evaluate 15 selections
+of outputs across the same 14 labs. Stirling has two calculations. The
 [fixture checker](../oracle/models.py) compares those results with the
 [shared cases](../oracle/models.csv). Inputs are exact decimal strings.
 Closed forms use SymPy expressions, rounded to 50 significant digits.
@@ -45,6 +45,7 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 12 | Refrigeration | 3 | Evaporator heat, signed shaft work, cooling COP |
 | 13 | Vortex tube | 5 | Cold and hot outlet temperatures, cooling per kilogram supplied |
 | 14 | Gamma Stirling | Counted in 6 | Instantaneous pressure, specific volume, mass-weighted temperature |
+| 15 | Temperature | 7 | Current temperatures of A and B, total entropy change (J/K) |
 
 Temperatures are in K. The gas and piston labs (1–5) use J and kPa·L,
 or N/m times m² for two-dimensional gas. Air cycles use specific energies
@@ -75,6 +76,18 @@ derivative changes sign at $v=\sqrt{d-1}\sqrt{RT/M}$. The separate
 blackbody check differentiates the Planck spectrum per unit wavelength.
 It does not model the light emitted by the simulated gas or check the
 illustrative colour mapping.
+
+**Temperature.** Each rigid cell holds a fixed amount of monatomic
+ideal gas with heat capacity $C=3nR/2$. At fixed volume and amount,
+$S-S_0=C\log(U/U_0)$ gives $\partial S/\partial U=1/T$.
+If heat $Q$ passes from A to B, the total entropy has slope
+$1/T_B-1/T_A$ with respect to $Q$. Its second derivative is
+$-1/(C_A T_A^2)-1/(C_B T_B^2)$, so equal temperatures give the unique
+maximum. The exact checks factor the entropy gain per unit of progress
+into a non-negative expression containing the squared initial temperature
+gap. The reference calculation solves for both temperatures using energy
+conservation and the remaining fraction of the gap, then integrates
+$C\,dT/T$ for each cell between its initial and current states.
 
 **Reservoirs.** For fixed bath temperatures $H>C>0$, the entropy balance
 of a cyclic engine gives

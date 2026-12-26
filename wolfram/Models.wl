@@ -1,4 +1,4 @@
-(* ThermoKit cycle calculations for the reference domain in docs/rust.md.
+(* ThermoKit calculations for the reference domain in docs/rust.md.
    Exact constants allow symbolic manipulation. Temperatures in K, heat in
    and work out positive. Efficiencies supplied as percentages. *)
 BeginPackage["ThermoKit`"]
@@ -15,6 +15,19 @@ gas[n_, t_, v_, dim_, model_, a_, b_] := Module[{z, thermal, attraction, p},
   attraction = If[model == 0, 0, a (n/v)^2];
   p = n gasR t thermal/v - attraction;
   {p, dim n gasR t/2 - attraction v, p v/(n gasR t)}
+]
+
+(* Rigid monatomic samples in thermal contact. f is the fraction of
+   equilibration heat transferred. Total entropy change is in J/K. *)
+contact[ta_, tb_, na_, nb_, f_] := Module[{row = {ta,tb,na,nb,f}, eq, a, b},
+  (* Near equilibrium the two logarithms cancel to first order. For
+     machine inputs form exact ratios before evaluating with guard digits. *)
+  If[VectorQ[row, NumberQ] && AnyTrue[row, MachineNumberQ],
+    Return[N[contact @@ (Rationalize[#,0] & /@ row), 40]]];
+  eq = (na ta + nb tb)/(na + nb);
+  a = (1-f) ta + f eq;
+  b = (1-f) tb + f eq;
+  {a, b, 3 gasR (na Log[a/ta] + nb Log[b/tb])/2}
 ]
 
 routes[n_, t_, dim_, pr_, vr_] := Module[{pv, du},
@@ -109,8 +122,8 @@ gammaState[hot_,cold_,lead_,angle_] := Module[{travel, vh, vc, vp, p},
 ]
 
 LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
-  If[id < 1 || id > 14, Return[$Failed]];
-  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4}[[id]]},
+  If[id < 1 || id > 15, Return[$Failed]];
+  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,5}[[id]]},
     If[Length[input] < n || Length[input] > 7 ||
        !And @@ (TrueQ[# == 0] & /@ Drop[input,n]), Return[$Failed]]];
   {a,b,c,d,e,f,g} = PadRight[input,7];
@@ -123,7 +136,7 @@ LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
     5, fourStroke[a,b,c,d,e], 6, stirling[a,b,c,d],
     7, turbine[a,b,c,d,e], 8, burn[a,b], 9, jet[a,b,c],
     10, rocket[a,b,c], 11, steam[a,b,c,d], 12, chiller[a,b,c],
-    13, tube[a,b,c,d], 14, gammaState[a,b,c,d], _, $Failed]
+    13, tube[a,b,c,d], 14, gammaState[a,b,c,d], 15, contact[a,b,c,d,e], _, $Failed]
 ]
 End[]
 EndPackage[]

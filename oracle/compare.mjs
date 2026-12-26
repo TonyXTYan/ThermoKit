@@ -12,6 +12,7 @@ import { ramjet } from "../js/ramjet.js";
 import { staged } from "../js/staged.js";
 import { rankine, refrigeration } from "../js/fluids.js";
 import { vortex } from "../js/vortex.js";
+import { contact } from "../js/contact.js";
 
 const steam = [[250,40,100,85], [160,60,200,70], [300,30,0,100], [207,44,65,90]];
 const refrigerant = [[-10,40,80], [-30,55,60], [10,25,100], [2,37,93]];
@@ -31,7 +32,7 @@ export const fluidCases = [
 
 export const models = ["ideal-gas","first-law","carnot","engines","four-stroke",
   "stirling","brayton","combustion","ramjet","staged-combustion","rankine",
-  "refrigeration","vortex","stirling"];
+  "refrigeration","vortex","stirling","temperature"];
 
 export function fluidMatch({id,inputs}, controls) {
   if (controls.id !== id) return false;
@@ -39,7 +40,7 @@ export function fluidMatch({id,inputs}, controls) {
   return inputs.slice(0,id === 11 ? 4 : 3).every((h,i) => Math.abs(h-path.states[i].h) < 1e-9);
 }
 
-const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4];
+const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,5];
 
 // Zero-based columns for the flags and three-way selectors.
 const flags = {3:5, 4:0, 5:0, 7:3, 8:0};
@@ -129,6 +130,10 @@ export function javascript({id,inputs}) {
     case 14: {
       const {P,v,T} = gammaStirling({hot:a,cold:b,lead:c}).at(d/90);
       return [P,v,T];
+    }
+    case 15: {
+      const {ta,tb,ds} = contact({ta:a,tb:b,na:c,nb:d},e);
+      return [ta,tb,ds];
     }
     default: throw new RangeError("Unknown lab calculation");
   }

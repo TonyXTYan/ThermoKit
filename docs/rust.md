@@ -68,6 +68,7 @@ pressure unit is kPa or N/m, so pressure times size is always in J.
 | 12 | R134a enthalpies at compressor inlet and outlet, condenser outlet (kJ/kg) | Cooling and signed work (kJ/kg), cooling COP |
 | 13 | Supply T, absolute pressure (bar), cold fraction (%), separation (%) | Cold T, hot T, cooling (kJ/kg supplied) |
 | 14 | Hot T, cold T, lead, crank angle | Gamma Stirling pressure (kPa), volume (m³/kg), mean T |
+| 15 | Initial T of A and B, amounts of A and B (mol), fraction of equilibration heat transferred | Current T of A and B, total entropy change (J/K) |
 
 Flags are 0 or 1. The alternative to diesel is Otto in model 4 and petrol
 in model 5. The alternative to hydrogen is methane. Routing 0, 1 and 2
@@ -91,6 +92,12 @@ of a and b are J times size per mol² and size per mol respectively.
   For 11 the source is the boiler, for 12 the evaporator. Both saturation
   settings use °C. Enter superheat in K, zero for 12, and turbine or
   compressor efficiency in percent. Outputs match the corresponding row.
+- Model 15 couples two rigid cells of monatomic ideal gas. Each starts
+  at 150–900 K with 0.5–4 mol. Enter a fraction from 0 (initial state)
+  to 1 (thermal equilibrium). There is no assumed heat transfer rate.
+  When the temperatures nearly match, the individual entropy changes
+  almost cancel. Rust combines the linear terms analytically and uses
+  the series for the inverse hyperbolic tangent for small corrections.
 - [The build script](../rust/build.rs) reads numerical entries from the
   generated [CoolProp tables](../js/fluid-data.js) in this checkout.
   Rust independently interpolates saturation and superheat properties,
@@ -98,7 +105,7 @@ of a and b are J times size per mol² and size per mol respectively.
   bisection in superheated vapour. The JavaScript and Rust implementations
   share the data source. [Native tests](../rust/tests/numerics.rs) also
   use six direct CoolProp flash examples independent of the tabulation.
-- The [shared cases](../oracle/models.csv) exercise all 14 calculations.
+- The [shared cases](../oracle/models.csv) exercise all 15 calculations.
   The [fluid grid](../rust/tests/fluid-grid.mjs) compares JavaScript and
   WebAssembly for 1,992 settings. The comparison tolerance is
   `2e-11 × max(1, |reference|)`. This measures numerical agreement under

@@ -8,7 +8,7 @@ from sympy_models import evaluate
 
 FILE = Path(__file__).with_suffix(".csv")
 HEADER = "id,a,b,c,d,e,f,g,x,y,z".split(",")
-ARITY = (7, 6, 7, 3, 5, 4, 5, 2, 3, 3, 4, 3, 4, 4)
+ARITY = (7, 6, 7, 3, 5, 4, 5, 2, 3, 3, 4, 3, 4, 4, 5)
 
 
 def reference_rows(rows):
@@ -52,7 +52,7 @@ def main():
         for number, (actual, wanted) in enumerate(zip(rows, expected), 2):
             if actual != wanted:
                 raise SystemExit(f"Reference mismatch on line {number}, expected {wanted}")
-    print(f"{len(expected)} reference cases across 14 calculations")
+    print(f"{len(expected)} reference cases across {len(ARITY)} calculations")
 
 
 if __name__ == "__main__":

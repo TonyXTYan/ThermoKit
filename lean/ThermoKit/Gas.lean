@@ -76,6 +76,58 @@ theorem isothermal_heat (u₀ u₁ t s q : K)
 
 end Gas
 
+namespace Temperature
+
+/-- The samples are rigid, sealed and exchange heat only with one another.
+For constant heat capacities ca and cb in J/K the balances fix both the
+common temperature and the signed heat q in J from A to B. -/
+theorem equilibrium {a b ca cb t q : K} (capacity : ca+cb ≠ 0)
+    (left : balance (ca*a) (ca*t) (-q) 0 0)
+    (right : balance (cb*b) (cb*t) q 0 0) :
+    t = (ca*a+cb*b)/(ca+cb) ∧ q = ca*cb*(a-b)/(ca+cb) := by
+  unfold balance at *
+  grind
+
+/-- Transfer a fraction f of the signed equilibrium heat. The initial
+temperature difference shrinks in the same proportion in either direction. -/
+theorem residual_gap (a b ca cb f : K) (left : ca ≠ 0) (right : cb ≠ 0)
+    (capacity : ca+cb ≠ 0) :
+    let q := f*(ca*cb*(a-b)/(ca+cb))
+    (a-q/ca) - (b+q/cb) = (1-f)*(a-b) := by
+  dsimp
+  grind
+
+/-- At fixed volume and particle count we take ∂S/∂U = 1/T as given.
+For an infinitesimal transfer from A to B, the total entropy slope
+with respect to that heat vanishes precisely at equal temperatures. -/
+theorem stationary {ta tb : K} (left : ta ≠ 0) (right : tb ≠ 0) :
+    1/tb - 1/ta = 0 ↔ ta = tb := by grind
+
+variable [LE K] [LT K] [Std.IsLinearOrder K] [Std.LawfulOrderLT K] [OrderedRing K]
+
+/-- The entropy slope with respect to progress f is non-negative, even
+when B starts hotter. The current temperatures ta and tb are positive.
+Here gap is the initial temperature difference a − b. -/
+theorem entropy_slope {ta tb ca cb gap f : K} (left : 0 < ta) (right : 0 < tb)
+    (capA : 0 < ca) (capB : 0 < cb) (progress : f ≤ 1)
+    (current : ta-tb = (1-f)*gap) :
+    0 ≤ ca*cb*gap/(ca+cb) * (1/tb - 1/ta) := by
+  have total : 0 < ca+cb := by grind
+  have denom := OrderedRing.mul_pos total (OrderedRing.mul_pos left right)
+  have square := OrderedRing.sq_nonneg (a := gap)
+  have product := OrderedRing.mul_pos capA capB
+  have pos := OrderedRing.mul_nonneg (show 0 ≤ ca*cb by grind)
+    (OrderedRing.mul_nonneg (show 0 ≤ 1-f by grind) square)
+  have expand : (ca+cb)*(ta*tb) * (ca*cb*gap/(ca+cb) * (1/tb - 1/ta)) =
+      ca*cb*((1-f)*gap^2) := by grind
+  apply Classical.byContradiction
+  intro h
+  have neg : 0 < -(ca*cb*gap/(ca+cb) * (1/tb - 1/ta)) := by grind
+  have violation := OrderedRing.mul_pos denom neg
+  grind
+
+end Temperature
+
 namespace FirstLaw
 
 /-- Two routes between the same endpoints. Isochoric legs do no work.

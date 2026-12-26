@@ -57,7 +57,12 @@ function checkSystemFrame(run) {
     assert.equal(path.cycle, demo.name);
     assert.ok(demo.phases[leg], label);
   }
-  if (demo.name === "four-stroke") {
+  if (demo.name === "temperature") {
+    assert.ok(Math.abs(gas.ua + gas.ub - path.states[0].ua - path.states[0].ub) < 1e-8);
+    assert.ok(gas.ds >= 0);
+    assert.equal(info.heading, "Entropy change");
+    assert.ok(summary.includes(gas.eq.toFixed(1)+" K"));
+  } else if (demo.name === "four-stroke") {
     assert.ok(Math.abs(gas.Q + gas.H - gas.W - gas.dU) < 1e-9, label);
     assert.equal(info.heading, "Cylinder energy");
     assert.ok(summary.includes(path.W.toFixed(1)+" J"));

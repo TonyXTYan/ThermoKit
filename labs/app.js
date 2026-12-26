@@ -5,7 +5,9 @@ import { nextHeat } from "./heat.js";
 import { Run } from "./kit/run.js";
 import { machineMath, machineSummary, machineGuide, cycleName } from "./machine.js";
 import { flywheelChart } from "./flywheel.js";
-import { labs, gas, first, engine, machine } from "./models.js";
+import { flightStep } from "./contact.js";
+import { scenarios, prompts } from "./contact-ui.js";
+import { labs, gas, temperature, first, engine, machine } from "./models.js";
 import { moveParticles, heightFor, isoHeight, travelHeight } from "./chamber.js";
 import { particleCount, refresh, resetParticles } from "./particles.js";
 import { speedChart, correctionChart } from "./distributions.js";
@@ -59,6 +61,9 @@ function projection() {
 }
 let demo, run, plot, playing, loop, motion, distance, traversals;
 const hasGas = () => demo !== machine && !demo.system;
+const withParticles = () => hasGas() || demo === temperature;
+const noTransfer = () => demo === temperature && run.params.ta === run.params.tb;
+let flights;
 const fourStroke = () => demo.name === "four-stroke";
 const hasPath = () => demo !== gas && !demo.steady;
 const defaultPlot = () => demo.plots?.[0] ?? (demo === machine ? "flywheel" : "pv");
@@ -78,6 +83,8 @@ function view(showPlot) {
   // Keep the two fuel buttons available when the phone shows just the chart.
   if (narrow.matches && showPlot && demo === burner) $("#legend").before($("#fuels"));
   else $("#transfer").before($("#fuels"));
+  if (narrow.matches && showPlot && demo === temperature) $("#legend").after($("#scenarios"));
+  else $("#transfer").before($("#scenarios"));
   const chamberOnly = narrow.matches && !showPlot;
   $("#chamber-view").setAttribute("aria-pressed", chamberOnly);
   for (const button of document.querySelectorAll(".views [value]")) {
@@ -107,6 +114,7 @@ for (const button of document.querySelectorAll(".views [value]")) {
 function newSample() {
   resetParticles();
   distance = traversals = 0;
+  flights = [0,0];
 }
 
 function openLab() {
@@ -141,22 +149,23 @@ function openLab() {
       ? cameraState(options.get("yaw"), options.get("pitch"), perspective, free) : undefined;
   }
   const t = Number(options.get("t"));
-  run.seek(demo === gas ? 1 : Number.isFinite(t) ? t : 0);
+  run.seek(demo === gas ? 1 : Number.isFinite(t) && !noTransfer() ? t : 0);
   if (detail) {
     demo = burner;
     panels.set(brayton, { plot: options.get("cyclePlot") === "pv" ? "pv" : "ts", showPlot: options.get("cycleView") === "plot" });
   }
   const request = options.get("plot");
-  const motor = demo === machine, cycle = demo !== first && demo !== gas;
+  const motor = demo === machine, cycle = demo !== temperature && demo !== first && demo !== gas;
   const plots = demo.plots ?? (motor ? ["pv", "ts", "flywheel"] : ["pv", "speeds", "spectrum"]);
   if (demo === engine) plots.push("ts");
   if (hasGas() && run.params.model !== "ideal") plots.push("corrections");
   plot = plots.includes(request) ? request : defaultPlot();
   $("main").classList.toggle("still", options.get("motion") === "off");
   const animate = !reduced.matches && options.get("motion") !== "off";
-  motion = hasGas() && animate;
+  motion = withParticles() && animate;
   // Saved links name a precise frame, including t=0. Leave it still.
-  playing = hasPath() && animate && !options.has("t") && options.get("play") !== "off";
+  const autoplay = demo === temperature ? options.get("play")==="on" : options.get("play")!=="off";
+  playing = hasPath() && !noTransfer() && autoplay && animate && !options.has("t");
   loop = options.has("loop") ? options.get("loop") === "on" : cycle;
   newSample();
   root.classList.toggle("embed", options.get("embed") === "1");
@@ -179,6 +188,14 @@ function present(plots, showPlot) {
   $("main").classList.toggle("machine", !hasGas());
   $("main").classList.toggle("system", !!demo.system);
   $("#loop").hidden = !hasPath();
+  $("#scenarios").hidden = demo !== temperature;
+  time.setAttribute("aria-label",demo === temperature ? "Progress towards thermal equilibrium" : "Position on path");
+  time.removeAttribute("aria-valuetext");
+  for (const [id,step,corner] of [["previous","Initial state","Previous corner"],["next","Jump to equilibrium","Next corner"]]) {
+    const button = $("#"+id);
+    button.title = demo === temperature ? step : corner;
+    button.setAttribute("aria-label",button.title);
+  }
   const other = $("#try a");
   other.hidden = demo !== engine && demo !== machine && !fourStroke() && !demo.propulsion && !demo.steady;
   if (demo === engine) {
@@ -209,8 +226,9 @@ function present(plots, showPlot) {
   document.querySelectorAll("#phases button").forEach((b, i) => {
     b.textContent = (demo.phases ?? ["Compress","Heat","Expand","Cool"])[i];
   });
-  for (const id of ["#motion", "#dim", "#heat-controls"]) $(id).hidden = !hasGas();
-  $("#chamber-view").textContent = demo.steady ? "Chamber" : demo.propulsion || fourStroke() ? "Engine" : demo.system ? "Machine" : motor ? "Engine" : "Chamber";
+  $("#motion").hidden = !withParticles();
+  for (const id of ["#dim", "#heat-controls"]) $(id).hidden = !hasGas();
+  $("#chamber-view").textContent = demo === temperature ? "Gases" : demo.steady ? "Chamber" : demo.propulsion || fourStroke() ? "Engine" : demo.system ? "Machine" : motor ? "Engine" : "Chamber";
   $(".balance h2").textContent = "Energy balance";
   $(".balance span").textContent = "ΔU = Q − W";
   $(".numbers p").textContent = "Heat in and work done by the gas are positive.";
@@ -304,6 +322,11 @@ function syncModel() {
 function sync() {
   const p = run.params;
   navigate(demo, p);
+  if (demo === temperature) {
+    [...$("#scenarios").children].forEach((button,i) => {
+      button.setAttribute("aria-pressed",Object.entries(scenarios[i][1]).every(([k,v])=>v===p[k]));
+    });
+  }
   if (demo.name === "stirling") {
     const gamma = p.drive === "gamma";
     for (const choice of document.querySelectorAll("#drive button")) {
@@ -385,7 +408,18 @@ function sync() {
   $("#colour").setAttribute("aria-describedby", blackbody ? "blackbody-key" : "thermal-labels");
 }
 
+for (const [label,settings] of scenarios) {
+  const button = document.createElement("button");
+  button.textContent = label;
+  button.onclick = () => change(settings);
+  $("#scenarios").append(button);
+}
+
 function change(settings) {
+  if (demo === temperature) {
+    playing = false;
+    run.seek(0);
+  }
   const t = run.t;
   if (settings.dim && settings.dim !== run.params.dim) newSample();
   run.set(settings);
@@ -405,6 +439,15 @@ function details({ kind, path, other, gas: state, leg }) {
   const { name, unit, symbol } = units(state.dim);
   $("#compare").hidden = demo === gas;
   if (demo.system) {
+    if (demo === temperature) {
+      $("#caption").textContent = state.ta===state.tb ? "Thermal equilibrium · no net heat" :
+        run.t===0 && !playing ? "Sealed cells · ready to connect" : "Heat flows from "+(state.ta>state.tb ? "helium to argon" : "argon to helium");
+      $("#legend").innerHTML = plot==="equilibrium" ? key("dot","Start")+key("","Transfer")+key("cold","Maximum")
+        : key("","Helium")+key("alternate","Argon")+(plot==="atoms" ? key("dot","RMS speed") : "Tangents show 1/T");
+      $("#compare").innerHTML = systemSummary(demo, run.frame);
+      $("#try p").textContent = prompts[plot];
+      return;
+    }
     if (fourStroke()) {
       $("#caption").textContent = state.phase;
       $("#legend").innerHTML = plot==="timing"
@@ -544,7 +587,9 @@ function highlightPhase(leg) {
 function playback() {
   $("#loop").setAttribute("aria-pressed", loop);
   $("#motion").textContent = motion ? "Pause particles" : "Animate particles";
-  $("#play").innerHTML = icon(playing ? "pause" : "play") + (playing ? "Pause" : run.t === run.end ? "Replay" : "Play");
+  $("#play").disabled = time.disabled = $("#loop").disabled = noTransfer();
+  const start = demo === temperature ? (run.t===0 ? "Connect" : "Resume") : "Play";
+  $("#play").innerHTML = icon(playing ? "pause" : "play") + (playing ? "Pause" : run.t === run.end ? "Replay" : start);
 }
 
 // Keep the label nodes stable while the piston moves. Only numbers that
@@ -618,6 +663,15 @@ function renderGas(s) {
   if (s.model === "virial") updateValues($("#coefficients"), coefficients(s));
 }
 
+function drawStage(f) {
+  const frame = { ...f, plot, depth, camera:projectionCamera(depth,camera), front: !depth,
+    light:root.dataset.theme==="light", flights };
+  const movable = stage.classList.contains("free");
+  const projected = frame.camera && spatial(demo,frame,movable);
+  scene = projected?.c;
+  stage.innerHTML = projected?.svg ?? demo.pictures.stage(frame,movable);
+}
+
 function render() {
   const f = run.frame, s = f.gas;
   const { name } = units(s.dim);
@@ -629,18 +683,17 @@ function render() {
     updateValues($("#readings"), math.readings);
   } else renderGas(s);
   stage.dataset.view = camera?.perspective ? "3d" : depth ? "depth" : "flat";
-  const frame = { ...f, plot, depth, camera:projectionCamera(depth,camera), front: !depth };
-  const movable = stage.classList.contains("free");
-  const projected = frame.camera && spatial(demo,frame,movable);
-  scene = projected?.c;
-  stage.innerHTML = projected?.svg ?? demo.pictures.stage(frame,movable);
+  drawStage(f);
   if (hasGas()) drawDots();
   $("#chart").innerHTML = demo.system ? demo.pictures.chart(f, plot)
     : plot === "flywheel" ? flywheelChart(f)
     : plot === "spectrum" ? spectrumChart(s)
     : plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
     : demo.pictures.chart(f, plot === "ts");
-  const title = { timing: "Cylinder pressure and valve lift against crank angle", pv: demo.system && !fourStroke() ? "Pressure–specific volume" : "Pressure–" + name.toLowerCase(),
+  const title = { slope:"Molar entropy change against molar energy with inverse temperature tangents",
+    equilibrium:"Total entropy relative to its maximum per mole against the fraction of energy in argon",
+    atoms:"Maxwell speed distributions of helium and argon with root mean square speeds",
+    timing: "Cylinder pressure and valve lift against crank angle", pv: demo.system && !fourStroke() ? "Pressure–specific volume" : "Pressure–" + name.toLowerCase(),
     ts: "Temperature–entropy", ph: "Pressure–enthalpy", products: "Exhaust products by mass",
     outlet: "Outlet temperature against air ratio",
     energy: "Enthalpy and kinetic energy along a ramjet", pressure: "Static and total pressure along a ramjet",
@@ -670,14 +723,21 @@ function render() {
   }
   if (hasPath()) {
     time.value = run.t;
-    $("#previous").disabled = run.t === 0;
-    $("#next").disabled = run.t === run.end;
-    const complete = demo === first || demo.propulsion || demo.name === "vortex" ? "Path complete" : "Cycle complete";
-    const prefix = fourStroke() ? "Stroke" : f.path.drive === "gamma" ? "Quarter" : demo.propulsion || demo.name === "vortex" ? "Stage" : "Leg";
-    $("#leg").textContent = run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${upper(f.kind)}`;
+    $("#previous").disabled = run.t === 0 || noTransfer();
+    $("#next").disabled = run.t === run.end || noTransfer();
+    if (demo === temperature) {
+      const status = noTransfer() || run.t===1 ? "Thermal equilibrium" :
+        run.t===0 ? "Before contact" : num(run.t*100,1)+"% of heat transferred";
+      $("#leg").textContent = status;
+      time.setAttribute("aria-valuetext",status);
+    } else {
+      const complete = demo === first || demo.propulsion || demo.name === "vortex" ? "Path complete" : "Cycle complete";
+      const prefix = fourStroke() ? "Stroke" : f.path.drive === "gamma" ? "Quarter" : demo.propulsion || demo.name === "vortex" ? "Stage" : "Leg";
+      $("#leg").textContent = run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${upper(f.kind)}`;
+    }
   }
   // Preserve button focus and table text while a stroke is playing.
-  if (!playing || (demo.system && f.gas.phase !== lastPhase) || f.leg !== lastLeg || lastPath !== f.path || lastPlot !== plot) {
+  if (!playing || (demo === temperature && run.t===0) || (demo.system && f.gas.phase !== lastPhase) || f.leg !== lastLeg || lastPath !== f.path || lastPlot !== plot) {
     details(f);
     playback();
     lastPath = f.path;
@@ -735,7 +795,7 @@ $("#reset").onclick = () => {
   newSample();
   playing = false;
   plot = defaultPlot();
-  motion = hasGas() && !reduced.matches;
+  motion = withParticles() && !reduced.matches;
   view(false);
   syncModel();
   sync();
@@ -779,6 +839,7 @@ $("#theme").onclick = () => {
   root.dataset.theme = light ? "light" : "dark";
   $("#theme").innerHTML = icon(light ? "moon" : "sun");
   if (hasGas()) showColour(run.frame.gas.T);
+  if (demo === temperature) drawStage(run.frame);
 };
 $("#loop").onclick = () => { loop = !loop; playback(); };
 $("#motion").onclick = () => { motion = !motion; playback(); };
@@ -861,11 +922,19 @@ stage.addEventListener("touchstart", event => {
 let unitTap;
 stage.onpointerup = event => {
   if (unitTap?.id !== event.pointerId) return;
-  const { lab, leg, x, y } = unitTap;
+  const { lab, leg, x, y, connect } = unitTap;
   unitTap = null;
-  if (lab === demo && !drag?.valve && Math.hypot(event.clientX - x, event.clientY - y) < 12) seek(leg + 0.5);
+  if (lab === demo && !drag?.valve && Math.hypot(event.clientX - x, event.clientY - y) < 12) {
+    if (!connect) seek(leg + 0.5);
+    else if (!playing && run.t===0) $("#play").click();
+  }
 };
 stage.onpointerdown = event => {
+  if (event.target.closest(".thermal-switch") && event.isPrimary && event.button===0 && !camera?.free) {
+    stage.setPointerCapture(event.pointerId);
+    unitTap = {id:event.pointerId, lab:demo, connect:true, x:event.clientX, y:event.clientY};
+    return;
+  }
   if (event.target.closest(".wheel-handle") && event.isPrimary && event.button === 0) {
     const wheel = stage.querySelector(".wheel-plane") ?? stage;
     const matrix = wheel.getScreenCTM().inverse(), plane = scene;
@@ -884,8 +953,9 @@ stage.onpointerdown = event => {
     return;
   }
   if (camera?.free && event.isPrimary && event.button === 0 && !onPiston(event.target) && !event.target.closest(".valve-handle")) {
-    const area = event.target.closest(".plant-unit");
-    if (area) unitTap = { id:event.pointerId, lab:demo, leg:+area.dataset.leg, x:event.clientX, y:event.clientY };
+    const area = event.target.closest(".plant-unit,.thermal-switch");
+    if (area) unitTap = { id:event.pointerId, lab:demo, leg:+area.dataset.leg,
+      connect:area.matches(".thermal-switch"), x:event.clientX, y:event.clientY };
     stage.setPointerCapture(event.pointerId);
     drag = { camera, x:event.clientX, y:event.clientY, id:event.pointerId };
     return;
@@ -977,7 +1047,7 @@ $("#share").onclick = () => {
     if (panels.get(brayton)?.showPlot) params.set("cycleView", "plot");
     params.set("cyclePlot", panels.get(brayton)?.plot ?? "ts");
   }
-  if (!hasGas()) params.delete("motion");
+  if (!withParticles()) params.delete("motion");
   params.set("depth", camera?.perspective ? "3d" : depth ? "on" : "flat");
   if (camera) {
     params.set("rotate",camera.free?"on":"off");
@@ -1034,7 +1104,7 @@ function savePicture(picture,code) {
     <rect width="510" height="314" fill="var(--paper)"/>${copy.innerHTML}</svg>`.replace(/var\((--[\w-]+)\)/g, (_, k) => style.getPropertyValue(k));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-  const substance = run.params.cycle || (demo.system ? demo.fluid.toLowerCase().replace(" ", "-") : run.params.dim + "d");
+  const substance = run.params.cycle || (demo.system ? demo.fluid.toLowerCase().replaceAll(" ", "-") : run.params.dim + "d");
   a.download = `${demo.name}-${substance}-${code}.svg`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -1047,7 +1117,11 @@ function tick(now) {
     last = now;
     if (!modal.open && !document.hidden) {
       let changed = false;
-      if (motion) {
+      if (motion && demo === temperature) {
+        const {va,vb} = run.frame.gas;
+        flights[0] += flightStep(va,elapsed);
+        flights[1] += flightStep(vb,elapsed);
+      } else if (motion) {
         const step = elapsed * 34 * Math.sqrt(run.frame.gas.T / 300);
         distance += step;
         traversals += step / travelHeight(run.frame);
@@ -1061,7 +1135,8 @@ function tick(now) {
           else playing = false;
         }
         render();
-      } else if (motion) {
+      } else if (motion && demo === temperature) drawStage(run.frame);
+      else if (motion) {
         drawDots();
         if (changed && plot === "speeds") $("#chart").innerHTML = speedChart(run.frame.gas);
       }

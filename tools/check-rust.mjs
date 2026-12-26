@@ -68,4 +68,7 @@ for (let i=0;i<60;i++) {
   crossCheck(13,between(260,360),between(2,10),between(10,90),between(0,100));
   crossCheck(14,hot,cold,between(60,120),between(0,360));
 }
+for (let i=0;i<60;i++) {
+  crossCheck(15,between(150,900),between(150,900),between(.5,4),between(.5,4),between(0,1));
+}
 console.log(count+" additional JS and WASM comparisons, peak scaled error "+peak);

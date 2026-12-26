@@ -11,7 +11,7 @@ fn near(x: f64, expected: f64, tol: f64) {
 
 #[test]
 fn checked_reference_triples() {
-    let mut seen = [false; 14];
+    let mut seen = [false; 15];
     for (i, line) in include_str!("../../oracle/models.csv")
         .lines()
         .enumerate()
@@ -33,11 +33,11 @@ fn checked_reference_triples() {
 
 #[test]
 fn invalid_values_and_fractional_selectors_are_rejected() {
-    for id in 1..=14 {
+    for id in 1..=15 {
         assert!(evaluate(id, [f64::NAN; 7]).is_err());
         assert!(evaluate(id, [f64::INFINITY; 7]).is_err());
     }
-    for id in [0, 15, u32::MAX] {
+    for id in [0, 16, u32::MAX] {
         assert!(evaluate(id, [0.0; 7]).is_err());
     }
     for (id, p) in [
@@ -55,6 +55,7 @@ fn invalid_values_and_fractional_selectors_are_rejected() {
         (12, [300., 300., 250., 0., 0., 0., 0.]),
         (13, [300., 1., 50., 50., 0., 0., 0.]),
         (14, [900., 300., 90., 361., 0., 0., 0.]),
+        (15, [300., 600., 2., 1., 1.01, 0., 0.]),
     ] {
         assert!(
             evaluate(id, p).is_err(),
@@ -91,6 +92,37 @@ fn path_area_and_reversed_carnot_cycle() {
         near(fwd[2] / fwd[0], 0.5, 1e-14);
         assert!(gas::carnot(1., 300., 300., 2., 10., false, dim).is_err());
     }
+}
+
+#[test]
+fn thermal_contact_in_both_directions() {
+    for (a, b) in [
+        (150., 900.),
+        (900., 150.),
+        (450., 450.),
+        (300., 300.00000001),
+    ] {
+        let mut previous = 0.;
+        for i in 0..=100 {
+            let f = i as f64 / 100.;
+            let [ta, tb, ds] = gas::contact(a, b, 0.5, 4., f).unwrap();
+            near(0.5 * ta + 4. * tb, 0.5 * a + 4. * b, 1e-11);
+            near(ta - tb, (1. - f) * (a - b), 1e-12);
+            assert!(ds >= previous);
+            if i > 0 && a != b {
+                assert!(ds > 0.);
+            }
+            previous = ds;
+        }
+    }
+    // For equal capacities, combine the temperatures inside a single log.
+    // Even a tiny gap should give an accurate positive entropy increment.
+    let (a, b) = (300., 300.00000001);
+    let ds = gas::contact(a, b, 1., 1., 1.).unwrap()[2];
+    let exact = 1.5 * gas::R * ((a - b).powi(2) / (4. * a * b)).ln_1p();
+    near(ds / exact, 1., 1e-14);
+    assert!(gas::contact(600., 300., 0., 1., 0.5).is_err());
+    assert!(gas::contact(0., 300., 1., 2., 0.5).is_err());
 }
 
 #[test]

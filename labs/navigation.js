@@ -5,7 +5,7 @@ export function navigation(experiments) {
   const tabs = document.querySelector("#lab-tabs");
   const picker = document.querySelector("#lab-picker");
   const labs = experiments.filter(lab => lab.name !== "combustion");
-  const group = lab => ["ideal-gas","first-law"].includes(lab.name) ? "gas" : "engines";
+  const group = lab => ["ideal-gas","temperature","first-law"].includes(lab.name) ? "gas" : "engines";
   const last = { gas: "ideal-gas", engines: "carnot" };
   tabs.innerHTML = labs.map(lab => `<a data-lab="${lab.name}">${lab.tab}</a>`).join("");
   const links = [...tabs.querySelectorAll("a")];

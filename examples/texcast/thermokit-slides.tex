@@ -51,4 +51,17 @@
 
     \From{4}{The exhaust valve opens. The piston rises and expels the hot gas.}}
 \end{tcslide}
+
+\begin{tcslide}[name=temperature,steps=3]{Do equal energies mean equal temperatures?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={time=0,ta=600,tb=300,na=1,nb=2},
+    at={2}{time=0.5,duration=3},
+    at={3}{time=1,duration=3}]{thermokit-temperature}
+  \Column{
+    \From{1}{One mole of helium and two moles of argon hold equal energies. Which gas will warm up?}
+
+    \From{2}{The colder argon gains more entropy per joule than the helium loses.}
+
+    \From{3}{At 400 K the slopes $1/T$ agree. Heat flow stops even though the argon now holds twice as much energy.}}
+\end{tcslide}
 \end{document}

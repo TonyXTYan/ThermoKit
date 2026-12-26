@@ -1,6 +1,6 @@
 # ThermoKit in Lean
 
-The [Lake package](../lean/) contains 50 machine-checked theorems. It uses
+The [Lake package](../lean/) contains 54 machine-checked theorems. It uses
 Lean 4.36.0 and its standard library. It has no external packages or
 submodules. The experiments still run entirely offline without Lean.
 
@@ -47,6 +47,7 @@ For the heat engine $T_h>T_c>0$ and both heats denote magnitudes. The reversible
 | Lab | Theorem namespace | Count | Selected conclusions |
 |---|---|---:|---|
 | Gas laws | [Gas](../lean/ThermoKit/Gas.lean) | 9 | Pressure times volume or area, van der Waals form, exact virial remainder, internal energy differences, adiabatic entropy cancellation |
+| Temperature | [Temperature](../lean/ThermoKit/Gas.lean) | 4 | Equilibrium temperature and signed heat, remaining temperature gap, zero slope at equal temperatures and non-negative entropy slope along the transfer |
 | First law | [FirstLaw](../lean/ThermoKit/Gas.lean) | 1 | For any internal energy state function the difference in heat between the two routes is the signed area between them |
 | Carnot | [Carnot](../lean/ThermoKit/Core.lean) | 4 | Reversible efficiency, work, reversed coefficients of performance and the two-reservoir bound |
 | Otto and Diesel | [AirStandard](../lean/ThermoKit/Pistons.lean) | 3 | Otto efficiency, Diesel heat rejection and recovery of wheel energy over one revolution |
@@ -65,6 +66,22 @@ the water and refrigerant cycles establish exact reproduction of a cubic
 by the uniform-grid Lagrange interpolator, the saturation entropy jump and constant
 specific Gibbs energy across a wet mixture. Together with the three common
 foundations, these account for the six shared theorems outside the table.
+
+### Thermal contact
+
+Two sealed, rigid samples exchange heat only with each other. For constant
+positive heat capacities $C_A,C_B$, the two energy balances give a common
+temperature weighted by those capacities. The heat $Q_{\rm eq}$ from A to B at
+equilibrium has the sign of the initial temperature difference. Transferring
+a fraction $f$ leaves the fraction $1-f$ of that difference.
+
+Taking $1/T$ as the entropy slope at fixed volume and particle count, the
+total slope per joule transferred from A to B is $1/T_B-1/T_A$. It vanishes
+exactly when the temperatures agree. The proof shows that the slope per
+unit progress $Q_{\rm eq}(1/T_B-1/T_A)$ is non-negative for $0\le f\le1$ and
+positive absolute temperatures, in either direction of heat flow. This
+last result is algebraic. The [Wolfram check](../wolfram/Check.wls)
+differentiates the logarithmic entropy function separately.
 
 ## What remains outside the proofs
 
