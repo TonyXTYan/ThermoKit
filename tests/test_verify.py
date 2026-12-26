@@ -1,0 +1,44 @@
+"""Checks for the verification runner that need no optional toolchains."""
+import contextlib
+import io
+import subprocess
+import sys
+import unittest
+from unittest.mock import patch
+
+from tools import verify
+
+
+class VerificationTest(unittest.TestCase):
+    def invoke(self, *args):
+        with patch.object(sys, "argv", ["verify.py", *args]), patch.object(verify, "run") as run:
+            verify.main()
+            return run
+
+    def test_browser_check_is_explicit(self):
+        self.invoke("--skip-base", "--gpu").assert_called_once_with(sys.executable, "tests/lattice-gpu.py")
+        for call in self.invoke("--all").call_args_list:
+            self.assertNotIn("tests/lattice-gpu.py", call.args)
+
+    def test_empty_selection_is_an_error(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+            self.invoke("--skip-base")
+        self.assertEqual(error.exception.code, 2)
+
+    def test_interpreter_must_finish_all_cases_and_return_success(self):
+        cases = len((verify.ROOT / "oracle/models.csv").read_text().splitlines()) - 1
+        report = f"51 identities, {cases} reference cases, 0 failures\n"
+        with patch.object(subprocess, "run") as run, contextlib.redirect_stdout(io.StringIO()):
+            for output in ("Syntax::sntxi: Incomplete expression\n",
+                           report.replace(f"{cases} reference", "1 reference"),
+                           report.replace("0 failures", "1 failures")):
+                run.return_value = subprocess.CompletedProcess([], 0, stdout=output)
+                with self.assertRaises(SystemExit):
+                    verify.wolfram("mathics")
+            run.return_value = subprocess.CompletedProcess([], 1, stdout=report)
+            with self.assertRaises(subprocess.CalledProcessError):
+                verify.wolfram("mathics")
+            run.return_value = subprocess.CompletedProcess([], 0, stdout=report)
+            for program, flags in [("mathics", ["-q", "-f"]), ("wolframscript", ["-file"])]:
+                verify.wolfram(program)
+                self.assertEqual(run.call_args.args[0], [program, *flags, "wolfram/Check.wls"])

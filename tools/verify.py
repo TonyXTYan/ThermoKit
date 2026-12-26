@@ -1,6 +1,7 @@
 """Repeat ThermoKit checks. No optional tool is silently skipped when selected."""
 import argparse
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -12,18 +13,40 @@ def run(*command, cwd=ROOT):
     subprocess.run(command, cwd=cwd, check=True)
 
 
+def wolfram(interpreter):
+    # Mathics can exit with status zero on an incomplete input expression.
+    # Check the final report against the shared fixtures as well as the exit code.
+    flags = ["-file"] if interpreter == "wolframscript" else ["-q", "-f"]
+    command = [interpreter, *flags, "wolfram/Check.wls"]
+    print("+", *command, flush=True)
+    result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, text=True)
+    print(result.stdout, end="", flush=True)
+    result.check_returncode()
+    cases = len((ROOT / "oracle/models.csv").read_text().splitlines()) - 1
+    if not re.search(rf"(?m)^[1-9]\d* identities, {cases} reference cases, 0 failures$", result.stdout):
+        raise SystemExit("Missing or incomplete Wolfram Language verification report")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--all", action="store_true", help="include SymPy, Lean, Rust and CoolProp")
     for name in ("sympy", "lean", "rust", "fluids"):
         parser.add_argument("--" + name, action="store_true")
+    parser.add_argument("--gpu", action="store_true",
+                        help="compare WebGL 2 with CPU sweeps using Playwright and Chromium")
+    parser.add_argument("--skip-base", action="store_true",
+                        help="run only the selected checks when the base suite runs separately")
     parser.add_argument("--wolfram", choices=("wolframscript", "mathics"),
                         help="also run the Wolfram Language suite with this interpreter")
     args = parser.parse_args()
 
-    run("node", "tools/build.mjs", "--check")
-    run("node", "--test", *sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests").glob("*.test.mjs")))
-    run(sys.executable, "oracle/reference.py", "--check")
+    if args.skip_base:
+        if not any((args.all, args.sympy, args.fluids, args.lean, args.rust, args.wolfram, args.gpu)):
+            parser.error("--skip-base requires at least one check")
+    else:
+        run("node", "tools/build.mjs", "--check")
+        run("node", "--test", *sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests").glob("*.test.mjs")))
+        run(sys.executable, "oracle/reference.py", "--check")
     if args.all or args.sympy:
         run(sys.executable, "oracle/symbolic.py")
         run(sys.executable, "oracle/models.py")
@@ -43,8 +66,9 @@ def main():
         run("node", "tools/check-rust.mjs")
         run("node", "rust/tests/fluid-grid.mjs")
     if args.wolfram:
-        flags = ["-file"] if args.wolfram == "wolframscript" else ["-q", "-f"]
-        run(args.wolfram, *flags, "wolfram/Check.wls")
+        wolfram(args.wolfram)
+    if args.gpu:
+        run(sys.executable, "tests/lattice-gpu.py")
 
 
 if __name__ == "__main__":

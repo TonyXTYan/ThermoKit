@@ -164,9 +164,13 @@ of a and b are J times size per mol² and size per mol respectively.
   bisection in superheated vapour. The JavaScript and Rust implementations
   share the data source. [Native tests](../rust/tests/numerics.rs) also
   use six direct CoolProp flash examples independent of the tabulation.
-- The [shared cases](../oracle/models.csv) exercise all 24 calculations.
-  The [fluid grid](../rust/tests/fluid-grid.mjs) compares JavaScript and
-  WebAssembly for 1,992 settings. The comparison tolerance is
+- The [checker](../tools/check-rust.mjs) runs 105 [reference cases](../oracle/models.csv)
+  across all 24 calculations in native Rust, scalar WebAssembly and the
+  SIMD128 build. It reports each build's maximum scaled error separately.
+  These cases check the numerical models. The [lattice sweeps](#lattice-sweeps)
+  exercise the vectorised loop. JavaScript and scalar WebAssembly
+  also agree on 1,320 additional control combinations and 1,992
+  [fluid settings](../rust/tests/fluid-grid.mjs). The fluid grid tolerance is
   `2e-11 × max(1, |reference|)`. This measures numerical agreement under
   the lab assumptions. It does not bound the error against real equipment.
 

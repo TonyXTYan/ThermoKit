@@ -795,12 +795,20 @@ WebAssembly SIMD128 independently check the same grid updates offline.
 The [verification inventory](docs/verification.md)
 lists the assumptions, shared reference values and limits for each lab.
 
+The [Physics checks workflow](.github/workflows/physics.yml) runs five parallel
+jobs on pull requests to `main`, pushes to `main` and manual runs. The results
+appear separately from Pages. The Wolfram Language job uses Mathics3. The
+WebGL 2 job uses SwiftShader to check correctness on a software renderer.
+
 Run `python3 tools/verify.py` for the base checks. With the optional
-toolchains installed, `python3 tools/verify.py --all --wolfram mathics`
-also runs the formal, symbolic, fluid, Rust and Wolfram Language checks.
-With Playwright and Chromium, run `python3 tests/browser.py` for controls,
-`python3 tests/workbench.py` for layout, menus and links, and
-`python3 tests/lattice-gpu.py` for WebGL agreement and recovery.
+toolchains installed, run the full physics suite locally with
+
+```sh
+python3 tools/verify.py --all --wolfram mathics --gpu
+```
+
+For the interface, run `python3 tests/browser.py` for controls and
+`python3 tests/workbench.py` for layout, menus and links.
 
 ## Credits
 
