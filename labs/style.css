@@ -1,4 +1,4 @@
-:root { --head:49px; --view:52svh; --side:clamp(340px,28vw,440px); --grid:var(--line) }
+:root { --head:49px; --view:clamp(505px,62svh,630px); --side:clamp(340px,28vw,440px); --grid:var(--line) }
 * { box-sizing:border-box; min-width:0 }
 [hidden] { display:none !important }
 body { margin:0; font:16px/1.55 var(--sans); color:var(--ink); background:var(--paper); font-variant-numeric:tabular-nums }
@@ -24,16 +24,17 @@ nav a:focus-visible { outline-offset:-3px }
 #theme:hover,#close:hover { color:var(--strong) }
 
 main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-items:start }
-.stage { position:sticky; top:var(--head); height:calc(100svh - var(--head)); z-index:1; background:var(--paper); display:flex; flex-direction:column; justify-content:center; padding:20px 2vw; gap:clamp(16px,4vh,48px) }
-.instruments { display:grid; grid-template-columns:1fr 1fr; gap:1vw; align-items:center; min-height:0 }
+.stage { position:sticky; top:var(--head); height:calc(100svh - var(--head)); z-index:1; background:var(--paper); display:flex; flex-direction:column; justify-content:center; padding:16px 2vw; gap:clamp(10px,calc(6vh - 24px),36px) }
+.stage>* { flex:none }
+.instruments { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:100%; gap:1vw; min-height:0; flex:0 1 auto }
 #device,#plot { display:flex; flex-direction:column; align-items:center; gap:14px; min-height:0 }
-#stage,#chart { display:block; width:100%; max-height:calc(100svh - var(--head) - 280px); color:var(--soft); user-select:none; overflow:visible }
+#stage,#chart { display:block; width:100%; min-height:0; color:var(--soft); user-select:none; overflow:visible }
 #stage.free #piston { cursor:ns-resize }
 #stage.free #piston:hover circle { fill:var(--well); stroke:var(--accent) }
 #caption,#legend { display:flex; justify-content:center; align-items:center; font-size:13px; color:var(--soft); gap:4px 14px; min-height:24px; flex-wrap:wrap }
 #caption span,#legend span { display:flex; gap:6px; align-items:center }
-#caption b,#caption strong { color:var(--ink); font-weight:500 }
-#caption b,.balance span { font:italic 18px var(--serif) }
+#caption strong { color:var(--ink); font-weight:500 }
+.balance span { font:italic 18px var(--serif) }
 #legend i { display:inline-block; width:16px; border-top:2px solid var(--accent) }
 #legend .dot { width:9px; height:9px; border-radius:50%; border:2px solid var(--soft) }
 #legend .area { width:12px; height:10px; background:color-mix(in srgb, var(--accent) 30%, transparent); border:1px solid var(--accent) }
@@ -71,6 +72,28 @@ dl>div { padding:5px 0; border-bottom:1px solid var(--line) }
 dt { color:var(--soft) }
 dt em { font-family:var(--serif); margin-left:4px }
 dd { text-align:right }
+.law { display:grid; gap:clamp(8px,1.6vh,18px); justify-items:center }
+#equation,#substitution { display:flex; align-items:center; justify-content:center; text-align:center; font-family:var(--serif); line-height:1.18 }
+#equation { font-size:clamp(25px,2.4vw,33px); gap:.35em }
+#equation .molar { margin-left:1em; padding-left:1em; border-left:1px solid var(--line); font-size:17px; color:var(--soft) }
+.frac { display:inline-grid; grid-template-rows:1fr 1fr; font-size:.88em; vertical-align:middle; text-align:center; line-height:1.12 }
+.frac span { padding:0 .2em .08em }
+.frac span+span { border-top:1px solid; padding:.08em .2em 0 }
+#readings { display:flex; align-items:center; justify-content:center }
+#readings>div { display:grid; justify-items:center; gap:1px; border:0; padding:0 clamp(12px,1.6vw,28px); white-space:nowrap }
+#readings>div+div { border-left:1px solid var(--line) }
+#readings dt { font-size:13px }
+#readings em { font-size:18px; color:var(--ink); margin:0 3px 0 0 }
+#readings dd { font-size:15px }
+#substitution { font-size:clamp(18px,1.55vw,23px); gap:.42em; flex-wrap:wrap; color:var(--text) }
+#substitution span,#substitution strong { white-space:nowrap }
+#substitution strong { color:var(--ink); font-weight:500 }
+#coefficients { font-size:14px; padding:2px 0 6px }
+#coefficients em { font-size:16px; margin:0 }
+#coefficients>div { padding:3px 0 }
+dd span { transition:color .55s }
+dd span.changing { color:var(--accent); transition:none }
+@media(prefers-reduced-motion:reduce) { dd span { transition:none } }
 .balance { margin:18px 0 5px }
 .numbers p,#compare p { font-size:14px }
 table { margin-top:6px; width:100%; border-collapse:collapse; text-align:right; font-size:13px }
@@ -94,8 +117,11 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 @media(max-width:999px) {
   :root { scroll-padding-top:calc(var(--head) + var(--view) + 12px) }
   main { display:block }
-  .stage { height:var(--view); border-bottom:1px solid var(--line); gap:12px; padding:12px var(--gutter) }
-  .instruments { flex:1; grid-template-rows:100%; align-items:stretch }
+  .stage { height:var(--view); border-bottom:1px solid var(--line); gap:8px; padding:8px var(--gutter) }
+  .instruments { flex:1 }
+  .law { gap:6px }
+  #readings>div { padding:0 12px }
+  #readings dd { font-size:14px }
   #device,#plot { gap:4px }
   #stage,#chart { flex:1; min-height:0; max-height:none }
   .transport { gap:6px }
@@ -103,12 +129,21 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   .intro,.under,#compare { grid-column:1/-1 }
 }
 @media(max-width:700px) {
-  :root { --view:clamp(300px,52svh,470px) }
+  :root { --view:clamp(490px,61svh,540px) }
   header { gap:0; padding-right:6px }
   .brand { display:none }
   nav a { padding-inline:8px; font-size:14px; display:flex; align-items:center }
   .column { grid-template-columns:1fr }
   .stage { padding:8px 10px 12px; gap:7px }
+  #equation { font-size:22px; flex-wrap:wrap; gap:4px 10px }
+  #equation .molar { font-size:14px; border:0; padding:0; margin:0 }
+  #substitution { font-size:clamp(14px,4.25vw,17px); gap:3px 6px }
+  #readings { display:grid; grid-template-columns:1fr 1fr; gap:8px 14px }
+  #readings>div { display:flex; justify-content:space-between; padding:0; border-bottom:1px solid var(--line); gap:6px }
+  #readings>div+div { border-left:0 }
+  #readings>div:nth-child(4) { grid-column:1/-1; order:1 }
+  #readings dt,#readings dd { font-size:13px }
+  #readings em { font-size:16px }
   #chamber-view { display:inline-flex }
   .views { gap:3px }
   .views button { font-size:13px; min-height:34px; padding-inline:clamp(5px,2vw,12px) }
@@ -121,10 +156,15 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   #legend { gap:3px 9px; font-size:12px }
   #legend i { width:10px }
 }
+@media(max-width:389px) {
+  #readings>div { display:grid; gap:0 }
+  #readings>div:nth-child(4) { display:flex }
+}
 @media(max-width:370px) {
+  :root { --view:clamp(510px,61svh,540px) }
   .views button { font-size:12px; padding-inline:4px }
 }
-@media(max-height:580px), (max-width:700px) and (max-height:700px) {
+@media(max-height:600px), (max-width:999px) and (max-height:700px) {
   :root { scroll-padding-top:var(--head) }
   .stage { position:relative; top:0; height:auto; min-height:330px }
   #stage,#chart { flex:none; height:240px; max-height:none }

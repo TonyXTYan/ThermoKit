@@ -15,6 +15,10 @@
 </header>
 <main>
   <section class="stage" aria-label="Experiment">
+    <div class="law">
+      <div id="equation" role="math" aria-label="Equation of state"></div>
+      <dl id="readings" aria-label="Variables in the equation"></dl>
+    </div>
     <div class="views" role="group" aria-label="View">
       <button id="chamber-view" aria-controls="device">Chamber</button>
       <button id="plot-view" value="pv" aria-controls="plot">P–V</button>
@@ -32,6 +36,7 @@
         <div id="legend"></div>
       </div>
     </div>
+    <div id="substitution" role="math" aria-label="Equation with current values"></div>
     <div class="transport">
       <div id="timeline">
         <button id="play"></button>
@@ -41,7 +46,7 @@
         <span id="leg"></span>
       </div>
       <div class="buttons">
-        <div id="dim" role="group" aria-label="Gas model">
+        <div id="dim" role="group" aria-label="Dimensions">
           <button value="3" title="Three-dimensional gas in a cylinder">3D</button>
           <button value="2" title="Two-dimensional gas in a plane">2D</button>
         </div>
@@ -57,7 +62,7 @@
     </div>
     <div id="controls"></div>
     <div class="numbers">
-      <dl id="readings" aria-label="State of the gas"></dl>
+      <dl id="internal" aria-label="Internal energy"></dl>
       <div class="balance">
         <h2>Energy balance</h2><span>ΔU = Q − W</span>
       </div>

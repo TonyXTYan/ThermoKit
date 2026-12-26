@@ -9,6 +9,10 @@ the guides and the credits. No installation, network connection or submodules ar
 Each lab starts with a **3D ideal gas**. Choose **van der Waals** or **virial**
 to see how attraction and excluded volume change the pressure. Switch to
 **2D** to confine the gas to a plane, where area takes the place of volume.
+The live equation labels each variable and substitutes the current readings.
+Follow the pressure calculation as you drag the piston or move a slider.
+For either interacting gas, the molar volume `v = V/n` in 3D becomes the
+molar area `v = A/n` in 2D.
 
 | Lab | Try this |
 |---|---|
@@ -49,14 +53,16 @@ for Avogadro’s number and Boltzmann’s constant.
 
 | Dimension | X | Absolute pressure P | Attraction a | Excluded size b |
 |---|---|---|---|---|
-| 3D | Volume V (L) | Force per area (kPa) | 900 kPa·L²/mol² | 0.8 L/mol |
-| 2D | Area A (m²) | Force per length (N/m) | 900 (N/m)·m⁴/mol² | 0.8 m²/mol |
+| 3D | Volume V (L) | Force per area (kPa) | 0–1200 J·L/mol² | 0–1.2 L/mol |
+| 2D | Area A (m²) | Force per length (N/m) | 0–1200 J·m²/mol² | 0–1.2 m²/mol |
 
 ### Pressure corrections
 
-Write `P = RT f(v) − a/v²`. Set a and b to zero for the ideal gas.
-For either interacting model, open **Corrections** to compare the signed
-terms with the ideal pressure RT/v at the current temperature and molar size.
+Write `P = RT f(v) − a/v²`. Both interacting models start at a = 900 and
+b = 0.8 in the units above. Open **Corrections** to compare the signed terms
+with the ideal pressure RT/v at the current temperature and molar size.
+Setting both sliders to zero recovers the ideal gas. Selecting **Ideal gas**
+ignores the slider values.
 
 | Gas | f(v) | Expansion integral F from v₁ to v₂ |
 |---|---|---|
@@ -65,15 +71,18 @@ terms with the ideal pressure RT/v at the current temperature and molar size.
 | Virial through the third coefficient | 1/v + b/v² + b²/v³ | ln(v₂/v₁) + b(1/v₁ − 1/v₂) + (b²/2)(1/v₁² − 1/v₂²) |
 
 Expanding the van der Waals factor `1/(1 − b/v)` through `(b/v)²` gives
-the virial coefficients `B(T) = b − a/(RT)` and `C = b²` in
-`Pv/(RT) = 1 + B/v + C/v²`. The approximation improves as b/v decreases.
+the virial coefficients `B₂(T) = b − a/(RT)` and `B₃ = b²` in
+`Pv/(RT) = 1 + B₂/v + B₃/v²`. The live B₂ reading has units of L/mol in
+3D or m²/mol in 2D. B₃ has units of L²/mol² or m⁴/mol² respectively.
+The approximation improves as b/v decreases.
 
 **Try a dense sample.** Set 2 mol in 8 L at 300 K on the 3D isotherm.
-Here v = 4 L/mol and b/v = 0.2. The ideal pressure is 623.6 kPa.
-Van der Waals adds 155.9 kPa from excluded volume and subtracts 56.25 kPa
-from attraction. The virial expansion replaces the 155.9 kPa rise with
-two terms of 124.7 and 24.9 kPa. Expand to 36 L and compare the two
-predictions again.
+Here v = 4 L/mol. Select **van der Waals** and set both sliders to zero
+to get 623.6 kPa. Raise a to 900 J·L/mol². Attraction lowers pressure by
+900/4² = 56.25 kPa. Now raise b to 0.8 L/mol. Excluded volume adds
+155.9 kPa. Switch to the virial expansion to see that rise approximated by
+two terms of 124.7 and 24.9 kPa. Lower a again and watch which coefficient
+changes.
 
 ### Heat, work and entropy
 

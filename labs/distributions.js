@@ -85,7 +85,8 @@ export function correctionChart(gas) {
   ];
   if (virial) rows.push(["Third virial (B₃)", third]);
   rows.push(["Net change", gas.P - ideal]);
-  const max = Math.max(...rows.map(([, v]) => Math.abs(v)));
+  // With a = b = 0 every bar has zero length.
+  const max = Math.max(...rows.map(([, v]) => Math.abs(v))) || 1;
   const zero = 276;
   return `<g fill="var(--ink)" font-size="18">
     ${text(16, 25, "Pressure corrections (" + pUnit + ")", "start")}

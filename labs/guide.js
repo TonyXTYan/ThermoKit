@@ -1,24 +1,28 @@
 import { units } from "./units.js";
+import { defaultInteractions } from "../js/thermo.js";
 
-export function guide(name, dim = 3, model = "ideal") {
+export function guide(name, dim = 3, model = "ideal", gas = {}) {
   const { symbol: x, unit, name: measure } = units(dim);
   const size = measure.toLowerCase();
   const flat = dim === 2, ideal = model === "ideal";
+  const a = Number.isFinite(gas.a) ? gas.a : defaultInteractions.a;
+  const b = Number.isFinite(gas.b) ? gas.b : defaultInteractions.b;
   const pressure = flat ? "Force per unit length in N/m" : "Force per unit area in kPa";
   const kinetic = flat ? "nRT" : "3nRT/2";
   const equation = {
     ideal: `Ideal gas · P${x} = nRT`,
     vdw: "Van der Waals · P = RT/(v − b) − a/v²",
-    virial: "Virial · P = RT/v + (RTb − a)/v² + RTb²/v³",
+    virial: "Virial · P = (RT/v)(1 + B₂/v + B₃/v²)",
   }[model];
   const corrections = ideal ? "" : `
     <h3>Pressure corrections</h3>
-    <p>For molar ${size} v = ${x}/n, <b>Corrections</b> compares pressure with RT/v at the same v and T. Excluded ${size} raises pressure and attraction lowers it. ${model === "virial" ? "The third term RTb²/v³ adds a smaller rise. This expansion works best when b/v is small." : "Each mole has only v − b available to move in."}</p>
-    <p>These illustrative values describe a single gas phase, with a = 900 ${flat ? "(N/m)·m⁴" : "kPa·L²"}/mol² and b = 0.8 ${unit}/mol. The model omits condensation.</p>`;
+    <p>Attraction a = ${a} J·${unit}/mol². Excluded ${size} b = ${b} ${unit}/mol. <b>Corrections</b> compares pressure with RT/v at the same v and T.</p>
+    ${model === "virial" ? `<p>Watch the coefficients as you move the sliders. B₂ = b − a/(RT) in ${unit}/mol can change sign. B₃ = b² in ${flat ? "m⁴" : "L²"}/mol² depends only on b. The expansion works best when b/v is small.</p>` : `<p>Each mole has ${size} v − b available. Attraction reduces pressure by a/v².</p>`}
+    <p>In <b>Gas laws</b>, hold T and ${x} fixed. Set both sliders to zero to recover the ideal gas. Raise a to lower pressure, then raise b to increase it. These models assume a single gas phase and omit condensation.</p>`;
 
-  const gas = `<h3>What stays constant?</h3>
+  const piston = `<h3>What stays constant?</h3>
     <p>Each run starts at 16 ${unit}. The outlined point marks the start on the P–${x} diagram.</p>
-    <p><b>Isothermal.</b> Temperature stays fixed. ${ideal ? `Halving ${x} doubles P. The gas does work W = nRT ln(${x}₂/${x}₁).` : "Expansion increases the potential energy as particles move apart. Some of the heat supplied goes into this change."}</p>
+    <p><b>Isothermal.</b> Temperature stays fixed. ${ideal ? `Halving ${x} doubles P. The gas does work W = nRT ln(${x}₂/${x}₁).` : "With attraction, expansion increases potential energy as particles move apart. Some of the heat supplied goes into this change."}</p>
     <p><b>Isobaric.</b> Pressure stays fixed and W = P(${x}₂ − ${x}₁).</p>
     <p><b>Isochoric.</b> Lock the piston. Heating raises pressure at fixed ${size}. All heat goes into internal energy.</p>
     <p><b>Adiabatic.</b> Insulate the gas. Q = 0 and entropy stays constant along this reversible path. ${ideal ? `${flat ? "TA and PA²" : "TV<sup>2/3</sup> and PV<sup>5/3</sup>"} stay constant too.` : "Try halving the " + size + " and compare the final temperature with the ideal gas."}</p>`;
@@ -35,8 +39,9 @@ export function guide(name, dim = 3, model = "ideal") {
     <p>Reverse the cycle to move heat uphill. Cooling gives COP = T<sub>c</sub>/(Tₕ − T<sub>c</sub>) and heating gives Tₕ/(Tₕ − T<sub>c</sub>). These are reversible limits. Playback speed cannot predict power.</p>`;
 
   return `<p><b>${dim}D ${equation}</b></p>
-    <p>${pressure} times ${size} in ${unit} gives joules. The gauge uses the selected equation of state, with R ≈ 8.31446 J/(mol K). Each path is reversible and keeps the amount of monatomic gas fixed.</p>
-    ${{ "ideal-gas": gas, "first-law": first, carnot: engine }[name]}
+    <p>The live equation substitutes the current temperature T in kelvin, amount n in moles and ${size} ${x} in ${unit}.${ideal ? " The ideal model ignores a and b." : ` Molar ${size} is v = ${x}/n.`} R ≈ 8.31446 J/(mol K).</p>
+    <p>${pressure} times ${size} in ${unit} gives joules. Each path is reversible and keeps the amount of monatomic gas fixed.</p>
+    ${{ "ideal-gas": piston, "first-law": first, carnot: engine }[name]}
     ${corrections}
     <h3>Energy balance</h3>
     <p>Each direction of motion contributes nRT/2, so U = ${kinetic}${ideal ? "" : " − na/v"}. Heat into the gas and work by it count as positive. ΔU = Q − W, with W = ∫ P d${x}. The arrows show heat flow for the current leg.</p>

@@ -59,11 +59,14 @@ with sync_playwright() as playwright:
     page.select_option("#kind", "adiabatic")
     assert page.is_visible("#piston ellipse")
     assert "476.2 K" in page.inner_text("#readings")
+    assert "PV = nRT" == page.text_content("#equation")
+    assert "1.00 × 8.31446 × 476.2" in page.text_content("#substitution")
+    assert page.is_hidden("#a") and page.is_hidden("#b")
     page.click('#dim button[value="2"]')
     assert page.is_hidden("#piston ellipse")
     assert page.input_value("#volume") == "8" and chamber_colours(page) == dark
     assert "600.0 K" in page.inner_text("#readings")
-    assert "PA = nRT" in page.inner_text("#caption")
+    assert "PA=nRT" in "".join(page.text_content("#equation").split())
     assert "Area" in page.inner_text("#volume-control") and "m²" in page.inner_text("#volume-control")
     for selector in ["#stage", "#chart", "#readings"]:
         labels = page.text_content(selector)
@@ -223,6 +226,54 @@ with sync_playwright() as playwright:
     diagram = "".join(ET.parse(event.value.path()).getroot().itertext())
     assert "Rayleigh" in diagram and "Speed (m/s)" in diagram
 
+    # The two non-ideal models share the same gas, including the ideal limit.
+    page.set_viewport_size({"width": 1280, "height": 820})
+    page.goto(address + "#ideal-gas?model=virial&amount=2&volume=8&plot=corrections")
+    page.wait_for_selector("#kind")
+    assert "v = V/n ≈ 4 L/mol" in page.text_content("#equation")
+    assert "B₂ divided by (v)" in page.get_attribute("#equation", "aria-label")
+    assert "900 J·L/mol²" in page.inner_text("#a-control")
+    assert "0.80 L/mol" in page.inner_text("#b-control")
+    page.fill("#a", "0")
+    page.fill("#b", "0")
+    assert "Z = 1.0000" in page.text_content("#chart")
+    assert page.eval_on_selector_all("#chart rect", "bars => bars.length === 4 && bars.every(b => b.getAttribute('width') === '0')")
+    assert "623.58 kPa" in page.inner_text("#substitution")
+    assert "623.58 kPa" in page.inner_text("#readings")
+    page.fill("#a", "600")
+    page.fill("#b", "0.37")
+    assert "0.1369 L²/mol²" in page.inner_text("#coefficients")
+    b2 = page.inner_text('#coefficients [data-symbol="B₂"] dd span')
+    assert b2 in page.text_content("#substitution")
+    page.fill("#startT", "100")
+    assert "−0.35163 L/mol" in page.inner_text("#coefficients")
+    assert "0.1369 L²/mol²" in page.inner_text("#coefficients")
+    page.select_option("#model", "vdw")
+    assert page.is_hidden("#coefficients")
+    assert "divided by (4 − 0.37)" in page.get_attribute("#substitution", "aria-label")
+    page.click('#dim button[value="2"]')
+    assert "v = A/n ≈ 4 m²/mol" in page.text_content("#equation")
+    assert "600 J·m²/mol²" in page.inner_text("#a-control")
+    assert "Excluded area b" in page.inner_text("#b-control")
+    assert "N/m" in page.inner_text("#substitution")
+    page.click("#guide")
+    assert "a = 600 J·m²/mol²" in page.inner_text("article")
+    page.keyboard.press("Escape")
+    page.select_option("#model", "virial")
+    for name, field in [("first-law", "#route"), ("carnot", "#mode")]:
+        page.click(f'nav a[href^="#{name}"]')
+        page.wait_for_selector(field)
+        assert page.input_value("#a") == "600" and page.input_value("#b") == "0.37"
+        assert "0.1369 m⁴/mol²" in page.inner_text("#coefficients")
+    page.click("#share")
+    link = page.input_value("article input")
+    page.keyboard.press("Escape")
+    page.click("#reset")
+    assert page.input_value("#a") == "900" and page.input_value("#b") == "0.8"
+    page.goto(link)
+    page.wait_for_function("document.querySelector('#a').value === '600'")
+    assert page.input_value("#b") == "0.37"
+
     # A mouse drag cannot catch the browser scrolling and cancelling a touch.
     phone = browser.new_page(offline=True, is_mobile=True, has_touch=True,
                              viewport={"width": 390, "height": 844}, reduced_motion="reduce")
@@ -256,6 +307,8 @@ with sync_playwright() as playwright:
     assert phone.is_visible("#chart .density") and phone.is_visible("#motion")
     phone.tap("#correction-view")
     assert "Third virial" in phone.text_content("#chart")
+    assert phone.locator("#chart").bounding_box()["height"] >= 160
+    assert phone.eval_on_selector("#substitution", "el => el.scrollWidth <= el.clientWidth")
     assert phone.evaluate("document.body.scrollWidth <= innerWidth")
     browser.close()
 assert not errors, errors

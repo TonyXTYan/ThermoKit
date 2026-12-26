@@ -4,6 +4,7 @@ import { moveParticles, heightFor, travelHeight } from "./chamber.js";
 import { particleCount, refresh, resetParticles } from "./particles.js";
 import { speedChart, correctionChart } from "./distributions.js";
 import { pressureMax } from "./chart.js";
+import { equation, substitution, variables, coefficients } from "./equation.js";
 import { units } from "./units.js";
 import { guide, credits } from "./guide.js";
 
@@ -43,7 +44,16 @@ function view(showPlot) {
     button.setAttribute("aria-pressed", !chamberOnly && plot === button.value);
   }
 }
-narrow.onchange = () => view($(".stage").classList.contains("show-plot"));
+// Phone screens need the full stage width for the active instrument.
+function positionReadings() {
+  if (narrow.matches) $(".column").prepend($("#readings"));
+  else $(".law").append($("#readings"));
+}
+positionReadings();
+narrow.onchange = () => {
+  positionReadings();
+  view($(".stage").classList.contains("show-plot"));
+};
 $("#chamber-view").onclick = () => view(false);
 for (const button of document.querySelectorAll(".views [value]")) {
   button.onclick = () => {
@@ -101,6 +111,7 @@ function controls() {
       `<input id="${key}" type="range" min="${p.min}" max="${p.max}" step="${p.step}">`;
     return `<div class="control" id="${key}-control"><div><label for="${key}">${p.label}</label><output for="${key}"></output></div>${field}</div>`;
   }).join("");
+  $("#b-control").insertAdjacentHTML("afterend", '<dl id="coefficients" aria-label="Virial coefficients"></dl>');
   sync();
 }
 
@@ -112,6 +123,9 @@ function syncModel() {
   const query = new URLSearchParams();
   if (p.dim === "2") query.set("dim", "2");
   if (p.model !== "ideal") query.set("model", p.model);
+  for (const k of ["a", "b"]) {
+    if (p[k] !== demo.params[k].value) query.set(k, p[k]);
+  }
   $("#correction-view").hidden = p.model === "ideal";
   $("#plot-view").textContent = p.dim === "2" ? "P–A" : "P–V";
   $("#plot-view").title = p.dim === "2" ? "Pressure and area" : "Pressure and volume";
@@ -140,7 +154,9 @@ function sync() {
     if (spec.kind !== "range") continue;
     if (key === "volume") wrapper.querySelector("label").textContent = name;
     if (key === "expansion") wrapper.querySelector("label").textContent = name + " ratio";
-    const value = num(p[key], spec.step === 0.05 ? 2 : spec.step === 0.1 ? 1 : 0) + " " + (key === "volume" ? unit : spec.unit);
+    if (key === "b") wrapper.querySelector("label").textContent = "Excluded " + name.toLowerCase() + " b";
+    const suffix = { volume: unit, a: "J·" + unit + "/mol²", b: unit + "/mol" }[key] || spec.unit;
+    const value = num(p[key], spec.step < 0.1 ? 2 : spec.step === 0.1 ? 1 : 0) + " " + suffix;
     wrapper.querySelector("output").textContent = value;
     el.setAttribute("aria-valuetext", value);
   }
@@ -151,7 +167,7 @@ function change(settings) {
   const t = run.t;
   if (settings.dim && settings.dim !== run.params.dim) newSample();
   run.set(settings);
-  if (settings.dim || settings.model) syncModel();
+  if (["dim", "model", "a", "b"].some(k => k in settings)) syncModel();
   run.seek(t);
   sync();
   render();
@@ -167,8 +183,7 @@ function details({ kind, path, other, gas: state }) {
   if (demo === gas) {
     $("#line").textContent = kind === "isochoric" ? "The piston is locked. How does heating the gas change its pressure?" : demo.line;
     const law = { isothermal: "T fixed", isochoric: symbol + " fixed", isobaric: "P fixed", adiabatic: "No heat transfer" }[kind];
-    const equation = p.model === "ideal" ? `P${symbol} = nRT` : p.model === "vdw" ? "van der Waals" : "Virial through B₃";
-    $("#caption").innerHTML = `<b>${equation}</b><span>${law}</span>`;
+    $("#caption").innerHTML = `<strong>${upper(kind)}</strong><span>${law}</span>`;
     $("#legend").innerHTML = key("", upper(kind)) + key("dot", "Initial state") + (kind === "isochoric" ? "" : key("area", "Work"));
     $("#try p").textContent = {
       isothermal: `Halve the ${name.toLowerCase()} from 16 ${unit} to 8 ${unit}. What happens to the pressure? Expand back to 16 ${unit} and check the energy balance.`,
@@ -213,9 +228,42 @@ function playback() {
   $("#play").innerHTML = icon(playing ? "pause" : "play") + (playing ? "Pause" : run.t === run.end ? "Replay" : "Play");
 }
 
+// Keep the label nodes stable while the piston moves. Only numbers that
+// actually changed stay highlighted, fading once the value settles.
+const highlights = new WeakMap();
+function updateValues(list, rows) {
+  for (const [i, [symbol, label, value, unit]] of rows.entries()) {
+    let row = list.children[i];
+    if (!row) row = list.appendChild(document.createElement("div"));
+    if (row.dataset.symbol !== symbol || row.dataset.unit !== unit) {
+      row.dataset.symbol = symbol;
+      row.dataset.unit = unit;
+      const title = list.id === "coefficients" ? `<em>${symbol} = ${label}</em>` : `<em>${symbol}</em> ${label}`;
+      row.innerHTML = `<dt>${title}</dt><dd><span>${value}</span> ${unit}</dd>`;
+    } else {
+      const node = row.querySelector("span");
+      if (node.textContent === value) continue;
+      node.textContent = value;
+      clearTimeout(highlights.get(node));
+      node.classList.add("changing");
+      highlights.set(node, setTimeout(() => node.classList.remove("changing"), 350));
+    }
+  }
+}
+
+function showMath(element, markup) {
+  element.innerHTML = markup;
+  element.setAttribute("aria-label", element.textContent);
+}
+
 function render() {
   const f = run.frame, s = f.gas;
-  const { name, symbol, unit, pressure, pUnit } = units(s.dim);
+  const { name } = units(s.dim);
+  showMath($("#equation"), equation(s));
+  showMath($("#substitution"), substitution(s));
+  updateValues($("#readings"), variables(s));
+  $("#coefficients").hidden = s.model !== "virial";
+  if (s.model === "virial") updateValues($("#coefficients"), coefficients(s));
   stage.innerHTML = demo.pictures.stage(f, stage.classList.contains("free"), pressureMax(f));
   drawDots();
   $("#chart").innerHTML = plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
@@ -224,9 +272,7 @@ function render() {
     speeds: "Particle speeds and " + (s.dim === 2 ? "Rayleigh" : "Maxwell–Boltzmann") + " density",
     corrections: "Pressure corrections relative to an ideal gas" }[plot];
   $("#chart").setAttribute("aria-label", title + " diagram");
-  $("#readings").innerHTML = stat(pressure, "P", num(s.P), pUnit) + stat(name, symbol, num(s.V), unit) +
-    stat("Temperature", "T", num(s.T), "K") + stat("Amount", "n", num(s.n, 2), "mol") +
-    stat("Internal energy", s.model !== "ideal" ? "U" : s.dim === 2 ? "U = nRT" : "U = 3nRT/2", num(s.U), "J");
+  $("#internal").innerHTML = stat("Internal energy", s.model !== "ideal" ? "U" : s.dim === 2 ? "U = nRT" : "U = 3nRT/2", num(s.U), "J");
   $("#energy").innerHTML = stat("Heat", "Q", num(s.Q), "J") + stat("Work", "W", num(s.W), "J") + stat("Change in energy", "ΔU", num(s.dU), "J");
   if (demo !== gas) {
     time.value = run.t;
@@ -261,6 +307,7 @@ $("#reset").onclick = () => {
   plot = "pv";
   motion = !reduced.matches;
   view(false);
+  syncModel();
   sync();
   render();
 };
@@ -311,9 +358,10 @@ function show(title, content) {
   modal.showModal();
   modal.scrollTop = 0;
 }
-$("#guide").onclick = () => show(demo.title, guide(demo.name, run.frame.gas.dim, run.params.model));
+const currentGuide = () => guide(demo.name, run.frame.gas.dim, run.params.model, run.frame.gas);
+$("#guide").onclick = () => show(demo.title, currentGuide());
 $("#credits").onclick = () => {
-  show("Physics, references and credits", guide(demo.name, run.frame.gas.dim, run.params.model) + credits + "<pre></pre>");
+  show("Physics, references and credits", currentGuide() + credits + "<pre></pre>");
   $("pre").textContent = $("#notices").textContent;
 };
 $("#close").onclick = () => modal.close();
