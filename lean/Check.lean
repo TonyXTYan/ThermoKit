@@ -17,7 +17,11 @@ private def coverage : List (String × Name) :=
    ("brayton", `ThermoKit.Brayton), ("combustion", `ThermoKit.Burner),
    ("ramjet", `ThermoKit.Ramjet), ("staged-combustion", `ThermoKit.Rocket),
    ("rankine", `ThermoKit.Rankine), ("refrigeration", `ThermoKit.Refrigeration),
-   ("vortex", `ThermoKit.Vortex)]
+   ("vortex", `ThermoKit.Vortex), ("entropy", `ThermoKit.Entropy),
+   ("mixing", `ThermoKit.Mixing), ("boltzmann", `ThermoKit.Boltzmann),
+   ("brownian", `ThermoKit.Brownian), ("ising", `ThermoKit.Ising),
+   ("quantum", `ThermoKit.Quantum), ("radiation", `ThermoKit.Radiation),
+   ("phases", `ThermoKit.Phases)]
 
 run_cmd
   let registry ← IO.Process.run {

@@ -164,7 +164,7 @@ test("3D slide views use the same camera for each Stirling drive", () => {
 test("each projected lab keeps its apparatus and readings when the camera changes", () => {
   const deck = player();
   const labels = svg => Array.from(svg.matchAll(/<text [^>]*>([^<]*)<\/text>/g), m => m[1]);
-  for (const { name } of labs) {
+  for (const { name } of labs.filter(d => !d.stats)) {
     const render = opts => deck["thermokit-" + name].svg({ time:1.3, ...opts }, box);
     const home = render({});
     assert.match(home, /class="orbit-model"/, name);

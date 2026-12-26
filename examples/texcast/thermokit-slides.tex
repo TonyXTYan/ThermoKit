@@ -64,4 +64,77 @@
 
     \From{3}{At 400 K the slopes $1/T$ agree. Heat flow stops even though the argon now holds twice as much energy.}}
 \end{tcslide}
+\begin{tcslide}[name=entropy,steps=2]{Why do small systems fluctuate?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={n=3,share=100,speed=slow,time=0},
+    at={2}{time=16,duration=8}]{thermokit-entropy}
+  \Column{
+    \From{1}{Six quanta, six oscillators. Compare the number of ways to put all six quanta in A with the number of ways to share them equally.}
+
+    \From{2}{A pair of rings marks each successful exchange. Watch for a move that decreases the entropy of the split.}}
+\end{tcslide}
+
+\begin{tcslide}[name=mixing,steps=2]{Does the gas remember its side?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={mode=distinct,time=0},at={2}{time=2,duration=5}]{thermokit-mixing}
+  \Column{
+    \From{1}{Two distinct gases occupy equal volumes at the same temperature and pressure.}
+
+    \From{2}{Each species can now occupy twice its initial volume. Why would the bulk entropy gain vanish for identical gases?}}
+\end{tcslide}
+
+\begin{tcslide}[name=boltzmann,steps=2]{Can an excited level win?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={picture=population,T=400,g=1,time=48},
+    at={2}{g=3,duration=1}]{thermokit-boltzmann}
+  \Column{
+    \From{1}{Each atom sees six levels with spacing $\Delta/k_{\rm B}=250$ K. Compare the ground and first excited populations.}
+
+    \From{2}{Give the first excited level three states at the same energy. The level weight now includes a factor of three.}}
+\end{tcslide}
+
+\begin{tcslide}[name=brownian,steps=2]{How far does a tracer wander?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={time=1},at={2}{time=4,duration=5}]{thermokit-brownian}
+  \Column{
+    \From{1}{In a microscope we see two components of the displacement. Each contributes $2Dt$ to its mean square.}
+
+    \From{2}{Four times the elapsed time doubles the radius of the predicted RMS circle. Does every tracer stay inside it?}}
+\end{tcslide}
+
+\begin{tcslide}[name=ising,steps=2]{When does a magnet lose its order?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={start=up,temp=3.5,time=0},at={2}{time=45,duration=5}]{thermokit-ising}
+  \Column{
+    \From{1}{Every spin starts up. The bath is hotter than the infinite square lattice's critical temperature.}
+
+    \From{2}{One sweep attempts one flip per site on average. Compare the sizes of the up and down domains.}}
+\end{tcslide}
+
+\begin{tcslide}[name=quantum,steps=2]{How many particles fit in a state?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={offset=60,T=600,time=1},at={2}{time=9,duration=4}]{thermokit-quantum}
+  \Column{
+    \From{1}{Each square is an independent measurement at $(E-\mu)/(k_{\rm B}T)=0.1$.}
+
+    \From{2}{Compare the three rows. Which one never has two particles in the same single-particle state?}}
+\end{tcslide}
+
+\begin{tcslide}[name=radiation,steps=2]{Where does classical radiation fail?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={picture=radiance,probe=4,T=5800},at={2}{probe=-2,duration=5}]{thermokit-radiation}
+  \Column{
+    \From{1}{At long wavelengths Planck's law agrees closely with the classical prediction. Both axes are logarithmic.}
+
+    \From{2}{Follow the detector towards the ultraviolet. What happens to the two predictions beyond the thermal peak?}}
+\end{tcslide}
+
+\begin{tcslide}[name=phases,steps=2]{Why does the pressure stop rising?}
+  \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,width=88,height=56,
+    params={picture=isotherm,temp=0.85,volume=4},at={2}{volume=0.8,duration=5}]{thermokit-phases}
+  \Column{
+    \From{1}{Compress the vapour at $T=0.85T_c$. Find the first point where a droplet can coexist with the vapour.}
+
+    \From{2}{On the plateau compression changes the liquid fraction. Maxwell's equal areas select the coexistence pressure.}}
+\end{tcslide}
 \end{document}

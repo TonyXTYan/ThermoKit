@@ -8,12 +8,12 @@ python3 oracle/symbolic.py
 python3 oracle/models.py
 ```
 
-[Symbolic checks](../oracle/symbolic.py) simplify 90 residuals to exact
+[Symbolic checks](../oracle/symbolic.py) simplify 108 residuals to exact
 zero. They load only the list of lab names from the JavaScript registry.
 An unevaluated residual fails the check. Every registered lab must appear.
 
-[Reference calculations](../oracle/sympy_models.py) evaluate 15 selections
-of outputs across the same 14 labs. Stirling has two calculations. The
+[Reference calculations](../oracle/sympy_models.py) evaluate 23 selections
+of outputs across the same 22 labs. Stirling has two calculations. The
 [fixture checker](../oracle/models.py) compares those results with the
 [shared cases](../oracle/models.csv). Inputs are exact decimal strings.
 Closed forms use SymPy expressions, rounded to 50 significant digits.
@@ -46,6 +46,14 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 13 | Vortex tube | 5 | Cold and hot outlet temperatures, cooling per kilogram supplied |
 | 14 | Gamma Stirling | Counted in 6 | Instantaneous pressure, specific volume, mass-weighted temperature |
 | 15 | Temperature | 10 | Current temperatures of A and B, total entropy change (J/K) in 2D and 3D |
+| 16 | Entropy and microstates | 2 | Split probability, combined entropy in kB, forward kBT/ε for A |
+| 17 | Expansion and mixing | 2 | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases |
+| 18 | Boltzmann distribution | 2 | Partition function, mean level index, heat capacity in kB |
+| 19 | Brownian motion | 2 | Diffusivity (µm²/s), planar mean squared distance (µm²), RMS distance (µm) |
+| 20 | Ising magnet | 2 | Flip cost in J units, Metropolis acceptance, bulk zero-field order |
+| 21 | Quantum statistics | 3 | Bose–Einstein, Maxwell–Boltzmann and Fermi–Dirac mean occupancies |
+| 22 | Blackbody radiation | 2 | Planck and Rayleigh–Jeans radiance in W/(m² sr µm), emitted flux (W/m²) |
+| 23 | Liquid and vapour | 3 | Raw reduced pressures at a and b, integral of reduced pressure from a to b |
 
 Temperatures are in K. The gas and piston labs (1–5) use J and kPa·L,
 or N/m times m² for two-dimensional gas. Air cycles use specific energies

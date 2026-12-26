@@ -71,3 +71,22 @@ Run `python3 tests/browser.py` after building for the repeatable browser
 regressions. These include immediate touch reset, wheel gestures, projected
 apparatus exports and the short-phone case. Run `node --test tests/*.test.mjs`
 for the model and drawing checks, including the camera and TeXCast tests.
+
+## Statistical mechanics
+
+The statistics checks in [browser.py](../tests/browser.py) run with only
+the offline bundle supplied. They open all eight experiments through the
+navigation at 1322 × 930 and 390 × 844, switch through every chart, open
+each guide, and re-open the shared state. Each SVG and the results table
+must match the saved frame, including the new random sample. The desktop
+test also parses both downloaded SVGs for each experiment.
+
+* An off-centre partition put some markers on the wrong side in **Mixing**.
+  The diagram now clips particle symbols at the walls and maps the centres
+  using the same coordinates as the counters. A numerical test compares
+  the visible centres with the counts.
+* The handle in **Phases** jumped to maximum volume on contact. The grip
+  travels with the piston and keeps the offset from the grab point.
+* The wavelength ruler and the pressure plot use the same scales as the
+  controls. Tests tap the ruler on a phone and drag the piston on desktop.
+  Additional checks covered 320 px width and short tablet layouts.

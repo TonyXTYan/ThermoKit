@@ -122,13 +122,36 @@ gammaState[hot_,cold_,lead_,angle_] := Module[{travel, vh, vc, vp, p},
   {p, vh+vc, p (vh+vc)/airR}
 ]
 
+(* Excitation energy excludes the common zero point. *)
+solid[n_,q_,a_] := With[{w=Binomial[n+a-1,a] Binomial[n+q-a-1,q-a]},
+  {w/Binomial[2 n+q-1,q],Log[w],1/Log[(n+a)/(a+1)]}]
+mixing[n_,x_] := {-n Log[x],-n (x Log[x]+(1-x) Log[1-x]),0}
+levels[t_,gap_,g_] := Module[{j=Range[0,5],weights,z,mu},
+  weights = {1,g,1,1,1,1} Exp[-j gap/t];
+  z = Total[weights];
+  mu = Total[j weights]/z;
+  {z,mu,(gap/t)^2 (Total[j^2 weights]/z-mu^2)}
+]
+kb = 1380649/10^29;
+brownian[t_,r_,eta_,time_] := With[{d=kb t 10^21/(6 Pi eta r)},
+  {d,4 d time,Sqrt[4 d time]}]
+ising[t_,spin_,adj_,h_] := With[{delta=2 spin (adj+h)},
+  {delta,Min[1,Exp[-delta/t]],If[t<2/ArcSinh[1],(1-Sinh[2/t]^(-4))^(1/8),0]}]
+occupations[x_] := {1/(Exp[x]-1),Exp[-x],1/(Exp[x]+1)}
+spectrum[t_,w_] := With[{c=299792458,h=662607015/10^42,l=w/10^6},
+  {2 h c^2/(10^6 l^5 (Exp[h c/(l kb t)]-1)),2 c kb t/(10^6 l^4),
+   2 Pi^5 (kb t)^4/(15 h^3 c^2)}]
+rawPressure[t_,v_] := 8 t/(3 v-1)-3/v^2
+isotherm[t_,a_,b_] := {rawPressure[t,a],rawPressure[t,b],
+  8 t/3 Log[(3 b-1)/(3 a-1)] + 3/b-3/a}
+
 LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
-  If[id < 1 || id > 15, Return[$Failed]];
+  If[id < 1 || id > 23, Return[$Failed]];
   (* The original five-argument contact model is three-dimensional. *)
   If[id == 15 && Length[input] == 5, Return[LabResult[15,Append[input,3]]]];
   If[id == 15 && Length[input] == 7 && Take[input,-2] == {0,0},
     Return[LabResult[15,Take[input,5]]]];
-  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6}[[id]]},
+  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3}[[id]]},
     If[Length[input] < n || Length[input] > 7 ||
        !And @@ (TrueQ[# == 0] & /@ Drop[input,n]), Return[$Failed]]];
   {a,b,c,d,e,f,g} = PadRight[input,7];
@@ -142,7 +165,10 @@ LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
     5, fourStroke[a,b,c,d,e], 6, stirling[a,b,c,d],
     7, turbine[a,b,c,d,e], 8, burn[a,b], 9, jet[a,b,c],
     10, rocket[a,b,c], 11, steam[a,b,c,d], 12, chiller[a,b,c],
-    13, tube[a,b,c,d], 14, gammaState[a,b,c,d], 15, contact[a,b,c,d,e,f], _, $Failed]
+    13, tube[a,b,c,d], 14, gammaState[a,b,c,d], 15, contact[a,b,c,d,e,f],
+    16, solid[a,b,c], 17, mixing[a,b], 18, levels[a,b,c], 19, brownian[a,b,c,d],
+    20, ising[a,b,c,d], 21, occupations[a], 22, spectrum[a,b], 23, isotherm[a,b,c],
+    _, $Failed]
 ]
 End[]
 EndPackage[]

@@ -1,3 +1,4 @@
+import { statistics } from "./statistics.js";
 import { choice, define, range } from "./kit/define.js";
 import { state, process, paths, carnot, defaultInteractions } from "../js/thermo.js";
 import { hottest, gasFloor, firstFloor, hotFloor, coldLimits } from "./temperature.js";
@@ -154,4 +155,4 @@ const processLabs = systems.map(spec => define({
   },
 }));
 
-export const labs = [gas, temperature, first, engine, machine, ...processLabs];
+export const labs = [gas, temperature, first, engine, machine, ...processLabs, ...statistics];

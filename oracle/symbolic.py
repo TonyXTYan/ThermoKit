@@ -322,6 +322,55 @@ def vortex():
           - (1-epsilon+f*epsilon)*(T-isentropic))
 
 
+def statistical_mechanics():
+    # Einstein solid. A neighbouring quantum changes the multiplicity
+    # by exactly the factor used for the finite temperature difference.
+    q,n = s.symbols("q n", integer=True, positive=True)
+    w = s.binomial(q+n-1,q)
+    check("entropy", "neighbour ratio", s.expand_func(w.subs(q,q+1)/w) - (q+n)/(q+1))
+    u = s.Symbol("u", positive=True)
+    limit = (1+u)*s.log(1+u)-u*s.log(u)
+    check("entropy", "limiting slope", limit.diff(u)-s.log((1+u)/u))
+
+    x = s.Symbol("x", positive=True)
+    h = -x*s.log(x)-(1-x)*s.log(1-x)
+    check("mixing", "equal fractions", h.subs(x,s.Rational(1,2))-s.log(2))
+    check("mixing", "strict concavity on (0,1)", h.diff(x,2)+1/(x*(1-x)))
+
+    # z = exp(-gap/kT). The log derivative generates energy cumulants.
+    z,g = s.symbols("z g", positive=True)
+    weights = [1,g*z,z**2,z**3,z**4,z**5]
+    Z = sum(weights)
+    mean = sum(i*w for i,w in enumerate(weights))/Z
+    second = sum(i*i*w for i,w in enumerate(weights))/Z
+    check("boltzmann", "mean energy", z*s.log(Z).diff(z)-mean)
+    check("boltzmann", "fluctuations", z*mean.diff(z)-(second-mean**2))
+
+    D,t,r = s.symbols("D t r", positive=True)
+    radial = r/(2*D*t)*s.exp(-r*r/(4*D*t))
+    check("brownian", "normalised radial density", s.integrate(radial,(r,0,s.oo))-1)
+    check("brownian", "observed mean square", s.integrate(r*r*radial,(r,0,s.oo))-4*D*t)
+
+    spin,neighbours,field = s.symbols("spin neighbours field", real=True)
+    local = -spin*(neighbours+field)
+    check("ising", "single flip", local.subs(spin,-spin)-local-2*spin*(neighbours+field))
+    check("ising", "critical coupling", s.sinh(s.log(1+s.sqrt(2))).rewrite(s.exp)-1)
+    for name, partition, occupancy in [
+        ("Bose", 1/(1-z), z/(1-z)), ("Maxwell", s.exp(z), z), ("Fermi", 1+z, z/(1+z))
+    ]:
+        check("quantum", name, z*s.log(partition).diff(z)-occupancy)
+
+    check("radiation", "classical limit", s.limit(x/(s.exp(x)-1),x,0)-1)
+    scaled = x**5/(s.exp(x)-1)
+    check("radiation", "Wien stationary point", scaled.diff(x)*x/scaled-5+x/(1-s.exp(-x)))
+
+    v = s.Symbol("v", positive=True)
+    p = 8*t/(3*v-1)-3/v**2
+    for i in (1,2):
+        check("phases", "critical derivative", p.diff(v,i).subs({v:1,t:1}))
+    check("phases", "Maxwell area primitive", (8*t/3*s.log(3*v-1)+3/v).diff(v)-p)
+
+
 def main():
     counts.clear()
     gas_equations()
@@ -334,6 +383,7 @@ def main():
     propulsion()
     real_fluids()
     vortex()
+    statistical_mechanics()
 
     # Consult the JavaScript registry for names only. A new or renamed lab
     # must have an explicit independent derivation before this can pass.

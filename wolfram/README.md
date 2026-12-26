@@ -31,6 +31,11 @@ The symbolic expressions assume their physical domain and allow symbols
 for continuous quantities. Use integer selectors. The four-stroke
 integral needs numeric settings.
 
+Models 16 through 23 cover statistical mechanics. The notebook includes
+one example of each. Try `N[LabResult[16,{16,32,16}]]` for equal sharing
+between two Einstein solids, then change the last number to 12. To compare
+the three single-state population laws evaluate `N[LabResult[21,{0.8}]]`.
+
 ## Batch checks
 
 Run either command from the repository root. The script exits with a
@@ -41,7 +46,7 @@ wolframscript -file wolfram/Check.wls
 mathics -q -f wolfram/Check.wls
 ```
 
-[Check.wls](Check.wls) evaluates 25 symbolic identities and compares the
+[Check.wls](Check.wls) evaluates 33 symbolic identities and compares the
 package's three outputs for every row of the [shared table](../oracle/models.csv).
 For example, it checks hydrogen balance for both fuels and expresses the
 shortfall from maximum vortex cooling as a non-negative square at a fixed

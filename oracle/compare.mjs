@@ -14,6 +14,15 @@ import { rankine, refrigeration } from "../js/fluids.js";
 import { vortex } from "../js/vortex.js";
 import { contact } from "../js/contact.js";
 
+import { einstein } from "../js/entropy.js";
+import { mixingEntropy } from "../js/mixing.js";
+import { boltzmann } from "../js/boltzmann.js";
+import { diffusion } from "../js/brownian.js";
+import { flipCost, acceptance, spontaneous } from "../js/ising.js";
+import { quantum } from "../js/quantum.js";
+import { radiation } from "../js/radiation.js";
+import { pressure } from "../js/phases.js";
+
 const steam = [[250,40,100,85], [160,60,200,70], [300,30,0,100], [207,44,65,90]];
 const refrigerant = [[-10,40,80], [-30,55,60], [10,25,100], [2,37,93]];
 
@@ -32,7 +41,8 @@ export const fluidCases = [
 
 export const models = ["ideal-gas","first-law","carnot","engines","four-stroke",
   "stirling","brayton","combustion","ramjet","staged-combustion","rankine",
-  "refrigeration","vortex","stirling","temperature"];
+  "refrigeration","vortex","stirling","temperature",
+  "entropy","mixing","boltzmann","brownian","ising","quantum","radiation","phases"];
 
 export function fluidMatch({id,inputs}, controls) {
   if (controls.id !== id) return false;
@@ -40,7 +50,7 @@ export function fluidMatch({id,inputs}, controls) {
   return inputs.slice(0,id === 11 ? 4 : 3).every((h,i) => Math.abs(h-path.states[i].h) < 1e-9);
 }
 
-const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6];
+const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3];
 
 // Zero-based columns for the flags and three-way selectors.
 const flags = {3:5, 4:0, 5:0, 7:3, 8:0};
@@ -137,6 +147,32 @@ export function javascript({id,inputs}) {
       const {ta,tb,ds} = contact({ta:a,tb:b,na:c,nb:d,dim:f},e);
       return [ta,tb,ds];
     }
+    case 16: {
+      const {probability,entropy,temperature} = einstein(a,b,c);
+      return [probability,entropy,temperature];
+    }
+    case 17: return ["vacuum","distinct","same"].map(mode=>mixingEntropy(mode,a,b));
+    case 18: {
+      const {Z,mean,C} = boltzmann({T:a,gap:b,g:c});
+      return [Z,mean,C];
+    }
+    case 19: {
+      const D = diffusion(a,b,c), msd = 4*D*d;
+      return [D,msd,Math.sqrt(msd)];
+    }
+    case 20: {
+      const delta = flipCost(b,c,d);
+      return [delta,acceptance(delta,a),spontaneous(a)];
+    }
+    case 21: {
+      const {be,mb,fd} = quantum({x:a});
+      return [be,mb,fd];
+    }
+    case 22: {
+      const {planck,rj,flux} = radiation({T:a,wavelength:b});
+      return [planck,rj,flux];
+    }
+    case 23: return [pressure(a,b),pressure(a,c),8*a/3*Math.log((3*c-1)/(3*b-1))+3/c-3/b];
     default: throw new RangeError("Unknown lab calculation");
   }
 }

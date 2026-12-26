@@ -1,12 +1,12 @@
-// Two workspaces share one set of controls and playback. The burner is
+// Three workspaces share one set of controls and playback. The burner is
 // a view of the turbine, with a separate component for older links and slides.
 export function navigation(experiments) {
   const groups = document.querySelector("#groups");
   const tabs = document.querySelector("#lab-tabs");
   const picker = document.querySelector("#lab-picker");
   const labs = experiments.filter(lab => lab.name !== "combustion");
-  const group = lab => ["ideal-gas","temperature","first-law"].includes(lab.name) ? "gas" : "engines";
-  const last = { gas: "ideal-gas", engines: "carnot" };
+  const group = lab => lab.stats ? "statistics" : ["ideal-gas","temperature","first-law"].includes(lab.name) ? "gas" : "engines";
+  const last = { gas: "ideal-gas", engines: "carnot", statistics:"entropy" };
   tabs.innerHTML = labs.map(lab => `<a data-lab="${lab.name}">${lab.tab}</a>`).join("");
   const links = [...tabs.querySelectorAll("a")];
   picker.onchange = () => {
@@ -20,7 +20,7 @@ export function navigation(experiments) {
     last[active] = current;
     for (const [i, lab] of labs.entries()) {
       const link = links[i];
-      const shared = current === "brayton" && lab.name === current
+      const shared = lab.stats || demo.stats ? [] : current === "brayton" && lab.name === current
         ? Object.keys(lab.params) : ["dim","model","a","b","colour","startT"];
       const query = new URLSearchParams();
       if (demo.steady && lab.name === current) query.set("detail","burner");

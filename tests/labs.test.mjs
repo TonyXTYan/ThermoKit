@@ -96,7 +96,7 @@ function checkSystemFrame(run) {
   }
 }
 
-for (const demo of labs) {
+for (const demo of labs.filter(d => !d.stats)) {
   test(`${demo.name} settings, playback and SVG stay in range`, () => {
     const run = new Run(demo, {}, { seed: 1 });
     for (const [name, spec] of Object.entries(demo.params)) {
@@ -137,7 +137,7 @@ for (const demo of labs) {
 }
 
 test("all lab views use symbolic geometry with the same physical state", () => {
-  for (const demo of labs) {
+  for (const demo of labs.filter(d => !d.stats)) {
     const run = new Run(demo);
     for (const t of [.4,1.5,2.7,3.8]) {
       run.seek(t);

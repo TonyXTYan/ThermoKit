@@ -361,18 +361,61 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 article .contact-tex { margin:12px auto; font-size:20px }
 /* Leave room for both heat labels below the cells on short screens. */
 @media(min-width:701px) and (max-width:999px) and (min-height:701px) {
-  :root:has(main.contact) { --view:clamp(590px,69svh,640px) }
+  :root:has(main.contact,main.stats) { --view:clamp(590px,69svh,640px) }
 }
 @media(min-width:701px) and (max-width:999px) and (max-height:819px),
       (min-width:1000px) and (max-height:715px) {
-  :root:has(main.contact) { scroll-padding-top:var(--head) }
-  .contact .stage { position:relative; top:0; height:auto; gap:8px }
-  .contact .instruments { flex:none; grid-template-rows:auto }
-  .contact #stage,.contact #chart { flex:none; height:clamp(194px,21vw,240px) }
+  :root:has(main.contact,main.stats) { scroll-padding-top:var(--head) }
+  :is(.contact,.stats) .stage { position:relative; top:0; height:auto; gap:8px }
+  :is(.contact,.stats) .instruments { flex:none; grid-template-rows:auto }
+  :is(.contact,.stats) :is(#stage,#chart) { flex:none; height:clamp(194px,21vw,240px) }
 }
 #stage:not(.rotating) .thermal-switch { cursor:pointer }
 #scenarios { display:flex; gap:4px; margin-block:4px; flex-wrap:wrap; justify-content:center }
 #scenarios button { font-size:13px; padding-inline:8px }
 @media(max-width:370px), (min-width:1000px) and (max-width:1140px) {
   #scenarios button { font-size:12px; padding-inline:4px }
+}
+
+/* Statistics shares the apparatus, chart and transport with the thermal labs. */
+.stats #equation { width:100%; font-size:clamp(21px,2vw,28px) }
+.stats #equation svg { max-height:78px }
+.stats #internal { display:none }
+.stats #readings { flex-wrap:wrap; row-gap:6px }
+.stats #readings>div { padding-inline:clamp(8px,1.15vw,20px) }
+.stats #substitution { min-height:1.2em }
+.stats #stage,.stats #chart { overflow:hidden }
+.stats .stat-options,#stat-presets { display:flex; gap:4px; flex-wrap:wrap; justify-content:center }
+.stat-options button,#stat-presets button { padding-inline:8px; font-size:13px }
+.stat-options button { flex:1 0 auto }
+.stats .views { flex-wrap:wrap }
+.stats #leg { width:134px }
+@media(min-width:1220px) and (max-width:1440px) {
+  header { gap:10px; padding-inline:2vw }
+  #lab-tabs { padding-left:8px }
+  #lab-tabs a { padding-inline:5px }
+  #groups a { padding-inline:8px }
+}
+@media(max-width:700px) {
+  #lab-picker { max-width:calc(100% - 213px); min-width:0; padding-inline:3px }
+  .stats #readings>div { padding:0; display:grid; gap:0; justify-items:start }
+  .stats #readings>div:nth-child(4) { grid-column:auto; order:0 }
+  .stats #readings>div:last-child:nth-child(odd) { grid-column:1/-1; display:flex }
+  .stats #leg { width:100%; text-align:center }
+  .stats #substitution { font-size:clamp(14px,4vw,17px) }
+  .stats #equation svg { max-height:58px }
+  .stats .stage { height:auto; position:relative; top:0 }
+  .stats .instruments { flex:none }
+  .stats #stage,.stats #chart { flex:none; height:min(60vw,290px) }
+  :root:has(main.stats) { scroll-padding-top:var(--head) }
+}
+@media(max-width:370px) {
+  #lab-picker { max-width:calc(100% - 184px); font-size:14px }
+  #stat-presets button { font-size:12px; padding-inline:5px }
+}
+.stats.inspect :is(#stage,#chart) { cursor:ew-resize; touch-action:pan-y }
+@media(max-width:700px) and (min-height:780px) {
+  .stats .stage { position:sticky; top:var(--head); min-height:0 }
+  .stats #stage,.stats #chart { height:clamp(192px,26svh,248px) }
+  :root:has(main.stats) { scroll-padding-top:calc(var(--head) + 560px) }
 }

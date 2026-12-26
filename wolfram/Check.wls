@@ -64,6 +64,18 @@ zero["Refrigeration COP", (h2-h3)/(h2-h1)-
 (* A prescribed non-negative gap gives a global maximum at f = 1/2. *)
 zero["Vortex cooling deficit", gap/4 - f (1-f) gap - gap (f-1/2)^2];
 
+(* Count all energy splits for a small pair of Einstein solids. *)
+zero["Normalised splits", Sum[Binomial[2+j,j] Binomial[8-j,6-j],{j,0,6}]-Binomial[11,6]];
+zero["Mixing curvature", D[-x Log[x]-(1-x) Log[1-x],{x,2}]+1/(x (1-x))];
+zero["Two-level energy variance", z D[z/(1+z),z]-z/(1+z)^2];
+zero["Planar diffusion", ThermoKit`LabResult[19,{t,r,vis,time}][[2]]-
+  4 time ThermoKit`LabResult[19,{t,r,vis,time}][[1]]];
+zero["Flip energy", -(-spin) (neighbours+field)+spin (neighbours+field)-2 spin (neighbours+field)];
+zero["Fermi occupation", z D[Log[1+z],z]-z/(1+z)];
+zero["Rayleigh-Jeans limit", Limit[x/(Exp[x]-1),x->0]-1];
+zero["Maxwell integrand", D[ThermoKit`LabResult[23,{t,v,w}][[3]],w]-
+  ThermoKit`Private`rawPressure[t,w]];
+
 (* Some importers return numbers, others return strings. Only parse
    decimal literals. Do not evaluate arbitrary content from the CSV. *)
 decimal[x_?NumberQ] := x;
@@ -75,7 +87,7 @@ If[!ListQ[rows] || Length[rows] < 2 || First[rows] =!=
 cases = Map[decimal, Rest[rows], {2}];
 If[!FreeQ[cases,$Failed] || !And @@ (Length[#] == 11 & /@ cases),
   Print["Invalid numeric fields"]; Quit[1]];
-check["Reference coverage", Union[First /@ cases] === Range[15]];
+check["Reference coverage", Union[First /@ cases] === Range[23]];
 check["Invalid flags", ThermoKit`LabResult[8,{3/2,4}] === $Failed];
 tested = 0;
 Do[
@@ -87,6 +99,6 @@ Do[
     And @@ MapThread[Abs[#1-#2] <= tol Max[1,Abs[#2]] &, {result,reference}]];
   tested++,
   {row,cases}];
-check["All checks completed", proofs == 25 && tested == Length[cases]];
+check["All checks completed", proofs == 33 && tested == Length[cases]];
 Print[proofs, " identities, ", tested, " reference cases, ", failures, " failures"];
 Quit[If[failures == 0, 0, 1]];

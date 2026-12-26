@@ -8,6 +8,7 @@ from playwright.sync_api import sync_playwright
 bundle = Path(__file__).resolve().parents[1] / "dist" / "index.html"
 address = "http://localhost/thermokit/"
 errors = []
+statistics = ("entropy", "mixing", "boltzmann", "brownian", "ising", "quantum", "radiation", "phases")
 
 
 def serve(route):
@@ -19,7 +20,7 @@ def serve(route):
 
 
 def select_lab(page, name):
-    group = "gas" if name in ["ideal-gas", "temperature", "first-law"] else "engines"
+    group = "statistics" if name in statistics else "gas" if name in ["ideal-gas", "temperature", "first-law"] else "engines"
     tab = f'#groups a[data-group="{group}"]'
     if not page.get_attribute(tab, "aria-current"):
         page.click(tab)
@@ -79,6 +80,96 @@ def chamber_colours(page):
         swatch.remove();
         return colours;
     }""")
+
+
+def check_statistics(browser, mobile=False):
+    device = {"width": 390, "height": 844} if mobile else {"width": 1322, "height": 930}
+    page = browser.new_page(viewport=device, is_mobile=mobile, has_touch=mobile,
+                            reduced_motion="reduce", offline=True)
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("**/*", serve)
+    page.set_default_timeout(3500)
+    page.goto(address)
+    activate = page.tap if mobile else page.click
+    for name in statistics:
+        select_lab(page, name)
+        assert page.is_visible("#stage") and page.is_hidden("#rotate")
+        assert page.locator("#equation svg path").count() > 1
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+        assert page.is_visible("#timeline") == (name not in ("radiation", "phases"))
+        if page.is_visible("#timeline"):
+            activate("#resample")
+            activate("#next")
+            assert float(page.input_value("#time")) > 0
+            activate("#previous")
+            assert float(page.input_value("#time")) == 0
+        for button in page.locator(".stat-plot").all():
+            button.tap() if mobile else button.click()
+            assert button.get_attribute("aria-pressed") == "true" and page.is_visible("#chart")
+            assert page.locator("#chart path").count() > 1
+        if mobile:
+            activate("#chamber-view")
+        if name == "brownian":
+            page.fill("#time", "3")
+            before = page.inner_text("#energy")
+            activate("#stat-presets button:last-child")
+            assert before == page.inner_text("#energy")
+            page.fill("#stat-radius", "1")
+            assert page.input_value("#time") == "3" and page.inner_text("#energy") != before
+        elif name == "mixing":
+            activate('#stat-mode button[value="same"]')
+            assert "0.00 kB" in page.inner_text("#energy")
+        elif name == "entropy":
+            page.fill("#time", "317")
+            activate("#stat-presets button:first-child")
+            assert page.input_value("#stat-n") == "3"
+            page.fill("#time", "16")
+        if not mobile:
+            for selector in ["#save", "#save-stage"]:
+                with page.expect_download() as event:
+                    activate(selector)
+                root = ET.parse(event.value.path()).getroot()
+                assert root.tag.endswith("svg") and "var(" not in ET.tostring(root, encoding="unicode")
+        snapshot = [page.inner_html(s) for s in ("#stage", "#chart", "#energy")]
+        activate("#share")
+        url = page.input_value("article input")
+        assert ("seed=43" in url) == page.is_visible("#timeline")
+        activate("#close")
+        page.goto(url)
+        page.wait_for_function("document.querySelector('#lab-picker').value === location.hash.slice(1).split('?')[0]")
+        page.wait_for_timeout(60)
+        assert snapshot == [page.inner_html(s) for s in ("#stage", "#chart", "#energy")], name
+        activate("#reset")
+        activate("#guide")
+        assert page.locator("article svg path").count() > 1
+        activate("#close")
+
+    # A grab on the piston handle must not jump to the pointer's absolute volume.
+    def point(x, y):
+        return page.eval_on_selector("#stage", """(s, p) => {
+            const pt = new DOMPoint(...p).matrixTransform(s.getScreenCTM());
+            return [pt.x, pt.y];
+        }""", [x, y])
+    page.evaluate("scrollTo(0,0)")
+    if mobile:
+        page.touchscreen.tap(*point(297, 85))
+        assert abs(float(page.input_value("#stat-volume"))-3) < .04
+    else:
+        page.mouse.move(*point(203, 126))
+        page.mouse.down()
+        assert page.input_value("#stat-volume") == "1.5"
+        page.mouse.move(*point(295, 126))
+        page.mouse.up()
+        assert abs(float(page.input_value("#stat-volume"))-2.5) < .025
+    select_lab(page,"radiation")
+    page.evaluate("scrollTo(0,0)")
+    (page.touchscreen.tap if mobile else page.mouse.click)(*point(255, 263))
+    assert abs(float(page.input_value("#stat-probe"))-1) < .03
+    select_lab(page,"temperature")
+    assert page.is_visible("#scenarios") and not page.locator(".stat-plot").count()
+    select_lab(page,"engines")
+    assert page.is_visible("#rotate") and page.is_hidden("#stat-presets")
+    page.close()
 
 
 with sync_playwright() as playwright:
@@ -1219,6 +1310,8 @@ with sync_playwright() as playwright:
     assert phone.is_visible("#rotate") and phone.get_attribute("#rotate", "aria-pressed") == "true"
     assert phone.locator("#dim button").all_text_contents() == ["3D", "2D"]
     assert phone.get_attribute("#next", "aria-label") == "Next corner"
+    check_statistics(browser)
+    check_statistics(browser, mobile=True)
     browser.close()
 assert not errors, errors
 print("Browser passed with only the standalone document supplied")

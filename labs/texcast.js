@@ -28,7 +28,7 @@ function settings(demo, values) {
   if (name !== "stage" && !plots.includes(name)) throw new RangeError(`Unknown picture for ${demo.name}: ${name}`);
   return {
     params: settle(demo, params), theme, picture: name, time: time == null ? null : +time,
-    play: time == null && !off(play) && (name === "stage" || !(demo === gas || demo.steady || demo.name === "vortex")),
+    play: !demo.static && time == null && !off(play) && (name === "stage" || !(demo === gas || demo.steady || demo.name === "vortex")),
     depth: !off(depth), plot: plots.includes(plot) ? plot : undefined,
     camera: !off(depth) && (depth==="3d" || depth==="perspective" || yaw!=null || pitch!=null)
       ? cameraState(yaw,pitch,depth==="3d" || depth==="perspective") : undefined,
@@ -64,6 +64,10 @@ function populate(svg, frame, seconds) {
 function pictureOf(run, options, seconds) {
   const { demo } = run;
   const { picture } = options;
+  if (demo.stats) {
+    const frame = {...run.frame,params:run.params,light:options.theme==="light",plot:picture==="stage" ? options.plot ?? demo.plots[0] : picture};
+    return picture==="stage" ? demo.pictures.stage(frame) : demo.pictures.chart(frame,picture);
+  }
   const depth = options.depth && !(demo.name==="temperature" && run.frame.gas.dim===2);
   const frame = { ...run.frame, depth, light:options.theme==="light", camera:projectionCamera(depth,options.camera), plot:options.plot, front: !depth };
   if (picture === "stage") {
@@ -109,7 +113,7 @@ function draw(run, settings, box, themes, prefix, seconds = 0) {
 let serial = 0;
 function mount(demo, el, values, box, themes) {
   const prefix = `thermo-${++serial}-`;
-  const run = new Run(demo);
+  const run = new Run(demo, {}, {seed:42});
   const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
   let options, id, last, seconds = 0, closed = false;
   const render = () => { el.innerHTML = draw(run, options, box, themes, prefix, seconds); };
@@ -156,7 +160,7 @@ export function components(themes) {
   return Object.fromEntries(labs.map(demo => [`thermokit-${demo.name}`, {
     svg(values, box) {
       const options = settings(demo, values);
-      const run = new Run(demo, options.params);
+      const run = new Run(demo, options.params, {seed:42});
       run.seek(options.time ?? start(demo));
       try { return draw(run, options, box, themes, `thermo-${demo.name}-`); }
       finally { run.close(); }

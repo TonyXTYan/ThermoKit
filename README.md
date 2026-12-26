@@ -1,14 +1,15 @@
 # ThermoKit
 
-Follow heat and work through a gas, a piston engine, a turbine, a rocket or a refrigerator.
+Follow heat and work through gases and engines, then explore how microscopic fluctuations give rise to thermodynamic laws.
 
 **Open [dist/index.html](dist/index.html) in a browser.** Download the raw file
-if you are reading this on GitHub. The single file contains all fourteen experiments,
+if you are reading this on GitHub. The single file contains all 22 experiments,
 diagrams, property tables, guides and credits. You can use it offline without
 installing software or fetching submodules.
 
-Choose **Gas** for gas laws, temperature and the first law, or **Engines** for power
-cycles, propulsion, combustion, refrigeration and the vortex tube. Append a
+Choose **Gas** for gas laws, temperature and the first law. **Engines** covers power
+cycles, propulsion, combustion, refrigeration and the vortex tube. Open **Stats**
+for eight statistical mechanics experiments. Append a
 fragment from the table to the address of the open file to go straight to
 that experiment.
 
@@ -28,9 +29,44 @@ that experiment.
 | Rankine | `#rankine` | Increase steam superheat. How much liquid leaves the turbine? |
 | Refrigeration | `#refrigeration` | Switch from cooling to heating. Where does the extra heat come from? |
 | Vortex tube | `#vortex` | Reduce the cold fraction. Compare **Outlets** and **Cooling**. Does colder air always mean more cooling? |
+| Entropy and microstates | `#entropy` | Choose **Tiny** and step away from an equal split. What happens to the entropy? |
+| Expansion and mixing | `#mixing` | Compare **Two gases** with **Same gas**. What happens to the bulk entropy gain? |
+| Boltzmann distribution | `#boltzmann` | Select **Triplet**. Why is the first excited level more populated than the ground level? |
+| Brownian motion | `#brownian` | Pause at 3 s. Double the bead radius and compare the mean squared distances. |
+| Ising magnet | `#ising` | Start with all spins up. Compare **Cold** and **Hot** after 50 sweeps. |
+| Quantum statistics | `#quantum` | Choose **Crowded**. Which particles can share a single state? |
+| Blackbody radiation | `#radiation` | Drag the wavelength probe from infrared to ultraviolet. Where does the classical prediction fail? |
+| Liquid and vapour | `#phases` | Drag the piston across the plateau. Compare the volume and mole fractions. |
+
+### Statistical mechanics
+
+Start with the two cells in **Temperature**, then open **Stats → Entropy**.
+The macroscopic gases approach a common temperature smoothly. The isolated
+Einstein solids exchange individual quanta. An equal energy split has the
+largest multiplicity, yet a small system often visits other splits.
+
+* [Counting, mixing and diffusion](docs/microstates.md) covers Monte Carlo
+  exchange, the Gibbs paradox and the Stokes–Einstein relation.
+* [Distributions](docs/stat-distributions.md) explains the six-level atom,
+  single-state occupations and the spectrum of a thermal cavity.
+* [Collective behaviour](docs/matter.md) derives the Ising flip rule and
+  the liquid–vapour coexistence construction.
+
+Six experiments run automatically unless motion is reduced. **New sample**
+starts a different reproducible run. **Share** saves the random seed and
+position. Use `#entropy?n=3&share=100&speed=slow&seed=42&t=16` to revisit
+one split. A step is an attempted transfer, a box crossing increment,
+a fresh batch, a Brownian time increment or a spin sweep, as labelled.
+Changes to Brownian settings preserve elapsed time. In the other sampled
+experiments, changing the preparation restarts the run. **Blackbody** and
+**Phases** show equilibrium states. Drag on the wavelength ruler, piston or
+graph to change the state directly. All eight experiments use fixed planar
+views. On narrow screens switch between the apparatus and plots above it.
+
+### Gas and engine views
 
 Temperature pairs **2D** with a plane and **3D** with an isometric cube.
-All other experiments have **Flat**, **Isometric** and **Perspective** views.
+The other gas and engine experiments have **Flat**, **Isometric** and **Perspective** views.
 In either projected view, select **Rotate**, then drag the diagram or
 focus it and use the arrow keys. Select **Rotate** again to lock the angle.
 **Home** or **Reset view** recentres the camera. Switching between projections
@@ -640,7 +676,11 @@ For the Brayton burner use `thermokit-combustion`. The temperature component
 takes `time=0` before contact and `time=1` at equilibrium. Set `dim=2`
 to use planar cells and the 2D equations. The default is `dim=3`. Its plots are
 `picture=slope`, `picture=equilibrium` and `picture=atoms`.
-The script draws the same SVG for the live player and the PDF stills.
+All eight Stats labs also have slides in the [example deck](examples/texcast/thermokit-slides.tex).
+Try `picture=probability,time=1500` for the exact and sampled Einstein
+distributions in `thermokit-entropy`. Stochastic components use seed 42 for
+repeatable slide frames. The script draws the same SVG for the live player
+and the PDF stills.
 
 ```latex
 \Component[in=figure,align=center,script=../../dist/thermokit-demos.js,
@@ -657,9 +697,9 @@ The script draws the same SVG for the live player and the PDF stills.
   halfway through the second leg. Leave it out to animate the HTML component,
   or add `play=off` to hold the initial state. Use TeXCast controls to drive
   parameters on a slide. The full lab page supplies the direct manipulation tools.
-* `theme=dark` selects the dark palette. All views default to isometric.
-  Pass `depth=flat` to show the front view. Every component also
-  accepts `depth=3d,yaw=24,pitch=37`. For changes between two and three
+* `theme=dark` selects the dark palette. Spatial views default to isometric.
+  Pass `depth=flat` to show the front view. Spatial components also
+  accept `depth=3d,yaw=24,pitch=37`. For changes between two and three
   gas dimensions use `types={dim=discrete}` to switch at the end of a step.
 
 ## Build and check
@@ -677,8 +717,8 @@ node tools/build.mjs --check
 node --test tests/*.test.mjs
 ```
 
-The Temperature lab and its guide use [LaTeX equations](tools/contact-equations.py)
-embedded as SVG. To regenerate the [equation module](labs/contact-tex.js)
+Temperature and the eight Stats labs use [LaTeX equations](tools/contact-equations.py)
+embedded as SVG. To regenerate the [Temperature](labs/contact-tex.js) and [Stats](labs/stat-tex.js) modules
 after editing those formulae, run `python3 tools/contact-equations.py`
 with pdfLaTeX, standalone, amsmath and Poppler’s pdftocairo installed,
 then rebuild. The normal build and the offline page need no TeX installation.
@@ -697,7 +737,7 @@ The standalone labs and Node.js tests read the bundled data directly.
 
 ## Physics verification
 
-All 14 labs have [Lean proofs](docs/lean.md), [SymPy derivations](docs/sympy.md),
+All 22 labs have [Lean proofs](docs/lean.md), [SymPy derivations](docs/sympy.md),
 [native Rust and WebAssembly calculations](docs/rust.md) and
 [Wolfram Language examples](wolfram/README.md). The browser still uses
 self-contained JavaScript. The [verification inventory](docs/verification.md)
@@ -711,6 +751,7 @@ also runs the formal, symbolic, fluid, Rust and Wolfram Language checks.
 
 Tony Yan proposed the temperature lab. OpenAI Codex designed and implemented
 the experiment, its animations, the lab guide and its verification checks.
+Codex also designed and built the eight statistical mechanics labs.
 Tony also credits **ChatGPT 6.3 Astra** for ThermoKit.
 
 ## Reuse

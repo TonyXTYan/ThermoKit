@@ -192,10 +192,69 @@ def _contact(a, b, na, nb, f, dim, _):
     return temps[A], temps[B], ds
 
 
+# Statistical mechanics references. Only observables are shared between
+# implementations. Sampling algorithms have separate distribution tests.
+KB = s.Rational("1.380649e-23")
+
+
+def _solid(n, total, a, *_):
+    def count(sites, energy):
+        return s.binomial(sites + energy - 1, energy)
+    w = count(n, a)*count(n, total-a)
+    return w/count(2*n, total), s.log(w), 1/s.log(count(n, a+1)/count(n, a))
+
+
+def _mixing(n, x, *_):
+    # Isothermal reversible routes to the same ideal-gas end states.
+    return n*s.log(1/x), n*x*s.log(1/x)+n*(1-x)*s.log(1/(1-x)), s.Integer(0)
+
+
+def _canonical(T, gap, g, *_):
+    beta = s.Symbol("beta", positive=True)
+    Z = sum(s.exp(-i*gap*beta) for i in range(6)) + (g-1)*s.exp(-gap*beta)
+    mean = -s.log(Z).diff(beta)/gap
+    capacity = s.log(Z).diff(beta, 2)*beta**2
+    return [f.subs(beta, 1/T) for f in [Z, mean, capacity]]
+
+
+def _diffusion(T, radius, eta, t, *_):
+    D = KB*T*10**21/(6*s.pi*eta*radius)
+    return D, 4*D*t, s.sqrt(4*D*t)
+
+
+def _magnet(temp, spin, neighbours, field, *_):
+    before = -spin*(neighbours+field)
+    delta = -2*before
+    tc = 2/s.asinh(1)
+    m = (1-s.sinh(2/temp)**-4)**s.Rational(1,8) if temp < tc else s.Integer(0)
+    return delta, s.Min(1,s.exp(-delta/temp)), m
+
+
+def _occupations(x, *_):
+    z = s.Symbol("z", positive=True)
+    return [(z*s.log(Z).diff(z)).subs(z,s.exp(-x)) for Z in (1/(1-z), s.exp(z), 1+z)]
+
+
+def _radiation(T, wavelength, *_):
+    h, c, lam = s.Rational("6.62607015e-34"), 299792458, wavelength/10**6
+    planck = 2*h*c**2 / (lam**5*(s.exp(h*c/(lam*KB*T))-1))
+    classical = 2*c*KB*T / lam**4
+    flux = 2*s.pi*KB**4*T**4*s.pi**4 / (15*h**3*c**2)
+    return planck/10**6, classical/10**6, flux
+
+
+def _phases(temp, a, b, *_):
+    v = s.Symbol("v", positive=True)
+    p = 8*temp/(3*v-1)-3/v**2
+    return p.subs(v,a), p.subs(v,b), s.integrate(p,(v,a,b))
+
+
 MODELS = {
     1: _gas, 2: _paths, 3: _carnot, 4: _engine, 5: _four_stroke, 6: _stirling,
     7: _brayton, 8: _combustion, 9: _ramjet, 10: _staged, 11: _rankine,
     12: _refrigeration, 13: _vortex, 14: _gamma, 15: _contact,
+    16: _solid, 17: _mixing, 18: _canonical, 19: _diffusion, 20: _magnet,
+    21: _occupations, 22: _radiation, 23: _phases,
 }
 
 

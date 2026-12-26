@@ -34,8 +34,8 @@ The executable reads headerless numeric CSV, one model ID and seven inputs
 per line. It writes three outputs per line and stops on an error. In Rust,
 `thermokit::evaluate(id, inputs)` returns a `Result<[f64; 3], &'static str>`.
 Typed functions are available in [gas](../rust/src/gas.rs),
-[cycles](../rust/src/cycles.rs), [flow](../rust/src/flow.rs) and
-[steam](../rust/src/steam.rs).
+[cycles](../rust/src/cycles.rs), [flow](../rust/src/flow.rs),
+[steam](../rust/src/steam.rs) and [statistics](../rust/src/statistics.rs).
 
 Use `thermo_eval(id, index, a, b, c, d, e, f, g)` from WebAssembly. All arguments
 are binary64. Model and output selectors must be exact integers in range.
@@ -69,6 +69,14 @@ pressure unit is kPa or N/m, so pressure times size is always in J.
 | 13 | Supply T, absolute pressure (bar), cold fraction (%), separation (%) | Cold T, hot T, cooling (kJ/kg supplied) |
 | 14 | Hot T, cold T, lead, crank angle | Gamma Stirling pressure (kPa), volume (m³/kg), mean T |
 | 15 | Initial T of A and B, amounts of A and B (mol), fraction of equilibration heat transferred, dimension (2 or 3) | Current T of A and B, total entropy change (J/K) |
+| 16 | Oscillators per solid, total quanta, quanta in A | Split probability, combined entropy in kB, forward kBT/ε for A |
+| 17 | Particle count, initial left volume fraction | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases |
+| 18 | Bath T, level spacing Δ/kB (K), first excited degeneracy | Partition function, mean level index, heat capacity in kB |
+| 19 | Bath T, radius (µm), viscosity (mPa s), time (s) | Diffusivity (µm²/s), planar mean squared distance (µm²), RMS distance (µm) |
+| 20 | kBT/J, spin, four-neighbour sum, field energy h/J | Flip cost in J units, Metropolis acceptance, bulk zero-field order |
+| 21 | Reduced energy (E − μ)/(kBT) > 0 | Bose–Einstein, Maxwell–Boltzmann and Fermi–Dirac mean occupancies |
+| 22 | Cavity T, wavelength (µm) | Planck and Rayleigh–Jeans radiance in W/(m² sr µm), emitted flux (W/m²) |
+| 23 | Reduced T, two reduced molar volumes a ≤ b | Raw reduced pressures at a and b, integral of reduced pressure from a to b |
 
 Flags are 0 or 1. The alternative to diesel is Otto in model 4 and petrol
 in model 5. The alternative to hydrogen is methane. Routing 0, 1 and 2
@@ -111,7 +119,7 @@ of a and b are J times size per mol² and size per mol respectively.
   bisection in superheated vapour. The JavaScript and Rust implementations
   share the data source. [Native tests](../rust/tests/numerics.rs) also
   use six direct CoolProp flash examples independent of the tabulation.
-- The [shared cases](../oracle/models.csv) exercise all 15 calculations.
+- The [shared cases](../oracle/models.csv) exercise all 23 calculations.
   The [fluid grid](../rust/tests/fluid-grid.mjs) compares JavaScript and
   WebAssembly for 1,992 settings. The comparison tolerance is
   `2e-11 × max(1, |reference|)`. This measures numerical agreement under

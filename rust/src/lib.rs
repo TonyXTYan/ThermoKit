@@ -8,6 +8,7 @@
 pub mod cycles;
 pub mod flow;
 pub mod gas;
+pub mod statistics;
 pub mod steam;
 
 /// A non-finite input, invalid model, out-of-domain setting or numerical failure
@@ -91,6 +92,14 @@ pub fn evaluate(id: u32, p: [f64; 7]) -> Output {
         // Older seven-input callers padded the last two positions with zeros.
         15 if f == 0. && g == 0. => gas::contact(a, b, c, d, e),
         15 => gas::contact_in_dimension(a, b, c, d, e, dim(f)?),
+        16 => statistics::einstein(a, b, c),
+        17 => statistics::mixing(a, b),
+        18 => statistics::canonical(a, b, c),
+        19 => statistics::brownian(a, b, c, d),
+        20 => statistics::ising(a, b, c, d),
+        21 => statistics::occupations(a),
+        22 => statistics::radiation(a, b),
+        23 => statistics::isotherm(a, b, c),
         _ => Err("unknown model id"),
     }
 }

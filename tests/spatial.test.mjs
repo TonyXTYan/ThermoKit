@@ -29,7 +29,7 @@ test("flywheel picking inverts the projected rim after fitting and rotating", ()
 });
 
 test("all models project finite, distinct views at fixed simulation states", () => {
-  for (const demo of labs) {
+  for (const demo of labs.filter(d => !d.stats)) {
     const cases = demo.name==="stirling" ? [{},{drive:"wheel"},{drive:"pistons"}] :
       demo.name==="ideal-gas" ? [{},{dim:"2"}] : [{}];
     for (const params of cases) {
