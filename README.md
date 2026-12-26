@@ -3,10 +3,10 @@
 Explore thermodynamics with a piston, a pressure gauge and a live energy balance.
 
 **Open [dist/index.html](dist/index.html) in a browser.** Download the raw file if
-you are reading this on GitHub. The single file contains all three labs, the diagrams,
+you are reading this on GitHub. The single file contains all four labs, the diagrams,
 the guides and the credits. No installation, network connection or submodules are needed.
 
-Each lab starts with a **3D ideal gas**. Choose **van der Waals** or **virial**
+The first three labs start with a **3D ideal gas**. Choose **van der Waals** or **virial**
 to see how attraction and excluded volume change the pressure. Switch to
 **2D** to confine the gas to a plane, where area takes the place of volume.
 The live equation labels each variable and substitutes the current readings.
@@ -19,6 +19,20 @@ molar area `v = A/n` in 2D.
 | Gas laws | Select isochoric heating. In **Speeds**, compare 300 K with 1200 K. How far does the peak move? |
 | First law | Raise the pressure before expanding, then swap the order. Compare the shaded work and the change in internal energy. |
 | Carnot engine | Switch gas models at the same reservoir temperatures and hot expansion ratio. Which changes, the net work or the efficiency? |
+| Piston engines | Compare Otto and Diesel with the same heat input and compression. Increase the flywheel inertia. What happens to the speed swing and net work? |
+
+**First law** starts automatically and holds at the end. **Carnot** and
+**Engines** repeat. Toggle **Repeat** beside the timeline to change this.
+Dragging the timeline or stepping to a corner pauses playback. Shared links
+with a position and devices set to reduce motion open paused. Add `play=off`
+to the lab parameters to disable autoplay, or `loop=off` to stop after a cycle.
+
+In **Engines**, select a phase under the piston to inspect its midpoint.
+Use **Flywheel** to compare shaft speed against the lightest wheel. The
+**P–V** and **T–S** diagrams show work and heat over one ideal cycle.
+The [piston engine model](#piston-engines-and-flywheel) uses a fixed charge of air.
+
+### Gas laws, First law and Carnot
 
 Choose **Spectrum** to compare the blackbody colour of a room, a lamp filament,
 the Sun and a hot star. Watch the peak cross the visible band. Why does a
@@ -64,8 +78,8 @@ To embed a lab from a copy you host, use a relative URL such as this one.
 
 ## Physics and limits
 
-Each path describes a fixed amount of monatomic gas in successive equilibrium
-states. All paths are reversible. The gauge uses the selected equation of state.
+The first three labs follow a fixed amount of monatomic gas through
+a sequence of equilibrium states on reversible paths. The gauge uses the selected equation of state.
 The pressure dial has a fixed logarithmic scale. Each long tick increases
 the reading tenfold. The plots adapt their axes to the experiment.
 The models assume a single classical gas phase throughout. They omit
@@ -151,7 +165,7 @@ the same work. Playback follows the path and cannot predict engine power.
 ### Particle colour
 
 The dots share the gas temperature. The false-colour palette interpolates
-logarithmically between fixed reference temperatures across all labs.
+logarithmically between fixed reference temperatures in the three gas labs.
 The controls use equal distances for equal ratios of (T + 180 K), leaving
 room for both laboratory and stellar temperatures. The bar previews the
 gas colour at each position, with 5 K steps in the linked setting. In **Gas laws**, it sets the final temperature
@@ -211,9 +225,51 @@ and the [Carnot cycle](https://openstax.org/books/university-physics-volume-2/pa
 The [LearnChemE Carnot lab](https://learncheme.github.io/demos/CarnotCycleIdealGas/)
 inspired the two diagrams and heat-pump mode.
 
+### Piston engines and flywheel
+
+The **Carnot** lab describes a thermodynamic limit independent of the
+mechanism. The **Engines** lab connects an ideal air cycle to a crank,
+flywheel and steady load. This is a closed air-standard cycle in one turn.
+It replaces combustion and gas exchange with heat transfers and neglects
+friction and the inertia of the piston and rod. It does not simulate the
+intake and exhaust strokes of a four-stroke engine.
+
+At bottom dead centre, P₁ = 100 kPa, V₁ = 0.5 L and T₁ = 300 K fix the
+amount of air through PV = nRT. The ideal diatomic gas has five active
+degrees of freedom, so Cᵥ = 5nR/2, Cₚ = Cᵥ + nR and γ = 1.4.
+These heat capacities stay constant even at high temperature.
+
+1. Compress adiabatically with compression ratio r = V₁/V₂. From
+   `TV^(γ−1) = constant`, T₂ = T₁ r^(γ−1).
+2. Add Qᵢₙ. Otto holds volume fixed, giving ΔT = Qᵢₙ/Cᵥ. Diesel holds
+   pressure fixed, giving ΔT = Qᵢₙ/Cₚ and V₃/V₂ = T₃/T₂.
+3. Expand adiabatically to V₁. This gives T₄ = T₃ (V₃/V₁)^(γ−1).
+4. Reject heat Cᵥ(T₄ − T₁) at constant volume. The gas returns to its
+   starting energy, so net work equals heat in minus heat out.
+
+The comparison holds compression and heat input fixed. Real engines often
+use different ratios. The T–S diagram uses
+`ΔS = Cᵥ ln(T/T₁) + nR ln(V/V₁)`. For internally reversible paths,
+the enclosed areas ∮ T dS and ∮ P dV agree. The diagram shows volume in
+millilitres, so divide the area in kPa·mL by 1000 to obtain joules.
+
+The crank starts at bottom dead centre. Project a rod of length 3.5 crank
+radii onto the cylinder axis. The fraction of swept volume above the
+piston is `(1 + cos θ + 3.5 − √(3.5² − sin² θ))/2`. Multiply by the
+swept volume and add the clearance volume V₂.
+
+The wheel starts at 1800 rpm with energy K = Iω²/2. At angle θ in radians
+the gas has done work W. Back pressure takes P₁(V − V₁) and the load
+takes τθ, where τ = Wₙₑₜ/(2π) is constant. The difference is ΔK. Over a
+turn the wheel recovers its initial energy. Increasing I reduces speed
+variation without changing the cycle work. The animation integrates
+dθ/ω in slow motion and holds each instantaneous isochore for one
+display second. The rpm readout always follows the energy calculation.
+
 ## Build and check
 
-Edit the physics in [js/thermo.js](js/thermo.js) and the labs in [labs/](labs/).
+Edit the physics in [js/thermo.js](js/thermo.js) and [js/engine.js](js/engine.js).
+The lab interface lives in [labs/](labs/).
 The definition of each experiment lives in [models.js](labs/models.js).
 Use Node.js 22.7 or newer. The build and tests use only Node's standard library.
 

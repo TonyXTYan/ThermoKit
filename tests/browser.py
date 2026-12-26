@@ -165,7 +165,7 @@ with sync_playwright() as playwright:
     page.click("#close")
     for width in [320, 390, 768, 1024, 1440]:
         page.set_viewport_size({"width": width, "height": 820})
-        for name in ["ideal-gas", "first-law", "carnot"]:
+        for name in ["ideal-gas", "first-law", "carnot", "engines"]:
             page.click(f'nav a[href="#{name}"]')
             page.wait_for_selector(f'nav a[aria-current][href="#{name}"]')
             assert page.evaluate("document.body.scrollWidth <= innerWidth"), (width, name)
@@ -177,6 +177,8 @@ with sync_playwright() as playwright:
                 assert page.is_visible("#chart") and page.is_hidden("#stage")
                 page.click("#chamber-view")
                 assert page.is_visible("#stage") and page.is_hidden("#chart")
+    page.click('nav a[href="#carnot"]')
+    page.wait_for_selector("#mode")
     for width in [390, 1280]:
         page.set_viewport_size({"width": width, "height": 720})
         top = page.locator(".stage").bounding_box()["y"]
@@ -444,6 +446,88 @@ with sync_playwright() as playwright:
     page.click("#spectrum-view")
     assert page.input_value("#colour") == "blackbody" and page.is_visible(".planck")
 
+    # A saved position stays put, even for users who normally see autoplay.
+    page.emulate_media(reduced_motion="no-preference")
+    page.goto(address + "#first-law")
+    page.wait_for_selector("#route")
+    page.wait_for_function("Number(document.querySelector('#time').value) > 0.02")
+    assert page.inner_text("#play") == "Pause" and page.get_attribute("#loop", "aria-pressed") == "false"
+    page.fill("#time", "1.97")
+    assert page.inner_text("#play") == "Play"
+    page.click("#play")
+    page.wait_for_function("document.querySelector('#play').innerText === 'Replay'")
+    assert page.input_value("#time") == "2"
+    page.goto(address + "#carnot")
+    page.wait_for_selector("#mode")
+    page.wait_for_function("Number(document.querySelector('#time').value) > 0.02")
+    assert page.get_attribute("#loop", "aria-pressed") == "true"
+    page.fill("#time", "3.97")
+    page.click("#play")
+    page.focus("#try a")
+    page.wait_for_function("Number(document.querySelector('#time').value) < 1")
+    assert page.inner_text("#play") == "Pause" and page.is_visible("#try a:focus")
+    page.click("#play")
+    page.click("#loop")
+    page.fill("#time", "3.97")
+    page.click("#play")
+    page.wait_for_function("document.querySelector('#play').innerText === 'Replay'")
+    page.goto(address + "#first-law?t=0")
+    page.wait_for_selector("#route")
+    page.wait_for_timeout(180)
+    assert page.input_value("#time") == "0" and page.inner_text("#play") == "Play"
+    page.goto(address + "#carnot?motion=off")
+    page.wait_for_selector("#mode")
+    assert page.inner_text("#play") == "Play"
+    page.click("#try a")
+    page.wait_for_selector(".flywheel")
+    page.wait_for_function("Number(document.querySelector('#time').value) > 0.02")
+    assert page.is_visible(".wheel-speed") and page.is_visible(".light-wheel")
+    assert page.is_hidden("#dim") and page.is_hidden("#motion")
+    page.click("#phases button:nth-child(2)")
+    assert page.input_value("#time") == "1.5" and page.inner_text("#play") == "Play"
+    assert "Isochoric" in page.inner_text("#leg") and "held for display" in page.inner_text("#caption")
+    assert "rad/s" in page.inner_text("#substitution")
+    assert "60.2%" in page.inner_text("#compare") and "49.5%" in page.inner_text("#compare")
+    page.click('#cycles [value="diesel"]')
+    assert "Isobaric" in page.inner_text("#leg") and "Gas → shaft" in page.text_content("#stage")
+    before = page.inner_text("#energy")
+    page.fill("#inertia", "0.04")
+    assert page.is_hidden(".light-wheel")
+    light = int(page.text_content("#chart").split("Swing ")[1].split(" rpm")[0])
+    page.fill("#inertia", "0.2")
+    assert page.is_visible(".light-wheel") and page.inner_text("#energy") == before
+    assert int(page.text_content("#chart").split("Swing ")[1].split(" rpm")[0]) < light
+    page.click("#plot-view")
+    assert "Volume (mL)" in page.text_content("#chart") and "49.5%" in page.inner_text("#substitution")
+    page.click("#switch")
+    assert "Entropy change" in page.text_content("#chart")
+    page.click("#wheel-view")
+    page.fill("#compression", "18.5")
+    page.fill("#heat", "850")
+    page.click("#share")
+    piston_url = page.input_value("article input")
+    assert "cycle=diesel" in piston_url and "plot=flywheel" in piston_url
+    page.keyboard.press("Escape")
+    page.click("#reset")
+    assert page.input_value("#time") == "0" and page.input_value("#inertia") == "0.08"
+    page.goto(piston_url)
+    page.wait_for_selector('#cycles [value="diesel"][aria-pressed=true]')
+    assert page.input_value("#heat") == "850" and page.input_value("#compression") == "18.5"
+    assert page.input_value("#time") == "1.5" and page.inner_text("#play") == "Play"
+    with page.expect_download() as event:
+        page.click("#save")
+    svg = ET.parse(event.value.path()).getroot()
+    assert "Diesel" in svg[0].text and "Crank angle" in "".join(svg.itertext())
+    page.click("#guide")
+    assert "flywheel" in page.inner_text("article").lower()
+    page.keyboard.press("Escape")
+    page.click("#play")
+    page.emulate_media(reduced_motion="reduce")
+    page.wait_for_function("document.querySelector('#play').innerText === 'Play'")
+    page.goto(address + "#carnot")
+    page.wait_for_selector("#mode")
+    assert page.input_value("#time") == "0" and page.inner_text("#play") == "Play"
+
     # A mouse drag cannot catch the browser scrolling and cancelling a touch.
     phone = browser.new_page(offline=True, is_mobile=True, has_touch=True,
                              viewport={"width": 390, "height": 844}, reduced_motion="reduce")
@@ -514,6 +598,18 @@ with sync_playwright() as playwright:
     assert phone.locator("#chart").bounding_box()["height"] >= 160
     assert phone.eval_on_selector("#substitution", "el => el.scrollWidth <= el.clientWidth")
     assert phone.evaluate("document.body.scrollWidth <= innerWidth")
+    phone.tap('nav a[href="#engines"]')
+    phone.wait_for_selector(".flywheel")
+    assert phone.is_visible("#stage") and phone.is_hidden("#chart")
+    phone.tap('#cycles [value="diesel"]')
+    phone.tap("#phases button:nth-child(2)")
+    assert "Isobaric" in phone.inner_text("#leg")
+    phone.tap("#wheel-view")
+    assert phone.is_visible(".wheel-speed") and phone.is_hidden("#stage")
+    assert phone.evaluate("document.body.scrollWidth <= innerWidth")
+    assert phone.eval_on_selector("nav", "el => el.scrollWidth <= el.clientWidth")
+    phone.tap("#chamber-view")
+    assert phone.is_visible(".flywheel")
     browser.close()
 assert not errors, errors
 print("Browser passed with only the standalone document supplied")

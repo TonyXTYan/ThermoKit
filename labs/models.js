@@ -1,6 +1,9 @@
 import { choice, define, range } from "./kit/define.js";
 import { state, process, paths, carnot, defaultInteractions } from "../js/thermo.js";
 import { hottest, gasFloor, firstFloor, hotFloor, coldLimits } from "./temperature.js";
+import { engineCycle } from "../js/engine.js";
+import { crank } from "./crank.js";
+import { crankTimeline } from "./machine.js";
 import { chamber } from "./chamber.js";
 import { chart } from "./chart.js";
 
@@ -86,8 +89,8 @@ export const first = define({
 });
 
 export const engine = define({
-  name: "carnot", title: "Carnot engine", tab: "Carnot engine",
-  line: "Play the cycle, then reverse it to pump heat from cold to hot.",
+  name: "carnot", title: "Carnot engine", tab: "Carnot",
+  line: "Follow the cycle, then reverse it to pump heat from cold to hot.",
   pictures, clock: clock(4),
   params: {
     ...gasSettings,
@@ -104,4 +107,21 @@ export const engine = define({
   },
 });
 
-export const labs = [gas, first, engine];
+export const machine = define({
+  name: "engines", title: "Piston engines", tab: "Engines",
+  line: "Compare Otto and Diesel cycles with ideal air. Change the flywheel inertia and watch the shaft speed.",
+  pictures: { stage: crank, chart }, clock: clock(4),
+  params: {
+    cycle: choice("Cycle", [["otto", "Otto"], ["diesel", "Diesel"]], "otto"),
+    compression: range("Compression ratio", [6, 20, 0.1], 10, { unit: "×" }),
+    heat: range("Heat input per cycle", [300, 900, 5], 750, { unit: "J" }),
+    inertia: range("Flywheel inertia", [0.04, 0.20, 0.01], 0.08, { unit: "kg·m²" }),
+  },
+  simulate(params) {
+    const path = engineCycle(params);
+    const other = engineCycle({ ...params, cycle: params.cycle === "otto" ? "diesel" : "otto" });
+    return simulation({ path, other, capacity: path.states[0].V, crankTime: crankTimeline(path) });
+  },
+});
+
+export const labs = [gas, first, engine, machine];

@@ -1,4 +1,4 @@
-import { entropyChange } from "../js/thermo.js";
+import { R, entropyChange } from "../js/thermo.js";
 import { units } from "./units.js";
 
 const line = (x1, y1, x2, y2, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
@@ -27,7 +27,7 @@ export const pressureText = p => p < 1 ? p.toPrecision(2) : p.toFixed(p < 10 ? 2
 // Keep a small reservoir difference visible. Moving the T origin leaves
 // the signed area of a closed T–S loop unchanged because ∮ dS = 0.
 function temperatureAxis({ states }) {
-  const hot = states[0].T;
+  const hot = Math.max(...states.map(s => s.T));
   const cold = Math.min(...states.map(s => s.T));
   const gap = hot - cold;
   if (gap === 0 || gap >= hot / 4) return axis(hot * 1.06, 6);
@@ -44,8 +44,11 @@ export function chart(frame, ts = false) {
   const a = route.states[0];
   const { name, unit, pressure, pUnit } = units(a.dim);
   const cycle = route.kinds.length === 4;
-  const entropy = s => entropyChange(a, s);
-  const u = ts ? entropy : s => s.V;
+  // The air-standard engine has five degrees of freedom. The other
+  // experiments use a monatomic gas in two or three dimensions.
+  const entropy = route.cycle ? s => Math.max(0, a.n * R *
+    (Math.log(s.T / a.T) / (route.gamma - 1) + Math.log(s.V / a.V))) : s => entropyChange(a, s);
+  const u = ts ? entropy : route.cycle ? s => 1000 * s.V : s => s.V;
   const v = ts ? s => s.T : s => s.P;
   const bound = locus ? 36 : Math.max(...route.states.map(u));
   const horizontal = axis(bound * 1.06, 7);
@@ -70,7 +73,7 @@ export function chart(frame, ts = false) {
     ${horizontal.ticks.map(w => label(x(w), base + 20, w)).join("")}
     ${vertical.ticks.map(h => label(left - 11, y(h) + 4, h, "end")).join("")}
     <g font-size="16" font-weight="500" fill="var(--ink)">
-      ${label((left + right) / 2, 306, ts ? "Entropy change (J/K)" : `${name} (${unit})`)}
+      ${label((left + right) / 2, 306, ts ? "Entropy change (J/K)" : `${name} (${route.cycle ? "mL" : unit})`)}
       <g transform="translate(14 140) rotate(-90)">${label(0, 0, ts ? "Temperature (K)" : `${pressure} (${pUnit})`)}</g>
     </g></g></g>
     <path d="M${left} ${top}V${base}H${right}" stroke="var(--edge)" fill="none"/>`;
@@ -85,7 +88,7 @@ export function chart(frame, ts = false) {
     }
     picture += dot(a);
   } else {
-    // The Carnot loop encloses net work (net heat on reversible T–S axes).
+    // A cycle encloses net work (net heat on reversible T–S axes).
     // The rectangular paths share endpoints and traverse different isobars.
     const legs = route.kinds.map((_, i) => sample(route.at, i, i + 1));
     if (cycle) picture += path(legs.flat().map(point), 'fill="url(#work)"');
@@ -95,7 +98,7 @@ export function chart(frame, ts = false) {
     }
     for (const [i, leg] of legs.entries()) {
       const colour = cycle && route.kinds[i] === "adiabatic" ? "var(--soft)"
-        : cycle && leg[0].T < a.T ? "var(--blue)" : ink;
+        : cycle && (route.cycle ? i === 3 : leg[0].T < a.T) ? "var(--blue)" : ink;
       picture += curve(leg, colour, 'stroke-width="2.4"');
       if (t > i) picture += curve(sample(route.at, i, Math.min(t, i + 1)), colour, 'stroke-width="4"');
       const [x0, y0] = point(leg[29]);

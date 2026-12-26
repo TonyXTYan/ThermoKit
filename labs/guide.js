@@ -34,6 +34,7 @@ export function guide(name, dim = 3, model = "ideal", gas = {}) {
 
   const engine = `<h3>Two reservoirs and four reversible legs</h3>
     <p>Start with 1 mol in 10 ${unit}. Set the expansion ratio on the hot isotherm. Follow an adiabat to the cold reservoir, compress isothermally, then return along the second adiabat.</p>
+    <p>The Carnot cycle gives a limit on efficiency. Its equations require no specific mechanism. In a working piston engine, a flywheel can store energy as the gas expands and return it during compression. Open the Engines lab to try it.</p>
     <p>The reservoirs stay at least 5 K apart. The hot reservoir can be up to six times as hot as the cold one to keep the piston stroke visible. Moving one beyond these limits also moves the other.</p>
     <p>The adiabats join points of equal entropy. The cold stroke must undo the hot stroke’s entropy change. ${ideal ? "For a hot expansion ratio r the entropy gain is ΔS = nR ln r." : "The two isotherms can therefore have different " + size + " ratios."}</p>
     <p>Over a cycle, net work on P–${x} equals net heat on T–S. Each is the signed area inside its loop. Efficiency is 1 − T<sub>c</sub>/Tₕ for every model.</p>

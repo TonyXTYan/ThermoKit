@@ -23,6 +23,7 @@
       <button id="chamber-view" aria-controls="device">Chamber</button>
       <button id="plot-view" value="pv" aria-controls="plot">P–V</button>
       <button id="switch" value="ts" aria-controls="plot" title="Temperature and entropy">T–S</button>
+      <button id="wheel-view" value="flywheel" aria-controls="plot" hidden>Flywheel</button>
       <button id="speed-view" value="speeds" aria-controls="plot">Speeds</button>
       <button id="spectrum-view" value="spectrum" aria-controls="plot">Spectrum</button>
       <button id="correction-view" value="corrections" aria-controls="plot" aria-label="Pressure corrections"><span>Corrections</span><span>ΔP</span></button>
@@ -57,6 +58,9 @@
             </svg>Add heat
           </button>
         </div>
+        <div id="phases" role="group" aria-label="Inspect a process" hidden>
+          <button>Compress</button><button>Heat</button><button>Expand</button><button>Cool</button>
+        </div>
         <output id="transfer" role="status"></output>
         <div id="caption"></div>
       </div>
@@ -72,12 +76,16 @@
         <button id="previous" aria-label="Previous corner" title="Previous corner"><i data-icon="previous"></i></button>
         <input type="range" min="0" step="0.001" id="time" aria-label="Position on path">
         <button id="next" aria-label="Next corner" title="Next corner"><i data-icon="next"></i></button>
+        <button id="loop" hidden aria-pressed="false" aria-label="Repeat" title="Repeat"><i data-icon="repeat"></i><span>Repeat</span></button>
         <span id="leg"></span>
       </div>
       <div class="buttons">
         <div id="dim" role="group" aria-label="Dimensions">
           <button value="3" title="Three-dimensional gas in a cylinder">3D</button>
           <button value="2" title="Two-dimensional gas in a plane">2D</button>
+        </div>
+        <div id="cycles" role="group" aria-label="Cycle" hidden>
+          <button value="otto">Otto</button><button value="diesel">Diesel</button>
         </div>
         <button id="motion"></button>
         <button id="reset">Reset</button>
@@ -100,7 +108,7 @@
     </div>
     <div id="compare"></div>
     <div class="under">
-      <div id="try"><h2>Try it</h2><p></p></div>
+      <div id="try"><h2>Try it</h2><p></p><a href="#engines" hidden>Explore a crank and flywheel in Piston engines</a></div>
       <div class="buttons">
         <button id="guide">Lab guide</button>
         <button id="share">Share</button>

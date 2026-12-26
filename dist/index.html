@@ -82,10 +82,10 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .buttons,#timeline,.panelhead,.balance { display:flex; align-items:center; gap:8px }
 .buttons { flex-wrap:wrap }
 .transport .buttons { justify-content:center }
-#dim { display:flex }
-#dim button { min-width:42px; padding:0 10px }
-#dim button:first-child { border-radius:var(--corner) 0 0 var(--corner) }
-#dim button:last-child { border-radius:0 var(--corner) var(--corner) 0 }
+#dim,#cycles,#phases { display:flex }
+:is(#dim,#cycles,#phases) button { min-width:42px; padding:0 10px }
+:is(#dim,#cycles,#phases) button:first-child { border-radius:var(--corner) 0 0 var(--corner) }
+:is(#dim,#cycles,#phases) button:last-child { border-radius:0 var(--corner) var(--corner) 0 }
 #play,button[aria-pressed="true"] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
 #play { min-width:92px }
 #previous,#next { padding:0 8px }
@@ -93,6 +93,17 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 #leg { width:186px; font-size:14px; text-align:right; color:var(--soft) }
 .views { display:flex; justify-content:center; gap:5px }
 #chamber-view { display:none }
+#phases { margin:5px auto 1px }
+#phases button { font-size:13px }
+#phases button:not(:first-child,:last-child) { border-radius:0 }
+#phases button+button { margin-left:-1px }
+#loop { padding:0 8px }
+#loop[aria-pressed=true] { background:var(--trough); border-color:var(--ink); color:var(--ink) }
+.machine #readings [data-symbol=T] em::before { display:none }
+.machine #compare h2:not(:first-child) { margin-top:18px }
+.machine #compare h2 { font-size:18px }
+.machine #compare th,.machine #compare td { padding-inline:1px }
+.machine #equation var { font-family:var(--serif) }
 
 .column { display:grid; align-content:start; gap:18px; font-size:15px; padding:19px 22px 32px 16px }
 .column p { margin-top:7px }
@@ -205,6 +216,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   .instruments { grid-template-columns:1fr }
   .stage:not(.show-plot) #plot,.show-plot #device,.show-plot:not(.speeds) #motion { display:none }
   #timeline { flex-wrap:wrap; justify-content:center; gap:4px }
+  #loop span { display:none }
   #play { min-width:75px; padding:0 6px }
   #leg { width:100%; text-align:center; font-size:13px }
   #legend { gap:3px 9px; font-size:12px }
@@ -218,6 +230,10 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   :root { --view:clamp(510px,61svh,540px) }
   #heat-controls button { font-size:13px; padding-inline:4px 8px }
   .views button { font-size:12px; padding-inline:4px }
+  nav a { padding-inline:5px; font-size:13px }
+  header { padding-left:5px }
+  .transport .buttons { gap:5px }
+  .transport .buttons button { padding-inline:6px }
 }
 @media(max-height:600px), (max-width:999px) and (max-height:700px) {
   :root { scroll-padding-top:var(--head) }
@@ -268,6 +284,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
       <button id="chamber-view" aria-controls="device">Chamber</button>
       <button id="plot-view" value="pv" aria-controls="plot">P–V</button>
       <button id="switch" value="ts" aria-controls="plot" title="Temperature and entropy">T–S</button>
+      <button id="wheel-view" value="flywheel" aria-controls="plot" hidden>Flywheel</button>
       <button id="speed-view" value="speeds" aria-controls="plot">Speeds</button>
       <button id="spectrum-view" value="spectrum" aria-controls="plot">Spectrum</button>
       <button id="correction-view" value="corrections" aria-controls="plot" aria-label="Pressure corrections"><span>Corrections</span><span>ΔP</span></button>
@@ -302,6 +319,9 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
             </svg>Add heat
           </button>
         </div>
+        <div id="phases" role="group" aria-label="Inspect a process" hidden>
+          <button>Compress</button><button>Heat</button><button>Expand</button><button>Cool</button>
+        </div>
         <output id="transfer" role="status"></output>
         <div id="caption"></div>
       </div>
@@ -317,12 +337,16 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
         <button id="previous" aria-label="Previous corner" title="Previous corner"><i data-icon="previous"></i></button>
         <input type="range" min="0" step="0.001" id="time" aria-label="Position on path">
         <button id="next" aria-label="Next corner" title="Next corner"><i data-icon="next"></i></button>
+        <button id="loop" hidden aria-pressed="false" aria-label="Repeat" title="Repeat"><i data-icon="repeat"></i><span>Repeat</span></button>
         <span id="leg"></span>
       </div>
       <div class="buttons">
         <div id="dim" role="group" aria-label="Dimensions">
           <button value="3" title="Three-dimensional gas in a cylinder">3D</button>
           <button value="2" title="Two-dimensional gas in a plane">2D</button>
+        </div>
+        <div id="cycles" role="group" aria-label="Cycle" hidden>
+          <button value="otto">Otto</button><button value="diesel">Diesel</button>
         </div>
         <button id="motion"></button>
         <button id="reset">Reset</button>
@@ -345,7 +369,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
     </div>
     <div id="compare"></div>
     <div class="under">
-      <div id="try"><h2>Try it</h2><p></p></div>
+      <div id="try"><h2>Try it</h2><p></p><a href="#engines" hidden>Explore a crank and flywheel in Piston engines</a></div>
       <div class="buttons">
         <button id="guide">Lab guide</button>
         <button id="share">Share</button>
@@ -634,8 +658,154 @@ const stepOf = (demo, end) => demo.clock.step ?? (Number.isFinite(end) ? end / 2
 
 return {randomFrom, Run, stepOf};
 })();
-// js/thermo.js
+// labs/machine.js
 const module3 = (() => {
+// The cycle is drawn slowly enough to follow. Advance in proportion to
+// shaft speed during motion, then hold dead centre to show heat transfer.
+function crankTimeline(path) {
+  const samples = 80, seconds = [0];
+  let a = path.states[0];
+  for (let i = 1; i <= 4 * samples; i++) {
+    const b = path.at(i / samples);
+    // Integrate dt = dθ/ω by the trapezium rule, slowed by a factor of 216.
+    // Each idealised instantaneous heat transfer gets one display second.
+    const dt = a.angle === b.angle ? 1 / samples
+      : 216 * (b.angle - a.angle) * 60 / (4 * Math.PI) * (1 / a.rpm + 1 / b.rpm);
+    seconds.push(seconds[i - 1] + dt);
+    a = b;
+  }
+  return function advance(t, elapsed) {
+    const pos = t * samples, i = Math.floor(pos);
+    if (i >= seconds.length - 1) return 4;
+    const target = seconds[i] + (pos - i) * (seconds[i + 1] - seconds[i]) + elapsed;
+    if (target >= seconds.at(-1)) return 4;
+    let j = i;
+    while (seconds[j + 1] <= target) j++;
+    return (j + (target - seconds[j]) / (seconds[j + 1] - seconds[j])) / samples;
+  };
+}
+
+const cycleName = path => path.cycle === "otto" ? "Otto" : "Diesel";
+const percent = path => (100 * path.efficiency).toFixed(1) + "%";
+const joules = value => value.toFixed(1).replace("-", "−") + " J";
+
+function machineMath({ path, gas }, wheel) {
+  const readings = [
+    ["P", "Pressure", Number(gas.P.toPrecision(5)), "kPa"],
+    ["V", "Volume", (1000 * gas.V).toFixed(1), "mL"],
+    ["T", "Temperature", gas.T.toFixed(1), "K"],
+    ["K", "Wheel energy", gas.kinetic.toFixed(1), "J"],
+    ["Wₗ", "To load", gas.loadWork.toFixed(1), "J"],
+  ];
+  const omega = gas.rpm * Math.PI / 30;
+  return wheel ? {
+    readings, equation: "<var>K</var> = ½ <var>Iω²</var>",
+    substitution: `<span>½ × ${path.inertia.toFixed(2)} × (${omega.toFixed(1)} rad/s)²</span> <strong>≈ ${joules(gas.kinetic)}</strong>`,
+  } : {
+    readings, equation: "<var>η</var> = <var>Wₙₑₜ</var> / <var>Qᵢₙ</var>",
+    substitution: `<span>${joules(path.W)} / ${path.heat} J</span> <strong>≈ ${percent(path)}</strong>`,
+  };
+}
+
+function machineSummary({ path, other }) {
+  const cycles = path.cycle === "otto" ? [path, other] : [other, path];
+  return `<h2>Same compression and heat input</h2>
+    <table><thead><tr><th>Cycle</th><th>Heat out</th><th>Work</th><th>Efficiency</th></tr></thead>
+    <tbody>${cycles.map(p => `<tr class="${p === path ? "active" : ""}"><td>${cycleName(p)}</td>
+      <td>${joules(p.heat - p.W)}</td><td>${joules(p.W)}</td><td>${percent(p)}</td></tr>`).join("")}</tbody></table>
+    <p>${path.cycle === "otto" ? "Otto adds heat at constant volume." : "Diesel adds heat at constant pressure as the piston moves."}
+    Both reject heat at constant volume.</p>
+    <h2>Flywheel and load</h2>
+    <p>The shaft runs from ${Math.round(path.minRpm)} to ${Math.round(path.maxRpm)} rpm against a constant ${path.torque.toFixed(1)} N·m load. The flywheel gives back energy during compression and stores it again during expansion.</p>`;
+}
+
+const machineGuide = `<h3>A piston, a crank and a flywheel</h3>
+  <p>The crank turns from 0° at bottom dead centre to 180° at the top and back to 360°. The connecting rod is 3.5 crank radii long. The cylinder contains a fixed charge of ideal air, initially at 100 kPa and 300 K in 500 mL. The shading changes from blue to orange as the air warms.</p>
+  <p>Compression takes work. The flywheel keeps the crank turning while the gas resists it. During expansion the gas drives the shaft. A wheel with greater rotational inertia smooths out the speed variation for the same work.</p>
+  <p>Tap a phase to study its midpoint. The timeline shows one closed cycle. Playback slows the motion and holds the crank angle to show instantaneous heat transfers at fixed volume. The rpm reading gives the modelled shaft speed.</p>
+  <h3>Four processes</h3>
+  <p>1. Compress the air without heat transfer. The compression ratio r equals the largest volume divided by the smallest.</p>
+  <p>2. Add heat at constant volume for Otto, or constant pressure for Diesel. For the same heat input the temperature rises more in Otto because the piston does no work during heating.</p>
+  <p>3. Expand without heat transfer. On both adiabats PV<sup>γ</sup> is constant. The model uses γ = 1.4 and U = 5nRT/2 for diatomic air with fixed heat capacities.</p>
+  <p>4. Reject heat at constant volume to recover the initial state. The P–V loop encloses the net work. On this diagram 1000 kPa·mL equals 1 J. The T–S loop encloses the same net heat for these internally reversible paths. Efficiency η = Wₙₑₜ / Qᵢₙ.</p>
+  <h3>Track the energy</h3>
+  <p>Wheel energy K = ½Iω², where I is in kg·m² and ω is the shaft speed in rad/s (rpm × π/30). The wheel starts at 1800 rpm. Its change in energy is the work by the gas minus work against the atmosphere and the load.</p>
+  <p>Atmospheric work is 100 kPa × (V − V₁) with V in litres. A constant load torque Wₙₑₜ/(2π) takes the entire net work over one revolution. Wheel energy therefore returns to its starting value.</p>
+  <p>This air-standard model replaces combustion and gas exchange with heat transfers. It omits friction, piston inertia, intake and exhaust strokes. The efficiencies describe the ideal cycles at matched settings. Actual engines can operate at different compression ratios.</p>`;
+
+return {crankTimeline, cycleName, machineMath, machineSummary, machineGuide};
+})();
+// labs/flywheel.js
+const module4 = (() => {
+const light = 0.04; // kg m²
+const left = 82, right = 484, top = 48, base = 254;
+const text = (x, y, value, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${value}</text>`;
+const round = n => Number(n.toFixed(2));
+const x = angle => round(left + (right - left) * angle / (2 * Math.PI));
+const plots = new WeakMap();
+
+function backdrop(path) {
+  // At a given crank angle the gas and load have done the same work for
+  // both wheels. Equate ΔK = I(ω² − ω₀²)/2. The rpm conversion cancels.
+  const start = path.states[0].rpm;
+  const compare = rpm => Math.sqrt(start ** 2 + path.inertia / light * (rpm ** 2 - start ** 2));
+  // Set the range from the light wheel so adjusting inertia leaves the axes fixed.
+  const low = compare(path.minRpm), high = compare(path.maxRpm);
+  const span = high - low;
+  const step = [50, 75, 100, 150, 200, 250, 300, 400].find(s => 5 * s >= span);
+  const bottom = start - step * Math.ceil((start - low + span * .04) / step);
+  const ceiling = start + step * Math.ceil((high - start + span * .04) / step);
+  const y = rpm => round(base - (base - top) * (rpm - bottom) / (ceiling - bottom));
+  const grid = [];
+  for (let rpm = bottom; rpm <= ceiling; rpm += step) {
+    const ref = rpm === start ? 'stroke="var(--soft)" stroke-width="2" stroke-dasharray="2 5"' : 'stroke="var(--grid)"';
+    grid.push(`<path d="M${left} ${y(rpm)}H${right}" ${ref}/>${text(left - 10, y(rpm) + 6, rpm, "end")}`);
+  }
+  for (const deg of [0, 90, 180, 270, 360]) {
+    const X = x(deg * Math.PI / 180);
+    grid.push(`<path d="M${X} ${top}V${base}" stroke="var(--grid)"/>${text(X, base + 22, deg)}`);
+  }
+  const states = [path.states[0]];
+  for (const [i, kind] of path.kinds.entries()) {
+    // The crank stays at dead centre during constant-volume heat transfer.
+    if (kind === "isochoric") continue;
+    const count = Math.ceil(120 * (path.states[i + 1].angle - path.states[i].angle) / Math.PI);
+    for (let j = 1; j <= count; j++) states.push(path.at(i + j / count));
+  }
+  const line = f => states.map(s => `${x(s.angle)} ${y(f(s.rpm))}`).join("L");
+  const svg = `<g font-size="17" fill="currentColor">
+    ${grid.join("")}
+    <g fill="var(--ink)" font-size="18">
+      ${text((left + right) / 2, 305, "Crank angle (°)")}
+      <g transform="translate(18 151) rotate(-90)">${text(0, 0, "Speed (rpm)")}</g>
+    </g></g>
+    <path d="M${left} ${top}V${base}H${right}" fill="none" stroke="var(--edge)"/>
+    <g fill="none" stroke-linejoin="round">
+      ${path.inertia === light ? "" : `<path class="light-wheel" d="M${line(compare)}" stroke="var(--blue)" stroke-width="2.5" stroke-dasharray="7 5"><title>Light wheel · ${light} kg m²</title></path>`}
+      <path class="wheel-speed" d="M${line(rpm => rpm)}" stroke="var(--accent)" stroke-width="3"><title>Selected wheel · ${path.inertia} kg m²</title></path>
+    </g>`;
+  return { svg, y, compare };
+}
+
+function flywheelChart({ path, gas }) {
+  if (!plots.has(path)) plots.set(path, backdrop(path));
+  const { svg, y, compare } = plots.get(path);
+  const X = x(gas.angle), Y = y(gas.rpm), other = y(compare(gas.rpm));
+  const angle = Math.round(gas.angle * 180 / Math.PI);
+  return `<g fill="var(--ink)" font-size="19" font-weight="500">
+    ${text(18, 25, `${angle}° · ${Math.round(gas.rpm)} rpm`, "start")}
+    ${text(right, 25, `Swing ${Math.round(path.maxRpm - path.minRpm)} rpm`, "end")}
+    </g>${svg}
+    <path d="M${X} ${top}V${base}" stroke="var(--accent)" stroke-dasharray="5 4" stroke-width="1.6"/>
+    ${Math.abs(other - Y) < 14 ? "" : `<circle cx="${X}" cy="${other}" r="4.5" fill="var(--paper)" stroke="var(--blue)" stroke-width="2.5"/>`}
+    <circle cx="${X}" cy="${Y}" r="13" fill="var(--accent)" opacity=".17"/>
+    <circle class="wheel-marker" cx="${X}" cy="${Y}" r="6" fill="var(--accent)" stroke="var(--paper)" stroke-width="2"/>`;
+}
+
+return {flywheelChart};
+})();
+// js/thermo.js
+const module5 = (() => {
 // Reversible, quasistatic paths of a fixed amount of monatomic gas.
 // Q enters the gas and W is done by the gas. 1 kPa·L = 1 (N/m)·m² = 1 J.
 // The molar gas constant R = N_A k_B in J/(mol K), from the defining SI constants
@@ -865,8 +1035,8 @@ function carnot(n, hot, cold, ratio, V0 = 10, reverse = false, dim = 3, model = 
 return {R, defaultInteractions, virialCoefficients, corrections, state, entropyChange, process, paths, carnot};
 })();
 // labs/temperature.js
-const module4 = (() => {
-const { R } = module3;
+const module6 = (() => {
+const { R } = module5;
 
 const hottest = 40000;
 const temperatureKeys = ["startT", "finalT", "hot", "cold"];
@@ -921,10 +1091,239 @@ function positionAt(T, { min, max }) {
 
 return {hottest, temperatureKeys, gasFloor, firstFloor, hotFloor, coldLimits, temperatureChange, temperatureRange, travel, temperatureAt, positionAt};
 })();
+// js/engine.js
+const module7 = (() => {
+const { R } = module5;
+
+// Air-standard closed cycle. Ideal diatomic air with three translational
+// and two rotational degrees of freedom gives Cv = 5nR/2 and γ = 7/5.
+// 1 kPa·L = 1 J. Choose a fixed charge at bottom dead centre (BDC).
+const gamma = 1.4;
+const P1 = 100, V1 = 0.5, T1 = 300;
+const n = P1 * V1 / (R * T1);
+const Cv = n * R / (gamma - 1), Cp = Cv + n * R;
+const turn = 2 * Math.PI, rod = 3.5; // connecting rod in crank radii
+const initialRpm = 1800;
+
+// θ runs from BDC (0) to top dead centre (π) and back (2π).
+// The crank pin's axial coordinate is cos θ. The rod's axial projection
+// is √(rod² − sin²θ). The piston moves through two crank radii.
+function stroke(angle) {
+  return (1 + Math.cos(angle) + rod - Math.sqrt(rod ** 2 - Math.sin(angle) ** 2)) / 2;
+}
+
+// Invert stroke on the expansion half-turn using the cosine rule.
+function expansionAngle(fraction) {
+  const distance = rod + 1 - 2 * fraction;
+  return turn - Math.acos((rod ** 2 - 1 - distance ** 2) / (2 * distance));
+}
+
+// Compression always takes energy from the wheel. During expansion a
+// stationary point of K occurs when (P − P₁)dV/dθ equals the load torque.
+// Bracket the crossings, then refine each by bisection in path position.
+function speedLimits(at, swept, torque, start) {
+  function surplus(t) {
+    const { angle, P } = at(t);
+    const s = Math.sin(angle);
+    const slope = -s * (1 - Math.cos(angle) / Math.sqrt(rod ** 2 - s ** 2)) / 2;
+    return (P - P1) * swept * slope - torque;
+  }
+  const speeds = [initialRpm, at(start).rpm];
+  let positive = false;
+  for (let i = 1; i <= 32; i++) {
+    let lo = start + (3 - start) * (i - 1) / 32;
+    let hi = start + (3 - start) * i / 32;
+    if ((surplus(hi) > 0) === positive) continue;
+    for (let j = 0; j < 36; j++) {
+      const mid = (lo + hi) / 2;
+      if ((surplus(mid) > 0) === positive) lo = mid;
+      else hi = mid;
+    }
+    speeds.push(at(hi).rpm);
+    positive = !positive;
+  }
+  return { minRpm: Math.min(...speeds), maxRpm: Math.max(...speeds) };
+}
+
+/** Ideal Otto or Diesel cycle. Heat into the charge and work done by it
+ * are positive. One closed cycle takes a single revolution. There is no
+ * gas exchange, friction or reciprocating mass. Playback advances in legs,
+ * stretching instantaneous constant-volume transfers at dead centres. */
+function engineCycle({ cycle = "otto", compression = 10, heat = 750, inertia = 0.08 } = {}) {
+  if (cycle !== "otto" && cycle !== "diesel") throw new RangeError("Expected an Otto or Diesel cycle");
+  for (const [name, value, min, max] of [
+    ["Compression ratio", compression, 6, 20], ["Heat input (J)", heat, 300, 900],
+    ["Flywheel inertia (kg m²)", inertia, 0.04, 0.20],
+  ]) {
+    if (!Number.isFinite(value) || value < min || value > max) throw new RangeError(name + " out of range");
+  }
+  const diesel = cycle === "diesel";
+  const kinds = ["adiabatic", diesel ? "isobaric" : "isochoric", "adiabatic", "isochoric"];
+
+  // TV^(γ−1) is constant on each adiabat. Heat addition raises T by
+  // Q/Cp at fixed P (V ∝ T) or Q/Cv at fixed V. Rejection is at fixed V.
+  const V2 = V1 / compression, swept = V1 - V2;
+  const T2 = T1 * compression ** (gamma - 1);
+  const T3 = T2 + heat / (diesel ? Cp : Cv);
+  const cutoff = diesel ? T3 / T2 : 1;
+  const V3 = V2 * cutoff;
+  const endHeat = diesel ? expansionAngle((V3 - V2) / swept) : Math.PI;
+  const T4 = T3 * (V3 / V1) ** (gamma - 1);
+  const W = heat - Cv * (T4 - T1);
+
+  // Constant resisting torque takes out the net work over one revolution.
+  // The underside of the piston displaces atmosphere at P₁. Both the
+  // atmosphere work and the change in wheel energy vanish over a cycle.
+  const torque = W / turn;
+  const initialK = inertia * (turn * initialRpm / 60) ** 2 / 2;
+  function state(angle, V, T, Q) {
+    const dU = Cv * (T - T1);
+    const work = Q - dU;
+    const loadWork = W * (angle / turn);
+    const atmosphereWork = P1 * (V - V1);
+    const kinetic = initialK + (work - loadWork - atmosphereWork);
+    if (kinetic <= 0) throw new RangeError("The flywheel stalled");
+    const rpm = initialRpm * Math.sqrt(kinetic / initialK);
+    return { angle, V, T, n, dim: 3, model: "ideal", a: 0, b: 0, P: n * R * T / V, U: Cv * T, dU, Q, W: work,
+      loadWork, atmosphereWork, kinetic, rpm };
+  }
+  const states = [
+    state(0, V1, T1, 0),
+    state(Math.PI, V2, T2, 0),
+    state(endHeat, V3, T3, heat),
+    state(turn, V1, T4, heat),
+    state(turn, V1, T1, W),
+  ];
+
+  // Advance uniformly in angle on moving strokes, in T on isochores.
+  // This parameter is a teaching timeline, independent of the inferred rpm.
+  function at(t) {
+    if (!Number.isFinite(t) || t < 0 || t > 4) throw new RangeError("Position outside the cycle");
+    if (Number.isInteger(t)) return states[t];
+    const i = Math.floor(t), fraction = t - i;
+    const a = states[i], b = states[i + 1];
+    if (kinds[i] === "isochoric") {
+      const T = a.T + fraction * (b.T - a.T);
+      return state(a.angle, a.V, T, a.Q + Cv * (T - a.T));
+    }
+    const angle = a.angle + fraction * (b.angle - a.angle);
+    const V = V2 + swept * stroke(angle);
+    if (kinds[i] === "isobaric") {
+      const T = T2 * V / V2;
+      return state(angle, V, T, Cp * (T - T2));
+    }
+    return state(angle, V, a.T * (a.V / V) ** (gamma - 1), a.Q);
+  }
+  return { states, kinds, at, cycle, compression, heat, inertia, gamma, cutoff,
+    W, Q: W, dU: 0, efficiency: W / heat, torque, ...speedLimits(at, swept, torque, diesel ? 1 : 2) };
+}
+
+return {engineCycle};
+})();
+// labs/crank.js
+const module8 = (() => {
+// Side elevation of the slider–crank. The crank turns clockwise from bottom
+// dead centre. The connecting rod is 3.5 crank radii long, as in engine.js.
+const radius = 35, rod = 3.5 * radius, axis = 225, pinDepth = 21;
+const ink = "var(--ink)", soft = "var(--soft)", warm = "var(--accent)", cool = "var(--blue)";
+const fmt = x => Number(x.toFixed(3));
+const text = (x, y, label, colour = soft, size = 18) =>
+  `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}">${label}</text>`;
+
+// Keep the rim, crank web, counterweight and crank pin on the same shaft.
+// The bright index on the rim makes a full turn easy to follow.
+const spokes = Array.from({ length: 6 }, (_, i) =>
+  `<path transform="rotate(${60 * i})" d="M-8 10H8L4 60H-4Z"/>`).join("");
+function wheel(degrees) {
+  return `<g class="flywheel" transform="translate(0 ${axis}) rotate(${degrees})">
+    <circle r="73" fill="var(--trough)" stroke="${ink}" stroke-width="2"/>
+    <circle r="59" fill="var(--well)" stroke="${soft}" stroke-width="1.5"/>
+    <g fill="var(--edge)">${spokes}</g>
+    <circle r="66" fill="none" stroke="var(--edge)" stroke-width="1.5"/>
+    <path d="M-6 66H6" stroke="${warm}" stroke-width="8" stroke-linecap="round"/>
+    <circle r="18" fill="var(--trough)" stroke="${soft}" stroke-width="2"/>
+    <path d="M-9 35L-13 -4L-25 -17Q0 -38 25 -17L13 -4L9 35Z" fill="${soft}" stroke="var(--paper)" stroke-width="2"/>
+    <circle r="10" fill="var(--paper)" stroke="${ink}" stroke-width="2"/>
+    <circle r="3" fill="${soft}"/>
+  </g>`;
+}
+
+function heatSource(y, direction, colour) {
+  const strip = `<rect x="-54" y="${y - 9}" width="108" height="9" fill="var(--trough)" stroke="${colour}" stroke-width="2"/>`;
+  if (!direction) return strip + `<g transform="translate(0 ${y})" stroke="${colour}" stroke-width="1.5">
+    ${Array.from({ length: 9 }, (_, i) => `<path d="M${-53 + i * 12} -1l8 -7"/>`).join("")}</g>`;
+  return `${strip}<g transform="translate(0 ${y - 22}) scale(1 ${direction})" stroke="${colour}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none">
+    ${[-29, 0, 29].map(x => `<path d="M${x} -8v15m-5 -5l5 5 5 -5"/>`).join("")}
+  </g>`;
+}
+
+function crank({ path, gas, t, leg, kind }) {
+  const degrees = fmt(gas.angle * 180 / Math.PI);
+  const x = fmt(-radius * Math.sin(gas.angle)), y = fmt(axis + radius * Math.cos(gas.angle));
+  const pin = fmt(y - Math.sqrt(rod ** 2 - x ** 2));
+  const crown = pin - pinDepth;
+  // With a constant bore, clearance height = stroke / (compression − 1).
+  const roof = fmt(axis - radius - rod - pinDepth - 2 * radius / (path.compression - 1));
+  const hot = Math.min(1, (gas.T - 300) / 1500);
+  const complete = t === 4;
+  const direction = complete ? 0 : leg === 1 ? 1 : leg === 3 ? -1 : 0;
+  const colour = direction > 0 ? warm : direction < 0 ? cool : soft;
+  const title = complete ? "Net heat" : direction > 0 ? "Heat in" : direction < 0 ? "Heat out" : "Insulated";
+  const heat = complete ? path.Q : direction ? gas.Q - path.states[leg].Q : 0;
+  const q = (heat > 0 ? "+" : heat < 0 ? "−" : "") + Math.abs(heat).toFixed(1) + " J";
+  const fixed = kind === "isochoric";
+  const exchange = complete ? path.W.toFixed(1) + " J" : fixed ? "0.0 J" : leg === 0 ? "Shaft → gas" : "Gas → shaft";
+  const workColour = fixed || complete ? ink : leg === 0 ? cool : warm;
+  return `<g transform="translate(255 0)" text-anchor="middle">
+    <desc id="heat-description">${title}, ${q}. Work ${exchange}. Flywheel at ${Math.round(gas.rpm)} rpm.</desc>
+    <g stroke="var(--edge)" stroke-width="1.5" fill="none">
+      <path d="M-123 54H-97L-78 ${roof - 5}H-54"/>
+      <path d="M123 54H98L78 ${(roof + crown) / 2}H56"/>
+      <path d="M-115 226H-74"/>
+      <path d="M115 226H85L72 204"/>
+    </g>
+    ${wheel(degrees)}
+    <g class="cylinder">
+      <path d="M-63 152V${roof}H63V152H54V${roof}H-54V152Z" fill="var(--trough)" stroke="${soft}" stroke-width="2"/>
+      <path d="M-68 152h20m96 0h20" stroke="${ink}" stroke-width="3"/>
+      <g class="charge" transform="translate(0 ${roof})">
+        <rect x="-53" width="106" height="${fmt(crown - roof)}" fill="${cool}" opacity="${fmt(.33 * (1 - hot))}"/>
+        <rect x="-53" width="106" height="${fmt(crown - roof)}" fill="${warm}" opacity="${fmt(.92 * hot)}"/>
+      </g>
+      ${heatSource(roof, direction, colour)}
+      <g class="piston" transform="translate(0 ${pin})">
+        <path d="M-52 -21H52V11H32L25 0H-25L-32 11H-52Z" fill="var(--trough)" stroke="${ink}" stroke-width="2"/>
+        <path d="M-51 -14H51M-51 -8H51" stroke="${soft}" stroke-width="2"/>
+      </g>
+    </g>
+    <g class="connecting-rod" fill="none" stroke-linecap="round">
+      <path d="M0 ${pin}L${x} ${y}" stroke="var(--paper)" stroke-width="16"/>
+      <path d="M0 ${pin}L${x} ${y}" stroke="${ink}" stroke-width="11"/>
+      <path d="M0 ${pin}L${x} ${y}" stroke="var(--edge)" stroke-width="4"/>
+      <circle cy="${pin}" r="8" fill="var(--paper)" stroke="${ink}" stroke-width="3"/>
+      <circle cy="${pin}" r="3" fill="${soft}"/>
+      <circle cx="${x}" cy="${y}" r="10" fill="var(--paper)" stroke="${ink}" stroke-width="3"/>
+      <circle cx="${x}" cy="${y}" r="5" fill="${warm}"/>
+    </g>
+    ${text(-177, 47, title, colour)}
+    ${text(-177, 74, q, direction ? colour : ink, 22)}
+    ${text(177, 47, "Air")}
+    ${text(177, 74, Math.round(gas.T) + " K", ink, 22)}
+    ${text(177, 132, complete ? "Net work" : "Piston work")}
+    ${text(177, 159, exchange, workColour, 20)}
+    ${text(-177, 218, "Flywheel")}
+    ${text(-177, 246, Math.round(gas.rpm) + " rpm", ink, 22)}
+    ${text(177, 218, "Crank")}
+    ${text(177, 246, Math.round(degrees) + "°", ink, 22)}
+  </g>`;
+}
+
+return {crank};
+})();
 // labs/particles.js
-const module5 = (() => {
+const module9 = (() => {
 const { randomFrom } = module2;
-const { R } = module3;
+const { R } = module5;
 
 // Each canonical velocity component has variance k_B T/m = RT/M. Use a
 // model molar mass of 0.040 kg/mol for the scale in m/s. Animation distances
@@ -999,7 +1398,7 @@ function position(i, dim, distance, traversals) {
 return {thermalScale, particleCount, resetParticles, speeds, refresh, position};
 })();
 // labs/units.js
-const module6 = (() => {
+const module10 = (() => {
 // Both conjugate pairs give joules when multiplied.
 const plane = { name: "Area", symbol: "A", unit: "m²", pressure: "Line pressure", pUnit: "N/m" };
 const space = { name: "Volume", symbol: "V", unit: "L", pressure: "Pressure", pUnit: "kPa" };
@@ -1008,9 +1407,9 @@ const units = dim => dim === 2 ? plane : space;
 return {units};
 })();
 // labs/chart.js
-const module7 = (() => {
-const { entropyChange } = module3;
-const { units } = module6;
+const module11 = (() => {
+const { R, entropyChange } = module5;
+const { units } = module10;
 
 const line = (x1, y1, x2, y2, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
 const label = (x, y, s, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${s}</text>`;
@@ -1038,7 +1437,7 @@ const pressureText = p => p < 1 ? p.toPrecision(2) : p.toFixed(p < 10 ? 2 : p < 
 // Keep a small reservoir difference visible. Moving the T origin leaves
 // the signed area of a closed T–S loop unchanged because ∮ dS = 0.
 function temperatureAxis({ states }) {
-  const hot = states[0].T;
+  const hot = Math.max(...states.map(s => s.T));
   const cold = Math.min(...states.map(s => s.T));
   const gap = hot - cold;
   if (gap === 0 || gap >= hot / 4) return axis(hot * 1.06, 6);
@@ -1055,8 +1454,11 @@ function chart(frame, ts = false) {
   const a = route.states[0];
   const { name, unit, pressure, pUnit } = units(a.dim);
   const cycle = route.kinds.length === 4;
-  const entropy = s => entropyChange(a, s);
-  const u = ts ? entropy : s => s.V;
+  // The air-standard engine has five degrees of freedom. The other
+  // experiments use a monatomic gas in two or three dimensions.
+  const entropy = route.cycle ? s => Math.max(0, a.n * R *
+    (Math.log(s.T / a.T) / (route.gamma - 1) + Math.log(s.V / a.V))) : s => entropyChange(a, s);
+  const u = ts ? entropy : route.cycle ? s => 1000 * s.V : s => s.V;
   const v = ts ? s => s.T : s => s.P;
   const bound = locus ? 36 : Math.max(...route.states.map(u));
   const horizontal = axis(bound * 1.06, 7);
@@ -1081,7 +1483,7 @@ function chart(frame, ts = false) {
     ${horizontal.ticks.map(w => label(x(w), base + 20, w)).join("")}
     ${vertical.ticks.map(h => label(left - 11, y(h) + 4, h, "end")).join("")}
     <g font-size="16" font-weight="500" fill="var(--ink)">
-      ${label((left + right) / 2, 306, ts ? "Entropy change (J/K)" : `${name} (${unit})`)}
+      ${label((left + right) / 2, 306, ts ? "Entropy change (J/K)" : `${name} (${route.cycle ? "mL" : unit})`)}
       <g transform="translate(14 140) rotate(-90)">${label(0, 0, ts ? "Temperature (K)" : `${pressure} (${pUnit})`)}</g>
     </g></g></g>
     <path d="M${left} ${top}V${base}H${right}" stroke="var(--edge)" fill="none"/>`;
@@ -1096,7 +1498,7 @@ function chart(frame, ts = false) {
     }
     picture += dot(a);
   } else {
-    // The Carnot loop encloses net work (net heat on reversible T–S axes).
+    // A cycle encloses net work (net heat on reversible T–S axes).
     // The rectangular paths share endpoints and traverse different isobars.
     const legs = route.kinds.map((_, i) => sample(route.at, i, i + 1));
     if (cycle) picture += path(legs.flat().map(point), 'fill="url(#work)"');
@@ -1106,7 +1508,7 @@ function chart(frame, ts = false) {
     }
     for (const [i, leg] of legs.entries()) {
       const colour = cycle && route.kinds[i] === "adiabatic" ? "var(--soft)"
-        : cycle && leg[0].T < a.T ? "var(--blue)" : ink;
+        : cycle && (route.cycle ? i === 3 : leg[0].T < a.T) ? "var(--blue)" : ink;
       picture += curve(leg, colour, 'stroke-width="2.4"');
       if (t > i) picture += curve(sample(route.at, i, Math.min(t, i + 1)), colour, 'stroke-width="4"');
       const [x0, y0] = point(leg[29]);
@@ -1134,10 +1536,10 @@ function chart(frame, ts = false) {
 return {pressureMax, pressureText, chart};
 })();
 // labs/chamber.js
-const module8 = (() => {
-const { position, particleCount } = module5;
-const { units } = module6;
-const { pressureText } = module7;
+const module12 = (() => {
+const { position, particleCount } = module9;
+const { units } = module10;
+const { pressureText } = module11;
 
 // Orthographic projection. The depth of a circular rim is 17 units for a
 // radius of 102. The scale reads the height at the side of the piston.
@@ -1267,12 +1669,15 @@ function chamber(frame, movable) {
 return {heightFor, travelHeight, moveParticles, chamber};
 })();
 // labs/models.js
-const module9 = (() => {
+const module13 = (() => {
 const { choice, define, range } = module1;
-const { state, process, paths, carnot, defaultInteractions } = module3;
-const { hottest, gasFloor, firstFloor, hotFloor, coldLimits } = module4;
-const { chamber } = module8;
-const { chart } = module7;
+const { state, process, paths, carnot, defaultInteractions } = module5;
+const { hottest, gasFloor, firstFloor, hotFloor, coldLimits } = module6;
+const { engineCycle } = module7;
+const { crank } = module8;
+const { crankTimeline } = module3;
+const { chamber } = module12;
+const { chart } = module11;
 
 const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
 const model = choice("Equation of state", [
@@ -1356,8 +1761,8 @@ const first = define({
 });
 
 const engine = define({
-  name: "carnot", title: "Carnot engine", tab: "Carnot engine",
-  line: "Play the cycle, then reverse it to pump heat from cold to hot.",
+  name: "carnot", title: "Carnot engine", tab: "Carnot",
+  line: "Follow the cycle, then reverse it to pump heat from cold to hot.",
   pictures, clock: clock(4),
   params: {
     ...gasSettings,
@@ -1374,15 +1779,32 @@ const engine = define({
   },
 });
 
-const labs = [gas, first, engine];
+const machine = define({
+  name: "engines", title: "Piston engines", tab: "Engines",
+  line: "Compare Otto and Diesel cycles with ideal air. Change the flywheel inertia and watch the shaft speed.",
+  pictures: { stage: crank, chart }, clock: clock(4),
+  params: {
+    cycle: choice("Cycle", [["otto", "Otto"], ["diesel", "Diesel"]], "otto"),
+    compression: range("Compression ratio", [6, 20, 0.1], 10, { unit: "×" }),
+    heat: range("Heat input per cycle", [300, 900, 5], 750, { unit: "J" }),
+    inertia: range("Flywheel inertia", [0.04, 0.20, 0.01], 0.08, { unit: "kg·m²" }),
+  },
+  simulate(params) {
+    const path = engineCycle(params);
+    const other = engineCycle({ ...params, cycle: params.cycle === "otto" ? "diesel" : "otto" });
+    return simulation({ path, other, capacity: path.states[0].V, crankTime: crankTimeline(path) });
+  },
+});
 
-return {gas, first, engine, labs};
+const labs = [gas, first, engine, machine];
+
+return {gas, first, engine, machine, labs};
 })();
 // labs/distributions.js
-const module10 = (() => {
-const { corrections } = module3;
-const { thermalScale, speeds } = module5;
-const { units } = module6;
+const module14 = (() => {
+const { corrections } = module5;
+const { thermalScale, speeds } = module9;
+const { units } = module10;
 
 // Radial density of d independent N(0, σ²) components, with v in m/s.
 function speedLaw({ dim, T }) {
@@ -1496,7 +1918,7 @@ function correctionChart(gas) {
 return {speedLaw, histogram, speedChart, correctionChart};
 })();
 // js/blackbody.js
-const module11 = (() => {
+const module15 = (() => {
 // Second radiation constant hc/k_B in nm·K, from the SI defining constants.
 const c2 = 6.62607015e-34 * 299792458 / 1.380649e-23 * 1e9;
 const xPeak = 4.965114231744276;
@@ -1576,8 +1998,8 @@ function blackbodyRGB(T) {
 return {peakMicrons, relativeRadiance, blackbodyRGB};
 })();
 // labs/spectrum.js
-const module12 = (() => {
-const { blackbodyRGB, peakMicrons, relativeRadiance } = module11;
+const module16 = (() => {
+const { blackbodyRGB, peakMicrons, relativeRadiance } = module15;
 
 const text = (x, y, str, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${str}</text>`;
 const fmt = n => Number(n.toFixed(2));
@@ -1643,9 +2065,9 @@ function spectrumChart({ T }) {
 return {spectrumChart};
 })();
 // labs/colour.js
-const module13 = (() => {
-const { temperatureAt, temperatureChange, temperatureRange, travel } = module4;
-const { blackbodyRGB } = module11;
+const module17 = (() => {
+const { temperatureAt, temperatureChange, temperatureRange, travel } = module6;
+const { blackbodyRGB } = module15;
 
 // A fixed false-colour scale keeps the same temperature comparable between
 // experiments. Log spacing leaves room for the most common range (100–1500 K)
@@ -1726,9 +2148,9 @@ function referenceSetting(run, target) {
 return {thermalRGB, particleRGB, temperatureKey, temperatureScale, referenceSetting};
 })();
 // labs/equation.js
-const module14 = (() => {
-const { R, virialCoefficients } = module3;
-const { units } = module6;
+const module18 = (() => {
+const { R, virialCoefficients } = module5;
+const { units } = module10;
 
 // Include the division in the linear text used for the accessible name.
 const fraction = (top, bottom) => `<span class="frac"><span>${top}</span><span><i hidden> divided by (</i>${bottom}<i hidden>)</i></span></span>`;
@@ -1786,9 +2208,9 @@ function coefficients(s) {
 return {equation, substitution, variables, coefficients};
 })();
 // labs/guide.js
-const module15 = (() => {
-const { units } = module6;
-const { defaultInteractions } = module3;
+const module19 = (() => {
+const { units } = module10;
+const { defaultInteractions } = module5;
 
 function guide(name, dim = 3, model = "ideal", gas = {}) {
   const { symbol: x, unit, name: measure } = units(dim);
@@ -1823,6 +2245,7 @@ function guide(name, dim = 3, model = "ideal", gas = {}) {
 
   const engine = `<h3>Two reservoirs and four reversible legs</h3>
     <p>Start with 1 mol in 10 ${unit}. Set the expansion ratio on the hot isotherm. Follow an adiabat to the cold reservoir, compress isothermally, then return along the second adiabat.</p>
+    <p>The Carnot cycle gives a limit on efficiency. Its equations require no specific mechanism. In a working piston engine, a flywheel can store energy as the gas expands and return it during compression. Open the Engines lab to try it.</p>
     <p>The reservoirs stay at least 5 K apart. The hot reservoir can be up to six times as hot as the cold one to keep the piston stroke visible. Moving one beyond these limits also moves the other.</p>
     <p>The adiabats join points of equal entropy. The cold stroke must undo the hot stroke’s entropy change. ${ideal ? "For a hot expansion ratio r the entropy gain is ΔS = nR ln r." : "The two isotherms can therefore have different " + size + " ratios."}</p>
     <p>Over a cycle, net work on P–${x} equals net heat on T–S. Each is the signed area inside its loop. Efficiency is 1 − T<sub>c</sub>/Tₕ for every model.</p>
@@ -1859,23 +2282,26 @@ const credits = `<h3>Physics</h3>
 return {guide, credits};
 })();
 // labs/app.js
-const module16 = (() => {
+const module20 = (() => {
 const { nextHeat } = module0;
 const { Run } = module2;
-const { labs, gas, first, engine } = module9;
-const { moveParticles, heightFor, travelHeight } = module8;
-const { particleCount, refresh, resetParticles } = module5;
-const { speedChart, correctionChart } = module10;
-const { spectrumChart } = module12;
-const { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } = module4;
-const { particleRGB, temperatureScale, temperatureKey, referenceSetting } = module13;
-const { peakMicrons, blackbodyRGB } = module11;
-const { equation, substitution, variables, coefficients } = module14;
-const { units } = module6;
-const { guide, credits } = module15;
+const { machineMath, machineSummary, machineGuide, cycleName } = module3;
+const { flywheelChart } = module4;
+const { labs, gas, first, engine, machine } = module13;
+const { moveParticles, heightFor, travelHeight } = module12;
+const { particleCount, refresh, resetParticles } = module9;
+const { speedChart, correctionChart } = module14;
+const { spectrumChart } = module16;
+const { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } = module6;
+const { particleRGB, temperatureScale, temperatureKey, referenceSetting } = module17;
+const { peakMicrons, blackbodyRGB } = module15;
+const { equation, substitution, variables, coefficients } = module18;
+const { units } = module10;
+const { guide, credits } = module19;
 
 const $ = selector => document.querySelector(selector);
 const icons = {
+  repeat: "M4 11V9a3 3 0 0 1 3-3h13m-4-4 4 4-4 4M20 13v2a3 3 0 0 1-3 3H4m4 4-4-4 4-4",
   play: "M6 4l13 8-13 8Z", pause: "M8 5v14M16 5v14",
   previous: "M6 5v14M19 5L9 12l10 7Z", next: "M18 5v14M5 5l10 7-10 7Z",
   moon: "M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z",
@@ -1890,7 +2316,7 @@ const time = $("#time");
 const stage = $("#stage");
 const modal = $("dialog");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-let demo, run, plot, playing, motion, distance, traversals;
+let demo, run, plot, playing, loop, motion, distance, traversals;
 const num = (n, digits = 1) => Number(n.toFixed(digits)).toFixed(digits).replace("-", "−");
 const upper = s => s[0].toUpperCase() + s.slice(1);
 
@@ -1954,15 +2380,21 @@ function openLab() {
     try { run.set({ [key]: setting(key, options.get(key)) }); }
     catch (e) { if (!(e instanceof RangeError)) throw e; }
   }
-  if (options.get("plot") === "spectrum" && !options.has("colour")) temperatures.colour = "blackbody";
+  if (demo !== machine && options.get("plot") === "spectrum" && !options.has("colour")) temperatures.colour = "blackbody";
   run.set(temperatures);
   const t = Number(options.get("t"));
   run.seek(demo === gas ? 1 : Number.isFinite(t) ? t : 0);
   const request = options.get("plot");
-  plot = request === "speeds" || request === "spectrum" || (request === "ts" && demo === engine) ||
-    (request === "corrections" && run.params.model !== "ideal") ? request : "pv";
-  motion = !reduced.matches && options.get("motion") !== "off";
-  playing = false;
+  const motor = demo === machine, cycle = motor || demo === engine;
+  const plots = motor ? ["pv", "ts", "flywheel"] : ["pv", "speeds", "spectrum"];
+  if (demo === engine) plots.push("ts");
+  if (!motor && run.params.model !== "ideal") plots.push("corrections");
+  plot = plots.includes(request) ? request : motor ? "flywheel" : "pv";
+  const animate = !reduced.matches && options.get("motion") !== "off";
+  motion = !motor && animate;
+  // Saved links name a precise frame, including t=0. Leave it still.
+  playing = demo !== gas && animate && !options.has("t") && options.get("play") !== "off";
+  loop = options.has("loop") ? options.get("loop") === "on" : cycle;
   newSample();
   root.classList.toggle("embed", options.get("embed") === "1");
   if (options.has("theme")) root.dataset.theme = options.get("theme") === "light" ? "light" : "dark";
@@ -1971,8 +2403,14 @@ function openLab() {
   $("h1").textContent = demo.title;
   $("#line").textContent = demo.line;
   $("#timeline").hidden = demo === gas;
-  $("#switch").hidden = demo !== engine;
-  view(options.has("view") ? options.get("view") === "plot" : plot !== "pv");
+  $("main").classList.toggle("machine", motor);
+  $("#loop").hidden = demo === gas;
+  $("#switch").hidden = !cycle;
+  $("#try a").hidden = demo !== engine;
+  for (const id of ["#wheel-view", "#cycles", "#phases"]) $(id).hidden = !motor;
+  for (const id of ["#speed-view", "#spectrum-view", "#motion", "#dim", "#heat-controls"]) $(id).hidden = motor;
+  $("#chamber-view").textContent = motor ? "Engine" : "Chamber";
+  view(options.has("view") ? options.get("view") === "plot" : !!request && plot !== "pv");
   window.scrollTo(0, 0);
   time.max = run.end;
   syncModel();
@@ -1982,7 +2420,7 @@ function openLab() {
 
 function controls() {
   $("#controls").innerHTML = Object.entries(demo.params).map(([key, p]) => {
-    if (key === "dim") return "";
+    if (key === "dim" || key === "cycle") return "";
     if (temperatureKeys.includes(key)) return `<div class="control" id="${key}-control">
       <div><label for="${key}">${p.label}</label><span class="kelvin"><input id="${key}" type="number" inputmode="numeric" step="${p.step}" aria-label="${p.label} in kelvin"> K</span></div>
       <input id="${key}-slider" type="range" data-temperature="${key}" min="0" max="${travel}" aria-label="${p.label}">
@@ -1993,6 +2431,7 @@ function controls() {
       `<input id="${key}" type="range" min="${p.min}" max="${p.max}" step="${p.step}">`;
     return `<div class="control" id="${key}-control"><div><label for="${key}">${p.label}</label><output for="${key}"></output></div>${field}</div>`;
   }).join("");
+  if (demo === machine) return sync();
   $("#b-control").insertAdjacentHTML("afterend", '<dl id="coefficients" aria-label="Virial coefficients"></dl>');
   $("#colour-control output").setAttribute("aria-live", "off");
   $("#colour-control").insertAdjacentHTML("beforeend", `
@@ -2027,11 +2466,11 @@ function syncModel() {
   }
   const query = new URLSearchParams();
   if (p.dim === "2") query.set("dim", "2");
-  if (p.model !== "ideal") query.set("model", p.model);
+  if (p.model && p.model !== "ideal") query.set("model", p.model);
   for (const k of ["a", "b", "colour"]) {
-    if (p[k] !== demo.params[k].value) query.set(k, p[k]);
+    if (p[k] !== demo.params[k]?.value) query.set(k, p[k]);
   }
-  $("#correction-view").hidden = p.model === "ideal";
+  $("#correction-view").hidden = demo === machine || p.model === "ideal";
   $("#plot-view").textContent = p.dim === "2" ? "P–A" : "P–V";
   $("#plot-view").title = p.dim === "2" ? "Pressure and area" : "Pressure and volume";
   if (plot === "corrections" && p.model === "ideal") {
@@ -2039,11 +2478,12 @@ function syncModel() {
     view(true);
   }
   document.querySelectorAll("nav a").forEach((a, i) => {
-    a.setAttribute("href", "#" + labs[i].name + (query.size ? "?" + query : ""));
+    a.setAttribute("href", "#" + labs[i].name + (query.size && labs[i] !== machine ? "?" + query : ""));
     if (labs[i] === demo) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   });
-  stage.setAttribute("aria-label", p.dim === "2" ? "Planar gas with line pressure gauge and area scale"
+  stage.setAttribute("aria-label", demo === machine ? "Piston, connecting rod, crank and flywheel"
+    : p.dim === "2" ? "Planar gas with line pressure gauge and area scale"
     : "Cylindrical gas chamber with pressure gauge and volume scale");
 }
 
@@ -2051,7 +2491,7 @@ function sync() {
   const p = run.params;
   const { name, unit } = units(run.frame.gas.dim);
   for (const [key, spec] of Object.entries(demo.params)) {
-    if (key === "dim") continue;
+    if (key === "dim" || key === "cycle") continue;
     const el = $("#" + key);
     const wrapper = el.closest(".control");
     wrapper.hidden = spec.when && !spec.when(p);
@@ -2075,12 +2515,18 @@ function sync() {
     el.setAttribute("aria-valuetext", value);
   }
   stage.classList.toggle("free", demo === gas && p.kind !== "isochoric");
+  stage.classList.toggle("blackbody", p.colour === "blackbody");
+  if (demo === machine) {
+    for (const button of document.querySelectorAll("#cycles button")) {
+      button.setAttribute("aria-pressed", button.value === p.cycle);
+    }
+    return;
+  }
   const limited = demo === engine ? "hot" : "startT";
   const floor = temperatureRange(run, limited).min;
   $("#stability").hidden = floor === demo.params[limited].min;
   $("#stability").textContent = `Attraction sets a ${floor} K minimum for ${demo === engine ? "the hot reservoir" : p.kind === "isochoric" ? "both temperatures" : "the initial temperature"} to keep the gas stable.`;
   const blackbody = p.colour === "blackbody";
-  stage.classList.toggle("blackbody", blackbody);
   $("#blackbody-key").hidden = !blackbody;
   $("#colour").setAttribute("aria-describedby", blackbody ? "blackbody-key" : "thermal-labels");
 }
@@ -2098,7 +2544,7 @@ function change(settings) {
 const stat = (name, symbol, value, unit) => `<div><dt>${name} <em>${symbol}</em></dt><dd>${value} ${unit}</dd></div>`;
 const joules = value => `${num(value)} J`;
 const key = (type, label) => `<span><i class="${type}"></i>${label}</span>`;
-function details({ kind, path, other, gas: state }) {
+function details({ kind, path, other, gas: state, leg }) {
   const { params: p } = run;
   const { name, unit, symbol } = units(state.dim);
   $("#compare").hidden = demo === gas;
@@ -2126,6 +2572,21 @@ function details({ kind, path, other, gas: state }) {
       <tbody>${both.map((r, i) => `<tr class="${r === path ? "active" : ""}"><td>${i ? "Expand first" : "Raise pressure first"}</td><td>${num(r.Q)}</td><td>${num(r.W)}</td><td>${num(r.dU)}</td></tr>`).join("")}</tbody></table>
       <p>The difference in work is ${joules(both[0].W - both[1].W)}, the area between the two paths.</p>`;
     $("#try p").textContent = "Stop at the first corner, then switch paths. Compare the work so far. Step to the end to check that the final internal energy is the same.";
+  } else if (demo === machine) {
+    const phase = ["Compression", "Heat in", "Expansion", "Heat out"][leg];
+    const timing = kind === "isochoric" ? "Crank held for display" : "Slow motion";
+    $("#caption").innerHTML = run.t === run.end ? "Cycle complete" : `<strong>${phase}</strong><span>${timing}</span>`;
+    document.querySelectorAll("#phases button").forEach((button, i) => {
+      button.setAttribute("aria-pressed", run.t !== run.end && leg === i);
+    });
+    $("#legend").innerHTML = plot !== "flywheel"
+      ? key("", "Heat in") + key("cold", "Heat out") + key("grey", "Adiabatic") + key("area", plot === "ts" ? "Net heat" : "Net work")
+      : p.inertia === 0.04 ? key("", "Light wheel · 0.04 kg·m²")
+      : key("", "Selected wheel") + key("alternate", "Light wheel · 0.04 kg·m²");
+    $("#compare").innerHTML = machineSummary({ path, other });
+    $("#try p").textContent = plot === "flywheel"
+      ? "Increase the flywheel inertia. How much does the speed swing shrink? Check whether the net work changes."
+      : "Switch between Otto and Diesel. Which cycle does more work for the same heat input and compression ratio?";
   } else {
     const reversed = p.mode !== "engine";
     const percent = 100 * path.efficiency;
@@ -2135,7 +2596,7 @@ function details({ kind, path, other, gas: state }) {
     $("#compare").innerHTML = `<h2>One full cycle · ${result}</h2><table><thead><tr><th>Hot reservoir</th><th>Cold reservoir</th><th>Work ${reversed ? "in" : "out"}</th></tr></thead>
       <tbody><tr><td>${joules(Math.abs(path.Qhot))} ${reversed ? "to" : "from"} hot</td><td>${joules(Math.abs(path.Qcold))} ${reversed ? "from" : "to"} cold</td><td>${joules(Math.abs(path.W))}</td></tr></tbody></table>
       <p>${reversed ? "The coefficient of performance divides heat " + (p.mode === "fridge" ? "removed from the cold reservoir" : "delivered to the hot reservoir") + " by work supplied." : "Efficiency is work output divided by heat taken from the hot reservoir."}</p>`;
-    $("#try p").textContent = "Change the expansion ratio. Compare the area inside the loop with the machine’s performance. What changes when you bring the two temperatures closer?";
+    $("#try p").textContent = "Bring the reservoirs closer in temperature. How do the area of the loop and the efficiency change?";
   }
   if (plot === "speeds") {
     const law = state.dim === 2 ? "Rayleigh" : "Maxwell–Boltzmann";
@@ -2155,6 +2616,7 @@ function details({ kind, path, other, gas: state }) {
 }
 
 function playback() {
+  $("#loop").setAttribute("aria-pressed", loop);
   $("#motion").textContent = motion ? "Pause particles" : "Animate particles";
   $("#play").innerHTML = icon(playing ? "pause" : "play") + (playing ? "Pause" : run.t === run.end ? "Replay" : "Play");
 }
@@ -2218,10 +2680,7 @@ function showColour(T) {
   $("#thermal-labels span:last-child").textContent = +high.toFixed(1) + " K";
 }
 
-function render() {
-  const f = run.frame, s = f.gas;
-  const { name } = units(s.dim);
-  delete $("#device").dataset.transfer;
+function renderGas(s) {
   $("#remove-heat").disabled = !nextHeat(run, -1);
   $("#add-heat").disabled = !nextHeat(run, 1);
   showColour(s.T);
@@ -2230,23 +2689,37 @@ function render() {
   updateValues($("#readings"), variables(s));
   $("#coefficients").hidden = s.model !== "virial";
   if (s.model === "virial") updateValues($("#coefficients"), coefficients(s));
+}
+
+function render() {
+  const f = run.frame, s = f.gas;
+  const { name } = units(s.dim);
+  delete $("#device").dataset.transfer;
+  if (demo === machine) {
+    const math = machineMath(f, plot === "flywheel");
+    showMath($("#equation"), math.equation);
+    showMath($("#substitution"), math.substitution);
+    updateValues($("#readings"), math.readings);
+  } else renderGas(s);
   stage.innerHTML = demo.pictures.stage(f, stage.classList.contains("free"));
-  drawDots();
-  $("#chart").innerHTML = plot === "spectrum" ? spectrumChart(s)
+  if (demo !== machine) drawDots();
+  $("#chart").innerHTML = plot === "flywheel" ? flywheelChart(f)
+    : plot === "spectrum" ? spectrumChart(s)
     : plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
     : demo.pictures.chart(f, plot === "ts");
   const title = { pv: "Pressure–" + name.toLowerCase(), ts: "Temperature–entropy",
+    flywheel: "Shaft speed against crank angle",
     speeds: "Particle speeds and " + (s.dim === 2 ? "Rayleigh" : "Maxwell–Boltzmann") + " density",
     spectrum: "Blackbody spectrum at " + num(s.T) + " K",
     corrections: "Pressure corrections relative to an ideal gas" }[plot];
   $("#chart").setAttribute("aria-label", title + " diagram");
-  $("#internal").innerHTML = stat("Internal energy", s.model !== "ideal" ? "U" : s.dim === 2 ? "U = nRT" : "U = 3nRT/2", num(s.U), "J");
+  $("#internal").innerHTML = stat("Internal energy", demo === machine ? "U = 5nRT/2" : s.model !== "ideal" ? "U" : s.dim === 2 ? "U = nRT" : "U = 3nRT/2", num(s.U), "J");
   $("#energy").innerHTML = stat(demo === gas ? "Heat" : "Total heat", "Q", num(s.Q), "J") + stat("Work", "W", num(s.W), "J") + stat("Change in energy", "ΔU", num(s.dU), "J");
   if (demo !== gas) {
     time.value = run.t;
     $("#previous").disabled = run.t === 0;
     $("#next").disabled = run.t === run.end;
-    $("#leg").textContent = run.t === run.end ? (demo === engine ? "Cycle complete" : "Path complete") : `Leg ${f.leg + 1} of ${run.end} · ${upper(f.kind)}`;
+    $("#leg").textContent = run.t === run.end ? (demo === first ? "Path complete" : "Cycle complete") : `Leg ${f.leg + 1} of ${run.end} · ${upper(f.kind)}`;
   }
   // Preserve button focus and table text while a stroke is playing.
   if (!playing || f.leg !== lastLeg || lastPath !== f.path || lastPlot !== plot) {
@@ -2265,6 +2738,12 @@ function drawDots() {
 for (const button of document.querySelectorAll("#dim button")) {
   button.onclick = () => change({ dim: button.value });
 }
+for (const button of document.querySelectorAll("#cycles button")) {
+  button.onclick = () => change({ cycle: button.value });
+}
+document.querySelectorAll("#phases button").forEach((button, i) => {
+  button.onclick = () => seek(i + 0.5);
+});
 const sliderKey = el => el.id === "thermal-key" ? temperatureKey(run) : el.dataset.temperature;
 function adjustTemperature(key, value) {
   const { min, max } = temperatureRange(run, key);
@@ -2297,8 +2776,8 @@ $("#reset").onclick = () => {
   if (demo === gas) run.seek(1);
   newSample();
   playing = false;
-  plot = "pv";
-  motion = !reduced.matches;
+  plot = demo === machine ? "flywheel" : "pv";
+  motion = demo !== machine && !reduced.matches;
   view(false);
   syncModel();
   sync();
@@ -2308,8 +2787,9 @@ $("#theme").onclick = () => {
   const light = root.dataset.theme !== "light";
   root.dataset.theme = light ? "light" : "dark";
   $("#theme").innerHTML = icon(light ? "moon" : "sun");
-  showColour(run.frame.gas.T);
+  if (demo !== machine) showColour(run.frame.gas.T);
 };
+$("#loop").onclick = () => { loop = !loop; playback(); };
 $("#motion").onclick = () => { motion = !motion; playback(); };
 $("#play").onclick = () => {
   if (run.t === run.end) run.seek(0);
@@ -2399,7 +2879,7 @@ function show(title, content) {
   modal.showModal();
   modal.scrollTop = 0;
 }
-const currentGuide = () => guide(demo.name, run.frame.gas.dim, run.params.model, run.frame.gas);
+const currentGuide = () => demo === machine ? machineGuide : guide(demo.name, run.frame.gas.dim, run.params.model, run.frame.gas);
 $("#guide").onclick = () => show(demo.title, currentGuide());
 $("#credits").onclick = () => {
   show("Physics, references and credits", currentGuide() + credits + "<pre></pre>");
@@ -2412,6 +2892,8 @@ $("#share").onclick = () => {
   const url = new URL(location.href);
   const params = new URLSearchParams({ ...run.params, t: run.t, theme: root.dataset.theme,
     plot: plotCode(), view: $(".stage").classList.contains("show-plot") ? "plot" : "chamber", motion: motion ? "on" : "off" });
+  if (demo !== gas) params.set("loop", loop ? "on" : "off");
+  if (demo === machine) params.delete("motion");
   url.hash = `${demo.name}?${params}`;
   show("Share this experiment", `<p>${url.protocol === "file:" ? "This file link works on this computer. To share offline, send the HTML file and the part of the link starting with #." : "The link opens this experiment with the same settings and position."}</p>
     ${plot === "speeds" ? "<p>The particle sample restarts. Use Save SVG to keep this exact histogram.</p>" : ""}
@@ -2432,12 +2914,14 @@ $("#share").onclick = () => {
 
 $("#save").onclick = () => {
   const style = getComputedStyle(root);
+  const model = demo === machine ? cycleName(run.frame.path) + " · Ideal air"
+    : demo.params.model.text(run.params.model) + " · " + run.params.dim + "D";
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="628" viewBox="0 0 510 314" color="var(--soft)" font-family="sans-serif">
-    <title>${demo.title} · ${demo.params.model.text(run.params.model)} · ${run.params.dim}D · ${$("#chart").getAttribute("aria-label")}</title>
+    <title>${demo.title} · ${model} · ${$("#chart").getAttribute("aria-label")}</title>
     <rect width="510" height="314" fill="var(--paper)"/>${$("#chart").innerHTML}</svg>`.replace(/var\((--\w+)\)/g, (_, k) => style.getPropertyValue(k));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-  a.download = `${demo.name}-${run.params.dim}d-${plotCode()}.svg`;
+  a.download = `${demo.name}-${run.params.cycle || run.params.dim + "d"}-${plotCode()}.svg`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
@@ -2447,7 +2931,7 @@ function tick(now) {
   const elapsed = Math.min((now - last) / 1000, 0.08);
   if (elapsed >= 1 / 32) {
     last = now;
-    if (!modal.open) {
+    if (!modal.open && !document.hidden) {
       let changed = false;
       if (motion) {
         const step = elapsed * 34 * Math.sqrt(run.frame.gas.T / 300);
@@ -2456,8 +2940,12 @@ function tick(now) {
         changed = refresh(run.frame.gas, distance, traversals, elapsed);
       }
       if (playing) {
-        run.advance(run.pace * elapsed);
-        if (run.t >= run.end) playing = false;
+        if (demo === machine) run.seek(run.frame.crankTime(run.t, elapsed));
+        else run.advance(run.pace * elapsed);
+        if (run.t >= run.end) {
+          if (loop) run.seek(0);
+          else playing = false;
+        }
         render();
       } else if (motion) {
         drawDots();
@@ -2468,6 +2956,12 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 
+reduced.addEventListener("change", () => {
+  if (reduced.matches) {
+    playing = motion = false;
+    playback();
+  }
+});
 window.addEventListener("hashchange", openLab);
 openLab();
 requestAnimationFrame(tick);
