@@ -1,5 +1,5 @@
 import { equations } from "./contact-tex.js";
-import { pair, small } from "./contact-values.js";
+import { pair, small, signedEntropy } from "./contact-values.js";
 
 const fixed = (x,digits=1) => (+x.toFixed(digits)).toFixed(digits).replace("-","−");
 const row = (name,value) => `<div><dt>${name}</dt><dd>${value}</dd></div>`;
@@ -42,8 +42,8 @@ export function contactBalance(s) {
   return {
     detail:row("Total energy",fixed((s.ua+s.ub)/1000,3)+" kJ"),
     heading:"Entropy change", law:"ΔS = ΔS<sub>A</sub> + ΔS<sub>B</sub>",
-    rows:row("Helium",entropy(s.dsa))+row("Argon",entropy(s.dsb))+row("Both gases",entropy(s.ds)),
-    note:`Q is positive from A to B. Each cell shows the heat it has gained (+) or lost (−) since contact. Both ${s.dim===2 ? "areas" : "volumes"} and the total energy stay fixed.`,
+    rows:row("Helium",signedEntropy(s.dsa,s.ds))+row("Argon",signedEntropy(s.dsb,s.ds))+row("Both gases",entropy(s.ds)),
+    note:`Q is positive from A to B. Each cell shows its heat and entropy change (ΔS) since contact. A plus means a gain and a minus means a loss. Both ${s.dim===2 ? "areas" : "volumes"} and the total energy stay fixed.`,
   };
 }
 
@@ -79,7 +79,8 @@ export function contactGuide(dim) {
   <p><b>Slope</b> plots energy and entropy change per mole. For each gas the reference is its own state at 300 K and the same ${planar ? "area" : "volume"} and amount. Both ideal monatomic gases follow Δs = ${planar ? "R" : "(3R/2)"} ln(T/300 K). The tangents coincide at equal T. The gases can still have different absolute entropies.</p>
   <h3>Why heat flow stops</h3>
   ${equations["equilibrium"+dim]}
-  <p>The two rigid cells form an isolated pair. Each stays internally equilibrated. Only heat crosses the link. For signed heat Q from A to B, the cells show −Q and +Q. Those totals remain visible when flow stops. The arrow shows the current direction of heat flow.</p>
+  <p>The two rigid cells form an isolated pair. Each stays internally equilibrated. Only heat crosses the link. For signed heat Q from A to B, the cells show −Q and +Q. The arrow shows the current direction of heat flow.</p>
+  <p>Compare the two ΔS readings. Each gas changes entropy by C ln(T/T<sub>initial</sub>). The cooler gas gains more entropy than the hotter gas loses, even though they exchange the same amount of heat. The readings remain visible when flow stops. The total uses the unrounded values.</p>
   <p><b>Equilibrium</b> shows possible energy splits. The vertical axis is the difference from maximum total entropy divided by the total amount in moles. Heat flows in whichever direction raises total entropy until its slope reaches zero. At the peak, B holds the fraction n<sub>B</sub>/(n<sub>A</sub> + n<sub>B</sub>) of the energy.</p>
   <p>The final temperature is the average of the starting temperatures weighted by the heat capacities. The slider shows the fraction of the heat needed to reach equilibrium. Rewinding or repeating prepares an earlier state again. Changing an initial temperature or amount prepares a new pair.</p>
   <h3>Equal temperature, different speeds</h3>

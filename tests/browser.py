@@ -759,6 +759,9 @@ with sync_playwright() as playwright:
         assert "500.0 K" in page.inner_text("#readings") and "350.0 K" in page.inner_text("#readings")
         assert f"Heat out −{heat} kJ" in page.text_content("#stage")
         assert f"Heat in +{heat} kJ" in page.text_content("#stage")
+        changes = page.locator(".contact-cell text").filter(has_text="ΔS").all_text_contents()
+        assert changes == ["ΔS " + value for value in page.locator("#energy dd").all_text_contents()[:2]]
+        assert page.text_content("#heat-description").count("Entropy change") == 2
         assert law in page.get_attribute("#equation", "aria-label")
         assert page.locator("#equation svg.contact-tex path").count() > 10
     page.click("#share")
@@ -772,7 +775,8 @@ with sync_playwright() as playwright:
     with page.expect_download() as event:
         page.click("#save-stage")
     assert "2d-apparatus" in event.value.suggested_filename
-    assert "Heat out −0.831 kJ" in "".join(ET.parse(event.value.path()).getroot().itertext())
+    saved_text = [node.text for node in ET.parse(event.value.path()).findall(".//{*}text")]
+    assert "Heat out −0.831 kJ" in saved_text and "ΔS +2.563 J/K" in saved_text
     page.click("#reset")
     assert page.get_attribute("#stage", "data-view") == "flat" and page.input_value("#time") == "0"
 
@@ -781,8 +785,11 @@ with sync_playwright() as playwright:
     page.click("#equilibrium-view")
     for width, height in [(720, 735), (1000, 601)]:
         page.set_viewport_size({"width": width, "height": height})
-        heat = page.locator(".contact-cell text").filter(has_text="Heat").first
-        assert heat.bounding_box()["height"] >= 12
+        for cell in page.locator(".contact-cell").all():
+            heat = cell.locator("text").filter(has_text="Heat").bounding_box()
+            entropy = cell.locator("text").filter(has_text="ΔS").bounding_box()
+            assert min(heat["height"], entropy["height"]) >= 12
+            assert heat["y"] + heat["height"] <= entropy["y"]
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
     page.set_viewport_size(original_size)
 
@@ -1171,6 +1178,8 @@ with sync_playwright() as playwright:
     assert "A → B" in phone.text_content("#stage")
     phone.tap("#next")
     assert phone.locator("#stage .contact-cell").filter(has_text="400.0 K").count() == 2
+    assert phone.locator(".contact-cell text").filter(has_text="ΔS").all_text_contents() == [
+        "ΔS −5.057 J/K", "ΔS +7.176 J/K"]
     assert "2.119 J/K" in phone.inner_text("#energy")
     phone.tap("#atoms-view")
     phone.tap("#scenarios button:nth-child(2)")
@@ -1195,6 +1204,8 @@ with sync_playwright() as playwright:
     assert "B → A" in phone.text_content("#stage")
     assert "Heat in +" in phone.locator(".contact-cell").first.text_content()
     assert "Heat out −" in phone.locator(".contact-cell").last.text_content()
+    assert "ΔS +4.287 J/K" in phone.locator(".contact-cell").first.text_content()
+    assert "ΔS −2.119 J/K" in phone.locator(".contact-cell").last.text_content()
     phone.fill("#ta", "445")
     assert phone.input_value("#time") == "0" and "Isolated" in phone.text_content("#stage")
     assert phone.evaluate("document.body.scrollWidth <= innerWidth")

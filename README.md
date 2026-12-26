@@ -91,9 +91,10 @@ to that state on the cycle. The old `#combustion` links still work.
 
 In **Gas → Temperature**, start with **Equal energy**. One mole of helium
 at 600 K and two moles of argon at 300 K have the same internal energy.
-Press **Connect** or tap the open switch. Each cell shows how much heat
-it has received (+) or lost (−) since contact. The arrow shows which way
-heat flows. The totals remain visible at equilibrium.
+Press **Connect** or tap the open switch. Each cell shows its heat transfer
+and entropy change (ΔS) since contact. A plus means a gain and a minus
+means a loss. The arrow shows which way heat flows. The totals remain
+visible at equilibrium.
 
 Pause at any point and switch dimensions. The slider keeps the same
 fraction of the transfer. Both heat capacities change by the same factor,
@@ -103,6 +104,8 @@ so the two temperatures at that point stay fixed.
 |---|---:|---:|
 | Internal energy per cell before contact | 4.99 kJ | 7.48 kJ |
 | Heat from helium to argon at equilibrium | 1.663 kJ | 2.494 kJ |
+| Helium entropy change | −3.371 J/K | −5.057 J/K |
+| Argon entropy change | +4.784 J/K | +7.176 J/K |
 | Combined entropy gain | 1.413 J/K | 2.119 J/K |
 | Final temperature | 400 K | 400 K |
 
@@ -122,8 +125,11 @@ so the two temperatures at that point stay fixed.
 The [model](js/contact.js) treats each gas as internally equilibrated,
 monatomic, classical and ideal. Both cells are rigid and sealed. The pair
 exchanges no heat or work with its surroundings. Each sample has
-$C_i=d n_iR/2$ and $U_i=C_iT_i$ for $d=2$ or $3$. For heat $Q$ from
-A to B the slope of the total entropy is $1/T_B-1/T_A$. It vanishes at the maximum, where
+$C_i=d n_iR/2$ and $U_i=C_iT_i$ for $d=2$ or $3$. Each entropy change is
+$\Delta S_i=C_i\ln(T_i/T_{i0})$. The two heat readings cancel, while
+the entropy changes add to a positive value whenever heat has flowed.
+For heat $Q$ from A to B the slope of the total entropy is $1/T_B-1/T_A$.
+It vanishes at the maximum, where
 the temperatures equal $(C_A T_{A0}+C_B T_{B0})/(C_A+C_B)$. The slider
 runs from zero to the full transfer, with no assumed conduction rate.
 The coloured dots illustrate thermal motion. The entropy model determines

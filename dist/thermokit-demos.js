@@ -915,7 +915,14 @@ function small(value,digits=3) {
   return (value && +rounded===0 ? value.toPrecision(2) : rounded).replace("-","−");
 }
 
-return {pair, small};
+// Show enough places on both cells to resolve a small net entropy gain.
+// The balance itself always uses the unrounded values.
+function signedEntropy(change,total) {
+  const digits = total>0 ? Math.min(9,Math.max(3,-Math.floor(Math.log10(total)))) : 3;
+  return (change>0 ? "+" : "") + small(change,digits) + " J/K";
+}
+
+return {pair, small, signedEntropy};
 })();
 // js/blackbody.js
 const module8 = (() => {
@@ -1084,12 +1091,13 @@ return {thermalRGB, particleRGB, temperatureKey, temperatureScale, referenceSett
 const module10 = (() => {
 const { randomFrom } = module5;
 const { scene, projectionCamera, isoPitch, ink, soft, paper, hot, cold, label, stroke, round } = module6;
-const { pair, small } = module7;
+const { pair, small, signedEntropy } = module7;
 const { thermalRGB } = module9;
 
 // The two cells are shown side by side, each about its own centre. The link
 // between them carries heat only. In 2D every trajectory lies in the xz plane.
 const front = {yaw:-45, pitch:-isoPitch, perspective:false};
+const bridgeY = 140;
 const square = [[-1,0,-1],[1,0,-1],[1,0,1],[-1,0,1],[-1,0,-1]];
 const corners = Array.from({length:8}, (_,i) => [i&1 ? 1:-1, i&2 ? 1:-1, i&4 ? 1:-1]);
 const tracks = [43, 89].map(seed => {
@@ -1100,7 +1108,7 @@ const tracks = [43, 89].map(seed => {
 const bounce = x => 1 - Math.abs(x - 4*Math.floor(x/4) - 2);
 
 function chamber(c, centre, side, colour, planar, perspective) {
-  c.fit(planar ? square : corners, 204, 186, centre, 158);
+  c.fit(planar ? square : corners, 204, 168, centre, bridgeY);
   if (planar) return {
     edge:c.pt(square[side ? 0 : 1])[0],
     svg:c.line(square,soft,2,colour,'fill-opacity=".065"'),
@@ -1112,7 +1120,7 @@ function chamber(c, centre, side, colour, planar, perspective) {
       if (i >= j) continue;
       // Meet the silhouette at bridge height, even after a camera turn.
       const [x,y] = c.pt(p), [u,v] = c.pt(corners[j]);
-      if ((y<158)!==(v<158)) crossings.push(x+(u-x)*(158-y)/(v-y));
+      if ((y<bridgeY)!==(v<bridgeY)) crossings.push(x+(u-x)*(bridgeY-y)/(v-y));
       const visible = p.some((value,k) => k !== axis && value*c.eye[k] > (perspective ? 1/7 : 0));
       edges.push(c.line([p,corners[j]], visible ? soft : "var(--edge)",visible ? 1.8 : 1.2,
         "none", visible ? "" : 'stroke-dasharray="4 5"'));
@@ -1142,6 +1150,8 @@ const flightStep = (rms,seconds,dim=3) => seconds*rms/(Math.sqrt(dim)*540);
 function cell(c, side, s, reading, distance, light, perspective) {
   const centre = side ? 395 : 115;
   const [n,T,U,q,rms] = side ? [s.nb,s.tb,s.ub,s.q,s.vb] : [s.na,s.ta,s.ua,-s.q,s.va];
+  const gas = side ? "Argon" : "Helium";
+  const heat = heatLabel(q), entropy = signedEntropy(side ? s.dsb : s.dsa,s.ds);
   const colour = "rgb(" + thermalRGB(T,light) + ")";
   const planar = s.dim===2;
   const box = chamber(c,centre,side,colour,planar,perspective);
@@ -1153,11 +1163,13 @@ function cell(c, side, s, reading, distance, light, perspective) {
       + '<circle cx="'+x+'" cy="'+y+'" r="3.3"/>';
   });
   const svg = '<g class="contact-cell">'+box.svg+'<g fill="'+colour+'">'+dots.join("")+'</g>'
-    + label(centre,23,side ? "B · Argon" : "A · Helium",side ? cold : hot,20)
-    + label(centre,51,reading+" K",ink,25)
-    + label(centre,276,"U = "+(U/1000).toFixed(2)+" kJ",soft,20)
-    + label(centre,303,heatLabel(q),ink,21)+'</g>';
-  return {edge:box.edge,svg};
+    + label(centre,19,(side ? "B · " : "A · ")+gas,side ? cold : hot,20)
+    + label(centre,46,reading+" K",ink,25)
+    + label(centre,247,"U = "+(U/1000).toFixed(2)+" kJ",soft,20)
+    + label(centre,275,heat,ink,21)
+    + label(centre,303,"ΔS "+entropy,ink,21)+'</g>';
+  const description = `${gas} ${reading} K. ${heat}. Entropy change ${entropy}.`;
+  return {edge:box.edge,svg,description};
 }
 
 // Integrate the varying thermal speed for repeatable slide frames. Live
@@ -1178,15 +1190,15 @@ function contactSpace({gas:s, path, t, camera, light, flights}) {
   const apart = !equal && t===0;
   const sign = s.ta > s.tb ? 1 : -1;
   const direction = apart ? "Separated" : equal ? "No net heat" : sign > 0 ? "A → B" : "B → A";
-  const bridge = "M"+a.edge+" 158H"+(apart ? "235M275 158H" : "")+b.edge;
+  const bridge = "M"+a.edge+" 0H"+(apart ? "235M275 0H" : "")+b.edge;
   const link = stroke(bridge,soft,17)+stroke(bridge,paper,14)
-    + (apart ? stroke("M235 147v22M275 147v22M235 158l33 -22",ink,3) : equal ? "" : '<g transform="translate(255 158) scale('+sign+' 1)">'
+    + (apart ? stroke("M235 -11v22M275 -11v22M235 0l33 -22",ink,3) : equal ? "" : '<g transform="translate(255 0) scale('+sign+' 1)">'
       + stroke("M-24 0H24m-8 -6 8 6 -8 6",ink,2.8)+"</g>");
-  const description = s.dim+"D. Helium "+ta+" K. "+heatLabel(-s.q)+". Argon "+tb+" K. "+heatLabel(s.q)+". "+direction+".";
-  const target = apart && flights ? '<rect class="thermal-switch" x="217" y="116" width="76" height="88" fill="transparent"><title>Connect gases</title></rect>' : "";
-  const model = '<g class="thermal-contact">'+link+a.svg+b.svg
-    +label(255,126,apart ? "" : equal ? "No net" : "Heat",soft,18)
-    +label(255,195,apart ? "Isolated" : equal ? "flow" : direction,ink,18)+target+'</g>';
+  const description = `${s.dim}D. ${a.description} ${b.description} ${direction}.`;
+  const target = apart && flights ? '<rect class="thermal-switch" x="217" y="-42" width="76" height="88" fill="transparent"><title>Connect gases</title></rect>' : "";
+  const model = '<g class="thermal-contact">'+a.svg+b.svg+'<g transform="translate(0 '+bridgeY+')">'+link
+    +label(255,-32,apart ? "" : equal ? "No net" : "Heat",soft,18)
+    +label(255,37,apart ? "Isolated" : equal ? "flow" : direction,ink,18)+target+'</g></g>';
   return {c:views[0],model,description,labels:[]};
 }
 

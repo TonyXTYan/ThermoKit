@@ -43,8 +43,10 @@ mouse, keyboard and emulated touch at widths from 320 to 1322 px.
   Either choice keeps the current transfer fraction. The lab ignores
   camera controls carried over from another lab and preserves them for
   the return trip. Shared links store the dimension.
-* Tapping the switch connects the cells. Each shows signed heat received
-  since contact. Both totals remain visible when the arrow disappears.
+* Tapping the switch connects the cells. Each shows the signed heat
+  received and entropy change since contact. Both remain visible when
+  the arrow disappears. The checks compare the labels with the entropy
+  balance and the saved apparatus SVG.
 * Browser checks cover the typeset equations, speed markers and heat
   totals in both dimensions. A short tablet or desktop can scroll to
   keep the labels below the cells readable.
