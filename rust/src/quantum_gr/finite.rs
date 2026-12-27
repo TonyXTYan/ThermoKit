@@ -2,8 +2,13 @@
 //!
 //! Matrices are row-major with complex entries [real, imaginary]. Basis
 //! vectors are columns. A two-measurement protocol uses U[final, initial].
-//! Energies already include β. These scalar reference routines prioritise
-//! explicit domain and normalisation checks over large-matrix throughput.
+//! Energies in [gibbs] and [work] already include β. For [correlation] and
+//! [spectral_lines] pass energies and β separately, with ℏ = k_B = 1.
+//! These scalar reference routines prioritise explicit domain and
+//! normalisation checks over large-matrix throughput.
+mod spectra;
+pub use spectra::{correlation, spectral_lines, SpectralLine};
+
 pub type Complex = [f64; 2];
 
 fn norm2([x, y]: Complex) -> f64 {

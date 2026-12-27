@@ -1,10 +1,12 @@
 //! Headless quantum and relativistic thermodynamics. See docs/quantum-gr-models.md
-//! for units, sign conventions, the named fields of each row and model limits.
+//! and docs/thermal-fields-models.md for units, row order and model limits.
 //! The interface is separate from the gallery's scalar selectors.
 pub mod finite;
 mod kernels;
 mod lanes;
+mod residual;
 pub mod stellar;
+mod thermal_fields;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
@@ -29,10 +31,27 @@ pub enum Model {
     Expansion,
     Virial,
     Interior,
+    Kms,
+    DetailedBalance,
+    MasterEquation,
+    Response,
+    Distribution,
+    StressEnergy,
+    Collision,
+    QuantumGas,
+    Propagator,
+    Matsubara,
+    PhotonGas,
+    Vacuum,
+    Detector,
+    Rindler,
+    Hawking,
+    AreaLaw,
+    Evaporation,
 }
 
 impl Model {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 31] = [
         Self::Gibbs,
         Self::Dephasing,
         Self::Reduction,
@@ -47,6 +66,23 @@ impl Model {
         Self::Expansion,
         Self::Virial,
         Self::Interior,
+        Self::Kms,
+        Self::DetailedBalance,
+        Self::MasterEquation,
+        Self::Response,
+        Self::Distribution,
+        Self::StressEnergy,
+        Self::Collision,
+        Self::QuantumGas,
+        Self::Propagator,
+        Self::Matsubara,
+        Self::PhotonGas,
+        Self::Vacuum,
+        Self::Detector,
+        Self::Rindler,
+        Self::Hawking,
+        Self::AreaLaw,
+        Self::Evaporation,
     ];
 
     pub fn from_code(code: usize) -> Option<Self> {
@@ -71,6 +107,23 @@ impl Model {
             Expansion => (3, 8),
             Virial => (4, 8),
             Interior => (2, 6),
+            Kms => (4, 6),
+            DetailedBalance => (4, 8),
+            MasterEquation => (7, 7),
+            Response => (4, 6),
+            Distribution => (7, 8),
+            StressEnergy => (4, 8),
+            Collision => (8, 8),
+            QuantumGas => (5, 8),
+            Propagator => (4, 6),
+            Matsubara => (4, 5),
+            PhotonGas => (2, 8),
+            Vacuum => (2, 6),
+            Detector => (5, 7),
+            Rindler => (4, 8),
+            Hawking => (3, 8),
+            AreaLaw => (2, 7),
+            Evaporation => (4, 8),
         }
     }
 
@@ -85,7 +138,7 @@ impl Model {
         if input[n..].iter().any(|&x| x != 0.) || !input.iter().all(|x| x.is_finite()) {
             return Err("expected finite inputs and zero padding");
         }
-        let [a, b, c, d, e, f, _, _] = *input;
+        let [a, b, c, d, e, f, g, h] = *input;
         let positive = || input[..n].iter().all(|&x| x > 0.);
         let valid = match self {
             Gibbs => true,
@@ -105,6 +158,29 @@ impl Model {
             Klein => a >= 0. && b > 2. * a && c > 0. && e >= 0.,
             Transfer | Expansion | Virial => positive(),
             Interior => a > 0. && a < 8. / 9. && unit(b),
+            Kms => a > 0. && b >= 0. && (0.0..=a).contains(&d),
+            DetailedBalance => a > 0. && b >= 0. && c > 0. && d > 0. && d < 1.,
+            MasterEquation => a > 0. && b >= 0. && c > 0. && d >= 0. && density(e, f, g),
+            Response => a > 0. && b > 0. && c > 0.,
+            Distribution => a >= 0. && c >= 0. && (a > 0. || b != 0. || c > 0.) && f > 0. && g <= a,
+            StressEnergy => a >= 0. && b > 0. && (0.0..=b).contains(&c),
+            Collision => input[..5].iter().all(|&x| x > 0.) && f >= 0. && g >= 0. && h > 0.,
+            QuantumGas => {
+                a >= 0.
+                    && b >= 0.
+                    && (a > 0. || b > 0.)
+                    && c > 0.
+                    && (e == -1. || (e == 1. && d <= a && (d < a || b > 0.)))
+            }
+            Propagator => a > 0. && b > 0. && (0.0..=a).contains(&d),
+            Matsubara => a > 0. && b > 0. && d.fract() == 0. && d.abs() < 4503599627370496.,
+            PhotonGas => a > 0. && b >= 0.,
+            Vacuum => a >= 0. && b != 0.,
+            Detector => a >= 0. && b >= 0. && (a > 0. || b > 0.) && c > 0. && d >= 0. && unit(e),
+            Rindler => a > 0. && b > 0. && d >= 0.,
+            Hawking => a > 0. && b > 2. * a && c > 0.,
+            AreaLaw => a > 0. && b > -a,
+            Evaporation => a > b && b > 0. && c > 0. && unit(d),
         };
         if valid {
             Ok(())

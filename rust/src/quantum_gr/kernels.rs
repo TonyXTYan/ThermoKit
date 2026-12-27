@@ -379,6 +379,23 @@ pub(super) fn run<L: Real>(model: Model, row: [L; 8]) -> [L; 8] {
                 z,
             ]
         }
+        Kms => super::thermal_fields::kms(row),
+        DetailedBalance => super::thermal_fields::detailed_balance(row),
+        MasterEquation => super::thermal_fields::master_equation(row),
+        Response => super::thermal_fields::response(row),
+        Distribution => super::thermal_fields::distribution(row),
+        StressEnergy => super::thermal_fields::stress_energy(row),
+        Collision => super::thermal_fields::collision(row),
+        QuantumGas => super::thermal_fields::quantum_gas(row),
+        Propagator => super::thermal_fields::propagator(row),
+        Matsubara => super::thermal_fields::matsubara(row),
+        PhotonGas => super::thermal_fields::photon_gas(row),
+        Vacuum => super::thermal_fields::vacuum(row),
+        Detector => super::thermal_fields::detector(row),
+        Rindler => super::thermal_fields::rindler(row),
+        Hawking => super::thermal_fields::hawking(row),
+        AreaLaw => super::thermal_fields::area_law(row),
+        Evaporation => super::thermal_fields::evaporation(row),
     }
 }
 

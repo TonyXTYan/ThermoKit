@@ -9,7 +9,7 @@ fn main() -> Result<(), &'static str> {
         .next()
         .and_then(|x| x.parse().ok())
         .and_then(Model::from_code)
-        .ok_or("expected a model code in 1..=14")?;
+        .ok_or("expected a model code in 1..=31")?;
     let simd = match args.next().as_deref() {
         None => false,
         Some("--simd") => true,

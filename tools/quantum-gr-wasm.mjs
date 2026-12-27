@@ -2,6 +2,7 @@
 // batches. No model names, expected values or gallery imports are needed.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createInterface } from "node:readline";
 
 const [file, lanes] = process.argv.slice(2);
 const module = new WebAssembly.Module(readFileSync(file));
@@ -16,7 +17,7 @@ const output = new Float64Array(wasm.memory.buffer, wasm.thermo_qg_output(), cap
 assert.ok(input.byteOffset + input.byteLength <= output.byteOffset ||
           output.byteOffset + output.byteLength <= input.byteOffset);
 
-for (const id of [NaN, Infinity, -1, 0, 1.5, 15, 2 ** 32 + 1]) assert.equal(run(id, 0), -1);
+for (const id of [NaN, Infinity, -1, 0, 1.5, 32, 2 ** 32 + 1]) assert.equal(run(id, 0), -1);
 for (const n of [NaN, Infinity, -1, 0.5, capacity + 1]) assert.equal(run(1, n), -1);
 for (const value of [NaN, Infinity, -Infinity]) {
   input[0] = value;
@@ -53,5 +54,12 @@ function evaluate({code, rows, size}) {
   return {values, packed: pairs};
 }
 
-const batches = JSON.parse(readFileSync(0, "utf8"));
-console.log(JSON.stringify(batches.map(evaluate)));
+if (process.argv[4] === "--stream") {
+  // Some physics checks use earlier results as the next batch's inputs.
+  for await (const line of createInterface({ input: process.stdin })) {
+    console.log(JSON.stringify(evaluate(JSON.parse(line))));
+  }
+} else {
+  const batches = JSON.parse(readFileSync(0, "utf8"));
+  console.log(JSON.stringify(batches.map(evaluate)));
+}

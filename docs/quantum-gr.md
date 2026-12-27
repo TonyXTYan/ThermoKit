@@ -4,7 +4,8 @@ The fourteen calculations below run without a browser. Each has Lean
 theorems, symbolic SymPy and Wolfram Language checks, a scalar Rust
 implementation, binary64 SIMD and a WebGPU compute kernel. These checks have
 their own inputs and identifiers. They do not register labs or change the
-offline gallery.
+offline gallery. The [next 17 calculations](thermal-fields.md) use the
+same batch interface with selectors 15–31.
 
 ## Try two thermometers at different heights
 

@@ -1,6 +1,6 @@
 """Time independent rows, including host packing and readback on WebGPU.
 
-Run the reference checks in check_quantum_gr.py first.
+Run check_quantum_gr.py or check_thermal_fields.py for the chosen topic first.
 Each output line is JSON. Use --topic R1 or another code to change the load.
 """
 import argparse
@@ -12,6 +12,7 @@ import subprocess
 import time
 
 from check_quantum_gr import ROOT, TARGET, KEYS, inputs, csv, native, error_fraction
+import check_thermal_fields as fields
 
 SIZES = (0, 1, 2, 3, 31, 32, 33, 1024, 65536)
 
@@ -48,12 +49,18 @@ def round_trip(device, size):
 
 def run():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--topic", choices=KEYS, default="R2")
+    parser.add_argument("--topic", choices=KEYS+fields.KEYS, default="R2")
     parser.add_argument("--gpu", action="store_true")
     parser.add_argument("--sizes", type=int, nargs="+", default=SIZES)
     args = parser.parse_args()
-    code = KEYS.index(args.topic)+1
-    spec = inputs()[args.topic]
+    if args.topic in fields.KEYS:
+        code = fields.FIRST + fields.KEYS.index(args.topic)
+        spec = fields.inputs()[args.topic]
+        compare = fields.Comparison.error_fraction
+    else:
+        code = KEYS.index(args.topic)+1
+        spec = inputs()[args.topic]
+        compare = error_fraction
     seeds = [[float(x) for x in u] for _, state, *u in spec["cases"] if state == "ok"]
     env = dict(os.environ, CARGO_TARGET_DIR=str(TARGET))
     subprocess.run(["cargo", "build", "--locked", "--offline", "--release",
@@ -97,7 +104,7 @@ def run():
                 # Cross-check the actual timed workload, including the final row.
                 for got, expected in zip(result.values, native(code, rows), strict=True):
                     for field, v, y in zip(spec["outputs"], got, expected, strict=True):
-                        if error_fraction(args.topic, field, v, y, True) > 1:
+                        if compare(args.topic, field, v, y, True, expected) > 1:
                             raise ArithmeticError("benchmark output mismatch")
                 report("wgsl", size, times)
                 round_trip(device, size)
