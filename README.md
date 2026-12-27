@@ -1,0 +1,12 @@
+# ThermoKit media
+
+The `assets-only` branch holds rendered media for ThermoKit. It has its own root and no shared history with the source branches. Keep it separate and append new commits when assets change. Do not merge it into a source branch or rewrite its history.
+
+## Entropy Works
+
+- [Film](media/intro.mp4) · 30 seconds, 1280 × 720, 30 frames per second, H.264 with fast start and no audio.
+- [Poster](media/intro.jpg) · 1280 × 720 JPEG for the static view and reduced motion.
+
+The film follows an ideal-gas piston, a gamma Stirling engine and a separate two-species mixing experiment. The curve counts possible side assignments per particle on a logarithmic scale.
+
+These are storage paths. A consumer should pin an exact commit in its own source tree before copying files from `media/`. This branch contains no workflows and does not publish the site. Keep editable source, the interactive player and tests on the source side.
