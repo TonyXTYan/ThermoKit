@@ -20,10 +20,14 @@ benchmarks, sampling diagnostics, phase and quantum calculations and a
 catalogue of equations with links to Lean proofs. The following table
 counts the original gallery checks separately.
 
-The [quantum and relativistic calculations](quantum-gr.md) have a separate
-headless verifier for fourteen topics. It checks Lean theorems, SymPy and
-Wolfram Language results, Rust, SIMD and WebGPU. These results are excluded
-from the lab counts below.
+Two separate verifiers cover 31 headless calculations. Both check Lean
+theorems, SymPy, Wolfram Language, Rust, SIMD and WebGPU. These results
+are excluded from the lab counts below.
+
+| Collection | Selectors | Fixed inputs | Independent sweep |
+|---|---|---|---|
+| [Quantum and relativistic thermodynamics](quantum-gr.md) | 1–14 | 96 valid, 19 invalid | 462 cases |
+| [Thermal fields, gases and horizons](thermal-fields.md) | 15–31 | 189 valid, 60 invalid | 816 cases and 144 integrated physics checks per binary64 path |
 
 ## Per-lab inventory
 

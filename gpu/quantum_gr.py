@@ -10,9 +10,11 @@ from math import exp, hypot, isfinite, sqrt
 from pathlib import Path
 import struct
 
-# Protocol version 1, ordered Q1..Q7, R1..R7.
+from . import thermal_fields
+
+# Batch selectors 1–14 keep their original order.
 SHAPES = ((4, 8), (7, 6), (8, 8), (5, 6), (3, 8), (6, 6), (3, 4),
-          (1, 5), (8, 8), (5, 5), (3, 6), (3, 8), (4, 8), (2, 6))
+          (1, 5), (8, 8), (5, 5), (3, 6), (3, 8), (4, 8), (2, 6)) + thermal_fields.SHAPES
 ROW = struct.Struct("<8f")
 # Below the WebGPU minimum storage-buffer limit and dispatch dimension.
 CHUNK = 65536
@@ -43,7 +45,9 @@ def _validate(code, row):
     def density(p, x, y):
         return 0 <= p <= 1 and hypot(x, y) <= sqrt(p * (1 - p)) * (1 + 2**-50)
 
-    if code == 2:
+    if code >= thermal_fields.FIRST:
+        valid = thermal_fields.valid(code, row)
+    elif code == 2:
         valid = density(*row[:3]) and any(row[3:6]) and 0 < row[6] < 1
     elif code == 3:
         valid = any(row)
@@ -75,6 +79,8 @@ def _validate(code, row):
 
 def _eligible(code, row):
     """Conservative precision envelope, independent of any test-case label."""
+    if code >= thermal_fields.FIRST:
+        return thermal_fields.eligible(code, row)
     if any(abs(x) > 1e16 or 0 < abs(x) < 1e-12 for x in row):
         return False
     if code == 1:
@@ -142,7 +148,7 @@ def _eligible(code, row):
 
 
 class Device:
-    """One reusable compute pipeline. No canvas, page or graphics context."""
+    """Load each reusable compute pipeline on its first submission."""
 
     def __init__(self):
         try:
@@ -155,11 +161,18 @@ class Device:
         except (ImportError, RuntimeError, OSError) as exc:
             raise Unavailable("WebGPU adapter unavailable") from exc
         self.wgpu = wgpu
+        self.pipelines = {}
+
+    def _pipeline(self, code):
+        file = "thermal_fields.wgsl" if code >= thermal_fields.FIRST else "quantum_gr.wgsl"
+        if file in self.pipelines:
+            return self.pipelines[file]
         shader = self.device.create_shader_module(
-            code=Path(__file__).with_suffix(".wgsl").read_text(encoding="utf8"))
+            code=Path(__file__).with_name(file).read_text(encoding="utf8"))
         # Compilation or binding errors must remain visible to the caller.
-        self.pipeline = self.device.create_compute_pipeline(
+        self.pipelines[file] = self.device.create_compute_pipeline(
             layout="auto", compute={"module": shader, "entry_point": "main"})
+        return self.pipelines[file]
 
     def close(self):
         if self.device is not None:
@@ -186,6 +199,7 @@ class Device:
         for i, row in enumerate(rows):
             ROW.pack_into(data, i * ROW.size, *row, *padded)
         device = self.device
+        pipeline = self._pipeline(code)
         flags = self.wgpu.BufferUsage
         buffers = []
         try:
@@ -193,11 +207,11 @@ class Device:
             buffers.append(device.create_buffer(size=len(data), usage=flags.STORAGE | flags.COPY_SRC))
             buffers.append(device.create_buffer_with_data(data=struct.pack("<I", code), usage=flags.UNIFORM))
             bindings = device.create_bind_group(
-                layout=self.pipeline.get_bind_group_layout(0),
+                layout=pipeline.get_bind_group_layout(0),
                 entries=[{"binding": i, "resource": {"buffer": buf}} for i, buf in enumerate(buffers)])
             encoder = device.create_command_encoder()
             work = encoder.begin_compute_pass()
-            work.set_pipeline(self.pipeline)
+            work.set_pipeline(pipeline)
             work.set_bind_group(0, bindings)
             work.dispatch_workgroups((len(rows) + 63) // 64)
             work.end()

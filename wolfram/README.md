@@ -110,3 +110,24 @@ also ran there with the local package loaded. Mathics uses SymPy for some
 operations, so this is a separate formulation with a partly shared algebra
 engine. The official Wolfram kernel and graphical notebook interface were
 unavailable for testing. Neither is needed for the offline labs.
+
+## Thermal fields and horizons
+
+The [17 thermal field calculations](../docs/thermal-fields.md) use
+`ThermalFieldResult` in a separate package. Supply the occupied inputs
+listed in the [model reference](../docs/thermal-fields-models.md).
+For a detector at unit Unruh temperature with gap log 2, try
+
+```wolfram
+Get["wolfram/ThermalFields.wl"]
+ThermoKit`ThermalFields`ThermalFieldResult[27, {2 Pi, Log[2], 1, 4, 0}]
+```
+
+The fourth result is the equilibrium population 1/3. The fifth is the actual
+population after four units of proper time, about 0.244627. Use exact inputs
+where possible. A machine real is interpreted at its stored binary value.
+The Python comparison sends the exact dyadic rational for each binary64
+input, including those close to a singularity. To run both the internal
+assertions and every shared case, use
+`python3 tools/check_thermal_fields.py --wolfram mathics`. Substitute
+`wolframscript` for `mathics` with an installed Wolfram kernel.

@@ -1,0 +1,373 @@
+{
+  "version": 1,
+  "models": {
+    "E1": {
+      "title": "KMS strip for a two-level transition",
+      "inputs": ["beta", "gap", "time", "tau"],
+      "outputs": ["lowerRe", "lowerIm", "stripRe", "stripIm", "upperRe", "upperIm"],
+      "cases": [
+        ["order", "ok", 2, 1, 0.7, 0],
+        ["reflected", "ok", 2, 1, -0.7, 2],
+        ["centre", "ok", 3, 0.6, 1.4, 1.5],
+        ["interior", "ok", 1.3, 1.6, -0.4, 0.15],
+        ["zero", "ok", 1, 0, 3, 0.9],
+        ["cold", "ok", 24, 1, 1, 9],
+        ["deep", "f64", 100, 2, -5, 50],
+        ["phase", "f64", 0.01, 4, 2473, 0.005],
+        ["tiny", "f64", 1e-13, 1, 2, 0],
+        ["longTime", "f64", 1, 1.1, 10000000000000000, 0],
+        ["almostCentre", "f64", 1, 1.1, 1, 0.49999999999999994],
+        ["past", "invalid", 1, 2, 1, -0.1],
+        ["outside", "invalid", 1, 2, 1, 1.1],
+        ["inverted", "invalid", -2, 1, 0, 0],
+        ["negativeGap", "invalid", 1, -1, 0, 1]
+      ]
+    },
+    "E2": {
+      "title": "Two-state detailed balance",
+      "inputs": ["beta", "gap", "rate", "p"],
+      "outputs": ["equilibrium", "up", "down", "influx", "outflux", "current", "affinity", "sigma"],
+      "cases": [
+        ["thermal", "ok", 1, 0, 2, 0.5],
+        ["draining", "ok", 2, 1, 3, 0.8],
+        ["heating", "ok", 1.4, 0.5, 2, 0.1],
+        ["cold", "ok", 5, 5, 2, 0.1],
+        ["weak", "ok", 2, 1, 0.003, 0.6],
+        ["almostBalanced", "f64", 1, 0, 4, 0.500000001],
+        ["pole", "f64", 1, 1, 1, 1e-28],
+        ["coldTail", "f64", 5, 30, 0.5, 0.2],
+        ["roundTrip", "f64", 1, 1, 100000000000000, 0.2689414213699951],
+        ["subnormal", "f64", 710, 1, 1e+308, 4.44e-309],
+        ["rareFlux", "f64", 750, 1, 1e+40, 0.5],
+        ["empty", "invalid", 1, 1, 1, 0],
+        ["full", "invalid", 1, 1, 2, 1],
+        ["idle", "invalid", 1, 0, 0, 0.2]
+      ]
+    },
+    "E3": {
+      "title": "Thermal qubit master equation",
+      "inputs": ["beta", "gap", "rate", "time", "p", "re", "im"],
+      "outputs": ["population", "reOut", "imOut", "heat", "purity", "distance", "slope"],
+      "cases": [
+        ["initial", "ok", 1, 2, 1, 0, 0.5, 0.3, 0.4],
+        ["ground", "ok", 1, 2, 2, 1, 0, 0, 0],
+        ["excited", "ok", 2, 1, 2, 1, 1, 0, 0],
+        ["coherent", "ok", 1.5, 2.7, 0.8, 0.7, 0.35, -0.22, 0.1],
+        ["flat", "ok", 3, 0, 1, 1, 0.5, 0.1, -0.1],
+        ["rapid", "ok", 1, 1, 5, 4, 0.3, 0.01, 0.3],
+        ["weak", "f64", 1, 1, 1, 1e-16, 0, 0, 0],
+        ["slow", "f64", 0.6, 1, 0.01, 900, 0.9, -0.1, -0.2],
+        ["cold", "f64", 70, 5, 2, 40, 0.6, 0.12, 0.2],
+        ["longTime", "f64", 1, 1.1, 1e-16, 10000000000000000, 0.5, 0.25, 0],
+        ["largeGap", "f64", 1e-16, 10000000000000000, 1, 1, 0.2689414213699951, 0, 0],
+        ["nearHalf", "f64", 1e-16, 1, 10000000000000000, 0, 0.5, 0, 0],
+        ["coherentZero", "ok", 1, 1, 1, 0.7853981633974483, 0.5, 0.2, 0.2],
+        ["coldDistance", "ok", 1, 35, 350, 0.1, 0, 0, 0],
+        ["negative", "invalid", 1, 1, 1, -1, 0, 0, 0],
+        ["badState", "invalid", 1, 1, 2, 0, 0.4, 0.5, 0.1],
+        ["zeroRate", "invalid", 2, 1, 0, 1, 1, 0, 0]
+      ]
+    },
+    "E4": {
+      "title": "Fluctuation–dissipation spectrum",
+      "inputs": ["beta", "omega0", "damping", "omega"],
+      "outputs": ["chiRe", "chiIm", "spectrum", "reverse", "symmetric", "logRatio"],
+      "cases": [
+        ["static", "ok", 1, 2, 0.5, 0],
+        ["resonance", "ok", 1.8, 2, 0.4, 2],
+        ["negative", "ok", 1.8, 2, 0.4, -2],
+        ["side", "ok", 3, 1, 0.7, 0.6],
+        ["broad", "ok", 0.05, 1, 4, -4.5],
+        ["tail", "ok", 2, 3, 0.8, 12],
+        ["slow", "f64", 1, 1, 0.7, 1e-14],
+        ["narrow", "f64", 5, 1, 1e-8, 1.000000001],
+        ["veryCold", "f64", 150, 2, 3, -1],
+        ["rareNoise", "f64", 750, 1, 1e-40, 1],
+        ["dilation", "f64", 1, 1e+80, 1e+80, 0],
+        ["free", "invalid", 1, 0, 1, 2],
+        ["undamped", "invalid", 1, 1, 0, 2],
+        ["negativeT", "invalid", -1, 1, 1, 0]
+      ]
+    },
+    "K1": {
+      "title": "On-shell covariant Boltzmann weight",
+      "inputs": ["mass", "px", "pPerp", "fluid", "boost", "beta", "mu"],
+      "outputs": ["energy", "energyPrime", "pxPrime", "restEnergy", "restPrime", "jacobian", "logWeight", "weight"],
+      "cases": [
+        ["rest", "ok", 1, 0, 0, 0, 0, 1, 0],
+        ["transverse", "ok", 2.5, 0.45, 0.78, 0.3, -0.8, 1.5, 1],
+        ["comoving", "ok", 1, 2, 0, 0.4, 0.4, 2, 0.2],
+        ["photon", "ok", 0, 3, 0, 0.7, 1.5, 1, 0],
+        ["left", "ok", 0, -1, 0, -0.2, 0.8, 0.5, -0.5],
+        ["kinetic", "ok", 3, -2, 1.1, 0.8, 0.1, 0.9, 3],
+        ["coldDrift", "f64", 1, 1e-8, 0, 0, 0, 2e16, 1],
+        ["restBoost", "f64", 1, 0.2526123168081683, 0, 0.25, 0, 2e16, 1],
+        ["transverseCold", "f64", 1, 0, 1e-8, 0, 0, 2e16, 1],
+        ["chasing", "f64", 0, 12, 0, 12, 14, 10, 0],
+        ["massive", "f64", 1, 10000000, 0.25, 16, 15, 2, 0],
+        ["cold", "f64", 1, 5, 0.3, -1, 1, 30, 0.2],
+        ["nullBoost", "f64", 1, 1e+40, 0, 92, 92, 1, 1],
+        ["noBoost", "ok", 10000, 0.0001, 0, 0, 0, 0.001, 0],
+        ["coMoving", "f64", 1, 0.2526123168081683, 0, 0.25, 0, 2e+34, 1],
+        ["residual", "f64", 1, 1, 0, 0.8813735970195431, 0, 10000000000000000, 1],
+        ["zero", "invalid", 0, 0, 0, 1, 2, 1, 0],
+        ["mass", "invalid", -1, 2, 0, 1, 0, 1, 0],
+        ["badPerp", "invalid", 1, 0, -2, 1, 0, 1, 0],
+        ["mu", "invalid", 1, 0, 0, 0, 0, 1, 2]
+      ]
+    },
+    "K2": {
+      "title": "Moving perfect fluid",
+      "inputs": ["number", "energy", "pressure", "rapidity"],
+      "outputs": ["n0", "nx", "t00", "t0x", "txx", "tyy", "trace", "contraction"],
+      "cases": [
+        ["rest", "ok", 1, 4, 1, 0],
+        ["light", "ok", 1.2, 3, 1, 1.5],
+        ["dust", "ok", 4, 8, 0, -0.3],
+        ["stiff", "ok", 1, 1, 1, 0.8],
+        ["radiation", "ok", 0, 3, 1, -1.1],
+        ["fast", "ok", 2, 4, 0.2, 2.5],
+        ["ultra", "f64", 1, 1, 0.2, 13.5],
+        ["slow", "f64", 1, 0.6, 0.2, 1e-14],
+        ["smallTrace", "f64", 1, 3.00000001, 1, 0.6],
+        ["fastLight", "f64", 1, 3, 1, 60],
+        ["aboveDominantBound", "invalid", 1, 2, 3, 0],
+        ["negative", "invalid", -1, 2, 1, 0],
+        ["vacuum", "invalid", 1, 0, 0, 2],
+        ["tension", "invalid", 1, 1, -1, 0]
+      ]
+    },
+    "K3": {
+      "title": "Four-beam relativistic H-theorem",
+      "inputs": ["f1", "f2", "f3", "f4", "rate", "time", "mass", "momentum"],
+      "outputs": ["g1", "g2", "g3", "g4", "current", "sigma", "energy", "transfer"],
+      "cases": [
+        ["balanced", "ok", 1, 4, 2, 2, 1, 2, 1, 2],
+        ["initial", "ok", 4, 3, 2, 1, 3, 0, 1, 1],
+        ["relax", "ok", 0.7, 1.3, 0.3, 0.4, 1.2, 0.8, 3, 1.6],
+        ["reverse", "ok", 1, 2, 3, 4, 0.2, 0.5, 1, 2],
+        ["massless", "ok", 0.5, 0.25, 0.3, 0.35, 3, 0.2, 0, 1],
+        ["long", "ok", 2, 4, 1, 1, 0.5, 5, 1, 2],
+        ["short", "f64", 1, 2, 1, 1, 0.5, 1e-15, 3, 1],
+        ["dilute", "f64", 1e-25, 2, 1, 4, 1, 0.25, 0.1, 0.3],
+        ["near", "f64", 1, 1.000001, 1, 1, 2, 1, 1, 2],
+        ["noBeam", "invalid", 1, 2, 0, 1, 3, 0.2, 1, 1],
+        ["noMomentum", "invalid", 1, 4, 2, 2, 1, 0, 1, 0],
+        ["time", "invalid", 1, 2, 3, 4, 1, -1, 1, 1],
+        ["rate", "invalid", 1, 1, 1, 1, 0, 1, 0, 1]
+      ]
+    },
+    "K4": {
+      "title": "Relativistic quantum gas",
+      "inputs": ["mass", "momentum", "temperature", "mu", "sign"],
+      "outputs": ["energy", "occupation", "finalFactor", "variance", "entropy", "dn", "du", "dp"],
+      "cases": [
+        ["photon", "ok", 0, 1, 2, 0, 1],
+        ["bose", "ok", 1.2, 0.5, 3, 0.75, 1],
+        ["edge", "ok", 1, 0.25, 2, 1, 1],
+        ["fermi", "ok", 1, 0, 2, 1, -1],
+        ["degenerate", "ok", 1, 1, 0.1, 3, -1],
+        ["dilute", "ok", 2, 1, 1.8, -2, -1],
+        ["negative", "ok", 0, 0.3, 1.5, -1, 1],
+        ["soft", "f64", 2, 1e-8, 1, 2, 1],
+        ["sea", "f64", 1, 1, 0.01, 3, -1],
+        ["tail", "f64", 1, 0, 0.005, -1, 1],
+        ["filledSea", "f64", 1, 0, 1, 301, -1],
+        ["fermiEdge", "f64", 1, 1, 1e-16, 1.4142135623730951, -1],
+        ["edgeSum", "f64", 0.1, 0.3, 1e-17, 0.31622776601683794, -1],
+        ["bosePole", "f64", 10000, 1e-06, 10000, 10000, 1],
+        ["tinyPressure", "ok", 0.0002, 2e-06, 6e-06, 0, -1],
+        ["sharpTail", "f64", 0.1, 1, 0.001, 0.971, -1],
+        ["lightFermi", "f64", 1e-20, 1, 1e-40, 1, -1],
+        ["tailEnergy", "f64", 0, 7500000000000, 10000000000, 0, 1],
+        ["pole", "invalid", 1, 0, 1, 1, 1],
+        ["condensate", "invalid", 1, 1, 2, 1.2, 1],
+        ["sign", "invalid", 0, 1, 1, 0, 0],
+        ["energy", "invalid", 0, 0, 1, 0, -1],
+        ["zeroT", "invalid", 1, 1, 0, 0, -1]
+      ]
+    },
+    "F1": {
+      "title": "Imaginary-time propagators",
+      "inputs": ["beta", "omega", "xi", "tau"],
+      "outputs": ["boson", "derivativeB", "fermion", "derivativeF", "occupationB", "occupationF"],
+      "cases": [
+        ["origin", "ok", 1, 1, 2, 0],
+        ["end", "ok", 1, 1, 2, 1],
+        ["midpoint", "ok", 2, 3, -2, 1],
+        ["interior", "ok", 2, 3, 0.5, 0.5],
+        ["hole", "ok", 3, 1.2, -1, 0.4],
+        ["symmetric", "ok", 0.5, 7, 0, 0.08],
+        ["warm", "ok", 0.125, 0.125, 0.25, 0.03],
+        ["soft", "f64", 1, 1e-9, 1, 0.4],
+        ["cold", "f64", 100, 3, -2, 40],
+        ["nearEnd", "f64", 1, 1, 1, 0.999999999],
+        ["nearZeroSlope", "f64", 1, 1.1, 1, 0.49999999999999994],
+        ["masslessMode", "invalid", 1, 0, 1, 1],
+        ["negativeTau", "invalid", 3, 1, 1, -0.5],
+        ["outside", "invalid", 1, 1, 1, 2]
+      ]
+    },
+    "F2": {
+      "title": "Matsubara transforms",
+      "inputs": ["beta", "omega", "xi", "n"],
+      "outputs": ["frequencyB", "frequencyF", "boson", "fermionRe", "fermionIm"],
+      "cases": [
+        ["zero", "ok", 1, 0.5, 1, 0],
+        ["lowestMinus", "ok", 1, 0.5, 1, -1],
+        ["positive", "ok", 3, 2, -2, 3],
+        ["negative", "ok", 3, 2, -2, -3],
+        ["symmetric", "ok", 2.1, 1.4, 0, -2],
+        ["high", "ok", 5, 3.5, -0.4, 33],
+        ["veryHigh", "f64", 3, 1, 1, -100000000],
+        ["cold", "f64", 10000000000000, 1, 0.1, 1],
+        ["half", "invalid", 1, 1, 1, 0.5],
+        ["badB", "invalid", 0, 1, 1, 0],
+        ["badW", "invalid", 1, -1, 0, 0],
+        ["aliased", "invalid", 1, 2, 3, 4503599627370496]
+      ]
+    },
+    "F3": {
+      "title": "Photon gas",
+      "inputs": ["temperature", "omega"],
+      "outputs": ["number", "energy", "pressure", "entropy", "heatCapacity", "dn", "du", "flux"],
+      "cases": [
+        ["zero", "ok", 1, 0],
+        ["thermal", "ok", 1, 1],
+        ["cool", "ok", 0.5, 1.3],
+        ["wien", "ok", 1, 2.8214393721220787],
+        ["rayleigh", "ok", 1, 0.0001],
+        ["hot", "ok", 4, 6],
+        ["tail", "ok", 1, 30],
+        ["cold", "f64", 0.05, 10],
+        ["low", "f64", 1, 1e-14],
+        ["scaled", "f64", 10000000, 20000000],
+        ["tailEnergy", "f64", 10000000000, 7500000000000],
+        ["temperature", "invalid", 0, 1],
+        ["frequency", "invalid", 1, -1]
+      ]
+    },
+    "F4": {
+      "title": "Vacuum correlations on an accelerated trajectory",
+      "inputs": ["acceleration", "lag"],
+      "outputs": ["deltaT", "deltaX", "interval", "wightman", "inertial", "difference"],
+      "cases": [
+        ["inertial", "ok", 0, 2],
+        ["timelike", "ok", 1, 1],
+        ["past", "ok", 1, -1],
+        ["far", "ok", 1.5, 4],
+        ["short", "ok", 3, 0.08],
+        ["fast", "ok", 4, 2.5],
+        ["limit", "f64", 1, 1e-9],
+        ["long", "f64", 2, 40],
+        ["small", "f64", 1e-14, 1.5],
+        ["shortTime", "f64", 1, 1e-60],
+        ["coincident", "invalid", 1, 0],
+        ["signedAcceleration", "invalid", -1, 1]
+      ]
+    },
+    "H1": {
+      "title": "Unruh–DeWitt detector",
+      "inputs": ["acceleration", "gap", "coupling", "time", "p"],
+      "outputs": ["up", "down", "rate", "equilibrium", "population", "heat", "temperature"],
+      "cases": [
+        ["inertial", "ok", 0, 2, 1, 1, 1],
+        ["vacuum", "ok", 0, 2, 0.2, 1, 0],
+        ["zeroGap", "ok", 3, 0, 0.25, 2, 0.3],
+        ["thermal", "ok", 2, 0.7, 0.4, 0.6, 0.8],
+        ["initial", "ok", 0.8, 2, 0.1, 0, 0.9],
+        ["stationary", "ok", 4, 0.6, 1, 100, 0.1],
+        ["rare", "f64", 0.05, 1, 0.5, 10, 0],
+        ["tiny", "f64", 2, 1e-14, 1, 3, 1],
+        ["long", "f64", 1, 2, 1, 500, 0.25],
+        ["balanced", "f64", 6283185307179586, 1000000000000000, 1e-06, 1, 0.2689414213699951],
+        ["nearHalf", "f64", 1e+25, 100000000, 1e-12, 1, 0.5],
+        ["noDynamics", "invalid", 0, 0, 1, 1, 0],
+        ["decoupled", "invalid", 1, 1, 0, 0, 0],
+        ["negativeTime", "invalid", 2, 1, 1, -1, 0.1],
+        ["probability", "invalid", 2, 1, 1, 1, 1.2]
+      ]
+    },
+    "H2": {
+      "title": "Rindler wedge",
+      "inputs": ["rho", "kappa", "time", "gap"],
+      "outputs": ["lapse", "acceleration", "temperature", "referenceT", "minkowskiT", "minkowskiX", "properTime", "excited"],
+      "cases": [
+        ["origin", "ok", 1, 1, 0, 1],
+        ["unit", "ok", 2, 0.5, 0.7, 0.2],
+        ["past", "ok", 0.2, 1.5, -1.2, 1.5],
+        ["horizon", "ok", 0.01, 2, 0.5, 0.3],
+        ["flat", "ok", 1.3, 0.7, 0.8, 0],
+        ["far", "ok", 4, 1, 2.5, 1],
+        ["boost", "f64", 1, 1, 50, 1],
+        ["frozen", "f64", 50, 0.5, 1, 1],
+        ["close", "f64", 1e-14, 2, 1, 0.2],
+        ["inside", "invalid", -1, 1, 0, 0],
+        ["singular", "invalid", 0, 1, 0, 1],
+        ["scaling", "invalid", 1, 0, 1, 0]
+      ]
+    },
+    "H3": {
+      "title": "Schwarzschild thermal scale",
+      "inputs": ["mass", "radius", "energyInfinity"],
+      "outputs": ["surfaceGravity", "temperature", "lapse", "localT", "acceleration", "unruhT", "localEnergy", "occupation"],
+      "cases": [
+        ["warm", "ok", 1, 4, 0.1],
+        ["lightRing", "ok", 1, 3, 0.25],
+        ["distant", "ok", 2, 200, 0.05],
+        ["redshift", "ok", 1, 2.2, 0.16],
+        ["small", "ok", 0.1, 1, 0.8],
+        ["near", "f64", 1, 2.0000000000000004, 1],
+        ["tail", "f64", 10, 25, 1],
+        ["cold", "f64", 100000000, 300000000, 1e-8],
+        ["inside", "invalid", 1, 1, 2],
+        ["horizon", "invalid", 2, 4, 1],
+        ["noMass", "invalid", 0, 1, 1],
+        ["noEnergy", "invalid", 1, 3, 0]
+      ]
+    },
+    "H4": {
+      "title": "Black-hole entropy and first law",
+      "inputs": ["mass", "change"],
+      "outputs": ["area", "entropy", "temperature", "capacity", "finalEntropy", "deltaEntropy", "linear"],
+      "cases": [
+        ["steady", "ok", 1, 0],
+        ["grow", "ok", 1, 0.25],
+        ["loss", "ok", 3, -0.5],
+        ["large", "ok", 5, 4],
+        ["decrease", "ok", 0.8, -0.5],
+        ["tiny", "ok", 0.1, 0.001],
+        ["linear", "f64", 1, 1e-16],
+        ["nearLoss", "f64", 3, -2.999999999],
+        ["huge", "f64", 10000000, -1],
+        ["negative", "invalid", 1, -2],
+        ["endpoint", "invalid", 2, -2],
+        ["mass", "invalid", 0, 1]
+      ]
+    },
+    "H5": {
+      "title": "Evaporation to a finite cut-off",
+      "inputs": ["mass", "cutoff", "alpha", "fraction"],
+      "outputs": ["lifetime", "elapsed", "remainingMass", "temperature", "power", "emitted", "deltaEntropy", "remainingTime"],
+      "cases": [
+        ["start", "ok", 4, 1, 0.03, 0],
+        ["end", "ok", 4, 1, 0.03, 1],
+        ["partial", "ok", 4, 1, 0.03, 0.6],
+        ["hot", "ok", 1, 0.1, 0.01, 0.8],
+        ["blackbody", "ok", 20, 2, 0.000020723299881757208, 0.5],
+        ["late", "ok", 3, 1, 0.03, 0.975],
+        ["early", "f64", 10, 2, 0.01, 1e-14],
+        ["short", "f64", 2, 1.9999999999, 0.1, 0.5],
+        ["final", "f64", 100, 1, 0.1, 0.999999999999],
+        ["large", "f64", 10000000, 10, 0.1, 1],
+        ["largeMass", "f64", 1e+40, 1, 1, 1],
+        ["largeCube", "f64", 1e+104, 1e+102, 1e+50, 0.25],
+        ["singular", "invalid", 1, 0, 1, 0.2],
+        ["larger", "invalid", 1, 2, 1, 1],
+        ["equal", "invalid", 1, 1, 1, 0],
+        ["negative", "invalid", 1, 0.1, -1, 0],
+        ["beyond", "invalid", 2, 1, 1, 1.1]
+      ]
+    }
+  }
+}

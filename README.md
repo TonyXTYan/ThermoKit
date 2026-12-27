@@ -795,10 +795,14 @@ WebAssembly SIMD128 independently check the same grid updates offline.
 The [verification inventory](docs/verification.md)
 lists the assumptions, shared reference values and limits for each lab.
 
-The [quantum and relativistic calculations](docs/quantum-gr.md) add
-fourteen headless models, from finite Gibbs states to stellar equilibrium.
-Try the two thermometers at different heights or run
-`python3 tools/check_quantum_gr.py` with the documented toolchains.
+A separate collection of 31 models runs without the gallery. The
+[first 14 calculations](docs/quantum-gr.md) range from finite Gibbs states
+to stellar equilibrium. The next [17 calculations](docs/thermal-fields.md)
+cover equilibrium correlations, relativistic gases, free thermal fields
+and horizons. Try the accelerated thermometer or compare local and
+acceleration temperatures outside a black hole. Run
+`python3 tools/check_quantum_gr.py` and `python3 tools/check_thermal_fields.py`
+with the documented toolchains.
 
 Run `python3 tools/verify.py` for the base checks. With the optional
 toolchains installed, `python3 tools/verify.py --all --wolfram mathics`

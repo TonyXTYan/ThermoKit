@@ -16,6 +16,8 @@ pub(super) trait Real:
     fn max(self, b: Self) -> Self;
     fn sqrt(self) -> Self;
     fn map(self, f: fn(f64) -> f64) -> Self;
+    // Rare ill-conditioned differences use compensated scalar arithmetic.
+    fn map_lanes<const N: usize>(args: [Self; N], f: fn([f64; N]) -> f64) -> Self;
     fn if_positive(self, yes: Self, no: Self) -> Self;
     // Exact residuals of products and quotients require fused rounding.
     fn mul_add(self, b: Self, c: Self) -> Self;
@@ -37,6 +39,9 @@ pub(super) trait Real:
 }
 
 impl Real for f64 {
+    fn map_lanes<const N: usize>(args: [Self; N], f: fn([f64; N]) -> f64) -> Self {
+        f(args)
+    }
     fn if_positive(self, yes: Self, no: Self) -> Self {
         if self > 0. {
             yes
@@ -124,6 +129,10 @@ mod packed {
     }
     #[allow(unused_unsafe)]
     impl Real for Pair {
+        fn map_lanes<const N: usize>(args: [Self; N], f: fn([f64; N]) -> f64) -> Self {
+            let values = args.map(Pair::array);
+            Self::new(f(values.map(|v| v[0])), f(values.map(|v| v[1])))
+        }
         fn if_positive(self, yes: Self, no: Self) -> Self {
             let [x, y] = self.array();
             let [a, b] = yes.array();

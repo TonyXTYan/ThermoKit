@@ -70,7 +70,7 @@ def native(code, rows, *, simd=False, invalid=False):
     return numeric(line.split(",") for line in result.stdout.splitlines())
 
 
-def error_fraction(key, field, got, ref, f32):
+def error_fraction(key, field, got, ref, f32, expected=None):
     """Compare densities, spectra and tiny populations on their own scales."""
     if not (math.isfinite(got) and math.isfinite(ref)):
         raise ValueError(f"non-finite {key} {field}")
@@ -150,6 +150,9 @@ def invariants(key, row, result, f32):
 
 class Comparison:
     """Keep the maximum fraction of the allowed error over all observations."""
+    error_fraction = staticmethod(error_fraction)
+    invariants = staticmethod(invariants)
+
     def __init__(self, label, spec, reference, *, f32=False):
         self.label = label
         self.spec = spec
@@ -166,25 +169,25 @@ class Comparison:
         expected = self.reference[key][name]
         for field, raw, got in zip(fields, expected, values, strict=True):
             ref = float(raw)
-            fraction = error_fraction(key, field, got, ref, self.f32)
+            fraction = self.error_fraction(key, field, got, ref, self.f32, expected)
             case = f"{key}/{name}/{field}"
             if fraction > 1:
                 raise AssertionError(f"{self.label} {case}: {got} vs {raw}, {fraction:.3g} times budget")
             self.worst = max(self.worst, (fraction, case))
-        invariants(key, self.inputs[key, name], values, self.f32)
+        self.invariants(key, self.inputs[key, name], values, self.f32)
         self.keys.add(key)
         self.count += 1
 
     def finish(self):
-        if self.keys != set(KEYS):
-            raise AssertionError(f"{self.label} missed {set(KEYS) - self.keys}")
-        print(f"{self.label}: {self.count} rows across all 14, largest error "
+        if self.keys != set(self.spec):
+            raise AssertionError(f"{self.label} missed {set(self.spec) - self.keys}")
+        print(f"{self.label}: {self.count} rows across all {len(self.spec)}, largest error "
               f"{self.worst[0]:.3g} of budget at {self.worst[1]}", flush=True)
 
 
-def batch_cases(spec):
+def batch_cases(spec, first=1):
     batches, metadata = [], []
-    for code, (key, model) in enumerate(spec.items(), 1):
+    for code, (key, model) in enumerate(spec.items(), first):
         cases = [r for r in model["cases"] if r[1] != "invalid"]
         size = len(model["outputs"])
         # Ensure even the last case uses a packed lane. Then exercise an
@@ -196,11 +199,11 @@ def batch_cases(spec):
     return batches, metadata
 
 
-def check_rust(spec, reference):
-    batches, meta = batch_cases(spec)
+def check_rust(spec, reference, *, first=1, comparison=Comparison):
+    batches, meta = batch_cases(spec, first)
     for lanes in (1, 2):
-        checker = Comparison(f"Rust native ×{lanes}", spec, reference)
-        wasm = Comparison(f"Wasm ×{lanes}", spec, reference)
+        checker = comparison(f"Rust native ×{lanes}", spec, reference)
+        wasm = comparison(f"Wasm ×{lanes}", spec, reference)
         module = TARGET / WASM / ("simd" if lanes == 2 else "release") / "thermokit.wasm"
         result = run("node", "tools/quantum-gr-wasm.mjs", module, str(lanes),
                      input=json.dumps(batches), stdout=sp.PIPE)
@@ -220,16 +223,16 @@ def check_rust(spec, reference):
         print(f"Wasm ×{lanes}: {packed} rows evaluated in SIMD pairs")
 
 
-def check_gpu(spec, reference):
+def check_gpu(spec, reference, *, first=1, comparison=Comparison):
     from gpu.quantum_gr import Device, SHAPES, PrecisionError, Unavailable, dispatch
 
     device = Device()
     print(f"WebGPU {device.info['device']} ({device.info['adapter_type']})", flush=True)
-    gpu = Comparison("WGSL forced", spec, reference, f32=True)
-    replay = Comparison("Binary64 replay", spec, reference)
+    gpu = comparison("WGSL forced", spec, reference, f32=True)
+    replay = comparison("Binary64 replay", spec, reference)
     guarded = 0
     try:
-        for code, (key, model) in enumerate(spec.items(), 1):
+        for code, (key, model) in enumerate(spec.items(), first):
             if SHAPES[code-1] != (len(model["inputs"]), len(model["outputs"])):
                 raise AssertionError(f"{key} GPU shape mismatch")
             cases = [r for r in model["cases"] if r[1] == "ok"]
@@ -261,11 +264,13 @@ def check_gpu(spec, reference):
         device.close()
     # Forced execution on a closed device must fail. A mixed batch request
     # with an explicit fallback must replay the original binary64 rows.
-    for code, (key, model) in enumerate(spec.items(), 1):
+    for code, (key, model) in enumerate(spec.items(), first):
         cases = [r for r in model["cases"] if r[1] != "invalid"]
         rows = numeric(r[2:] for r in cases)
         try:
-            dispatch(device, code, rows[:1])
+            # An ineligible input would fail the precision guard first.
+            probe = next(args for _, status, *args in cases if status == "ok")
+            dispatch(device, code, numeric([probe]))
         except Unavailable:
             pass
         else:
