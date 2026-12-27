@@ -26,10 +26,12 @@ class VerificationTest(unittest.TestCase):
         self.assertEqual(error.exception.code, 2)
 
     def test_interpreter_must_finish_all_cases_and_return_success(self):
-        cases = len((verify.ROOT / "oracle/models.csv").read_text().splitlines()) - 1
+        cases = len((verify.ROOT / "oracle/models.csv").read_text(encoding="utf-8").splitlines()) - 1
         report = f"51 identities, {cases} reference cases, 0 failures\n"
         with patch.object(subprocess, "run") as run, contextlib.redirect_stdout(io.StringIO()):
-            for output in ("Syntax::sntxi: Incomplete expression\n",
+            for output in ("", "Syntax::sntxi: Incomplete expression\n",
+                           report.replace("51 identities", "50 identities"),
+                           report + "Verification aborted\n",
                            report.replace(f"{cases} reference", "1 reference"),
                            report.replace("0 failures", "1 failures")):
                 run.return_value = subprocess.CompletedProcess([], 0, stdout=output)
@@ -38,7 +40,7 @@ class VerificationTest(unittest.TestCase):
             run.return_value = subprocess.CompletedProcess([], 1, stdout=report)
             with self.assertRaises(subprocess.CalledProcessError):
                 verify.wolfram("mathics")
-            run.return_value = subprocess.CompletedProcess([], 0, stdout=report)
+            run.return_value = subprocess.CompletedProcess([], 0, stdout="Starting\n" + report + "\n")
             for program, flags in [("mathics", ["-q", "-f"]), ("wolframscript", ["-file"])]:
                 verify.wolfram(program)
                 self.assertEqual(run.call_args.args[0], [program, *flags, "wolfram/Check.wls"])

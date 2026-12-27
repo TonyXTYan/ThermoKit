@@ -1,0 +1,9 @@
+# Optional numerical verification tools tested with Python 3.12.
+# Symbolic checks and high-precision reference calculations
+sympy==1.14.0
+mpmath==1.3.0
+# Water and refrigerant tables
+CoolProp==7.2.0
+# Independent batch sweeps and stellar calculations
+numpy==2.5.5
+scipy==1.18.1

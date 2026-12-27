@@ -1,5 +1,39 @@
 # Independent checks
 
+## Find a reference calculation
+
+Gallery IDs 1–24 and batch selectors 1–31 use separate numbering. For
+example, gallery ID 7 is the Brayton cycle and batch selector 7 is memory
+erasure. Run these checks from the repository root. They leave the stored
+values unchanged.
+
+| Calculation | Inputs and reference values | Check |
+|---|---|---|
+| Ideal gas paths and Carnot cycles | [cases.csv](cases.csv) | `python3 oracle/reference.py --check` |
+| [Gallery IDs 1–24](../docs/rust.md#model-rows) | [models.csv](models.csv) has seven input slots and three results per row | `python3 oracle/models.py` |
+| [Batch 1–14](../docs/quantum-gr-models.md) · Q and R | [Inputs](quantum_gr/cases.json) and [results](quantum_gr/reference.json) | `python3 oracle/quantum_gr/reference.py` |
+| [Batch 15–31](../docs/thermal-fields-models.md) · E, K, F and H | [Inputs](thermal_fields/cases.json) and [results](thermal_fields/reference.json) | `python3 oracle/thermal_fields/reference.py` |
+| Optional stellar checks for R7 | [stellar.csv](quantum_gr/stellar.csv) covers cold gas integrals and stellar surfaces | `python3 oracle/quantum_gr/stellar.py` |
+| Water and R134a properties | [Fluid tables](../js/fluid-data.js) from CoolProp 7.2.0 | `python3 oracle/fluids.py --check` |
+
+The [gallery reference](../docs/verification.md) uses decimal inputs.
+[Q and R](../docs/quantum-gr.md) preserve the input decimals and check
+30 significant digits. [E, K, F and H](../docs/thermal-fields.md) first
+round inputs to binary64, then check 32 significant digits at those
+exact binary values. In both JSON collections, match each result by
+model key and case name. The GPU verifier runs `ok` cases in the shader
+and replays `f64` cases on the CPU. Cases marked `invalid` must be rejected
+and have no result.
+
+**Before regenerating values**, review the inputs and the equations.
+Adding `--write` to [models.py](models.py) replaces the last three columns.
+The same option on the two batch reference scripts replaces the respective
+`reference.json`. Running [fluids.py](fluids.py) **without** `--check`
+overwrites the bundled fluid data. Inspect the diff and rerun the checks
+for the affected collection.
+
+## Ideal gas paths and Carnot cycles
+
 [The table](cases.csv) is for one mole of monatomic ideal gas at temperatures in kelvin. In 3D, P is pressure in kPa and V is volume in litres. In rows marked `2D-`, P is force per unit length in N/m and V is area in m². Both products give joules. Heat entering the gas and work done by the gas are positive. Work, heat and change in internal energy accumulate from the start of each run.
 
 - The four individual legs and both two-leg routes start at 300 K and V = 24. Both routes double P and V.

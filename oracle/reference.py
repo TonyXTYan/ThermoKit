@@ -66,13 +66,17 @@ def number(x):
     return "0" if abs(x) < D("1e-28") else format(x, ".21g")
 
 
+if sys.argv[1:] not in ([], ["--check"]):
+    sys.exit("Usage: python3 oracle/reference.py [--check]")
+
 lines = ["case,P,V,T,U,W,Q,dU"]
 for dim, prefix in [(3, ""), (2, "2D-")]:
     for case, *values in cases(dim):
         lines.append(",".join([prefix + case, *map(number, values)]))
 table = "\n".join(lines) + "\n"
 if sys.argv[1:] == ["--check"]:
-    if Path(__file__).with_name("cases.csv").read_text() != table:
+    if Path(__file__).with_name("cases.csv").read_text(encoding="utf-8") != table:
         sys.exit("Reference table differs from the calculation")
 else:
-    sys.stdout.write(table)
+    # Keep redirected CSV output in UTF-8 with LF endings on every platform.
+    sys.stdout.buffer.write(table.encode("utf-8"))

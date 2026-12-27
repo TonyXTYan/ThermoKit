@@ -1,7 +1,6 @@
 """Repeat ThermoKit checks. No optional tool is silently skipped when selected."""
 import argparse
 from pathlib import Path
-import re
 import subprocess
 import sys
 
@@ -22,8 +21,9 @@ def wolfram(interpreter):
     result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, text=True)
     print(result.stdout, end="", flush=True)
     result.check_returncode()
-    cases = len((ROOT / "oracle/models.csv").read_text().splitlines()) - 1
-    if not re.search(rf"(?m)^[1-9]\d* identities, {cases} reference cases, 0 failures$", result.stdout):
+    cases = len((ROOT / "oracle/models.csv").read_text(encoding="utf-8").splitlines()) - 1
+    expected = f"51 identities, {cases} reference cases, 0 failures"
+    if result.stdout.rstrip().splitlines()[-1:] != [expected]:
         raise SystemExit("Missing or incomplete Wolfram Language verification report")
 
 

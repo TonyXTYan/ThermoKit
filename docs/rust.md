@@ -6,6 +6,12 @@ WebAssembly module share the same Rust code. The browser labs continue to
 run in JavaScript. The Rust implementation can check results independently
 of the page and supplies no animation, controls or plotting code.
 
+The [batch examples](examples.md) use separate selectors from the gallery IDs
+in [Model rows](#model-rows). The [command-line program](../rust/examples/quantum_gr.rs)
+reads CSV rows with exactly the inputs each model needs. The [Rust and Wasm
+batch interface](quantum-gr.md#batch-interface) uses eight slots per row,
+with zeros in the unused slots.
+
 ## Build and check
 
 Tested with Rust 1.85.1. Run from the repository root. Install the target

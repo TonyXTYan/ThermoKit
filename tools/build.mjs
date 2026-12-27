@@ -2,6 +2,11 @@ import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { posix } from "node:path";
 import { Script } from "node:vm";
 
+const args = process.argv.slice(2);
+if (args.some(arg => !["--check", "--demos-only"].includes(arg)) || new Set(args).size !== args.length) {
+  throw new Error("Usage: node tools/build.mjs [--check] [--demos-only]");
+}
+
 const root = new URL("../", import.meta.url);
 const read = name => readFileSync(new URL(name, root), "utf8");
 const modules = new Map();
@@ -34,7 +39,7 @@ function bundle(name) {
 }
 
 function output(file, content) {
-  if (process.argv.includes("--check")) {
+  if (args.includes("--check")) {
     if (content !== read(file)) throw new Error(`Rebuild ${file} with node tools/build.mjs`);
   } else {
     mkdirSync(new URL("dist/", root), { recursive: true });
@@ -42,7 +47,7 @@ function output(file, content) {
   }
 }
 
-if (!process.argv.includes("--demos-only")) {
+if (!args.includes("--demos-only")) {
   const { script } = bundle("labs/app.js");
   const html = read("labs/page.html")
     .replace('<link rel="stylesheet" href="labs/style.css">', () => `<style>\n${theme}\n${read("labs/style.css")}\n${read("labs/workbench.css")}</style>`)

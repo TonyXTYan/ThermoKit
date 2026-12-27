@@ -1,5 +1,9 @@
 # SymPy references for ThermoKit
 
+This page covers the gallery. For the separate batch calculations see
+the [quantum and relativistic checks](quantum-gr.md#reproduce-the-checks)
+and the [thermal field checks](thermal-fields.md#reproduction).
+
 Run both checks from the repository root with Python, SymPy 1.14, mpmath
 1.3 and Node.js available.
 
@@ -103,7 +107,7 @@ $C\,dT/T$ for each cell between its initial and current states.
 
 **Reservoirs.** For fixed bath temperatures $H>C>0$, the entropy balance
 of a cyclic engine gives
-$W=Q_{\rm in}(1-C/H)-C S_{\rm gen}$.
+$W=Q_{\mathrm{in}}(1-C/H)-C S_{\mathrm{gen}}$.
 The second-law bound assumes non-negative entropy production. SymPy
 checks the algebra of the work deficit, reversibility and reversed-cycle
 COPs. It does not prove the second law. The numerical Carnot cases use
@@ -114,7 +118,7 @@ temperature ratio give the air-standard Otto and Diesel rejection
 fractions. A separate identity checks the flywheel torque balance at
 non-zero angular speed. In the four-stroke model, a prescribed sinusoidal
 burn profile drives the closed-cylinder equation with integrating factor
-$(V/V_{\rm BDC})^{\gamma-1}$. Quadrature in crank radians weights
+$(V/V_{\mathrm{BDC}})^{\gamma-1}$. Quadrature in crank radians weights
 each heat increment by that factor. It splits at top dead centre when
 the burn straddles it. The adiabatic blowdown relation fixes the periodic
 residual after mixing with fresh gas. Combustion chemistry and measured
@@ -161,7 +165,7 @@ cooling is maximal at an equal mass split for a fixed positive gap.
 With $0\le\epsilon,f\le1$ and pressure ratio at least one, both
 outlet temperatures are at least the isentropic reference temperature
 $T_s$. Entropy generation is then the weighted mean of
-$c_p\log(T_{\rm outlet}/T_s)$, which is non-negative. The checks
+$c_p\log(T_{\mathrm{outlet}}/T_s)$, which is non-negative. The checks
 establish the factorisation and the lower-bound expression. They do
 not predict a turbulent flow field or an empirical separation.
 

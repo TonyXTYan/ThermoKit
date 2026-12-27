@@ -15,6 +15,20 @@ without changing the browser or fetching submodules.
 | [WebGL 2](../tests/lattice-gpu.py) | Two heat-bath labs | The software WebGL implementation agrees with the CPU through replay. A forced context loss exercises the CPU fallback. |
 | [Direct fluid checks](../oracle/check_fluids.py) | 1,528 water and 1,032 R134a settings | Interpolated heat, work and efficiency or COP stay within regression thresholds against direct CoolProp calculations. |
 
+The [statistical backends](statistical-backends.md) add independent Ising
+benchmarks, sampling diagnostics, phase and quantum calculations and a
+catalogue of equations with links to Lean proofs. The [per-lab inventory](#per-lab-inventory)
+counts the gallery checks separately.
+
+Two verifiers cover 31 headless calculations. Each checks SymPy, Rust and
+SIMD by default. Lean, Wolfram Language and WebGPU are optional. These results
+are excluded from the lab counts below.
+
+| Collection | Selectors | Fixed inputs | Independent sweep |
+|---|---|---|---|
+| [Quantum and relativistic thermodynamics](quantum-gr.md) | 1–14 | 96 valid, 19 invalid | 462 cases |
+| [Thermal fields, gases and horizons](thermal-fields.md) | 15–31 | 189 valid, 60 invalid | 816 cases and 144 integrated physics checks per binary64 path |
+
 ## Per-lab inventory
 
 The two count columns are Lean theorems specific to that lab and SymPy
@@ -50,6 +64,21 @@ The [parameter table](rust.md#model-rows) gives units and input order.
 
 ## Reproduce the checks
 
+Choose the command for the collection you changed. Run it from the
+repository root. The gallery and the two batch collections have separate
+test suites, input formats and prerequisites.
+
+| Collection | Default command | Additional checks and prerequisites |
+|---|---|---|
+| Interactive labs | `python3 tools/verify.py` | [Gallery options](#gallery-options) |
+| Batch Q and R (1–14) | `python3 tools/check_quantum_gr.py` | [Sweeps, stellar models, WebGPU, Wolfram Language and Lean](quantum-gr.md#reproduce-the-checks) |
+| Batch E, K, F and H (15–31) | `python3 tools/check_thermal_fields.py` | [Sweeps, integrated physics, WebGPU, Wolfram Language and Lean](thermal-fields.md#reproduction) |
+
+See the [reference data](../oracle/README.md) for the input files and
+the [worked examples](examples.md) to inspect a single calculation.
+
+### Gallery options
+
 Use Python 3.10 or later and Node.js 22.7 or later. The base command checks
 the standalone build, runs the JavaScript tests and verifies the independent
 50-digit [ideal-gas integrals](../oracle/README.md).
@@ -59,14 +88,16 @@ python3 tools/verify.py
 ```
 
 Add any combination of `--sympy`, `--fluids`, `--lean` and `--rust` or use
-`--all` for those four. The browser and Wolfram Language suites have separate
-flags. To run all the physics checks together, use
+`--all` for those four. Wolfram Language and the [WebGL comparisons](../tests/lattice-gpu.py)
+are opt-in. To include both in the gallery checks, run
 
 ```sh
 python3 tools/verify.py --all --wolfram mathics --gpu
 ```
 
-The [GitHub Actions workflow](../.github/workflows/physics.yml) uses Python
+The [GitHub Actions workflow](../.github/workflows/physics.yml) runs the gallery
+checks and Python regression tests. Run the two batch verifiers separately
+for the 31 headless calculations. The workflow uses Python
 3.12, Node.js 24, SymPy 1.14.0, mpmath 1.3.0, CoolProp 7.2.0, Lean 4.36.0
 with Lake and Rust 1.85.1 with the `wasm32-unknown-unknown` target. The
 WebGL job installs Playwright 1.62.0 and its matching Chromium. The
@@ -77,8 +108,9 @@ can exit successfully on an incomplete input expression.
 
 Use `--skip-base` to rerun one suite in isolation, for example
 `python3 tools/verify.py --skip-base --gpu`. The runner fails if a selected
-tool is missing. The [browser suite](../tests/browser.py) separately
-checks touch, keyboard, link and layout behaviour. Physics checks run
+tool is missing. Run the [browser suite](../tests/browser.py) separately for
+touch, keyboard and link checks and the [layout checks](../tests/workbench.py)
+for the workbench. Physics checks run
 independently of the Pages deployment and need no publishing permissions.
 
 ## How the comparisons work

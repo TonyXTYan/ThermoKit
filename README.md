@@ -4,10 +4,14 @@ Follow heat and work through gases and engines, then explore how microscopic flu
 
 **[Open ThermoKit on GitHub Pages](https://tonyxtyan.github.io/ThermoKit/)**
 
+[Browse the documentation](docs/README.md) · [Run a worked example](docs/examples.md) · [Find the evidence for a lab](docs/verification.md#per-lab-inventory)
+
 For offline use, open [dist/index.html](dist/index.html) in a browser. Download the raw file
 if you are reading this on GitHub. The single file contains all 23 experiments,
 diagrams, property tables, guides and credits. You can use it offline without
 installing software or fetching submodules.
+
+[Physics and limits](#physics-and-limits) · [TeXCast slides](#texcast-slides) · [Build and check](#build-and-check) · [Physics verification](#physics-verification) · [Credits](#credits)
 
 Tap **ThermoKit** at the top left to browse all 23 simulations by thumbnail.
 Choose a picture to open its lab. Close the gallery or select the highlighted
@@ -199,7 +203,7 @@ so the two temperatures at that point stay fixed.
   relative to the maximum, per mole of the combined system.
 * **Atoms** shows Rayleigh speed distributions in 2D and Maxwell speed
   distributions in 3D. Choose **Equal temperature**. The mean kinetic
-  energy $d k_{\rm B}T/2$ per atom is the same for both gases. Helium's
+  energy $d k_{\mathrm{B}}T/2$ per atom is the same for both gases. Helium's
   smaller molar mass $M$ gives it a larger RMS speed $\sqrt{dRT/M}$.
 
 The [model](js/contact.js) treats each gas as internally equilibrated,
@@ -748,23 +752,31 @@ and the PDF stills.
 
 ## Build and check
 
+| Where to work | Source | What to check |
+|---|---|---|
+| Interactive labs | [Physics](js/), [lab definitions](labs/models.js), [controls](labs/systems.js) and [interface](labs/) | [Lab tests](tests/) and [verification by lab](docs/verification.md#per-lab-inventory) |
+| Offline gallery and slides | [Build script](tools/build.mjs) and [TeXCast components](labs/texcast.js) | Rebuild the two tracked [distribution files](dist/) from source |
+| Reference values | [Calculations and fixtures](oracle/) | Review regenerated values separately from changes to a solver |
+| Proofs and symbolic checks | [Gallery Lean library](lean/), [SymPy](docs/sympy.md) and [Wolfram Language](wolfram/) | [Gallery checks](docs/verification.md#reproduce-the-checks) and Lean coverage for [quantum and relativity](oracle/quantum_gr/Coverage.lean) and [thermal fields](oracle/thermal_fields/Coverage.lean) |
+| Numerical backends | [Rust and WebAssembly](rust/), [WebGPU](gpu/) and [shared batch checks](tools/batch_checks.py) | [Quantum and relativity](docs/quantum-gr.md#reproduce-the-checks) and [thermal fields](docs/thermal-fields.md#reproduction) |
+
+Run the following checks from the repository root with Node.js 22.7 or
+newer. They use only Node's standard library and leave the tracked files
+untouched.
+
+```sh
+node tools/from-qmkit.mjs --sums
+node tools/build.mjs --check
+node --test tests/*.test.mjs
+```
+
 The [Pages workflow](.github/workflows/pages.yml) runs these checks on pushes to
 `main` and on manual runs from `main`. It publishes only `dist/index.html` and
 `dist/thermokit-demos.js` at the root of the project site and checks the live
 page against the tested file.
 
-The [physics modules](js/) calculate the states and energy transfers.
-[Lab definitions](labs/models.js) and [system controls](labs/systems.js)
-connect the models to the [interface](labs/).
-
-Use Node.js 22.7 or newer. The build and tests use only Node's standard library.
-
-```sh
-node tools/from-qmkit.mjs --sums
-node tools/build.mjs
-node tools/build.mjs --check
-node --test tests/*.test.mjs
-```
+After changing a source file, run `node tools/build.mjs` to rebuild the gallery
+and slides. Commit both generated files with their sources.
 
 Temperature and the nine Stats labs use [LaTeX equations](tools/contact-equations.py)
 embedded as SVG. To regenerate the [Temperature](labs/contact-tex.js) and [Stats](labs/stat-tex.js) modules
@@ -772,16 +784,22 @@ after editing those formulae, run `python3 tools/contact-equations.py`
 with pdfLaTeX, standalone, amsmath and Poppler’s pdftocairo installed,
 then rebuild. The normal build and the offline page need no TeX installation.
 
-Commit the rebuilt `dist/index.html` and `dist/thermokit-demos.js` with changes to their sources.
 [Independent ideal gas reference values](oracle/README.md) come from numerical integration
 with 50-digit decimal arithmetic. Run `python3 oracle/reference.py --check` to
 reproduce them with the Python standard library. The optional browser test
 `python3 tests/browser.py` uses Playwright and Chromium to exercise the bundled
 file offline at phone and desktop widths.
 
-To verify the water and R134a tables, install `CoolProp==7.2.0` in a Python
-environment and run `python3 oracle/fluids.py --check`. Running the script
-without `--check` regenerates the tables. CoolProp is optional for development.
+To test the generators and batch checks with Node and the Python 3.10+
+standard library, run `python3 -m unittest discover -s tests -p 'test_tools_*.py'`.
+
+For the optional numerical checks, use a Python 3.12 virtual environment
+and `python3 -m pip install -r tools/requirements.txt`. The [package list](tools/requirements.txt)
+covers symbolic checks, fluid tables and numerical sweeps. The batch guides
+above list the additional tools for each backend.
+
+To check just the water and R134a tables, install `CoolProp==7.2.0` and
+run `python3 oracle/fluids.py --check`. Omit `--check` to regenerate the tables.
 The standalone labs and Node.js tests read the bundled data directly.
 
 ## Physics verification
@@ -796,19 +814,29 @@ The [verification inventory](docs/verification.md)
 lists the assumptions, shared reference values and limits for each lab.
 
 The [Physics checks workflow](.github/workflows/physics.yml) runs five parallel
-jobs on pull requests to `main`, pushes to `main` and manual runs. The results
-appear separately from Pages. The Wolfram Language job uses Mathics3. The
-WebGL 2 job uses SwiftShader to check correctness on a software renderer.
+jobs for the gallery on pull requests to `main`, pushes to `main` and manual
+runs. It checks Wolfram Language with Mathics3 and WebGL 2 with SwiftShader
+on the CPU. The [Pages workflow](.github/workflows/pages.yml) runs separately.
 
-Run `python3 tools/verify.py` for the base checks. With the optional
-toolchains installed, run the full physics suite locally with
+Run `python3 tools/verify.py` for the base gallery checks. With the
+[optional tools](docs/verification.md#gallery-options) installed, run all
+gallery physics checks locally with
 
 ```sh
 python3 tools/verify.py --all --wolfram mathics --gpu
 ```
 
-For the interface, run `python3 tests/browser.py` for controls and
-`python3 tests/workbench.py` for layout, menus and links.
+With Playwright and Chromium, run `python3 tests/browser.py` for controls
+and `python3 tests/workbench.py` for layout, menus and links.
+
+A separate collection of 31 models runs without the gallery. The
+[first 14 calculations](docs/quantum-gr.md) range from finite Gibbs states
+to stellar equilibrium. The next [17 calculations](docs/thermal-fields.md)
+cover equilibrium correlations, relativistic gases, free thermal fields
+and horizons. Try the accelerated thermometer or compare local and
+acceleration temperatures outside a black hole. Run
+`python3 tools/check_quantum_gr.py` and `python3 tools/check_thermal_fields.py`
+with the documented toolchains.
 
 ## Credits
 

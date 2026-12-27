@@ -10,5 +10,8 @@
 # Generated TeXCast decks and intermediate files
 examples/texcast/build/
 
-# Python bytecode from optional reference tools
+# Local environments and caches for optional Python tools
+.venv/
 __pycache__/
+*.py[co]
+.pytest_cache/
