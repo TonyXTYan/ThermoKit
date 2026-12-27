@@ -25,7 +25,7 @@ def example(key, name, run=False):
     if name not in rows:
         raise ValueError(f"choose a valid case for {key} from {', '.join(rows)}")
     inputs = dict(zip(model["inputs"], rows[name], strict=True))
-    table = json.loads((suite.ORACLE / "reference.json").read_text())["models"]
+    table = json.loads((suite.ORACLE / "reference.json").read_text(encoding="utf-8"))["models"]
     expected = dict(zip(model["outputs"], table[key][name], strict=True))
     actual = {}
     if run:

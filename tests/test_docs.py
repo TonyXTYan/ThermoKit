@@ -1,5 +1,6 @@
 """Regression checks for the guide index and the named batch examples."""
 from pathlib import Path
+import shutil
 import sys
 import unittest
 from unittest.mock import patch
@@ -30,6 +31,7 @@ class GuideChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "expected .* examples"):
             docs.check_examples(page.rows, False)
 
+    @unittest.skipUnless(shutil.which("pandoc"), "rendering the example table requires Pandoc")
     def test_example_field_and_case_typos(self):
         rows = docs.render(docs.EXAMPLES).rows
         rows[0][1] = "p0, misspelt"
