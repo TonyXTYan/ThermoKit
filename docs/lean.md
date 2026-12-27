@@ -4,6 +4,11 @@ The [Lake package](../lean/) contains 85 machine-checked theorems. It uses
 Lean 4.36.0 and its standard library. It has no external packages or
 submodules. The experiments still run entirely offline without Lean.
 
+This package covers the gallery. The [quantum and relativistic](quantum-gr.md#what-each-comparison-covers)
+and [thermal field](thermal-fields.md#what-is-proved-and-what-is-computed)
+calculations use separate Lean libraries. Each guide gives the tested
+revisions and the hypotheses of the results it uses.
+
 ## Reproduce the checks
 
 From the project root, with Lean available through elan or the matching
@@ -80,7 +85,7 @@ foundations, these account for the six shared theorems outside the table.
 
 Two sealed, rigid samples exchange heat only with each other. For constant
 positive heat capacities $C_A,C_B$, the two energy balances give a common
-temperature weighted by those capacities. The heat $Q_{\rm eq}$ from A to B at
+temperature weighted by those capacities. The heat $Q_{\mathrm{eq}}$ from A to B at
 equilibrium has the sign of the initial temperature difference. Transferring
 a fraction $f$ leaves the fraction $1-f$ of that difference.
 
@@ -96,7 +101,7 @@ Each entropy slope is $1/T$ at fixed particle count and fixed area (2D)
 or volume (3D). The total slope per joule transferred from A to B
 is $1/T_B-1/T_A$. It vanishes
 exactly when the temperatures agree. The proof shows that the slope per
-unit progress $Q_{\rm eq}(1/T_B-1/T_A)$ is non-negative for $0\le f\le1$ and
+unit progress $Q_{\mathrm{eq}}(1/T_B-1/T_A)$ is non-negative for $0\le f\le1$ and
 positive absolute temperatures, in either direction of heat flow. This
 last result is algebraic. The [Wolfram check](../wolfram/Check.wls)
 differentiates the logarithmic entropy function separately.

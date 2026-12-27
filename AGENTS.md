@@ -2,6 +2,8 @@
 
 For AI agents that work on ThermoKit.
 
+Use the [documentation index](docs/README.md) and [guide maintenance notes](docs/maintaining.md) for sources, examples and local checks.
+
 ## Where it stands
 
 ThermoKit is for thermodynamics and statistical mechanics, beside SRKit, GRKit and QMKit. The [repository map](README.md#build-and-check) separates the offline gallery, batch models and generated files. Use the [verification inventory](docs/verification.md) to find the checks for each collection. Keep the gallery self-contained and preserve the [credits](THIRD_PARTY_NOTICES.md) in the offline file.

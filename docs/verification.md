@@ -17,11 +17,11 @@ without changing the browser or fetching submodules.
 
 The [statistical backends](statistical-backends.md) add independent Ising
 benchmarks, sampling diagnostics, phase and quantum calculations and a
-catalogue of equations with links to Lean proofs. The following table
-counts the original gallery checks separately.
+catalogue of equations with links to Lean proofs. The [per-lab inventory](#per-lab-inventory)
+counts the gallery checks separately.
 
-Two separate verifiers cover 31 headless calculations. Both check Lean
-theorems, SymPy, Wolfram Language, Rust, SIMD and WebGPU. These results
+Two verifiers cover 31 headless calculations. Each checks SymPy, Rust and
+SIMD by default. Lean, Wolfram Language and WebGPU are optional. These results
 are excluded from the lab counts below.
 
 | Collection | Selectors | Fixed inputs | Independent sweep |
@@ -64,6 +64,21 @@ The [parameter table](rust.md#model-rows) gives units and input order.
 
 ## Reproduce the checks
 
+Choose the command for the collection you changed. Run it from the
+repository root. The gallery and the two batch collections have separate
+test suites, input formats and prerequisites.
+
+| Collection | Default command | Additional checks and prerequisites |
+|---|---|---|
+| Interactive labs | `python3 tools/verify.py` | [Gallery options](#gallery-options) |
+| Batch Q and R (1–14) | `python3 tools/check_quantum_gr.py` | [Sweeps, stellar models, WebGPU, Wolfram Language and Lean](quantum-gr.md#reproduce-the-checks) |
+| Batch E, K, F and H (15–31) | `python3 tools/check_thermal_fields.py` | [Sweeps, integrated physics, WebGPU, Wolfram Language and Lean](thermal-fields.md#reproduction) |
+
+See the [reference data](../oracle/README.md) for the input files and
+the [worked examples](examples.md) to inspect a single calculation.
+
+### Gallery options
+
 Use Python 3.10 or later and Node.js 22.7 or later. The base command checks
 the standalone build, runs the JavaScript tests and verifies the independent
 50-digit [ideal-gas integrals](../oracle/README.md).
@@ -74,7 +89,7 @@ python3 tools/verify.py
 
 Add any combination of `--sympy`, `--fluids`, `--lean` and `--rust` or use
 `--all` for those four. Wolfram Language is always opt-in. The following
-command reproduces the complete open-source run.
+command runs the optional gallery checks with Mathics.
 
 ```sh
 python3 tools/verify.py --all --wolfram mathics
@@ -85,7 +100,8 @@ and Rust with the `wasm32-unknown-unknown` target. The optional interpreter
 can be Mathics3 10.0.1 or `--wolfram wolframscript` for an installed Wolfram
 kernel. The runner fails when a selected tool is absent. No browser session
 is required. Run [the browser suite](../tests/browser.py) separately for
-touch, keyboard, link and layout checks.
+touch, keyboard and link checks. The [layout checks](../tests/workbench.py)
+and [WebGL comparisons](../tests/lattice-gpu.py) also run separately.
 
 ## How the comparisons work
 
