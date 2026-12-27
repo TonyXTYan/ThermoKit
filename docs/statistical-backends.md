@@ -125,7 +125,7 @@ ratio $r=(g-b)/(l-b)$. The output `temp`, `p`, `liquid` and `vapour` are
 reduced by their critical values. At $r=10$ the reduced temperature is
 0.873120 and pressure 0.567665. The endpoint $r=1$ denotes the critical
 limit with coincident volumes. Since $1-T/T_c\sim(r-1)^2/36$, ratios
-strictly between one and $1+24\sqrt{\epsilon_{\rm machine}}$ are rejected
+strictly between one and $1+24\sqrt{\epsilon_{\mathrm{machine}}}$ are rejected
 to keep the two roots numerically distinguishable. The Maxwell tests
 check the equal-area integral, both stable slopes and agreement with the
 existing temperature-based solver. The homogeneous potential has two

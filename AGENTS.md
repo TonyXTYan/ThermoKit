@@ -2,6 +2,8 @@
 
 For AI agents that work on ThermoKit.
 
+Use the [documentation index](docs/README.md) and [guide maintenance notes](docs/maintaining.md) for sources, examples and local checks.
+
 ## Where it stands
 
 ThermoKit is for thermodynamics and statistical mechanics, beside SRKit, GRKit and QMKit. The first three labs use the ideal gas model. The [README](README.md) gives the build and checks. Keep the gallery self-contained and preserve the [credits](THIRD_PARTY_NOTICES.md) in the offline file.
