@@ -813,6 +813,22 @@ WebAssembly SIMD128 independently check the same grid updates offline.
 The [verification inventory](docs/verification.md)
 lists the assumptions, shared reference values and limits for each lab.
 
+The [Physics checks workflow](.github/workflows/physics.yml) runs five parallel
+jobs for the gallery on pull requests to `main`, pushes to `main` and manual
+runs. It checks Wolfram Language with Mathics3 and WebGL 2 with SwiftShader
+on the CPU. The [Pages workflow](.github/workflows/pages.yml) runs separately.
+
+Run `python3 tools/verify.py` for the base gallery checks. With the
+[optional tools](docs/verification.md#gallery-options) installed, run all
+gallery physics checks locally with
+
+```sh
+python3 tools/verify.py --all --wolfram mathics --gpu
+```
+
+With Playwright and Chromium, run `python3 tests/browser.py` for controls
+and `python3 tests/workbench.py` for layout, menus and links.
+
 A separate collection of 31 models runs without the gallery. The
 [first 14 calculations](docs/quantum-gr.md) range from finite Gibbs states
 to stellar equilibrium. The next [17 calculations](docs/thermal-fields.md)
@@ -821,13 +837,6 @@ and horizons. Try the accelerated thermometer or compare local and
 acceleration temperatures outside a black hole. Run
 `python3 tools/check_quantum_gr.py` and `python3 tools/check_thermal_fields.py`
 with the documented toolchains.
-
-Run `python3 tools/verify.py` for the base gallery checks. With the optional
-toolchains installed, `python3 tools/verify.py --all --wolfram mathics`
-also runs the gallery's formal, symbolic, fluid, Rust and Wolfram Language checks.
-With Playwright and Chromium, run `python3 tests/browser.py` for controls,
-`python3 tests/workbench.py` for layout, menus and links, and
-`python3 tests/lattice-gpu.py` for WebGL agreement and recovery.
 
 ## Credits
 

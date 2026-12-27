@@ -24,14 +24,22 @@ const rows = references();
 const input = rows.map(({id,inputs}) => [id,...inputs].join(",")).join("\n")+"\n";
 const lines = execFileSync(native,[],{input,encoding:"utf8"}).trim().split(/\r?\n/);
 assert.equal(lines.length,rows.length);
-let nativeError = 0, wasmError = 0;
-rows.forEach((row,i) => {
+function checkCases(name,evaluate) {
+  let peak = 0;
+  rows.forEach((row,i) => {
+    const result = evaluate(row,i);
+    peak = Math.max(peak,compare({...row,label:name+" "+row.label},result));
+  });
+  console.log(name+" passed "+rows.length+" reference cases, maximum scaled error "+peak);
+}
+checkCases("Native Rust",(_,i) => {
   const fields = lines[i].split(",");
   assert.ok(fields.every(s => s.trim()));
-  nativeError = Math.max(nativeError, compare(row,fields.map(Number)));
-  const result = [0,1,2].map(j => thermo_eval(row.id,j,...row.inputs));
-  wasmError = Math.max(wasmError, compare(row,result));
+  return fields.map(Number);
 });
+for (const [name,wasm] of [["Scalar WASM",scalar],["SIMD128 WASM",simd]]) {
+  checkCases(name,({id,inputs}) => [0,1,2].map(j => wasm.thermo_eval(id,j,...inputs)));
+}
 for (const invalid of [NaN, Infinity, -1, 1.8, 2**32 + 1]) {
   assert.ok(Number.isNaN(thermo_eval(invalid,0,...rows[0].inputs)));
   assert.ok(Number.isNaN(thermo_eval(1,invalid,...rows[0].inputs)));
@@ -44,7 +52,6 @@ assert.ok(Number.isNaN(thermo_eval(1,0,1,300,0,3,0,0,0)));
 assert.ok(Number.isNaN(thermo_eval(15,2,600,300,1,2,.5,2.5,0)));
 assert.ok(Number.isNaN(thermo_eval(24,0,.5,-2,1.5,0,0,0,0)));
 assert.equal(thermo_eval(15,2,600,300,1,2,.5,0,0),thermo_eval(15,2,600,300,1,2,.5,3,0));
-console.log(rows.length+" cases each, maximum scaled errors: native "+nativeError+", WASM "+wasmError);
 
 // Probe controls between the tabulated cases as well. These compare two
 // implementations and use the JS lab as the reference, unlike the CSV.
@@ -92,7 +99,7 @@ for (let i=0;i<60;i++) {
   crossCheck(15,between(150,900),between(150,900),between(.5,4),between(.5,4),between(0,1),2+i%2);
 }
 for (let i=0;i<60;i++) crossCheck(24,between(.15,1.2),between(-3,-1),i%5);
-console.log(count+" additional JS and WASM comparisons, peak scaled error "+peak);
+console.log(count+" additional JS and scalar WASM comparisons, peak scaled error "+peak);
 
 // Supply identical quantised probabilities to each implementation. The
 // grid comparison is exact, including the row ends and both periodic seams.

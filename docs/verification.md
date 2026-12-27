@@ -9,7 +9,7 @@ without changing the browser or fetching submodules.
 |---|---|---|
 | [Lean](lean.md) | 85 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
 | [SymPy](sympy.md) | 131 identities and 105 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
-| [Rust and WebAssembly](rust.md) | 24 calculations across 23 labs | Both builds agree with the reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
+| [Rust and WebAssembly](rust.md) | 24 calculations across 23 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 105 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
 | [Wolfram Language](../wolfram/README.md) | 51 identities, the same 105 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
 | [Heat-bath sweeps](rust.md#lattice-sweeps) | 131 grids for Ising and lattice gas | JavaScript, native Rust, scalar WebAssembly and WebAssembly SIMD128 agree exactly. |
 | [WebGL 2](../tests/lattice-gpu.py) | Two heat-bath labs | The software WebGL implementation agrees with the CPU through replay. A forced context loss exercises the CPU fallback. |
@@ -88,20 +88,30 @@ python3 tools/verify.py
 ```
 
 Add any combination of `--sympy`, `--fluids`, `--lean` and `--rust` or use
-`--all` for those four. Wolfram Language is always opt-in. The following
-command runs the optional gallery checks with Mathics.
+`--all` for those four. Wolfram Language and the [WebGL comparisons](../tests/lattice-gpu.py)
+are opt-in. To include both in the gallery checks, run
 
 ```sh
-python3 tools/verify.py --all --wolfram mathics
+python3 tools/verify.py --all --wolfram mathics --gpu
 ```
 
-Use SymPy 1.14.0, mpmath 1.3.0, CoolProp 7.2.0, Lean 4.36.0 with Lake,
-and Rust with the `wasm32-unknown-unknown` target. The optional interpreter
-can be Mathics3 10.0.1 or `--wolfram wolframscript` for an installed Wolfram
-kernel. The runner fails when a selected tool is absent. No browser session
-is required. Run [the browser suite](../tests/browser.py) separately for
-touch, keyboard and link checks. The [layout checks](../tests/workbench.py)
-and [WebGL comparisons](../tests/lattice-gpu.py) also run separately.
+The [GitHub Actions workflow](../.github/workflows/physics.yml) runs the gallery
+checks and Python regression tests. Run the two batch verifiers separately
+for the 31 headless calculations. The workflow uses Python
+3.12, Node.js 24, SymPy 1.14.0, mpmath 1.3.0, CoolProp 7.2.0, Lean 4.36.0
+with Lake and Rust 1.85.1 with the `wasm32-unknown-unknown` target. The
+WebGL job installs Playwright 1.62.0 and its matching Chromium. The
+Wolfram Language job uses Mathics3 10.0.1. On a machine with the Wolfram
+kernel installed, use `--wolfram wolframscript`. The runner requires a
+successful exit and a summary covering every reference case, since Mathics
+can exit successfully on an incomplete input expression.
+
+Use `--skip-base` to rerun one suite in isolation, for example
+`python3 tools/verify.py --skip-base --gpu`. The runner fails if a selected
+tool is missing. Run the [browser suite](../tests/browser.py) separately for
+touch, keyboard and link checks and the [layout checks](../tests/workbench.py)
+for the workbench. Physics checks run
+independently of the Pages deployment and need no publishing permissions.
 
 ## How the comparisons work
 

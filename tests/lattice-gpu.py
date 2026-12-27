@@ -7,8 +7,10 @@ from playwright.sync_api import sync_playwright
 kernel = Path(__file__).resolve().parents[1] / "js" / "lattice-kernel.js"
 
 with sync_playwright() as playwright:
+    # Prefer the matching Playwright build over a system snap launcher.
+    chromium = Path(playwright.chromium.executable_path)
     browser = playwright.chromium.launch(
-        executable_path=shutil.which("chromium"),
+        executable_path=str(chromium) if chromium.is_file() else shutil.which("chromium"),
         args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
     )
     page = browser.new_page(offline=True)
