@@ -283,12 +283,12 @@ def generate():
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--write", action="store_true", help="write the reviewed reference values")
     args = parser.parse_args()
     expected, rejected = generate()
     if args.write:
-        REFERENCE.write_text(json.dumps(expected, indent=2) + "\n", encoding="utf-8")
+        REFERENCE.write_text(json.dumps(expected, indent=2) + "\n", encoding="utf-8", newline="\n")
     elif json.loads(REFERENCE.read_text(encoding="utf-8")) != expected:
         raise SystemExit("reference.json disagrees with the independently calculated values")
     count = sum(map(len, expected["models"].values()))

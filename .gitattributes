@@ -1,0 +1,2 @@
+# The offline build and provenance checks compare exact text and file hashes.
+* text=auto eol=lf

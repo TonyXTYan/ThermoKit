@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
@@ -39,7 +40,7 @@ def number(match):
 
 
 def render(tex, title, tmp, outlines):
-    (tmp / "formula.tex").write_text(TEMPLATE.replace("EQUATION", tex))
+    (tmp / "formula.tex").write_text(TEMPLATE.replace("EQUATION", tex), encoding="utf-8", newline="\n")
     subprocess.run(["pdflatex", "-halt-on-error", "-no-shell-escape", "-interaction=batchmode",
                     "formula.tex"], cwd=tmp, check=True, stdout=subprocess.DEVNULL)
     subprocess.run(["pdftocairo", "-svg", "formula.pdf", "formula.svg"], cwd=tmp, check=True)
@@ -83,7 +84,7 @@ def write_module(output, formulae):
   equations[key] = equations[key].replace(/@(\d+)@/g, (_,i) => outlines[i]);
 }
 """
-    (ROOT / output).write_text(text)
+    (ROOT / output).write_text(text, encoding="utf-8", newline="\n")
 
 
 def main():
@@ -96,4 +97,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 1:
+        sys.exit("Usage: python3 tools/contact-equations.py")
     main()

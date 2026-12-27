@@ -11,7 +11,8 @@ from statistics import median
 import subprocess
 import time
 
-from check_quantum_gr import ROOT, TARGET, KEYS, inputs, csv, native, error_fraction
+from batch_checks import ROOT, TARGET, csv, executable, native
+from check_quantum_gr import KEYS, inputs, error_fraction
 import check_thermal_fields as fields
 
 SIZES = (0, 1, 2, 3, 31, 32, 33, 1024, 65536)
@@ -86,7 +87,7 @@ def run():
                 rows = [[(2+i%9)/10, 300.+(i%301), 10**(8+6*(i%1024)/1023)] for i in range(size)]
             else:
                 rows = [seeds[i % len(seeds)] for i in range(size)]
-            response = subprocess.run([TARGET / "release/examples/quantum_bench", str(code)],
+            response = subprocess.run([executable("quantum_bench"), str(code)],
                                       text=True, input=csv(rows), capture_output=True, check=True)
             ns = list(map(float, response.stdout.splitlines()))
             report("scalar", size, ns[:31])

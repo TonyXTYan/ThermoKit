@@ -8,9 +8,11 @@ import { readFileSync, writeFileSync } from "node:fs";
 const commit = "adba4ab1d2e9a4741fa63ff2a57715703d11b267";
 const root = new URL("../", import.meta.url);
 const sha256 = data => createHash("sha256").update(data).digest("hex");
-const [mode = "--sums", checkout] = process.argv.slice(2);
-if (mode !== "--sums" && (!["--check", "--write"].includes(mode) || !checkout)) {
-  throw new Error("Expected --sums, --check <checkout> or --write <checkout>");
+const [mode = "--sums", checkout, ...extra] = process.argv.slice(2);
+const sums = mode === "--sums" && checkout === undefined;
+const upstream = ["--check", "--write"].includes(mode) && checkout && !checkout.startsWith("--");
+if (extra.length || !(sums || upstream)) {
+  throw new Error("Usage: node tools/from-qmkit.mjs [--sums | --check <checkout> | --write <checkout>]");
 }
 
 // Inclusive source lines in the revision above. Keep the parameter checks and

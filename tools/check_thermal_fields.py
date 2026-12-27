@@ -2,14 +2,11 @@
 import argparse
 import json
 import math
-import os
-import re
-import subprocess as sp
-import tempfile
 from pathlib import Path
+import subprocess as sp
 import sys
 
-import check_quantum_gr as batch
+import batch_checks as batch
 
 ROOT = batch.ROOT
 ORACLE = ROOT / "oracle" / "thermal_fields"
@@ -20,18 +17,14 @@ KEYS = [f"{family}{i}" for family in "EKFH" for i in range(1, 6 if family == "H"
 
 
 def inputs():
-    data = json.loads((ORACLE / "cases.json").read_text())
-    if data["version"] != 1 or list(data["models"]) != KEYS:
-        raise ValueError("incorrect thermal field selector order")
-    doc = (ROOT / "docs" / "thermal-fields-models.md").read_text().splitlines()
-    for code, (key, spec) in enumerate(data["models"].items(), FIRST):
-        line = next(s for s in doc if s.startswith(f"- **{key} · {code} ·"))
-        if not all("`"+",".join(spec[item])+"`" in line for item in ("inputs", "outputs")):
-            raise ValueError(f"{key} input or output order disagrees with the documentation")
+    # Thermal calculations start from binary64 values, including near poles.
+    models = batch.read_cases(ORACLE, ROOT / "docs/thermal-fields-models.md", KEYS,
+                              parse_float=float, first_code=FIRST)
+    for key, spec in models.items():
         statuses = set(row[1] for row in spec["cases"])
         if statuses != {"ok", "f64", "invalid"}:
             raise ValueError(f"{key} missing a precision or domain case")
-    return data["models"]
+    return models
 
 
 class Comparison(batch.Comparison):
@@ -156,60 +149,9 @@ def wolfram_input(spec):
 
 def check_wolfram(interpreter, spec, ref):
     labels, text = wolfram_input(spec)
-    with tempfile.TemporaryDirectory() as temp:
-        path = Path(temp) / "fields.csv"
-        path.write_text(text)
-        flags = ["-q", "-f"] if interpreter == "mathics" else ["-file"]
-        result = batch.run(interpreter, *flags, "wolfram/CheckThermalFields.wls",
-                           env=dict(os.environ, THERMO_FIELDS_INPUT=str(path)), stdout=sp.PIPE)
-    lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-    passed = re.fullmatch(r"FIELDS-PASS (\d+) (\d+)", lines[-1] if lines else "")
-    if (not passed or int(passed[1]) != 57 or int(passed[2]) != len(labels)
-            or len(lines) != len(labels)+1):
-        raise AssertionError("incomplete Wolfram checks\n"+result.stdout[-2000:])
     check = Comparison(f"Wolfram Language ({interpreter})", spec, ref)
-    for (key, name, kind), line in zip(labels, lines[:-1], strict=True):
-        if not line.startswith("FIELDS="):
-            raise AssertionError(f"unexpected Wolfram output at {key}/{name}: {line}")
-        if kind == "invalid":
-            if line != "FIELDS=invalid":
-                raise AssertionError(f"Wolfram accepted {key}/{name}")
-        else:
-            check.check(key, name, [float(s.replace("*^", "e")) for s in line[7:].split(",")])
-    check.finish()
-    print(f"Wolfram Language: {passed[1]} assertions")
-
-
-def check_lean(sm, qm, gr):
-    sm = sm.resolve()
-    batch.run("lake", "build", cwd=sm)
-    for filename in ("CheckExamples.lean", "CheckAxioms.lean"):
-        batch.run("lake", "env", "lean", "scripts/"+filename, cwd=sm)
-    batch.run("lake", "env", "lean", ORACLE / "Coverage.lean", cwd=sm)
-    if not qm:
-        return
-
-    def pins(repo):
-        packages = json.loads((repo/"lake-manifest.json").read_text())["packages"]
-        physlib = next(package["rev"] for package in packages if package["name"] == "Physlib")
-        return (repo/"lean-toolchain").read_text().strip(), physlib
-
-    if not pins(qm) == pins(gr) == pins(sm):
-        raise ValueError("the three Lean toolchains and Physlib revisions must agree")
-    # Never change a manifest or rely on stale downstream oleans. Use
-    # the statistical mechanics project's exact Mathlib and Physlib.
-    with tempfile.TemporaryDirectory() as temp:
-        env = dict(os.environ, LEAN_PATH=temp)
-        modules = ["Modes", "FockSpace", "Wick", "GaussianStates", "ThermalState"]
-        files = [(qm, Path("PhyslibQuantumMechanics/ManyParticles")/(name+".lean"))
-                 for name in modules]
-        files.append((gr, Path("PhysLibRelativity/GR/SchwarzschildRadialNull.lean")))
-        for repo, relative in files:
-            dest = (Path(temp)/relative).with_suffix(".olean")
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            batch.run("lake", "env", "lean", f"--root={repo.resolve()}",
-                      "-o", dest, repo.resolve()/relative, env=env, cwd=sm)
-        batch.run("lake", "env", "lean", ORACLE/"Bridge.lean", cwd=sm, env=env)
+    batch.check_wolfram(interpreter, labels, text, check,
+                        script="wolfram/CheckThermalFields.wls", tag="FIELDS", assertions=57)
 
 
 def check_sweep(spec, gpu):
@@ -268,7 +210,7 @@ def main():
     batch.run(sys.executable, ORACLE / "symbolic.py")
     spec = inputs()
     batch.run(sys.executable, ORACLE / "reference.py")
-    reference = json.loads((ORACLE / "reference.json").read_text())["models"]
+    reference = json.loads((ORACLE / "reference.json").read_text(encoding="utf-8"))["models"]
     batch.build()
     compare(spec, reference, args.gpu)
     if args.sweep:
@@ -277,7 +219,7 @@ def main():
     if args.wolfram:
         check_wolfram(args.wolfram, spec, reference)
     if args.lean:
-        check_lean(args.lean, args.quantum, args.relativity)
+        batch.check_lean(ORACLE, args.lean, args.relativity, args.quantum)
     print("All requested thermal field checks passed.")
 
 

@@ -11,6 +11,8 @@ if you are reading this on GitHub. The single file contains all 23 experiments,
 diagrams, property tables, guides and credits. You can use it offline without
 installing software or fetching submodules.
 
+[Physics and limits](#physics-and-limits) · [TeXCast slides](#texcast-slides) · [Build and check](#build-and-check) · [Physics verification](#physics-verification) · [Credits](#credits)
+
 Tap **ThermoKit** at the top left to browse all 23 simulations by thumbnail.
 Choose a picture to open its lab. Close the gallery or select the highlighted
 picture to continue the current experiment.
@@ -750,23 +752,31 @@ and the PDF stills.
 
 ## Build and check
 
+| Where to work | Source | What to check |
+|---|---|---|
+| Interactive labs | [Physics](js/), [lab definitions](labs/models.js), [controls](labs/systems.js) and [interface](labs/) | [Lab tests](tests/) and [verification by lab](docs/verification.md#per-lab-inventory) |
+| Offline gallery and slides | [Build script](tools/build.mjs) and [TeXCast components](labs/texcast.js) | Rebuild the two tracked [distribution files](dist/) from source |
+| Reference values | [Calculations and fixtures](oracle/) | Review regenerated values separately from changes to a solver |
+| Proofs and symbolic checks | [Gallery Lean library](lean/), [SymPy](docs/sympy.md) and [Wolfram Language](wolfram/) | [Gallery checks](docs/verification.md#reproduce-the-checks) and Lean coverage for [quantum and relativity](oracle/quantum_gr/Coverage.lean) and [thermal fields](oracle/thermal_fields/Coverage.lean) |
+| Numerical backends | [Rust and WebAssembly](rust/), [WebGPU](gpu/) and [shared batch checks](tools/batch_checks.py) | [Quantum and relativity](docs/quantum-gr.md#reproduce-the-checks) and [thermal fields](docs/thermal-fields.md#reproduction) |
+
+Run the following checks from the repository root with Node.js 22.7 or
+newer. They use only Node's standard library and leave the tracked files
+untouched.
+
+```sh
+node tools/from-qmkit.mjs --sums
+node tools/build.mjs --check
+node --test tests/*.test.mjs
+```
+
 The [Pages workflow](.github/workflows/pages.yml) runs these checks on pushes to
 `main` and on manual runs from `main`. It publishes only `dist/index.html` and
 `dist/thermokit-demos.js` at the root of the project site and checks the live
 page against the tested file.
 
-The [physics modules](js/) calculate the states and energy transfers.
-[Lab definitions](labs/models.js) and [system controls](labs/systems.js)
-connect the models to the [interface](labs/).
-
-Use Node.js 22.7 or newer. The build and tests use only Node's standard library.
-
-```sh
-node tools/from-qmkit.mjs --sums
-node tools/build.mjs
-node tools/build.mjs --check
-node --test tests/*.test.mjs
-```
+After changing a source file, run `node tools/build.mjs` to rebuild the gallery
+and slides. Commit both generated files with their sources.
 
 Temperature and the nine Stats labs use [LaTeX equations](tools/contact-equations.py)
 embedded as SVG. To regenerate the [Temperature](labs/contact-tex.js) and [Stats](labs/stat-tex.js) modules
@@ -774,16 +784,22 @@ after editing those formulae, run `python3 tools/contact-equations.py`
 with pdfLaTeX, standalone, amsmath and Poppler’s pdftocairo installed,
 then rebuild. The normal build and the offline page need no TeX installation.
 
-Commit the rebuilt `dist/index.html` and `dist/thermokit-demos.js` with changes to their sources.
 [Independent ideal gas reference values](oracle/README.md) come from numerical integration
 with 50-digit decimal arithmetic. Run `python3 oracle/reference.py --check` to
 reproduce them with the Python standard library. The optional browser test
 `python3 tests/browser.py` uses Playwright and Chromium to exercise the bundled
 file offline at phone and desktop widths.
 
-To verify the water and R134a tables, install `CoolProp==7.2.0` in a Python
-environment and run `python3 oracle/fluids.py --check`. Running the script
-without `--check` regenerates the tables. CoolProp is optional for development.
+To test the generators and batch checks with Node and the Python 3.10+
+standard library, run `python3 -m unittest discover -s tests -p 'test_tools_*.py'`.
+
+For the optional numerical checks, use a Python 3.12 virtual environment
+and `python3 -m pip install -r tools/requirements.txt`. The [package list](tools/requirements.txt)
+covers symbolic checks, fluid tables and numerical sweeps. The batch guides
+above list the additional tools for each backend.
+
+To check just the water and R134a tables, install `CoolProp==7.2.0` and
+run `python3 oracle/fluids.py --check`. Omit `--check` to regenerate the tables.
 The standalone labs and Node.js tests read the bundled data directly.
 
 ## Physics verification

@@ -37,16 +37,16 @@ def reference_rows(rows):
 
 
 def main():
-    args = argparse.ArgumentParser(description=__doc__)
+    args = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     args.add_argument("--write", action="store_true", help="replace reference columns after review")
     refresh = args.parse_args().write
-    with FILE.open(newline="") as data:
+    with FILE.open(encoding="utf-8", newline="") as data:
         header, *rows = csv.reader(data)
     if header != HEADER:
         raise ValueError("Unexpected header")
     expected = list(reference_rows(rows))
     if refresh:
-        with FILE.open("w", newline="") as data:
+        with FILE.open("w", encoding="utf-8", newline="") as data:
             csv.writer(data, lineterminator="\n").writerows([HEADER, *expected])
     elif rows != expected:
         for number, (actual, wanted) in enumerate(zip(rows, expected), 2):
