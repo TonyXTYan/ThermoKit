@@ -81,12 +81,12 @@ equal-area condition for the liquid and vapour volumes is
 $$
 \frac{8t}{3}\ln\frac{3v_g-1}{3v_l-1}
 +\frac{3}{v_g}-\frac{3}{v_l}
--p_{\rm sat}(v_g-v_l)=0.
+-p_{\mathrm{sat}}(v_g-v_l)=0.
 $$
 
 Set $3v_l-1=r e^{-u}$ and $3v_g-1=r e^{u}$. Equal pressures give
 $D=(1+2r\cosh u+r^2)^2$, $t=27r^2(1+r\cosh u)/(4D)$ and
-$p_{\rm sat}=27(r^2-1)/D$. The area equation then reduces to
+$p_{\mathrm{sat}}=27(r^2-1)/D$. The area equation then reduces to
 $u(1+r\cosh u)=(r+\cosh u)\sinh u$, so
 
 $$

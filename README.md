@@ -4,6 +4,8 @@ Follow heat and work through gases and engines, then explore how microscopic flu
 
 **[Open ThermoKit on GitHub Pages](https://tonyxtyan.github.io/ThermoKit/)**
 
+[Browse the documentation](docs/README.md) · [Run a worked example](docs/examples.md) · [Find the evidence for a lab](docs/verification.md#per-lab-inventory)
+
 For offline use, open [dist/index.html](dist/index.html) in a browser. Download the raw file
 if you are reading this on GitHub. The single file contains all 23 experiments,
 diagrams, property tables, guides and credits. You can use it offline without
@@ -199,7 +201,7 @@ so the two temperatures at that point stay fixed.
   relative to the maximum, per mole of the combined system.
 * **Atoms** shows Rayleigh speed distributions in 2D and Maxwell speed
   distributions in 3D. Choose **Equal temperature**. The mean kinetic
-  energy $d k_{\rm B}T/2$ per atom is the same for both gases. Helium's
+  energy $d k_{\mathrm{B}}T/2$ per atom is the same for both gases. Helium's
   smaller molar mass $M$ gives it a larger RMS speed $\sqrt{dRT/M}$.
 
 The [model](js/contact.js) treats each gas as internally equilibrated,
@@ -804,9 +806,9 @@ acceleration temperatures outside a black hole. Run
 `python3 tools/check_quantum_gr.py` and `python3 tools/check_thermal_fields.py`
 with the documented toolchains.
 
-Run `python3 tools/verify.py` for the base checks. With the optional
+Run `python3 tools/verify.py` for the base gallery checks. With the optional
 toolchains installed, `python3 tools/verify.py --all --wolfram mathics`
-also runs the formal, symbolic, fluid, Rust and Wolfram Language checks.
+also runs the gallery's formal, symbolic, fluid, Rust and Wolfram Language checks.
 With Playwright and Chromium, run `python3 tests/browser.py` for controls,
 `python3 tests/workbench.py` for layout, menus and links, and
 `python3 tests/lattice-gpu.py` for WebGL agreement and recovery.

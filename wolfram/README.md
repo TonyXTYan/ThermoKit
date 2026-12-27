@@ -1,5 +1,17 @@
 # ThermoKit in the Wolfram Language
 
+Choose the function before the number. Gallery IDs and batch selectors
+overlap. For example, `LabResult` uses 7 for the Brayton cycle and
+`QGRResult` uses 7 for memory erasure.
+
+| Calculation | Package | Function |
+|---|---|---|
+| Gallery IDs 1–24 | [Models.wl](Models.wl) | `LabResult` |
+| Batch selectors 1–14 | [QuantumGR.wl](QuantumGR.wl) | `QGRResult` |
+| Batch selectors 15–31 | [ThermalFields.wl](ThermalFields.wl) | `ThermalFieldResult` |
+
+## Gallery examples
+
 Open [ThermoKit.nb](ThermoKit.nb) beside [Models.wl](Models.wl). Evaluate
 the first cell to load the local package. The notebook contains an editable
 example for every lab, including both Stirling models. Solve for a reservoir
@@ -71,10 +83,10 @@ $d$ dimensions. The checks show that switching from 2D to 3D preserves
 both temperatures at any fixed progress and multiplies the entropy
 change by $3/2$. In each dimension they check energy conservation and
 differentiate the entropy twice with respect to the transferred
-fraction $f$. If $Q_{\rm eq}$
+fraction $f$. If $Q_{\mathrm{eq}}$
 is the signed equilibration heat from A to B in joules, the slope is
-$Q_{\rm eq}(1/T_B-1/T_A)$. The curvature is
-$-Q_{\rm eq}^2(1/(C_A T_A^2)+1/(C_B T_B^2))$. For unequal starting temperatures
+$Q_{\mathrm{eq}}(1/T_B-1/T_A)$. The curvature is
+$-Q_{\mathrm{eq}}^2(1/(C_A T_A^2)+1/(C_B T_B^2))$. For unequal starting temperatures
 the curvature is strictly negative and the maximum occurs at $f=1$.
 For equal starting temperatures every setting has zero heat transfer.
 Two regressions check equal and nearly equal temperatures. For numerical
@@ -110,6 +122,29 @@ also ran there with the local package loaded. Mathics uses SymPy for some
 operations, so this is a separate formulation with a partly shared algebra
 engine. The official Wolfram kernel and graphical notebook interface were
 unavailable for testing. Neither is needed for the offline labs.
+
+## Quantum and relativistic thermodynamics
+
+For the [first 14 batch calculations](../docs/quantum-gr.md), give
+`QGRResult` the exact number of inputs in the
+[model reference](../docs/quantum-gr-models.md). Try erasing a fair bit
+with zero final error and $k_B T=1$ in the chosen energy unit.
+
+```wolfram
+Get["wolfram/QuantumGR.wl"]
+ThermoKit`QuantumGR`QGRResult[7, {1/2, 0, 1}]
+```
+
+The first three results give initial entropy, final entropy and entropy
+loss in nats. The fourth gives a lower bound on heat to the bath,
+$\ln 2$ energy units. The memory and thermal bath start uncorrelated.
+The bound here is a limit because joint unitary evolution with a finite
+full-rank bath cannot reset the bit perfectly.
+Change the error to `1/2` to leave the distribution unchanged and see the
+bound fall to zero.
+
+Run `python3 tools/check_quantum_gr.py --wolfram mathics` to compare
+the package with the reference cases and run the stellar checks.
 
 ## Thermal fields and horizons
 
