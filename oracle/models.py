@@ -37,7 +37,7 @@ def reference_rows(rows):
 
 
 def main():
-    args = argparse.ArgumentParser(description=__doc__)
+    args = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     args.add_argument("--write", action="store_true", help="replace reference columns after review")
     refresh = args.parse_args().write
     with FILE.open(newline="") as data:

@@ -75,7 +75,7 @@ def table(name, fluid, start, stop, step, over):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     if CP.__version__ != "7.2.0":
@@ -84,10 +84,10 @@ def main():
     data += table("water", "Water", 30, 300, 5, [5, 10, 20, 30, 40, 50, 60, 80, 100, 120, 140, 160, 180, 200])
     data += table("r134a", "R134a", -30, 55, 2.5, [2, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55])
     if args.check:
-        if OUTPUT.read_text() != data:
+        if OUTPUT.read_text(encoding="utf-8") != data:
             raise SystemExit("Fluid tables differ from CoolProp 7.2.0.")
     else:
-        OUTPUT.write_text(data)
+        OUTPUT.write_text(data, encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

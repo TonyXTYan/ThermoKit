@@ -271,10 +271,10 @@ def evaluate(key, args, *, extra_digits=0):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--write", action="store_true", help="replace the checked table")
     args = parser.parse_args()
-    data = json.loads((ROOT/"cases.json").read_text())
+    data = json.loads((ROOT/"cases.json").read_text(encoding="utf-8"))
     if data["version"] != 1 or list(data["models"]) != KEYS:
         raise ValueError("unexpected version or model order")
     output = {}
@@ -305,8 +305,8 @@ def main():
         for key, samples in output.items()]
     text = '{\n  "version": 1,\n  "models": {\n' + ",\n".join(lines) + "\n  }\n}\n"
     if args.write:
-        path.write_text(text)
-    elif text != path.read_text():
+        path.write_text(text, encoding="utf-8", newline="\n")
+    elif text != path.read_text(encoding="utf-8"):
         raise ValueError("reference changed, inspect the differences before using --write")
     print(f"High-precision references: {counts['ok']+counts['f64']} valid, {counts['invalid']} invalid")
 
