@@ -1,4 +1,5 @@
-"""Reject malformed generator commands before reading inputs or replacing outputs."""
+"""Check generator output and reject malformed commands before replacing files."""
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -44,6 +45,13 @@ class GeneratorArguments(unittest.TestCase):
         self.reject("oracle/reference.py", "--chec")
         self.reject("oracle/reference.py", "--check", "extra")
         self.reject("tools/contact-equations.py", "--check")
+
+    def test_reference_bytes_ignore_console_encoding(self):
+        result = subprocess.run(
+            [sys.executable, "-S", "oracle/reference.py"], cwd=ROOT,
+            env={**os.environ, "PYTHONIOENCODING": "utf-16"}, capture_output=True, check=True,
+        )
+        self.assertEqual(result.stdout, (ROOT / "oracle/cases.csv").read_bytes())
 
     def test_write_must_be_spelt_in_full(self):
         for script in ("oracle/models.py", "oracle/quantum_gr/reference.py", "oracle/thermal_fields/reference.py"):
