@@ -4,7 +4,7 @@ For AI agents that work on ThermoKit.
 
 ## Where it stands
 
-ThermoKit is for thermodynamics and statistical mechanics, beside SRKit, GRKit and QMKit. The first three labs use the ideal gas model. The [README](README.md) gives the build and checks. Keep the gallery self-contained and preserve the [credits](THIRD_PARTY_NOTICES.md) in the offline file.
+ThermoKit is for thermodynamics and statistical mechanics, beside SRKit, GRKit and QMKit. The [repository map](README.md#build-and-check) separates the offline gallery, batch models and generated files. Use the [verification inventory](docs/verification.md) to find the checks for each collection. Keep the gallery self-contained and preserve the [credits](THIRD_PARTY_NOTICES.md) in the offline file.
 
 ## Rules
 
