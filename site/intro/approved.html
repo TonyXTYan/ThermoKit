@@ -1,0 +1,1875 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TeXCast deck</title><style>/* TeXCast player. LPPL 1.3c or later (see LICENSE). */
+html,body{margin:0;height:100%;background:#111;}
+#deck{position:relative;width:100vw;height:100vh;overflow:hidden;}
+.slide{position:absolute;inset:0;margin:auto;aspect-ratio:16/9;max-width:100vw;max-height:100vh;
+  opacity:0;pointer-events:none;background:#fff;}
+.slide.on{opacity:1;pointer-events:auto;z-index:1;}
+/* the slide being left stays over the new one while its transition plays */
+.slide.tc-leaving{opacity:1;z-index:2;pointer-events:none;}
+.step{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .45s ease;}
+.step.on{opacity:1;}
+/* a live embed sits over its still, above every step */
+.slide iframe{position:absolute;border:0;z-index:2;background:#fff;}
+@media (prefers-reduced-motion:reduce){.step{transition:none;}}
+/* tweened things: moving objects are layer images above the steps; components are drawn live */
+.layer{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;will-change:transform;}
+.component{position:absolute;z-index:1;}
+/* what \tcPlay animates, and symbol morphs while they glide (play.js) */
+.tc-play{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;overflow:hidden;}
+.component>svg,.component>canvas{display:block;width:100%;height:100%;}
+.tc-instant .slide,.tc-instant .step{transition:none!important;}
+/* links from the PDF: a transparent box over the link, shown on the steps whose pages have it */
+.tc-links{position:absolute;inset:0;z-index:1;pointer-events:none;}
+.tc-link{position:absolute;display:block;pointer-events:auto;border-radius:2px;}
+.tc-link[hidden]{display:none;}
+.tc-link:hover,.tc-link:focus-visible{background:#1f5fbf22;outline:1px solid #1f5fbf66;}
+/* a slide with a backdrop component: its pages are see-through and only the current step shows;
+   the old step fades out a little after the new one fades in, so text on both never dims much */
+.component.behind{z-index:auto;}
+.slide.tc-clear .step{transition:opacity .3s ease .2s;}
+.slide.tc-clear .step.on{transition:opacity .45s ease;}
+/* a slide whose live figure takes drags; the Motion button for figures that follow the device's tilt */
+.slide.tc-grab{touch-action:none;cursor:grab;}
+.slide.tc-grab:active{cursor:grabbing;}
+.tc-tools{position:fixed;left:12px;bottom:12px;z-index:31;display:flex;gap:8px;}
+.tc-tilt{padding:7px 13px;border:1px solid #fff5;border-radius:18px;
+  background:#000a;color:#fff;font:14px system-ui,-apple-system,sans-serif;cursor:pointer;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);}
+.tc-tilt.on{background:#2d5faecc;border-color:#9cf;}
+.tc-tilt[hidden]{display:none;}
+/* buttons that show only while the pointer moves (or just after a tap) */
+.tc-tools .tc-auto{opacity:0;pointer-events:none;transition:opacity .25s;}
+.tc-awake .tc-tools .tc-auto,.tc-tools .tc-auto:focus-visible{opacity:1;pointer-events:auto;}
+@media print{.tc-tools{display:none;}}
+/* the morph transition: copies of the gliding versions, over both slides (placed by player.js) */
+.tc-ghosts{position:fixed;z-index:5;pointer-events:none;}
+.tc-ghosts>img{position:absolute;inset:0;width:100%;height:100%;will-change:transform,opacity;}
+/* dark mode (theme.js): the slides inverted, hues kept, unless a slide keeps its colours (dark=keep) */
+.tc-dark .slide:not([data-dark="keep"]),.tc-dark .tc-ghosts:not([data-dark="keep"]){filter:invert(1) hue-rotate(180deg);}
+.tc-dark .slide[data-dark="keep"]{background:#000;}
+/* a box on such a slide that keeps its colours (\tcPut[dark=keep], a QR code): its own copy of what is drawn there
+   (player.js), turned back under the slide's own turn. (backdrop-filter would need no copy, but inside a slide that
+   has a filter Firefox and WebKit draw nothing for it) */
+.tc-keep{position:absolute;z-index:1;pointer-events:none;display:none;overflow:hidden;}
+.tc-keep>img{position:absolute;max-width:none;}
+.tc-dark .slide:not([data-dark="keep"]) .tc-keep:not([hidden]){display:block;filter:invert(1) hue-rotate(180deg);}
+/* controls (\tcControl): drawn into the slide in its own colours; sizes in the slide's millimetres (--mm) */
+.tc-ctl{position:absolute;z-index:3;--p:0;--mm:4px;--k:3.2;--L:100%;--c:#13232c;--ink:#13232c;--rule:#c3cdd2;}
+.tc-ctl[hidden]{display:none;}
+.tc-slider .tk{position:absolute;left:0;top:50%;width:var(--L);height:calc(var(--mm)*.28);transform:translateY(-50%);
+  background:var(--rule);border-radius:99px;}
+.tc-slider .fill{position:absolute;left:0;top:50%;width:calc(var(--p)*100%);height:calc(var(--mm)*.5);transform:translateY(-50%);
+  background:var(--c);border-radius:99px;}
+.tc-slider .knob{position:absolute;top:50%;left:calc(var(--p)*100%);width:calc(var(--mm)*var(--k));height:calc(var(--mm)*var(--k));
+  transform:translate(-50%,-50%);border-radius:50%;background:var(--c);transition:box-shadow .15s;}
+.tc-slider:hover .knob,.tc-slider:has(input:focus-visible) .knob{box-shadow:0 0 0 calc(var(--mm)*.9) color-mix(in srgb,var(--c) 28%,transparent);}
+.tc-slider input{position:absolute;top:0;height:100%;margin:0;padding:0;left:calc(var(--mm)*var(--k)*-.5);
+  width:calc(var(--L) + var(--mm)*var(--k));opacity:0;cursor:pointer;-webkit-appearance:none;appearance:none;background:none;touch-action:none;}
+.tc-slider input::-webkit-slider-thumb{-webkit-appearance:none;width:calc(var(--mm)*var(--k));height:calc(var(--mm)*var(--k)*2);}
+.tc-slider input::-moz-range-thumb{width:calc(var(--mm)*var(--k));height:calc(var(--mm)*var(--k)*2);border:0;}
+.tc-slider output{position:absolute;top:50%;left:calc(var(--L) + var(--mm)*(var(--k)/2 + 1.2));transform:translateY(-50%);white-space:nowrap;
+  font:calc(var(--mm)*3.1)/1 var(--tc-font,system-ui,-apple-system,"Helvetica Neue",sans-serif);color:var(--ink);font-variant-numeric:tabular-nums;}
+.tc-buttons button{position:absolute;box-sizing:border-box;margin:0;padding:0;background:transparent;cursor:pointer;
+  border:calc(var(--mm)*.35) solid transparent;border-radius:calc(var(--mm)*1);transition:border-color .2s,background .2s;}
+.tc-buttons button:hover{background:color-mix(in srgb,var(--c) 12%,transparent);}
+.tc-buttons button.on{border-color:var(--c);}
+.tc-buttons button:focus-visible{outline:calc(var(--mm)*.3) solid color-mix(in srgb,var(--c) 50%,transparent);outline-offset:calc(var(--mm)*.3);}
+/* the explore panel (E): every control on the slide, plain */
+#tc-explore{position:fixed;right:12px;bottom:12px;z-index:32;width:min(340px,calc(100vw - 24px));max-height:60vh;overflow:auto;box-sizing:border-box;
+  padding:10px 14px 12px;border:1px solid #fff3;border-radius:12px;background:#0d0f12e6;color:#eee;
+  font:13px system-ui,-apple-system,sans-serif;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 8px 28px #0008;}
+#tc-explore[hidden]{display:none;}
+#tc-explore .hd{display:flex;align-items:center;gap:8px;margin-bottom:6px;}
+#tc-explore .hd b{flex:1;font-weight:600;letter-spacing:.02em;}
+#tc-explore .hd button{background:none;border:1px solid #fff3;border-radius:6px;color:#ccc;font:inherit;padding:2px 9px;cursor:pointer;}
+#tc-explore .hd .x{border:0;font-size:18px;line-height:1;padding:0 4px;}
+#tc-explore .row{display:grid;grid-template-columns:minmax(5em,9em) 1fr;align-items:center;gap:10px;margin:7px 0;}
+#tc-explore .tc-ctl{position:relative;height:22px;--mm:3.2px;--k:4.4;--L:calc(100% - 64px);--c:#8fc8ff;--ink:#eee;--rule:#ffffff40;}
+#tc-explore .tc-buttons{display:flex;flex-wrap:wrap;gap:5px;height:auto;}
+#tc-explore .tc-buttons button{position:static;border:1px solid #fff3;border-radius:6px;padding:3px 9px;color:#ddd;font:inherit;}
+#tc-explore .tc-buttons button.on{border-color:var(--c);color:#fff;background:#8fc8ff22;}
+#tc-explore .tc-slider output{font:12px system-ui,-apple-system,sans-serif;}
+/* each step's text from the PDF (steps2html.py): read by screen readers and search, never drawn;
+   the player shows the current step's text to assistive technology and hides the rest */
+.tc-text{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;
+  clip:rect(0 0 0 0);clip-path:inset(50%);white-space:pre-line;}
+</style><script>/* TeXCast motion setting. LPPL 1.3c or later (see LICENSE).
+   Runs first, in <head> after the styles, in every HTML build. With nothing set it changes
+   nothing: the reader's system setting (prefers-reduced-motion) decides, as before.
+   ?motion=on   animate even when the system asks for reduced motion
+   ?motion=off  never animate (fades, glides, slide transitions), whatever the system says
+   ?motion=auto forget the choice and follow the system again
+   The choice is kept in localStorage (key "texcast:motion"), so it holds on reload and for
+   other TeXCast decks on the same site, and the parameter is taken out of the address.
+   While a choice is in force, every check of prefers-reduced-motion answers with it: the
+   page's CSS @media rules (rewritten in place) and window.matchMedia, which the player, the
+   add-on and component scripts use. Embedded pages (iframes) keep the system setting.
+   window.TeXCast.motion: {choice: 'on'|'off'|'auto', system: true when the system asks for
+   reduced motion, reduced: what is in force, set(choice): save it and reload at the same step}. */
+(function(){
+  'use strict';
+  const KEY = 'texcast:motion', HAS = /prefers-reduced-motion/i;
+  const FEAT = /\(\s*prefers-reduced-motion\s*(?::\s*(reduce|no-preference)\s*)?\)/gi;
+  const store = {get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } },
+    put(v) { try { if (v === 'auto') localStorage.removeItem(KEY); else localStorage.setItem(KEY, v); } catch (e) {} }};
+  const ok = v => v === 'on' || v === 'off' || v === 'auto';
+  const url = new URL(location.href), q = (url.searchParams.get('motion') || '').toLowerCase();
+  if (ok(q)) {
+    store.put(q);
+    // take only this parameter out, leaving the others as written (?static stays ?static)
+    const rest = url.search.slice(1).split('&').filter(p => p && decodeURIComponent(p.split('=')[0]).toLowerCase() !== 'motion');
+    url.search = rest.length ? '?' + rest.join('&') : '';
+    try { history.replaceState(history.state, '', url.href); } catch (e) {}
+  }
+  const saved = store.get(), choice = ok(saved) ? saved : 'auto';
+  const native = window.matchMedia ? window.matchMedia.bind(window) : null;
+  const system = !!(native && native('(prefers-reduced-motion: reduce)').matches);
+  const reduced = choice === 'auto' ? system : choice === 'off';
+  // a query with the feature replaced by one that is always true or always false
+  const T = '(min-width: 0px)', F = '(max-width: -1px)';
+  const fix = q => q.replace(FEAT, (m, v) => (v && v.toLowerCase() === 'no-preference' ? !reduced : reduced) ? T : F);
+  function rewrite(rules) {
+    for (const r of rules || []) {
+      if (r.media && r.cssRules && HAS.test(r.tcMotion || r.media.mediaText)) {
+        if (!r.tcMotion) r.tcMotion = r.media.mediaText;
+        try { r.media.mediaText = fix(r.tcMotion); } catch (e) {}
+      }
+      if (r.cssRules) rewrite(r.cssRules);
+    }
+  }
+  function sheets() { for (const s of document.styleSheets) { try { rewrite(s.cssRules); } catch (e) {} } }
+  if (choice !== 'auto' && native) {
+    window.matchMedia = q => native(HAS.test(q) ? fix(String(q)) : q);
+    sheets();
+    document.addEventListener('DOMContentLoaded', sheets);
+    addEventListener('load', sheets);
+  }
+  const TC = window.TeXCast = window.TeXCast || {};
+  TC.motion = {choice, system, reduced,
+    reload() { location.reload(); },
+    set(v) { if (!ok(v)) return; store.put(v); TC.motion.reload(); }};
+  document.documentElement.classList.toggle('tc-reduced', reduced);
+})();
+</script><script>/* TeXCast dark mode for the HTML player. LPPL 1.3c or later (see LICENSE).
+   Runs first, in <head> after the styles, in every HTML build (decision 48). By default the
+   slides follow the device: when the system is in dark mode they are drawn inverted (light on
+   dark, hues kept), and they turn back when the system turns light. The reader can override:
+   ?dark=on     always dark
+   ?dark=off    never dark
+   ?dark=auto   forget the choice and follow the device again
+   The I key and the dark mode button (player.js), and the menu of the presenting add-on, set
+   the same choice. It is kept in localStorage (key "texcast:dark"), so it holds on reload, for
+   other TeXCast decks on the same site and in an open presenter window, and the parameter is
+   taken out of the address. The older ?invert=on and ?invert=dark of the presenting add-on
+   still work: on is dark for this visit, dark follows the device.
+   Text size does not change: the slides are pictures of the PDF pages, scaled to the window.
+   A slide built with dark=keep (or a deck with \tcSetDark{keep}) is never inverted: a photo
+   or a figure already drawn for a dark room. A page with <meta name="texcast-dark"
+   content="off"> (a figure in a web edition, which has its own theme) is never dark, and its
+   choice is not shown or kept.
+   window.TeXCast.dark: {choice: 'on'|'off'|'auto', system: true when the device is dark,
+   on: what is in force, set(choice), toggle()}; 'texcast:dark' fires on window on every change. */
+(function(){
+  'use strict';
+  const KEY = 'texcast:dark', root = document.documentElement;
+  const ok = v => v === 'on' || v === 'off' || v === 'auto';
+  const store = {get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } },
+    put(v) { try { if (v === 'auto') localStorage.removeItem(KEY); else localStorage.setItem(KEY, v); } catch (e) {} }};
+  const meta = document.querySelector('meta[name="texcast-dark"]');
+  const fixed = meta && ok(meta.content) && meta.content !== 'auto' ? meta.content : null;
+  const url = new URL(location.href), params = url.searchParams;
+  let visit = null;   // a choice for this visit only (?invert=on)
+  if (!fixed) {
+    const q = (params.get('dark') || '').toLowerCase(), inv = (params.get('invert') || '').toLowerCase();
+    if (ok(q)) {
+      store.put(q);
+      const rest = url.search.slice(1).split('&').filter(p => p && decodeURIComponent(p.split('=')[0]).toLowerCase() !== 'dark');
+      url.search = rest.length ? '?' + rest.join('&') : '';
+      try { history.replaceState(history.state, '', url.href); } catch (e) {}
+    } else if (inv === 'on') visit = 'on';
+    else if (inv === 'dark') visit = 'auto';
+  }
+  const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  const D = {choice: 'auto', system: false, on: false, fixed: !!fixed,
+    set(v, keep) { if (fixed || !ok(v)) return; visit = null; if (keep !== false) store.put(v); apply(); },
+    toggle() { D.set(D.on ? (D.system ? 'off' : 'auto') : (D.system ? 'auto' : 'on')); }};
+  function apply() {
+    const saved = store.get();
+    D.choice = fixed || visit || (ok(saved) ? saved : 'auto');
+    D.system = !!(mq && mq.matches);
+    const on = D.choice === 'auto' ? D.system : D.choice === 'on';
+    const changed = on !== D.on; D.on = on;
+    root.classList.toggle('tc-dark', on);
+    if (changed || apply.first) { apply.first = false; dispatchEvent(new CustomEvent('texcast:dark', {detail: {on, choice: D.choice}})); }
+  }
+  apply.first = true;
+  if (mq) { const f = () => apply(); if (mq.addEventListener) mq.addEventListener('change', f); else if (mq.addListener) mq.addListener(f); }
+  // another window of the same site (the presenter window, another deck) changed the choice
+  addEventListener('storage', e => { if (e.key === KEY || e.key === null) apply(); });
+  const TC = window.TeXCast = window.TeXCast || {};
+  TC.dark = D;
+  apply();
+})();
+</script></head><body><script>window.TeXCast=Object.assign(window.TeXCast||{},{barDefault:"prev,next,play,motion"});</script><main id="deck"><section class="slide tc-clear" style="background:#08090B" id="heat" data-number="1" data-transition="none" data-dark="keep" data-anims="[]" data-tweens="[{&quot;tween&quot;: &quot;heat&quot;, &quot;slide&quot;: &quot;heat&quot;, &quot;kind&quot;: &quot;component&quot;, &quot;component&quot;: &quot;thermo-take&quot;, &quot;script&quot;: &quot;backend.js,letters.js,scene.js&quot;, &quot;steps&quot;: 2, &quot;samples&quot;: 0, &quot;from&quot;: 1, &quot;until&quot;: null, &quot;x&quot;: 0, &quot;y&quot;: 0, &quot;w&quot;: 160.14, &quot;h&quot;: 90.14, &quot;canvas&quot;: [160, 90], &quot;behind&quot;: true, &quot;background&quot;: &quot;08090B&quot;, &quot;tracks&quot;: {&quot;time&quot;: {&quot;type&quot;: &quot;number&quot;, &quot;initial&quot;: 0, &quot;keys&quot;: [{&quot;step&quot;: 2, &quot;value&quot;: 30, &quot;ease&quot;: &quot;linear&quot;, &quot;duration&quot;: 30}]}}}]" role="group" aria-roledescription="slide" aria-label="Slide 1"><img class="step" alt="" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB3aWR0aD0iNDUzLjU0MyIgaGVpZ2h0PSIyNTUuMTE4IiB2aWV3Qm94PSIwIDAgNDUzLjU0MyAyNTUuMTE4Ij4KPC9zdmc+Cg=="><img class="step" alt="" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB3aWR0aD0iNDUzLjU0MyIgaGVpZ2h0PSIyNTUuMTE4IiB2aWV3Qm94PSIwIDAgNDUzLjU0MyAyNTUuMTE4Ij4KPC9zdmc+Cg=="><div class="tc-text"><div data-step="2" hidden>Entropy Works
+ThermoKit
+github.com/TonyXTYan/ThermoKit</div></div></section></main><script>/* tween.js: how TeXCast moves a value from one key step to the next.
+   Part of TeXCast. LPPL 1.3c or later (see LICENSE).
+   Shared by the HTML player (in the browser) and by tools/html/stills.js (in Node), so a
+   figure's PDF stills and its live HTML version come from the same numbers.
+
+   A track is one value that changes over a slide's steps:
+     {type, initial, keys: [{step, value, ease, duration}, ..]}   (keys sorted by step)
+   The value holds at its latest key; it moves only on the step where its next key is
+   reached. A slide's position p runs over its steps: p = 2 is step 2, p = 2.5 is halfway
+   through the change from step 2 to step 3. The change into step s lasts D[s] seconds, the
+   longest duration of any key on that step; a key with a shorter duration finishes early.
+
+   Types:
+     number  straight line between the values (also used for angles, in degrees)
+     speed   a speed as a fraction of c; moves evenly in rapidity, so a boost turns steadily
+     log     a positive number; moves evenly in its logarithm (distances, scales)
+     color   six hex digits, RRGGBB; moves in the OKLab colour space
+     discrete anything else (text, flags): switches when the change has finished
+     switch   the same, but switches as soon as the change starts: for a value whose change the
+              figure animates itself (a chart that morphs to another), or that should be seen at once
+   Easings: linear, ease-in, ease-out, ease-in-out (default; cubic). */
+(function (root) {
+  'use strict';
+  const EASES = {
+    'linear': u => u,
+    'ease-in': u => u * u * u,
+    'ease-out': u => 1 - Math.pow(1 - u, 3),
+    'ease-in-out': u => u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2,
+  };
+  const DEFAULT_EASE = 'ease-in-out', DEFAULT_DURATION = 1;
+  function ease(name, u) {
+    const f = EASES[name || DEFAULT_EASE];
+    if (!f) throw new Error('TeXCast tween: unknown ease "' + name + '"');
+    return f(Math.min(1, Math.max(0, u)));
+  }
+  // colours: sRGB hex <-> OKLab, Björn Ottosson's colour space and matrices, put in the public domain by its author
+  // (https://bottosson.github.io/posts/oklab/)
+  const lin = c => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  const gam = c => c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+  function hexToLab(h) {
+    h = String(h).replace(/^#/, '');
+    if (!/^[0-9a-fA-F]{6}$/.test(h)) throw new Error('TeXCast tween: colour "' + h + '" is not six hex digits');
+    const [r, g, b] = [0, 2, 4].map(i => lin(parseInt(h.slice(i, i + 2), 16) / 255));
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    return [0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s];
+  }
+  function labToHex([L, A, B]) {
+    const l = Math.pow(L + 0.3963377774 * A + 0.2158037573 * B, 3);
+    const m = Math.pow(L - 0.1055613458 * A - 0.0638541728 * B, 3);
+    const s = Math.pow(L - 0.0894841775 * A - 1.2914855480 * B, 3);
+    const rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+                -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+                -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s];
+    return '#' + rgb.map(c => Math.round(255 * Math.min(1, Math.max(0, gam(c)))).toString(16).padStart(2, '0')).join('').toUpperCase();
+  }
+  const clampSpeed = v => Math.max(-0.999999999, Math.min(0.999999999, v));
+  function interp(type, a, b, u) {
+    switch (type || 'number') {
+      case 'number': case 'angle': return a + (b - a) * u;
+      case 'speed': return Math.tanh(Math.atanh(clampSpeed(a)) + (Math.atanh(clampSpeed(b)) - Math.atanh(clampSpeed(a))) * u);
+      case 'log':
+        if (!(a > 0 && b > 0)) throw new Error('TeXCast tween: a log value must be positive');
+        return Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * u);
+      case 'color': {
+        const x = hexToLab(a), y = hexToLab(b);
+        return labToHex(x.map((v, i) => v + (y[i] - v) * u));
+      }
+      case 'discrete': return u < 1 ? a : b;
+      case 'switch': return u > 0 ? b : a;
+      default: throw new Error('TeXCast tween: unknown type "' + type + '"');
+    }
+  }
+  // the colour form handed to draw functions: #RRGGBB
+  const show = (type, v) => type === 'color' ? '#' + String(v).replace(/^#/, '').toUpperCase() : v;
+  // D[s]: how long the change into step s lasts, from every track on the slide
+  function durations(tracks) {
+    const D = {};
+    tracks.forEach(t => (t.keys || []).forEach(k => {
+      const d = k.duration == null ? DEFAULT_DURATION : +k.duration;
+      D[k.step] = Math.max(D[k.step] || 0, d);
+    }));
+    return D;
+  }
+  function at(track, p, D) {
+    const keys = track.keys || [], type = track.type || 'number';
+    const s = Math.floor(p + 1e-9), f = p - s;
+    let v = track.initial;
+    if (v == null && keys.length) v = keys[0].value;  // no starting value: the first key's
+    for (const k of keys) if (k.step <= s) v = k.value;
+    if (f > 1e-9) {
+      const k = keys.find(k => k.step === s + 1);
+      if (k) {
+        const d = k.duration == null ? DEFAULT_DURATION : +k.duration, Ds = (D && D[s + 1]) || d;
+        const local = d > 0 ? Math.min(1, f * Ds / d) : 1;
+        return show(type, interp(type, v, k.value, type === 'discrete' || type === 'switch' ? local : ease(k.ease, local)));
+      }
+    }
+    return show(type, v);
+  }
+  // every value of a set of named tracks at position p
+  function values(tracks, p, D) {
+    const out = {};
+    for (const name in tracks) out[name] = at(tracks[name], p, D);
+    return out;
+  }
+  const api = {ease, interp, durations, at, values, EASES, DEFAULT_EASE, DEFAULT_DURATION};
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.TeXCastTween = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+</script><script>window.TeXCast=window.TeXCast||{};TeXCast.components=TeXCast.components||{};TeXCast.scripts=TeXCast.scripts||{};TeXCast.component=function(n,c){TeXCast.components[n]=c;};</script><script>// Private ThermoKit a075e1b2, extracted from bundled lab.
+globalThis.TK={...(()=>{
+// Reversible, quasistatic paths of a fixed amount of monatomic gas.
+// Q enters the gas and W is done by the gas. 1 kPa·L = 1 (N/m)·m² = 1 J.
+// The molar gas constant R = N_A k_B in J/(mol K), from the defining SI constants
+// https://www.bipm.org/en/measurement-units/si-defining-constants
+const R = 6.02214076e23 * 1.380649e-23;
+
+// Illustrative defaults for the single gas phase. If X denotes L in 3D or
+// m² in 2D, a has units J X/mol² and b has units X/mol.
+const defaultInteractions = Object.freeze({ a: 900, b: 0.8 });
+
+function positive(value, name) {
+  if (!(Number.isFinite(value) && value > 0)) throw new RangeError(name + " must be positive and finite");
+  return value;
+}
+
+function interactions(parameters) {
+  if (!parameters || typeof parameters !== "object") throw new RangeError("Expected gas parameters");
+  const { a = defaultInteractions.a, b = defaultInteractions.b } = parameters;
+  if (!Number.isFinite(a) || a < 0 || !Number.isFinite(b) || b < 0) {
+    throw new RangeError("Gas parameters must be non-negative and finite");
+  }
+  return { a, b };
+}
+
+/** Expanding 1/(1 − bρ) through (bρ)² for molar density ρ = n/V gives
+ * P/(ρRT) = 1 + B₂(T)ρ + B₃ρ², including the attraction −aρ² in P. */
+function virialCoefficients(gas) {
+  const { a, b } = interactions(gas);
+  return { B2: b - a / (R * positive(gas.T, "Temperature")), B3: b ** 2 };
+}
+
+/** Signed contributions to pressure at the current temperature and density. */
+function corrections(gas) {
+  const { n, T, V, model = "ideal" } = gas;
+  const ideal = n * R * T / V;
+  if (model === "ideal") return { ideal, excluded: 0, attraction: 0, third: 0 };
+  if (model !== "vdw" && model !== "virial") throw new RangeError("Unknown gas model " + model);
+  const { a, b } = interactions(gas);
+  const rho = n / V, packing = b * rho;
+  if (packing >= 1) throw new RangeError("Molar size must exceed the excluded size");
+  const attraction = a === 0 ? 0 : -a * rho ** 2;
+  const excluded = ideal * packing;
+  return model === "vdw"
+    ? { ideal, excluded: excluded / (1 - packing), attraction, third: 0 }
+    : { ideal, excluded, attraction, third: excluded * packing };
+}
+
+/** Equilibrium at amount n (mol) and absolute T (K). In 3D, V is volume (L)
+ * and P is pressure (kPa). In 2D, V holds area (m²) and P is force per unit
+ * length (N/m). Each translational dimension contributes nRT/2 to U.
+ * Integrating (∂U/∂V) at fixed T = T(∂P/∂T) at fixed V − P gives −an²/V. */
+function state(n, T, V, dim = 3, model = "ideal", parameters = defaultInteractions) {
+  if (dim !== 2 && dim !== 3) throw new RangeError("Gas dimension must be 2 or 3");
+  positive(n, "Amount");
+  positive(T, "Temperature");
+  positive(V, dim === 2 ? "Area" : "Volume");
+  const { a, b } = model === "ideal" ? { a: 0, b: 0 } : interactions(parameters);
+  const { ideal, excluded, attraction, third } = corrections({ n, T, V, model, a, b });
+  const P = positive(ideal + excluded + attraction + third, "Pressure");
+  const U = (dim / 2) * (n * R * T) + attraction * V;
+  if (!Number.isFinite(U)) throw new RangeError("Energy out of range");
+  return { n, T, V, P, dim, model, a, b, U };
+}
+
+// Keep interactions and amount fixed during every leg of the experiment.
+const sameGas = (s, T, V) => state(s.n, T, V, s.dim, s.model, s);
+
+function logRatio(from, to) {
+  const change = (to - from) / from;
+  return Math.abs(change) < 0.5 ? Math.log1p(change) : Math.log(to / from);
+}
+
+// Integral of (∂P/∂T) dV / (nR) from the starting size to x. The attraction
+// is independent of T so contributes to energy but drops out of entropy.
+function expansion({ n, V, model, b }, x) {
+  if (model === "vdw") return logRatio(V - n * b, x - n * b);
+  const ideal = logRatio(V, x);
+  if (model === "ideal") return ideal;
+  const change = (b * n / V) * ((x - V) / x);
+  return ideal + change * (1 + b * n * (1 / V + 1 / x) / 2);
+}
+
+/** Entropy change in J/K along a path of a fixed sample. */
+function entropyChange(start, end) {
+  if (start.n !== end.n || start.dim !== end.dim || start.model !== end.model ||
+      start.a !== end.a || start.b !== end.b) {
+    throw new RangeError("Entropy change requires the same gas sample");
+  }
+  return start.n * R * (start.dim / 2 * logRatio(start.T, end.T) + expansion(start, end.V));
+}
+
+function energyChange(start, end) {
+  const { dim, n, T, V, a } = start;
+  const kinetic = (dim / 2) * n * R * (end.T - T);
+  return a === 0 ? kinetic : kinetic + a * n ** 2 / V * ((end.V - V) / end.V);
+}
+
+// Integrate W = ∫ P dV, then use ΔU = Q − W. For an adiabat Q is zero by definition.
+function work(a, b, kind) {
+  switch (kind) {
+    case "isochoric": return 0;
+    case "isobaric": return a.P * (b.V - a.V);
+    case "adiabatic": return -energyChange(a, b);
+    case "isothermal": return a.T * entropyChange(a, b) - energyChange(a, b);
+    default: throw new RangeError("Unknown process " + kind);
+  }
+}
+
+// Accumulate from a common starting state to avoid drift in the internal energy.
+function advance(initial, from, to, kind) {
+  const W = from.W + work(from, to, kind);
+  const dU = energyChange(initial, to);
+  const Q = kind === "adiabatic" ? from.Q : W + dU;
+  if (!Number.isFinite(W) || !Number.isFinite(Q)) throw new RangeError("Energy transfer out of range");
+  return { ...to, Q, W, dU };
+}
+
+// At fixed size thermal pressure is linear in T. Evaluate its slope at 1 K.
+function atPressure(start, P, V) {
+  const { ideal, excluded, attraction, third } = corrections({ ...start, T: 1, V });
+  return sameGas(start, (P - attraction) / (ideal + excluded + third), V);
+}
+
+function endpoint(start, kind, x) {
+  const { T, V, dim } = start;
+  if (kind === "isochoric") return sameGas(start, x, V);
+  positive(x, dim === 2 ? "Area" : "Volume");
+  if (kind === "isobaric") return x === V ? start : atPressure(start, start.P, x);
+  if (kind === "adiabatic") return sameGas(start, T * Math.exp(-2 * expansion(start, x) / dim), x);
+  if (kind === "isothermal") return sameGas(start, T, x);
+  throw new RangeError("Unknown process " + kind);
+}
+
+const origin = (s) => ({ ...sameGas(s, s.T, s.V), Q: 0, W: 0, dU: 0 });
+
+/** Take one leg to x (L in 3D, m² in 2D), or to temperature x in kelvin for an
+ * isochoric leg. The returned Q, W and dU refer to this leg alone. */
+function process(start, kind, x) {
+  const a = origin(start);
+  return advance(a, a, endpoint(a, kind, x), kind);
+}
+
+// Prescribe the exact corners so that a closed cycle returns to its initial state.
+// The parameter t counts legs, with linear progress in V (T at constant V).
+function route(corners, kinds) {
+  const states = [origin(corners[0])];
+  for (const [i, kind] of kinds.entries()) {
+    states.push(advance(states[0], states[i], corners[i + 1], kind));
+  }
+  function at(t) {
+    if (!Number.isFinite(t) || t < 0 || t > kinds.length) throw new RangeError("Position outside the path");
+    if (Number.isInteger(t)) return states[t];
+    const i = Math.floor(t);
+    const from = states[i];
+    const field = kinds[i] === "isochoric" ? "T" : "V";
+    const x = from[field] + (states[i + 1][field] - from[field]) * (t - i);
+    return advance(states[0], from, endpoint(from, kinds[i], x), kinds[i]);
+  }
+  const { Q, W, dU } = states[kinds.length];
+  return { states, kinds, at, Q, W, dU };
+}
+
+/** Two routes to (pFactor P, vFactor V), at fixed V first and then at
+ * fixed pressure first. states[i] and at(t) include cumulative Q, W and dU. */
+function paths(start, pFactor, vFactor) {
+  const a = origin(start);
+  const P = a.P * positive(pFactor, "Pressure factor");
+  const V = a.V * positive(vFactor, "Expansion factor");
+  const b = atPressure(a, P, a.V);
+  const c = atPressure(a, a.P, V);
+  const end = atPressure(a, P, V);
+  return [
+    route([a, b, end], ["isochoric", "isobaric"]),
+    route([a, c, end], ["isobaric", "isochoric"]),
+  ];
+}
+
+// Find the point on the cold isotherm with the same entropy as hot.
+// For the virial polynomial the expansion integral is strictly increasing
+// and exceeds ln(V/Vhot), so the ideal gas provides an upper bound.
+function coldCorner(hot, T) {
+  const { n, V, dim, model, b } = hot;
+  const ratio = (hot.T / T) ** (dim / 2);
+  let x = V * ratio;
+  if (model === "vdw") x = n * b + (V - n * b) * ratio;
+  if (model === "virial" && b > 0) {
+    const target = dim / 2 * logRatio(T, hot.T);
+    let lo = V, hi = x;
+    for (let i = 0; i < 60; i++) {
+      x = lo + (hi - lo) / 2;
+      if (x === lo || x === hi) break;
+      if (expansion(hot, x) < target) lo = x;
+      else hi = x;
+    }
+  }
+  return sameGas(hot, T, x);
+}
+
+/** A reversible Carnot cycle starting at (hot, V0). The ratio specifies
+ * expansion on the hot isotherm only. Reversing exchanges work
+ * output for work input. Qhot and Qcold are signed heats entering the gas.
+ * The efficiency and both coefficients of performance describe the reservoir
+ * pair, independent of which direction is being displayed. */
+function carnot(n, hot, cold, ratio, V0 = 10, reverse = false, dim = 3, model = "ideal", parameters) {
+  const a = state(n, hot, V0, dim, model, parameters);
+  if (positive(cold, "Cold temperature") >= hot) throw new RangeError("Cold temperature must be below hot");
+  if (positive(ratio, "Expansion ratio") <= 1) throw new RangeError("Expansion ratio must exceed one");
+  const b = sameGas(a, hot, V0 * ratio);
+  const d = coldCorner(a, cold);
+  const c = coldCorner(b, cold);
+  const corners = [a, b, c, d, a];
+  const kinds = ["isothermal", "adiabatic", "isothermal", "adiabatic"];
+  const path = reverse ? route(corners.reverse(), kinds.reverse()) : route(corners, kinds);
+
+  // The isotherms transfer opposite entropies. Compute W from ΔT
+  // directly to avoid subtracting two large, nearly equal reservoir heats.
+  const entropy = (reverse ? -1 : 1) * entropyChange(a, b);
+  const gap = hot - cold;
+  const W = entropy * gap;
+  Object.assign(path.states[4], { Q: W, W });
+  return {
+    ...path, W, Q: W, Qhot: entropy * hot, Qcold: -entropy * cold,
+    efficiency: gap / hot, copCooling: cold / gap, copHeating: hot / gap,
+  };
+}
+
+return {R, defaultInteractions, virialCoefficients, corrections, state, entropyChange, process, paths, carnot};})(),...(()=>{
+// Thermodynamic entropy difference in kB, ideal gas in an insulated rigid
+// container. For two filled chambers equal density makes x both the volume
+// fraction on the left and its mole fraction. The vacuum starts on the right.
+function mixingEntropy(mode,n,x) {
+  if (!(Number.isSafeInteger(n) && n>0 && Number.isFinite(x) && x>0 && x<1)) throw new RangeError("Invalid expansion settings");
+  if (mode==="same") return 0;
+  if (mode==="vacuum") return -n*Math.log(x);
+  if (mode==="distinct") return -n*(x*Math.log(x)+(1-x)*Math.log1p(-x));
+  throw new RangeError("Unknown mixing mode");
+}
+
+const bounce = x => 1-Math.abs(x-2*Math.floor(x/2)-1);
+
+// Straight paths and elastic bounces in a two-dimensional rectangular box.
+// Time is measured in box widths travelled at the one-axis thermal speed.
+// Initial Cartesian velocities are independent unit normal variates.
+function expansion({mode,count,left},{random}) {
+  const rate = 50, intervals = 6*rate;
+  const tick = t => Math.floor(t*rate+Math.max(1e-8,Number.EPSILON*t*rate));
+  const x = Math.round(count*left/100)/count;
+  const na = mode==="vacuum" ? count : Math.round(x*count), nb = count-na;
+  const ds = mixingEntropy(mode,count,x);
+  const initial = Array.from({length:count},(_,i)=>{
+    const a = i<na, speed = Math.sqrt(-2*Math.log1p(-random())), angle = 2*Math.PI*random();
+    return {a,u:a ? random()*x : x+random()*(1-x),v:random(),
+      du:speed*Math.cos(angle),dv:2*speed*Math.sin(angle)};
+  });
+  // A coarse partition only sees how many of each species occupy each side.
+  // Stirling's leading entropy reduces to minus a sum of binary divergences
+  // from uniform density. Combining counts first erases artificial labels.
+  function deficit(l,r) {
+    if (!l && !r) return 0;
+    return (l ? l*Math.log(l/((l+r)*x)) : 0) + (r ? r*Math.log(r/((l+r)*(1-x))) : 0);
+  }
+  function measure(t) {
+    let la = 0, lb = 0;
+    for (const p of initial) if (bounce(p.u+t*p.du)<x) p.a ? la++ : lb++;
+    const gap = mode==="same" ? deficit(la+lb,count-la-lb) : deficit(la,na-la)+deficit(lb,nb-lb);
+    return {t,la,lb,change:t===0 ? 0 : ds-gap};
+  }
+  const trace = [measure(0)];
+  return {
+    t:0,
+    advance(by) {
+      const t = this.t+by, end = tick(t);
+      if (!(by>0 && Number.isSafeInteger(end))) return;
+      // The initial velocities give the exact positions at any time.
+      for (let n=Math.max(tick(this.t)+1,end-intervals);n<=end;n++) trace.push(measure(n/rate));
+      if (trace.length>intervals+1) trace.splice(0,trace.length-intervals-1);
+      this.t = Math.abs(t-end/rate)<1e-10 ? end/rate : t;
+    },
+    save() {
+      return {t:this.t};
+    },
+    load(data) {
+      if (!Number.isFinite(data?.t) || data.t<0 || !Number.isSafeInteger(tick(data.t))) return false;
+      this.t = data.t;
+      trace.length = 0;
+      trace.push(measure(tick(data.t)/rate));
+      return true;
+    },
+    frame() {
+      const {t} = this;
+      const particles = initial.map(p=>({a:p.a,u:bounce(p.u+t*p.du),v:bounce(p.v+t*p.dv)}));
+      return {mode,x,count,na,nb,ds,particles,trace:[...trace],...measure(t)};
+    },
+  };
+}
+
+return {mixingEntropy, expansion};})(),...(()=>{
+
+// Isothermal gamma Stirling engine. Both gas spaces share one pressure,
+// with all cold connecting volume lumped into the power cylinder clearance.
+// Dimensions in drawing units. The bores and stroke set all volume ratios.
+const linkage = {
+  radius: 23, powerRod: 144, displacerRod: 102,
+  powerBore: 20, displacerBore: 26, hotGap: 7, coldGap: 7, powerGap: 8,
+  // Equivalent length of the connecting duct at the power cylinder bore.
+  duct: 4,
+};
+const R = .287, cv = 2.5*R, cp = cv+R; // kJ/(kg K)
+const turn = 2*Math.PI, steps = 512;
+const { radius: r, powerRod, displacerRod, powerBore, displacerBore, hotGap, coldGap, powerGap, duct } = linkage;
+const swept = .6; // m³/kg in the displacer tube (600 mL for 1 g)
+const powerSweep = swept*(powerBore/displacerBore)**2;
+
+function slider(theta, length) {
+  // Positive travel is towards the wheel. x = pin x minus the
+  // axial projection of the rod. Return travel and d(travel)/dθ.
+  const c = Math.cos(theta), s = Math.sin(theta);
+  const dx = Math.sqrt(length**2 - (r*s)**2);
+  return [(length + r - r*c - dx)/(2*r), .5*s*(1 + r*c/dx)];
+}
+
+// Refine the largest and smallest sampled values, including near wraparound.
+function extrema(values, valueAt) {
+  function refine(i,sign) {
+    let lo = (i-1)*turn/steps, hi = (i+1)*turn/steps;
+    for (let j = 0; j < 36; ++j) {
+      const a = lo+(hi-lo)/3, b = hi-(hi-lo)/3;
+      if (sign*valueAt(a) < sign*valueAt(b)) lo=a;
+      else hi=b;
+    }
+    return valueAt((lo+hi)/2);
+  }
+  return [refine(values.indexOf(Math.min(...values)),-1), refine(values.indexOf(Math.max(...values)),1)];
+}
+
+function gammaStirling({hot=900, cold=300, lead=90, inertia=.08, regeneration=80} = {}) {
+  for (const [value,lo,hi,name] of [[hot,500,1500,"Hot reservoir"],[cold,250,450,"Cold reservoir"],
+    [lead,60,120,"Crank lead"],[inertia,.04,.2,"Inertia"],[regeneration,0,100,"Regeneration"]]) {
+    if (!Number.isFinite(value) || value<lo || value>hi) throw new RangeError(name+" out of range");
+  }
+  const phase = lead*turn/360, epsilon = regeneration/100;
+  const vMin = swept*(1+(hotGap+coldGap)/(2*r)) + powerSweep*(powerGap+duct)/(2*r);
+  function state(theta) {
+    const [power,dp] = slider(theta,powerRod);
+    const [displacer,dd] = slider(theta+phase,displacerRod);
+    const v = vMin+powerSweep*power, vHot = swept*(displacer+hotGap/(2*r)), vCold = v-vHot;
+    const P = R/(vHot/hot + vCold/cold);
+    const hotMass = P*vHot/(R*hot);
+    // The cold port carries the change in gas mass inside the power bore.
+    const powerMass = P*powerSweep*(power+powerGap/(2*r))/(R*cold);
+    const T = cold+(hot-cold)*hotMass; // mass-weighted mean
+    const dv = powerSweep*dp, dh = swept*dd;
+    const flow = hot*cold*(dh*v-vHot*dv)/(cold*vHot+hot*vCold)**2;
+    return {power,displacer,v,vHot,vCold,P,T,hotMass,powerMass,flow,u:cv*T,h:cp*T,
+      workRate:P*dv, hotRate:P*dh, quality:null, phase:"Air"};
+  }
+  // Composite Simpson quadrature of P dv and P dvHot. Cache the prefix
+  // integrals so that seeking to any crank angle only needs one short panel.
+  const step = turn/steps, first = state(0);
+  const work = [0], expansion = [0], mass = [first.hotMass];
+  function integral(i, theta) {
+    const a = step*i, b = theta-a;
+    if (!b) return [work[i],expansion[i]];
+    const start = state(a), mid = state(a+b/2), end = state(theta);
+    return [work[i]+b/6*(start.workRate+4*mid.workRate+end.workRate),
+      expansion[i]+b/6*(start.hotRate+4*mid.hotRate+end.hotRate)];
+  }
+  for (let i=0; i<steps; ++i) {
+    const theta = (i+1)*step;
+    const [w,e] = integral(i,theta);
+    work.push(w);
+    expansion.push(e);
+    mass.push(state(theta).hotMass);
+  }
+  const [low,high] = extrema(mass, a => state(a).hotMass);
+  const W = work[steps], carnot = 1-cold/hot;
+  const transfer = cp*(hot-cold);
+  // Enthalpy carried across the temperature gap by gas passing through
+  // the regenerator. There is one forward transfer per revolution.
+  const loss = (1-epsilon)*transfer*(high-low);
+  const heat = expansion[steps]+loss, torque = W/turn;
+  // With 1 g, kJ/kg of specific work gives the same number of joules.
+  // Neglect mechanical friction, back pressure and reciprocating inertia.
+  const rpm0 = 900, initial = .5*inertia*(turn*rpm0/60)**2;
+  const speed = k => rpm0*Math.sqrt(k/initial);
+  const [minRpm,maxRpm] = extrema(work.map((w,i) => speed(initial+w-W*i/steps)), a => {
+    const angle = (a+turn)%turn;
+    const [w] = integral(Math.floor(angle/step),angle);
+    return speed(initial+w-torque*angle);
+  });
+
+  // The hot mass rises first. Locate the two reversals for the cumulative
+  // unrecovered heating term. A sign change, rather than crank position,
+  // determines which way air moves through the regenerator.
+  function reversal(lo,hi) {
+    const rising = state(lo).flow>0;
+    for (let i=0; i<48; ++i) {
+      const m = (lo+hi)/2;
+      if ((state(m).flow>0) === rising) lo=m;
+      else hi=m;
+    }
+    return (lo+hi)/2;
+  }
+  const peak = reversal(0,Math.PI), trough = reversal(Math.PI,turn);
+  function at(t) {
+    if (!Number.isFinite(t) || t<0 || t>4) throw new RangeError("Position outside the cycle");
+    const angle = t*turn/4, s = state(t===4 ? 0 : angle);
+    const [workDone,wh] = integral(Math.floor(t*steps/4),angle);
+    const loadWork = W*t/4, kinetic = initial+(workDone-loadWork);
+    const dm = s.hotMass-first.hotMass;
+    const stored = -epsilon*transfer*dm;
+    const Q = s.u-first.u+stored+workDone;
+    const forward = angle<=peak ? dm : high-first.hotMass + (angle<=trough ? 0 : s.hotMass-low);
+    const hotHeat = wh-(s.P*s.vHot-first.P*first.vHot)+(1-epsilon)*transfer*forward;
+    const entropy = cp*dm*Math.log(hot/cold)-R*Math.log(s.P/first.P);
+    return { ...s, s:entropy, stored, inventory:epsilon*transfer*(high-s.hotMass),
+      angle, loadWork, kinetic, rpm:speed(kinetic), W:workDone, Q, hotHeat, coldHeat:Q-hotHeat };
+  }
+  return { cycle:"stirling", drive:"gamma", hot, cold, lead, inertia, regeneration, torque, at,
+    states:[0,1,2,3,4].map(at), kinds:["expansion","expansion","compression","compression"],
+    minRpm,maxRpm, vMin, vMax:vMin+powerSweep, capacity:transfer*(high-low),
+    W, Q:W, heat, rejected:heat-W, efficiency:W/heat, carnot };
+}
+
+
+const module11=(()=>{
+// The camera looks towards the centre of a bounding sphere. Screen y
+// points down. The two projections share the same axes and target.
+const rad = Math.PI/180;
+const isoPitch = Math.atan(1/Math.SQRT2)/rad;
+const round = x => +x.toFixed(2);
+const ink="var(--ink)";
+const soft="var(--soft)";
+const paper="var(--paper)";
+const wall="var(--trough)";
+const hot="var(--accent)";
+const cold="var(--blue)";
+const repeat = (n,draw)=>Array.from({length:n},(_,i)=>draw(i)).join("");
+const samples = (n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n));
+const label = (x,y,value,colour=ink,size=19,anchor="middle") =>
+  `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}" text-anchor="${anchor}">${value}</text>`;
+const stroke = (d,colour,width=2,fill="none",attr="") =>
+  `<path d="${d}" fill="${fill}" stroke="${colour}" stroke-width="${width}" ${attr}/>`;
+const add = (p,q) => p.map((x,i)=>x+q[i]);
+const dot = (a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+function cameraState(yaw=0,pitch=0,perspective=true,free=false) {
+  const angle = n=>Number.isFinite(+n) ? Math.round(+n) : 0;
+  return {yaw:angle(yaw)%360, pitch:Math.min(54,Math.max(-124,angle(pitch))),perspective,free};
+}
+// All non-flat views, including the zero-angle pose, use one scene.
+function projectionCamera(depth,camera) {
+  return depth ? camera ?? cameraState(0,0,false) : undefined;
+}
+function basis(camera, azimuth=45) {
+  const a=(azimuth+camera.yaw)*rad, b=(isoPitch+camera.pitch)*rad;
+  const c=Math.cos(a), s=Math.sin(a), v=Math.sin(b), u=Math.cos(b);
+  return [[c,-s,0],[s*v,c*v,-u],[s*u,c*u,v]];
+}
+
+// Project the actual circles, including a tapered bore viewed end-on.
+// The silhouette is the convex hull of its two projected rims.
+function hull(points) {
+  const cross = (a,b,p)=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]);
+  function half(list) {
+    const out=[];
+    for (const p of list) {
+      while (out.length>1 && cross(out.at(-2),out.at(-1),p)<=0) out.pop();
+      out.push(p);
+    }
+    out.pop();
+    return out;
+  }
+  points.sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
+  return half(points).concat(half(points.reverse()));
+}
+function circle(p,axis,r,start=0,end=2*Math.PI) {
+  return samples(36,f=>{
+    const a=start+(end-start)*f, u=r*Math.cos(a), v=r*Math.sin(a);
+    return add(p,axis===0 ? [0,u,v] : axis===1 ? [u,0,v] : [u,v,0]);
+  });
+}
+const path = pts=>"M"+pts.map(([x,y])=>round(x)+" "+round(y)).join("L");
+
+function scene(camera,centre,distance,azimuth=45) {
+  const [right,down,eye]=basis(camera,azimuth);
+  function local(p) {
+    const q=p.map((x,i)=>x-centre[i]);
+    return [dot(right,q),dot(down,q),dot(eye,q)];
+  }
+  function raw(p) {
+    const [x,y,z]=local(p);
+    const k=camera.perspective ? distance/(distance-z) : 1;
+    return [x*k,y*k];
+  }
+  let ox=255,oy=156,zoom=1;
+  // Fit fixed bounds, never the current moving pose.
+  function fit(points, width=476,height=226, cx=255,cy=156) {
+    const pts=points.map(raw), x=pts.map(p=>p[0]), y=pts.map(p=>p[1]);
+    const l=Math.min(...x),r=Math.max(...x),t=Math.min(...y),b=Math.max(...y);
+    zoom=Math.min(width/(r-l),height/(b-t));
+    ox=cx-zoom*(l+r)/2;
+    oy=cy-zoom*(t+b)/2;
+  }
+  const pt=p=>raw(p).map((u,i)=>round((i ? oy : ox)+zoom*u));
+  const line=(pts,colour,width,fill,attr)=>stroke(path(pts.map(pt)),colour,width,fill,attr);
+  const ring=(p,axis,r,colour=soft,width=1.6,fill,attr)=>line(circle(p,axis,r),colour,width,fill,attr);
+  function tube(a,b,axis,r,R=r,tone=soft,fill=wall,opacity=.38) {
+    const points=[...circle(a,axis,r),...circle(b,axis,R)].map(pt);
+    return stroke(path(hull(points))+"Z",tone,1.7,fill,`fill-opacity="${opacity}"`)+
+      ring(a,axis,r,tone,1.2)+ring(b,axis,R,tone,1.2);
+  }
+  function pin(p,r=4,tone=paper) {
+    const [x,y]=pt(p);
+    return `<circle cx="${x}" cy="${y}" r="${r}" fill="${tone}" stroke="${ink}" stroke-width="1.6"/>`;
+  }
+  function flow(points,tone,t,width=3) {
+    return line(points,tone,width+3,"none",'opacity=".22"')+
+      line(points,tone,width,"none",`stroke-dasharray="3 12" stroke-dashoffset="${round(-60*t)}"`);
+  }
+  // Screen-space arrowheads stay legible when a flow is foreshortened.
+  function arrow(from,to,tone,size=8) {
+    const [x,y]=pt(from), [u,v]=pt(to);
+    const len=Math.hypot(u-x,v-y);
+    if (len<3) return "";
+    const a=round(Math.atan2(v-y,u-x)/rad);
+    return `<path d="M-${size} -${size*.65}L0 0L-${size} ${size*.65}" transform="translate(${u} ${v}) rotate(${a})" fill="none" stroke="${tone}" stroke-width="3"/>`;
+  }
+  function order(parts) {
+    return parts.sort(([p],[q])=>local(p)[2]-local(q)[2]).map(([,svg])=>svg).join("");
+  }
+  function band(points) {
+    const projected=points.map(pt), xs=projected.map(p=>p[0]), ys=projected.map(p=>p[1]);
+    const x=round(Math.min(...xs)-7), y=round(Math.min(...ys)-7);
+    return `<rect class="stage-band" x="${x}" y="${y}" width="${round(Math.max(...xs)-x+7)}" height="${round(Math.max(...ys)-y+7)}"
+      rx="9" fill="currentColor" fill-opacity=".09" stroke="currentColor" stroke-opacity=".45" stroke-width="1.5" pointer-events="none"/>`;
+  }
+  function unit(i,active,body,tone=hot,bounds) {
+    return `<g class="plant-unit${i===active?" active":""}" data-leg="${i}" style="cursor:pointer" color="${i===active?tone:soft}">${i===active && bounds ? band(bounds):""}${body}</g>`;
+  }
+  // Invert the ray through a screen point on a coordinate plane. Wheel
+  // and piston gestures therefore use the displayed perspective geometry.
+  function hit(x,y,axis,value) {
+    const start=centre.map((n,i)=>n+((x-ox)*right[i]+(y-oy)*down[i])/zoom);
+    const ray=eye.map((n,i)=>n-(camera.perspective ? (start[i]-centre[i])/distance : 0));
+    if (Math.abs(ray[axis])<.025) return null;
+    return start.map((n,i)=>n+ray[i]*(value-start[axis])/ray[axis]);
+  }
+  return { fit,pt,line,ring,tube,pin,order,unit,flow,arrow,hit,eye,zoom:()=>zoom };
+}
+
+return {isoPitch, round, ink, soft, paper, wall, hot, cold, repeat, samples, label, stroke, add, cameraState, projectionCamera, basis, circle, scene};})();
+const {scene,circle,samples,repeat,ink,soft,paper,wall,hot,cold,label}=module11;
+const fmt=x=>+x.toFixed(3),clamp=x=>Math.min(1,Math.max(0,x));
+function innerRadius(radius,inertia) {
+  return inertia == null ? radius*65/77 : radius*(1-(1-.7**4)*inertia/.2)**.25;
+}
+
+
+function reservoirTint({hot,cold}) {
+  const heat = (hot-500)/1000;
+  return { warm:fmt(.16+.55*heat), cool:fmt(.16+.55*(450-cold)/200), flame:fmt(.5+.75*heat) };
+}
+
+// A dark cell can recover heat. Colour in the part currently charged.
+// Use the full transfer capacity as the denominator even at zero recovery.
+function matrixCell(path,gas,count,i) {
+  const portion = f => fmt(clamp(count*f-i));
+  return { active:portion(path.regeneration/100), full:portion((gas.inventory ?? gas.stored)/path.capacity) };
+}
+
+
+function callout(c,x,title,point) {
+  const [u,v]=c.pt(point);
+  return `<g pointer-events="none">${label(x,22,title,soft,17)}
+    <path d="M${x} 30L${u} ${v}" fill="none" stroke="${soft}" stroke-width="1.5" stroke-dasharray="3 4"/>
+    ${c.pin(point,3)}</g>`;
+}
+// Project both true circles. A screen-space stroke changes the physical
+// radius as the camera moves and hides the hole when the wheel tilts.
+function rimBand(c,centre,r,inner) {
+  return c.line([...circle(centre,1,r),...circle(centre,1,inner)],"none",0,soft,'class="wheel-rim" fill-rule="evenodd"')+
+    c.ring(centre,1,r,ink,1.5);
+}
+function wheel(c,y,z,r,a,inertia,draggable=false) {
+  const at=(angle,radius)=>[radius*Math.cos(angle),y,z-radius*Math.sin(angle)];
+  const rim= [[0,y,z], [0,y-8,z]];
+  const inner=innerRadius(r,inertia);
+  return `<g class="flywheel">
+    ${c.ring(rim[1],1,r,soft,2)}
+    ${repeat(6,i=>c.line([rim[0],at(a+i*turn/6,inner)],soft,Math.max(3,r*c.zoom()*.07)))}
+    ${rimBand(c,rim[0],r,inner)}
+    ${c.line([at(a-.09,inner),at(a-.09,r),at(a+.09,r),at(a+.09,inner)],"none",0,hot)}
+    ${c.tube(rim[1],rim[0],1,11,11,ink,wall,.98)}
+    ${draggable ? c.line(circle(rim[0],1,r), ink,18,ink,'class="wheel-handle" opacity="0" pointer-events="all"') : ""}
+  </g>`;
+}
+
+function matrix(c,path,gas,count,start,end) {
+  const box=[start(-1),end(-1),end(count),start(count),start(-1)];
+  return `<g class="regenerator">${c.line(box,ink,1.5,wall)}${repeat(count,i=>{
+    const points=[start(i),end(i)], {active,full}=matrixCell(path,gas,count,i);
+    return c.line(points,soft,3,"none",`opacity="${active}"`)+c.line(points,hot,3,"none",`opacity="${full}"`);
+  })}</g>`;
+}
+
+function gamma(f) {
+  const {gas:g,path}=f, {radius:r, powerRod, displacerRod, hotGap, coldGap, powerGap, powerBore,displacerBore}=linkage;
+  const front=14, rear=-126, right=-146, left=right-96-2*r-hotGap-coldGap;
+  const head=-powerRod-r-8-powerGap;
+  const c=scene(f.camera,[-120,-50,0],705,-23);
+  c.fit([ ...circle([0,0,0],1,80),...circle([0,rear,0],1,34),
+    ...circle([left,front,0],0,32),...circle([head,rear,0],0,23),
+    [left,front,-85],[0,front,-85],[0,rear,-85],[head,rear,-85],[left,front,40],[right,front,40] ]);
+  const {pin,line,tube}=c;
+  const {warm,cool,flame}=reservoirTint(path);
+  const bore=(a,b,y,r,col,fill,alpha)=>tube([a,y,0],[b,y,0],0,r,r,col,fill,alpha);
+  function crank(theta,x,y,tone) {
+    if(f.drawCrank)return f.drawCrank(c,theta,x,y,tone);
+    const web=y+(y===rear?9:-9), u=-r*Math.cos(theta), z=r*Math.sin(theta);
+    const A=[0,web,0], B=[u,web,z], C=[u,y,z], D=[x,y,0];
+    return `<g class="crank-link">${line([A,B],ink,13)}${line([A,B],tone,8)}
+      ${line([B,C],soft,9)}${pin(A,5,wall)}
+      ${line([C,D],paper,10)}${line([C,D],ink,6)}${line([C,D],wall,2)}
+      ${pin(C,5,tone)}${pin(D,4,tone)}</g>`;
+  }
+  const xp=-powerRod-r+2*r*g.power, xd=-displacerRod-r+2*r*g.displacer;
+  const d=left+hotGap+2*r*g.displacer, tee=right-coldGap/2;
+  const port=head+powerGap/2, bend=-73;
+  const pipe=(pts,tone,offset)=>line(pts,soft,8)+line(pts,paper,5)+c.flow(pts,tone,offset,2.4);
+  const support=line([[left,front,-85],[0,front,-85],[0,rear,-85],[head,rear,-85]],soft,3)+
+    line([[-168,front,-85],[-168,front,-26]],soft,6)+line([[-117,rear,-85],[-117,rear,-20]],soft,6)+
+    [-82,-27].map(y=>line([[-13,y,-85],[0,y,0],[13,y,-85],[-13,y,-85]],soft,2,wall)).join("");
+  const shaft=`<g class="common-shaft">${tube([0,f.drawCrank?rear:rear+9,0],[0,f.drawCrank?front:front-9,0],1,6,6,ink,soft,1)}
+    ${[-82,-27].map(y=>tube([0,y-6,0],[0,y+6,0],1,11,11,soft,wall,1)).join("")}</g>`;
+  const power=bore(head,-104,rear,powerBore,soft,wall,.22)+bore(head,xp-8,rear,powerBore,cold,cold,cool)+
+    bore(xp-8,xp+7,rear,powerBore-1,ink,wall,.94)+crank(g.angle,xp,rear,cold);
+  const displacer=bore(left,right,front,displacerBore,soft,wall,.2)+
+    bore(left,d,front,26,hot,hot,warm)+bore(d,d+96,front,25,ink,wall,.94)+bore(d+96,right,front,26,cold,cold,cool)+
+    line([[d+96,front,0],[xd,front,0]],ink,4)+pin([right,front,0],5,wall)+
+    crank(g.angle+path.lead*Math.PI/180,xd,front,hot);
+  const duct=`<g class="transfer-duct">${pipe([[port,rear+powerBore,0],[port,bend,0],[tee,bend,0],[tee,front,38],[tee,front,26]],cold,-g.powerMass*2.5)}
+    ${pipe([[left+hotGap/2,front,26],[left+hotGap/2,front,38],[tee,front,38]],hot,-g.hotMass*2.2)}
+    ${pin([tee,front,38],4,cold)}
+    ${matrix(c,path,g,6,i=>[-237+i*6,front,32],i=>[-237+i*6,front,44])}</g>`;
+  const x=left+15, lamp=tube([x,front,-85],[x,front,-74],2,22,17,soft,wall,1)+
+    line([[x,front,-74],[x,front,-63]],ink,4)+line([[x-8,front,-63],[x,front,-63+26*flame],[x+9,front,-62],[x-8,front,-63]],hot,3,hot,'class="flame"');
+  const model=support+c.order([[[0,rear,0],power],[[0,-45,0],shaft],[[0,0,0],wheel(c,0,0,77,g.angle,path.inertia,true)],
+    [[0,front,0],displacer]])+duct+lamp;
+  return {c,power,shells:[bore(left,right,front,displacerBore,soft,wall,.2),bore(head,-104,rear,powerBore,soft,wall,.22)],model:`<g class="gamma-engine">${model}</g>`,notes:callout(c,233,"Gas duct",[tee,bend,0]),labels:[["Hot end · "+path.hot+" K",hot],["Power piston · "+path.cold+" K",cold],
+    ["Displacer · "+path.lead+"° lead",hot],["Flywheel · "+Math.round(g.rpm)+" rpm"]]};
+}
+
+
+return {gamma,gammaStirling,linkage}})()};</script><script>globalThis.formula=[["INK", "M303 -317L474 -317C615 -317 754 -420 754 -532C754 -610 689 -684 557 -684L234 -684C215 -684 204 -684 204 -665C204 -652 212 -652 232 -652C245 -652 263 -651 274 -651C292 -648 296 -646 296 -634C296 -630 296 -627 293 -615L158 -78C149 -39 147 -31 67 -31C52 -31 41 -31 41 -13C41 0 52 0 55 0C83 0 154 -3 182 -3C204 -3 226 -2 246 -2C268 -2 290 0 311 0C318 0 331 0 331 -20C331 -31 322 -31 303 -31C267 -31 238 -31 238 -49C238 -55 240 -60 242 -66ZM375 -615C384 -649 386 -652 430 -652L525 -652C609 -652 662 -626 662 -557C662 -518 641 -431 602 -395C552 -350 492 -342 449 -342L307 -342Z"], ["GOLD", "M1410 -569C1459 -648 1501 -651 1537 -652C1549 -654 1551 -670 1551 -671C1551 -679 1545 -684 1537 -684C1512 -684 1482 -681 1455 -681C1422 -681 1388 -684 1357 -684C1350 -684 1338 -684 1338 -665C1338 -654 1346 -652 1353 -652C1380 -651 1399 -640 1399 -620C1399 -604 1385 -582 1385 -582L1077 -93L1008 -623C1008 -640 1032 -652 1077 -652C1092 -652 1103 -652 1103 -673C1103 -681 1095 -684 1090 -684C1049 -684 1007 -681 964 -681C947 -681 928 -681 910 -681C892 -681 874 -684 856 -684C848 -684 837 -684 837 -665C837 -652 845 -652 863 -652C917 -652 919 -643 922 -618L1001 -2C1004 19 1008 22 1021 22C1037 22 1041 17 1049 5Z"], ["INK", "M2551 -328C2567 -328 2586 -328 2586 -347C2586 -367 2567 -367 2553 -367L1954 -367C1940 -367 1921 -367 1921 -347C1921 -328 1940 -328 1954 -328ZM2553 -133C2567 -133 2586 -133 2586 -154C2586 -173 2567 -173 2551 -173L1954 -173C1940 -173 1921 -173 1921 -154C1921 -133 1940 -133 1954 -133Z"], ["INK", "M3008 -60C3004 -44 2998 -20 2998 -16C2998 2 3012 11 3028 11C3041 11 3058 3 3066 -17C3066 -19 3078 -66 3084 -91L3106 -180C3111 -204 3117 -226 3124 -248C3127 -265 3135 -295 3136 -298C3150 -329 3204 -420 3299 -420C3345 -420 3353 -383 3353 -350C3353 -289 3304 -160 3288 -118C3279 -94 3277 -82 3277 -71C3277 -24 3313 11 3361 11C3455 11 3491 -135 3491 -143C3491 -154 3483 -154 3480 -154C3469 -154 3469 -151 3464 -135C3444 -67 3411 -11 3362 -11C3345 -11 3339 -20 3339 -44C3339 -69 3346 -93 3356 -114C3375 -168 3417 -278 3417 -336C3417 -402 3375 -442 3302 -442C3212 -442 3163 -378 3146 -354C3141 -411 3100 -442 3053 -442C3008 -442 2989 -403 2979 -386C2962 -351 2950 -292 2950 -289C2950 -278 2959 -278 2961 -278C2972 -278 2972 -279 2978 -301C2995 -372 3015 -420 3052 -420C3070 -420 3081 -408 3081 -375C3081 -353 3078 -342 3066 -290Z"], ["INK", "M3895 -615C3901 -638 3904 -648 3923 -651C3932 -652 3964 -652 3984 -652C4055 -652 4166 -652 4166 -554C4166 -519 4150 -450 4111 -411C4085 -386 4033 -353 3942 -353L3831 -353ZM4039 -340C4141 -362 4259 -433 4259 -533C4259 -620 4169 -684 4038 -684L3754 -684C3733 -684 3724 -684 3724 -663C3724 -652 3733 -652 3752 -652C3754 -652 3773 -652 3790 -651C3809 -648 3816 -648 3816 -634C3816 -630 3816 -627 3813 -615L3678 -78C3669 -39 3667 -31 3587 -31C3570 -31 3561 -31 3561 -11C3561 0 3573 0 3575 0C3603 0 3674 -3 3700 -3C3729 -3 3801 0 3829 0C3837 0 3848 0 3848 -20C3848 -31 3840 -31 3820 -31C3783 -31 3755 -31 3755 -49C3755 -55 3757 -60 3758 -66L3824 -331L3943 -331C4034 -331 4052 -274 4052 -240C4052 -226 4044 -194 4038 -171C4031 -143 4022 -107 4022 -86C4022 22 4143 22 4155 22C4240 22 4276 -78 4276 -93C4276 -105 4265 -105 4263 -105C4254 -105 4252 -99 4251 -91C4226 -17 4182 0 4160 0C4127 0 4119 -22 4119 -61C4119 -93 4125 -143 4130 -176C4132 -190 4133 -209 4133 -223C4133 -300 4066 -331 4039 -340Z"], ["RED", "M4714 -607C4722 -635 4725 -641 4737 -645C4747 -646 4780 -646 4800 -646C4902 -646 4946 -643 4946 -565C4946 -549 4943 -510 4938 -485C4938 -480 4935 -469 4935 -466C4935 -460 4938 -452 4948 -452C4959 -452 4960 -460 4963 -475L4990 -649C4991 -654 4991 -663 4991 -667C4991 -678 4982 -678 4965 -678L4410 -678C4386 -678 4385 -676 4377 -657L4317 -481C4317 -480 4311 -466 4311 -463C4311 -458 4317 -452 4323 -452C4333 -452 4334 -458 4341 -474C4394 -629 4421 -646 4568 -646L4607 -646C4635 -646 4635 -643 4635 -634C4635 -629 4632 -616 4631 -613L4497 -78C4488 -42 4485 -31 4378 -31C4342 -31 4336 -31 4336 -13C4336 0 4347 0 4353 0C4380 0 4408 -2 4435 -2C4463 -2 4493 -3 4521 -3C4549 -3 4576 -2 4604 -2C4632 -2 4662 0 4690 0C4700 0 4712 0 4712 -20C4712 -31 4704 -31 4678 -31C4654 -31 4640 -31 4615 -33C4585 -36 4577 -39 4577 -55C4577 -56 4577 -61 4582 -75Z"]];
+globalThis.logLabel=[["INK", "M177 -695L33 -684L33 -652C104 -652 111 -646 111 -596L111 -75C111 -31 100 -31 33 -31L33 0C66 -2 119 -3 144 -3C169 -3 218 -2 256 0L256 -31C188 -31 177 -31 177 -75Z"], ["INK", "M388 -343L388 -75C388 -31 377 -31 309 -31L309 0C345 -2 395 -3 424 -3C449 -3 501 -2 535 0L535 -31C468 -31 457 -31 457 -75L457 -260C457 -364 529 -420 591 -420C656 -420 667 -367 667 -309L667 -75C667 -31 656 -31 588 -31L588 0C623 -2 675 -3 701 -3C726 -3 780 -2 813 0L813 -31C761 -31 736 -31 736 -61L736 -253C736 -339 736 -369 704 -405C690 -422 657 -442 599 -442C526 -442 479 -400 450 -337L450 -442L309 -431L309 -400C380 -400 388 -394 388 -343Z"], ["INK", "M1844 -162L1819 -162C1814 -136 1809 -113 1800 -89C1795 -74 1792 -64 1734 -64L1654 -64C1668 -121 1698 -169 1744 -235C1791 -306 1831 -375 1831 -455C1831 -593 1697 -706 1527 -706C1356 -706 1223 -591 1223 -455C1223 -375 1264 -306 1311 -235C1355 -169 1386 -121 1400 -64L1320 -64C1262 -64 1259 -74 1254 -88C1245 -111 1240 -136 1235 -162L1210 -162L1243 0L1403 0C1425 0 1428 0 1428 -20C1428 -91 1397 -179 1375 -243C1353 -301 1325 -380 1325 -455C1325 -615 1436 -684 1527 -684C1623 -684 1729 -612 1729 -455C1729 -380 1701 -304 1673 -223C1657 -180 1626 -89 1626 -20C1626 0 1629 0 1651 0L1811 0Z"], ["INK", "M2328 -712C2333 -726 2333 -729 2333 -731C2333 -742 2325 -751 2314 -751C2306 -751 2300 -748 2297 -742L1949 212C1944 226 1944 229 1944 231C1944 242 1953 251 1964 251C1977 251 1980 243 1986 226Z"], ["INK", "M3089 -579C3100 -618 3117 -649 3197 -652C3202 -652 3214 -654 3214 -673C3214 -673 3214 -684 3202 -684C3169 -684 3133 -681 3100 -681C3067 -681 3031 -684 2998 -684C2992 -684 2981 -684 2981 -663C2981 -652 2990 -652 2998 -652C3056 -651 3067 -630 3067 -609C3067 -605 3064 -590 3064 -588L2951 -143L2730 -665C2722 -682 2722 -684 2698 -684L2564 -684C2545 -684 2535 -684 2535 -663C2535 -652 2545 -652 2564 -652C2568 -652 2631 -652 2631 -643L2498 -107C2487 -66 2469 -35 2389 -31C2383 -31 2372 -30 2372 -11C2372 -5 2377 0 2385 0C2418 0 2452 -3 2485 -3C2520 -3 2556 0 2589 0C2593 0 2606 0 2606 -20C2606 -30 2596 -31 2585 -31C2527 -33 2520 -55 2520 -75C2520 -82 2521 -88 2524 -99L2656 -626C2661 -621 2661 -618 2665 -609L2915 -19C2921 -2 2924 0 2934 0C2945 0 2945 -3 2949 -20Z"]];
+</script><script>(()=>{
+'use strict';
+const {cos,sin,sqrt,PI,abs,floor}=Math, tau=2*PI, hot='#ff805a',cold='#5ad2ff',paper='#f3ede2',dim='#adc3cd',gold='#ffcf55',
+mix=(a,b,f)=>a+(b-a)*f, clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>clamp(x)**2*(3-2*clamp(x)),
+rand=seed=>()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296),
+
+drive=TK.gammaStirling({lead:90}),phase=u=>drive.at(u%4),
+// One clock drives the isolated piston, the coupled crank and the PV marker.
+// The first stroke is shorter so the close-up keeps a readable gas space.
+// Match the full throw around the outer turning point, before the pullback.
+speed=1.06,drivePhase=t=>(2+t*speed)%4,
+shortThrow=1-phase(3).power,
+liftAt=(t,plunger=phase(drivePhase(t)).power)=>{
+ const outer=4/speed,full=smooth((t-outer+.42)/.84);
+ return 1-(1-plunger)*mix(shortThrow,1,full);
+},
+gas=t=>{
+ const plunger=phase(drivePhase(t)).power;
+ return TK.state(1/30,300+210*(1-plunger),(8+46*liftAt(t,plunger))*.046);
+},
+rng=rand(4321),dots=Array.from({length:106},()=>[rng(),rng(),rng()-.5,rng()-.5,rng()]);
+// Integrate the display velocity so temperature changes never reset particle positions.
+const travel=[0];for(let i=1;i<=2300;i++) travel.push(travel[i-1]+sqrt(gas(i/100).T/300)/100);
+
+
+// Both species have 96 particles. The supplied lab propagates free flight
+// after opening. Expose its seeded initial conditions for the closed interval.
+const count=192,openAt=20,rate=.245;
+const draw=rand(190),stream=[],experiment=TK.expansion({mode:'distinct',count,left:50},{random:()=>{const u=draw();stream.push(u);return u}});
+const seeds=Array.from({length:count},(_,i)=>{
+ const [q,r,x,y]=stream.slice(i*4,i*4+4),v=sqrt(-2*Math.log1p(-q));
+ return {a:i<count/2,u:x*.5+(i<count/2?0:.5),v:y,du:v*cos(tau*r),dv:2*v*sin(tau*r)}
+});
+const reflect=x=>1-abs(x-2*floor(x/2)-1);
+function sample(t){
+ const time=(t-openAt)*rate;
+ if(time>=0){experiment.load({t:time});return experiment.frame()}
+ return {...experimentAtZero,particles:seeds.map(p=>({a:p.a,u:(p.a?0:.5)+.5*reflect(2*(p.u-(p.a?0:.5)+time*p.du)),v:reflect(p.v+time*p.dv)}))};
+}
+const experimentAtZero=experiment.frame(),logC=[0];
+for(let i=1;i<=96;i++)logC.push(logC[i-1]+Math.log((97-i)/i));
+const entropy=t=>{const m=sample(t);return (logC[m.la]+logC[m.lb])/count};
+const history=Array.from({length:301},(_,i)=>entropy(openAt+i/30));
+const f=n=>+n.toFixed(3),seq=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
+const ink='#08090b',dimBlue='#7893aa';
+const rect=(x,y,w,h,c,r=0,o=1)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}" rx="${r}" opacity="${o}"/>`,
+dot=(x,y,r,c,o=1)=>`<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="${c}" opacity="${f(o)}"/>`,
+line=(d,c,w=2,o=1,fill='none')=>`<path d="M${d}" stroke="${c}" stroke-width="${w}" opacity="${o}" fill="${fill}" stroke-linecap="round" stroke-linejoin="round"/>`,
+group=(s,o=1,tr='')=>o<=0?'':`<g opacity="${f(o)}" transform="${tr}">${s}</g>`,
+txt=(x,y,s,size=30,c=paper,face='Latin Modern Roman, serif')=>`<text x="${x}" y="${y}" fill="${c}" text-anchor="middle" font-family="${face}" font-size="${size}">${s}</text>`,
+place=(x,y,z=1,r=0)=>`translate(${f(x)} ${f(y)}) scale(${z}) rotate(${f(r)})`;
+const palette={'--ink':paper,'--soft':'#8b9cae','--paper':ink,'--trough':'#233348','--accent':hot,'--blue':cold};
+const colors=s=>s.replace(/var\((--[a-z]+)\)/g,(_,c)=>palette[c]);
+const glow=(id,color,center=color)=>`<radialGradient id="${id}"><stop stop-color="${center}"/><stop offset=".2" stop-color="${color}" stop-opacity=".71"/><stop offset=".56" stop-color="${color}" stop-opacity=".22"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`;
+const defs='<defs>'+glow('flameHalo','#ff501c','#ffdb70')+glow('blueHalo','#179dea','#88efff')+glow('goldHalo','#ffbc35','#ffffb8')+
+ '<linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffc349" stop-opacity=".18"/><stop offset="1" stop-color="#ffb233" stop-opacity="0"/></linearGradient>'+
+ '</defs>';
+const pathGlyph=(d,color)=>'<path d="'+d+'" fill="'+color+'"/>';
+const maths=(glyphs,c)=>glyphs.map(([col,d])=>pathGlyph(d,c)).join('');
+const widths=[[41,754],[837,1551],[1921,2586],[2950,3491],[3561,4276],[4311,4991]];
+const start=gas(0);
+const scales=a=>[sqrt(a.P/start.P),a.V/start.V,1,1,1,Math.pow(a.T/start.T,.8)];
+// Scale each glyph about its local center at full precision. The T has a
+// large source x offset. Rounding its scale before applying the offset had
+// magnified a subpixel rounding error into a visible sideways oscillation.
+// Lay the equation out backwards from the stationary center of T.
+function equation(a){
+ const sizes=scales(a).map(v=>v*.13),spaces=[13,42,40,9,10,0];
+ const lengths=sizes.map((s,i)=>(widths[i][1]-widths[i][0])*s+spaces[i]);
+ let x=921+lengths[5]/2-lengths.reduce((v,q)=>v+q,0);
+ return formula.map(([color,d],i)=>{
+  const s=sizes[i],mid=(widths[i][0]+widths[i][1])/2;
+  const anchor=i===5?921:x+(lengths[i]-spaces[i])/2;
+  const tr=`translate(${anchor} 109) scale(${s}) translate(${-mid} 341)`;
+  x+=lengths[i];
+  return group(pathGlyph(d,[paper,gold,paper,paper,paper,hot][i]),1,tr);
+ }).join('');
+}
+const flake=seq(6,i=>group(line('0 0V-18M-5 -13L0 -8 5 -13M-3 -17L0 -14 3 -17','#a4eaff',1.9),1,'rotate('+60*i+')'));
+const heatPhase=u=>{
+ const start=phase(u),step=.0001,end=drive.at(Math.min(4,u+step));
+ return [clamp((end.hotHeat-start.hotHeat)/(45*step)),clamp((start.coldHeat-end.coldHeat)/(48*step))];
+};
+// All glow centers are attached to projected points on the actual bench.
+function thermalLight(t,u,toScreen){
+ const [gain,loss]=heatPhase(u),[x,y]=toScreen([-287,14,-46]),[a,b]=toScreen([-173,-126,12]);
+ const pulse=.95+.035*sin(14*t)+.015*cos(21*t);
+ const field=dot(x,y,132+44*gain,'url(#flameHalo)',.44+.49*gain)+dot(a,b,127+15*loss,'url(#blueHalo)',.28+.26*loss);
+ let upper=dot(x,y,49*pulse,'url(#goldHalo)',.65+.34*gain);
+ // Heat ripples and a group of six-fold ice crystals are visual cues, not thermometers.
+ upper+=seq(3,i=>{
+  const s=(t*.9+i*.32)%1,X=x-43+20*i+sin(s*6+i)*3,Y=y-10-s*90;
+  return line(f(X)+' '+f(Y)+'q-7 -8 0 -17t0 -18',i===1?gold:hot,2.7,sin(s*PI)*(.42+.51*gain));
+ });
+ upper+=seq(5,i=>{
+  const s=(t*.33+i*.2)%1;
+  return group(flake,sin(PI*s)**.65*(.9+.1*loss),place(a-96+i*36+8*sin(4*s+2*i),b-114+88*s,.68+.33*sin(PI*s),30*s+i*35));
+ });
+ return [field,upper];
+}
+const loopPoint=s=>[918+258*(s.v-drive.vMin)/(drive.vMax-drive.vMin),486-(s.P-78)*2.7];
+const pp=p=>p.map(f).join(' ');
+// ThermoKit's gamma diagram colors each stroke by the sign of dv.
+// The enclosed area is net specific work. Its neutral fill has no temperature scale.
+const branch=from=>seq(121,i=>(i?'L':'')+pp(loopPoint(phase(from+i/60))));
+const expandPath=branch(0),compressPath=branch(2);
+function pvStroke(name,path,color,u){
+ const [x,y]=loopPoint(phase(u)),[x1,y1]=loopPoint(phase(u+.002));
+ const deg=Math.atan2(y1-y,x1-x)*180/PI;
+ return `<path class="${name}" d="M${path}" stroke="${color}" stroke-width="5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`+
+  group(line('-8 -8L2 0 -8 8',color,4.5),1,place(x,y,1,deg));
+}
+const cycleArtwork=line(expandPath+'L'+compressPath+'Z','none',0,.075,paper)+
+ pvStroke('expansion',expandPath,hot,.87)+pvStroke('compression',compressPath,cold,2.94);
+function PV(u){
+ const [x,y]=loopPoint(phase(u));
+ const axes=line('885 200V513H1216',dim,2.8)+line('877 213L885 198 893 213M1202 505L1218 513 1202 521',dim,2.5);
+ const letters=group(pathGlyph(formula[0][1],paper),1,place(860,174,.069))+group(pathGlyph(formula[1][1],paper),1,place(1121,580,.069));
+ const trail=seq(18,i=>{
+  const p=loopPoint(phase(4+u-(18-i)*.018)),q=loopPoint(phase(4+u-(17-i)*.018));
+  return line(pp(p)+'L'+pp(q),paper,3.8,(i+1)/20);
+ });
+ return axes+letters+cycleArtwork+trail+
+  dot(x,y,36,'url(#goldHalo)',.86)+dot(x,y,9,gold)+dot(x,y,4.7,paper);
+}
+// For the close-up only, align the connecting rod with the cylinder axis.
+// Begin revealing the crank offset while the camera pulls back.
+function rod(t,b,c){
+ const k=smooth((t-4.76)/.97),xp=-144-23+46*b.power;
+ const [wx,wy]=c.pt([xp,-126,0]),[px,py]=c.pt([-23*cos(b.angle),-126,23*sin(b.angle)]);
+ return [wx,wy,px,mix(wy,py,k)];
+}
+// Cutaway of each crank. The axial offset is taken up by the shaft at
+// the hub. The web, rod eye and pin share one projected center, including
+// during the reveal. The crank angle, throw and rod lengths stay native.
+function drawCrank(c,theta,x,y,tone){
+ const radius=TK.linkage.radius,A=[0,y,0],C=[-radius*cos(theta),y,radius*sin(theta)],D=[x,y,0];
+ const trace=(a,b,color,w,tag='')=>c.line([a,b],color,w,'none',
+   'stroke-linecap="round"'+(tag?' class="'+tag+'"':''));
+ const disk=(p,r,fill,tag='')=>{
+  const [u,v]=c.pt(p);
+  return '<circle cx="'+u+'" cy="'+v+'" r="'+r+'" fill="'+fill+'"'+(tag?' class="'+tag+'"':'')+'/>';
+ };
+ const web=trace(A,C,ink,14.6)+trace(A,C,paper,12.5)+trace(A,C,tone,8.6,'crank-web');
+ const hub=disk(A,7.6,ink)+disk(A,6.45,paper)+disk(A,5,'#233348','crank-hub')+disk(A,2.8,'#8b9cae');
+ const shank=trace(C,D,ink,10)+trace(C,D,paper,6,'connecting-rod')+trace(C,D,'#233348',2);
+ const journal=disk(C,7.75,ink)+disk(C,6.65,paper)+disk(C,5.1,'#233348')+disk(C,3.8,tone,'crank-pin');
+ return '<g class="crank-link">'+web+hub+shank+journal+c.pin(D,4,tone)+'</g>';
+}
+function assembly(t){
+ const E=(a,b)=>smooth((t-a)/(b-a)),a=gas(t),pull=E(4.4,7.95),orbit=E(7.95,13.7),split=E(14.3,16.9),release=E(13.8,15.45);
+ const u=drivePhase(t),crank=phase(u);
+ const b=t<4.2?{...crank,power:liftAt(t,crank.power)}:crank;
+ const camera={yaw:23-40*pull+21*orbit+19*split,pitch:-35.26439+31*pull-10*orbit-21*split,perspective:false};
+ const engine=TK.gamma({camera,gas:b,path:drive,drawCrank}),c=engine.c;
+ const point=c.pt([-145,-126,0]),wide=mix(2.58,1.82,orbit);
+ const z=Math.exp(mix(Math.log(7.85),Math.log(wide),pull));
+ const cx=mix(point[0],255,pull),cy=mix(point[1],158,pull);
+ const X=mix(640,433,pull)+207*E(13.56,15.32),Y=mix(427,360,pull);
+ const tr=`translate(${X} ${Y}) scale(${z}) translate(${-cx} ${-cy})`;
+ const toScreen=p=>{const [x,y]=c.pt(p);return [X+z*(x-cx),Y+z*(y-cy)]};
+ const reveal=E(5.72,6.8),lights=E(6.49,8.15)*(1-E(13.45,14.35));
+ let out='',shine='';
+ if(lights>0){
+  const [background,detail]=thermalLight(t,u,toScreen);
+  out+=group(background,lights);shine=group(detail,lights);
+ }
+ if(reveal<1){
+  const [wx,wy,px,py]=rod(t,b,c),d=wx+' '+wy+'L'+px+' '+py;
+  const link=line(d,ink,10)+line(d,paper,6)+line(d,'#233348',2)+dot(wx,wy,4.8,paper)+dot(wx,wy,3.35,cold);
+  const sleeve=colors(engine.power.split('<g class="crank-link">')[0]).replaceAll('fill-opacity="0.573"','fill-opacity="0.15"');
+  const dotsvg=seq(106,i=>{
+   const [p,q,r,s,h]=dots[i],D=mix(travel[floor(t*100)],travel[1+floor(t*100)],t*100-floor(t*100)),x=-181.75+(a.V/.046-2.5)*reflect(2*p+r*D*1.05),z=18-36*reflect(2*q+s*D*1.35);
+   const heat=smooth(((a.T-300)/210-.64*h)/.36);
+   const color='rgb('+[mix(90,255,heat),mix(210,145,heat),mix(255,81,heat)].map(Math.round).join(',')+')';
+   return dot(...c.pt([x,-126,z]),.66,color);
+  });
+  out+=group(sleeve+'<g class="rod">'+link+'</g>',1-reveal,tr)+group(dotsvg,1-E(4.73,5.86),tr);
+ }
+ // A persistent lightweight drawing of the cylinders leaves the chassis behind.
+ out+=group(colors(engine.model),reveal*(1-release),tr)+shine;
+ if(release>0){
+  // The same trajectories move from local axial coordinates on the glass
+  // sleeves to the flat chambers. They are already in motion at separation.
+  const beads=t>=14.1 && t<16.9 ? sample(t).particles : null;
+  for(let j=0;j<2;j++){
+   const start=j?-183:-302,end=j?-104:-146,y=j?-126:14,r=j?20:26;
+   const destX=j?920:360,center=(start+end)/2;
+   const radius=mix(r,195/z/c.zoom(),split),half=mix((end-start)/2,195/z/c.zoom(),split);
+   const mid=c.pt([center,y,0]),dy=split*((350-Y)/z+cy-mid[1]+(j?-40:40)*(1-split));
+   const shell=c.tube([center-half,y,0],[center+half,y,0],0,radius,radius,paper,'#233348',.35);
+   const dx=((destX-X)/z+cx-mid[0])*split;
+   const shift='translate('+dx+' '+dy+')';
+   out+=group(group(shell,1,shift),smooth(release*1.9)*(1-E(16.9,17.22)),tr);
+   if(beads){
+    const moving=seq(count/2,k=>{
+     const p=beads[k+j*count/2];
+     const horizontal=4*p.u-2*j-1,vertical=1-2*p.v;
+     const [u,v]=c.pt([center+half*horizontal,y,radius*vertical]);
+     const x=X+z*(u+dx-cx),yc=Y+z*(v+dy-cy);
+     return dot(x,yc,mix(j?2.65:3.4,6.2,split),p.a?gold:cold);
+    });
+    out+='<g class="sleeve-gas">'+group(moving,E(14.1,14.9))+'</g>';
+   }
+  }
+ }
+ out+=group(equation(a),1-E(4.15,4.84));
+ if(t>7.3&&t<14.32)out+=group(PV(u),E(7.36,8.14)*(1-E(13.4,13.98)));
+ return out;
+}
+const repo='https://github.com/TonyXTYan/ThermoKit';
+// The count plot finishes before the closing illustration begins.
+// Start with the same 192 positions and the incoming reflected velocities.
+// Give the particles a finite contact radius as we move in. After that
+// equal masses exchange their normal velocity components on contact.
+// The cache is indexed by time so preview, scrubbing and film capture agree.
+const closeAt=25, hz=240, radius=7.3, frames=[], closingStats={pairs:0,walls:0};
+const lightSeed=rand(72),luminosity=seeds.map(()=>.46+.47*lightSeed());
+function makeFinale(){
+ const start=sample(closeAt).particles,next=sample(closeAt+1e-6).particles;
+ const X=[],Y=[],U=[],V=[];
+ for(let i=0;i<count;i++){
+  X.push(1280*start[i].u);Y.push(720*start[i].v);
+  U.push(1280e6*(next[i].u-start[i].u));V.push(720e6*(next[i].v-start[i].v));
+ }
+ const energy=()=>U.reduce((s,v,i)=>s+v*v+V[i]*V[i],0);
+ closingStats.energyStart=energy();
+ const wide=66,heads=new Int16Array(wide*38), links=new Int16Array(count);
+ function resolve(i,j,r){
+  const dx=X[j]-X[i],dy=Y[j]-Y[i],d2=dx*dx+dy*dy;
+  if(d2>=4*r*r||!d2)return;
+  const d=sqrt(d2),nx=dx/d,ny=dy/d,delta=r-d/2;
+  X[i]-=delta*nx;Y[i]-=delta*ny;X[j]+=delta*nx;Y[j]+=delta*ny;
+  const dv=(U[i]-U[j])*nx+(V[i]-V[j])*ny;
+  if(dv>0){
+   U[i]-=dv*nx;V[i]-=dv*ny;U[j]+=dv*nx;V[j]+=dv*ny;
+   closingStats.pairs++;
+  }
+ }
+ const wall=(A,D,i,limit,r)=>{
+  if(A[i]<r){A[i]=r;if(D[i]<0){D[i]*=-1;closingStats.walls++}}
+  if(A[i]>limit-r){A[i]=limit-r;if(D[i]>0){D[i]*=-1;closingStats.walls++}}
+ };
+ const save=()=>frames.push([Float64Array.from(X),Float64Array.from(Y)]);
+ save();
+ for(let k=1;k<=hz*(30-closeAt);k++){
+  const dt=(1-.83*smooth((k-.5)/hz/1.48))/hz,r=radius*smooth(k/hz/.65);
+  heads.fill(-1);
+  for(let i=0;i<count;i++){
+   X[i]+=U[i]*dt;Y[i]+=V[i]*dt;
+   wall(X,U,i,1280,r);wall(Y,V,i,720,r);
+   const slot=wide*(1+floor(Y[i]/20))+1+floor(X[i]/20);
+   for(let row=slot-wide;row<=slot+wide;row+=wide)
+    for(let b=row-1;b<=row+1;b++)
+     for(let j=heads[b];j>=0;j=links[j])resolve(i,j,r);
+   links[i]=heads[slot];heads[slot]=i;
+  }
+  for(let i=0;i<count;i++){wall(X,U,i,1280,r);wall(Y,V,i,720,r)}
+  save();
+ }
+ closingStats.energyEnd=energy();
+}
+// Precompute at initialization so the closing reveal never pauses playback.
+makeFinale();
+function closingField(t){
+ const k=clamp((t-closeAt)/5)*5*hz,l=floor(k),a=frames[l],b=frames[Math.min(l+1,frames.length-1)];
+ const zoom=smooth((t-closeAt)/1.56),clear=smooth((t-closeAt-.12)/1.18);
+ const width=mix(780,1280,zoom),height=mix(390,720,zoom),midY=mix(240,360,zoom);
+ return '<g class="closing-gas">'+seq(count,i=>{
+  const x=640+width*(mix(a[0][i],b[0][i],k-l)/1280-.5);
+  const y=midY+height*(mix(a[1][i],b[1][i],k-l)/720-.5);
+  // A soft vignette quiets the center as the camera reaches the title.
+  const d=Math.cbrt((abs(x-640)/400)**3+(abs(y-352)/194)**3);
+  const alpha=mix(1,mix(.022,luminosity[i],smooth((d-1.02)/.54)),clear);
+  return dot(x,y,mix(6.2,radius,zoom),i<96?gold:cold,alpha);
+ })+'</g>';
+}
+function experimentView(t){
+ const E=(a,b)=>smooth((t-a)/(b-a)),m=sample(t),dock=E(17.8,19.55),lift=E(18.33,19.95),finale=E(24.45,25.05);
+ const space=85*(1-dock),left=250-space,right=1030+space;
+ const rise=390*E(19.5,19.99),cap=1-E(19.85,20);
+ const tank=(x,side)=>rect(x,155,390,390,'#122030',0,.52)+line(x+' 155h390M'+x+' 545h390M'+(side?x+390:x)+' 155v390',paper,4)+
+  group(line((side?x:x+390)+' 155v'+(390-rise),gold,5),cap);
+ const midpoint=line('640 156V544',dim,2.2,.58).replace('stroke-width','stroke-dasharray="6 10" stroke-width');
+ const particles=t>=closeAt?'':seq(count,i=>{const p=m.particles[i];return dot(250+780*p.u+(p.a?-space:space),155+390*p.v,6.2,p.a?gold:cold)});
+ const cells=group(tank(left,false)+tank(right-390,true),E(16.9,17.22))+
+  group(midpoint,E(19.85,20.22));
+ let out=group(cells,1-finale,place(0,-110*lift));
+ out+=t<closeAt?group('<g class="box-gas">'+particles+'</g>',1,place(0,-110*lift)):closingField(t);
+ if(t<closeAt){
+ // Exact finite-count microstate multiplicity, traced up to the present sample.
+ const n=Math.max(0,Math.min(150,Math.round((t-openAt)*30)));
+ const points=seq(n+1,i=>(i?'L':'')+f(286+i*5.538)+' '+f(659-259*history[i]));
+ const x=286+n*5.538,y=659-259*history[n];
+ const chart=line('280 458V663H1130',dim,2.7)+line('272 471L280 456 288 471M1118 655L1133 663 1118 671',dim,2.5)+
+  line(points+'L'+f(x)+' 661H286Z','none',0,1,'url(#shade)')+line(points,gold,4.25)+
+  dot(x,y,33,'url(#goldHalo)',.8)+dot(x,y,7.5,gold)+dot(x,y,4,paper)+
+  group(maths(logLabel,paper),1,place(77,563,.052));
+ out+=group(chart,E(19.65,20.13)*(1-E(24.42,25)),place(0,24*finale));
+ }
+ out+=group(txt(640,236,'Entropy Works',74),E(25.78,26.48),place(0,12*(1-E(25.78,26.48))));
+ out+=group(txt(640,407,'ThermoKit',152),E(25.98,26.73));
+ if(t>=26.35)out+=group('<a href="'+repo+'" target="_blank" rel="noopener noreferrer" aria-label="ThermoKit on GitHub">'+
+  txt(640,525,'github.com/TonyXTYan/ThermoKit',48,cold,'Latin Modern Sans, sans-serif')+'</a>',E(26.35,26.95));
+ return out;
+}
+function svg({time:t},box){
+ const art=(t<17.3?assembly(t):'')+(t>=16.9?experimentView(t):'');
+ return `<svg xmlns="http://www.w3.org/2000/svg" width="${box.width}mm" height="${box.height}mm" viewBox="0 0 1280 720" role="img" aria-label="Ideal gas, gamma Stirling engine and entropy of mixing">${defs}${rect(0,0,1280,720,ink)}${art}</svg>`;
+}
+globalThis.TeXCast.component('thermo-take',{svg,mount(el,p,b){function update(q){el.style.zIndex=q.time>=26.35?'2':'';el.innerHTML=svg(q,b);el.firstChild.style.cssText='width:100%;height:100%;display:block'}update(p);return {update,destroy(){el.replaceChildren()}}},sample,history,phase,gas,rod,scales,loopPoint,drivePhase,liftAt,equation,closingStats,closingField});
+})();
+</script><script>/* TeXCast player. LPPL 1.3c or later (see LICENSE).
+   Keys: right, space, page down = next step; left, page up = back; home, end.
+   The URL hash #<slide>.<step> is kept up to date, so a link opens on that step.
+   Live embeds (data-embeds) are loaded when their step shows and removed after their last step (until) or when the slide
+   is left, so a page that animates never runs in the background. Keys typed inside an
+   embed go to it; click outside it to step on.
+   Tweens (data-tweens): stepping forward or back by one step moves every tweened value
+   smoothly to its value at the new step (tween.js); jumps and slide changes are instant.
+   Moving objects are layer images; components are drawn by their scripts, live. A component
+   marked behind is put under the slide's pages, which are see-through on such a slide (tc-clear).
+   Links (.tc-link, from the PDF's links) show only on the steps whose pages carry them.
+   Each step's text (.tc-text, from the PDF) is read out on its own step; other slides are aria-hidden.
+   Morphs (data-morphs): each name has versions, each a layer image shown on its own steps;
+   stepping by one glides the old step's version into the new one's place and size while
+   the two cross-fade, and fades in or out a version with no partner. With morph by=symbols the
+   glide goes symbol by symbol (play.js, which also plays \tcPlay's animations, on its own).
+   Slide changes: the new slide moves in by its transition (data-transition: fade, the
+   default, push, zoom, morph or none; going back plays the left slide's, reversed). morph
+   cross-fades the pages and glides each morph version on the old slide into the version of
+   the same name on the new one (Keynote's magic move across slides). The old
+   slide's live things keep running until it has gone.
+   Carrying: a component on the old slide and one of the same kind on the new slide with
+   the same carry name (data-tweens "carry"; backdrops of the same kind need none) are one:
+   the running one is handed over, moves to its new box, and its values glide to the new
+   slide's over carrytime seconds (default 1.2); the slides' pages cross-fade over it.
+   A component's mount() may return, besides update and destroy:
+     drag({phase, dx, dy})  phase start | move | end; dx, dy: the move since the last call,
+                            as fractions of the component's width and height. A drag on it
+                            (also under a backdrop's pages) goes to it and does not step on.
+     tilt({alpha, beta, gamma, screen} | null)  the device's orientation in degrees (and the
+                            screen's rotation); null when it is turned off. On touch screens a
+                            Motion button shows on its slide; a tap asks the browser (iOS asks
+                            the user) and turns the readings on or off.
+     anchors()              points of the figure (a component drawn by svg() gives them as
+                            anchors(params, box) beside it), {name: [x, y, opacity]} in mm from the
+                            component's lower left corner, y up (opacity optional). Labels
+                            (\tcLabel, kind "label") are layer images that sit on these points;
+                            the player reads them every frame while the slide shows, so a label
+                            follows its point through tweens and the component's own animation.
+   Controls (data-controls, from \tcControl): sliders and buttons drawn into the slide, each
+   setting one parameter of a component. Moving one sets the value at once; the next step (or
+   R, or Reset) glides it back to the step's own. The explore panel (E, or the Explore button
+   on touch screens) lists every control on the slide, with those given only to the panel.
+   Dark mode (theme.js): the I key turns it on or off; by default it follows the device.
+   On-screen buttons (bottom left, shown while the pointer moves or just after a tap): back and
+   next, play and voice (guided mode), dark mode, Motion and Explore. Which ones show is set by
+   the deck (\tcSetControls, TeXCast.barDefault) and the viewer (?controls=, TeXCast.bar); none
+   but Motion and Explore (only where a slide needs them) by default. Slides with data-dark="keep" stay as drawn.
+   Add-ons (window.TeXCast.addons, set by steps2html before this script) build on
+   TeXCast.deck below; with the "present" add-on, it handles keys, clicks and the hash. */
+(function(){
+  const slides=[...document.querySelectorAll('.slide')];
+  const TeXCast=window.TeXCast=window.TeXCast||{};TeXCast.scripts=TeXCast.scripts||{};
+  TeXCast.components=TeXCast.components||{};
+  const Tween=window.TeXCastTween;
+  const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const addons=TeXCast.addons||[];
+  const root=document.documentElement;
+  let s=0,k=0;
+  const stepsOf=i=>slides[i].querySelectorAll('.step').length;
+  const quiet=()=>still||root.classList.contains('tc-static');
+  // ---------------------------------------------------------------- slide transitions
+  const TRANS={fade:.6,push:.7,zoom:.7,morph:.6};
+  let leaving=null;
+  function release(el){embeds(el,-1);tweens(el,null);}
+  // the old slide has gone (or another move came first): stop it, unless it is shown again
+  function finishLeave(keep){
+    if(!leaving)return;const L=leaving;leaving=null;clearTimeout(L.timer);
+    L.anims.forEach(a=>{try{a.cancel();}catch(e){}});
+    L.el.classList.remove('tc-leaving');L.el.style.background=L.bg;
+    if(L.el!==keep)release(L.el);
+  }
+  function leave(out,inn,dir,carried){
+    let kind=(dir>0?inn:out).dataset.transition||'fade';
+    if(carried)kind='fade';   // carried things stay put: only the pages cross-fade
+    const d=TRANS[kind];
+    if(!d){release(out);return;}
+    out.classList.add('tc-leaving');
+    const bg=out.style.background;if(carried)out.style.background='transparent';
+    const o={duration:d*1000,easing:'cubic-bezier(.45,0,.2,1)',fill:'both'};
+    const K={fade:[[{opacity:1},{opacity:0}]],morph:[[{opacity:1},{opacity:0}]],
+      push:[[{transform:'translateX(0)'},{transform:'translateX('+(-dir*100)+'%)'}],[{transform:'translateX('+(dir*100)+'%)'},{transform:'translateX(0)'}]],
+      zoom:[[{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale('+(dir>0?1.12:.9)+')'}],
+            [{opacity:0,transform:'scale('+(dir>0?.9:1.12)+')'},{opacity:1,transform:'scale(1)'}]]}[kind];
+    const anims=[out.animate(K[0],o)];if(K[1])anims.push(inn.animate(K[1],o));
+    leaving={el:out,bg,anims,timer:setTimeout(()=>finishLeave(),d*1000+60)};
+  }
+  // instant: no fade for this move (the add-ons' modifier keys and jumps)
+  function show(ns,nk,push,instant){
+    ns=Math.max(0,Math.min(slides.length-1,ns));
+    const steps=slides[ns].querySelectorAll('.step');
+    nk=Math.max(0,Math.min(steps.length-1,nk));
+    if(instant){root.classList.add('tc-instant');requestAnimationFrame(()=>requestAnimationFrame(()=>root.classList.remove('tc-instant')));}
+    const moving=ns!==s,old=slides[s],animate=moving&&!instant&&!quiet();
+    finishLeave(slides[ns]);endCross();
+    const hand=animate?handoff(old,slides[ns],nk+1):null,carried=!!(hand&&hand.n);
+    slides.forEach((el,i)=>{el.classList.toggle('on',i===ns);el.setAttribute('aria-hidden',i===ns?'false':'true');});
+    // a step is the whole page at that step: show it over the ones before, so a fade never shows a gap.
+    // A slide with a backdrop (tc-clear) has see-through pages, so only its current step shows.
+    const clear=slides[ns].classList.contains('tc-clear');
+    steps.forEach((el,i)=>el.classList.toggle('on',clear?i===nk:i<=nk));
+    if(carried){const st=steps[nk];st.classList.remove('on');void st.offsetWidth;st.classList.add('on');}
+    // tc-static: the present add-on's "no fades" mode also stops tween glides
+    const glide=!instant&&!root.classList.contains('tc-static')&&ns===s&&Math.abs(nk-k)===1;
+    if(moving){if(animate)leave(old,slides[ns],ns>s?1:-1,carried);else release(old);}
+    const was={slide:s,step:k+1};
+    s=ns;k=nk;embeds(slides[ns],k+1);tweens(slides[ns],k+1,glide,hand);morphs(slides[ns],k+1,glide?was.step:null);
+    if(moving&&animate&&!carried&&Math.abs(ns-was.slide)===1&&(ns>was.slide?slides[ns]:old).dataset.transition==='morph')
+      crossMorph(old,slides[ns],was.step,k+1);
+    controls(slides[ns],k+1);interactive();
+    const anims=JSON.parse(slides[ns].dataset.anims||'[]');
+    anims.forEach(a=>{if(a.script&&TeXCast.scripts[a.script])TeXCast.scripts[a.script](slides[ns],k+1,a);});
+    slides[ns].querySelectorAll('.tc-link').forEach(a=>{a.hidden=!(' '+a.dataset.steps+' ').includes(' '+(k+1)+' ');});
+    // boxes that keep their colours in dark mode (\tcPut[dark=keep]), on their own steps
+    slides[ns].querySelectorAll('.tc-keep').forEach(b=>{b.hidden=k+1<+b.dataset.from||(b.dataset.until&&k+1>+b.dataset.until);});
+    keepDrawn();
+    // the step's text, for screen readers and anything else that reads the page (steps2html.py)
+    slides[ns].querySelectorAll('.tc-text>[data-step]').forEach(t=>{t.hidden=+t.dataset.step!==k+1;});
+    // a page shown in a frame of its own (srcdoc, about:blank) has no address of its own to change
+    if(push&&location.protocol!=='about:')history.replaceState(null,'','#'+slides[ns].id+'.'+(k+1));
+    dispatchEvent(new CustomEvent('texcast:show',{detail:{slide:s,step:k+1,from:was,instant:!!instant}}));
+  }
+  // such a box has its own copy of what the slide shows there (the step's page and its layers), turned back by
+  // the box's filter under the slide's own (decision 58); drawn only once dark mode is on
+  function keepDrawn(){
+    if(!TeXCast.dark||!TeXCast.dark.on)return;
+    slides[s].querySelectorAll('.tc-keep:not([hidden])').forEach(b=>{
+      if(b._step===k)return;b._step=k;
+      const [L,T,W,H]=['left','top','width','height'].map(p=>parseFloat(b.style[p]));
+      const page={src:slides[s].querySelectorAll('.step')[k].getAttribute('src'),transform:'',origin:'',opacity:1};
+      b.replaceChildren(...[page,...layersAt(s,k+1)].map(p=>{const i=document.createElement('img');i.alt='';i.src=p.src;
+        Object.assign(i.style,{left:-100*L/W+'%',top:-100*T/H+'%',width:1e4/W+'%',height:1e4/H+'%',transform:p.transform,transformOrigin:p.origin,opacity:p.opacity});
+        return i;}));});
+  }
+  function place(node,e){ // a box given in canvas millimetres (origin bottom left)
+    const W=(e.canvas||[160,90])[0],H=(e.canvas||[160,90])[1];
+    Object.assign(node.style,{left:100*e.x/W+'%',top:100*(H-e.y-e.h)/H+'%',width:100*e.w/W+'%',height:100*e.h/H+'%'});
+  }
+  function embeds(el,step){
+    const list=JSON.parse(el.dataset.embeds||'[]');
+    list.forEach(e=>{
+      let f=el.querySelector('iframe[data-embed="'+CSS.escape(e.embed)+'"]');
+      if(step<e.from||(e.until!=null&&step>e.until)){if(f)f.remove();return;}
+      if(f)return;
+      f=document.createElement('iframe');f.dataset.embed=e.embed;f.title=e.title||'Live figure';
+      f.src=e.url;f.setAttribute('allow','fullscreen');f.setAttribute('referrerpolicy','no-referrer');
+      place(f,e);el.appendChild(f);});
+  }
+  // ---------------------------------------------------------------- tweens
+  // Each slide keeps its position p (in steps: 2.5 is halfway from step 2 to step 3).
+  function drop(x){try{x.inst&&x.inst.destroy&&x.inst.destroy();}catch(e){console.error(e);}x.node.remove();}
+  function tweens(el,step,glide,hand){
+    if(!el.dataset.tweens||!Tween){if(hand)Object.values(hand.map).forEach(drop);return;}
+    const st=el._tc||(el._tc={list:JSON.parse(el.dataset.tweens),p:1,live:{},raf:0});
+    if(step===null){ // leaving the slide: stop, and remove what is drawn live
+      cancelAnimationFrame(st.raf);st.raf=0;cancelAnimationFrame(st.graf);st.graf=0;cancelAnimationFrame(st.lraf);st.lraf=0;
+      st.glide={};st.user={};st.back={};
+      Object.values(st.live).forEach(drop);st.live={};return;
+    }
+    if(hand){st.hand=hand;}
+    st.D=st.D||Tween.durations(st.list.flatMap(t=>Object.values(t.tracks||{})));
+    if(st.user&&Object.keys(st.user).length&&st.target!==step){ // values set by controls glide back to the new step's
+      if(glide&&!still){st.back=st.back||{};for(const id in st.user){const x=st.live[id];if(x&&x.v)st.back[id]={from:x.v,t0:performance.now()};}}
+      st.user={};}
+    st.target=step;
+    follow(el,st);
+    if(!glide||still){cancelAnimationFrame(st.raf);st.raf=0;st.p=step;draw(el,st);settle(el,st);return;}
+    if(!st.raf){let last=performance.now();
+      const tick=now=>{const dt=Math.max(0,(now-last)/1000);last=now;
+        const up=st.target>st.p, seg=up?Math.floor(st.p+1e-9)+1:Math.ceil(st.p-1e-9);
+        const d=st.D[seg]||0, move=d>0?dt/d:1;
+        st.p=up?Math.min(st.target,seg,st.p+move):Math.max(st.target,seg-1,st.p-move);
+        draw(el,st);
+        st.raf=Math.abs(st.p-st.target)>1e-9?requestAnimationFrame(tick):0;};
+      st.raf=requestAnimationFrame(tick);}
+    settle(el,st);
+  }
+  // after a hand-over: drop what was not taken, and keep drawing while carried values glide
+  function settle(el,st){
+    if(st.hand){Object.values(st.hand.map).forEach(drop);st.hand=null;}
+    const busy=()=>Object.keys(st.glide||{}).length||Object.keys(st.back||{}).length;
+    if(st.graf||!busy())return;
+    const f=()=>{st.graf=0;if(!busy())return;draw(el,st);if(busy())st.graf=requestAnimationFrame(f);};
+    st.graf=requestAnimationFrame(f);
+  }
+  // which carried component a tween is: its carry name, or a backdrop's kind
+  function carryKey(t){
+    if(t.kind!=='component'||t.carry==='none')return null;
+    return t.carry?'c:'+t.carry+':'+t.component:t.behind?'b:'+t.component:null;
+  }
+  // what the old slide hands to the new one: {map: {key: {node, inst, v, time}}, n}
+  function handoff(out,inn,step){
+    const so=out._tc;if(!so||!so.live||!inn.dataset.tweens||!Tween)return null;
+    const want={};
+    JSON.parse(inn.dataset.tweens).forEach(t=>{const key=carryKey(t);if(key&&!want[key]&&shown(t,step))want[key]=t;});
+    const h={map:{},n:0};
+    so.list.forEach(t=>{const key=carryKey(t),x=so.live[t.tween];
+      if(!key||!x||!x.node||!want[key]||h.map[key])return;   // (one drawn by svg() alone has no inst)
+      h.map[key]={node:x.node,inst:x.inst,v:x.v||{},time:want[key].carrytime==null?1.2:+want[key].carrytime};
+      delete so.live[t.tween];h.n++;});
+    return h;
+  }
+  // values part of the way from a (the old slide's) to b (the new one's), by each track's type
+  function mix(t,a,b,u){
+    const out={};
+    for(const n in b){const ty=(t.tracks&&t.tracks[n]&&t.tracks[n].type)||'number',x=a[n],y=b[n];
+      if(x==null||ty==='discrete'||ty==='switch'||(ty!=='color'&&(typeof x!=='number'||typeof y!=='number'))){out[n]=y;continue;}
+      try{out[n]=ty==='color'?Tween.interp('color',String(x).replace(/^#/,''),String(y).replace(/^#/,''),u):Tween.interp(ty,x,y,u);}
+      catch(e){out[n]=y;}}
+    return out;
+  }
+  function shown(t,step){return step>=(t.from||1)&&(t.until==null||step<=t.until);}
+  // labels: each frame while the slide shows, put each label's image on its component's point
+  function follow(el,st){
+    if(st.lraf||!st.list.some(t=>t.kind==='label'))return;
+    const f=()=>{st.lraf=requestAnimationFrame(f);pin(el,st);};
+    st.lraf=requestAnimationFrame(f);
+  }
+  function pin(el,st){
+    st.list.forEach(t=>{
+      if(t.kind!=='label')return;
+      const img=t._img||(t._img=el.querySelector('img.layer[data-layer="'+CSS.escape(t.tween)+'"]'));if(!img)return;
+      const c=st.list.find(u=>u.tween===t.component),x=st.live[t.component];
+      let p=null;
+      try{const def=c&&TeXCast.components[c.component];
+        p=!c||!x?null:x.inst&&x.inst.anchors?(x.inst.anchors()||{})[t.point]
+          :def&&def.anchors?(def.anchors(x.v||{},{width:c.w,height:c.h})||{})[t.point]:null;}catch(e){console.error(e);}
+      const o=p&&shown(t,st.target)?(p[2]==null?1:+p[2]):0;
+      if(!(o>0)||!isFinite(p[0])||!isFinite(p[1])){if(img.style.opacity!=='0')img.style.opacity='0';t._pos=null;return;}
+      const W=t.canvas[0],H=t.canvas[1],dx=c.x+p[0]-t.anchor[0],dy=c.y+p[1]-t.anchor[1];
+      t._pos={t:'translate('+(100*dx/W).toFixed(3)+'%,'+(-100*dy/H).toFixed(3)+'%)',o:Math.min(1,o)};
+      img.style.zIndex=3;img.style.transform=t._pos.t;img.style.opacity=String(t._pos.o);});
+  }
+  function draw(el,st){
+    const step=st.target;
+    st.list.forEach(t=>{
+      let v=Tween.values(t.tracks||{},st.p,st.D);
+      if(t.kind==='move'){
+        const img=el.querySelector('img.layer[data-layer="'+CSS.escape(t.tween)+'"]');if(!img)return;
+        const W=t.canvas[0],H=t.canvas[1];
+        img.style.transformOrigin=100*t.anchor[0]/W+'% '+100*(H-t.anchor[1])/H+'%';
+        img.style.transform='translate('+100*(v.x||0)/W+'%,'+(-100*(v.y||0)/H)+'%) rotate('+(-(v.rotate||0))+'deg) scale('+(v.scale==null?1:v.scale)+')';
+        img.style.opacity=shown(t,step)?(v.opacity==null?1:v.opacity):0;
+      }else if(t.kind==='component'){
+        let x=st.live[t.tween];
+        if(!shown(t,step)){if(x){drop(x);delete st.live[t.tween];}return;}
+        const c=TeXCast.components[t.component];if(!c)return;
+        const ck=!x&&st.hand&&carryKey(t),got=ck&&st.hand.map[ck];
+        if(got){ // carried over from the slide before: move it into place and glide its values
+          delete st.hand.map[ck];const node=got.node,d=Math.max(0,got.time);
+          node.className='component'+(t.behind?' behind':'');node.dataset.component=t.tween;
+          node.style.transition=['left','top','width','height'].map(p=>p+' '+d+'s cubic-bezier(.45,0,.2,1)').join(',');
+          if(t.behind)el.insertBefore(node,el.firstChild);else el.appendChild(node);place(node,t);
+          x=st.live[t.tween]={node,inst:got.inst,v:got.v};
+          if(d>0){st.glide=st.glide||{};st.glide[t.tween]={from:got.v,t0:performance.now(),d};}
+        }
+        const g=st.glide&&st.glide[t.tween];
+        if(g){const u=Math.min(1,(performance.now()-g.t0)/(1000*g.d));
+          v=mix(t,g.from,v,Tween.ease('ease-in-out',u));if(u>=1)delete st.glide[t.tween];}
+        const us=st.user&&st.user[t.tween],bk=st.back&&st.back[t.tween];
+        if(us)v=Object.assign({},v,us);
+        else if(bk){const u=Math.min(1,(performance.now()-bk.t0)/600);
+          v=mix(t,bk.from,v,Tween.ease('ease-in-out',u));if(u>=1)delete st.back[t.tween];}
+        const box={width:t.w,height:t.h},key=JSON.stringify(v);
+        if(!x){const node=document.createElement('div');node.className='component'+(t.behind?' behind':'');node.dataset.component=t.tween;
+          place(node,t);if(t.behind)el.insertBefore(node,el.firstChild);else el.appendChild(node);x=st.live[t.tween]={node};
+          try{if(c.mount){x.inst=c.mount(node,v,box);x.key=key;}}catch(e){console.error(e);}}
+        x.v=v;if(x.key===key)return;x.key=key;
+        try{if(x.inst&&x.inst.update)x.inst.update(v);else if(c.svg)x.node.innerHTML=c.svg(v,box);}catch(e){console.error(e);}
+      }});
+    pin(el,st);
+    syncCtls(el);
+  }
+  // ---------------------------------------------------------------- morphs
+  const ease=p=>p<.5?4*p*p*p:1-Math.pow(2-2*p,3)/2;
+  function vbox(v){const W=(v.canvas||[160,90])[0],H=(v.canvas||[160,90])[1]; // fractions of the slide
+    return {cx:(v.x+v.w/2)/W,cy:(H-v.y-v.h/2)/H,a:(v.w/W)*(v.h/H)};}
+  function morphAt(list,step){ // name -> the version shown on this step (the last one given, if several)
+    const on={};list.forEach(v=>{if(step>=(v.from||1)&&(v.until==null||step<=v.until))on[v.morph]=v;});return on;}
+  // the transform that makes version p's image cover version q's box, f of the way there
+  function toward(p,q,f){const P=vbox(p),Q=vbox(q),sc=P.a>0&&Q.a>0?Math.sqrt(Q.a/P.a):1;
+    return {o:100*P.cx+'% '+100*P.cy+'%',t:'translate('+100*(Q.cx-P.cx)*f+'%,'+100*(Q.cy-P.cy)*f+'%) scale('+(1+(sc-1)*f)+')'};}
+  function morphs(el,step,from){
+    if(!el.dataset.morphs)return;
+    const m=el._tcm||(el._tcm={list:JSON.parse(el.dataset.morphs),raf:0});
+    cancelAnimationFrame(m.raf);m.raf=0;if(m.end)m.end();
+    const img=v=>v&&el.querySelector('img.layer[data-layer="'+CSS.escape(v.version)+'"]');
+    const set=(i,t,o)=>{if(!i)return;i.style.transformOrigin=t?t.o:'';i.style.transform=t?t.t:'';i.style.opacity=o;};
+    const now=morphAt(m.list,step);
+    const rest=()=>m.list.forEach(v=>set(img(v),null,now[v.morph]===v?1:0));
+    rest();
+    if(from==null||still)return;
+    const was=morphAt(m.list,from),names=new Set([...Object.keys(was),...Object.keys(now)]),moves=[];
+    names.forEach(n=>{const a=was[n],b=now[n];if(a===b)return;
+      // the glide into the later version sets the time, both ways
+      const later=step>from?b:a,d=+((later||a||b).duration)||0.6;moves.push({a,b,d});});
+    if(!moves.length)return;
+    // morph by=symbols (play.js, decision 60): the glide is drawn symbol by symbol over the slide
+    if(TeXCast.play)moves.forEach(x=>{if(x.a&&x.b)x.g=TeXCast.play.morph(el,x.a,el,x.b,el);});
+    m.end=()=>moves.forEach(x=>{if(x.g)x.g.end();x.g=null;});
+    let t0=null;const D=Math.max(...moves.map(x=>x.d)); // time runs from the first frame: a frame's clock can lag the page's
+    const frame=now=>{if(t0==null)t0=now;const T=now==null?0:(now-t0)/1000;
+      moves.forEach(({a,b,d,g})=>{const e=ease(Math.min(1,T/d));
+        if(g){set(img(a),null,0);set(img(b),null,0);g.frame(e);}
+        else if(a&&b){set(img(b),toward(b,a,1-e),Math.min(1,2*e));set(img(a),toward(a,b,e),Math.min(1,2-2*e));}
+        else if(b)set(img(b),null,e);else set(img(a),null,1-e);});
+      if(T<D)m.raf=requestAnimationFrame(frame);else{m.raf=0;rest();m.end();}};
+    frame();
+  }
+  // the morph transition (transition=morph, decision 51): objects with the same morph= name on the
+  // slide being left and the slide coming in glide from one to the other, in front of both while the
+  // pages cross-fade; a copy of each version is drawn over the slides' box and removed at the end
+  let cross=null;
+  function endCross(){if(!cross)return;const c=cross;cross=null;cancelAnimationFrame(c.raf);c.done();}
+  function crossMorph(out,inn,os,is){
+    if(!out.dataset.morphs||!inn.dataset.morphs)return;
+    const A=morphAt(JSON.parse(out.dataset.morphs),os),B=morphAt(JSON.parse(inn.dataset.morphs),is);
+    const pairs=Object.keys(B).filter(n=>A[n]).map(n=>({a:A[n],b:B[n]}));
+    if(!pairs.length)return;
+    const img=(el,v)=>el.querySelector('img.layer[data-layer="'+CSS.escape(v.version)+'"]');
+    const r=inn.getBoundingClientRect(),ov=document.createElement('div');ov.className='tc-ghosts';
+    if(inn.dataset.dark)ov.dataset.dark=inn.dataset.dark;
+    Object.assign(ov.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});
+    const set=(i,t,o)=>{if(!i)return;i.style.transformOrigin=t?t.o:'';i.style.transform=t?t.t:'';i.style.opacity=o;};
+    const list=pairs.map(({a,b})=>{const ia=img(out,a),ib=img(inn,b);if(!ia||!ib)return null;
+      const ga=ia.cloneNode(),gb=ib.cloneNode();ov.appendChild(ga);ov.appendChild(gb);
+      const g=TeXCast.play&&TeXCast.play.morph(out,a,inn,b,ov);if(g){ga.style.opacity=0;gb.style.opacity=0;}
+      ia.style.opacity=0;ib.style.opacity=0;return {a,b,ga,gb,ib,g,d:+(b.duration)||0.6};}).filter(Boolean);
+    if(!list.length)return;
+    document.getElementById('deck').appendChild(ov);
+    let t0=null;
+    const done=()=>{ov.remove();list.forEach(x=>set(x.ib,null,1));};
+    cross={raf:0,done};
+    const frame=now=>{if(!cross)return;if(t0==null)t0=now;const T=now==null?0:(now-t0)/1000;
+      list.forEach(({a,b,ga,gb,g,d})=>{const e=ease(Math.min(1,T/d));if(g){g.frame(e);return;}
+        set(gb,toward(b,a,1-e),Math.min(1,2*e));set(ga,toward(a,b,e),Math.min(1,2-2*e));});
+      if(T<Math.max(...list.map(x=>x.d)))cross.raf=requestAnimationFrame(frame);else endCross();};
+    frame();
+  }
+  // what the layers of slide i look like at a step, for still pictures (overview, presenter window):
+  // [{src, transform, origin, opacity}] for moving objects and morph versions shown there
+  function layersAt(i,step){
+    const el=slides[i],out=[],pic=(id,t,o)=>{const im=el.querySelector('img.layer[data-layer="'+CSS.escape(id)+'"]');
+      if(im&&o>0)out.push({src:im.getAttribute('src'),transform:t?t.t:'',origin:t?t.o:'',opacity:o});};
+    if(el.dataset.morphs)Object.values(morphAt(JSON.parse(el.dataset.morphs),step)).forEach(v=>pic(v.version,null,1));
+    if(el.dataset.tweens&&Tween){const list=JSON.parse(el.dataset.tweens),
+      D=Tween.durations(list.flatMap(t=>Object.values(t.tracks||{})));
+      list.forEach(t=>{if(t.kind!=='move')return;const v=Tween.values(t.tracks||{},step,D),W=t.canvas[0],H=t.canvas[1];
+        pic(t.tween,{o:100*t.anchor[0]/W+'% '+100*(H-t.anchor[1])/H+'%',
+          t:'translate('+100*(v.x||0)/W+'%,'+(-100*(v.y||0)/H)+'%) rotate('+(-(v.rotate||0))+'deg) scale('+(v.scale==null?1:v.scale)+')'},
+          shown(t,step)?(v.opacity==null?1:v.opacity):0);});
+      list.forEach(t=>{if(t.kind!=='label'||i!==s)return;const live=(el._tc&&el._tc.list||[]).find(u=>u.tween===t.tween);
+        if(live&&live._pos&&shown(t,step))pic(t.tween,{o:'',t:live._pos.t},live._pos.o);});}
+    return out;
+  }
+  // ---------------------------------------------------------------- controls
+  // A value a control sets goes in the slide's st.user and is laid over the step's values in
+  // draw(); a step change, R or Reset moves it to st.back, which glides it back (0.6 s).
+  const SCALE={linear:[x=>x,x=>x],log:[Math.log,Math.exp],
+    speed:[x=>Math.atanh(Math.max(-.999999999,Math.min(.999999999,x))),Math.tanh]};
+  const ctlsOf=el=>el._ctls||(el._ctls=JSON.parse(el.dataset.controls||'[]'));
+  const asNum=x=>typeof x==='number'?x:/^\s*-?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?\s*$/i.test(String(x))?+x:x;
+  const sc=c=>SCALE[c.scale]||SCALE.linear;
+  function toPos(c,v){const S=sc(c),a=S[0](c.min),b=S[0](c.max);v=+v;
+    return b===a||!isFinite(v)?0:Math.max(0,Math.min(1,(S[0](v)-a)/(b-a)));}
+  function fromPos(c,p){const S=sc(c),a=S[0](c.min),b=S[0](c.max);
+    let v=S[1](a+(b-a)*p);if(c.by)v=Math.round(v/c.by)*c.by;
+    return Math.max(Math.min(c.min,c.max),Math.min(Math.max(c.min,c.max),v));}
+  const hex=v=>String(v).replace(/^#/,'').toUpperCase();
+  function choiceValue(c,i){const v=c.choices[i];return c.type==='color'?'#'+hex(v):c.type==='discrete'||c.type==='switch'?v:asNum(v);}
+  function sameChoice(c,v,i){const w=c.choices[i];if(v==null)return false;
+    if(c.type==='color')return hex(v)===hex(w);
+    const a=asNum(v),b=asNum(w);return typeof a==='number'&&typeof b==='number'?Math.abs(a-b)<1e-9:String(v)===String(w);}
+  // a control's value, or a reset, is told to add-ons ('texcast:param'), so another window can show the same
+  const told=el=>dispatchEvent(new CustomEvent('texcast:param',{detail:{slide:slides.indexOf(el)}}));
+  function setParam(el,c,v){const st=el._tc;if(!st)return;
+    st.user=st.user||{};(st.user[c.target]=st.user[c.target]||{})[c.param]=v;
+    if(st.back)delete st.back[c.target];draw(el,st);told(el);}
+  function unset(el,glide){const st=el._tc;if(!st||!st.user)return;
+    const ids=Object.keys(st.user);if(!ids.length)return;
+    if(glide&&!quiet()){st.back=st.back||{};ids.forEach(id=>{const x=st.live[id];if(x&&x.v)st.back[id]={from:x.v,t0:performance.now()};});}
+    st.user={};draw(el,st);settle(el,st);told(el);}
+  // one control's element; in the panel it has a name and plain buttons
+  function buildCtl(el,c,inPanel){
+    const n=document.createElement('div');n.className='tc-ctl tc-'+c.kind;
+    const name=i=>String((c.texts&&c.texts[i])||c.choices[i]);
+    if(!inPanel){n.style.setProperty('--c','#'+c.color);n.style.setProperty('--ink','#'+c.ink);n.style.setProperty('--rule','#'+c.rule);
+      n.style.setProperty('--k',2*Math.min(.32*c.h,1.6));n.style.setProperty('--L',100*(c.w-(c.readout>0?c.readout+2:0))/c.w+'%');}
+    if(c.kind==='slider'){
+      n.innerHTML='<div class="tk"><i class="fill"></i><i class="knob"></i></div>';
+      const r=document.createElement('input');r.type='range';r.min=0;r.max=1000;r.step=1;r.setAttribute('aria-label',c.text||c.param);
+      r.addEventListener('input',()=>setParam(el,c,fromPos(c,r.value/1000)));
+      // after a drag the arrow keys go back to the deck, so a clicker still steps on
+      let byPointer=false;r.addEventListener('pointerdown',()=>{byPointer=true;});
+      r.addEventListener('change',()=>{if(byPointer){byPointer=false;r.blur();}});n.appendChild(r);
+      if(inPanel||c.digits!=null)n.appendChild(document.createElement('output'));
+    }else c.choices.forEach((v,i)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-label',name(i));
+      if(inPanel)b.textContent=name(i);
+      else{const seg=c.w/c.choices.length;
+        Object.assign(b.style,{left:100*(i*seg+.5)/c.w+'%',width:100*(seg-1)/c.w+'%',top:100*.3/c.h+'%',height:100*(c.h-.6)/c.h+'%'});}
+      b.addEventListener('click',ev=>{ev.stopPropagation();setParam(el,c,choiceValue(c,i));});n.appendChild(b);});
+    // a focused slider keeps its arrow keys (Tab reaches it); Page keys, which clickers send,
+    // always step the deck; a click on a control never steps on
+    n.addEventListener('keydown',ev=>{if(/^Page/.test(ev.key)&&ev.target.type==='range')ev.preventDefault();
+      else if(/^(Arrow|Home|End)/.test(ev.key))ev.stopPropagation();
+      if(ev.key==='Escape')ev.target.blur();});
+    n.addEventListener('click',ev=>ev.stopPropagation());
+    return n;}
+  function syncOne(c,n,v){if(!n||v===undefined)return;
+    if(c.kind==='slider'){const p=toPos(c,v),r=n.querySelector('input');
+      n.style.setProperty('--p',p);r.value=Math.round(1000*p);r.setAttribute('aria-valuetext',fmt(c,v));
+      const o=n.querySelector('output');if(o)o.textContent=fmt(c,v);}
+    else n.querySelectorAll('button').forEach((b,i)=>{const on=sameChoice(c,v,i);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});}
+  const fmt=(c,v)=>(typeof asNum(v)==='number'?asNum(v).toFixed(c.digits==null?2:c.digits):String(v))+(c.unit?'\u2009'+c.unit:'');
+  function syncCtls(el){const list=el._ctls;if(!list||!list.length)return;const st=el._tc;
+    list.forEach(c=>{const x=st&&st.live[c.target],v=x&&x.v?x.v[c.param]:undefined;
+      if(c.node){if(!c.mm||!c.node.style.getPropertyValue('--mm'))sizeCtl(c);syncOne(c,c.node,v);}
+      syncOne(c,c.pnode,v);});}
+  function sizeCtl(c){const w=c.node.offsetWidth;if(!w)return;c.mm=w/c.w;c.node.style.setProperty('--mm',c.mm+'px');}
+  addEventListener('resize',()=>slides.forEach(el=>(el._ctls||[]).forEach(c=>{if(c.node)sizeCtl(c);})));
+  function controls(el,step){const list=ctlsOf(el);if(!list.length)return;
+    if(!el._ctlOn){el._ctlOn=1;list.forEach(c=>{if(c.panel)return;c.node=buildCtl(el,c,false);place(c.node,c);el.appendChild(c.node);});}
+    list.forEach(c=>{if(c.node)c.node.hidden=!shown(c,step);});
+    list.forEach(c=>{if(c.node)sizeCtl(c);});syncCtls(el);}
+  // the explore panel
+  const ex=document.createElement('div');ex.id='tc-explore';ex.className='tc-panel';ex.setAttribute('role','dialog');
+  ex.setAttribute('aria-label','Explore');ex.hidden=true;
+  ex.innerHTML='<div class="hd"><b>Explore</b><button type="button" class="rs">Reset</button><button type="button" class="x" aria-label="Close">\u00d7</button></div><div class="rows"></div>';
+  document.body.appendChild(ex);
+  ex.querySelector('.rs').addEventListener('click',ev=>{ev.stopPropagation();unset(slides[s],true);});
+  ex.querySelector('.x').addEventListener('click',ev=>{ev.stopPropagation();openExplore(false);});
+  ex.addEventListener('click',ev=>ev.stopPropagation());
+  let exOn=false,exFor=null;
+  function fillExplore(){const el=slides[s],list=ctlsOf(el).filter(c=>shown(c,k+1));
+    if(!list.length){openExplore(false);return;}
+    const key=el.id+'.'+(k+1);if(exFor===key)return;exFor=key;
+    const rows=ex.querySelector('.rows');rows.innerHTML='';
+    list.forEach(c=>{const row=document.createElement('div');row.className='row';
+      const lab=document.createElement('span');lab.textContent=c.text||c.param;row.appendChild(lab);
+      c.pnode=buildCtl(el,c,true);row.appendChild(c.pnode);rows.appendChild(row);});
+    ctlsOf(el).forEach(c=>{if(!list.includes(c))c.pnode=null;});
+    syncCtls(el);}
+  function openExplore(on){
+    if(on&&!ctlsOf(slides[s]).some(c=>shown(c,k+1)))on=false;
+    if(!on)slides.forEach(el=>(el._ctls||[]).forEach(c=>{c.pnode=null;}));
+    exOn=on;exFor=null;ex.hidden=!on;exBtn.classList.toggle('on',on);exBtn.setAttribute('aria-pressed',on);
+    if(on)fillExplore();}
+  // ---------------------------------------------------------------- drags and tilt
+  // the current slide's running components, those over the pages first
+  function liveNow(){const st=slides[s]._tc;if(!st)return[];
+    return Object.values(st.live).filter(x=>x.inst).sort((a,b)=>a.node.classList.contains('behind')-b.node.classList.contains('behind'));}
+  const coarse=matchMedia('(pointer: coarse)').matches,canTilt=coarse&&'DeviceOrientationEvent' in window;
+  const tools=document.createElement('div');tools.className='tc-tools';document.body.appendChild(tools);
+  // ---- the on-screen buttons (decision 53): which ones show is the deck's choice (\tcSetControls, given
+  // to the page as TeXCast.barDefault) and then the viewer's (?controls=, or the add-on's menu), kept in the
+  // browser for TeXCast decks on that site. By default none of the step, play, voice and dark mode buttons
+  // show; Motion and Explore show on touch screens where a slide needs them. Keys, clickers, clicks and taps
+  // work whatever shows.
+  const BAR=['prev','next','play','voice','dark','motion','explore'],BKEY='texcast:controls';
+  const barParse=v=>v==null?null:/^\s*none\s*$/i.test(String(v))?[]:
+    String(v).toLowerCase().split(/[\s,]+/).filter((x,i,a)=>BAR.includes(x)&&a.indexOf(x)===i);
+  const barStore={get(){try{return localStorage.getItem(BKEY);}catch(e){return null;}},
+    put(v){try{if(v==null)localStorage.removeItem(BKEY);else localStorage.setItem(BKEY,v);}catch(e){}}};
+  {const u=new URL(location.href),q=u.searchParams.get('controls');
+    if(q!=null&&location.protocol!=='about:'){barStore.put(/^\s*(default|auto)\s*$/i.test(q)?null:(barParse(q).join(',')||'none'));
+      u.searchParams.delete('controls');try{history.replaceState(history.state,'',u.href);}catch(e){}}}
+  const barDeck=barParse(TeXCast.barDefault)||['motion','explore'];
+  let barMine=barParse(barStore.get());
+  const barList=()=>barMine||barDeck;
+  const bar=TeXCast.bar={get list(){return barList().slice();},deck:barDeck.slice(),all:BAR.slice(),
+    has:n=>barList().includes(n),get own(){return !!barMine;},
+    set(list){barMine=list==null?null:barParse(Array.isArray(list)?list.join(','):list);
+      barStore.put(barMine?barMine.join(',')||'none':null);barShow();},
+    toggle(n){const l=barList().slice(),i=l.indexOf(n);if(i<0)l.push(n);else l.splice(i,1);bar.set(l);}};
+  addEventListener('storage',e=>{if(e.key===BKEY||e.key===null){barMine=barParse(barStore.get());barShow();}});
+  const mkBtn=(cls,text,title)=>{const b=document.createElement('button');b.className='tc-tilt tc-auto '+cls;b.type='button';
+    b.textContent=text;b.title=title;b.setAttribute('aria-label',title);tools.appendChild(b);return b;};
+  const prevBtn=mkBtn('tc-prev','\u2039','Previous step'),nextBtn=mkBtn('tc-next','\u203A','Next step');
+  const viaAddon=f=>{const P=TeXCast.present;return P&&P[f]?P[f]:f==='back'?prev:next;};
+  prevBtn.addEventListener('click',ev=>{ev.stopPropagation();viaAddon('back')();});
+  nextBtn.addEventListener('click',ev=>{ev.stopPropagation();viaAddon('next')();});
+  const tiltBtn=document.createElement('button');tiltBtn.className='tc-tilt';tiltBtn.type='button';tiltBtn.hidden=true;
+  tiltBtn.textContent='Motion';tiltBtn.title='Use the device\'s motion';tools.appendChild(tiltBtn);
+  const exBtn=document.createElement('button');exBtn.className='tc-tilt tc-exbtn';exBtn.type='button';exBtn.hidden=true;
+  exBtn.textContent='Explore';exBtn.title='Explore this slide (E)';tools.appendChild(exBtn);
+  exBtn.addEventListener('click',ev=>{ev.stopPropagation();openExplore(!exOn);});
+  // dark mode (theme.js, decision 48): a button that shows while the pointer moves (or after a tap), and the I key
+  const DK=TeXCast.dark,dkBtn=document.createElement('button');dkBtn.className='tc-tilt tc-dkbtn tc-auto';dkBtn.type='button';
+  dkBtn.textContent='\u263E Dark';tools.appendChild(dkBtn);
+  function dkLabel(){if(!DK)return;dkBtn.classList.toggle('on',DK.on);dkBtn.setAttribute('aria-pressed',DK.on);
+    dkBtn.title='Dark mode '+(DK.on?'on':'off')+(DK.choice==='auto'?', following the device':'')+' (I)';}
+  dkBtn.addEventListener('click',ev=>{ev.stopPropagation();if(DK)DK.toggle();});
+  addEventListener('texcast:dark',dkLabel);dkLabel();addEventListener('texcast:dark',keepDrawn);
+  // show the buttons chosen (and Motion and Explore only where the slide needs them); tell the add-ons
+  function barShow(){prevBtn.hidden=!bar.has('prev');nextBtn.hidden=!bar.has('next');
+    dkBtn.hidden=!DK||DK.fixed||!bar.has('dark');
+    if(typeof interactive==='function'&&slides[s])interactive();
+    dispatchEvent(new CustomEvent('texcast:bar',{detail:{list:bar.list}}));}
+  let awakeT=0;
+  const awake=ms=>{root.classList.add('tc-awake');clearTimeout(awakeT);
+    awakeT=setTimeout(()=>{if(!tools.matches(':hover,:focus-within'))root.classList.remove('tc-awake');},typeof ms==='number'?ms:2500);};
+  addEventListener('pointermove',ev=>{if(ev.pointerType!=='touch')awake();},{passive:true});
+  addEventListener('touchstart',awake,{passive:true});
+  TeXCast.awake=awake;
+  let tiltOn=false;
+  function onTilt(e){const so=(screen.orientation&&screen.orientation.angle)||+window.orientation||0;
+    liveNow().forEach(x=>{if(x.inst.tilt)try{x.inst.tilt({alpha:e.alpha,beta:e.beta,gamma:e.gamma,screen:so});}catch(err){console.error(err);}});}
+  function setTilt(on){tiltOn=on;tiltBtn.classList.toggle('on',on);tiltBtn.setAttribute('aria-pressed',on);
+    if(on)addEventListener('deviceorientation',onTilt);else{removeEventListener('deviceorientation',onTilt);
+      liveNow().forEach(x=>{if(x.inst.tilt)try{x.inst.tilt(null);}catch(err){console.error(err);}});}}
+  tiltBtn.addEventListener('click',async ev=>{ev.stopPropagation();
+    if(tiltOn){setTilt(false);return;}
+    try{const R=window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission;
+      if(typeof R==='function'&&await R.call(DeviceOrientationEvent)!=='granted'){tiltBtn.textContent='Motion blocked';return;}}
+    catch(e){tiltBtn.textContent='Motion blocked';return;}
+    setTilt(true);});
+  // after each move: mark a slide whose components take drags, show the Motion button where one takes tilt
+  function interactive(){const live=liveNow();
+    slides[s].classList.toggle('tc-grab',live.some(x=>x.inst.drag));
+    tiltBtn.hidden=!(bar.has('motion')&&canTilt&&live.some(x=>x.inst.tilt));
+    exBtn.hidden=!(bar.has('explore')&&coarse&&ctlsOf(slides[s]).length);
+    if(exOn)fillExplore();}
+  let grab=null;
+  addEventListener('pointerdown',ev=>{
+    if(ev.button>0||grab||ev.target.closest&&ev.target.closest('a,button,iframe,input,select,textarea,label,[contenteditable],.tc-overlay,.tc-panel,.tc-ctl,#tc-strip,#tc-menu'))return;
+    const x=liveNow().find(x=>{if(!x.inst.drag)return false;const r=x.node.getBoundingClientRect();
+      return ev.clientX>=r.left&&ev.clientX<=r.right&&ev.clientY>=r.top&&ev.clientY<=r.bottom;});
+    if(x)grab={x,id:ev.pointerId,X:ev.clientX,Y:ev.clientY,on:false};},true);
+  // a drag is told to add-ons too ('texcast:drag', the component's id and the drag)
+  function dragged(x,d){try{x.inst.drag(d);}catch(e){console.error(e);}
+    const st=slides[s]._tc,id=st&&Object.keys(st.live).find(i=>st.live[i]===x);
+    if(id)dispatchEvent(new CustomEvent('texcast:drag',{detail:Object.assign({id},d)}));}
+  addEventListener('pointermove',ev=>{
+    if(!grab||ev.pointerId!==grab.id)return;
+    const g=grab,dx=ev.clientX-g.X,dy=ev.clientY-g.Y,r=g.x.node.getBoundingClientRect();
+    if(!g.on){if(Math.hypot(dx,dy)<6)return;g.on=true;dragged(g.x,{phase:'start',dx:0,dy:0});}
+    g.X=ev.clientX;g.Y=ev.clientY;TeXCast.deck.grabbed=Date.now();
+    dragged(g.x,{phase:'move',dx:dx/Math.max(1,r.width),dy:dy/Math.max(1,r.height)});},true);
+  const ungrab=ev=>{if(!grab||ev.pointerId!==grab.id)return;const g=grab;grab=null;
+    if(g.on){TeXCast.deck.grabbed=Date.now();dragged(g.x,{phase:'end',dx:0,dy:0});}};
+  addEventListener('pointerup',ungrab,true);addEventListener('pointercancel',ungrab,true);
+  const justGrabbed=()=>Date.now()-(TeXCast.deck.grabbed||0)<400;
+  function next(instant){const n=stepsOf(s);if(k<n-1)show(s,k+1,1,instant);else if(s<slides.length-1)show(s+1,0,1,instant);}
+  function prev(instant){if(k>0)show(s,k-1,1,instant);else if(s>0)show(s-1,stepsOf(s-1)-1,1,instant);}
+  // for add-ons: slide i counts from 0, step from 1
+  // the keyboard comes back from a page in a frame (a plugin, an embed) to the slides. blur() is enough but for WebKit, where a frame
+  // keeps the keyboard until something on this page takes it
+  function keysBack(){const a=document.activeElement,b=document.body;if(!a||a.tagName!=='IFRAME')return;a.blur();
+    if(document.activeElement!==a)return;b.tabIndex=-1;b.focus({preventScroll:true});b.blur();b.removeAttribute('tabindex');}
+  TeXCast.deck={slides,keysBack,get pos(){return{slide:s,step:k+1};},steps:stepsOf,
+    show:(i,step,instant)=>show(i,step-1,1,instant),next,prev,layersAt,
+    find:id=>slides.findIndex(x=>x.id===id),grabbed:0,justGrabbed,
+    explore:on=>openExplore(on==null?!exOn:on),resetControls:()=>unset(slides[s],true),
+    // for a window that mirrors this one: the values set by controls on slide i, and setting them; a drag
+    user:i=>{const st=slides[i]&&slides[i]._tc;return st&&st.user?JSON.parse(JSON.stringify(st.user)):{};},
+    setUser:(i,u)=>{const el=slides[i],st=el&&el._tc;if(!st)return;u=u||{};
+      if(JSON.stringify(st.user||{})===JSON.stringify(u))return;
+      const none=!Object.keys(u).length;st.user=JSON.parse(JSON.stringify(u));if(st.back)st.back={};
+      draw(el,st);if(none)settle(el,st);},
+    drag:(id,d)=>{const st=slides[s]._tc,x=st&&st.live[id];if(x&&x.inst&&x.inst.drag)try{x.inst.drag(d);}catch(e){console.error(e);}}};
+  if(!addons.includes('present')){
+    document.addEventListener('keydown',e=>{
+      if(['ArrowRight',' ','PageDown'].includes(e.key)){e.preventDefault();next();}
+      else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();prev();}
+      else if(e.key==='Home')show(0,0,1);
+      else if(e.key==='End')show(slides.length-1,0,1);
+      else if((e.key==='e'||e.key==='E')&&!e.ctrlKey&&!e.metaKey&&!e.altKey)openExplore(!exOn);
+      else if((e.key==='i'||e.key==='I')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){if(DK&&!DK.fixed)DK.toggle();}
+      else if(e.key==='Escape'&&exOn)openExplore(false);});
+    document.addEventListener('click',e=>{if(e.target.closest('a,button,iframe,input,label,.component,.tc-ctl,.tc-panel')||justGrabbed())return;(e.clientX<innerWidth/3?prev:next)();});
+    addEventListener('hashchange',()=>{const i=fromHash();if(i)show(i[0],i[1],0);});
+  }
+  function fromHash(){const m=location.hash.slice(1).match(/^(.*)\.(\d+)$/);
+    const i=m?slides.findIndex(x=>x.id===m[1]):-1;return i>=0?[i,+m[2]-1]:null;}
+  barShow();
+  // the presenter window shows the slides in frames of their own, so its own copy stays still
+  if(!/[?&]presenter(=|&|$)/.test(location.search)){const h=fromHash();
+    if(h)show(h[0],h[1],0);else show(0,0,0);}
+})();
+</script></body></html>

@@ -1,0 +1,4 @@
+Google Chrome for Testing 159.0.8154.112
+Python 3.12.16
+v24.24.0
+Playwright 1.62.0
