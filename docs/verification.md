@@ -15,6 +15,11 @@ without changing the browser or fetching submodules.
 | [WebGL 2](../tests/lattice-gpu.py) | Two heat-bath labs | The software WebGL implementation agrees with the CPU through replay. A forced context loss exercises the CPU fallback. |
 | [Direct fluid checks](../oracle/check_fluids.py) | 1,528 water and 1,032 R134a settings | Interpolated heat, work and efficiency or COP stay within regression thresholds against direct CoolProp calculations. |
 
+The [statistical backends](statistical-backends.md) add independent Ising
+benchmarks, sampling diagnostics, phase and quantum calculations and a
+catalogue of equations with links to Lean proofs. The following table
+counts the original gallery checks separately.
+
 ## Per-lab inventory
 
 The two count columns are Lean theorems specific to that lab and SymPy
