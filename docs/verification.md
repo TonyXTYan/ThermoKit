@@ -20,6 +20,11 @@ benchmarks, sampling diagnostics, phase and quantum calculations and a
 catalogue of equations with links to Lean proofs. The following table
 counts the original gallery checks separately.
 
+The [quantum and relativistic calculations](quantum-gr.md) have a separate
+headless verifier for fourteen topics. It checks Lean theorems, SymPy and
+Wolfram Language results, Rust, SIMD and WebGPU. These results are excluded
+from the lab counts below.
+
 ## Per-lab inventory
 
 The two count columns are Lean theorems specific to that lab and SymPy

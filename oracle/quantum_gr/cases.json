@@ -1,0 +1,218 @@
+{
+  "version": 1,
+  "models": {
+    "Q1": {
+      "title": "Gibbs state",
+      "inputs": ["a", "b", "x", "y"],
+      "outputs": ["p0", "re01", "im01", "p1", "logZ", "purity", "entropy", "mean"],
+      "cases": [
+        ["imaginary", "ok", 0.5493061443340549, 0.5493061443340549, 0, 0.5493061443340549],
+        ["polarised", "ok", 40, 0, 0, 0],
+        ["weak-mixing", "ok", 40, 2, 0.001, 0],
+        ["rank-one", "f64", 36, 25, 30, 0],
+        ["large-gap", "f64", 10000000000000000, 1, 0, 0],
+        ["flat", "ok", 0, 0, 0, 0],
+        ["shifted", "ok", -70, -70, 0, 0],
+        ["coherent", "ok", -2.125, 0.75, -0.4, 0.35],
+        ["inverted", "ok", 5, -2.5, 0, 0],
+        ["weak", "ok", 0, 0, 2e-05, 1e-05],
+        ["very-cold", "f64", -800, 900, -3, 2],
+        ["tiny-splitting", "f64", 1, 1.00000000001, 0, 0]
+      ]
+    },
+    "Q2": {
+      "title": "Dephasing",
+      "inputs": ["p", "x", "y", "nx", "ny", "nz", "q"],
+      "outputs": ["entropy", "purity", "plus", "dephased", "increase", "relative"],
+      "cases": [
+        ["pure", "ok", 1, 0, 0, 0, 1, 0, 0.75],
+        ["skew-reference", "f64", 0, 0, 0, 0, 0, 1, 0.99999],
+        ["mixed", "ok", 0.5, 0, 0, 0, 0, 1, 0.5],
+        ["coherence", "ok", 0.3, 0.22, -0.17, 2, 1, -3, 0.9],
+        ["stationary", "ok", 0.5, 0, -0.25, 0, 1, 0, 0.75],
+        ["orthogonal", "ok", 0, 0, 0, 0, 0, 1, 0.99],
+        ["near-support", "f64", 0.3, 0, 0, 0, 0, 1, 1e-100],
+        ["indefinite", "invalid", 0.5, 0, 0.6, 1, 0, 0, 0.3],
+        ["axis", "invalid", 0.5, 0, 0, 0, 0, 0, 0.5],
+        ["singular", "invalid", 0.75, 0, 0, 1, 0, 0, 1]
+      ]
+    },
+    "Q3": {
+      "title": "Partial traces",
+      "inputs": ["r00", "i00", "r01", "i01", "r10", "i10", "r11", "i11"],
+      "outputs": ["pA", "reA", "imA", "pB", "reB", "imB", "purity", "entropy"],
+      "cases": [
+        ["thermal", "ok", 1.7320508075688772, 0, 0, 0, 0, 0, 1, 0],
+        ["bell", "ok", 0, 0, 1, 0, 0, -1, 0, 0],
+        ["product", "ok", 0, 0, 1, 0, 0, 0, 0, 1],
+        ["near-parallel", "f64", 1, 0, 1, 0, 1, 0, 1.000000007450580596923828125, 0],
+        ["almost-product", "ok", 1, 0, 0, 0, 0, 0, 1e-8, 0],
+        ["asymmetric", "ok", 1, -2, 0.5, 3, 4, 0.1, 0.35, -1],
+        ["small", "f64", 1e-110, 0, 0, 0, 0, 0, 0, 1e-110],
+        ["null", "invalid", 0, 0, 0, 0, 0, 0, 0, 0]
+      ]
+    },
+    "Q4": {
+      "title": "Thermal channel",
+      "inputs": ["p", "x", "y", "q", "lambda"],
+      "outputs": ["excited", "re01", "im01", "purity", "entropy", "change"],
+      "cases": [
+        ["half", "ok", 0.75, 0, 0.25, 0.25, 0.5],
+        ["inversion", "ok", 0.75, 0.25, 0, 0.9, 0.5],
+        ["gibbs", "ok", 0.25, 0, 0, 0.25, 0.2],
+        ["reset", "ok", 0.9, 0.1, 0.2, 0.15, 0],
+        ["identity", "ok", 0.7, 0.3, -0.2, 0.15, 1],
+        ["ground", "ok", 1, 0, 0, 0, 0],
+        ["invalid-state", "invalid", 0.1, 0.5, 0, 0.2, 0.9],
+        ["growth", "invalid", 1, 0, 0, 0.5, 1.1]
+      ]
+    },
+    "Q5": {
+      "title": "Work distribution",
+      "inputs": ["initial", "final", "flip"],
+      "outputs": ["p00", "p01", "p10", "p11", "meanWork", "deltaF", "jarzynski", "dissipation"],
+      "cases": [
+        ["hadamard", "ok", 1.0986122886681098, 0.6931471805599453, 0.5],
+        ["reverse", "ok", 0.6931471805599453, 1.0986122886681098, 0.5],
+        ["adiabatic", "ok", 2.5, 3, 0],
+        ["swap", "ok", 0, 0.25, 1],
+        ["unequal", "ok", 1.33, 0.61, 0.17],
+        ["constant-gaps", "ok", 4, 4, 0.71],
+        ["rare", "f64", 1000, 0.5, 0.83],
+        ["bad-probability", "invalid", 1, 2, -0.1]
+      ]
+    },
+    "Q6": {
+      "title": "Otto engine",
+      "inputs": ["hotGap", "coldGap", "hotTheta", "coldTheta", "hotReset", "coldReset"],
+      "outputs": ["beforeHot", "afterHot", "hotHeat", "coldHeat", "workOut", "production"],
+      "cases": [
+        ["otto", "ok", 2, 1, 2.8853900817779268, 0.9102392266268373, 1, 1],
+        ["near-stall", "f64", 1000000000000, 100000000000, 1000000000001, 100000000000, 1, 1],
+        ["close-gaps", "f64", 10000000, 9999999, 10000000, 4500000, 1, 1],
+        ["partial", "ok", 4, 1.5, 6, 1.3, 0.27, 0.55],
+        ["refrigerator", "ok", 4, 1, 3, 2, 0.31, 0.81],
+        ["stalled", "ok", 4, 2, 3, 1.5, 0.6, 0.4],
+        ["no-source", "ok", 5, 0.8, 6, 3, 0, 0.75],
+        ["no-contact", "invalid", 2, 1, 1.1, 1, 0, 0],
+        ["temperature", "invalid", 4, 2, 2, 0, 1, 1]
+      ]
+    },
+    "Q7": {
+      "title": "Erasure",
+      "inputs": ["initial", "error", "theta"],
+      "outputs": ["before", "after", "loss", "bathHeatBound"],
+      "cases": [
+        ["reset", "ok", 0.5, 0, 1],
+        ["near-unbiased", "f64", 0.5, 0.49999998509883880615234375, 100000000],
+        ["mirrored", "f64", 0.9999847412109375, 0.0000152587890625, 100000],
+        ["equilibrium", "ok", 0.5, 0.5, 1],
+        ["biased", "ok", 0.23, 0.01, 1.2],
+        ["randomise", "ok", 1, 0.375, 4],
+        ["low-error", "f64", 0.5, 1e-13, 1],
+        ["error", "invalid", 0.1, 0.6, 1]
+      ]
+    },
+    "R1": {
+      "title": "Maxwell–Jüttner gas",
+      "inputs": ["z"],
+      "outputs": ["scaledZ", "kinetic", "capacity", "pressure", "speed"],
+      "cases": [
+        ["unit", "ok", 1],
+        ["hot", "ok", 0.1],
+        ["warm", "ok", 2.31],
+        ["cool", "ok", 10],
+        ["cold", "ok", 100],
+        ["ultra", "ok", 0.001],
+        ["nonrelativistic", "ok", 10000],
+        ["massless", "invalid", 0]
+      ]
+    },
+    "R2": {
+      "title": "Gravitational equilibrium",
+      "inputs": ["mass", "r1", "r2", "tInfinity", "gap1", "gap2", "heat1", "heat2"],
+      "outputs": ["t1", "t2", "excited1", "excited2", "workInfinity", "clausius", "logOdds1", "logOdds2"],
+      "cases": [
+        ["probes", "ok", 1, 3, 8, 259.8076211353316, 623.8324625039508, 623.8324625039508, 3, -2],
+        ["opposing-heats", "f64", 1, 3, 8, 300, 10, 10, 30000000, -20000001],
+        ["resonant", "ok", 1, 3, 8, 259.8076211353316, 623.8324625039508, 415.88830833596717, 3, -3],
+        ["infeasible", "ok", 1, 4, 10, 300, 175, 50, 3, -1],
+        ["flat", "ok", 0, 4, 8, 300, 0, 590, 3, -3],
+        ["horizon-limit", "f64", 1, 2.0000000298023223876953125, 8, 300, 20, 20, -1, 0],
+        ["horizon", "invalid", 1, 2, 4, 300, 1, 1, 1, -1],
+        ["interior", "invalid", 1, 1.9, 10, 300, 50, 50, 0, 0]
+      ]
+    },
+    "R3": {
+      "title": "Klein equilibrium",
+      "inputs": ["mass", "radius", "tInfinity", "muInfinity", "energy"],
+      "outputs": ["temperature", "mu", "argument", "occupation", "logOccupation"],
+      "cases": [
+        ["inner", "ok", 1, 3, 259.8076211353316, 300, 200],
+        ["outer", "ok", 1, 8, 259.8076211353316, 300, 200],
+        ["half", "ok", 0, 4, 2, 17, 17],
+        ["tail", "ok", 0, 2, 1, -10, 6],
+        ["rare", "f64", 0, 3, 1, 2, 1002],
+        ["mass", "invalid", -1, 6, 3, 4, 1]
+      ]
+    },
+    "R4": {
+      "title": "Planck radiance",
+      "inputs": ["ratio", "temperature", "frequency"],
+      "outputs": ["frequencyOut", "temperatureOut", "emittedNu", "receivedNu", "receivedLambda", "bolometricRatio"],
+      "cases": [
+        ["redshift", "ok", 0.6666666666666666, 450, 12000000000000.0],
+        ["long-wave", "ok", 1, 1, 1000000],
+        ["dim", "ok", 0.5211687290273229, 5.33781640023182, 3636582.057509272],
+        ["blueshift", "ok", 1.35, 5800, 510000000000000.0],
+        ["identity", "ok", 1, 300, 3000000000000.0],
+        ["radio", "ok", 0.8, 2.7255, 1400000000.0],
+        ["extreme-frequency", "f64", 1, 1000000000, 1.5669e22],
+        ["wien-tail", "f64", 0.17, 100, 2700000000000000.0],
+        ["shift", "invalid", 0, 540, 1230000000000.0]
+      ]
+    },
+    "R5": {
+      "title": "Expanding blackbody",
+      "inputs": ["expansion", "temperature", "frequency"],
+      "outputs": ["temperatureOut", "frequencyOut", "occupation", "numberRatio", "energyRatio", "numberDensity", "energyDensity", "entropyDensity"],
+      "cases": [
+        ["triple", "ok", 3, 60, 300000000000.0],
+        ["dilute", "f64", 100000, 0.1, 10000000],
+        ["contract", "ok", 0.75, 290, 20000000000000.0],
+        ["initial", "ok", 1, 300, 10000000000000.0],
+        ["cmb", "ok", 1100, 2998.05, 176000000000000.0],
+        ["zero-expansion", "invalid", 0, 2, 20000000000000.0]
+      ]
+    },
+    "R6": {
+      "title": "Virial sequence",
+      "inputs": ["count", "theta", "binding", "radius"],
+      "outputs": ["kinetic", "potential", "energy", "residual", "virialTheta", "virialEnergy", "capacity", "virialRadius"],
+      "cases": [
+        ["virialised", "ok", 10, 1, 90, 3],
+        ["near-balance", "f64", 100000000, 2, 600000001, 1],
+        ["contract", "ok", 10, 1, 90, 1.5],
+        ["expand", "ok", 10, 1, 90, 6],
+        ["off-sequence", "ok", 800, 0.1, 16, 0.15],
+        ["zero-radius", "invalid", 3, 1, 1, 0]
+      ]
+    },
+    "R7": {
+      "title": "Uniform-density stellar interior",
+      "inputs": ["compactness", "fraction"],
+      "outputs": ["massFraction", "clockRate", "pressure", "gradient", "central", "radial"],
+      "cases": [
+        ["centre", "ok", 0.5555555555555556, 0],
+        ["near-surface", "f64", 0.8, 0.9999999701976776123046875],
+        ["surface", "ok", 0.5555555555555556, 1],
+        ["profile", "ok", 0.32, 0.45],
+        ["dense", "ok", 0.8, 0.4],
+        ["weak", "ok", 0.0001, 0.3],
+        ["near-limit", "f64", 0.88888788888888881078997883378178812563419342041015625, 0.0005],
+        ["above-limit", "invalid", 0.89, 0],
+        ["exterior", "invalid", 0.4, 1.01]
+      ]
+    }
+  }
+}
