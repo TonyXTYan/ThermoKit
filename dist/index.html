@@ -1197,7 +1197,7 @@ function detachedPanel(source, onChange) {
     try{
       const page=popup.document;
       page.documentElement.lang=document.documentElement.lang||"en";
-      for(const style of document.querySelectorAll('head style,head link[rel="stylesheet"]')){
+      for(const style of document.querySelectorAll('head style,head link[rel=stylesheet]')){
         const copy=page.importNode(style,true);if(style.href)copy.href=style.href;page.head.append(copy);
       }
       page.body.className="detached-panel";
