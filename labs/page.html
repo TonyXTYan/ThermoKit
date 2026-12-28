@@ -15,9 +15,10 @@
     <select id="lab-picker" aria-label="Lab"></select>
     <div class="lab-actions">
       <button id="show-panel" title="Show parameters" aria-label="Show parameters" hidden><i data-icon="panel"></i><span>Show parameters</span></button>
+      <button id="return-panel" type="button" aria-label="Return parameters to lab" hidden>Return panel</button>
       <button id="guide" title="Lab guide" aria-label="Lab guide"><i data-icon="guide"></i><span>Lab guide</span></button>
-      <button id="view-options" popovertarget="view-menu" aria-label="View options"><i data-icon="adjust"></i><span>View<span> options</span></span></button>
-      <button id="export-options" popovertarget="export-menu" aria-label="Export options"><i data-icon="share"></i><span>Export<span> options</span></span></button>
+      <button id="view-options" popovertarget="view-menu" aria-label="View"><i data-icon="adjust"></i><span>View</span></button>
+      <button id="export-options" popovertarget="export-menu" aria-label="Export"><i data-icon="share"></i><span>Export</span></button>
     </div>
   </div>
   <div class="intro"><h1></h1><p id="line"></p></div>
@@ -29,7 +30,7 @@
     <label><input type="radio" name="layout" value="plain"> Academic</label>
   </fieldset>
   <fieldset>
-    <legend>Appearance</legend>
+    <legend>Appearance</legend><label><input type="radio" name="theme" value="system"> Follow system</label>
     <label><input type="radio" name="theme" value="light"> Light</label>
     <label><input type="radio" name="theme" value="dark"> Dark</label>
     <label><input type="radio" name="theme" value="contrast"> High contrast</label>
@@ -48,10 +49,12 @@
     <label><input type="radio" name="panel" value="right"> Right</label>
     <label><input type="radio" name="panel" value="hidden"> Hidden</label>
     <p>On narrow screens the panel sits below the experiment.</p>
+    <button id="detach-panel" type="button">Pop out controls</button>
+    <p id="detach-status" role="status"></p>
   </fieldset>
   <fieldset>
     <legend>Accessibility</legend>
-    <label><input type="checkbox" id="large-text" name="largeText"> Larger text and controls</label>
+    <label><input type="radio" name="readingSize" value="90"> 90%</label><label><input type="radio" name="readingSize" value="100"> 100%</label><label><input type="radio" name="readingSize" value="120"> 120%</label><label><input type="radio" name="readingSize" value="140"> 140%</label><label><input type="radio" name="readingSize" value="160"> 160%</label></fieldset><fieldset><legend>Motion preference</legend><label><input type="radio" name="readingMotion" value="system"> System</label><label><input type="radio" name="readingMotion" value="reduce"> Reduce</label><label><input type="radio" name="readingMotion" value="full"> Full</label>
   </fieldset>
   <button id="view-done" class="done">Done</button>
 </div>
@@ -212,7 +215,7 @@
       <dl id="energy" aria-label="Energy balance"></dl>
       <p>Heat in and work done by the gas are positive.</p>
     </div>
-    <div id="compare"></div>
+    <div id="compare" role="region" aria-label="Comparison details" tabindex="0"></div>
     <div class="under">
       <div id="try"><h2>Try it</h2><p></p><a href="#engines" hidden>Explore a crank and flywheel in Piston engines</a></div>
       <button id="credits">Physics, references and credits</button>

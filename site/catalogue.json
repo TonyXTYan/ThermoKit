@@ -1,0 +1,134 @@
+[
+  {
+    "id": "ideal-gas",
+    "title": "Gas laws",
+    "description": "Choose a process and compare pressure, volume and temperature. The state and process calls calculate the thermodynamic path; ideal and non-ideal models have separate assumptions.",
+    "example": "process(a, kind, x)",
+    "source": "https://github.com/TonyXTYan/ThermoKit/blob/a075e1b2f6f7f75b3efeaafb4ac67d67ff65e250/labs/models.js#L70-L70",
+    "language": "JavaScript",
+    "doc": "docs/workbench.html"
+  },
+  {
+    "id": "temperature",
+    "title": "Temperature",
+    "description": "Bring two gases into thermal contact. The contact model calculates exchange and approaching equilibrium. The particle diagram illustrates rather than tracks individual physical molecules.",
+    "example": "contact(params,f)",
+    "source": "https://github.com/TonyXTYan/ThermoKit/blob/a075e1b2f6f7f75b3efeaafb4ac67d67ff65e250/labs/models.js#L90-L90",
+    "language": "JavaScript",
+    "doc": "docs/microstates.html"
+  },
+  {
+    "id": "first-law",
+    "title": "First law",
+    "description": "Compare two sequences of heating and expansion, tracking heat, work and internal energy.",
+    "example": null
+  },
+  {
+    "id": "carnot",
+    "title": "Carnot",
+    "description": "Compute cycle work from entropy and the temperature gap. Choose reservoir temperatures and a gas model; the cycle computes state changes and work without claiming a real engine is lossless.",
+    "example": "const W = entropy * gap;",
+    "source": "https://github.com/TonyXTYan/ThermoKit/blob/a075e1b2f6f7f75b3efeaafb4ac67d67ff65e250/js/thermo.js#L217-L219",
+    "language": "JavaScript",
+    "doc": "docs/piston-designs.html"
+  },
+  {
+    "id": "engines",
+    "title": "Otto & Diesel",
+    "description": "Compare idealized piston cycles and flywheel motion.",
+    "example": null
+  },
+  {
+    "id": "four-stroke",
+    "title": "Four-stroke",
+    "description": "Inspect idealized cylinder processes through a cycle.",
+    "example": null
+  },
+  {
+    "id": "stirling",
+    "title": "Stirling",
+    "description": "Explore an idealized Stirling cycle, heat recovery and its mechanism.",
+    "example": null
+  },
+  {
+    "id": "rankine",
+    "title": "Rankine",
+    "description": "Follow steam through an idealized Rankine cycle; compare thermodynamic states.",
+    "example": null
+  },
+  {
+    "id": "refrigeration",
+    "title": "Refrigeration",
+    "description": "Compare cooling and heating modes and account for heat and work.",
+    "example": null
+  },
+  {
+    "id": "vortex",
+    "title": "Vortex tube",
+    "description": "Compare modeled hot and cold outlets and cooling; not a real hardware design calculation.",
+    "example": null
+  },
+  {
+    "id": "entropy",
+    "title": "Entropy and microstates",
+    "description": "Compute entropy in units of Boltzmann’s constant from statistical multiplicity. The exchange sampler evolves a discrete model of energy quanta, compared with statistical multiplicity. A small system may fluctuate away from the most probable state.",
+    "example": "entropy:Math.log(Number(omega))",
+    "source": "https://github.com/TonyXTYan/ThermoKit/blob/a075e1b2f6f7f75b3efeaafb4ac67d67ff65e250/js/entropy.js#L13-L15",
+    "language": "JavaScript",
+    "doc": "docs/microstates.html"
+  },
+  {
+    "id": "mixing",
+    "title": "Expansion and mixing",
+    "description": "Compare expansion and mixing of gases and the entropy change.",
+    "example": null
+  },
+  {
+    "id": "boltzmann",
+    "title": "Boltzmann distribution",
+    "description": "Compare energy-level populations with their degeneracies.",
+    "example": null
+  },
+  {
+    "id": "brownian",
+    "title": "Brownian motion",
+    "description": "Compare random bead trajectories and mean squared displacement.",
+    "example": null
+  },
+  {
+    "id": "ising",
+    "title": "Ising magnet",
+    "description": "Evolve a finite spin lattice. A square Ising sampler compares Metropolis and heat-bath approaches to equilibrium; finite samples have statistical uncertainty.",
+    "example": "squareIsing(params, random)",
+    "source": "https://github.com/TonyXTYan/ThermoKit/blob/a075e1b2f6f7f75b3efeaafb4ac67d67ff65e250/labs/ising.js#L12-L12",
+    "language": "JavaScript",
+    "doc": "docs/matter.html"
+  },
+  {
+    "id": "lattice",
+    "title": "Lattice gas",
+    "description": "Explore occupancy, phase behaviour and fluctuations on a sampling grid.",
+    "example": null
+  },
+  {
+    "id": "quantum",
+    "title": "Quantum statistics",
+    "description": "Compare occupation of states by distinguishable particles, bosons and fermions.",
+    "example": null
+  },
+  {
+    "id": "radiation",
+    "title": "Blackbody radiation",
+    "description": "Evaluate spectral radiance in an ideal cavity. The calculation evaluates Planck and classical predictions at the chosen wavelength, not the emission spectrum of an arbitrary real body.",
+    "example": "radiation({T,wavelength:2**probe})",
+    "source": "https://github.com/TonyXTYan/ThermoKit/blob/a075e1b2f6f7f75b3efeaafb4ac67d67ff65e250/labs/radiation.js#L96-L96",
+    "language": "JavaScript",
+    "doc": "docs/stat-distributions.html"
+  },
+  {
+    "id": "phases",
+    "title": "Liquid and vapour",
+    "description": "Explore the coexistence construction and compare volume and mole fractions.",
+    "example": null
+  }
+]

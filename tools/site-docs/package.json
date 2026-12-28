@@ -1,0 +1,10 @@
+{
+  "name": "thermokit-site-docs",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "dependencies": {
+    "marked": "15.0.12",
+    "temml": "0.14.1"
+  }
+}

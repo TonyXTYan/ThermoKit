@@ -1,0 +1,38 @@
+[
+  {
+    "path": "docs/lattice.md",
+    "route": "lattice.html"
+  },
+  {
+    "path": "docs/matter.md",
+    "route": "matter.html"
+  },
+  {
+    "path": "docs/microstates.md",
+    "route": "microstates.html"
+  },
+  {
+    "path": "docs/piston-designs.md",
+    "route": "piston-designs.html"
+  },
+  {
+    "path": "docs/recording.md",
+    "route": "recording.html"
+  },
+  {
+    "path": "docs/stat-distributions.md",
+    "route": "stat-distributions.html"
+  },
+  {
+    "path": "docs/statistical-backends.md",
+    "route": "statistical-backends.html"
+  },
+  {
+    "path": "docs/thermal-designs.md",
+    "route": "thermal-designs.html"
+  },
+  {
+    "path": "docs/workbench.md",
+    "route": "workbench.html"
+  }
+]

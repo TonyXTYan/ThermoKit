@@ -1,0 +1,12 @@
+.guide-layout{display:grid;grid-template-columns:minmax(11rem,18rem) minmax(0,1fr);gap:1.4rem;max-width:74rem;padding:1rem;margin:auto}
+.guide-index{position:sticky;top:1rem;align-self:start;max-height:calc(100vh - 2rem);overflow:auto}
+.guide-index label,.guide-index a{display:block;margin:.45rem 0}
+.guide-index input{width:100%;font:inherit}
+.guide-layout article{min-width:0;max-width:52rem;line-height:1.6;overflow-wrap:anywhere}
+.guide-layout article :is(pre,table,.math-scroll){display:block;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+.guide-layout article pre{padding:.6rem}
+.guide-layout article :is(h1,h2,h3,h4){scroll-margin-top:1rem}
+.guide-layout article a,.guide-index a,.guide-footer a{color:var(--link,var(--blue));text-decoration:underline}
+.guide-layout article img{max-width:100%;height:auto}
+.guide-footer{display:flex;gap:.8rem;flex-wrap:wrap;justify-content:center;padding:1rem}
+@media(max-width:700px){.guide-layout{display:flex;flex-direction:column;gap:.8rem;padding:.75rem}.guide-index{position:static;max-height:initial;width:100%}.guide-index nav{display:flex;flex-wrap:wrap;gap:.5rem 1rem}.guide-layout article{width:100%}}

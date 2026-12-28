@@ -1,0 +1,37 @@
+/* Source and documentation actions belong to the code, not to the page's
+   visible text inventory. They stay in the tab order, and touch gets real
+   always-visible targets. Reserve their gutter so revealing them cannot
+   cover text or cause a layout shift. */
+.kit-home-v49 .pair-code-wrap{
+ position:relative;min-width:0;max-width:100%;box-sizing:border-box;
+ border:1px solid var(--code-edge);border-radius:var(--corner,4px);
+ background:var(--code-bg);color:var(--code-fg);margin:.18rem 0 .32rem;
+}
+.kit-home-v49 .pair-copy .pair-code-wrap pre.pair-code{
+ margin:0;border:0;border-radius:0;background:transparent;color:inherit;
+ padding:.32rem max(4.3rem,68px) .32rem .48rem;min-height:2.08rem;
+}
+.kit-home-v49 .pair-code-actions{position:absolute;top:3px;right:3px;display:flex;align-items:center;gap:3px;opacity:1}
+.kit-home-v49 .code-action{
+ display:inline-flex;align-items:center;justify-content:center;width:29px;height:29px;box-sizing:border-box;
+ text-decoration:none;color:var(--pair-link,LinkText);border:1px solid var(--code-edge);
+ border-radius:var(--corner,3px);background:var(--code-bg);
+}
+.kit-home-v49 .code-action svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.kit-home-v49 .code-action:is(:hover,:focus-visible){border-color:currentColor;color:var(--code-fg);outline:2px solid currentColor;outline-offset:1px}
+.kit-home-v49[data-showcase-layout=rows] .pair-code-wrap{margin:.35rem 0 .5rem;max-width:70ch}
+.kit-home-v49[data-showcase-layout=rows] .pair-copy .pair-code-wrap pre.pair-code{padding:.55rem max(4.3rem,68px) .55rem .7rem;max-width:none;min-height:2.5rem}
+:root[data-layout=plain] .kit-home-v49 .pair-code-wrap,:root[data-layout=plain] .kit-home-v49 .code-action{border-radius:0}
+@media(hover:hover) and (pointer:fine){
+ .kit-home-v49 .pair-code-actions{opacity:0;pointer-events:none}
+ .kit-home-v49 .pair-code-wrap:is(:hover,:focus-within) .pair-code-actions{opacity:1;pointer-events:auto}
+}
+@media(min-width:861px) and (max-height:820px){
+ :root:is([data-font-size="90"],[data-font-size="100"]) .kit-home-v49:not([data-showcase-layout=rows]) .pair-copy .pair-code-wrap pre.pair-code{padding:.23rem max(4.3rem,68px) .23rem .42rem}
+}
+@media(hover:none),(pointer:coarse),(max-width:520px){
+ .kit-home-v49 .pair-code-actions{position:static;justify-content:flex-end;padding:0 .28rem .25rem;opacity:1;pointer-events:auto}
+ .kit-home-v49 .pair-copy .pair-code-wrap pre.pair-code,.kit-home-v49[data-showcase-layout=rows] .pair-copy .pair-code-wrap pre.pair-code{padding:.4rem .5rem;min-height:0}
+ .kit-home-v49 .code-action{width:44px;height:44px}
+}
+@media(forced-colors:active){.kit-home-v49 .pair-code-actions{opacity:1;pointer-events:auto}}

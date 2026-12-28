@@ -1,0 +1,5 @@
+.thermo-kit-nav,.kit-related{display:flex;flex-wrap:wrap;gap:.65rem 1rem;padding:.55rem 1rem;border-bottom:1px solid var(--line);color:var(--ink)}
+.thermo-kit-nav a,.kit-related a{text-decoration:underline}
+.kit-related{display:block;margin-top:1rem;border-top:1px solid var(--line);border-bottom:0}
+.kit-related div{display:flex;gap:1rem;flex-wrap:wrap}
+.embed :is(.thermo-kit-nav,.kit-related){display:none}
