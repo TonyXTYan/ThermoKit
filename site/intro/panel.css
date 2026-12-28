@@ -1,0 +1,212 @@
+/* The control strip always occupies the same space, so the view does not
+   move when a visitor pauses. The slide retains the original aspect ratio. */
+:root{color-scheme:dark;--ink:#08090b;--paper:#f3ede2;--cyan:#5ad2ff;--muted:#a2b1bd;--gold:#ffcf55;--strip:194px;--movie:min(100vw,calc((100dvh - var(--strip))*16/9))}
+html,body{background:var(--ink);color:var(--paper);font:16px/1.35 system-ui,sans-serif}
+body{min-height:100dvh;height:auto;margin:0;display:flex;flex-direction:column;justify-content:center;align-items:center;overflow-x:hidden}
+#deck{width:var(--movie);aspect-ratio:16/9;height:auto;overflow:hidden;flex:none;touch-action:none;outline-offset:-3px;user-select:none;-webkit-user-select:none}
+#deck .slide{width:100%;height:100%;max-height:none;max-width:none;overflow:hidden}
+#deck .step,.tc-tools,#tc-explore,.tc-links,.tc-text{display:none!important}
+#deck .component.behind{pointer-events:auto;z-index:1}
+#deck a{cursor:pointer}
+#deck a:focus-visible{outline:3px solid var(--gold)}
+#deck:not([data-tool]){cursor:pointer}
+#deck[data-tool]{cursor:grab}
+#deck[data-tool="brush"]{cursor:crosshair}
+#deck[data-held]{cursor:grabbing}
+#deck[data-tool="brush"][data-held]{cursor:none}
+#ring{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
+#ring[hidden],#manual[hidden]{display:none}
+#panel{width:min(calc(100vw - 32px),max(847px,calc(var(--movie) - 80px)),1060px);height:var(--strip);box-sizing:border-box;flex:none}
+#transport,#info,#guide,#reading,#panel button{display:flex;align-items:center}
+#transport{gap:12px;color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums;transition:opacity .2s}
+#panel button,#notes button{border:0;color:var(--paper);background:transparent;padding:0;min-width:44px;min-height:44px;gap:7px;justify-content:center;font:inherit;cursor:pointer}
+#panel button{touch-action:manipulation}
+#panel button:hover:enabled,#notes button:hover{color:var(--cyan)}
+#panel button:disabled{color:#81919f;cursor:default}
+#panel #help{font:italic 25px Georgia,serif}
+#toggle svg{fill:currentColor}
+#toggle .pause,body.playing #toggle .play{display:none}
+body.playing #toggle .pause{display:block}
+body.playing #manual,#invitation{display:none}
+body.playing #invitation{display:block;text-align:center;color:var(--muted);font:italic 17px Georgia,serif;margin:6px auto}
+body.playing:not(.awake) #panel:not(:focus-within) #invitation{visibility:hidden}
+body.playing:not(.awake) #transport:not(:focus-within){opacity:0}
+body.playing #reset{visibility:hidden}
+#clock,.duration{font-variant-numeric:tabular-nums;white-space:nowrap}
+#clock{color:var(--paper)}
+#reset{margin-left:8px}
+.timeline{position:relative;flex:1}
+#seek{display:block;appearance:none;-webkit-appearance:none;background:transparent;height:44px;width:100%;margin:0;cursor:pointer;touch-action:pan-y}
+#seek::-webkit-slider-runnable-track{height:3px;background:linear-gradient(to right,var(--cyan) var(--pos,0%),#415468 var(--pos,0%))}
+#seek::-moz-range-track{height:3px;background:linear-gradient(to right,var(--cyan) var(--pos,0%),#415468 var(--pos,0%))}
+#seek::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border:2px solid var(--ink);background:var(--paper);border-radius:50%;margin-top:-5px}
+#seek::-moz-range-thumb{width:10px;height:10px;border:2px solid var(--ink);background:var(--paper);border-radius:50%}
+#manual{border-top:1px solid #233348;margin-top:2px;padding:1px 6px}
+#info,#guide{justify-content:space-between;gap:12px}
+#scene-name{font:22px Georgia,'Times New Roman',serif;color:var(--paper)}
+#reading{gap:clamp(20px,3vw,42px);font-variant-numeric:tabular-nums;white-space:nowrap;font-size:17px}
+#reading b{font:italic 21px Georgia,serif;margin-right:5px}
+#reading small{font:14px system-ui,sans-serif;color:var(--muted)}
+#reading .blue{color:var(--cyan)}
+#reading .gold{color:var(--gold)}
+#reading .hot{color:#ff927c}
+#guide{margin-top:6px;color:var(--muted);font-size:14px}
+#notice{white-space:nowrap}
+#hint{color:#cfdee7}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+.sr{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+#notes{background:#101720;color:var(--paper);width:min(510px,calc(100vw - 84px));max-height:75dvh;line-height:1.45;padding:26px 32px;border:1px solid #466175}
+#notes::backdrop{background:#000b}
+#notes form{float:right}
+#notes button{font-size:30px;line-height:1}
+#notes h1,#notes h2{font:normal 28px Georgia,serif;margin:4px 0 10px}
+#notes h2{font-size:21px;color:var(--cyan);margin-top:18px}
+#notes p{color:#d4e0e7;font-size:15px;margin:8px 0}
+#notes kbd{font:bold 14px monospace;color:var(--paper)}
+
+#panel [hidden],#panel #manual [hidden]{display:none!important}
+body.playing #panel .game-link{display:none}
+#panel .game-link{color:var(--gold);font-weight:500;gap:6px;padding:0 4px}
+#info,#sim,#tools,#modes,#lower,#ledger div{display:flex;align-items:center}
+#info{gap:16px}
+#scene-name{white-space:nowrap}
+#reading{margin-left:auto;gap:clamp(16px,2vw,32px)}
+#score{color:var(--cyan);font-weight:500;white-space:nowrap}
+#score[data-status=won]{color:var(--gold)}
+#sim{gap:7px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums;font-size:14px}
+#panel #run{min-width:80px;color:var(--cyan);font-weight:500}
+#panel #run:disabled{color:var(--muted)}
+#elapsed{width:52px;text-align:right}
+.game #elapsed{width:73px}
+#tools{gap:12px;margin:2px 0}
+#modes{gap:6px;flex:1;justify-content:space-between}
+#panel #modes button{
+ font-size:15px;gap:6px;min-height:44px;min-width:0;flex:1;
+ color:#cdd9e1;--tone:var(--cyan)
+}
+#panel #modes #heat-tool,#panel #modes #burst{--tone:#ff9c83}
+#panel #modes #pull{--tone:#bdaaff}
+#panel #modes #add{--tone:var(--gold)}
+#panel #modes #cool{--tone:#8fe9ff}
+#panel #modes button:hover:enabled,#panel #modes button[aria-pressed=true]{color:var(--tone)}
+#panel #modes button[aria-pressed=true]{box-shadow:inset 0 -2px currentColor}
+#panel #modes button:disabled{opacity:.52}
+#pick{border-left:1px solid #354556;padding-left:12px}
+#species{font:500 15px system-ui,sans-serif;color:var(--paper);background:var(--ink);min-height:44px;border:none;padding:0 6px;min-width:83px}
+#species[data-filter=gold],.gold{color:var(--gold)}
+#species[data-filter=blue],.blue{color:var(--cyan)}
+#species option{color:var(--paper)}
+#lower{flex-wrap:wrap;gap:2px 10px;justify-content:space-between;color:var(--muted);margin:8px 0 0;font-size:14px}
+#hint{color:#d3dfe7}
+#notice{font-size:13px}
+#energy{font-size:14px;color:#bcceda;font-variant-numeric:tabular-nums;white-space:nowrap}
+#ledger{font-size:14px;color:#c4d1da;font-variant-numeric:tabular-nums}
+#ledger div{justify-content:space-between;margin-bottom:4px}
+#ledger b{font-weight:500;color:var(--paper)}
+#deck #repo{position:absolute;z-index:5;left:17%;width:66%;top:66.5%;height:10%}
+@media(max-width:940px){
+ #info{gap:10px}
+ #reading{font-size:15px}
+ #reading b{font-size:18px}
+ #lower{font-size:13px}
+ #panel #modes button{font-size:14px}
+ #energy,#notice{font-size:12px}
+ #panel{width:calc(100vw - 24px)}
+}
+@media(max-width:829px){
+ #modes svg{display:none}
+ #scene-name{font-size:20px}
+ #tools{gap:4px}
+ #pick{padding-left:6px}
+ #score{font-size:14px}
+}
+@media(max-width:759px){
+ :root{--strip:268px}
+ #info{flex-wrap:wrap;gap:0 12px}
+ #sim{margin-left:auto}
+ #reading{flex-basis:100%;justify-content:space-between;order:3}
+ #lower{margin-top:7px;gap:4px}
+ #energy{width:100%;font-size:14px}
+ #transport{gap:7px}
+ #reset{margin-left:0}
+ #reset span{display:none}
+ #panel #modes button{font-size:14px}
+ #panel #modes{gap:0}
+ #panel #modes button svg{display:none}
+ #notes{padding:14px 22px}
+}
+@media(max-width:589px){
+ :root{--strip:310px}
+ #panel{width:calc(100vw - 20px)}
+ #manual{padding:1px 2px}
+ #info{gap:0 6px}
+ #sim{gap:3px;font-size:13px}
+ #tools{margin:6px 0 0;gap:5px}
+ #modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+ #pick{padding-left:5px}
+ #species{font-size:14px;padding:0 2px;min-width:68px}
+ #modes:has(#remove[hidden]){grid-template-columns:repeat(3,minmax(0,1fr))}
+ #panel #modes button{font-size:14px}
+ #reading{margin-bottom:2px;gap:4px;font-size:14px}
+ #reading b{margin-right:1px;font-size:17px}
+ #reading small{font-size:12px}
+ #scene-name{font-size:19px}
+ #panel #run{min-width:70px}
+ #elapsed{width:44px}
+ .game #elapsed{width:64px}
+ #lower{display:grid;gap:4px;margin-top:8px}
+ #energy{font-size:13px}
+ #notice{font-size:12px}
+ #score{font-size:13px}
+ #transport{gap:5px;font-size:13px}
+ .duration{display:none}
+ #panel .game-link{gap:3px;padding:0 3px}
+}
+@media(max-width:389px){
+ #transport{gap:2px}
+ #panel .game-link svg{display:none}
+ #panel #modes button,#score{font-size:12px}
+ #energy{font-size:11.8px}
+ #reading{font-size:13px}
+ #scene-name{font-size:17px}
+ #reading b{font-size:15px}
+ .game #sim{gap:0}
+ .game #scene-name{font-size:15px}
+ .game #elapsed{font-size:12px;width:54px}
+ #species{min-width:60px;font-size:13px}
+}
+@media(max-height:550px) and (min-width:590px){
+ :root{--strip:157px}
+ #panel{width:calc(100vw - 18px)}
+ #info{flex-wrap:nowrap;gap:9px}
+ #transport{gap:6px;height:36px;font-size:13px}
+ #manual{margin:0;padding:0}
+ #scene-name{font-size:17px}
+ #reading{order:0;flex-basis:auto;font-size:13px;gap:12px}
+ #reading b{font-size:15px;margin-right:2px}
+ #reading small{font-size:11px}
+ #sim,#score,#panel #modes button{font-size:13px}
+ #panel #run{min-width:65px}
+ #tools{margin:0}
+ #lower{margin:0;gap:0 5px;font-size:12px}
+ #energy{width:auto;font-size:12px}
+ #notice{font-size:11px}
+ #panel #modes button svg{display:none}
+ #modes{gap:0}
+ #species{font-size:13px;min-width:68px}
+ #info,#modes,#pick,#tools{height:40px}
+ #elapsed{width:44px}
+}
+@media(prefers-reduced-motion:reduce){#transport{transition:none}}
+@media(max-width:359px){#panel .game-link{font-size:12px;padding:0} #panel #help{min-width:38px}}
+#deck[data-tool=pick]{cursor:pointer}
+#ring #brushEdge{opacity:.54}
+#ring #direction{opacity:.78}
+#ring #brushWash{opacity:.38}
+#ring.pressed #brushWash{opacity:1}
+#ring.pressed #brushEdge{opacity:.8}
+#ring.pressed #direction{opacity:1}
+#deck[data-tool=brush]:hover:has(#ring:not([hidden])){cursor:none}
+#deck[data-tool=brush] a:hover{cursor:pointer}
+#ring #cursorTool{filter:drop-shadow(0px 0px 2px #08090b)}
+@media (pointer:coarse){#ring #brushEdge{stroke-width:3}#ring #direction{stroke-width:4}}

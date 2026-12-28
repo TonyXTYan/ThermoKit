@@ -24,7 +24,15 @@ export function settingsLink(href, run, demo = run.demo) {
     opened = settle(model, temperatures, opened);
   }
   const url = new URL(href);
-  url.search = "";
+  url.username = "";
+  url.password = "";
+  // Preserve only shared reading accessibility settings; remove unrelated query state.
+  const reading = new URLSearchParams();
+  for (const [key,allowed] of Object.entries({readingSize:["90","100","120","140","160"],readingMotion:["system","reduce","full"]})) {
+    const values = url.searchParams.getAll(key);
+    if (values.length===1&&allowed.includes(values[0])) reading.set(key,values[0]);
+  }
+  url.search = reading.toString();
   url.hash = demo.name + (query.size ? "?" + query : "");
   return url;
 }

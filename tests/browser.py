@@ -200,7 +200,7 @@ def check_layout(browser):
             # leaves room to its right for Export.
             page.tap("#view-options")
             check_menu(page, "view")
-            page.tap("#large-text")
+            page.tap('input[name="readingSize"][value="120"]')
             assert page.get_attribute("html", "data-large-text") == "true"
             check_menu(page, "view")
             page.tap("#view-done")
@@ -209,7 +209,7 @@ def check_layout(browser):
             check_menu(page, "export")
             page.tap("#export-done")
             page.tap("#view-options")
-            page.tap("#large-text")
+            page.tap('input[name="readingSize"][value="100"]')
             page.tap("#view-done")
             assert page.get_attribute("html", "data-large-text") == "false"
     page.close()

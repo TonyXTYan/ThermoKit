@@ -272,12 +272,12 @@ def check_settings(page):
             svg = page.locator(drawing)
             expect(svg).to_have_attribute("data-theme", "dark" if canvas == "match" else canvas)
             expect(svg).to_have_attribute("data-contrast", str(canvas == "match").lower())
-    page.check("#large-text")
+    page.check('input[name="readingSize"][value="120"]')
     expect(root).to_have_attribute("data-large-text", "true")
     page.keyboard.press("Escape")
     assert page.evaluate("history.length") == entries
     assert page.input_value("#time") == "1.5"
-    view = dict(layout="workbench", theme="contrast", panel="right", canvas="light", largeText="1")
+    view = dict(layout="workbench", theme="contrast", panel="right", canvas="light", readingSize="120")
     assert view.items() <= settings(page.url).items(), page.url
     page.click("#export-options")
     page.click("#share-settings")

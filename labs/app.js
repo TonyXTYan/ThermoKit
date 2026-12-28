@@ -41,7 +41,7 @@ const icons = {
 };
 const icon = name => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${name === "pause" ? 3 : 1.8}"><path d="${icons[name]}"/></svg>`;
 for (const i of document.querySelectorAll("[data-icon]")) i.outerHTML = icon(i.dataset.icon);
-const workbench = installWorkbench(() => render(),() => settingsLink(location.href,run,demo));
+const workbench = installWorkbench(() => render(),() => settingsLink(location.href,run,demo),()=>{if(!workbench.motionAllowed()){playing=motion=false;playback()}});
 const navigate = navigation(labs,workbench.write,openLab);
 const brayton = labs.find(d => d.name === "brayton");
 const burner = labs.find(d => d.name === "combustion");
@@ -213,7 +213,8 @@ function openLab() {
   if (hasGas() && run.params.model !== "ideal") plots.push("corrections");
   plot = plots.includes(request) ? request : defaultPlot();
   $("main").classList.toggle("still", options.get("motion") === "off");
-  const animate = !reduced.matches && options.get("motion") !== "off";
+  workbench.open(options);
+  const animate = workbench.motionAllowed() && options.get("motion") !== "off";
   motion = withParticles() && animate;
   // Saved links name a precise frame, including t=0. Leave it still.
   const autoplay = demo === temperature ? options.get("play")==="on" : options.get("play")!=="off";
@@ -222,7 +223,6 @@ function openLab() {
   newSample();
   root.classList.toggle("embed", options.get("embed") === "1");
   positionControls();
-  workbench.open(options);
   present(plots, options.has("view") ? options.get("view") === "plot" : !!request && plot !== "pv");
   window.scrollTo(0, 0);
 }
@@ -940,7 +940,7 @@ $("#reset").onclick = () => {
   newSample();
   playing = false;
   plot = defaultPlot();
-  motion = withParticles() && !reduced.matches;
+  motion = withParticles() && workbench.motionAllowed();
   view(false);
   syncModel();
   sync();
@@ -1222,6 +1222,14 @@ $("#share").onclick = () => {
   const params = new URLSearchParams({ ...run.params, t: run.t,
     plot: plotCode(), view: $(".stage").classList.contains("show-plot") ? "plot" : "chamber", motion: motion ? "on" : "off" });
   workbench.write(params);
+  // Canonical view preferences come from the resolved workbench, not the incoming URL.
+  url.username = "";
+  url.password = "";
+  url.search = "";
+  for (const [key,allowed] of Object.entries({readingSize:["90","100","120","140","160"],readingMotion:["system","reduce","full"]})) {
+    const values=params.getAll(key);
+    if(values.length===1&&allowed.includes(values[0]))url.searchParams.set(key,values[0]);
+  }
   if (run.recording) run.recording.write(params);
   else if (hasPath() || demo === burner) params.set("loop", loop ? "on" : "off");
   if (demo === burner) {
@@ -1337,12 +1345,7 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 
-reduced.addEventListener("change", () => {
-  if (reduced.matches) {
-    playing = motion = false;
-    playback();
-  }
-});
+
 window.addEventListener("hashchange", openLab);
 openLab();
 requestAnimationFrame(tick);

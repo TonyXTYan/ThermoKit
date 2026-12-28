@@ -1,0 +1,82 @@
+<section id="panel" aria-label="Playback and exploration">
+ <div id="transport">
+  <button id="toggle" type="button" aria-label="Play film" title="Play or pause (Space)">
+   <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+    <path class="play" d="M6 3L21 12L6 21Z"/><path class="pause" d="M5 4H10V20H5ZM14 4H19V20H14Z"/>
+   </svg>
+  </button>
+  <span id="clock" aria-hidden="true">0:00</span>
+  <div class="timeline"><input id="seek" type="range" aria-label="Film time" aria-describedby="seek-help" min="0" max="30" step="0.01" value="0"></div>
+  <span class="duration" aria-hidden="true">0:30</span>
+  <button id="reset" type="button" aria-label="Reset this frame" title="Restore the paused frame (R)" disabled>
+   <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9a8.5 8.5 0 1 1-.3 5M4 3v6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
+   <span>Reset</span>
+  </button>
+  <button id="challenge" class="game-link" type="button" title="Sort a fixed mixture in a separate challenge">
+   <svg width="21" height="19" viewBox="0 0 21 19" aria-hidden="true"><circle cx="4" cy="6" r="3" fill="#ffcf55"/><circle cx="17" cy="13" r="3" fill="#5ad2ff"/><path d="M10.5 1v17" stroke="#a2b1bd" stroke-dasharray="3 2" stroke-width="1.4"/></svg>
+   Sort game</button>
+  <button id="exit" class="game-link" type="button" title="Return to your experiment" hidden>Exit game</button>
+  <button id="help" type="button" aria-label="How to explore" aria-haspopup="dialog" title="How to explore">?</button>
+ </div>
+ <p id="invitation">Pause anywhere to explore</p>
+
+ <div id="manual">
+  <div id="info">
+   <span id="scene-name"></span>
+   <span id="score" aria-live="off" hidden></span>
+   <output id="reading" aria-live="off"></output>
+   <div id="sim"><button type="button" id="run" title="Run or pause simulation (S)">Run sim</button>
+    <span id="elapsed" aria-label="Simulation time">0.0 s</span></div>
+  </div>
+  <div id="tools">
+   <div id="modes" role="group" aria-label="Particle tools">
+    <button type="button" id="auto" aria-pressed="false" aria-keyshortcuts="1" title="Piston, crank or stir (1)"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2L18 13L12 14L9 20Z"/></svg>Auto</button>
+    <button type="button" id="stir" aria-pressed="false" aria-keyshortcuts="2" title="Move nearby particles, keep their velocities (2)"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 7C23 19 4 23 3 12C2 1 18 1 15 11C14 15 9 14 9 11M17 3L18 7L22 5"/></svg>Stir</button>
+    <button type="button" id="burst" aria-pressed="false" aria-keyshortcuts="3" title="Repel with a directed kick (3)"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11H19M7 7L3 11L7 15M15 7L19 11L15 15M11 4V18"/></svg>Push</button>
+    <button type="button" id="pull" aria-pressed="false" aria-keyshortcuts="4" title="Attract with a directed kick (4)"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 11H8M4 7L8 11L4 15M21 11H14M18 7L14 11L18 15M11 4V18"/></svg>Pull</button>
+    <button type="button" id="heat-tool" aria-pressed="false" aria-keyshortcuts="5" title="Randomize and increase relative kinetic energy (5)"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19C11 14 0 11 6 4M11 18C17 12 6 10 12 3M17 19C23 14 12 11 18 4"/></svg>Heat</button>
+    <button type="button" id="cool" aria-pressed="false" aria-keyshortcuts="6" title="Extract relative kinetic energy (6)"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2V20M3 6L19 16M3 16L19 6M8 4L11 7L14 4M8 18L11 15L14 18M3 10L7 9L6 5M19 12L15 13L16 17M6 17L7 13L3 12M16 5L15 9L19 10"/></svg>Cool</button>
+    <button type="button" id="add" aria-pressed="false" aria-keyshortcuts="7" title="Insert particles at the initial RMS speed (7)"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11H18M11 4V18"/></svg>Add</button>
+    <button type="button" id="remove" aria-pressed="false" aria-keyshortcuts="8" title="Remove nearby particles with their kinetic energy (8)"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11H18"/></svg>Remove</button>
+
+   </div>
+   <label id="pick"><span class="sr">Affected species</span>
+    <select id="species" title="Filter all particle tools by species">
+     <option value="both">Both</option>
+     <option value="gold">Gold</option>
+     <option value="blue">Blue</option>
+    </select>
+   </label>
+  </div>
+  <div id="lower">
+   <span id="energy"></span>
+   <span id="hint"></span>
+   <span id="notice"></span>
+  </div>
+  <span id="status" class="sr" aria-live="polite"></span>
+ </div>
+</section>
+<p class="sr" id="seek-help">Seeking holds the film at the chosen time and starts a fresh experiment, exiting any game.</p>
+<p class="sr" id="keys">Space controls the film. S controls the simulation. Tools use 1 through 8. G selects gold, B blue and A both. Arrows act, hold M to aim. Enter applies the brush. R resets. Question mark opens help.</p>
+<dialog id="notes" aria-labelledby="how">
+ <form method="dialog"><button type="submit" aria-label="Close help" autofocus>×</button></form>
+ <h1 id="how">Explore a frame</h1>
+ <p>Tap or press <kbd>Space</kbd> to hold the camera. <b>Pause sim</b> or <kbd>S</kbd> stops the model too. With reduced motion, both start still. <b>Reset</b> (<kbd>R</kbd>) restores the recorded state and clears edits. Seeking starts a new experiment. Play restores the original film and continues.</p>
+ <h2>Sort the mixture</h2>
+ <p>Send <b class="gold">gold left</b> and <b class="blue">blue right</b>. Start with Stir and sweep gold across the middle. Choose Blue above the chamber or in the species menu and sweep the other way. You can plan and edit with the model stopped, or run it to watch the gases remix.</p>
+ <p>Win with at least <b>168 of 192</b> on their correct sides and <i>ln Ω / N ≤ 0.35</i>. The dashed line marks the target. The curve follows effort spent. The game finishes after 60 simulation seconds or 100 effort units. Each tap costs 1. A sweep adds 1 per 120 drawing units. Additional kicks cost 1 each. Each K₀ of work or heat transferred in either direction costs another 10. These points measure game effort, separate from physical work.</p>
+ <p>The game starts with a fixed mixture at 23 s. <b>Reset</b> restarts it. <b>Exit game</b> brings back the experiment you left. Play returns to the film at your original time. Seeking leaves the game.</p>
+ <h2>Choose a tool</h2>
+ <p><b>Auto</b> (1) slides a piston, turns the linked flywheel or stirs dots. <b>Stir</b> (2) moves selected points directly without changing velocity. Tap to swirl. Hold to keep stirring while the model runs. <b>Push</b> (3) and <b>Pull</b> (4) deliver outward or inward kicks. Hold Push to repel, or hold Pull to gather a moving cluster. Guide it with a drag and release to let it coast. Net work W counts energy supplied minus energy recovered as the field slows particles.</p>
+ <p><b>Heat</b> (5) increases and randomizes nearby pairs’ relative motion. <b>Cool</b> (6) reduces it, exporting energy. Hold for a steady exchange while running. Both leave each pair’s mean velocity intact. Q is net energy from that thermal reservoir. Short lines show velocity just after an edit. The simulation clock must be running for any sustained action.</p>
+ <p><b>Add</b> (7) and <b>Remove</b> (8) exchange particles and their kinetic energy with the surroundings in the two-species sandbox. Select Gold, Blue or Both. Before 20 s the partition stays closed and each chamber admits only its own color. Up to 320 particles fit. The opening gas and the game have fixed amounts.</p>
+ <p>Use <kbd>G</kbd>, <kbd>B</kbd> or <kbd>A</kbd> for species. Rings pick out nearby candidates in the selected species. Focus the picture and use arrows to act, <kbd>M</kbd> with arrows to aim, Shift for fine steps and Enter to apply or hold a tool. Hold W with arrows to change handles as the cylinders separate. Tab reaches the controls.</p>
+ <h2>Energy ledger</h2>
+ <div id="ledger"></div>
+ <p>All energy terms in the two-species strip use K₀ as the unit. Flow is energy in minus energy out with particles. Each model particle has unit mass. K is kinetic energy, with initial value K₀. K changes by directed work W, thermal exchange Q, net energy carried by particles and, for the piston, the prescribed stroke. Motion of the whole cloud contributes to K. Fluctuation energy subtracts the center-of-mass motion.</p>
+ <p>The opening dots are tracers of a fixed 1/30 mol. P* and T* are the <b>equilibrium equivalents</b> if all modeled kinetic energy, including kicks, were randomized. P* follows PV = nRT. Neither value measures local temperature. Stroke includes the imposed thermal change. The energy range is 0.22–1.5 times the stroke value. Other particle fields cap K at 6 K₀.</p>
+ <p>The engine uses 900 and 300 K zones and one crank with 90° lead. The gases that appear during separation begin a distinct mixing model. The finale uses elastic disks.</p>
+ <h2>What does the curve count?</h2>
+ <p>Left counts are a gold and b blue. For totals A and B, Ω = C(A,a) C(B,b). The curve shows ln Ω / (A + B). An empty chamber pair has no value. Gold traces the recorded past and cyan shows the live experiment in seconds from pause. In the game gold marks the target.</p>
+ <p>This counts side assignments only. Sorting uses external control and information. Cooling transfers energy out. A falling count says nothing about a decrease in the total thermodynamic entropy of an isolated system.</p>
+</dialog>

@@ -1,0 +1,11 @@
+\documentclass[aspectratio=169]{beamer}
+\usepackage[short,style=intro]{texcast}
+\tcSetDark{keep}
+\tcSetControls{prev,next,play,motion}
+\begin{document}
+\begin{tcslide}[steps=2,transition=none,layout=plain,name=heat]{}
+  \Component[in=page,align=south west,width=160,height=90,behind,id=heat,
+    script={backend.js,letters.js,scene.js},params={time=0},
+    at={2}{time=30,duration=30,ease=linear}]{thermo-take}
+\end{tcslide}
+\end{document}

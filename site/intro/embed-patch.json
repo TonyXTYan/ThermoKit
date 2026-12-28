@@ -1,0 +1,77 @@
+{
+  "source_blob": "119bd85d0f7908f644fa4871f325b9c1f72afc16",
+  "output_blob": "eb5bc0399c37d8657137c7c2df2035d954f195ea",
+  "hunks": [
+    {
+      "at": 423,
+      "remove": [
+        "</style></head><body><script>window.TeXCast=Object.assign(window.TeXCast||{},{barDefault:\"prev,next,play,motion\"});</script><main id=\"deck\"><section class=\"slide tc-clear\" style=\"background:#08090B\" id=\"heat\" data-number=\"1\" data-transition=\"none\" data-dark=\"keep\" data-anims=\"[]\" data-tweens=\"[{&quot;tween&quot;: &quot;heat&quot;, &quot;slide&quot;: &quot;heat&quot;, &quot;kind&quot;: &quot;component&quot;, &quot;component&quot;: &quot;thermo-take&quot;, &quot;script&quot;: &quot;backend.js,letters.js,scene.js&quot;, &quot;steps&quot;: 2, &quot;samples&quot;: 0, &quot;from&quot;: 1, &quot;until&quot;: null, &quot;x&quot;: 0, &quot;y&quot;: 0, &quot;w&quot;: 160.14, &quot;h&quot;: 90.14, &quot;canvas&quot;: [160, 90], &quot;behind&quot;: true, &quot;background&quot;: &quot;08090B&quot;, &quot;tracks&quot;: {&quot;time&quot;: {&quot;type&quot;: &quot;number&quot;, &quot;initial&quot;: 0, &quot;keys&quot;: [{&quot;step&quot;: 2, &quot;value&quot;: 30, &quot;ease&quot;: &quot;linear&quot;, &quot;duration&quot;: 30}]}}}]\" role=\"group\" aria-roledescription=\"slide\" aria-label=\"Slide 1\"><img class=\"step\" alt=\"\" src=\"data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB3aWR0aD0iNDUzLjU0MyIgaGVpZ2h0PSIyNTUuMTE4IiB2aWV3Qm94PSIwIDAgNDUzLjU0MyAyNTUuMTE4Ij4KPC9zdmc+Cg==\"><img class=\"step\" alt=\"\" src=\"data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB3aWR0aD0iNDUzLjU0MyIgaGVpZ2h0PSIyNTUuMTE4IiB2aWV3Qm94PSIwIDAgNDUzLjU0MyAyNTUuMTE4Ij4KPC9zdmc+Cg==\"><div class=\"tc-text\"><div data-step=\"2\" hidden>Entropy Works"
+      ],
+      "replace": [
+        "</style><script>if(new URLSearchParams(location.search).get(\"embed\")===\"1\")document.documentElement.classList.add(\"intro-embed\")</script><style>html.intro-embed,html.intro-embed body{width:100%;height:100%;min-height:0;overflow:hidden;margin:0}html.intro-embed body{display:flex;align-items:center;justify-content:center}html.intro-embed #deck{width:min(100vw,calc(100dvh * 16 / 9));height:auto;max-width:none;aspect-ratio:16/9;flex:none;pointer-events:none}html.intro-embed #panel,html.intro-embed #notes{display:none!important}</style></head><body><script>window.TeXCast=Object.assign(window.TeXCast||{},{barDefault:\"prev,next,play,motion\"});</script><main id=\"deck\"><section class=\"slide tc-clear\" style=\"background:#08090B\" id=\"heat\" data-number=\"1\" data-transition=\"none\" data-dark=\"keep\" data-anims=\"[]\" data-tweens=\"[{&quot;tween&quot;: &quot;heat&quot;, &quot;slide&quot;: &quot;heat&quot;, &quot;kind&quot;: &quot;component&quot;, &quot;component&quot;: &quot;thermo-take&quot;, &quot;script&quot;: &quot;backend.js,letters.js,scene.js&quot;, &quot;steps&quot;: 2, &quot;samples&quot;: 0, &quot;from&quot;: 1, &quot;until&quot;: null, &quot;x&quot;: 0, &quot;y&quot;: 0, &quot;w&quot;: 160.14, &quot;h&quot;: 90.14, &quot;canvas&quot;: [160, 90], &quot;behind&quot;: true, &quot;background&quot;: &quot;08090B&quot;, &quot;tracks&quot;: {&quot;time&quot;: {&quot;type&quot;: &quot;number&quot;, &quot;initial&quot;: 0, &quot;keys&quot;: [{&quot;step&quot;: 2, &quot;value&quot;: 30, &quot;ease&quot;: &quot;linear&quot;, &quot;duration&quot;: 30}]}}}]\" role=\"group\" aria-roledescription=\"slide\" aria-label=\"Slide 1\"><img class=\"step\" alt=\"\" src=\"data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB3aWR0aD0iNDUzLjU0MyIgaGVpZ2h0PSIyNTUuMTE4IiB2aWV3Qm94PSIwIDAgNDUzLjU0MyAyNTUuMTE4Ij4KPC9zdmc+Cg==\"><img class=\"step\" alt=\"\" src=\"data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB3aWR0aD0iNDUzLjU0MyIgaGVpZ2h0PSIyNTUuMTE4IiB2aWV3Qm94PSIwIDAgNDUzLjU0MyAyNTUuMTE4Ij4KPC9zdmc+Cg==\"><div class=\"tc-text\"><div data-step=\"2\" hidden>Entropy Works"
+      ]
+    },
+    {
+      "at": 2932,
+      "remove": [],
+      "replace": [
+        "const embed=new URLSearchParams(location.search).get('embed')==='1';",
+        "let emitEmbed=()=>{};"
+      ]
+    },
+    {
+      "at": 2937,
+      "remove": [
+        "let running=!mq.matches,simLast=null,simCarry=0,mode='auto';"
+      ],
+      "replace": [
+        "let running=!embed&&!mq.matches,simLast=null,simCarry=0,mode='auto';"
+      ]
+    },
+    {
+      "at": 3250,
+      "remove": [
+        " playing=false;stopClock();prepare();"
+      ],
+      "replace": [
+        " playing=false;stopClock();prepare();emitEmbed();"
+      ]
+    },
+    {
+      "at": 3370,
+      "remove": [],
+      "replace": [
+        " if(embed){e.stopPropagation();return}"
+      ]
+    },
+    {
+      "at": 3439,
+      "remove": [
+        "mq.addEventListener('change',e=>{if(e.matches){wasRunning=false;if(saved)saved.running=false;setRun(false);pause()}});",
+        "document.addEventListener('physics-kit-reading-change',e=>{if(e.detail?.resolvedMotion==='reduce'){wasRunning=false;if(saved)saved.running=false;setRun(false);pause()}});"
+      ],
+      "replace": [
+        "mq.addEventListener('change',e=>{if(!embed&&e.matches){wasRunning=false;if(saved)saved.running=false;setRun(false);pause()}});",
+        "document.addEventListener('physics-kit-reading-change',e=>{if(!embed&&e.detail?.resolvedMotion==='reduce'){wasRunning=false;if(saved)saved.running=false;setRun(false);pause()}});"
+      ]
+    },
+    {
+      "at": 3443,
+      "remove": [
+        "if(direct||mq.matches||time>=end)seek(time);else play();"
+      ],
+      "replace": [
+        "if(embed){",
+        " root.inert=true;",
+        " running=false;seek(0);",
+        " const send=()=>{if(parent!==window)parent.postMessage({type:'physics-intro-state',ready:true,playing:!document.hidden&&seen&&(playing||running&&!!study&&time>=end),time:Math.min(end,time),duration:end,tail:time>=end},location.origin)};",
+        " emitEmbed=send;",
+        " const hold=()=>{running=false;if(playing)pause();else{stopClock();if(study)describe()}send()};",
+        " const go=()=>{running=true;if(time>=end){if(!study)prepare();setRun(true)}else if(!playing)play();send()};",
+        " addEventListener('message',e=>{if(e.source!==parent||e.origin!==location.origin||e.data?.type!=='physics-intro-command')return;switch(e.data.action){case 'play':go();break;case 'pause':hold();break;case 'replay':hold();seek(0);go();break;}});",
+        " document.addEventListener('visibilitychange',send);setInterval(send,250);send();",
+        "}else if(direct||mq.matches||time>=end)seek(time);else play();"
+      ]
+    }
+  ]
+}

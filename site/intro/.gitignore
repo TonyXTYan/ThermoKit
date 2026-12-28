@@ -1,0 +1,4 @@
+/intro/build/
+/verification/*
+!/verification/environment.txt
+/reference/lab.html

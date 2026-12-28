@@ -1,0 +1,37 @@
+/* V48 native source excerpts are the star of the paired card. No fake
+   API, no ellipsis or syntax-changing compression; long values can wrap
+   at narrow viewports and the source remains selectable. */
+.kit-home-v48{--code-bg:#f3f6fa;--code-edge:#cfd8e2;--code-fg:#1b3958}
+:root[data-theme=dark] .kit-home-v48{--code-bg:#111b28;--code-edge:#34465b;--code-fg:#cae1ff}
+:root[data-contrast=true] .kit-home-v48{--code-bg:Canvas;--code-edge:CanvasText;--code-fg:CanvasText}
+:root[data-layout=plain] .kit-home-v48{--code-bg:transparent}
+.kit-home-v48 .excerpt-note{font:.8rem/1.4 system-ui,sans-serif;margin:-.35rem 0 .55rem;color:var(--soft,inherit)}
+.kit-home-v48 .pair-copy .pair-lead{margin:.1rem 0 .25rem;font:.85rem/1.35 system-ui,sans-serif}
+.kit-home-v48 .pair-copy pre.pair-code{
+  display:block;box-sizing:border-box;min-width:0;max-width:100%;margin:.18rem 0 .32rem;
+  padding:.32rem .48rem;background:var(--code-bg);border:1px solid var(--code-edge);
+  border-radius:var(--corner,4px);color:var(--code-fg);font:400 .8rem/1.28 ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible;tab-size:2;
+}
+.kit-home-v48 .pair-copy .pair-code code{font:inherit;white-space:inherit;overflow-wrap:inherit;color:inherit;background:none;border:none;padding:0;display:inline}
+:root[data-layout=plain] .kit-home-v48 .pair-copy pre.pair-code{border-radius:0}
+.kit-home-v48 .pair-copy .pair-links{gap:.1rem .6rem}
+.kit-home-v48[data-showcase-layout=rows] .pair-copy .pair-lead{font:.98rem/1.45 system-ui,sans-serif;margin:.25rem 0 .4rem}
+.kit-home-v48[data-showcase-layout=rows] .pair-copy pre.pair-code{font-size:.94rem;line-height:1.5;padding:.55rem .7rem;margin:.35rem 0 .5rem;max-width:70ch}
+.kit-home-v48[data-showcase-layout=rows] .pair-copy .pair-detail{font:.93rem/1.45 system-ui,sans-serif}
+@media(min-width:861px) and (max-height:820px){
+  :root:is([data-font-size="90"],[data-font-size="100"]) .kit-home-v48:not([data-showcase-layout=rows]) .compact-intro{padding-bottom:.55rem}
+  :root:is([data-font-size="90"],[data-font-size="100"]) .kit-home-v48:not([data-showcase-layout=rows]) .paired-showcases{padding-block:.55rem}
+  :root:is([data-font-size="90"],[data-font-size="100"]) .kit-home-v48:not([data-showcase-layout=rows]) .pair-copy pre.pair-code{padding:.23rem .42rem;margin:.15rem 0 .25rem}
+  :root:is([data-font-size="90"],[data-font-size="100"]) .kit-home-v48:not([data-showcase-layout=rows]) .excerpt-note{margin:-.35rem 0 .4rem}
+}
+@media(max-width:860px){
+  .kit-home-v48 .pair-copy .pair-lead{font-size:.95rem}
+  .kit-home-v48 .pair-copy pre.pair-code{font-size:.88rem}
+  .kit-home-v48 .pair-copy .pair-detail{font:.92rem/1.45 system-ui,sans-serif}
+}
+.kit-home-v48 .excerpt-note{padding:0;text-indent:0}
+@media(min-width:861px) and (max-height:820px){
+  :root:is([data-font-size="90"],[data-font-size="100"]) .kit-home-v48:not([data-showcase-layout=rows]) .compact-home-content{padding-bottom:.15rem}
+  :root:is([data-font-size="90"],[data-font-size="100"]) .kit-home-v48:not([data-showcase-layout=rows]) .excerpt-note{margin:-.45rem 0 .25rem}
+}

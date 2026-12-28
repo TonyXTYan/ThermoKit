@@ -14,53 +14,53 @@ button,select,input { font-family:var(--sans) }
 header { position:sticky; top:0; z-index:3; background:var(--paper); border-bottom:1px solid var(--line) }
 .lab-bar,.lab-actions,.intro { display:flex; align-items:center; gap:8px }
 .lab-bar { padding:7px var(--page-gutter); min-height:50px }
-.brand { flex:none; font-size:17px; font-weight:600; gap:8px; padding:0 8px; margin:0 10px 0 -8px; border-color:transparent }
+.brand { flex:none; font-size:calc(17px * var(--reading-scale,1)); font-weight:600; gap:8px; padding:0 8px; margin:0 10px 0 -8px; border-color:transparent }
 .brand svg { color:var(--soft) }
-.lab-bar label { color:var(--soft); font-size:14px }
+.lab-bar label { color:var(--soft); font-size:calc(14px * var(--reading-scale,1)) }
 #lab-picker { width:clamp(164px,20vw,300px); height:36px; background:var(--paper); text-overflow:ellipsis }
 .lab-actions { margin-left:auto; flex:none }
-.lab-actions button { padding-inline:10px; font-size:14px; background:var(--paper) }
+.lab-actions button { padding-inline:10px; font-size:calc(14px * var(--reading-scale,1)); background:var(--paper) }
 #guide { border-color:transparent }
 .lab-actions button:has(svg) svg { width:16px }
 .intro { border-top:1px solid var(--line); padding:11px var(--page-gutter); gap:24px }
-.intro h1 { flex:none; max-width:42%; font:500 clamp(23px,2vw,30px)/1.15 var(--prose) }
-.intro p { font:15px/1.4 var(--prose); color:var(--text); text-wrap:pretty; max-width:94ch }
+.intro h1 { flex:none; max-width:42%; font:500 clamp(calc(23px * var(--reading-scale,1)),2vw,calc(30px * var(--reading-scale,1)))/1.15 var(--prose) }
+.intro p { font:calc(15px * var(--reading-scale,1))/1.4 var(--prose); color:var(--text); text-wrap:pretty; max-width:94ch }
 .column .intro { border:none; padding:0 }
 .column .intro h1 { max-width:100% }
 
 /* The view and export panels never take space from the simulation. */
 .lab-menu { position:fixed; inset:auto; margin:0; z-index:10; padding:16px; width:min(366px,100% - 16px);
-  right:clamp(8px,var(--anchor-gap,8px),100% - 366px - 8px);
-  max-height:calc(100dvh - 68px); overflow:auto; overscroll-behavior:contain; background:var(--paper);
-  color:var(--ink); border:1px solid var(--edge); border-radius:var(--corner); font:15px/1.45 var(--prose);
+  right:8px;
+  max-height:calc(100dvh - 16px); overflow:auto; overscroll-behavior:contain; background:var(--paper);
+  color:var(--ink); border:1px solid var(--edge); border-radius:var(--corner); font:calc(15px * var(--reading-scale,1))/1.45 var(--prose);
   box-shadow:0 5px 20px #0003 }
 .lab-menu fieldset { border:0; border-top:1px solid var(--line); margin:0 0 13px; padding:4px 0 0 }
-.lab-menu legend,.lab-menu h2 { font:600 16px/1.35 var(--prose); padding:0 8px 0 0 }
+.lab-menu legend,.lab-menu h2 { font:600 calc(16px * var(--reading-scale,1))/1.35 var(--prose); padding:0 8px 0 0 }
 .lab-menu label { display:inline-flex; gap:6px; align-items:center; min-height:30px; cursor:pointer; margin-right:10px }
 .lab-menu input:is([type=radio],[type=checkbox]) { width:16px; height:16px; margin:0; accent-color:var(--ink) }
 .lab-menu .canvas-choice { display:flex; margin:7px 0 0; gap:12px }
-.lab-menu p { margin:6px 0; font-size:14px; line-height:1.4 }
+.lab-menu p { margin:6px 0; font-size:calc(14px * var(--reading-scale,1)); line-height:1.4 }
 .lab-menu .done { display:flex; margin-left:auto; min-width:74px; background:var(--ink); color:var(--paper) }
 .lab-menu section { margin-bottom:14px; border-bottom:1px solid var(--line); padding-bottom:14px }
 .lab-menu section button { margin-top:5px; padding-inline:9px; min-height:38px }
 .lab-menu .buttons { gap:4px; margin-top:3px }
 #settings-url { display:block; width:100%; margin-top:10px; background:var(--well); padding:6px;
-  border:1px solid var(--edge); border-radius:var(--corner); font:14px/1.4 var(--numbers); cursor:text }
+  border:1px solid var(--edge); border-radius:var(--corner); font:calc(14px * var(--reading-scale,1))/1.4 var(--numbers); cursor:text }
 #copy-status:empty { display:none }
 :root:has(#view-menu:popover-open) #view-options,:root:has(#export-menu:popover-open) #export-options {
   background:var(--trough); border-color:var(--ink) }
 
-.column { gap:15px; font:15px/1.45 var(--prose); background:var(--well) }
-.column h2 { font:600 17px/1.25 var(--prose) }
+.column { gap:15px; font:calc(15px * var(--reading-scale,1))/1.45 var(--prose); background:var(--well) }
+.column h2 { font:600 calc(17px * var(--reading-scale,1))/1.25 var(--prose) }
 .column p { line-height:1.45 }
 .column .numbers { border-top:1px solid var(--line); padding-top:12px }
 .column :is(select,.kelvin input) { background:var(--paper) }
 #controls { gap:9px }
 #controls output,.kelvin input,dd[data-reading-role=number],#moment,#readings dd {
   font-family:var(--numbers); font-variant-numeric:tabular-nums; letter-spacing:-.025em }
-#readings dd { font-size:14px }
-#controls output { text-align:right; font-size:13px }
-dd[data-reading-role=number] { font-size:14px }
+#readings dd { font-size:calc(14px * var(--reading-scale,1)) }
+#controls output { text-align:right; font-size:calc(13px * var(--reading-scale,1)) }
+dd[data-reading-role=number] { font-size:calc(14px * var(--reading-scale,1)) }
 dd[data-reading-role=status] { color:var(--text) }
 dl>div:has(dd[data-reading-role=prose]) { display:block }
 dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty }
@@ -84,7 +84,7 @@ dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty
   .column { padding:14px 16px 26px }
   .stage { padding:12px 2vw; gap:clamp(10px,calc(6svh - 34px),30px) }
   #controls .control { gap:2px }
-  .control select { min-height:32px; height:32px; font-size:14px }
+  .control select { min-height:32px; height:32px; font-size:calc(14px * var(--reading-scale,1)) }
   .control button { min-height:30px }
   .control :is(input[type=range]:not(#thermal-key)) { height:22px }
   .control input:not(#thermal-key)::-webkit-slider-thumb { width:16px; height:16px }
@@ -99,7 +99,7 @@ dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty
   .stage { gap:8px; padding-block:9px }
   .law { gap:5px }
   .intro { padding-block:8px }
-  .intro p { font-size:14px }
+  .intro p { font-size:calc(14px * var(--reading-scale,1)) }
   .stage button { min-height:32px }
   .stats #equation svg { max-height:63px }
   .views button { min-height:29px }
@@ -109,22 +109,22 @@ dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty
   .lab-actions button span span { display:none }
   .intro { display:block; border:none; padding:18px var(--gutter) 0; background:var(--well) }
   [data-layout=plain] .intro { background:var(--paper) }
-  .intro h1 { max-width:100%; font-size:22px }
+  .intro h1 { max-width:100%; font-size:calc(22px * var(--reading-scale,1)) }
   .intro p { margin:4px 0 0 }
   .column { gap:14px 30px }
   .column .numbers { border-top:none; padding-top:0 }
-  #readings dd { font-size:13px }
+  #readings dd { font-size:calc(13px * var(--reading-scale,1)) }
 }
 @media(max-width:840px) {
   #show-panel span,#guide span { display:none }
 }
 @media(max-width:700px) {
   .lab-bar { padding:6px 10px; gap:6px }
-  .brand { font-size:15px; padding:0 3px; margin:0; gap:5px; border:none }
+  .brand { font-size:calc(15px * var(--reading-scale,1)); padding:0 3px; margin:0; gap:5px; border:none }
   .lab-bar label { display:none }
-  #lab-picker { width:auto; flex:1; height:38px; padding-inline:5px; font-size:16px }
+  #lab-picker { width:auto; flex:1; height:38px; padding-inline:5px; font-size:calc(16px * var(--reading-scale,1)) }
   .lab-actions { gap:4px }
-  .lab-actions button { padding-inline:7px; min-height:38px; font-size:13px; gap:4px }
+  .lab-actions button { padding-inline:7px; min-height:38px; font-size:calc(13px * var(--reading-scale,1)); gap:4px }
   #guide,#show-panel { width:36px; padding:0 }
   .lab-menu label { min-height:36px }
 }
@@ -137,12 +137,12 @@ dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty
   .lab-bar { padding-inline:6px; gap:3px }
   .brand svg { display:none }
   .lab-actions button { width:32px }
-  #lab-picker { font-size:14px }
+  #lab-picker { font-size:calc(14px * var(--reading-scale,1)) }
   #guide,#show-panel { width:32px }
 }
 
-[data-large-text=true] :is(.column,.lab-menu,.column p,.lab-menu p,.control,.intro p,#controls output,dd[data-reading-role],#readings dd) { font-size:17px }
-[data-large-text=true] :is(button,select,.control input,#moment) { min-height:41px; font-size:16px }
+
+[data-large-text=true] :is(button,select,.control input,#moment) { min-height:41px }
 [data-large-text=true] .stage { position:relative; top:0; height:auto; min-height:0 }
 [data-large-text=true] .instruments { flex:none; grid-template-rows:auto }
 [data-large-text=true] :is(#stage,#chart) { flex:none; height:clamp(205px,33vw,384px); max-height:none }
@@ -164,7 +164,7 @@ dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty
 #gallery[open] { display:flex; flex-direction:column }
 .gallery-head,#gallery-filters { display:flex; align-items:center; gap:4px }
 .gallery-head { padding:12px 20px; border-bottom:1px solid var(--line); gap:24px }
-.gallery-head h2 { font:600 21px/1.2 var(--prose) }
+.gallery-head h2 { font:600 calc(21px * var(--reading-scale,1))/1.2 var(--prose) }
 #gallery-close { margin-left:auto; width:38px; padding:0; border-color:transparent }
 #gallery-filters button { color:var(--text); padding:0 12px; border-color:transparent }
 #gallery-filters button[aria-pressed=true] { color:var(--paper); background:var(--ink) }
@@ -174,11 +174,11 @@ dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty
 #gallery-grid a {
   display:flex; flex-direction:column; align-items:center; gap:6px; text-decoration:none;
   padding:7px 5px 9px; border:1px solid var(--line); border-radius:var(--corner);
-  font:500 15px/1.3 var(--prose); color:var(--ink); text-align:center }
+  font:500 calc(15px * var(--reading-scale,1))/1.3 var(--prose); color:var(--ink); text-align:center }
 #gallery-grid svg { display:block; width:100%; height:auto; aspect-ratio:1.8; pointer-events:none }
 #gallery-grid a:hover { border-color:var(--soft); background:var(--well) }
 #gallery-grid a[aria-current] { color:var(--blue); border-color:currentColor; font-weight:700; box-shadow:inset 0 0 0 1px }
-[data-large-text=true] #gallery-grid a { font-size:18px }
+
 html:has(#gallery[open]) .stage * { animation-play-state:paused }
 @media(max-width:700px) {
   #gallery { width:100%; height:100%; max-width:100%; max-height:100dvh; border:0; border-radius:0 }
@@ -186,5 +186,35 @@ html:has(#gallery[open]) .stage * { animation-play-state:paused }
   #gallery-filters { width:100%; order:1 }
   #gallery-filters button { padding-inline:4px; flex:auto; min-height:40px }
   #gallery-grid { grid-template-columns:repeat(auto-fill,minmax(min(136px,47%),1fr)); padding:12px; gap:10px }
-  #gallery-grid a { font-size:14px }
+  #gallery-grid a { font-size:calc(14px * var(--reading-scale,1)) }
 }
+
+
+[data-large-text=true] :is(.lab-bar,.lab-actions,.views,.transport .buttons){flex-wrap:wrap}
+[data-large-text=true] #lab-picker{min-width:0;max-width:100%}
+[data-large-text=true] .lab-menu label{white-space:normal}
+@media(max-width:700px){
+  [data-large-text=true] #readings{grid-template-columns:repeat(2,minmax(0,1fr))}
+  [data-large-text=true] #readings>div{min-width:0}
+  [data-large-text=true] #readings>div :is(dt,dd){white-space:normal;min-width:0;max-width:100%;overflow-wrap:anywhere}
+  [data-large-text=true] #compare{min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+  [data-large-text=true] #compare :is(td,th):not(:first-child){white-space:nowrap}
+  [data-large-text=true] #compare:focus-visible{outline-offset:-2px}
+}
+@media(max-width:420px){
+  :is([data-font-size="140"],[data-font-size="160"]) .lab-bar{display:grid;grid-template-columns:minmax(0,1fr) auto}
+  :is([data-font-size="140"],[data-font-size="160"]) .lab-bar .brand{grid-row:1;grid-column:1;justify-self:start}
+  :is([data-font-size="140"],[data-font-size="160"]) .lab-actions{grid-row:1;grid-column:2;margin-left:0;justify-content:flex-end;max-width:100%}
+  :is([data-font-size="140"],[data-font-size="160"]) #lab-picker{grid-row:2;grid-column:1/-1;width:100%;min-width:0}
+}
+html[data-detached=true] main{grid-template-columns:minmax(0,1fr)}
+html[data-detached=true] main>.stage{grid-area:auto;width:100%;max-width:1500px;justify-self:center}
+html[data-detached=true] main>.column{display:none!important}
+#detach-status{margin:4px 0;color:var(--text)}
+body.detached-panel{min-height:100vh;margin:0}
+body.detached-panel .detached-toolbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:var(--paper);border-bottom:1px solid var(--line)}
+body.detached-panel .detached-toolbar button{min-height:36px}
+body.detached-panel .column{display:grid;grid-template-columns:minmax(0,1fr);min-height:0;padding:12px 14px;gap:14px;overflow-wrap:anywhere}
+body.detached-panel #controls{min-width:0}
+body.detached-panel :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:450px){body.detached-panel .detached-toolbar button{min-height:44px}}

@@ -1,0 +1,6 @@
+{"texcast":"0.1.0","mode":"slides","job":"intro"}
+{"bar":"prev,next,play,motion"}
+{"slide":"heat","number":"1","steps":2,"layout":"plain","status":"none","transition":"none","dark":"keep","part":""}
+{"tween":"heat","slide":"heat","kind":"component","component":"thermo-take","script":"backend.js,letters.js,scene.js","steps":2,"samples":0,"from":1,"until":null,"x":0,"y":0,"w":160.15,"h":90.14,"canvas":[160,90],"behind":true,"background":"08090B","tracks":{"time":{"type":"number","initial":0,"keys":[{"step":2,"value":30,"ease":"linear","duration":30}]}}}
+{"page":1,"slide":"heat","step":1}
+{"page":2,"slide":"heat","step":2}
