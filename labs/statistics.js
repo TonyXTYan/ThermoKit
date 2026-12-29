@@ -8,5 +8,7 @@ import { lattice } from "./lattice.js";
 import { quantumLab } from "./quantum.js";
 import { radiationLab } from "./radiation.js";
 import { phases } from "./phases.js";
+import { feedbackLab } from "./feedback.js";
+import { bosonsLab } from "./bosons.js";
 
-export const statistics = [entropy,mixing,boltzmannLab,brownian,ising,lattice,quantumLab,radiationLab,phases];
+export const statistics = [entropy,mixing,boltzmannLab,brownian,ising,lattice,quantumLab,radiationLab,phases,feedbackLab,bosonsLab];

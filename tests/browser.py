@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 bundle = Path(__file__).resolve().parents[1] / "dist" / "index.html"
 address = "http://localhost/thermokit/"
 errors = []
-statistics = ("entropy", "mixing", "boltzmann", "brownian", "ising", "lattice", "quantum", "radiation", "phases")
+statistics = ("entropy", "mixing", "boltzmann", "brownian", "ising", "lattice", "quantum", "radiation", "phases", "feedback", "bosons")
 
 
 def serve(route):
@@ -232,7 +232,7 @@ def check_statistics(browser, mobile=False):
         assert page.is_visible("#stage") and page.is_hidden("#rotate")
         assert page.locator("#equation svg path").count() > 1
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
-        assert page.is_visible("#timeline") == (name not in ("radiation", "phases"))
+        assert page.is_visible("#timeline") == (name not in ("radiation", "phases", "feedback", "bosons"))
         assert page.is_hidden("#loop")
         assert page.is_visible("#record-bar") == page.is_visible("#timeline")
         if page.is_visible("#timeline"):
@@ -254,6 +254,16 @@ def check_statistics(browser, mobile=False):
             assert before == page.inner_text("#energy")
             page.fill("#stat-radius", "1")
             assert page.input_value("#time") == "3" and page.inner_text("#energy") != before
+        elif name == "feedback":
+            activate('#stat-act button[value="never"]')
+            assert "0.000 kT" in page.inner_text("#energy")
+            activate("#stat-presets button:last-child")
+            assert "0.000 nats" in page.inner_text("#energy")
+        elif name == "bosons":
+            activate("#stat-presets button:first-child")
+            assert "0.250" in page.inner_text("#energy")
+            page.fill("#stat-theta", "3")
+            assert "0.250" in page.inner_text("#energy")
         elif name == "mixing":
             activate('#stat-mode button[value="same"]')
             assert "0.00 kB" in page.inner_text("#energy")

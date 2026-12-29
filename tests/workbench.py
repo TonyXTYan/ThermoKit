@@ -14,7 +14,7 @@ LABS = (
     "ideal-gas", "temperature", "first-law", "carnot", "engines", "four-stroke",
     "stirling", "brayton", "combustion", "ramjet", "staged-combustion", "rankine",
     "refrigeration", "vortex", "entropy", "mixing", "boltzmann", "brownian",
-    "ising", "lattice", "quantum", "radiation", "phases",
+    "ising", "lattice", "quantum", "radiation", "phases", "feedback", "bosons",
 )
 
 

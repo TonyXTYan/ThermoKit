@@ -2,6 +2,7 @@
 // Each link points to the exact Lean source used to check the statement.
 // Only results already published on Pages get a separate reference link.
 const kit = "8147a926106cb1f310cbef637a4bd9d0f12a1c1c";
+const finite = "c440f9ecea642a027a2a0fc9f9bbb0b07c780f8a";
 const stat = "59797c1f292a12566f84f9a18bdd12f1c62e5444";
 const library = "PhyslibStatisticalMechanics";
 const repository = "physlib_StatisticalMechanics";
@@ -10,8 +11,8 @@ function source(repo, revision, path, line, theorem) {
   return Object.freeze({theorem, path, line, revision,
     url:"https://github.com/TonyXTYan/" + repo + "/blob/" + revision + "/" + path + "#L" + line});
 }
-function local(file, line, name) {
-  return source("ThermoKit", kit, "lean/ThermoKit/" + file + ".lean", line, "ThermoKit." + name);
+function local(file, line, name, revision = kit) {
+  return source("ThermoKit", revision, "lean/ThermoKit/" + file + ".lean", line, "ThermoKit." + name);
 }
 function external(file, line, name, published = false) {
   const path = library + "/" + file, theorem = library + "." + name;
@@ -118,6 +119,12 @@ export const equations = Object.freeze([
   entry("lattice","half",tex`\langle N\rangle=|V|/2\iff\mu=-d\epsilon/2`,
     "Finite nonempty regular lattice gas of degree d at positive inverse temperature with pair energy −ε.",
     external("Ensembles/LatticeGas",147,"LatticeGas.meanNumber_half_iff",true)),
+  entry("feedback","swap",tex`W_{\mathrm{out}}=\Delta(p-e)`,
+    "Swap on every excited report. Thermal excitation probability p, symmetric bit error e. The lab disables the swap when e ≥ p.",
+    local("Finite",18,"Feedback.swap_work",finite)),
+  entry("bosons","shell",tex`P(n_0=n\mid E)=\Omega(E,n)/\Omega(E)`,
+    "Nonempty energy shell with the same nonzero Gibbs weight for each configuration.",
+    local("Finite",35,"Bosons.shell_conditioning",finite)),
   entry("quantum","bose",tex`m=(e^x-1)^{-1},\quad\mathrm{Var}(n)=m(1+m)`,
     "One unrestricted boson mode with additive energy. x = (ε−μ)/(kBT) must be positive.",
     external("Ensembles/QuantumModes",95,"QuantumModes.bose_mean"),

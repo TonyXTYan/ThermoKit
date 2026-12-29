@@ -9,13 +9,13 @@ to quantum gases and thermal light.
 [Browse the documentation](docs/README.md) · [Run a worked example](docs/examples.md) · [Find the evidence for a lab](docs/verification.md#per-lab-inventory)
 
 For offline use, open [dist/index.html](dist/index.html) in a browser. Download the raw file
-if you are reading this on GitHub. The single file contains all 23 experiments,
+if you are reading this on GitHub. The single file contains all 25 experiments,
 diagrams, property tables, guides and credits. You can use it offline without
 installing software or fetching submodules.
 
 [Physics and limits](#physics-and-limits) · [TeXCast slides](#texcast-slides) · [Build and check](#build-and-check) · [Physics verification](#physics-verification) · [Credits](#credits)
 
-Tap **ThermoKit** at the top left to browse all 23 simulations by thumbnail.
+Tap **ThermoKit** at the top left to browse all 25 simulations by thumbnail.
 Choose a picture to open its lab. Close the gallery or select the highlighted
 picture to continue the current experiment.
 
@@ -52,6 +52,8 @@ also saves the selected plot and playback position.
 | Ising magnet | `#ising` | Start with all spins up. Compare **Cold** and **Hot** after 50 sweeps. |
 | Lattice gas | `#lattice` | Choose **Nucleate**, paint two drops of different sizes and switch to **Ising spins**. |
 | Quantum statistics | `#quantum` | Choose **Crowded**. Which particles can share a single state? |
+| Information and work | `#feedback` | Switch from **Read** to **Copy**. Does delaying the swap require any more information? |
+| Bose fluctuations | `#bosons` | Select **Two ways**. Which ground-state probabilities stay fixed when the temperature rises? |
 | Blackbody radiation | `#radiation` | Drag the wavelength probe from infrared to ultraviolet. Where does the classical prediction fail? |
 | Liquid and vapour | `#phases` | Drag the piston across the plateau. Compare the volume and mole fractions. |
 
@@ -65,7 +67,7 @@ largest multiplicity, yet a small system often visits other splits.
 * [Counting, mixing and diffusion](docs/microstates.md) covers Monte Carlo
   exchange, the Gibbs paradox and the Stokes–Einstein relation.
 * [Distributions](docs/stat-distributions.md) explains the six-level atom,
-  single-state occupations and the spectrum of a thermal cavity.
+  single-state occupations, thermal light, feedback and Bose fluctuations.
 * [Collective behaviour](docs/matter.md) derives both Ising update rules
   and the liquid–vapour coexistence construction. Open `#ising?sampler=bath`
   to try checkerboard updates. Compare the magnetisation with **Metropolis**
@@ -103,7 +105,8 @@ one split. [Recording and replay](docs/recording.md) explains checkpoint
 storage, parameter changes and the checks for reproducibility.
 
 **Blackbody** and **Phases** show equilibrium states. Drag on the wavelength
-ruler, piston or graph to change the state directly. All nine experiments use
+ruler, piston or graph to change the state directly. **Feedback** and **Bosons**
+recalculate exact finite distributions when you change a setting. All eleven experiments use
 planar views. On narrow screens switch between the apparatus and plots above it.
 
 ### Gas and engine views
@@ -726,7 +729,7 @@ For the Brayton burner use `thermokit-combustion`. The temperature component
 takes `time=0` before contact and `time=1` at equilibrium. Set `dim=2`
 to use planar cells and the 2D equations. The default is `dim=3`. Its plots are
 `picture=slope`, `picture=equilibrium` and `picture=atoms`.
-All nine Stats labs also have slides in the [example deck](examples/texcast/thermokit-slides.tex).
+Nine Stats labs also have slides in the [example deck](examples/texcast/thermokit-slides.tex).
 Try `picture=probability,time=1500` for the exact and sampled Einstein
 distributions in `thermokit-entropy`. Stochastic components use seed 42 for
 repeatable slide frames. The script draws the same SVG for the live player
@@ -788,7 +791,7 @@ the source. `assets-only.lock` names the commit of it that `tools/site.mjs` take
 After changing a source file, run `node tools/build.mjs` to rebuild the gallery
 and slides. Commit both generated files with their sources.
 
-Temperature and the nine Stats labs use [LaTeX equations](tools/contact-equations.py)
+Temperature and the eleven Stats labs use [LaTeX equations](tools/contact-equations.py)
 embedded as SVG. To regenerate the [Temperature](labs/contact-tex.js) and [Stats](labs/stat-tex.js) modules
 after editing those formulae, run `python3 tools/contact-equations.py`
 with pdfLaTeX, standalone, amsmath and Poppler’s pdftocairo installed,
@@ -814,7 +817,7 @@ The standalone labs and Node.js tests read the bundled data directly.
 
 ## Physics verification
 
-All 23 labs have [Lean proofs](docs/lean.md), [SymPy derivations](docs/sympy.md),
+All 25 labs have [Lean proofs](docs/lean.md), [SymPy derivations](docs/sympy.md),
 [native Rust and WebAssembly calculations](docs/rust.md) and
 [Wolfram Language examples](wolfram/README.md). The self-contained gallery
 uses JavaScript. In **Lattice gas** and **Ising → Heat bath**, Auto tries
@@ -852,7 +855,7 @@ with the documented toolchains.
 
 Tony Yan proposed the temperature lab. OpenAI Codex designed and implemented
 the experiment, its animations, the lab guide and its verification checks.
-Codex also designed and built the nine statistical mechanics labs.
+Codex also designed and built the statistical mechanics labs.
 The [liquid–vapour simulation by Vilas Winstein](https://vilas.us/simulations/liquidvapor/)
 inspired the lattice gas experiment. ThermoKit implements the model, sampler,
 graphics and interface independently.

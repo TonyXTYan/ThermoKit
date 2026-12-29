@@ -269,12 +269,38 @@ def _lattice(temp, mu, neighbours, *_):
     return fill, field, 2*coupling/s.log(1+s.sqrt(2))
 
 
+def _feedback(x, error, *_):
+    if not (0 < x <= 30 and 0 <= error <= s.Rational(1,2)):
+        raise ValueError("Invalid readout settings")
+    p = 1/(1+s.exp(x))
+    # Compute information directly from the joint distribution.
+    joint = [[(1-p)*(1-error),(1-p)*error],[p*error,p*(1-error)]]
+    info = sum(value*s.log(value/(sum(row)*(joint[0][j]+joint[1][j])))
+               for row in joint for j, value in enumerate(row) if value != 0)
+    return p, info, x*max(0,joint[1][1]-joint[0][1])
+
+
+def _bosons(n, theta, q, *_):
+    from itertools import combinations_with_replacement
+    if not (n in range(1,21) and theta > 0 and q in range(4*n+1)):
+        raise ValueError("Invalid five-orbital settings")
+    # A sorted list of occupied orbital indices labels a Fock state.
+    states = [(row.count(0),sum(row)) for row in combinations_with_replacement(range(5),int(n))]
+    def moments(weights):
+        z = sum(weights)
+        mean, second = (sum(w*k**j for w, (k, _) in zip(weights,states))/z for j in (1,2))
+        return mean, second-mean**2
+    canonical = moments([s.exp(-energy/theta) for _,energy in states])
+    fixed = moments([s.Integer(int(energy == q)) for _,energy in states])
+    return *canonical, fixed[1]
+
+
 MODELS = {
     1: _gas, 2: _paths, 3: _carnot, 4: _engine, 5: _four_stroke, 6: _stirling,
     7: _brayton, 8: _combustion, 9: _ramjet, 10: _staged, 11: _rankine,
     12: _refrigeration, 13: _vortex, 14: _gamma, 15: _contact,
     16: _solid, 17: _mixing, 18: _canonical, 19: _diffusion, 20: _magnet,
-    21: _occupations, 22: _radiation, 23: _phases, 24: _lattice,
+    21: _occupations, 22: _radiation, 23: _phases, 24: _lattice, 25: _feedback, 26: _bosons,
 }
 
 

@@ -125,6 +125,8 @@ pressure unit is kPa or N/m, so pressure times size is always in J.
 | 22 | Cavity T, wavelength (µm) | Planck and Rayleigh–Jeans radiance in W/(m² sr µm), emitted flux (W/m²) |
 | 23 | Reduced T, two reduced molar volumes a ≤ b | Raw reduced pressures at a and b, integral of reduced pressure from a to b |
 | 24 | kBT/ε, μ/ε, occupied neighbours (integer 0–4) | Conditional occupation probability, h/J, critical kBTc/ε |
+| 25 | Gap Δ/kBT in (0, 30], symmetric bit error from 0 to ½ | Initial excitation probability, information in nats, optimal work out in kBT |
+| 26 | Integer N from 1 to 20, positive kBT/Δ, integer E/Δ from 0 to 4N | Ground population mean and variance at fixed T, variance at fixed E |
 
 Flags are 0 or 1. The alternative to diesel is Otto in model 4 and petrol
 in model 5. The alternative to hydrogen is methane. Routing 0, 1 and 2
@@ -170,12 +172,12 @@ of a and b are J times size per mol² and size per mol respectively.
   bisection in superheated vapour. The JavaScript and Rust implementations
   share the data source. [Native tests](../rust/tests/numerics.rs) also
   use six direct CoolProp flash examples independent of the tabulation.
-- The [checker](../tools/check-rust.mjs) runs 105 [reference cases](../oracle/models.csv)
-  across all 24 calculations in native Rust, scalar WebAssembly and the
+- The [checker](../tools/check-rust.mjs) runs 112 [reference cases](../oracle/models.csv)
+  across all 26 calculations in native Rust, scalar WebAssembly and the
   SIMD128 build. It reports each build's maximum scaled error separately.
   These cases check the numerical models. The [lattice sweeps](#lattice-sweeps)
   exercise the vectorised loop. JavaScript and scalar WebAssembly
-  also agree on 1,320 additional control combinations and 1,992
+  also agree on 1,344 additional control combinations and 1,992
   [fluid settings](../rust/tests/fluid-grid.mjs). The fluid grid tolerance is
   `2e-11 × max(1, |reference|)`. This measures numerical agreement under
   the lab assumptions. It does not bound the error against real equipment.

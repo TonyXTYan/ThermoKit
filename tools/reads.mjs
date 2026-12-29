@@ -23,6 +23,8 @@ export const docs = {
   lattice: ["docs/lattice.md", "ensemble-and-update-rule", "A liquid–vapour lattice gas"],
   quantum: ["docs/stat-distributions.md", "quantum", "Quantum"],
   radiation: ["docs/stat-distributions.md", "blackbody", "Blackbody"],
+  feedback: ["docs/stat-distributions.md", "information-and-work", "Information and work"],
+  bosons: ["docs/stat-distributions.md", "bose-fluctuations", "Bose fluctuations"],
   phases: ["docs/matter.md", "one-component-van-der-waals-fluid", "One-component van der Waals fluid"],
 };
 export const proofs = {
@@ -48,5 +50,7 @@ export const proofs = {
   lattice: [["Statistics", "rounded_balance", "how far the rounded chances are from a balance between filling and emptying a site"]],
   quantum: [["Statistics", "classical_corrections", "by how much bosons and fermions differ from a classical gas"]],
   radiation: [["Statistics", "thermal_scaling", "how the peak and the total flux go with the temperature"]],
+  feedback: [["Finite", "swap_work", "the mean work from swapping on an excited report"]],
+  bosons: [["Finite", "shell_conditioning", "the thermal weight cancels within an energy shell"]],
   phases: [["Statistics", "maxwell", "equal areas and equal Gibbs energies are one condition"]],
 };

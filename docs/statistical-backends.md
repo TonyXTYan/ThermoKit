@@ -156,7 +156,7 @@ console.log(equationsFor("ising").find(e => e.key === "response"));
 JS
 ```
 
-[The catalogue](../js/proofs.js) covers selected equations in all 23 labs.
+[The catalogue](../js/proofs.js) covers selected equations in all 25 labs.
 Each immutable record has a stable `lab` and `key` pair, LaTeX without
 delimiters, assumptions and an array of proofs. Each proof has a qualified
 Lean theorem name, revision, source path, line and pinned GitHub `url`.
@@ -171,7 +171,7 @@ run in JavaScript. The existing Rust, SymPy and Wolfram coverage of the
 gallery is described in [verification](verification.md).
 
 Run `node --test tests/*.test.mjs` for the offline suite. With the public
-Lean library checked out alongside this repository and both pinned commits
+Lean library checked out alongside this repository and the pinned commits
 available locally, the following command also verifies every external source
 line against Git and the generated declaration index.
 

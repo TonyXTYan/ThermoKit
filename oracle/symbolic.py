@@ -463,6 +463,25 @@ def finite_lattice():
     check("lattice", "slab domain scale", crossing - L*(1-s.exp(-1))/2)
 
 
+def finite_ensembles():
+    p, e, x = s.symbols("p e x", positive=True)
+    # A report of 1 triggers the swap. Compute work from conditional
+    # probabilities, weighting by the frequency of that report.
+    r = p*(1-e)+(1-p)*e
+    conditional = p*(1-e)/r
+    check("feedback", "conditional swap work", r*x*(2*conditional-1)-x*(p-e))
+    check("feedback", "blind report", (conditional-p).subs(e,s.Rational(1,2)))
+
+    c, g, q, t = s.symbols("c g q t", positive=True)
+    w = s.exp(-q/t)
+    check("bosons", "conditioning", c*w/(g*w)-c/g)
+    # N = 2, E = 2Δ: |1,0,1,0,0> and |0,2,0,0,0>.
+    z = s.Symbol("z", positive=True)
+    generating = (1+z)*s.exp(-2/t)
+    variance = z*s.diff(z*s.diff(s.log(generating),z),z)
+    check("bosons", "two-boson variance", variance.subs(z,1)-s.Rational(1,4))
+
+
 def main():
     counts.clear()
     gas_equations()
@@ -477,6 +496,7 @@ def main():
     vortex()
     statistical_mechanics()
     finite_lattice()
+    finite_ensembles()
 
     # Consult the JavaScript registry for names only. A new or renamed lab
     # must have an explicit independent derivation before this can pass.

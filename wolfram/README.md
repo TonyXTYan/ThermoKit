@@ -6,7 +6,7 @@ overlap. For example, `LabResult` uses 7 for the Brayton cycle and
 
 | Calculation | Package | Function |
 |---|---|---|
-| Gallery IDs 1–24 | [Models.wl](Models.wl) | `LabResult` |
+| Gallery IDs 1–26 | [Models.wl](Models.wl) | `LabResult` |
 | Batch selectors 1–14 | [QuantumGR.wl](QuantumGR.wl) | `QGRResult` |
 | Batch selectors 15–31 | [ThermalFields.wl](ThermalFields.wl) | `ThermalFieldResult` |
 
@@ -43,7 +43,7 @@ The symbolic expressions assume their physical domain and allow symbols
 for continuous quantities. Use integer selectors. The four-stroke
 integral needs numeric settings.
 
-Models 16 through 24 cover statistical mechanics. The notebook includes
+Models 16 through 26 cover statistical mechanics. The notebook includes
 one example of each. Try `N[LabResult[16,{16,32,16}]]` for equal sharing
 between two Einstein solids, then change the last number to 12. To compare
 the three single-state population laws evaluate `N[LabResult[21,{0.8}]]`.
@@ -53,6 +53,8 @@ occupied neighbours at the particle–hole symmetry point.
 
 ```wolfram
 N[Table[LabResult[24, {0.5, -2, m}], {m, 0, 4}]]
+N[LabResult[25, {1, 1/5}]]
+N[LabResult[26, {2, 1, 2}]]
 ```
 
 Here $k_B T/\varepsilon=0.5$ and $\mu/\varepsilon=-2$. Each row gives the

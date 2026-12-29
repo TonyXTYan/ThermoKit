@@ -2678,8 +2678,263 @@ const phases = define({
 
 return {phases};
 })();
-// labs/statistics.js
+// js/feedback.js
 const module23 = (() => {
+// Two levels (0, Δ), thermal start, x = Δ/(k_B T). A symmetric bit
+// error affects the report only. Its copy repeats even a wrong report.
+// Work is positive out, in k_B T, and information uses natural logarithms.
+const term = p => p===0 ? 0 : -p*Math.log(p);
+const entropy = p => term(p)+term(1-p);
+const divergence = (a,b) => a===0 ? 0 : a*Math.log(a/b);
+
+function feedback({x=1,error=0,act="copy"}={}) {
+  if (!(Number.isFinite(x) && x>0 && x<=30 && Number.isFinite(error)
+        && error>=0 && error<=.5 && ["read","copy","never"].includes(act)))
+    throw new RangeError("Expected 0 < Δ/kT ≤ 30, a bit error in [0, ½] and a feedback time");
+  const p = 1/(1+Math.exp(x));
+  const report = p*(1-error)+(1-p)*error;
+  // An excited report warrants a swap only if its posterior favours
+  // excitation. A ground report never warrants one for x > 0.
+  const swap = act!=="never" && p>error;
+  const final = swap ? error : p;
+  const work = x*(p-final);
+  const information = Math.max(0,entropy(report)-entropy(error));
+  const posterior = [p*error/(1-report),p*(1-error)/report];
+  const residual = posterior.reduce((sum,r,i)=>{
+    const q = swap && i===1 ? 1-r : r;
+    return sum+(i ? report : 1-report)*(divergence(q,p)+divergence(1-q,1-p));
+  },0);
+  return {x,error,act,p,report,posterior,swap,final,work,information,residual,
+    rounds:[{gain:information,work:act==="read" ? work : 0},
+      {gain:0,work:act==="copy" ? work : 0}]};
+}
+
+return {feedback};
+})();
+// labs/feedback.js
+const module24 = (() => {
+const { define, choice, range } = module0;
+const { ink, soft, hot, cold, stroke, label, samples } = module2;
+const { axes } = module3;
+const { feedback } = module23;
+
+const fmt = v=>v.toFixed(3);
+const percent = v=>(100*v).toFixed(1)+"%";
+
+function stage(s) {
+  let svg = label(15,25,"Chance of excitation",ink,20,"start")
+    + label(494,25,"Before · "+percent(s.p),soft,18,"end");
+  for (const [i,prior] of s.posterior.entries()) {
+    const y = 52+i*101;
+    const flip = s.swap && i===1;
+    const final = flip ? 1-prior : prior;
+    const chance = i ? s.report : 1-s.report;
+    svg += label(15,y+10,"Report "+i+" · "+percent(chance)+" of trials",ink,18,"start")
+      + label(494,y+10,flip ? "Swap on "+s.act : "Keep levels",flip ? hot : soft,18,"end");
+    for (const [j,p] of [prior,final].entries()) {
+      const x = 15+267*j;
+      svg += stroke("M"+x+" "+(y+37)+"h212","var(--grid)",16)
+        + stroke("M"+x+" "+(y+37)+"h"+(212*p),j ? hot : cold,16)
+        + stroke("M"+(x+106)+" "+(y+25)+"v24",soft,1.5)
+        + label(x,y+68,(j ? "After   " : "Given report   ")+percent(p),j ? hot : cold,17,"start");
+    }
+    svg += stroke("M239 "+(y+37)+"h31l-8 -7m8 7l-8 7",soft,2);
+  }
+  return svg+stroke("M15 247H494","var(--edge)",1.5)
+    +label(15,281,"New information from the copy",ink,19,"start")
+    +label(494,281,"0 nats",cold,20,"end");
+}
+
+function chart(s,plot) {
+  if (plot==="rounds") {
+    const {grid,x,y} = axes({x:[-.5,1.5],y:[0,.7],xticks:[0,1],yticks:[0,.2,.4,.6],
+      xtickLabel:i=>i ? "Copy" : "Read",xlabel:"Round",ylabel:"Nats or work / kT",title:"Each round",value:"Work out · "+fmt(s.work)+" kT"});
+    return grid+s.rounds.map((r,i)=>[r.gain,r.work].map((value,j)=>{
+      const centre = x(i)+(j ? 36 : -36), colour = j ? hot : cold;
+      return stroke("M"+(centre-29)+" 258V"+y(value)+"h58V258",colour,1.4,colour,'fill-opacity=".62"')
+        + label(centre,y(value)-7,fmt(value),colour,16);
+    }).join("")).join("");
+  }
+  const {grid,curve,dot} = axes({x:[0,.5],y:[0,.7],xticks:[0,.1,.2,.3,.4,.5],yticks:[0,.2,.4,.6],
+    xlabel:"Probability of a wrong report",ylabel:"Nats or work / kT",title:"Total over both rounds",value:"Gap · "+s.x.toFixed(2)+" kT"});
+  const points = samples(100,t=>feedback({x:s.x,error:t/2,act:s.act}));
+  return grid+curve(points.map(r=>[r.error,r.information]),cold,3,'stroke-dasharray="7 4"')
+    +curve(points.map(r=>[r.error,r.work]),hot)
+    +dot(s.error,s.information,cold,7)+dot(s.error,s.work,hot,4);
+}
+
+const feedbackLab = define({
+  name:"feedback",tab:"Feedback",title:"Information and work",stats:true,static:true,
+  line:"Read a two-level system, copy the record and decide when to extract work.",
+  tex:String.raw`\frac{W_{\rm out}}{k_{\rm B}T}=x(p-p_{\rm f})\leq I(X;Y)`,
+  formula:"Work out / kT = x (p − final excitation) ≤ information from the readout",
+  params:{
+    x:range("Energy gap Δ / kT",[.1,5,.1],1),
+    error:range("Report error",[0,.5,.01],0,{text:percent}),
+    act:choice("Allow feedback on",[["read","Read"],["copy","Copy"],["never","Neither"]],"copy"),
+  },
+  presets:[["Perfect",{x:1,error:0,act:"copy"}],["Noisy",{x:1,error:.2,act:"copy"}],["Blind",{x:1,error:.5,act:"copy"}]],
+  plots:["rounds","error"],plotLabels:["Rounds","Error"],stageLabel:"Readout",
+  clock:{end:1,step:1,pace:()=>0,unit:""},
+  simulate(params) {
+    const s = feedback(params);
+    return {t:0,advance(by){this.t+=by;},frame:()=>s};
+  },
+  pictures:{stage,chart},
+  info(s) {
+    return {
+      variables:[["x","Gap / kT",s.x.toFixed(2)],["p","Initial",percent(s.p)],["pᶠ","Final",percent(s.final)],["I","Nats",fmt(s.information)]],
+      substitution:"W / kT ≈ "+fmt(s.work)+" ≤ "+fmt(s.information),
+      rows:[["Information gained",fmt(s.information)+" nats"],["Work out",fmt(s.work)+" kT"],["Unused bound",fmt(s.residual)+" kT"]],
+      caption:"Readout branches · ticks mark 50%",
+      legend:[["Information",cold],["Work out / kT",hot]],
+      note:s.act==="never" ? "Without feedback the energy stays fixed, even with a perfect record." :
+        s.swap ? "Only report 1 makes excitation more likely than the ground state. Swapping then extracts work on average." :
+          "Even on report 1 the chance of excitation is at most half. A swap cannot improve the mean work.",
+      description:"Report 1 occurs in "+percent(s.report)+" of trials. After feedback the overall excitation probability is "+percent(s.final)+".",
+    };
+  },
+  resultTitle:"Both rounds",
+  tryIt:"Choose Perfect. Move feedback from Read to Copy. Which bar moves in Rounds? Increase the error until even a report of 1 no longer justifies a swap.",
+  guide:`<h2>One bit, two rounds</h2><p>A thermal system has energies 0 and Δ. Its initial chance of excitation is p = 1/(1 + exp(x)), where x = Δ/(kT). Reading the state leaves it unchanged. The same error probability applies in both directions. The copy repeats the first report, mistakes included. The bars show probabilities conditional on each report.</p>
+    <h2>When to swap</h2><p>On report 1 a correct swap yields Δ and a mistaken swap costs Δ. The controller acts only if the former is more likely, which means the error is less than p. No heat enters between the read and the copy. Waiting costs nothing here.</p>
+    <h2>One information budget</h2><p>Information in nats is the binary entropy of the report minus that of its error, using natural logarithms. A known copy adds zero. The work bound applies to the two rounds together. It excludes the costs of operating and resetting the memory. The unused bound measures the mean relative entropy of the final conditional states from the initial thermal law, in thermal units.</p>`,
+});
+
+return {feedbackLab};
+})();
+// js/bosons.js
+const module25 = (() => {
+// N indistinguishable, non-interacting bosons in five non-degenerate
+// orbitals of energies 0, Δ, 2Δ, 3Δ, 4Δ. Each occupation vector counts
+// once. The energy shell q is in units of Δ and theta = k_B T/Δ.
+function distribution(counts) {
+  const total = counts.reduce((sum,c)=>sum+c,0);
+  const prob = counts.map(c=>c/total);
+  const mean = prob.reduce((sum,p,n)=>sum+n*p,0);
+  const variance = prob.reduce((sum,p,n)=>sum+p*(n-mean)**2,0);
+  return {prob,mean,variance};
+}
+
+function bosons({N=6,theta=2,q=4}={}) {
+  if (!(Number.isInteger(N) && N>=1 && N<=20 && Number.isFinite(theta) && theta>0
+        && Number.isInteger(q) && q>=0 && q<=4*N))
+    throw new RangeError("Expected 1–20 bosons, positive reduced temperature and integer shell in [0, 4N]");
+  const counts = Array.from({length:4*N+1},()=>Array(N+1).fill(0));
+  const examples = [];
+  function place(remaining,energy,ns) {
+    const level = ns.length;
+    if (level===4) {
+      const shell = energy+4*remaining;
+      counts[shell][ns[0]]++;
+      if (shell===q) examples.push([...ns,remaining]);
+      return;
+    }
+    for (let n=0;n<=remaining;n++) place(remaining-n,energy+level*n,[...ns,n]);
+  }
+  place(N,0,[]);
+  const thermal = Array(N+1).fill(0);
+  const weights = counts.map((row,k)=>{
+    const w = Math.exp(-k/theta);
+    row.forEach((c,n)=>{ thermal[n]+=c*w; });
+    return w*row.reduce((sum,c)=>sum+c,0);
+  });
+  // Count directly on each shell, even if its Gibbs weight underflows.
+  const fixed = distribution(counts[q]), canonical = distribution(thermal);
+  const energy = distribution(weights);
+  let within = 0, between = 0;
+  counts.forEach((row,k)=>{
+    const group = distribution(row);
+    within += energy.prob[k]*group.variance;
+    between += energy.prob[k]*(group.mean-canonical.mean)**2;
+  });
+  return {N,theta,q,examples,fixed,canonical,energy,within,between};
+}
+
+return {bosons};
+})();
+// labs/bosons.js
+const module26 = (() => {
+const { define, range } = module0;
+const { ink, soft, hot, cold, stroke, label, repeat } = module2;
+const { axes } = module3;
+const { bosons } = module25;
+
+const fmt = v=>v.toFixed(3);
+
+// Occupations are generated in ascending order of the ground count.
+function stage({N,q,examples}) {
+  const first = examples[0], last = examples.at(-1);
+  const pair = examples.length>1;
+  const title = pair ? "Examples at E = "+q+"Δ" : "Only one arrangement";
+  return label(15,24,title,ink,20,"start")+label(495,24,N+" bosons",soft,18,"end")
+    + repeat(5,i=>label(34,221-40*i,i ? i+"Δ" : "0",soft,17))
+    + (pair ? [first,last] : [first]).map((ns,j)=>{
+      const x = pair ? 162+225*j : 273;
+      return ns.map((n,i)=>{
+        const y = 218-40*i;
+        return stroke("M"+(x-97)+" "+y+"h194",i ? soft : cold,2)
+          + repeat(n,k=>'<circle cx="'+(x+15*(k-(n-1)/2))+'" cy="'+(y-10)+'" r="6.3" fill="'+(i ? ink : cold)+'"/>');
+      }).join("")+label(x,248,ns[0]+" in ground state",cold,17);
+    }).join("")+label(255,294,examples.length+" state"+(pair ? "s" : "")+" at E = "+q+"Δ",ink,20);
+}
+
+function chart({N,q,energy,canonical,fixed},plot) {
+  const shells = plot==="energy";
+  const end = shells ? N*4 : N;
+  const step = shells ? N : Math.ceil(N/8);
+  const {x,y,grid} = axes({x:[-.5,end+.5],y:[0,1],
+    xticks:Array.from({length:Math.floor(end/step)+1},(_,i)=>i*step),
+    xlabel:shells ? "Total energy E / Δ" : "Ground-state population",
+    ylabel:"Probability",title:shells ? "Energy shells" : "Ground state",value:"Fixed E = "+q+"Δ"});
+  const width = 410/(end+1)*.38;
+  const bar = (centre,w,p,c)=>stroke("M"+(centre-w/2)+" 258V"+y(p)+"h"+w+"V258",c,1,c,'fill-opacity=".7"');
+  if (shells) return grid+energy.prob.map((p,i)=>bar(x(i),width*1.8,p,hot)).join("")
+    + stroke("M"+x(q)+" 40V258",cold,3,'none','stroke-dasharray="6 4"');
+  return grid+canonical.prob.map((p,i)=>bar(x(i)-width*.55,width,p,hot)+bar(x(i)+width*.55,width,fixed.prob[i],cold)).join("");
+}
+
+const bosonsLab = define({
+  name:"bosons",tab:"Bosons",title:"Bose fluctuations",stats:true,static:true,
+  line:"Count ground-state particles at fixed temperature and at fixed energy.",
+  tex:String.raw`P(n_0=n\mid E)=\frac{\Omega(E,n)}{\Omega(E)}`,
+  formula:"Probability of n in the ground state at energy E = Ω(E,n) / Ω(E)",
+  params:{
+    N:range("Number of bosons",[1,12,1],6,{whole:true}),
+    theta:range("Temperature kT / Δ",[.2,8,.1],2),
+    q:range("Energy shell E / Δ",[0,48,1],4,{whole:true,limits:({N})=>[0,4*N]}),
+  },
+  presets:[["Two ways",{N:2,theta:1,q:2}],["Six bosons",{N:6,theta:2,q:4}],["Ground",{N:8,theta:.5,q:0}]],
+  plots:["counts","energy"],plotLabels:["Counts","Energy"],stageLabel:"Levels",
+  clock:{end:1,step:1,pace:()=>0,unit:""},
+  simulate(params) {
+    const s = bosons(params);
+    return {t:0,advance(by){this.t+=by;},frame:()=>s};
+  },
+  pictures:{stage,chart},
+  info(s,plot) {
+    const {canonical:c,fixed:f,energy,examples,within,between,q} = s;
+    return {
+      variables:[["N","Bosons",s.N],["Ω","Shell states",examples.length],["⟨E⟩","At fixed T",fmt(energy.mean)+" Δ"],["E","Chosen",q+" Δ"]],
+      substitution:"Var at T ≈ "+fmt(within)+" + "+fmt(between)+" ≈ "+fmt(c.variance),
+      rows:[["Mean at fixed T",fmt(c.mean)],["Mean at fixed E",fmt(f.mean)],["Variance at fixed T",fmt(c.variance)],["Variance at fixed E",fmt(f.variance)]],
+      caption:"Five orbitals · one dot per boson",
+      legend:[["Fixed T",hot],[plot==="energy" ? "Chosen shell" : "Fixed E",cold]],
+      note:"The variance at fixed temperature is the mean variance within energy shells plus the variance of their means. The chosen shell can lie above or below that average.",
+      description:examples.length+" arrangements have energy "+q+" Δ. Their ground counts range from "+examples[0][0]+" to "+examples.at(-1)[0]+".",
+    };
+  },
+  resultTitle:"Ground-state population",
+  tryIt:"Choose Two ways. Change the temperature. Which bars in Counts stay fixed? In Energy, find the chance of selecting the same shell from a thermal gas.",
+  guide:`<h2>Five orbitals</h2><p>The gas consists of identical non-interacting bosons. Each orbital is a single state with energy 0, Δ, 2Δ, 3Δ or 4Δ. A list of occupation numbers counts once. The two examples show the smallest and largest ground populations in the chosen shell. The chart counts every arrangement, including those omitted from the picture.</p>
+    <h2>Two ensembles</h2><p>Both ensembles fix the particle number. In thermal equilibrium with a bath each arrangement has weight exp(−E/kT). At fixed energy E the weight is identical for every arrangement. Count those with ground population n and divide by the total number in the shell. Temperature drops out.</p>
+    <h2>Fluctuations</h2><p>Mixing shells adds a contribution from the spread of their mean ground populations. The two terms below the equation are weighted by the thermal probabilities of all shells. The selected energy need not match the thermal mean. These five orbitals form a finite model with no thermodynamic phase transition.</p>`,
+});
+
+return {bosonsLab};
+})();
+// labs/statistics.js
+const module27 = (() => {
 // The order follows the route from counting states to collective behaviour.
 const { entropy } = module4;
 const { mixing } = module6;
@@ -2690,13 +2945,15 @@ const { lattice } = module16;
 const { quantumLab } = module18;
 const { radiationLab } = module21;
 const { phases } = module22;
+const { feedbackLab } = module24;
+const { bosonsLab } = module26;
 
-const statistics = [entropy,mixing,boltzmannLab,brownian,ising,lattice,quantumLab,radiationLab,phases];
+const statistics = [entropy,mixing,boltzmannLab,brownian,ising,lattice,quantumLab,radiationLab,phases,feedbackLab,bosonsLab];
 
 return {statistics};
 })();
 // js/thermo.js
-const module24 = (() => {
+const module28 = (() => {
 // Reversible, quasistatic paths of a fixed amount of monatomic gas.
 // Q enters the gas and W is done by the gas. 1 kPa·L = 1 (N/m)·m² = 1 J.
 // The molar gas constant R = N_A k_B in J/(mol K), from the defining SI constants
@@ -2926,8 +3183,8 @@ function carnot(n, hot, cold, ratio, V0 = 10, reverse = false, dim = 3, model = 
 return {R, defaultInteractions, virialCoefficients, corrections, state, entropyChange, process, paths, carnot};
 })();
 // labs/temperature.js
-const module25 = (() => {
-const { R } = module24;
+const module29 = (() => {
+const { R } = module28;
 
 const hottest = 40000;
 const temperatureKeys = ["startT", "finalT", "hot", "cold"];
@@ -2983,8 +3240,8 @@ function positionAt(T, { min, max }) {
 return {hottest, temperatureKeys, gasFloor, firstFloor, hotFloor, coldLimits, temperatureChange, temperatureRange, travel, temperatureAt, positionAt};
 })();
 // js/engine.js
-const module26 = (() => {
-const { R } = module24;
+const module30 = (() => {
+const { R } = module28;
 
 // Air-standard closed cycle. Ideal diatomic air with three translational
 // and two rotational degrees of freedom gives Cv = 5nR/2 and γ = 7/5.
@@ -3112,8 +3369,8 @@ function engineCycle({ cycle = "otto", compression = 10, heat = 750, inertia = 0
 return {engineCycle};
 })();
 // js/contact.js
-const module27 = (() => {
-const { R } = module24;
+const module31 = (() => {
+const { R } = module28;
 
 // Two closed, rigid cells, each internally equilibrated. The pair is isolated.
 // For a classical monatomic ideal gas with d translational degrees
@@ -3184,7 +3441,7 @@ function contact(settings, f = 0) {
 return {entropyAt, contact};
 })();
 // labs/kit/run.js
-const module28 = (() => {
+const module32 = (() => {
 // Adapted from QMKit demos/kit/run.js, MIT © 2026 Tony Yan. See THIRD_PARTY_NOTICES.md and tools/from-qmkit.mjs.
 const { settle } = module0;
 
@@ -3281,7 +3538,7 @@ const stepOf = (demo, end) => demo.clock.step ?? (Number.isFinite(end) ? end / 2
 return {randomFrom, Run, stepOf};
 })();
 // labs/contact-values.js
-const module29 = (() => {
+const module33 = (() => {
 // Resolve close approaches to equilibrium without labelling a small positive
 // entropy gain as zero. Keep the same precision on both sides of a comparison.
 function pair(a,b,digits=1) {
@@ -3304,8 +3561,8 @@ function signedEntropy(change,total) {
 return {pair, small, signedEntropy};
 })();
 // labs/colour.js
-const module30 = (() => {
-const { temperatureAt, temperatureChange, temperatureRange, travel } = module25;
+const module34 = (() => {
+const { temperatureAt, temperatureChange, temperatureRange, travel } = module29;
 const { blackbodyRGB } = module19;
 
 // A fixed false-colour scale keeps the same temperature comparable between
@@ -3387,11 +3644,11 @@ function referenceSetting(run, target) {
 return {thermalRGB, particleRGB, temperatureKey, temperatureScale, referenceSetting};
 })();
 // labs/contact.js
-const module31 = (() => {
-const { randomFrom } = module28;
+const module35 = (() => {
+const { randomFrom } = module32;
 const { scene, projectionCamera, isoPitch, ink, soft, paper, hot, cold, label, stroke, round } = module2;
-const { pair, small, signedEntropy } = module29;
-const { thermalRGB } = module30;
+const { pair, small, signedEntropy } = module33;
+const { thermalRGB } = module34;
 
 // The two cells are shown side by side, each about its own centre. The link
 // between them carries heat only. In 2D every trajectory lies in the xz plane.
@@ -3509,9 +3766,9 @@ function contactStage(frame) {
 return {flightStep, contactSpace, contactStage};
 })();
 // labs/particles.js
-const module32 = (() => {
-const { randomFrom } = module28;
-const { R } = module24;
+const module36 = (() => {
+const { randomFrom } = module32;
+const { R } = module28;
 
 // Each canonical velocity component has variance k_B T/m = RT/M. Use a
 // model molar mass of 0.040 kg/mol for the scale in m/s. Animation distances
@@ -3586,7 +3843,7 @@ function position(i, dim, distance, traversals) {
 return {thermalScale, particleCount, resetParticles, speeds, refresh, position};
 })();
 // labs/units.js
-const module33 = (() => {
+const module37 = (() => {
 // Both conjugate pairs give joules when multiplied.
 const plane = { name: "Area", symbol: "A", unit: "m²", pressure: "Line pressure", pUnit: "N/m" };
 const space = { name: "Volume", symbol: "V", unit: "L", pressure: "Pressure", pUnit: "kPa" };
@@ -3595,10 +3852,10 @@ const units = dim => dim === 2 ? plane : space;
 return {units};
 })();
 // labs/distributions.js
-const module34 = (() => {
-const { corrections } = module24;
-const { thermalScale, speeds } = module32;
-const { units } = module33;
+const module38 = (() => {
+const { corrections } = module28;
+const { thermalScale, speeds } = module36;
+const { units } = module37;
 
 // Radial density of d independent N(0, σ²) components, with v in m/s.
 function speedDensity(v, sigma, dim) {
@@ -3714,11 +3971,11 @@ function correctionChart(gas) {
 return {speedDensity, speedLaw, histogram, speedChart, correctionChart};
 })();
 // labs/contact-plot.js
-const module35 = (() => {
+const module39 = (() => {
 const { ink, soft, hot, cold, paper, stroke, label, round, samples } = module2;
-const { pair, small } = module29;
-const { speedDensity } = module34;
-const { entropyAt } = module27;
+const { pair, small } = module33;
+const { speedDensity } = module38;
+const { entropyAt } = module31;
 
 const dashed = 'stroke-dasharray="6 5"';
 const curve = (points, colour, width=2.5, attr="") =>
@@ -3797,7 +4054,7 @@ function contactChart(frame,plot) {
 return {contactChart};
 })();
 // js/four-stroke.js
-const module36 = (() => {
+const module40 = (() => {
 // Ideal single-cylinder engine. The angle starts at exhaust TDC. Absolute
 // pressure in kPa, volume in litres, 1 kPa L = 1 J. The pressure trace
 // follows the first law for a well-mixed diatomic gas with constant γ.
@@ -3890,7 +4147,7 @@ function fourStroke({cycle="petrol", compression, heat=650, advance, duration} =
 return {fourStroke};
 })();
 // labs/iso.js
-const module37 = (() => {
+const module41 = (() => {
 // Orthographic projection towards (1,1,1). The projected unit vectors
 // have length one and are 120° apart. World +z points up on the page.
 const c = Math.sqrt(3) / 2;
@@ -3922,8 +4179,8 @@ function isoRing(axis, x, y, z, r) {
 return {iso, isoPoint, isoPath, isoPlane, isoRing};
 })();
 // labs/rim.js
-const module38 = (() => {
-const { isoPlane, isoRing } = module37;
+const module42 = (() => {
+const { isoPlane, isoRing } = module41;
 
 // Illustrate the selected inertia as a uniform annulus. At constant
 // thickness along the shaft and density, I ∝ R⁴ − r⁴. Choose r = 0.7R
@@ -3977,8 +4234,8 @@ function wheelFace(depth, radius, angle, details, inertia) {
 return {innerRadius, spokedWheel, wheelFace};
 })();
 // labs/piston-response.js
-const module39 = (() => {
-const { thermalRGB } = module30;
+const module43 = (() => {
+const { thermalRGB } = module34;
 
 const clamp = x => Math.max(0, Math.min(1,x));
 const fmt = x => Number(x.toFixed(3));
@@ -4026,10 +4283,10 @@ function matrixCell(path,gas,count,i) {
 return {chargeTint, heatWidth, heatInput, reservoirTint, matrixCell};
 })();
 // labs/slider-crank.js
-const module40 = (() => {
-const { iso, isoPlane } = module37;
-const { wheelFace } = module38;
-const { chargeTint } = module39;
+const module44 = (() => {
+const { iso, isoPlane } = module41;
+const { wheelFace } = module42;
+const { chargeTint } = module43;
 
 // Drawing coordinates are x across the bore, y along the crankshaft and
 // h down from the cylinder head end of the page (world z = −h).
@@ -4187,9 +4444,9 @@ function cylinder(mechanism, T, direction, colour, depth, light, width=3) {
 return {mechanism, topCrown, sliderCrank, runningGear, sectionPlane, cylinder};
 })();
 // labs/four-stroke.js
-const module41 = (() => {
-const { sliderCrank, runningGear, cylinder, sectionPlane } = module40;
-const { heatInput } = module39;
+const module45 = (() => {
+const { sliderCrank, runningGear, cylinder, sectionPlane } = module44;
+const { heatInput } = module43;
 
 const ink = "var(--ink)", soft = "var(--soft)", hot = "var(--accent)", cold = "var(--blue)";
 const idle = "var(--trough)", paper = "var(--paper)";
@@ -4302,7 +4559,7 @@ function fourStrokeStage({path,gas:s,depth,light,leg}) {
 return {detail, fourStrokeStage};
 })();
 // labs/focus.js
-const module42 = (() => {
+const module46 = (() => {
 // Only shade a chart interval when its horizontal axis really is the
 // cycle coordinate. Isochoric dwells can have zero angular width.
 function stageBand(x0,x1,y0,y1,colour="var(--accent)") {
@@ -4313,8 +4570,8 @@ function stageBand(x0,x1,y0,y1,colour="var(--accent)") {
 return {stageBand};
 })();
 // labs/four-stroke-plot.js
-const module43 = (() => {
-const { stageBand } = module42;
+const module47 = (() => {
+const { stageBand } = module46;
 // Both plots follow the same two turns as the piston, including the
 // rapid release of pressure when the exhaust opens at bottom dead centre.
 const left = 76, right = 482, top = 48, axis = 254;
@@ -4385,7 +4642,7 @@ function fourStrokePlot({path,gas},plot) {
 return {fourStrokePlot};
 })();
 // js/gamma.js
-const module44 = (() => {
+const module48 = (() => {
 // Isothermal gamma Stirling engine. Both gas spaces share one pressure,
 // with all cold connecting volume lumped into the power cylinder clearance.
 // Dimensions in drawing units. The bores and stroke set all volume ratios.
@@ -4515,7 +4772,7 @@ function gammaStirling({hot=900, cold=300, lead=90, inertia=.08, regeneration=80
 return {linkage, gammaStirling};
 })();
 // labs/orbit.js
-const module45 = (() => {
+const module49 = (() => {
 // Orthographic orbit about the Stirling bench. Measure yaw from the
 // positive shaft axis towards the cylinders' x axis. Keep the camera
 // above the bench, facing the exposed cams, clear of edge-on views.
@@ -4559,9 +4816,9 @@ function benchFrame(cam, model, discs, labels) {
 return {orbit, axes, benchFrame};
 })();
 // labs/bench.js
-const module46 = (() => {
-const { axes } = module45;
-const { iso } = module37;
+const module50 = (() => {
+const { axes } = module49;
+const { iso } = module41;
 
 const fmt = n => Number(n.toFixed(2));
 const line = (d,colour) => `<path d="${d}" fill="none" stroke="${colour}" stroke-width="2"/>`;
@@ -4601,12 +4858,12 @@ function stirlingBench(depth, ox, oy, camera) {
 return {stirlingBench};
 })();
 // labs/gamma.js
-const module47 = (() => {
-const { benchFrame } = module45;
-const { innerRadius, spokedWheel } = module38;
-const { matrixCell, reservoirTint } = module39;
-const { stirlingBench } = module46;
-const { linkage } = module44;
+const module51 = (() => {
+const { benchFrame } = module49;
+const { innerRadius, spokedWheel } = module42;
+const { matrixCell, reservoirTint } = module43;
+const { stirlingBench } = module50;
+const { linkage } = module48;
 
 const ink="var(--ink)", soft="var(--soft)", edge="var(--edge)", pale="var(--well)";
 const hot="var(--accent)", cold="var(--blue)", paper="var(--paper)", fill="var(--trough)";
@@ -4771,8 +5028,8 @@ function gammaStage({path,gas,depth=false,camera}) {
 return {gammaStage};
 })();
 // labs/gamma-plot.js
-const module48 = (() => {
-const { stageBand } = module42;
+const module52 = (() => {
+const { stageBand } = module46;
 const left = 82, right = 484, top = 48, base = 254;
 const round = n => Number(n.toFixed(2));
 const x = angle => round(left + (right - left) * angle / (2 * Math.PI));
@@ -4823,7 +5080,7 @@ function strokeChart({ path, gas }) {
 return {strokeChart};
 })();
 // js/stirling.js
-const module49 = (() => {
+const module53 = (() => {
 // Closed Stirling cycle, per kg of ideal diatomic air. Pressure in kPa,
 // v in m³/kg and specific energies in kJ/kg. Five active degrees of freedom.
 const R = 0.287;
@@ -4931,8 +5188,8 @@ function stirlingDrive(params = {}) {
 return {stirling, camPosition, stirlingDrive};
 })();
 // labs/flywheel.js
-const module50 = (() => {
-const { stageBand } = module42;
+const module54 = (() => {
+const { stageBand } = module46;
 const light = 0.04; // kg m²
 const left = 82, right = 484, top = 48, base = 254;
 const text = (x, y, value, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${value}</text>`;
@@ -5002,7 +5259,7 @@ function flywheelChart({ path, gas, leg, t }) {
 return {flywheelChart};
 })();
 // js/vortex.js
-const module51 = (() => {
+const module55 = (() => {
 // Steady adiabatic separator. All readings are stagnation quantities
 // in the supply and outlet reservoirs. One kg of dry ideal air enters.
 // The split is a phenomenological input, not a vortex-flow prediction.
@@ -5039,7 +5296,7 @@ function vortex({ inlet = 300, pressure = 6, split = 50, separation = 50 } = {})
 return {vortex};
 })();
 // js/ramjet.js
-const module52 = (() => {
+const module56 = (() => {
 // Air-standard ramjet, evaluated in the engine frame per kilogram of air.
 // T in K, P in kPa, speed in m/s, h and kinetic energy in kJ/kg.
 // A subscript t denotes the state obtained by stopping the air isentropically.
@@ -5094,7 +5351,7 @@ function ramjet({ mach = 2, heat = 800, recovery = 95 } = {}) {
 return {ramjet};
 })();
 // js/staged.js
-const module53 = (() => {
+const module57 = (() => {
 // Mass routing in a closed staged-combustion cycle. Use rounded formula
 // masses (g/mol) for CH₄ + 2 O₂ → CO₂ + 2 H₂O. One equivalent weighs 80 g.
 // The ideal heat ledger burns just the matched amounts at each stage.
@@ -5142,9 +5399,9 @@ function staged({ variant = "full", crossfeed = 10, feed = 5 } = {}) {
 return {staged};
 })();
 // labs/flow-signals.js
-const module54 = (() => {
-const { ramjet } = module52;
-const { staged } = module53;
+const module58 = (() => {
+const { ramjet } = module56;
+const { staged } = module57;
 
 // Fixed scales across slider settings and views. Take the upper limits
 // from the models at their control extremes. Stroke minima keep the
@@ -5179,9 +5436,9 @@ const outletWidth = fraction => round(2 + 5*fraction);
 return {jetSignals, rocketSignals, outletWidth};
 })();
 // labs/vortex.js
-const module55 = (() => {
-const { iso } = module37;
-const { outletWidth } = module54;
+const module59 = (() => {
+const { iso } = module41;
+const { outletWidth } = module58;
 // Counterflow Ranque–Hilsch tube. The two helices rotate in the same
 // sense but advance in opposite axial directions. Their pitch, speed
 // and the cone travel illustrate how the streams move.
@@ -5396,7 +5653,7 @@ function vortexStage({ path, t, leg, depth = false }) {
 return {outletThermometer, endView, vortexStage};
 })();
 // labs/separation.js
-const module56 = (() => {
+const module60 = (() => {
 const hot = "var(--accent)", cold = "var(--blue)", ink = "var(--ink)", soft = "var(--soft)";
 const text = (x, y, label, colour = ink, size = 17, anchor = "middle") =>
   `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}" text-anchor="${anchor}">${label}</text>`;
@@ -5444,8 +5701,8 @@ function separationChart({ path: p }, plot) {
 return {separationChart};
 })();
 // labs/rocket-section.js
-const module57 = (() => {
-const { isoPath, isoPlane, isoPoint, isoRing } = module37;
+const module61 = (() => {
+const { isoPath, isoPlane, isoPoint, isoRing } = module41;
 
 // The two vertical turbopump assemblies sit on opposite sides of the
 // x = y plane. Their discs turn in xy, with both shafts parallel to z.
@@ -5578,9 +5835,9 @@ function rocketSection({full,left,right,t,frac,pipe,row,text,fuel,oxidiser,prebu
 return {rocketSection};
 })();
 // labs/rocket.js
-const module58 = (() => {
-const { rocketSection } = module57;
-const { rocketSignals } = module54;
+const module62 = (() => {
+const { rocketSection } = module61;
+const { rocketSignals } = module58;
 
 // Schematic flow paths. Colours follow the fuel and oxidiser, then the
 // dominant reactant in each rich stream. Motion illustrates direction only.
@@ -5741,8 +5998,8 @@ function rocketStage({ path, leg, t, depth, plot = "routing" }) {
 return {rocketNames, rocketStage};
 })();
 // labs/routing.js
-const module59 = (() => {
-const { rocketNames } = module58;
+const module63 = (() => {
+const { rocketNames } = module62;
 
 // Colours in the mass diagram track where the mass came from. They
 // do not imply intact molecules after combustion.
@@ -5825,8 +6082,8 @@ function rocketChart(frame,plot) {
 return {rocketChart};
 })();
 // labs/jet-shell.js
-const module60 = (() => {
-const { isoPath, isoRing } = module37;
+const module64 = (() => {
+const { isoPath, isoRing } = module41;
 
 // Air moves along −y. The section plane passes through the centreline
 // and the two tangent points of every circular xz cross-section.
@@ -5871,10 +6128,10 @@ function inletSpike() {
 return {station, sectionPath, jetShell, inletSpike};
 })();
 // labs/ramjet.js
-const module61 = (() => {
-const { iso } = module37;
-const { jetShell, inletSpike, station, sectionPath } = module60;
-const { jetSignals } = module54;
+const module65 = (() => {
+const { iso } = module41;
+const { jetShell, inletSpike, station, sectionPath } = module64;
+const { jetSignals } = module58;
 
 // Streak weights compare flight and exit speed in the engine frame.
 // The position marker follows the fluid element used in both charts.
@@ -6111,7 +6368,7 @@ function ramjetChart({ path, gas, t }, plot) {
 return {tracer, ramjetStage, jetReadings, ramjetChart};
 })();
 // js/brayton.js
-const module62 = (() => {
+const module66 = (() => {
 // Combustion and the open gas turbine share a basis of 1 kg of dry inlet
 // air, represented as O₂ + 3.76 N₂. Molar masses in kg/kmol.
 // Standard formation enthalpies in kJ/mol from the NIST Chemistry WebBook
@@ -6181,7 +6438,7 @@ function brayton({ ratio = 10, compressor = 85, turbine = 90,
 return {combustion, brayton};
 })();
 // js/fluid-data.js
-const module63 = (() => {
+const module67 = (() => {
 // Computed by oracle/fluids.py with CoolProp 7.2.0. See THIRD_PARTY_NOTICES.md.
 const water = {
   start: 30, step: 5, over: [5.0,10.0,20.0,30.0,40.0,50.0,60.0,80.0,100.0,120.0,140.0,160.0,180.0,200.0],
@@ -6384,8 +6641,8 @@ const r134a = {
 return {water, r134a};
 })();
 // js/fluids.js
-const module64 = (() => {
-const { water, r134a } = module63;
+const module68 = (() => {
+const { water, r134a } = module67;
 
 // Fixed-mass basis of 1 kg through steady-flow components. T in kelvin,
 // P in kPa, v in m³/kg, h, Q, W in kJ/kg and s in kJ/(kg K).
@@ -6557,9 +6814,9 @@ function refrigeration({ evaporator = -10, condenser = 40, compressor = 80 } = {
 return {rankine, refrigeration};
 })();
 // labs/cams.js
-const module65 = (() => {
-const { camPosition } = module49;
-const { wheelFace } = module38;
+const module69 = (() => {
+const { camPosition } = module53;
+const { wheelFace } = module42;
 
 const ink = "var(--ink)", paper = "var(--paper)";
 const colours = ["var(--accent)", "var(--blue)"];
@@ -6621,11 +6878,11 @@ function camDrive({ gas, path, depth }, cam, hotTravel, coldTravel, yoke, rodSta
 return {stroke, camDrive};
 })();
 // labs/stirling.js
-const module66 = (() => {
-const { benchFrame } = module45;
-const { camDrive, stroke } = module65;
-const { stirlingBench } = module46;
-const { heatWidth, matrixCell, reservoirTint } = module39;
+const module70 = (() => {
+const { benchFrame } = module49;
+const { camDrive, stroke } = module69;
+const { stirlingBench } = module50;
+const { heatWidth, matrixCell, reservoirTint } = module43;
 
 // Equal bores stacked on one bench. The volume transfer moves the crowns
 // by equal distances in opposite directions. Neglect duct volume and
@@ -6751,7 +7008,7 @@ function stirlingStage(frame) {
 return {stirlingStage};
 })();
 // labs/plant-response.js
-const module67 = (() => {
+const module71 = (() => {
 // The cycle fixes specific volumes, not absolute dimensions or RPM.
 // Draw equivalent annuli at equal axial speed. Hold the wide end and hub
 // fixed for each machine. Compress steam's very large area range visually.
@@ -6801,9 +7058,9 @@ function outletDial(path, x, y) {
 return {throatRadius, burnerSignals, heatSignal, outletLiquid, outletDial};
 })();
 // labs/plant-depth.js
-const module68 = (() => {
-const { iso, isoPath, isoPlane, isoPoint, isoRing } = module37;
-const { burnerSignals, heatSignal, outletDial, throatRadius } = module67;
+const module72 = (() => {
+const { iso, isoPath, isoPlane, isoPoint, isoRing } = module41;
+const { burnerSignals, heatSignal, outletDial, throatRadius } = module71;
 
 // World-space x and y are the two horizontal pipe runs. The z axis is
 // vertical. Text and hit areas stay in screen coordinates.
@@ -6968,9 +7225,9 @@ function isoPlant(frame, drawing) {
 return {isoPlant};
 })();
 // labs/plant.js
-const module69 = (() => {
-const { isoPlant } = module68;
-const { burnerSignals, heatSignal, outletDial, throatRadius } = module67;
+const module73 = (() => {
+const { isoPlant } = module72;
+const { burnerSignals, heatSignal, outletDial, throatRadius } = module71;
 
 // Schematics of steady flow. The four legs follow a fluid element. Arrows
 // show flow direction, while rotor speed and flame size are illustrative.
@@ -7182,11 +7439,11 @@ function plant({ path, gas, t, leg, params, depth = false }) {
 return {plant};
 })();
 // labs/combustion.js
-const module70 = (() => {
-const { iso, isoRing } = module37;
-const { jetShell, station, sectionPath } = module60;
-const { combustion } = module62;
-const { burnerSignals } = module67;
+const module74 = (() => {
+const { iso, isoRing } = module41;
+const { jetShell, station, sectionPath } = module64;
+const { combustion } = module66;
+const { burnerSignals } = module71;
 
 const text = (x, y, label, size = 18, fill = "var(--ink)", anchor = "middle") =>
   `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" text-anchor="${anchor}">${label}</text>`;
@@ -7278,7 +7535,7 @@ function burnerChart({ path }) {
 return {burner, productsChart, burnerChart};
 })();
 // labs/process-plot.js
-const module71 = (() => {
+const module75 = (() => {
 // Temperature–entropy, pressure–volume and pressure–enthalpy paths are
 // drawn from the model states. An irreversible path need not satisfy δq = T ds.
 const plots = new WeakMap();
@@ -7390,30 +7647,30 @@ function processPlot({ path, gas, leg, t }, plot) {
 return {processPlot};
 })();
 // labs/systems.js
-const module72 = (() => {
+const module76 = (() => {
 const { choice, range } = module0;
-const { fourStroke } = module36;
-const { fourStrokeStage } = module41;
-const { fourStrokePlot } = module43;
-const { gammaStirling } = module44;
-const { gammaStage } = module47;
-const { strokeChart } = module48;
-const { stirlingDrive } = module49;
-const { flywheelChart } = module50;
-const { vortex } = module51;
-const { vortexStage } = module55;
-const { separationChart } = module56;
-const { staged } = module53;
-const { ramjet } = module52;
-const { rocketStage } = module58;
-const { rocketChart } = module59;
-const { ramjetStage, ramjetChart } = module61;
-const { brayton } = module62;
-const { rankine, refrigeration } = module64;
-const { stirlingStage } = module66;
-const { plant } = module69;
-const { burner, burnerChart, productsChart } = module70;
-const { processPlot } = module71;
+const { fourStroke } = module40;
+const { fourStrokeStage } = module45;
+const { fourStrokePlot } = module47;
+const { gammaStirling } = module48;
+const { gammaStage } = module51;
+const { strokeChart } = module52;
+const { stirlingDrive } = module53;
+const { flywheelChart } = module54;
+const { vortex } = module55;
+const { vortexStage } = module59;
+const { separationChart } = module60;
+const { staged } = module57;
+const { ramjet } = module56;
+const { rocketStage } = module62;
+const { rocketChart } = module63;
+const { ramjetStage, ramjetChart } = module65;
+const { brayton } = module66;
+const { rankine, refrigeration } = module68;
+const { stirlingStage } = module70;
+const { plant } = module73;
+const { burner, burnerChart, productsChart } = module74;
+const { processPlot } = module75;
 
 const control = (label, min, max, step, initial, unit) => range(label, [min,max,step], initial, {unit});
 const fuel = choice("Fuel", [["methane","Methane · CH₄"],["hydrogen","Hydrogen · H₂"]], "methane");
@@ -7544,9 +7801,9 @@ const systems = [
 return {systems};
 })();
 // labs/crank.js
-const module73 = (() => {
-const { mechanism, sliderCrank, runningGear, cylinder } = module40;
-const { heatInput, heatWidth } = module39;
+const module77 = (() => {
+const { mechanism, sliderCrank, runningGear, cylinder } = module44;
+const { heatInput, heatWidth } = module43;
 
 const ink = "var(--ink)", soft = "var(--soft)", warm = "var(--accent)", cool = "var(--blue)";
 const fmt = x => Number(x.toFixed(3));
@@ -7599,7 +7856,7 @@ function crank({ path, gas, t, leg, kind, depth, light }) {
 return {crank};
 })();
 // labs/machine.js
-const module74 = (() => {
+const module78 = (() => {
 // The cycle is drawn slowly enough to follow. Advance in proportion to
 // shaft speed during motion, then hold dead centre to show heat transfer.
 function crankTimeline(path) {
@@ -7676,9 +7933,9 @@ const machineGuide = `<h3>A piston, a crank and a flywheel</h3>
 return {crankTimeline, cycleName, machineMath, machineSummary, machineGuide};
 })();
 // labs/chart.js
-const module75 = (() => {
-const { R, entropyChange } = module24;
-const { units } = module33;
+const module79 = (() => {
+const { R, entropyChange } = module28;
+const { units } = module37;
 
 const line = (x1, y1, x2, y2, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
 const label = (x, y, s, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${s}</text>`;
@@ -7805,11 +8062,11 @@ function chart(frame, ts = false) {
 return {pressureMax, pressureText, chart};
 })();
 // labs/chamber.js
-const module76 = (() => {
-const { iso, isoPlane, isoRing } = module37;
-const { position, particleCount } = module32;
-const { units } = module33;
-const { pressureText } = module75;
+const module80 = (() => {
+const { iso, isoPlane, isoRing } = module41;
+const { position, particleCount } = module36;
+const { units } = module37;
+const { pressureText } = module79;
 
 // Orthographic projection. The depth of a circular rim is 17 units for a
 // radius of 102. The scale reads the height at the side of the piston.
@@ -8018,20 +8275,20 @@ function chamber(frame, movable) {
 return {heightFor, carnotCapacity, travelHeight, dial, scale, isoHeight, particleProjection, moveParticles, chamber};
 })();
 // labs/models.js
-const module77 = (() => {
-const { statistics } = module23;
+const module81 = (() => {
+const { statistics } = module27;
 const { choice, define, range } = module0;
-const { state, process, paths, carnot, defaultInteractions } = module24;
-const { hottest, gasFloor, firstFloor, hotFloor, coldLimits } = module25;
-const { engineCycle } = module26;
-const { contact } = module27;
-const { contactStage } = module31;
-const { contactChart } = module35;
-const { systems } = module72;
-const { crank } = module73;
-const { crankTimeline } = module74;
-const { chamber, carnotCapacity } = module76;
-const { chart } = module75;
+const { state, process, paths, carnot, defaultInteractions } = module28;
+const { hottest, gasFloor, firstFloor, hotFloor, coldLimits } = module29;
+const { engineCycle } = module30;
+const { contact } = module31;
+const { contactStage } = module35;
+const { contactChart } = module39;
+const { systems } = module76;
+const { crank } = module77;
+const { crankTimeline } = module78;
+const { chamber, carnotCapacity } = module80;
+const { chart } = module79;
 
 const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
 const model = choice("Equation of state", [
@@ -8185,7 +8442,7 @@ const labs = [gas, temperature, first, engine, machine, ...processLabs, ...stati
 return {gas, temperature, first, engine, machine, labs};
 })();
 // labs/spectrum.js
-const module78 = (() => {
+const module82 = (() => {
 const { blackbodyRGB, peakMicrons, relativeRadiance } = module19;
 
 const text = (x, y, str, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${str}</text>`;
@@ -8252,15 +8509,15 @@ function spectrumChart({ T }) {
 return {spectrumChart};
 })();
 // labs/space-engines.js
-const module79 = (() => {
+const module83 = (() => {
 const { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, label } = module2;
-const { linkage } = module44;
-const { sliderCrank, mechanism, topCrown } = module40;
-const { innerRadius } = module38;
-const { chargeTint, heatInput, heatWidth, matrixCell, reservoirTint } = module39;
-const { camPosition } = module49;
-const { detail } = module41;
-const { stroke } = module65;
+const { linkage } = module48;
+const { sliderCrank, mechanism, topCrown } = module44;
+const { innerRadius } = module42;
+const { chargeTint, heatInput, heatWidth, matrixCell, reservoirTint } = module43;
+const { camPosition } = module53;
+const { detail } = module45;
+const { stroke } = module69;
 
 const turn=2*Math.PI;
 function callout(c,x,title,point) {
@@ -8457,13 +8714,13 @@ function pistonSpace(f,four) {
 return {stirlingSpace, pistonSpace};
 })();
 // labs/space-flow.js
-const module80 = (() => {
+const module84 = (() => {
 const { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, add, label } = module2;
-const { jetReadings, tracer } = module61;
-const { endView, outletThermometer } = module55;
-const { station } = module60;
-const { burnerSignals, heatSignal, outletDial, throatRadius } = module67;
-const { jetSignals, rocketSignals, outletWidth } = module54;
+const { jetReadings, tracer } = module65;
+const { endView, outletThermometer } = module59;
+const { station } = module64;
+const { burnerSignals, heatSignal, outletDial, throatRadius } = module71;
+const { jetSignals, rocketSignals, outletWidth } = module58;
 
 // Use the projected positions, including when the camera is behind
 // the apparatus. The text stays horizontal and outside the moving parts.
@@ -8751,14 +9008,14 @@ function vortexSpace(f) {
 return {ductSpace, plantSpace, rocketSpace, vortexSpace};
 })();
 // labs/spatial.js
-const module81 = (() => {
+const module85 = (() => {
 const { scene, circle, ink, soft, paper, wall, hot, cold, label, repeat } = module2;
-const { stirlingSpace, pistonSpace } = module79;
-const { plantSpace, rocketSpace, ductSpace, vortexSpace } = module80;
-const { particleCount, position } = module32;
-const { heightFor, isoHeight, dial, scale } = module76;
-const { contactSpace } = module31;
-const { units } = module33;
+const { stirlingSpace, pistonSpace } = module83;
+const { plantSpace, rocketSpace, ductSpace, vortexSpace } = module84;
+const { particleCount, position } = module36;
+const { heightFor, isoHeight, dial, scale } = module80;
+const { contactSpace } = module35;
+const { units } = module37;
 
 
 function gasSpace(f,movable) {
@@ -8836,20 +9093,20 @@ function spatial(demo,frame,movable=false) {
 return {spatial};
 })();
 // labs/texcast.js
-const module82 = (() => {
+const module86 = (() => {
 // TeXCast calls svg() in Node for a PDF page and mount() in the live deck.
 // Every mount has its own clock. A slide's time is the lab's path position
 // (one per leg), so reversing a transition reproduces the same picture.
-const { labs, gas, first, engine, machine } = module77;
-const { Run } = module28;
+const { labs, gas, first, engine, machine } = module81;
+const { Run } = module32;
 const { settle } = module0;
-const { particleProjection, travelHeight } = module76;
-const { particleRGB } = module30;
-const { speedChart, correctionChart } = module34;
-const { spectrumChart } = module78;
-const { flywheelChart } = module50;
+const { particleProjection, travelHeight } = module80;
+const { particleRGB } = module34;
+const { speedChart, correctionChart } = module38;
+const { spectrumChart } = module82;
+const { flywheelChart } = module54;
 const { cameraState, projectionCamera } = module2;
-const { spatial } = module81;
+const { spatial } = module85;
 
 const off = value => ["off", "false", "0", "no", "flat"].includes(String(value));
 const start = demo => demo === gas ? 1 : demo.steady ? 2 : 0;
@@ -9013,7 +9270,7 @@ function components(themes) {
 
 return {components};
 })();
-const components = module82.components({"light":{"ink":"#1b1a21","text":"#35333f","soft":"#5d5a6b","line":"#d4d2dc","paper":"#ffffff","strong":"#000000","edge":"#8b8798","mid":"#a5a1b2","well":"#f3f2f6","panel":"#f3f2f6","code":"#eceaf1","trough":"#d4d2dc","accent":"#ae531b","blue":"#166b9b","grid":"#d4d2dc"},"dark":{"ink":"#f1eff6","text":"#cfccd9","soft":"#a9a6b6","line":"#34323f","paper":"#000000","strong":"#ffffff","edge":"#5d5a6b","mid":"#6d6a7b","well":"#0d0c11","panel":"#131219","code":"#1b1a23","trough":"#2b2935","accent":"#ed9c65","blue":"#67c5ed","grid":"#34323f"}});
+const components = module86.components({"light":{"ink":"#1b1a21","text":"#35333f","soft":"#5d5a6b","line":"#d4d2dc","paper":"#ffffff","strong":"#000000","edge":"#8b8798","mid":"#a5a1b2","well":"#f3f2f6","panel":"#f3f2f6","code":"#eceaf1","trough":"#d4d2dc","accent":"#ae531b","blue":"#166b9b","grid":"#d4d2dc"},"dark":{"ink":"#f1eff6","text":"#cfccd9","soft":"#a9a6b6","line":"#34323f","paper":"#000000","strong":"#ffffff","edge":"#5d5a6b","mid":"#6d6a7b","well":"#0d0c11","panel":"#131219","code":"#1b1a23","trough":"#2b2935","accent":"#ed9c65","blue":"#67c5ed","grid":"#34323f"}});
 function register(deck = globalThis.TeXCast) {
   for (const [name, spec] of Object.entries(components)) deck.component(name, spec);
 }

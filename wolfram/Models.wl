@@ -149,19 +149,38 @@ isotherm[t_,a_,b_] := {rawPressure[t,a],rawPressure[t,b],
 lattice[t_,mu_,m_] := With[{w=Exp[(m+mu)/t]},
   {w/(1+w), 2 (mu+2), 1/(2 Log[1+Sqrt[2]])}]
 
+(* Thermal two-level system with a non-disturbing symmetric readout. *)
+binaryEntropy[u_] := If[TrueQ[u == 0] || TrueQ[u == 1], 0, -u Log[u]-(1-u) Log[1-u]]
+feedback[x_,error_] := With[{p=1/(1+Exp[x])},
+  {p,binaryEntropy[error+(1-2 error) p]-binaryEntropy[error],x Max[0,p-error]}]
+(* Subtract the staircase to turn strictly increasing indices into a
+   sorted list of occupied orbitals, with repetitions allowed. *)
+bosons[n_,t_,q_] := Module[{states,counts,energies,w,shell,mean,m},
+  states = (#-Range[n]) & /@ Subsets[Range[n+4],{n}];
+  counts = Count[#,0] & /@ states;
+  energies = Total /@ states;
+  w = Exp[-energies/t];
+  mean = counts.w/Total[w];
+  shell = Pick[counts,energies,q];
+  m = Total[shell]/Length[shell];
+  {mean,(counts-mean)^2 . w/Total[w],Total[(shell-m)^2]/Length[shell]}]
+
 LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
-  If[id < 1 || id > 24, Return[$Failed]];
+  If[id < 1 || id > 26, Return[$Failed]];
   (* The original five-argument contact model is three-dimensional. *)
   If[id == 15 && Length[input] == 5, Return[LabResult[15,Append[input,3]]]];
   If[id == 15 && Length[input] == 7 && Take[input,-2] == {0,0},
     Return[LabResult[15,Take[input,5]]]];
-  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3}[[id]]},
+  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3}[[id]]},
     If[Length[input] < n || Length[input] > 7 ||
        !And @@ (TrueQ[# == 0] & /@ Drop[input,n]), Return[$Failed]]];
   {a,b,c,d,e,f,g} = PadRight[input,7];
   If[id == 15 && !MemberQ[{2,3}, f], Return[$Failed]];
   If[id == 24 && (TrueQ[a < 3/20 || a > 6/5 || b < -3 || b > -1] ||
       (NumberQ[c] && !MemberQ[Range[0,4],c])), Return[$Failed]];
+  If[id == 25 && TrueQ[a <= 0 || a > 30 || b < 0 || b > 1/2], Return[$Failed]];
+  If[id == 26 && (!IntegerQ[a] || !IntegerQ[c] ||
+      TrueQ[a < 1 || a > 20 || b <= 0 || c < 0 || c > 4 a]), Return[$Failed]];
   With[{binary = Switch[id, 3, f, 4|5|8, a, 7, d, _, 0],
         choice = Switch[id, 1, e, 10, a, _, 0]},
     If[!MemberQ[{0,1}, binary] || !MemberQ[{0,1,2}, choice], Return[$Failed]]];
@@ -174,7 +193,7 @@ LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
     13, tube[a,b,c,d], 14, gammaState[a,b,c,d], 15, contact[a,b,c,d,e,f],
     16, solid[a,b,c], 17, mixing[a,b], 18, levels[a,b,c], 19, brownian[a,b,c,d],
     20, ising[a,b,c,d], 21, occupations[a], 22, spectrum[a,b], 23, isotherm[a,b,c],
-    24, lattice[a,b,c],
+    24, lattice[a,b,c], 25, feedback[a,b], 26, bosons[a,b,c],
     _, $Failed]
 ]
 End[]
