@@ -1,0 +1,123 @@
+// The hosted site: a front page with every lab, and the offline file as the page of the labs, with a way back and related labs at its bottom.
+//
+//     node tools/site.mjs OUT      after node tools/build.mjs. Pages runs it.
+//
+// The offline file itself, dist/index.html, stays as it is. The parts that the Physics Kits share are in tools/pages/.
+
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { runInThisContext } from "node:vm";
+import { labs } from "../labs/models.js";
+import { crop, frames } from "../labs/thumbnails.js";
+import { base, below, belowCss, css, dress, dressed, finder, foot, known, list, listScript, look, related } from "./pages/parts.mjs";
+
+const KIT = "ThermoKit";
+const root = new URL("../", import.meta.url);
+const read = (name) => readFileSync(new URL(name, root), "utf8");
+const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const LINKS = [["https://github.com/TonyXTYan/ThermoKit/tree/main/docs", "Documentation"], ["https://github.com/TonyXTYan/ThermoKit", "Code"]];
+
+/** The front page was the labs themselves, and a lab still has its old address: ThermoKit/#carnot goes on to ThermoKit/lab/#carnot. */
+function forward(names) {
+  if (names.includes(location.hash.slice(1).split("?")[0])) location.replace("lab/" + location.search + location.hash);
+}
+/** Shows the related labs of the lab that is open. */
+function relate() {
+  const open = () => {
+    const name = location.hash.slice(1).split("?")[0];
+    const its = document.querySelector(`template[data-of="${CSS.escape(name)}"]`) ?? document.querySelector("template[data-of]");
+    document.getElementById("its-related").replaceChildren(its.content.cloneNode(true));
+  };
+  addEventListener("hashchange", () => {
+    open();
+    scrollTo(0, 0); // from the bottom of one lab to the top of the next
+  });
+  open();
+}
+
+/** Takes the elements that a test picks out of an SVG, with what is in them. */
+function without(svg, test) {
+  let out = "";
+  let skip = 0;
+  for (const [piece, close, name, more, single] of svg.matchAll(/<(\/?)([\w:]+)([^>]*?)(\/?)>|[^<]+/g)) {
+    if (!name) out += skip ? "" : piece;
+    else if (skip) skip += close ? -1 : single ? 0 : 1;
+    else if (!close && test(name, more)) skip = single ? 0 : 1;
+    else {
+      // As a file, an SVG may not give an attribute twice. A page goes by the first.
+      const seen = new Set();
+      out += piece.replace(/ ([\w:-]+)="[^"]*"/g, (it, key) => (seen.size === seen.add(key).size ? "" : it));
+    }
+  }
+  return out;
+}
+/** A lab's picture for a card, as labs/thumbnails.js makes them for the menu of the offline file. */
+export function picture(components, name, theme) {
+  const svg = components[`thermokit-${name}`].svg({ theme, ...frames[name] }, { width: 510, height: 314 });
+  if (!svg.startsWith("<svg") || /\b(NaN|Infinity|undefined)\b/.test(svg)) throw new Error(`no picture of ${name}`);
+  const bare = without(svg, (tag, more) => ["title", "desc", "text"].includes(tag) || /class="[^"]*\b(stage-band|jet-readings)\b/.test(more));
+  return (crop[name] ? bare.replace(/viewBox="[^"]*"/, `viewBox="${crop[name]}"`) : bare)
+    .replace(/stroke-width="([\d.]+)"/g, (it, width) => (width > 0 && width < 3 ? `stroke-width="${width * 1.5}"` : it)); // fine lines, in a small picture
+}
+
+export function write(out) {
+  const put = (file, text) => writeFileSync(join(out, file), text);
+  mkdirSync(join(out, "lab"), { recursive: true });
+  mkdirSync(join(out, "pictures"), { recursive: true });
+  runInThisContext(read("dist/thermokit-demos.js"));
+  const { components } = globalThis.ThermoKitDemos;
+  const all = Object.fromEntries(labs.map((lab) => [lab.name, lab]));
+  const names = [...known(KIT).filter((name) => all[name]), ...Object.keys(all).filter((name) => !known(KIT).includes(name))];
+  for (const name of names) for (const theme of ["dark", "light"]) put(`pictures/${name}-${theme}.svg`, picture(components, name, theme));
+
+  const card = (up, lab) => (name) => all[name] && `<a class="card" href="${lab}#${name}"><span class="picture">${["dark", "light"].map((theme) =>
+    `<img class="when-${theme}" src="${up}pictures/${name}-${theme}.svg" width="640" height="400" alt="" loading="lazy" decoding="async">`).join("")}</span>
+<h3>${safe(all[name].title)}</h3><p>${safe(all[name].line)}</p></a>`;
+
+  put("pages.css", `${base()}\n${css()}`);
+  put("index.html", `<!doctype html>
+<html lang="en" ${dress(KIT)}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ThermoKit: labs on heat and statistical mechanics</title>
+<meta name="description" content="Labs on gases, engines, jets and rockets, and the statistical mechanics behind them, worked out in your browser while you watch.">
+<script>(${String(forward)})(${JSON.stringify(names)});</script>
+${dressed("thermokit.front")}
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="pages.css">
+</head>
+<body>
+<a class="skip" href="#labs">Skip to the labs</a>
+<header class="top">
+<h1>ThermoKit</h1>
+<p>Heat and statistical mechanics in ${names.length} labs: gases, engines, jets and rockets, and the laws behind them. Each one is worked out in your browser while you watch.</p>
+</header>
+${finder({ kit: KIT, names, links: LINKS.slice(0, 1), look })}
+<main>
+${list({ kit: KIT, names, card: card("", "lab/") })}
+</main>
+${foot({ kit: KIT, links: LINKS })}
+${listScript()}
+</body>
+</html>
+`);
+
+  // The labs. Their page is the offline file, so whatever is checked there holds here.
+  const app = read("dist/index.html");
+  const opener = /<button class="brand" id="gallery-open"[^>]*>([\s\S]*?)<\/button>/;
+  if (app.split(opener).length !== 3 || app.split("<noscript>").length !== 2) throw new Error("dist/index.html has changed: tools/site.mjs looks for its button for all labs, and its <noscript>");
+  const bottom = below({ kit: KIT, name: "", links: LINKS }).replace(/(<div class="below"[^>]*>)/, `$1\n<div id="its-related"></div>`);
+  const templates = names.map((name) => `<template data-of="${name}">${related({ kit: KIT, name, card: card("../", "") })}</template>`).join("\n");
+  put("lab/index.html", app
+    .replace(opener, (_, words) => `<a class="brand all-labs" id="gallery-open" href="../" title="All ThermoKit labs">${words.replace(/ThermoKit\s*$/, "All labs")}</a>`)
+    .replace("</head>", () => `<style>\n${belowCss()}</style>\n</head>`)
+    .replace("<noscript>", () => `${bottom}\n${templates}\n<script>(${String(relate)})();</script>\n<noscript>`));
+  cpSync(new URL("dist/thermokit-demos.js", root), join(out, "thermokit-demos.js"));
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (!process.argv[2]) throw new Error("usage: node tools/site.mjs OUT");
+  write(resolve(process.argv[2]));
+}

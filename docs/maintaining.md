@@ -61,5 +61,9 @@ Link to generated Lean statements at the tested revision. Keep session notes
 and plans outside the guide collection.
 
 The local check writes no site files. The [Pages workflow](../.github/workflows/pages.yml)
-publishes only the gallery and TeXCast components. Inclusion in the index
+publishes only the front page, the labs and the TeXCast components, from
+[tools/site.mjs](../tools/site.mjs). The parts of those pages that every kit
+shares are in `tools/pages/`, taken from the branch
+[labs-shared](https://github.com/TonyXTYan/TonyXTYan.github.io/tree/labs-shared/pages).
+Change them there, then run `node tools/pages/take.mjs CHECKOUT COMMIT`. Inclusion in the index
 does not grant permission to publish a source or its data.

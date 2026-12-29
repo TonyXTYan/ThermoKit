@@ -31,11 +31,10 @@ jobs:
           node tools/from-qmkit.mjs --sums
           node tools/build.mjs --check
           node --test tests/*.test.mjs
-      - name: Stage only the labs and TeXCast components
+      - name: Stage the front page, the labs and the TeXCast components
         id: site
         run: |
-          mkdir site
-          cp dist/index.html dist/thermokit-demos.js site/
+          node tools/site.mjs site
           echo "index_sha=$(sha256sum site/index.html | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:

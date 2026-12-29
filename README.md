@@ -771,9 +771,11 @@ node --test tests/*.test.mjs
 ```
 
 The [Pages workflow](.github/workflows/pages.yml) runs these checks on pushes to
-`main` and on manual runs from `main`. It publishes only `dist/index.html` and
-`dist/thermokit-demos.js` at the root of the project site and checks the live
-page against the tested file.
+`main` and on manual runs from `main`. It publishes what
+[tools/site.mjs](tools/site.mjs) writes: a front page with every lab, the labs
+themselves under `lab/`, which are `dist/index.html` with a link back to that
+page, and `thermokit-demos.js`. Then it checks the live front page against the
+tested file. An address such as `ThermoKit/#carnot` goes on to the lab.
 
 After changing a source file, run `node tools/build.mjs` to rebuild the gallery
 and slides. Commit both generated files with their sources.

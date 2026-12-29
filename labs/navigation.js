@@ -66,7 +66,8 @@ export function navigation(experiments, writeView, openLab) {
     return link;
   });
   grid.append(...cards);
-  opener.onclick = () => {
+  // On the hosted site this is a link to the front page, which has all of the labs.
+  if (opener.matches("button")) opener.onclick = () => {
     cards.forEach((link,i) => {
       link.href = route(experiments[i]);
       if (experiments[i] === demo) link.setAttribute("aria-current","page");
