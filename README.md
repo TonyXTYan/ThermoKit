@@ -1,6 +1,8 @@
 # ThermoKit
 
-Follow heat and work through gases and engines, then explore how microscopic fluctuations give rise to thermodynamic laws.
+ThermoKit follows heat and work through gases, engines, refrigerators, jets and rockets.
+It also simulates the many small parts behind the laws, from Brownian motion and magnets
+to quantum gases and thermal light.
 
 **[Open ThermoKit on GitHub Pages](https://tonyxtyan.github.io/ThermoKit/)**
 

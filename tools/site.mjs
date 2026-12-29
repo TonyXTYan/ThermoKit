@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { runInThisContext } from "node:vm";
 import { labs } from "../labs/models.js";
 import { crop, frames } from "../labs/thumbnails.js";
-import { base, below, belowCss, css, dress, dressed, finder, foot, intro, introScript, known, list, listScript, look, proved, readMore, reads, related } from "./pages/parts.mjs";
+import { abstract, base, below, belowCss, css, dress, dressed, finder, fonts, foot, intro, introScript, known, list, listScript, look, proved, readMore, reads, related } from "./pages/parts.mjs";
 import { take } from "./pages/assets.mjs";
 import { docs, proofs } from "./reads.mjs";
 
@@ -29,6 +29,21 @@ const FILM = {
 /** The front page was the labs themselves, and a lab still has its old address: ThermoKit/#carnot goes on to ThermoKit/lab/#carnot. */
 function forward(names) {
   if (names.includes(location.hash.slice(1).split("?")[0])) location.replace("lab/" + location.search + location.hash);
+}
+/** A lab opens in the style that the front page has, and one that is chosen in a lab goes back there. High contrast is the labs' own, and stays. */
+function agree() {
+  try {
+    const front = localStorage.getItem("qmkit-theme");
+    const view = new URLSearchParams(localStorage.getItem("thermokit.view") ?? "");
+    if (["dark", "light"].includes(front) && view.get("theme") !== "contrast") {
+      view.set("theme", front);
+      localStorage.setItem("thermokit.view", String(view));
+    }
+    const now = () => document.documentElement.dataset.theme;
+    let was;
+    addEventListener("load", () => { was = now(); });
+    addEventListener("pagehide", () => { if (was && now() !== was && ["dark", "light"].includes(now())) localStorage.setItem("qmkit-theme", now()); });
+  } catch { /* each page has its own style then */ }
 }
 /** Shows the related labs of the lab that is open, and where to read more about it. */
 function relate() {
@@ -105,17 +120,18 @@ export function write(out) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ThermoKit: labs on heat and statistical mechanics</title>
-<meta name="description" content="Labs on gases, engines, jets and rockets, and the statistical mechanics behind them, worked out in your browser while you watch.">
+<meta name="description" content="${safe(abstract(KIT, names.length))}">
 <script>(${String(forward)})(${JSON.stringify(names)});</script>
 ${dressed("qmkit-theme")}
 <link rel="icon" href="data:,">
+${fonts()}
 <link rel="stylesheet" href="pages.css">
 </head>
 <body>
 <a class="skip" href="#labs">Skip to the labs</a>
 <header class="top">
 <h1>ThermoKit</h1>
-<p>Heat and statistical mechanics in ${names.length} labs: gases, engines, jets and rockets, and the laws behind them. Each one is worked out in your browser while you watch.</p>
+<p>${safe(abstract(KIT, names.length))}</p>
 ${intro(FILM)}
 </header>
 ${finder({ kit: KIT, names, links: LINKS.slice(0, 1), look })}
@@ -137,6 +153,7 @@ ${introScript()}
   const templates = names.map((name) => `<template data-of="${name}">${reads(reading(name))}${readMore(reading(name))}${related({ kit: KIT, name, card: card("../", "") })}</template>`).join("\n");
   put("lab/index.html", app
     .replace(opener, (_, words) => `<a class="brand all-labs" id="gallery-open" href="../" title="All ThermoKit labs">${words.replace(/ThermoKit\s*$/, "All labs")}</a>`)
+    .replace("<head>", () => `<head>\n<script>(${String(agree)})();</script>`)
     .replace("</head>", () => `<style>\n${belowCss()}.embed .below { display: none; }\n</style>\n</head>`)
     .replace("<noscript>", () => `${bottom}\n${templates}\n<script>(${String(relate)})();</script>\n<noscript>`));
   take({ root: fileURLToPath(root), files: [["media/intro-960.mp4"], ["media/intro-960.webp"]], out });
