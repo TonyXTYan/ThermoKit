@@ -460,12 +460,14 @@ main .stage.flow { position:relative; top:0 }
    theme.css, including the colours used by TeXCast and exported SVGs. */
 :root { --side:clamp(336px,29vw,432px); --page-gutter:clamp(16px,2.6vw,46px);
   --prose:Optima,Candara,"Trebuchet MS",var(--sans); --numbers:var(--mono) }
-:root[data-layout=plain] { --corner:0px; --page-gutter:12px }
-:root[data-layout=plain][data-theme=light] { --paper:white; --ink:black; --text:#161616; --soft:#373737;
+/* Academic, also where the offline file has no tools/pages/academic.css. */
+:root[data-look=academic] { --corner:0px; --prose:Arial,Helvetica,sans-serif }
+:root[data-look=academic] :is(body,button,input,select) { font-family:var(--prose) }
+:root[data-look=academic][data-theme=light] { --paper:white; --ink:black; --text:#161616; --soft:#373737;
   --well:#f4f4f4; --line:#aaa; --edge:#888; --link:#0000be }
-:root[data-layout=plain][data-theme=dark] { --paper:#111; --ink:#eee; --text:#e2e2e2; --soft:#cacaca;
+:root[data-look=academic][data-theme=dark] { --paper:#111; --ink:#eee; --text:#e2e2e2; --soft:#cacaca;
   --well:#1d1d1d; --line:#555; --edge:#888; --link:#96beff }
-[data-contrast=true],:root[data-layout][data-contrast=true] { --ink:white; --strong:white; --paper:black; --soft:#eee;
+[data-contrast=true],:root[data-look][data-contrast=true] { --ink:white; --strong:white; --paper:black; --soft:#eee;
   --text:white; --edge:#ccc; --line:#888; --trough:#444; --well:#111; --panel:#111; --link:#b4daff }
 body { font-family:var(--prose) }
 button,select,input { font-family:var(--sans) }
@@ -524,13 +526,13 @@ dl>div:has(dd[data-reading-role=prose]) { display:block }
 dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty }
 #stage,#chart { --grid:var(--line); background-color:var(--paper); font-family:var(--sans) }
 :is(#stage,#chart):not([data-theme=light]) { color-scheme:dark }
-[data-layout=plain] :is(.column,button,.views,select) { border-radius:0 }
-[data-layout=plain] .column { background:var(--paper) }
-[data-layout=plain] .intro h1 { font-weight:700 }
-[data-layout=plain] :is(a,#credits) { color:var(--link) }
-[data-layout=plain] .views { border:none; padding:0; gap:4px; background:none }
-[data-layout=plain] .views button { border:1px solid var(--edge) }
-[data-layout=plain] button:not([aria-pressed=true],#play,.done) { background:var(--well); color:var(--ink) }
+[data-look=academic] :is(.column,button,.views,select) { border-radius:0 }
+[data-look=academic] .column { background:var(--paper) }
+[data-look=academic] .intro h1 { font-weight:700 }
+[data-look=academic] :is(a,#credits) { color:var(--link) }
+[data-look=academic] .views { border:none; padding:0; gap:4px; background:none }
+[data-look=academic] .views button { border:1px solid var(--edge) }
+[data-look=academic] button:not([aria-pressed=true],#play,.done) { background:var(--well); color:var(--ink) }
 
 @media(min-width:1000px) {
   :root[data-dock=left] main { grid-template-columns:var(--side) minmax(0,1fr) }
@@ -566,7 +568,7 @@ dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty
 @media(max-width:999px) {
   .lab-actions button span span { display:none }
   .intro { display:block; border:none; padding:18px var(--gutter) 0; background:var(--well) }
-  [data-layout=plain] .intro { background:var(--paper) }
+  [data-look=academic] .intro { background:var(--paper) }
   .intro h1 { max-width:100%; font-size:22px }
   .intro p { margin:4px 0 0 }
   .column { gap:14px 30px }
@@ -671,6 +673,7 @@ html:has(#gallery[open]) .stage * { animation-play-state:paused }
   </fieldset>
   <fieldset>
     <legend>Appearance</legend>
+    <label><input type="radio" name="theme" value="system"> System</label>
     <label><input type="radio" name="theme" value="light"> Light</label>
     <label><input type="radio" name="theme" value="dark"> Dark</label>
     <label><input type="radio" name="theme" value="contrast"> High contrast</label>
@@ -1002,7 +1005,7 @@ const module0 = (() => {
 // Local adapter for the provisional Physics Kits workbench. These keys
 // describe the page only. Never pass them to a model or its clock.
 const choices = {
-  layout:["workbench","plain"], theme:["dark","light","contrast"],
+  layout:["workbench","plain"], theme:["dark","light","system","contrast"],
   canvas:["match","dark","light"], panel:["auto","left","right","hidden"],
   dock:["auto","left","right"], largeText:["0","1"],
 };
@@ -1080,6 +1083,7 @@ function installWorkbench(redraw, freshLink) {
   const root = document.documentElement;
   const view = $("#view-menu"), show = $("#show-panel");
   const closeView = menu("view"), closeExport = menu("export");
+  const device = matchMedia("(prefers-color-scheme: light)");
   let state = saved(), embedded = false;
   function write(params) {
     for (const [key,value] of Object.entries(state)) {
@@ -1090,12 +1094,12 @@ function installWorkbench(redraw, freshLink) {
   }
   function apply() {
     const {layout,theme,canvas,panel,largeText} = state;
-    root.dataset.layout = layout;
-    root.dataset.theme = theme === "light" ? "light" : "dark";
+    root.dataset.look = layout==="plain" ? "academic" : "modern"; // tools/pages/academic.css has what that changes, and nothing moves
+    root.dataset.theme = theme==="light" || (theme==="system" && device.matches) ? "light" : "dark";
     root.dataset.contrast = String(theme==="contrast");
     root.dataset.panel = panel;
     root.dataset.largeText = String(largeText==="1");
-    root.dataset.dock = panel==="auto" ? (layout==="plain" ? "right" : "left") : panel;
+    root.dataset.dock = panel==="auto" ? "left" : panel;
     $(".column").hidden = panel==="hidden";
     show.hidden = panel!=="hidden";
     for (const input of view.querySelectorAll('input[type=radio]')) input.checked = input.value===state[input.name];
@@ -1127,6 +1131,12 @@ function installWorkbench(redraw, freshLink) {
     try { localStorage.setItem(storageKey,write(new URLSearchParams()).toString()); } catch { /* Private browsing. */ }
     if (key==="theme" || key==="canvas") redraw();
   }
+  device.addEventListener("change",() => { if (state.theme==="system") { apply(); redraw(); } });
+  // The menu behind the circle, where the page has it: tools/pages/view.js
+  globalThis.viewChoices = {
+    get:name => name==="look" ? root.dataset.look : state.theme,
+    set:(name,value) => name==="look" ? change("layout",value==="academic" ? "plain" : "workbench") : change("theme",value),
+  };
   view.onchange = ({target}) => {
     change(target.name, target.type==="checkbox" ? (target.checked ? "1" : "0") : target.value);
   };
@@ -4182,7 +4192,7 @@ function relativeRadiance(T, microns) {
 }
 
 // Analytic fit to the CIE 1931 2° observer, with wavelength in nm.
-// Wyman, Sloan & Shirley (2013), https://doi.org/10.1080/2165347X.2013.796351
+// Wyman, Sloan & Shirley (2013), https://research.nvidia.com/labs/rtr/publication/wyman2013simple/
 function observer(nm) {
   const g = (centre, left, right) => {
     const x = (nm - centre) * (nm < centre ? left : right);
@@ -10605,7 +10615,7 @@ function thumbnails(labs, cards) {
   }
 }
 
-return {thumbnails};
+return {frames, crop, thumbnails};
 })();
 // labs/navigation.js
 const module90 = (() => {
@@ -10677,7 +10687,8 @@ function navigation(experiments, writeView, openLab) {
     return link;
   });
   grid.append(...cards);
-  opener.onclick = () => {
+  // On the hosted site this is a link to the front page, which has all of the labs.
+  if (opener.matches("button")) opener.onclick = () => {
     cards.forEach((link,i) => {
       link.href = route(experiments[i]);
       if (experiments[i] === demo) link.setAttribute("aria-current","page");
@@ -11512,7 +11523,7 @@ function guide(name, dim = 3, model = "ideal", gas = {}) {
 
 const credits = `<h3>Physics</h3>
   <p><a href="https://www.bipm.org/en/measurement-units/si-defining-constants">BIPM defining constants</a> for R = N<sub>A</sub> k<sub>B</sub>. See also OpenStax, <a href="https://openstax.org/books/university-physics-volume-2/pages/3-3-first-law-of-thermodynamics">First Law of Thermodynamics</a> and <a href="https://openstax.org/books/university-physics-volume-2/pages/4-5-the-carnot-cycle">The Carnot Cycle</a>.</p>
-  <p>The blackbody display uses Planck’s law, the <a href="https://doi.org/10.1080/2165347X.2013.796351">Wyman, Sloan and Shirley colour matching approximation</a> and the <a href="https://physics.nist.gov/cgi-bin/cuu/Value?bwien">Wien wavelength displacement constant</a>.</p>
+  <p>The blackbody display uses Planck’s law, the <a href="https://research.nvidia.com/labs/rtr/publication/wyman2013simple/">Wyman, Sloan and Shirley colour matching approximation</a> and the <a href="https://physics.nist.gov/cgi-bin/cuu/Value?bwien">Wien wavelength displacement constant</a>.</p>
   <p>The combustion model uses gas formation enthalpies from the NIST Chemistry WebBook for <a href="https://webbook.nist.gov/cgi/cbook.cgi?ID=C74828&amp;Mask=1">methane</a>, <a href="https://webbook.nist.gov/cgi/cbook.cgi?ID=C124389&amp;Mask=1">carbon dioxide</a> and <a href="https://webbook.nist.gov/cgi/cbook.cgi?ID=C7732185&amp;Mask=1">water vapour</a>.</p>
   <p>The steam and refrigeration labs use water and R134a property tables generated with <a href="https://coolprop.org/">CoolProp 7.2.0</a>. The tables travel with the lab and work offline.</p>
   <p>For the engine layouts, see <a href="https://en.wikipedia.org/wiki/Staged_combustion_cycle">Staged combustion cycle</a> and NASA Glenn’s <a href="https://www.grc.nasa.gov/www/k-12/airplane/ramth.html">ramjet thrust equations</a>. The diagrams are drawn for this lab.</p>

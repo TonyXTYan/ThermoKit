@@ -1,6 +1,8 @@
 # ThermoKit
 
-Follow heat and work through gases and engines, then explore how microscopic fluctuations give rise to thermodynamic laws.
+ThermoKit follows heat and work through gases, engines, refrigerators, jets and rockets.
+It also simulates the many small parts behind the laws, from Brownian motion and magnets
+to quantum gases and thermal light.
 
 **[Open ThermoKit on GitHub Pages](https://tonyxtyan.github.io/ThermoKit/)**
 
@@ -388,7 +390,7 @@ The wavelength peak follows [Wien’s law](https://physics.nist.gov/cgi-bin/cuu/
 `λmax T ≈ 2897.772 µm·K`. At 300 K it lies in the infrared at 9.66 µm.
 For the hue, weight the visible Planck spectrum
 `Bλ ∝ λ⁻⁵ / (exp(hc/(λkT)) − 1)` by the
-[Wyman, Sloan and Shirley (2013)](https://doi.org/10.1080/2165347X.2013.796351)
+[Wyman, Sloan and Shirley (2013)](https://research.nvidia.com/labs/rtr/publication/wyman2013simple/)
 approximation of the CIE 1931 colour matching functions, sampled every
 5 nm from 380 to 780 nm. Hold the ratio of the first two functions fixed
 past 640 nm to stabilise the far-red tail of the fit. Convert the sum to
@@ -771,9 +773,17 @@ node --test tests/*.test.mjs
 ```
 
 The [Pages workflow](.github/workflows/pages.yml) runs these checks on pushes to
-`main` and on manual runs from `main`. It publishes only `dist/index.html` and
-`dist/thermokit-demos.js` at the root of the project site and checks the live
-page against the tested file.
+`main` and on manual runs from `main`. It publishes what
+[tools/site.mjs](tools/site.mjs) writes: a front page with every lab, the labs
+themselves under `lab/`, which are `dist/index.html` with a link back to that
+page, and `thermokit-demos.js`. Then it checks the live front page against the
+tested file. An address such as `ThermoKit/#carnot` goes on to the lab.
+
+The film at the top of the front page is on the branch
+[`assets-only`](https://github.com/TonyXTYan/ThermoKit/tree/assets-only), which shares no history with
+the source. `assets-only.lock` names the commit of it that `tools/site.mjs` takes. "Play with it" opens
+[site/intro/ThermoKit-Flow.html](site/intro/ThermoKit-Flow.html), which is built on the branch
+[`claude/interactive-intro-2026-12-27`](https://github.com/TonyXTYan/ThermoKit/tree/claude/interactive-intro-2026-12-27/site/intro).
 
 After changing a source file, run `node tools/build.mjs` to rebuild the gallery
 and slides. Commit both generated files with their sources.

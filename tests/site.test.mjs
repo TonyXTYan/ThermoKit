@@ -1,0 +1,88 @@
+// The hosted site: tools/site.mjs.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { labs } from "../labs/models.js";
+import { known } from "../tools/pages/parts.mjs";
+import { changed } from "../tools/pages/take.mjs";
+import { reading, write } from "../tools/site.mjs";
+
+const out = mkdtempSync(join(tmpdir(), "thermokit-site-"));
+process.on("exit", () => rmSync(out, { recursive: true, force: true }));
+write(out);
+const read = (name) => readFileSync(join(out, name), "utf8");
+const front = read("index.html"), app = read("lab/index.html");
+
+test("the front page has every lab once, with a picture in both styles", () => {
+  const names = [...front.matchAll(/<li data-name="([^"]+)"/g)].map((it) => it[1]);
+  assert.deepEqual([...names].sort(), labs.map((lab) => lab.name).sort());
+  assert.deepEqual([...known("ThermoKit")].sort(), [...names].sort(), "every lab has its area, level, tags and related labs, in tools/pages/labs.json on labs-shared");
+  for (const name of names) {
+    assert.ok(front.includes(`href="lab/#${name}"`), name);
+    for (const theme of ["dark", "light"]) {
+      const svg = read(`pictures/${name}-${theme}.svg`);
+      assert.ok(front.includes(`src="pictures/${name}-${theme}.svg"`), name);
+      assert.doesNotMatch(svg, /<text|<title|NaN|undefined/, name);
+      const open = [];
+      for (const [tag, close, what, more, single] of svg.matchAll(/<(\/?)([\w:]+)((?:\s+[\w:-]+="[^"<]*")*)\s*(\/?)>/g)) {
+        if (close) assert.equal(open.pop(), what, name);
+        else if (!single) open.push(what);
+        const keys = [...more.matchAll(/([\w:-]+)="/g)].map((it) => it[1]);
+        assert.equal(new Set(keys).size, keys.length, `${name}: ${tag}`);
+      }
+      assert.deepEqual(open, [], name);
+    }
+  }
+  assert.equal(readdirSync(join(out, "pictures")).length, 2 * names.length);
+});
+
+test("an old address of a lab goes on to it with its settings", () => {
+  const [, script, names] = /<script>\((function forward[\s\S]*?)\)\((\[.*?\])\);<\/script>/.exec(front);
+  const lands = (hash, search = "") => {
+    let to = null;
+    new Function("location", `(${script})(${names})`)({ hash, search, replace: (url) => { to = url; } });
+    return to;
+  };
+  assert.equal(lands(""), null);
+  assert.equal(lands("#labs"), null);
+  assert.equal(lands("", "?filter=game"), null);
+  for (const { name } of labs) assert.equal(lands(`#${name}`), `lab/#${name}`);
+  assert.equal(lands("#carnot?hot=600&cold=300&plot=ts&embed=1"), "lab/#carnot?hot=600&cold=300&plot=ts&embed=1");
+});
+
+test("the labs are the offline file with one way back, and related labs for each", () => {
+  const offline = readFileSync(new URL("../dist/index.html", import.meta.url), "utf8");
+  assert.equal(app.split('id="gallery-open" href="../"').length, 2);
+  assert.doesNotMatch(app, /<button[^>]*id="gallery-open"/);
+  // The whole of its script is there as it was tested.
+  const code = offline.slice(offline.lastIndexOf("<script>"));
+  assert.ok(app.endsWith(code));
+  for (const { name } of labs) {
+    const its = new RegExp(`<template data-of="${name}">([\\s\\S]*?)</template>`).exec(app);
+    assert.ok(its, name);
+    for (const [, to] of its[1].matchAll(/href="#([^"]+)"/g)) assert.ok(labs.some((lab) => lab.name === to), `${name} → ${to}`);
+    for (const [, src] of its[1].matchAll(/src="\.\.\/([^"]+)"/g)) assert.ok(existsSync(join(out, src)), src);
+  }
+});
+
+test("every lab leads to a part of the documentation that is there, and to a theorem", () => {
+  const slugs = (file) => [...readFileSync(new URL(`../${file}`, import.meta.url), "utf8").matchAll(/^#+ (.*)$/gm)].map(([, text]) => text.toLowerCase().replace(/[^\p{L}\p{N}_\- ]/gu, "").replaceAll(" ", "-"));
+  for (const { name } of labs) {
+    const { docs, lean } = reading(name);
+    const [, file, heading] = /\/blob\/main\/(.+?)#(.+)$/.exec(docs.to);
+    assert.ok(slugs(file).includes(heading), `${file} has no heading for #${heading}`);
+    assert.ok(lean.length && lean.every(({ to }) => /\.lean#L\d+$/.test(to)), name);
+    const [, its] = new RegExp(`<template data-of="${name}">([\\s\\S]*?)</template>`).exec(app);
+    assert.equal(its.split('class="read').length, 4, `${name}: two links for the bar, and the same in words`);
+  }
+});
+
+test("the film beside the name is there, with its still and the page that it leads to", () => {
+  const [film] = /<figure id="intro">[\s\S]*?<\/figure>/.exec(front);
+  for (const [, to] of film.matchAll(/(?:src|poster|href)="([^"]+)"/g)) assert.ok(existsSync(join(out, to.replace(/\/$/, "/index.html"))), to);
+  assert.match(film, /preload="none"/);
+});
+
+test("the shared pages are as they were taken", () => assert.deepEqual(changed(), []));

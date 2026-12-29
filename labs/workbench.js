@@ -1,7 +1,7 @@
 // Local adapter for the provisional Physics Kits workbench. These keys
 // describe the page only. Never pass them to a model or its clock.
 const choices = {
-  layout:["workbench","plain"], theme:["dark","light","contrast"],
+  layout:["workbench","plain"], theme:["dark","light","system","contrast"],
   canvas:["match","dark","light"], panel:["auto","left","right","hidden"],
   dock:["auto","left","right"], largeText:["0","1"],
 };
@@ -79,6 +79,7 @@ export function installWorkbench(redraw, freshLink) {
   const root = document.documentElement;
   const view = $("#view-menu"), show = $("#show-panel");
   const closeView = menu("view"), closeExport = menu("export");
+  const device = matchMedia("(prefers-color-scheme: light)");
   let state = saved(), embedded = false;
   function write(params) {
     for (const [key,value] of Object.entries(state)) {
@@ -89,12 +90,12 @@ export function installWorkbench(redraw, freshLink) {
   }
   function apply() {
     const {layout,theme,canvas,panel,largeText} = state;
-    root.dataset.layout = layout;
-    root.dataset.theme = theme === "light" ? "light" : "dark";
+    root.dataset.look = layout==="plain" ? "academic" : "modern"; // tools/pages/academic.css has what that changes, and nothing moves
+    root.dataset.theme = theme==="light" || (theme==="system" && device.matches) ? "light" : "dark";
     root.dataset.contrast = String(theme==="contrast");
     root.dataset.panel = panel;
     root.dataset.largeText = String(largeText==="1");
-    root.dataset.dock = panel==="auto" ? (layout==="plain" ? "right" : "left") : panel;
+    root.dataset.dock = panel==="auto" ? "left" : panel;
     $(".column").hidden = panel==="hidden";
     show.hidden = panel!=="hidden";
     for (const input of view.querySelectorAll('input[type=radio]')) input.checked = input.value===state[input.name];
@@ -126,6 +127,12 @@ export function installWorkbench(redraw, freshLink) {
     try { localStorage.setItem(storageKey,write(new URLSearchParams()).toString()); } catch { /* Private browsing. */ }
     if (key==="theme" || key==="canvas") redraw();
   }
+  device.addEventListener("change",() => { if (state.theme==="system") { apply(); redraw(); } });
+  // The menu behind the circle, where the page has it: tools/pages/view.js
+  globalThis.viewChoices = {
+    get:name => name==="look" ? root.dataset.look : state.theme,
+    set:(name,value) => name==="look" ? change("layout",value==="academic" ? "plain" : "workbench") : change("theme",value),
+  };
   view.onchange = ({target}) => {
     change(target.name, target.type==="checkbox" ? (target.checked ? "1" : "0") : target.value);
   };

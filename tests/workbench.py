@@ -169,13 +169,14 @@ def check_gallery(page, touch=False):
 
 
 def check_layouts(page):
-    for layout, edge in (("workbench", "left"), ("plain", "right")):
+    # Academic is a look of the same layout, so the panel stays at the left.
+    for layout, look in (("workbench", "modern"), ("plain", "academic")):
         for lab in LABS:
             page.goto(f"{ADDRESS}#{lab}?layout={layout}&panel=auto&motion=off&play=off")
             check_picker(page, lab)
-            expect(page.locator("html")).to_have_attribute("data-layout", layout)
+            expect(page.locator("html")).to_have_attribute("data-look", look)
             expect(page.locator("html")).to_have_attribute("data-panel", "auto")
-            check_panel(page, edge)
+            check_panel(page, "left")
             for drawing in ("#stage", "#chart"):
                 expect(page.locator(drawing)).to_be_visible()
                 assert page.locator(drawing + " > *").count(), (page.url, drawing)
@@ -242,25 +243,30 @@ def check_keyboard(page):
     expect(page.locator('input[name="layout"][value="plain"]')).to_be_checked()
     page.press("#view-done", "Enter")
     expect(page.locator("#view-menu")).to_be_hidden()
-    check_panel(page, "right")
+    check_panel(page, "left")
     assert page.input_value("#time") == "1.5"
 
 
 def check_settings(page):
     root = page.locator("html")
     entries = page.evaluate("history.length")
-    for layout, edge in (("plain", "right"), ("workbench", "left")):
+    for layout in ("plain", "workbench"):
         choose(page, "layout", layout)
         for panel in ("left", "right", "auto"):
             choose(page, "panel", panel)
             expect(root).to_have_attribute("data-panel", panel)
-            check_panel(page, edge if panel == "auto" else panel)
+            check_panel(page, "left" if panel == "auto" else panel)
             choose(page, "panel", "hidden")
             page.keyboard.press("Escape")
             check_panel(page, "hidden")
             page.click("#show-panel")
-            check_panel(page, edge if panel == "auto" else panel)
+            check_panel(page, "left" if panel == "auto" else panel)
     choose(page, "panel", "right")
+    page.emulate_media(color_scheme="light")
+    choose(page, "theme", "system")
+    expect(root).to_have_attribute("data-theme", "light")
+    page.emulate_media(color_scheme="dark")
+    expect(root).to_have_attribute("data-theme", "dark")
     for theme in ("light", "dark", "contrast"):
         choose(page, "theme", theme)
         expect(root).to_have_attribute("data-theme", "light" if theme == "light" else "dark")
