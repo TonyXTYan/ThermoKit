@@ -110,7 +110,10 @@ $$
 
 The [implementation](../js/feedback.js) evaluates the right side
 independently. The [Lean calculations](../lean/ThermoKit/Finite.lean)
-check the work algebra assuming the Gibbs identities. For the entropy
+check the work algebra assuming the Gibbs identities. The companion
+[finite-state proof](https://github.com/TonyXTYan/physlib_StatisticalMechanics/blob/1ba025e3d8cf0cff76c3df398b5daad4797ea30e/PhyslibStatisticalMechanics/Ensembles/Feedback.lean)
+derives the bound from Gibbs’ inequality and shows why a copy adds zero
+conditional information. For the entropy
 and information laws see Cover and Thomas, *Elements of Information
 Theory*, second edition, chapter 2.
 
@@ -143,7 +146,8 @@ $$
 This compares the thermal variance with a *weighted average* over
 shells. At low temperature the chosen two-quantum shell can fluctuate
 more than the whole thermal distribution. The finite ladder makes no
-prediction of a phase transition.
+prediction of a phase transition. The [energy shell proof](https://github.com/TonyXTYan/physlib_StatisticalMechanics/blob/1ba025e3d8cf0cff76c3df398b5daad4797ea30e/PhyslibStatisticalMechanics/Ensembles/EnergyShell.lean)
+derives the counting rule and the decomposition for a finite mixture.
 
 Run `node --test tests/finite.test.mjs` for the information balance,
 duplicate record, shell counts and variance decomposition.
