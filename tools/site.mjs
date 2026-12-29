@@ -87,7 +87,7 @@ export function write(out) {
 <title>ThermoKit: labs on heat and statistical mechanics</title>
 <meta name="description" content="Labs on gases, engines, jets and rockets, and the statistical mechanics behind them, worked out in your browser while you watch.">
 <script>(${String(forward)})(${JSON.stringify(names)});</script>
-${dressed("thermokit.front")}
+${dressed("qmkit-theme")}
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="pages.css">
 </head>
