@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { runInThisContext } from "node:vm";
 import { labs } from "../labs/models.js";
 import { crop, frames } from "../labs/thumbnails.js";
-import { base, below, belowCss, css, dress, dressed, finder, foot, known, list, listScript, look, proved, readMore, reads, related } from "./pages/parts.mjs";
+import { base, below, belowCss, css, dress, dressed, finder, foot, intro, introScript, known, list, listScript, look, proved, readMore, reads, related } from "./pages/parts.mjs";
+import { take } from "./pages/assets.mjs";
 import { docs, proofs } from "./reads.mjs";
 
 const KIT = "ThermoKit";
@@ -18,6 +19,12 @@ const root = new URL("../", import.meta.url);
 const read = (name) => readFileSync(new URL(name, root), "utf8");
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const LINKS = [["https://github.com/TonyXTYan/ThermoKit/tree/main/docs", "Documentation"], ["https://github.com/TonyXTYan/ThermoKit", "Code"]];
+
+/** The film beside the name. It is on the branch assets-only, and "Play with it" opens site/intro/, where the same picture runs live and can be stirred. */
+const FILM = {
+  film: "media/intro-960.mp4", still: "media/intro-960.webp", more: { to: "intro/index.html", words: "Play with it", at: true },
+  label: "Entropy Works, 30 seconds, without sound. A gas in a cylinder pushes a piston. The view draws back to a Stirling engine that it drives, with its loop of pressure and volume. Two gases, gold and blue, meet and mix while the count of arrangements climbs.",
+};
 
 /** The front page was the labs themselves, and a lab still has its old address: ThermoKit/#carnot goes on to ThermoKit/lab/#carnot. */
 function forward(names) {
@@ -109,6 +116,7 @@ ${dressed("qmkit-theme")}
 <header class="top">
 <h1>ThermoKit</h1>
 <p>Heat and statistical mechanics in ${names.length} labs: gases, engines, jets and rockets, and the laws behind them. Each one is worked out in your browser while you watch.</p>
+${intro(FILM)}
 </header>
 ${finder({ kit: KIT, names, links: LINKS.slice(0, 1), look })}
 <main>
@@ -116,6 +124,7 @@ ${list({ kit: KIT, names, card: card("", "lab/") })}
 </main>
 ${foot({ kit: KIT, links: LINKS })}
 ${listScript()}
+${introScript()}
 </body>
 </html>
 `);
@@ -130,6 +139,10 @@ ${listScript()}
     .replace(opener, (_, words) => `<a class="brand all-labs" id="gallery-open" href="../" title="All ThermoKit labs">${words.replace(/ThermoKit\s*$/, "All labs")}</a>`)
     .replace("</head>", () => `<style>\n${belowCss()}.embed .below { display: none; }\n</style>\n</head>`)
     .replace("<noscript>", () => `${bottom}\n${templates}\n<script>(${String(relate)})();</script>\n<noscript>`));
+  take({ root: fileURLToPath(root), files: [["media/intro-960.mp4"], ["media/intro-960.webp"]], out });
+  mkdirSync(join(out, "intro"), { recursive: true });
+  put("intro/index.html", read("site/intro/ThermoKit-Flow.html"));
+  put("intro/TeXCast-LICENSE", read("site/intro/reference/TeXCast-LICENSE"));
   cpSync(new URL("dist/thermokit-demos.js", root), join(out, "thermokit-demos.js"));
 }
 

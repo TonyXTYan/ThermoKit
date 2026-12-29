@@ -77,4 +77,10 @@ test("every lab leads to a part of the documentation that is there, and to a the
   }
 });
 
+test("the film beside the name is there, with its still and the page that it leads to", () => {
+  const [film] = /<figure id="intro">[\s\S]*?<\/figure>/.exec(front);
+  for (const [, to] of film.matchAll(/(?:src|poster|href)="([^"]+)"/g)) assert.ok(existsSync(join(out, to.replace(/\/$/, "/index.html"))), to);
+  assert.match(film, /preload="none"/);
+});
+
 test("the shared pages are as they were taken", () => assert.deepEqual(changed(), []));

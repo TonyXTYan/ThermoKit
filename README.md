@@ -777,6 +777,12 @@ themselves under `lab/`, which are `dist/index.html` with a link back to that
 page, and `thermokit-demos.js`. Then it checks the live front page against the
 tested file. An address such as `ThermoKit/#carnot` goes on to the lab.
 
+The film at the top of the front page is on the branch
+[`assets-only`](https://github.com/TonyXTYan/ThermoKit/tree/assets-only), which shares no history with
+the source. `assets-only.lock` names the commit of it that `tools/site.mjs` takes. "Play with it" opens
+[site/intro/ThermoKit-Flow.html](site/intro/ThermoKit-Flow.html), which is built on the branch
+[`claude/interactive-intro-2026-12-27`](https://github.com/TonyXTYan/ThermoKit/tree/claude/interactive-intro-2026-12-27/site/intro).
+
 After changing a source file, run `node tools/build.mjs` to rebuild the gallery
 and slides. Commit both generated files with their sources.
 
