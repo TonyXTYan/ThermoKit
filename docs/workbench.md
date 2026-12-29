@@ -21,7 +21,7 @@ Open the same paused lattice in the two layouts by appending either fragment
 to the gallery address.
 
 * `#lattice?t=230&layout=workbench&theme=dark&panel=auto` opens Modern with the parameters on the left.
-* `#lattice?t=230&layout=plain&theme=light&panel=auto` opens Academic with the parameters on the right.
+* `#lattice?t=230&layout=plain&theme=light&panel=auto` opens Academic, which has the same layout as Modern.
 
 Use **View options** to change layout in place. The introduction stays
 visible when the parameters are hidden. **Show parameters** restores their

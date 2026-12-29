@@ -89,12 +89,12 @@ export function installWorkbench(redraw, freshLink) {
   }
   function apply() {
     const {layout,theme,canvas,panel,largeText} = state;
-    root.dataset.layout = layout;
+    root.dataset.look = layout==="plain" ? "academic" : "modern"; // tools/pages/academic.css has what that changes, and nothing moves
     root.dataset.theme = theme === "light" ? "light" : "dark";
     root.dataset.contrast = String(theme==="contrast");
     root.dataset.panel = panel;
     root.dataset.largeText = String(largeText==="1");
-    root.dataset.dock = panel==="auto" ? (layout==="plain" ? "right" : "left") : panel;
+    root.dataset.dock = panel==="auto" ? "left" : panel;
     $(".column").hidden = panel==="hidden";
     show.hidden = panel!=="hidden";
     for (const input of view.querySelectorAll('input[type=radio]')) input.checked = input.value===state[input.name];

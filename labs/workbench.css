@@ -2,12 +2,14 @@
    theme.css, including the colours used by TeXCast and exported SVGs. */
 :root { --side:clamp(336px,29vw,432px); --page-gutter:clamp(16px,2.6vw,46px);
   --prose:Optima,Candara,"Trebuchet MS",var(--sans); --numbers:var(--mono) }
-:root[data-layout=plain] { --corner:0px; --page-gutter:12px }
-:root[data-layout=plain][data-theme=light] { --paper:white; --ink:black; --text:#161616; --soft:#373737;
+/* Academic, also where the offline file has no tools/pages/academic.css. */
+:root[data-look=academic] { --corner:0px; --prose:"Times New Roman",Times,serif }
+:root[data-look=academic] :is(body,button,input,select) { font-family:var(--prose) }
+:root[data-look=academic][data-theme=light] { --paper:white; --ink:black; --text:#161616; --soft:#373737;
   --well:#f4f4f4; --line:#aaa; --edge:#888; --link:#0000be }
-:root[data-layout=plain][data-theme=dark] { --paper:#111; --ink:#eee; --text:#e2e2e2; --soft:#cacaca;
+:root[data-look=academic][data-theme=dark] { --paper:#111; --ink:#eee; --text:#e2e2e2; --soft:#cacaca;
   --well:#1d1d1d; --line:#555; --edge:#888; --link:#96beff }
-[data-contrast=true],:root[data-layout][data-contrast=true] { --ink:white; --strong:white; --paper:black; --soft:#eee;
+[data-contrast=true],:root[data-look][data-contrast=true] { --ink:white; --strong:white; --paper:black; --soft:#eee;
   --text:white; --edge:#ccc; --line:#888; --trough:#444; --well:#111; --panel:#111; --link:#b4daff }
 body { font-family:var(--prose) }
 button,select,input { font-family:var(--sans) }
@@ -66,13 +68,13 @@ dl>div:has(dd[data-reading-role=prose]) { display:block }
 dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty }
 #stage,#chart { --grid:var(--line); background-color:var(--paper); font-family:var(--sans) }
 :is(#stage,#chart):not([data-theme=light]) { color-scheme:dark }
-[data-layout=plain] :is(.column,button,.views,select) { border-radius:0 }
-[data-layout=plain] .column { background:var(--paper) }
-[data-layout=plain] .intro h1 { font-weight:700 }
-[data-layout=plain] :is(a,#credits) { color:var(--link) }
-[data-layout=plain] .views { border:none; padding:0; gap:4px; background:none }
-[data-layout=plain] .views button { border:1px solid var(--edge) }
-[data-layout=plain] button:not([aria-pressed=true],#play,.done) { background:var(--well); color:var(--ink) }
+[data-look=academic] :is(.column,button,.views,select) { border-radius:0 }
+[data-look=academic] .column { background:var(--paper) }
+[data-look=academic] .intro h1 { font-weight:700 }
+[data-look=academic] :is(a,#credits) { color:var(--link) }
+[data-look=academic] .views { border:none; padding:0; gap:4px; background:none }
+[data-look=academic] .views button { border:1px solid var(--edge) }
+[data-look=academic] button:not([aria-pressed=true],#play,.done) { background:var(--well); color:var(--ink) }
 
 @media(min-width:1000px) {
   :root[data-dock=left] main { grid-template-columns:var(--side) minmax(0,1fr) }
@@ -108,7 +110,7 @@ dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty
 @media(max-width:999px) {
   .lab-actions button span span { display:none }
   .intro { display:block; border:none; padding:18px var(--gutter) 0; background:var(--well) }
-  [data-layout=plain] .intro { background:var(--paper) }
+  [data-look=academic] .intro { background:var(--paper) }
   .intro h1 { max-width:100%; font-size:22px }
   .intro p { margin:4px 0 0 }
   .column { gap:14px 30px }
