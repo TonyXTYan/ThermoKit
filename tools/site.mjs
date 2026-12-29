@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { runInThisContext } from "node:vm";
 import { labs } from "../labs/models.js";
 import { crop, frames } from "../labs/thumbnails.js";
-import { base, below, belowCss, css, dress, dressed, finder, foot, known, list, listScript, look, related } from "./pages/parts.mjs";
+import { base, below, belowCss, css, dress, dressed, finder, foot, known, list, listScript, look, proved, readMore, reads, related } from "./pages/parts.mjs";
+import { docs, proofs } from "./reads.mjs";
 
 const KIT = "ThermoKit";
 const root = new URL("../", import.meta.url);
@@ -22,12 +23,15 @@ const LINKS = [["https://github.com/TonyXTYan/ThermoKit/tree/main/docs", "Docume
 function forward(names) {
   if (names.includes(location.hash.slice(1).split("?")[0])) location.replace("lab/" + location.search + location.hash);
 }
-/** Shows the related labs of the lab that is open. */
+/** Shows the related labs of the lab that is open, and where to read more about it. */
 function relate() {
   const open = () => {
     const name = location.hash.slice(1).split("?")[0];
     const its = document.querySelector(`template[data-of="${CSS.escape(name)}"]`) ?? document.querySelector("template[data-of]");
-    document.getElementById("its-related").replaceChildren(its.content.cloneNode(true));
+    const parts = its.content.cloneNode(true);
+    for (const it of document.querySelectorAll("a.all-labs ~ .read")) it.remove();
+    document.querySelector("a.all-labs").after(...parts.querySelectorAll(".read"));
+    document.getElementById("its-related").replaceChildren(parts);
   };
   addEventListener("hashchange", () => {
     open();
@@ -35,6 +39,15 @@ function relate() {
   });
   open();
 }
+
+/** Where to read more about a lab: the part of the documentation about it, and what Lean has proved. */
+export const reading = (name) => {
+  const [file, heading, words] = docs[name];
+  return {
+    docs: { to: `https://github.com/TonyXTYan/ThermoKit/blob/main/${file}#${heading}`, words },
+    lean: proved(new URL("lean/ThermoKit/", root), "https://github.com/TonyXTYan/ThermoKit/blob/main/lean/ThermoKit/", proofs[name]),
+  };
+};
 
 /** Takes the elements that a test picks out of an SVG, with what is in them. */
 function without(svg, test) {
@@ -112,7 +125,7 @@ ${listScript()}
   const opener = /<button class="brand" id="gallery-open"[^>]*>([\s\S]*?)<\/button>/;
   if (app.split(opener).length !== 3 || app.split("<noscript>").length !== 2) throw new Error("dist/index.html has changed: tools/site.mjs looks for its button for all labs, and its <noscript>");
   const bottom = below({ kit: KIT, name: "", links: LINKS }).replace(/(<div class="below"[^>]*>)/, `$1\n<div id="its-related"></div>`);
-  const templates = names.map((name) => `<template data-of="${name}">${related({ kit: KIT, name, card: card("../", "") })}</template>`).join("\n");
+  const templates = names.map((name) => `<template data-of="${name}">${reads(reading(name))}${readMore(reading(name))}${related({ kit: KIT, name, card: card("../", "") })}</template>`).join("\n");
   put("lab/index.html", app
     .replace(opener, (_, words) => `<a class="brand all-labs" id="gallery-open" href="../" title="All ThermoKit labs">${words.replace(/ThermoKit\s*$/, "All labs")}</a>`)
     .replace("</head>", () => `<style>\n${belowCss()}.embed .below { display: none; }\n</style>\n</head>`)

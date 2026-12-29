@@ -388,7 +388,7 @@ The wavelength peak follows [Wien’s law](https://physics.nist.gov/cgi-bin/cuu/
 `λmax T ≈ 2897.772 µm·K`. At 300 K it lies in the infrared at 9.66 µm.
 For the hue, weight the visible Planck spectrum
 `Bλ ∝ λ⁻⁵ / (exp(hc/(λkT)) − 1)` by the
-[Wyman, Sloan and Shirley (2013)](https://doi.org/10.1080/2165347X.2013.796351)
+[Wyman, Sloan and Shirley (2013)](https://research.nvidia.com/labs/rtr/publication/wyman2013simple/)
 approximation of the CIE 1931 colour matching functions, sampled every
 5 nm from 380 to 780 nm. Hold the ratio of the first two functions fixed
 past 640 nm to stabilise the far-red tail of the fit. Convert the sum to

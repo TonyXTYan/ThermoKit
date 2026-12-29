@@ -2309,7 +2309,7 @@ function relativeRadiance(T, microns) {
 }
 
 // Analytic fit to the CIE 1931 2° observer, with wavelength in nm.
-// Wyman, Sloan & Shirley (2013), https://doi.org/10.1080/2165347X.2013.796351
+// Wyman, Sloan & Shirley (2013), https://research.nvidia.com/labs/rtr/publication/wyman2013simple/
 function observer(nm) {
   const g = (centre, left, right) => {
     const x = (nm - centre) * (nm < centre ? left : right);

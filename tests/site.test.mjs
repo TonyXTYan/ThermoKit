@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { labs } from "../labs/models.js";
 import { changed } from "../tools/pages/take.mjs";
-import { write } from "../tools/site.mjs";
+import { reading, write } from "../tools/site.mjs";
 
 const out = mkdtempSync(join(tmpdir(), "thermokit-site-"));
 process.on("exit", () => rmSync(out, { recursive: true, force: true }));
@@ -62,6 +62,18 @@ test("the labs are the offline file with one way back, and related labs for each
     assert.ok(its, name);
     for (const [, to] of its[1].matchAll(/href="#([^"]+)"/g)) assert.ok(labs.some((lab) => lab.name === to), `${name} → ${to}`);
     for (const [, src] of its[1].matchAll(/src="\.\.\/([^"]+)"/g)) assert.ok(existsSync(join(out, src)), src);
+  }
+});
+
+test("every lab leads to a part of the documentation that is there, and to a theorem", () => {
+  const slugs = (file) => [...readFileSync(new URL(`../${file}`, import.meta.url), "utf8").matchAll(/^#+ (.*)$/gm)].map(([, text]) => text.toLowerCase().replace(/[^\p{L}\p{N}_\- ]/gu, "").replaceAll(" ", "-"));
+  for (const { name } of labs) {
+    const { docs, lean } = reading(name);
+    const [, file, heading] = /\/blob\/main\/(.+?)#(.+)$/.exec(docs.to);
+    assert.ok(slugs(file).includes(heading), `${file} has no heading for #${heading}`);
+    assert.ok(lean.length && lean.every(({ to }) => /\.lean#L\d+$/.test(to)), name);
+    const [, its] = new RegExp(`<template data-of="${name}">([\\s\\S]*?)</template>`).exec(app);
+    assert.equal(its.split('class="read').length, 4, `${name}: two links for the bar, and the same in words`);
   }
 });
 
