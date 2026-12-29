@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { runInThisContext } from "node:vm";
 import { labs } from "../labs/models.js";
 import { crop, frames } from "../labs/thumbnails.js";
-import { abstract, base, below, belowCss, css, dress, dressed, finder, fonts, foot, intro, introScript, known, list, listScript, look, proved, readMore, reads, related } from "./pages/parts.mjs";
+import { abstract, base, below, belowCss, checks, css, dress, dressed, finder, fonts, foot, intro, introScript, known, list, listScript, look, proved, readMore, reads, related } from "./pages/parts.mjs";
 import { take } from "./pages/assets.mjs";
 import { docs, proofs } from "./reads.mjs";
 
@@ -132,6 +132,7 @@ ${fonts()}
 <header class="top">
 <h1>ThermoKit</h1>
 <p>${safe(abstract(KIT, names.length))}</p>
+${checks(KIT)}
 ${intro(FILM)}
 </header>
 ${finder({ kit: KIT, names, links: LINKS.slice(0, 1), look })}
