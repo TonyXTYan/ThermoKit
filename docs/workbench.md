@@ -31,7 +31,7 @@ saved side applies again when the window is wide enough.
 | Page setting | Fragment values | Effect |
 |---|---|---|
 | `layout` | `workbench`, `plain` | Modern or Academic |
-| `theme` | `dark`, `light`, `contrast` | Page palette |
+| `theme` | `dark`, `light`, `system`, `contrast` | Page palette, or the one that the device has |
 | `canvas` | `match`, `dark`, `light` | Palette for the apparatus, plot and SVG downloads |
 | `panel` | `auto`, `left`, `right`, `hidden` | Parameter and reading placement |
 | `dock` | `auto`, `left`, `right` | Return position when hidden |

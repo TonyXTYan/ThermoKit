@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { runInThisContext } from "node:vm";
 import { labs } from "../labs/models.js";
 import { crop, frames } from "../labs/thumbnails.js";
-import { abstract, base, below, belowCss, checks, css, dress, dressed, finder, fonts, foot, intro, introScript, known, list, listScript, look, proved, readMore, reads, related, share } from "./pages/parts.mjs";
+import { abstract, base, below, belowCss, checks, css, dress, dressed, finder, fonts, foot, intro, introScript, known, list, listScript, look, proved, readMore, reads, related, share, viewScript } from "./pages/parts.mjs";
 import { take } from "./pages/assets.mjs";
 import { changes } from "./pages/dates.mjs";
 import { docs, proofs } from "./reads.mjs";
@@ -42,20 +42,19 @@ const FILM = {
 function forward(names) {
   if (names.includes(location.hash.slice(1).split("?")[0])) location.replace("lab/" + location.search + location.hash);
 }
-/** A lab opens in the style that the front page has, which is the device's until a visitor chooses, and one that is chosen in a lab goes back there. High contrast is the labs' own, and stays. */
+/** A lab opens in the colours that the front page has, "system" for the device's, and what is chosen in a lab goes back there. High contrast is the labs' own, and stays. */
 function agree() {
   try {
-    const plain = ["dark", "light"], chosen = localStorage.getItem("qmkit-theme");
-    const front = plain.includes(chosen) ? chosen : matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-    const view = new URLSearchParams(localStorage.getItem("thermokit.view") ?? "");
-    if (view.get("theme") !== "contrast") {
-      view.set("theme", front);
-      localStorage.setItem("thermokit.view", String(view));
+    const KEY = "thermokit.view", known = ["system", "dark", "light"];
+    const theme = () => new URLSearchParams(localStorage.getItem(KEY) ?? "").get("theme");
+    const front = localStorage.getItem("qmkit-theme");
+    if (theme() !== "contrast") {
+      const view = new URLSearchParams(localStorage.getItem(KEY) ?? "");
+      view.set("theme", known.includes(front) ? front : "system");
+      localStorage.setItem(KEY, String(view));
     }
-    const now = () => document.documentElement.dataset.theme;
-    let was;
-    addEventListener("load", () => { was = now(); });
-    addEventListener("pagehide", () => { if (was && now() !== was && plain.includes(now())) localStorage.setItem("qmkit-theme", now()); });
+    const was = theme();
+    addEventListener("pagehide", () => { if (theme() !== was && known.includes(theme())) localStorage.setItem("qmkit-theme", theme()); });
   } catch { /* each page has its own style then */ }
 }
 /** Shows the related labs of the lab that is open, and where to read more about it. */
@@ -169,7 +168,8 @@ ${introScript()}
   put("lab/index.html", app
     .replace(opener, (_, words) => `<a class="brand all-labs" id="gallery-open" href="../" title="All ThermoKit labs">${words.replace(/ThermoKit\s*$/, "All labs")}</a>`)
     .replace("<head>", () => `<head>\n<script>(${String(agree)})();\n(${String(share)})("thermokit.view");</script>`)
-    .replace("</head>", () => `<style>\n${belowCss()}.embed .below { display: none; }\n</style>\n</head>`)
+    .replace("</head>", () => `<style>\n${belowCss()}.embed .below { display: none; }\n</style>\n${viewScript()}\n</head>`)
+    .replace(/(<button id="export-options"[\s\S]*?<\/button>)/, (its) => `${its}\n${look}`)
     .replace("<noscript>", () => `${bottom}\n${templates}\n<script>(${String(relate)})();</script>\n<noscript>`));
   take({ root: fileURLToPath(root), files: [["media/intro-960.mp4"], ["media/intro-960.webp"]], out });
   mkdirSync(join(out, "intro"), { recursive: true });

@@ -262,6 +262,11 @@ def check_settings(page):
             page.click("#show-panel")
             check_panel(page, "left" if panel == "auto" else panel)
     choose(page, "panel", "right")
+    page.emulate_media(color_scheme="light")
+    choose(page, "theme", "system")
+    expect(root).to_have_attribute("data-theme", "light")
+    page.emulate_media(color_scheme="dark")
+    expect(root).to_have_attribute("data-theme", "dark")
     for theme in ("light", "dark", "contrast"):
         choose(page, "theme", theme)
         expect(root).to_have_attribute("data-theme", "light" if theme == "light" else "dark")
