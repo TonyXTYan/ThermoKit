@@ -10,8 +10,9 @@ import { fileURLToPath } from "node:url";
 import { runInThisContext } from "node:vm";
 import { labs } from "../labs/models.js";
 import { crop, frames } from "../labs/thumbnails.js";
-import { abstract, base, below, belowCss, checks, css, dress, dressed, finder, fonts, foot, intro, introScript, known, list, listScript, look, proved, readMore, reads, related } from "./pages/parts.mjs";
+import { abstract, base, below, belowCss, checks, css, dress, dressed, finder, fonts, foot, intro, introScript, known, list, listScript, look, proved, readMore, reads, related, share } from "./pages/parts.mjs";
 import { take } from "./pages/assets.mjs";
+import { changes } from "./pages/dates.mjs";
 import { docs, proofs } from "./reads.mjs";
 
 const KIT = "ThermoKit";
@@ -20,6 +21,17 @@ const read = (name) => readFileSync(new URL(name, root), "utf8");
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const LINKS = [["https://github.com/TonyXTYan/ThermoKit/tree/main/docs", "Documentation"], ["https://github.com/TonyXTYan/ThermoKit", "Code"]];
 
+/** The files that work out each lab and draw it, and nothing that all labs have. Where several labs share a model, a change to it is a change to each. When they last changed is in dates.mjs. */
+export const FILES = {
+  "ideal-gas": ["js/thermo.js"], "first-law": ["js/thermo.js"], carnot: ["js/thermo.js"],
+  temperature: ["labs/temperature.js", "js/contact.js", "labs/contact.js", "labs/contact-plot.js"],
+  engines: ["js/engine.js", "labs/crank.js", "labs/machine.js"], "four-stroke": ["js/four-stroke.js", "labs/four-stroke.js", "labs/four-stroke-plot.js"],
+  stirling: ["js/stirling.js", "labs/stirling.js", "js/gamma.js", "labs/gamma.js", "labs/gamma-plot.js"],
+  brayton: ["js/brayton.js", "labs/plant.js"], rankine: ["js/fluids.js", "labs/plant.js"], refrigeration: ["js/fluids.js", "labs/plant.js"],
+  combustion: ["labs/combustion.js"], ramjet: ["js/ramjet.js", "labs/ramjet.js"], "staged-combustion": ["js/staged.js", "labs/rocket.js", "labs/rocket-section.js", "labs/routing.js"],
+  vortex: ["js/vortex.js", "labs/vortex.js", "labs/separation.js"], quantum: ["js/quantum.js", "js/quantum-modes.js", "labs/quantum.js"],
+  ...Object.fromEntries(["entropy", "mixing", "boltzmann", "brownian", "ising", "lattice", "radiation", "phases"].map((name) => [name, [`js/${name}.js`, `labs/${name}.js`]])),
+};
 /** The film beside the name. It is on the branch assets-only, and "Play with it" opens site/intro/, where the same picture runs live and can be stirred. */
 const FILM = {
   film: "media/intro-960.mp4", still: "media/intro-960.webp", more: { to: "intro/index.html", words: "Play with it", at: true },
@@ -30,19 +42,20 @@ const FILM = {
 function forward(names) {
   if (names.includes(location.hash.slice(1).split("?")[0])) location.replace("lab/" + location.search + location.hash);
 }
-/** A lab opens in the style that the front page has, and one that is chosen in a lab goes back there. High contrast is the labs' own, and stays. */
+/** A lab opens in the style that the front page has, which is the device's until a visitor chooses, and one that is chosen in a lab goes back there. High contrast is the labs' own, and stays. */
 function agree() {
   try {
-    const front = localStorage.getItem("qmkit-theme");
+    const plain = ["dark", "light"], chosen = localStorage.getItem("qmkit-theme");
+    const front = plain.includes(chosen) ? chosen : matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
     const view = new URLSearchParams(localStorage.getItem("thermokit.view") ?? "");
-    if (["dark", "light"].includes(front) && view.get("theme") !== "contrast") {
+    if (view.get("theme") !== "contrast") {
       view.set("theme", front);
       localStorage.setItem("thermokit.view", String(view));
     }
     const now = () => document.documentElement.dataset.theme;
     let was;
     addEventListener("load", () => { was = now(); });
-    addEventListener("pagehide", () => { if (was && now() !== was && ["dark", "light"].includes(now())) localStorage.setItem("qmkit-theme", now()); });
+    addEventListener("pagehide", () => { if (was && now() !== was && plain.includes(now())) localStorage.setItem("qmkit-theme", now()); });
   } catch { /* each page has its own style then */ }
 }
 /** Shows the related labs of the lab that is open, and where to read more about it. */
@@ -113,6 +126,7 @@ export function write(out) {
     `<img class="when-${theme}" src="${up}pictures/${name}-${theme}.svg" width="640" height="400" alt="" loading="lazy" decoding="async">`).join("")}</span>
 <h3>${safe(all[name].title)}</h3><p>${safe(all[name].line)}</p></a>`;
 
+  const dates = changes({ root: fileURLToPath(root), files: FILES });
   put("pages.css", `${base()}\n${css()}`);
   put("index.html", `<!doctype html>
 <html lang="en" ${dress(KIT)}>
@@ -135,9 +149,9 @@ ${fonts()}
 ${checks(KIT)}
 ${intro(FILM)}
 </header>
-${finder({ kit: KIT, names, links: LINKS.slice(0, 1), look })}
+${finder({ kit: KIT, names, links: LINKS.slice(0, 1), look, dates })}
 <main>
-${list({ kit: KIT, names, card: card("", "lab/") })}
+${list({ kit: KIT, names, card: card("", "lab/"), dates })}
 </main>
 ${foot({ kit: KIT, links: LINKS })}
 ${listScript()}
@@ -154,7 +168,7 @@ ${introScript()}
   const templates = names.map((name) => `<template data-of="${name}">${reads(reading(name))}${readMore(reading(name))}${related({ kit: KIT, name, card: card("../", "") })}</template>`).join("\n");
   put("lab/index.html", app
     .replace(opener, (_, words) => `<a class="brand all-labs" id="gallery-open" href="../" title="All ThermoKit labs">${words.replace(/ThermoKit\s*$/, "All labs")}</a>`)
-    .replace("<head>", () => `<head>\n<script>(${String(agree)})();</script>`)
+    .replace("<head>", () => `<head>\n<script>(${String(agree)})();\n(${String(share)})("thermokit.view");</script>`)
     .replace("</head>", () => `<style>\n${belowCss()}.embed .below { display: none; }\n</style>\n</head>`)
     .replace("<noscript>", () => `${bottom}\n${templates}\n<script>(${String(relate)})();</script>\n<noscript>`));
   take({ root: fileURLToPath(root), files: [["media/intro-960.mp4"], ["media/intro-960.webp"]], out });
