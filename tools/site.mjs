@@ -57,7 +57,10 @@ export function picture(components, name, theme) {
   const svg = components[`thermokit-${name}`].svg({ theme, ...frames[name] }, { width: 510, height: 314 });
   if (!svg.startsWith("<svg") || /\b(NaN|Infinity|undefined)\b/.test(svg)) throw new Error(`no picture of ${name}`);
   const bare = without(svg, (tag, more) => ["title", "desc", "text"].includes(tag) || /class="[^"]*\b(stage-band|jet-readings)\b/.test(more));
-  return (crop[name] ? bare.replace(/viewBox="[^"]*"/, `viewBox="${crop[name]}"`) : bare)
+  const [x, y, w, h] = crop[name]?.split(" ") ?? [];
+  return (!w ? bare : bare // the picture is wider than what is cut out, and nothing beside that may show
+    .replace(/viewBox="[^"]*"/, `viewBox="${crop[name]}"`)
+    .replace(/^(<svg[^>]*>)([\s\S]*)(<\/svg>\s*)$/, `$1<clipPath id="cut"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath><g clip-path="url(#cut)">$2</g>$3`))
     .replace(/stroke-width="([\d.]+)"/g, (it, width) => (width > 0 && width < 3 ? `stroke-width="${width * 1.5}"` : it)); // fine lines, in a small picture
 }
 
@@ -112,7 +115,7 @@ ${listScript()}
   const templates = names.map((name) => `<template data-of="${name}">${related({ kit: KIT, name, card: card("../", "") })}</template>`).join("\n");
   put("lab/index.html", app
     .replace(opener, (_, words) => `<a class="brand all-labs" id="gallery-open" href="../" title="All ThermoKit labs">${words.replace(/ThermoKit\s*$/, "All labs")}</a>`)
-    .replace("</head>", () => `<style>\n${belowCss()}</style>\n</head>`)
+    .replace("</head>", () => `<style>\n${belowCss()}.embed .below { display: none; }\n</style>\n</head>`)
     .replace("<noscript>", () => `${bottom}\n${templates}\n<script>(${String(relate)})();</script>\n<noscript>`));
   cpSync(new URL("dist/thermokit-demos.js", root), join(out, "thermokit-demos.js"));
 }
