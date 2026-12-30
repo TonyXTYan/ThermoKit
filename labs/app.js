@@ -95,20 +95,22 @@ const narrow = window.matchMedia("(max-width:700px)");
 // Leave room to read and focus settings below a sticky apparatus. The
 // equation, plots and controls all change height independently of width.
 const apparatus = $(".stage");
+const header = $("header");
+// On the hosted site the header has no box: the bar that every lab has stays at the top, and the name of the lab under it.
+const headHeight = () => header.offsetHeight || [...header.children].reduce((sum, it) => sum + (getComputedStyle(it).position === "sticky" ? it.offsetHeight : 0), 0);
 function fitStage() {
   const stacked = window.matchMedia("(max-width:999px)").matches;
   const height = apparatus.offsetHeight;
-  const header = $("header").offsetHeight;
-  apparatus.classList.toggle("flow", stacked && innerHeight - height - header < 200);
+  apparatus.classList.toggle("flow", stacked && innerHeight - height - headHeight() < 200);
   const sticky = stacked && getComputedStyle(apparatus).position === "sticky";
   root.style.setProperty("--pinned", (sticky ? height : 0) + "px");
 }
 new ResizeObserver(fitStage).observe(apparatus);
-const header = $("header");
-new ResizeObserver(()=>{
-  root.style.setProperty("--head",header.offsetHeight+"px");
+const heads = new ResizeObserver(()=>{
+  root.style.setProperty("--head",headHeight()+"px");
   fitStage();
-}).observe(header);
+});
+for (const it of [header,...header.children,$(".intro")]) heads.observe(it);
 window.addEventListener("resize",fitStage);
 function view(showPlot) {
   $(".stage").classList.toggle("show-plot", showPlot);
