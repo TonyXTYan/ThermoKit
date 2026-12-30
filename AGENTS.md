@@ -13,6 +13,7 @@ ThermoKit is for thermodynamics and statistical mechanics, beside SRKit, GRKit a
 - Back every physics number with a derivation or a check: a closed form from the literature, or an independent high-precision computation. Mark a claim that was argued but not tested as inferred.
 - State units, conventions and the limits of a model wherever they matter, the sign of work and the ensemble included.
 - Wolfram may be an extra, never a requirement. Whatever comes from it needs an independent check.
+- Keep big files off `main`: films, pictures and the results of long runs go on the branch [`assets-only`](https://github.com/TonyXTYan/ThermoKit/tree/assets-only), which has a root of its own. `assets-only.lock` names the commit of it that `tools/site.mjs` takes, so a new film is a commit there and then a new id in the lock. Put the results of a run in `<topic>/<run>/` there, with a report, checksums and how to reproduce them, and link to them from here. The code, the reference values that tests read and the two files in `dist/` stay on `main`. Only ever add commits to that branch: never merge or rewrite it.
 - Add no GitHub Actions while the repository is private, unless Tony has said yes.
 - `main` is Tony's. After the setup, work on a branch, `claude/<topic>-<yyyy-mm-dd>`, and open a pull request. He says when it is merged.
 - Keep edits small. Add or update tests with every change of behaviour.
