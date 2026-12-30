@@ -48,6 +48,8 @@ test("The heat gun warms all of its way, gives what it says, and never more than
   heatAlong(box, a, b, 1, 2000);
   assert.ok(Math.abs(box.energyCount().heat - 2000) < 1e-6, `${box.energyCount().heat} J`);
   for (let x = 10; x <= 30; x++) assert.ok(up()[box.at(x, 50)] > 0, `nothing at ${x}`);
+  was.set(box.T); heatAlong(box, { x: 50.5, y: 50.5 }, { x: 70.5, y: 50.5 }, 8, 2000);
+  for (const [x, y] of [[46, 50], [50, 46], [50, 54], [74, 50]]) assert.ok(up()[box.at(x, y)] > 0, `nothing at ${x}, ${y}, under the brush at one of its ends`);
   was.set(box.T); heatAlong(box, a, { x: 12.5, y: 50.5 }, 6, 1e7);
   assert.ok(Math.max(...up()) > 45 && Math.max(...up()) < 55, `${Math.max(...up())} K`);
   was.set(box.T); heatAlong(box, a, a, 6, -1e7); // some of it freezes water
