@@ -1,0 +1,111 @@
+// Event-driven hard discs in one inertial frame. Consistent caller units.
+import { sweepBalls } from './vendor/cmkit-contact/contacts.js';
+import { resolveContact } from './vendor/cmkit-contact/response.js';
+const MAX_PARTICLES=256, EPS=Number.EPSILON;
+const valid=(ok,message)=>{if(!ok)throw new RangeError(message)};
+const bounded=(x,lo,hi)=>Number.isFinite(x)&&x>=lo&&x<=hi;
+const vec=x=>Array.isArray(x)&&x.length===2&&x.every(Number.isFinite);
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1], sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
+const clone=s=>({box:[...s.box],t:s.t,particles:s.particles.map(p=>({...p,x:[...p.x],v:[...p.v]})),partition:s.partition?{...s.partition}:null});
+const tolerance=s=>64*EPS*Math.max(...s.box);
+function validateState(s){
+ valid(s&&vec(s.box)&&s.box.every(v=>bounded(v,1e-3,1e3))&&bounded(s.t,0,1e12),'Invalid box or time');
+ valid(Array.isArray(s.particles)&&s.particles.length<=MAX_PARTICLES,'Expected at most 256 particles');
+ const [w,h]=s.box,tol=tolerance(s),q=s.partition;
+ if(q!==null)valid(q&&bounded(q.m,1e-6,1e6)&&bounded(q.v,-1e8,1e8)&&bounded(q.min,0,w)&&bounded(q.max,0,w)&&q.min<q.max&&bounded(q.x,q.min-tol,q.max+tol),'Invalid partition or stops');
+ for(const p of s.particles){
+  valid(p&&bounded(p.m,1e-6,1e6)&&bounded(p.r,1e-6,Math.min(w,h)/2)&&2*p.r<Math.min(w,h)&&vec(p.x)&&vec(p.v)&&p.v.every(v=>Math.abs(v)<=1e8)&&Number.isInteger(p.species)&&p.species>=0&&p.species<=255&&(q?[-1,1].includes(p.side):p.side===0),'Invalid hard disc, species or side');
+  valid(p.x[0]>=p.r-tol&&p.x[0]<=w-p.r+tol&&p.x[1]>=p.r-tol&&p.x[1]<=h-p.r+tol,'Disc outside outer wall');
+  if(q)valid(p.side*(p.x[0]-q.x)>=p.r-tol,'Disc intersects partition or wrong side');
+ }
+ for(let i=0;i<s.particles.length;i++)for(let j=i+1;j<s.particles.length;j++){const a=s.particles[i],b=s.particles[j];if(a.side===b.side)valid(Math.hypot(...sub(a.x,b.x))>=a.r+b.r-tol,'Overlapping discs')}
+}
+function totals(s){let energy=0,px=0,py=0;for(const p of s.particles){energy+=p.m*dot(p.v,p.v)/2;px+=p.m*p.v[0];py+=p.m*p.v[1]}if(s.partition){const p=s.partition;energy+=p.m*p.v*p.v/2;px+=p.m*p.v}return {energy,momentum:[px,py]}}
+function candidates(s,dt){
+ const ans=[],[w,h]=s.box,q=s.partition;
+ const add=(gap,closing,kind,i,j,n,wall)=>{if(closing<=0)return;const time=Math.max(0,gap)/closing;if(time<=dt)ans.push({time,kind,i,j,n,wall})};
+ s.particles.forEach((p,i)=>{
+  add(p.x[0]-p.r,-p.v[0],'wall',i,-1,[1,0],0);add(w-p.r-p.x[0],p.v[0],'wall',i,-1,[-1,0],1);
+  add(p.x[1]-p.r,-p.v[1],'wall',i,-1,[0,1],2);add(h-p.r-p.x[1],p.v[1],'wall',i,-1,[0,-1],3);
+  if(q)add(p.side*(p.x[0]-q.x)-p.r,-p.side*(p.v[0]-q.v),'partition',i,-1,[p.side,0],p.side===-1?0:1);
+ });
+ if(q){add(q.x-q.min,-q.v,'stop',-1,-1,[1,0],0);add(q.max-q.x,q.v,'stop',-1,-1,[-1,0],1)}
+ for(let i=0;i<s.particles.length;i++)for(let j=i+1;j<s.particles.length;j++){
+  const a=s.particles[i],b=s.particles[j];if(a.side!==b.side)continue;const hit=sweepBalls(a,b,dt);
+  if(hit&&dot(sub(a.v,b.v),hit.normal)<0)ans.push({time:hit.time,kind:'pair',i,j,n:hit.normal,wall:-1});
+ }
+ const order={wall:0,stop:1,partition:2,pair:3};return ans.sort((a,b)=>a.time-b.time||order[a.kind]-order[b.kind]||a.i-b.i||a.j-b.j||a.wall-b.wall);
+}
+function resources(e){return e.kind==='pair'?[e.i,e.j]:e.kind==='partition'?[e.i,-1]:e.kind==='stop'?[-1]:[e.i]}
+function shares(a,b){return resources(a).some(i=>resources(b).includes(i))}
+function drift(s,dt){for(const p of s.particles){p.x[0]+=dt*p.v[0];p.x[1]+=dt*p.v[1]}if(s.partition)s.partition.x+=dt*s.partition.v}
+export function advanceMolecularGas(initial,dt,maxEvents=10000){
+ validateState(initial);valid(bounded(dt,0,1e3)&&Number.isInteger(maxEvents)&&maxEvents>=1&&maxEvents<=10000&&initial.t+dt<=1e12&&(dt===0||initial.t+dt>initial.t),'Invalid duration or event budget');
+ const s=clone(initial),before=totals(s),events=[],wallImpulse=[0,0,0,0],partitionImpulse=[0,0],boundaryMomentum=[0,0];
+ let elapsed=0,status='complete',tie=[];
+ while(dt>0&&elapsed<=dt){
+  const rem=dt-elapsed,cs=candidates(s,rem);
+  if(!cs.length){drift(s,rem);elapsed=dt;s.t=initial.t+elapsed;break}
+  if(events.length>=maxEvents){status='budget';break}
+  const first=cs[0],band=64*EPS*Math.max(1e-12,rem,first.time);
+  const conflict=cs.slice(1).filter(e=>Math.abs(e.time-first.time)<=band&&shares(first,e));
+  drift(s,first.time);elapsed+=first.time;s.t=initial.t+elapsed;
+  if(conflict.length){status='ambiguous';tie=[first,...conflict];break}
+  let impulse;
+  if(first.kind==='stop'){const q=s.partition,old=q.v;q.v=-q.v;impulse=[q.m*(q.v-old),0];boundaryMomentum[0]+=impulse[0]}
+  else{
+   const a=s.particles[first.i],old=[...a.v];
+   const b=first.kind==='pair'?s.particles[first.j]:first.kind==='partition'?{m:s.partition.m,x:[s.partition.x,0],v:[s.partition.v,0]}:null;
+   const out=resolveContact(a,b,{normal:first.n,depth:0},{restitution:1,friction:0});
+   s.particles[first.i]=out.a;impulse=out.a.v.map((v,k)=>a.m*(v-old[k]));
+   if(first.kind==='pair')s.particles[first.j]=out.b;
+   else if(first.kind==='partition'){s.partition.v=out.b.v[0];partitionImpulse[first.wall]+=Math.abs(impulse[0])}
+   else{wallImpulse[first.wall]+=Math.hypot(...impulse);boundaryMomentum[0]+=impulse[0];boundaryMomentum[1]+=impulse[1]}
+  }
+  events.push({...first,time:s.t,elapsed,impulse});validateState(s);
+ }
+ validateState(s);const after=totals(s),lengths=[s.box[1],s.box[1],s.box[0],s.box[0]];
+ return {state:s,elapsed,remaining:dt-elapsed,status,tie,events,wallImpulse,partitionImpulse,boundaryMomentum,energyChange:after.energy-before.energy,
+  momentumResidual:after.momentum.map((v,i)=>v-before.momentum[i]-boundaryMomentum[i]),wallPressure:wallImpulse.map((v,i)=>elapsed>0?v/(elapsed*lengths[i]):null),
+  partitionPressure:partitionImpulse.map(v=>elapsed>0?v/(elapsed*s.box[1]):null)};
+}
+// Thermal energy kT in chosen energy units. Positions distributed on a grid;
+// xorshift32 + Box-Muller samples independent Maxwell components.
+export function prepareMolecularGas({box,groups,partition=null,seed=1}){
+ valid(vec(box)&&box.every(v=>bounded(v,1e-3,1e3))&&Array.isArray(groups)&&groups.length>=1&&groups.length<=256&&Number.isInteger(seed)&&seed>=1&&seed<=0xffffffff,'Invalid preparation');
+ const q=partition?{...partition}:null;if(q)validateState({box,t:0,particles:[],partition:q});
+ let rng=seed>>>0;const uniform=()=>{rng^=rng<<13;rng^=rng>>>17;rng^=rng<<5;return ((rng>>>0)+.5)/4294967296};
+ const particles=[];
+ for(const side of q?[-1,1]:[0]){
+  const gs=groups.filter(g=>g?.side===side);
+  for(const g of gs)valid(Number.isInteger(g.count)&&g.count>=0&&g.count<=MAX_PARTICLES&&bounded(g.m,1e-6,1e6)&&bounded(g.r,1e-6,Math.min(...box)/2)&&bounded(g.kT,0,1e6)&&Number.isInteger(g.species)&&g.species>=0&&g.species<=255,'Invalid species preparation');
+  const count=gs.reduce((n,g)=>n+g.count,0);if(!count)continue;valid(count+particles.length<=MAX_PARTICLES,'Too many particles');
+  const lo=side===1?q.x:0,hi=side===-1?q.x:box[0],diam=2*Math.max(...gs.map(g=>g.r)),maxNx=Math.floor((hi-lo)/diam),maxNy=Math.floor(box[1]/diam);
+  valid(maxNx>=1&&maxNy>=1&&maxNx*maxNy>=count,'Particles do not fit on preparation grid');
+  const nx=Math.max(Math.ceil(count/maxNy),Math.min(maxNx,count,Math.ceil(Math.sqrt(count*(hi-lo)/box[1])))),ny=Math.ceil(count/nx);
+  let i=0;for(const g of gs)for(let j=0;j<g.count;j++,i++){
+   const u=uniform(),v=uniform(),speed=Math.sqrt(-2*Math.log(u)*g.kT/g.m),theta=2*Math.PI*v;
+   particles.push({m:g.m,r:g.r,x:[lo+(i%nx+.5)*(hi-lo)/nx,(Math.floor(i/nx)+.5)*box[1]/ny],v:[speed*Math.cos(theta),speed*Math.sin(theta)],species:g.species,side});
+  }
+ }
+ valid(groups.every(g=>(q?[-1,1]:[0]).includes(g?.side)),'Invalid preparation side');
+ const state={box:[...box],t:0,particles,partition:q};validateState(state);return state;
+}
+export function molecularGasObservables(state){
+ validateState(state);const groups=[];
+ for(const side of state.partition?[-1,1]:[0]){
+  const ps=state.particles.filter(p=>p.side===side),mass=ps.reduce((s,p)=>s+p.m,0);
+  const momentum=[0,1].map(k=>ps.reduce((s,p)=>s+p.m*p.v[k],0)),com=mass?momentum.map(v=>v/mass):[0,0];
+  const energy=ps.reduce((s,p)=>s+p.m*dot(p.v,p.v)/2,0),thermal=ps.reduce((s,p)=>{const v=sub(p.v,com);return s+p.m*dot(v,v)/2},0);
+  const area=(side===-1?state.partition.x:side===1?state.box[0]-state.partition.x:state.box[0])*state.box[1];
+  groups.push({side,count:ps.length,mass,momentum,energy,thermalEnergy:thermal,kT:ps.length?energy/ps.length:null,kTWithoutCOM:ps.length>1?thermal/(ps.length-1):null,idealPressure:area>0?energy/area:null,area,
+   species:[...new Set(ps.map(p=>p.species))].sort((a,b)=>a-b).map(species=>({species,count:ps.filter(p=>p.species===species).length}))});
+ }
+ return {...totals(state),groups};
+}
+export function molecularSpeedHistogram(state,edges){
+ validateState(state);valid(Array.isArray(edges)&&edges.length>=2&&edges.length<=257&&edges.every((v,i)=>Number.isFinite(v)&&v>=0&&(!i||v>edges[i-1])),'Invalid speed bin edges');
+ const counts=Array(edges.length-1).fill(0);let below=0,above=0;
+ for(const p of state.particles){const v=Math.hypot(...p.v);if(v<edges[0])below++;else if(v>=edges.at(-1))above++;else counts[edges.findIndex(x=>x>v)-1]++;}
+ return {edges:[...edges],counts,below,above};
+}
