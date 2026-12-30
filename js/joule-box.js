@@ -52,7 +52,7 @@ export class JouleBox {
     W += 2; H += 2;
     const N = W * H;
     Object.assign(this, { W, H, N, dx, depth, heatRate, dt, T0, p0, humidity, calm, area: dx * depth, V: dx * dx * depth, t: 0, steps: 0 });
-    for (const name of ["U", "T", "m", "fog", "Vg", "P", "phat", "vx", "vy", "ux", "uy", "kx", "ky", "cap", "k", "X", "fx", "fy", "wx", "wy", "wfx", "wfy", "rhs", "gasE", "tmp", "tmp2", "flame"]) this[name] = new Float64Array(N);
+    for (const name of ["U", "T", "m", "fog", "Vg", "P", "phat", "vx", "vy", "ux", "uy", "kx", "ky", "cap", "bend", "k", "X", "fx", "fy", "wx", "wy", "wfx", "wfy", "rhs", "gasE", "tmp", "tmp2", "flame"]) this[name] = new Float64Array(N);
     this.g = Array.from({ length: K }, () => new Float64Array(N));
     this.present = Uint8Array.from({ length: K }, (_, k) => (k < 3 ? 1 : 0)); // nitrogen, oxygen and steam always count
     this.kinds = [N2, O2, STEAM];
@@ -172,12 +172,13 @@ export class JouleBox {
         }
       }
     } else {
-      if (!(a > 0)) { this.P[i] = 0; this.cap[i] = 0; this.X[i] = 0; return; } // nothing at all: it keeps the temperature it had
+      if (!(a > 0)) { this.P[i] = 0; this.cap[i] = this.bend[i] = 0; this.X[i] = 0; return; } // nothing at all: it keeps the temperature it had
       T = root(e, a, b);
     }
     this.X[i] = X;
     this.T[i] = T;
     this.cap[i] = a + b * T;
+    this.bend[i] = b; // how fast that grows with T
     this.P[i] = this.Vg[i] > 0 ? nR * T / this.Vg[i] : 0;
   }
   gasMass(i) {
@@ -393,6 +394,31 @@ export class JouleBox {
     }
     return { warmth: all - latent - fuel, latent, fuel, moving };
   }
+  /**
+   * Entropy of a square, J/K: of each gas at its own partial pressure, and of what is solid or liquid. From the same constants as the
+   * energy and the vapour pressures, on the scale where every element's crystal has none at 0 K.
+   */
+  entropy(i) {
+    const T = this.T[i], L = Math.log(T);
+    let S = 0;
+    if (this.Vg[i] > 0) for (const k of this.kinds) {
+      const m = this.g[k][i], v = gases[k];
+      if (m > 0) S += m * (v.z + (v.a + v.r) * L + v.b * T - v.r * Math.log(m * v.r * T / this.Vg[i]));
+    }
+    if (this.fog[i] > 0) S += this.fog[i] * (waterLiquid.z + waterLiquid.a * L);
+    const it = matter[this.mat[i]], m = this.m[i];
+    if (it && !it.inert && m > 0) {
+      const X = !it.solid ? 1 : !it.liquid || (this.vit[i] && !it.L) ? 0 : this.X[i], s = (p) => p.z + p.a * L + p.b * T;
+      S += m * ((X < 1 ? (1 - X) * s(it.solid) : 0) + (X > 0 ? X * s(it.liquid) : 0));
+    }
+    return S;
+  }
+  /** Entropy of all that is in the box, J/K. In a closed box that nobody touches it never falls. */
+  disorder() {
+    let S = 0;
+    for (let i = 0; i < this.N; i++) if (!this.out[i]) S += this.entropy(i);
+    return S;
+  }
   /** Mass of each gas's stuff, whatever its phase, and of each other kind of matter. */
   masses() {
     const gas = new Float64Array(K), solid = new Float64Array(matter.length);
@@ -452,6 +478,7 @@ export class JouleBox {
       if (!kind) { k[i] = air; continue; }
       const it = matter[kind];
       if (it.inert) { k[i] = 0; continue; }
+      if (!(m[i] > 0)) { this.gone(i); k[i] = air; continue; }
       const flows = this.vit[i] ? T[i] > 1700 : it.liquid ? (X[i] >= 1 ? 1 : X[i] <= 0 ? 0 : wet[i]) : 0;
       if (Number(flows) !== wet[i]) {
         wet[i] = Number(flows);
@@ -471,7 +498,7 @@ export class JouleBox {
     for (let i = 0; i < this.N; i++) if (this.mat[i] === PLATE) n++;
     if (!n) return;
     const q = this.platePower * hot / n;
-    for (let i = 0; i < this.N; i++) if (this.mat[i] === PLATE && (q < 0 || this.T[i] < 1300)) this.warm(i, q);
+    for (let i = 0; i < this.N; i++) if (this.mat[i] === PLATE && (q < 0 ? this.T[i] > 150 : this.T[i] < 1300)) this.warm(i, q);
   }
 
   // --- heat -----------------------------------------------------------------------------------------------------
@@ -482,7 +509,7 @@ export class JouleBox {
    * passes the other, and no step is too long to be stable.
    */
   conduct(t) {
-    const { N, W, H, T, cap, k, depth, out, mat, wet, U } = this, bath = this.bath;
+    const { N, W, H, T, cap, bend, k, depth, out, mat, wet, U } = this, bath = this.bath;
     const melts = this.melts ??= new Float64Array(N);
     let fastest = 0;
     for (let i = 0; i < N; i++) {
@@ -516,7 +543,13 @@ export class JouleBox {
               f *= p * q / (p + q);
             } else f *= a * b / (a + b);
             if (f > 0.25) f /= n; else if (!all) continue;
-            const q = C * d * (f < 0.01 ? f * (1 - f / 2) : 1 - Math.exp(-f)), Ti = T[i] - q / ci, Tj = T[j] + q / cj, mi = melts[i], mj = melts[j];
+            let q = C * d * (f < 0.01 ? f * (1 - f / 2) : 1 - Math.exp(-f));
+            const Ti = T[i] - q / ci, Tj = T[j] + q / cj, mi = melts[i], mj = melts[j];
+            // A heat capacity changes on the way, which counts where a wisp of gas cools by a thousand kelvins.
+            if (d > 20 || d < -20) {
+              cap[i] = ci - bend[i] * q / ci; cap[j] = cj + bend[j] * q / cj;
+              q *= ci < cj ? 1 - bend[i] * q / (2 * ci * ci) : 1 + bend[j] * q / (2 * cj * cj);
+            }
             U[i] -= q; U[j] += q;
             if (mi !== 0 && (T[i] - mi) * (Ti - mi) <= 0) this.settle(i); else T[i] = Ti;
             if (mj !== 0 && (T[j] - mj) * (Tj - mj) <= 0) this.settle(j); else T[j] = Tj;
@@ -595,7 +628,7 @@ export class JouleBox {
 
   /** Evaporation and condensation at every face between a volatile liquid or solid and gas. */
   evaporate(t) {
-    const { N, W, mat, m, Vg, out } = this, slow = -Math.expm1(-5e-3 * this.area / this.V * t);
+    const { N, W, mat, m, Vg, out, T } = this, slow = -Math.expm1(-5e-3 * this.area / this.V * t);
     for (let i = 0; i < N; i++) {
       if (!mat[i] || out[i]) continue;
       const it = matter[mat[i]];
@@ -605,7 +638,7 @@ export class JouleBox {
         const j = i + (c === 0 ? -W : c === 1 ? 1 : c === 2 ? -1 : W);
         if (Vg[j] > 0 && !out[j]) this.#trade(i, j, it, slow);
       }
-      if (m[i] <= 1e-12 * this.V * 1000) this.gone(i);
+      if (m[i] <= 1e-4 * this.V * 1000 && (T[i] > it.Tb || m[i] <= 1e-15)) this.gone(i); // the last drop flashes into gas, with the energy that it has
     }
   }
   #trade(i, j, it, slow) {
@@ -615,7 +648,7 @@ export class JouleBox {
     const h = v.e + (v.a + v.r) * Ti + v.b * Ti * Ti / 2, L = h - this.#specific(i);
     const part = ps > P[j] ? 0.35 : slow; // a boiling surface keeps up with its heat within a few steps
     let dm = part * (ps - pv) / (v.r * Tj / Vg[j] + ps * L * L / (v.r * Ti * Ti) / (this.cap[i] || 1e-9));
-    if (dm > 0) dm = Math.min(dm, m[i]);
+    if (dm > 0) dm = Math.min(dm, m[i], L > 0 ? 0.25 * this.cap[i] * Ti / L : m[i]); // and can't pay with more warmth than it has
     else {
       if (m[i] > 1.02 * this.V * (it.liquid ?? it.solid).rho) return;
       dm = Math.max(dm, -0.5 * g[j]);
@@ -762,37 +795,59 @@ export class JouleBox {
       rhs[i] = D[i] * P[i];
       rough[i] = mat[i] !== 0 && !wet[i] && v > 0 ? 1 : 0;
     }
-    for (let c = 0; c < 2; c++) {
-      const by = c ? W : 1, u = c ? uy : ux, w = c ? wy : wx, push = c ? pushy : pushx, fall = c ? G * dt : 0;
-      for (let j = by; j < N; j++) {
-        const i = j - by, vi = A1[i], vj = A1[j];
-        if (vi === 0 || vj === 0 || (out[i] && out[j]) || (c === 0 && j % W === 0)) { u[j] = 0; w[j] = 0; continue; }
-        let r = (rho[i] + rho[j]) / 2;
-        if (r < 0.02) r = 0.02;
-        const A = area * (vi < vj ? vi : vj), a = P[i], b = P[j], d = a - b;
-        let seep = 1;
-        if (rough[i] || rough[j]) seep = 1 / (1 + dt * 1.8e-5 / (2e-10 * r)); // Darcy, for grains of about half a millimetre
-        const speed = (u[j] + fall) * seep, give = seep * dt / (r * dx);
-        // Gas crosses at the pressure of the side that it leaves: the pressure of a square rises by γ p for each square of volume that enters.
-        const C = GAMMA * A * (d > 0.05 * a || d < -0.05 * b ? (d > 0 ? a : b) : (a + b) / 2);
-        u[j] = speed;
-        w[j] = C * give;
-        push[j] = give;
-        rhs[i] -= C * speed; rhs[j] += C * speed;
-      }
-    }
+    // The gas's own cp/cv, where there is any.
+    const ratio = this.ratio ??= new Float64Array(N), cv = this.levels[0].r;
+    ratio.fill(0); cv.fill(0);
+    for (const k of kinds) { const q = g[k], a = GA[k], b = GB[k], r = GR[k]; for (let i = 0; i < N; i++) { const m = q[i]; if (m > 0) { ratio[i] += m * r; cv[i] += m * (a + b * T[i]); } } }
     for (let i = 0; i < N; i++) {
+      ratio[i] = cv[i] > 0 ? 1 + ratio[i] / cv[i] : GAMMA;
       if (out[i] === 1) phat[i] = P[i];
       else if (A1[i] === 0) phat[i] = 0;
       else if (!(phat[i] > 0)) phat[i] = P[i];
     }
-    this.#solve(phat, rhs, wx, wy);
+    for (let c = 0; c < 2; c++) {
+      const by = c ? W : 1, u = c ? uy : ux, w = c ? wy : wx, push = c ? pushy : pushx, fall = c ? G * dt : 0;
+      for (let j = by; j < N; j++) {
+        const i = j - by, vi = A1[i], vj = A1[j];
+        if (vi === 0 || vj === 0 || (out[i] && out[j]) || (c === 0 && j % W === 0)) { u[j] = 0; w[j] = 0; push[j] = 0; continue; }
+        let r = (rho[i] + rho[j]) / 2;
+        if (r < 0.02) r = 0.02;
+        let seep = 1;
+        if (rough[i] || rough[j]) seep = 1 / (1 + dt * 1.8e-5 / (2e-10 * r)); // Darcy, for grains of about half a millimetre
+        u[j] = (u[j] + fall) * seep;
+        push[j] = seep * dt / (r * dx);
+      }
+    }
+    // Gas that crosses a face takes γ p of the side that it leaves out of that square's p V, with p as it is at the end of the step.
+    // That p is what is being solved for, so where it comes out far from the first guess, once more.
+    let far = 0;
+    for (let turn = 0; turn < 3; turn++) {
+      const guess = this.guess ??= new Float64Array(N);
+      guess.set(phat);
+      for (let i = 0; i < N; i++) rhs[i] = D[i] * P[i];
+      for (let c = 0; c < 2; c++) {
+        const by = c ? W : 1, u = c ? uy : ux, w = c ? wy : wx, push = c ? pushy : pushx;
+        for (let j = by; j < N; j++) {
+          if (push[j] === 0) continue;
+          const i = j - by, a = guess[i], b = guess[j], v = u[j] - push[j] * (b - a), from = v > 0 ? i : j;
+          const C = ratio[from] * area * (A1[i] < A1[j] ? A1[i] : A1[j]) * (turn || Math.abs(a - b) > 0.05 * a ? guess[from] : (a + b) / 2);
+          w[j] = C * push[j];
+          rhs[i] -= C * u[j]; rhs[j] += C * u[j];
+        }
+      }
+      this.#solve(phat, rhs, wx, wy);
+      far = 0;
+      for (let i = 0; i < N; i++) if (A1[i] > 0 && !out[i]) { const d = Math.abs(phat[i] - guess[i]) / (guess[i] + 1); if (d > far) far = d; }
+      if (far < 0.03) break;
+    }
     // Speeds at the end of the step, and the volume that crosses each face.
     part.fill(0);
+    far = 0;
+    for (let i = 0; i < N; i++) if (A1[i] > 0 && !out[i] && Math.abs(P[i] - phat[i]) > far * P[i]) far = Math.abs(P[i] - phat[i]) / P[i];
     for (let c = 0; c < 2; c++) {
-      const by = c ? W : 1, u = c ? uy : ux, w = c ? wy : wx, push = c ? pushy : pushx;
+      const by = c ? W : 1, u = c ? uy : ux, push = c ? pushy : pushx;
       for (let j = by; j < N; j++) {
-        if (w[j] === 0) continue;
+        if (push[j] === 0) continue;
         const i = j - by;
         let v = u[j] - push[j] * (phat[j] - phat[i]);
         if (v > 100 || v < -100) { const c = 20 * Math.sqrt(T[i] < T[j] ? T[i] : T[j]); if (v > c) v = c; else if (v < -c) v = -c; } // no faster than sound
@@ -802,11 +857,12 @@ export class JouleBox {
       }
     }
     let most = 0;
-    for (let i = 0; i < N; i++) if (part[i] !== 0) { if (out[i]) part[i] = 0; else { part[i] /= Vg[i]; if (part[i] > most) most = part[i]; } }
-    const n = Math.min(Math.max(Math.ceil(most / 0.7), 1), 4), gas = this.gasPart ??= [0, 1, 2].map(() => new Float64Array(N)), [ea, eb, er] = gas, { ky } = this;
-    this.substeps = n;
-    const before = this.tmp;
-    for (let round = 0; round < n; round++) {
+    for (let i = 0; i < N; i++) if (part[i] !== 0 && !out[i] && part[i] > most * Vg[i]) most = part[i] / Vg[i];
+    const { ky } = this;
+    if (most > 0.5 || far > 0.05) this.#sweepAlong(dt, part);
+    else {
+    for (let i = 0; i < N; i++) part[i] = out[i] || part[i] === 0 ? 0 : part[i] / Vg[i];
+    const gas = this.gasPart ??= [0, 1, 2].map(() => new Float64Array(N)), [ea, eb, er] = gas;
       // Energy of the gas alone, and what it takes along when it leaves: with the work p dV that it does on what is ahead of it. What
       // stays behind has spread without heat, T ∝ (1 − share)^(γ − 1).
       gasE.fill(0); ea.fill(0); eb.fill(0); er.fill(0);
@@ -816,25 +872,21 @@ export class JouleBox {
       }
       for (let i = 0; i < N; i++) {
         if (A1[i] === 0) continue;
-        const Ti = T[i], pV = er[i] * Ti, f = fog[i];
-        before[i] = gasE[i] += ea[i] * Ti + eb[i] * Ti * Ti / 2 + (f > 0 ? f * (WE + WA * Ti) : 0);
-        let F = part[i] / n;
-        if (F > 0.9) F = 0.9;
+        const Ti = T[i], pV = er[i] * Ti, f = fog[i], F = part[i];
+        gasE[i] += ea[i] * Ti + eb[i] * Ti * Ti / 2 + (f > 0 ? f * (WE + WA * Ti) : 0);
         if (F > 0.02) {
           const g1 = er[i] / (ea[i] + eb[i] * Ti);
           gasE[i] += pV / g1 * ((1 - Math.exp((1 + g1) * Math.log(1 - F))) / F - 1);
         } else gasE[i] += pV;
       }
-      // The share of the square it leaves that crosses each face. No square loses more than 0.9 of its gas in a round.
+      // The share of the square it leaves that crosses each face.
       for (let c = 0; c < 2; c++) {
         const by = c ? W : 1, u = c ? uy : ux, w = c ? wy : wx, f = c ? fy : fx;
         for (let j = by; j < N; j++) {
           const v = u[j];
           if (w[j] === 0 || v === 0) { f[j] = 0; continue; }
-          const i = j - by, from = v > 0 ? i : j;
-          let q = area * (A1[i] < A1[j] ? A1[i] : A1[j]) * v * dt / n / Vg[from];
-          if (part[from] > 0.9 * n) q *= 0.9 * n / part[from];
-          f[j] = q;
+          const i = j - by;
+          f[j] = area * (A1[i] < A1[j] ? A1[i] : A1[j]) * v * dt / Vg[v > 0 ? i : j];
         }
       }
       for (let c = 0; c < 2; c++) {
@@ -853,11 +905,6 @@ export class JouleBox {
       }
       this.#carry(fog, STEAM);
       for (const k of kinds) this.#carry(g[k], k);
-      if (round < n - 1) { // T of what is there now
-        ea.fill(0); eb.fill(0); rho.fill(0);
-        for (const k of kinds) { const q = g[k]; for (let i = 0; i < N; i++) rho[i] += q[i]; }
-        for (let i = 0; i < N; i++) if (part[i] > 0 || fx[i] !== 0 || fy[i] !== 0 || rho[i] > 0) { if (A1[i] > 0 && !out[i]) { this.settle(i); rho[i] = (rho[i] + fog[i]) / Vg[i]; } else if (A1[i] > 0) rho[i] = rho[i] / Vg[i]; }
-      }
     }
     // Kinetic energy comes out of the warmth on both sides of a face, and goes back there.
     rho.fill(0);
@@ -973,6 +1020,137 @@ export class JouleBox {
       else { const now = m[i] + q; m[i] = now < 1e-20 ? 0 : now; } // less is far below rounding, and slow to compute with
     }
   }
+  /**
+   * A fast wind crosses several squares in a step. What leaves a square is then not what it held, but what it ends up with once all that
+   * blows through has mixed in it. For the concentration c of each gas, with the volumes q that cross the faces,
+   *     (V + Σ out q) c = m + Σ in q c',
+   * and likewise for the warmth, which takes its work p dV along. Every term is positive, so c and T are too, and T stays between those
+   * of what mixes, but for that work. Taken in the order in which the wind goes, from below, so that no
+   * square gives more than it has.
+   */
+  #sweepAlong(dt, leaves) {
+    const { N, W, H, Vg, T, U, ux, uy, wx, wy, fx, fy, out, area, dx, fog, kinds, ky, moles } = this, A1 = this.levels[0].open, S = this.flowing ??= {
+      c: Array.from({ length: K + 1 }, () => new Float64Array(N)), a: new Float64Array(N), b: new Float64Array(N), w: new Float64Array(N), h: new Float64Array(N), t: new Float64Array(N), on: new Uint8Array(N), order: new Int32Array(N), wait: new Int32Array(N), into: new Float64Array(N),
+    }, sorts = [...kinds, K], { a, b, w, h, t, on } = S;
+    on.fill(0);
+    for (let c = 0; c < 2; c++) {
+      const by = c ? W : 1, u = c ? uy : ux, face = c ? wy : wx, f = c ? fy : fx;
+      for (let j = by; j < N; j++) {
+        if (face[j] === 0 || u[j] === 0) { f[j] = 0; continue; }
+        const i = j - by;
+        f[j] = area * (A1[i] < A1[j] ? A1[i] : A1[j]) * u[j] * dt;
+        on[i] = on[j] = 1;
+      }
+    }
+    // What stands there, and the least that it can end up as.
+    w.fill(0);
+    for (const k of sorts) {
+      const m = k === K ? fog : this.g[k], ka = k === K ? WA : GA[k], kb = k === K ? 0 : GB[k], c = S.c[k];
+      for (let i = 0; i < N; i++) if (on[i]) { const q = m[i]; w[i] += q * (ka * T[i] + kb * T[i] * T[i] / 2); c[i] = q / (out[i] ? Vg[i] : Vg[i] + leaves[i]); } else c[i] = 0;
+    }
+    // A square can be worked out once all that blow into it are. That puts them in order, apart from eddies, which take a few turns.
+    const { order, wait, into } = S;
+    wait.fill(0);
+    for (let j = 1; j < N; j++) { const q = fx[j]; if (q !== 0) wait[q > 0 ? j : j - 1]++; }
+    for (let j = W; j < N; j++) { const q = fy[j]; if (q !== 0) wait[q > 0 ? j : j - W]++; }
+    let head = 0, tail = 0, loops = -1;
+    const free = (i) => { // everything that i blows into
+      if (fx[i] < 0 && --wait[i - 1] === 0) order[tail++] = i - 1;
+      if (fx[i + 1] > 0 && --wait[i + 1] === 0) order[tail++] = i + 1;
+      if (i >= W && fy[i] < 0 && --wait[i - W] === 0) order[tail++] = i - W;
+      if (i + W < N && fy[i + W] > 0 && --wait[i + W] === 0) order[tail++] = i + W;
+    };
+    for (let i = 0; i < N; i++) if (on[i] && wait[i] === 0) order[tail++] = i;
+    for (let i = 0; i < N; i++) if (out[i] && on[i] && wait[i] > 0) { wait[i] = -1e9; order[tail++] = i; } // the outside waits for nothing
+    for (let next = W; ;) {
+      while (head < tail) free(order[head++]);
+      while (next < N && !(on[next] && wait[next] > 0)) next++;
+      if (next >= N) break;
+      if (loops < 0) loops = tail;
+      wait[next] = -1e9;
+      order[tail++] = next;
+    }
+    for (let i = 0; i < N; i++) into[i] = on[i] && !out[i] ? 1 / (Vg[i] + leaves[i]) : 0;
+    this.eddies = loops < 0 ? 0 : tail - loops;
+    for (const k of sorts) {
+      const c = S.c[k], m = k === K ? fog : this.g[k];
+      if (k > STEAM && !m.some((q) => q > 0)) continue;
+      for (let turn = 0, from = 0, far = 1; turn < 15 && far > 1e-4; turn++) {
+        far = 0;
+        for (let n = from; n < tail; n++) {
+          const i = order[n];
+          if (into[i] === 0) continue;
+          let sum = m[i], q = fx[i];
+          if (q > 0) sum += q * c[i - 1];
+          if ((q = fx[i + 1]) < 0) sum -= q * c[i + 1];
+          if ((q = fy[i]) > 0) sum += q * c[i - W];
+          if ((q = fy[i + W]) < 0) sum -= q * c[i + W];
+          sum *= into[i];
+          const d = sum - c[i];
+          c[i] = sum;
+          if (d > far * (sum + 1e-3)) far = d / (sum + 1e-3);
+        }
+        if (loops < 0) break;
+        from = loops;
+      }
+    }
+    a.fill(0); b.fill(0); const r = this.levels[0].r; r.fill(0);
+    for (const k of sorts) {
+      const c = S.c[k], ka = k === K ? WA : GA[k], kb = k === K ? 0 : GB[k], kr = k === K ? 0 : GR[k];
+      for (let i = 0; i < N; i++) { const q = c[i]; if (q > 0) { a[i] += q * ka; b[i] += q * kb; r[i] += q * kr; } }
+    }
+    const warm = (i, sum) => { // T from the warmth that stays and leaves
+      const V = Vg[i] + leaves[i], A = a[i] * V + r[i] * leaves[i], B = b[i] * V;
+      if (!(A > 0) || !(sum > 0)) return 0;
+      return 2 * sum / (A + Math.sqrt(A * A + 2 * B * sum));
+    };
+    for (let i = 0; i < N; i++) {
+      if (!on[i]) continue;
+      const Ti = t[i] = out[i] ? T[i] : warm(i, w[i]);
+      h[i] = (a[i] + r[i]) * Ti + b[i] * Ti * Ti / 2;
+    }
+    for (let turn = 0, from = 0, far = 1; turn < 15 && far > 1e-4; turn++) {
+      far = 0;
+      for (let n = from; n < tail; n++) {
+        const i = order[n];
+        if (into[i] === 0) continue;
+        let sum = w[i], q = fx[i];
+        if (q > 0) sum += q * h[i - 1];
+        if ((q = fx[i + 1]) < 0) sum -= q * h[i + 1];
+        if ((q = fy[i]) > 0) sum += q * h[i - W];
+        if ((q = fy[i + W]) < 0) sum -= q * h[i + W];
+        const Ti = warm(i, sum), d = Math.abs(Ti - t[i]);
+        t[i] = Ti;
+        h[i] = (a[i] + r[i]) * Ti + b[i] * Ti * Ti / 2;
+        if (d > far * 300) far = d / 300;
+      }
+      if (loops < 0) break;
+      from = loops;
+    }
+    // Then it moves, each amount from one side of a face to the other.
+    for (let c = 0; c < 2; c++) {
+      const by = c ? W : 1, f = c ? fy : fx;
+      for (let j = by; j < N; j++) {
+        const q = f[j];
+        if (q === 0) continue;
+        const i = j - by, from = q > 0 ? i : j, oi = out[i], oj = out[j];
+        let mass = 0, E = q * h[from];
+        for (const k of sorts) {
+          const dm = q * S.c[k][from];
+          if (dm === 0) continue;
+          const m = k === K ? fog : this.g[k], it = k === K ? STEAM : k;
+          mass += dm; E += dm * (k === K ? WE : GE[k]);
+          if (oi) moles.vent[it] -= dm; else m[i] -= dm;
+          if (oj) moles.vent[it] += dm; else m[j] += dm;
+        }
+        const high = oi || oj ? mass * G * dx * (H - 2 - ((c && oi ? i : j) / W | 0)) : 0;
+        if (oi) this.count.vent += E + high; else U[i] -= E;
+        if (oj) this.count.vent -= E + high; else U[j] += E;
+        if (c) ky[j] += mass * G * dx;
+      }
+    }
+    for (const k of sorts) { const m = k === K ? fog : this.g[k]; for (let i = 0; i < N; i++) if (m[i] < 1e-20) m[i] = 0; }
+  }
   /** The flow carries itself along: each face takes the speed that stood where its gas comes from. */
   #drift(dt) {
     const { N, W, H, ux, uy, dx, wx, wy } = this, nx = this.fx, ny = this.fy, c = dt / dx, wide = W - 1.001, tall = H - 1.001;
@@ -1016,13 +1194,14 @@ export class JouleBox {
     // The weight of each square, with its neighbours. A square with no gas, and the outside, has none.
     top.wx = wx; top.wy = wy;
     for (let i = 0; i < N; i++) s[i] = out[i] ? 0 : D[i] + wx[i] + wy[i] + (i % W < W - 1 ? wx[i + 1] : 0) + (i + W < N ? wy[i + W] : 0);
+    this.#pockets(x, b, wx, wy, s);
     for (let l = 1; l < levels.length; l++) {
       const f = levels[l - 1], c = levels[l];
       c.D.fill(0); c.wx.fill(0); c.wy.fill(0);
       const seen = l === 1 ? out : null;
       for (let y = 0, i = 0; y < f.H; y++) for (let X = 0; X < f.W; X++, i++) {
         const I = (X >> 1) + (y >> 1) * c.W;
-        if (seen?.[i]) continue;
+        if (l === 1 ? !(s[i] > 0) : false) continue;
         c.D[I] += f.D[i];
         // A face to the outside holds the pressure, as extra weight on the square itself.
         if (X) { if (seen?.[i - 1]) c.D[I] += f.wx[i]; else if (!(X & 1)) c.wx[I] += f.wx[i] / 2; }
@@ -1047,7 +1226,7 @@ export class JouleBox {
     size = (this.V * 5 / this.dt) ** 2 * N * 1e-2;
     let rz = 0;
     this.rounds = 0;
-    for (let n = 0; n < 7 && left > size; n++) {
+    for (let n = 0; n < 60 && left > size; n++) {
       this.#cycle(0, r, z);
       let now = 0;
       for (let i = 0; i < N; i++) now += r[i] * z[i];
@@ -1070,6 +1249,47 @@ export class JouleBox {
       left = 0;
       for (let i = 0; i < N; i++) if (s[i] > 0) { x[i] += alpha * p[i]; r[i] -= alpha * Ap[i]; left += r[i] * r[i]; }
       this.rounds = n + 1;
+    }
+    this.leftover = Math.sqrt(left / N) * this.dt / this.V;
+  }
+  /** Small closed pockets each have a pressure of their own. They are solved by themselves, since on a coarser grid they would mix with what is round them. */
+  #pockets(x, b, wx, wy, s) {
+    const { N, W, out, queue } = this, mark = this.mark ??= new Uint8Array(N), A1 = this.levels[0].open;
+    mark.fill(0);
+    let start = 0, tail = 0;
+    const reach = () => {
+      for (let head = start; head < tail; head++) {
+        const i = queue[head];
+        if (wx[i] > 0 && !mark[i - 1]) { mark[i - 1] = 1; queue[tail++] = i - 1; }
+        if (wx[i + 1] > 0 && !mark[i + 1]) { mark[i + 1] = 1; queue[tail++] = i + 1; }
+        if (i >= W && wy[i] > 0 && !mark[i - W]) { mark[i - W] = 1; queue[tail++] = i - W; }
+        if (i + W < N && wy[i + W] > 0 && !mark[i + W]) { mark[i + W] = 1; queue[tail++] = i + W; }
+      }
+    };
+    for (let i = 0; i < N; i++) if (out[i] === 1) { mark[i] = 1; queue[tail++] = i; }
+    reach(); // all that is open to the outside
+    for (let i = W; i < N - W; i++) {
+      if (mark[i] || !(A1[i] > 0) || !(s[i] > 0)) continue;
+      start = tail; mark[i] = 1; queue[tail++] = i;
+      reach();
+      if (tail - start > 60) continue;
+      for (let turn = 0, far = 1; turn < 400 && far > 0.1; turn++) {
+        far = 0;
+        for (let n = 0; n < tail - start; n++) {
+          const j = queue[turn & 1 ? tail - 1 - n : start + n];
+          let a = b[j];
+          if (wx[j] > 0) a += wx[j] * x[j - 1];
+          if (wx[j + 1] > 0) a += wx[j + 1] * x[j + 1];
+          if (wy[j] > 0) a += wy[j] * x[j - W];
+          if (wy[j + W] > 0) a += wy[j + W] * x[j + W];
+          a /= s[j];
+          const d = Math.abs(a - x[j]);
+          x[j] = a;
+          if (d > far) far = d;
+        }
+        if (tail - start === 1) break;
+      }
+      for (let n = start; n < tail; n++) s[queue[n]] = 0;
     }
   }
   #sweep(L, x, b, colour) {
@@ -1148,6 +1368,7 @@ export class JouleBox {
       let head = 0, tail = 0;
       queue[tail++] = i; label[i] = id;
       const from = [], to = [];
+      let spill = -1, over = 0; // the way out of a box that is full to the brim
       while (head < tail) {
         const a = queue[head++], y = (a / W) | 0;
         for (let c = 0; c < 4; c++) {
@@ -1165,12 +1386,19 @@ export class JouleBox {
           }
           if (!(Vg[b] > 0) || label[b] >= base || label[b] < 0) continue;
           const w = weight(a);
+          if (out[b] && (spill < 0 || c === 3)) { spill = a; over = P[b] - w * ((b / W) | 0); }
           from.push([P[b] - w * y, a, b]);
           if (!mat[b] && !out[b]) to.push([P[b] - w * ((b / W) | 0), b, a]);
         }
       }
       id++;
-      if (!to.length) continue;
+      if (!to.length) {
+        if (spill >= 0) for (let q = 0; q < tail; q++) {
+          const a = queue[q], it = matter[mat[a]], here = over + weight(a) * ((a / W) | 0);
+          if (it.Tb && saturation(mat[a], T[a]) > 1.12 * here && this.random() < 0.3) { this.#spill(spill); break; }
+        }
+        continue;
+      }
       to.sort((a, b) => a[0] - b[0]);
       // Bubbles start where a liquid is hotter than its boiling point under the weight of what is above it.
       let next = 0;
@@ -1217,7 +1445,7 @@ export class JouleBox {
           a++; b++; done++;
           continue;
         }
-        const drive = P[j1] * Math.pow(small / (small + 0.5), 1.35) - w * ((i1 / W) | 0) - (P[i2] * (tight > 1.5 ? Math.pow(tight / (tight - 0.5), 1.35) : 1) - w * ((i2 / W) | 0));
+        const drive = P[j1] * Math.pow(small / (small + 0.8), 1.35) - w * ((i1 / W) | 0) - (P[i2] * (tight > 1.5 ? Math.pow(tight / (tight - 0.8), 1.35) : 1) - w * ((i2 / W) | 0));
         if (!(push > to[b][0])) break;
         if (drive < 0.6 * w) { if (small < 50) a++; else break; continue; }
         const v = Math.sqrt(2 * drive * V / m[i1]);
@@ -1236,6 +1464,7 @@ export class JouleBox {
     const { mat, m, U, V, W, Vg, dx } = this;
     // A bubble that closes goes to the surface. Two surfaces under the same gas trade places with it.
     if (tight < 1.5 || this.label[j] === this.label[b]) { this.swap(i, b); this.stamp[b] = this.steps; return; }
+    if (this.P[b] * Vg[b] - this.P[j] * V > 0.2 * this.cap[i] * this.T[i]) return; // a drop can't pay for a push against such a pressure
     const fall = m[i] * G * dx * (((b / W) | 0) - ((i / W) | 0)), kin = m[i] * (this.vx[i] ** 2 + this.vy[i] ** 2) / 2;
     const squeeze = this.clear(b, i);
     if (squeeze === null) return;
@@ -1275,8 +1504,9 @@ export class JouleBox {
    */
   clear(b, not) {
     const { Vg, out, W, P } = this, size = this.sizes?.[this.label[b]] ?? 0;
-    if (size >= 6) {
-      const work = P[b] * Vg[b];
+    if (size * this.V > Vg[b] * 1.9) {
+      // What it takes to press the whole region into the room that is left, without heat.
+      const all = size * this.V, work = size > 400 ? P[b] * Vg[b] : P[b] * all / 0.4 * (Math.pow(all / (all - Vg[b]), 0.4) - 1);
       if (size >= this.N) { this.count.vent -= work; this.#vent(b, b, 1); }
       else this.#toPool(b, this.label[b], work);
       this.settle(b);
@@ -1341,16 +1571,29 @@ export class JouleBox {
   #carryOver(i, b) {
     const { mat, wet, loose, vit, m, U, grain, dir, vx, vy, Vg, stamp } = this;
     mat[b] = mat[i]; wet[b] = wet[i]; loose[b] = loose[i]; vit[b] = vit[i]; m[b] = m[i]; grain[b] = grain[i]; dir[b] = dir[i];
-    U[b] = U[i]; this.T[b] = this.T[i]; this.X[b] = this.X[i]; this.cap[b] = this.cap[i];
+    U[b] = U[i]; this.T[b] = this.T[i]; this.X[b] = this.X[i]; this.cap[b] = this.cap[i]; this.bend[b] = this.bend[i]; this.bend[i] = 0;
     Vg[b] = 0; this.P[b] = this.phat[b] = 0;
     stamp[b] = this.steps;
     mat[i] = wet[i] = loose[i] = vit[i] = 0;
     m[i] = U[i] = vx[i] = vy[i] = 0;
   }
+  /** A square of liquid leaves over the edge of a full box, and air comes in where it was. */
+  #spill(i) {
+    const before = this.squareEnergy(i), it = matter[this.mat[i]];
+    if (it.gas !== undefined) this.moles.vent[it.gas] += this.m[i];
+    this.mat[i] = this.wet[i] = this.loose[i] = this.vit[i] = 0;
+    this.m[i] = this.vx[i] = this.vy[i] = 0;
+    this.#air(i);
+    for (let k = 0; k < K; k++) this.moles.vent[k] -= this.g[k][i];
+    this.settle(i);
+    this.count.vent += this.squareEnergy(i) - before;
+  }
   /** Steam from square i pushes the liquid of square a up to b, and takes its place. */
   bubble(i, a, b, p) {
     const { m, U, V, W, dx, g } = this, it = matter[this.mat[i]], v = gases[it.gas], T = this.T[i];
     const mass = Math.min(p * V / (v.r * T), 0.9 * m[i]), E = mass * (v.e + v.a * T + v.b * T * T / 2);
+    const h = v.e + (v.a + v.r) * T + v.b * T * T / 2; // it needs its latent heat, and that must be there
+    if (mass * (h - this.#specific(i)) > 0.2 * this.cap[i] * T || p * V > 0.2 * this.cap[a] * this.T[a]) return;
     const fall = m[a] * G * dx * (((b / W) | 0) - ((a / W) | 0)), kin = m[a] * (this.vx[a] ** 2 + this.vy[a] ** 2) / 2;
     const squeeze = this.clear(b, a);
     if (squeeze === null) return;
@@ -1376,7 +1619,7 @@ export class JouleBox {
   // --- falling ----------------------------------------------------------------------------------------------------
 
   swap(i, j) {
-    const { U, T, m, fog, Vg, P, cap, X, vx, vy, mat, wet, loose, vit, grain, dir, k, phat, g, present, W } = this;
+    const { U, T, m, fog, Vg, P, cap, bend, X, vx, vy, mat, wet, loose, vit, grain, dir, k, phat, g, present, W } = this;
     const fall = (((j / W) | 0) - ((i / W) | 0)) * G * this.dx * (m[i] + this.gasMass(i) + fog[i] - m[j] - this.gasMass(j) - fog[j]);
     let a;
     a = U[i]; U[i] = U[j]; U[j] = a;
@@ -1387,6 +1630,7 @@ export class JouleBox {
     a = P[i]; P[i] = P[j]; P[j] = a;
     a = phat[i]; phat[i] = phat[j]; phat[j] = a;
     a = cap[i]; cap[i] = cap[j]; cap[j] = a;
+    a = bend[i]; bend[i] = bend[j]; bend[j] = a;
     a = X[i]; X[i] = X[j]; X[j] = a;
     a = k[i]; k[i] = k[j]; k[j] = a;
     a = vx[i]; vx[i] = vx[j]; vx[j] = a;
@@ -1404,7 +1648,7 @@ export class JouleBox {
   #dense(i) {
     const it = matter[this.mat[i]];
     if (!it) return 0;
-    const wet = this.wet[i] && it.liquid, rho = (wet ? it.liquid : it.solid).rho;
+    const wet = this.wet[i] && it.liquid, rho = (wet ? it.liquid : it.solid ?? it.liquid).rho;
     // Gebhart & Mollendorf (1977): densest at 4.03 °C.
     if (wet && this.mat[i] === WATER) return rho * (1 - 9.297173e-6 * Math.pow(Math.abs(this.T[i] - 277.18), 1.894816));
     if (wet) return rho * (1 - 1e-3 * (this.T[i] / (it.Tm ?? it.Tb) - 1)); // others: lighter as they warm
@@ -1458,9 +1702,9 @@ export class JouleBox {
         if (mat[i + W] || out[i + W]) vx[i] *= wet[i] ? 0.9 : 0.6; // friction with the ground
         if (Math.abs(vx[i]) < 0.05) vx[i] = 0;
       }
-      if (!moved && !falls) i = wet[i] ? this.run(i, it, dt) : this.slide(i, it);
       const gained = this.#energyOfMotion(i) - before;
       if (gained !== 0) U[i] -= gained;
+      if (!moved && !falls) i = wet[i] ? this.run(i, it, dt) : this.slide(i, it);
       this.settle(i);
     }
   }
@@ -1574,7 +1818,7 @@ export class JouleBox {
     if (dm >= m[i]) { this.merge(i, d); return true; }
     const q = dm * this.#specific(i);
     m[i] -= dm; m[d] += dm;
-    U[i] -= q; U[d] += q + dm * G * this.dx;
+    U[i] -= q; U[d] += q + dm * (G * this.dx + (this.vx[i] ** 2 + this.vy[i] ** 2 - this.vx[d] ** 2 - this.vy[d] ** 2) / 2);
     this.fit(d); this.settle(d);
     this.fit(i); this.settle(i);
     return true;
