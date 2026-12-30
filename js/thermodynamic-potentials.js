@@ -73,7 +73,9 @@ export function reversibleIdealRoutes({initial,endPressure,endVolume}={}){
  const end=idealThermodynamicState({basis:'TVN',kT:endPressure*endVolume/a.N,V:endVolume,N:a.N,reference:a.reference});check(bounded(endPressure,1e-120,1e120),'Invalid end pressure');
  const corner1=idealThermodynamicState({basis:'TVN',kT:endPressure*a.V/a.N,V:a.V,N:a.N,reference:a.reference}),corner2=idealThermodynamicState({basis:'TVN',kT:a.P*endVolume/a.N,V:endVolume,N:a.N,reference:a.reference});
  const [ep,ee]=productError(endPressure,endVolume),[sp,se]=productError(a.N,a.kT);
- const dU=prod(a.reference.cv,sum([ep,ee,-sp,-se])),dS=prod(a.N,sum([a.reference.cv*logRatio(a.kT,end.kT),logRatio(a.V,end.V)]));
+ const pd=sum([ep,ee,-sp,-se]),dU=prod(a.reference.cv,pd),ratio=pd/(sp+se);
+ const lt=Math.abs(ratio)<.5?Math.log1p(ratio):sum([Math.log(ep/sp),Math.log1p(ee/ep),-Math.log1p(se/sp)]);
+ const dS=factor(difference(a.reference.cv*lt,logRatio(a.V,end.V)),a.N);
  const W1=prod(endPressure,endVolume-a.V),W2=prod(a.P,endVolume-a.V);
  return {start:a,end,volumeFirst:{corner:corner2,W:W2,Q:dU+W2},pressureFirst:{corner:corner1,W:W1,Q:dU+W1},dU,dS};
 }

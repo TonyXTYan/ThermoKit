@@ -58,7 +58,7 @@ test('reversible paths agree with existing monatomic model, closed-state vs heat
   const [r1,r2]=paths(old,1.4,2),r=reversibleIdealRoutes({initial,endPressure:old.P*1.4,endVolume:old.V*2});near(r.volumeFirst.W,r2.W);near(r.pressureFirst.W,r1.W);near(r.volumeFirst.Q,r2.Q);near(r.pressureFirst.Q,r1.Q);near(r.dU,r1.dU);near(r.dU,r2.dU);assert.notEqual(r.volumeFirst.Q,r.pressureFirst.Q);
  }
  const simple=reversibleIdealRoutes({initial:{kT:1,V:1,N:1},endPressure:2,endVolume:3});near(simple.volumeFirst.corner.P,1);near(simple.volumeFirst.corner.V,3);near(simple.volumeFirst.W,2);near(simple.pressureFirst.corner.P,2);near(simple.pressureFirst.corner.V,1);near(simple.pressureFirst.W,4);
- const tinyRoute=reversibleIdealRoutes({initial:{kT:1,V:1,N:1},endPressure:1+2**-52,endVolume:1-2**-52});assert.equal(tinyRoute.dU,-1.5*2**-104);
+ const tinyRoute=reversibleIdealRoutes({initial:{kT:1,V:1,N:1},endPressure:1+2**-52,endVolume:1-2**-52});assert.equal(tinyRoute.dU,-1.5*2**-104);const nearAdiabatic=reversibleIdealRoutes({initial:{kT:1,V:1,N:1,reference:{cv:1}},endPressure:1-2**-51,endVolume:1+2**-52});assert.equal(nearAdiabatic.dS,null);
  const tiny=reversibleIdealPath({initial:{kT:1e40,V:1e40,N:1},kind:'isobaric',target:1e-40});near(tiny.end.kT,1e-40,'extreme isobaric');
 });
 test('mixture partial derivatives, coexistence equal potentials, exchange and factorial bridge',()=>{

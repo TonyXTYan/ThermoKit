@@ -42,7 +42,10 @@ rounding enclosures.
 Four reversible fixed-N legs retain the standard isothermal, isochoric,
 isobaric and adiabatic assumptions, returning ΔU, ΔS, Q and W by gas
 (work sign positive out). Two rectangular P–V routes demonstrate
-different work and heat for the same state change. Arbitrary paths,
+different work and heat for the same state change. The route ledger uses
+stored endpoint PV products rather than subtracting rounded displayed
+temperatures; near-cancelling route entropy changes can be null/None,
+while ideal adiabatic legs retain exact ΔS=0. Arbitrary paths,
 finite-rate heat transfer and non-equilibrium entropy production
 are not implemented here.
 

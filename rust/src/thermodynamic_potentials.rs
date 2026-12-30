@@ -75,7 +75,7 @@ pub fn reversible_ideal_path(initial:&IdealState,kind:PathKind,target:f64)->Chec
 #[derive(Clone,Debug)]
 pub struct Route{pub corner:IdealState,pub w:f64,pub q:f64}
 #[derive(Clone,Debug)]
-pub struct Routes{pub start:IdealState,pub end:IdealState,pub volume_first:Route,pub pressure_first:Route,pub du:f64,pub ds:f64}
+pub struct Routes{pub start:IdealState,pub end:IdealState,pub volume_first:Route,pub pressure_first:Route,pub du:f64,pub ds:Option<f64>}
 pub fn reversible_ideal_routes(initial:&IdealState,end_pressure:f64,end_volume:f64)->Checked<Routes>{
  let a=ideal_thermodynamic_state(Basis::TVN{kt:initial.kt,v:initial.v},initial.n,initial.reference)?;
  if !bounded(end_pressure,1e-120,1e120)||!positive(end_volume){return Err("Invalid route endpoint")}
@@ -83,7 +83,7 @@ pub fn reversible_ideal_routes(initial:&IdealState,end_pressure:f64,end_volume:f
  let end=ideal_thermodynamic_state(Basis::TVN{kt:end_pressure*end_volume/n,v:end_volume},n,r)?;
  let corner1=ideal_thermodynamic_state(Basis::TVN{kt:end_pressure*a.v/n,v:a.v},n,r)?;
  let corner2=ideal_thermodynamic_state(Basis::TVN{kt:a.p*end_volume/n,v:end_volume},n,r)?;
- let(ep,ee)=product_error(end_pressure,end_volume);let(sp,se)=product_error(n,a.kt);let du=prod(&[r.cv,sum([ep,ee,-sp,-se])]);let ds=prod(&[n,sum([r.cv*log_ratio(a.kt,end.kt),log_ratio(a.v,end.v)])]);let w1=prod(&[end_pressure,end_volume-a.v]);let w2=prod(&[a.p,end_volume-a.v]);
+ let(ep,ee)=product_error(end_pressure,end_volume);let(sp,se)=product_error(n,a.kt);let pd=sum([ep,ee,-sp,-se]);let du=prod(&[r.cv,pd]);let ratio=pd/(sp+se);let lt=if ratio.abs()<0.5{ratio.ln_1p()}else{sum([(ep/sp).ln(),(ee/ep).ln_1p(),-(se/sp).ln_1p()])};let ds=factor(difference(r.cv*lt,log_ratio(a.v,end.v)),&[n]);let w1=prod(&[end_pressure,end_volume-a.v]);let w2=prod(&[a.p,end_volume-a.v]);
  Ok(Routes{start:a,end,volume_first:Route{corner:corner2,w:w2,q:du+w2},pressure_first:Route{corner:corner1,w:w1,q:du+w1},du,ds})
 }
 fn log_sum(logs:&[f64])->f64{let m=logs.iter().copied().fold(f64::NEG_INFINITY,f64::max);if m==f64::NEG_INFINITY{m}else{m+sum(logs.iter().map(|v|(v-m).exp())).ln()}}
