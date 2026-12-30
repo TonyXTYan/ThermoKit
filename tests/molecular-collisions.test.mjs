@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {advanceMolecularGas,prepareMolecularGas,molecularGasObservables,molecularSpeedHistogram} from '../js/molecular-collisions.js';
+const parse=s=>s.split(',').map(Number),rows=s=>s==='-'?[]:s.split(';').map(parse);
+const particle=([m,r,x,y,vx,vy,species,side])=>({m,r,x:[x,y],v:[vx,vy],species,side});
+const partition=s=>{if(s==='-')return null;const [x,v,m,min,max]=parse(s);return {x,v,m,min,max}};
+const pRow=p=>[p.m,p.r,...p.x,...p.v,p.species,p.side],qRow=q=>q?[q.x,q.v,q.m,q.min,q.max]:[];
+const near=(a,b,c)=>assert.ok(Math.abs(a-b)<=2e-10*Math.max(1,Math.abs(b)),c+': '+a+' vs '+b);
+const compare=(a,b,c)=>{assert.equal(a.length,b.length,c);a.forEach((v,i)=>near(v,b[i],c))};
+test('independent exact events and immutable snapshots',()=>{
+ let lines=readFileSync(new URL('../oracle/molecular-fixtures.txt',import.meta.url),'utf8').trim().split('\n');assert.equal(lines.length,42);
+ for(const line of lines){
+  const [name,size,q,p,run,status,elapsed,ev,end,qe,imp]=line.split('|'),[dt,budget]=parse(run);
+  const input={box:parse(size),t:0,partition:partition(q),particles:rows(p).map(particle)},copy=structuredClone(input),r=advanceMolecularGas(input,dt,budget);
+  assert.deepEqual(input,copy,name);assert.equal(r.status,status,name);near(r.elapsed,+elapsed,name);near(r.remaining,dt-r.elapsed,name);
+  compare(r.state.particles.flatMap(pRow),rows(end).flat(),name);compare(qRow(r.state.partition),qRow(partition(qe)),name);
+  const events=ev==='-'?[]:ev.split(';').map(x=>x.split(','));assert.equal(r.events.length,events.length,name);
+  r.events.forEach((e,i)=>{const [k,a,b,w,...v]=events[i];assert.equal(e.kind,k,name);assert.equal(e.i,+a,name);assert.equal(e.j,+b,name);assert.equal(e.wall,+w,name);compare([e.elapsed,...e.impulse],v.map(Number),name)});
+  compare([...r.wallImpulse,...r.partitionImpulse,...r.boundaryMomentum],parse(imp),name);near(r.energyChange,0,name);compare(r.momentumResidual,[0,0],name);
+ }
+});
+test('seeded distribution, independent rows, split step',()=>{
+ const setup={box:[10,10],groups:[{side:0,species:0,count:128,m:1,r:.02,kT:1},{side:0,species:1,count:128,m:4,r:.02,kT:1}],seed:42};
+ const a=prepareMolecularGas(setup);assert.deepEqual(a,prepareMolecularGas(setup));assert.notDeepEqual(a,prepareMolecularGas({...setup,seed:43}));
+ const obs=molecularGasObservables(a);assert.equal(obs.groups[0].count,256);assert.equal(obs.groups[0].mass,640);
+ for(const species of [0,1]){let v=a.particles.filter(p=>p.species===species).map(p=>p.m*(p.v[0]**2+p.v[1]**2)/2);assert.ok(Math.abs(v.reduce((x,y)=>x+y,0)/v.length-1)<5/Math.sqrt(v.length))}
+ const h=molecularSpeedHistogram(a,[0,.5,1,2,4,8]);assert.equal(h.counts.reduce((x,y)=>x+y,0)+h.below+h.above,256);
+ const seeded=prepareMolecularGas({box:[10,10],partition:{x:5,v:0,m:2,min:1,max:9},groups:[{side:-1,species:0,count:4,m:1,r:.125,kT:1},{side:1,species:1,count:4,m:4,r:.125,kT:2}],seed:42});
+ compare(seeded.particles.flatMap(pRow),rows(readFileSync(new URL('../oracle/molecular-prepare.txt',import.meta.url),'utf8').trim()).flat(),'seeded reference');
+ const s={box:[10,10],t:0,partition:{x:5,v:0,m:2,min:1,max:9},particles:[particle([1,.5,2,5,2,0,0,-1])]};
+ const r=advanceMolecularGas(s,2),h1=advanceMolecularGas(advanceMolecularGas(s,1).state,1);
+ compare(r.state.particles.flatMap(pRow),h1.state.particles.flatMap(pRow),'split');compare(qRow(r.state.partition),qRow(h1.state.partition),'split');
+});
+test('analytical single-disc pressure',()=>{
+ const s={box:[10,10],t:0,partition:null,particles:[particle([1,.5,2,3,3,2,0,0])]},r=advanceMolecularGas(s,18);
+ assert.equal(r.status,'complete');compare(r.wallPressure,[.1,.1,2/45,2/45],'force per length');assert.equal(r.events.length,10);near(r.energyChange,0,'energy');compare(r.momentumResidual,[0,0],'momentum');
+ let o=molecularGasObservables(s);near(o.groups[0].kT,6.5,'2D energy');assert.equal(o.groups[0].kTWithoutCOM,null);
+});
+test('invalid states, initial overlap and budget',()=>{
+ const a=particle([1,.5,2,2,0,0,0,0]),s={box:[10,10],t:0,partition:null,particles:[]};
+ assert.throws(()=>advanceMolecularGas({...s,particles:[a,{...a,x:[2.2,2]}]},1),/Overlapping/);
+ assert.throws(()=>advanceMolecularGas({...s,particles:[{...a,x:[.1,2]}]},1));assert.throws(()=>advanceMolecularGas({...s,particles:[{...a,side:1}]},1));
+ assert.throws(()=>advanceMolecularGas(s,-1));assert.throws(()=>advanceMolecularGas(s,1,0));
+ assert.throws(()=>prepareMolecularGas({box:[10,10],groups:[{side:0,species:0,count:1,m:1,r:.1,kT:1}],seed:0}));
+});
+test('mirrored shared partition tie rejected without arbitrary impulse',()=>{
+ const left=particle([1,.25,3,3,1,0,0,-1]),right=particle([1,.25,7,7,-1,0,1,1]),base={box:[10,10],t:0,partition:{x:5,v:0,m:2,min:1,max:9}};
+ const results=[[left,right],[right,left]].map(particles=>advanceMolecularGas({...base,particles},2));
+ for(const r of results){assert.equal(r.status,'ambiguous');near(r.elapsed,1.75,'tie');assert.equal(r.events.length,0);assert.equal(r.tie.length,2);assert.equal(r.state.partition.v,0);assert.equal(r.partitionImpulse[0]+r.partitionImpulse[1],0)}
+ assert.deepEqual(results[0].state.particles,results[1].state.particles.slice().reverse());assert.deepEqual(results[0].state.partition,results[1].state.partition);
+});
+test('dilute independent trajectory wall pressure ratios',()=>{
+ let ratios=[];for(let seed=1;seed<=12;seed++){
+  const s=prepareMolecularGas({box:[10,10],groups:[{side:0,species:0,count:16,m:1,r:.015,kT:1}],seed:seed*15731}),r=advanceMolecularGas(s,60),ideal=molecularGasObservables(s).groups[0].idealPressure;
+  assert.equal(r.status,'complete');near(r.energyChange,0,'energy');compare(r.momentumResidual,[0,0],'momentum');ratios.push(r.wallPressure.reduce((a,b)=>a+b,0)/4/ideal);
+ }
+ const mean=ratios.reduce((a,b)=>a+b,0)/ratios.length,se=Math.sqrt(ratios.reduce((a,b)=>a+(b-mean)**2,0)/(ratios.length-1)/ratios.length);assert.ok(Math.abs(mean-1)<5*se+.005);
+});
