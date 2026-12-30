@@ -39,6 +39,7 @@ test("strict contraction uses the analytic boundary, even when a rounds to one",
       assert.equal(v.variance, stable ? 1 : null);
     }
   }
+  assert.equal(thermalStep("midpoint", 2 + 2**-26).a, -1/268435457);
   assert.ok(thermalStep("midpoint", Number.MAX_VALUE).noiseVariance > 0);
   assert.equal(thermalStep("exact", Number.MAX_VALUE).noiseVariance, 1);
   for (const s of [0, -1, NaN, Infinity, "1", Number.MAX_VALUE])

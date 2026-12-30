@@ -11,7 +11,10 @@ check["Thermal fixed points", (Last[ThermoKit`ThermalStep[#,1/2]] & /@
     {"euler","heun","midpoint","exact"}) === {4/3,12/13,1,1}];
 check["Heun at the boundary", ThermoKit`ThermalStep["heun",2] === {1,0,False,Missing["NoUniqueLimit"]}];
 check["Unknown step", ThermoKit`ThermalStep["other",1] === $Failed];
+check["Small midpoint drift", Abs[First[ThermoKit`ThermalStep["midpoint", 2. + 2^-26]] 268435457 + 1] < 10^-12];
 check["No zero step", ThermoKit`ThermalStep["euler",0] === $Failed];
+Do[check[{"Tiny thermal noise",method}, Abs[ThermoKit`ThermalStep[method,1.*^-100][[2]]/(2.*^-100)-1] < 10^-12],
+  {method,{"euler","heun","midpoint","exact"}}];
 
 (* Positive absolute temperatures and volumes, fixed gas sample, nonzero
    denominators. These are algebra checks on the physical domain. *)

@@ -33,8 +33,8 @@ pub fn thermal_step(method: Method, s: f64) -> Result<Step, &'static str> {
             } else {
                 (s / 2., 2. * s)
             };
-            let a = if s > 2. { u - 1. } else { 1. - u };
-            (a / (1. + u), num / (1. + u).powi(2), Some(1.))
+            let a = half / (1. + s / 2.);
+            (a, num / (1. + u).powi(2), Some(1.))
         }
         Method::Exact => ((-s).exp(), -(-2. * s).exp_m1(), Some(1.)),
     };
@@ -98,6 +98,8 @@ mod tests {
                 assert!(thermal_step(method, s).is_err());
             }
         }
+        let s = 2. + 2_f64.powi(-26);
+        assert_eq!(thermal_step(Midpoint, s).unwrap().a, -1. / 268435457.);
         for method in [Euler, Heun] {
             assert!(thermal_step(method, 2.).unwrap().variance.is_none());
             assert!(thermal_step(method, f64::MAX).is_err());

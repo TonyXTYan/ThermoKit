@@ -9,6 +9,13 @@ from oracle.thermal_step import coefficients
 
 
 class ThermalStep(unittest.TestCase):
+    def test_small_coefficients(self):
+        a, _, _ = coefficients("midpoint", 2 + 2**-26)
+        self.assertEqual(a, -sp.Rational(1, 268435457))
+        for method in ("euler", "heun", "midpoint", "exact"):
+            _, b2, _ = coefficients(method, 1e-100)
+            self.assertEqual(float(b2), 2e-100)
+
     def test_stages(self):
         cases = [(method, s) for method in ("euler", "heun", "midpoint", "exact")
                  for s in ("1/8", "1/2", "5/4", "2", "7")]

@@ -7,6 +7,8 @@ def coefficients(method, step):
     s = sp.sympify(step)
     if s.is_finite is not True or s.is_positive is not True:
         raise ValueError("expected a positive finite step")
+    if isinstance(s, sp.Float):
+        s = sp.Rational(s)
     x, noise, y = sp.symbols("x noise y", real=True)
     kick = sp.sqrt(2 * s) * noise
     predict = x - s * x + kick

@@ -20,7 +20,7 @@ export function thermalStep(method, s) {
     case "midpoint": {
       // Divide through by s/2 for long steps so neither square overflows.
       const u = s > 2 ? 2 / s : s / 2;
-      a = (s > 2 ? u - 1 : 1 - u) / (1 + u);
+      a = half / (1 + s / 2);
       noiseVariance = (s > 2 ? 4 * u : 2 * s) / (1 + u) ** 2;
       variance = 1;
       break;

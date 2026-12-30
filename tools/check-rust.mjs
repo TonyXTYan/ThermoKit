@@ -163,7 +163,7 @@ console.log(grids+" grids agree exactly across JavaScript, native Rust, WASM sca
 // These coefficients are independent of the gallery dispatch table.
 for (const {thermo_thermal_step: step} of [scalar, simd]) {
   for (const [i, method] of ["euler","heun","midpoint","exact"].entries()) {
-    for (const s of [1e-100, .1, .5, 1, 2-Number.EPSILON, 2, 4, 100]) {
+    for (const s of [1e-100, .1, .5, 1, 2-Number.EPSILON, 2, 2+2**-26, 4, 100]) {
       const v = thermalStep(method,s);
       const target = [v.a,v.noiseVariance,Number(v.stable),v.variance];
       target.forEach((value,j) => {
