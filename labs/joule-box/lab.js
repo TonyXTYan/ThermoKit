@@ -64,9 +64,13 @@ function open(next = name) {
   soft = [2, 4, 8, 16].map((n) => new Sheet(box.w / n, box.h / n));
   $("scenes").value = name;
   $("try").textContent = scene.try;
-  $("foreseen").textContent = run.foreseen ? `${run.foreseen.words}, worked out from the start: ${celsius(run.foreseen.T)}.` : "";
   $("rate").value = RATES.indexOf(RATES.reduce((a, b) => (Math.abs(b - box.heatRate) < Math.abs(a - box.heatRate) ? b : a)));
-  $("plate").value = box.platePower / 1000;
+  const small = Math.abs(box.platePower) > 0 && Math.abs(box.platePower) < 500; // heaters in gas need watts, a plate needs kilowatts
+  Object.assign($("plate"), small ? { min: -100, max: 200, step: 10 } : { min: -4000, max: 20000, step: 500 });
+  $("plate").value = box.platePower;
+  $("walls").value = box.bath ? "bath" : box.open ? "open" : "closed";
+  $("load").value = (box.lids[0]?.load ?? 0) / ATM;
+  since = null;
   changed = false;
   tell(); sample(); draw(); read();
 }
@@ -77,9 +81,12 @@ function tell() {
   const { box } = run;
   clock();
   $("size-now").textContent = `${size} cm`;
-  $("plate-now").textContent = `${minus(String(box.platePower / 1000))} kW`;
+  $("plate-now").textContent = Math.abs(box.platePower) < 500 && $("plate").max < 500 ? `${minus(String(box.platePower))} W` : `${minus(String(box.platePower / 1000))} kW`;
+  $("load-now").textContent = `${((box.lids[0]?.load ?? 0) / ATM).toFixed(2)} atm`;
+  $("foreseen").textContent = run.foreseen ? `${run.foreseen.words} ${celsius(run.foreseen.T)}, worked out beforehand.` : "";
+  for (const it of document.querySelectorAll(".for-lid")) it.hidden = !box.lids.length;
   $("clocks").textContent = box.heatRate > 1 ? `Heat runs up to ${box.heatRate} times faster than falling, or you would wait an hour for a kettle this deep. Where a lot boils at once it slows down, so that the steam doesn’t rush out faster than it would.` : "Heat and falling run on the same clock.";
-  let has = ink === "plate";
+  let has = ink === "plate" || box.heaters.length > 0;
   if (!has) for (let i = 0; i < box.N; i++) if (box.mat[i] === PLATE) { has = true; break; }
   for (const it of document.querySelectorAll(".for-plate")) it.hidden = !has;
 }
@@ -233,7 +240,21 @@ function read(force = true) {
   $("count").innerHTML = rows.filter(([w]) => w).map(([w, v, c = ""]) => `<dt class="${c}">${w}</dt><dd class="${c}">${joules(v)}</dd>`).join("")
     + `<dt>It holds, above 25 °C</dt><dd></dd>` + [["as warmth", s.warmth], ["as melting and boiling", s.latent], ...(s.fuel > 1 ? [["as fuel", s.fuel]] : []), ["as motion and height", s.moving]].map(([w, v]) => `<dt>&emsp;${w}</dt><dd>${joules(v)}</dd>`).join("");
   $("check").textContent = `Unaccounted for: ${Math.abs(e.error) < 1e-3 ? "less than 0.001 J" : joules(Math.abs(e.error))}.`;
+  law(e);
   plot();
+}
+/** Entropy since the last time that somebody did something. */
+let since = null;
+function law(e) {
+  const { box } = run, S = box.disorder(), rows = [["In the box", `${(S / 1000).toFixed(4)} kJ/K`]];
+  if (box.open || !since || since.touched !== box.touched) since = { touched: box.touched, S, given: box.count.given };
+  const own = S - since.S, away = since.given - box.count.given, per = (v) => minus(`${v < 0 ? "" : "+"}${Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(3)} k` : `${v.toFixed(Math.abs(v) < 10 ? 3 : 1)} `}J/K`);
+  if (!box.open) {
+    rows.push(["Gained since you last touched it", per(own)]);
+    if (box.bath) rows.push(["Gained by what is around it", per(away)], ["Both together", per(own + away), "sum"]);
+  }
+  $("disorder").innerHTML = rows.map(([w, v, c = ""]) => `<dt class="${c}">${w}</dt><dd class="${c}">${v}</dd>`).join("");
+  $("law").textContent = box.open ? "Air comes and goes here and takes entropy along. Close the box to see it only grow." : box.bath ? "The box alone can lose entropy to its walls. The two together can’t." : box.platePower ? "The heater brings entropy in all the time. Turn it off to see it only grow." : "Nothing gets in or out, so this can only grow.";
 }
 let quiet = 0;
 function say(words) { const it = $("news"); it.textContent = words; it.classList.add("on"); clearTimeout(quiet); quiet = setTimeout(() => it.classList.remove("on"), 3500); }
@@ -246,6 +267,7 @@ function frame() {
     for (let n = 0; n < 2 && performance.now() - begin < 9; n++) {
       blast(run.box.dt);
       run.step();
+      if (run.box.platePower !== Number($("plate").value)) { $("plate").value = run.box.platePower; tell(); }
       for (const it of run.box.events) if (it.kind === "burst") say(`The glass burst at ${(it.strain / ATM).toFixed(1)} atm over the air outside`);
       if (run.box.steps % every === 0) sample();
     }
@@ -274,7 +296,9 @@ function mark() {
 }
 $("size").addEventListener("input", (e) => { size = Number(e.target.value); tell(); });
 $("rate").addEventListener("input", (e) => { rate = run.box.heatRate = RATES[Number(e.target.value)]; tell(); });
-$("plate").addEventListener("input", (e) => { run.box.platePower = Number(e.target.value) * 1000; tell(); });
+$("plate").addEventListener("input", (e) => { run.box.platePower = Number(e.target.value); tell(); read(); });
+$("load").addEventListener("input", (e) => { const { box, scene } = run; for (const lid of box.lids) box.loadLid(lid, Math.max(Number(e.target.value) * ATM, 100)); if (scene.name === "weight") run.foreseen = scene.foresee(box); tell(); read(); });
+$("walls").addEventListener("change", (e) => { run.box.walls(e.target.value); tell(); read(); });
 addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input, select, textarea, button, a")) return;
   if (e.key === " ") { e.preventDefault(); $("play").click(); }

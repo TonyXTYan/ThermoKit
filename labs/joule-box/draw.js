@@ -1,6 +1,6 @@
 // Draws a Joule Box into pixels, one for each square. It takes any canvas, so a slide can use it as well as the lab.
 import { blackbodyRGB } from "../../js/blackbody.js";
-import { matter, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, DRYICE, ETHANOL, WOOD, COAL, PLATE, SHARDS, WALL, O2, ATM } from "../../js/joule-data.js";
+import { matter, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, DRYICE, ETHANOL, WOOD, COAL, PLATE, SHARDS, WALL, LID, O2, ATM } from "../../js/joule-data.js";
 
 const hex = (s) => [1, 3, 5].map((n) => parseInt(s.slice(n, n + 2), 16));
 const LOOK = []; // solid, liquid, and how grainy
@@ -18,6 +18,7 @@ LOOK[DRYICE] = [hex("#eef2f7"), hex("#eef2f7"), 14];
 LOOK[ETHANOL] = [hex("#a98bd0"), hex("#a98bd0"), 8];
 LOOK[WOOD] = [hex("#8a5a34"), hex("#8a5a34"), 16];
 LOOK[COAL] = [hex("#2c2a2e"), hex("#2c2a2e"), 18];
+LOOK[LID] = [hex("#c9b26a"), hex("#c9b26a"), 5];
 LOOK[PLATE] = [hex("#a35a4a"), hex("#a35a4a"), 4];
 export const swatch = (kind, melted = false) => `rgb(${LOOK[kind][melted ? 1 : 0].join(" ")})`;
 
@@ -50,7 +51,8 @@ export function paint(box, px, look = "matter", ground = [13, 12, 17], light = f
     let r = ground[0], G = ground[1], b = ground[2];
     if (look === "heat") {
       const c = heatTable[Math.min(1300, Math.max(0, (t / 2) | 0))], s = kind ? 1 : light ? 0.42 : 0.5;
-      if (kind === WALL) { r = 75; G = 74; b = 87; }
+      if (kind === LID) { r = 201; G = 178; b = 106; }
+      else if (kind === WALL) { r = 75; G = 74; b = 87; }
       else { r += (c[0] - r) * s; G += (c[1] - G) * s; b += (c[2] - b) * s; }
     } else if (look === "pressure" && !kind) {
       // Blue for less than the air outside, orange for more, full at a factor of three.

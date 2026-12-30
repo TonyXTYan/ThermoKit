@@ -5,10 +5,11 @@
 //   box               options of new JouleBox, on top of the usual ones
 //   build(box, S)     S is the size of the inside in squares, { w, h }
 //   taps              what keeps running in: { x, y, w, kind, T, every, total }, in squares and steps
+//   until             s on the heat clock after which the plate and the heaters go off
 //   foresee(box)      what a formula says the end will be, from the start: { words, T }
 
 import { JouleBox } from "./joule-box.js";
-import { WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, WOOD, PLATE, matter, energy } from "./joule-data.js";
+import { WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, PLATE, DRYICE, ATM, matter, energy, boilingPoint, vapourPressure } from "./joule-data.js";
 
 export const SIZE = { W: 128, H: 80 };
 const C = (t) => t + 273.15;
@@ -132,6 +133,56 @@ export const scenes = [
     },
     taps: [{ x: 60, y: 3, w: 8, kind: NITROGEN, T: 77, every: 6, total: 420 }],
   },
+  {
+    name: "cooker", title: "Sealed pot", try: "Nothing can get out of this glass pot. Its water won’t boil at 100 °C, but the glass has a limit. Stand back.",
+    box: { heatRate: 60 }, plate: 4000,
+    build(box, { h }) {
+      box.fill(46, h - 34, 82, h, GLASS);
+      box.fill(48, h - 32, 80, h - 3, 0);
+      box.fill(48, h - 3, 80, h, PLATE, C(20));
+      box.fill(48, h - 10, 80, h - 3, WATER, C(20));
+    },
+    probes: [[64, 7]],
+    // The glass gives way at `brittle` for each centimetre. Steam and the warmer air inside push against the air outside.
+    foresee: (box) => {
+      const limit = matter[GLASS].brittle * 2 + ATM;
+      let low = 300, high = 600;
+      for (let n = 0; n < 50; n++) { const T = (low + high) / 2; if (vapourPressure(matter[WATER], T) + ATM * T / box.T0 > limit) high = T; else low = T; }
+      return { words: "The glass should burst with the water at", T: low };
+    },
+  },
+  {
+    name: "lids", title: "Same heat, two boxes", try: "The same air in both boxes gets the same heat. One lid is fixed, the other can rise. Which air gets hotter, and by how much?",
+    box: { heatRate: 1 }, plate: 80,
+    build(box, { h }) {
+      for (const x of [20, 72]) { box.fill(x, h - 66, x + 2, h, WALL); box.fill(x + 34, h - 66, x + 36, h, WALL); }
+      box.fill(22, h - 32, 54, h - 30, WALL);
+      box.addLid(74, 106, h - 30, 100);
+      for (const x of [22, 74]) { const its = []; for (let y = h - 3; y < h - 1; y++) for (let c = x; c < x + 32; c++) its.push(box.at(c, y)); box.addHeater(its, 0.5); }
+    },
+    probes: [[38, 16], [90, 16]], until: 30,
+  },
+  {
+    name: "weight", title: "Steam lifts a weight", try: "The heavier the lid, the hotter the water gets before steam can lift it. Change the weight, or cool the plate to bring it down.",
+    box: { heatRate: 10 }, plate: 3000,
+    build(box, { h }) {
+      box.fill(46, h - 78, 48, h, WALL); box.fill(80, h - 78, 82, h, WALL);
+      box.fill(48, h - 1, 80, h, PLATE, C(100));
+      box.fill(48, h - 5, 80, h - 1, WATER, C(100));
+      box.addLid(48, 80, h - 8, 1e5);
+    },
+    probes: [[64, 3]],
+    foresee: (box) => ({ words: "Water boils under this lid at", T: boilingPoint(matter[WATER], box.lids[0].load + ATM) }),
+  },
+  {
+    name: "bottle", title: "Dry ice in a bottle", try: "Dry ice never melts at this pressure, it turns straight to gas, 800 times larger. The bottle is closed.",
+    build(box, { h }) {
+      box.fill(50, h - 40, 78, h, GLASS); box.fill(51, h - 39, 77, h - 1, 0);
+      box.fill(51, h - 9, 77, h - 1, WATER, C(40));
+      box.disc(64, h - 24, 4, DRYICE, 194);
+    },
+    probes: [[64, 5], [64, 34]],
+  },
   { name: "empty", title: "An empty box", try: "Build something of your own. Every square you add brings its real mass and heat.", build() {} },
 ];
 
@@ -143,6 +194,7 @@ export function start(name, set = {}) {
   box.platePower = scene.plate ?? 0;
   for (let i = 0; i < box.N; i++) if (!box.out[i]) box.settle(i);
   box.begin();
+  let cold = false;
   const taps = (scene.taps ?? []).map((tap) => ({ ...tap, left: tap.total }));
   return {
     scene, box, taps, foreseen: scene.foresee?.(box) ?? null,
@@ -151,6 +203,7 @@ export function start(name, set = {}) {
         const i = box.at(x, tap.y);
         if (!box.mat[i]) { box.put(i, tap.kind, tap.T, { loose: true }); tap.left--; }
       }
+      if (scene.until && box.heatTime > scene.until && !cold) { cold = true; box.platePower = 0; }
       box.step();
     },
   };

@@ -15,6 +15,8 @@
     <div class="run">
       <button type="button" id="play" class="main">Pause</button>
       <button type="button" id="again">Start again</button>
+      <label for="walls" class="unseen">Edge of the box</label>
+      <select id="walls" title="What the edge of the box lets through"><option value="open">Open to the air</option><option value="closed">Closed, lets no heat out</option><option value="bath">Closed, kept at 20 °C</option></select>
       <div class="looks" role="radiogroup" aria-label="Show"></div>
     </div>
     <div class="tools">
@@ -23,6 +25,7 @@
         <label for="size">Brush <output id="size-now"></output></label><input id="size" type="range" min="1" max="12" step="1" value="4">
         <label for="rate">Heat clock <output id="rate-now"></output></label><input id="rate" type="range" min="0" max="8" step="1" value="5">
         <label for="plate" class="for-plate">Hot plate <output id="plate-now"></output></label><input id="plate" class="for-plate" type="range" min="-4" max="20" step="0.5" value="0">
+        <label for="load" class="for-lid">Weight on the lid <output id="load-now"></output></label><input id="load" class="for-lid" type="range" min="0" max="3" step="0.05" value="1">
       </div>
     </div>
   </div>
@@ -35,8 +38,13 @@
     </section>
     <section>
       <h2>Energy count</h2>
-      <dl id="count"></dl>
+      <dl id="count" class="sums"></dl>
       <p id="check"></p>
+    </section>
+    <section>
+      <h2>Entropy</h2>
+      <dl id="disorder" class="sums"></dl>
+      <p id="law"></p>
     </section>
     <section>
       <h2>What is real here</h2>

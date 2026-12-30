@@ -74,6 +74,8 @@ export class JouleBox {
     this.brisk = 0;
     this.platePower = 0;              // W over all of the hot plate
     this.bath = null;                 // temperature of walls that conduct, K
+    this.touched = 0;                 // how often a hand, or the plate, has changed something
+    this.heaters = [];                // hot wires that heat the gas in some squares, each with its part of the plate's power
     this.lids = [];                   // walls that slide
     this.stretch = new Float64Array(N); // how much more room a square has, in squares, next to a lid that stands between two rows
     this.gasTable = { e: GE, a: GA, b: GB };
@@ -279,6 +281,7 @@ export class JouleBox {
   /** Puts matter in a square, in place of what was there. `mass` in kg, a full square by default. The hand's count takes the difference. */
   put(i, kind, T = this.T0, { mass, loose, composition } = {}) {
     if (this.out[i]) return;
+    this.touched++;
     const it = matter[kind], before = this.squareEnergy(i);
     this.vx[i] = this.vy[i] = 0;
     this.vit[i] = 0;
@@ -326,6 +329,7 @@ export class JouleBox {
   /** Gas of any mixture, by mass fraction, in a square, at a pressure. */
   gas(i, mix, T = this.T0, p = this.outside(i)) {
     if (this.out[i]) return;
+    this.touched++;
     const before = this.squareEnergy(i);
     this.mat[i] = this.wet[i] = this.loose[i] = this.vit[i] = 0;
     this.m[i] = 0;
@@ -347,6 +351,7 @@ export class JouleBox {
   warm(i, q) {
     if (this.out[i] || !(this.cap[i] > 0)) return 0;
     if (q < 0) q = Math.max(q, -0.1 * this.cap[i] * this.T[i]);
+    this.touched++;
     this.U[i] += q;
     this.count.heat += q;
     this.settle(i);
@@ -445,7 +450,7 @@ export class JouleBox {
     const hot = dt * this.pace;
     this.heatTime += hot;
     this.refresh();
-    if (this.platePower) this.#plates(hot);
+    if (this.platePower) { this.#plates(hot); for (const { its, part } of this.heaters) for (const i of its) this.warm(i, part * this.platePower * hot / its.length); }
     this.conduct(hot);
     this.radiate(hot);
     this.react(dt, hot);
@@ -1856,9 +1861,11 @@ export class JouleBox {
     this.lids.push(lid);
     return lid;
   }
+  addHeater(its, part = 1) { this.heaters.push({ its, part }); }
   /** Another weight on the lid. Lifting it up there took a hand. */
   loadLid(lid, load) {
     const was = this.#lidEnergy(lid);
+    this.touched++;
     lid.load = load;
     lid.M = load * lid.A / G;
     this.count.hand += this.#lidEnergy(lid) - was;
@@ -1996,6 +2003,7 @@ export class JouleBox {
 
   /** What the edge of the box is: "open" to the air, "closed", which lets nothing through, or "bath", which is closed and kept at T0. */
   walls(kind = this.bath ? "bath" : this.open ? "open" : "closed") {
+    this.touched++;
     this.open = kind === "open";
     this.bath = kind === "bath" ? this.T0 : null;
     for (let i = 0; i < this.N; i++) if (this.out[i] && i < this.N - this.W) {
