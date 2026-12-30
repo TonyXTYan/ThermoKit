@@ -450,7 +450,7 @@ export class JouleBox {
     const hot = dt * this.pace;
     this.heatTime += hot;
     this.refresh();
-    if (this.platePower) { this.#plates(hot); for (const { its, part } of this.heaters) for (const i of its) this.warm(i, part * this.platePower * hot / its.length); }
+    if (this.platePower) { this.#plates(hot); for (const { its, part } of this.heaters) for (const i of its) if (this.platePower < 0 ? this.T[i] > 150 : this.T[i] < 1300) this.warm(i, part * this.platePower * hot / its.length); }
     this.conduct(hot);
     this.radiate(hot);
     this.react(dt, hot);
@@ -548,7 +548,8 @@ export class JouleBox {
             // Half a square of one in series with half a square of the other: 1/g = 1/(2ka) + 1/(2kb), for a depth of 1. Where a liquid
             // turns over, its half conducts as much better as #stir says.
             let f = 2 * depth * t / C;
-            if (wet[i] === 1 || wet[j] === 1) {
+            if (wet[i] !== wet[j] && mat[i] === mat[j]) f *= wet[i] ? a * this.#stir(i, j) : b * this.#stir(j, i); // ice melts at its surface, so the heat need not go into it
+            else if (wet[i] === 1 || wet[j] === 1) {
               const p = a * (wet[i] ? this.#stir(i, j) : 1), q = b * (wet[j] ? this.#stir(j, i) : 1);
               f *= p * q / (p + q);
             } else f *= a * b / (a + b);
@@ -696,6 +697,7 @@ export class JouleBox {
       if (fog[i] > 0 || pv > 1.02 * ps) {
         const L = v.e + v.a * Ti + v.b * Ti * Ti / 2 - waterLiquid.e - waterLiquid.a * Ti;
         let dm = 0.5 * (pv - ps) / (v.r * Ti / Vg[i] + ps * L * L / (v.r * Ti * Ti) / (cap[i] || 1e-9));
+        if (dm > 0 && ps > 0) dm = Math.min(dm, 0.5 * cap[i] / L * (1 / (1 / Ti - v.r / L * Math.log(pv / ps)) - Ti)); // it warms the gas to its dew point at most
         dm = Math.max(Math.min(dm, 0.5 * steam[i]), -fog[i]);
         steam[i] -= dm; fog[i] += dm;
         this.settle(i);
@@ -734,11 +736,13 @@ export class JouleBox {
     const { N, W, T, g, mat, m, U, out, Vg, flame } = this, ox = g[O2];
     const fast = -Math.expm1(-dt / 0.02);
     for (let i = 0; i < N; i++) flame[i] *= 0.8;
-    for (const { fuel, o, w, c } of fires) {
+    for (const { fuel, o, w, c, glow } of fires) {
       if (!this.present[fuel]) continue;
-      const f = g[fuel], Mf = gases[fuel].M, at = gases[fuel].ignites;
+      const f = g[fuel], Mf = gases[fuel].M, at = gases[fuel].ignites, shine = glow * (AT25[fuel] * Mf - w * AT25[STEAM] * gases[STEAM].M);
       for (let i = 0; i < N; i++) {
-        if (!(f[i] > 0) || T[i] < at || !(ox[i] > 0) || out[i]) continue;
+        if (!(f[i] > 1e-12) || !(ox[i] > 0) || out[i]) continue;
+        // A flame is thinner than a square. So gas burns where it is hot enough, or where something next to it is.
+        if (T[i] < at && !(T[i - 1] > at) && !(T[i + 1] > at) && !(T[i - W] > at) && !(T[i + W] > at)) continue;
         const n = fast * Math.min(f[i] / Mf, ox[i] / (o * gases[O2].M));
         // The same U with other molecules: the heat of burning is in their heats of formation.
         f[i] -= n * Mf; ox[i] -= n * o * gases[O2].M;
@@ -749,6 +753,7 @@ export class JouleBox {
         g[STEAM][i] += off;
         flame[i] += n * 1e5;
         this.settle(i);
+        if (n * shine > 1e-9) this.#shine(i, Math.min(n * shine, 0.5 * this.cap[i] * T[i]));
       }
     }
     for (let i = 0; i < N; i++) {
@@ -778,6 +783,19 @@ export class JouleBox {
       }
       if (m[i] < 1e-3 * it.solid.rho * this.V) this.#ash(i);
     }
+  }
+  /** A flame shines its light up, down and to both sides, a quarter each, on the first thing in its way. */
+  #shine(i, q) {
+    const { W, mat, out } = this;
+    this.U[i] -= q;
+    for (const by of [1, -1, W, -W]) {
+      let j = i + by;
+      while (!mat[j] && !out[j]) j += by;
+      if (out[j] === 1) this.count.glow -= q / 4;
+      else if (matter[mat[j]].inert) this.U[i] += q / 4; // a wall sends it back
+      else { this.U[j] += q / 4; this.settle(j); }
+    }
+    this.settle(i);
   }
   #ash(i) {
     const it = matter[this.mat[i]];
@@ -1479,6 +1497,7 @@ export class JouleBox {
     const squeeze = this.clear(b, i);
     if (squeeze === null) return;
     this.#carryOver(i, b);
+    this.label[b] = this.label[i]; this.label[i] = this.label[j];
     // The gas behind does its work as it spreads, reversibly.
     this.Vg[i] = V;
     let work = 0;
@@ -1615,6 +1634,7 @@ export class JouleBox {
     U[from] -= E + squeeze - fall;
     if (from === b) U[b] += mass * G * dx * (((b / W) | 0) - ((a / W) | 0)); else U[from] += mass * G * dx * (((a / W) | 0) - ((i / W) | 0));
     this.settle(from); this.settle(b);
+    this.label[b] = this.label[a]; this.label[a] = -1;
     this.vapour += V;
     this.Vg[a] = V;
     for (let k = 0; k < K; k++) g[k][a] = 0;
@@ -1629,7 +1649,7 @@ export class JouleBox {
   // --- falling ----------------------------------------------------------------------------------------------------
 
   swap(i, j) {
-    const { U, T, m, fog, Vg, P, cap, bend, X, vx, vy, mat, wet, loose, vit, grain, dir, k, phat, g, present, W } = this;
+    const { U, T, m, fog, Vg, P, cap, bend, X, vx, vy, mat, wet, loose, vit, grain, dir, k, phat, g, present, W, label } = this;
     const fall = (((j / W) | 0) - ((i / W) | 0)) * G * this.dx * (m[i] + this.gasMass(i) + fog[i] - m[j] - this.gasMass(j) - fog[j]);
     let a;
     a = U[i]; U[i] = U[j]; U[j] = a;
@@ -1651,6 +1671,7 @@ export class JouleBox {
     a = vit[i]; vit[i] = vit[j]; vit[j] = a;
     a = grain[i]; grain[i] = grain[j]; grain[j] = a;
     a = dir[i]; dir[i] = dir[j]; dir[j] = a;
+    a = label[i]; label[i] = label[j]; label[j] = a; // it still belongs to the same body of gas or liquid
     for (let s = 0; s < K; s++) if (present[s]) { const q = g[s]; a = q[i]; q[i] = q[j]; q[j] = a; }
     U[j] += fall; // what it falls by warms it, unless its speed takes it up
     if (this.lids.length && this.stretch[i] !== this.stretch[j]) for (const c of [i, j]) if (!mat[c]) { Vg[c] = this.V * (1 + this.stretch[c]); this.settle(c); }
@@ -1778,22 +1799,27 @@ export class JouleBox {
     if (ga || gb) { const u = (Math.max(ux[a], ux[a + 1]) + Math.min(ux[a], ux[a + 1])) / 2 - vx[i]; if (ga && Math.abs(u) > 1) vx[i] += Math.sign(u) * G * Math.min((u / fall) ** 2, 1.5) * dt; }
     if (gl && gr) { const u = (uy[l] + uy[l + W] + uy[r] + uy[r + W]) / 4 - vy[i]; if (Math.abs(u) > 1) vy[i] += Math.sign(u) * G * Math.min((u / fall) ** 2, 1.5) * dt; }
   }
-  /** A heap keeps every slope up to its angle of repose: `rise` squares down for `run` along. */
+  /**
+   * A heap keeps every slope up to its angle of repose. A grain that stands two or more over the next column drops there. Where a heap
+   * keeps only 2 down in 3 along, a surface that falls 3 in 3 columns is too steep as well, and its top grain goes to the third.
+   */
   slide(i, it) {
-    const { W, mat, out, N } = this, first = this.random() < 0.5 ? 1 : -1;
+    const { W, N, mat, out } = this, first = this.random() < 0.5 ? 1 : -1;
     for (const s of [first, -first]) {
       const a = i + s, b = a + W;
-      if (mat[a] || out[a] ? !this.#yields(a, i) : false) continue;
-      if (!this.#yields(b, i)) continue;
-      if (it.run > it.rise) { // 2 down in 3: a drop of 2 at once, or 3 in a row of 3
-        const steep = b + W < N && this.#yields(b + W, i), x = i % W + 3 * s;
-        const long = x > 0 && x < W - 1 && i + 3 * W + 3 * s < N && this.#yields(i + 2 * W + 2 * s, i) && this.#yields(i + 3 * W + 3 * s, i);
-        if (!steep && !long) continue;
+      if ((mat[a] || out[a]) && !this.#yields(a, i)) continue;
+      if (this.#yields(b, i)) {
+        if (mat[b] && this.random() > 0.3) return i;
+        this.swap(i, a); this.swap(a, b);
+        this.stamp[b] = this.steps;
+        return b;
       }
-      if (mat[b] && this.random() > 0.3) return i;
-      this.swap(i, a); this.swap(a, b);
-      this.stamp[b] = this.steps;
-      return b;
+      if (!it.solid || it.solid.run === it.solid.rise) continue;
+      const c = b + s, d = c + W + s, x = i % W + 3 * s;
+      if (x < 1 || x >= W - 1 || d >= N || !this.#yields(c, i) || !this.#yields(d, i) || (mat[d] && this.random() > 0.3)) continue;
+      this.swap(i, d);
+      this.stamp[d] = this.steps;
+      return d;
     }
     return i;
   }
@@ -1827,11 +1853,13 @@ export class JouleBox {
     if (room < 1e-3 * it.liquid.rho * V) return false;
     const dm = Math.min(room, m[i]);
     if (dm >= m[i]) { this.merge(i, d); return true; }
+    // Gas that is shut in under it, with nowhere to go, comes up instead.
+    if (this.Vg[d] > 0 && this.gasMass(d) > 0 && V - (m[i] - dm) / it.liquid.rho < 0.5 * V && ![d - 1, d + 1, d + W].some((j) => this.Vg[j] > 0)) { this.swap(i, d); return true; }
     const q = dm * this.#specific(i);
     m[i] -= dm; m[d] += dm;
     U[i] -= q; U[d] += q + dm * (G * this.dx + (this.vx[i] ** 2 + this.vy[i] ** 2 - this.vx[d] ** 2 - this.vy[d] ** 2) / 2);
+    this.fit(i); this.settle(i); // first the room above, for the gas that has to make way below
     this.fit(d); this.settle(d);
-    this.fit(i); this.settle(i);
     return true;
   }
   merge(i, d) {
@@ -1844,9 +1872,9 @@ export class JouleBox {
     U[d] += KE - this.#energyOfMotion(d);
     m[i] = 0; this.vx[i] = this.vy[i] = 0;
     this.mat[i] = this.wet[i] = this.loose[i] = this.vit[i] = 0;
-    this.fit(d);
     this.fit(i);
     this.settle(i);
+    this.fit(d);
   }
 
   // --- a lid that slides -------------------------------------------------------------------------------------------

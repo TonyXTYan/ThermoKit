@@ -40,11 +40,14 @@ export const gases = [
   gas("C6H10O5", "Wood gas", 0.1621406, 900, 1.1, -963000 + 538 * 162.1406, 480, { fuel: true, ignites: 700 }),
 ];
 
-/** What burns with how much oxygen, in moles: fuel + o O₂ → w H₂O + c CO₂. */
+/**
+ * What burns with how much oxygen, in moles: fuel + o O₂ → w H₂O + c CO₂. `glow` is the part of the heat that the flame radiates, which
+ * is what keeps a pool or a log burning. Round numbers: hydrogen hardly glows, and soot in wood smoke does.
+ */
 export const fires = [
-  { fuel: H2, o: 0.5, w: 1, c: 0 },
-  { fuel: SPIRIT, o: 3, w: 3, c: 2 },
-  { fuel: WOODGAS, o: 6, w: 5, c: 6 },
+  { fuel: H2, o: 0.5, w: 1, c: 0, glow: 0.1 },
+  { fuel: SPIRIT, o: 3, w: 3, c: 2, glow: 0.2 },
+  { fuel: WOODGAS, o: 6, w: 5, c: 6, glow: 0.3 },
 ];
 
 /** Dry air by mole: 21 % oxygen and 79 % nitrogen, with argon counted as nitrogen. */
