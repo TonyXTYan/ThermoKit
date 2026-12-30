@@ -8,9 +8,9 @@ const check=(ok,m)=>{if(!ok)throw new RangeError(m)};
 function sum(xs){let s=0,c=0;for(const x of xs){const t=s+x;c+=Math.abs(s)>=Math.abs(x)?(s-t)+x:(x-t)+s;s=t}return s+c}
 function product(a,b){const p=a*b,sa=134217729*a,sb=134217729*b,ah=sa-(sa-a),bh=sb-(sb-b);return [p,((ah*bh-p)+ah*(b-bh)+(a-ah)*(bh))+(a-ah)*(b-bh)]}
 function productDifference(a,b,c,d){const [p,e]=product(a,b),[r,f]=product(c,d);return sum([p,e,-r,-f])}
-function logRatio(a,b){const d=(b-a)/a;return Math.abs(d)<.5?Math.log1p(d):Math.log(b/a)}
+function exactExpansion(terms){let e=[];for(const t of terms){let q=t,next=[];for(const x of e){const s=q+x,b=s-q,r=(q-(s-b))+(x-b);if(r!==0)next.push(r);q=s}if(q!==0)next.push(q);e=next}return sum(e)}
 export function diluteOsmoticPressure({concentration,temperature,vanTHoff=1}={}){
- check(bounded(temperature,250,400)&&nonnegative(concentration,CMAX)&&bounded(vanTHoff,1,10)&&concentration*vanTHoff<=CMAX,'Outside ideal dilute osmotic domain');
+ check(bounded(temperature,250,400)&&nonnegative(concentration,CMAX)&&bounded(vanTHoff,1,10)&&exactExpansion([CMAX,...product(concentration,vanTHoff).map(x=>-x)])>=0,'Outside ideal dilute osmotic domain');
  return OSMOTIC_R*temperature*concentration*vanTHoff;
 }
 function parameters(cfg={}){
@@ -18,7 +18,7 @@ function parameters(cfg={}){
  check([leftVolume,rightVolume].every(x=>bounded(x,MINV,MAXV))&&[leftSolute,rightSolute].every(x=>nonnegative(x,MAXV))&&[leftVanTHoff,rightVanTHoff].every(x=>bounded(x,1,10))&&bounded(temperature,250,400)&&[leftArea,rightArea].every(x=>bounded(x,1e-6,1e6))&&bounded(density,100,2000)&&nonnegative(gravity,30)&&[leftExternalPressure,rightExternalPressure].every(x=>nonnegative(x,1e6))&&nonnegative(permeability,1e3)&&bounded(solventMolarVolume,.001,.1),'Invalid dilute membrane configuration');
  const [a,ae]=product(leftSolute,leftVanTHoff),[b,be]=product(rightSolute,rightVanTHoff);
  const floorL=Math.max(MINV,a/CMAX),floorR=Math.max(MINV,b/CMAX);
- check(leftVolume>=floorL&&rightVolume>=floorR&&sum([leftVolume,-a,-ae])>=0&&sum([rightVolume,-b,-be])>=0,'Initial compartment outside ideal dilute domain');
+ check(leftVolume>=floorL&&rightVolume>=floorR&&exactExpansion([leftVolume,-a,-ae])>=0&&exactExpansion([rightVolume,-b,-be])>=0,'Initial compartment outside ideal dilute domain');
  // Move a few ulps inside computed domain limits; never move a boundary initial state.
  const guard=16*EPS*Math.max(leftVolume,rightVolume);
  const maxTransfer=Math.max(0,leftVolume-floorL-guard),minTransfer=Math.min(0,floorR-rightVolume+guard);
@@ -28,9 +28,9 @@ function parameters(cfg={}){
 function evaluate(p,transfer){
  check(bounded(transfer,p.minTransfer,p.maxTransfer),'Transfer outside allowed volume/concentration domain');
  const L=p.leftVolume-transfer,R=p.rightVolume+transfer;
- check(L>=p.floorL&&R>=p.floorR&&sum([L,-p.a,-p.ae])>=0&&sum([R,-p.b,-p.be])>=0,'Rounded transfer violates domain');
+ check(L>=p.floorL&&R>=p.floorR&&exactExpansion([L,-p.a,-p.ae])>=0&&exactExpansion([R,-p.b,-p.be])>=0,'Rounded transfer violates domain');
  const cL=p.a/L,cR=p.b/R,osmoticL=p.rt*cL,osmoticR=p.rt*cR;
- const concentrationDifference=sum([productDifference(p.a,R,p.b,L),p.ae*R,-p.be*L])/(L*R);
+ const concentrationDifference=exactExpansion([...product(p.a,R),...product(p.ae,R),...product(p.b,L).map(x=>-x),...product(p.be,L).map(x=>-x)])/(L*R);
  const hydroL=p.hL*L,hydroR=p.hR*R,hydroDifference=p.density*p.gravity/1e6*productDifference(L,p.rightArea,R,p.leftArea)/(p.leftArea*p.rightArea);
  const osmoticDifference=p.rt*concentrationDifference,pressureDifference=sum([p.ext,hydroDifference]);
  const raw=sum([p.ext,hydroDifference,-osmoticDifference]);
@@ -45,10 +45,15 @@ export function osmoticState(config,transfer=0){return evaluate(parameters(confi
 // Mechanical + ideal-solute free-energy change (J), arbitrary zero at a.
 // Not an absolute solvent chemical potential or microscopic liquid partition.
 function freeEnergyBetween(p,a,b){
- const q=b.transfer-a.transfer;
- const ext=-p.ext*q,hydro=.5*q*sum([-p.hL*(a.leftVolume+b.leftVolume),p.hR*(a.rightVolume+b.rightVolume)]);
- const entropy=-p.rt*sum([p.a*logRatio(a.leftVolume,b.leftVolume),p.b*logRatio(a.rightVolume,b.rightVolume)]);
- const terms=[ext,hydro,entropy],v=sum(terms),err=64*EPS*sum(terms.map(Math.abs));
+ const q=b.transfer-a.transfer;if(q===0)return 0;
+ if(Math.abs(q)<1e-280)return null;
+ const lra=sum([p.leftVolume,-a.transfer,-a.leftVolume]),rra=sum([p.rightVolume,a.transfer,-a.rightVolume]);
+ const lrb=sum([p.leftVolume,-b.transfer,-b.leftVolume]),rrb=sum([p.rightVolume,b.transfer,-b.rightVolume]);
+ const ratio=(v,w,ev,ew,d)=>Math.abs(d/v)<.5?Math.log1p(d/v):sum([Math.log(w/v),Math.log1p(ew/w),-Math.log1p(ev/v)]);
+ const ll=ratio(a.leftVolume,b.leftVolume,lra,lrb,-q),lr=ratio(a.rightVolume,b.rightVolume,rra,rrb,q);
+ const hydroA=p.density*p.gravity/1e6*sum([productDifference(a.leftVolume,p.rightArea,a.rightVolume,p.leftArea),lra*p.rightArea,-rra*p.leftArea])/(p.leftArea*p.rightArea);
+ const terms=[-p.ext*q,-hydroA*q,.5*(p.hL+p.hR)*q*q,...product(p.a,ll).map(x=>-p.rt*x),-p.rt*p.ae*ll,...product(p.b,lr).map(x=>-p.rt*x),-p.rt*p.be*lr];
+ const v=sum(terms),err=64*EPS*sum(terms.map(Math.abs));
  return err===0||Math.abs(v)>err?v:null;
 }
 export function osmoticFreeEnergyChange(config,from,to){const p=parameters(config);return freeEnergyBetween(p,evaluate(p,from),evaluate(p,to))}
