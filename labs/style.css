@@ -377,7 +377,15 @@ article .contact-tex { margin:12px auto; font-size:20px }
 .stats #readings>div { padding-inline:clamp(8px,1.15vw,20px) }
 .stats #substitution { min-height:1.2em }
 .stats #stage,.stats #chart { overflow:hidden }
-.stats .stat-options,#stat-presets { display:flex; gap:5px; flex-wrap:wrap; justify-content:center }
+.stats .stat-options,#stat-presets,#stat-actions { display:flex; gap:5px; flex-wrap:wrap; justify-content:center }
+#stat-actions[hidden] { display:none }
+#stat-actions button { flex:0 1 160px; min-height:44px; font-weight:600; background:var(--ink); color:var(--paper); border-color:var(--ink) }
+#stat-actions button:nth-child(2) { background:var(--paper); color:var(--ink) }
+#stat-actions button:hover { opacity:.85 }
+#stat-actions button:first-child:hover { background:var(--ink); color:var(--paper) }
+#stat-actions button:nth-child(2):hover { background:var(--paper); color:var(--ink) }
+@keyframes reveal { from { opacity:0; transform:translateY(-7px) } }
+@media(prefers-reduced-motion:no-preference) { .reveal { animation:reveal .28s ease-out } }
 .stat-options button[aria-pressed=false] { background:var(--well); border-color:var(--line); color:var(--text) }
 .stats .balance { margin-top:0 }
 .stat-options button,#stat-presets button { padding-inline:8px; font-size:13px }
@@ -432,6 +440,10 @@ main .stage.flow { position:relative; top:0 }
 @media(min-width:1000px) {
   .column { min-height:calc(100svh - var(--head)) }
   .stats .transport { grid-template-columns:minmax(0,1fr) auto; gap:8px 16px }
+  .stats .transport:has(#stat-actions:not([hidden])) { grid-template-columns:auto minmax(0,1fr) auto; width:min(100%,800px) }
+  .stats .transport:has(#stat-actions:not([hidden])) .buttons { grid-column:3 }
+  #stat-actions { grid-row:1; flex-wrap:nowrap }
+  #stat-actions button { flex:none; padding-inline:16px }
   .stats :is(#timeline,#record-bar) { grid-column:1/-1 }
   .stats .transport .buttons { grid-column:2; grid-row:1 }
   #stat-presets { justify-content:start }
