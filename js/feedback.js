@@ -1,8 +1,7 @@
 // Two levels (0, Δ), thermal start, x = Δ/(k_B T). A symmetric bit
 // error affects the report only. Its copy repeats even a wrong report.
 // Work is positive out, in k_B T, and information uses natural logarithms.
-const term = p => p===0 ? 0 : -p*Math.log(p);
-const entropy = p => term(p)+term(1-p);
+const entropy = p => p===0 ? 0 : -p*Math.log(p)-(1-p)*Math.log1p(-p);
 const divergence = (a,b) => a===0 ? 0 : a*Math.log(a/b);
 
 export function feedback({x=1,error=0,act="copy"}={}) {
@@ -18,10 +17,12 @@ export function feedback({x=1,error=0,act="copy"}={}) {
   const work = x*(p-final);
   const information = Math.max(0,entropy(report)-entropy(error));
   const posterior = [p*error/(1-report),p*(1-error)/report];
-  const residual = posterior.reduce((sum,r,i)=>{
+  // Roundoff in the two cancelling logarithms can give a negative
+  // relative entropy for a nearly uninformative observation.
+  const residual = Math.max(0,posterior.reduce((sum,r,i)=>{
     const q = swap && i===1 ? 1-r : r;
     return sum+(i ? report : 1-report)*(divergence(q,p)+divergence(1-q,1-p));
-  },0);
+  },0));
   return {x,error,act,p,report,posterior,swap,final,work,information,residual,
     rounds:[{gain:information,work:act==="read" ? work : 0},
       {gain:0,work:act==="copy" ? work : 0}]};

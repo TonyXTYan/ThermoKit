@@ -56,6 +56,14 @@ This keeps JavaScript from silently truncating fractions at the boundary.
 Select output 0, 1 or 2. Invalid selectors, out-of-domain inputs and
 non-finite results return NaN. The module has no host imports.
 
+Two named WebAssembly calls also accept just the inputs of the finite models.
+They use the same output indices and error handling as `thermo_eval`.
+
+| Call | Inputs | Outputs in index order |
+| --- | --- | --- |
+| `thermo_feedback(index, x, error)` | Gap in units of kBT and probability of a wrong report | Excitation probability, information in nats, work out in units of kBT under optimal feedback |
+| `thermo_bosons(index, n, theta, q)` | Particle count, kBT/Δ and energy shell E/Δ | Canonical mean ground population, canonical variance, variance on the selected shell |
+
 ## Lattice sweeps
 
 The [Rust heat bath](../rust/src/lattice.rs) updates a periodic square

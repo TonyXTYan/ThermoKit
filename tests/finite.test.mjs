@@ -6,7 +6,7 @@ import { bosons } from "../js/bosons.js";
 const near = (a,b)=>assert.ok(Math.abs(a-b)<1e-12,a+" differs from "+b);
 
 test("the copy carries no new information but can trigger all the work",()=>{
-  for (const x of [.1,1,2,5,30]) for (const error of [0,.01,.2,.499,.5]) {
+  for (const x of [.1,.8,1,2,5,30]) for (const error of [0,.01,.2,.499,.5-2**-50,.5]) {
     const a = feedback({x,error,act:"read"});
     const b = feedback({x,error,act:"copy"});
     const c = feedback({x,error,act:"never"});
@@ -18,6 +18,7 @@ test("the copy carries no new information but can trigger all the work",()=>{
     assert.equal(c.work,0);
     for (const r of [a,b,c]) {
       near(r.information,r.work+r.residual);
+      assert.ok(r.residual>=0);
       assert.ok(r.work>=0 && r.work<=r.information+1e-14);
       near((1-r.report)*r.posterior[0]+r.report*r.posterior[1],r.p);
       near(r.final,(1-r.report)*r.posterior[0]+r.report*(r.swap ? 1-r.posterior[1] : r.posterior[1]));
