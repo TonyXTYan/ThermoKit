@@ -8,6 +8,7 @@ const positive=v=>bounded(v,MIN,MAX);
 function sum(xs){let s=0,c=0;for(const x of xs){const t=s+x;c+=Math.abs(s)>=Math.abs(x)?(s-t)+x:(x-t)+s;s=t}return s+c}
 function prod(...xs){if(xs.some(x=>x===0))return 0;let p=1,stable=true;for(const x of xs){p*=x;if(!Number.isFinite(p)||Math.abs(p)<1e-280)stable=false}if(stable)return p;const sign=xs.reduce((s,x)=>s*Math.sign(x),1);return sign*Math.exp(sum(xs.map(x=>Math.log(Math.abs(x)))))}
 function productError(a,b){const p=a*b,sa=134217729*a,sb=134217729*b,ah=sa-(sa-a),bh=sb-(sb-b);return [p,((ah*bh-p)+ah*(b-bh)+(a-ah)*bh)+(a-ah)*(b-bh)]}
+function quotientMinus(n,d,a){const [p,e]=productError(d,a);return sum([n,-p,-e])/d}
 function logRatio(a,b){const d=(b-a)/a;return Math.abs(d)<.5?Math.log1p(d):Math.log(b/a)}
 // log(num/(a*b)), with the rounded denominator product residual retained.
 function logProductRatio(num,a,b){const [p,e]=productError(a,b),d=(num-p-e)/p;return Math.abs(d)<.5?Math.log1p(d):Math.log(num/p)-Math.log1p(e/p)}
@@ -21,9 +22,9 @@ export function idealThermodynamicState({basis='TVN',kT,V,N,S,P,reference:ref}={
  check(positive(N)&&['TVN','SVN','SPN','TPN'].includes(basis),'Invalid natural-variable basis or amount');
  let fixedS=false,fixedP=false;
  if(basis==='TVN'){check(positive(kT)&&positive(V),'Invalid temperature or volume')}
- if(basis==='SVN'){check(bounded(S,-1e50,1e50)&&positive(V),'Invalid entropy or volume');fixedS=true;kT=fromLog(t0,sum([S/N,-s0,-logProductRatio(V,N,v0)])/c)}
+ if(basis==='SVN'){check(bounded(S,-1e50,1e50)&&positive(V),'Invalid entropy or volume');fixedS=true;kT=fromLog(t0,sum([quotientMinus(S,N,s0),-logProductRatio(V,N,v0)])/c)}
  if(basis==='TPN'){check(positive(kT)&&bounded(P,1e-120,1e120),'Invalid temperature or pressure');fixedP=true;V=N*kT/P;check(positive(V),'Volume outside reference domain')}
- if(basis==='SPN'){check(bounded(S,-1e50,1e50)&&bounded(P,1e-120,1e120),'Invalid entropy or pressure');fixedS=true;fixedP=true;kT=fromLog(t0,sum([S/N,-s0,-logProductRatio(t0,P,v0)])/(c+1));V=N*kT/P;check(positive(V),'Volume outside reference domain')}
+ if(basis==='SPN'){check(bounded(S,-1e50,1e50)&&bounded(P,1e-120,1e120),'Invalid entropy or pressure');fixedS=true;fixedP=true;kT=fromLog(t0,sum([quotientMinus(S,N,s0),-logProductRatio(t0,P,v0)])/(c+1));V=N*kT/P;check(positive(V),'Volume outside reference domain')}
  if(!fixedP)P=N*kT/V;
  let terms,sErr;
  if(fixedS){const s=S/N,[p,e]=productError(s,N);terms=[s];sErr=Math.abs(S-p-e)/N;}
@@ -71,7 +72,8 @@ export function reversibleIdealRoutes({initial,endPressure,endVolume}={}){
  const a=idealThermodynamicState({basis:'TVN',kT:initial?.kT,V:initial?.V,N:initial?.N,reference:initial?.reference});
  const end=idealThermodynamicState({basis:'TVN',kT:endPressure*endVolume/a.N,V:endVolume,N:a.N,reference:a.reference});check(bounded(endPressure,1e-120,1e120),'Invalid end pressure');
  const corner1=idealThermodynamicState({basis:'TVN',kT:endPressure*a.V/a.N,V:a.V,N:a.N,reference:a.reference}),corner2=idealThermodynamicState({basis:'TVN',kT:a.P*endVolume/a.N,V:endVolume,N:a.N,reference:a.reference});
- const dU=prod(a.reference.cv,a.N,end.kT-a.kT),dS=prod(a.N,sum([a.reference.cv*logRatio(a.kT,end.kT),logRatio(a.V,end.V)]));
+ const [ep,ee]=productError(endPressure,endVolume),[sp,se]=productError(a.N,a.kT);
+ const dU=prod(a.reference.cv,sum([ep,ee,-sp,-se])),dS=prod(a.N,sum([a.reference.cv*logRatio(a.kT,end.kT),logRatio(a.V,end.V)]));
  const W1=prod(endPressure,endVolume-a.V),W2=prod(a.P,endVolume-a.V);
  return {start:a,end,volumeFirst:{corner:corner2,W:W2,Q:dU+W2},pressureFirst:{corner:corner1,W:W1,Q:dU+W1},dU,dS};
 }
@@ -98,18 +100,19 @@ export function binaryMixture({x,kT,N=1,muA0=0,muB0=0,interaction=0}={}){
   if(!Number.isFinite(ideal)){stability='locally-stable';}
   else{curvature=difference(ideal,-repulsion);stability=curvature===null?'marginal-unresolved':curvature>0?'locally-stable':curvature<0?'unstable':'marginal';}
  }
- const pureTotal=difference(prod(N,a,muA0),prod(N,b,muB0)),G=mixTotal===null||pureTotal===null?null:difference(pureTotal,mixTotal);
+ const gTerms=[prod(N,a,muA0),prod(N,b,muB0),idealTotal,excessTotal],g=sum(gTerms),gScale=sum(gTerms.map(Math.abs));
+ const G=gScale===0||Math.abs(g)>64*EPS*gScale?finite(g):null;
  return {x,kT,N,interaction,chi,A,B,entropyMixPerParticle,entropyMix,idealMixFreeEnergyPerParticle:idealPer,excessFreeEnergyPerParticle:excessPer,mixtureFreeEnergyPerParticle:mixPer,idealMixFreeEnergy:idealTotal,excessFreeEnergy:excessTotal,mixtureFreeEnergy:mixTotal,G,curvature,stability};
 }
 // Symmetric binodal solve in positive logit y, x_low=1/(1+exp(y)).
 // Nontrivial root y/tanh(y/2)=chi, monotone for y>0; excludes y=0.
 export function regularSolutionCoexistence({kT,interaction}={}){
  check(positive(kT)&&bounded(interaction,-MAX,MAX),'Invalid regular solution parameters');
- const chi=interaction/kT,d=chi-2;
+ const chi=interaction/kT,d=(interaction-2*kT)/kT;
  const blank=(status,spinodalMinority=null)=>({chi,status,spinodalMinority,binodalMinority:null,logBinodalMinority:null,logit:null,bracket:null,rootEquationResidual:null,dimensionlessCommonTangentResidual:null});
  if(Math.abs(d)<=64*EPS*Math.max(2,Math.abs(chi)))return blank('critical-unresolved');
  if(chi<2)return blank('single-phase');
- const spinodalMinority=1/chi/(1+Math.sqrt(1-2/chi));
+ const spinodalMinority=1/chi/(1+Math.sqrt(d/chi));
  if(chi>700)return blank('binodal-unresolved',spinodalMinority);
  const f=y=>y<.01?y*y*(1/6+y*y*(-1/360+y*y*(1/15120-y*y/604800)))-d:y/Math.tanh(y/2)-chi;
  let lo=0,hi=chi;for(let i=0;i<100;i++){const m=lo+(hi-lo)/2;if(m===lo||m===hi)break;if(f(m)>0)hi=m;else lo=m}

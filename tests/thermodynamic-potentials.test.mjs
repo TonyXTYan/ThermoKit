@@ -42,6 +42,8 @@ test('state exactness, natural gradients/Hessians and extensivity',()=>{
    assert.ok(Math.abs((r[kind]-q[kind])/(2*d)-p.gradient[i])<2e-8);for(let j=0;j<3;j++)assert.ok(Math.abs((r.natural[kind].gradient[j]-q.natural[kind].gradient[j])/(2*d)-p.hessian[j][i])<2e-8,kind+' Hessian '+j+i);
   }
  }
+ const bigRef={cv:.001,kT0:1,specificVolume0:1,entropy0:1e6};
+ for(const [N,S,e] of [[1e20,1e26,1.000000047647294575],[1e40,1e46,.999999962761216887]]){const v=idealThermodynamicState({basis:'SVN',S,V:N,N,reference:bigRef});assert.ok(Math.abs(v.kT-e)<1e-13);const p=idealThermodynamicState({basis:'SPN',S,P:1,N,reference:bigRef});const expected=Math.exp(Math.log(e)*.001/1.001);assert.ok(Math.abs(p.kT-expected)<1e-13);}
  const d=potentialDifferential(a,'U',[.1,.2,.3]);near(d.total,a.kT*.1-a.P*.2+a.mu*.3);
  const cancelled=idealThermodynamicState({kT:3,V:3,N:2});assert.equal(potentialDifferential(cancelled,'U',[4503599627370497,6755399441055745,0]).total,1);assert.equal(potentialDifferential(cancelled,'U',[-4503599627370497,-6755399441055745,0]).total,-1);
 });
@@ -56,6 +58,7 @@ test('reversible paths agree with existing monatomic model, closed-state vs heat
   const [r1,r2]=paths(old,1.4,2),r=reversibleIdealRoutes({initial,endPressure:old.P*1.4,endVolume:old.V*2});near(r.volumeFirst.W,r2.W);near(r.pressureFirst.W,r1.W);near(r.volumeFirst.Q,r2.Q);near(r.pressureFirst.Q,r1.Q);near(r.dU,r1.dU);near(r.dU,r2.dU);assert.notEqual(r.volumeFirst.Q,r.pressureFirst.Q);
  }
  const simple=reversibleIdealRoutes({initial:{kT:1,V:1,N:1},endPressure:2,endVolume:3});near(simple.volumeFirst.corner.P,1);near(simple.volumeFirst.corner.V,3);near(simple.volumeFirst.W,2);near(simple.pressureFirst.corner.P,2);near(simple.pressureFirst.corner.V,1);near(simple.pressureFirst.W,4);
+ const tinyRoute=reversibleIdealRoutes({initial:{kT:1,V:1,N:1},endPressure:1+2**-52,endVolume:1-2**-52});assert.equal(tinyRoute.dU,-1.5*2**-104);
  const tiny=reversibleIdealPath({initial:{kT:1e40,V:1e40,N:1},kind:'isobaric',target:1e-40});near(tiny.end.kT,1e-40,'extreme isobaric');
 });
 test('mixture partial derivatives, coexistence equal potentials, exchange and factorial bridge',()=>{
@@ -65,6 +68,7 @@ test('mixture partial derivatives, coexistence equal potentials, exchange and fa
  assert.ok(Math.abs((b.G-a.G)/(2*d*N)-(r.A.mu-r.B.mu))<1e-8);
  const g1=binaryMixture({x:(N*x+d)/(N+d),kT:t,N:N+d,interaction,muA0:ma,muB0:mb}),g0=binaryMixture({x:(N*x-d)/(N-d),kT:t,N:N-d,interaction,muA0:ma,muB0:mb});assert.ok(Math.abs((g1.G-g0.G)/(2*d)-r.A.mu)<1e-8);
  near(binaryMixture({x,kT:t,N}).entropyMix,mixingEntropy('distinct',N,x));
+ assert.ok(Math.abs(binaryMixture({x:.5,kT:1,muA0:-1,muB0:1}).G+Math.log(2))<1e-14);const nearCritical=regularSolutionCoexistence({kT:1e-13,interaction:2.0000000000000452e-13});assert.ok(Math.abs(nearCritical.logit-5.20687733585e-7)<1e-18);
  const c=regularSolutionCoexistence({kT:1,interaction:3}),l=binaryMixture({x:c.binodalMinority,kT:1,interaction:3,muA0:2,muB0:1}),h=binaryMixture({x:1-c.binodalMinority,kT:1,interaction:3,muA0:2,muB0:1});near(l.A.mu,h.A.mu);near(l.B.mu,h.B.mu);near((h.G-l.G)/(1-2*c.binodalMinority),1);assert.equal(chemicalExchange({kTLeft:1,kTRight:1,muLeft:3,muRight:2}).direction,'left-to-right');
  const cfg={countA:3,countB:4,logSingleA:2,logSingleB:3,kT:2},p=classicalMixturePartition(cfg),p2=classicalMixturePartition({...cfg,countA:4});near(p2.freeEnergy-p.freeEnergy,p.muAddA);near(p.logMixMultiplicity,Math.log(35));
  for(const x of [-10,-1,0,1,10]){const g=independentSiteGrand({energy:x,mu:0,kT:1,sites:9}),q=quantumMode({statistics:'fermi',x});near(g.meanNumber,9*q.mean);near(g.numberVariance,9*q.variance);near(g.logXi,9*q.logZ);}

@@ -6,6 +6,7 @@ fn positive(v:f64)->bool{bounded(v,MIN,MAX)}
 fn sum(xs:impl IntoIterator<Item=f64>)->f64{let(mut s,mut c)=(0_f64,0_f64);for x in xs{let t=s+x;c+=if s.abs()>=x.abs(){(s-t)+x}else{(x-t)+s};s=t;}s+c}
 fn prod(xs:&[f64])->f64{if xs.contains(&0.){return 0.}let mut p=1.;let mut stable=true;for &x in xs{p*=x;if !p.is_finite()||p.abs()<1e-280{stable=false}}if stable{p}else{xs.iter().fold(1.,|s,x|s*x.signum())*sum(xs.iter().map(|x|x.abs().ln())).exp()}}
 fn product_error(a:f64,b:f64)->(f64,f64){let p=a*b;let sa=134217729.*a;let sb=134217729.*b;let ah=sa-(sa-a);let bh=sb-(sb-b);(p,((ah*bh-p)+ah*(b-bh)+(a-ah)*bh)+(a-ah)*(b-bh))}
+fn quotient_minus(n:f64,d:f64,a:f64)->f64{let(p,e)=product_error(d,a);sum([n,-p,-e])/d}
 fn log_ratio(a:f64,b:f64)->f64{let d=(b-a)/a;if d.abs()<0.5{d.ln_1p()}else{(b/a).ln()}}
 fn log_product_ratio(num:f64,a:f64,b:f64)->f64{let(p,e)=product_error(a,b);let d=(num-p-e)/p;if d.abs()<0.5{d.ln_1p()}else{(num/p).ln()-(e/p).ln_1p()}}
 fn difference(a:f64,b:f64)->Option<f64>{let v=a+b;let scale=a.abs()+b.abs();if ((a<0.&&b>0.)||(a>0.&&b<0.))&&v.abs()<=64.*EPS*scale{None}else{v.is_finite().then_some(v)}}
@@ -27,9 +28,9 @@ pub fn ideal_thermodynamic_state(basis:Basis,n:f64,r:Reference)->Checked<IdealSt
  let(c,t0,v0,s0)=(r.cv,r.kt0,r.specific_volume0,r.entropy0);
  let (kt,v,given_s,given_p)=match basis{
   Basis::TVN{kt,v}=>{if !positive(kt)||!positive(v){return Err("Invalid temperature or volume")}(kt,v,None,None)}
-  Basis::SVN{s,v}=>{if !bounded(s,-1e50,1e50)||!positive(v){return Err("Invalid entropy or volume")}(from_log(t0,sum([s/n,-s0,-log_product_ratio(v,n,v0)])/c)?,v,Some(s),None)}
+  Basis::SVN{s,v}=>{if !bounded(s,-1e50,1e50)||!positive(v){return Err("Invalid entropy or volume")}(from_log(t0,sum([quotient_minus(s,n,s0),-log_product_ratio(v,n,v0)])/c)?,v,Some(s),None)}
   Basis::TPN{kt,p}=>{if !positive(kt)||!bounded(p,1e-120,1e120){return Err("Invalid temperature or pressure")}let v=n*kt/p;if !positive(v){return Err("Volume outside reference domain")}(kt,v,None,Some(p))}
-  Basis::SPN{s,p}=>{if !bounded(s,-1e50,1e50)||!bounded(p,1e-120,1e120){return Err("Invalid entropy or pressure")}let kt=from_log(t0,sum([s/n,-s0,-log_product_ratio(t0,p,v0)])/(c+1.))?;let v=n*kt/p;if !positive(v){return Err("Volume outside reference domain")}(kt,v,Some(s),Some(p))}
+  Basis::SPN{s,p}=>{if !bounded(s,-1e50,1e50)||!bounded(p,1e-120,1e120){return Err("Invalid entropy or pressure")}let kt=from_log(t0,sum([quotient_minus(s,n,s0),-log_product_ratio(t0,p,v0)])/(c+1.))?;let v=n*kt/p;if !positive(v){return Err("Volume outside reference domain")}(kt,v,Some(s),Some(p))}
  };
  let p=given_p.unwrap_or(n*kt/v);
  let (terms,s_err)=if let Some(s)=given_s{let z=s/n;let (p,e)=product_error(z,n);(vec![z],(s-p-e).abs()/n)}else{let lt=log_ratio(t0,kt);let lv=log_product_ratio(v,n,v0);(vec![s0,c*lt,lv],64.*EPS*((c*lt).abs()+lv.abs()))};
@@ -82,7 +83,7 @@ pub fn reversible_ideal_routes(initial:&IdealState,end_pressure:f64,end_volume:f
  let end=ideal_thermodynamic_state(Basis::TVN{kt:end_pressure*end_volume/n,v:end_volume},n,r)?;
  let corner1=ideal_thermodynamic_state(Basis::TVN{kt:end_pressure*a.v/n,v:a.v},n,r)?;
  let corner2=ideal_thermodynamic_state(Basis::TVN{kt:a.p*end_volume/n,v:end_volume},n,r)?;
- let du=prod(&[r.cv,n,end.kt-a.kt]);let ds=prod(&[n,sum([r.cv*log_ratio(a.kt,end.kt),log_ratio(a.v,end.v)])]);let w1=prod(&[end_pressure,end_volume-a.v]);let w2=prod(&[a.p,end_volume-a.v]);
+ let(ep,ee)=product_error(end_pressure,end_volume);let(sp,se)=product_error(n,a.kt);let du=prod(&[r.cv,sum([ep,ee,-sp,-se])]);let ds=prod(&[n,sum([r.cv*log_ratio(a.kt,end.kt),log_ratio(a.v,end.v)])]);let w1=prod(&[end_pressure,end_volume-a.v]);let w2=prod(&[a.p,end_volume-a.v]);
  Ok(Routes{start:a,end,volume_first:Route{corner:corner2,w:w2,q:du+w2},pressure_first:Route{corner:corner1,w:w1,q:du+w1},du,ds})
 }
 fn log_sum(logs:&[f64])->f64{let m=logs.iter().copied().fold(f64::NEG_INFINITY,f64::max);if m==f64::NEG_INFINITY{m}else{m+sum(logs.iter().map(|v|(v-m).exp())).ln()}}
@@ -100,17 +101,17 @@ pub fn binary_mixture(x:f64,kt:f64,n:f64,mu_a0:f64,mu_b0:f64,interaction:f64)->C
  let component=|l:Option<f64>,other:f64,mu0:f64|if let Some(l)=l{let log_activity=difference(l,prod(&[chi,other,other]));let delta_mu=difference(prod(&[kt,l]),prod(&[interaction,other,other]));Component{log_activity,activity:exp_visible(log_activity),delta_mu,mu:delta_mu.and_then(|d|difference(mu0,d)),present:true}}else{Component{log_activity:None,activity:Some(0.),delta_mu:None,mu:None,present:false}};
  let ca=component(la,b,mu_a0);let cb=component(lb,a,mu_b0);
  let (curvature,stability)=if let (Some(la),Some(lb))=(la,lb){let ideal=(kt.ln()-la-lb).exp();if !ideal.is_finite(){(None,"locally-stable")}else{let v=difference(ideal,-2.*interaction);(v,match v{None=>"marginal-unresolved",Some(x)if x>0.=>"locally-stable",Some(x)if x<0.=>"unstable",_=>"marginal"})}}else{(None,"boundary")};
- let g=difference(prod(&[n,a,mu_a0]),prod(&[n,b,mu_b0])).and_then(|p|mix_total.and_then(|m|difference(p,m)));
+ let g_terms=[prod(&[n,a,mu_a0]),prod(&[n,b,mu_b0]),ideal_total,excess_total];let gv=sum(g_terms);let gs=sum(g_terms.map(f64::abs));let g=(gs==0.||gv.abs()>64.*EPS*gs).then_some(gv);
  Ok(Mixture{x,kt,n,interaction,chi,a:ca,b:cb,entropy_mix_per_particle,entropy_mix,ideal_mix_free_energy_per_particle:ideal_per,excess_free_energy_per_particle:excess_per,mixture_free_energy_per_particle:mix_per,ideal_mix_free_energy:ideal_total,excess_free_energy:excess_total,mixture_free_energy:mix_total,g,curvature,stability})
 }
 #[derive(Clone,Debug)]
 pub struct Coexistence{pub chi:f64,pub status:&'static str,pub spinodal_minority:Option<f64>,pub binodal_minority:Option<f64>,pub log_binodal_minority:Option<f64>,pub logit:Option<f64>,pub bracket:Option<[f64;2]>,pub root_equation_residual:Option<f64>,pub dimensionless_common_tangent_residual:Option<f64>}
 pub fn regular_solution_coexistence(kt:f64,interaction:f64)->Checked<Coexistence>{
  if !positive(kt)||!bounded(interaction,-MAX,MAX){return Err("Invalid regular solution parameters")}
- let chi=interaction/kt;let d=chi-2.;let blank=|status,spinodal|Coexistence{chi,status,spinodal_minority:spinodal,binodal_minority:None,log_binodal_minority:None,logit:None,bracket:None,root_equation_residual:None,dimensionless_common_tangent_residual:None};
+ let chi=interaction/kt;let d=(interaction-2.*kt)/kt;let blank=|status,spinodal|Coexistence{chi,status,spinodal_minority:spinodal,binodal_minority:None,log_binodal_minority:None,logit:None,bracket:None,root_equation_residual:None,dimensionless_common_tangent_residual:None};
  if d.abs()<=64.*EPS*chi.abs().max(2.){return Ok(blank("critical-unresolved",None))}
  if chi<2.{return Ok(blank("single-phase",None))}
- let spinodal=1./chi/(1.+(1.-2./chi).sqrt());if chi>700.{return Ok(blank("binodal-unresolved",Some(spinodal)))}
+ let spinodal=1./chi/(1.+(d/chi).sqrt());if chi>700.{return Ok(blank("binodal-unresolved",Some(spinodal)))}
  let f=|y:f64|if y<0.01{y*y*(1./6.+y*y*(-1./360.+y*y*(1./15120.-y*y/604800.)))-d}else{y/(y/2.).tanh()-chi};
  let(mut lo,mut hi)=(0.,chi);for _ in 0..100{let m=lo+(hi-lo)/2.;if m==lo||m==hi{break}if f(m)>0.{hi=m}else{lo=m}}
  let y=lo+(hi-lo)/2.;let q=(-y).exp();let x=q/(1.+q);let r=f(y);
