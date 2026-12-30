@@ -9,7 +9,7 @@ const pRow=p=>[p.m,p.r,...p.x,...p.v,p.species,p.side],qRow=q=>q?[q.x,q.v,q.m,q.
 const near=(a,b,c)=>assert.ok(Math.abs(a-b)<=2e-10*Math.max(1,Math.abs(b)),c+': '+a+' vs '+b);
 const compare=(a,b,c)=>{assert.equal(a.length,b.length,c);a.forEach((v,i)=>near(v,b[i],c))};
 test('independent exact events and immutable snapshots',()=>{
- let lines=readFileSync(new URL('../oracle/molecular-fixtures.txt',import.meta.url),'utf8').trim().split('\n');assert.equal(lines.length,42);
+ let lines=readFileSync(new URL('../oracle/molecular-fixtures.txt',import.meta.url),'utf8').trim().split('\n');assert.equal(lines.length,54);
  for(const line of lines){
   const [name,size,q,p,run,status,elapsed,ev,end,qe,imp]=line.split('|'),[dt,budget]=parse(run);
   const input={box:parse(size),t:0,partition:partition(q),particles:rows(p).map(particle)},copy=structuredClone(input),r=advanceMolecularGas(input,dt,budget);
@@ -56,4 +56,29 @@ test('dilute independent trajectory wall pressure ratios',()=>{
   assert.equal(r.status,'complete');near(r.energyChange,0,'energy');compare(r.momentumResidual,[0,0],'momentum');ratios.push(r.wallPressure.reduce((a,b)=>a+b,0)/4/ideal);
  }
  const mean=ratios.reduce((a,b)=>a+b,0)/ratios.length,se=Math.sqrt(ratios.reduce((a,b)=>a+(b-mean)**2,0)/(ratios.length-1)/ratios.length);assert.ok(Math.abs(mean-1)<5*se+.005);
+});
+
+test('dormant and near partition contacts are split-step invariant, incl exact endpoint',()=>{
+ const left=particle([1,.25,3,2,1,0,0,-1]),right=particle([1,.25,7+2**-46,4,-1,0,1,1]);
+ for(const particles of [[left,right],[right,left]]){
+  const s={box:[10,5],t:0,partition:{x:5,v:0,m:2,min:1,max:9},particles};
+  for(const dt of [1.75,2]){
+   const r=advanceMolecularGas(s,dt);assert.equal(r.status,'ambiguous');assert.equal(r.elapsed,1.75);assert.equal(r.events.length,0);assert.equal(r.state.partition.v,0);assert.equal(r.tie.length,2);
+  }
+  const earlier=advanceMolecularGas(s,1);assert.equal(earlier.status,'complete');
+  const later=advanceMolecularGas(earlier.state,.75);assert.equal(later.status,'ambiguous');assert.equal(later.state.t,1.75);assert.equal(later.events.length,0);
+ }
+});
+test('tiny duration pressure and dense input domain',()=>{
+ const s={box:[.001,.001],t:0,partition:null,particles:[]};
+ const r=advanceMolecularGas(s,Number.MIN_VALUE);assert.deepEqual(r.wallPressure,[0,0,0,0]);assert.deepEqual(r.partitionPressure,[0,0]);
+ const a=particle([1,.0001,.0001,.0005,-1,0,0,0]);assert.throws(()=>advanceMolecularGas({...s,particles:[a]},1e-320),/Unrepresentable pressure/);
+ const b=particle([1,.0001,.0005,.0005,2,0,0,0]);
+ assert.throws(()=>molecularGasObservables({...s,particles:[{...b,v:new Array(2)}]}));
+ assert.throws(()=>advanceMolecularGas({...s,box:new Array(2)},1));
+ assert.throws(()=>advanceMolecularGas({...s,particles:new Array(1)},1));
+ const edges=[0,1];edges.length=3;assert.throws(()=>molecularSpeedHistogram({...s,particles:[b]},edges));
+ assert.throws(()=>prepareMolecularGas({box:[10,10],groups:new Array(1)}));
+ const group={side:0,species:0,count:100,m:1,r:.1,kT:1};
+ assert.deepEqual(prepareMolecularGas({box:[10,10],groups:[group,{...group,count:0,r:4.9,species:1}]}),prepareMolecularGas({box:[10,10],groups:[group]}));
 });

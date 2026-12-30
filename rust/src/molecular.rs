@@ -41,19 +41,29 @@ pub fn totals(s:&State)->(f64,V){
  if let Some(q)=&s.partition{e+=q.m*q.v*q.v/2.;p[0]+=q.m*q.v}
  (e,p)
 }
-fn sweep(a:&Particle,b:&Particle,dt:f64)->Option<(f64,V)>{
+fn sweep(a:&Particle,b:&Particle,dt:f64)->Checked<Option<(f64,V)>>{
  let x=sub(a.x,b.x);let v=sub(a.v,b.v);let rad=a.r+b.r;let distance=norm(x);let d=snap(distance,rad);
- if d<=rad{return Some((0.,if d==0.{[1.,0.]}else{unit(x)}))}
- let speed=norm(v);if speed==0.{return None}
- let u=unit(v);let along=-dot(x,u);if along<=0.{return None}
+ if d<=rad{return Ok(Some((0.,if d==0.{[1.,0.]}else{unit(x)})))}
+ let speed=norm(v);if speed==0.{return Ok(None)}
+ let u=unit(v);let along=-dot(x,u);if along<=0.{return Ok(None)}
  let c=[(x[0]*u[1]-x[1]*u[0])*u[1],(x[1]*u[0]-x[0]*u[1])*u[0]];
- let miss=snap(norm(c),rad);if miss>rad{return None}
- let half=rad*(((rad-miss)/rad)*(1.+miss/rad)).sqrt();
+ let raw_miss=norm(c);let band=16.*f64::EPSILON*rad;
+ let half=if (raw_miss-rad).abs()<=band{
+  let bound=rad*(2.*band/rad+band*band/(rad*rad)).sqrt();
+  if v[0]!=0.&&v[1]!=0.{if (along-bound)/speed<=dt{return Err("Unresolved near-tangent pair; rescale or use higher precision")}return Ok(None)}
+  let k=if v[0]==0.{0}else{1};let aa=a.x[k];let bb=b.x[k];let d=aa-bb;let z=d-aa;let derr=(aa-(d-z))-(bb+z);
+  let rr=rad-a.r;let rerr=(a.r-(rad-rr))+(b.r-rr);
+  let gap=(rad-d.abs())+(rerr-d.signum()*derr);
+  if gap<=0.{return Ok(None)}gap.sqrt()*(rad+d.abs()).sqrt()
+ }else{
+  if raw_miss>rad{return Ok(None)}
+  rad*(((rad-raw_miss)/rad)*(1.+raw_miss/rad)).sqrt()
+ };
  let travel=if half<=along/2.{along-half}else{(distance-rad)*((1.+rad/distance)/(along/distance+half/distance))};
- let t=travel/speed;let t=if t<=dt{t}else if snap(t,dt)==dt{dt}else{return None};
- Some((t,unit([c[0]-half*u[0],c[1]-half*u[1]])))
+ let t=travel/speed; if t>dt{return Ok(None)}
+ Ok(Some((t,unit([c[0]-half*u[0],c[1]-half*u[1]]))))
 }
-fn candidates(s:&State,dt:f64)->Vec<Candidate>{
+fn candidates(s:&State,dt:f64)->Checked<Vec<Candidate>>{
  let mut cs=vec![];let [w,h]=s.size;
  {let mut add=|gap:f64,closing:f64,kind,i,j,n,wall|{if closing>0.{let time=gap.max(0.)/closing;if time<=dt{cs.push(Candidate{time,kind,i,j,n,wall})}}};
  for (i,p) in s.particles.iter().enumerate(){
@@ -64,12 +74,31 @@ fn candidates(s:&State,dt:f64)->Vec<Candidate>{
   if let Some(q)=&s.partition{let d=p.side as f64;add(d*(p.x[0]-q.x)-p.r,-d*(p.v[0]-q.v),Kind::Partition,i,NONE,[d,0.],if p.side==-1{0}else{1});}
  }
  if let Some(q)=&s.partition{add(q.x-q.min,-q.v,Kind::Stop,NONE,NONE,[1.,0.],0);add(q.max-q.x,q.v,Kind::Stop,NONE,NONE,[-1.,0.],1);}}
- for (i,a) in s.particles.iter().enumerate(){for (j,b) in s.particles.iter().enumerate().skip(i+1){if a.side!=b.side{continue}if let Some((time,n))=sweep(a,b,dt){if dot(sub(a.v,b.v),n)<0.{cs.push(Candidate{time,kind:Kind::Pair,i,j,n,wall:NONE})}}}}
+ for (i,a) in s.particles.iter().enumerate(){for (j,b) in s.particles.iter().enumerate().skip(i+1){if a.side!=b.side{continue}if let Some((time,n))=sweep(a,b,dt)?{if dot(sub(a.v,b.v),n)<0.{cs.push(Candidate{time,kind:Kind::Pair,i,j,n,wall:NONE})}}}}
  cs.sort_by(|a,b|a.time.partial_cmp(&b.time).unwrap().then(a.kind.cmp(&b.kind)).then(a.i.cmp(&b.i)).then(a.j.cmp(&b.j)).then(a.wall.cmp(&b.wall)));
- cs
+ Ok(cs)
 }
 fn resources(e:&Candidate)->Vec<usize>{match e.kind{Kind::Pair=>vec![e.i,e.j],Kind::Partition=>vec![e.i,NONE],Kind::Stop=>vec![NONE],Kind::Wall=>vec![e.i]}}
 fn shares(a:&Candidate,b:&Candidate)->bool{let r=resources(b);resources(a).iter().any(|i|r.contains(i))}
+fn same_contact(a:&Candidate,b:&Candidate)->bool{a.kind==b.kind&&a.i==b.i&&a.j==b.j&&a.wall==b.wall}
+fn touching(s:&State)->Vec<Candidate>{
+ let mut out=vec![];let [w,h]=s.size;let tol=64.*f64::EPSILON*w.max(h);
+ let mut add=|gap:f64,kind,i,j,n,wall|{if gap<=tol{out.push(Candidate{time:0.,kind,i,j,n,wall})}};
+ for(i,p)in s.particles.iter().enumerate(){
+  add(p.x[0]-p.r,Kind::Wall,i,NONE,[1.,0.],0);add(w-p.r-p.x[0],Kind::Wall,i,NONE,[-1.,0.],1);
+  add(p.x[1]-p.r,Kind::Wall,i,NONE,[0.,1.],2);add(h-p.r-p.x[1],Kind::Wall,i,NONE,[0.,-1.],3);
+  if let Some(q)=&s.partition{let d=p.side as f64;add(d*(p.x[0]-q.x)-p.r,Kind::Partition,i,NONE,[d,0.],if p.side==-1{0}else{1});}
+ }
+ if let Some(q)=&s.partition{add(q.x-q.min,Kind::Stop,NONE,NONE,[1.,0.],0);add(q.max-q.x,Kind::Stop,NONE,NONE,[-1.,0.],1);}
+ for(i,a)in s.particles.iter().enumerate(){for(j,b)in s.particles.iter().enumerate().skip(i+1){if a.side==b.side{let x=sub(a.x,b.x);let d=norm(x);add(d-a.r-b.r,Kind::Pair,i,j,[x[0]/d,x[1]/d],NONE);}}}
+ out
+}
+fn pressure<const N:usize>(impulse:[f64;N],elapsed:f64,length:[f64;N])->Checked<Option<[f64;N]>>{
+ if elapsed==0.{return Ok(None)}
+ let p=std::array::from_fn(|i|if impulse[i]==0.{0.}else{(impulse[i]/length[i])/elapsed});
+ if p.iter().any(|x|!x.is_finite()){return Err("Unrepresentable pressure; increase interval or rescale units")}
+ Ok(Some(p))
+}
 fn drift(s:&mut State,dt:f64){for p in &mut s.particles{for k in 0..2{p.x[k]+=dt*p.v[k]}}if let Some(q)=&mut s.partition{q.x+=dt*q.v}}
 fn response(a:V,b:V,n:V,ma:f64,mb:Option<f64>)->(V,V){
  let n=unit(n);let speed=dot(sub(a,b),n);if speed>=0.{return(a,b)}
@@ -82,12 +111,12 @@ pub fn advance(initial:&State,dt:f64,max_events:usize)->Checked<Advance>{
  if !bounded(dt,0.,1e3)||!(1..=10000).contains(&max_events)||initial.t+dt>1e12||(dt>0.&&initial.t+dt<=initial.t){return Err("Invalid duration or budget")}
  let mut s=initial.clone();let (before_e,before_p)=totals(&s);let mut events=vec![];let mut tie=vec![];let(mut wall_impulse,mut partition_impulse,mut boundary_momentum)=([0.;4],[0.;2],[0.;2]);let mut elapsed=0.;let mut status=Status::Complete;
  while dt>0.&&elapsed<=dt{
-  let rem=dt-elapsed;let cs=candidates(&s,rem);
+  let rem=dt-elapsed;let cs=candidates(&s,rem)?;
   if cs.is_empty(){drift(&mut s,rem);elapsed=dt;s.t=initial.t+elapsed;break}
   if events.len()>=max_events{status=Status::Budget;break}
-  let e=cs[0].clone();let band=64.*f64::EPSILON*rem.max(e.time).max(1e-12);
-  let conflict=cs.iter().skip(1).filter(|x|(x.time-e.time).abs()<=band&&shares(&e,x)).cloned().collect::<Vec<_>>();
+  let e=cs[0].clone();let mut conflict=Vec::new();
   drift(&mut s,e.time);elapsed+=e.time;s.t=initial.t+elapsed;
+  for mut c in touching(&s){if shares(&e,&c)&&!same_contact(&e,&c)&&!conflict.iter().any(|x|same_contact(x,&c)){c.time=e.time;conflict.push(c)}}
   if !conflict.is_empty(){status=Status::Ambiguous;tie.push(e);tie.extend(conflict);break}
   let impulse;
   if e.kind==Kind::Stop{let q=s.partition.as_mut().unwrap();let old=q.v;q.v=-q.v;impulse=[q.m*(q.v-old),0.];boundary_momentum[0]+=impulse[0]}
@@ -99,8 +128,8 @@ pub fn advance(initial:&State,dt:f64,max_events:usize)->Checked<Advance>{
   events.push(Event{contact:e,time:s.t,elapsed,impulse});validate(&s)?;
  }
  validate(&s)?;let (after_e,after_p)=totals(&s);let lengths=[s.size[1],s.size[1],s.size[0],s.size[0]];
- let wall_pressure=if elapsed>0.{Some(std::array::from_fn(|i|wall_impulse[i]/(elapsed*lengths[i])))}else{None};
- let partition_pressure=if elapsed>0.{Some(partition_impulse.map(|v|v/(elapsed*s.size[1])))}else{None};
+ let wall_pressure=pressure(wall_impulse,elapsed,lengths)?;
+ let partition_pressure=pressure(partition_impulse,elapsed,[s.size[1];2])?;
  Ok(Advance{state:s,elapsed,remaining:dt-elapsed,status,tie,events,wall_impulse,partition_impulse,boundary_momentum,energy_change:after_e-before_e,momentum_residual:std::array::from_fn(|i|after_p[i]-before_p[i]-boundary_momentum[i]),wall_pressure,partition_pressure})
 }
 #[derive(Clone,Debug)]
@@ -112,7 +141,7 @@ pub fn prepare(size:V,groups:&[Preparation],partition:Option<Partition>,mut seed
  for g in groups{if g.count>256||!bounded(g.m,1e-6,1e6)||!bounded(g.r,1e-6,size[0].min(size[1])/2.)||!bounded(g.kt,0.,1e6)||!(if s.partition.is_some(){[-1,1].contains(&g.side)}else{g.side==0}){return Err("Invalid group")}}
  let sides:Vec<i8>=if s.partition.is_some(){vec![-1,1]}else{vec![0]};
  for side in sides{
-  let gs:Vec<_>=groups.iter().filter(|g|g.side==side).collect();let count:usize=gs.iter().map(|g|g.count).sum();if count==0{continue}
+  let gs:Vec<_>=groups.iter().filter(|g|g.side==side&&g.count>0).collect();let count:usize=gs.iter().map(|g|g.count).sum();if count==0{continue}
   if count+s.particles.len()>256{return Err("Too many particles")}
   let lo=if side==1{s.partition.as_ref().unwrap().x}else{0.};let hi=if side==-1{s.partition.as_ref().unwrap().x}else{size[0]};
   let diam=2.*gs.iter().map(|g|g.r).fold(0.,f64::max);let max_nx=((hi-lo)/diam).floor() as usize;let max_ny=(size[1]/diam).floor() as usize;
@@ -154,7 +183,7 @@ pub fn speed_histogram(s:&State,edges:&[f64])->Checked<Histogram>{
  fn near(a:f64,b:f64,name:&str){assert!((a-b).abs()<=2e-10*b.abs().max(1.),"{name}: {a} vs {b}")}
  fn compare(a:&[f64],b:&[f64],name:&str){assert_eq!(a.len(),b.len(),"{name}");for (a,b) in a.iter().zip(b){near(*a,*b,name)}}
  #[test]fn exact_fixtures(){
-  let lines=include_str!("../../oracle/molecular-fixtures.txt");assert_eq!(lines.lines().count(),42);
+  let lines=include_str!("../../oracle/molecular-fixtures.txt");assert_eq!(lines.lines().count(),54);
   for line in lines.lines(){let f:Vec<_>=line.split('|').collect();let w=vals(f[1]);let s=State{size:[w[0],w[1]],t:0.,partition:partition(f[2]),particles:rows(f[3]).iter().map(|p|particle(p)).collect()};let run=vals(f[4]);let r=advance(&s,run[0],run[1] as usize).unwrap_or_else(|e|panic!("{}: {}",f[0],e));
    assert_eq!(r.status,match f[5]{"complete"=>Status::Complete,"budget"=>Status::Budget,_=>Status::Ambiguous},"{}",f[0]);near(r.elapsed,f[6].parse().unwrap(),f[0]);
    compare(&r.state.particles.iter().flat_map(p_row).collect::<Vec<_>>(),&rows(f[8]).into_iter().flatten().collect::<Vec<_>>(),f[0]);compare(&q_row(&r.state.partition),&q_row(&partition(f[9])),f[0]);
@@ -171,5 +200,20 @@ pub fn speed_histogram(s:&State,edges:&[f64])->Checked<Histogram>{
   let gs=[Preparation{count:4,m:1.,r:0.125,kt:1.,species:0,side:-1},Preparation{count:4,m:4.,r:0.125,kt:2.,species:1,side:1}];
   let seeded=prepare([10.,10.],&gs,Some(Partition{x:5.,v:0.,m:2.,min:1.,max:9.}),42).unwrap();compare(&seeded.particles.iter().flat_map(p_row).collect::<Vec<_>>(),&rows(include_str!("../../oracle/molecular-prepare.txt").trim()).into_iter().flatten().collect::<Vec<_>>(),"seeded reference");
   let mut bad=s.clone();bad.particles[1].x=bad.particles[0].x;assert!(advance(&bad,1.,100).is_err());assert!(advance(&s,-1.,100).is_err());assert!(prepare([10.,10.],&g,None,0).is_err());
+ }
+
+ #[test]fn split_contact_pressure_and_empty_groups(){
+  let left=Particle{m:1.,r:0.25,x:[3.,2.],v:[1.,0.],species:0,side:-1};
+  let right=Particle{m:1.,r:0.25,x:[7.+2_f64.powi(-46),4.],v:[-1.,0.],species:1,side:1};
+  for particles in [vec![left.clone(),right.clone()],vec![right,left]]{
+   let s=State{size:[10.,5.],t:0.,particles,partition:Some(Partition{x:5.,v:0.,m:2.,min:1.,max:9.})};
+   for dt in [1.75,2.]{let r=advance(&s,dt,100).unwrap();assert_eq!(r.status,Status::Ambiguous);assert_eq!(r.elapsed,1.75);assert!(r.events.is_empty());assert_eq!(r.tie.len(),2);assert_eq!(r.state.partition.unwrap().v,0.);}
+   let a=advance(&s,1.,100).unwrap();let b=advance(&a.state,0.75,100).unwrap();assert_eq!(b.status,Status::Ambiguous);assert_eq!(b.state.t,1.75);assert!(b.events.is_empty());
+  }
+  let mut s=State{size:[0.001,0.001],t:0.,particles:vec![],partition:None};let a=advance(&s,f64::from_bits(1),100).unwrap();
+  assert_eq!(a.wall_pressure,Some([0.;4]));assert_eq!(a.partition_pressure,Some([0.;2]));
+  s.particles.push(Particle{m:1.,r:0.0001,x:[0.0001,0.0005],v:[-1.,0.],species:0,side:0});assert!(advance(&s,1e-320,100).unwrap_err().contains("Unrepresentable pressure"));
+  let g=Preparation{count:100,m:1.,r:0.1,kt:1.,species:0,side:0};let z=Preparation{count:0,r:4.9,species:1,..g.clone()};
+  assert_eq!(prepare([10.,10.],&[g.clone()],None,1).unwrap(),prepare([10.,10.],&[g,z],None,1).unwrap());
  }
 }

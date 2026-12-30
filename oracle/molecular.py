@@ -1,6 +1,7 @@
 """Independent exact SymPy collision/impulse oracle and seeded preparation fixtures."""
 from pathlib import Path
 import math
+import itertools
 import sympy as sp
 R=sp.Rational
 def dot(a,b):return sum(x*y for x,y in zip(a,b))
@@ -44,7 +45,19 @@ def solve(size,parts,q,dt,budget):
         es.sort(key=lambda e:(e[0],order[e[1]],e[2],e[3],e[5]));e=es[0];d,k,i,j,n,w=e
         def resources(e):return {e[2],e[3]} if e[1]=='pair' else {e[2],-1} if e[1]=='partition' else {-1} if e[1]=='stop' else {e[2]}
         drift(d)
-        if any(e2[0]==d and resources(e)&resources(e2) for e2 in es[1:]):status='ambiguous';break
+        touch=[]
+        def contact(gap,kind,i,j=-1,w=-1):
+            if sp.simplify(gap)==0:touch.append((R(0),kind,i,j,None,w))
+        for z,a in enumerate(p):
+            _,r,x,y,*_=a
+            contact(x-r,'wall',z,w=0);contact(size[0]-r-x,'wall',z,w=1)
+            contact(y-r,'wall',z,w=2);contact(size[1]-r-y,'wall',z,w=3)
+            if q:contact(a[7]*(x-q[0])-r,'partition',z,w=0 if a[7]==-1 else 1)
+            for zz,b in enumerate(p[z+1:],z+1):
+                if a[7]==b[7]:contact(dot(sub(a[2:4],b[2:4]),sub(a[2:4],b[2:4]))-(a[1]+b[1])**2,'pair',z,zz)
+        if q:contact(q[0]-q[3],'stop',-1,w=0);contact(q[4]-q[0],'stop',-1,w=1)
+        if any((c[1],c[2],c[3],c[5])!=(k,i,j,w) and resources(e)&resources(c) for c in touch):
+            status='ambiguous';break
         if k=='stop':
             old=q[1];q[1]=-old;impulse=[q[2]*(q[1]-old),R(0)];boundary[0]+=impulse[0]
         else:
@@ -85,6 +98,16 @@ cases.append(fixture('initial-wall-contact',[10,10],[particle(1,.5,.5,5,-1,0)],N
 cases.append(fixture('initial-pair-contact',[10,10],[particle(1,.5,3,5,1,0),particle(2,.5,4,5,-1,0)],None,1))
 cases.append(fixture('near-grazing',[15,10],[particle(1,.5,2,R(5)+R(999999,1000001),2,0),particle(1,.5,5,5,0,0)],None,2))
 cases.append(fixture('zero-duration',[10,10],[particle(1,.5,.5,5,-1,0)],None,0))
+chain=[particle(1,.5,1,2,1,0,0),particle(1,.5,3,2,0,0,1),particle(1,.5,4,2,0,0,2)]
+for n,ps in enumerate(itertools.permutations(chain)):
+    cases.append(fixture(f'dormant-chain-{n}',[10,5],list(ps),None,2))
+for n,ps in enumerate(itertools.permutations([particle(1,.5,7,2,1,0),particle(1,.5,9.5,2,0,0)])):
+    cases.append(fixture(f'dormant-wall-{n}',[10,5],list(ps),None,2))
+piston=[particle(1,.5,2,2,1,0,0,-1),particle(1,.5,5.5,3,0,0,1,1)]
+for n,ps in enumerate(itertools.permutations(piston)):
+    cases.append(fixture(f'dormant-piston-{n}',[10,5],list(ps),partition(5,0,2,1,9),3))
+cases.append(fixture('dormant-stop',[10,5],[particle(1,.5,2,2,1,0,0,-1)],partition(5,0,2,1,5),3))
+cases.append(fixture('stored-near-graze',[10,5],[particle(1,.5,2,R(3)-R(1,2**50),2,0),particle(1,.5,5,2,0,0)],None,2))
 m,M,u,v=sp.symbols('m M u v',positive=True)
 j=-2*(u-v)/(1/m+1/M);up=u+j/m;vp=v-j/M
 assert sp.simplify(m*up+M*vp-m*u-M*v)==0
