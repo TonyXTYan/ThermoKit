@@ -8,6 +8,8 @@ and its surroundings.
 |---|---|---|
 | [Boltzmann](../dist/index.html#boltzmann) | Atom count, energy levels and bath temperature | Energy of each atom |
 | [Quantum](../dist/index.html#quantum) | A single orbital, chemical potential and temperature | Particle count in that orbital |
+| [Information and work](../dist/index.html#feedback) | Energy gap and an isolated system after thermal preparation | Readout and extracted work |
+| [Bose fluctuations](../dist/index.html#bosons) | Particle count and either temperature or total energy | Ground-state population |
 | [Blackbody](../dist/index.html#radiation) | Cavity temperature, photon chemical potential of zero | Photon occupation in each mode |
 
 ## Boltzmann
@@ -75,6 +77,80 @@ solid angle $\pi$ gives the hemispherical exitance $\sigma T^4$. The
 visible strip is an approximate 380–780 nm band. The cavity hue uses the
 existing brightened blackbody colour model. The stylised waves illustrate
 filtering and have no spatial calibration.
+
+## Information and work
+
+Open `#feedback?x=1&error=0&act=copy`. The levels have energies 0 and
+$\Delta$. Write $x=\Delta/(k_B T)$ and $p=1/(1+\exp x)$ for the initial
+excitation probability. A readout $Y$ differs from the initial state $X$
+with probability $e$ in either direction. The observation leaves the
+state alone. The chance of report 1 is $r=p(1-e)+(1-p)e$.
+
+A swap on report 1 gives us $\Delta$ when the report was correct and
+costs us $\Delta$ when it was wrong. The average work out is then
+$\Delta[p(1-e)-(1-p)e]=\Delta(p-e)$. The lab skips the swap for $p\le e$.
+The controller can also choose **Neither** to leave the levels alone.
+
+A copy repeats every mistake. The mutual information in the *pair* of
+records equals that in the first, $I(X;Y)=h(r)-h(e)$ with
+$h(u)=-u\ln u-(1-u)\ln(1-u)$ in nats. Delaying the swap to the copy
+lets us extract work in a round with no new information. The system is
+isolated throughout and we count no memory reset or apparatus costs.
+
+To see the total bound, let $\pi$ be the initial thermal law and $Q_y$
+the final law given report $y$. Relative entropy from $\pi$ is mean
+energy in thermal units plus $\ln Z$ minus entropy in nats. Before the
+swap its average over reports is $I(X;Y)$. A permutation preserves the
+entropy of each conditional law, so the change comes from the work alone.
+
+$$
+I(X;Y)-W_{\mathrm{out}}/(k_B T)
+=\sum_y P(Y=y) D(Q_y\Vert\pi)\ge 0.
+$$
+
+The [implementation](../js/feedback.js) evaluates the right side
+independently. The [Lean calculations](../lean/ThermoKit/Finite.lean)
+check the work algebra assuming the Gibbs identities. The companion
+[finite-state proof](https://github.com/TonyXTYan/physlib_StatisticalMechanics/blob/1ba025e3d8cf0cff76c3df398b5daad4797ea30e/PhyslibStatisticalMechanics/Ensembles/Feedback.lean)
+derives the bound from Gibbs’ inequality and shows why a copy adds zero
+conditional information. For the entropy
+and information laws see Cover and Thomas, *Elements of Information
+Theory*, second edition, chapter 2.
+
+## Bose fluctuations
+
+Open `#bosons?N=2&q=2&theta=1`. There are two ways to allocate two
+quanta among two ideal bosons. One can be in the ground orbital and
+one in the second excitation, or both can be in the first excitation.
+The ground count is zero or one with equal probability on that shell.
+Its variance is $1/4$ irrespective of the temperature slider.
+
+The [model](../js/bosons.js) has five non-degenerate orbitals with energies
+$j\Delta$ for $j=0,\ldots,4$. Each occupation vector with $\sum_j n_j=N$
+is a single state. For $q=\sum_j j n_j$ and $\theta=k_B T/\Delta$, its
+canonical weight is $\exp(-q/\theta)$. Within a chosen shell this factor
+cancels. If $\Omega(q,n)$ counts states with $n_0=n$, then the
+microcanonical probability of that count is
+$\Omega(q,n)/\sum_m\Omega(q,m)$. Direct counting avoids division by a
+tiny thermal weight.
+
+Expand the squared deviation about the mean of each shell. The cross
+term vanishes because the deviations in each shell sum to zero. Hence
+
+$$
+\operatorname{Var}_T(n_0)
+=\mathbb{E}_T[\operatorname{Var}(n_0\mid q)]
+ +\operatorname{Var}_T(\mathbb{E}[n_0\mid q]).
+$$
+
+This compares the thermal variance with a *weighted average* over
+shells. At low temperature the chosen two-quantum shell can fluctuate
+more than the whole thermal distribution. The finite ladder makes no
+prediction of a phase transition. The [energy shell proof](https://github.com/TonyXTYan/physlib_StatisticalMechanics/blob/1ba025e3d8cf0cff76c3df398b5daad4797ea30e/PhyslibStatisticalMechanics/Ensembles/EnergyShell.lean)
+derives the counting rule and the decomposition for a finite mixture.
+
+Run `node --test tests/finite.test.mjs` for the information balance,
+duplicate record, shell counts and variance decomposition.
 
 ## Independent checks and reading
 

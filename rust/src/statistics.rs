@@ -130,3 +130,60 @@ pub fn lattice(t: f64, mu: f64, neighbours: f64) -> Output {
         2. * coupling / 2.0_f64.sqrt().ln_1p(),
     ])
 }
+
+/// Thermal excitation probability, information in nats and mean work
+/// out in kBT for an optimal conditional swap on a noisy binary report.
+pub fn feedback(x: f64, error: f64) -> Output {
+    require(
+        x > 0. && x <= 30. && bounded(error, 0., 0.5),
+        "invalid gap or bit error",
+    )?;
+    let p = 1. / (1. + x.exp());
+    let entropy = |u: f64| {
+        if u == 0. {
+            0.
+        } else {
+            -u * u.ln() - (1. - u) * (-u).ln_1p()
+        }
+    };
+    let report = error + p * (1. - 2. * error);
+    finite([
+        p,
+        (entropy(report) - entropy(error)).max(0.),
+        x * (p - error).max(0.),
+    ])
+}
+
+/// Ground population mean and variance at fixed kBT/Δ, then variance
+/// at fixed E/Δ. Enumerate each occupation of five orbitals once.
+pub fn bosons(n: f64, temp: f64, q: f64) -> Output {
+    require(
+        bounded(n, 1., 20.) && n.fract() == 0. && temp.is_finite() && temp > 0.
+            && bounded(q, 0., 4. * n) && q.fract() == 0.,
+        "invalid five-orbital settings",
+    )?;
+    // Incremental central moments keep the variance small at low T.
+    let mut stats = [[0.; 3]; 2];
+    let n = n as usize;
+    for a in 0..=n {
+        for b in 0..=n - a {
+            for c in 0..=n - a - b {
+                for d in 0..=n - a - b - c {
+                    let ground = (n - a - b - c - d) as f64;
+                    let energy = (a + 2 * b + 3 * c + 4 * d) as f64;
+                    let weights = [(-energy / temp).exp(), if energy == q { 1. } else { 0. }];
+                    for ([sum, mean, m2], w) in stats.iter_mut().zip(weights) {
+                        if w > 0. {
+                            *sum += w;
+                            let delta = ground - *mean;
+                            *mean += delta * w / *sum;
+                            *m2 += w * delta * (ground - *mean);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let [[z, mean, m2], [count, _, shell]] = stats;
+    finite([mean, m2 / z, shell / count])
+}

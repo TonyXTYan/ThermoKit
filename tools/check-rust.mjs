@@ -99,6 +99,10 @@ for (let i=0;i<60;i++) {
   crossCheck(15,between(150,900),between(150,900),between(.5,4),between(.5,4),between(0,1),2+i%2);
 }
 for (let i=0;i<60;i++) crossCheck(24,between(.15,1.2),between(-3,-1),i%5);
+for (let n=1;n<=12;n++) {
+  crossCheck(25,between(.1,5),between(0,.5));
+  crossCheck(26,n,between(.2,8),n+1);
+}
 console.log(count+" additional JS and scalar WASM comparisons, peak scaled error "+peak);
 
 // Supply identical quantised probabilities to each implementation. The

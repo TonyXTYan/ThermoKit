@@ -1,16 +1,16 @@
 # What ThermoKit checks
 
-All 23 labs have JavaScript implementation tests, Lean theorems, SymPy
+All 25 labs have JavaScript implementation tests, Lean theorems, SymPy
 derivations, Rust calculations and Wolfram Language examples. The offline
 page runs JavaScript. You can check the models in the other languages
 without changing the browser or fetching submodules.
 
 | Method | Coverage | What a pass means |
 |---|---|---|
-| [Lean](lean.md) | 85 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
-| [SymPy](sympy.md) | 131 identities and 105 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
-| [Rust and WebAssembly](rust.md) | 24 calculations across 23 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 105 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
-| [Wolfram Language](../wolfram/README.md) | 51 identities, the same 105 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
+| [Lean](lean.md) | 89 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
+| [SymPy](sympy.md) | 135 identities and 112 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
+| [Rust and WebAssembly](rust.md) | 26 calculations across 25 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 112 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
+| [Wolfram Language](../wolfram/README.md) | 51 identities, the same 112 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
 | [Heat-bath sweeps](rust.md#lattice-sweeps) | 131 grids for Ising and lattice gas | JavaScript, native Rust, scalar WebAssembly and WebAssembly SIMD128 agree exactly. |
 | [WebGL 2](../tests/lattice-gpu.py) | Two heat-bath labs | The software WebGL implementation agrees with the CPU through replay. A forced context loss exercises the CPU fallback. |
 | [Direct fluid checks](../oracle/check_fluids.py) | 1,528 water and 1,032 R134a settings | Interpolated heat, work and efficiency or COP stay within regression thresholds against direct CoolProp calculations. |
@@ -58,6 +58,8 @@ The [parameter table](rust.md#model-rows) gives units and input order.
 | [Brownian motion](../tests/microstates.test.mjs) | 3 | 3 | Diffusivity (µm²/s), planar mean squared distance (µm²), RMS distance (µm) |
 | [Ising magnet](../tests/matter.test.mjs) | 2 | 3 | Flip cost in J units, Metropolis acceptance, bulk zero-field order |
 | [Lattice gas](../tests/lattice.test.mjs) | 9 | 10 | Local occupation probability, equivalent field h/J, critical kBTc/ε |
+| [Information and work](../tests/finite.test.mjs) | 2 | 2 | Thermal excitation, report information and mean work with optimal feedback |
+| [Bose fluctuations](../tests/finite.test.mjs) | 2 | 2 | Canonical ground population mean and variance, then variance on one energy shell |
 | [Quantum statistics](../tests/stat-distributions.test.mjs) | 3 | 6 | Bose–Einstein, Maxwell–Boltzmann and Fermi–Dirac mean occupancies |
 | [Blackbody radiation](../tests/stat-distributions.test.mjs) | 2 | 3 | Planck and Rayleigh–Jeans radiance in W/(m² sr µm), emitted flux (W/m²) |
 | [Liquid and vapour](../tests/matter.test.mjs) | 4 | 6 | Raw reduced pressures at a and b, integral of reduced pressure from a to b |
@@ -132,7 +134,7 @@ coverage. This check counts models, not every branch of their implementations.
 The default numerical tolerance is `2e-11 × max(1, |reference|)`. The
 four-stroke integral allows `2e-9` on that scale in JavaScript and `2e-8`
 in the Wolfram Language check because their quadrature differs. Rust uses
-the default tolerance. Additional sweeps compare 1,320 control combinations
+the default tolerance. Additional sweeps compare 1,344 control combinations
 and 1,992 fluid settings between JavaScript and WebAssembly.
 
 The fluid balances start from enthalpies recorded at the JavaScript corners.

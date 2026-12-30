@@ -12,12 +12,12 @@ python3 oracle/symbolic.py
 python3 oracle/models.py
 ```
 
-[Symbolic checks](../oracle/symbolic.py) simplify 131 residuals to exact
+[Symbolic checks](../oracle/symbolic.py) simplify 135 residuals to exact
 zero. They load only the list of lab names from the JavaScript registry.
 An unevaluated residual fails the check. Every registered lab must appear.
 
-[Reference calculations](../oracle/sympy_models.py) evaluate 24 selections
-of outputs across the same 23 labs. Stirling has two calculations. The
+[Reference calculations](../oracle/sympy_models.py) evaluate 26 selections
+of outputs across the same 25 labs. Stirling has two calculations. The
 [fixture checker](../oracle/models.py) compares those results with the
 [shared cases](../oracle/models.csv). Inputs are exact decimal strings.
 Closed forms use SymPy expressions, rounded to 50 significant digits.
@@ -59,6 +59,13 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 22 | Blackbody radiation | 3 | Planck and Rayleigh–Jeans radiance in W/(m² sr µm), emitted flux (W/m²) |
 | 23 | Liquid and vapour | 6 | Raw reduced pressures at a and b, integral of reduced pressure from a to b |
 | 24 | Lattice gas | 10 | Conditional occupation, magnetic field h/J and bulk critical temperature kBTc/ε |
+| 25 | Information and work | 2 | Excitation, information, work in kBT |
+| 26 | Bose fluctuations | 2 | Thermal mean and variance of the ground count, fixed-energy variance |
+
+Model 25 computes information directly from the joint probabilities of state and
+report. Model 26 enumerates sorted orbital indices with repetition. The
+[finite models](stat-distributions.md#information-and-work) use dimensionless
+energies and count particles individually in the plotted occupation numbers.
 
 Model 24 uses energy units of ε. Temperatures in the gas and piston labs are in K. The gas and piston labs (1–5) use J and kPa·L,
 or N/m times m² for two-dimensional gas. Air cycles use specific energies

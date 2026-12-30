@@ -21,6 +21,7 @@ private def coverage : List (String × Name) :=
    ("mixing", `ThermoKit.Mixing), ("boltzmann", `ThermoKit.Boltzmann),
    ("brownian", `ThermoKit.Brownian), ("ising", `ThermoKit.Ising),
    ("quantum", `ThermoKit.Quantum), ("radiation", `ThermoKit.Radiation),
+   ("feedback", `ThermoKit.Feedback), ("bosons", `ThermoKit.Bosons),
    ("phases", `ThermoKit.Phases), ("lattice", `ThermoKit.Lattice)]
 
 run_cmd

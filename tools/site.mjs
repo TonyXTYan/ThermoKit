@@ -30,7 +30,7 @@ export const FILES = {
   brayton: ["js/brayton.js", "labs/plant.js"], rankine: ["js/fluids.js", "labs/plant.js"], refrigeration: ["js/fluids.js", "labs/plant.js"],
   combustion: ["labs/combustion.js"], ramjet: ["js/ramjet.js", "labs/ramjet.js"], "staged-combustion": ["js/staged.js", "labs/rocket.js", "labs/rocket-section.js", "labs/routing.js"],
   vortex: ["js/vortex.js", "labs/vortex.js", "labs/separation.js"], quantum: ["js/quantum.js", "js/quantum-modes.js", "labs/quantum.js"],
-  ...Object.fromEntries(["entropy", "mixing", "boltzmann", "brownian", "ising", "lattice", "radiation", "phases"].map((name) => [name, [`js/${name}.js`, `labs/${name}.js`]])),
+  ...Object.fromEntries(["entropy", "mixing", "boltzmann", "brownian", "ising", "lattice", "radiation", "phases", "feedback", "bosons"].map((name) => [name, [`js/${name}.js`, `labs/${name}.js`]])),
 };
 /** The film beside the name. It is on the branch assets-only, and "Play with it" opens site/intro/, where the same picture runs live and can be stirred. */
 const FILM = {
