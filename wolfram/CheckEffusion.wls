@@ -1,0 +1,10 @@
+Get[FileNameJoin[{DirectoryName[$InputFileName],"Effusion.wl"}]];
+report=TestReport[{
+ VerificationTest[EffusionEscapeTime[{8,5},{2,0},10,{4,6},1/2,1],1],
+ VerificationTest[EffusionEscapeTime[{8,9/2},{2,0},10,{4,6},1/2,1],Null],
+ VerificationTest[EffusionEscapeTime[{8,5},{-2,0},10,{4,6},1/2,1],Null],
+ VerificationTest[FullSimplify[EffusionFlux[1,1,1]/EffusionFlux[1,1,4]],2],
+ VerificationTest[EffusionMeanEnergy[2,1],3/2],
+ VerificationTest[EffusionMeanEnergy[3,1],2],
+ VerificationTest[EffusionSpeedCDF2D[0],0]
+}];Print[report];Exit[If[TrueQ[report["ReportSucceeded"]],0,1]];

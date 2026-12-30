@@ -241,7 +241,21 @@ export function molecularEffusionSummary(frame,edges){
  const bulk=molecularSpeedHistogram(state,edges),counts=Array(edges.length-1).fill(0);let below=0,above=0;
  const species=new Map(),row=p=>{if(!species.has(p.species))species.set(p.species,{species:p.species,remaining:0,escaped:0,energy:0,momentum:[0,0]});return species.get(p.species)};
  for(const p of state.particles)row(p).remaining++;
- for(const p of escaped){valid(p&&Number.isFinite(p.speed)&&p.speed>=0&&Number.isFinite(p.energy)&&vec(p.momentum)&&Number.isInteger(p.species),'Invalid escaped record');const z=row(p);z.escaped++;z.energy+=p.energy;p.momentum.forEach((v,k)=>z.momentum[k]+=v);if(p.speed<edges[0])below++;else if(p.speed>=edges.at(-1))above++;else counts[edges.findIndex(v=>v>p.speed)-1]++}
+ for(const p of escaped){valid(p&&Number.isFinite(p.speed)&&p.speed>=0&&Number.isFinite(p.energy)&&p.energy>=0&&vec(p.momentum)&&Number.isInteger(p.species)&&p.species>=0&&p.species<=255,'Invalid escaped record');const z=row(p);z.escaped++;z.energy+=p.energy;p.momentum.forEach((v,k)=>z.momentum[k]+=v);if(p.speed<edges[0])below++;else if(p.speed>=edges.at(-1))above++;else counts[edges.findIndex(v=>v>p.speed)-1]++}
  const length=state.aperture[1]-state.aperture[0];
  return {bulk,escaped:{edges:[...edges],counts,below,above},species:[...species.values()].sort((a,b)=>a.species-b.species).map(r=>({...r,meanEscapedEnergy:r.escaped?r.energy/r.escaped:null,flux:elapsed>0?pressure(r.escaped,elapsed,length):null}))};
+}
+
+// Dilute Maxwellian initial effusion reference, dimension 2 or 3.
+// The density is per area (2D) or volume (3D), flux per opening length/area.
+export function idealEffusionReference(numberDensity,kT,m,dimension=2){
+ valid(bounded(numberDensity,0,1e12)&&bounded(kT,0,1e6)&&bounded(m,1e-6,1e6)&&[2,3].includes(dimension),'Invalid effusion reference');
+ const sigma=Math.sqrt(kT)/Math.sqrt(m);
+ return {dimension,flux:numberDensity*sigma/Math.sqrt(2*Math.PI),bulkMeanEnergy:dimension*kT/2,meanEscapedEnergy:kT>0?(dimension+1)*kT/2:null};
+}
+// Density in dimensionless z=v*sqrt(m/kT), not in physical speed.
+export function effusionScaledSpeedDensity(z,dimension=2){
+ valid(Number.isFinite(z)&&z>=0&&[2,3].includes(dimension),'Invalid scaled speed');
+ if(z===0||z>40)return 0;
+ return (dimension===2?Math.sqrt(2/Math.PI):.5)*z**dimension*Math.exp(-z*z/2);
 }

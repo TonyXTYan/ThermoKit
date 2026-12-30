@@ -256,12 +256,23 @@ pub fn effusion_summary(frame:&EffusionAdvance,edges:&[f64])->Checked<EffusionSu
  let bulk=effusion_speed_histogram(&frame.state(),edges)?;let mut escaped=Histogram{counts:vec![0;edges.len()-1],below:0,above:0};
  let mut rows=std::collections::BTreeMap::new();let empty=|species|EffusionSpecies{species,remaining:0,escaped:0,energy:0.,momentum:[0.;2],mean_escaped_energy:None,flux:None};
  for p in &frame.advance.state.particles{rows.entry(p.species).or_insert_with(||empty(p.species)).remaining+=1;}
- for e in &frame.escaped{let v=e.speed;if !v.is_finite()||v<0.||!e.energy.is_finite()||!e.momentum.iter().all(|x|x.is_finite()){return Err("Invalid escaped record")}
+ for e in &frame.escaped{let v=e.speed;if !v.is_finite()||v<0.||!e.energy.is_finite()||e.energy<0.||!e.momentum.iter().all(|x|x.is_finite()){return Err("Invalid escaped record")}
   if v<edges[0]{escaped.below+=1}else if v>=*edges.last().unwrap(){escaped.above+=1}else{escaped.counts[edges.partition_point(|x|*x<=v)-1]+=1}
   let z=rows.entry(e.particle.species).or_insert_with(||empty(e.particle.species));z.escaped+=1;z.energy+=e.energy;for k in 0..2{z.momentum[k]+=e.momentum[k]}
  }
  for z in rows.values_mut(){z.mean_escaped_energy=(z.escaped>0).then(||z.energy/z.escaped as f64);z.flux=pressure([z.escaped as f64],frame.advance.elapsed,[frame.aperture[1]-frame.aperture[0]])?.map(|x|x[0]);}
  Ok(EffusionSummary{bulk,escaped,species:rows.into_values().collect()})
+}
+#[derive(Clone,Debug)]
+pub struct IdealEffusion{pub dimension:u8,pub flux:f64,pub bulk_mean_energy:f64,pub mean_escaped_energy:Option<f64>}
+pub fn ideal_effusion_reference(number_density:f64,kt:f64,m:f64,dimension:u8)->Checked<IdealEffusion>{
+ if !bounded(number_density,0.,1e12)||!bounded(kt,0.,1e6)||!bounded(m,1e-6,1e6)||![2,3].contains(&dimension){return Err("Invalid effusion reference")}
+ let sigma=kt.sqrt()/m.sqrt();Ok(IdealEffusion{dimension,flux:number_density*sigma/(2.*std::f64::consts::PI).sqrt(),bulk_mean_energy:dimension as f64*kt/2.,mean_escaped_energy:(kt>0.).then(||(dimension+1)as f64*kt/2.)})
+}
+pub fn effusion_scaled_speed_density(z:f64,dimension:u8)->Checked<f64>{
+ if !z.is_finite()||z<0.||![2,3].contains(&dimension){return Err("Invalid scaled speed")}
+ if z==0.||z>40.{return Ok(0.)}
+ Ok((if dimension==2{(2./std::f64::consts::PI).sqrt()}else{0.5})*z.powi(dimension as i32)*(-z*z/2.).exp())
 }
 #[cfg(test)]mod tests{
  use super::*;
@@ -393,5 +404,17 @@ pub fn effusion_summary(frame:&EffusionAdvance,edges:&[f64])->Checked<EffusionSu
   }
   assert!((counts[0]as f64/counts[1]as f64-2.).abs()<0.3);
   let g=[Preparation{count:12,m:1.,r:0.1,kt:1.,species:0,side:0},Preparation{count:12,m:4.,r:0.1,kt:1.,species:1,side:0}];let a=prepare_effusion([10.,10.],[3.,7.],&g,42).unwrap();assert_eq!(a,prepare_effusion([10.,10.],[3.,7.],&g,42).unwrap());let b=advance_effusion(&a.0,5.,10000).unwrap();assert_eq!(b.advance.status,Status::Complete);check_open(&b);
+ }
+
+ #[test]fn exact_aperture_fixtures(){
+  let a=ideal_effusion_reference(1.,1.,1.,2).unwrap();let b=ideal_effusion_reference(1.,1.,4.,3).unwrap();near(a.flux/b.flux,2.,"Graham ratio");assert_eq!(a.mean_escaped_energy,Some(1.5));assert_eq!(b.mean_escaped_energy,Some(2.));near(effusion_scaled_speed_density(1.,2).unwrap(),0.48394144903828673,"chi3");near(effusion_scaled_speed_density(1.,3).unwrap(),0.3032653298563167,"chi4");assert!(ideal_effusion_reference(1.,1.,1.,4).is_err());
+  let lines=include_str!("../../oracle/effusion-fixtures.txt");assert_eq!(lines.lines().count(),28);
+  for line in lines.lines(){let f:Vec<_>=line.split('|').collect();let ap=vals(f[1]);let a=vals(f[2]);let mut p=ep(42,a[2],a[3],a[4],a[5],a[1]);p.1.m=a[0];
+   let r=advance_effusion(&es(vec![p],[ap[0],ap[1]]),a[6],100).unwrap_or_else(|e|panic!("{}: {}",f[0],e));
+   assert_eq!(r.advance.status,if f[3]=="complete"{Status::Complete}else{Status::Ambiguous},"{}",f[0]);assert_eq!(r.escaped.len(),f[9].parse::<usize>().unwrap(),"{}",f[0]);
+   let p=if let Some(e)=r.escaped.first(){&e.particle}else{&r.advance.state.particles[0]};compare(&[p.x[0],p.x[1],p.v[0],p.v[1]],&vals(f[7]),f[0]);check_open(&r);
+   if f[4]=="none"{assert!(r.advance.events.is_empty(),"{}",f[0]);near(r.advance.elapsed,f[6].parse().unwrap(),f[0]);}
+   else{assert_eq!(r.advance.events.len(),1,"{}",f[0]);let e=&r.advance.events[0];assert_eq!(e.contact.kind,match f[4]{"wall"=>Kind::Wall,"rim"=>Kind::Rim,_=>Kind::Escape},"{}",f[0]);assert_eq!(e.contact.wall,if f[5]=="-1"{NONE}else{f[5].parse().unwrap()});near(e.elapsed,f[6].parse().unwrap(),f[0]);compare(&e.impulse,&vals(f[8]),f[0]);}
+  }
  }
 }

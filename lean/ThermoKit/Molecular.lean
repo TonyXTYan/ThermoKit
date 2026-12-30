@@ -199,4 +199,58 @@ theorem discriminant_cross (x v : Vec K) (r : K) :
       dot x v ^ 2 - dot v v * (dot x x-r^2) := by
   have h := cross_dot_identity x v
   grind
+/-- Exact clear centre-plane crossing reference for a resolved, isolated
+particle. The runtime additionally checks solid-segment/rim/particle contacts. -/
+def escapeTime (x y vx vy width lo hi r dt : Rat) : Option Rat :=
+  if vx > 0 ∧ x ≤ width then
+    let t := (width-x)/vx
+    if 0 ≤ t ∧ t ≤ dt ∧ lo+r < y+vy*t ∧ y+vy*t < hi-r then some t else none
+  else none
+
+theorem escapeTime_clear (x y vx vy width lo hi r dt t : Rat)
+    (h : escapeTime x y vx vy width lo hi r dt = some t) :
+    vx > 0 ∧ 0 ≤ t ∧ t ≤ dt ∧ lo+r < y+vy*t ∧ y+vy*t < hi-r ∧ x+vx*t=width := by
+  unfold escapeTime at h
+  split at h
+  next hv =>
+    dsimp only at h
+    split at h
+    next hc =>
+      injection h with ht
+      subst t
+      have hn : vx ≠ 0 := by grind
+      have he := plane_impact_time (width-x) vx hn
+      grind
+    next => contradiction
+  next => contradiction
+
+/-- Stable-order extraction of marked escaping records. The flag is a checked
+crossing event; the value can be energy or either momentum component. -/
+def splitEscapes : List (Bool × Rat) → List Rat × List Rat
+  | [] => ([],[])
+  | (b,e)::xs =>
+    let (remain,escaped) := splitEscapes xs
+    if b then (remain,e::escaped) else (e::remain,escaped)
+
+theorem splitEscapes_count (xs : List (Bool × Rat)) :
+    (splitEscapes xs).1.length + (splitEscapes xs).2.length = xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    rcases x with ⟨b,e⟩
+    cases b <;> simp [splitEscapes] <;> grind
+
+theorem splitEscapes_ledger (xs : List (Bool × Rat)) :
+    (splitEscapes xs).1.sum + (splitEscapes xs).2.sum = (xs.map Prod.snd).sum := by
+  induction xs with
+  | nil => simp [splitEscapes] <;> grind
+  | cons x xs ih =>
+    rcases x with ⟨b,e⟩
+    cases b <;> simp [splitEscapes] <;> grind
+
+theorem splitEscapes_example : splitEscapes [(true,2),(false,3),(true,5)] = ([3],[2,5]) := by decide
+
+theorem escape_example : escapeTime 8 5 2 0 10 4 6 (1/2) 1 = some 1 := by simp [escapeTime] <;> grind
+
+theorem rim_tangent_not_clear : escapeTime 8 (9/2) 2 0 10 4 6 (1/2) 1 = none := by simp [escapeTime] <;> grind
 end ThermoKit.Molecular

@@ -142,7 +142,7 @@ measured optimisation, not offered as a substitute for correctness.
 - `python3 oracle/molecular.py`: 55 independently generated exact SymPy
   event fixtures (direct quadratic root, independent rational impulse),
   3 symbolic conservation identities, 8 seeded preparation rows.
-- `node --test tests/molecular-collisions.test.mjs`: 11 tests, all event
+- `node --test tests/molecular-collisions.test.mjs`: 11 closed tests, all event
   timestamps/tags, full states and impulse ledger, seeded preparation,
   split stepping, initial contact/grazing, mirrored coupled tie and
   statistical/analytic pressure. Both native ports also execute 800 deterministic
@@ -156,12 +156,12 @@ measured optimisation, not offered as a substitute for correctness.
   independently verifies 5,001 exact rational signs of stored operands.
   The original large-coordinate false impulse regression is included.
 - `cargo test --manifest-path rust/Cargo.toml`: native pinned Rust 1.85.1,
-  46 tests including the same molecular event and preparation fixtures.
+  49 tests including the same molecular event and preparation fixtures.
 - `julia --startup-file=no oracle/molecular_reference.jl`: 369 independent
   256-bit precision certificate assertions on fixture mass/energy/momentum
   and isolated collision; not a third production scheduler.
 - `cd lean && lake build && lake env lean Check.lean`: pinned Lean 4.36.0,
-  132 audited repo theorems including 27 explicit molecular theorems: actual scalar/
+  141 audited repo theorems including 33 explicit molecular theorems: actual scalar/
   vector impulse conservation, normal reversal, tangent, wall/partition,
   drift, quadratic/plane event time, exact earliest, bounded fuel and exact
   contact-resource overlap guard, and unnormalised exact cross-product
@@ -184,8 +184,9 @@ measured optimisation, not offered as a substitute for correctness.
   does not prove equilibration or the thermodynamic limit. One-disc exact
   flux test includes finite radius effective travel distance.
 
-Remaining #24: 3D and general volumetric pressure, real aperture/effusion
-with escaped-particle/energy records and regime validation, optional friction
+The [molecular effusion continuation](molecular-effusion.md) adds a 2D
+right-wall aperture and escaped-particle/energy ledgers with separate initial
+flux validation. Remaining #24: 3D and general volumetric pressure, optional friction
 and thermal contact with energy accounting, coupled impacts, large-N
 optimisation and measured acceleration when suitable. Keep #23 dependent
 on agreed full prerequisite and independent review. No publication,

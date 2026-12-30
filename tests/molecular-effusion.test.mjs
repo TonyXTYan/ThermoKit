@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceMolecularGas,prepareEffusionGas,molecularEffusionSummary} from '../js/molecular-collisions.js';
+import {readFileSync} from 'node:fs';
+import {advanceMolecularGas,prepareEffusionGas,molecularEffusionSummary,idealEffusionReference,effusionScaledSpeedDensity} from '../js/molecular-collisions.js';
 const P=(id,x,y,vx,vy,r=.5,m=1,species=0)=>({id,x:[x,y],v:[vx,vy],r,m,species,side:0});
 const S=(particles,aperture=[4,6])=>({box:[10,10],t:0,particles,partition:null,aperture});
 const near=(a,b,msg='')=>assert.ok(Math.abs(a-b)<=2e-10*Math.max(1,Math.abs(b)),msg+' '+a+' vs '+b);
@@ -49,4 +50,15 @@ test('seeded accessible-centre preparation, real event effusion flux and energy'
  // Nonintersecting multi-disc preparation, deterministic seed and split ledger.
  const cfg={box:[10,10],aperture:[3,7],groups:[{side:0,species:0,count:12,m:1,r:.1,kT:1},{side:0,species:1,count:12,m:4,r:.1,kT:1}],seed:42};
  const a=prepareEffusionGas(cfg);assert.deepEqual(a,prepareEffusionGas(cfg));const b=advanceMolecularGas(a.state,5);assert.equal(b.status,'complete');check(b);
+});
+
+test('independent direct-quadratic exact aperture fixtures',()=>{
+ const a=idealEffusionReference(1,1,1,2),b=idealEffusionReference(1,1,4,3);near(a.flux/b.flux,2);assert.equal(a.meanEscapedEnergy,1.5);assert.equal(b.meanEscapedEnergy,2);near(effusionScaledSpeedDensity(1,2),.48394144903828673);near(effusionScaledSpeedDensity(1,3),.3032653298563167);assert.throws(()=>idealEffusionReference(1,1,1,4));
+ const parse=s=>s.split(',').map(Number),lines=readFileSync(new URL('../oracle/effusion-fixtures.txt',import.meta.url),'utf8').trim().split('\n');assert.equal(lines.length,28);
+ for(const line of lines){
+  const [name,ap,input,status,kind,wall,time,end,imp,escaped]=line.split('|'),[m,r,x,y,vx,vy,dt]=parse(input);
+  const result=advanceMolecularGas(S([P(42,x,y,vx,vy,r,m)],parse(ap)),dt);assert.equal(result.status,status,name);assert.equal(result.escaped.length,+escaped,name);
+  const p=result.escaped[0]??result.state.particles[0];[...p.x,...p.v].forEach((v,k)=>near(v,parse(end)[k],name));check(result);
+  if(kind==='none'){assert.equal(result.events.length,0,name);near(result.elapsed,+time,name)}else{assert.equal(result.events.length,1,name);const e=result.events[0];assert.equal(e.kind,kind,name);assert.equal(e.wall,+wall,name);near(e.elapsed,+time,name);e.impulse.forEach((v,k)=>near(v,parse(imp)[k],name))}
+ }
 });
