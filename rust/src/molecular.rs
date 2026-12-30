@@ -43,14 +43,20 @@ pub fn totals(s:&State)->(f64,V){
 }
 fn sweep(a:&Particle,b:&Particle,dt:f64)->Checked<Option<(f64,V)>>{
  let x=sub(a.x,b.x);let v=sub(a.v,b.v);let rad=a.r+b.r;let distance=norm(x);let d=snap(distance,rad);
- if d<=rad{return Ok(Some((0.,if d==0.{[1.,0.]}else{unit(x)})))}
  let speed=norm(v);if speed==0.{return Ok(None)}
- let u=unit(v);let along=-dot(x,u);if along<=0.{return Ok(None)}
- let c=[(x[0]*u[1]-x[1]*u[0])*u[1],(x[1]*u[0]-x[0]*u[1])*u[0]];
- let raw_miss=norm(c);let band=16.*f64::EPSILON*rad;
- let half=if (raw_miss-rad).abs()<=band{
-  let bound=rad*(2.*band/rad+band*band/(rad*rad)).sqrt();
-  if v[0]!=0.&&v[1]!=0.{if (along-bound)/speed<=dt{return Err("Unresolved near-tangent pair; rescale or use higher precision")}return Ok(None)}
+ let u=unit(v);let along=-dot(x,u);let cross=x[0]*u[1]-x[1]*u[0];let c=[cross*u[1],-cross*u[0]];
+ let raw_miss=cross.abs();
+ if v[0]!=0.&&v[1]!=0.{
+  let band=128.*f64::EPSILON*(a.x[0].abs()+a.x[1].abs()+b.x[0].abs()+b.x[1].abs()+rad);
+  if (raw_miss-rad).abs()<=band{
+   let bound=band.sqrt()*(2.*rad+band).sqrt();let travel=speed*dt;
+   if !(along+band<0.||along-bound-band>travel*(1.+128.*f64::EPSILON)){return Err("Unresolved near-tangent pair; rescale or use higher precision")}
+   return Ok(None)
+  }
+ }
+ if d<=rad{return Ok(Some((0.,if d==0.{[1.,0.]}else{unit(x)})))}
+ if along<=0.{return Ok(None)}
+ let half=if (raw_miss-rad).abs()<=16.*f64::EPSILON*rad{
   let k=if v[0]==0.{0}else{1};let aa=a.x[k];let bb=b.x[k];let d=aa-bb;let z=d-aa;let derr=(aa-(d-z))-(bb+z);
   let rr=rad-a.r;let rerr=(a.r-(rad-rr))+(b.r-rr);
   let gap=(rad-d.abs())+(rerr-d.signum()*derr);
@@ -255,5 +261,25 @@ pub fn speed_histogram(s:&State,edges:&[f64])->Checked<Histogram>{
   let pair=|y|State{size:[10.,10.],t:0.,partition:None,particles:vec![Particle{m:1.,r:0.5,x:[2.,y],v:[2.,0.],species:0,side:0},Particle{m:1.,r:0.5,x:[5.,2.],v:[0.,0.],species:1,side:0}]};
   assert!(advance(&pair(3.+2_f64.powi(-50)),2.,100).unwrap().events.is_empty());assert_eq!(advance(&pair(3.-2_f64.powi(-50)),2.,100).unwrap().events.len(),1);
   let mut q=pair(2.8);q.particles[0].x=[4.6,2.8];q.particles[0].v=[3.,4.];q.particles[1].x=[5.,5.];assert!(advance(&q,1.,100).unwrap_err().contains("Unresolved near-tangent"));
+ }
+
+ #[test]fn scaled_nonaxial_tangent_families(){
+  for id in 0_i32..1000{
+   let exp=-6+id%16;let w=2_f64.powi(exp);let large=id/16%2==1;
+   let p=(if id%4<2{1.}else{-1.})*(if large{5.}else{3.});let q=(if id%8<4{1.}else{-1.})*(if large{12.}else{4.});let h=if large{13.}else{5.};
+   let b=2_f64.powi((-20+id/32%13).min(exp-8));let r=h*b/2.;let v=[p*w/64.,q*w/64.];let bb=[w*(if id%3==0{3./8.}else{5./8.}),w/2.];
+   let make=|f:f64|State{size:[w,w],t:0.,partition:None,particles:vec![Particle{m:1.,r,x:[bb[0]-v[0]+q*b*f,bb[1]-v[1]-p*b*f],v,species:0,side:0},Particle{m:1.,r,x:bb,v:[0.,0.],species:1,side:0}]};
+   let tag=format!("tangent family {id}");let tangent=make(1.);
+   assert!(advance(&tangent,2.,100).unwrap_err().contains("Unresolved near-tangent"),"{tag}");
+   for sign in [-1.,1.]{let mut s=make(1.);let x=s.particles[0].x[0];s.particles[0].x[0]=f64::from_bits(if sign*q>0.{x.to_bits()+1}else{x.to_bits()-1});assert!(advance(&s,2.,100).unwrap_err().contains("Unresolved near-tangent"),"{tag}");}
+   assert!(advance(&tangent,0.5,100).unwrap().events.is_empty(),"{tag}");
+   let hit=advance(&make(15./16.),2.,100).unwrap();let miss=advance(&make(17./16.),2.,100).unwrap();
+   assert_eq!(hit.status,Status::Complete,"{tag}");assert_eq!(hit.events.len(),1,"{tag}");assert_eq!(hit.events[0].contact.kind,Kind::Pair);
+   let speed=norm(v);let chord=h*b*31_f64.sqrt()/16.;near(hit.events[0].elapsed,1.-chord/speed,&tag);
+   assert!((norm(hit.events[0].impulse)-speed*31_f64.sqrt()/16.).abs()<=1e-6*speed,"{tag}");
+   assert_eq!(miss.status,Status::Complete,"{tag}");assert!(miss.events.is_empty(),"{tag}");
+  }
+  let s=State{size:[1000.,1000.],t:0.,partition:None,particles:vec![Particle{m:1.,r:5.*2_f64.powi(-21),x:[497.00000381469727,595.999997138977],v:[3.,4.],species:0,side:0},Particle{m:1.,r:5.*2_f64.powi(-21),x:[500.,600.],v:[0.,0.],species:1,side:0}]};
+  assert!(advance(&s,2.,100).unwrap_err().contains("Unresolved near-tangent"));
  }
 }

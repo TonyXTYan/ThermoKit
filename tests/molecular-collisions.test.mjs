@@ -124,3 +124,31 @@ test('resolved endpoint, no premature reflection, and grazing reliability',()=>{
  assert.equal(advanceMolecularGas({...base,particles:pair(3-2**-50)},2).events.length,1);
  assert.throws(()=>advanceMolecularGas({...base,particles:[particle([1,.5,4.6,2.8,3,4,0,0]),particle([1,.5,5,5,0,0,1,0])]},1),/Unresolved near-tangent/);
 });
+
+// Exact dyadic positions, Pythagorean direction and radius, independent
+// analytic closest approach: at t=1, offset=(q,-p)*b, length=h*b.
+test('1000 scaled nonaxial tangent families and one-ULP inward/outward',()=>{
+ const bits=new DataView(new ArrayBuffer(8));
+ const adjacent=(x,sign)=>{bits.setFloat64(0,x);bits.setBigUint64(0,bits.getBigUint64(0)+BigInt(sign));return bits.getFloat64(0)};
+ for(let id=0;id<1000;id++){
+  const exp=-6+id%16,W=2**exp,large=Math.floor(id/16)%2===1;
+  const p=(id%4<2?1:-1)*(large?5:3),q=(id%8<4?1:-1)*(large?12:4),h=large?13:5;
+  const b=2**Math.min(-20+Math.floor(id/32)%13,exp-8),r=h*b/2,v=[p*W/64,q*W/64],B=[W*(id%3===0?3/8:5/8),W/2];
+  const make=f=>({box:[W,W],t:0,partition:null,particles:[particle([1,r,B[0]-v[0]+q*b*f,B[1]-v[1]-p*b*f,...v,0,0]),particle([1,r,...B,0,0,1,0])]});
+  const tangent=make(1),label='tangent family '+id;
+  assert.throws(()=>advanceMolecularGas(tangent,2),/Unresolved near-tangent/,label);
+  for(const sign of [-1,1]){
+   const s=make(1);s.particles[0].x[0]=adjacent(s.particles[0].x[0],sign*Math.sign(q));
+   assert.throws(()=>advanceMolecularGas(s,2),/Unresolved near-tangent/,label);
+  }
+  assert.equal(advanceMolecularGas(tangent,.5).events.length,0,label);
+  const hit=advanceMolecularGas(make(15/16),2),miss=advanceMolecularGas(make(17/16),2);
+  assert.equal(hit.status,'complete',label);assert.equal(hit.events.length,1,label);assert.equal(hit.events[0].kind,'pair',label);
+  const speed=Math.hypot(...v),chord=h*b*Math.sqrt(31)/16;
+  near(hit.events[0].elapsed,1-chord/speed,label);
+  assert.ok(Math.abs(Math.hypot(...hit.events[0].impulse)-speed*Math.sqrt(31)/16)<=1e-6*speed,label);
+  assert.equal(miss.status,'complete',label);assert.equal(miss.events.length,0,label);
+ }
+ const s={box:[1000,1000],t:0,partition:null,particles:[particle([1,5*2**-21,497.00000381469727,595.999997138977,3,4,0,0]),particle([1,5*2**-21,500,600,0,0,1,0])]};
+ assert.throws(()=>advanceMolecularGas(s,2),/Unresolved near-tangent/);
+});

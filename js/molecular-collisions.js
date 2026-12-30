@@ -71,18 +71,26 @@ function pressure(v,elapsed,length){
 // stored-coordinate chord rather than silently erase a resolved near-graze.
 function unsnappedNearGraze(a,b,dt){
  const x=sub(a.x,b.x),v=sub(a.v,b.v),r=a.r+b.r,speed=Math.hypot(...v);
- if(!speed||Math.hypot(...x)<=r)return null;
- const u=v.map(z=>z/speed),along=-dot(x,u);if(along<=0)return null;
- const cross=x[0]*u[1]-x[1]*u[0],miss=Math.abs(cross),band=16*EPS*r;
- if(Math.abs(miss-r)>band)return null;
- // For non-axial near tangencies the rounded projection cannot certify the
- // sign of the tiny discriminant. Fail closed if the uncertain contact could
- // be in this interval, rather than invent a hit or silently cross it.
- const bound=r*Math.sqrt(2*band/r+band*band/(r*r));
+ if(!speed)return null;
+ const scale=Math.max(...v.map(Math.abs)),scaled=v.map(z=>z/scale),length=Math.hypot(...scaled),u=scaled.map(z=>z/length);
+ const along=-dot(x,u),cross=x[0]*u[1]-x[1]*u[0],miss=Math.abs(cross);
  if(v[0]!==0&&v[1]!==0){
-  valid((along-bound)/speed>dt,'Unresolved near-tangent pair; rescale or use higher precision');
-  return false;
+  // Both products in the projected cross can be large and nearly cancel.
+  // Guard at the input-coordinate scale (not radius scale), covering the
+  // two subtractions, scaled velocity normalization, products and sum.
+  const band=128*EPS*(Math.abs(a.x[0])+Math.abs(a.x[1])+Math.abs(b.x[0])+Math.abs(b.x[1])+r);
+  if(Math.abs(miss-r)<=band){
+   const bound=Math.sqrt(band)*Math.sqrt(2*r+band);
+   // Only skip when even the earliest plausible contact lies strictly
+   // beyond the interval, or the closest point is definitely behind.
+   const travel=speed*dt;
+   valid(along+band<0||along-bound-band>travel*(1+128*EPS),
+     'Unresolved near-tangent pair; rescale or use higher precision');
+   return false;
+  }
+  return null;
  }
+ if(Math.hypot(...x)<=r||along<=0||Math.abs(miss-r)>16*EPS*r)return null;
  // Axis-aligned subtraction of stored operands: two-difference/sum residual
  // captures a rounded-away perpendicular gap or radius increment.
  const k=v[0]===0?0:1,aa=a.x[k],bb=b.x[k],d=aa-bb,z=d-aa,derr=(aa-(d-z))-(bb+z);
