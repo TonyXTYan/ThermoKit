@@ -382,7 +382,8 @@ article .contact-tex { margin:12px auto; font-size:20px }
 #stat-actions button { flex:0 1 160px; min-height:44px; font-weight:600; background:var(--ink); color:var(--paper); border-color:var(--ink) }
 #stat-actions button:nth-child(2) { background:var(--paper); color:var(--ink) }
 #stat-actions button:hover { opacity:.85 }
-#stat-actions button:first-child:hover { background:var(--ink) }
+#stat-actions button:first-child:hover { background:var(--ink); color:var(--paper) }
+#stat-actions button:nth-child(2):hover { background:var(--paper); color:var(--ink) }
 @keyframes reveal { from { opacity:0; transform:translateY(-7px) } }
 @media(prefers-reduced-motion:no-preference) { .reveal { animation:reveal .28s ease-out } }
 .stat-options button[aria-pressed=false] { background:var(--well); border-color:var(--line); color:var(--text) }

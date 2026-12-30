@@ -261,6 +261,10 @@ def check_statistics(browser, mobile=False):
                 activate("#stat-actions button:first-child" if right else "#stat-actions button:last-child")
             assert "20 / 20" in page.inner_text("#energy")
             assert page.locator("#stat-actions button").count() == 1
+            if not mobile:
+                page.hover("#stat-actions button")
+                page.wait_for_timeout(300)
+                assert page.eval_on_selector("#stat-actions button", "b => getComputedStyle(b).color !== getComputedStyle(b).backgroundColor")
             activate("#stat-actions button")
             assert "Wiping cost" in page.get_attribute("#stage", "aria-label")
             activate("#stat-actions button")
