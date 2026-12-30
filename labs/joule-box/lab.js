@@ -184,38 +184,50 @@ function dab(cx, cy) {
     box.put(i, kind, t + K);
   }
 }
-/** The heat gun: 3 kW, on the clock of heat, over the squares under the brush. While the box stands still, each move of the hand gives a sixtieth of a second of it. */
+/**
+ * The heat gun: 3 kW, on the clock of heat, over the squares under the brush, shared out along the way that it has come since the last time.
+ * On a very fast clock it gives less: no square changes by more than about 50 K at once.
+ * While the box stands still, each move of the hand gives a sixtieth of a second of it.
+ */
+let heated = null;
 function blast(dt) {
   if (!drawing || !pointer || (ink !== "heat" && ink !== "cool")) return;
+  const a = heated ?? pointer, n = Math.max(1, Math.ceil(Math.hypot(pointer.x - a.x, pointer.y - a.y) / Math.max(1, size / 3)));
+  for (let s = 1; s <= n; s++) warm(a.x + (pointer.x - a.x) * s / n, a.y + (pointer.y - a.y) * s / n, dt / n);
+  heated = pointer;
+}
+function warm(cx, cy, dt) {
   const { box } = run, r = Math.max(size / 2, 1), under = [];
-  for (let y = Math.floor(pointer.y - r); y <= pointer.y + r; y++) for (let x = Math.floor(pointer.x - r); x <= pointer.x + r; x++)
-    if (x >= 0 && y >= 0 && x < box.w && y < box.h && (x + 0.5 - pointer.x) ** 2 + (y + 0.5 - pointer.y) ** 2 <= r * r + 0.1 && box.mat[box.at(x, y)] !== WALL) under.push(box.at(x, y));
+  for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++)
+    if (x >= 0 && y >= 0 && x < box.w && y < box.h && (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r + 0.1 && box.mat[box.at(x, y)] !== WALL) under.push(box.at(x, y));
   const solid = under.filter((i) => box.mat[i]), to = solid.length ? solid : under;
-  for (const i of to) if (ink === "heat" ? box.T[i] < 2600 : box.T[i] > 60) box.warm(i, (ink === "heat" ? 1 : -1) * 3000 * box.pace * dt / (solid.length ? to.length : to.length * 40));
+  for (const i of to) if (ink === "heat" ? box.T[i] < 2600 : box.T[i] > 60) box.warm(i, (ink === "heat" ? 1 : -1) * Math.min(3000 * box.pace * dt / (solid.length ? to.length : to.length * 40), 50 * box.cap[i]));
 }
 
-/** The brush goes down at a place, moves with or without drawing, and comes up. A finger, a mouse and the keys all do it through these. */
-function down(at) {
-  drawing = true;
-  pointer = at;
+/** The brush goes down at a place, moves with or without drawing, and comes up. A finger, a mouse and the keys all do it through these, and only what put it down lifts it: `drawing` is "hand" or "keys". */
+function down(at, by) {
+  if (drawing) return;
+  drawing = by;
+  pointer = at; heated = null;
   if (ink === "probe") move(true);
   else { remember(true); stroke(pointer, pointer); if (!playing) blast(1 / 60); }
   draw();
+  if (!playing) read();
 }
 function along(to) {
   if (drawing) { if (ink === "probe") { pointer = to; move(false); } else if (ink !== "heat" && ink !== "cool") stroke(pointer, to); }
   pointer = to;
   if (!playing) { blast(1 / 60); draw(); read(); }
 }
-function up() { drawing = false; tell(); }
+function up(by) { if (drawing !== by) return; drawing = false; tell(); }
 canvas.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   canvas.focus({ preventScroll: true });
   canvas.setPointerCapture(e.pointerId);
-  down(square(e));
+  down(square(e), "hand");
 });
 canvas.addEventListener("pointermove", (e) => along(square(e)));
-for (const type of ["pointerup", "pointercancel"]) canvas.addEventListener(type, (e) => { up(); if (e.pointerType !== "mouse") setTimeout(() => { if (!drawing) { pointer = null; read(); } }, 2500); });
+for (const type of ["pointerup", "pointercancel"]) canvas.addEventListener(type, (e) => { up("hand"); if (e.pointerType !== "mouse") setTimeout(() => { if (!drawing) { pointer = null; read(); } }, 2500); });
 canvas.addEventListener("pointerleave", (e) => { if (!drawing && e.pointerType === "mouse") { pointer = null; read(); draw(); } });
 // With the keys: the arrows move the brush, four squares at a time with Shift, and Enter holds it down.
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -223,12 +235,12 @@ canvas.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || (e.key !== "Enter" && !ARROWS[e.key])) return;
   e.preventDefault();
   const { w, h } = run.box, at = pointer ?? { x: (w >> 1) + 0.5, y: (h >> 1) + 0.5 };
-  if (e.key === "Enter") { if (!drawing) down(at); return; }
+  if (e.key === "Enter") { down(at, "keys"); return; }
   const [x, y] = ARROWS[e.key].map((n) => n * (e.shiftKey ? 4 : 1)), inside = (n, most) => Math.max(0.5, Math.min(most - 0.5, n));
   along({ x: inside(at.x + x, w), y: inside(at.y + y, h) });
 });
-canvas.addEventListener("keyup", (e) => { if (e.key === "Enter" && drawing) up(); });
-canvas.addEventListener("blur", () => { if (drawing) up(); });
+canvas.addEventListener("keyup", (e) => { if (e.key === "Enter") up("keys"); });
+canvas.addEventListener("blur", () => up("keys"));
 let held = 0;
 function move(pick) { // the nearest thermometer follows the finger
   if (pick) held = probes.map(([x, y], n) => [Math.hypot(x + 0.5 - pointer.x, y + 0.5 - pointer.y), n]).sort((a, b) => a[0] - b[0])[0][1];
