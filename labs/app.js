@@ -3,7 +3,7 @@ import { outletLiquid } from "./plant-response.js";
 import { settingsLink } from "./settings-link.js";
 import { latticeInput } from "./lattice-input.js";
 import { designNote } from "./designs.js";
-import { statViews, statControls, statSync, statRender, bindInspection } from "./stat-ui.js";
+import { statViews, statControls, statSync, statRender, statActions, bindInspection } from "./stat-ui.js";
 import { navigation } from "./navigation.js";
 import { systemMath, balance, systemSummary, systemGuides } from "./system-ui.js";
 import { nextHeat } from "./heat.js";
@@ -801,6 +801,7 @@ function renderLab() {
     statRender(run,plot,showMath,updateValues);
     if (run.recording) fillTrack(time);
     if (demo.name==="lattice") brush.drawCursor(run);
+    if (demo.moves) statActions(demo.moves(run.frame),move);
     if (demo.params.compute) {
       const field = $("#stat-compute-label");
       const status = run.frame.backend ? "Last sweep · "+run.frame.backend
@@ -926,6 +927,17 @@ $("#controls").onkeydown = event => {
 };
 for (const svg of [stage,$("#chart")]) bindInspection(svg, () => ({demo,plot,params:run.params}),change);
 const brush = latticeInput(stage,$("#chart"),()=>({run,plot}),change,render);
+// A move of a game, or a shake, which is a fresh sample that plays at once.
+function move(key) {
+  if (key==="shake") {
+    playing = true;
+    $("#resample").click();
+    return;
+  }
+  run.frame.act(key);
+  run.seek(run.t);
+  render();
+}
 $("#resample").onclick = () => {
   run.close();
   run = galleryRun(demo,run.params,{seed:(run.sample+1)>>>0});
@@ -1324,7 +1336,7 @@ function tick(now) {
         }
         // A fresh sample may arrive only twice per second. Keep the
         // labels steady between samples, except for continuous motion.
-        const animated = !demo.stats || demo.name==="mixing" || run.params.speed==="slow";
+        const animated = !demo.stats || demo.clock.smooth || demo.name==="mixing" || run.params.speed==="slow";
         const index = t => Math.floor(t/demo.clock.step+1e-9);
         if (animated || !playing || index(previous)!==index(run.t)) render();
       } else if (motion && demo === temperature) drawStage(run.frame);
