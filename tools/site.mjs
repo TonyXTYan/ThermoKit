@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { runInThisContext } from "node:vm";
 import { labs } from "../labs/models.js";
 import { crop, frames } from "../labs/thumbnails.js";
-import { abstract, base, below, belowCss, checks, css, dress, dressed, finder, fonts, foot, intro, introScript, known, list, listScript, look, proved, readMore, reads, related, share, viewScript } from "./pages/parts.mjs";
+import { abstract, base, below, belowCss, checks, css, dress, dressed, finder, fonts, foot, intro, introScript, known, list, listScript, look, over, proved, readMore, reads, related, share, viewScript } from "./pages/parts.mjs";
 import { take } from "./pages/assets.mjs";
 import { changes } from "./pages/dates.mjs";
 import { docs, proofs } from "./reads.mjs";
@@ -64,8 +64,8 @@ function relate() {
     const name = location.hash.slice(1).split("?")[0];
     const its = document.querySelector(`template[data-of="${CSS.escape(name)}"]`) ?? document.querySelector("template[data-of]");
     const parts = its.content.cloneNode(true);
-    for (const it of document.querySelectorAll("a.all-labs ~ .read")) it.remove();
-    document.querySelector("a.all-labs").after(...parts.querySelectorAll(".read"));
+    for (const it of document.querySelectorAll("#lab-bar .read")) it.remove();
+    document.querySelector("#lab-bar .told").after(...parts.querySelectorAll(".read"));
     document.getElementById("its-related").replaceChildren(parts);
   };
   addEventListener("hashchange", () => {
@@ -74,6 +74,13 @@ function relate() {
   });
   open();
 }
+
+/** What belongs to this page alone in the style of its bar: the list of labs, in the same words as the buttons beside it. */
+const OWN = `.embed .below, .embed > .intro { display: none; }
+.intro { border-top: 0; background: var(--paper); border-bottom: 1px solid var(--line); }
+#lab-bar > .intro { position: sticky; top: 49px; z-index: 3; }
+#lab-bar #lab-picker { width: auto; max-width: 190px; height: 36px; margin: 0 6px 0 0; padding: 0 6px; font: inherit; font-size: 15px; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: var(--corner); text-overflow: ellipsis; }
+`;
 
 /** Where to read more about a lab: the part of the documentation about it, and what Lean has proved. */
 export const reading = (name) => {
@@ -162,15 +169,17 @@ ${introScript()}
 
   // The labs. Their page is the offline file, so whatever is checked there holds here.
   const app = read("dist/index.html");
-  const opener = /<button class="brand" id="gallery-open"[^>]*>([\s\S]*?)<\/button>/;
-  if (app.split(opener).length !== 3 || app.split("<noscript>").length !== 2) throw new Error("dist/index.html has changed: tools/site.mjs looks for its button for all labs, and its <noscript>");
+  const [title] = /<div class="intro">[\s\S]*?<\/div>/.exec(app) ?? [];
+  if (!title || app.split("<noscript>").length !== 2) throw new Error("dist/index.html has changed: tools/site.mjs looks for the name of the lab under its bar, and its <noscript>");
+  // The bar that every lab has, with ThermoKit's own list of labs and menus in it. The name of the lab stays under it. The button for all labs is a link there.
+  const picker = '<select id="lab-picker" aria-label="Lab" title="Go to another lab"></select>';
+  const page = over({ page: app, kit: KIT, home: "../", look, id: "gallery-open", own: [picker, ["guide", "Guide", "What to try, and the model"], ["view-options", "View", "Pictures, panel and text"], ["export-options", "Export", "Link, pictures and data"]] })
+    .replace("</header>", () => `</header>\n${title}`);
   const bottom = below({ kit: KIT, name: "", links: LINKS }).replace(/(<div class="below"[^>]*>)/, `$1\n<div id="its-related"></div>`);
   const templates = names.map((name) => `<template data-of="${name}">${reads(reading(name))}${readMore(reading(name))}${related({ kit: KIT, name, card: card("../", "") })}</template>`).join("\n");
-  put("lab/index.html", app
-    .replace(opener, (_, words) => `<a class="brand all-labs" id="gallery-open" href="../" title="All ThermoKit labs">${words.replace(/ThermoKit\s*$/, "All labs")}</a>`)
+  put("lab/index.html", page
     .replace("<head>", () => `<head>\n<script>(${String(agree)})();\n(${String(share)})("thermokit.view");</script>`)
-    .replace("</head>", () => `<style>\n${belowCss()}.embed .below { display: none; }\n</style>\n${viewScript()}\n</head>`)
-    .replace(/(<button id="export-options"[\s\S]*?<\/button>)/, (its) => `${its}\n${look}`)
+    .replace("</head>", () => `<style>\n${belowCss()}${OWN}\n</style>\n${viewScript()}\n</head>`)
     .replace("<noscript>", () => `${bottom}\n${templates}\n<script>(${String(relate)})();</script>\n<noscript>`));
   take({ root: fileURLToPath(root), files: [["media/intro-960.mp4"], ["media/intro-960.webp"]], out });
   mkdirSync(join(out, "intro"), { recursive: true });

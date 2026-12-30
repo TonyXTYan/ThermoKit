@@ -57,6 +57,11 @@ test("the labs are the offline file with one way back, and related labs for each
   const offline = readFileSync(new URL("../dist/index.html", import.meta.url), "utf8");
   assert.equal(app.split('id="gallery-open" href="../"').length, 2);
   assert.doesNotMatch(app, /<button[^>]*id="gallery-open"/);
+  // The bar is the one of every kit, with ThermoKit's list of labs and its menus before the tools.
+  const [, bar] = /<header id="lab-bar"[^>]*>([\s\S]*?)<\/header>/.exec(app);
+  const places = ['class="all"', 'class="own"', 'id="lab-picker"', 'id="guide"', 'id="view-options"', 'id="export-options"', 'class="tool link"', 'class="tool side"', 'class="tool full"', 'class="look"'].map((it) => bar.indexOf(it));
+  assert.ok(!places.includes(-1));
+  assert.deepEqual(places, [...places].sort((a, b) => a - b));
   // The whole of its script is there as it was tested.
   const code = offline.slice(offline.lastIndexOf("<script>"));
   assert.ok(app.endsWith(code));
