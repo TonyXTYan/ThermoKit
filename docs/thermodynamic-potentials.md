@@ -1,0 +1,3 @@
+# Thermodynamic potentials and mixture equilibrium (draft scope)
+
+Grouped headless #32/#36 slice: explicit reference ideal-gas extensive U(S,V,N), conjugates and natural-variable potential gradients/Hessians, reversible path comparisons; ideal binary activities and symmetric regular-solution nonideal/free-energy stability/coexistence with bounded numerical certification. Explicit independent finite-orbital grand canonical bridge separate from phenomenological EOS. No existing lab/UI/Pages changes, no dependency on unmerged #45, dynamic membrane #37 and reaction/transport beyond scope. Exact main base c5a86aeffafc6d94127040a65b2b5e0ba5588a66.
