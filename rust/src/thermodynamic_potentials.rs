@@ -51,7 +51,7 @@ pub struct Differential{pub terms:[Option<f64>;3],pub total:Option<f64>}
 pub fn potential_differential(state:&IdealState,kind:usize,delta:[f64;3])->Checked<Differential>{
  if kind>=4||delta.iter().any(|&v|!bounded(v,-1e120,1e120)){return Err("Invalid potential differential")}
  let terms=std::array::from_fn(|i|if delta[i]==0.{Some(0.)}else{factor(state.natural[kind].gradient[i],&[delta[i]])});
- let total=terms.iter().copied().collect::<Option<Vec<_>>>().map(sum);Ok(Differential{terms,total})
+ let total=if terms.iter().any(Option::is_none){None}else{Some(sum((0..3).flat_map(|i|{if delta[i]==0.{[0.,0.]}else{let(p,e)=product_error(state.natural[kind].gradient[i].unwrap(),delta[i]);[p,e]}})))};Ok(Differential{terms,total})
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum PathKind{Isochoric,Isothermal,Isobaric,Adiabatic}
@@ -83,7 +83,7 @@ pub fn reversible_ideal_routes(initial:&IdealState,end_pressure:f64,end_volume:f
  let corner1=ideal_thermodynamic_state(Basis::TVN{kt:end_pressure*a.v/n,v:a.v},n,r)?;
  let corner2=ideal_thermodynamic_state(Basis::TVN{kt:a.p*end_volume/n,v:end_volume},n,r)?;
  let du=prod(&[r.cv,n,end.kt-a.kt]);let ds=prod(&[n,sum([r.cv*log_ratio(a.kt,end.kt),log_ratio(a.v,end.v)])]);let w1=prod(&[end_pressure,end_volume-a.v]);let w2=prod(&[a.p,end_volume-a.v]);
- Ok(Routes{start:a,end,volume_first:Route{corner:corner1,w:w1,q:du+w1},pressure_first:Route{corner:corner2,w:w2,q:du+w2},du,ds})
+ Ok(Routes{start:a,end,volume_first:Route{corner:corner2,w:w2,q:du+w2},pressure_first:Route{corner:corner1,w:w1,q:du+w1},du,ds})
 }
 fn log_sum(logs:&[f64])->f64{let m=logs.iter().copied().fold(f64::NEG_INFINITY,f64::max);if m==f64::NEG_INFINITY{m}else{m+sum(logs.iter().map(|v|(v-m).exp())).ln()}}
 fn exp_visible(l:Option<f64>)->Option<f64>{l.and_then(|l|{let a=l.exp();(a.is_finite()&&a>0.).then_some(a)})}

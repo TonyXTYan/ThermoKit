@@ -47,7 +47,8 @@ export function idealThermodynamicState({basis='TVN',kT,V,N,S,P,reference:ref}={
 export function potentialDifferential(state,kind,delta){
  const g=state?.natural?.[kind]?.gradient;check(Array.isArray(g)&&Array.isArray(delta)&&delta.length===3&&Array.from({length:3},(_,i)=>Object.hasOwn(delta,i)&&bounded(delta[i],-1e120,1e120)).every(Boolean),'Invalid potential differential');
  const terms=g.map((v,i)=>delta[i]===0?0:factor(v,delta[i]));
- return {terms,total:terms.includes(null)?null:finite(sum(terms))};
+ const expansion=terms.includes(null)?null:g.flatMap((v,i)=>delta[i]===0?[0]:productError(v,delta[i]));
+ return {terms,total:expansion===null?null:finite(sum(expansion))};
 }
 // Standard reversible legs of a fixed positive sample. target = V except
 // isochoric target = kT. Work/heat are path quantities, not state functions.
@@ -72,7 +73,7 @@ export function reversibleIdealRoutes({initial,endPressure,endVolume}={}){
  const corner1=idealThermodynamicState({basis:'TVN',kT:endPressure*a.V/a.N,V:a.V,N:a.N,reference:a.reference}),corner2=idealThermodynamicState({basis:'TVN',kT:a.P*endVolume/a.N,V:endVolume,N:a.N,reference:a.reference});
  const dU=prod(a.reference.cv,a.N,end.kT-a.kT),dS=prod(a.N,sum([a.reference.cv*logRatio(a.kT,end.kT),logRatio(a.V,end.V)]));
  const W1=prod(endPressure,endVolume-a.V),W2=prod(a.P,endVolume-a.V);
- return {start:a,end,volumeFirst:{corner:corner1,W:W1,Q:dU+W1},pressureFirst:{corner:corner2,W:W2,Q:dU+W2},dU,dS};
+ return {start:a,end,volumeFirst:{corner:corner2,W:W2,Q:dU+W2},pressureFirst:{corner:corner1,W:W1,Q:dU+W1},dU,dS};
 }
 // Binary symmetric regular solution at fixed kT and pressure. interaction =
  // excess Gibbs energy coefficient per particle; zero = ideal mixture.

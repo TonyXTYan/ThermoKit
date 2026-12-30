@@ -43,6 +43,7 @@ test('state exactness, natural gradients/Hessians and extensivity',()=>{
   }
  }
  const d=potentialDifferential(a,'U',[.1,.2,.3]);near(d.total,a.kT*.1-a.P*.2+a.mu*.3);
+ const cancelled=idealThermodynamicState({kT:3,V:3,N:2});assert.equal(potentialDifferential(cancelled,'U',[4503599627370497,6755399441055745,0]).total,1);assert.equal(potentialDifferential(cancelled,'U',[-4503599627370497,-6755399441055745,0]).total,-1);
 });
 test('reversible paths agree with existing monatomic model, closed-state vs heat/work',()=>{
  for(const dim of [2,3]){
@@ -52,8 +53,9 @@ test('reversible paths agree with existing monatomic model, closed-state vs heat
    const target=kind==='isochoric'?500:8,o=process(old,kind,target),r=reversibleIdealPath({initial,kind,target:kind==='isochoric'?R*target:target});
    near(r.end.kT,R*o.T,kind);near(r.W,o.W,kind);near(r.Q,o.Q,kind);near(r.dU,o.dU,kind);near(r.dS,entropyChange(old,o)/R,kind);assert.ok(Math.abs(r.firstLawResidual)<=4*Number.EPSILON*Math.max(Math.abs(r.Q),Math.abs(r.W),Math.abs(r.dU)));
   }
-  const [r1,r2]=paths(old,1.4,2),r=reversibleIdealRoutes({initial,endPressure:old.P*1.4,endVolume:old.V*2});near(r.volumeFirst.W,r1.W);near(r.pressureFirst.W,r2.W);near(r.volumeFirst.Q,r1.Q);near(r.pressureFirst.Q,r2.Q);near(r.dU,r1.dU);near(r.dU,r2.dU);assert.notEqual(r.volumeFirst.Q,r.pressureFirst.Q);
+  const [r1,r2]=paths(old,1.4,2),r=reversibleIdealRoutes({initial,endPressure:old.P*1.4,endVolume:old.V*2});near(r.volumeFirst.W,r2.W);near(r.pressureFirst.W,r1.W);near(r.volumeFirst.Q,r2.Q);near(r.pressureFirst.Q,r1.Q);near(r.dU,r1.dU);near(r.dU,r2.dU);assert.notEqual(r.volumeFirst.Q,r.pressureFirst.Q);
  }
+ const simple=reversibleIdealRoutes({initial:{kT:1,V:1,N:1},endPressure:2,endVolume:3});near(simple.volumeFirst.corner.P,1);near(simple.volumeFirst.corner.V,3);near(simple.volumeFirst.W,2);near(simple.pressureFirst.corner.P,2);near(simple.pressureFirst.corner.V,1);near(simple.pressureFirst.W,4);
  const tiny=reversibleIdealPath({initial:{kT:1e40,V:1e40,N:1},kind:'isobaric',target:1e-40});near(tiny.end.kT,1e-40,'extreme isobaric');
 });
 test('mixture partial derivatives, coexistence equal potentials, exchange and factorial bridge',()=>{
