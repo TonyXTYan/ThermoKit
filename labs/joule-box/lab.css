@@ -4,7 +4,7 @@
 #here { position: absolute; z-index: 1; padding: 6px 10px; font-size: 14px; line-height: 1.35; color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: var(--corner); pointer-events: none; font-variant-numeric: tabular-nums; max-width: 240px; }
 #here b { display: block; font-weight: 600; }
 #here span { color: var(--soft); }
-#news { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; margin: 0; padding: 6px 14px; font-size: 16px; color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: var(--corner); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+#news { position: absolute; left: 50%; bottom: calc(var(--strip, 60px) + 14px); translate: -50% 0; margin: 0; padding: 6px 14px; font-size: 16px; color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: var(--corner); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
 #news.on { opacity: 1; }
 #lab .tools button { align-content: start; min-height: 58px; }
 #lab #palette { margin-top: 10px; }

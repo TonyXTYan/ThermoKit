@@ -115,4 +115,5 @@ test("The page has every part that its script asks for", () => {
 test("The page's own rules for sections don't move the lab", () => {
   const css = readFileSync(new URL("../labs/joule-box/lab.css", import.meta.url), "utf8");
   assert.match(css, /^#lab \{[^}]*\bpadding: 0;/m); // base.css gives every section with an id 40 pixels of room, and the picture would stick out below the window
+  assert.match(css, /^#news \{[^}]*\bbottom: calc\(var\(--strip/m); // what the lab says stands over the bar for the time, not on it
 });
