@@ -43,6 +43,7 @@
   "radiation": {"title": "Blackbody radiation", "area": "Statistical mechanics", "level": "first course", "tags": ["educational"], "related": ["quantum", "boltzmann", "QMKit/starlight"]},
   "feedback": {"title": "Information and work", "area": "Statistical mechanics", "level": "second course", "tags": ["educational"], "related": ["boltzmann", "entropy", "quantum"]},
   "bosons": {"title": "Bose fluctuations", "area": "Statistical mechanics", "level": "second course", "tags": ["educational"], "related": ["quantum", "entropy", "boltzmann"]},
+  "joule-box": {"title": "Joule Box", "area": "Gases and heat", "level": "intro", "tags": ["sandbox", "game", "educational"], "related": ["temperature", "phases", "ideal-gas", "first-law"]},
   "phases": {"title": "Liquid and vapour", "area": "Statistical mechanics", "level": "second course", "tags": ["educational"], "related": ["lattice", "rankine"]}
  },
  "elsewhere": {

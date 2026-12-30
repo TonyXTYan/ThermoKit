@@ -14,6 +14,7 @@ import { abstract, base, below, belowCss, checks, css, dress, dressed, finder, f
 import { take } from "./pages/assets.mjs";
 import { changes } from "./pages/dates.mjs";
 import { docs, proofs } from "./reads.mjs";
+import * as joule from "./joule-box.mjs";
 
 const KIT = "ThermoKit";
 const root = new URL("../", import.meta.url);
@@ -186,6 +187,7 @@ ${introScript()}
   put("intro/index.html", read("site/intro/ThermoKit-Flow.html"));
   put("intro/TeXCast-LICENSE", read("site/intro/reference/TeXCast-LICENSE"));
   cpSync(new URL("dist/thermokit-demos.js", root), join(out, "thermokit-demos.js"));
+  joule.write(out, { card: card("../../", "../"), read: reading(joule.NAME), links: LINKS });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

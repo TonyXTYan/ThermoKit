@@ -1,0 +1,47 @@
+<main class="demo" id="lab" data-ready="no">
+  <div class="stage">
+    <div class="pick">
+      <button type="button" id="before" aria-label="Scene before" title="Scene before">‹</button>
+      <label for="scenes" class="unseen">Scene</label>
+      <select id="scenes"></select>
+      <button type="button" id="after" aria-label="Next scene" title="Next scene">›</button>
+      <p id="try"></p>
+    </div>
+    <div class="screen">
+      <canvas id="box" tabindex="0" role="img" aria-label="A box of squares with the scene in it. Draw in it with the chosen material."></canvas>
+      <output id="here" aria-live="off" hidden></output>
+      <p id="news" role="status"></p>
+    </div>
+    <div class="run">
+      <button type="button" id="play" class="main">Pause</button>
+      <button type="button" id="again">Start again</button>
+      <div class="looks" role="radiogroup" aria-label="Show"></div>
+    </div>
+    <div class="tools">
+      <div id="palette" role="radiogroup" aria-label="Draw with"></div>
+      <div class="sliders">
+        <label for="size">Brush <output id="size-now"></output></label><input id="size" type="range" min="1" max="12" step="1" value="4">
+        <label for="rate">Heat clock <output id="rate-now"></output></label><input id="rate" type="range" min="0" max="8" step="1" value="5">
+        <label for="plate" class="for-plate">Hot plate <output id="plate-now"></output></label><input id="plate" class="for-plate" type="range" min="-4" max="20" step="0.5" value="0">
+      </div>
+    </div>
+  </div>
+  <aside class="side" aria-label="Readings">
+    <section>
+      <h2>Thermometers</h2>
+      <canvas id="graph" role="img" aria-label="Temperature against time for each thermometer"></canvas>
+      <p id="foreseen"></p>
+      <p class="hint">Pick <b>Thermometer</b> and tap the box to move one.</p>
+    </section>
+    <section>
+      <h2>Energy count</h2>
+      <dl id="count"></dl>
+      <p id="check"></p>
+    </section>
+    <section>
+      <h2>What is real here</h2>
+      <p>Each square is 1 cm wide, 1 cm high and 10 cm deep, with real mass, heat capacity, conductivity and latent heat. Mass and energy only ever move from square to square.</p>
+      <p>Grains and liquids move by rules that suit a grid, so splashes and swirls are only roughly right. <span id="clocks"></span></p>
+    </section>
+  </aside>
+</main>
