@@ -1,0 +1,10 @@
+Get[FileNameJoin[{DirectoryName[$InputFileName],"CanonicalThermodynamics.wl"}]];
+report=TestReport[{
+ VerificationTest[CanonicalReference[{0,0},{1,3},1][[1;;3]],{4,{1/4,3/4},0}],
+ VerificationTest[FullSimplify[CanonicalReference[{0,1},{1,1},1][[5]]-(Log[1+1/E]+1/(1+E))],0],
+ VerificationTest[SyntheticSoftmaxReference[{1001,1001},1],{1/2,1/2}],
+ VerificationTest[FullSimplify[EinsteinReference[1,1][[2]]],1/(E-1)],
+ VerificationTest[ParamagnetReference[0,2,3][[2;;6]],{0,0,Log[2],0,4/3}],
+ VerificationTest[N[DebyeReference[1,1],12],2.85519640711,SameTest->(Abs[#1-#2]<10^-10&)],
+ VerificationTest[CanonicalReference[{0},{0},1],$Failed]
+}];Print[report];Exit[If[TrueQ[report["ReportSucceeded"]],0,1]];
