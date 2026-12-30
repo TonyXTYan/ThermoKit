@@ -182,15 +182,15 @@ function square(e) {
   return { x: ((e.clientX - r.left) / panel.zoom - place.x) / place.z, y: ((e.clientY - r.top) / panel.zoom - place.y) / place.z };
 }
 /** The brush, in squares. */
-const wide = () => size * run.fine;
+const brushWidth = () => size * run.fine;
 function stroke(a, b) {
-  const { box } = run, n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, wide() / 3)));
+  const { box } = run, n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, brushWidth() / 3)));
   for (let s = 1; s <= n; s++) dab(a.x + (b.x - a.x) * s / n, a.y + (b.y - a.y) * s / n);
   box.refresh();
   changed = true;
 }
 function dab(cx, cy) {
-  const { box } = run, r = wide() / 2, it = INKS.find(([id]) => id === ink);
+  const { box } = run, r = brushWidth() / 2, it = INKS.find(([id]) => id === ink);
   for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) {
     if (x < 0 || y < 0 || x >= box.w || y >= box.h || (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 > r * r + 0.1) continue;
     const i = box.at(x, y);
@@ -208,7 +208,7 @@ function dab(cx, cy) {
 let heated = null;
 function blast(dt) {
   if (!drawing || !pointer || (ink !== "heat" && ink !== "cool")) return;
-  heatAlong(run.box, heated, pointer, wide(), (ink === "heat" ? 1 : -1) * 3000 * run.box.pace * dt);
+  heatAlong(run.box, heated, pointer, brushWidth(), (ink === "heat" ? 1 : -1) * 3000 * run.box.pace * dt);
   heated = pointer;
 }
 
@@ -379,7 +379,7 @@ function draw() {
   const q = z * d, count = { t: 0, p: 0 };
   for (const it of sensors) marker(ctx, it.kind, count[it.kind]++, left + (it.x + 0.5) * q, top + (it.y + 0.5) * q, d / panel.zoom, light(), it.id === held?.id);
   if (pointer && !KINDS[ink]) {
-    ctx.beginPath(); ctx.arc(left + pointer.x * q, top + pointer.y * q, Math.max(wide() / 2, 0.5) * q, 0, 7);
+    ctx.beginPath(); ctx.arc(left + pointer.x * q, top + pointer.y * q, Math.max(brushWidth() / 2, 0.5) * q, 0, 7);
     ctx.lineWidth = d; ctx.strokeStyle = it.ink; ctx.stroke();
   }
 }

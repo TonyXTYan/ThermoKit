@@ -1,9 +1,9 @@
 // Water in the pores of ground coffee: against Darcy's law, the closed form of how a wet front moves, and that of how a soluble part comes out.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { capacity, dissolve, fullness, viscosity } from "../js/joule-bed.js";
+import { capacity, dissolve, fullness, soak, viscosity } from "../js/joule-bed.js";
 import { G, JouleBox } from "../js/joule-box.js";
-import { ATM, COFFEE, WALL, WATER, matter } from "../js/joule-data.js";
+import { ATM, COFFEE, SIEVE, WALL, WATER, matter } from "../js/joule-data.js";
 import { pressureAt } from "../js/joule-sensors.js";
 
 const near = (got, want, part, words) => assert.ok(Math.abs(got - want) <= part * Math.abs(want), `${words}: ${got}, not within ${100 * part} % of ${want}`);
@@ -61,6 +61,18 @@ test("Through a full bed it goes as fast as Darcy says, and its pressure falls e
   assert.equal(pressureAt(box, box.at(5, 33)).of, "the water in the pores");
 });
 
+test("The air in dry grounds has a pressure that falls evenly from one side to the other", () => {
+  const box = new JouleBox({ W: 12, H: 12 });
+  box.fill(2, 4, 10, 8, WALL); box.fill(2, 5, 10, 6, 0);
+  for (let x = 4; x < 8; x++) box.put(box.at(x, 5), COFFEE, 293.15, { loose: false });
+  box.begin();
+  box.refresh();
+  for (let x = 2; x < 4; x++) box.P[box.at(x, 5)] = box.phat[box.at(x, 5)] = 2 * ATM;
+  soak(box, 1e-3);
+  const p = [4, 5, 6, 7].map((x) => box.pore[box.at(x, 5)] / ATM);
+  p.forEach((it, n) => near(it, 2 - (n + 0.5) / 4, 1e-3, `square ${n + 1}`));
+});
+
 test("The soluble part comes out by the closed form, more slowly in colder water", () => {
   for (const T of [363.15, 293.15]) {
     const box = new JouleBox({ W: 12, H: 12 });
@@ -79,6 +91,26 @@ test("The soluble part comes out by the closed form, more slowly in colder water
   }
   assert.ok(viscosity(293.15) / viscosity(363.15) > 3);
   near(viscosity(293.15), 1.0016e-3, 0.01, "water at 20 °C"); near(viscosity(363.15), 3.144e-4, 0.01, "at 90 °C"); // IAPWS 2008
+});
+
+test("Water that goes through a sieve many times faster than it could hold leaves what the pores keep", () => {
+  const box = new JouleBox({ W: 12, H: 40, heatRate: 30 });
+  box.fill(0, 0, 12, 40, WALL); box.fill(2, 0, 10, 20, 0); box.fill(2, 6, 10, 20, WATER, 340); box.fill(2, 20, 10, 23, SIEVE, 290, { loose: false }); box.fill(2, 23, 10, 40, 0);
+  box.begin();
+  box.refresh();
+  const kept = (i) => matter[SIEVE].porous.hold * capacity(box, i);
+  let through = 0;
+  for (let k = 0; k < 5; k++) {
+    const was = box.fog.slice(), top = sum(box, (i) => (((i / box.W) | 0) - 1 < 20 ? box.m[i] : 0));
+    soak(box, 15);
+    through += top - sum(box, (i) => (((i / box.W) | 0) - 1 < 20 ? box.m[i] : 0));
+    for (const i of box.bed) {
+      assert.ok(box.fog[i] >= Math.min(was[i], kept(i)) * (1 - 1e-9), `${box.fog[i]} kg is left of ${was[i]}, and ${kept(i)} should be`);
+      assert.ok(box.fog[i] <= Math.max(was[i], capacity(box, i)) * 1.001, `${box.fog[i]} kg where ${capacity(box, i)} fits`);
+      assert.ok(box.T[i] > 289.9 && box.T[i] < 340.1, `${box.T[i]} K between water at 340 and a sieve at 290`);
+    }
+  }
+  assert.ok(through > 80 * capacity(box, box.at(5, 21)), `${through} kg went through`);
 });
 
 test("Coffee keeps some water when it has drained, and lets none of its own back out of the grains", () => {

@@ -97,7 +97,7 @@ export function soak(box, t) {
     for (let c = 0; c < n; c++) if (airy[c] && dry(c)) { full[c] = 0; way.push(c); }
     for (const c of way) for (const [, d] of near[c]) if (d >= 0 && full[d] && dry(d)) { full[d] = 0; way.push(d); }
     const thin = (c) => 1 - 0.99 * fog[bed[c]] / cap[c];
-    for (let turn = 0, far = 1; turn < 300 && far > 2; turn++) {
+    for (let turn = 0, far = Infinity; turn < 300 && far > 2; turn++) {
       far = 0;
       for (let q = 0; q < way.length; q++) {
         const c = way[turn & 1 ? way.length - 1 - q : q], own = thin(c);
@@ -115,7 +115,7 @@ export function soak(box, t) {
     }
     for (const c of way) psi[c] = least(c);
     const k = Float64Array.from({ length: n }, (_, c) => (full[c] && fog[bed[c]] < cap[c] * 0.9999 ? Math.max(0.5, share(c)) : share(c)));
-    for (let turn = 0, far = 1; turn < 400 && far > 0.5; turn++) { // to half a pascal
+    for (let turn = 0, far = Infinity; turn < 400 && far > 0.5; turn++) { // to half a pascal
       far = 0;
       for (let q = 0; q < n; q++) {
         const c = turn & 1 ? n - 1 - q : q;
@@ -136,12 +136,12 @@ export function soak(box, t) {
     const go = [], come = new Float64Array(n), leave = new Float64Array(n);
     for (const it of inner) {
       const d = psi[it.c] - psi[it.d], q = RHO * it.g * d * k[d > 0 ? it.c : it.d];
-      if (q > 0) { go.push([it.c, it.d, q]); leave[it.c] += q; come[it.d] += q; } else if (q < 0) { go.push([it.d, it.c, -q]); leave[it.d] -= q; come[it.c] -= q; }
+      if (q > 0) { go.push([it.c, it.d, q, null, psi[it.c]]); leave[it.c] += q; come[it.d] += q; } else if (q < 0) { go.push([it.d, it.c, -q, null, psi[it.d]]); leave[it.d] -= q; come[it.c] -= q; }
     }
     for (const it of outer) {
       const d = psi[it.c] - it.psi;
-      if (d > 0) { const q = RHO * it.g * d * k[it.c]; if (q > 0) { go.push([it.c, -1, q, it]); leave[it.c] += q; } }
-      else if (d < 0 && !it.exit) { go.push([-1, it.c, -RHO * it.g * d, it]); come[it.c] -= RHO * it.g * d; }
+      if (d > 0) { const q = RHO * it.g * d * k[it.c]; if (q > 0) { go.push([it.c, -1, q, it, psi[it.c]]); leave[it.c] += q; } }
+      else if (d < 0 && !it.exit) { go.push([-1, it.c, -RHO * it.g * d, it, it.psi]); come[it.c] -= RHO * it.g * d; }
     }
     if (!go.length) break;
     let dt = left;
@@ -153,24 +153,37 @@ export function soak(box, t) {
     dt = Math.min(left, Math.max(dt, left / (12 - round)));
     left -= dt;
     // No square takes more than it has room for, nor gives more than it has.
-    const give = new Float64Array(n), take = new Float64Array(n);
-    for (let c = 0; c < n; c++) {
-      const i = bed[c];
-      give[c] = leave[c] > 0 ? Math.min(1, (Math.max(fog[i] - hold[c], 0) / dt + come[c]) / leave[c]) : 1;
-      take[c] = come[c] > 0 ? Math.min(1, (Math.max(cap[c] - fog[i], 0) / dt + leave[c]) / come[c]) : 1;
-    }
-    const room = Float64Array.from(bed, (i) => Vg[i]), was = Float64Array.from(bed, (i) => T[i]), held = Float64Array.from(bed, (i) => fog[i]), strong = Float64Array.from(bed, (i) => (fog[i] > 0 ? brew[i] / fog[i] : 0));
-    for (const [c, d, q, face] of go) {
-      let dm = q * dt * Math.min(c < 0 ? 1 : give[c], d < 0 ? 1 : take[d]);
-      if (c >= 0) dm = Math.min(dm, fog[bed[c]]);
-      if (!(dm > 0)) continue;
-      if (c < 0) draw(box, face, bed[d], dm);
-      else if (d < 0) pay(box, bed[c], face, dm, was[c], strong[c]);
-      else {
-        const i = bed[c], j = bed[d], E = dm * warmth(was[c]), s = Math.min(dm * strong[c], brew[i]);
-        fog[i] -= dm; fog[j] += dm; U[i] -= E; U[j] += E + dm * G * (z[c] - z[d]);
-        brew[i] -= s; brew[j] += s;
+    // What comes in may be less than planned, and then less goes on, so both are worked out until they agree.
+    const give = new Float64Array(n).fill(1), take = new Float64Array(n).fill(1), real = ([c, d, q]) => q * Math.min(c < 0 ? 1 : give[c], d < 0 ? 1 : take[d]);
+    for (let turn = 0, off = 1; turn < 50 && off > 1e-6; turn++) {
+      off = 0;
+      const comes = new Float64Array(n), goes = new Float64Array(n);
+      for (const it of go) { const q = real(it); if (it[0] >= 0) goes[it[0]] += q; if (it[1] >= 0) comes[it[1]] += q; }
+      for (let c = 0; c < n; c++) {
+        const i = bed[c], g = leave[c] > 0 ? Math.min(give[c], (Math.max(fog[i] - hold[c], 0) / dt + comes[c]) / leave[c]) : 1, r = come[c] > 0 ? Math.min(take[c], (Math.max(cap[c] - fog[i], 0) / dt + goes[c]) / come[c]) : 1;
+        off = Math.max(off, give[c] - g, take[c] - r);
+        give[c] = g; take[c] = r;
       }
+    }
+    const room = Float64Array.from(bed, (i) => Vg[i]), was = Float64Array.from(bed, (i) => T[i]), held = Float64Array.from(bed, (i) => fog[i]), had = Float64Array.from(bed, (i) => U[i]), mixed = new Uint8Array(n);
+    // From the highest ψ down, so that all that a square gets is there before it gives. More than it holds can go through in one round, and that leaves
+    // with the warmth and the strength of the mixture.
+    go.sort((p, q) => q[4] - p[4]);
+    for (const it of go) {
+      const [c, d, , face] = it;
+      let dm = real(it) * dt;
+      if (c >= 0) {
+        const i = bed[c];
+        dm = Math.min(dm, fog[i] - Math.min(hold[c], held[c]));
+        if (!mixed[c]) { mixed[c] = 1; const more = fog[i] - held[c]; if (more > 0) was[c] = (box.cap[i] * was[c] + U[i] - had[c] - water.e * more) / (box.cap[i] + water.a * more); }
+      }
+      if (!(dm > 0)) continue;
+      if (c < 0) { draw(box, face, bed[d], dm); continue; }
+      const i = bed[c], strong = brew[i] / fog[i];
+      if (d < 0) { pay(box, i, face, dm, was[c], strong); continue; }
+      const j = bed[d], E = dm * warmth(was[c]), s = Math.min(dm * strong, brew[i]);
+      fog[i] -= dm; fog[j] += dm; U[i] -= E; U[j] += E + dm * G * (z[c] - z[d]);
+      brew[i] -= s; brew[j] += s;
     }
     for (let c = 0; c < n; c++) box.breathe(bed[c], room[c]);
     for (const i of bed) box.settle(i);

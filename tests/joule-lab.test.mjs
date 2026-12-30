@@ -41,6 +41,13 @@ test("Undo and links keep the settings that belong to the box", () => {
   assert.throws(() => { "use strict"; set.squares = "few"; });
 });
 
+test("No function of the page is hidden by a number of the same name", () => { // nothing here runs the page, and one such name stopped it as soon as the pointer came over the box
+  const code = readFileSync(new URL("../labs/joule-box/lab.js", import.meta.url), "utf8"), names = [...code.matchAll(/^(?:const (\w+) = \([^)]*\) =>|(?:async )?function (\w+))/gm)].map((it) => it[1] ?? it[2]);
+  assert.ok(names.includes("draw") && names.includes("brushWidth"));
+  const inside = code.split("\n").filter((line) => /^\s/.test(line)).flatMap((line) => [...line.matchAll(/\b(?:const|let) ([^;]*)/g)].flatMap(([, all]) => [...all.matchAll(/(?:^|, )(\w+)(?= =|,|$)/g)].map((it) => it[1])));
+  assert.deepEqual(names.filter((it) => inside.includes(it)), []);
+});
+
 test("The heat gun warms all of its way, gives what it says, and never more than 50 K at once", () => {
   const box = new JouleBox({ W: 80, H: 72, open: false });
   box.fill(0, 30, 80, 72, WATER, 293.15); box.begin();

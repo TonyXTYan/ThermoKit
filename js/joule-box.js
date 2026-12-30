@@ -1843,7 +1843,7 @@ export class JouleBox {
   // --- falling ----------------------------------------------------------------------------------------------------
 
   swap(i, j) {
-    const { U, T, m, fog, Vg, P, cap, bend, X, vx, vy, mat, wet, loose, vit, grain, dir, k, phat, g, present, W, label, brew, left } = this;
+    const { U, T, m, fog, Vg, P, cap, bend, X, vx, vy, mat, wet, loose, vit, grain, dir, k, phat, g, present, W, label, brew, left, pore } = this;
     const fall = (((j / W) | 0) - ((i / W) | 0)) * G * this.dx * (m[i] + this.gasMass(i) + fog[i] - m[j] - this.gasMass(j) - fog[j]);
     let a;
     a = U[i]; U[i] = U[j]; U[j] = a;
@@ -1852,6 +1852,7 @@ export class JouleBox {
     a = fog[i]; fog[i] = fog[j]; fog[j] = a;
     a = brew[i]; brew[i] = brew[j]; brew[j] = a;
     a = left[i]; left[i] = left[j]; left[j] = a;
+    a = pore[i]; pore[i] = pore[j]; pore[j] = a;
     a = Vg[i]; Vg[i] = Vg[j]; Vg[j] = a;
     a = P[i]; P[i] = P[j]; P[j] = a;
     a = phat[i]; phat[i] = phat[j]; phat[j] = a;
