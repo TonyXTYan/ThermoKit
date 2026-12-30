@@ -2019,14 +2019,14 @@ export class JouleBox {
 
   /** Glass gives way where the pressures on its two sides differ by more than it can bear, and then all of the piece goes. */
   #strain() {
-    const { N, W, mat, loose, out, Vg, P } = this;
+    const { N, W, mat, loose, out, Vg, P } = this, small = (i) => this.label[i] >= 0 && this.sizes[this.label[i]] < 6; // a bubble that has just formed rings, and is no load
     for (let i = 0; i < N; i++) {
       if (mat[i] !== GLASS || loose[i] || out[i]) continue;
       for (const by of [1, W]) {
         let a = i - by, b = i, thick = 0;
         if (mat[a] === GLASS) continue; // counted from its first square
         while (mat[b] === GLASS && !loose[b] && thick < 6) { b += by; thick++; }
-        if (!(Vg[a] > 0 && Vg[b] > 0)) continue;
+        if (!(Vg[a] > 0 && Vg[b] > 0) || small(a) || small(b)) continue;
         const strain = Math.abs(P[a] - P[b]);
         if (strain > matter[GLASS].brittle * this.burstAt * thick) return this.#shatter(i, strain);
       }
