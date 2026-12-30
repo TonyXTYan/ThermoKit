@@ -5,8 +5,10 @@ import { test } from "node:test";
 import { changed } from "../js/lab-panel/take.mjs";
 import { looks } from "../js/lab-panel/looks.js";
 import { start } from "../js/joule-scenes.js";
-import { matter, WALL, LID, SHARDS } from "../js/joule-data.js";
+import { matter, WALL, WATER, LID, SHARDS } from "../js/joule-data.js";
 import { colours, dressing, paint } from "../labs/joule-box/draw.js";
+import { heatAlong } from "../labs/joule-box/brush.js";
+import { JouleBox } from "../js/joule-box.js";
 import { fresh, linked, settings, settled } from "../labs/joule-box/settings.js";
 
 test("The shared panel is as CMKit has it", () => assert.deepEqual(changed(), []));
@@ -37,6 +39,19 @@ test("Undo and links keep the settings that belong to the box", () => {
   assert.deepEqual([set.squares, link(set)], ["usual", "load=2&edge=bath"]);
   assert.equal(link(settings(new URLSearchParams("heat=1e9&plate=x&load=-3&edge=up&squares=all"))), "heat=240&load=0");
   assert.throws(() => { "use strict"; set.squares = "few"; });
+});
+
+test("The heat gun warms all of its way, gives what it says, and never more than 50 K at once", () => {
+  const box = new JouleBox({ W: 80, H: 72, open: false });
+  box.fill(0, 30, 80, 72, WATER, 293.15); box.begin();
+  const was = box.T.slice(), a = { x: 10.5, y: 50.5 }, b = { x: 30.5, y: 50.5 }, up = () => box.T.map((T, i) => T - was[i]);
+  heatAlong(box, a, b, 1, 2000);
+  assert.ok(Math.abs(box.energyCount().heat - 2000) < 1e-6, `${box.energyCount().heat} J`);
+  for (let x = 10; x <= 30; x++) assert.ok(up()[box.at(x, 50)] > 0, `nothing at ${x}`);
+  was.set(box.T); heatAlong(box, a, { x: 12.5, y: 50.5 }, 6, 1e7);
+  assert.ok(Math.max(...up()) > 45 && Math.max(...up()) < 55, `${Math.max(...up())} K`);
+  was.set(box.T); heatAlong(box, a, a, 6, -1e7); // some of it freezes water
+  assert.ok(Math.min(...up()) < -20 && Math.min(...up()) > -55, `${Math.min(...up())} K`);
 });
 
 test("A box can be put back into one of another size", () => {

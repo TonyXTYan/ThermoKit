@@ -4,6 +4,7 @@ import { looks } from "../../js/lab-panel/looks.js";
 import { labPanel } from "../../js/lab-panel/panel.js";
 import { fitBox, groups, scenes, start } from "../../js/joule-scenes.js";
 import { matter, gases, WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, DRYICE, ETHANOL, WOOD, COAL, H2, PLATE, ATM } from "../../js/joule-data.js";
+import { heatAlong } from "./brush.js";
 import { dressing, halo, paint, swatch } from "./draw.js";
 import { SQUARES, fresh, linked, settings, settled } from "./settings.js";
 
@@ -184,31 +185,19 @@ function dab(cx, cy) {
     box.put(i, kind, t + K);
   }
 }
-/**
- * The heat gun: 3 kW, on the clock of heat, over the squares under the brush, shared out along the way that it has come since the last time.
- * On a very fast clock it gives less: no square changes by more than about 50 K at once.
- * While the box stands still, each move of the hand gives a sixtieth of a second of it.
- */
+/** The heat gun: 3 kW, on the clock of heat, from where it last was to where it is. While the box stands still, each move of the hand gives a sixtieth of a second of it. */
 let heated = null;
 function blast(dt) {
   if (!drawing || !pointer || (ink !== "heat" && ink !== "cool")) return;
-  const a = heated ?? pointer, n = Math.max(1, Math.ceil(Math.hypot(pointer.x - a.x, pointer.y - a.y) / Math.max(1, size / 3)));
-  for (let s = 1; s <= n; s++) warm(a.x + (pointer.x - a.x) * s / n, a.y + (pointer.y - a.y) * s / n, dt / n);
+  heatAlong(run.box, heated, pointer, size, (ink === "heat" ? 1 : -1) * 3000 * run.box.pace * dt);
   heated = pointer;
-}
-function warm(cx, cy, dt) {
-  const { box } = run, r = Math.max(size / 2, 1), under = [];
-  for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++)
-    if (x >= 0 && y >= 0 && x < box.w && y < box.h && (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r + 0.1 && box.mat[box.at(x, y)] !== WALL) under.push(box.at(x, y));
-  const solid = under.filter((i) => box.mat[i]), to = solid.length ? solid : under;
-  for (const i of to) if (ink === "heat" ? box.T[i] < 2600 : box.T[i] > 60) box.warm(i, (ink === "heat" ? 1 : -1) * Math.min(3000 * box.pace * dt / (solid.length ? to.length : to.length * 40), 50 * box.cap[i]));
 }
 
 /** The brush goes down at a place, moves with or without drawing, and comes up. A finger, a mouse and the keys all do it through these, and only what put it down lifts it: `drawing` is "hand" or "keys". */
 function down(at, by) {
   if (drawing) return;
   drawing = by;
-  pointer = at; heated = null;
+  pointer = heated = at;
   if (ink === "probe") move(true);
   else { remember(true); stroke(pointer, pointer); if (!playing) blast(1 / 60); }
   draw();
