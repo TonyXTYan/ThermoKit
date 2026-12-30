@@ -50,7 +50,9 @@ console.log(frame.status, frame.wallPressure, molecularGasObservables(frame.stat
 ```
 
 Preparation places discs on a rectangular grid chosen to spread the requested
-count across the available side. Velocities use independent Maxwell
+count across the available side. Zero-count groups are validated but do not restrict
+placement geometry. JavaScript arrays must contain every index (no sparse
+arrays). Velocities use independent Maxwell
 components with variance kBT/m from seeded xorshift32 and Box–Muller. Spatial
 preparation is deterministic, not random equilibrium sampling. Seed zero is
 rejected. Identical inputs reproduce a state in one runtime; last bits of
@@ -62,7 +64,10 @@ exchange, per-wall and partition-face impulse magnitudes/pressures, energy
 change and momentum residual. Impulse on first body (on piston for stop) is
 signed; external impulse is what the gas+partition gained. Pressures are
 absolute impulse divided by elapsed time and boundary length (null at zero
-elapsed); partition-face entries left/right are zero without a partition.
+elapsed); zero impulse is exactly zero at any positive elapsed time, including
+subnormal intervals. Nonzero unrepresentable pressure rejects the advance
+without mutating the input; increase duration or rescale units. Partition-face
+entries left/right are zero without a partition for positive elapsed.
 Events record absolute and relative time, kind and participant indices.
 The consumer can retain these snapshots; rendering/history storage is
 not part of this backend.
@@ -76,7 +81,12 @@ isotropic non-drifting point gas; it is not proof of thermal equilibrium.
 
 Native Rust module `thermokit::molecular`: State, Particle, Partition,
 Preparation, prepare, advance, observables, speed_histogram. Uses `size`
-for `box` and snake_case equivalents of result fields.
+for `box` and snake_case equivalents of result fields. Rust `observables`
+returns the per-side vector; call `totals` separately for overall energy and
+momentum. Rust histogram returns counts and under/overflow, not the supplied
+edges (the caller retains them). JS returns both totals and groups and echoes
+the edges. Rust pressure uses Option arrays (None at zero elapsed), whereas
+JS returns arrays of nulls at zero elapsed.
 [Unmodified MIT CMKit contact snapshots](../js/vendor/cmkit-contact/README.md)
 at pinned revision provide the JavaScript sweepBalls and resolveContact.
 
@@ -84,7 +94,12 @@ at pinned revision provide the JavaScript sweepBalls and resolveContact.
 
 Relative contact solves $|x+vt|^2=r^2$ for summed radius r. CMKit's projected
 stable half-chord calculation gives first approaching contact; the Rust
-reference uses the same formula. Moving partition and fixed planes use gap
+reference uses the same formula. Near the vendor's tangent snap band, an
+axis-aligned sweep uses the unsnapped chord and error-free stored-coordinate
+perpendicular/radius residuals. Non-axis-aligned unresolved near tangencies
+that could occur in the interval reject the advance, rather than silently
+turn a small collision into a graze. This is a conservative local guard, not
+a general exact floating-point predicate. Moving partition and fixed planes use gap
 divided by closing normal speed. The exact isolated two-body impulse along
 unit normal n from second to first is $J=-2(u\cdot n)/(1/m_a+1/m_b)$.
 The other body receives the opposite impulse, tangent components unchanged.
@@ -93,10 +108,18 @@ not a guarantee of exact floating-point results.
 
 Candidates sort by time, then kind (wall, stop, partition, pair), particle/
 wall index. Independent simultaneous events can be processed one at a time
-with recomputation, including exact endpoint events. **Shared-body near-ties
-within 64ε × max(remaining time, candidate time, 10⁻¹²) stop at the earliest
-contact without any arbitrary coupled impulse**, status ambiguous with tie
-records. Symmetric opposing piston collisions are deliberately unresolved;
+with recomputation, including exact endpoint events. Plane candidate rounding
+just outside the interval snaps to its endpoint only when the time excess
+is within 64ε times the candidate/full requested duration and the residual gap
+is within the geometry band; the realised elapsed time never exceeds the
+request. Compensated drift and elapsed summation reduce error over repeated
+reflections; accepted wall/stop contacts snap the contacted coordinate to
+the exact boundary. **A shared moving body with any other touching or near-touching
+constraint (gap ≤ 64ε × max box side) at the earliest impact stops before
+impulse**, status ambiguous with tie records. This includes dormant and
+separating constraints to conservatively avoid instantaneous coupled cascades.
+The spatial band does not shrink with the requested duration. Fixed walls
+are not shared moving bodies; disjoint simultaneous events remain allowed. Symmetric opposing piston collisions are deliberately unresolved;
 do not continue an ambiguous state as if both were resolved. Corners are
 included in this policy. Budget exhaustion returns the actual partial
 snapshot with status budget before the next impulse, including possible
@@ -111,29 +134,34 @@ measured optimisation, not offered as a substitute for correctness.
 
 ## Evidence
 
-- `python3 oracle/molecular.py`: 42 independently generated exact SymPy
+- `python3 oracle/molecular.py`: 55 independently generated exact SymPy
   event fixtures (direct quadratic root, independent rational impulse),
   3 symbolic conservation identities, 8 seeded preparation rows.
-- `node --test tests/molecular-collisions.test.mjs`: 6 tests, all event
+- `node --test tests/molecular-collisions.test.mjs`: 10 tests, all event
   timestamps/tags, full states and impulse ledger, seeded preparation,
   split stepping, initial contact/grazing, mirrored coupled tie and
-  statistical/analytic pressure.
+  statistical/analytic pressure. Both native ports also execute 800 deterministic
+  rational unfolded-wall schedules (quarter-unit positions/velocities, exact
+  integer cross-product event ordering), 786 complete and 14 corner-ambiguous, including endpoint
+  impulse, folded position, reflection direction, and split-step parity.
 - `cargo test --manifest-path rust/Cargo.toml`: native pinned Rust 1.85.1,
-  42 tests including the same molecular event and preparation fixtures.
-- `julia --startup-file=no oracle/molecular_reference.jl`: 226 independent
+  45 tests including the same molecular event and preparation fixtures.
+- `julia --startup-file=no oracle/molecular_reference.jl`: 366 independent
   256-bit precision certificate assertions on fixture mass/energy/momentum
   and isolated collision; not a third production scheduler.
 - `cd lean && lake build && lake env lean Check.lean`: pinned Lean 4.36.0,
-  124 audited repo theorems including 21 molecular theorems: actual scalar/
+  129 audited repo theorems including 25 explicit molecular theorems: actual scalar/
   vector impulse conservation, normal reversal, tangent, wall/partition,
-  drift, quadratic/plane event time, exact earliest and bounded fuel.
+  drift, quadratic/plane event time, exact earliest, bounded fuel and exact
+  contact-resource overlap guard.
   The proof is exact arithmetic under stated hypotheses, not host FP,
   simultaneous-contact solver or convergence proof.
 - [Wolfram source](../wolfram/Molecular.wl) and [test runner](../wolfram/CheckMolecular.wls):
   exact isolated collision/TOI examples, runtime unavailable and unrun.
   Run `wolframscript -file wolfram/CheckMolecular.wls`. Independent SymPy
   verifies the analytical examples without invoking Wolfram.
-- AMD EPYC 9V74, Node 24.24.0, median 3 batches of 5 calls on the same
+- Initial pre-correction CPU baseline (historical, since contact graph scanning
+  adds work per event): AMD EPYC 9V74, Node 24.24.0, median 3 batches of 5 calls on the same
   fixed preparation seed; durations .5–.504, consumed result. Measured about
   0.155 ms (16 discs, 0 events), 1.043 ms (32, 1 event), 3.888 ms
   (64, 1 event), 143.4 ms (128, 15 events); workload-dependent CPU baseline.

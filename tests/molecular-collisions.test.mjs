@@ -9,7 +9,7 @@ const pRow=p=>[p.m,p.r,...p.x,...p.v,p.species,p.side],qRow=q=>q?[q.x,q.v,q.m,q.
 const near=(a,b,c)=>assert.ok(Math.abs(a-b)<=2e-10*Math.max(1,Math.abs(b)),c+': '+a+' vs '+b);
 const compare=(a,b,c)=>{assert.equal(a.length,b.length,c);a.forEach((v,i)=>near(v,b[i],c))};
 test('independent exact events and immutable snapshots',()=>{
- let lines=readFileSync(new URL('../oracle/molecular-fixtures.txt',import.meta.url),'utf8').trim().split('\n');assert.equal(lines.length,54);
+ let lines=readFileSync(new URL('../oracle/molecular-fixtures.txt',import.meta.url),'utf8').trim().split('\n');assert.equal(lines.length,55);
  for(const line of lines){
   const [name,size,q,p,run,status,elapsed,ev,end,qe,imp]=line.split('|'),[dt,budget]=parse(run);
   const input={box:parse(size),t:0,partition:partition(q),particles:rows(p).map(particle)},copy=structuredClone(input),r=advanceMolecularGas(input,dt,budget);
@@ -81,4 +81,46 @@ test('tiny duration pressure and dense input domain',()=>{
  assert.throws(()=>prepareMolecularGas({box:[10,10],groups:new Array(1)}));
  const group={side:0,species:0,count:100,m:1,r:.1,kT:1};
  assert.deepEqual(prepareMolecularGas({box:[10,10],groups:[group,{...group,count:0,r:4.9,species:1}]}),prepareMolecularGas({box:[10,10],groups:[group]}));
+});
+
+// Independent unfolded-wall schedules. Quarter-unit lengths and velocities;
+// exact integer cross-products order rational times, avoiding scheduler drift.
+test('800 deterministic rational endpoint schedules, reflected coordinates and impulses',()=>{
+ let corners=0,complete=0;
+ for(let id=0;id<800;id++){
+  const k=id%2,other=1-k,sgn=id%4<2?1:-1,R=1+id%3;
+  const size=[0,0],P=[0,0],V=[0,0];size[k]=4*(20+id%17);size[other]=4*(5+id%7);
+  const L=size.map(w=>w-2*R);P[k]=R+1+(id*37+11)%(L[k]-1);P[other]=R+1+(id*19+3)%(L[other]-1);
+  V[k]=sgn*(2**(Math.floor(id/4)%4));V[other]=(id%8<4?1:-1)*(11+(id*13)%41);
+  const D=V[k]>0?size[k]-R-P[k]:P[k]-R,Den=Math.abs(V[k]),dt=D/Den,m=(1+id%13)/4;
+  const times=[];
+  for(let a=0;a<2;a++){
+   const n=Math.abs(V[a]),first=V[a]>0?size[a]-R-P[a]:P[a]-R;
+   for(let d=first,b=0;d*Den<=D*n;d+=L[a],b++)times.push({d,n,a,sign:(V[a]>0?1:-1)*(b%2===0?1:-1)});
+  }
+  times.sort((a,b)=>a.d*b.n-b.d*a.n);
+  let stop=times.findIndex((e,i)=>i+1<times.length&&e.d*times[i+1].n===times[i+1].d*e.n),used=stop<0?times:times.slice(0,stop),t=stop<0?dt:times[stop].d/times[stop].n;
+  if(stop<0)complete++;else corners++;
+  const s={box:size.map(v=>v/4),t:0,partition:null,particles:[particle([m,R/4,P[0]/4,P[1]/4,V[0]/4,V[1]/4,0,0])]},r=advanceMolecularGas(s,dt),label='schedule '+id;
+  assert.equal(r.status,stop<0?'complete':'ambiguous',label);near(r.elapsed,t,label);assert.ok(r.elapsed<=dt,label);
+  assert.equal(r.events.length,used.length,label);
+  const vel=V.map(v=>v/4),ledger=[0,0,0,0];
+  used.forEach((e,i)=>{const j=2*e.a+(e.sign>0?1:0),event=r.events[i];assert.equal(event.wall,j,label);near(event.elapsed,e.d/e.n,label);ledger[j]+=2*m*Math.abs(vel[e.a]);vel[e.a]*=-1});
+  compare(r.state.particles[0].v,vel,label);compare(r.wallImpulse,ledger,label);
+  const pos=P.map((p,a)=>{const q=((p-R+V[a]*t)%(2*L[a])+2*L[a])%(2*L[a]);return (R+Math.min(q,2*L[a]-q))/4});
+  compare(r.state.particles[0].x,pos,label);near(r.energyChange,0,label);
+ }
+ assert.equal(complete+corners,800);assert.ok(corners>0&&complete>700);
+});
+
+test('resolved endpoint, no premature reflection, and grazing reliability',()=>{
+ const s={box:[23,18],t:0,partition:null,particles:[particle([3.5,.25,3.25,2.25,.75,1.75,0,0])]};
+ const d=26-1e-8,a=advanceMolecularGas(s,d);assert.equal(a.events.length,2);assert.equal(a.state.particles[0].v[0],.75);
+ const b=advanceMolecularGas(a.state,26-d),c=advanceMolecularGas(s,26);
+ assert.equal(b.events.length,1);assert.equal(b.events[0].wall,1);compare(b.state.particles.flatMap(pRow),c.state.particles.flatMap(pRow),'split endpoint');
+ const base={box:[10,10],t:0,partition:null};
+ const pair=y=>[particle([1,.5,2,y,2,0,0,0]),particle([1,.5,5,2,0,0,1,0])];
+ assert.equal(advanceMolecularGas({...base,particles:pair(3+2**-50)},2).events.length,0);
+ assert.equal(advanceMolecularGas({...base,particles:pair(3-2**-50)},2).events.length,1);
+ assert.throws(()=>advanceMolecularGas({...base,particles:[particle([1,.5,4.6,2.8,3,4,0,0]),particle([1,.5,5,5,0,0,1,0])]},1),/Unresolved near-tangent/);
 });

@@ -168,4 +168,21 @@ theorem bounded_impulses_length (n : Nat) (xs : List Rat) :
     cases xs with
     | nil => simp [boundedImpulses]
     | cons x xs => simp only [boundedImpulses,List.length_cons]; exact Nat.succ_le_succ (ih xs)
+/-- Exact discrete contact-graph guard. Each resource list contains the moving
+bodies (the fixed container is not a shared resource); others have already
+passed the contact predicate. This guard is independent of step length. -/
+def sharedTouch (active : List Nat) (others : List (List Nat)) : Bool :=
+  others.any (fun contact => active.any (fun body => contact.contains body))
+theorem sharedTouch_exact (active : List Nat) (others : List (List Nat)) :
+    sharedTouch active others = true ↔ ∃ c ∈ others, ∃ b ∈ active, b ∈ c := by
+  simp [sharedTouch, List.any_eq_true]
+theorem sharedTouch_disjoint (active : List Nat) (others : List (List Nat))
+    (h : ∀ c ∈ others, ∀ b ∈ active, b ∉ c) : sharedTouch active others = false := by
+  cases hs : sharedTouch active others with
+  | false => rfl
+  | true =>
+    obtain ⟨c, hc, b, hb, hbc⟩ := (sharedTouch_exact active others).mp hs
+    exact False.elim (h c hc b hb hbc)
+theorem dormant_chain_guard : sharedTouch [0,1] [[1,2]] = true := by decide
+theorem disjoint_contact_guard : sharedTouch [0,1] [[2,3],[4]] = false := by decide
 end ThermoKit.Molecular

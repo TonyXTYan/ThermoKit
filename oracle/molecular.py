@@ -108,6 +108,7 @@ for n,ps in enumerate(itertools.permutations(piston)):
     cases.append(fixture(f'dormant-piston-{n}',[10,5],list(ps),partition(5,0,2,1,9),3))
 cases.append(fixture('dormant-stop',[10,5],[particle(1,.5,2,2,1,0,0,-1)],partition(5,0,2,1,5),3))
 cases.append(fixture('stored-near-graze',[10,5],[particle(1,.5,2,R(3)-R(1,2**50),2,0),particle(1,.5,5,2,0,0)],None,2))
+cases.append(fixture('rational-endpoint-wall',[23,18],[particle(3.5,.25,3.25,2.25,.75,1.75)],None,26))
 m,M,u,v=sp.symbols('m M u v',positive=True)
 j=-2*(u-v)/(1/m+1/M);up=u+j/m;vp=v-j/M
 assert sp.simplify(m*up+M*vp-m*u-M*v)==0

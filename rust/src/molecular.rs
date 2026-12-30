@@ -60,12 +60,12 @@ fn sweep(a:&Particle,b:&Particle,dt:f64)->Checked<Option<(f64,V)>>{
   rad*(((rad-raw_miss)/rad)*(1.+raw_miss/rad)).sqrt()
  };
  let travel=if half<=along/2.{along-half}else{(distance-rad)*((1.+rad/distance)/(along/distance+half/distance))};
- let t=travel/speed; if t>dt{return Ok(None)}
+ let mut t=travel/speed;if t>dt&&t-dt<=16.*f64::EPSILON*t.max(dt){t=dt}if t>dt{return Ok(None)}
  Ok(Some((t,unit([c[0]-half*u[0],c[1]-half*u[1]]))))
 }
-fn candidates(s:&State,dt:f64)->Checked<Vec<Candidate>>{
- let mut cs=vec![];let [w,h]=s.size;
- {let mut add=|gap:f64,closing:f64,kind,i,j,n,wall|{if closing>0.{let time=gap.max(0.)/closing;if time<=dt{cs.push(Candidate{time,kind,i,j,n,wall})}}};
+fn candidates(s:&State,dt:f64,step_duration:f64)->Checked<Vec<Candidate>>{
+ let mut cs=vec![];let [w,h]=s.size;let tol=64.*f64::EPSILON*w.max(h);
+ {let mut add=|gap:f64,closing:f64,kind,i,j,n,wall|{if closing>0.{let mut time=gap.max(0.)/closing;if time>dt&&gap-closing*dt<=tol&&time-dt<=64.*f64::EPSILON*time.max(step_duration){time=dt}if time<=dt{cs.push(Candidate{time,kind,i,j,n,wall})}}};
  for (i,p) in s.particles.iter().enumerate(){
   add(p.x[0]-p.r,-p.v[0],Kind::Wall,i,NONE,[1.,0.],0);
   add(w-p.r-p.x[0],p.v[0],Kind::Wall,i,NONE,[-1.,0.],1);
@@ -99,7 +99,12 @@ fn pressure<const N:usize>(impulse:[f64;N],elapsed:f64,length:[f64;N])->Checked<
  if p.iter().any(|x|!x.is_finite()){return Err("Unrepresentable pressure; increase interval or rescale units")}
  Ok(Some(p))
 }
-fn drift(s:&mut State,dt:f64){for p in &mut s.particles{for k in 0..2{p.x[k]+=dt*p.v[k]}}if let Some(q)=&mut s.partition{q.x+=dt*q.v}}
+fn drift(s:&mut State,dt:f64,err:&mut [V]){
+ if dt==0.{return}
+ fn add(x:f64,d:f64,e:&mut f64)->f64{let u=d-*e;let v=x+u;*e=(v-x)-u;v}
+ for(i,p)in s.particles.iter_mut().enumerate(){for k in 0..2{p.x[k]=add(p.x[k],dt*p.v[k],&mut err[i][k])}}
+ if let Some(q)=&mut s.partition{q.x=add(q.x,dt*q.v,&mut err[s.particles.len()][0])}
+}
 fn response(a:V,b:V,n:V,ma:f64,mb:Option<f64>)->(V,V){
  let n=unit(n);let speed=dot(sub(a,b),n);if speed>=0.{return(a,b)}
  let delta=[n[0]*(-2.*speed),n[1]*(-2.*speed)];
@@ -109,18 +114,19 @@ fn response(a:V,b:V,n:V,ma:f64,mb:Option<f64>)->(V,V){
 pub fn advance(initial:&State,dt:f64,max_events:usize)->Checked<Advance>{
  validate(initial)?;
  if !bounded(dt,0.,1e3)||!(1..=10000).contains(&max_events)||initial.t+dt>1e12||(dt>0.&&initial.t+dt<=initial.t){return Err("Invalid duration or budget")}
- let mut s=initial.clone();let (before_e,before_p)=totals(&s);let mut events=vec![];let mut tie=vec![];let(mut wall_impulse,mut partition_impulse,mut boundary_momentum)=([0.;4],[0.;2],[0.;2]);let mut elapsed=0.;let mut status=Status::Complete;
+ let mut s=initial.clone();let (before_e,before_p)=totals(&s);let mut events=vec![];let mut tie=vec![];let(mut wall_impulse,mut partition_impulse,mut boundary_momentum)=([0.;4],[0.;2],[0.;2]);let mut elapsed=0.;let mut elapsed_error=0.;let mut drift_error=vec![[0.;2];s.particles.len()+1];let mut status=Status::Complete;
  while dt>0.&&elapsed<=dt{
-  let rem=dt-elapsed;let cs=candidates(&s,rem)?;
-  if cs.is_empty(){drift(&mut s,rem);elapsed=dt;s.t=initial.t+elapsed;break}
+  let rem=dt-elapsed;let cs=candidates(&s,rem,dt)?;
+  if cs.is_empty(){drift(&mut s,rem,&mut drift_error);elapsed=dt;s.t=initial.t+elapsed;break}
   if events.len()>=max_events{status=Status::Budget;break}
   let e=cs[0].clone();let mut conflict=Vec::new();
-  drift(&mut s,e.time);elapsed+=e.time;s.t=initial.t+elapsed;
+  drift(&mut s,e.time,&mut drift_error);if e.time>0.{let d=e.time-elapsed_error;let next=elapsed+d;elapsed_error=(next-elapsed)-d;elapsed=next.max(elapsed).min(dt);}s.t=initial.t+elapsed;
   for mut c in touching(&s){if shares(&e,&c)&&!same_contact(&e,&c)&&!conflict.iter().any(|x|same_contact(x,&c)){c.time=e.time;conflict.push(c)}}
   if !conflict.is_empty(){status=Status::Ambiguous;tie.push(e);tie.extend(conflict);break}
   let impulse;
-  if e.kind==Kind::Stop{let q=s.partition.as_mut().unwrap();let old=q.v;q.v=-q.v;impulse=[q.m*(q.v-old),0.];boundary_momentum[0]+=impulse[0]}
+  if e.kind==Kind::Stop{let q=s.partition.as_mut().unwrap();let old=q.v;q.x=if e.wall==0{q.min}else{q.max};drift_error[s.particles.len()][0]=0.;q.v=-q.v;impulse=[q.m*(q.v-old),0.];boundary_momentum[0]+=impulse[0]}
   else{
+   if e.kind==Kind::Wall{let k=e.wall/2;let a=&mut s.particles[e.i];a.x[k]=if e.wall%2==0{a.r}else{s.size[k]-a.r};drift_error[e.i][k]=0.;}
    let a=&s.particles[e.i];let (old,ma)=(a.v,a.m);let (b,mb)=match e.kind{Kind::Pair=>{let b=&s.particles[e.j];(b.v,Some(b.m))},Kind::Partition=>{let q=s.partition.as_ref().unwrap();([q.v,0.],Some(q.m))},_ => ([0.,0.],None)};
    let (a_new,b_new)=response(old,b,e.n,ma,mb);s.particles[e.i].v=a_new;impulse=[ma*(a_new[0]-old[0]),ma*(a_new[1]-old[1])];
    match e.kind{Kind::Pair=>s.particles[e.j].v=b_new,Kind::Partition=>{s.partition.as_mut().unwrap().v=b_new[0];partition_impulse[e.wall]+=impulse[0].abs()},Kind::Wall=>{wall_impulse[e.wall]+=norm(impulse);for k in 0..2{boundary_momentum[k]+=impulse[k]}},_=>unreachable!()}
@@ -183,7 +189,7 @@ pub fn speed_histogram(s:&State,edges:&[f64])->Checked<Histogram>{
  fn near(a:f64,b:f64,name:&str){assert!((a-b).abs()<=2e-10*b.abs().max(1.),"{name}: {a} vs {b}")}
  fn compare(a:&[f64],b:&[f64],name:&str){assert_eq!(a.len(),b.len(),"{name}");for (a,b) in a.iter().zip(b){near(*a,*b,name)}}
  #[test]fn exact_fixtures(){
-  let lines=include_str!("../../oracle/molecular-fixtures.txt");assert_eq!(lines.lines().count(),54);
+  let lines=include_str!("../../oracle/molecular-fixtures.txt");assert_eq!(lines.lines().count(),55);
   for line in lines.lines(){let f:Vec<_>=line.split('|').collect();let w=vals(f[1]);let s=State{size:[w[0],w[1]],t:0.,partition:partition(f[2]),particles:rows(f[3]).iter().map(|p|particle(p)).collect()};let run=vals(f[4]);let r=advance(&s,run[0],run[1] as usize).unwrap_or_else(|e|panic!("{}: {}",f[0],e));
    assert_eq!(r.status,match f[5]{"complete"=>Status::Complete,"budget"=>Status::Budget,_=>Status::Ambiguous},"{}",f[0]);near(r.elapsed,f[6].parse().unwrap(),f[0]);
    compare(&r.state.particles.iter().flat_map(p_row).collect::<Vec<_>>(),&rows(f[8]).into_iter().flatten().collect::<Vec<_>>(),f[0]);compare(&q_row(&r.state.partition),&q_row(&partition(f[9])),f[0]);
@@ -215,5 +221,39 @@ pub fn speed_histogram(s:&State,edges:&[f64])->Checked<Histogram>{
   s.particles.push(Particle{m:1.,r:0.0001,x:[0.0001,0.0005],v:[-1.,0.],species:0,side:0});assert!(advance(&s,1e-320,100).unwrap_err().contains("Unrepresentable pressure"));
   let g=Preparation{count:100,m:1.,r:0.1,kt:1.,species:0,side:0};let z=Preparation{count:0,r:4.9,species:1,..g.clone()};
   assert_eq!(prepare([10.,10.],&[g.clone()],None,1).unwrap(),prepare([10.,10.],&[g,z],None,1).unwrap());
+ }
+
+ #[test]fn rational_endpoint_schedules(){
+  let(mut complete,mut corners)=(0,0);
+  for id in 0_i64..800{
+   let k=(id%2)as usize;let other=1-k;let sign=if id%4<2{1}else{-1};let rad=1+id%3;
+   let(mut size,mut pos,mut vel)=([0_i64;2],[0_i64;2],[0_i64;2]);size[k]=4*(20+id%17);size[other]=4*(5+id%7);
+   let l=size.map(|w|w-2*rad);pos[k]=rad+1+(id*37+11)%(l[k]-1);pos[other]=rad+1+(id*19+3)%(l[other]-1);
+   vel[k]=sign*(1<<(id/4%4));vel[other]=(if id%8<4{1}else{-1})*(11+(id*13)%41);
+   let d=if vel[k]>0{size[k]-rad-pos[k]}else{pos[k]-rad};let den=vel[k].abs();let dt=d as f64/den as f64;let m=(1+id%13)as f64/4.;
+   let mut times=vec![];
+   for a in 0..2{let n=vel[a].abs();let mut q=if vel[a]>0{size[a]-rad-pos[a]}else{pos[a]-rad};let mut sign=vel[a].signum();
+    while q*den<=d*n{times.push((q,n,a,sign));q+=l[a];sign= -sign;}
+   }
+   times.sort_by(|a,b|(a.0*b.1).cmp(&(b.0*a.1)));
+   let stop=times.windows(2).position(|w|w[0].0*w[1].1==w[1].0*w[0].1);let (used,t,status)=if let Some(i)=stop{corners+=1;(&times[..i],times[i].0 as f64/times[i].1 as f64,Status::Ambiguous)}else{complete+=1;(&times[..],dt,Status::Complete)};
+   let s=State{size:size.map(|v|v as f64/4.),t:0.,partition:None,particles:vec![Particle{m,r:rad as f64/4.,x:pos.map(|v|v as f64/4.),v:vel.map(|v|v as f64/4.),species:0,side:0}]};let r=advance(&s,dt,10000).unwrap();let tag=format!("schedule {id}");
+   assert_eq!(r.status,status,"{tag}");near(r.elapsed,t,&tag);assert!(r.elapsed<=dt);assert_eq!(r.events.len(),used.len(),"{tag}");
+   let mut vv=vel.map(|v|v as f64/4.);let mut ledger=[0.;4];
+   for(e,a)in used.iter().zip(r.events.iter()){let j=2*e.2+usize::from(e.3>0);assert_eq!(a.contact.wall,j,"{tag}");near(a.elapsed,e.0 as f64/e.1 as f64,&tag);ledger[j]+=2.*m*vv[e.2].abs();vv[e.2]*= -1.;}
+   compare(&r.state.particles[0].v,&vv,&tag);compare(&r.wall_impulse,&ledger,&tag);
+   let pp=std::array::from_fn::<_,2,_>(|a|{let z=(pos[a]as f64-rad as f64+vel[a]as f64*t).rem_euclid(2.*l[a]as f64);(rad as f64+z.min(2.*l[a]as f64-z))/4.});
+   compare(&r.state.particles[0].x,&pp,&tag);near(r.energy_change,0.,&tag);
+  }
+  assert_eq!(complete+corners,800);assert!(corners>0&&complete>700);
+ }
+
+ #[test]fn split_endpoint_and_grazing(){
+  let s=State{size:[23.,18.],t:0.,partition:None,particles:vec![Particle{m:3.5,r:0.25,x:[3.25,2.25],v:[0.75,1.75],species:0,side:0}]};
+  let d=26.-1e-8;let a=advance(&s,d,100).unwrap();assert_eq!(a.events.len(),2);assert_eq!(a.state.particles[0].v[0],0.75);
+  let b=advance(&a.state,26.-d,100).unwrap();let c=advance(&s,26.,100).unwrap();assert_eq!(b.events.len(),1);assert_eq!(b.events[0].contact.wall,1);compare(&p_row(&b.state.particles[0]),&p_row(&c.state.particles[0]),"split endpoint");
+  let pair=|y|State{size:[10.,10.],t:0.,partition:None,particles:vec![Particle{m:1.,r:0.5,x:[2.,y],v:[2.,0.],species:0,side:0},Particle{m:1.,r:0.5,x:[5.,2.],v:[0.,0.],species:1,side:0}]};
+  assert!(advance(&pair(3.+2_f64.powi(-50)),2.,100).unwrap().events.is_empty());assert_eq!(advance(&pair(3.-2_f64.powi(-50)),2.,100).unwrap().events.len(),1);
+  let mut q=pair(2.8);q.particles[0].x=[4.6,2.8];q.particles[0].v=[3.,4.];q.particles[1].x=[5.,5.];assert!(advance(&q,1.,100).unwrap_err().contains("Unresolved near-tangent"));
  }
 }

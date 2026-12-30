@@ -22,9 +22,11 @@ function validateState(s){
  for(let i=0;i<s.particles.length;i++)for(let j=i+1;j<s.particles.length;j++){const a=s.particles[i],b=s.particles[j];if(a.side===b.side)valid(Math.hypot(...sub(a.x,b.x))>=a.r+b.r-tol,'Overlapping discs')}
 }
 function totals(s){let energy=0,px=0,py=0;for(const p of s.particles){energy+=p.m*dot(p.v,p.v)/2;px+=p.m*p.v[0];py+=p.m*p.v[1]}if(s.partition){const p=s.partition;energy+=p.m*p.v*p.v/2;px+=p.m*p.v}return {energy,momentum:[px,py]}}
-function candidates(s,dt){
- const ans=[],[w,h]=s.box,q=s.partition;
- const add=(gap,closing,kind,i,j,n,wall)=>{if(closing<=0)return;const time=Math.max(0,gap)/closing;if(time<=dt)ans.push({time,kind,i,j,n,wall})};
+function candidates(s,dt,stepDuration){
+ const ans=[],[w,h]=s.box,q=s.partition,tol=tolerance(s);
+ const add=(gap,closing,kind,i,j,n,wall)=>{if(closing<=0)return;let time=Math.max(0,gap)/closing;
+  if(time>dt&&gap-closing*dt<=tol&&time-dt<=64*EPS*Math.max(stepDuration,time))time=dt;
+  if(time<=dt)ans.push({time,kind,i,j,n,wall})};
  s.particles.forEach((p,i)=>{
   add(p.x[0]-p.r,-p.v[0],'wall',i,-1,[1,0],0);add(w-p.r-p.x[0],p.v[0],'wall',i,-1,[-1,0],1);
   add(p.x[1]-p.r,-p.v[1],'wall',i,-1,[0,1],2);add(h-p.r-p.x[1],p.v[1],'wall',i,-1,[0,-1],3);
@@ -32,7 +34,7 @@ function candidates(s,dt){
  });
  if(q){add(q.x-q.min,-q.v,'stop',-1,-1,[1,0],0);add(q.max-q.x,q.v,'stop',-1,-1,[-1,0],1)}
  for(let i=0;i<s.particles.length;i++)for(let j=i+1;j<s.particles.length;j++){
-  const a=s.particles[i],b=s.particles[j];if(a.side!==b.side)continue;const hit=unsnappedNearGraze(a,b,dt)??sweepBalls(a,b,dt);
+  const a=s.particles[i],b=s.particles[j];if(a.side!==b.side)continue;const near=unsnappedNearGraze(a,b,dt),hit=near===false?null:near??sweepBalls(a,b,dt);
   if(hit&&dot(sub(a.v,b.v),hit.normal)<0)ans.push({time:hit.time,kind:'pair',i,j,n:hit.normal,wall:-1});
  }
  const order={wall:0,stop:1,partition:2,pair:3};return ans.sort((a,b)=>a.time-b.time||order[a.kind]-order[b.kind]||a.i-b.i||a.j-b.j||a.wall-b.wall);
@@ -79,36 +81,44 @@ function unsnappedNearGraze(a,b,dt){
  const bound=r*Math.sqrt(2*band/r+band*band/(r*r));
  if(v[0]!==0&&v[1]!==0){
   valid((along-bound)/speed>dt,'Unresolved near-tangent pair; rescale or use higher precision');
-  return null;
+  return false;
  }
  // Axis-aligned subtraction of stored operands: two-difference/sum residual
  // captures a rounded-away perpendicular gap or radius increment.
  const k=v[0]===0?0:1,aa=a.x[k],bb=b.x[k],d=aa-bb,z=d-aa,derr=(aa-(d-z))-(bb+z);
  const rr=r-a.r,rerr=(a.r-(r-rr))+(b.r-rr);
  const gap=(r-Math.abs(d))+(rerr-Math.sign(d)*derr);
- if(gap<=0)return null;
- const half=Math.sqrt(gap)*Math.sqrt(r+Math.abs(d)),time=(along-half)/speed;
- if(time<0||time>dt)return null;
+ if(gap<=0)return false;
+ const half=Math.sqrt(gap)*Math.sqrt(r+Math.abs(d));let time=(along-half)/speed;
+ if(time>dt&&time-dt<=16*EPS*Math.max(dt,time))time=dt;
+ if(time<0||time>dt)return false;
  const c=[cross*u[1]-half*u[0],-cross*u[0]-half*u[1]],n=Math.hypot(...c);
  return {time,normal:c.map(z=>z/n)};
 }
-function drift(s,dt){for(const p of s.particles){p.x[0]+=dt*p.v[0];p.x[1]+=dt*p.v[1]}if(s.partition)s.partition.x+=dt*s.partition.v}
+function drift(s,dt,err){
+ if(dt===0)return;
+ const add=(x,d,i,k)=>{const u=d-err[i][k],v=x+u;err[i][k]=(v-x)-u;return v};
+ s.particles.forEach((p,i)=>{for(let k=0;k<2;k++)p.x[k]=add(p.x[k],dt*p.v[k],i,k)});
+ if(s.partition)s.partition.x=add(s.partition.x,dt*s.partition.v,s.particles.length,0);
+}
 export function advanceMolecularGas(initial,dt,maxEvents=10000){
  validateState(initial);valid(bounded(dt,0,1e3)&&Number.isInteger(maxEvents)&&maxEvents>=1&&maxEvents<=10000&&initial.t+dt<=1e12&&(dt===0||initial.t+dt>initial.t),'Invalid duration or event budget');
  const s=clone(initial),before=totals(s),events=[],wallImpulse=[0,0,0,0],partitionImpulse=[0,0],boundaryMomentum=[0,0];
- let elapsed=0,status='complete',tie=[];
+ const driftError=Array.from({length:s.particles.length+1},()=>[0,0]);
+ let elapsed=0,elapsedError=0,status='complete',tie=[];
  while(dt>0&&elapsed<=dt){
-  const rem=dt-elapsed,cs=candidates(s,rem);
-  if(!cs.length){drift(s,rem);elapsed=dt;s.t=initial.t+elapsed;break}
+  const rem=dt-elapsed,cs=candidates(s,rem,dt);
+  if(!cs.length){drift(s,rem,driftError);elapsed=dt;s.t=initial.t+elapsed;break}
   if(events.length>=maxEvents){status='budget';break}
   const first=cs[0],conflict=[];
-  drift(s,first.time);elapsed+=first.time;s.t=initial.t+elapsed;
+  drift(s,first.time,driftError);if(first.time>0){const d=first.time-elapsedError,next=elapsed+d;elapsedError=(next-elapsed)-d;elapsed=Math.min(dt,Math.max(elapsed,next))}s.t=initial.t+elapsed;
   for(const e of touching(s)){if(shares(first,e)&&!sameContact(first,e)&&!conflict.some(c=>sameContact(c,e)))conflict.push({...e,time:first.time})}
   if(conflict.length){status='ambiguous';tie=[first,...conflict];break}
   let impulse;
-  if(first.kind==='stop'){const q=s.partition,old=q.v;q.v=-q.v;impulse=[q.m*(q.v-old),0];boundaryMomentum[0]+=impulse[0]}
+  if(first.kind==='stop'){const q=s.partition,old=q.v;q.x=first.wall===0?q.min:q.max;driftError[s.particles.length][0]=0;q.v=-q.v;impulse=[q.m*(q.v-old),0];boundaryMomentum[0]+=impulse[0]}
   else{
    const a=s.particles[first.i],old=[...a.v];
+   if(first.kind==='wall'){const k=Math.floor(first.wall/2);a.x[k]=first.wall%2===0?a.r:s.box[k]-a.r;driftError[first.i][k]=0;}
    const b=first.kind==='pair'?s.particles[first.j]:first.kind==='partition'?{m:s.partition.m,x:[s.partition.x,0],v:[s.partition.v,0]}:null;
    const out=resolveContact(a,b,{normal:first.n,depth:0},{restitution:1,friction:0});
    s.particles[first.i]=out.a;impulse=out.a.v.map((v,k)=>a.m*(v-old[k]));

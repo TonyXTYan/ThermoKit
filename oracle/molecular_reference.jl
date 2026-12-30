@@ -26,6 +26,29 @@ end
   @test length(a)==length(b)
   @test all(a[i][[1,2,7,8]]==b[i][[1,2,7,8]] for i in eachindex(a))
   @test 0<=parse(BigFloat,elapsed)<=vals(run)[1]
+  if startswith(name,"dormant-")
+   @test status=="ambiguous"
+   @test ev=="-"
+   @test all(a[i][5:6]==b[i][5:6] for i in eachindex(a))
+  end
+  if name=="stored-near-graze"
+   @test status=="complete"
+   @test ev!="-"
+   miss=a[1][4]-a[2][4];rad=a[1][2]+a[2][2]
+   # The fixture decimal is a shortest round-trip Float64 encoding;
+   # reconstruct the stored ordinate exactly before using the tiny chord.
+   miss=BigFloat(Float64(a[1][4]))-BigFloat(Float64(a[2][4]))
+   half=sqrt((rad-miss)*(rad+miss))
+   @test half>0
+   @test abs(parse(BigFloat,split(ev,',')[5])-(3-half)/2)<big"2e-15"
+   @test abs(b[1][6]-2*half*miss)<big"2e-15"
+  end
+  if name=="rational-endpoint-wall"
+   @test status=="complete"
+   @test length(split(ev,';'))==3
+   @test b[1][5]==-big"0.75"
+   @test L[2]==big"5.25"
+  end
   if status=="ambiguous"
    @test ev=="-"
    @test all(a[i][5:6]==b[i][5:6] for i in eachindex(a))
