@@ -18,7 +18,7 @@ const front = read("index.html"), app = read("lab/index.html");
 test("the front page has every lab once, with a picture in both styles", () => {
   const names = [...front.matchAll(/<li data-name="([^"]+)"/g)].map((it) => it[1]);
   assert.deepEqual([...names].sort(), labs.map((lab) => lab.name).sort());
-  assert.deepEqual([...known("ThermoKit")].sort(), [...names].sort(), "every lab has its area, level, tags and related labs, in tools/pages/labs.json on labs-shared");
+  assert.deepEqual([...known("ThermoKit")].sort(), [...names].sort(), "every lab has its area, level, tags and related labs, in kit.json");
   for (const name of names) {
     assert.ok(front.includes(`href="lab/#${name}"`), name);
     for (const theme of ["dark", "light"]) {
