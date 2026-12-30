@@ -8,8 +8,8 @@ and its surroundings.
 |---|---|---|
 | [Boltzmann](../dist/index.html#boltzmann) | Atom count, energy levels and bath temperature | Energy of each atom |
 | [Quantum](../dist/index.html#quantum) | A single orbital, chemical potential and temperature | Particle count in that orbital |
-| [Information and work](../dist/index.html#feedback) | Energy gap and an isolated system after thermal preparation | Readout and extracted work |
-| [Bose fluctuations](../dist/index.html#bosons) | Particle count and either temperature or total energy | Ground-state population |
+| [Information and work](../dist/index.html#feedback) | Energy gap, bath temperature and the sensor's error | State of each atom, its report and the work it pays |
+| [Bose fluctuations](../dist/index.html#bosons) | Particle count and either temperature or total energy | Number on each floor, the ground floor above all |
 | [Blackbody](../dist/index.html#radiation) | Cavity temperature, photon chemical potential of zero | Photon occupation in each mode |
 
 ## Boltzmann
@@ -80,22 +80,37 @@ filtering and have no spatial calibration.
 
 ## Information and work
 
-Open `#feedback?x=1&error=0&act=copy`. The levels have energies 0 and
-$\Delta$. Write $x=\Delta/(k_B T)$ and $p=1/(1+\exp x)$ for the initial
+Open `#feedback?x=1&error=0.1` and play the demon. Atoms arrive one at a
+time and a sensor reports whether each is excited. Swap the levels of an
+excited atom and it pays you $\Delta$. Swap one in its ground state and you
+pay. After 20 atoms the notebook is full, and wiping it costs work. With
+**Hidden** the page has an error of its own between 0 and ½, and only the wins and
+losses tell how far to trust the sensor.
+
+The levels have energies 0 and $\Delta$. Write $x=\Delta/(k_B T)$ and $p=1/(1+\exp x)$ for the initial
 excitation probability. A readout $Y$ differs from the initial state $X$
 with probability $e$ in either direction. The observation leaves the
 state alone. The chance of report 1 is $r=p(1-e)+(1-p)e$.
 
 A swap on report 1 gives us $\Delta$ when the report was correct and
 costs us $\Delta$ when it was wrong. The average work out is then
-$\Delta[p(1-e)-(1-p)e]=\Delta(p-e)$. The lab skips the swap for $p\le e$.
-The controller can also choose **Neither** to leave the levels alone.
+$\Delta[p(1-e)-(1-p)e]=\Delta(p-e)$. The best rule therefore skips the
+swap for $p\le e$, and never swaps on report 0.
 
+The [model](../js/feedback.js) also follows a second record copied from the first.
 A copy repeats every mistake. The mutual information in the *pair* of
 records equals that in the first, $I(X;Y)=h(r)-h(e)$ with
 $h(u)=-u\ln u-(1-u)\ln(1-u)$ in nats. Delaying the swap to the copy
 lets us extract work in a round with no new information. The system is
-isolated throughout and we count no memory reset or apparatus costs.
+isolated between preparation and swap. This bound leaves out the memory.
+
+The memory settles the account. By [Landauer's principle](https://doi.org/10.1147/rd.53.0183), wiping a page of $M$
+independent reports costs at least $M k_B T\,h(r)$ on average, their
+entropy. The lab charges exactly that. Since $h(r)=I(X;Y)+h(e)$, the demon's
+mean net work for each atom is at most $-k_B T\,h(e)\le 0$. With a perfect sensor
+$h(e)=0$, and the best rule still falls short by the free energy:
+$xp-h(p)=-\ln(1+e^{-x})$. A single page can come out ahead by luck,
+because the bound holds for the mean. The [game](../js/demon.js) keeps the score.
 
 To see the total bound, let $\pi$ be the initial thermal law and $Q_y$
 the final law given report $y$. Relative entropy from $\pi$ is mean
@@ -119,7 +134,28 @@ Theory*, second edition, chapter 2.
 
 ## Bose fluctuations
 
-Open `#bosons?N=2&q=2&theta=1`. There are two ways to allocate two
+Open `#bosons?N=12&theta=1` and press **Shake**. Two crowds of twelve fall from
+the top of five floors at the same temperature. The particles on the right can be told
+apart, and those on the left are identical bosons. In equilibrium all twelve bosons are
+on the ground floor 51% of the time, and all twelve strangers 0.4%.
+
+A stranger on floor $i$ hops to floor $j$ at a rate proportional to
+$a_{ij}=\min(1,e^{-(E_j-E_i)/k_B T})$. For bosons the total rate from $i$ to $j$
+is proportional to $n_i(1+n_j)a_{ij}$. The move back has the factors
+$(n_j+1)\,(1+(n_i-1))$, the same product, so detailed balance holds when each
+occupation vector has the weight $e^{-E/k_B T}$. The 1 stands for spontaneous
+emission and $n_j$ for stimulated emission. Both crowds use the same basic rate.
+Its value, about one try a second, is chosen for the eye. The run shows how each crowd relaxes under this
+rule, and other baths would set other rates between floors.
+
+A new temperature leaves everybody in place and starts the clock and the counts again.
+A link to the view holds the settings and the sample, and reopens with a shake.
+
+With **Sealed bosons** the second building keeps its energy $q$. Its bosons trade
+one quantum at a time, between pairs of floors drawn evenly, so the
+walk visits every arrangement of that energy equally often.
+
+Now take `#bosons?N=2&other=sealed&q=2`. There are two ways to allocate two
 quanta among two ideal bosons. One can be in the ground orbital and
 one in the second excitation, or both can be in the first excitation.
 The ground count is zero or one with equal probability on that shell.
@@ -150,7 +186,10 @@ prediction of a phase transition. The [energy shell proof](https://github.com/To
 derives the counting rule and the decomposition for a finite mixture.
 
 Run `node --test tests/finite.test.mjs` for the information balance,
-duplicate record, shell counts and variance decomposition.
+duplicate record, shell counts and variance decomposition. Then
+`node --test tests/games.test.mjs` plays 1,500 pages with the best rule and compares
+the earnings with $\Delta(p-e)$, and compares long runs of all three crowds with
+the exact counts.
 
 ## Independent checks and reading
 

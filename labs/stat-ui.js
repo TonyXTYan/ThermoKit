@@ -10,6 +10,8 @@ export function statViews(demo, select, change) {
   presets.hidden = !demo.presets;
   presets.replaceChildren();
   $("#resample").hidden = !demo.stats || demo.static;
+  $("#stat-actions").replaceChildren();
+  $("#stat-actions").hidden = !demo.moves;
   if (!demo.stats) return;
   if (demo.credit) $("#compare").innerHTML = demo.credit;
   for (const [i,key] of demo.plots.entries()) {
@@ -72,6 +74,19 @@ export function statSync({demo,params}) {
     const match = Object.entries(demo.presets[i][1]).every(([k,v])=>params[k]===v);
     button.setAttribute("aria-pressed",match);
   }
+}
+
+// The moves that a game offers now. A button keeps its node while its place in the row stays,
+// so that it can be pressed again and again from the keyboard.
+export function statActions(list,act) {
+  const row = $("#stat-actions"), focused = row.contains(document.activeElement);
+  while (row.children.length>list.length) row.lastElementChild.remove();
+  for (const [i,[key,title]] of list.entries()) {
+    const button = row.children[i] ?? row.appendChild(document.createElement("button"));
+    if (button.textContent!==title) button.textContent = title;
+    button.onclick = () => act(key);
+  }
+  if (focused && !row.contains(document.activeElement)) row.firstElementChild?.focus();
 }
 
 export function statRender(run,plot,showMath,updateValues) {
