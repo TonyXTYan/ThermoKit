@@ -185,4 +185,18 @@ theorem sharedTouch_disjoint (active : List Nat) (others : List (List Nat))
     exact False.elim (h c hc b hb hbc)
 theorem dormant_chain_guard : sharedTouch [0,1] [[1,2]] = true := by decide
 theorem disjoint_contact_guard : sharedTouch [0,1] [[2,3],[4]] = false := by decide
+/-- The unnormalised transverse determinant avoids division by the speed
+in the exact discriminant predicate. This is an exact algebra identity,
+not a theorem about the host's floating-point projection error bound. -/
+def cross (x v : Vec K) : K := x.1*v.2-x.2*v.1
+omit [IsCharP K 0] in
+theorem cross_dot_identity (x v : Vec K) :
+    cross x v ^ 2 + dot x v ^ 2 = dot x x * dot v v := by
+  simp only [cross,dot]
+  grind
+theorem discriminant_cross (x v : Vec K) (r : K) :
+    r^2 * dot v v - cross x v ^ 2 =
+      dot x v ^ 2 - dot v v * (dot x x-r^2) := by
+  have h := cross_dot_identity x v
+  grind
 end ThermoKit.Molecular

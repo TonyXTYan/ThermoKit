@@ -133,3 +133,23 @@ prep=Path(__file__).with_name('molecular-prepare.txt');prep_text=rows(prepared)+
 if '--write' in __import__('sys').argv:prep.write_text(prep_text)
 else:assert prep.read_text()==prep_text
 print(f'{len(cases)} exact SymPy event fixtures, 3 symbolic elastic invariants, 8 seeded preparation rows')
+
+# Independent exact rational sign oracle for the dyadic non-axis tangent
+# families and one-stored-ULP perturbations. No floating projection is used.
+from fractions import Fraction as F
+def discriminant_sign(A,B,v,r):
+    x=[F(a)-F(b) for a,b in zip(A,B)];u=list(map(F,v));rad=2*F(r)
+    cross=x[0]*u[1]-x[1]*u[0]
+    return rad**2*sum(t*t for t in u)-cross*cross
+for id in range(1000):
+    exp=-6+id%16;W=2.**exp;large=id//16%2==1
+    p=(1 if id%4<2 else -1)*(5 if large else 3);q=(1 if id%8<4 else -1)*(12 if large else 4);h=13 if large else 5
+    b=2.**min(-20+id//32%13,exp-8);r=h*b/2;v=[p*W/64,q*W/64];B=[W*(3/8 if id%3==0 else 5/8),W/2]
+    make=lambda f:[B[0]-v[0]+q*b*f,B[1]-v[1]-p*b*f]
+    A=make(1);assert discriminant_sign(A,B,v,r)==0
+    inward=[math.nextafter(A[0],-math.inf if q>0 else math.inf),A[1]]
+    outward=[math.nextafter(A[0],math.inf if q>0 else -math.inf),A[1]]
+    assert discriminant_sign(inward,B,v,r)>0>discriminant_sign(outward,B,v,r)
+    assert discriminant_sign(make(15/16),B,v,r)>0>discriminant_sign(make(17/16),B,v,r)
+assert discriminant_sign([497.00000381469727,595.999997138977],[500.,600.],[3.,4.],5*2.**-21)==0
+print("5001 exact stored-float rational discriminant-sign certificates")

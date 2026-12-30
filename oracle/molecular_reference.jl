@@ -62,3 +62,14 @@ end
  @test all(near.(j,BigFloat[-576,432]./125))
  @test near(sum((up-vp).*n),-sum((u-v).*n))
 end
+
+@testset "Exact dyadic tangent and adjacent-float signs" begin
+ a=[497.00000381469727,595.999997138977];b=[500.,600.];v=BigFloat[3,4];r=BigFloat(5)*big"2"^(-20)
+ D(x)=begin
+  y=BigFloat.(x)-BigFloat.(b)
+  r^2*sum(abs2,v)-(y[1]*v[2]-y[2]*v[1])^2
+ end
+ @test D(a)==0
+ @test D([prevfloat(a[1]),a[2]])>0
+ @test D([nextfloat(a[1]),a[2]])<0
+end

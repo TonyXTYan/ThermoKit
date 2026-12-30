@@ -72,7 +72,7 @@ Events record absolute and relative time, kind and participant indices.
 The consumer can retain these snapshots; rendering/history storage is
 not part of this backend.
 
-`molecularGasObservables` gives total and per-side counts, masses, momentum,
+`molecularGasObservables` gives total energy and momentum, plus per-side counts, masses, momentum,
 energy, COM-subtracted energy, species counts and area. Lab-frame kinetic
 kT = E/N for a 2D gas. COM-subtracted estimator uses N−1 for N>1, undefined
 otherwise. Ideal-pressure comparator uses lab-frame energy/area, assumes
@@ -96,8 +96,13 @@ Relative contact solves $|x+vt|^2=r^2$ for summed radius r. CMKit's projected
 stable half-chord calculation gives first approaching contact; the Rust
 reference uses the same formula. Near the vendor's tangent snap band, an
 axis-aligned sweep uses the unsnapped chord and error-free stored-coordinate
-perpendicular/radius residuals. Non-axis-aligned unresolved near tangencies
-that could occur in the interval reject the advance, rather than silently
+perpendicular/radius residuals. Non-axis-aligned near tangencies use a conservative projection error band
+128ε × (sum of the magnitudes of the four centre coordinates + summed
+radius), rather than a radius-only tolerance: the cross products can be
+large and nearly cancel. A possible contact is rejected unless even the
+uncertainty-adjusted earliest contact is outside the interval or the closest
+point is definitely behind. This can reject a true tangent or very shallow
+hit/miss; the caller receives an explicit error, rather than silently
 turn a small collision into a graze. This is a conservative local guard, not
 a general exact floating-point predicate. Moving partition and fixed planes use gap
 divided by closing normal speed. The exact isolated two-body impulse along
@@ -137,23 +142,30 @@ measured optimisation, not offered as a substitute for correctness.
 - `python3 oracle/molecular.py`: 55 independently generated exact SymPy
   event fixtures (direct quadratic root, independent rational impulse),
   3 symbolic conservation identities, 8 seeded preparation rows.
-- `node --test tests/molecular-collisions.test.mjs`: 10 tests, all event
+- `node --test tests/molecular-collisions.test.mjs`: 11 tests, all event
   timestamps/tags, full states and impulse ledger, seeded preparation,
   split stepping, initial contact/grazing, mirrored coupled tie and
   statistical/analytic pressure. Both native ports also execute 800 deterministic
   rational unfolded-wall schedules (quarter-unit positions/velocities, exact
   integer cross-product event ordering), 786 complete and 14 corner-ambiguous, including endpoint
   impulse, folded position, reflection direction, and split-step parity.
+  In each port 1,000 dyadic nonaxial families span box sizes 2⁻⁶ through 2⁹,
+  both 3–4–5 and 5–12–13 directions, varied signs/centres/radii: exact tangent
+  and one-ULP inward/outward reject, before-contact advances succeed, and
+  resolved inward/outward examples have analytic impact/absence. Python
+  independently verifies 5,001 exact rational signs of stored operands.
+  The original large-coordinate false impulse regression is included.
 - `cargo test --manifest-path rust/Cargo.toml`: native pinned Rust 1.85.1,
-  45 tests including the same molecular event and preparation fixtures.
-- `julia --startup-file=no oracle/molecular_reference.jl`: 366 independent
+  46 tests including the same molecular event and preparation fixtures.
+- `julia --startup-file=no oracle/molecular_reference.jl`: 369 independent
   256-bit precision certificate assertions on fixture mass/energy/momentum
   and isolated collision; not a third production scheduler.
 - `cd lean && lake build && lake env lean Check.lean`: pinned Lean 4.36.0,
-  129 audited repo theorems including 25 explicit molecular theorems: actual scalar/
+  132 audited repo theorems including 27 explicit molecular theorems: actual scalar/
   vector impulse conservation, normal reversal, tangent, wall/partition,
   drift, quadratic/plane event time, exact earliest, bounded fuel and exact
-  contact-resource overlap guard.
+  contact-resource overlap guard, and unnormalised exact cross-product
+  discriminant identity.
   The proof is exact arithmetic under stated hypotheses, not host FP,
   simultaneous-contact solver or convergence proof.
 - [Wolfram source](../wolfram/Molecular.wl) and [test runner](../wolfram/CheckMolecular.wls):
