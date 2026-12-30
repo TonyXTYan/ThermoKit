@@ -162,6 +162,12 @@ Do[
     And @@ MapThread[Abs[#1-#2] <= tol Max[1,Abs[#2]] &, {result,reference}]];
   tested++,
   {row,cases}];
+Get[FileNameJoin[{dir, "JumpBalance.wl"}]];
+check["Capped probability currents",
+  ThermoKit`JumpBalance[2/3, {1/5,3/10,1}, {2/5,3/10,1}] === {1/5,3/10,0,1/10,1/30,3/5}];
+check["Both rows stay put",
+  Last[ThermoKit`JumpBalance[1, {1,0,1}, {1,0,1}]] === Missing["NotUnique"]];
+check["Reject invalid proposals", ThermoKit`JumpBalance[1/2, {1,-1,1}, {1,1,1}] === $Failed];
 check["All checks completed", proofs == 51 && tested == Length[cases]];
 Print[proofs, " identities, ", tested, " reference cases, ", failures, " failures"];
 Quit[If[failures == 0, 0, 1]];

@@ -8,6 +8,7 @@
 pub mod cycles;
 pub mod flow;
 pub mod gas;
+pub mod jump_balance;
 pub mod lattice;
 pub mod quantum_gr;
 pub mod statistics;
