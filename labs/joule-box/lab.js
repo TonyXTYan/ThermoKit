@@ -5,6 +5,7 @@ import { labPanel } from "../../js/lab-panel/panel.js";
 import { fitBox, groups, scenes, start } from "../../js/joule-scenes.js";
 import { matter, gases, WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, DRYICE, ETHANOL, WOOD, COAL, H2, PLATE, ATM } from "../../js/joule-data.js";
 import { dressing, halo, paint, swatch } from "./draw.js";
+import { SQUARES, fresh, linked, settings, settled } from "./settings.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("box"), ctx = canvas.getContext("2d"), graph = $("graph");
@@ -19,17 +20,13 @@ const INKS = [
   ["plate", "Hot plate", PLATE, 20], ["wall", "Wall", WALL, 20], ["air", "Air", 0, 20],
 ];
 const TOOLS = [["heat", "Heat", "#ff7a45"], ["cool", "Cool", "#58b7f0"], ["probe", "Measure", "#ff9b5c"]];
-const SQUARES = { few: 6500, usual: 10240, many: 20000 };
 
 const asked = new URLSearchParams(location.search);
 let name = scenes.some((it) => it.name === asked.get("scene")) ? asked.get("scene") : scenes[0].name;
-const between = (key, low, high) => { const n = Number(asked.get(key) || NaN); return Number.isFinite(n) ? Math.min(high, Math.max(low, n)) : undefined; };
-let rate = between("heat", 1, 240) ?? 0, squares = Object.hasOwn(SQUARES, asked.get("squares") ?? "") ? asked.get("squares") : "usual";
+/** What was chosen by hand in place of the scene's own. It holds until another scene comes. */
+let set = settings(asked);
 let look = "", ink = "heat", size = 4, playing = true, run, probes = [], trace = [], every = 4, pointer = null, drawing = false, changed = false, past = [];
 let panel, shape = "", place = { z: 1, x: 0, y: 0 }, picture, pixels, glowing, glowPixels, soft, backdrop = null, owed = 0, before = 0;
-
-/** What was chosen by hand in place of the scene's own: the power of the plate in W, the weight on the lid in atm, and the edge. It holds until another scene comes. */
-let chosen = { plate: between("plate", -4000, 20000), load: between("load", 0, 3), edge: ["open", "closed", "bath"].find((it) => it === asked.get("edge")) };
 
 /** The look of the picture. What glows is shown in a dark room, whatever the page. */
 const light = () => document.documentElement.dataset.theme === "light" && !run?.scene.dim;
@@ -63,19 +60,18 @@ function describe(i) {
 
 // --- a scene ---------------------------------------------------------------------------------------------------------
 
-function open(next = name, anew = false) {
+/** Another box: the scene `next` with the settings `to`. The one that was here goes on the pile first, with the settings that it had. */
+function open(next = name, to = set, anew = false) {
   if (run && (changed || run.box.steps > 0)) remember(false);
-  if (anew) { rate = 0; look = ""; chosen = {}; }
-  name = next;
+  if (anew) look = "";
+  name = next; set = to;
   const scene = scenes.find((it) => it.name === name);
-  run = start(name, { ...wanted(), seed: 1 + Math.floor(Math.random() * 1e9), ...(rate ? { heatRate: rate } : {}) });
-  if (Object.values(chosen).some((it) => it !== undefined)) {
-    const { box } = run;
-    if (chosen.plate !== undefined) box.platePower = chosen.plate;
-    if (chosen.load !== undefined) weigh();
-    if (chosen.edge) box.walls(chosen.edge);
-    box.begin();
-  }
+  run = start(name, { ...wanted(), seed: 1 + Math.floor(Math.random() * 1e9), ...(set.heat ? { heatRate: set.heat } : {}) });
+  const { box } = run;
+  if (set.plate !== undefined) box.platePower = set.plate;
+  if (set.load !== undefined) weigh();
+  if (set.edge) box.walls(set.edge);
+  box.begin();
   probes = (run.probes.length ? run.probes : [[run.box.w >> 1, 10]]).map(([x, y]) => [x, run.box.h - 1 - y]); // counted from the floor
   trace = []; every = 4;
   look = look || scene.look || "matter";
@@ -84,7 +80,7 @@ function open(next = name, anew = false) {
 }
 function weigh() {
   const { box, scene } = run;
-  for (const lid of box.lids) box.loadLid(lid, Math.max(chosen.load * ATM, 100));
+  for (const lid of box.lids) box.loadLid(lid, Math.max(set.load * ATM, 100));
   if (scene.name === "weight") run.foreseen = scene.foresee(box);
 }
 /** What the page has to do when another box comes in. */
@@ -104,20 +100,21 @@ function shown() {
   Object.assign($("plate"), small ? { min: -100, max: 200, step: 10 } : { min: -4000, max: 20000, step: 500 });
   $("plate").value = box.platePower;
   $("walls").value = box.bath ? "bath" : box.open ? "open" : "closed";
+  $("squares").value = set.squares;
   $("load").value = (box.lids[0]?.load ?? 0) / ATM;
   panel.buttons.undo.disabled = !past.length;
   tell(); sample(); fits(); draw(); read();
 }
 /** The box as it is goes on the pile that Undo takes from: only a hold on it when another takes its place, and a copy before a stroke. */
 function remember(copy) {
-  past.push({ run, probes, trace: copy ? [...trace] : trace, every, changed, look, rate, chosen: { ...chosen }, foreseen: run.foreseen, saved: copy ? run.box.save() : null, taps: run.taps.map((it) => it.left) });
+  past.push({ run, probes, trace: copy ? [...trace] : trace, every, changed, look, set, foreseen: run.foreseen, saved: copy ? run.box.save() : null, taps: run.taps.map((it) => it.left) });
   if (past.length > 12) past.shift();
   panel.buttons.undo.disabled = false;
 }
 function undo() {
   const it = past.pop();
   if (!it) return;
-  ({ run, probes, trace, every, changed, look, rate, chosen } = it);
+  ({ run, probes, trace, every, changed, look, set } = it);
   run.foreseen = it.foreseen;
   if (it.saved) run.box.load(it.saved);
   run.taps.forEach((tap, n) => { tap.left = it.taps[n]; });
@@ -127,7 +124,7 @@ function undo() {
 // --- the shape of the box ---------------------------------------------------------------------------------------------
 
 /** How many squares suit the canvas. Each is 1 cm, whatever it looks like, so another shape is another box and not a stretched one. */
-const wanted = () => fitBox(...panel.size, SQUARES[squares]);
+const wanted = () => fitBox(...panel.size, SQUARES[set.squares]);
 const suits = () => { const { W, H } = wanted(), { box } = run; return Math.abs(W - box.w) <= 3 && Math.abs(H - box.h) <= 3; };
 /** The canvas has another size. A box that nobody has touched starts over in the new shape. Otherwise it stays, and there is a button. */
 function resized() {
@@ -197,25 +194,41 @@ function blast(dt) {
   for (const i of to) if (ink === "heat" ? box.T[i] < 2600 : box.T[i] > 60) box.warm(i, (ink === "heat" ? 1 : -1) * 3000 * box.pace * dt / (solid.length ? to.length : to.length * 40));
 }
 
+/** The brush goes down at a place, moves with or without drawing, and comes up. A finger, a mouse and the keys all do it through these. */
+function down(at) {
+  drawing = true;
+  pointer = at;
+  if (ink === "probe") move(true);
+  else { remember(true); stroke(pointer, pointer); if (!playing) blast(1 / 60); }
+  draw();
+}
+function along(to) {
+  if (drawing) { if (ink === "probe") { pointer = to; move(false); } else if (ink !== "heat" && ink !== "cool") stroke(pointer, to); }
+  pointer = to;
+  if (!playing) { blast(1 / 60); draw(); read(); }
+}
+function up() { drawing = false; tell(); }
 canvas.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   canvas.focus({ preventScroll: true });
   canvas.setPointerCapture(e.pointerId);
-  drawing = true;
-  pointer = square(e);
-  if (ink === "probe") move(true);
-  else { remember(true); stroke(pointer, pointer); if (!playing) blast(1 / 60); }
-  draw();
+  down(square(e));
 });
-canvas.addEventListener("pointermove", (e) => {
-  const now = square(e);
-  if (drawing) { if (ink === "probe") { pointer = now; move(false); } else if (ink !== "heat" && ink !== "cool") stroke(pointer, now); }
-  pointer = now;
-  if (!playing) blast(1 / 60);
-  if (!playing) { draw(); read(); }
-});
-for (const type of ["pointerup", "pointercancel"]) canvas.addEventListener(type, (e) => { drawing = false; if (e.pointerType !== "mouse") setTimeout(() => { if (!drawing) { pointer = null; read(); } }, 2500); tell(); });
+canvas.addEventListener("pointermove", (e) => along(square(e)));
+for (const type of ["pointerup", "pointercancel"]) canvas.addEventListener(type, (e) => { up(); if (e.pointerType !== "mouse") setTimeout(() => { if (!drawing) { pointer = null; read(); } }, 2500); });
 canvas.addEventListener("pointerleave", (e) => { if (!drawing && e.pointerType === "mouse") { pointer = null; read(); draw(); } });
+// With the keys: the arrows move the brush, four squares at a time with Shift, and Enter holds it down.
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+canvas.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || (e.key !== "Enter" && !ARROWS[e.key])) return;
+  e.preventDefault();
+  const { w, h } = run.box, at = pointer ?? { x: (w >> 1) + 0.5, y: (h >> 1) + 0.5 };
+  if (e.key === "Enter") { if (!drawing) down(at); return; }
+  const [x, y] = ARROWS[e.key].map((n) => n * (e.shiftKey ? 4 : 1)), inside = (n, most) => Math.max(0.5, Math.min(most - 0.5, n));
+  along({ x: inside(at.x + x, w), y: inside(at.y + y, h) });
+});
+canvas.addEventListener("keyup", (e) => { if (e.key === "Enter" && drawing) up(); });
+canvas.addEventListener("blur", () => { if (drawing) up(); });
 let held = 0;
 function move(pick) { // the nearest thermometer follows the finger
   if (pick) held = probes.map(([x, y], n) => [Math.hypot(x + 0.5 - pointer.x, y + 0.5 - pointer.y), n]).sort((a, b) => a[0] - b[0])[0][1];
@@ -398,26 +411,27 @@ const play = () => { playing = !playing; panel.playing(playing); };
 
 // --- controls --------------------------------------------------------------------------------------------------------
 
-const fresh = (next) => open(next, true);
-const turn = (by) => fresh(scenes[(scenes.findIndex((it) => it.name === name) + by + scenes.length) % scenes.length].name);
+/** Something was chosen by hand for the box that is here. */
+const choose = (what) => { set = settled(set, what); changed = true; };
+const visit = (next) => open(next, fresh(set), true);
+const turn = (by) => visit(scenes[(scenes.findIndex((it) => it.name === name) + by + scenes.length) % scenes.length].name);
 const swatches = (rows) => rows.map(([id, words, colour]) => `<button type="button" data-ink="${id}"><i style="background:${colour}"></i>${words}</button>`).join("");
 $("tools").innerHTML = swatches(TOOLS);
 $("palette").innerHTML = swatches(INKS.map(([id, words, kind, , melted]) => [id, words, { lava: "#ff7b2e", hotiron: "#e8502a", embers: "#e8502a", hydrogen: "#5c8fe0", wall: "var(--edge)" }[id] ?? (kind ? swatch(kind, !!melted && kind === WATER) : "transparent")]));
 for (const it of [$("tools"), $("palette")]) it.addEventListener("click", (e) => { const to = e.target.closest("[data-ink]"); if (to) { ink = to.dataset.ink; mark(); tell(); } });
 function mark() { for (const it of document.querySelectorAll("[data-ink]")) it.setAttribute("aria-pressed", String(it.dataset.ink === ink)); }
 $("view").addEventListener("change", (e) => { look = e.target.value; draw(); });
-$("squares").value = squares;
-$("squares").addEventListener("change", (e) => { squares = e.target.value; open(); say("Started over. Undo brings the old one back."); });
+$("squares").addEventListener("change", (e) => { open(name, settled(set, { squares: e.target.value })); say("Started over. Undo brings the old one back."); });
 $("refit").addEventListener("click", () => open());
 $("size").addEventListener("input", (e) => { size = Number(e.target.value); tell(); });
-$("rate").addEventListener("input", (e) => { rate = run.box.heatRate = RATES[Number(e.target.value)]; tell(); });
-$("plate").addEventListener("input", (e) => { run.box.platePower = chosen.plate = Number(e.target.value); tell(); read(); });
-$("load").addEventListener("input", (e) => { chosen.load = Number(e.target.value); weigh(); tell(); read(); });
-$("walls").addEventListener("change", (e) => { chosen.edge = e.target.value; run.box.walls(chosen.edge); tell(); read(); draw(); });
+$("rate").addEventListener("input", (e) => { run.box.heatRate = RATES[Number(e.target.value)]; choose({ heat: run.box.heatRate }); tell(); });
+$("plate").addEventListener("input", (e) => { run.box.platePower = Number(e.target.value); choose({ plate: run.box.platePower }); tell(); read(); });
+$("load").addEventListener("input", (e) => { choose({ load: Number(e.target.value) }); weigh(); tell(); read(); });
+$("walls").addEventListener("change", (e) => { choose({ edge: e.target.value }); run.box.walls(set.edge); tell(); read(); draw(); });
 new MutationObserver(() => { if (run) { draw(); plot(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-look"] });
 
 const cards = scenes.map(({ name: id, title, group }) => ({ id, name: title, group }));
-const all = gallery($("gallery"), { scenes: cards, groups, still, load: (it) => fresh(it.id), now: () => cards.find((it) => it.id === name) });
+const all = gallery($("gallery"), { scenes: cards, groups, still, load: (it) => visit(it.id), now: () => cards.find((it) => it.id === name) });
 panel = labPanel($("lab"), {
   name: "thermokit-joule-box", looks, also: [$("gallery")],
   scenes: { open: all.open, previous: () => turn(-1), next: () => turn(1) },
@@ -428,5 +442,5 @@ panel.playing(playing);
 mark();
 resized();
 $("lab").dataset.ready = "yes";
-dispatchEvent(new CustomEvent("lab-ready", { detail: { link: () => new URLSearchParams({ scene: name, ...(rate ? { heat: rate } : {}), ...Object.fromEntries(Object.entries(chosen).filter(([, it]) => it !== undefined)), ...(squares === "usual" ? {} : { squares }), ...panel.link() }).toString() } }));
+dispatchEvent(new CustomEvent("lab-ready", { detail: { link: () => new URLSearchParams({ scene: name, ...linked(set), ...panel.link() }).toString() } }));
 requestAnimationFrame(frame);

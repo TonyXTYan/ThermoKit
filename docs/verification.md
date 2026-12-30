@@ -15,7 +15,7 @@ without changing the browser or fetching submodules.
 | [WebGL 2](../tests/lattice-gpu.py) | Two heat-bath labs | The software WebGL implementation agrees with the CPU through replay. A forced context loss exercises the CPU fallback. |
 | [Direct fluid checks](../oracle/check_fluids.py) | 1,528 water and 1,032 R134a settings | Interpolated heat, work and efficiency or COP stay within regression thresholds against direct CoolProp calculations. |
 
-The [Joule Box](joule-box.md#how-it-is-checked) has a page of its own and other checks: 67 JavaScript tests,
+The [Joule Box](joule-box.md#how-it-is-checked) has a page of its own and other checks: 68 JavaScript tests,
 11 of the Lean theorems, and [a Python file](../oracle/joule_box.py) that compares its material data and flames with CoolProp and its
 formulas with SymPy. It has no Rust or Wolfram Language version, and is left out of the counts for those and for SymPy.
 

@@ -7,6 +7,7 @@ import { looks } from "../js/lab-panel/looks.js";
 import { start } from "../js/joule-scenes.js";
 import { matter, WALL, LID, SHARDS } from "../js/joule-data.js";
 import { colours, dressing, paint } from "../labs/joule-box/draw.js";
+import { fresh, linked, settings, settled } from "../labs/joule-box/settings.js";
 
 test("The shared panel is as CMKit has it", () => assert.deepEqual(changed(), []));
 
@@ -21,6 +22,21 @@ test("A box that is put back goes on exactly as it did", () => {
     for (let k = 0; k < 30; k++) box.step();
     assert.equal(sum(), then, name);
   }
+});
+
+test("Undo and links keep the settings that belong to the box", () => {
+  const link = (set) => new URLSearchParams(linked(set)).toString(), pile = [];
+  let set = settings(new URLSearchParams("scene=weight&load=2&edge=bath"));
+  assert.equal(link(set), "load=2&edge=bath");
+  pile.push(set); // as the lab does before a new box
+  set = settled(set, { squares: "many", plate: 5000 });
+  assert.equal(link(set), "plate=5000&load=2&edge=bath&squares=many");
+  assert.equal(link(settings(new URLSearchParams(link(set)))), link(set));
+  assert.equal(link(fresh(set)), "squares=many");
+  set = pile.pop();
+  assert.deepEqual([set.squares, link(set)], ["usual", "load=2&edge=bath"]);
+  assert.equal(link(settings(new URLSearchParams("heat=1e9&plate=x&load=-3&edge=up&squares=all"))), "heat=240&load=0");
+  assert.throws(() => { "use strict"; set.squares = "few"; });
 });
 
 test("A box can be put back into one of another size", () => {
