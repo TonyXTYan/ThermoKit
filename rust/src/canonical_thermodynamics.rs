@@ -63,23 +63,44 @@ fn checked_distribution(p:&[f64])->Checked<Vec<f64>>{
  Ok(p.iter().map(|v|v/z).collect())
 }
 #[derive(Clone,Debug)]
-pub struct VariationalGap{pub divergence:f64,pub gap:f64,pub trial_free_energy:Option<f64>,pub trial_resolved:bool}
+pub struct VariationalGap{pub divergence:Option<f64>,pub gap:Option<f64>,pub divergence_resolved:bool,pub trial_free_energy:Option<f64>,pub trial_resolved:bool}
+fn kl_term_log(delta:f64,lp:f64)->f64{
+ if delta==0.{return f64::NEG_INFINITY}if delta<=-1.{return lp}
+ if delta.abs()<0.01{let f=0.5+delta*(-1./6.+delta*(1./12.+delta*(-1./20.+delta*(1./30.+delta*(-1./42.+delta/56.)))));return lp+2.*delta.abs().ln()+f.ln()}
+ lp+((1.+delta)*delta.ln_1p()-delta).ln()
+}
+fn near_uniform_kl(levels:&[Level],kt:f64,trial:&[f64],q:&[f64])->Option<(f64,bool)>{
+ let g0=levels[0].degeneracy as f64;let e0=levels[0].energy;let(mut d,mut errs)=(vec![],vec![]);
+ for l in levels{let g=l.degeneracy as f64;let dg=(g-g0)/g0;let a=(e0-l.energy)/kt;if dg.abs()>0.01||a.abs()>0.01{return None}
+  let ex=(g/g0)*a.exp_m1();d.push(dg+ex);errs.push(64.*f64::EPSILON*(dg.abs()+ex.abs()));}
+ let ds=sum(d.iter().copied());let err_sum=sum(errs.iter().copied());let total=sum(trial.iter().copied());let n=levels.len()as f64;let(mut logs,mut errors)=(vec![],vec![]);
+ for i in 0..levels.len(){let diffs=trial.iter().map(|v|trial[i]-v).collect::<Vec<_>>();let base=sum(diffs.iter().copied())/total;let correction=q[i]*ds;
+  let delta=if q[i]==0.{-1.}else{sum([base,correction,-d[i]])/(1.+d[i])};let lp=d[i].ln_1p()-(n+ds).ln();logs.push(kl_term_log(delta,lp));
+  let err=if q[i]==0.{0.}else{(64.*f64::EPSILON*(sum(diffs.iter().map(|v|v.abs()))/total+base.abs()+correction.abs()+d[i].abs())+q[i]*err_sum+errs[i])/(1.+d[i])};
+  errors.push(if err==0.{f64::NEG_INFINITY}else{lp+2.*err.ln()});
+ }
+ let log_d=log_sum(&logs);let log_error=log_sum(&errors);Some((log_d,log_error==f64::NEG_INFINITY||log_d>log_error+1024_f64.ln()))
+}
 pub fn canonical_variational_gap(levels:&[Level],kt:f64,trial:&[f64])->Checked<VariationalGap>{
  let r=canonical_gibbs(levels,kt)?;let q=checked_distribution(trial)?;if q.len()!=r.prob.len(){return Err("Mismatched trial length")}
- let p=checked_distribution(&r.prob)?;let logs=q.iter().enumerate().map(|(i,&v)|{
-  let pi=p[i];let lp=r.log_prob[i];if v==0.{return if pi>=1e-280{pi.ln()}else{lp}}
-  if pi>=1e-280{
-   let d=(v-pi)/pi;if d==0.{return f64::NEG_INFINITY}
-   if d.abs()<0.01{let f=0.5+d*(-1./6.+d*(1./12.+d*(-1./20.+d*(1./30.+d*(-1./42.+d/56.)))));return pi.ln()+2.*d.abs().ln()+f.ln()}
-   let ratio=v/pi;let f=if d< -0.5{1.+ratio*(ratio.ln()-1.)}else{(1.+d)*d.ln_1p()-d};return pi.ln()+f.ln()
-  }
-  let a=v.ln()-lp;if a==0.{return f64::NEG_INFINITY}
-  if a.abs()<0.01{let f=0.5+a*(-1./6.+a*(1./24.+a*(-1./120.+a*(1./720.-a/5040.))));return v.ln()+2.*a.abs().ln()+f.ln()}
-  if a< -0.5{return lp+(a.exp()*(a-1.)).ln_1p()}
-  v.ln()+(a+(-a).exp_m1()).ln()
- }).collect::<Vec<_>>();
- let log_d=log_sum(&logs);let divergence=log_d.exp();let gap=scaled(divergence,log_d,kt);let trial_free_energy=r.free_energy.filter(|f|!unresolved(gap,-f)).map(|f|f+gap);let trial_resolved=trial_free_energy.is_some();finite(&[divergence,gap])?;Ok(VariationalGap{divergence,gap,trial_free_energy,trial_resolved})
+ let (log_d,resolved)=if let Some(v)=near_uniform_kl(levels,kt,trial,&q){v}else{
+  let p=checked_distribution(&r.prob)?;let logs=q.iter().enumerate().map(|(i,&v)|{
+   let pi=p[i];let lp=r.log_prob[i];if v==0.{return if pi>=1e-280{pi.ln()}else{lp}}
+   if pi>=1e-280{
+    let d=(v-pi)/pi;if d==0.{return f64::NEG_INFINITY}
+    if d< -0.5{let ratio=v/pi;return pi.ln()+(1.+ratio*(ratio.ln()-1.)).ln()}
+    return kl_term_log(d,pi.ln())
+   }
+   let a=v.ln()-lp;if a==0.{return f64::NEG_INFINITY}
+   if a.abs()<0.01{let f=0.5+a*(-1./6.+a*(1./24.+a*(-1./120.+a*(1./720.-a/5040.))));return v.ln()+2.*a.abs().ln()+f.ln()}
+   if a< -0.5{return lp+(a.exp()*(a-1.)).ln_1p()}
+   v.ln()+(a+(-a).exp_m1()).ln()
+  }).collect::<Vec<_>>();let l=log_sum(&logs);(l,l>1e-24_f64.ln())
+ };
+ if !resolved{return Ok(VariationalGap{divergence:None,gap:None,divergence_resolved:false,trial_free_energy:None,trial_resolved:false})}
+ let divergence=log_d.exp();let gap=scaled(divergence,log_d,kt);let trial_free_energy=r.free_energy.filter(|f|!unresolved(gap,-f)).map(|f|f+gap);let trial_resolved=trial_free_energy.is_some();finite(&[divergence,gap])?;Ok(VariationalGap{divergence:Some(divergence),gap:Some(gap),divergence_resolved:true,trial_free_energy,trial_resolved})
 }
+
 pub fn sample_canonical(prob:&[f64],draws:u32,mut seed:u32)->Checked<(Vec<u32>,u32)>{
  let p=checked_distribution(prob)?;if draws>1_000_000||seed==0{return Err("Invalid sampling count or seed")}
  let mut counts=vec![0;p.len()];let mut cdf=vec![];let mut total=0.;let mut last=0;for (i,&v)in p.iter().enumerate(){total+=v;cdf.push(total);if v>0.{last=i}}

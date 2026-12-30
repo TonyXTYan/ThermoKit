@@ -67,6 +67,12 @@ for k in [28,32,40,48,52,53]:
     d=2.**(-k);t=M(float(1e100));q=[M(.5+d),M(.5-d)]
     D=mp.fsum(v*mp.log(2*v) for v in q)
     cases.append('|'.join(['K','KL-'+str(k),row([t,*q]),row([D,t*D])]))
+# Exact two-level uniform-trial gap: log cosh(log weight ratio/2).
+# log1p and sinh preserve tiny true gaps below the precision of p itself.
+for t0,E,g in [(1e16,[0,1],[1,1]),(1e120,[0,1],[1,1]),(1,[0,0],[9007199254740990,9007199254740991])]:
+    t=M(float(t0));delta=mp.log1p(M(g[1]-g[0])/g[0])-(M(E[1])-M(E[0]))/t
+    D=mp.log1p(2*mp.sinh(delta/4)**2)
+    cases.append('|'.join(['M','model-KL-'+f(t),row([t,*E]),','.join(map(str,g)),row([D,t*D])]))
 t=M(float(1e120));energy=M(float(math.log(2)*1e120));true_log=mp.log(2)-energy/t;true_free=-t*true_log
 cases.append('|'.join(['A','absolute-canonical',row([energy,t]),row([true_log,true_free,mp.log(2),-t*mp.log(2)])]))
 x=M(float(2*math.asinh(.5)));o=oscillator(x,M(1))
@@ -101,3 +107,10 @@ u=sp.symbols('u',positive=True)
 assert sp.integrate(9*u**2,(u,0,1))==3
 assert sp.factorial(4)*sp.zeta(4)==4*sp.pi**4/15
 print(f'{len(cases)} independent 100-digit reference cases; 8 exact symbolic canonical/oscillator/spin/Debye identities')
+
+# Independent exact integer thresholds: p=(1/4,1/2,1/4), same xorshift recurrence.
+seed=123456789;counts=[0,0,0]
+for _ in range(100000):
+    seed ^= (seed<<13)&0xffffffff;seed ^= seed>>17;seed ^= (seed<<5)&0xffffffff
+    counts[0 if seed<2**30 else 1 if seed<3*2**30 else 2]+=1
+assert counts==[24774,50139,25087] and seed==2034735925

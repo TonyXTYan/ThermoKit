@@ -75,26 +75,57 @@ function checkedDistribution(prob){
 }
 // Uniform within each degenerate level. F_trial - F_Gibbs = kT D(q||p).
 // Use log probabilities even when p has rounded to zero.
+function klTermLog(delta,logp){
+ if(delta===0)return -Infinity;if(delta<=-1)return logp;
+ if(Math.abs(delta)<.01){const f=.5+delta*(-1/6+delta*(1/12+delta*(-1/20+delta*(1/30+delta*(-1/42+delta/56)))));return logp+2*Math.log(Math.abs(delta))+Math.log(f)}
+ return logp+Math.log((1+delta)*Math.log1p(delta)-delta);
+}
+function nearUniformKL(levels,kT,trial,q){
+ const g0=levels[0].degeneracy??1,e0=levels[0].energy;
+ const d=[],errs=[];for(const l of levels){
+  const g=l.degeneracy??1,dg=(g-g0)/g0,a=(e0-l.energy)/kT;
+  if(Math.abs(dg)>.01||Math.abs(a)>.01)return null;
+  const ex=(g/g0)*Math.expm1(a);d.push(dg+ex);errs.push(64*Number.EPSILON*(Math.abs(dg)+Math.abs(ex)));
+ }
+ const ds=sum(d),errSum=sum(errs),total=sum(trial),n=levels.length,logs=[],errors=[];
+ for(let i=0;i<n;i++){
+  const diffs=trial.map(v=>trial[i]-v),base=sum(diffs)/total,correction=q[i]*ds;
+  const delta=q[i]===0?-1:sum([base,correction,-d[i]])/(1+d[i]);
+  const logp=Math.log1p(d[i])-Math.log(n+ds);logs.push(klTermLog(delta,logp));
+  const err=q[i]===0?0:(64*Number.EPSILON*(sum(diffs.map(Math.abs))/total+Math.abs(base)+Math.abs(correction)+Math.abs(d[i]))+q[i]*errSum+errs[i])/(1+d[i]);
+  errors.push(err===0?-Infinity:logp+2*Math.log(err));
+ }
+ const logD=logSum(logs),logError=logSum(errors);
+ return {logD,resolved:logError===-Infinity||logD>logError+Math.log(1024)};
+}
 export function canonicalVariationalGap({levels,kT,trial}={}){
  const r=canonicalGibbs({levels,kT}),q=checkedDistribution(trial);check(q.length===r.prob.length,'Mismatched trial length');
- const p=checkedDistribution(r.prob),logs=q.map((v,i)=>{
-  const pi=p[i],lp=r.logProb[i];
-  if(v===0)return pi>=1e-280?Math.log(pi):lp;
-  if(pi>=1e-280){
-   const d=(v-pi)/pi;if(d===0)return -Infinity;
-   if(Math.abs(d)<.01){const f=.5+d*(-1/6+d*(1/12+d*(-1/20+d*(1/30+d*(-1/42+d/56)))));return Math.log(pi)+2*Math.log(Math.abs(d))+Math.log(f)}
-   const ratio=v/pi,f=d<-.5?1+ratio*(Math.log(ratio)-1):(1+d)*Math.log1p(d)-d;
-   return Math.log(pi)+Math.log(f);
-  }
-  const a=Math.log(v)-lp;if(a===0)return -Infinity;
-  if(Math.abs(a)<.01){const f=.5+a*(-1/6+a*(1/24+a*(-1/120+a*(1/720-a/5040))));return Math.log(v)+2*Math.log(Math.abs(a))+Math.log(f)}
-  if(a<-.5)return lp+Math.log1p(Math.exp(a)*(a-1));
-  return Math.log(v)+Math.log(a+Math.expm1(-a));
- });
- const logD=logSum(logs),divergence=Math.exp(logD),gap=scaled(divergence,logD,kT);
- const trialResolved=r.absoluteResolved&&!unresolved(gap,-r.freeEnergy);
- return finiteFields({divergence,gap,trialFreeEnergy:trialResolved?r.freeEnergy+gap:null,trialResolved});
+ const uniform=nearUniformKL(levels,kT,trial,q);let logD,resolved;
+ if(uniform){({logD,resolved}=uniform)}
+ else{
+  const p=checkedDistribution(r.prob),logs=q.map((v,i)=>{
+   const pi=p[i],lp=r.logProb[i];
+   if(v===0)return pi>=1e-280?Math.log(pi):lp;
+   if(pi>=1e-280){
+    const d=(v-pi)/pi;if(d===0)return -Infinity;
+    if(d<-.5){const ratio=v/pi;return Math.log(pi)+Math.log(1+ratio*(Math.log(ratio)-1))}
+    return klTermLog(d,Math.log(pi));
+   }
+   const a=Math.log(v)-lp;if(a===0)return -Infinity;
+   if(Math.abs(a)<.01){const f=.5+a*(-1/6+a*(1/24+a*(-1/120+a*(1/720-a/5040))));return Math.log(v)+2*Math.log(Math.abs(a))+Math.log(f)}
+   if(a<-.5)return lp+Math.log1p(Math.exp(a)*(a-1));
+   return Math.log(v)+Math.log(a+Math.expm1(-a));
+  });
+  logD=logSum(logs);
+  // Away from the resolved relative-weight regime, rounded display
+  // probabilities cannot certify a tiny near-equilibrium divergence.
+  resolved=logD>Math.log(1e-24);
+ }
+ if(!resolved)return {divergenceResolved:false,divergence:null,gap:null,trialFreeEnergy:null,trialResolved:false};
+ const divergence=Math.exp(logD),gap=scaled(divergence,logD,kT),trialResolved=r.absoluteResolved&&!unresolved(gap,-r.freeEnergy);
+ return finiteFields({divergenceResolved:true,divergence,gap,trialFreeEnergy:trialResolved?r.freeEnergy+gap:null,trialResolved});
 }
+
 export function sampleCanonical(prob,draws,seed=1){
  const p=checkedDistribution(prob);check(Number.isInteger(draws)&&draws>=0&&draws<=1_000_000&&Number.isInteger(seed)&&seed>=1&&seed<=0xffffffff,'Invalid sampling count or seed');
  let rng=seed>>>0;const counts=Array(p.length).fill(0),cdf=[];let total=0,last=0;
