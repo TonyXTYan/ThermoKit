@@ -7,6 +7,7 @@ import { matter, gases, WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NIT
 import { heatAlong } from "./brush.js";
 import { dressing, halo, paint, swatch } from "./draw.js";
 import { SQUARES, fresh, linked, settings, settled } from "./settings.js";
+import { sideOf, split } from "./split.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("box"), ctx = canvas.getContext("2d"), graph = $("graph");
@@ -441,7 +442,13 @@ panel = labPanel($("lab"), {
 });
 panel.playing(playing);
 mark();
-resized();
+const recall = () => { try { return localStorage.getItem("thermokit-joule-box-side"); } catch { return null; } };
+const side = (to) => { $("lab").dataset.side = $("side").value = to; };
+side(sideOf(asked.get("side"), recall()));
+$("side").addEventListener("change", (e) => { side(e.target.value); try { localStorage.setItem("thermokit-joule-box-side", e.target.value); } catch { /* it lasts for this page */ } });
+split($("lab"), panel.part);
+dispatchEvent(new Event("resize")); // the picture has less height now, and the box takes its shape from it
+if (!run) resized();
 $("lab").dataset.ready = "yes";
-dispatchEvent(new CustomEvent("lab-ready", { detail: { link: () => new URLSearchParams({ scene: name, ...linked(set), ...panel.link() }).toString() } }));
+dispatchEvent(new CustomEvent("lab-ready", { detail: { link: () => new URLSearchParams({ scene: name, ...linked(set), ...panel.link(), side: $("lab").dataset.side }).toString() } }));
 requestAnimationFrame(frame);
