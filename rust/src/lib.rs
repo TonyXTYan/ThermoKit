@@ -9,6 +9,7 @@ pub mod cycles;
 pub mod flow;
 pub mod gas;
 pub mod lattice;
+pub mod molecular;
 pub mod quantum_gr;
 pub mod statistics;
 pub mod steam;
