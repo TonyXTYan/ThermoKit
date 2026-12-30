@@ -9,7 +9,6 @@ import { heatAlong } from "./brush.js";
 import { chart, marker } from "./graph.js";
 import { dressing, halo, paint, swatch } from "./draw.js";
 import { SQUARES, fresh, linked, settings, settled } from "./settings.js";
-import { sideOf, split } from "./split.js";
 
 const looks = { plain: shared.plain, ...shared }; // the first is the one that the lab opens with
 const $ = (id) => document.getElementById(id);
@@ -455,8 +454,9 @@ function frame(now) {
   requestAnimationFrame(frame);
   const passed = Math.min(0.05, Math.max(0, now - before) / 1000);
   before = now;
+  panel.clock(run.box.t);
   if (!playing || document.hidden) return;
-  owed += passed * (panel.slow ? 0.2 : 1);
+  owed += passed * panel.speed;
   const begin = performance.now();
   while (owed >= run.box.dt) {
     tick();
@@ -497,18 +497,12 @@ const all = gallery($("gallery"), { scenes: cards, groups, still, load: (it) => 
 panel = labPanel($("lab"), {
   name: "thermokit-joule-box", looks, also: [$("gallery")],
   scenes: { open: all.open, previous: () => turn(-1), next: () => turn(1) },
-  time: { play, again: () => open(), step: () => { if (playing) play(); tick(); draw(); read(); }, slow: () => {}, undo },
+  time: { play, again: () => open(), step: () => { if (playing) play(); tick(); draw(); read(); }, speed: () => {}, undo },
   change: (what) => { if (what === "size") resized(); else if (run) { draw(); plot(); } },
 });
 panel.playing(playing);
 mark();
-const recall = () => { try { return localStorage.getItem("thermokit-joule-box-side"); } catch { return null; } };
-const side = (to) => { $("lab").dataset.side = $("side").value = to; };
-side(sideOf(asked.get("side"), recall()));
-$("side").addEventListener("change", (e) => { side(e.target.value); try { localStorage.setItem("thermokit-joule-box-side", e.target.value); } catch { /* it lasts for this page */ } });
-split($("lab"), panel.part);
-dispatchEvent(new Event("resize")); // the picture has less height now, and the box takes its shape from it
-if (!run) resized();
+resized();
 $("lab").dataset.ready = "yes";
-dispatchEvent(new CustomEvent("lab-ready", { detail: { link: () => new URLSearchParams({ scene: name, ...linked(set), ...panel.link(), side: $("lab").dataset.side }).toString() } }));
+dispatchEvent(new CustomEvent("lab-ready", { detail: { link: () => new URLSearchParams({ scene: name, ...linked(set), ...panel.link() }).toString() } }));
 requestAnimationFrame(frame);

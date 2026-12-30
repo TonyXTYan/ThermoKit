@@ -1,5 +1,6 @@
 /* What only the Joule Box has. The panel, its looks and the canvas are js/lab-panel/panel.css. */
-#box { display: block; cursor: crosshair; }
+#lab { max-width: none; margin: 0; padding: 0; scroll-margin: 0; } /* sections with an id have room above them on the front page */
+#box { cursor: crosshair; }
 #here { position: absolute; z-index: 1; padding: 6px 10px; font-size: 14px; line-height: 1.35; color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: var(--corner); pointer-events: none; font-variant-numeric: tabular-nums; max-width: 240px; }
 #here b { display: block; font-weight: 600; }
 #here span { color: var(--soft); }
@@ -30,35 +31,7 @@
 #lab [data-part="readings"] h3:not(:first-child) { margin-top: 18px; }
 #lab [data-part="readings"] details { margin-top: 14px; }
 @media (prefers-reduced-motion: reduce) { #news { transition: none; } }
-/* --- where the controls stand: split.js puts the buttons for time under the picture, and on a wide window the tools beside it --- */
-#lab { display: grid; gap: 8px 14px; align-items: start; --side: clamp(270px, 25vw, 350px); --kit: 216px; }
-#lab.bare .panel { display: none; }
-#lab > [data-part] { min-width: 0; color: var(--ink); }
-#lab .stage { grid-area: stage; }
-#lab .panel { grid-area: panel; grid-template-columns: minmax(0, 1fr); }
-#lab > [data-part="time"] { grid-area: time; }
-#lab > [data-part="time"] .row { justify-content: center; }
-#lab > [data-part="tools"] { grid-area: tools; padding: 10px; background: var(--sheet, transparent); border: 1px solid var(--line); border-radius: var(--corner); }
-#lab .corner { display: none; } /* Play stays under the picture, also with the panel hidden */
-@media (min-width: 640px) {
-  #lab { grid-template-areas: "panel stage" "panel time" "panel ."; grid-template-columns: var(--side) minmax(0, 1fr); }
-  #lab[data-side="right"] { grid-template-areas: "stage panel" "time panel" ". panel"; grid-template-columns: minmax(0, 1fr) var(--side); }
-  #lab.bare { grid-template-areas: "stage" "time"; grid-template-columns: minmax(0, 1fr); }
-  #lab { grid-template-rows: auto auto 1fr; }
-  #lab .room { height: max(200px, calc(var(--high) - var(--bar, 52px))); }
-  #lab .stage { position: relative; top: auto; }
-  #lab > :is(.panel, [data-part="tools"]) { max-height: var(--high); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge, var(--line)) transparent; }
-}
-@media (min-width: 1080px) {
-  #lab { grid-template-areas: "panel stage tools" "panel time tools" "panel . tools"; grid-template-columns: var(--side) minmax(0, 1fr) var(--kit); }
-  #lab[data-side="right"] { grid-template-areas: "tools stage panel" "tools time panel" "tools . panel"; grid-template-columns: var(--kit) minmax(0, 1fr) var(--side); }
-  #lab.bare { grid-template-areas: "stage tools" "time tools" ". tools"; grid-template-columns: minmax(0, 1fr) var(--kit); }
-  #lab.bare[data-side="right"] { grid-template-areas: "tools stage" "tools time" "tools ."; grid-template-columns: var(--kit) minmax(0, 1fr); }
-  #lab > [data-part="tools"] .tools { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
-  #lab > [data-part="tools"] #tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #lab > [data-part="tools"] .tools button { min-height: 52px; padding: 5px 1px 3px; font-size: 12.5px; }
-}
-@media (max-width: 639.98px) {
-  #lab { display: flex; flex-direction: column; align-items: stretch; } /* in a grid the picture couldn't stay in view below its own row */
-  #lab > * { flex: none; }
-}
+/* --- on a wide window the tools have a place of their own beside the picture, which panel.js makes --- */
+#lab .kit #tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#lab .kit #palette { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+#lab .kit .tools button { min-height: 52px; padding: 5px 1px 3px; font-size: 12.5px; }

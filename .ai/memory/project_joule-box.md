@@ -10,3 +10,5 @@ A falling-sand lab with real physics. Tony asked for it on 30 December 2026: "ph
 - **Tests that find faults:** entropy that falls in a closed box, and `tests/joule-stays.mjs`, which looks for squares hotter or colder than heat and work can make them. Both have found several.
 
 Open, for Tony: whether to merge it, and a bigger box by Rust or the graphics card.
+- **Sensors are in `js/joule-sensors.js`.** A pressure sensor reads gas, the head in still liquid, and nothing in a solid. Keep "no reading" as null, never as 0, so that the graph shows a gap.
+- **The moka pot comes off the heat at 360 s.** With the plate on, the last water shuts the pipe and the pressure climbs to several atmospheres, which a real pot would blow out as steam.

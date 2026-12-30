@@ -10,7 +10,6 @@ import { colours, dressing, paint } from "../labs/joule-box/draw.js";
 import { heatAlong } from "../labs/joule-box/brush.js";
 import { JouleBox } from "../js/joule-box.js";
 import { fresh, linked, settings, settled } from "../labs/joule-box/settings.js";
-import { sideOf, split } from "../labs/joule-box/split.js";
 
 test("The shared panel is as CMKit has it", () => assert.deepEqual(changed(), []));
 
@@ -113,40 +112,7 @@ test("The page has every part that its script asks for", () => {
   for (const [, id] of read("lab.js").matchAll(/\$\("([\w-]+)"\)/g)) assert.ok(page.includes(`id="${id}"`), id);
 });
 
-test("The controls stand beside the picture, on the side that was asked for", () => {
-  // panel.css leaves it to the page to make a grid of the lab. Without that the panel lies under the picture at any width, and can't be hidden.
+test("The page's own rules for sections don't move the lab", () => {
   const css = readFileSync(new URL("../labs/joule-box/lab.css", import.meta.url), "utf8");
-  assert.match(css, /^#lab \{ display: grid;/m);
-  assert.match(css, /^#lab\.bare \.panel \{ display: none; \}/m);
-  const layouts = [...css.matchAll(/^ {2}#lab([^ ]*) \{ grid-template-areas: ([^;]+); grid-template-columns: ([^;]+);/gm)].map(([, when, areas, columns]) => ({ when, areas: areas.match(/"[^"]+"/g).map((it) => it.slice(1, -1).split(" ")), columns: columns.replace(/minmax\(0, 1fr\)/, "rest").split(" ") }));
-  assert.equal(layouts.length, 7);
-  for (const { when, areas, columns } of layouts) {
-    assert.ok(areas.every((row) => row.length === columns.length), when);
-    assert.equal(columns[areas[0].indexOf("stage")], "rest", "the picture gets the room that is left");
-    assert.equal(areas[1][areas[0].indexOf("stage")], "time", "the buttons for time are right under the picture");
-    assert.equal(areas[0].includes("panel"), !when.includes("bare"));
-    if (areas[0].includes("panel")) assert.equal(areas[0].indexOf("panel") < areas[0].indexOf("stage"), !when.includes("right"));
-    if (areas[0].includes("tools") && !when.includes("bare")) assert.ok(Math.abs(areas[0].indexOf("tools") - areas[0].indexOf("panel")) === 2, "the tools are on the other side");
-  }
-  assert.equal(sideOf(null, "up", "right", "left"), "right");
-  assert.equal(sideOf(null, "constructor"), "left");
-});
-
-test("The tools stand across from the panel on a wide window, and in it on a narrower one", (t) => {
-  const rows = { root: ["stage", "panel"], panel: ["scene", "tools", "time"] }, tall = { time: 44 }, set = {};
-  const node = (name) => ({ name, offsetHeight: tall[name], after(...its) {
-    for (const it of its) for (const row of Object.values(rows)) if (row.includes(it.name)) row.splice(row.indexOf(it.name), 1);
-    const row = Object.values(rows).find((it) => it.includes(name));
-    row.splice(row.indexOf(name) + 1, 0, ...its.map((it) => it.name));
-  } });
-  let turned;
-  const wide = { matches: true, addEventListener: (_, f) => { turned = f; } }, was = [globalThis.matchMedia, globalThis.ResizeObserver];
-  t.after(() => { [globalThis.matchMedia, globalThis.ResizeObserver] = was; });
-  globalThis.matchMedia = () => wide;
-  globalThis.ResizeObserver = class { observe() {} };
-  split({ querySelector: () => node("stage"), style: { setProperty: (key, value) => { set[key] = value; } } }, { scene: node("scene"), tools: node("tools"), time: node("time") });
-  assert.deepEqual(rows, { root: ["stage", "time", "tools", "panel"], panel: ["scene"] });
-  assert.equal(set["--bar"], "52px");
-  wide.matches = false; turned();
-  assert.deepEqual(rows, { root: ["stage", "time", "panel"], panel: ["scene", "tools"] });
+  assert.match(css, /^#lab \{[^}]*\bpadding: 0;/m); // base.css gives every section with an id 40 pixels of room, and the picture would stick out below the window
 });
