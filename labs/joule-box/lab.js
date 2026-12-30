@@ -1,6 +1,6 @@
 // The Joule Box's page: the picture, the tools and the readings round js/joule-box.js.
 import { gallery } from "../../js/lab-panel/gallery.js";
-import { looks } from "../../js/lab-panel/looks.js";
+import { looks as shared } from "../../js/lab-panel/looks.js";
 import { labPanel } from "../../js/lab-panel/panel.js";
 import { fitBox, groups, scenes, start } from "../../js/joule-scenes.js";
 import { matter, gases, WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, DRYICE, ETHANOL, WOOD, COAL, H2, PLATE, ATM } from "../../js/joule-data.js";
@@ -9,6 +9,7 @@ import { dressing, halo, paint, swatch } from "./draw.js";
 import { SQUARES, fresh, linked, settings, settled } from "./settings.js";
 import { sideOf, split } from "./split.js";
 
+const looks = { plain: shared.plain, ...shared }; // the first is the one that the lab opens with
 const $ = (id) => document.getElementById(id);
 const canvas = $("box"), ctx = canvas.getContext("2d"), graph = $("graph");
 const RATES = [1, 3, 10, 15, 20, 30, 60, 120, 240];
