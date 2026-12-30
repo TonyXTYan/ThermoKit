@@ -22,13 +22,14 @@ private def coverage : List (String × Name) :=
    ("brownian", `ThermoKit.Brownian), ("ising", `ThermoKit.Ising),
    ("quantum", `ThermoKit.Quantum), ("radiation", `ThermoKit.Radiation),
    ("feedback", `ThermoKit.Feedback), ("bosons", `ThermoKit.Bosons),
-   ("phases", `ThermoKit.Phases), ("lattice", `ThermoKit.Lattice)]
+   ("phases", `ThermoKit.Phases), ("lattice", `ThermoKit.Lattice),
+   ("joule-box", `ThermoKit.JouleBox)]
 
 run_cmd
   let registry ← IO.Process.run {
     cmd := "node"
     args := #["--input-type=module", "-e",
-      "import { labs } from '../labs/models.js'; for (const lab of labs) console.log(lab.name)"] }
+      "import { labs } from '../labs/models.js'; import { NAME } from '../tools/joule-box.mjs'; for (const name of [...labs.map((lab) => lab.name), NAME]) console.log(name)"] }
   let keys := registry.trimAscii.toString.splitOn "\n"
   unless keys.mergeSort == (coverage.map Prod.fst).mergeSort do
     throwError "Mismatch between lab registry {keys} and Lean coverage {coverage.map Prod.fst}"

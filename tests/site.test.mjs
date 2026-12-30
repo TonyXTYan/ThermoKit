@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { labs } from "../labs/models.js";
 import { about, known } from "../tools/pages/parts.mjs";
 import { changed } from "../tools/pages/take.mjs";
+import * as joule from "../tools/joule-box.mjs";
 import { reading, write } from "../tools/site.mjs";
 
 const out = mkdtempSync(join(tmpdir(), "thermokit-site-"));
@@ -17,10 +18,11 @@ const front = read("index.html"), app = read("lab/index.html");
 
 test("the front page has every lab once, with a picture in both styles", () => {
   const names = [...front.matchAll(/<li data-name="([^"]+)"/g)].map((it) => it[1]);
-  assert.deepEqual([...names].sort(), labs.map((lab) => lab.name).sort());
+  assert.deepEqual([...names].sort(), [...labs.map((lab) => lab.name), joule.NAME].sort());
   assert.deepEqual([...known("ThermoKit")].sort(), [...names].sort(), "every lab has its area, level, tags and related labs, in kit.json");
-  for (const { name, title } of labs) assert.equal(about("ThermoKit", name).title, title, "a lab has the same title in kit.json as in its own code");
+  for (const { name, title } of [...labs, { name: joule.NAME, title: joule.TITLE }]) assert.equal(about("ThermoKit", name).title, title, "a lab has the same title in kit.json as in its own code");
   for (const name of names) {
+    if (name === joule.NAME) continue; // has a page of its own, below
     assert.ok(front.includes(`href="lab/#${name}"`), name);
     for (const theme of ["dark", "light"]) {
       const svg = read(`pictures/${name}-${theme}.svg`);
@@ -69,20 +71,46 @@ test("the labs are the offline file with one way back, and related labs for each
     const its = new RegExp(`<template data-of="${name}">([\\s\\S]*?)</template>`).exec(app);
     assert.ok(its, name);
     for (const [, to] of its[1].matchAll(/href="#([^"]+)"/g)) assert.ok(labs.some((lab) => lab.name === to), `${name} → ${to}`);
+    for (const [, to] of its[1].matchAll(/class="card" href="([^"#]+)"/g)) assert.ok(existsSync(join(out, "lab", to, "index.html")), `${name} → ${to}`);
     for (const [, src] of its[1].matchAll(/src="\.\.\/([^"]+)"/g)) assert.ok(existsSync(join(out, src)), src);
   }
 });
 
 test("every lab leads to a part of the documentation that is there, and to a theorem", () => {
   const slugs = (file) => [...readFileSync(new URL(`../${file}`, import.meta.url), "utf8").matchAll(/^#+ (.*)$/gm)].map(([, text]) => text.toLowerCase().replace(/[^\p{L}\p{N}_\- ]/gu, "").replaceAll(" ", "-"));
-  for (const { name } of labs) {
+  for (const { name } of [...labs, { name: joule.NAME }]) {
     const { docs, lean } = reading(name);
     const [, file, heading] = /\/blob\/main\/(.+?)#(.+)$/.exec(docs.to);
     assert.ok(slugs(file).includes(heading), `${file} has no heading for #${heading}`);
     assert.ok(lean.length && lean.every(({ to }) => /\.lean#L\d+$/.test(to)), name);
+    if (name === joule.NAME) { assert.ok(read(`lab/${name}/index.html`).includes(docs.to)); continue; }
     const [, its] = new RegExp(`<template data-of="${name}">([\\s\\S]*?)</template>`).exec(app);
     assert.equal(its.split('class="read').length, 4, `${name}: two links for the bar, and the same in words`);
   }
+});
+
+test("the Joule Box has a page of its own, with all that it needs, and its old kind of address leads there", () => {
+  assert.ok(front.includes(`href="lab/${joule.NAME}/"`));
+  for (const theme of ["dark", "light"]) assert.ok(front.includes(`src="pictures/${joule.NAME}-${theme}.webp"`));
+  const home = join(out, "lab", joule.NAME), page = read(`lab/${joule.NAME}/index.html`);
+  for (const [, to] of page.matchAll(/(?:src|href)="(\.\.?\/[^"#]*)/g)) assert.ok(existsSync(join(home, to.replace(/\/$/, "/index.html"))), to);
+  const seen = new Set(), follow = (file) => { // every module that the page loads, and what those load
+    if (seen.has(file)) return;
+    seen.add(file);
+    assert.ok(existsSync(file), file);
+    for (const [, to] of readFileSync(file, "utf8").matchAll(/^(?:import|export) .*? from ["'](\.[^"']+)["']/gm)) follow(join(file, "..", to));
+  };
+  follow(join(home, "lab.js"));
+  assert.ok(seen.size >= 9);
+  const [, code] = /<script>\((function onward[\s\S]*?)\)\("joule-box"\);/.exec(app);
+  const lands = (hash, search = "") => {
+    let to = null;
+    new Function("location", "addEventListener", `(${code})("joule-box")`)({ hash, search, replace: (url) => { to = url; } }, () => {});
+    return to;
+  };
+  assert.equal(lands("#joule-box"), "joule-box/");
+  assert.equal(lands("#joule-box?scene=kettle"), "joule-box/?scene=kettle");
+  assert.equal(lands("#carnot"), null);
 });
 
 test("the film beside the name is there, with its still and the page that it leads to", () => {

@@ -53,6 +53,7 @@ def main():
     if args.all or args.fluids:
         run(sys.executable, "oracle/fluids.py", "--check")
         run(sys.executable, "oracle/check_fluids.py")
+        run(sys.executable, "oracle/joule_box.py")
     if args.all or args.lean:
         run("lake", "build", cwd=ROOT/"lean")
         run("lake", "env", "lean", "Check.lean", cwd=ROOT/"lean")

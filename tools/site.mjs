@@ -32,6 +32,7 @@ export const FILES = {
   combustion: ["labs/combustion.js"], ramjet: ["js/ramjet.js", "labs/ramjet.js"], "staged-combustion": ["js/staged.js", "labs/rocket.js", "labs/rocket-section.js", "labs/routing.js"],
   vortex: ["js/vortex.js", "labs/vortex.js", "labs/separation.js"], quantum: ["js/quantum.js", "js/quantum-modes.js", "labs/quantum.js"],
   ...Object.fromEntries(["entropy", "mixing", "boltzmann", "brownian", "ising", "lattice", "radiation", "phases"].map((name) => [name, [`js/${name}.js`, `labs/${name}.js`]])),
+  [joule.NAME]: ["js/joule-box.js", "js/joule-data.js", "js/joule-scenes.js", "labs/joule-box/lab.js", "labs/joule-box/draw.js", "labs/joule-box/page.html"],
   feedback: ["js/feedback.js", "js/demon.js", "labs/feedback.js"], bosons: ["js/bosons.js", "js/crowd.js", "labs/bosons.js"],
 };
 /** The film beside the name. It is on the branch assets-only, and "Play with it" opens site/intro/, where the same picture runs live and can be stirred. */
@@ -43,6 +44,12 @@ const FILM = {
 /** The front page was the labs themselves, and a lab still has its old address: ThermoKit/#carnot goes on to ThermoKit/lab/#carnot. */
 function forward(names) {
   if (names.includes(location.hash.slice(1).split("?")[0])) location.replace("lab/" + location.search + location.hash);
+}
+/** Every lab can be reached as lab/#name, and the Joule Box has a page of its own beside the others. */
+function onward(name) {
+  const go = () => { const [to, more] = location.hash.slice(1).split("?"); if (to === name) location.replace(`${name}/${more ? `?${more}` : location.search}`); };
+  addEventListener("hashchange", go);
+  go();
 }
 /** A lab opens in the colours that the front page has, "system" for the device's, and what is chosen in a lab goes back there. High contrast is the labs' own, and stays. */
 function agree() {
@@ -126,12 +133,13 @@ export function write(out) {
   mkdirSync(join(out, "pictures"), { recursive: true });
   runInThisContext(read("dist/thermokit-demos.js"));
   const { components } = globalThis.ThermoKitDemos;
-  const all = Object.fromEntries(labs.map((lab) => [lab.name, lab]));
+  const all = Object.fromEntries([...labs, { name: joule.NAME, title: joule.TITLE, line: joule.LINE }].map((lab) => [lab.name, lab]));
   const names = [...known(KIT).filter((name) => all[name]), ...Object.keys(all).filter((name) => !known(KIT).includes(name))];
-  for (const name of names) for (const theme of ["dark", "light"]) put(`pictures/${name}-${theme}.svg`, picture(components, name, theme));
+  const here = names.filter((name) => name !== joule.NAME); // the labs that share one page, and draw their own pictures
+  for (const name of here) for (const theme of ["dark", "light"]) put(`pictures/${name}-${theme}.svg`, picture(components, name, theme));
 
-  const card = (up, lab) => (name) => all[name] && `<a class="card" href="${lab}#${name}"><span class="picture">${["dark", "light"].map((theme) =>
-    `<img class="when-${theme}" src="${up}pictures/${name}-${theme}.svg" width="640" height="400" alt="" loading="lazy" decoding="async">`).join("")}</span>
+  const card = (up, lab) => (name) => all[name] && `<a class="card" href="${lab}${name === joule.NAME ? `${name}/` : `#${name}`}"><span class="picture">${["dark", "light"].map((theme) =>
+    `<img class="when-${theme}" src="${up}pictures/${name}-${theme}.${name === joule.NAME ? "webp" : "svg"}" width="640" height="400" alt="" loading="lazy" decoding="async">`).join("")}</span>
 <h3>${safe(all[name].title)}</h3><p>${safe(all[name].line)}</p></a>`;
 
   const dates = changes({ root: fileURLToPath(root), files: FILES });
@@ -177,12 +185,12 @@ ${introScript()}
   const page = over({ page: app, kit: KIT, home: "../", look, id: "gallery-open", own: [picker, ["guide", "Guide", "What to try, and the model"], ["view-options", "View", "Pictures, panel and text"], ["export-options", "Export", "Link, pictures and data"]] })
     .replace("</header>", () => `</header>\n${title}`);
   const bottom = below({ kit: KIT, name: "", links: LINKS }).replace(/(<div class="below"[^>]*>)/, `$1\n<div id="its-related"></div>`);
-  const templates = names.map((name) => `<template data-of="${name}">${reads(reading(name))}${readMore(reading(name))}${related({ kit: KIT, name, card: card("../", "") })}</template>`).join("\n");
+  const templates = here.map((name) => `<template data-of="${name}">${reads(reading(name))}${readMore(reading(name))}${related({ kit: KIT, name, card: card("../", "") })}</template>`).join("\n");
   put("lab/index.html", page
-    .replace("<head>", () => `<head>\n<script>(${String(agree)})();\n(${String(share)})("thermokit.view");</script>`)
+    .replace("<head>", () => `<head>\n<script>(${String(onward)})("${joule.NAME}");\n(${String(agree)})();\n(${String(share)})("thermokit.view");</script>`)
     .replace("</head>", () => `<style>\n${belowCss()}${OWN}\n</style>\n${viewScript()}\n</head>`)
     .replace("<noscript>", () => `${bottom}\n${templates}\n<script>(${String(relate)})();</script>\n<noscript>`));
-  take({ root: fileURLToPath(root), files: [["media/intro-960.mp4"], ["media/intro-960.webp"]], out });
+  take({ root: fileURLToPath(root), files: [["media/intro-960.mp4"], ["media/intro-960.webp"], ...["dark", "light"].map((theme) => [`thumbs/${joule.NAME}-${theme}.webp`, `pictures/${joule.NAME}-${theme}.webp`])], out });
   mkdirSync(join(out, "intro"), { recursive: true });
   put("intro/index.html", read("site/intro/ThermoKit-Flow.html"));
   put("intro/TeXCast-LICENSE", read("site/intro/reference/TeXCast-LICENSE"));

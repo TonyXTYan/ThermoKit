@@ -53,6 +53,9 @@ export const proofs = {
   radiation: [["Statistics", "thermal_scaling", "how the peak and the total flux go with the temperature"]],
   feedback: [["Finite", "swap_work", "the mean work from swapping on an excited report"]],
   bosons: [["Finite", "shell_conditioning", "the thermal weight cancels within an energy shell"]],
-  "joule-box": [["Gas", "equilibrium", "the common temperature that two samples end at, and the heat that gets them there"]],
+  "joule-box": [
+    ["JouleBox", "pair_between", "two squares that share heat never pass each other, however long the step"],
+    ["JouleBox", "transport_positive", "however much gas blows through a square, what stays is never less than nothing"],
+  ],
   phases: [["Statistics", "maxwell", "equal areas and equal Gibbs energies are one condition"]],
 };

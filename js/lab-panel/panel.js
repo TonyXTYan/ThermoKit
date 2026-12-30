@@ -31,7 +31,7 @@ export function labPanel(root, { name, looks, scenes = null, time = {}, keys = {
   const panel = root.querySelector('.panel'), stage = root.querySelector('.stage'), canvas = stage.querySelector('canvas'), query = new URLSearchParams(location.search);
   const remember = (what, value) => { try { localStorage.setItem(`${name}-${what}`, value); } catch { /* it lasts for this page */ } };
   const recall = what => { try { return localStorage.getItem(`${name}-${what}`); } catch { return null; } };
-  const part = Object.fromEntries(PARTS.map(key => [key, panel.querySelector(`[data-part="${key}"]`) ?? (['look', 'canvas'].includes(key) || key === 'time' && time.play || key === 'scene' && scenes ? make('div') : null)]).filter(([, it]) => it));
+  const part = Object.fromEntries(PARTS.map(key => [key, panel.querySelector(`[data-part="${key}"]`) ?? (['look', 'canvas'].includes(key) || key === 'time' && TIME.some(([it]) => time[it]) || key === 'scene' && scenes ? make('div') : null)]).filter(([, it]) => it));
   for (const [key, it] of Object.entries(part)) { it.dataset.part = key; panel.append(it); }
 
   // --- scene and time ---
@@ -52,7 +52,8 @@ export function labPanel(root, { name, looks, scenes = null, time = {}, keys = {
   const slow = on => { isSlow = on; buttons.slow.setAttribute('aria-pressed', String(on)); time.slow(on); };
   // With the panel hidden there is still a button to play, in the corner of the picture.
   const corner = make('button', { type: 'button', className: 'corner', onclick: time.play });
-  if (time.play) { part.time.prepend(make('div', { className: 'row' }, ...Object.values(buttons))); stage.append(corner); }
+  if (Object.keys(buttons).length) part.time.prepend(make('div', { className: 'row' }, ...Object.values(buttons)));
+  if (time.play) stage.append(corner);
   const playing = on => {
     if (!buttons.play) return;
     buttons.play.innerHTML = `${ICONS[on ? 'pause' : 'play']}<span>${on ? 'Pause' : 'Play'}</span>`;

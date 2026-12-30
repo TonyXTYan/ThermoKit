@@ -1,19 +1,23 @@
 # What ThermoKit checks
 
-All 25 labs have JavaScript implementation tests, Lean theorems, SymPy
+The 25 labs of the offline page have JavaScript implementation tests, Lean theorems, SymPy
 derivations, Rust calculations and Wolfram Language examples. The offline
 page runs JavaScript. You can check the models in the other languages
 without changing the browser or fetching submodules.
 
 | Method | Coverage | What a pass means |
 |---|---|---|
-| [Lean](lean.md) | 89 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
+| [Lean](lean.md) | 100 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
 | [SymPy](sympy.md) | 135 identities and 112 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
 | [Rust and WebAssembly](rust.md) | 26 calculations across 25 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 112 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
 | [Wolfram Language](../wolfram/README.md) | 51 identities, the same 112 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
 | [Heat-bath sweeps](rust.md#lattice-sweeps) | 131 grids for Ising and lattice gas | JavaScript, native Rust, scalar WebAssembly and WebAssembly SIMD128 agree exactly. |
 | [WebGL 2](../tests/lattice-gpu.py) | Two heat-bath labs | The software WebGL implementation agrees with the CPU through replay. A forced context loss exercises the CPU fallback. |
 | [Direct fluid checks](../oracle/check_fluids.py) | 1,528 water and 1,032 R134a settings | Interpolated heat, work and efficiency or COP stay within regression thresholds against direct CoolProp calculations. |
+
+The [Joule Box](joule-box.md#how-it-is-checked) has a page of its own and other checks: 65 JavaScript tests,
+11 of the Lean theorems, and [a Python file](../oracle/joule_box.py) that compares its material data and flames with CoolProp and its
+formulas with SymPy. It has no Rust or Wolfram Language version, and is left out of the counts for those and for SymPy.
 
 The [statistical backends](statistical-backends.md) add independent Ising
 benchmarks, sampling diagnostics, phase and quantum calculations and a
@@ -89,7 +93,7 @@ the standalone build, runs the JavaScript tests and verifies the independent
 python3 tools/verify.py
 ```
 
-Add any combination of `--sympy`, `--fluids`, `--lean` and `--rust` or use
+`--fluids` also runs the Python checks of the Joule Box, which need SymPy too. Add any combination of `--sympy`, `--fluids`, `--lean` and `--rust` or use
 `--all` for those four. Wolfram Language and the [WebGL comparisons](../tests/lattice-gpu.py)
 are opt-in. To include both in the gallery checks, run
 
