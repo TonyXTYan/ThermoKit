@@ -6,7 +6,7 @@
 .lab-bench *, .lab-gallery * { box-sizing: border-box; }
 [data-theme="light"] .lab-bench { --good: #49690f; --bad: #b3261e; }
 .lab-bench [hidden] { display: none !important; }
-.lab-bench > .stage { position: sticky; top: var(--over, 49px); z-index: 1; display: flex; flex-direction: column; min-width: 0; text-align: left; background: var(--well); border-bottom: 1px solid var(--line); }
+.lab-bench > .stage { position: sticky; top: var(--over, 49px); z-index: 1; display: flex; flex-direction: column; min-width: 0; container-type: inline-size; text-align: left; background: var(--well); border-bottom: 1px solid var(--line); }
 .lab-bench.bare > .panel { display: none; }
 .lab-bench > .stage > canvas { display: block; flex: none; width: auto; margin: auto; touch-action: none; outline-offset: -3px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .lab-bench .room { position: absolute; inset: 0 0 auto; height: calc(var(--view) - var(--strip, 60px)); visibility: hidden; pointer-events: none; }
@@ -26,7 +26,8 @@
 .lab-bench .past:disabled { opacity: 0.4; cursor: default; }
 .lab-bench .past:disabled::-webkit-slider-thumb { visibility: hidden; }
 .lab-bench .past:disabled::-moz-range-thumb { visibility: hidden; }
-@media (max-width: 599.98px) {
+/* Two lines where the picture is narrow, which it also is beside the panel on a small phone on its side. */
+@container (max-width: 510px) {
   .lab-bench .bar { flex-wrap: wrap; gap: 0 6px; padding: 0 10px 8px; }
   .lab-bench .bar .past { order: -2; flex-basis: 60%; }
   .lab-bench .bar .clock { order: -1; }

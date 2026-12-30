@@ -1,12 +1,12 @@
 {
  "source": "https://github.com/TonyXTYan/CMKit",
- "commit": "6b8acf83c50d4c2f0991134e882ffb27c3df1b91",
+ "commit": "a4c73ea8d9c0d0169f4ac2e68e664ddeaa4d68df",
  "files": {
   "README.md": "b5a78fbef8be13df3f496c9a2984a2e8c0557aabd55182569b97a40118fdac6f",
   "canvas.js": "ce19191a2bb4d12977f36e00a472f2d4797a3a3042ef8d69d462f94545fa57f6",
   "gallery.js": "cb67fa57254ac5a7e41eb60e9b10ef160ae8ee15e1e5e9ffc24bf18ffd5d85ec",
   "looks.js": "127ad8fdd7e62f8086f08a34f025189c5225316740c0a3875940db0fa70fb5a5",
-  "panel.css": "8b06ce8a9a52a46dc7e611456e6df0a4306cd3a3ab17c812d8ce4213dfc2caf8",
+  "panel.css": "af6e101fdbd0cdb0093f50c0961de1eba9cc53e5d3fec246861ac0ec80b5c138",
   "panel.js": "ad49422ab6e1118efec4a30c4a4a98cf8fe1e08b3c2ea92a7faca771cdbf2c97",
   "take.mjs": "41c52a88ef15a74a5fccf4166c01d07e4ed597547a58c6cc9eb4d2fe539a3fe1"
  }
