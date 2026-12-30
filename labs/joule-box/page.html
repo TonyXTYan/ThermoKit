@@ -1,55 +1,45 @@
-<main class="demo" id="lab" data-ready="no">
+<section class="demo lab-bench" id="lab" data-ready="no">
   <div class="stage">
-    <div class="pick">
-      <button type="button" id="before" aria-label="Scene before" title="Scene before">‹</button>
-      <label for="scenes" class="unseen">Scene</label>
-      <select id="scenes"></select>
-      <button type="button" id="after" aria-label="Next scene" title="Next scene">›</button>
-      <p id="try"></p>
-    </div>
-    <div class="screen">
-      <canvas id="box" tabindex="0" role="img" aria-label="A box of squares with the scene in it. Draw in it with the chosen material."></canvas>
-      <output id="here" aria-live="off" hidden></output>
-      <p id="news" role="status"></p>
-    </div>
-    <div class="run">
-      <button type="button" id="play" class="main">Pause</button>
-      <button type="button" id="again">Start again</button>
-      <label for="walls" class="unseen">Edge of the box</label>
-      <select id="walls" title="What the edge of the box lets through"><option value="open">Open to the air</option><option value="closed">Closed, lets no heat out</option><option value="bath">Closed, kept at 20 °C</option></select>
-      <div class="looks" role="radiogroup" aria-label="Show"></div>
-    </div>
-    <div class="tools">
-      <div id="palette" role="radiogroup" aria-label="Draw with"></div>
-      <div class="sliders">
-        <label for="size">Brush <output id="size-now"></output></label><input id="size" type="range" min="1" max="12" step="1" value="4">
-        <label for="rate">Heat clock <output id="rate-now"></output></label><input id="rate" type="range" min="0" max="8" step="1" value="5">
-        <label for="plate" class="for-plate">Hot plate <output id="plate-now"></output></label><input id="plate" class="for-plate" type="range" min="-4" max="20" step="0.5" value="0">
-        <label for="load" class="for-lid">Weight on the lid <output id="load-now"></output></label><input id="load" class="for-lid" type="range" min="0" max="3" step="0.05" value="1">
-      </div>
-    </div>
+    <canvas id="box" tabindex="0" role="img" aria-label="A box of squares with the scene in it. Draw in it with the chosen material."></canvas>
+    <output id="here" aria-live="off" hidden></output>
+    <p id="news" role="status"></p>
   </div>
-  <aside class="side" aria-label="Readings">
-    <section>
-      <h2>Thermometers</h2>
+  <div class="panel">
+    <div data-part="scene"><p id="try"></p></div>
+    <div data-part="tools">
+      <div class="tools" id="tools" role="toolbar" aria-label="Tools"></div>
+      <div class="control"><label for="size">Brush</label><output id="size-now"></output><input id="size" type="range" min="1" max="12" step="1" value="4"></div>
+      <div class="tools" id="palette" role="toolbar" aria-label="Draw with"></div>
+    </div>
+    <div data-part="settings">
+      <div class="control"><label for="rate">Heat clock</label><output id="rate-now"></output><input id="rate" type="range" min="0" max="8" step="1" value="5"></div>
+      <div class="control" id="for-plate"><label for="plate">Hot plate</label><output id="plate-now"></output><input id="plate" type="range" min="-4" max="20" step="0.5" value="0"></div>
+      <div class="control" id="for-lid"><label for="load">Weight on the lid</label><output id="load-now"></output><input id="load" type="range" min="0" max="3" step="0.05" value="1"></div>
+      <div class="pick"><label for="walls">Edge</label><select id="walls" title="What the edge of the box lets through"><option value="open">Open to the air</option><option value="closed">Closed, lets no heat out</option><option value="bath">Closed, kept at 20 °C</option></select></div>
+    </div>
+    <div data-part="look">
+      <div class="pick"><label for="view">Show</label><select id="view"><option value="matter">What is there</option><option value="heat">Temperature</option><option value="pressure">Pressure of the gas</option><option value="oxygen">Oxygen</option></select></div>
+    </div>
+    <div data-part="canvas">
+      <div class="pick"><label for="squares">Squares</label><select id="squares"><option value="few">Few, for a slow computer</option><option value="usual">As usual</option><option value="many">Many, for a fast computer</option></select></div>
+      <p id="shape"></p>
+      <button type="button" id="refit" hidden>Fit the box to this shape</button>
+    </div>
+    <div data-part="readings">
+      <h3>Thermometers</h3>
       <canvas id="graph" role="img" aria-label="Temperature against time for each thermometer"></canvas>
       <p id="foreseen"></p>
-      <p class="hint">Pick <b>Thermometer</b> and tap the box to move one.</p>
-    </section>
-    <section>
-      <h2>Energy count</h2>
+      <h3>Energy count</h3>
       <dl id="count" class="sums"></dl>
       <p id="check"></p>
-    </section>
-    <section>
-      <h2>Entropy</h2>
+      <h3>Entropy</h3>
       <dl id="disorder" class="sums"></dl>
       <p id="law"></p>
-    </section>
-    <section>
-      <h2>What is real here</h2>
-      <p>Each square is 1 cm wide, 1 cm high and 10 cm deep, with real mass, heat capacity, conductivity and latent heat. Mass and energy only ever move from square to square.</p>
-      <p>Grains and liquids move by rules that suit a grid, so splashes and swirls are only roughly right. <span id="clocks"></span></p>
-    </section>
-  </aside>
-</main>
+      <details><summary>What is real here</summary>
+        <p>Each square is 1 cm wide, 1 cm high and 10 cm deep, with real mass, heat capacity, conductivity and latent heat. Mass and energy only ever move from square to square, and fuels give off the heat that the tables have for them.</p>
+        <p>Grains and liquids move by rules that suit a grid, so splashes and swirls are only roughly right. Flames are thinner than a square, so their shape is roughly right too. <span id="clocks"></span></p>
+      </details>
+    </div>
+  </div>
+</section>
+<dialog class="lab-gallery" id="gallery" aria-label="Scenes"></dialog>

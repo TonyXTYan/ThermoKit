@@ -479,6 +479,17 @@ export class JouleBox {
     this.brisk += (made - this.brisk) * (made > this.brisk ? 0.3 : 0.03);
     this.pace = Math.min(this.heatRate, Math.max(1, this.heatRate / 6, calm / (this.brisk + 1e-12)));
   }
+  /** Everything that `load` needs to bring the box back to how it is now, in memory of its own. */
+  save() {
+    return structuredClone(Object.fromEntries(Object.entries(this).filter(([key]) => key !== "levels" && key !== "gasTable")));
+  }
+  load(saved) {
+    for (const [key, was] of Object.entries(structuredClone(saved))) {
+      if (ArrayBuffer.isView(this[key]) && this[key].length === was.length) this[key].set(was); // others may hold on to these arrays
+      else this[key] = was;
+    }
+    this.touched++;
+  }
   /** Conductivities, and the phase that each square moves as. */
   refresh() {
     const { mat, m, V, W, wet, X, N, T, out, k, ux, uy, wind } = this;

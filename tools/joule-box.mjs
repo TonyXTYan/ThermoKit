@@ -17,6 +17,7 @@ export function write(out, { card, read: more, links }) {
   mkdirSync(to, { recursive: true });
   mkdirSync(join(out, "js"), { recursive: true });
   for (const it of MODULES) cpSync(new URL(`js/${it}.js`, root), join(out, "js", `${it}.js`));
+  cpSync(new URL("js/lab-panel/", root), join(out, "js", "lab-panel"), { recursive: true, filter: (it) => !/(README\.md|take\.mjs|pin\.json)$/.test(it) });
   for (const it of ["lab.js", "draw.js"]) cpSync(new URL(`labs/joule-box/${it}`, root), join(to, it));
   writeFileSync(join(to, "index.html"), `<!doctype html>
 <html lang="en" ${dress("ThermoKit")}>
@@ -31,13 +32,17 @@ ${fonts()}
 <style>
 ${base()}
 ${css()}
+${read("js/lab-panel/panel.css")}
 ${read("labs/joule-box/lab.css")}
 </style>
 </head>
 <body>
 ${bar({ kit: "ThermoKit", home: "../../", read: more, look })}
-<h1 class="unseen">${TITLE}</h1>
+<main class="lab">
+<h1>${TITLE}</h1>
+<p class="line">${LINE}</p>
 ${read("labs/joule-box/page.html")}
+</main>
 ${below({ kit: "ThermoKit", name: NAME, card, links, read: more })}
 <script type="module" src="lab.js"></script>
 ${barScript()}

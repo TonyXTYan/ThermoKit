@@ -1,55 +1,20 @@
-/* The Joule Box's own page, on the colours of tools/pages/base.css. */
-.demo { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px 28px; max-width: 1500px; margin: 0 auto; padding: 14px var(--gutter) 40px; }
-.demo.bare { grid-template-columns: minmax(0, 1fr); }
-.demo.bare .side, .demo.bare .tools { display: none; }
-.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.demo button, .demo select { min-height: 40px; padding: 0 14px; font-size: 15px; }
-.demo button:hover { border-color: var(--ink); }
-.pick { display: grid; grid-template-columns: auto minmax(0, 260px) auto minmax(0, 1fr); gap: 6px; align-items: center; margin-bottom: 10px; }
-.pick button { width: 40px; padding: 0; font-size: 20px; line-height: 1; }
-.pick select { width: 100%; }
-.pick p { margin: 0 0 0 12px; max-width: none; font-size: 15px; line-height: 1.4; color: var(--text); }
-.screen { position: relative; width: min(100%, max(320px, calc((100vh - 270px) * 1.6))); }
-#box { display: block; width: 100%; aspect-ratio: 8 / 5; border: 1px solid var(--line); border-radius: var(--corner); background: var(--well); touch-action: none; cursor: crosshair; image-rendering: pixelated; }
+/* What only the Joule Box has. The panel, its looks and the canvas are js/lab-panel/panel.css. */
+#box { display: block; cursor: crosshair; }
 #here { position: absolute; z-index: 1; padding: 6px 10px; font-size: 14px; line-height: 1.35; color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: var(--corner); pointer-events: none; font-variant-numeric: tabular-nums; max-width: 240px; }
 #here b { display: block; font-weight: 600; }
 #here span { color: var(--soft); }
-#news { position: absolute; left: 12px; bottom: 12px; margin: 0; padding: 4px 10px; font-size: 15px; color: var(--ink); background: var(--paper); border-radius: var(--corner); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+#news { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; margin: 0; padding: 6px 14px; font-size: 16px; color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: var(--corner); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
 #news.on { opacity: 1; }
-.run { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
-.run .main { min-width: 86px; color: var(--paper); background: var(--ink); border-color: var(--ink); }
-.looks { display: flex; margin-left: auto; }
-.looks button { border-radius: 0; margin-left: -1px; }
-.looks button:first-child { border-radius: var(--corner) 0 0 var(--corner); }
-.looks button:last-child { border-radius: 0 var(--corner) var(--corner) 0; }
-.demo [aria-checked="true"] { color: var(--ink); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); position: relative; z-index: 1; }
-.tools { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 12px 24px; }
-#palette { display: flex; flex-wrap: wrap; gap: 6px; align-content: start; }
-#palette button { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 8px; }
-#palette i { flex: none; width: 22px; height: 22px; border-radius: 4px; border: 1px solid var(--edge); }
-.sliders { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; font-size: 15px; align-content: start; }
-.sliders label { display: flex; justify-content: space-between; color: var(--soft); }
-.sliders output { color: var(--ink); font-variant-numeric: tabular-nums; }
-.sliders input { width: 100%; height: 30px; margin: 0 0 4px; accent-color: var(--accent); }
-.side section + section { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
-.side h2 { font-size: 1.3rem; margin-bottom: 8px; }
-.side p { font-size: 15px; margin-top: 6px; }
-.side .hint { font-size: 14px; }
-#graph { display: block; width: 100%; height: 190px; }
-#lab .sums { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; margin: 0; font-size: 15px; }
-.sums dt { color: var(--soft); }
-.sums dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-.sums .sum { padding-top: 5px; margin-top: 3px; border-top: 1px solid var(--line); color: var(--ink); }
-[hidden] { display: none !important; }
-@media (max-width: 1000px) { .demo { grid-template-columns: minmax(0, 1fr); } .side { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px 28px; } .side section + section { margin: 0; padding: 0; border: 0; } }
-@media (max-width: 700px) {
-  .demo { padding: 8px 12px 32px; gap: 16px; }
-  .pick { grid-template-columns: 40px minmax(0, 1fr) 40px; }
-  .pick p { grid-column: 1 / -1; margin: 2px 0 0; }
-  .tools { grid-template-columns: minmax(0, 1fr); }
-  #palette { flex-wrap: nowrap; overflow-x: auto; margin: 0 -12px; padding: 2px 12px 6px; }
-  #palette button { flex: none; }
-  .looks { margin-left: 0; width: 100%; } .looks button { flex: 1; padding: 0 4px; }
-  .screen { width: 100%; }
-}
+#lab .tools button { align-content: start; min-height: 58px; }
+#lab #palette { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); margin-top: 10px; }
+#lab .tools i { width: 24px; height: 24px; border-radius: 5px; border: 1px solid var(--edge); }
+#lab .pick + .pick, #lab .control + .pick { margin-top: 10px; }
+#lab #refit { margin-top: 8px; width: 100%; }
+#lab #graph { display: block; width: 100%; height: 180px; margin: 8px 0; }
+#lab .sums { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; margin: 8px 0 0; font-size: 15px; }
+#lab .sums dt { color: var(--soft); }
+#lab .sums dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+#lab .sums .sum { padding-top: 5px; margin-top: 3px; border-top: 1px solid var(--line); color: var(--ink); }
+#lab [data-part="readings"] h3:not(:first-child) { margin-top: 18px; }
+#lab [data-part="readings"] details { margin-top: 14px; }
 @media (prefers-reduced-motion: reduce) { #news { transition: none; } }

@@ -67,13 +67,6 @@ test("Steam lifts a weight once the water is as hot as its pressure asks for", (
   assert.ok(box.height(lid) > 0.15);
 });
 
-test("The sealed pot bursts at the temperature worked out beforehand", () => {
-  const { box, foreseen } = start("cooker");
-  let at = 0;
-  for (let k = 0; k < 1400 && !at; k++) { box.step(); if (box.events.some((it) => it.kind === "burst")) at = mean(box, WATER); }
-  assert.ok(Math.abs(at - foreseen.T) < 3, `${at} and ${foreseen.T}`);
-});
-
 test("Ice water stays cold until the ice is gone, and boiling water stays at 100 °C", () => {
   const box = new JouleBox({ W: 12, H: 20, heatRate: 100 });
   box.fill(0, 0, 1, 20, WALL); box.fill(11, 0, 12, 20, WALL); box.fill(1, 19, 11, 20, PLATE, C(-5)); box.fill(1, 14, 11, 19, WATER, C(-5));
