@@ -65,5 +65,18 @@ publishes only the front page, the labs and the TeXCast components, from
 [tools/site.mjs](../tools/site.mjs). The parts of those pages that every kit
 shares are in `tools/pages/`, taken from the branch
 [labs-shared](https://github.com/TonyXTYan/TonyXTYan.github.io/tree/labs-shared/pages).
-Change them there, then run `node tools/pages/take.mjs CHECKOUT COMMIT`. Inclusion in the index
+Change them there, then run `node tools/pages/take.mjs CHECKOUT COMMIT`.
+
+The words, the numbers and the labs on those pages come from
+[kit.json](../kit.json). A new lab needs its title, area, level, tags and
+related labs there. The
+[page of all kits](https://tonyxtyan.github.io/PhysicsKits/)
+is made from the same file on `main`, once a night,
+or at once with **Run workflow** under Actions, Pages,
+in [PhysicsKits](https://github.com/TonyXTYan/PhysicsKits).
+The lab's picture for that page goes in `thumbs/` on the branch `assets-only`:
+`LAB-dark.webp` and `LAB-light.webp`, 8 by 5, and a clip of the same names in
+`.mp4` if there is one. Without a picture, the lab stands there with none.
+
+Inclusion in the index
 does not grant permission to publish a source or its data.

@@ -1,0 +1,53 @@
+{
+ "_": "What ThermoKit says about itself: its own pages and https://tonyxtyan.github.io/PhysicsKits/ are made from it. What each key means is in the README of tools/pages/.",
+ "name": "ThermoKit",
+ "line": "Gases, engines, jets and rockets, and the statistics behind the laws.",
+ "can": "ThermoKit follows heat and work through gases, engines, refrigerators, jets and rockets. It also simulates the many small parts behind the laws, from Brownian motion and magnets to quantum gases and thermal light.",
+ "use": "Try it in {labs} that run in your browser, or download them all as one file that works offline.",
+ "docs": "https://github.com/TonyXTYan/ThermoKit/tree/main/docs",
+ "checks": [
+  {"n": 89, "what": "theorems proved in Lean", "of": "some for every lab", "at": "blob/main/docs/lean.md"},
+  {"n": 135, "what": "identities checked in SymPy", "at": "blob/main/docs/sympy.md"},
+  {"n": 51, "what": "identities in the Wolfram Language, run with Mathics", "at": "blob/main/docs/verification.md"}
+ ],
+ "featured": ["ideal-gas", "stirling", "ising", "radiation"],
+ "pictures": {"*": "thumbs/*"},
+ "areas": {
+  "Gases and heat": "Push a piston, add heat, and see where the energy goes.",
+  "Engines": "Cycles that turn heat into work, and work into cold.",
+  "Jets and rockets": "Compress air, burn fuel in it, and let it expand.",
+  "Statistical mechanics": "Many small parts, and the laws that come out of them."
+ },
+ "labs": {
+  "ideal-gas": {"title": "Gas laws", "area": "Gases and heat", "level": "intro", "tags": ["educational", "sandbox"], "related": ["temperature", "first-law", "carnot"]},
+  "temperature": {"title": "What is temperature?", "area": "Gases and heat", "level": "intro", "tags": ["educational"], "related": ["ideal-gas", "entropy", "brownian"]},
+  "first-law": {"title": "First law of thermodynamics", "area": "Gases and heat", "level": "first course", "tags": ["educational"], "related": ["ideal-gas", "carnot", "mixing"]},
+  "carnot": {"title": "Carnot engine", "area": "Engines", "level": "first course", "tags": ["educational"], "related": ["stirling", "engines", "first-law"]},
+  "engines": {"title": "Piston engines", "area": "Engines", "level": "first course", "tags": ["educational", "sandbox"], "related": ["four-stroke", "carnot", "stirling"]},
+  "four-stroke": {"title": "Four-stroke combustion", "area": "Engines", "level": "first course", "tags": ["educational"], "related": ["engines", "combustion"]},
+  "stirling": {"title": "Stirling engine", "area": "Engines", "level": "first course", "tags": ["educational", "sandbox"], "related": ["carnot", "engines", "refrigeration"]},
+  "brayton": {"title": "Brayton gas turbine", "area": "Jets and rockets", "level": "second course", "tags": ["educational", "sandbox"], "related": ["combustion", "ramjet", "rankine"]},
+  "combustion": {"title": "Brayton burner", "area": "Jets and rockets", "level": "second course", "tags": ["educational", "sandbox"], "related": ["brayton", "four-stroke"]},
+  "ramjet": {"title": "Ramjet", "area": "Jets and rockets", "level": "second course", "tags": ["educational", "sandbox"], "related": ["brayton", "staged-combustion"]},
+  "staged-combustion": {"title": "Staged-combustion rocket", "area": "Jets and rockets", "level": "second course", "tags": ["educational", "sandbox"], "related": ["ramjet", "combustion"]},
+  "rankine": {"title": "Rankine steam turbine", "area": "Engines", "level": "second course", "tags": ["educational"], "related": ["refrigeration", "brayton", "phases"]},
+  "refrigeration": {"title": "Vapour compression", "area": "Engines", "level": "second course", "tags": ["educational"], "related": ["rankine", "vortex", "stirling"]},
+  "vortex": {"title": "Ranque–Hilsch vortex tube", "area": "Engines", "level": "second course", "tags": ["educational", "sandbox"], "related": ["refrigeration"]},
+  "entropy": {"title": "Entropy and microstates", "area": "Statistical mechanics", "level": "first course", "tags": ["educational"], "related": ["boltzmann", "mixing", "temperature"]},
+  "mixing": {"title": "Free expansion and mixing", "area": "Gases and heat", "level": "first course", "tags": ["educational"], "related": ["entropy", "first-law", "temperature"]},
+  "boltzmann": {"title": "Boltzmann distribution", "area": "Statistical mechanics", "level": "first course", "tags": ["educational"], "related": ["entropy", "quantum", "radiation"]},
+  "brownian": {"title": "Brownian motion", "area": "Statistical mechanics", "level": "first course", "tags": ["educational"], "related": ["temperature", "ising"]},
+  "ising": {"title": "Ising magnet", "area": "Statistical mechanics", "level": "second course", "tags": ["educational", "sandbox"], "related": ["lattice", "phases", "boltzmann"]},
+  "lattice": {"title": "Liquid–vapour lattice gas", "area": "Statistical mechanics", "level": "second course", "tags": ["educational", "sandbox"], "related": ["ising", "phases"]},
+  "quantum": {"title": "Quantum statistics", "area": "Statistical mechanics", "level": "second course", "tags": ["educational"], "related": ["radiation", "boltzmann", "QMKit/fermi-sea", "QMKit/condensate"]},
+  "radiation": {"title": "Blackbody radiation", "area": "Statistical mechanics", "level": "first course", "tags": ["educational"], "related": ["quantum", "boltzmann", "QMKit/starlight"]},
+  "feedback": {"title": "Information and work", "area": "Statistical mechanics", "level": "second course", "tags": ["educational"], "related": ["boltzmann", "entropy", "quantum"]},
+  "bosons": {"title": "Bose fluctuations", "area": "Statistical mechanics", "level": "second course", "tags": ["educational"], "related": ["quantum", "entropy", "boltzmann"]},
+  "phases": {"title": "Liquid and vapour", "area": "Statistical mechanics", "level": "second course", "tags": ["educational"], "related": ["lattice", "rankine"]}
+ },
+ "elsewhere": {
+  "QMKit/condensate": "Bose–Einstein condensation",
+  "QMKit/fermi-sea": "Fermi sea and Fermi mixtures",
+  "QMKit/starlight": "Name that star"
+ }
+}

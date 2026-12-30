@@ -15,6 +15,7 @@ ThermoKit is for thermodynamics and statistical mechanics, beside SRKit, GRKit a
 - Wolfram may be an extra, never a requirement. Whatever comes from it needs an independent check.
 - Keep big files off `main`: films, pictures and the results of long runs go on the branch [`assets-only`](https://github.com/TonyXTYan/ThermoKit/tree/assets-only), which has a root of its own. `assets-only.lock` names the commit of it that `tools/site.mjs` takes, so a new film is a commit there and then a new id in the lock. Put the results of a run in `<topic>/<run>/` there, with a report, checksums and how to reproduce them, and link to them from here. The code, the reference values that tests read and the two files in `dist/` stay on `main`. Only ever add commits to that branch: never merge or rewrite it.
 - Add no GitHub Actions while the repository is private, unless Tony has said yes.
+- What ThermoKit says about itself is in [`kit.json`](kit.json), and in no other place: its words, its numbers, and the title, area, level, tags and related labs of each lab. [Guide maintenance](docs/maintaining.md#source-and-publication) says how a new lab reaches the page of all kits.
 - `main` is Tony's. After the setup, work on a branch, `claude/<topic>-<yyyy-mm-dd>`, and open a pull request. He says when it is merged.
 - Keep edits small. Add or update tests with every change of behaviour.
 - If an instruction is ambiguous and a wrong guess would be hard to undo, ask Tony first.
