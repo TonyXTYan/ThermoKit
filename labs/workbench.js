@@ -70,7 +70,7 @@ function menu(name) {
     document.addEventListener("keydown", e=>{ if (e.key==="Escape") close(); });
   }
   done.onclick = () => close();
-  new ResizeObserver(()=>{ if (isOpen()) place(); }).observe($(".lab-bar"));
+  new ResizeObserver(()=>{ if (isOpen()) place(); }).observe($(".lab-bar, .labbar"));
   window.addEventListener("resize",()=>{ if (isOpen()) place(); });
   return close;
 }
@@ -97,7 +97,7 @@ export function installWorkbench(redraw, freshLink) {
     root.dataset.largeText = String(largeText==="1");
     root.dataset.dock = panel==="auto" ? "left" : panel;
     $(".column").hidden = panel==="hidden";
-    show.hidden = panel!=="hidden";
+    if (show) show.hidden = panel!=="hidden";
     for (const input of view.querySelectorAll('input[type=radio]')) input.checked = input.value===state[input.name];
     $("#canvas-mode").value = canvas;
     $("#large-text").checked = largeText==="1";
@@ -136,15 +136,21 @@ export function installWorkbench(redraw, freshLink) {
   view.onchange = ({target}) => {
     change(target.name, target.type==="checkbox" ? (target.checked ? "1" : "0") : target.value);
   };
-  show.onclick = () => {
+  // The bar on the hosted site has its own button for this: tools/pages/lab.js
+  if (show) show.onclick = () => {
     change("panel",state.dock);
     $("#view-options").focus({preventScroll:true});
   };
-  $("#share-settings").onclick = async () => {
-    const field = $("#settings-url"), status = $("#copy-status");
+  function address() {
     const url = freshLink();
     const [lab,query] = url.hash.slice(1).split("?");
     url.hash = lab+"?"+write(new URLSearchParams(query));
+    return url;
+  }
+  dispatchEvent(new CustomEvent("lab-ready",{detail:{url:address, side:() => change("panel",state.panel==="hidden" ? state.dock : "hidden")}}));
+  $("#share-settings").onclick = async () => {
+    const field = $("#settings-url"), status = $("#copy-status");
+    const url = address();
     field.value = url.href;
     field.hidden = false;
     field.focus();
