@@ -256,7 +256,7 @@ At 1× everything is to scale. **Same heat, two boxes** runs like that.
 | | What dissolves, against the closed form (a logistic curve) at 20 and 90 °C | 2 % |
 | | Coffee and water that go in, against what is there at the end | 10⁻¹² |
 | [Moka pot](../tests/joule-moka.test.mjs) | Pressure in the boiler, against the column that it holds up | 31 hPa more, and 10 with squares of ½ cm |
-| | Coffee in the cup: 4.0 %, with 28 % of the grounds in it | Measured, fine grind: 3.4 % and 22 %, and 11 to 27 % over all pots |
+| | Coffee in the cup: 4.0 %, with 28 % of the grounds in it. With ½ cm: 4.9 % and 28 %, in a fifth less water | Measured, fine grind: 3.4 % and 22 %, and 11 to 27 % over all pots |
 | [Long runs](../tests/joule-long-a.test.mjs) | The four wildest scenes for ten seconds | No square hotter, colder or harder pressed than heat and work can make it |
 
 The Lean theorems say that heat between two squares never makes one pass the other and never lowers the entropy, for constant heat capacities;
