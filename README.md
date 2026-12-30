@@ -52,8 +52,8 @@ also saves the selected plot and playback position.
 | Ising magnet | `#ising` | Start with all spins up. Compare **Cold** and **Hot** after 50 sweeps. |
 | Lattice gas | `#lattice` | Choose **Nucleate**, paint two drops of different sizes and switch to **Ising spins**. |
 | Quantum statistics | `#quantum` | Choose **Crowded**. Which particles can share a single state? |
-| Information and work | `#feedback` | Switch from **Read** to **Copy**. Does delaying the swap require any more information? |
-| Bose fluctuations | `#bosons` | Select **Two ways**. Which ground-state probabilities stay fixed when the temperature rises? |
+| Information and work | `#feedback` | Play a page as Maxwell's demon. Can you earn more than it costs to wipe your notebook? |
+| Bose fluctuations | `#bosons` | Press **Shake**. Why do the bosons get home together while the strangers don't? |
 | Blackbody radiation | `#radiation` | Drag the wavelength probe from infrared to ultraviolet. Where does the classical prediction fail? |
 | Liquid and vapour | `#phases` | Drag the piston across the plateau. Compare the volume and mole fractions. |
 

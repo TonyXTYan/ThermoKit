@@ -121,7 +121,7 @@ function recorder(demo, params, seed) {
     destroy() { sim.destroy?.(); },
     set(settings,keys) {
       if (!sim.set?.(settings,keys)) return false;
-      if (keys.includes("temp") || keys.includes("mu")) restart();
+      if (["temp","mu","theta"].some(k => keys.includes(k))) restart();
       return true;
     },
     seek(t) {

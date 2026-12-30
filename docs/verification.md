@@ -58,8 +58,8 @@ The [parameter table](rust.md#model-rows) gives units and input order.
 | [Brownian motion](../tests/microstates.test.mjs) | 3 | 3 | Diffusivity (µm²/s), planar mean squared distance (µm²), RMS distance (µm) |
 | [Ising magnet](../tests/matter.test.mjs) | 2 | 3 | Flip cost in J units, Metropolis acceptance, bulk zero-field order |
 | [Lattice gas](../tests/lattice.test.mjs) | 9 | 10 | Local occupation probability, equivalent field h/J, critical kBTc/ε |
-| [Information and work](../tests/finite.test.mjs) | 2 | 2 | Thermal excitation, report information and mean work with optimal feedback |
-| [Bose fluctuations](../tests/finite.test.mjs) | 2 | 2 | Canonical ground population mean and variance, then variance on one energy shell |
+| [Information and work](../tests/finite.test.mjs), [its game](../tests/games.test.mjs) | 2 | 2 | Thermal excitation, report information and mean work with optimal feedback |
+| [Bose fluctuations](../tests/finite.test.mjs), [its crowds](../tests/games.test.mjs) | 2 | 2 | Canonical ground population mean and variance, then variance on one energy shell |
 | [Quantum statistics](../tests/stat-distributions.test.mjs) | 3 | 6 | Bose–Einstein, Maxwell–Boltzmann and Fermi–Dirac mean occupancies |
 | [Blackbody radiation](../tests/stat-distributions.test.mjs) | 2 | 3 | Planck and Rayleigh–Jeans radiance in W/(m² sr µm), emitted flux (W/m²) |
 | [Liquid and vapour](../tests/matter.test.mjs) | 4 | 6 | Raw reduced pressures at a and b, integral of reduced pressure from a to b |
