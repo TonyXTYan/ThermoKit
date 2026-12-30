@@ -15,7 +15,7 @@ const seen = { stamp: new Int32Array(0), head: new Float64Array(0), queue: new I
 /** Whether liquid stands still enough for hydrostatics: it isn't in the air, as a drop or a jet, and there is no gas mixed into its square. */
 const rests = (box, i) => box.wet[i] && !box.out[i] && !(box.Vg[i] > 0) && Math.abs(box.vy[i]) < 0.4 && !(box.Vg[i + box.W] > 0 && !box.mat[i + box.W] && !small(box, i + box.W));
 /** A bubble. Its size is from the last time that the liquids moved. */
-const small = (box, i, most = 40) => box.sizes?.[box.label[i]] <= most;
+const small = (box, i, most = box.large) => box.sizes?.[box.label[i]] <= most;
 
 export function pressureAt(box, i) {
   const { W, V, mat, wet, out, Vg, P } = box;

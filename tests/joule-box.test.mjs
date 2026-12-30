@@ -63,7 +63,9 @@ test("Steam lifts a weight once the water is as hot as its pressure asks for", (
   // Bubbles need some 4 K over the boiling point to start, as at a real kettle's bottom.
   const over = mean(box, WATER) - foreseen.T;
   assert.ok(over > -1 && over < 6, `${over} K over`);
-  near(box.P[box.at(64, lid.y + 1)], ATM + lid.load, 0.05, "pressure of the steam");
+  let sum = 0;
+  for (let k = 0; k < 40; k++) { box.step(); sum += box.P[box.at(64, lid.y + 1)] / 40; } // each bubble that bursts there shakes it by 2 %
+  near(sum, ATM + lid.load, 0.05, "pressure of the steam");
   assert.ok(box.height(lid) > 0.15);
 });
 

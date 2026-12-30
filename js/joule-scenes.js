@@ -252,28 +252,30 @@ export const scenes = [
 
 const given = (it, S) => (typeof it === "function" ? it(S) : it) ?? [];
 
-/** A box with a scene in it, ready to run. `set` changes the options: heatRate, open, seed. */
-export function start(name, set = {}) {
+/**
+ * A box with a scene in it, ready to run. `set` changes the options: heatRate, open, seed. `fine` cuts each square of 1 cm into that many
+ * across and down. Scenes are laid out in centimetres, so W, H, taps, lights, probes and gauges all stay in those.
+ */
+export function start(name, { fine = 1, ...set } = {}) {
   const scene = scenes.find((it) => it.name === name) ?? scenes[0];
-  const box = new JouleBox({ ...SIZE, ...scene.box, ...set });
+  let box = new JouleBox({ ...SIZE, ...scene.box, ...set });
   const S = { w: box.w, h: box.h, c: box.w >> 1 };
   scene.build(box, S);
   box.platePower = typeof scene.plate === "function" ? scene.plate(S) : scene.plate ?? 0;
   for (let i = 0; i < box.N; i++) if (!box.out[i]) box.settle(i);
-  box.begin();
+  if (fine > 1) box = box.refined(fine); else box.begin();
   box.spent = false; // whether the heat has been turned off for good. In the box, so that a box that is put back knows it
-  const taps = given(scene.taps, S).map((tap) => ({ ...tap, left: tap.total })), lights = given(scene.lights, S);
+  const taps = given(scene.taps, S).map((tap) => ({ ...tap, left: tap.total })), lights = given(scene.lights, S), part = 1 / fine ** 2;
+  const within = (x, y, what) => { for (let b = 0; b < fine; b++) for (let a = 0; a < fine; a++) what(box.at(x * fine + a, y * fine + b)); }; // the squares of a square centimetre
   return {
-    scene, box, taps, probes: given(scene.probes, S), gauges: given(scene.gauges, S), foreseen: scene.foresee?.(box) ?? null,
+    scene, box, fine, taps, probes: given(scene.probes, S), gauges: given(scene.gauges, S), foreseen: scene.foresee?.(box) ?? null,
     step() {
-      for (const tap of taps) if (tap.left > 0 && box.steps % tap.every === 0) for (let x = tap.x; x < tap.x + tap.w && tap.left > 0; x++) {
-        const i = box.at(x, tap.y);
-        if (!box.mat[i]) { box.put(i, tap.kind, tap.T, { loose: true }); tap.left--; }
-      }
-      for (const { x0, x1, up, steps } of lights) if (box.steps < steps) for (let x = x0; x < x1; x++) {
-        const i = box.at(x, S.h - 1 - up);
-        if (!box.mat[i] && box.T[i] < 1500) box.warm(i, 0.3);
-      }
+      for (const tap of taps) if (tap.left > 0 && box.steps % tap.every === 0) for (let x = tap.x; x < tap.x + tap.w && tap.left > 0; x++) within(x, tap.y, (i) => {
+        if (!box.mat[i]) { box.put(i, tap.kind, tap.T, { loose: true }); tap.left -= part; }
+      });
+      for (const { x0, x1, up, steps } of lights) if (box.steps < steps) for (let x = x0; x < x1; x++) within(x, S.h - 1 - up, (i) => {
+        if (!box.mat[i] && box.T[i] < 1500) box.warm(i, 0.3 * part);
+      });
       if (scene.until && box.heatTime > scene.until && !box.spent) { box.spent = true; box.platePower = 0; }
       box.step();
     },
