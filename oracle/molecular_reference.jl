@@ -1,0 +1,41 @@
+# Independent high-precision certificate check, not an event scheduler.
+using Test
+setprecision(BigFloat,256)
+vals(s)=parse.(BigFloat,split(s,','))
+rows(s)=s=="-" ? Vector{BigFloat}[] : vals.(split(s,';'))
+part(s)=s=="-" ? BigFloat[] : vals(s)
+function totals(ps,q)
+ p=zeros(BigFloat,2);e=BigFloat(0)
+ for a in ps
+  m=a[1];v=a[5:6];p+=m.*v;e+=m*sum(abs2,v)/2
+ end
+ if !isempty(q);p[1]+=q[3]*q[2];e+=q[3]*q[2]^2/2;end
+ e,p
+end
+near(a,b)=abs(a-b)<=big"2e-12"*max(big"1",abs(b))
+function normal_response(ma,mb,u,v,n)
+ j=-2*sum((u-v).*n)/(1/ma+1/mb)
+ u+j.*n./ma,v-j.*n./mb,j.*n
+end
+@testset "Molecular high-precision fixture certificates" begin
+ for line in eachline(joinpath(@__DIR__,"molecular-fixtures.txt"))
+  name,size,q0,p0,run,status,elapsed,ev,p1,q1,ledger=split(line,'|')
+  a,b=rows(p0),rows(p1);q,z=part(q0),part(q1);e0,m0=totals(a,q);e1,m1=totals(b,z);L=vals(ledger)
+  @test near(e1,e0)
+  @test all(near.(m1-m0,L[7:8]))
+  @test length(a)==length(b)
+  @test all(a[i][[1,2,7,8]]==b[i][[1,2,7,8]] for i in eachindex(a))
+  @test 0<=parse(BigFloat,elapsed)<=vals(run)[1]
+  if status=="ambiguous"
+   @test ev=="-"
+   @test all(a[i][5:6]==b[i][5:6] for i in eachindex(a))
+   @test isempty(q)||q[2]==z[2]
+  end
+ end
+ u=BigFloat[4,1];v=BigFloat[1,1];n=BigFloat[-4,3]./5
+ up,vp,j=normal_response(big"2",big"3",u,v,n)
+ @test all(near.(up,BigFloat[212,341]./125))
+ @test all(near.(vp,BigFloat[317,-19]./125))
+ @test all(near.(j,BigFloat[-576,432]./125))
+ @test near(sum((up-vp).*n),-sum((u-v).*n))
+end
