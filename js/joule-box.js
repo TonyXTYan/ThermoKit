@@ -52,7 +52,7 @@ export class JouleBox {
     W += 2; H += 2;
     const N = W * H;
     Object.assign(this, { W, H, N, dx, depth, heatRate, dt, T0, p0, humidity, calm, area: dx * depth, V: dx * dx * depth, t: 0, steps: 0 });
-    for (const name of ["U", "T", "m", "fog", "Vg", "P", "phat", "vx", "vy", "ux", "uy", "kx", "ky", "cap", "bend", "k", "X", "fx", "fy", "wx", "wy", "wfx", "wfy", "rhs", "gasE", "tmp", "tmp2", "flame"]) this[name] = new Float64Array(N);
+    for (const name of ["U", "T", "m", "fog", "Vg", "P", "phat", "vx", "vy", "ux", "uy", "kx", "ky", "cap", "bend", "k", "X", "fx", "fy", "wx", "wy", "wfx", "wfy", "rhs", "gasE", "tmp", "tmp2", "flame", "wind", "lit"]) this[name] = new Float64Array(N);
     this.g = Array.from({ length: K }, () => new Float64Array(N));
     this.present = Uint8Array.from({ length: K }, (_, k) => (k < 3 ? 1 : 0)); // nitrogen, oxygen and steam always count
     this.kinds = [N2, O2, STEAM];
@@ -481,11 +481,19 @@ export class JouleBox {
   }
   /** Conductivities, and the phase that each square moves as. */
   refresh() {
-    const { mat, m, V, wet, X, N, T, out, k } = this;
+    const { mat, m, V, W, wet, X, N, T, out, k, ux, uy, wind } = this;
     for (let i = 0; i < N; i++) {
       if (out[i]) { k[i] = 0; continue; }
       const kind = mat[i], air = 8.2e-5 * T[i]; // W/(m K), air: 0.024 at 293 K, 0.11 at 1400 K
-      if (!kind) { k[i] = air; continue; }
+      wind[i] = 1;
+      if (!kind) {
+        k[i] = air;
+        // Wind thins the still layer at a surface. Over a flat plate one square long Nu = 0.664 √Re Pr^⅓ on average, where half a square
+        // of still gas gives 2. The same factor holds for what evaporates into the wind, and for oxygen on its way to charcoal.
+        const a = ux[i] + ux[i + 1], b = uy[i] + uy[i + W], v2 = (a * a + b * b) / 4;
+        if (v2 > 1e-4) { const Re = Math.sqrt(v2) * this.dx * this.gasMass(i) / V / (1.8e-5 * (T[i] / 293) ** 0.7); if (Re > 11.6) wind[i] = 0.294 * Math.sqrt(Re); }
+        continue;
+      }
       const it = matter[kind];
       if (it.inert) { k[i] = 0; continue; }
       if (!(m[i] > 0)) { this.gone(i); k[i] = air; continue; }
@@ -519,7 +527,7 @@ export class JouleBox {
    * passes the other, and no step is too long to be stable.
    */
   conduct(t) {
-    const { N, W, H, T, cap, bend, k, depth, out, mat, wet, U } = this, bath = this.bath;
+    const { N, W, H, T, cap, bend, k, depth, out, mat, wet, U, wind } = this, bath = this.bath;
     const melts = this.melts ??= new Float64Array(N);
     let fastest = 0;
     for (let i = 0; i < N; i++) {
@@ -550,7 +558,10 @@ export class JouleBox {
             let f = 2 * depth * t / C;
             if (wet[i] !== wet[j] && mat[i] === mat[j]) f *= wet[i] ? a * this.#stir(i, j) : b * this.#stir(j, i); // ice melts at its surface, so the heat need not go into it
             else if (wet[i] === 1 || wet[j] === 1) {
-              const p = a * (wet[i] ? this.#stir(i, j) : 1), q = b * (wet[j] ? this.#stir(j, i) : 1);
+              const p = a * (wet[i] ? this.#stir(i, j) : wind[i]), q = b * (wet[j] ? this.#stir(j, i) : wind[j]);
+              f *= p * q / (p + q);
+            } else if (!mat[i] !== !mat[j]) {
+              const p = a * wind[i], q = b * wind[j];
               f *= p * q / (p + q);
             } else f *= a * b / (a + b);
             if (f > 0.25) f /= n; else if (!all) continue;
@@ -614,7 +625,7 @@ export class JouleBox {
       if (!Number.isFinite(q)) return;
       this.U[i] -= q; this.settle(i);
       if (j < 0) this.count.glow -= q;
-      else { this.U[j] += q; this.settle(j); }
+      else { this.U[j] += q; this.lit[j] += q; this.lit[i] -= q; this.settle(j); }
     };
     const scan = (from, by, n) => {
       let last = out[from] === 1 ? -1 : -2, gap = true;
@@ -657,7 +668,7 @@ export class JouleBox {
     const ps = saturation(this.mat[i], Ti), pv = g[j] * v.r * Tj / Vg[j];
     if (ps < pv ? g[j] < 1e-14 : ps - pv < 1e-6 * ps) return;
     const h = v.e + (v.a + v.r) * Ti + v.b * Ti * Ti / 2, L = h - this.#specific(i);
-    const part = ps > P[j] ? 0.35 : slow; // a boiling surface keeps up with its heat within a few steps
+    const part = ps > P[j] ? 0.35 : Math.min(slow * this.wind[j], 0.35); // a boiling surface keeps up with its heat within a few steps
     let dm = part * (ps - pv) / (v.r * Tj / Vg[j] + ps * L * L / (v.r * Ti * Ti) / (this.cap[i] || 1e-9));
     if (dm > 0) dm = Math.min(dm, m[i], L > 0 ? 0.25 * this.cap[i] * Ti / L : m[i]); // and can't pay with more warmth than it has
     else {
@@ -669,7 +680,7 @@ export class JouleBox {
     this.#with(k);
     m[i] -= dm; g[j] += dm;
     if (P[j] > 1000) this.vapour += dm * v.r * Tj / P[j];
-    U[i] += dm * (this.vx[i] ** 2 + this.vy[i] ** 2) / 2; // it leaves its speed behind
+    U[i] += dm * this.#speed2(i);
     if (i !== j) { U[i] -= q; U[j] += q + dm * this.#fall(i, j); this.settle(j); }
     this.settle(i);
   }
@@ -733,17 +744,22 @@ export class JouleBox {
 
   /** Fuel gas burns wherever it is hot enough and has oxygen. Wood gives off gas as it heats, and charcoal burns at its surface. */
   react(dt, hot) {
-    const { N, W, T, g, mat, m, U, out, Vg, flame } = this, ox = g[O2];
+    this.#skins(hot);
+    const { N, W, T, g, mat, m, U, out, Vg, flame } = this, ox = g[O2], hot0 = this.tmp;
     const fast = -Math.expm1(-dt / 0.02);
     for (let i = 0; i < N; i++) flame[i] *= 0.8;
-    for (const { fuel, o, w, c, glow } of fires) {
+    for (const { fuel, o, w, c, glow, speed, least } of fires) {
       if (!this.present[fuel]) continue;
+      hot0.set(T);
       const f = g[fuel], Mf = gases[fuel].M, at = gases[fuel].ignites, shine = glow * (AT25[fuel] * Mf - w * AT25[STEAM] * gases[STEAM].M);
       for (let i = 0; i < N; i++) {
         if (!(f[i] > 1e-12) || !(ox[i] > 0) || out[i]) continue;
-        // A flame is thinner than a square. So gas burns where it is hot enough, or where something next to it is.
-        if (T[i] < at && !(T[i - 1] > at) && !(T[i + 1] > at) && !(T[i - W] > at) && !(T[i + W] > at)) continue;
-        const n = fast * Math.min(f[i] / Mf, ox[i] / (o * gases[O2].M));
+        // A flame is thinner than a square. So gas burns where it is hot enough, and where something next to it is, a flame eats its way
+        // in at the speed that it has in a still mixture: about a quarter has to burn before the square can go on by itself.
+        const lit = hot0[i] > at;
+        if (!lit && !(hot0[i - 1] > at) && !(hot0[i + 1] > at) && !(hot0[i - W] > at) && !(hot0[i + W] > at)) continue;
+        if (!lit && ox[i] * gases[O2].r * T[i] < least * this.P[i] * Vg[i]) continue; // too little oxygen for a flame to spread
+        const n = (lit ? fast : Math.min(0.25 * speed * dt / this.dx, 0.6)) * Math.min(f[i] / Mf, ox[i] / (o * gases[O2].M));
         // The same U with other molecules: the heat of burning is in their heats of formation.
         f[i] -= n * Mf; ox[i] -= n * o * gases[O2].M;
         g[STEAM][i] += n * w * gases[STEAM].M;
@@ -772,7 +788,7 @@ export class JouleBox {
           if (i !== j) { U[i] -= q; U[j] += q + some * this.#fall(i, j); this.settle(j); }
           this.settle(i);
         } else if (T[i] > it.ignites && ox[j] > 0) {
-          const carbon = 0.0120107, dO = ox[j] * -Math.expm1(-0.02 * this.area / Vg[j] * hot), n = Math.min(dO / gases[O2].M, m[i] / carbon);
+          const carbon = 0.0120107, dO = ox[j] * -Math.expm1(-2e-5 * (T[j] / 293) ** 1.75 * 2 / this.dx * this.wind[j] * this.area / Vg[j] * hot), n = Math.min(dO / gases[O2].M, m[i] / carbon);
           const u = this.#specific(i) * n * carbon, was = 393522 * n;
           m[i] -= n * carbon; ox[j] -= n * gases[O2].M;
           g[CO2][j] += n * (carbon + gases[O2].M); this.#with(CO2);
@@ -785,16 +801,56 @@ export class JouleBox {
     }
   }
   /** A flame shines its light up, down and to both sides, a quarter each, on the first thing in its way. */
-  #shine(i, q) {
-    const { W, mat, out } = this;
-    this.U[i] -= q;
-    for (const by of [1, -1, W, -W]) {
-      let j = i + by;
-      while (!mat[j] && !out[j]) j += by;
-      if (out[j] === 1) this.count.glow -= q / 4;
-      else if (matter[mat[j]].inert) this.U[i] += q / 4; // a wall sends it back
-      else { this.U[j] += q / 4; this.settle(j); }
+  /**
+   * Fuel with a flame at its surface. The outer skin of wood is charred long before the square has warmed through, since wood conducts
+   * so poorly, and a burning pool boils at the top while it is lukewarm below. So where more heat arrives at a face than goes on inwards
+   * and glows away with the skin at its own temperature Ts (`skin`), the rest makes gas: q_gas + q_glow = q_in + σA(Ts⁴ − T⁴) + ṁ (h_gas(Ts) − u(T)).
+   */
+  #skins(hot) {
+    const { N, W, mat, m, T, U, Vg, k, wind, cap, depth, out, lit, area, wet } = this;
+    for (let i = 0; i < N; i++) {
+      const it = matter[mat[i]], Ts = it?.skin;
+      if (!Ts || out[i] || !(m[i] > 0) || T[i] >= Ts) continue;
+      const v = gases[it.gas], pass = 2 * k[i] * (wet[i] ? 8 : 1) * depth * hot, faces = [];
+      let come = lit[i], go = 0;
+      for (const by of [-W, 1, -1, W]) {
+        const j = i + by;
+        if (!(Vg[j] > 0) || mat[j] || out[j]) continue;
+        const from = 2 * k[j] * wind[j] * depth * hot, c = cap[j], both = from * pass / (from + pass);
+        const into = c * (T[j] - Ts) * -Math.expm1(-from / c), had = c * (T[j] - T[i]) * -Math.expm1(-both / c); // what conduct() has moved
+        const glow = SIGMA * area * (Ts ** 4 - T[i] ** 4) * hot;
+        faces.push({ j, by, more: into - had, glow });
+        come += into; go += pass * (Ts - T[i]) + glow;
+      }
+      if (!faces.length || !(come > go)) continue;
+      const u = this.#specific(i), h = v.e + (v.a + v.r) * Ts + v.b * Ts * Ts / 2, L = h - u;
+      const dm = Math.min((come - go) / L, 0.2 * m[i]), part = dm * L / (come - go), each = dm / faces.length;
+      this.#with(it.gas);
+      for (const { j, by, more, glow } of faces) {
+        const q = Math.max(more * part, -0.3 * cap[j] * T[j]), g = Math.min(glow * part, 0.05 * cap[i] * T[i]);
+        U[j] -= q; U[i] += q - each * h - g + each * this.#speed2(i); U[j] += each * h + each * this.#fall(i, j);
+        m[i] -= each; this.g[it.gas][j] += each;
+        this.#beam(i, by, g);
+        this.settle(j);
+      }
+      this.settle(i);
     }
+    lit.fill(0);
+  }
+  #speed2(i) { return (this.vx[i] ** 2 + this.vy[i] ** 2) / 2; } // what leaves a moving square leaves its energy of motion behind
+  /** Heat q that has left square i as light, along one direction to the first thing in its way. */
+  #beam(i, by, q) {
+    const { mat, out, m } = this;
+    let j = i + by;
+    while (!mat[j] && !out[j]) j += by;
+    if (out[j] === 1) this.count.glow -= q;
+    else if (matter[mat[j]].inert || !(m[j] > 0)) this.U[i] += q; // a wall sends it back
+    else { this.U[j] += q; this.lit[j] += q; this.settle(j); }
+  }
+  #shine(i, q) {
+    const { W } = this;
+    this.U[i] -= q;
+    for (const by of [1, -1, W, -W]) this.#beam(i, by, q / 4);
     this.settle(i);
   }
   #ash(i) {

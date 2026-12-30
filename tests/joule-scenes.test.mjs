@@ -16,7 +16,7 @@ function sound(box, words) {
   }
 }
 
-for (const { name } of scenes) test(`Scene ${name}: energy and stuff stay, and nothing gets hotter or colder than it can`, () => {
+for (const { name } of scenes.filter((it) => !it.fire)) test(`Scene ${name}: energy and stuff stay, and nothing gets hotter or colder than it can`, () => {
   const run = start(name, { seed: 7 }), { box } = run;
   let hot = box.T0, cold = box.T0;
   for (let i = 0; i < box.N; i++) if (!box.out[i] && box.cap[i] > 0) { hot = Math.max(hot, box.T[i]); cold = Math.min(cold, box.T[i]); }

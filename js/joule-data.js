@@ -43,11 +43,14 @@ export const gases = [
 /**
  * What burns with how much oxygen, in moles: fuel + o O₂ → w H₂O + c CO₂. `glow` is the part of the heat that the flame radiates, which
  * is what keeps a pool or a log burning. Round numbers: hydrogen hardly glows, and soot in wood smoke does.
+ * `speed` is how fast a flame runs into a still mixture with just enough air, in m/s: hydrogen 2.1 and ethanol 0.42 (Glassman & Yetter,
+ * Combustion, 4th ed., 2008, appendix F); wood gas is taken like ethanol.
+ * `least` is the share of oxygen, by molecules, below which no flame spreads: 5 % for hydrogen and 10.5 % for ethanol (NFPA 69).
  */
 export const fires = [
-  { fuel: H2, o: 0.5, w: 1, c: 0, glow: 0.1 },
-  { fuel: SPIRIT, o: 3, w: 3, c: 2, glow: 0.2 },
-  { fuel: WOODGAS, o: 6, w: 5, c: 6, glow: 0.3 },
+  { fuel: H2, o: 0.5, w: 1, c: 0, glow: 0.1, speed: 2.1, least: 0.05 },
+  { fuel: SPIRIT, o: 3, w: 3, c: 2, glow: 0.2, speed: 0.42, least: 0.105 },
+  { fuel: WOODGAS, o: 6, w: 5, c: 6, glow: 0.3, speed: 0.42, least: 0.105 },
 ];
 
 /** Dry air by mole: 21 % oxygen and 79 % nitrogen, with argon counted as nitrogen. */
@@ -114,9 +117,9 @@ const list = [
     solid: phase(2500, 690, 0.5, 1, { rise: 1, run: 1 }), liquid: phase(2500, 1190, 0, 1.5, { flow: 0.1 }) }),
   volatile({ name: "nitrogen", words: "Liquid nitrogen", gas: N2, Tb: 77.355, Lb: 199180, liquid: phase(806, 2041, 0, 0.145, { flow: 1 }) }),
   volatile({ name: "dryice", words: "Dry ice", gas: CO2, Tb: 194.69, Lb: 572600, solid: phase(1560, 1250, 0, 0.6, { rise: 1, run: 1 }) }),
-  volatile({ name: "ethanol", words: "Ethanol", gas: SPIRIT, Tb: 351.57, Lb: 849900, liquid: phase(789, 2500, 0, 0.165, { flow: 1 }) }),
+  volatile({ name: "ethanol", words: "Ethanol", gas: SPIRIT, skin: 351.57, Tb: 351.57, Lb: 849900, liquid: phase(789, 2500, 0, 0.165, { flow: 1 }) }),
   // Pyrolysis is a rate and not a vapour pressure: `chars` is in 1/s, A·exp(−Ta/T).
-  plain({ name: "wood", words: "Wood", fixed: true, form: -963000 / 0.1621406, gas: WOODGAS, chars: { A: 3e9, Ta: 15500 }, S: 1150,
+  plain({ name: "wood", words: "Wood", fixed: true, skin: 623, form: -963000 / 0.1621406, gas: WOODGAS, chars: { A: 3e9, Ta: 15500 }, S: 1150,
     solid: phase(500, 700, 2.5, 0.14, { rise: 1, run: 1 }) }),
   plain({ name: "coal", words: "Charcoal", burns: true, pack: 0.55, ignites: 700, S: 478,
     solid: phase(900, 520, 0.9, 0.1, { rise: 2, run: 3 }) }),

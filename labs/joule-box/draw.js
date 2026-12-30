@@ -1,6 +1,6 @@
 // Draws a Joule Box into pixels, one for each square. It takes any canvas, so a slide can use it as well as the lab.
 import { blackbodyRGB } from "../../js/blackbody.js";
-import { matter, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, DRYICE, ETHANOL, WOOD, COAL, PLATE, SHARDS, WALL, LID, O2, ATM } from "../../js/joule-data.js";
+import { matter, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, DRYICE, ETHANOL, WOOD, COAL, PLATE, SHARDS, WALL, LID, O2, ATM, H2, SPIRIT, WOODGAS, gases } from "../../js/joule-data.js";
 
 const hex = (s) => [1, 3, 5].map((n) => parseInt(s.slice(n, n + 2), 16));
 const LOOK = []; // solid, liquid, and how grainy
@@ -38,6 +38,8 @@ export function heatColour(T) {
 }
 const heatTable = Array.from({ length: 1301 }, (_, n) => heatColour(n * 2));
 const LOW = hex("#3a6fd8"), HIGH = hex("#e8643c");
+// Fuel gases can't be seen in life. A tint shows where they are.
+const FUELS = [[H2, hex("#5c8fe0"), 0.6], [SPIRIT, hex("#9a78c8"), 0.5], [WOODGAS, hex("#9b8f80"), 0.6]];
 
 /**
  * box.look: "matter", "heat", "pressure" or "oxygen". `px` is a Uint8ClampedArray of 4 × w × h, and `ground` the colour of still air.
@@ -61,6 +63,10 @@ export function paint(box, px, look = "matter", ground = [13, 12, 17], light = f
     } else if (look === "oxygen" && !kind) {
       const s = Math.min(1, g[O2][i] / (box.Vg[i] || V) / 0.28 * (t / 293));
       r += (64 - r) * s * 0.8; G += (170 - G) * s * 0.8; b += (150 - b) * s * 0.8;
+    }
+    if (!kind && look === "matter") for (const [gas, tint, much] of FUELS) if (box.present[gas] && g[gas][i] > 0) {
+      const s = Math.min(much, 1.2 * g[gas][i] * gases[gas].r * t / (box.Vg[i] * P[i] || 1)); // by its share of the molecules
+      r += (tint[0] - r) * s; G += (tint[1] - G) * s; b += (tint[2] - b) * s;
     }
     if (kind && look !== "heat") {
       const L = LOOK[kind], f = kind === WATER || kind === LEAD || kind === IRON || kind === COPPER || kind === STONE || kind === SAND ? X[i] : wet[i], s = L[0], l = L[1];

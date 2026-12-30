@@ -56,7 +56,7 @@ function open(next = name) {
   const scene = scenes.find((it) => it.name === name);
   run = start(name, { seed: 1 + Math.floor(Math.random() * 1e9), ...(rate ? { heatRate: rate } : {}) });
   const { box } = run;
-  probes = (scene.probes ?? [[box.w / 2, 10]]).map(([x, y]) => [x, box.h - 1 - y]); // counted from the floor
+  probes = (run.probes.length ? run.probes : [[box.w >> 1, 10]]).map(([x, y]) => [x, box.h - 1 - y]); // counted from the floor
   trace = []; every = 4;
   look = look || scene.look || "matter";
   picture = new Sheet(box.w, box.h); pixels = picture.ctx.createImageData(box.w, box.h);
