@@ -1,6 +1,7 @@
 // Draws a Joule Box into pixels, one for each square. It takes any canvas, so a slide can use it as well as the lab.
 import { blackbodyRGB } from "../../js/blackbody.js";
-import { matter, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, DRYICE, ETHANOL, WOOD, COAL, PLATE, SHARDS, WALL, LID, O2, ATM, H2, SPIRIT, WOODGAS, gases } from "../../js/joule-data.js";
+import { capacity } from "../../js/joule-bed.js";
+import { matter, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, DRYICE, ETHANOL, WOOD, COAL, PLATE, SHARDS, WALL, LID, COFFEE, SIEVE, O2, ATM, H2, SPIRIT, WOODGAS, gases } from "../../js/joule-data.js";
 
 const hex = (s) => [1, 3, 5].map((n) => parseInt(s.slice(n, n + 2), 16));
 const LOOK = []; // solid, liquid, and how grainy
@@ -19,6 +20,8 @@ LOOK[ETHANOL] = [hex("#a98bd0"), hex("#a98bd0"), 8];
 LOOK[WOOD] = [hex("#a8803f"), hex("#a8803f"), 16];
 LOOK[COAL] = [hex("#2c2a2e"), hex("#2c2a2e"), 18];
 LOOK[LID] = [hex("#c9b26a"), hex("#c9b26a"), 5];
+LOOK[COFFEE] = [hex("#7a5237"), hex("#7a5237"), 30];
+LOOK[SIEVE] = [hex("#a7acb5"), hex("#a7acb5"), 6];
 LOOK[PLATE] = [hex("#a35a4a"), hex("#a35a4a"), 4];
 // On light paper the pale things are drawn darker, and in a dark room charcoal is drawn lighter, or nobody would see them.
 const PALE = [...LOOK], DARK = [...LOOK];
@@ -30,6 +33,9 @@ PALE[DRYICE] = [hex("#a3a8b4"), hex("#a3a8b4"), 14];
 DARK[COAL] = [hex("#5e4c44"), hex("#5e4c44"), 18];
 export const colours = (light) => (light ? PALE : DARK);
 export const swatch = (kind, melted = false) => `rgb(${LOOK[kind][melted ? 1 : 0].join(" ")})`;
+
+// Water with coffee in it: from clear to black, by how much of the light gets through. A cup at 1.3 % is brown, and a moka pot's 3 % is nearly black.
+const BREW = hex("#3a1d0e"), dark = (share) => 1 - Math.exp(-share / 0.009);
 
 // Planck's colour at each temperature. The brightness is squeezed: a real one grows a millionfold from 800 K to 2000 K.
 const glow = Array.from({ length: 351 }, (_, n) => {
@@ -63,7 +69,7 @@ const GROUND = [13, 12, 17], GROUND_LIGHT = [243, 242, 246];
  * it stays transparent, so that what is behind shows. Returns whether anything glows, for a halo.
  */
 export function paint(box, px, look = "matter", dress = null, light = false) {
-  const { w, h, W, T, mat, m, X, wet, fog, P, V, depth, grain, flame, out, g } = box;
+  const { w, h, W, T, mat, m, X, wet, fog, P, V, depth, grain, flame, out, g, brew, pore } = box;
   const base = light ? GROUND_LIGHT : GROUND, clear = look === "matter", LOOK = colours(light);
   let at = 0, hot = false, r = 0, G = 0, b = 0, a = 0;
   const lay = (R, g2, B, s) => { r += (R - r) * s; G += (g2 - G) * s; b += (B - b) * s; a += (1 - a) * s; }; // colours count by a: they are taken out again below
@@ -79,16 +85,22 @@ export function paint(box, px, look = "matter", dress = null, light = false) {
       const c = heatTable[Math.min(1300, Math.max(0, (t / 2) | 0))];
       lay(c[0], c[1], c[2], kind ? 1 : light ? 0.42 : 0.5);
     } else {
-      if (!kind && look === "pressure") {
+      const pores = look === "pressure" && matter[kind]?.porous; // there it is what drives the water
+      if ((!kind || pores) && look === "pressure") {
         // Blue for less than the air outside, orange for more, full at a factor of three.
-        const f = P[i] > 0 ? Math.max(-1, Math.min(1, Math.log(P[i] / ATM) / 1.1)) : -1, c = f < 0 ? LOW : HIGH;
+        const p = pores && pore[i] > 0 ? pore[i] : P[i], f = p > 0 ? Math.max(-1, Math.min(1, Math.log(p / ATM) / 1.1)) : -1, c = f < 0 ? LOW : HIGH;
         lay(c[0], c[1], c[2], Math.abs(f) ** 0.7);
       } else if (!kind && look === "oxygen") lay(64, 170, 150, 0.85 * Math.min(1, g[O2][i] * gases[O2].r * t / (box.Vg[i] * P[i] || 1) / 0.21)); // full where a fifth of the molecules are oxygen, as in air
       else if (!kind) for (const [gas, tint, much] of FUELS) if (box.present[gas] && g[gas][i] > 0) lay(tint[0], tint[1], tint[2], Math.min(much, 1.2 * g[gas][i] * gases[gas].r * t / (box.Vg[i] * P[i] || 1))); // by its share of the molecules
-      if (kind) {
+      if (kind && !pores) {
         const L = LOOK[kind], f = kind === WATER || kind === LEAD || kind === IRON || kind === COPPER || kind === STONE || kind === SAND ? X[i] : wet[i], s = L[0], l = L[1];
         const speck = (grain[i] / 256 - 0.5) * L[2];
         let R = s[0] + (l[0] - s[0]) * f + speck, g2 = s[1] + (l[1] - s[1]) * f + speck, B = s[2] + (l[2] - s[2]) * f + speck, full = 1;
+        if (matter[kind].porous) { // wet grounds are darker, and a sieve has holes that show what is in them
+          const s = Math.min(1, fog[i] / capacity(box, i)), thick = fog[i] > 0 ? dark(brew[i] / fog[i]) : 0;
+          if (kind === COFFEE) { R *= 1 - 0.45 * s; g2 *= 1 - 0.5 * s; B *= 1 - 0.5 * s; }
+          else if ((x + y) & 1) { R += (47 + (BREW[0] - 47) * thick - R) * s; g2 += (127 + (BREW[1] - 127) * thick - g2) * s; B += (196 + (BREW[2] - 196) * thick - B) * s; full = 0.25 + 0.75 * s; }
+        } else if (brew[i] > 0 && m[i] > 0) { const s = dark(brew[i] / m[i]); R += (BREW[0] - R) * s; g2 += (BREW[1] - g2) * s; B += (BREW[2] - B) * s; }
         if (wet[i]) {
           full = Math.min(1, m[i] / (matter[kind].liquid.rho * V) * 1.6 + 0.15);
           if (!mat[i - W] && !out[i - W]) { R += 38; g2 += 38; B += 34; } // a bright edge where it meets the gas
@@ -96,7 +108,7 @@ export function paint(box, px, look = "matter", dress = null, light = false) {
         if (kind === GLASS && !wet[i]) full = 0.62;
         lay(R, g2, B, full);
       }
-      if (fog[i] > 0) { // mist of 10 µm drops: an optical depth of 3 × mass / (2 ρ r) per area
+      if (fog[i] > 0 && !matter[kind]?.porous) { // mist of 10 µm drops: an optical depth of 3 × mass / (2 ρ r) per area
         const c = light ? 176 : 226;
         lay(c, c + 3, c + 8, 1 - Math.exp(-15 * fog[i] / V * (depth / 0.1)));
       }

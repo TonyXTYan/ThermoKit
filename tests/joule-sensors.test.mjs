@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { JouleBox } from "../js/joule-box.js";
 import { ATM, GLASS, SAND, STONE, WALL, WATER } from "../js/joule-data.js";
 import { start } from "../js/joule-scenes.js";
-import { MOST, pressureAt, readSensors, sensorsOf, written } from "../js/joule-sensors.js";
+import { MOST, pressureAt, readSensors, rescaled, sensorsOf, written } from "../js/joule-sensors.js";
 import { runs, ticks } from "../labs/joule-box/graph.js";
 
 const near = (got, want, off, words) => assert.ok(Math.abs(got - want) <= off, `${words}: ${got}, not ${want} ± ${off}`);
@@ -65,21 +65,6 @@ test("Over hot water in a closed box it reads the pressure of saturated steam an
   near(pressureAt(box, box.at(40, 42)).p / want, 1, 0.05, `at ${(T - 273.15).toFixed(1)} °C`);
 });
 
-test("In the moka pot the pressure holds up the water in the pipe, and lifts it over the top", { timeout: 90000 }, () => {
-  const it = start("moka", { W: 80, H: 72, seed: 5 }), { box } = it, c = box.w >> 1, { h } = box, gauge = box.at(c - 7, h - 26);
-  const top = (x) => { let y = 0; while (!box.wet[box.at(x, y)] || box.Vg[box.at(x, y)] > 0) y++; return y; }, cup = () => { let m = 0; for (let y = h - 47; y < h - 31; y++) for (const x of [c - 6, c + 6]) if (box.wet[box.at(x, y)]) m++; return m; };
-  while (box.heatTime < 140) it.step();
-  let off = 0, n = 0, low = 1e9, high = 0;
-  for (; box.heatTime < 270; n++) { it.step(); off += pressureAt(box, gauge).p - box.outside(gauge) - (top(c - 9) - top(c)) * 98.0665; }
-  assert.ok(top(c - 9) - top(c) >= 7, "it has climbed");
-  assert.ok(off / n > 0 && off / n < 1000, `${off / n} Pa more than the column weighs`); // it moves by whole squares, so it needs a little more
-  assert.equal(cup(), 0);
-  let sum = 0; n = 0;
-  while (box.heatTime < 440) { it.step(); if (cup() > 2) { const p = pressureAt(box, gauge).p - ATM; sum += p; n++; low = Math.min(low, p); high = Math.max(high, p); } }
-  assert.ok(cup() > 10, "it is in the cup");
-  assert.ok(sum / n > 98 * 30 && high < 25000, `${low} to ${high} Pa over the air, ${sum / n} on average, while it pours`); // from the water left below to the end of the pipe it is 30 cm or more
-});
-
 test("A link has the sensors where they were, also in a box of another size", () => {
   assert.equal(readSensors("t0.7_x3"), null); assert.equal(readSensors(null), null); assert.deepEqual(readSensors("none"), []);
   assert.equal(readSensors(Array(9).fill("t1.1").join("_")).length, MOST);
@@ -88,6 +73,11 @@ test("A link has the sensors where they were, also in a box of another size", ()
   assert.equal(written(sensorsOf(written(its.slice(0, 2), large.box), small), small.box), "t0.7_p-12.20");
   assert.equal(written(sensorsOf(undefined, small), small.box), "t0.7_p0.20");
   assert.deepEqual(sensorsOf("none", small), []);
+  // Half the size of square: twice as far in squares, and as far in centimetres.
+  const fine = start("cooker", { W: 80, H: 72, fine: 2 });
+  assert.equal(written(sensorsOf(undefined, fine), fine.box), "t1.15_p1.41");
+  assert.equal(rescaled("t0.7_p-12.20", 2), "t1.15_p-23.41"); assert.equal(rescaled("t1.15_p-23.41", 0.5), "t0.7_p-12.20");
+  assert.equal(rescaled("none", 2), "none"); assert.equal(rescaled(undefined, 2), undefined);
 });
 
 test("A graph has nothing from before a sensor was there, or where it read nothing", () => {

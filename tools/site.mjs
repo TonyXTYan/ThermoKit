@@ -32,7 +32,7 @@ export const FILES = {
   combustion: ["labs/combustion.js"], ramjet: ["js/ramjet.js", "labs/ramjet.js"], "staged-combustion": ["js/staged.js", "labs/rocket.js", "labs/rocket-section.js", "labs/routing.js"],
   vortex: ["js/vortex.js", "labs/vortex.js", "labs/separation.js"], quantum: ["js/quantum.js", "js/quantum-modes.js", "labs/quantum.js"],
   ...Object.fromEntries(["entropy", "mixing", "boltzmann", "brownian", "ising", "lattice", "radiation", "phases"].map((name) => [name, [`js/${name}.js`, `labs/${name}.js`]])),
-  [joule.NAME]: ["js/joule-box.js", "js/joule-data.js", "js/joule-scenes.js", "labs/joule-box/lab.js", "labs/joule-box/draw.js", "labs/joule-box/settings.js", "labs/joule-box/brush.js", "labs/joule-box/page.html"],
+  [joule.NAME]: ["js/joule-box.js", "js/joule-data.js", "js/joule-scenes.js", "js/joule-sensors.js", "js/joule-bed.js", "labs/joule-box/lab.js", "labs/joule-box/draw.js", "labs/joule-box/settings.js", "labs/joule-box/brush.js", "labs/joule-box/page.html"],
   feedback: ["js/feedback.js", "js/demon.js", "labs/feedback.js"], bosons: ["js/bosons.js", "js/crowd.js", "labs/bosons.js"],
 };
 /** The film beside the name. It is on the branch assets-only, and "Play with it" opens site/intro/, where the same picture runs live and can be stirred. */

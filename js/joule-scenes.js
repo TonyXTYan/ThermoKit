@@ -13,7 +13,7 @@
 //   foresee(box)      what a formula says the end will be, from the start: { words, T }, or T and `to` for a range
 
 import { JouleBox } from "./joule-box.js";
-import { WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, PLATE, DRYICE, ETHANOL, WOOD, H2, ATM, matter, energy, boilingPoint, vapourPressure } from "./joule-data.js";
+import { WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, PLATE, DRYICE, ETHANOL, WOOD, COFFEE, SIEVE, H2, ATM, matter, energy, boilingPoint, vapourPressure } from "./joule-data.js";
 
 export const SIZE = { W: 128, H: 80 };
 /** The smallest and the largest box, in squares of 1 cm, that every scene fits in. */
@@ -171,21 +171,25 @@ export const scenes = [
     },
   },
   {
-    name: "moka", group: "Steam and pressure", title: "Moka pot", try: "Warm air and vapour press on the water until it climbs the pipe, well before all of it boils. There is no coffee in the way, so a few hundredths of an atmosphere will do. It comes off the heat before the end.",
+name: "moka", group: "Steam and pressure", title: "Moka pot", try: "Warm air and vapour push the water up the funnel and through the coffee. The finer or deeper the grounds, the more pressure that takes. It comes off the heat before the end.",
     box: { heatRate: 30 }, plate: 5000,
     build(box, { h, c }) {
-      const half = (y) => Math.round(y >= h - 30 ? 12 + 5 * (y - h + 30) / 28 : 12 + 4 * (h - 30 - y) / 28);
-      for (let y = h - 58; y < h - 2; y++) {
-        const n = half(y), lip = Math.max(0, h - 54 - y); // the lip that it pours over
-        box.fill(c - n - 2 - lip, y, c - n - lip, y + 1, IRON); box.fill(c + n, y, c + n + 2, y + 1, IRON);
-        if (y < h - 2 && y >= h - 18) box.fill(c - n, y, c + n, y + 1, WATER, C(20));
+      const up = (x0, y0, x1, y1, kind, ...more) => box.fill(c + x0, h - y1, c + x1, h - y0, kind, ...more); // from y0 to y1 above the floor
+      const half = (y) => Math.round(y <= 35 ? 17 - 5 * (y - 2) / 33 : 12 + 4 * (y - 35) / 28);
+      for (let y = 2; y < 64; y++) {
+        const n = half(y), lip = Math.max(0, y - 59); // the lip that it pours over
+        up(-n - 2 - lip, y, -n - lip, y + 1, IRON); up(n, y, n + 2, y + 1, IRON);
+        if (y < 17) up(-n, y, n, y + 1, WATER, C(20));
       }
-      box.fill(c + half(h - 54) + 2, h - 54, c + 24, h - 52, IRON); box.fill(c + 22, h - 52, c + 24, h - 36, IRON); // the handle
-      box.fill(c - 13, h - 31, c + 13, h - 29, IRON);
-      box.fill(c - half(h) - 2, h - 2, c + half(h) + 2, h, PLATE, C(20));
-      box.fill(c - 2, h - 48, c + 2, h - 4, IRON); box.fill(c - 1, h - 48, c + 1, h - 18, 0); box.fill(c - 1, h - 18, c + 1, h - 4, WATER, C(20));
+      up(half(59) + 2, 57, 24, 59, IRON); up(22, 41, 24, 57, IRON); // the handle
+      up(-half(0) - 2, 0, half(0) + 2, 2, PLATE, C(20));
+      up(-2, 4, 2, 23, IRON); up(-1, 4, 1, 17, WATER, C(20)); up(-1, 17, 1, 23, 0);    // the funnel
+      up(-11, 22, -1, 35, IRON); up(1, 22, 11, 35, IRON); up(-9, 23, 9, 33, 0);        // the basket in its neck
+      up(-half(35), 32, -9, 35, IRON); up(9, 32, half(35), 35, IRON); up(-9, 33, -1, 35, IRON); up(1, 33, 9, 35, IRON); // the floor of the upper pot
+      up(-9, 24, 9, 25, SIEVE, C(20)); up(-9, 25, 9, 31, COFFEE, C(20), { loose: false }); up(-9, 31, 9, 32, SIEVE, C(20));
+      up(-2, 35, 2, 54, IRON); up(-1, 33, 1, 54, 0);                                    // the column
     },
-    probes: ({ c }) => [[c - 9, 8], [c - 8, 31]], gauges: ({ c }) => [[c - 7, 25]], until: 360,
+    probes: ({ c }) => [[c - 9, 8], [c - 5, 28], [c - 8, 37]], gauges: ({ c }) => [[c - 13, 24], [c, 23]], until: 470,
   },
   {
     name: "lids", group: "Steam and pressure", title: "Same heat, two boxes", try: "The same air in both boxes gets the same heat. One lid is fixed, the other can rise. Which air gets hotter, and by how much?",

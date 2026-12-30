@@ -21,7 +21,8 @@
       <div class="pick"><label for="view">Show</label><select id="view"><option value="matter">What is there</option><option value="heat">Temperature</option><option value="pressure">Pressure of the gas</option><option value="oxygen">Oxygen</option></select></div>
     </div>
     <div data-part="canvas">
-      <div class="pick"><label for="squares">Squares</label><select id="squares"><option value="few">Few, for a slow computer</option><option value="usual">As usual</option><option value="many">Many, for a fast computer</option></select></div>
+      <div class="pick"><label for="squares">Box</label><select id="squares"><option value="few">Small, for a slow computer</option><option value="usual">As usual</option><option value="many">Large, for a fast computer</option></select></div>
+      <div class="pick"><label for="fine">Squares</label><select id="fine"><option value="1">1 cm</option><option value="2">½ cm, four times the work</option><option value="3">⅓ cm, ten times the work</option></select></div>
       <p id="shape"></p>
       <button type="button" id="refit" hidden>Fit the box to this shape</button>
     </div>
@@ -34,7 +35,7 @@
       <canvas id="graph-p" role="img" aria-label="Pressure against time for each pressure sensor"></canvas>
       <ul id="list-p" class="sensors"></ul>
       <details><summary>What a pressure sensor reads</summary>
-        <p>In gas, the pressure of the gas in its square. In liquid that stands still, the pressure on its surface and the weight of the liquid above. Between grains, the air there, and not what the heap weighs.</p>
+        <p>In gas, the pressure of the gas in its square. In liquid that stands still, the pressure on its surface and the weight of the liquid above. Between grains, the air there, and not what the heap weighs. In ground coffee, the water that is pressed through, where its pores are full.</p>
         <p>In a solid there is no reading, since the squares of this model carry no stress. Falling and splashing liquid has none either. The push of a moving liquid is left out, so near a jet the real pressure would differ.</p>
       </details>
       <h3>Energy count</h3>
@@ -44,7 +45,7 @@
       <dl id="disorder" class="sums"></dl>
       <p id="law"></p>
       <details><summary>What is real here</summary>
-        <p>Each square is 1 cm wide, 1 cm high and 10 cm deep, with real mass, heat capacity, conductivity and latent heat. Mass and energy only ever move from square to square, and fuels give off the heat that the tables have for them.</p>
+        <p>Each square is 1 cm wide and high, or as small as you choose, and 10 cm deep, with real mass, heat capacity, conductivity and latent heat. Mass and energy only ever move from square to square, and fuels give off the heat that the tables have for them.</p>
         <p>Grains and liquids move by rules that suit a grid, so splashes and swirls are only roughly right. Flames are thinner than a square, so their shape is roughly right too. <span id="clocks"></span></p>
       </details>
     </div>

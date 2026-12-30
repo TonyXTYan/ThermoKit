@@ -11,4 +11,8 @@ A falling-sand lab with real physics. Tony asked for it on 30 December 2026: "ph
 
 Open, for Tony: whether to merge it, and a bigger box by Rust or the graphics card.
 - **Sensors are in `js/joule-sensors.js`.** A pressure sensor reads gas, the head in still liquid, and nothing in a solid. Keep "no reading" as null, never as 0, so that the graph shows a gap.
-- **The moka pot comes off the heat at 360 s.** With the plate on, the last water shuts the pipe and the pressure climbs to several atmospheres, which a real pot would blow out as steam.
+- **The moka pot comes off the heat at 470 s of heat.** With the plate on, the last water shuts the pipe and the pressure climbs to several atmospheres, which a real pot would blow out as steam.
+- **Coffee is soaking and dissolving, not reactions** (`js/joule-bed.js`): Darcy's law, and grains that lose what is soluble. Dissolved coffee is a tracer without weight or heat, so it can't upset the energy.
+- **`box.scale` is the squares' width in centimetres.** Whatever stands for a real size goes through it. A new constant in squares would make ½ cm a different world from 1 cm; `tests/joule-fine.test.mjs` looks for that.
+- **Teeth in the pressure of a shut pot are real for the model:** one square of water leaves at a time, $\Delta p\approx\gamma pV_1/V$. They shrink with the squares. Don't smooth the graph.
+- **Two faults that looked like physics:** a liquid held up by a tiny bubble at low pressure, which made the graph jump, and a pocket of gas that was solved too loosely and rang. Solve small pockets tightly.

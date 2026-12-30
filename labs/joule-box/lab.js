@@ -3,8 +3,9 @@ import { gallery } from "../../js/lab-panel/gallery.js";
 import { looks as shared } from "../../js/lab-panel/looks.js";
 import { labPanel } from "../../js/lab-panel/panel.js";
 import { fitBox, groups, scenes, start } from "../../js/joule-scenes.js";
-import { matter, gases, WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, DRYICE, ETHANOL, WOOD, COAL, H2, PLATE, ATM } from "../../js/joule-data.js";
-import { KINDS, MOST, place as put, pressureAt, sensorsOf, written } from "../../js/joule-sensors.js";
+import { matter, gases, WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, DRYICE, ETHANOL, WOOD, COAL, COFFEE, SIEVE, H2, PLATE, ATM } from "../../js/joule-data.js";
+import { KINDS, MOST, place as put, pressureAt, rescaled, sensorsOf, written } from "../../js/joule-sensors.js";
+import { fullness } from "../../js/joule-bed.js";
 import { heatAlong } from "./brush.js";
 import { chart, marker } from "./graph.js";
 import { dressing, halo, paint, swatch } from "./draw.js";
@@ -19,7 +20,7 @@ const K = 273.15;
 const INKS = [
   ["sand", "Sand", SAND, 20], ["water", "Water", WATER, 20, true], ["ice", "Ice", WATER, -15], ["stone", "Stone", STONE, 20], ["lava", "Lava", STONE, 1200, true],
   ["copper", "Copper", COPPER, 20], ["iron", "Iron", IRON, 20], ["hotiron", "Red-hot iron", IRON, 1000], ["lead", "Lead", LEAD, 20], ["glass", "Glass", GLASS, 20],
-  ["nitrogen", "Nitrogen", NITROGEN, 77 - K, true], ["dryice", "Dry ice", DRYICE, -79], ["ethanol", "Spirit", ETHANOL, 20, true], ["wood", "Wood", WOOD, 20], ["coal", "Charcoal", COAL, 20], ["embers", "Embers", COAL, 850], ["hydrogen", "Hydrogen", 0, 20],
+  ["nitrogen", "Nitrogen", NITROGEN, 77 - K, true], ["dryice", "Dry ice", DRYICE, -79], ["ethanol", "Spirit", ETHANOL, 20, true], ["wood", "Wood", WOOD, 20], ["coal", "Charcoal", COAL, 20], ["coffee", "Coffee", COFFEE, 20], ["sieve", "Sieve", SIEVE, 20], ["embers", "Embers", COAL, 850], ["hydrogen", "Hydrogen", 0, 20],
   ["plate", "Hot plate", PLATE, 20], ["wall", "Wall", WALL, 20], ["air", "Air", 0, 20],
 ];
 const TOOLS = [["heat", "Heat", "#ff7a45"], ["cool", "Cool", "#58b7f0"], ["t", "Thermo­meter", "#ff9b5c"], ["p", "Pressure sensor", "#5cc8f2"]];
@@ -59,7 +60,9 @@ function describe(i) {
   if (!kind) return `<b>${celsius(T)}</b>${gas.join(", ")}<br><span>${(p / ATM).toFixed(2)} atm, ${grams(box.gasMass(i) + box.fog[i])}${box.fog[i] > 1e-9 ? `, mist ${grams(box.fog[i])}` : ""}</span>`;
   const it = matter[kind], X = box.X[i], solid = it.ice ?? it.words, melt = it.melt ?? (kind === WATER ? "Water" : it.solid ? `Molten ${it.words.toLowerCase()}` : it.words);
   const words = !it.liquid || X === 0 ? solid : X >= 1 ? (box.vit[i] && !box.wet[i] ? "Glass, from sand" : melt) : `${solid}, ${(100 * X).toFixed(0)}% melted`;
-  return `<b>${celsius(T)}</b>${words}<br><span>${grams(box.m[i])}${gas.length && !box.wet[i] ? `, with air at ${(p / ATM).toFixed(2)} atm` : ""}</span>`;
+  const strong = box.brew[i] > 0 ? `, ${(100 * box.brew[i] / (it.porous ? box.fog[i] : box.m[i])).toFixed(1)}% coffee` : "";
+  if (it.porous) return `<b>${celsius(T)}</b>${words}<br><span>${grams(box.m[i])}, ${box.fog[i] > 1e-7 ? `with ${grams(box.fog[i])} of water in its pores${strong}` : "dry"}${fullness(box, i) >= 0.999 ? ", full" : ""}</span>`;
+  return `<b>${celsius(T)}</b>${words}<br><span>${grams(box.m[i])}${strong}${gas.length && !box.wet[i] ? `, with air at ${(p / ATM).toFixed(2)} atm` : ""}</span>`;
 }
 
 // --- a scene ---------------------------------------------------------------------------------------------------------
@@ -70,7 +73,7 @@ function open(next = name, to = set, anew = false) {
   if (anew) look = "";
   name = next; set = to;
   const scene = scenes.find((it) => it.name === name);
-  run = start(name, { ...wanted(), seed: 1 + Math.floor(Math.random() * 1e9), ...(set.heat ? { heatRate: set.heat } : {}) });
+  run = start(name, { ...wanted(), fine: set.fine, seed: 1 + Math.floor(Math.random() * 1e9), ...(set.heat ? { heatRate: set.heat } : {}) });
   const { box } = run;
   if (set.plate !== undefined) box.platePower = set.plate;
   if (set.load !== undefined) weigh();
@@ -108,6 +111,7 @@ function shown() {
   $("plate").value = box.platePower;
   $("walls").value = box.bath ? "bath" : box.open ? "open" : "closed";
   $("squares").value = set.squares;
+  $("fine").value = set.fine;
   $("load").value = (box.lids[0]?.load ?? 0) / ATM;
   panel.buttons.undo.disabled = !past.length;
   tell(); sample(); fits(); draw(); read();
@@ -137,9 +141,9 @@ function undo() {
 
 // --- the shape of the box ---------------------------------------------------------------------------------------------
 
-/** How many squares suit the canvas. Each is 1 cm, whatever it looks like, so another shape is another box and not a stretched one. */
+/** How many centimetres suit the canvas. They are as real as they look, so another shape is another box and not a stretched one. */
 const wanted = () => fitBox(...panel.size, SQUARES[set.squares]);
-const suits = () => { const { W, H } = wanted(), { box } = run; return Math.abs(W - box.w) <= 3 && Math.abs(H - box.h) <= 3; };
+const suits = () => { const { W, H } = wanted(), { box, fine } = run; return Math.abs(W - box.w / fine) <= 3 && Math.abs(H - box.h / fine) <= 3; };
 /** The canvas has another size. A box that nobody has touched starts over in the new shape. Otherwise it stays, and there is a button. */
 function resized() {
   if (!panel) return;
@@ -150,8 +154,8 @@ function resized() {
   else { fits(); draw(); plot(); }
 }
 function fits() {
-  const { box } = run;
-  $("shape").textContent = `${box.w} × ${box.h} squares of 1 cm`;
+  const { box, fine } = run;
+  $("shape").textContent = `${box.w} × ${box.h} squares of ${["1", "½", "⅓"][fine - 1]} cm`;
   $("refit").hidden = suits();
 }
 class Sheet { constructor(w, h) { this.canvas = Object.assign(document.createElement("canvas"), { width: w, height: h }); this.ctx = this.canvas.getContext("2d"); } }
@@ -177,14 +181,16 @@ function square(e) {
   const r = canvas.getBoundingClientRect();
   return { x: ((e.clientX - r.left) / panel.zoom - place.x) / place.z, y: ((e.clientY - r.top) / panel.zoom - place.y) / place.z };
 }
+/** The brush, in squares. */
+const wide = () => size * run.fine;
 function stroke(a, b) {
-  const { box } = run, n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, size / 3)));
+  const { box } = run, n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, wide() / 3)));
   for (let s = 1; s <= n; s++) dab(a.x + (b.x - a.x) * s / n, a.y + (b.y - a.y) * s / n);
   box.refresh();
   changed = true;
 }
 function dab(cx, cy) {
-  const { box } = run, r = size / 2, it = INKS.find(([id]) => id === ink);
+  const { box } = run, r = wide() / 2, it = INKS.find(([id]) => id === ink);
   for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) {
     if (x < 0 || y < 0 || x >= box.w || y >= box.h || (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 > r * r + 0.1) continue;
     const i = box.at(x, y);
@@ -202,7 +208,7 @@ function dab(cx, cy) {
 let heated = null;
 function blast(dt) {
   if (!drawing || !pointer || (ink !== "heat" && ink !== "cool")) return;
-  heatAlong(run.box, heated, pointer, size, (ink === "heat" ? 1 : -1) * 3000 * run.box.pace * dt);
+  heatAlong(run.box, heated, pointer, wide(), (ink === "heat" ? 1 : -1) * 3000 * run.box.pace * dt);
   heated = pointer;
 }
 
@@ -252,7 +258,7 @@ canvas.addEventListener("blur", () => up("keys"));
 let held = null;
 const within = ({ x, y }) => x >= -1 && y >= -1 && x < run.box.w + 1 && y < run.box.h + 1;
 const nearest = (at, reach) => sensors.map((it) => [Math.hypot(it.x + 0.5 - at.x, it.y + 0.5 - at.y), it]).filter(([d]) => d <= reach).sort((a, b) => a[0] - b[0])[0]?.[1];
-const reach = () => Math.max(1.5, 16 / (place.z * panel.zoom)); // squares, but at least a finger's width on the screen
+const reach = () => Math.max(1.5 * run.fine, 16 / (place.z * panel.zoom)); // squares, but at least a finger's width on the screen
 const here = (kind, { x, y }) => put(kind, Math.floor(x), run.box.h - 1 - Math.floor(y), run.box);
 /** A place in the scene, and whatever is there now, for the sensors as they are. */
 function arranged(next) { sensors = next; set = settled(set, { sensors: written(sensors, run.box) }); }
@@ -284,6 +290,7 @@ function carry() {
 /** Dropped outside the box, it is gone. The way there is one step for Undo, with the move. */
 function letGo() {
   if (pointer && !within(pointer)) { if (!held.moved) rememberSensors(); arranged(sensors.filter((it) => it.id !== held.id)); say("Taken away. Undo brings it back."); }
+  else if (held.moved && !playing) sample(); // its first point on the graph, without waiting for the next step
 }
 /** The list under the graphs: what each one reads now, and a button to take it away. */
 function list() {
@@ -318,11 +325,11 @@ function reading({ kind, x, y }) {
 function behind(W, H, d) {
   const key = [panel.style, light(), W, H, run.box.w, run.box.h, look === "matter"].join();
   if (backdrop?.key === key) return backdrop.canvas;
-  const [w, h] = panel.size, it = theme(), sheet = new Sheet(W, H), c = sheet.ctx, { z, x, y } = place, bw = run.box.w * z, bh = run.box.h * z;
+  const [w, h] = panel.size, it = theme(), sheet = new Sheet(W, H), c = sheet.ctx, { z, x, y } = place, bw = run.box.w * z, bh = run.box.h * z, cm = z * run.fine;
   c.scale(d, d);
   c.fillStyle = it.paper; c.fillRect(0, 0, w, h);
   // Metres on this paper start at the lower left of the box, so the lines are 10 cm apart.
-  it.skin?.paper(c, it, { width: w, height: h, left: -x / (100 * z), low: -(h - y - bh) / (100 * z), cell: 0.1, scale: 100 * z, grid: look === "matter" });
+  it.skin?.paper(c, it, { width: w, height: h, left: -x / (100 * cm), low: -(h - y - bh) / (100 * cm), cell: 0.1, scale: 100 * cm, grid: look === "matter" });
   c.beginPath(); c.rect(0, 0, w, h); c.rect(x, y, bw, bh);
   c.globalAlpha = 0.28; c.fillStyle = it.shade; c.fill("evenodd"); c.globalAlpha = 1;
   backdrop = { key, canvas: sheet.canvas };
@@ -372,7 +379,7 @@ function draw() {
   const q = z * d, count = { t: 0, p: 0 };
   for (const it of sensors) marker(ctx, it.kind, count[it.kind]++, left + (it.x + 0.5) * q, top + (it.y + 0.5) * q, d / panel.zoom, light(), it.id === held?.id);
   if (pointer && !KINDS[ink]) {
-    ctx.beginPath(); ctx.arc(left + pointer.x * q, top + pointer.y * q, Math.max(size / 2, 0.5) * q, 0, 7);
+    ctx.beginPath(); ctx.arc(left + pointer.x * q, top + pointer.y * q, Math.max(wide() / 2, 0.5) * q, 0, 7);
     ctx.lineWidth = d; ctx.strokeStyle = it.ink; ctx.stroke();
   }
 }
@@ -480,10 +487,11 @@ for (const it of [$("tools"), $("palette")]) it.addEventListener("click", (e) =>
 function mark() { for (const it of document.querySelectorAll("[data-ink]")) it.setAttribute("aria-pressed", String(it.dataset.ink === ink)); }
 for (const kind of ["t", "p"]) $(`add-${kind}`).addEventListener("click", () => { // beside the last one, so that new ones don't hide each other
   const last = sensors.filter((it) => it.kind === kind).at(-1), { w, h } = run.box;
-  if (add(kind, last ? { x: last.x + 6 < w ? last.x + 6.5 : 4.5, y: last.y } : { x: (w >> 1) + 0.5, y: h - 10.5 }) !== null) { sample(); draw(); read(); }
+  if (add(kind, last ? { x: last.x + 6 * run.fine < w ? last.x + 6 * run.fine + 0.5 : 4.5 * run.fine, y: last.y } : { x: (w >> 1) + 0.5, y: h - 10.5 * run.fine }) !== null) { sample(); draw(); read(); }
 });
 $("view").addEventListener("change", (e) => { look = e.target.value; draw(); });
 $("squares").addEventListener("change", (e) => { open(name, settled(set, { squares: e.target.value })); say("Started over. Undo brings the old one back."); });
+$("fine").addEventListener("change", (e) => { const fine = Number(e.target.value); open(name, settled(set, { fine, sensors: rescaled(set.sensors, fine / set.fine) })); say("Started over. Undo brings the old one back."); });
 $("refit").addEventListener("click", () => open());
 $("size").addEventListener("input", (e) => { size = Number(e.target.value); tell(); });
 $("rate").addEventListener("input", (e) => { run.box.heatRate = RATES[Number(e.target.value)]; choose({ heat: run.box.heatRate }); tell(); });

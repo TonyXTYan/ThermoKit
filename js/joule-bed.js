@@ -1,0 +1,259 @@
+// Water in a bed of grounds, or in a sieve, for the Joule Box: how fast it goes through, and what it dissolves on the way. Nothing here draws.
+//
+//   soak(box, t)     moves water into, through and out of every porous square for t seconds
+//   dissolve(box, t) takes the soluble part of the coffee into that water
+//
+// A porous square holds its solid, some water (`fog`, which there stands for water in the pores) and gas in what is left of the pores.
+//
+// Darcy:   the volume that crosses a face is A K/μ (ψ₁ − ψ₂)/dx, with ψ = p + ρgz, and μ(T) that of water.
+// Full     squares take no more than they give, which sets their pressure: Σ flows = 0, solved by relaxation.
+// Others   have the pressure of their gas, less the suction of the pores. Gas seeps so much faster than water that it is taken to be in balance: its pressure
+//          follows from that of the gas outside, by the same law with the share of the pores that it has.
+// Shut in  is gas with no way out through the pores. Nearly nothing can squeeze it, so such a square goes with the full ones, with half of their
+//          permeability (Bouwer 1966). Where the pressure falls below that of its vapour it boils, which pushes water out.
+// `hold`   is the part of the pores that never lets go, inside the grains. Water moves with the cube of how full the rest is (Brooks & Corey 1964
+//          with their exponent for one size of pore, 3).
+// Water outside touches the bed with its hydrostatic pressure. What goes in comes off its surface, and what comes out goes on top.
+//
+// Left out: the heat that pressing water through makes, 10 J per litre for each 0.1 atm, and what dissolved coffee weighs and adds to the viscosity.
+
+import { matter, STEAM, WATER, vapourPressure } from "./joule-data.js";
+import { G } from "./joule-box.js";
+
+const RHO = 1000, water = matter[WATER].liquid;
+/** Viscosity of water, Pa s, within 2.5 % from 0 to 370 °C (Al-Shemmeri, Engineering Fluid Mechanics, 2012). */
+export const viscosity = (T) => 2.414e-5 * 10 ** (247.8 / (Math.max(T, 250) - 140));
+/** kg of water that a porous square can hold. A thirtieth of the pores keeps some gas. */
+export const capacity = (box, i) => { const it = matter[box.mat[i]]; return 0.97 * RHO * (box.V - box.m[i] / it.solid.rho); };
+/** How full the part of the pores is that water can move in, 0 to 1. */
+export function fullness(box, i) {
+  const { hold } = matter[box.mat[i]].porous, s = box.fog[i] / capacity(box, i);
+  return Math.max(0, Math.min(1, (s - hold) / (1 - hold)));
+}
+const warmth = (T) => water.e + water.a * T; // J for each kg
+
+/** Pressures of the gas as the flow evens them out, without the ripples that single squares get when something moves next to them. */
+const calm = ({ P, phat, Vg, out }) => P.map((p, i) => (Vg[i] > 0 && !out[i] && phat[i] > 0 ? phat[i] : p));
+/** The water outside that touches the bed: which squares hang together, where their surfaces are, and ψ of all of it. */
+function bodies(box, bed) {
+  const { W, wet, mat, out, Vg, m, V, dx, sizes, label, large } = box, P = calm(box), of = new Map(), found = [];
+  const its = (i) => wet[i] && mat[i] === WATER && !out[i];
+  for (const i of bed) for (const by of [-W, 1, -1, W]) {
+    if (!its(i + by) || of.has(i + by)) continue;
+    const body = { tops: [], psi: NaN }, queue = [i + by], ends = [], sides = [];
+    of.set(i + by, body);
+    for (const a of queue) for (const b of [a - W, a + 1, a - 1, a + W]) {
+      if (its(b)) { if (!of.has(b)) { of.set(b, body); queue.push(b); } continue; }
+      if (!(Vg[b] > 0) || (mat[b] && !out[b])) continue;
+      if (b !== a - W) { sides.push({ psi: P[b] + RHO * G * (box.H - (b === a + W ? 2 : 1.5) - ((a / W) | 0)) * dx, open: true }); continue; }
+      const high = (box.H - 2 - ((a / W) | 0)) * dx + m[a] / (RHO * V) * dx, psi = P[b] + RHO * G * high; // the height of its surface over the floor
+      body.tops.push({ a, b, high });
+      ends.push({ psi, open: out[b] || !(sizes?.[label[b]] < large) });
+    }
+    if (!ends.length) ends.push(...sides); // a drop that hangs under the bed
+    const wide = ends.some((it) => it.open) ? ends.filter((it) => it.open) : ends; // a small bubble rings
+    if (wide.length) body.psi = wide.reduce((sum, it) => sum + it.psi, 0) / wide.length;
+    body.tops.sort((p, q) => q.high - p.high);
+    found.push(body);
+  }
+  return of;
+}
+
+export function soak(box, t) {
+  const { W, H, mat, out, Vg, T, U, fog, brew, pore, dx, depth } = box;
+  if (!box.bed.length) return;
+  const bed = box.bed = []; // again, since loose grounds may have moved in this step
+  for (let i = W; i < box.N; i++) if (mat[i] && matter[mat[i]].porous) bed.push(i);
+  if (!bed.length) return;
+  const P = calm(box);
+  const n = bed.length, at = new Map(bed.map((i, c) => [i, c])), of = bodies(box, bed);
+  const K = new Float64Array(n), cap = new Float64Array(n), z = new Float64Array(n), suck = new Float64Array(n), hold = new Float64Array(n), air = new Float64Array(n), boil = new Float64Array(n), psi = new Float64Array(n), full = new Uint8Array(n);
+  for (let c = 0; c < n; c++) {
+    const i = bed[c], it = matter[mat[i]].porous;
+    K[c] = it.K * depth / viscosity(T[i]); cap[c] = capacity(box, i); z[c] = (H - 1.5 - ((i / W) | 0)) * dx; suck[c] = it.suction; hold[c] = it.hold * cap[c];
+    air[c] = pore[i] > 0 ? pore[i] : P[i]; psi[c] = air[c] + RHO * G * z[c]; boil[c] = vapourPressure(matter[WATER], T[i]);
+  }
+  // The faces: between two porous squares, to water outside, and to gas, into which water only comes out.
+  const inner = [], outer = [], airy = new Uint8Array(n);
+  for (let c = 0; c < n; c++) {
+    const i = bed[c];
+    for (const by of [1, W, -1, -W]) {
+      const j = i + by, d = at.get(j);
+      if (d !== undefined) { if (by > 0) inner.push({ c, d, g: 2 * K[c] * K[d] / (K[c] + K[d]) }); continue; }
+      const body = of.get(j), high = z[c] + (by === -W ? dx / 2 : by === W ? -dx / 2 : 0);
+      if (body) { if (Number.isFinite(body.psi)) outer.push({ c, j, body, g: 2 * K[c], psi: body.psi }); }
+      else if (Vg[j] > 0 && out[j] !== 2 && !(mat[j] && !out[j])) { airy[c] = 1; outer.push({ c, j, g: 2 * K[c], psi: P[j] + RHO * G * high, p: P[j], exit: true }); }
+    }
+  }
+  const near = Array.from({ length: n }, () => []);
+  for (const it of inner) { near[it.c].push([it, it.d]); near[it.d].push([it, it.c]); }
+  for (const it of outer) near[it.c].push([it, -1]);
+  const least = (c) => (full[c] ? boil[c] : air[c]) + RHO * G * z[c] - suck[c], share = (c) => Math.min(1, Math.max(0, (fog[bed[c]] - hold[c]) / (cap[c] - hold[c])) ** 3);
+
+  let left = t;
+  for (let round = 0; round < 12 && left > 0; round++) {
+    full.fill(1);
+    const way = [], dry = (c) => fog[bed[c]] < 0.9999 * cap[c];
+    for (let c = 0; c < n; c++) if (airy[c] && dry(c)) { full[c] = 0; way.push(c); }
+    for (const c of way) for (const [, d] of near[c]) if (d >= 0 && full[d] && dry(d)) { full[d] = 0; way.push(d); }
+    const thin = (c) => 1 - 0.99 * fog[bed[c]] / cap[c];
+    for (let turn = 0, far = 1; turn < 300 && far > 2; turn++) {
+      far = 0;
+      for (let q = 0; q < way.length; q++) {
+        const c = way[turn & 1 ? way.length - 1 - q : q], own = thin(c);
+        let a = 0, b = 0;
+        for (const [it, d] of near[c]) {
+          if (d >= 0 ? full[d] : !it.exit) continue;
+          const g = it.g * (d < 0 ? own : Math.min(own, thin(d)));
+          a += g; b += g * (d < 0 ? it.p : air[d]);
+        }
+        if (!(a > 0)) continue;
+        const by = b / a - air[c];
+        air[c] += 1.5 * by;
+        if (by > far || -by > far) far = Math.abs(by);
+      }
+    }
+    for (const c of way) psi[c] = least(c);
+    const k = Float64Array.from({ length: n }, (_, c) => (full[c] && fog[bed[c]] < cap[c] * 0.9999 ? Math.max(0.5, share(c)) : share(c)));
+    for (let turn = 0, far = 1; turn < 400 && far > 0.5; turn++) { // to half a pascal
+      far = 0;
+      for (let q = 0; q < n; q++) {
+        const c = turn & 1 ? n - 1 - q : q;
+        if (!full[c]) continue;
+        let a = 0, b = 0;
+        for (const [it, d] of near[c]) {
+          const other = d < 0 ? it.psi : psi[d];
+          if (it.exit && other >= psi[c]) continue;
+          const g = it.g * (other > psi[c] ? (d >= 0 ? k[d] : 1) : k[c]);
+          a += g; b += g * other;
+        }
+        const now = Math.max(a > 0 ? b / a : least(c), least(c)), to = psi[c] + 1.5 * (now - psi[c]), by = Math.abs(now - psi[c]);
+        psi[c] = Math.max(to, least(c));
+        if (by > far) far = by;
+      }
+    }
+    // kg/s over each face, and how long until some square is full or has given all it has.
+    const go = [], come = new Float64Array(n), leave = new Float64Array(n);
+    for (const it of inner) {
+      const d = psi[it.c] - psi[it.d], q = RHO * it.g * d * k[d > 0 ? it.c : it.d];
+      if (q > 0) { go.push([it.c, it.d, q]); leave[it.c] += q; come[it.d] += q; } else if (q < 0) { go.push([it.d, it.c, -q]); leave[it.d] -= q; come[it.c] -= q; }
+    }
+    for (const it of outer) {
+      const d = psi[it.c] - it.psi;
+      if (d > 0) { const q = RHO * it.g * d * k[it.c]; if (q > 0) { go.push([it.c, -1, q, it]); leave[it.c] += q; } }
+      else if (d < 0 && !it.exit) { go.push([-1, it.c, -RHO * it.g * d, it]); come[it.c] -= RHO * it.g * d; }
+    }
+    if (!go.length) break;
+    let dt = left;
+    for (let c = 0; c < n; c++) {
+      const net = come[c] - leave[c], i = bed[c];
+      if (net > 0 && !full[c]) dt = Math.min(dt, (cap[c] - fog[i]) / net);
+      else if (net < 0) dt = Math.min(dt, Math.max(0.3 * (fog[i] - hold[c]), 0.02 * cap[c]) / -net);
+    }
+    dt = Math.min(left, Math.max(dt, left / (12 - round)));
+    left -= dt;
+    // No square takes more than it has room for, nor gives more than it has.
+    const give = new Float64Array(n), take = new Float64Array(n);
+    for (let c = 0; c < n; c++) {
+      const i = bed[c];
+      give[c] = leave[c] > 0 ? Math.min(1, (Math.max(fog[i] - hold[c], 0) / dt + come[c]) / leave[c]) : 1;
+      take[c] = come[c] > 0 ? Math.min(1, (Math.max(cap[c] - fog[i], 0) / dt + leave[c]) / come[c]) : 1;
+    }
+    const room = Float64Array.from(bed, (i) => Vg[i]), was = Float64Array.from(bed, (i) => T[i]), held = Float64Array.from(bed, (i) => fog[i]), strong = Float64Array.from(bed, (i) => (fog[i] > 0 ? brew[i] / fog[i] : 0));
+    for (const [c, d, q, face] of go) {
+      let dm = q * dt * Math.min(c < 0 ? 1 : give[c], d < 0 ? 1 : take[d]);
+      if (c >= 0) dm = Math.min(dm, fog[bed[c]]);
+      if (!(dm > 0)) continue;
+      if (c < 0) draw(box, face, bed[d], dm);
+      else if (d < 0) pay(box, bed[c], face, dm, was[c], strong[c]);
+      else {
+        const i = bed[c], j = bed[d], E = dm * warmth(was[c]), s = Math.min(dm * strong[c], brew[i]);
+        fog[i] -= dm; fog[j] += dm; U[i] -= E; U[j] += E + dm * G * (z[c] - z[d]);
+        brew[i] -= s; brew[j] += s;
+      }
+    }
+    for (let c = 0; c < n; c++) box.breathe(bed[c], room[c]);
+    for (const i of bed) box.settle(i);
+  }
+  for (let c = 0; c < n; c++) pore[bed[c]] = full[c] ? psi[c] - RHO * G * z[c] : air[c];
+}
+const drop = (box, i, j) => G * box.dx * (((j / box.W) | 0) - ((i / box.W) | 0)); // J/kg from i down to j
+
+/** Water kg goes from square i to j, with its warmth, what is dissolved in it, and what it falls by. Both settle, so the next kg leaves at the new temperature. */
+function pass(box, i, j, kg) {
+  const { m, U, T, brew, vx, vy } = box, part = kg / m[i], e = kg * warmth(T[i]), s = part * brew[i], fast = (a) => kg * (vx[a] ** 2 + vy[a] ** 2) / 2;
+  m[i] -= kg; U[i] -= e; brew[i] -= s;
+  m[j] += kg; U[j] += e + fast(i) - fast(j) + kg * drop(box, i, j); brew[j] += s;
+  if (part >= 1 || !(m[i] > 0)) { m[i] = 0; box.gone(i); } else { box.fit(i); box.settle(i); }
+  box.settle(j);
+}
+/** `dm` kg from the water outside into porous square i, at square a of water next to it. The surface makes up for it. */
+function draw(box, { j: a, body }, i, dm) {
+  const { m, U, T, fog, brew } = box, { tops } = body;
+  if (!box.wet[a] || !(m[a] > 0)) return; // used up a moment ago
+  for (let need = dm; need > 0 && tops.length;) {
+    const top = tops[0].a;
+    if (top === a) break;
+    if (!(m[top] > 0) || !box.wet[top]) { tops.shift(); continue; }
+    const some = Math.min(need, m[top]);
+    if (some === m[top]) tops.shift();
+    pass(box, top, a, some);
+    need -= some;
+  }
+  const got = Math.min(dm, m[a]);
+  if (!(got > 0) || !box.wet[a]) return;
+  const e = got * warmth(T[a]), s = got / m[a] * brew[a];
+  m[a] -= got; U[a] -= e; brew[a] -= s;
+  fog[i] += got; U[i] += e + got * (box.vx[a] ** 2 + box.vy[a] ** 2) / 2 + got * drop(box, a, i); brew[i] += s;
+  if (m[a] > 0) { box.fit(a); box.settle(a); } else box.gone(a);
+}
+
+/** `dm` kg from porous square i to the water or gas at j next to it. */
+function pay(box, i, { j, body }, dm, T0, strong) {
+  const { m, U, fog, brew, V, mat, wet, loose, vit, vx, vy, W, out, Vg } = box, E = dm * warmth(T0), s = Math.min(dm * strong, brew[i]);
+  fog[i] -= dm; U[i] -= E; brew[i] -= s;
+  if (out[j]) { box.count.vent -= E + dm * G * box.dx * (box.H - 2 - ((i / W) | 0)); box.moles.vent[STEAM] += dm; box.lost += s; return; } // over the edge
+  const drops = (to) => { mat[to] = WATER; wet[to] = loose[to] = 1; vit[to] = 0; m[to] = vx[to] = vy[to] = brew[to] = box.dir[to] = 0; box.X[to] = 1; };
+  if (mat[j] !== WATER || !wet[j]) drops(j);
+  m[j] += dm; U[j] += E + dm * drop(box, i, j) - dm * (vx[j] ** 2 + vy[j] ** 2) / 2; brew[j] += s;
+  box.settle(j);
+  // What is too much for that square goes to the lowest place on the surface that has room.
+  const over = m[j] - RHO * V;
+  if (over > 0 && body) for (let k = body.tops.length - 1; k >= 0; k--) {
+    const { a, b } = body.tops[k];
+    if (a !== j && wet[a] && m[a] > 0 && m[a] + over <= RHO * V) { pass(box, j, a, over); box.fit(a); box.settle(a); break; }
+    const empty = !mat[b] && !out[b] && Vg[b] > 0;
+    if (empty) drops(b);
+    if (empty || (mat[b] === WATER && wet[b] && m[b] + over <= RHO * V)) { pass(box, j, b, over); box.fit(b); box.settle(b); break; }
+  }
+  box.fit(j); box.settle(j);
+}
+
+/**
+ * Most of what dissolves has to come out of the grains, by diffusion. That takes `tau` for a fine grind at 90 °C, and longer in colder water, as
+ * D ∝ T/μ (Stokes & Einstein). It slows down as the water in the pores gets near the most that it can hold, `most` kg/m³.
+ */
+export function dissolve(box, t) {
+  const { bed, mat, left, brew, fog, T } = box;
+  for (const i of bed) {
+    const it = matter[mat[i]].soluble;
+    if (!it || !(left[i] > 0) || !(fog[i] > 0)) continue;
+    const tau = it.tau * (363.15 / T[i]) * viscosity(T[i]) / viscosity(363.15), room = it.most * fog[i] / RHO, wetted = Math.min(1, fog[i] / (matter[mat[i]].porous.hold * capacity(box, i)));
+    // dc/dt = (s/w)(1 − c/most)/τ with s what is left: the exact step for each of the two alone, and the smaller of them.
+    const dm = Math.min(left[i] * -Math.expm1(-t / tau * wetted * Math.max(0, 1 - brew[i] / room)), Math.max(0, room - brew[i]));
+    left[i] -= dm; brew[i] += dm;
+  }
+}
+/** Dissolved coffee evens out within the water outside, 30 times faster than by heat alone, as its warmth does. */
+export function blend(box, t) {
+  const { N, W, wet, mat, m, brew, dx } = box, f = -Math.expm1(-4 * 30 * 1.4e-7 * t / dx ** 2) / 4;
+  let any = false;
+  for (let i = W; i < N - W && !any; i++) any = wet[i] && brew[i] > 0;
+  if (!any) return;
+  for (const by of [1, W]) for (let i = W; i < N - W; i++) {
+    const j = i + by;
+    if (!wet[i] || !wet[j] || mat[i] !== WATER || mat[j] !== WATER || !(m[i] > 0 && m[j] > 0) || brew[i] === brew[j]) continue;
+    const q = f * (brew[i] / m[i] - brew[j] / m[j]) * m[i] * m[j] / (m[i] + m[j]) * 2;
+    brew[i] -= q; brew[j] += q;
+  }
+}
