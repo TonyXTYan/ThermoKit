@@ -417,4 +417,15 @@ pub fn effusion_scaled_speed_density(z:f64,dimension:u8)->Checked<f64>{
    else{assert_eq!(r.advance.events.len(),1,"{}",f[0]);let e=&r.advance.events[0];assert_eq!(e.contact.kind,match f[4]{"wall"=>Kind::Wall,"rim"=>Kind::Rim,_=>Kind::Escape},"{}",f[0]);assert_eq!(e.contact.wall,if f[5]=="-1"{NONE}else{f[5].parse().unwrap()});near(e.elapsed,f[6].parse().unwrap(),f[0]);compare(&e.impulse,&vals(f[8]),f[0]);}
   }
  }
+
+ #[test]fn effusion_preparation_requires_valid_aperture(){
+  // The fixed-size Rust argument cannot be omitted or sparse; malformed
+  // numeric values must still reject, regardless of group count.
+  for count in [0,1]{let g=Preparation{count,m:1.,r:0.1,kt:1.,species:0,side:0};
+   for aperture in [[4.,f64::NAN],[4.,f64::INFINITY],[4.,4.],[6.,4.],[0.,6.],[4.,10.]]{
+    assert!(prepare_effusion([10.,10.],aperture,&[g.clone()],42).is_err());
+   }
+   let (s,_)=prepare_effusion([10.,10.],[4.,6.],&[g],42).unwrap();assert_eq!(s.aperture,[4.,6.]);assert_eq!(s.gas.particles.len(),count);
+  }
+ }
 }

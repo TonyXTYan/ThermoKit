@@ -218,6 +218,7 @@ export function molecularSpeedHistogram(state,edges){
 // Sequential hard-core rejection preparation, uniform proposals in the
 // accessible centre domain; many-body joint equilibrium is not asserted.
 export function prepareEffusionGas({box,aperture,groups,seed=1}){
+ valid(vec(aperture),'Expected a dense finite aperture vector');
  const s={box,t:0,particles:[],partition:null,aperture};validateState(s);
  valid(Array.isArray(groups)&&groups.length>=1&&groups.length<=256&&dense(groups)&&Number.isInteger(seed)&&seed>=1&&seed<=0xffffffff,'Invalid effusion preparation');
  let rng=seed>>>0;const uniform=()=>{rng^=rng<<13;rng^=rng>>>17;rng^=rng<<5;return ((rng>>>0)+.5)/4294967296};

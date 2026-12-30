@@ -49,7 +49,8 @@ const summary = molecularEffusionSummary(frame, [0, 0.5, 1, 2, 4, 8]);
 const comparison = idealEffusionReference(12/100, 1, 1, 2);
 ```
 
-An effusion state is the existing molecular state with `aperture:[lo,hi]`,
+An effusion state is the existing molecular state with mandatory dense finite
+`aperture:[lo,hi]` (required even when preparing zero particles),
 `partition:null`, and distinct unsigned 32-bit particle `id` values.
 `prepareEffusionGas` returns a new state and the next nonzero RNG state;
 it draws uniform centre proposals from the accessible rectangle and rejects

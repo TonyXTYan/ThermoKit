@@ -62,3 +62,13 @@ test('independent direct-quadratic exact aperture fixtures',()=>{
   if(kind==='none'){assert.equal(result.events.length,0,name);near(result.elapsed,+time,name)}else{assert.equal(result.events.length,1,name);const e=result.events[0];assert.equal(e.kind,kind,name);assert.equal(e.wall,+wall,name);near(e.elapsed,+time,name);e.impulse.forEach((v,k)=>near(v,parse(imp)[k],name))}
  }
 });
+
+test('effusion preparation always requires a valid explicit aperture',()=>{
+ for(const count of [0,1]){
+  const base={box:[10,10],groups:[{side:0,species:0,count,m:1,r:.1,kT:1}],seed:42};
+  for(const aperture of [undefined,null,[],new Array(2),[4,NaN],[4,Infinity],[4],{0:4,1:6}])
+   assert.throws(()=>prepareEffusionGas({...base,aperture}),/Expected a dense finite aperture vector/);
+  for(const aperture of [[4,4],[6,4],[0,6],[4,10]])assert.throws(()=>prepareEffusionGas({...base,aperture}),/Invalid aperture/);
+  const r=prepareEffusionGas({...base,aperture:[4,6]});assert.deepEqual(r.state.aperture,[4,6]);assert.equal(r.state.particles.length,count);
+ }
+});
