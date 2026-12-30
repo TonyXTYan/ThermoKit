@@ -29,6 +29,9 @@ test('actual time samples and finite-rate reversal, acoustic warning',()=>{
 });
 test('extreme removable limits and explicit invalid state domains',()=>{
  const p={initial:{n:1,T:300,V:2,dim:3},endVolume:1,duration:1,conductance:R*Math.log(2),ambientTemperature:300};const r=finiteRatePistonStep(p);assert.ok(Math.abs(r.relaxationExponent)<1e-14);near(r.state.T,300+300*r.thermalNumber);
+ for(const [V,endVolume,sg,st] of [[1,2,2.7539807995364416e-11,7.351885077198675e-12],[2,1,-1.9654955603442386e-11,7.038819515872164e-12]]){const nearAdiabat=finiteRatePistonStep({initial:{n:1,T:300,V},endVolume,duration:1,conductance:1e-10,ambientTemperature:301});near(nearAdiabat.dSgas,sg,'near-adiabatic gas entropy',1e-12);near(nearAdiabat.dStotal,st,'near-adiabatic combined entropy',1e-12);}
+ const tinyEntropy=finiteRatePistonStep({initial:{n:1,T:300,V:1},endVolume:Math.exp(1.5e-9),duration:1,conductance:1.5*R*1e-9,ambientTemperature:300});near(tinyEntropy.dStotal,4.157230756876879e-27,'tiny positive entropy',1e-8);assert.equal(tinyEntropy.entropyMethod,'positive-gauss16-32');
+ const tail=finiteRatePistonStep({initial:{n:1,T:300,V:1},endVolume:1,duration:.000009353770445422395,conductance:1e9,ambientTemperature:600});assert.ok(tail.heatRate>5.69e-315&&tail.heatRate<5.71e-315);
  const high=finiteRatePistonStep({initial:{n:1e-6,T:300,V:1},endVolume:2,duration:1e9,conductance:1e9,ambientTemperature:300});assert.equal(high.state.T,300);assert.ok(high.heatRate>0);near(high.heatRate,high.workRate);assert.ok(high.dU<0);assert.ok(high.Q>0);assert.equal(high.dStotal,null);
  for(const q of [{...p,duration:0},{...p,conductance:-1},{...p,ambientTemperature:NaN},{...p,endVolume:0},{...p,initial:{n:1,T:300,V:1,dim:4}},{...p,geometry:{area:0,molarMass:.02}},{...p,initial:{n:1,T:10000,V:1},endVolume:1e-6,conductance:0}])assert.throws(()=>finiteRatePistonStep(q));assert.throws(()=>finiteRatePistonTrace(p,1));assert.throws(()=>finiteRatePistonTrace(p,1025));
 });
