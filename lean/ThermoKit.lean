@@ -5,3 +5,4 @@ import ThermoKit.Propulsion
 import ThermoKit.Thermal
 import ThermoKit.Statistics
 import ThermoKit.Finite
+import ThermoKit.Molecular
