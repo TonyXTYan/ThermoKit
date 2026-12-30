@@ -44,6 +44,12 @@ def main():
         header, *rows = csv.reader(data)
     if header != HEADER:
         raise ValueError("Unexpected header")
+    # The table suppresses tiny residuals. At theta=1/500 the first
+    # excitation gives variance exp(-500) up to corrections of order exp(-1000).
+    _, variance, shell = evaluate(26, ["2", "0.002", "2", "0", "0", "0", "0"])
+    ratio = Decimal(str(variance)) / Decimal(-500).exp()
+    if abs(ratio - 1) > Decimal("1e-25") or float(shell) != 0.25:
+        raise ValueError("Lost the first excitation or the fixed-energy shell")
     expected = list(reference_rows(rows))
     if refresh:
         with FILE.open("w", encoding="utf-8", newline="") as data:

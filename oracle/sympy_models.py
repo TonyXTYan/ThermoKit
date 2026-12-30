@@ -288,8 +288,10 @@ def _bosons(n, theta, q, *_):
     states = [(row.count(0),sum(row)) for row in combinations_with_replacement(range(5),int(n))]
     def moments(weights):
         z = sum(weights)
-        mean, second = (sum(w*k**j for w, (k, _) in zip(weights,states))/z for j in (1,2))
-        return mean, second-mean**2
+        # N-k has the same variance as the ground count k. Its moments
+        # vanish at low temperature instead of cancelling at order N².
+        excited, second = (sum(w*(n-k)**j for w, (k, _) in zip(weights,states))/z for j in (1,2))
+        return n-excited, second-excited**2
     canonical = moments([s.exp(-energy/theta) for _,energy in states])
     fixed = moments([s.Integer(int(energy == q)) for _,energy in states])
     return *canonical, fixed[1]

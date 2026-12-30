@@ -151,7 +151,15 @@ lattice[t_,mu_,m_] := With[{w=Exp[(m+mu)/t]},
 
 (* Thermal two-level system with a non-disturbing symmetric readout. *)
 binaryEntropy[u_] := If[TrueQ[u == 0] || TrueQ[u == 1], 0, -u Log[u]-(1-u) Log[1-u]]
-feedback[x_,error_] := With[{p=1/(1+Exp[x])},
+(* Near a blind readout the entropy difference can be below 10^-40.
+   Keep the supplied machine bits when taking the difference with guard digits. *)
+exactBitInput[u_?MachineNumberQ] := With[{d=RealDigits[u,2]},
+  FromDigits[First[d],2] 2^(Last[d]-Length[First[d]])]
+exactBitInput[u_] := u
+feedback[x_,error_] := Module[{p},
+  If[NumberQ[x] && NumberQ[error] && (MachineNumberQ[x] || MachineNumberQ[error]),
+    Return[N[feedback[exactBitInput[x],exactBitInput[error]],70]]];
+  p = 1/(1+Exp[x]);
   {p,binaryEntropy[error+(1-2 error) p]-binaryEntropy[error],x Max[0,p-error]}]
 (* Subtract the staircase to turn strictly increasing indices into a
    sorted list of occupied orbitals, with repetitions allowed. *)

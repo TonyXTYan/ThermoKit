@@ -10,6 +10,25 @@ fn near(x: f64, expected: f64, tol: f64) {
 }
 
 #[test]
+fn weak_readouts_and_cold_shells() {
+    // The near-blind information and work follow from the exact joint
+    // probabilities in oracle/sympy_models.py. Test relative errors here.
+    let [_, info, work] = statistics::feedback(2_f64.powi(-32), 0.5 - 2_f64.powi(-30)).unwrap();
+    near(info / 1.734723475976807e-18, 1., 1e-12);
+    near(work / 2.0328790734103208e-19, 1., 1e-12);
+    assert!(work <= info);
+    let [p, info, work] = statistics::feedback(30., 0.49).unwrap();
+    near(info / 7.487096761144375e-17, 1., 1e-12);
+    assert_eq!(work, 0.);
+    assert_eq!(statistics::feedback(30., p).unwrap()[2], 0.);
+    assert_eq!(statistics::feedback(30., 0.5).unwrap()[1], 0.);
+    let [mean, variance, shell] = statistics::bosons(20., 0.002, 2.).unwrap();
+    assert_eq!([mean, shell], [20., 0.25]);
+    near(variance / (-500_f64).exp(), 1., 1e-12);
+    assert_eq!(statistics::bosons(2., 1e-300, 2.).unwrap(), [2., 0., 0.25]);
+}
+
+#[test]
 fn checked_reference_triples() {
     let mut seen = [false; 26];
     for (i, line) in include_str!("../../oracle/models.csv")

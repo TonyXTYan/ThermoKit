@@ -138,28 +138,50 @@ pub fn feedback(x: f64, error: f64) -> Output {
         x > 0. && x <= 30. && bounded(error, 0., 0.5),
         "invalid gap or bit error",
     )?;
-    let p = 1. / (1. + x.exp());
-    let entropy = |u: f64| {
-        if u == 0. {
-            0.
+    let bias = (x / 2.).tanh(); // 1-2p, including gaps for which p rounds to 1/2
+    let p = if x < 1. {
+        (1. - bias) / 2.
+    } else {
+        1. / (1. + x.exp())
+    };
+    let contrast = 1. - 2. * error;
+    let shift = p * contrast;
+    let report = error + shift;
+    // h(r)-h(e) = (r-e) log((1-r)/r) + D(e || r). The KL terms
+    // have opposite linear parts. Remove them before rounding.
+    let kl_term = |z: f64| {
+        if z <= -1. {
+            1.
+        } else if z.abs() < 0.01 {
+            let tail = 1. / 30. + z * (-1. / 42. + z / 56.);
+            z * z * (0.5 + z * (-1. / 6. + z * (1. / 12. + z * (-1. / 20. + z * tail))))
         } else {
-            -u * u.ln() - (1. - u) * (-u).ln_1p()
+            (1. + z) * z.ln_1p() - z
         }
     };
-    let report = error + p * (1. - 2. * error);
-    finite([
-        p,
-        (entropy(report) - entropy(error)).max(0.),
-        x * (p - error).max(0.),
-    ])
+    let information = shift * (bias * contrast / report).ln_1p()
+        + report * kl_term(-shift / report)
+        + (1. - report) * kl_term(shift / (1. - report));
+    let gain = if p <= error {
+        0.
+    } else if x < 1. {
+        (contrast - bias) / 2.
+    } else {
+        p - error
+    };
+    finite([p, information, x * gain])
 }
 
 /// Ground population mean and variance at fixed kBT/Δ, then variance
 /// at fixed E/Δ. Enumerate each occupation of five orbitals once.
 pub fn bosons(n: f64, temp: f64, q: f64) -> Output {
     require(
-        bounded(n, 1., 20.) && n.fract() == 0. && temp.is_finite() && temp > 0.
-            && bounded(q, 0., 4. * n) && q.fract() == 0.,
+        bounded(n, 1., 20.)
+            && n.fract() == 0.
+            && temp.is_finite()
+            && temp > 0.
+            && bounded(q, 0., 4. * n)
+            && q.fract() == 0.,
         "invalid five-orbital settings",
     )?;
     // Incremental central moments keep the variance small at low T.

@@ -4,6 +4,7 @@ import { feedback } from "../js/feedback.js";
 import { bosons } from "../js/bosons.js";
 
 const near = (a,b)=>assert.ok(Math.abs(a-b)<1e-12,a+" differs from "+b);
+const relative = (a,b)=>assert.ok(Math.abs(a/b-1)<1e-12,a+" differs from "+b);
 
 test("the copy carries no new information but can trigger all the work",()=>{
   for (const x of [.1,.8,1,2,5,30]) for (const error of [0,.01,.2,.499,.5-2**-50,.5]) {
@@ -32,6 +33,37 @@ test("the copy carries no new information but can trigger all the work",()=>{
   assert.ok(idle.information>0 && idle.work===0);
 });
 
+test("weak signals retain both the information and the independent work balance",()=>{
+  // SymPy joint probabilities at the exact binary inputs, evaluated to 50 digits.
+  for (const [x,error,info,work] of [
+    [2**-32,.5-2**-30,1.7347234759768071e-18,2.0328790734103208e-19],
+    [2**-54,.5-2**-54,6.1629758220391547e-33,2.311115933264683e-33],
+    [30,.49,7.487096761144375e-17,0],
+    [30,.5-2**-54,2.3068321643483783e-45,0],
+  ]) {
+    const r = feedback({x,error});
+    relative(r.information,info);
+    if (work) relative(r.work,work);
+    else assert.equal(r.work,0);
+    relative(r.residual,info-work);
+    relative(feedback({x,error,act:"never"}).residual,info);
+    assert.ok(r.information>=r.work);
+  }
+});
+
+test("a tie at the swap threshold leaves the levels alone",()=>{
+  for (const x of [2**-32,.8,1,30]) {
+    const {p} = feedback({x});
+    for (const direction of [-1,0,1]) {
+      const error = p*(1+direction*Number.EPSILON);
+      const r = feedback({x,error});
+      assert.equal(r.swap,direction<0);
+      assert.equal(r.work>0,r.swap);
+      relative(r.work+r.residual,r.information);
+    }
+  }
+});
+
 test("at energy 2Δ the two-boson ground count is a fair coin",()=>{
   for (const theta of [Number.MIN_VALUE,.5,8]) {
     const {fixed,examples} = bosons({N:2,theta,q:2});
@@ -40,6 +72,17 @@ test("at energy 2Δ the two-boson ground count is a fair coin",()=>{
     near(fixed.variance,.25);
   }
   assert.ok(bosons({N:2,theta:.2,q:2}).canonical.variance<.25);
+});
+
+test("the first excitation controls the cold variance even when the mean rounds to N",()=>{
+  // There is one state at q=1 and its ground count differs from N by one.
+  for (const N of [2,20]) {
+    const {canonical,within,between,fixed} = bosons({N,theta:.002,q:2});
+    assert.equal(canonical.mean,N);
+    relative(canonical.variance,Math.exp(-500));
+    relative(within+between,canonical.variance);
+    assert.equal(fixed.variance,.25);
+  }
 });
 
 test("stars and bars and total variance for every accessible shell",()=>{
