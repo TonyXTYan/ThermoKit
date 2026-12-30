@@ -454,9 +454,9 @@ export class JouleBox {
     this.conduct(hot);
     this.radiate(hot);
     this.react(dt, hot);
-    this.evaporate(hot / 2);
+    this.evaporate(hot / 2); this.#thin(hot);
     this.flow(dt);
-    this.evaporate(hot / 2);
+    this.evaporate(hot / 2); this.#thin(hot);
     this.mist(dt);
     this.plumb(dt);
     if (this.pieces.length) this.#sink(dt);
@@ -464,8 +464,28 @@ export class JouleBox {
     this.move(dt);
     this.#spread();
     this.even();
+    this.#thin(hot);
     this.#strain();
     this.t += dt;
+  }
+  /**
+   * A wisp of gas between solids or liquids takes their temperature long before the next step: with so little heat capacity, conduction
+   * is done in a fraction of one. So it doesn't stay as hot or as cold as filling an empty square, or emptying a full one, made it.
+   */
+  #thin(hot) {
+    const { N, W, mat, Vg, T, U, cap, k, wind, depth, out } = this, most = 2 * depth * hot;
+    for (let i = W; i < N - W; i++) {
+      if (mat[i] || out[i] || !(cap[i] > 0)) continue;
+      const own = 8.2e-5 * T[i] * wind[i] * most; // the conductance of a face, times the time
+      if (3 * cap[i] > 4 * own) continue;
+      let all = 0, sum = 0;
+      for (const j of [i - 1, i + 1, i - W, i + W]) if (mat[j] && k[j] > 0 && !out[j] && cap[j] > 50 * cap[i]) { const c = own * k[j] / (own / most + k[j]); all += c; sum += c * T[j]; }
+      if (!(all > 3 * cap[i])) continue;
+      const d = (sum / all - T[i]) * -Math.expm1(-all / cap[i]), q = d * (cap[i] + this.bend[i] * d / 2); // its capacity changes on the way
+      for (const j of [i - 1, i + 1, i - W, i + W]) if (mat[j] && k[j] > 0 && !out[j] && cap[j] > 50 * cap[i]) { U[j] -= q * own * k[j] / (own / most + k[j]) / all; this.settle(j); }
+      U[i] += q;
+      this.settle(i);
+    }
   }
   /**
    * How far the heat clock may run ahead. Steam leaves a boiling pot at the speed that the heat makes it, so with heat sixty times
@@ -600,9 +620,10 @@ export class JouleBox {
   }
   /**
    * How much better a liquid square l carries heat to its neighbour j than when it stands still, since it stirs in layers thinner than
-   * the square. Next to something else, a thin liquid takes about 1 kW/(m² K) by natural convection and 20 where it boils in bubbles;
-   * more than about 150 K above boiling a film of steam keeps them apart, and 0.4 is left. Round numbers from the boiling curve of
-   * water at 1 atm. Within the liquid, denser on top of lighter turns over at once, and warm beside cold flows.
+   * the square. Next to something else, a thin liquid takes about 1 kW/(m² K) by natural convection and 20 where it boils in bubbles.
+   * From a wall hotter than 27/32 of the critical temperature (Spiegler and others, 1963) a film of its vapour keeps them apart, and
+   * 0.4 is left. Round numbers from the boiling curve of water at 1 atm. Within the liquid, denser on top of lighter turns over at once,
+   * and warm beside cold flows.
    */
   #stir(l, j) {
     const it = matter[this.mat[l]], Tl = this.T[l], Tj = this.T[j];
@@ -615,7 +636,7 @@ export class JouleBox {
     }
     if (!this.mat[j]) return 1;
     const over = Tj - Tl;
-    if (Tl > it.Tb - 3 && over > 0) return over < 150 ? 160 : over < 250 ? 160 - 1.565 * (over - 150) : 3.5;
+    if (Tl > it.Tb - 3 && over > 0) { const film = (27 / 32 * it.Tc - it.Tb) || 150, f = (over - film) / (0.6 * film); return f < 0 ? 160 : f < 1 ? 160 - 156.5 * f : 3.5; }
     return over > 2 || over < -2 ? 8 : 1;
   }
   /**
@@ -916,6 +937,7 @@ export class JouleBox {
     // Gas that crosses a face takes γ p of the side that it leaves out of that square's p V, with p as it is at the end of the step.
     // That p is what is being solved for, so where it comes out far from the first guess, once more.
     let far = 0;
+    this.rounds = 0;
     for (let turn = 0; turn < 3; turn++) {
       const guess = this.guess ??= new Float64Array(N);
       guess.set(phat);
@@ -930,11 +952,12 @@ export class JouleBox {
           rhs[i] -= C * u[j]; rhs[j] += C * u[j];
         }
       }
-      this.#solve(phat, rhs, wx, wy);
+      this.#solve(phat, rhs, wx, wy, 0.01); // the first guesses need not be so good
       far = 0;
       for (let i = 0; i < N; i++) if (A1[i] > 0 && !out[i]) { const d = Math.abs(phat[i] - guess[i]) / (guess[i] + 1); if (d > far) far = d; }
       if (far < 0.03) break;
     }
+    this.#polish(phat, rhs, wx, wy);
     // Speeds at the end of the step, and the volume that crosses each face.
     part.fill(0);
     far = 0;
@@ -1170,7 +1193,7 @@ export class JouleBox {
     for (const k of sorts) {
       const c = S.c[k], m = k === K ? fog : this.g[k];
       if (k > STEAM && !m.some((q) => q > 0)) continue;
-      for (let turn = 0, from = 0, far = 1; turn < 15 && far > 1e-4; turn++) {
+      for (let turn = 0, from = 0, far = 1; turn < 10 && far > 1e-3; turn++) {
         far = 0;
         for (let n = from; n < tail; n++) {
           const i = order[n];
@@ -1204,7 +1227,7 @@ export class JouleBox {
       const Ti = t[i] = out[i] ? T[i] : warm(i, w[i]);
       h[i] = (a[i] + r[i]) * Ti + b[i] * Ti * Ti / 2;
     }
-    for (let turn = 0, from = 0, far = 1; turn < 15 && far > 1e-4; turn++) {
+    for (let turn = 0, from = 0, far = 1; turn < 10 && far > 1e-3; turn++) {
       far = 0;
       for (let n = from; n < tail; n++) {
         const i = order[n];
@@ -1284,8 +1307,8 @@ export class JouleBox {
     return all;
   }
   /** Conjugate gradients, with a multigrid cycle to begin each round. The squares outside keep their pressure. */
-  #solve(x, b, wx, wy) {
-    const { out, N, W, levels } = this, top = levels[0], { D, r, z, p, Ap, s } = top;
+  #solve(x, b, wx, wy, first = 1) {
+    const { out, N, W, levels } = this, top = levels[0], { D, s } = top;
     // The weight of each square, with its neighbours. A square with no gas, and the outside, has none.
     top.wx = wx; top.wy = wy;
     for (let i = 0; i < N; i++) s[i] = out[i] ? 0 : D[i] + wx[i] + wy[i] + (i % W < W - 1 ? wx[i + 1] : 0) + (i + W < N ? wy[i + W] : 0);
@@ -1306,6 +1329,11 @@ export class JouleBox {
       }
       for (let i = 0; i < c.n; i++) c.s[i] = c.D[i] + c.wx[i] + c.wy[i] + (i % c.W < c.W - 1 ? c.wx[i + 1] : 0) + (i + c.W < c.n ? c.wy[i + c.W] : 0);
     }
+    this.#polish(x, b, wx, wy, first);
+  }
+  /** Conjugate gradients on the levels that #solve has set up. `first` below 1 stops sooner. */
+  #polish(x, b, wx, wy, first = 1) {
+    const { out, N, W, levels } = this, { r, z, p, Ap, s } = levels[0];
     let size = 0, left = 0;
     for (let i = 0; i < N; i++) {
       if (!(s[i] > 0)) { r[i] = 0; continue; }
@@ -1318,9 +1346,8 @@ export class JouleBox {
       left += r[i] * r[i];
     }
     // Good to 0.5 Pa in a square. What is left over stays in the masses, and the next step sees it.
-    size = (this.V * 5 / this.dt) ** 2 * N * 1e-2;
+    size = (this.V * 0.5 / this.dt / first) ** 2 * N;
     let rz = 0;
-    this.rounds = 0;
     for (let n = 0; n < 60 && left > size; n++) {
       this.#cycle(0, r, z);
       let now = 0;
@@ -1343,7 +1370,7 @@ export class JouleBox {
       const alpha = rz / pAp;
       left = 0;
       for (let i = 0; i < N; i++) if (s[i] > 0) { x[i] += alpha * p[i]; r[i] -= alpha * Ap[i]; left += r[i] * r[i]; }
-      this.rounds = n + 1;
+      this.rounds++;
     }
     this.leftover = Math.sqrt(left / N) * this.dt / this.V;
   }
@@ -1454,6 +1481,7 @@ export class JouleBox {
       }
       sizes.push(size);
     }
+    const whole = this.whole = sizes.slice(); // as large as it was before anything moved in this step
     const rest = (i) => wet[i] && !(Vg[i] > 0) && Math.abs(vy[i]) < 0.4 && !(Vg[i + W] > 0 && !mat[i + W] && sizes[label[i + W]] > 40);
     const weight = (i) => m[i] / V * G * dx;
     const base = sizes.length;
@@ -1530,7 +1558,7 @@ export class JouleBox {
         }
         if (mat[i2] || !(Vg[i2] > 0) || i2 === j1) { b++; continue; }
         const w = weight(i1), small = out[j1] ? N : sizes[label[j1]], tight = sizes[label[i2]];
-        // The pressure as it stands half way, since the gas behind spreads and the gas in front is squeezed.
+        // The gas behind spreads, and the gas in front is squeezed. It has to be able to push that far, or small bubbles would overshoot.
         if (floats) {
           if (push - to[b][0] < 0.6 * w || mat[j1]) { a++; continue; }
           this.swap(i1, i2);
@@ -1540,7 +1568,8 @@ export class JouleBox {
           a++; b++; done++;
           continue;
         }
-        const drive = P[j1] * Math.pow(small / (small + 0.8), 1.35) - w * ((i1 / W) | 0) - (P[i2] * (tight > 1.5 ? Math.pow(tight / (tight - 0.8), 1.35) : 1) - w * ((i2 / W) | 0));
+        const here = P[i2] * Math.pow(whole[label[i2]] / Math.max(tight, 0.5), 1.35); // what has gone into it already presses too
+        const drive = P[j1] * Math.pow(small / (small + 0.8), 1.35) - w * ((i1 / W) | 0) - (here * (tight > 1.5 ? Math.pow(tight / (tight - 1), 1.4) : 1) - w * ((i2 / W) | 0));
         if (!(push > to[b][0])) break;
         if (drive < 0.6 * w) { if (small < 50) a++; else break; continue; }
         const v = Math.sqrt(2 * drive * V / m[i1]);
@@ -1565,6 +1594,7 @@ export class JouleBox {
     if (squeeze === null) return;
     this.#carryOver(i, b);
     this.label[b] = this.label[i]; this.label[i] = this.label[j];
+    if (this.sizes[this.label[j]] < this.N) this.sizes[this.label[j]]++;
     // The gas behind does its work as it spreads, reversibly.
     this.Vg[i] = V;
     let work = 0;
@@ -1602,9 +1632,10 @@ export class JouleBox {
     const { Vg, out, W, P } = this, size = this.sizes?.[this.label[b]] ?? 0;
     if (size * this.V > Vg[b] * 1.9) {
       // What it takes to press the whole region into the room that is left, without heat.
-      const all = size * this.V, work = size > 400 ? P[b] * Vg[b] : P[b] * all / 0.4 * (Math.pow(all / (all - Vg[b]), 0.4) - 1);
+      const all = size * this.V, p = P[b] * Math.pow((this.whole?.[this.label[b]] ?? size) / size, 1.4);
+      const work = size > 400 ? P[b] * Vg[b] : p * all / 0.4 * (Math.pow(all / (all - Vg[b]), 0.4) - 1);
       if (size >= this.N) { this.count.vent -= work; this.#vent(b, b, 1); }
-      else this.#toPool(b, this.label[b], work);
+      else { this.#toPool(b, this.label[b], work); this.sizes[this.label[b]] -= Vg[b] / this.V; }
       this.settle(b);
       return work;
     }
@@ -1691,6 +1722,8 @@ export class JouleBox {
     const h = v.e + (v.a + v.r) * T + v.b * T * T / 2; // it needs its latent heat, and that must be there
     if (mass * (h - this.#specific(i)) > 0.2 * this.cap[i] * T || p * V > 0.2 * this.cap[a] * this.T[a]) return;
     const fall = m[a] * G * dx * (((b / W) | 0) - ((a / W) | 0)), kin = m[a] * (this.vx[a] ** 2 + this.vy[a] ** 2) / 2;
+    const size = this.sizes[this.label[b]] ?? 0; // where the liquid goes has to have room for it, or a small bubble would be crushed
+    if (!(size > 1.9) || this.P[b] * Math.pow((this.whole[this.label[b]] ?? size) / (size - 1), 1.4) > 1.3 * Math.max(p, this.P[b])) return;
     const squeeze = this.clear(b, a);
     if (squeeze === null) return;
     this.#carryOver(a, b);
@@ -1699,7 +1732,7 @@ export class JouleBox {
     const from = i === a ? b : i;
     m[from] -= mass;
     U[from] -= E + squeeze - fall;
-    if (from === b) U[b] += mass * G * dx * (((b / W) | 0) - ((a / W) | 0)); else U[from] += mass * G * dx * (((a / W) | 0) - ((i / W) | 0));
+    if (from === b) U[b] -= mass * G * dx * (((b / W) | 0) - ((a / W) | 0)); else U[from] += mass * G * dx * (((a / W) | 0) - ((i / W) | 0));
     this.settle(from); this.settle(b);
     this.label[b] = this.label[a]; this.label[a] = -1;
     this.vapour += V;
@@ -1740,7 +1773,7 @@ export class JouleBox {
     a = dir[i]; dir[i] = dir[j]; dir[j] = a;
     a = label[i]; label[i] = label[j]; label[j] = a; // it still belongs to the same body of gas or liquid
     for (let s = 0; s < K; s++) if (present[s]) { const q = g[s]; a = q[i]; q[i] = q[j]; q[j] = a; }
-    U[j] += fall; // what it falls by warms it, unless its speed takes it up
+    U[cap[j] >= cap[i] ? j : i] += fall; // what it falls by warms it, unless its speed takes it up; a wisp of gas that changed places with it couldn't pay
     if (this.lids.length && this.stretch[i] !== this.stretch[j]) for (const c of [i, j]) if (!mat[c]) { Vg[c] = this.V * (1 + this.stretch[c]); this.settle(c); }
   }
   /** Density of what fills a square, with water's own dependence on temperature. */

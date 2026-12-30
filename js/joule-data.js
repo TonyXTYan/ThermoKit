@@ -96,7 +96,7 @@ const list = [
   null,
   { name: "wall", words: "Wall", fixed: true, inert: true, solid: phase(2000, 0, 0, 0) },
   volatile({
-    name: "water", words: "Water", ice: "Ice", gas: STEAM, Tb: 373.124, Lb: 2256400, Tm: 273.15, L: 333550,
+    name: "water", words: "Water", ice: "Ice", gas: STEAM, Tc: 647.1, Tb: 373.124, Lb: 2256400, Tm: 273.15, L: 333550,
     solid: phase(917, 2100, 0, 2.2, { rise: 1, run: 1 }), liquid: phase(1000, 4184, 0, 0.6, { flow: 1 }),
   }),
   plain({
@@ -115,9 +115,9 @@ const list = [
   // Glass has no melting point and no latent heat. It is taken as rigid below 1000 K.
   plain({ name: "glass", words: "Glass", fixed: true, brittle: 3.5e5, Tm: 1000, L: 0, S: 700,
     solid: phase(2500, 690, 0.5, 1, { rise: 1, run: 1 }), liquid: phase(2500, 1190, 0, 1.5, { flow: 0.1 }) }),
-  volatile({ name: "nitrogen", words: "Liquid nitrogen", gas: N2, Tb: 77.355, Lb: 199180, liquid: phase(806, 2041, 0, 0.145, { flow: 1 }) }),
+  volatile({ name: "nitrogen", words: "Liquid nitrogen", gas: N2, Tc: 126.2, Tb: 77.355, Lb: 199180, liquid: phase(806, 2041, 0, 0.145, { flow: 1 }) }),
   volatile({ name: "dryice", words: "Dry ice", gas: CO2, Tb: 194.69, Lb: 572600, solid: phase(1560, 1250, 0, 0.6, { rise: 1, run: 1 }) }),
-  volatile({ name: "ethanol", words: "Ethanol", gas: SPIRIT, skin: 351.57, Tb: 351.57, Lb: 849900, liquid: phase(789, 2500, 0, 0.165, { flow: 1 }) }),
+  volatile({ name: "ethanol", words: "Ethanol", gas: SPIRIT, skin: 351.57, Tc: 513.9, Tb: 351.57, Lb: 849900, liquid: phase(789, 2500, 0, 0.165, { flow: 1 }) }),
   // Pyrolysis is a rate and not a vapour pressure: `chars` is in 1/s, A·exp(−Ta/T).
   plain({ name: "wood", words: "Wood", fixed: true, skin: 623, form: -963000 / 0.1621406, gas: WOODGAS, chars: { A: 3e9, Ta: 15500 }, S: 1150,
     solid: phase(500, 700, 2.5, 0.14, { rise: 1, run: 1 }) }),

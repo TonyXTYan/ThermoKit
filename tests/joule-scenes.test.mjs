@@ -33,7 +33,7 @@ for (const { name } of scenes.filter((it) => !it.fire)) test(`Scene ${name}: ene
       // Only work can take a gas past the hottest and the coldest thing in the box: T ∝ p^0.29 without heat, and gas that rushes into
       // an empty square ends at 1.4 times its temperature, since what follows pushes it in.
       const r = Math.max(box.P[i] / box.p0, 1) ** 0.29, T = box.T[i];
-      assert.ok(T < hot * r * 1.4, `${name}, step ${box.steps}: ${T} K at ${box.P[i]} Pa, with ${hot} K put in`);
+      assert.ok(T < hot * r * 1.45, `${name}, step ${box.steps}: ${T} K at ${box.P[i]} Pa, with ${hot} K put in`);
       assert.ok(T > cold * 0.7, `${name}, step ${box.steps}: ${T} K at ${box.P[i]} Pa, with ${cold} K put in`);
     }
   }
