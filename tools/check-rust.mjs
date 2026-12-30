@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { spinThresholds } from "../js/ising.js";
+import { thermalStep } from "../js/thermal-step.js";
 import { latticeKernel } from "../js/lattice-kernel.js";
 import { latticeLaw } from "../js/lattice.js";
 import { compare, javascript, references } from "../oracle/compare.mjs";
@@ -158,3 +159,20 @@ for (const wasm of [scalar,simd]) {
   }
 }
 console.log(grids+" grids agree exactly across JavaScript, native Rust, WASM scalar and SIMD128");
+
+// These coefficients are independent of the gallery dispatch table.
+for (const {thermo_thermal_step: step} of [scalar, simd]) {
+  for (const [i, method] of ["euler","heun","midpoint","exact"].entries()) {
+    for (const s of [1e-100, .1, .5, 1, 2-Number.EPSILON, 2, 4, 100]) {
+      const v = thermalStep(method,s);
+      const target = [v.a,v.noiseVariance,Number(v.stable),v.variance];
+      target.forEach((value,j) => {
+        const got = step(i,j,s);
+        if (value === null) assert.ok(Number.isNaN(got));
+        else assert.ok(Math.abs(got-value) <= 2e-13*Math.abs(value), [method,s,j,got,value]);
+      });
+    }
+  }
+  for (const args of [[.5,0,1],[1,4,1],[1,.5,1],[1,0,NaN],[1,0,0],[1,0,Infinity]])
+    assert.ok(Number.isNaN(step(...args)));
+}

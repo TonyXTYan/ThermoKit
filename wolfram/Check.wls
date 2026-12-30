@@ -1,10 +1,17 @@
 (* Run from any directory with wolframscript -file or mathics -f. *)
 dir = DirectoryName[$InputFileName];
 Get[FileNameJoin[{dir, "Models.wl"}]];
+Get[FileNameJoin[{dir, "ThermalStep.wl"}]];
 failures = 0;
 proofs = 0;
 check[name_, ok_] := If[! TrueQ[ok], failures++; Print["Failed  ", name]];
 zero[name_, residual_] := (proofs++; check[name, Simplify[Together[residual]] === 0]);
+
+check["Thermal fixed points", (Last[ThermoKit`ThermalStep[#,1/2]] & /@
+    {"euler","heun","midpoint","exact"}) === {4/3,12/13,1,1}];
+check["Heun at the boundary", ThermoKit`ThermalStep["heun",2] === {1,0,False,Missing["NoUniqueLimit"]}];
+check["Unknown step", ThermoKit`ThermalStep["other",1] === $Failed];
+check["No zero step", ThermoKit`ThermalStep["euler",0] === $Failed];
 
 (* Positive absolute temperatures and volumes, fixed gas sample, nonzero
    denominators. These are algebra checks on the physical domain. *)

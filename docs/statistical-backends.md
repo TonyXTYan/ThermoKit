@@ -178,3 +178,46 @@ line against Git and the generated declaration index.
 ```sh
 STAT_MECH_REPO=../physlib_StatisticalMechanics node --test tests/proofs.test.mjs
 ```
+
+## Thermal noise in a finite step
+
+A stable simulation can settle at the wrong temperature. For one damped
+amplitude, take the damping time as the unit of time and the true equilibrium
+variance as one. The Ornstein–Uhlenbeck equation is dX = −X ds + √2 dW.
+One numerical step has the form X′ = a X + b ξ, with fresh noise ξ of mean
+zero and variance one independent of X. The variance then obeys
+V′ = a² V + b². For |a| < 1 it tends to b²/(1 − a²).
+
+```js
+import { thermalStep } from "./js/thermal-step.js";
+thermalStep("heun", 0.5); // {a: 0.625, noiseVariance: 0.5625, stable: true, variance: 0.9230769230769231}
+```
+
+| Method | a | Noise variance b² | Limiting variance at s = ½ |
+|---|---|---|---|
+| euler | 1 − s | 2s | 4/3 |
+| heun | 1 − s + s²/2 | 2s(1 − s/2)² | 12/13 |
+| midpoint | (1 − s/2)/(1 + s/2) | 2s/(1 + s/2)² | 1 |
+| exact | exp(−s) | 1 − exp(−2s) | 1 |
+
+Heun uses the same noise increment in both stages. Midpoint is implicit.
+Input s must be finite and positive. Euler and Heun are strictly contractive
+only for s < 2. At and above the boundary they return `stable: false` and
+`variance: null`. At s = 2 Heun simply keeps the initial amplitude.
+Midpoint and the exact transition are strictly contractive for all s > 0.
+
+The stability flag and variance describe the method in exact arithmetic.
+The reported a can round to ±1 for extreme steps. Avoid simulating with a
+rounded coefficient that has lost the damping. The numerical implementations
+reject non-finite coefficients. See the [variance and convergence proofs](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/e744c66ed28abf284d2ba7b339804804ceaa028b/PhyslibColdAtoms/Simulation/LinearDamping.lean).
+
+* [Rust](../rust/src/thermal_step.rs) exposes `thermal_step::thermal_step(Method, s)`
+  with an optional variance. Both WebAssembly builds export
+  `thermo_thermal_step(method, field, s)`. Methods 0–3 follow the table, fields
+  0–3 give a, b², stability (0 or 1) and the limiting variance. Missing and
+  invalid results give NaN.
+* [SymPy](../oracle/thermal_step.py) reconstructs each update from the stages.
+  Pass exact values, for example `coefficients("heun", "1/2")`.
+* [Wolfram Language](../wolfram/ThermalStep.wl) gives the same four fields
+  in order with ``ThermoKit`ThermalStep["heun", 1/2]``. A missing variance is
+  `Missing["NoUniqueLimit"]`.
