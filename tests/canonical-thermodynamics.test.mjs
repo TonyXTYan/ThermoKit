@@ -7,15 +7,22 @@ import {quantumMode} from '../js/quantum-modes.js';
 const near=(a,b,name='')=>assert.ok(Number.isFinite(a)&&Math.abs(a-b)<=Math.max(8*Number.MIN_VALUE,Math.abs(b)*3e-10),name+' '+a+' vs '+b);
 const same=(a,b,name)=>{assert.equal(a.length,b.length,name);a.forEach((v,i)=>near(v,b[i],name+' ['+i+']'))};
 const parse=s=>s.split(',').map(Number);
-test('52 independent high-precision canonical, solid and spin cases',()=>{
- const lines=readFileSync(new URL('../oracle/canonical-thermodynamics-fixtures.txt',import.meta.url),'utf8').trim().split('\n');assert.equal(lines.length,52);
+test('65 independent high-precision canonical, solid and spin cases',()=>{
+ const lines=readFileSync(new URL('../oracle/canonical-thermodynamics-fixtures.txt',import.meta.url),'utf8').trim().split('\n');assert.equal(lines.length,65);
  for(const line of lines){const [kind,name,args,...fields]=line.split('|'),v=parse(args);
   if(kind==='C'){
    const e=parse(fields[0]),g=parse(fields[1]),r=canonicalGibbs({levels:e.map((energy,i)=>({energy,degeneracy:g[i]})),kT:v[0]});
    same([r.logZ,r.shiftedLogZ,r.freeEnergy,r.freeEnergyRelative,r.meanEnergy,r.meanAboveGround,r.variance,r.entropy,r.levelEntropy,r.heatCapacity],parse(fields[2]),name);same(r.prob,parse(fields[3]),name+' prob');same(r.logProb,parse(fields[4]),name+' logProb');near(r.prob.reduce((s,x)=>s+x,0),1,name);
   }else if(kind==='E'){const r=einsteinCanonical({spacing:v[0],kT:v[1],modes:3}),p=r.perMode;const actual=[p.logZ,p.logZThermal,p.occupation,p.logOccupation,p.thermalEnergy,p.zeroPointEnergy,p.meanEnergy,p.thermalFreeEnergy,p.freeEnergy,p.entropy,p.heatCapacity];same(actual,parse(fields[0]),name);near(r.total.heatCapacity,3*p.heatCapacity,name);}
   else if(kind==='D'){const r=debyeCapacity({theta:v[0],kT:v[1],atoms:4});near(r.perAtom,+fields[0],name);near(r.heatCapacity,r.perAtom*4,name);}
-  else{const r=equilibriumParamagnet({field:v[0],moment:v[1],kT:v[2],spins:5}),p=r.perSpin;same([p.logZ,p.probUp,p.probDown,p.logProbUp,p.logProbDown,p.magnetisation,p.meanEnergy,p.entropy,p.heatCapacity,p.susceptibility,p.freeEnergy],parse(fields[0]),name);near(r.total.susceptibility,5*p.susceptibility,name);}
+  else if(kind==='P'){const r=equilibriumParamagnet({field:v[0],moment:v[1],kT:v[2],spins:5}),p=r.perSpin;same([p.logZ,p.probUp,p.probDown,p.logProbUp,p.logProbDown,p.magnetisation,p.meanEnergy,p.entropy,p.heatCapacity,p.susceptibility,p.freeEnergy],parse(fields[0]),name);near(r.total.susceptibility,5*p.susceptibility,name);}
+  else if(kind==='K'){const r=canonicalVariationalGap({levels:[{energy:0},{energy:0}],kT:v[0],trial:v.slice(1)});same([r.divergence,r.gap],parse(fields[0]),name);assert.ok(r.divergence>0);}
+  else if(kind==='A'){const ref=parse(fields[0]);assert.notEqual(ref[0],0);if(name.includes('canonical')){const r=canonicalGibbs({levels:[{energy:v[0],degeneracy:2}],kT:v[1]});assert.equal(r.absoluteResolved,false);assert.equal(r.logZ,null);assert.equal(r.freeEnergy,null);near(r.shiftedLogZ,ref[2],name);near(r.freeEnergyRelative,ref[3],name)}else{const r=einsteinCanonical({spacing:v[0],kT:v[1]});assert.equal(r.perMode.absoluteResolved,false);assert.equal(r.perMode.logZ,null);assert.equal(r.perMode.freeEnergy,null);near(r.perMode.logZThermal,ref[2]);near(r.perMode.thermalFreeEnergy,ref[3])}}
+  else if(kind==='T'){const levels=[{energy:0},...Array.from({length:1023},()=>({energy:1}))],r=canonicalGibbs({levels,kT:v[0]}),b=canonicalGibbs({levels:[{energy:0},{energy:1,degeneracy:1023}],kT:v[0]});
+   assert.ok(r.meanAboveGround>0&&r.variance>0&&r.heatCapacity>0);const ref=parse(fields[0]);same([r.meanAboveGround,r.variance,r.entropy,r.heatCapacity],ref.slice(0,4),name);same([r.meanAboveGround,r.variance,r.entropy,r.heatCapacity],[b.meanAboveGround,b.variance,b.entropy,b.heatCapacity],name+' split/group equivalence');
+  }else if(kind==='N'){const ref=parse(fields[0]);let actual;if(name.includes('Debye'))actual=[debyeCapacity({theta:v[0],kT:v[1],atoms:v[2]}).heatCapacity];else if(name.includes('Einstein')){const r=einsteinCanonical({spacing:v[0],kT:v[1],modes:v[2]}).total;actual=[r.thermalEnergy,r.thermalFreeEnergy,r.entropy,r.heatCapacity]}else{const r=equilibriumParamagnet({field:v[0],moment:1,kT:v[1],spins:v[2]}).total;actual=[r.entropy,r.heatCapacity,r.susceptibility]}
+   actual.forEach((a,i)=>{if(ref[i]!==0)assert.notEqual(a,0,name+' recovered tail');near(a,ref[i],name)});
+  }
  }
 });
 test('existing six-level Boltzmann and independent oscillator Bose reference agree',()=>{

@@ -31,6 +31,7 @@ C('large-offset',[1e16,1e16+2],[1,1],2)
 C('huge-degeneracy',[0,40,2],[9007199254740991,1,7],.5)
 C('negative-energy',[-1000,-999,-998],[1,1,1],.001)
 C('large-symmetric',[-1e100,1e100],[1,1],1e120)
+C('large-degeneracy-signed-cancellation',[-1e100,1e100],[9007199254740990,9007199254740991],1e120)
 C('six-level',[0,250,500,750,1000,1250],[1,3,1,1,1,1],400)
 for t in [.001,.1,1,10,1000]:
     C('six-'+str(t),[0,1,2,3,4,5],[1,3,1,1,1,1],t)
@@ -61,6 +62,21 @@ def spin(B,mu,t):
     return [a+ld,up,down,(-ld if x>=0 else -2*a-ld),(-2*a-ld if x>=0 else -ld),mag,u,S,cv,chi,-abs(h)-t*ld]
 for B,mu,t in [(0,1,1),(1,2,3),(-1,2,3),(350,1,1),(373,1,1),(1e60,1e60,1e-120),(1e-120,1e-60,1e120),(1e-6,1,1e6),(1,1,.01),(0,1e60,1e-120),(1e-100,1e60,1e120)]:
     B,mu,t=map(lambda x:M(float(x)),[B,mu,t]);cases.append('|'.join(['P','spin-'+f(B)+'-'+f(mu)+'-'+f(t),row([B,mu,t]),row(spin(B,mu,t))]))
+# Adversarial independent cancellation/aggregate regression certificates.
+for k in [28,32,40,48,52,53]:
+    d=2.**(-k);t=M(float(1e100));q=[M(.5+d),M(.5-d)]
+    D=mp.fsum(v*mp.log(2*v) for v in q)
+    cases.append('|'.join(['K','KL-'+str(k),row([t,*q]),row([D,t*D])]))
+t=M(float(1e120));energy=M(float(math.log(2)*1e120));true_log=mp.log(2)-energy/t;true_free=-t*true_log
+cases.append('|'.join(['A','absolute-canonical',row([energy,t]),row([true_log,true_free,mp.log(2),-t*mp.log(2)])]))
+x=M(float(2*math.asinh(.5)));o=oscillator(x,M(1))
+cases.append('|'.join(['A','absolute-oscillator',row([x,1]),row([o[0],o[8],o[1],o[7]])]))
+t=M(float(1/750));v,p,lp=canonical([0,1],[1,1023],t)
+cases.append('|'.join(['T','repeated-degeneracy-tail',f(t),row([v[5],v[6],v[7],v[9],p[1]])]))
+n=M(10**9);theta=M(float(1e110));debye=12*mp.pi**4/(5*theta**3)
+cases.append('|'.join(['N','scaled-Debye',row([theta,1,n]),row([n*debye])]))
+o=oscillator(M(770),M(1));cases.append('|'.join(['N','scaled-Einstein','770,1,1000000000',row([n*o[4],n*o[7],n*o[9],n*o[10]])]))
+p=spin(M(385),M(1),M(1));cases.append('|'.join(['N','scaled-paramagnet','385,1,1000000000',row([n*p[7],n*p[8],n*p[9]])]))
 text='\n'.join(cases)+'\n';path=Path(__file__).with_name('canonical-thermodynamics-fixtures.txt')
 if '--write' in __import__('sys').argv:path.write_text(text)
 else:assert path.read_text()==text
