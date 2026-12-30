@@ -499,15 +499,18 @@ export class JouleBox {
     this.brisk += (made - this.brisk) * (made > this.brisk ? 0.3 : 0.03);
     this.pace = Math.min(this.heatRate, Math.max(1, this.heatRate / 6, calm / (this.brisk + 1e-12)));
   }
-  /** Everything that `load` needs to bring the box back to how it is now, in memory of its own. */
+  /** Everything that `load` needs to bring the box back to how it is now, in memory of its own. What is only worked with inside a step is left out. */
   save() {
-    return structuredClone(Object.fromEntries(Object.entries(this).filter(([key]) => key !== "levels" && key !== "gasTable")));
+    return structuredClone(Object.fromEntries(Object.entries(this).filter(([key]) => !["levels", "gasTable", "flowing"].includes(key))));
   }
+  /** Puts back what `save` gave, also into a box of another size. */
   load(saved) {
+    const other = saved.W !== this.W || saved.H !== this.H;
     for (const [key, was] of Object.entries(structuredClone(saved))) {
       if (ArrayBuffer.isView(this[key]) && this[key].length === was.length) this[key].set(was); // others may hold on to these arrays
       else this[key] = was;
     }
+    if (other) { this.levels = this.#levels(); this.flowing = undefined; for (const [key, it] of Object.entries(this)) if (it instanceof Float64Array && !(key in saved)) this[key] = undefined; }
     this.touched++;
   }
   /** Conductivities, and the phase that each square moves as. */
@@ -1148,7 +1151,7 @@ export class JouleBox {
    */
   #sweepAlong(dt, leaves) {
     const { N, W, H, Vg, T, U, ux, uy, wx, wy, fx, fy, out, area, dx, fog, kinds, ky, moles } = this, A1 = this.levels[0].open, S = this.flowing ??= {
-      c: Array.from({ length: K + 1 }, () => new Float64Array(N)), a: new Float64Array(N), b: new Float64Array(N), w: new Float64Array(N), h: new Float64Array(N), t: new Float64Array(N), on: new Uint8Array(N), order: new Int32Array(N), wait: new Int32Array(N), into: new Float64Array(N),
+      c: Array.from({ length: K + 1 }, () => new Float64Array(N)), a: new Float64Array(N), b: new Float64Array(N), w: new Float64Array(N), h: new Float64Array(N), t: new Float64Array(N), on: new Uint8Array(N), order: new Int32Array(N), wait: new Int32Array(N), into: new Float64Array(N), side: new Float64Array(N * (K + 1)), start: new Float64Array(N * (K + 1)),
     }, sorts = [...kinds, K], { a, b, w, h, t, on } = S;
     on.fill(0);
     for (let c = 0; c < 2; c++) {
@@ -1190,28 +1193,31 @@ export class JouleBox {
     }
     for (let i = 0; i < N; i++) into[i] = on[i] && !out[i] ? 1 / (Vg[i] + leaves[i]) : 0;
     this.eddies = loops < 0 ? 0 : tail - loops;
-    for (const k of sorts) {
-      const c = S.c[k], m = k === K ? fog : this.g[k];
-      if (k > STEAM && !m.some((q) => q > 0)) continue;
-      for (let turn = 0, from = 0, far = 1; turn < 10 && far > 1e-3; turn++) {
-        far = 0;
-        for (let n = from; n < tail; n++) {
-          const i = order[n];
-          if (into[i] === 0) continue;
-          let sum = m[i], q = fx[i];
-          if (q > 0) sum += q * c[i - 1];
-          if ((q = fx[i + 1]) < 0) sum -= q * c[i + 1];
-          if ((q = fy[i]) > 0) sum += q * c[i - W];
-          if ((q = fy[i + W]) < 0) sum -= q * c[i + W];
-          sum *= into[i];
-          const d = sum - c[i];
-          c[i] = sum;
-          if (d > far * (sum + 1e-3)) far = d / (sum + 1e-3);
+    // All kinds go with the same wind, so they are worked out side by side.
+    const live = sorts.filter((k) => k <= STEAM || (k === K ? fog : this.g[k]).some((q) => q > 0)), n = live.length, side = S.side, start = S.start;
+    for (let k = 0; k < n; k++) { const c = S.c[live[k]], m = live[k] === K ? fog : this.g[live[k]]; for (let i = 0, at = k; i < N; i++, at += n) { side[at] = c[i]; start[at] = m[i]; } }
+    for (let turn = 0, from = 0, far = 1; turn < 10 && far > 1e-3; turn++) {
+      far = 0;
+      for (let o = from; o < tail; o++) {
+        const i = order[o], part = into[i];
+        if (part === 0) continue;
+        const l = fx[i], e = -fx[i + 1], u = fy[i], d = -fy[i + W], at = i * n;
+        for (let k = at; k < at + n; k++) {
+          let sum = start[k];
+          if (l > 0) sum += l * side[k - n];
+          if (e > 0) sum += e * side[k + n];
+          if (u > 0) sum += u * side[k - W * n];
+          if (d > 0) sum += d * side[k + W * n];
+          sum *= part;
+          const by = sum - side[k];
+          side[k] = sum;
+          if (by > far * (sum + 1e-3)) far = by / (sum + 1e-3);
         }
-        if (loops < 0) break;
-        from = loops;
       }
+      if (loops < 0) break;
+      from = loops;
     }
+    for (let k = 0; k < n; k++) { const c = S.c[live[k]]; for (let i = 0, at = k; i < N; i++, at += n) c[i] = side[at]; }
     a.fill(0); b.fill(0); const r = this.levels[0].r; r.fill(0);
     for (const k of sorts) {
       const c = S.c[k], ka = k === K ? WA : GA[k], kb = k === K ? 0 : GB[k], kr = k === K ? 0 : GR[k];
@@ -1300,7 +1306,7 @@ export class JouleBox {
     let { W, H } = this;
     for (;;) {
       const n = W * H, make = () => new Float64Array(n);
-      all.push({ W, H, n, D: make(), wx: make(), wy: make(), x: make(), b: make(), r: make(), z: make(), p: make(), Ap: make(), s: make(), gm: all.length ? null : make(), open: all.length ? null : make() });
+      all.push({ W, H, n, D: make(), wx: make(), wy: make(), x: make(), b: make(), r: make(), z: make(), p: make(), Ap: make(), s: make(), inv: make(), gm: all.length ? null : make(), open: all.length ? null : make() });
       if (W <= 6 || H <= 6) break;
       W = (W + 1) >> 1; H = (H + 1) >> 1;
     }
@@ -1329,11 +1335,12 @@ export class JouleBox {
       }
       for (let i = 0; i < c.n; i++) c.s[i] = c.D[i] + c.wx[i] + c.wy[i] + (i % c.W < c.W - 1 ? c.wx[i + 1] : 0) + (i + c.W < c.n ? c.wy[i + c.W] : 0);
     }
+    for (const { n, s: its, inv } of levels) for (let i = 0; i < n; i++) inv[i] = its[i] > 0 ? 1 / its[i] : 0;
     this.#polish(x, b, wx, wy, first);
   }
   /** Conjugate gradients on the levels that #solve has set up. `first` below 1 stops sooner. */
   #polish(x, b, wx, wy, first = 1) {
-    const { out, N, W, levels } = this, { r, z, p, Ap, s } = levels[0];
+    const { N, W, levels } = this, { r, z, p, Ap, s } = levels[0];
     let size = 0, left = 0;
     for (let i = 0; i < N; i++) {
       if (!(s[i] > 0)) { r[i] = 0; continue; }
@@ -1360,10 +1367,7 @@ export class JouleBox {
       for (let i = 0; i < N; i++) {
         if (!(s[i] > 0)) { Ap[i] = 0; continue; }
         let a = s[i] * p[i];
-        if (wx[i] > 0 && !out[i - 1]) a -= wx[i] * p[i - 1];
-        if (wx[i + 1] > 0 && !out[i + 1]) a -= wx[i + 1] * p[i + 1];
-        if (wy[i] > 0 && !out[i - W]) a -= wy[i] * p[i - W];
-        if (wy[i + W] > 0 && !out[i + W]) a -= wy[i + W] * p[i + W];
+        a -= wx[i] * p[i - 1] + wx[i + 1] * p[i + 1] + wy[i] * p[i - W] + wy[i + W] * p[i + W]; // p has no part outside, or where s is 0
         Ap[i] = a;
         pAp += a * p[i];
       }
@@ -1414,40 +1418,38 @@ export class JouleBox {
       for (let n = start; n < tail; n++) s[queue[n]] = 0;
     }
   }
+  /** Squares of one colour take the pressure that their neighbours, which are all of the other colour, ask for. */
   #sweep(L, x, b, colour) {
-    const { W, H, wx, wy, s } = L;
-    for (let y = 0; y < H; y++) for (let X = (y + colour) & 1, i = X + y * W; X < W; X += 2, i += 2) {
-      if (!(s[i] > 0)) continue;
-      let a = b[i];
-      if (X) a += wx[i] * x[i - 1];
-      if (X + 1 < W) a += wx[i + 1] * x[i + 1];
-      if (y) a += wy[i] * x[i - W];
-      if (y + 1 < H) a += wy[i + W] * x[i + W];
-      x[i] = a / s[i];
+    const { W, H, n, wx, wy, inv } = L;
+    for (let y = 0; y < H; y++) {
+      const end = (y + 1) * W;
+      if (y === 0 || y === H - 1) { // where some neighbours are past the end
+        for (let i = y * W + ((y + colour) & 1); i < end; i += 2) if (inv[i] > 0) x[i] = (b[i] + (i ? wx[i] * x[i - 1] : 0) + (i + 1 < n ? wx[i + 1] * x[i + 1] : 0) + (y ? wy[i] * x[i - W] : 0) + (y + 1 < H ? wy[i + W] * x[i + W] : 0)) * inv[i];
+        continue;
+      }
+      for (let i = y * W + ((y + colour) & 1); i < end; i += 2) x[i] = (b[i] + wx[i] * x[i - 1] + wx[i + 1] * x[i + 1] + wy[i] * x[i - W] + wy[i + W] * x[i + W]) * inv[i];
     }
   }
+  /** One multigrid cycle from nothing: sweep, solve what is left on a grid of half the size, and sweep back. The weights past the edges are zero. */
   #cycle(l, b, x) {
-    const L = this.levels[l], { W, H, n, wx, wy, s } = L;
-    x.fill(0);
+    const L = this.levels[l], { W, H, n, wx, wy, inv } = L;
     if (l === this.levels.length - 1) {
+      x.fill(0);
       for (let c = 0; c < 8; c++) { this.#sweep(L, x, b, 0); this.#sweep(L, x, b, 1); }
       for (let c = 0; c < 8; c++) { this.#sweep(L, x, b, 1); this.#sweep(L, x, b, 0); }
       return;
     }
-    this.#sweep(L, x, b, 0); this.#sweep(L, x, b, 1);
-    const C = this.levels[l + 1];
-    C.b.fill(0);
-    for (let y = 0, i = 0; y < H; y++) for (let X = 0; X < W; X++, i++) {
-      if (!(s[i] > 0)) continue;
-      let a = b[i] - s[i] * x[i];
-      if (X) a += wx[i] * x[i - 1];
-      if (X + 1 < W) a += wx[i + 1] * x[i + 1];
-      if (y) a += wy[i] * x[i - W];
-      if (y + 1 < H) a += wy[i + W] * x[i + W];
-      C.b[(X >> 1) + (y >> 1) * C.W] += a;
+    // Where all others are zero, the first colour needs none of them, and after the second only the first has anything left over.
+    for (let y = 0; y < H; y++) for (let X = 0, i = y * W, on = !(y & 1); X < W; X++, i++, on = !on) x[i] = on ? b[i] * inv[i] : 0;
+    this.#sweep(L, x, b, 1);
+    const C = this.levels[l + 1], Cb = C.b, Cx = C.x;
+    Cb.fill(0);
+    for (let y = 0; y < H; y++) for (let X = y & 1, i = X + y * W, row = (y >> 1) * C.W; X < W; X += 2, i += 2) {
+      if (!(inv[i] > 0)) continue;
+      Cb[(X >> 1) + row] += (i ? wx[i] * x[i - 1] : 0) + (i + 1 < n ? wx[i + 1] * x[i + 1] : 0) + (y ? wy[i] * x[i - W] : 0) + (y + 1 < H ? wy[i + W] * x[i + W] : 0);
     }
-    this.#cycle(l + 1, C.b, C.x);
-    for (let y = 0, i = 0; y < H; y++) for (let X = 0; X < W; X++, i++) if (s[i] > 0) x[i] += C.x[(X >> 1) + (y >> 1) * C.W];
+    this.#cycle(l + 1, Cb, Cx);
+    for (let y = 0; y < H; y++) for (let X = 0, i = y * W, row = (y >> 1) * C.W; X < W; X++, i++) if (inv[i] > 0) x[i] += Cx[(X >> 1) + row];
     this.#sweep(L, x, b, 1); this.#sweep(L, x, b, 0);
   }
 
@@ -1774,6 +1776,8 @@ export class JouleBox {
     a = label[i]; label[i] = label[j]; label[j] = a; // it still belongs to the same body of gas or liquid
     for (let s = 0; s < K; s++) if (present[s]) { const q = g[s]; a = q[i]; q[i] = q[j]; q[j] = a; }
     U[cap[j] >= cap[i] ? j : i] += fall; // what it falls by warms it, unless its speed takes it up; a wisp of gas that changed places with it couldn't pay
+    // The row under a lid that stands between two rows has more or less room for gas. Gas that comes there spreads or closes up by as much,
+    // at most half a square, with no work done on anything: U stays, and so the energy count does too.
     if (this.lids.length && this.stretch[i] !== this.stretch[j]) for (const c of [i, j]) if (!mat[c]) { Vg[c] = this.V * (1 + this.stretch[c]); this.settle(c); }
   }
   /** Density of what fills a square, with water's own dependence on temperature. */

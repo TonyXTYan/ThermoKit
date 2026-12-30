@@ -243,7 +243,7 @@ export function start(name, set = {}) {
   box.platePower = typeof scene.plate === "function" ? scene.plate(S) : scene.plate ?? 0;
   for (let i = 0; i < box.N; i++) if (!box.out[i]) box.settle(i);
   box.begin();
-  let cold = false;
+  box.spent = false; // whether the heat has been turned off for good. In the box, so that a box that is put back knows it
   const taps = given(scene.taps, S).map((tap) => ({ ...tap, left: tap.total })), lights = given(scene.lights, S);
   return {
     scene, box, taps, probes: given(scene.probes, S), foreseen: scene.foresee?.(box) ?? null,
@@ -256,7 +256,7 @@ export function start(name, set = {}) {
         const i = box.at(x, S.h - 1 - up);
         if (!box.mat[i] && box.T[i] < 1500) box.warm(i, 0.3);
       }
-      if (scene.until && box.heatTime > scene.until && !cold) { cold = true; box.platePower = 0; }
+      if (scene.until && box.heatTime > scene.until && !box.spent) { box.spent = true; box.platePower = 0; }
       box.step();
     },
   };

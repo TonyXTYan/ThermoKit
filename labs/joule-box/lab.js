@@ -23,9 +23,13 @@ const SQUARES = { few: 6500, usual: 10240, many: 20000 };
 
 const asked = new URLSearchParams(location.search);
 let name = scenes.some((it) => it.name === asked.get("scene")) ? asked.get("scene") : scenes[0].name;
-let rate = asked.has("heat") ? Number(asked.get("heat")) || 30 : 0, squares = Object.hasOwn(SQUARES, asked.get("squares") ?? "") ? asked.get("squares") : "usual";
+const between = (key, low, high) => { const n = Number(asked.get(key) || NaN); return Number.isFinite(n) ? Math.min(high, Math.max(low, n)) : undefined; };
+let rate = between("heat", 1, 240) ?? 0, squares = Object.hasOwn(SQUARES, asked.get("squares") ?? "") ? asked.get("squares") : "usual";
 let look = "", ink = "heat", size = 4, playing = true, run, probes = [], trace = [], every = 4, pointer = null, drawing = false, changed = false, past = [];
 let panel, shape = "", place = { z: 1, x: 0, y: 0 }, picture, pixels, glowing, glowPixels, soft, backdrop = null, owed = 0, before = 0;
+
+/** What was chosen by hand in place of the scene's own: the power of the plate in W, the weight on the lid in atm, and the edge. It holds until another scene comes. */
+let chosen = { plate: between("plate", -4000, 20000), load: between("load", 0, 3), edge: ["open", "closed", "bath"].find((it) => it === asked.get("edge")) };
 
 /** The look of the picture. What glows is shown in a dark room, whatever the page. */
 const light = () => document.documentElement.dataset.theme === "light" && !run?.scene.dim;
@@ -59,16 +63,29 @@ function describe(i) {
 
 // --- a scene ---------------------------------------------------------------------------------------------------------
 
-function open(next = name, options = {}) {
+function open(next = name, anew = false) {
   if (run && (changed || run.box.steps > 0)) remember(false);
+  if (anew) { rate = 0; look = ""; chosen = {}; }
   name = next;
   const scene = scenes.find((it) => it.name === name);
-  run = start(name, { ...wanted(), seed: 1 + Math.floor(Math.random() * 1e9), ...(rate ? { heatRate: rate } : {}), ...options });
+  run = start(name, { ...wanted(), seed: 1 + Math.floor(Math.random() * 1e9), ...(rate ? { heatRate: rate } : {}) });
+  if (Object.values(chosen).some((it) => it !== undefined)) {
+    const { box } = run;
+    if (chosen.plate !== undefined) box.platePower = chosen.plate;
+    if (chosen.load !== undefined) weigh();
+    if (chosen.edge) box.walls(chosen.edge);
+    box.begin();
+  }
   probes = (run.probes.length ? run.probes : [[run.box.w >> 1, 10]]).map(([x, y]) => [x, run.box.h - 1 - y]); // counted from the floor
   trace = []; every = 4;
   look = look || scene.look || "matter";
   changed = false;
   shown();
+}
+function weigh() {
+  const { box, scene } = run;
+  for (const lid of box.lids) box.loadLid(lid, Math.max(chosen.load * ATM, 100));
+  if (scene.name === "weight") run.foreseen = scene.foresee(box);
 }
 /** What the page has to do when another box comes in. */
 function shown() {
@@ -93,14 +110,15 @@ function shown() {
 }
 /** The box as it is goes on the pile that Undo takes from: only a hold on it when another takes its place, and a copy before a stroke. */
 function remember(copy) {
-  past.push({ run, probes, trace: copy ? [...trace] : trace, every, changed, look, saved: copy ? run.box.save() : null, taps: run.taps.map((it) => it.left) });
+  past.push({ run, probes, trace: copy ? [...trace] : trace, every, changed, look, rate, chosen: { ...chosen }, foreseen: run.foreseen, saved: copy ? run.box.save() : null, taps: run.taps.map((it) => it.left) });
   if (past.length > 12) past.shift();
   panel.buttons.undo.disabled = false;
 }
 function undo() {
   const it = past.pop();
   if (!it) return;
-  ({ run, probes, trace, every, changed, look } = it);
+  ({ run, probes, trace, every, changed, look, rate, chosen } = it);
+  run.foreseen = it.foreseen;
   if (it.saved) run.box.load(it.saved);
   run.taps.forEach((tap, n) => { tap.left = it.taps[n]; });
   shown();
@@ -169,7 +187,7 @@ function dab(cx, cy) {
     box.put(i, kind, t + K);
   }
 }
-/** The heat gun: 3 kW, on the clock of heat, over the squares under the brush. */
+/** The heat gun: 3 kW, on the clock of heat, over the squares under the brush. While the box stands still, each move of the hand gives a sixtieth of a second of it. */
 function blast(dt) {
   if (!drawing || !pointer || (ink !== "heat" && ink !== "cool")) return;
   const { box } = run, r = Math.max(size / 2, 1), under = [];
@@ -186,13 +204,14 @@ canvas.addEventListener("pointerdown", (e) => {
   drawing = true;
   pointer = square(e);
   if (ink === "probe") move(true);
-  else { remember(true); stroke(pointer, pointer); }
+  else { remember(true); stroke(pointer, pointer); if (!playing) blast(1 / 60); }
   draw();
 });
 canvas.addEventListener("pointermove", (e) => {
   const now = square(e);
   if (drawing) { if (ink === "probe") { pointer = now; move(false); } else if (ink !== "heat" && ink !== "cool") stroke(pointer, now); }
   pointer = now;
+  if (!playing) blast(1 / 60);
   if (!playing) { draw(); read(); }
 });
 for (const type of ["pointerup", "pointercancel"]) canvas.addEventListener(type, (e) => { drawing = false; if (e.pointerType !== "mouse") setTimeout(() => { if (!drawing) { pointer = null; read(); } }, 2500); tell(); });
@@ -379,7 +398,7 @@ const play = () => { playing = !playing; panel.playing(playing); };
 
 // --- controls --------------------------------------------------------------------------------------------------------
 
-const fresh = (next) => { rate = 0; look = ""; open(next); };
+const fresh = (next) => open(next, true);
 const turn = (by) => fresh(scenes[(scenes.findIndex((it) => it.name === name) + by + scenes.length) % scenes.length].name);
 const swatches = (rows) => rows.map(([id, words, colour]) => `<button type="button" data-ink="${id}"><i style="background:${colour}"></i>${words}</button>`).join("");
 $("tools").innerHTML = swatches(TOOLS);
@@ -392,9 +411,9 @@ $("squares").addEventListener("change", (e) => { squares = e.target.value; open(
 $("refit").addEventListener("click", () => open());
 $("size").addEventListener("input", (e) => { size = Number(e.target.value); tell(); });
 $("rate").addEventListener("input", (e) => { rate = run.box.heatRate = RATES[Number(e.target.value)]; tell(); });
-$("plate").addEventListener("input", (e) => { run.box.platePower = Number(e.target.value); tell(); read(); });
-$("load").addEventListener("input", (e) => { const { box, scene } = run; for (const lid of box.lids) box.loadLid(lid, Math.max(Number(e.target.value) * ATM, 100)); if (scene.name === "weight") run.foreseen = scene.foresee(box); tell(); read(); });
-$("walls").addEventListener("change", (e) => { run.box.walls(e.target.value); tell(); read(); draw(); });
+$("plate").addEventListener("input", (e) => { run.box.platePower = chosen.plate = Number(e.target.value); tell(); read(); });
+$("load").addEventListener("input", (e) => { chosen.load = Number(e.target.value); weigh(); tell(); read(); });
+$("walls").addEventListener("change", (e) => { chosen.edge = e.target.value; run.box.walls(chosen.edge); tell(); read(); draw(); });
 new MutationObserver(() => { if (run) { draw(); plot(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-look"] });
 
 const cards = scenes.map(({ name: id, title, group }) => ({ id, name: title, group }));
@@ -409,5 +428,5 @@ panel.playing(playing);
 mark();
 resized();
 $("lab").dataset.ready = "yes";
-dispatchEvent(new CustomEvent("lab-ready", { detail: { link: () => new URLSearchParams({ scene: name, ...(rate ? { heat: rate } : {}), ...(squares === "usual" ? {} : { squares }), ...panel.link() }).toString() } }));
+dispatchEvent(new CustomEvent("lab-ready", { detail: { link: () => new URLSearchParams({ scene: name, ...(rate ? { heat: rate } : {}), ...Object.fromEntries(Object.entries(chosen).filter(([, it]) => it !== undefined)), ...(squares === "usual" ? {} : { squares }), ...panel.link() }).toString() } }));
 requestAnimationFrame(frame);

@@ -213,6 +213,17 @@ Lengths are in squares, everything else in SI units. `box.T`, `box.P`, `box.m` a
 `box.save()` with `box.load(saved)` bring a box back to the last digit. `paint` in
 [labs/joule-box/draw.js](../labs/joule-box/draw.js) turns a box into pixels without a browser, as for a slide or a film.
 
+## Speed
+
+A second of the box takes 120 steps, so it keeps up with the clock while a step takes less than 8.3 ms. With 128 by 80 squares
+under Node.js 22 on one 2.1 GHz server core, a quiet scene takes 5 to 8 ms and the wildest ones 13 to 20. Where a computer can't keep up, the box
+runs slower and no less exactly. Phones and browsers have not been timed.
+
+The time goes mostly to the pressure (about a quarter) and to the gas that moves (a fifth to a third). One sweep of the pressure solver, written in Rust and compiled to WebAssembly, took
+10 µs against 22 µs in JavaScript. If everything of that kind gained as much, a step would be about 1.4 times faster, for a second copy of the
+physics to keep in agreement. So it stays in one language for now. A graphics card would gain little at this size:
+grains, liquids and bubbles move one after another, and that part would have to wait for the card in every step.
+
 ## Sources
 
 - Ideal-gas heat capacities, vapour pressures and heats of boiling: CoolProp 7.2.0. Heats of formation and entropies: NIST–JANAF Thermochemical Tables,

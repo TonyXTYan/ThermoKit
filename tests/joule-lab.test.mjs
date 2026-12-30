@@ -23,6 +23,26 @@ test("A box that is put back goes on exactly as it did", () => {
   }
 });
 
+test("A box can be put back into one of another size", () => {
+  const a = start("quench"), b = start("kettle", { W: 90, H: 72 });
+  for (let k = 0; k < 20; k++) { a.box.step(); b.box.step(); }
+  b.box.load(a.box.save());
+  for (let k = 0; k < 20; k++) { a.box.step(); b.box.step(); }
+  assert.deepEqual([b.box.w, b.box.h], [a.box.w, a.box.h]);
+  assert.deepEqual(b.box.U, a.box.U);
+});
+
+test("The heaters of the two lids stop after half a minute, also when the box was put back to before that", () => {
+  const run = start("lids"), { box } = run;
+  box.heatTime = 29.95;
+  const saved = box.save();
+  const cools = () => { for (let k = 0; k < 20; k++) run.step(); return box.platePower === 0; };
+  assert.ok(cools());
+  box.load(saved);
+  assert.equal(box.platePower, 80);
+  assert.ok(cools());
+});
+
 const hex = (s) => [1, 3, 5].map((n) => parseInt(s.slice(n, n + 2), 16));
 /** How different two colours look: the distance in CIELAB. */
 function apart(a, b) {
