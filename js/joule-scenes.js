@@ -7,6 +7,7 @@
 //   taps              what keeps running in: { x, y, w, kind, T, every, total }, in squares and steps; or a function of S that gives them
 //   group, dim        where it stands among the pictures of all scenes, and whether it is shown in a dark room, since something glows
 //   probes            squares to follow on the graph, [x, squares above the floor]; or a function of S
+//   gauges            the same for pressure sensors
 //   lights            a match at the start: { x0, x1, up, steps }; `fire` marks the scenes in which something burns
 //   until             s on the heat clock after which the plate and the heaters go off
 //   foresee(box)      what a formula says the end will be, from the start: { words, T }, or T and `to` for a range
@@ -159,7 +160,7 @@ export const scenes = [
       box.fill(c - 16, h - 3, c + 16, h, PLATE, C(20));
       box.fill(c - 16, h - 10, c + 16, h - 3, WATER, C(20));
     },
-    probes: ({ c }) => [[c, 7]],
+    probes: ({ c }) => [[c, 7]], gauges: ({ c }) => [[c, 20]],
     // The glass gives way at `brittle` for each centimetre. If steam filled the pot as fast as it could, steam and the warm air together
     // would get there first. But steam keeps turning to water on the cooler glass, and then the water has to boil at that pressure.
     foresee: (box) => {
@@ -168,6 +169,23 @@ export const scenes = [
       for (let n = 0; n < 50; n++) { const T = (low + high) / 2; if (vapourPressure(matter[WATER], T) + ATM * T / box.T0 > limit) high = T; else low = T; }
       return { words: "The glass should burst with the water at", T: low, to };
     },
+  },
+  {
+    name: "moka", group: "Steam and pressure", title: "Moka pot", try: "Warm air and vapour press on the water until it climbs the pipe, well before all of it boils. There is no coffee in the way, so a few hundredths of an atmosphere will do. It comes off the heat before the end.",
+    box: { heatRate: 30 }, plate: 5000,
+    build(box, { h, c }) {
+      const half = (y) => Math.round(y >= h - 30 ? 12 + 5 * (y - h + 30) / 28 : 12 + 4 * (h - 30 - y) / 28);
+      for (let y = h - 58; y < h - 2; y++) {
+        const n = half(y), lip = Math.max(0, h - 54 - y); // the lip that it pours over
+        box.fill(c - n - 2 - lip, y, c - n - lip, y + 1, IRON); box.fill(c + n, y, c + n + 2, y + 1, IRON);
+        if (y < h - 2 && y >= h - 18) box.fill(c - n, y, c + n, y + 1, WATER, C(20));
+      }
+      box.fill(c + half(h - 54) + 2, h - 54, c + 24, h - 52, IRON); box.fill(c + 22, h - 52, c + 24, h - 36, IRON); // the handle
+      box.fill(c - 13, h - 31, c + 13, h - 29, IRON);
+      box.fill(c - half(h) - 2, h - 2, c + half(h) + 2, h, PLATE, C(20));
+      box.fill(c - 2, h - 48, c + 2, h - 4, IRON); box.fill(c - 1, h - 48, c + 1, h - 18, 0); box.fill(c - 1, h - 18, c + 1, h - 4, WATER, C(20));
+    },
+    probes: ({ c }) => [[c - 9, 8], [c - 8, 31]], gauges: ({ c }) => [[c - 7, 25]], until: 360,
   },
   {
     name: "lids", group: "Steam and pressure", title: "Same heat, two boxes", try: "The same air in both boxes gets the same heat. One lid is fixed, the other can rise. Which air gets hotter, and by how much?",
@@ -179,10 +197,10 @@ export const scenes = [
       box.addLid(xs[1] + 2, xs[1] + 34, h - 30, 100);
       for (const x of [xs[0] + 2, xs[1] + 2]) { const its = []; for (let y = h - 3; y < h - 1; y++) for (let c = x; c < x + 32; c++) its.push(box.at(c, y)); box.addHeater(its, 0.5); }
     },
-    probes: ({ c }) => { const gap = c < 46 ? 1 : 8; return [[c - gap - 18, 16], [c + gap + 18, 16]]; }, until: 30,
+    probes: ({ c }) => { const gap = c < 46 ? 1 : 8; return [[c - gap - 18, 16], [c + gap + 18, 16]]; }, gauges: ({ c }) => { const gap = c < 46 ? 1 : 8; return [[c - gap - 18, 22], [c + gap + 18, 22]]; }, until: 30,
   },
   {
-    name: "weight", group: "Steam and pressure", title: "Steam lifts a weight", try: "The heavier the lid, the hotter the water gets before steam can lift it. Change the weight, or cool the plate to bring it down.",
+    name: "weight", group: "Steam and pressure", title: "Steam lifts a weight", try: "The heavier the lid, the hotter the water gets before steam can lift it. Change the weight, or cool the plate to bring it down. Once it is stopped at the top, the pressure climbs instead.",
     box: { heatRate: 10 }, plate: 3000,
     build(box, { h, c }) {
       box.fill(c - 18, 2, c - 16, h, WALL); box.fill(c + 16, 2, c + 18, h, WALL);
@@ -190,7 +208,7 @@ export const scenes = [
       box.fill(c - 16, h - 5, c + 16, h - 1, WATER, C(100));
       box.addLid(c - 16, c + 16, h - 8, 1e5);
     },
-    probes: ({ c }) => [[c, 3]],
+    probes: ({ c }) => [[c, 3]], gauges: ({ c }) => [[c + 8, 6]],
     foresee: (box) => ({ words: "Water boils under this lid at", T: boilingPoint(matter[WATER], box.lids[0].load + ATM) }),
   },
   {
@@ -200,7 +218,7 @@ export const scenes = [
       box.fill(c - 13, h - 9, c + 13, h - 1, WATER, C(40));
       box.disc(c, h - 24, 4, DRYICE, 194);
     },
-    probes: ({ c }) => [[c, 5], [c, 34]],
+    probes: ({ c }) => [[c, 5], [c, 34]], gauges: ({ c }) => [[c + 6, 34]],
   },
   {
     name: "torch", group: "Fire", dim: true, fire: true, title: "A log that burns inside out", try: "Four boards with gaps between them. The gaps are chimneys, and boards that face each other keep each other hot. Block one, and see.",
@@ -246,7 +264,7 @@ export function start(name, set = {}) {
   box.spent = false; // whether the heat has been turned off for good. In the box, so that a box that is put back knows it
   const taps = given(scene.taps, S).map((tap) => ({ ...tap, left: tap.total })), lights = given(scene.lights, S);
   return {
-    scene, box, taps, probes: given(scene.probes, S), foreseen: scene.foresee?.(box) ?? null,
+    scene, box, taps, probes: given(scene.probes, S), gauges: given(scene.gauges, S), foreseen: scene.foresee?.(box) ?? null,
     step() {
       for (const tap of taps) if (tap.left > 0 && box.steps % tap.every === 0) for (let x = tap.x; x < tap.x + tap.w && tap.left > 0; x++) {
         const i = box.at(x, tap.y);

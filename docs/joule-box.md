@@ -7,7 +7,7 @@ at what temperature the glass should give way. Then draw something of your own.
 It is a box of squares, like the falling-sand games, in which every square holds real mass and real energy.
 [js/joule-box.js](../js/joule-box.js) is the model and draws nothing,
 [js/joule-data.js](../js/joule-data.js) holds the material data with their sources and
-[js/joule-scenes.js](../js/joule-scenes.js) the scenes. The page is in [labs/joule-box](../labs/joule-box).
+[js/joule-scenes.js](../js/joule-scenes.js) the scenes. [js/joule-sensors.js](../js/joule-sensors.js) says what thermometers and pressure sensors read. The page is in [labs/joule-box](../labs/joule-box).
 
 ## What is exact, and what isn't
 
@@ -116,6 +116,24 @@ The scheme spreads sharp edges over a few squares, as every first-order one does
 Bubbles in a liquid, and gas that is shut in, are bodies with one pressure each. Water moves from where its
 pressure is high to where it is low, which keeps levels even.
 
+## Sensors
+
+A box can have six thermometers and six pressure sensors. Choose one of the two as the tool and press where it should go, or on one that is there to
+move it. Drop it outside the box to take it away. The list under each graph has a button for that too. With the keys, the arrows move the brush,
+Enter puts a sensor down or picks it up, and Delete takes it away. Undo brings sensors back and leaves the box as it is. A link carries them.
+A line starts when its sensor does, and has a gap wherever there is nothing to read.
+
+What a pressure sensor reads:
+
+- **In gas:** $p=\sum_k m_kR_kT/V$ of its own square, the pressure that the model moves the gas with.
+- **In liquid at rest:** $p=p_{\mathrm{surface}}+\rho gd$ in the middle of its square, which is $d$ below the surface. The model decides with the same sum
+  where a liquid boils and which way it goes. A boiling surface rings, so the sensor takes the middle one of all surfaces of that liquid.
+- **In a bubble:** that of the liquid beside it. Surface tension is left out. It would add about 30 Pa to a bubble of 1 cm.
+- **Between grains:** that of the air there, and not the weight of the heap.
+- **In a solid:** nothing. The squares carry no stress, so there is no such number in the model. Falling and splashing liquid has none either.
+
+The push of moving liquid, $\tfrac12\rho v^2$, is left out. Water moves by whole squares, which are worth 1 hPa each, so a level can lag behind the pressure by some of them.
+
 ## Lids, walls and ensembles
 
 | What holds the gas | What stays fixed | What to look at |
@@ -166,6 +184,10 @@ At 1× everything is to scale. **Same heat, two boxes** runs like that.
   Which ratio is that, and why is it a little less than 1.4?
 - **Ice in warm water.** Work out the end first: $m_wc_w(T_w-T)=m_i\left[c_i(T_m-T_i)+L+c_w(T-T_m)\right]$. Then compare it with the line on the graph.
 - **Steam lifts a weight.** Double the weight. How much hotter does the water have to be? The equation for $d\ln p_s/dT$ above gives it.
+- **Moka pot.** The water starts up the pipe long before it boils. The air that is shut in, $V_0$ at $T_0$, has to make room for the water that has left, $V_w$, so
+  $\frac{p_0V_0}{V_0+V_w}\frac{T}{T_0}+p_s(T)=p_0+\rho gH$, with $H$ from the water below to the end of the pipe. That gives 74 °C for half of the water and 84 °C for all of it, if the air
+  is as hot as the water. In the box it is cooler, so the water has to get hotter. Put a sensor in the air, and see how little pressure it takes. A real pot
+  needs more, since the water has to get through the coffee. Water doesn't soak through grains in this model, so there is none in the pot.
 - **Why ponds freeze from the top.** Wait until the ice is a few squares thick, and look at the bottom.
 - **How long can it burn?** Rub out a hole at the bottom of the glass and one at the top. Which one matters?
 
@@ -182,6 +204,11 @@ At 1× everything is to scale. **Same heat, two boxes** runs like that.
 | [Lean](../lean/ThermoKit/JouleBox.lean) | 11 theorems about single steps | Exact arithmetic |
 | [Tests of the model](../tests/joule-box.test.mjs) | Copper bar against the diffusion equation, latent heat, $Q/C_v$ and $Q/C_p$, boiling under a weight, still air, angle of repose, entropy | Limits in the tests |
 | [Scenes](../tests/joule-scenes.test.mjs), [their shapes](../tests/joule-sizes.test.mjs), [fire](../tests/joule-fire.test.mjs) | Energy, atoms and the range of temperatures in every scene, then with big brushes of the hottest and the coldest matter one over another | Energy to 0.05 J of some 10⁵, atoms to 10⁻⁸ kg |
+| [Sensors](../tests/joule-sensors.test.mjs) | Pressure against $\rho gd$ in still water | 3 Pa |
+| | $p/p_0$ against $T/T_0$ in air that is shut in | 0.3 % |
+| | Under a weighted lid, on average | 1 % |
+| | Over water at 120 °C in a closed box, against CoolProp's steam and the air | 5 %, of which up to 4 % is the vapour pressure |
+| | In the moka pot, against the column that it holds up | 0 to 10 hPa more |
 | [Long runs](../tests/joule-long-a.test.mjs) | The four wildest scenes for ten seconds | No square hotter, colder or harder pressed than heat and work can make it |
 
 The Lean theorems say that heat between two squares never makes one pass the other and never lowers the entropy, for constant heat capacities;

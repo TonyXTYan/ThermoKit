@@ -4,16 +4,17 @@ import { looks as shared } from "../../js/lab-panel/looks.js";
 import { labPanel } from "../../js/lab-panel/panel.js";
 import { fitBox, groups, scenes, start } from "../../js/joule-scenes.js";
 import { matter, gases, WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, DRYICE, ETHANOL, WOOD, COAL, H2, PLATE, ATM } from "../../js/joule-data.js";
+import { KINDS, MOST, place as put, pressureAt, sensorsOf, written } from "../../js/joule-sensors.js";
 import { heatAlong } from "./brush.js";
+import { chart, marker } from "./graph.js";
 import { dressing, halo, paint, swatch } from "./draw.js";
 import { SQUARES, fresh, linked, settings, settled } from "./settings.js";
 import { sideOf, split } from "./split.js";
 
 const looks = { plain: shared.plain, ...shared }; // the first is the one that the lab opens with
 const $ = (id) => document.getElementById(id);
-const canvas = $("box"), ctx = canvas.getContext("2d"), graph = $("graph");
+const canvas = $("box"), ctx = canvas.getContext("2d"), graphs = { t: $("graph"), p: $("graph-p") };
 const RATES = [1, 3, 10, 15, 20, 30, 60, 120, 240];
-const PENS = ["#ff9b5c", "#5cc8f2", "#a6d96a", "#e58fd0"], PENS_LIGHT = ["#b34a00", "#0b6a9c", "#3f7300", "#97307d"];
 const K = 273.15;
 
 const INKS = [
@@ -22,13 +23,13 @@ const INKS = [
   ["nitrogen", "Nitrogen", NITROGEN, 77 - K, true], ["dryice", "Dry ice", DRYICE, -79], ["ethanol", "Spirit", ETHANOL, 20, true], ["wood", "Wood", WOOD, 20], ["coal", "Charcoal", COAL, 20], ["embers", "Embers", COAL, 850], ["hydrogen", "Hydrogen", 0, 20],
   ["plate", "Hot plate", PLATE, 20], ["wall", "Wall", WALL, 20], ["air", "Air", 0, 20],
 ];
-const TOOLS = [["heat", "Heat", "#ff7a45"], ["cool", "Cool", "#58b7f0"], ["probe", "Measure", "#ff9b5c"]];
+const TOOLS = [["heat", "Heat", "#ff7a45"], ["cool", "Cool", "#58b7f0"], ["t", "Thermo­meter", "#ff9b5c"], ["p", "Pressure sensor", "#5cc8f2"]];
 
 const asked = new URLSearchParams(location.search);
 let name = scenes.some((it) => it.name === asked.get("scene")) ? asked.get("scene") : scenes[0].name;
 /** What was chosen by hand in place of the scene's own. It holds until another scene comes. */
 let set = settings(asked);
-let look = "", ink = "heat", size = 4, playing = true, run, probes = [], trace = [], every = 4, pointer = null, drawing = false, changed = false, past = [];
+let look = "", ink = "heat", size = 4, playing = true, run, sensors = [], trace = [], every = 4, pointer = null, drawing = false, changed = false, past = [];
 let panel, shape = "", place = { z: 1, x: 0, y: 0 }, picture, pixels, glowing, glowPixels, soft, backdrop = null, owed = 0, before = 0;
 
 /** The look of the picture. What glows is shown in a dark room, whatever the page. */
@@ -43,6 +44,7 @@ function joules(E) {
   const a = Math.abs(E), [d, u] = a >= 1e6 ? [1e6, "MJ"] : a >= 1e3 ? [1e3, "kJ"] : [1, "J"];
   return minus(`${(E / d).toFixed(a >= 1e3 || a < 1e-3 ? 2 : 1)} ${u}`).replace("−0.00 J", "0 J").replace(/^0\.00 J$/, "0 J");
 }
+const atm = (p) => `${(p / ATM).toFixed(p < 20 * ATM ? 3 : 1)} atm`;
 function grams(m) { const g = m * 1000; return g >= 1 ? `${g.toFixed(g < 100 ? 1 : 0)} g` : `${(g * 1000).toFixed(g < 0.1 ? 1 : 0)} mg`; }
 
 function describe(i) {
@@ -75,12 +77,15 @@ function open(next = name, to = set, anew = false) {
   if (set.load !== undefined) weigh();
   if (set.edge) box.walls(set.edge);
   box.begin();
-  probes = (run.probes.length ? run.probes : [[run.box.w >> 1, 10]]).map(([x, y]) => [x, run.box.h - 1 - y]); // counted from the floor
+  sensors = sensorsOf(set.sensors, run).map(numbered);
   trace = []; every = 4;
   look = look || scene.look || "matter";
   changed = false;
   shown();
 }
+/** Each sensor has a number of its own on the graphs, which nothing else gets once it is gone. */
+let last_id = 0;
+const numbered = (it) => ({ ...it, id: ++last_id });
 function weigh() {
   const { box, scene } = run;
   for (const lid of box.lids) box.loadLid(lid, Math.max(set.load * ATM, 100));
@@ -110,14 +115,21 @@ function shown() {
 }
 /** The box as it is goes on the pile that Undo takes from: only a hold on it when another takes its place, and a copy before a stroke. */
 function remember(copy) {
-  past.push({ run, probes, trace: copy ? [...trace] : trace, every, changed, look, set, foreseen: run.foreseen, saved: copy ? run.box.save() : null, taps: run.taps.map((it) => it.left) });
+  past.push({ run, sensors, trace: copy ? [...trace] : trace, every, changed, look, set, foreseen: run.foreseen, saved: copy ? run.box.save() : null, taps: run.taps.map((it) => it.left) });
+  if (past.length > 12) past.shift();
+  panel.buttons.undo.disabled = false;
+}
+/** Sensors change nothing in the box, so taking such a change back leaves the box as it is, and it goes on. */
+function rememberSensors() {
+  past.push({ alone: true, sensors, was: set.sensors });
   if (past.length > 12) past.shift();
   panel.buttons.undo.disabled = false;
 }
 function undo() {
   const it = past.pop();
   if (!it) return;
-  ({ run, probes, trace, every, changed, look, set } = it);
+  if (it.alone) { panel.buttons.undo.disabled = !past.length; sensors = it.sensors; set = settled(set, { sensors: it.was }); sample(); draw(); read(); return; }
+  ({ run, sensors, trace, every, changed, look, set } = it);
   run.foreseen = it.foreseen;
   if (it.saved) run.box.load(it.saved);
   run.taps.forEach((tap, n) => { tap.left = it.taps[n]; });
@@ -200,17 +212,17 @@ function down(at, by) {
   if (drawing) return;
   drawing = by;
   pointer = heated = at;
-  if (ink === "probe") move(true);
+  if (KINDS[ink]) grab();
   else { remember(true); stroke(pointer, pointer); if (!playing) blast(1 / 60); }
   draw();
   if (!playing) read();
 }
 function along(to) {
-  if (drawing) { if (ink === "probe") { pointer = to; move(false); } else if (ink !== "heat" && ink !== "cool") stroke(pointer, to); }
+  if (drawing) { if (KINDS[ink]) { pointer = to; carry(); } else if (ink !== "heat" && ink !== "cool") stroke(pointer, to); }
   pointer = to;
   if (!playing) { blast(1 / 60); draw(); read(); }
 }
-function up(by) { if (drawing !== by) return; drawing = false; tell(); }
+function up(by) { if (drawing !== by) return; drawing = false; if (held) { if (KINDS[ink]) letGo(); held = null; } tell(); read(); }
 canvas.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   canvas.focus({ preventScroll: true });
@@ -223,7 +235,9 @@ canvas.addEventListener("pointerleave", (e) => { if (!drawing && e.pointerType =
 // With the keys: the arrows move the brush, four squares at a time with Shift, and Enter holds it down.
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 canvas.addEventListener("keydown", (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || (e.key !== "Enter" && !ARROWS[e.key])) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if ((e.key === "Delete" || e.key === "Backspace") && pointer && !drawing) { const it = nearest(pointer, reach()); if (it) { e.preventDefault(); take(it.id); } return; }
+  if (e.key !== "Enter" && !ARROWS[e.key]) return;
   e.preventDefault();
   const { w, h } = run.box, at = pointer ?? { x: (w >> 1) + 0.5, y: (h >> 1) + 0.5 };
   if (e.key === "Enter") { down(at, "keys"); return; }
@@ -232,10 +246,71 @@ canvas.addEventListener("keydown", (e) => {
 });
 canvas.addEventListener("keyup", (e) => { if (e.key === "Enter") up("keys"); });
 canvas.addEventListener("blur", () => up("keys"));
-let held = 0;
-function move(pick) { // the nearest thermometer follows the finger
-  if (pick) held = probes.map(([x, y], n) => [Math.hypot(x + 0.5 - pointer.x, y + 0.5 - pointer.y), n]).sort((a, b) => a[0] - b[0])[0][1];
-  probes[held] = [Math.max(0, Math.min(run.box.w - 1, Math.floor(pointer.x))), Math.max(0, Math.min(run.box.h - 1, Math.floor(pointer.y)))];
+
+// --- sensors ---------------------------------------------------------------------------------------------------------
+
+/** Which sensor the hand has, and whether it has come anywhere new. */
+let held = null;
+const within = ({ x, y }) => x >= -1 && y >= -1 && x < run.box.w + 1 && y < run.box.h + 1;
+const nearest = (at, reach) => sensors.map((it) => [Math.hypot(it.x + 0.5 - at.x, it.y + 0.5 - at.y), it]).filter(([d]) => d <= reach).sort((a, b) => a[0] - b[0])[0]?.[1];
+const reach = () => Math.max(1.5, 16 / (place.z * panel.zoom)); // squares, but at least a finger's width on the screen
+const here = (kind, { x, y }) => put(kind, Math.floor(x), run.box.h - 1 - Math.floor(y), run.box);
+/** A place in the scene, and whatever is there now, for the sensors as they are. */
+function arranged(next) { sensors = next; set = settled(set, { sensors: written(sensors, run.box) }); }
+function add(kind, at) {
+  if (sensors.filter((it) => it.kind === kind).length >= MOST) { say(`${MOST} of a kind is the most. Move one, or take one away.`); return null; }
+  rememberSensors();
+  const it = numbered(here(kind, at));
+  arranged([...sensors, it]);
+  return it.id;
+}
+function take(id) {
+  if (!sensors.some((it) => it.id === id)) return;
+  rememberSensors();
+  arranged(sensors.filter((it) => it.id !== id));
+  draw(); read();
+}
+/** A press near a sensor picks it up, whichever kind the tool is for. Elsewhere it puts a new one there, which then follows the hand too. */
+function grab() {
+  const it = nearest(pointer, reach());
+  held = it ? { id: it.id, moved: false } : { id: add(ink, pointer), moved: true };
+  if (held.id === null) held = null;
+}
+function carry() {
+  const it = held && sensors.find((it) => it.id === held.id), to = it && here(it.kind, pointer);
+  if (!it || (to.x === it.x && to.y === it.y)) return;
+  if (!held.moved) { rememberSensors(); held.moved = true; }
+  arranged(sensors.map((other) => (other === it ? { ...it, ...to } : other)));
+}
+/** Dropped outside the box, it is gone. The way there is one step for Undo, with the move. */
+function letGo() {
+  if (pointer && !within(pointer)) { if (!held.moved) rememberSensors(); arranged(sensors.filter((it) => it.id !== held.id)); say("Taken away. Undo brings it back."); }
+}
+/** The list under the graphs: what each one reads now, and a button to take it away. */
+function list() {
+  for (const kind of ["t", "p"]) {
+    const its = sensors.filter((it) => it.kind === kind), row = $(`list-${kind}`), pens = marker.pens(light());
+    if (row.dataset.ids !== its.map((it) => it.id).join()) {
+      row.dataset.ids = its.map((it) => it.id).join();
+      row.replaceChildren(...its.map((it, n) => {
+        const li = document.createElement("li"), sign = document.createElement("i"), words = document.createElement("output"), off = document.createElement("button");
+        sign.className = kind; sign.textContent = n + 1;
+        off.type = "button"; off.textContent = "×"; off.title = "Take it away"; off.setAttribute("aria-label", `Take away ${KINDS[kind].words.toLowerCase()} ${n + 1}`);
+        off.onclick = () => { take(it.id); ($(`list-${kind}`).querySelectorAll("button")[Math.max(0, n - 1)] ?? $(`add-${kind}`)).focus(); };
+        li.append(sign, words, off);
+        return li;
+      }));
+    }
+    its.forEach((it, n) => { const li = row.children[n]; li.children[0].style.background = pens[n]; const words = reading(it); if (li.children[1].textContent !== words) li.children[1].textContent = words; });
+    $(`add-${kind}`).disabled = its.length >= MOST;
+    graphs[kind].hidden = !its.length;
+  }
+}
+function reading({ kind, x, y }) {
+  const i = run.box.at(x, y);
+  if (kind === "t") return celsius(run.box.T[i]);
+  const it = pressureAt(run.box, i);
+  return it.p === null ? `No reading: ${it.why}` : `${atm(it.p)}, ${it.of}`;
 }
 
 // --- pictures --------------------------------------------------------------------------------------------------------
@@ -295,12 +370,9 @@ function draw() {
   ctx.stroke();
   ctx.setLineDash([]);
   if (box.open) { ctx.beginPath(); ctx.moveTo(left, top + high); ctx.lineTo(left + wide, top + high); ctx.stroke(); } // the floor holds
-  const q = z * d, pens = light() ? PENS_LIGHT : PENS;
-  probes.forEach(([x, y], n) => {
-    ctx.beginPath(); ctx.arc(left + (x + 0.5) * q, top + (y + 0.5) * q, 5 * d, 0, 7);
-    ctx.fillStyle = pens[n]; ctx.fill(); ctx.lineWidth = 2 * d; ctx.strokeStyle = light() ? "#fff" : "#000"; ctx.stroke();
-  });
-  if (pointer && ink !== "probe") {
+  const q = z * d, count = { t: 0, p: 0 };
+  for (const it of sensors) marker(ctx, it.kind, count[it.kind]++, left + (it.x + 0.5) * q, top + (it.y + 0.5) * q, d / panel.zoom, light(), it.id === held?.id);
+  if (pointer && !KINDS[ink]) {
     ctx.beginPath(); ctx.arc(left + pointer.x * q, top + pointer.y * q, Math.max(size / 2, 0.5) * q, 0, 7);
     ctx.lineWidth = d; ctx.strokeStyle = it.ink; ctx.stroke();
   }
@@ -319,48 +391,30 @@ function still(sheet, { id }) {
 
 function sample() {
   const { box } = run;
-  trace.push([box.heatTime, ...probes.map(([x, y]) => box.T[box.at(x, y)])]);
+  trace.push({ t: box.heatTime, at: new Map(sensors.map((it) => [it.id, KINDS[it.kind].read(box, box.at(it.x, it.y))])) });
   if (trace.length > 480) { trace = trace.filter((_, n) => n % 2 === 0); every *= 2; }
 }
 function plot() {
-  const g = graph.getContext("2d"), d = Math.min(devicePixelRatio || 1, 2), w = graph.clientWidth, h = graph.clientHeight, css = getComputedStyle($("lab"));
-  if (!w) return;
-  if (graph.width !== Math.round(w * d) || graph.height !== Math.round(h * d)) { graph.width = Math.round(w * d); graph.height = Math.round(h * d); }
-  g.setTransform(d, 0, 0, d, 0, 0);
-  g.clearRect(0, 0, w, h);
-  const ink = css.getPropertyValue("--soft"), line = css.getPropertyValue("--line"), all = trace.flatMap((it) => it.slice(1)), guess = run.foreseen?.T;
-  if (guess) all.push(guess);
-  if (run.foreseen?.to) all.push(run.foreseen.to);
-  let low = Math.min(...all) - K, high = Math.max(...all) - K;
-  if (high - low < 10) { low -= 5; high += 5; }
-  const steps = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000], by = steps.find((s) => (high - low) / s <= 5) ?? 2000;
-  low = Math.floor(low / by) * by; high = Math.ceil(high / by) * by;
-  const left = 46, bottom = h - 24, top = 12, right = w - 10, end = Math.max(trace.at(-1)[0], 20), y = (t) => bottom - (t - low) / (high - low) * (bottom - top), x = (t) => left + t / end * (right - left);
-  g.font = "13px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif"; g.fillStyle = ink; g.strokeStyle = line; g.lineWidth = 1;
-  g.textAlign = "right"; g.textBaseline = "middle";
-  for (let t = low; t <= high + 1e-9; t += by) { g.beginPath(); g.moveTo(left, Math.round(y(t)) + 0.5); g.lineTo(right, Math.round(y(t)) + 0.5); g.stroke(); g.fillText(minus(String(t)) + (t === high ? " °C" : ""), t === high ? left - 2 : left - 6, y(t)); }
-  g.textBaseline = "alphabetic";
-  const minutes = end >= 180;
-  g.textAlign = "left"; g.fillText("0", left, h - 6);
-  g.textAlign = "right"; g.fillText(minutes ? `${(end / 60).toFixed(0)} min of heating` : `${end.toFixed(0)} s of heating`, right, h - 6);
-  if (run.foreseen?.to) { g.globalAlpha = 0.25; g.fillRect(left, y(run.foreseen.to - K), right - left, y(guess - K) - y(run.foreseen.to - K)); g.globalAlpha = 1; }
-  if (guess) { g.setLineDash([5, 4]); g.strokeStyle = ink; g.beginPath(); g.moveTo(left, y(guess - K)); g.lineTo(right, y(guess - K)); g.stroke(); g.setLineDash([]); }
-  const pens = document.documentElement.dataset.theme === "light" ? PENS_LIGHT : PENS;
-  g.lineWidth = 2; g.lineJoin = "round";
-  probes.forEach((_, n) => { g.strokeStyle = pens[n]; g.beginPath(); trace.forEach((it, c) => { const a = x(it[0]), b = y(it[n + 1] - K); if (c) g.lineTo(a, b); else g.moveTo(a, b); }); g.stroke(); });
+  const css = getComputedStyle($("lab")), colours = { ink: css.getPropertyValue("--soft"), line: css.getPropertyValue("--line"), pens: marker.pens(document.documentElement.dataset.theme === "light") };
+  for (const [kind, sheet] of Object.entries(graphs)) {
+    const its = sensors.filter((it) => it.kind === kind);
+    if (!its.length || sheet.hidden) continue;
+    const goal = kind === "t" && run.foreseen ? [run.foreseen.T - K, ...(run.foreseen.to ? [run.foreseen.to - K] : [])] : [];
+    chart(sheet, trace, its, kind === "t" ? { of: (T) => T - K, unit: "°C", least: 10, goal } : { of: (p) => p / ATM, unit: "atm", least: 0.02, goal }, colours);
+  }
 }
 let last = 0;
 function read(force = true) {
   const { box } = run, now = performance.now();
-  const here = $("here");
-  if (pointer && !(drawing && ink !== "heat" && ink !== "cool" && ink !== "probe")) {
-    const x = Math.max(0, Math.min(box.w - 1, Math.floor(pointer.x))), y = Math.max(0, Math.min(box.h - 1, Math.floor(pointer.y))), words = describe(box.at(x, y));
-    here.hidden = !words;
-    here.innerHTML = words;
+  const tip = $("here"), near = pointer && (held ? sensors.find((it) => it.id === held.id) : KINDS[ink] && nearest(pointer, reach()));
+  if (pointer && !(drawing && ink !== "heat" && ink !== "cool" && !KINDS[ink])) {
+    const x = Math.max(0, Math.min(box.w - 1, Math.floor(pointer.x))), y = Math.max(0, Math.min(box.h - 1, Math.floor(pointer.y))), words = near ? `<b>${KINDS[near.kind].words} ${sensors.filter((it) => it.kind === near.kind).indexOf(near) + 1}</b>${reading(near)}` : describe(box.at(x, y));
+    tip.hidden = !words;
+    tip.innerHTML = words;
     const r = canvas.getBoundingClientRect(), room = canvas.parentElement.getBoundingClientRect(), a = r.left - room.left + (place.x + pointer.x * place.z) * panel.zoom, b = r.top - room.top + (place.y + pointer.y * place.z) * panel.zoom;
-    here.style.left = a > room.width - 230 ? "" : `${a + 18}px`; here.style.right = a > room.width - 230 ? `${room.width - a + 18}px` : "";
-    here.style.top = `${Math.max(4, Math.min(r.bottom - room.top - 76, b - 30))}px`;
-  } else here.hidden = true;
+    tip.style.left = a > room.width - 230 ? "" : `${a + 18}px`; tip.style.right = a > room.width - 230 ? `${room.width - a + 18}px` : "";
+    tip.style.top = `${Math.max(4, Math.min(r.bottom - room.top - 76, b - 30))}px`;
+  } else tip.hidden = true;
   if (!force && now - last < 200) return;
   last = now;
   clock();
@@ -369,6 +423,7 @@ function read(force = true) {
     + `<dt>It holds, above 25 °C</dt><dd></dd>` + [["as warmth", s.warmth], ["as melting and boiling", s.latent], ...(s.fuel > 1 ? [["as fuel", s.fuel]] : []), ["as motion and height", s.moving]].map(([w, v]) => `<dt>&emsp;${w}</dt><dd>${joules(v)}</dd>`).join("");
   $("check").textContent = `Unaccounted for: ${Math.abs(e.error) < 1e-3 ? "less than 0.001 J" : joules(Math.abs(e.error))}.`;
   law(e);
+  list();
   plot();
 }
 /** Entropy since the last time that somebody did something. */
@@ -423,6 +478,10 @@ $("tools").innerHTML = swatches(TOOLS);
 $("palette").innerHTML = swatches(INKS.map(([id, words, kind, , melted]) => [id, words, { lava: "#ff7b2e", hotiron: "#e8502a", embers: "#e8502a", hydrogen: "#5c8fe0", wall: "var(--edge)" }[id] ?? (kind ? swatch(kind, !!melted && kind === WATER) : "transparent")]));
 for (const it of [$("tools"), $("palette")]) it.addEventListener("click", (e) => { const to = e.target.closest("[data-ink]"); if (to) { ink = to.dataset.ink; mark(); tell(); } });
 function mark() { for (const it of document.querySelectorAll("[data-ink]")) it.setAttribute("aria-pressed", String(it.dataset.ink === ink)); }
+for (const kind of ["t", "p"]) $(`add-${kind}`).addEventListener("click", () => { // beside the last one, so that new ones don't hide each other
+  const last = sensors.filter((it) => it.kind === kind).at(-1), { w, h } = run.box;
+  if (add(kind, last ? { x: last.x + 6 < w ? last.x + 6.5 : 4.5, y: last.y } : { x: (w >> 1) + 0.5, y: h - 10.5 }) !== null) { sample(); draw(); read(); }
+});
 $("view").addEventListener("change", (e) => { look = e.target.value; draw(); });
 $("squares").addEventListener("change", (e) => { open(name, settled(set, { squares: e.target.value })); say("Started over. Undo brings the old one back."); });
 $("refit").addEventListener("click", () => open());

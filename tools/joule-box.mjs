@@ -10,7 +10,7 @@ const root = new URL("../", import.meta.url);
 const read = (name) => readFileSync(new URL(name, root), "utf8");
 export const NAME = "joule-box", TITLE = "Joule Box";
 export const LINE = "Pour lava on ice, boil a kettle dry, or build a machine of your own out of squares that hold real heat.";
-export const MODULES = ["joule-box", "joule-data", "joule-scenes", "blackbody"];
+export const MODULES = ["joule-box", "joule-data", "joule-scenes", "joule-sensors", "blackbody"];
 
 export function write(out, { card, read: more, links }) {
   const to = join(out, "lab", NAME);
@@ -18,7 +18,7 @@ export function write(out, { card, read: more, links }) {
   mkdirSync(join(out, "js"), { recursive: true });
   for (const it of MODULES) cpSync(new URL(`js/${it}.js`, root), join(out, "js", `${it}.js`));
   cpSync(new URL("js/lab-panel/", root), join(out, "js", "lab-panel"), { recursive: true, filter: (it) => !/(README\.md|take\.mjs|pin\.json)$/.test(it) });
-  for (const it of ["lab.js", "draw.js", "settings.js", "brush.js", "split.js"]) cpSync(new URL(`labs/joule-box/${it}`, root), join(to, it));
+  for (const it of ["lab.js", "draw.js", "settings.js", "brush.js", "split.js", "graph.js"]) cpSync(new URL(`labs/joule-box/${it}`, root), join(to, it));
   writeFileSync(join(to, "index.html"), `<!doctype html>
 <html lang="en" ${dress("ThermoKit")}>
 <head>

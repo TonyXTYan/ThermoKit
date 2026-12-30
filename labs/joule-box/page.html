@@ -1,6 +1,6 @@
 <section class="demo lab-bench" id="lab" data-ready="no">
   <div class="stage">
-    <canvas id="box" tabindex="0" role="img" aria-label="A box of squares with the scene in it. Draw in it with the chosen material: the arrow keys move the brush, and Enter holds it down."></canvas>
+    <canvas id="box" tabindex="0" role="img" aria-label="A box of squares with the scene in it. Draw in it with the chosen material: the arrow keys move the brush, and Enter holds it down. With a sensor as the tool, Enter puts one there or picks up the one that is there, and Delete takes it away."></canvas>
     <output id="here" aria-live="off" hidden></output>
     <p id="news" role="status"></p>
   </div>
@@ -27,9 +27,17 @@
       <button type="button" id="refit" hidden>Fit the box to this shape</button>
     </div>
     <div data-part="readings">
-      <h3>Thermometers</h3>
+      <h3>Thermometers <button type="button" id="add-t" title="Another thermometer in the box">Add one</button></h3>
       <canvas id="graph" role="img" aria-label="Temperature against time for each thermometer"></canvas>
+      <ul id="list-t" class="sensors"></ul>
       <p id="foreseen"></p>
+      <h3>Pressure sensors <button type="button" id="add-p" title="Another pressure sensor in the box">Add one</button></h3>
+      <canvas id="graph-p" role="img" aria-label="Pressure against time for each pressure sensor"></canvas>
+      <ul id="list-p" class="sensors"></ul>
+      <details><summary>What a pressure sensor reads</summary>
+        <p>In gas, the pressure of the gas in its square. In liquid that stands still, the pressure on its surface and the weight of the liquid above. Between grains, the air there, and not what the heap weighs.</p>
+        <p>In a solid there is no reading, since the squares of this model carry no stress. Falling and splashing liquid has none either. The push of a moving liquid is left out, so near a jet the real pressure would differ.</p>
+      </details>
       <h3>Energy count</h3>
       <dl id="count" class="sums"></dl>
       <p id="check"></p>

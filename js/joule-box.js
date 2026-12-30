@@ -16,7 +16,8 @@
 
 import { R, T_REF, SIGMA, ATM, AIR, N2, O2, STEAM, CO2, WOODGAS, gases, fires, matter, NONE, WALL, WATER, SAND, WOOD, COAL, PLATE, GLASS, SHARDS, LID, vapourPressure } from "./joule-data.js";
 
-const G = 9.80665, K = gases.length, GAMMA = 1.4;
+export const G = 9.80665;
+const K = gases.length, GAMMA = 1.4;
 const CALM = 0.2; // m/s: the speed, over the whole width of the box, at which new vapour may leave before the heat clock slows
 const waterLiquid = matter[WATER].liquid;
 
