@@ -84,7 +84,7 @@ function volatile(it) {
 const phase = (rho, a, b, k, more) => ({ rho, a, b, k, ...more });
 
 export const NONE = 0, WALL = 1, WATER = 2, SAND = 3, STONE = 4, COPPER = 5, IRON = 6, LEAD = 7, GLASS = 8,
-  NITROGEN = 9, DRYICE = 10, ETHANOL = 11, WOOD = 12, COAL = 13, PLATE = 14, SHARDS = 15;
+  NITROGEN = 9, DRYICE = 10, ETHANOL = 11, WOOD = 12, COAL = 13, PLATE = 14, SHARDS = 15, LID = 16;
 
 const list = [
   null,
@@ -120,6 +120,7 @@ const list = [
   plain({ name: "plate", words: "Hot plate", fixed: true, S: 700, solid: phase(3000, 900, 0, 30) }),
   plain({ name: "shards", words: "Broken glass", pack: 0.5, Tm: 1000, L: 0, S: 700,
     solid: phase(2500, 690, 0.5, 0.3, { rise: 1, run: 1 }), liquid: phase(2500, 1190, 0, 1.5, { flow: 0.1 }) }),
+  { name: "lid", words: "Lid", fixed: true, inert: true, solid: phase(2000, 0, 0, 0) }, // its weight is in the model, and it lets no heat through
 ];
 
 // Where energy counts from. Nothing measurable depends on it, as long as each chemical element has one zero. Here liquid water, oxygen,
