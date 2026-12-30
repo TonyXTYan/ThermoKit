@@ -113,6 +113,20 @@ test("Water that goes through a sieve many times faster than it could hold leave
   assert.ok(through > 80 * capacity(box, box.at(5, 21)), `${through} kg went through`);
 });
 
+test("What doesn't fit at a wet front holds back the water all the way up to the surface", () => {
+  const box = new JouleBox({ W: 24, H: 110 });
+  box.fill(0, 0, 24, 110, WALL); box.fill(2, 0, 22, 20, 0); box.fill(2, 4, 22, 20, WATER, 340); box.fill(2, 20, 4, 100, SIEVE, 290, { loose: false }); box.fill(2, 100, 4, 109, 0);
+  box.begin();
+  box.refresh();
+  let deep = 0;
+  for (let k = 0; k < 12; k++) {
+    soak(box, 120);
+    for (const i of box.bed) assert.ok(box.fog[i] <= capacity(box, i) * (1 + 1e-6), `${box.fog[i]} kg where ${capacity(box, i)} fits`);
+    deep = box.bed.filter((i) => box.fog[i] > 0.99 * capacity(box, i)).length / 2;
+  }
+  assert.ok(deep > 55, `${deep} squares deep`);
+});
+
 test("Coffee keeps some water when it has drained, and lets none of its own back out of the grains", () => {
   const box = column(1.6), i = box.at(5, 33);
   while (box.heatTime < 400) box.step();

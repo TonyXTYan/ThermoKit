@@ -153,36 +153,33 @@ export function soak(box, t) {
     dt = Math.min(left, Math.max(dt, left / (12 - round)));
     left -= dt;
     // No square takes more than it has room for, nor gives more than it has.
-    // What comes in may be less than planned, and then less goes on, so both are worked out until they agree.
+    // What comes in may be less than planned, and then less goes on. All water runs from high ψ to low, so a sweep that way carries what is missing
+    // through the whole bed, and one the other way carries what doesn't fit. Two or three of them agree.
     const give = new Float64Array(n).fill(1), take = new Float64Array(n).fill(1), real = ([c, d, q]) => q * Math.min(c < 0 ? 1 : give[c], d < 0 ? 1 : take[d]);
-    for (let turn = 0, off = 1; turn < 50 && off > 1e-6; turn++) {
+    const into = Array.from({ length: n }, () => []), from = Array.from({ length: n }, () => []), down = Array.from({ length: n }, (_, c) => c).sort((c, d) => psi[d] - psi[c]);
+    for (const it of go) { if (it[0] >= 0) from[it[0]].push(it); if (it[1] >= 0) into[it[1]].push(it); }
+    const all = (its) => its.reduce((sum, it) => sum + real(it), 0);
+    for (let turn = 0, off = 1; turn < 50 && off > 1e-9; turn++) {
       off = 0;
-      const comes = new Float64Array(n), goes = new Float64Array(n);
-      for (const it of go) { const q = real(it); if (it[0] >= 0) goes[it[0]] += q; if (it[1] >= 0) comes[it[1]] += q; }
-      for (let c = 0; c < n; c++) {
-        const i = bed[c], g = leave[c] > 0 ? Math.min(give[c], (Math.max(fog[i] - hold[c], 0) / dt + comes[c]) / leave[c]) : 1, r = come[c] > 0 ? Math.min(take[c], (Math.max(cap[c] - fog[i], 0) / dt + goes[c]) / come[c]) : 1;
-        off = Math.max(off, give[c] - g, take[c] - r);
-        give[c] = g; take[c] = r;
-      }
+      for (const c of down) if (leave[c] > 0) { const to = Math.min(give[c], (Math.max(fog[bed[c]] - hold[c], 0) / dt + all(into[c])) / leave[c]); off = Math.max(off, give[c] - to); give[c] = to; }
+      for (let q = n - 1; q >= 0; q--) { const c = down[q]; if (come[c] > 0) { const to = Math.min(take[c], (Math.max(cap[c] - fog[bed[c]], 0) / dt + all(from[c])) / come[c]); off = Math.max(off, take[c] - to); take[c] = to; } }
     }
-    const room = Float64Array.from(bed, (i) => Vg[i]), was = Float64Array.from(bed, (i) => T[i]), held = Float64Array.from(bed, (i) => fog[i]), had = Float64Array.from(bed, (i) => U[i]), mixed = new Uint8Array(n);
-    // From the highest ψ down, so that all that a square gets is there before it gives. More than it holds can go through in one round, and that leaves
+    const room = Float64Array.from(bed, (i) => Vg[i]), was = Float64Array.from(bed, (i) => T[i]), held = Float64Array.from(bed, (i) => fog[i]), warm = Float64Array.from(bed, (i) => box.cap[i]);
+    const more = new Float64Array(n), heat = new Float64Array(n); // the water that has come, and what it brought
+    // In the same order, so that all that a square gets is there before it gives. More than it holds can go through in one round, and that leaves
     // with the warmth and the strength of the mixture.
     go.sort((p, q) => q[4] - p[4]);
     for (const it of go) {
       const [c, d, , face] = it;
       let dm = real(it) * dt;
-      if (c >= 0) {
-        const i = bed[c];
-        dm = Math.min(dm, fog[i] - Math.min(hold[c], held[c]));
-        if (!mixed[c]) { mixed[c] = 1; const more = fog[i] - held[c]; if (more > 0) was[c] = (box.cap[i] * was[c] + U[i] - had[c] - water.e * more) / (box.cap[i] + water.a * more); }
-      }
+      if (c >= 0) dm = Math.min(dm, fog[bed[c]] - Math.min(hold[c], held[c]));
       if (!(dm > 0)) continue;
-      if (c < 0) { draw(box, face, bed[d], dm); continue; }
+      if (c < 0) { const [kg, E] = draw(box, face, bed[d], dm); more[d] += kg; heat[d] += E; continue; }
+      if (more[c] > 0) { was[c] = (warm[c] * was[c] + heat[c] - water.e * more[c]) / (warm[c] + water.a * more[c]); warm[c] += water.a * more[c]; more[c] = heat[c] = 0; }
       const i = bed[c], strong = brew[i] / fog[i];
       if (d < 0) { pay(box, i, face, dm, was[c], strong); continue; }
-      const j = bed[d], E = dm * warmth(was[c]), s = Math.min(dm * strong, brew[i]);
-      fog[i] -= dm; fog[j] += dm; U[i] -= E; U[j] += E + dm * G * (z[c] - z[d]);
+      const j = bed[d], E = dm * warmth(was[c]), s = Math.min(dm * strong, brew[i]), by = E + dm * G * (z[c] - z[d]);
+      fog[i] -= dm; fog[j] += dm; U[i] -= E; U[j] += by; more[d] += dm; heat[d] += by;
       brew[i] -= s; brew[j] += s;
     }
     for (let c = 0; c < n; c++) box.breathe(bed[c], room[c]);
@@ -200,10 +197,10 @@ function pass(box, i, j, kg) {
   if (part >= 1 || !(m[i] > 0)) { m[i] = 0; box.gone(i); } else { box.fit(i); box.settle(i); }
   box.settle(j);
 }
-/** `dm` kg from the water outside into porous square i, at square a of water next to it. The surface makes up for it. */
+/** `dm` kg from the water outside into porous square i, at square a of water next to it. The surface makes up for it. Gives the kg that came and the energy with them. */
 function draw(box, { j: a, body }, i, dm) {
   const { m, U, T, fog, brew } = box, { tops } = body;
-  if (!box.wet[a] || !(m[a] > 0)) return; // used up a moment ago
+  if (!box.wet[a] || !(m[a] > 0)) return [0, 0]; // used up a moment ago
   for (let need = dm; need > 0 && tops.length;) {
     const top = tops[0].a;
     if (top === a) break;
@@ -214,11 +211,12 @@ function draw(box, { j: a, body }, i, dm) {
     need -= some;
   }
   const got = Math.min(dm, m[a]);
-  if (!(got > 0) || !box.wet[a]) return;
-  const e = got * warmth(T[a]), s = got / m[a] * brew[a];
+  if (!(got > 0) || !box.wet[a]) return [0, 0];
+  const e = got * warmth(T[a]), s = got / m[a] * brew[a], by = e + got * (box.vx[a] ** 2 + box.vy[a] ** 2) / 2 + got * drop(box, a, i);
   m[a] -= got; U[a] -= e; brew[a] -= s;
-  fog[i] += got; U[i] += e + got * (box.vx[a] ** 2 + box.vy[a] ** 2) / 2 + got * drop(box, a, i); brew[i] += s;
+  fog[i] += got; U[i] += by; brew[i] += s;
   if (m[a] > 0) { box.fit(a); box.settle(a); } else box.gone(a);
+  return [got, by];
 }
 
 /** `dm` kg from porous square i to the water or gas at j next to it. */
