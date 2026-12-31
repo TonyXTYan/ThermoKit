@@ -58,6 +58,7 @@ batch selector 3 is Q3, a partial trace of a quantum state.
   three packages by their entry points.
 
 - [Pancake gamma reference](pancake-gamma.md) describes the vertical displacer and finite-rate cycle backend.
+- [Normalized pancake Gamma two-zone finite regenerator](pancake-gamma-two-zone.md): common-pressure open-zone balances and finite thermal storage.
 
 ## Verification & evidence
 
