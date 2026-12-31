@@ -58,6 +58,7 @@ batch selector 3 is Q3, a partial trace of a quantum state.
   three packages by their entry points.
 
 - [Victor Meyer and water saturation](victor-meyer-water-saturation.md) describes the synthetic displacement, uncertainty and sourced liquid–vapour ancillary reference.
+- [Moist parcel and liquid condensation onset](moist-parcel-condensation-onset.md) describes the bounded ideal mixture and first saturation event.
 
 ## Verification & evidence
 

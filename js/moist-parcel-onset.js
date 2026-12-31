@@ -21,7 +21,7 @@ function evalCooling(c,T){
 }
 function onset(c){
  if(c.relativeHumidity===0)return {status:'dry-no-liquid-saturation',lcl:null};
- if(c.relativeHumidity===1)return {status:'initially-saturated',lcl:{temperature:c.temperature,pressure:c.pressure,logRelativeHumidityResidual:0,temperatureBracket:[c.temperature,c.temperature],logHumidityErrorIndicator:0,pressureErrorIndicator:0,iterations:0}};
+ if(c.relativeHumidity===1)return {status:'initially-saturated',lcl:{temperature:c.temperature,pressure:c.pressure,logRelativeHumidityResidual:0,temperatureBracket:[c.temperature,c.temperature],logHumidityErrorIndicator:0,temperatureErrorIndicator:0,pressureErrorIndicator:0,iterations:0}};
  const initial=evalCooling(c,c.temperature),last=evalCooling(c,WATER_TRIPLE_T);
  if(-c.initialLogRH<=initial.errorIndicator)return {status:'onset-near-initial-unresolved',lcl:null};
  if(last.logRelativeHumidity< -last.errorIndicator)return {status:'no-liquid-onset-within-domain',lcl:null};
@@ -37,7 +37,7 @@ function onset(c){
  best=options.reduce((a,b)=>Math.abs(a.logRelativeHumidity)<Math.abs(b.logRelativeHumidity)?a:b);
  check(Math.abs(best.logRelativeHumidity)<=best.errorIndicator,'Numerical liquid onset unresolved');
  const pressureErrorIndicator=best.pressure*(2*best.errorIndicator/.8/c.kappa+64*EPS);
- return {status:'resolved-liquid-onset',lcl:{temperature:best.T,pressure:best.pressure,logRelativeHumidityResidual:best.logRelativeHumidity,temperatureBracket:[lo,hi],logHumidityErrorIndicator:best.errorIndicator,pressureErrorIndicator,iterations}};
+ return {status:'resolved-liquid-onset',lcl:{temperature:best.T,pressure:best.pressure,logRelativeHumidityResidual:best.logRelativeHumidity,temperatureBracket:[lo,hi],logHumidityErrorIndicator:best.errorIndicator,temperatureErrorIndicator:best.T*2*best.errorIndicator/.8,pressureErrorIndicator,iterations}};
 }
 function dewpoint(c){
  if(c.relativeHumidity===0)return {status:'dry-no-dewpoint',temperature:null};
@@ -50,11 +50,13 @@ function dewpoint(c){
  check(z.state.T<c.temperature&&z.state.T>=WATER_TRIPLE_T,'Dewpoint root unresolved');
  return {status:'resolved-liquid-dewpoint',temperature:z.state.T,pressureResidual:z.pressureResidual,temperatureBracket:z.bracket};
 }
-function state(c,T,p,logP,logRH,saturationConstraint=false){
+function state(c,T,p,logP,logRH,saturationConstraint=false,rootTemperatureError=0){
  const e=c.x*p, density=p/(c.gasConstant*T),dryDensity=p/(RD*T);
  const relativeHumidity=c.relativeHumidity===0?0:saturationConstraint?1:p===c.pressure?c.relativeHumidity:Math.exp(logRH);
  const temperatureChange=c.temperature*Math.expm1(c.kappa*logP),specificInternalEnergyChange=c.cv*temperatureChange;
- return {temperature:T,pressure:p,relativeHumidity,rawLogRelativeHumidity:Number.isFinite(logRH)?logRH:null,partialVapourPressure:e,dryAirPartialPressure:p-e,density,dryDensityAtSameTP:dryDensity,relativeDensityDeficit:c.specificHumidity*(RV-RD)/c.gasConstant,virtualTemperature:T*c.gasConstant/RD,virtualTemperatureExcess:T*c.specificHumidity*(RV-RD)/RD,temperatureChange,specificVolume:1/density,specificInternalEnergyChange,specificWorkOut:-specificInternalEnergyChange,specificHeatIn:0};
+ const temperatureChangeErrorIndicator=rootTemperatureError+64*EPS*Math.abs(temperatureChange),energyChangeErrorIndicator=c.cv*temperatureChangeErrorIndicator;
+ const changeResolved=temperatureChangeErrorIndicator===0||Math.abs(temperatureChange)>1000*temperatureChangeErrorIndicator;
+ return {temperature:T,pressure:p,relativeHumidity,rawLogRelativeHumidity:Number.isFinite(logRH)?logRH:null,partialVapourPressure:e,dryAirPartialPressure:p-e,density,dryDensityAtSameTP:dryDensity,relativeDensityDeficit:c.specificHumidity*(RV-RD)/c.gasConstant,virtualTemperature:T*c.gasConstant/RD,virtualTemperatureExcess:T*c.specificHumidity*(RV-RD)/RD,temperatureChange,temperatureChangeErrorIndicator,energyChangeErrorIndicator,temperatureChangeResolved:changeResolved?temperatureChange:null,specificInternalEnergyChangeResolved:changeResolved?specificInternalEnergyChange:null,specificWorkOutResolved:changeResolved?-specificInternalEnergyChange:null,specificVolume:1/density,specificInternalEnergyChange,specificWorkOut:-specificInternalEnergyChange,specificHeatIn:0};
 }
 /** Fixed pressure-coordinate ideal unsaturated mixture; liquid saturation onset only. */
 export function moistParcelReference(config={}){
@@ -71,7 +73,7 @@ export function moistParcelAtPressure(config={},targetPressure){
   const l=o.lcl;
   if(targetPressure===l.pressure||targetPressure<l.pressure-l.pressureErrorIndicator){
    const lp=Math.log1p((l.temperature-c.temperature)/c.temperature)/c.kappa;
-   return {requestedPressure:targetPressure,status:'condensation-onset',state:state(c,l.temperature,l.pressure,lp,l.logRelativeHumidityResidual,true),onset:o};
+   return {requestedPressure:targetPressure,status:'condensation-onset',state:state(c,l.temperature,l.pressure,lp,l.logRelativeHumidityResidual,true,l.temperatureErrorIndicator),onset:o};
   }
   if(Math.abs(targetPressure-l.pressure)<=l.pressureErrorIndicator)return {requestedPressure:targetPressure,status:'requested-pressure-near-onset-unresolved',state:null,onset:o};
  }
