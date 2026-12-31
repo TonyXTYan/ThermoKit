@@ -15,6 +15,14 @@ pub struct Flight{pub id:u64,pub species:u8,pub length:f64,pub time:f64,pub comp
 pub struct Event{pub time:f64,pub contact:Contact,pub impulse:V}
 #[derive(Clone,Debug)]
 pub struct Advance{pub state:State,pub elapsed:f64,pub remaining:f64,pub status:Status,pub tie:Vec<Contact>,pub events:Vec<Event>,pub flights:Vec<Flight>,pub wall_impulse:[f64;6],pub wall_pressure:Option<[f64;6]>,pub energy_change:f64,pub momentum_residual:V,pub boundary_momentum:V}
+#[derive(Clone,Debug,PartialEq)]
+pub struct Partition{pub x:f64,pub v:f64,pub m:f64,pub min:f64,pub max:f64}
+#[derive(Clone,Debug,PartialEq)]
+pub struct PartitionState{pub gas:State,pub partition:Partition,pub sides:Vec<i8>}
+#[derive(Clone,Debug)]
+pub struct PartitionAdvance{pub advance:Advance,pub partition:Partition,pub sides:Vec<i8>,pub partition_impulse:[f64;2],pub partition_pressure:Option<[f64;2]>,pub stop_impulse:[f64;2],pub gas_energy_change:f64,pub partition_energy_change:f64}
+impl PartitionAdvance{pub fn state(&self)->PartitionState{PartitionState{gas:self.advance.state.clone(),partition:self.partition.clone(),sides:self.sides.clone()}}}
+const NONE:usize=usize::MAX;
 const E:f64=f64::EPSILON;
 fn bound(x:f64,l:f64,h:f64)->bool{x.is_finite()&&x>=l&&x<=h}
 fn resolved_speed(x:f64)->bool{x==0.||x.abs()>=1e-100}
@@ -37,25 +45,45 @@ fn wall_end(a:&Anchor,t:f64)->f64{sign(&sum(&sum(&a.g,&mul(&a.width,&[a.hits as 
 fn tol(s:&State)->f64{128.*E*s.size.iter().copied().fold(0.,f64::max)}
 fn gap(s:&State,p:&Sphere,k:usize,w:usize)->f64{if w==0{p.x[k]-p.r}else{s.size[k]-p.r-p.x[k]}}
 fn same(a:Contact,b:Contact)->bool{a.i==b.i&&a.j==b.j&&a.wall==b.wall}
-fn share(a:Contact,b:Contact)->bool{a.i==b.i||b.j==Some(a.i)||a.j==Some(b.i)||a.j.is_some()&&a.j==b.j}
-pub fn validate(s:&State)->Checked<()>{
+fn share(a:Contact,b:Contact)->bool{(a.i!=NONE&&a.i==b.i)||b.j==Some(a.i)||a.j==Some(b.i)||a.j.is_some()&&a.j==b.j||a.wall.is_some_and(|w|w>=6)&&b.wall.is_some_and(|w|w>=6)}
+fn partition_gap(p:&Sphere,q:&Partition,side:i8)->Vec<f64>{sum(&diff(p.x[0],q.x).iter().map(|x|x*side as f64).collect::<Vec<_>>(),&[-p.r])}
+fn relative_rate(p:&Sphere,q:&Partition,side:i8)->Vec<f64>{diff(p.v[0],q.v).iter().map(|x|x*side as f64).collect()}
+fn stop_gap(q:&Partition,w:usize)->Vec<f64>{if w==0{diff(q.x,q.min)}else{diff(q.max,q.x)}}
+struct ScalarAnchor{g:Vec<f64>,rate:Vec<f64>,from:f64}
+fn part_anchor(p:&Sphere,q:&Partition,side:i8,from:f64)->ScalarAnchor{ScalarAnchor{g:partition_gap(p,q,side),rate:relative_rate(p,q,side),from}}
+fn stop_anchor(q:&Partition,from:f64)->ScalarAnchor{ScalarAnchor{g:stop_gap(q,usize::from(q.v>0.)),rate:vec![-q.v.abs()],from}}
+fn scalar_end(a:&ScalarAnchor,t:f64)->f64{sign(&sum(&a.g,&mul(&diff(t,a.from),&a.rate)))}
+fn scalar_candidate(out:&mut Vec<Contact>,g:&[f64],rate:&[f64],dt:f64,end:f64,a:&ScalarAnchor,i:usize,w:usize){let closing=-rate.iter().sum::<f64>();if closing<=0.{return}let t=g.iter().sum::<f64>().max(0.)/closing;if t.is_finite()&&t<=dt+128.*E*t.max(dt)&&scalar_end(a,end)<=0.{out.push(wall(i,w,t.min(dt)))}}
+fn unresolved(s:&State,q:Option<&Partition>,sides:&[i8],c:Contact)->bool{
+ if let Some(w)=c.wall{
+  if w>=8{let q=q.unwrap();let w=w-8;return (if w==1{q.v>0.}else{q.v<0.})&&sign(&stop_gap(q,w))<=0.}
+  let p=&s.particles[c.i];if w>=6{let q=q.unwrap();return sign(&partition_gap(p,q,sides[c.i]))<=0.&&sign(&relative_rate(p,q,sides[c.i]))<0.}
+  let k=w/2;(if w%2==1{p.v[k]>0.}else{p.v[k]<0.})&&sign(&if w%2==1{sum(&diff(s.size[k],p.r),&[-p.x[k]])}else{diff(p.x[k],p.r)})<=0.
+ }else{let a=&s.particles[c.i];let b=&s.particles[c.j.unwrap()];sign(&radial(a,b,0.))<=0.&&approach(a,b)<0.}
+}
+pub fn validate_partition(s:&PartitionState)->Checked<()>{validate_mode(&s.gas,Some(&s.partition),&s.sides)}
+pub fn validate(s:&State)->Checked<()>{validate_mode(s,None,&[])}
+fn validate_mode(s:&State,part:Option<&Partition>,sides:&[i8])->Checked<()>{
  if !s.size.iter().all(|&x|bound(x,0.01,100.))||!bound(s.t,0.,1e8)||s.particles.len()>128{return Err("Invalid box/time/count")}
  let b=tol(s);let d=s.size.iter().copied().fold(f64::INFINITY,f64::min);
+ if let Some(q)=part{if sides.len()!=s.particles.len()||!bound(q.m,1e-4,1e4)||!bound(q.v,-1e4,1e4)||!resolved_speed(q.v)||!bound(q.min,0.,s.size[0])||!bound(q.max,0.,s.size[0])||q.min>=q.max||!bound(q.x,q.min-b,q.max+b)||s.t==0.&&(q.x<q.min||q.x>q.max){return Err("Invalid moving partition or stops")}}
  for (i,p) in s.particles.iter().enumerate(){
   if p.id>9007199254740991||s.particles[..i].iter().any(|q|q.id==p.id)||!bound(p.m,1e-4,1e4)||!bound(p.r,1e-5,d/2.)||2.*p.r>=d||!p.x.iter().all(|x|x.is_finite())||!p.v.iter().all(|&x|bound(x,-1e4,1e4)&&resolved_speed(x))||!bound(p.flight_length,0.,1e12)||!bound(p.flight_time,0.,1e8){return Err("Invalid sphere")}
+  if let Some(q)=part{let side=sides[i];let g=partition_gap(p,q,side);if ![-1,1].contains(&side)||!resolved_speed(p.v[0]-q.v)||g.iter().sum::<f64>()< -b||s.t==0.&&sign(&g)<0.||if side<0{q.min<2.*p.r}else{q.max>s.size[0]-2.*p.r}{return Err("Invalid chamber or stop clearance")}}
   for k in 0..3{for w in 0..2{if gap(s,p,k,w)< -b||s.t==0.&&sign(&if w==0{diff(p.x[k],p.r)}else{sum(&diff(s.size[k],p.r),&[-p.x[k]])})<0.{return Err("Outside box")}}}
-  for q in s.particles.iter().skip(i+1){if !sub(p.v,q.v).into_iter().all(resolved_speed){return Err("Unresolved relative velocity component")}if norm(sub(p.x,q.x))<p.r+q.r-b||s.t==0.&&sign(&radial(p,q,0.))<0.{return Err("Overlapping spheres")}}
+  for(j,q)in s.particles.iter().enumerate().skip(i+1){if part.is_some()&&sides[i]!=sides[j]{continue}if !sub(p.v,q.v).into_iter().all(resolved_speed){return Err("Unresolved relative velocity component")}if norm(sub(p.x,q.x))<p.r+q.r-b||s.t==0.&&sign(&radial(p,q,0.))<0.{return Err("Overlapping spheres")}}
  }Ok(())
 }
 fn wall(i:usize,w:usize,t:f64)->Contact{Contact{i,j:None,wall:Some(w),t,n:[0.;3]}}
 fn pair(i:usize,j:usize,t:f64,n:V)->Contact{Contact{i,j:Some(j),wall:None,t,n}}
-fn touching(s:&State)->Vec<Contact>{let mut out=vec![];let b=tol(s);for(i,p)in s.particles.iter().enumerate(){for k in 0..3{for w in 0..2{if gap(s,p,k,w)<=b{out.push(wall(i,2*k+w,0.))}}}for(j,q)in s.particles.iter().enumerate().skip(i+1){if norm(sub(p.x,q.x))-p.r-q.r<=b{out.push(pair(i,j,0.,[0.;3]))}}}out}
-fn candidates(s:&State,dt:f64,end:f64,anchors:&[[Anchor;3]])->Checked<Vec<Contact>> {
+fn touching(s:&State,part:Option<&Partition>,sides:&[i8])->Vec<Contact>{let mut out=vec![];let b=tol(s);for(i,p)in s.particles.iter().enumerate(){for k in 0..3{for w in 0..2{if gap(s,p,k,w)<=b{out.push(wall(i,2*k+w,0.))}}}if let Some(q)=part{if partition_gap(p,q,sides[i]).iter().sum::<f64>()<=b{out.push(wall(i,if sides[i]<0{6}else{7},0.))}}for(j,q)in s.particles.iter().enumerate().skip(i+1){if part.is_some()&&sides[i]!=sides[j]{continue}if norm(sub(p.x,q.x))-p.r-q.r<=b{out.push(pair(i,j,0.,[0.;3]))}}}if let Some(q)=part{for w in 0..2{if stop_gap(q,w).iter().sum::<f64>()<=b{out.push(wall(NONE,8+w,0.))}}}out}
+fn candidates(s:&State,dt:f64,end:f64,anchors:&[[Anchor;3]],part:Option<&Partition>,sides:&[i8],pa:&[ScalarAnchor],sa:Option<&ScalarAnchor>)->Checked<Vec<Contact>> {
  let mut out=vec![];
  for(i,p)in s.particles.iter().enumerate(){
   for k in 0..3{let v=p.v[k];if v==0.{continue}let w=usize::from(v>0.);let t=gap(s,p,k,w).max(0.)/v.abs();if t.is_finite()&&t<=dt+128.*E*t.max(dt)&&wall_end(&anchors[i][k],end)<=0.{out.push(wall(i,2*k+w,t.min(dt)))}}
+  if let Some(q)=part{scalar_candidate(&mut out,&partition_gap(p,q,sides[i]),&relative_rate(p,q,sides[i]),dt,end,&pa[i],i,if sides[i]<0{6}else{7});}
   for(j,q)in s.particles.iter().enumerate().skip(i+1){
-   let x=sub(p.x,q.x);let v=sub(p.v,q.v);let d=norm(x);let r=p.r+q.r;let speed=norm(v);if speed==0.{continue}let u=scale(v,1./speed);let along=-dot(x,u);let c=cross(x,u);let miss=norm(c);
+   if part.is_some()&&sides[i]!=sides[j]{continue}let x=sub(p.x,q.x);let v=sub(p.v,q.v);let d=norm(x);let r=p.r+q.r;let speed=norm(v);if speed==0.{continue}let u=scale(v,1./speed);let along=-dot(x,u);let c=cross(x,u);let miss=norm(c);
    let band=256.*E*(r+p.x.iter().map(|x|x.abs()).sum::<f64>()+q.x.iter().map(|x|x.abs()).sum::<f64>());
    let start=radial(p,q,0.);if sign(&start)<=0.{let n=scale(x,1./d);let raw=approach(p,q);if raw<0.{let exact=-raw/d;let closing=-dot(v,n);if closing<=0.||(closing-exact).abs()>1e-8*exact{return Err("Unresolved initial contact approach")}out.push(pair(i,j,0.,n))}continue}
    if along<=0.||miss>r+band{continue}
@@ -70,37 +98,50 @@ fn candidates(s:&State,dt:f64,end:f64,anchors:&[[Anchor;3]])->Checked<Vec<Contac
    if dot(v,n)<0.{out.push(pair(i,j,t.min(dt),n))}
   }
  }
+ if let Some(q)=part{if q.v!=0.{let w=usize::from(q.v>0.);scalar_candidate(&mut out,&stop_gap(q,w),&[-q.v.abs()],dt,end,sa.unwrap(),NONE,w+8)}}
  out.sort_by(|a,b|a.t.total_cmp(&b.t).then(a.i.cmp(&b.i)).then(a.j.cmp(&b.j)).then(a.wall.cmp(&b.wall)));Ok(out)
 }
-pub fn advance(initial:&State,dt:f64,max_events:usize)->Checked<Advance>{
- validate(initial)?;if !bound(dt,0.,100.)||!resolved_speed(dt)||initial.t+dt>1e8||dt>0.&&initial.t+dt<=initial.t||max_events==0||max_events>10000{return Err("Invalid step/budget")}
+pub fn advance(initial:&State,dt:f64,max_events:usize)->Checked<Advance>{Ok(advance_mode(initial,dt,max_events,None,&[])?.0)}
+pub fn advance_partition(initial:&PartitionState,dt:f64,max_events:usize)->Checked<PartitionAdvance>{let (advance,p)=advance_mode(&initial.gas,dt,max_events,Some(&initial.partition),&initial.sides)?;let (partition,partition_impulse,partition_pressure,stop_impulse,gas_energy_change,partition_energy_change)=p.unwrap();Ok(PartitionAdvance{advance,partition,sides:initial.sides.clone(),partition_impulse,partition_pressure,stop_impulse,gas_energy_change,partition_energy_change})}
+type PartitionResult=(Partition,[f64;2],Option<[f64;2]>,[f64;2],f64,f64);
+fn advance_mode(initial:&State,dt:f64,max_events:usize,part0:Option<&Partition>,sides:&[i8])->Checked<(Advance,Option<PartitionResult>)>{
+ validate_mode(initial,part0,sides)?;if !bound(dt,0.,100.)||!resolved_speed(dt)||initial.t+dt>1e8||dt>0.&&initial.t+dt<=initial.t||max_events==0||max_events>10000{return Err("Invalid step/budget")}
  let mut s=initial.clone();let mut events=vec![];let mut flights=vec![];let mut wt:[Vec<f64>;6]=std::array::from_fn(|_|vec![]);let mut bt:[Vec<f64>;3]=std::array::from_fn(|_|vec![]);let mut err=vec![[0.;3];s.particles.len()];let mut elapsed=0.;let mut status=Status::Complete;let mut tie=vec![];let mut anchors:Vec<[Anchor;3]>=s.particles.iter().map(|p|std::array::from_fn(|k|anchor(&s,p,k,0.))).collect();
+ let mut part=part0.cloned();let mut pa=if let Some(q)=part.as_ref(){s.particles.iter().enumerate().map(|(i,p)|part_anchor(p,q,sides[i],0.)).collect::<Vec<_>>()}else{vec![]};let mut sa=part.as_ref().map(|q|stop_anchor(q,0.));let mut qe=0.;let mut st:[Vec<f64>;2]=std::array::from_fn(|_|vec![]);let mut qt:[Vec<f64>;2]=std::array::from_fn(|_|vec![]);
  while elapsed<dt{
-  let remain=dt-elapsed;let cs=candidates(&s,remain,dt,&anchors)?;let t=cs.first().map_or(remain,|c|c.t);
-  for(i,p)in s.particles.iter_mut().enumerate(){for k in 0..3{let z=t*p.v[k]-err[i][k];let y=p.x[k]+z;err[i][k]=(y-p.x[k])-z;p.x[k]=y}let distance=t*norm(p.v);if t>0.&&p.flight_time+t<=p.flight_time||distance>0.&&p.flight_length+distance<=p.flight_length{return Err("Unrepresentable flight accumulation")}p.flight_length+=distance;p.flight_time+=t}if t>0.&&(elapsed+t<=elapsed||initial.t+elapsed+t<=s.t){return Err("Unrepresentable elapsed time")}elapsed+=t;s.t=initial.t+elapsed;
-  if cs.is_empty(){break}let first=cs[0];let touch=touching(&s);
+  let remain=dt-elapsed;let cs=candidates(&s,remain,dt,&anchors,part.as_ref(),sides,&pa,sa.as_ref())?;let t=cs.first().map_or(remain,|c|c.t);
+  for(i,p)in s.particles.iter_mut().enumerate(){for k in 0..3{let z=t*p.v[k]-err[i][k];let y=p.x[k]+z;err[i][k]=(y-p.x[k])-z;p.x[k]=y}let distance=t*norm(p.v);if t>0.&&p.flight_time+t<=p.flight_time||distance>0.&&p.flight_length+distance<=p.flight_length{return Err("Unrepresentable flight accumulation")}p.flight_length+=distance;p.flight_time+=t}if let Some(q)=part.as_mut(){let z=t*q.v-qe;let y=q.x+z;qe=(y-q.x)-z;q.x=y}if t>0.&&(elapsed+t<=elapsed||initial.t+elapsed+t<=s.t){return Err("Unrepresentable elapsed time")}elapsed+=t;s.t=initial.t+elapsed;
+  if cs.is_empty(){break}let first=cs[0];let touch=touching(&s,part.as_ref(),sides);
   let active:Vec<_>=cs.into_iter().filter(|c|c.t-first.t<=128.*E*c.t.max(first.t)&&touch.iter().any(|&x|same(x,*c))).collect();
   if active.iter().any(|&a|touch.iter().any(|&b|!same(a,b)&&share(a,b))){status=Status::Ambiguous;tie=touch;break}
   if active.is_empty(){status=Status::Ambiguous;tie=vec![first];break}
-  for &c in &touch{if active.iter().any(|&a|same(a,c)){continue}let p=&s.particles[c.i];if let Some(w)=c.wall{let k=w/2;if (if w%2==1{p.v[k]>0.}else{p.v[k]<0.})&&sign(&if w%2==1{sum(&diff(s.size[k],p.r),&[-p.x[k]])}else{diff(p.x[k],p.r)})<=0.{return Err("Unresolved rounded wall handoff")}}else if let Some(j)=c.j{let q=&s.particles[j];if sign(&radial(p,q,0.))<=0.&&approach(p,q)<0.{return Err("Unresolved rounded pair handoff")}}}
+  for &c in &touch{if active.iter().any(|&a|same(a,c)){continue}if unresolved(&s,part.as_ref(),sides,c){return Err(if c.wall.is_some_and(|w|w>=6){"Unresolved rounded partition/stop handoff"}else if c.wall.is_some(){"Unresolved rounded wall handoff"}else{"Unresolved rounded pair handoff"})}}
   if events.len()+active.len()>max_events{status=Status::Budget;break}
   for c in active{
+   if let Some(w)=c.wall{if w>=8{let q=part.as_mut().unwrap();let w=w-8;let ip=prod(2.*q.m,q.v.abs());q.x=if w==1{q.max}else{q.min};qe=0.;q.v=-q.v;st[w]=sum(&st[w],&ip);let signed=ip.iter().sum::<f64>()*if w==1{-1.}else{1.};bt[0]=sum(&bt[0],&ip.map(|x|if w==1{-x}else{x}));pa=s.particles.iter().enumerate().map(|(i,p)|part_anchor(p,q,sides[i],elapsed)).collect();sa=Some(stop_anchor(q,elapsed));events.push(Event{time:s.t,contact:c,impulse:[signed,0.,0.]});continue}}
    let p=&mut s.particles[c.i];let old=p.v;
-   if let Some(w)=c.wall{let k=w/2;let imp=2.*p.m*old[k].abs();p.x[k]=if w%2==1{s.size[k]-p.r}else{p.r};err[c.i][k]=0.;p.v[k]=-old[k];anchors[c.i][k].hits+=1;let ip=prod(2.*p.m,old[k].abs());wt[w]=sum(&wt[w],&ip);let signed=if w%2==1{-imp}else{imp};bt[k]=sum(&bt[k],&ip.map(|x|if w%2==1{-x}else{x}));let mut v=[0.;3];v[k]=signed;events.push(Event{time:s.t,contact:c,impulse:v});}
+   if let Some(w)=c.wall{if w>=6{let q=part.as_mut().unwrap();let side=w-6;let qv=q.v;let rel=p.v[0]-q.v;let m=p.m.max(q.m);let a=p.m/m;let b=q.m/m;p.v[0]+=-2.*rel*b/(a+b);q.v+=2.*rel*a/(a+b);
+    if p.v[0]==old[0]||q.v==qv{return Err("Unresolved partition velocity update")}
+    let ip=mul(&diff(p.v[0],old[0]),&[p.m]);qt[side]=sum(&qt[side],&ip.iter().map(|x|if side==0{-x}else{*x}).collect::<Vec<_>>());let signed=ip.iter().sum();anchors[c.i][0]=anchor(&s,&s.particles[c.i],0,elapsed);pa=s.particles.iter().enumerate().map(|(i,p)|part_anchor(p,q,sides[i],elapsed)).collect();sa=Some(stop_anchor(q,elapsed));events.push(Event{time:s.t,contact:c,impulse:[signed,0.,0.]});continue}}
+
+   if let Some(w)=c.wall{let k=w/2;let imp=2.*p.m*old[k].abs();p.x[k]=if w%2==1{s.size[k]-p.r}else{p.r};err[c.i][k]=0.;p.v[k]=-old[k];anchors[c.i][k].hits+=1;if k==0{if let Some(q)=part.as_ref(){pa[c.i]=part_anchor(p,q,sides[c.i],elapsed)}}let ip=prod(2.*p.m,old[k].abs());wt[w]=sum(&wt[w],&ip);let signed=if w%2==1{-imp}else{imp};bt[k]=sum(&bt[k],&ip.map(|x|if w%2==1{-x}else{x}));let mut v=[0.;3];v[k]=signed;events.push(Event{time:s.t,contact:c,impulse:v});}
    else if let Some(j)=c.j{let (a,b)=s.particles.split_at_mut(j);let p=&mut a[c.i];let q=&mut b[0];for r in [&mut *p,&mut *q]{flights.push(Flight{id:r.id,species:r.species,length:r.flight_length,time:r.flight_time,complete:r.flight_known});r.flight_length=0.;r.flight_time=0.;r.flight_known=true}
     let kick=-2.*dot(sub(p.v,q.v),c.n);let ma=p.m.max(q.m);let ap=p.m/ma;let aq=q.m/ma;
     for k in 0..3{p.v[k]+=c.n[k]*kick*aq/(ap+aq);q.v[k]-=c.n[k]*kick*ap/(ap+aq)}
     events.push(Event{time:s.t,contact:c,impulse:scale(sub(p.v,old),p.m)});
-    for i in [c.i,j]{anchors[i]=std::array::from_fn(|k|anchor(&s,&s.particles[i],k,elapsed));}
+    for i in [c.i,j]{anchors[i]=std::array::from_fn(|k|anchor(&s,&s.particles[i],k,elapsed));if let Some(q)=part.as_ref(){pa[i]=part_anchor(&s.particles[i],q,sides[i],elapsed)}}
    }
   }
-  validate(&s)?;
+  validate_mode(&s,part.as_ref(),sides)?;
  }
- if status==Status::Complete&&dt>0.{for p in &s.particles{for k in 0..3{let v=p.v[k];if v!=0.&&sign(&if v>0.{sum(&diff(s.size[k],p.r),&[-p.x[k]])}else{diff(p.x[k],p.r)})<=0.{return Err("Unresolved outward wall endpoint")}}}for(i,a)in s.particles.iter().enumerate(){for b in s.particles.iter().skip(i+1){if sign(&radial(a,b,0.))<=0.&&approach(a,b)<0.{return Err("Unresolved approaching pair endpoint")}}}}
- validate(&s)?;let wi=wt.map(|o|o.iter().sum::<f64>());let boundary=bt.clone().map(|o|o.iter().sum::<f64>());let mut dp:[Vec<f64>;3]=std::array::from_fn(|_|vec![]);let mut de=vec![];for(a,b)in initial.particles.iter().zip(&s.particles){for k in 0..3{dp[k]=sum(&dp[k],&mul(&diff(b.v[k],a.v[k]),&[a.m]));de=sum(&de,&mul(&mul(&diff(b.v[k],a.v[k]),&sum(&[b.v[k]],&[a.v[k]])),&[a.m/2.]));}}
+ if status==Status::Complete&&dt>0.{for c in touching(&s,part.as_ref(),sides){if unresolved(&s,part.as_ref(),sides,c){return Err(if c.wall.is_some_and(|w|w>=6){"Unresolved partition/stop endpoint"}else if c.wall.is_some(){"Unresolved outward wall endpoint"}else{"Unresolved approaching pair endpoint"})}}}
+ validate_mode(&s,part.as_ref(),sides)?;let wi=wt.map(|o|o.iter().sum::<f64>());let boundary=bt.clone().map(|o|o.iter().sum::<f64>());let mut dp:[Vec<f64>;3]=std::array::from_fn(|_|vec![]);let mut de=vec![];for(a,b)in initial.particles.iter().zip(&s.particles){for k in 0..3{dp[k]=sum(&dp[k],&mul(&diff(b.v[k],a.v[k]),&[a.m]));de=sum(&de,&mul(&mul(&diff(b.v[k],a.v[k]),&sum(&[b.v[k]],&[a.v[k]])),&[a.m/2.]));}}
+ let gas_energy_change=de.iter().sum::<f64>();let mut partition_energy_change=0.;
+ if let(Some(a),Some(b))=(part0,part.as_ref()){let d=mul(&mul(&diff(b.v,a.v),&sum(&[b.v],&[a.v])),&[a.m/2.]);partition_energy_change=d.iter().sum();de=sum(&de,&d);dp[0]=sum(&dp[0],&mul(&diff(b.v,a.v),&[a.m]))}
  let areas=[s.size[1]*s.size[2],s.size[0]*s.size[2],s.size[0]*s.size[1]];let pressure=if elapsed==0.{None}else{Some(std::array::from_fn(|i|if wi[i]==0.{0.}else{wi[i]/areas[i/2]/elapsed}))};
  if pressure.is_some_and(|p|!p.iter().all(|x|x.is_finite())){return Err("Unrepresentable pressure")}
- Ok(Advance{state:s,elapsed,remaining:dt-elapsed,status,tie,events,flights,wall_impulse:wi,wall_pressure:pressure,energy_change:de.iter().sum(),momentum_residual:std::array::from_fn(|k|sum(&dp[k],&bt[k].iter().map(|x|-x).collect::<Vec<_>>()).iter().sum()),boundary_momentum:boundary})
+ let extra=if let Some(q)=part{let pi=qt.map(|a|a.iter().sum::<f64>());let si=st.map(|a|a.iter().sum::<f64>());let pp=if elapsed==0.{None}else{Some(pi.map(|x|if x==0.{0.}else{x/areas[0]/elapsed}))};if pp.is_some_and(|x|!x.iter().all(|x|x.is_finite())){return Err("Unrepresentable partition pressure")}Some((q,pi,pp,si,gas_energy_change,partition_energy_change))}else{None};
+ Ok((Advance{state:s,elapsed,remaining:dt-elapsed,status,tie,events,flights,wall_impulse:wi,wall_pressure:pressure,energy_change:de.iter().sum(),momentum_residual:std::array::from_fn(|k|sum(&dp[k],&bt[k].iter().map(|x|-x).collect::<Vec<_>>()).iter().sum()),boundary_momentum:boundary},extra))
 }
 #[derive(Clone,Debug)]
 pub struct Group {pub species:u8,pub count:usize,pub mass:f64,pub energy:f64,pub momentum:V,pub speeds:Vec<f64>,pub kt_inertial:f64}
