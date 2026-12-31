@@ -13,6 +13,8 @@ pub mod quantum_gr;
 pub mod statistics;
 pub mod steam;
 pub mod water_saturation;
+mod iapws95_coefficients;
+pub mod iapws95_water;
 pub mod victor_meyer;
 
 /// A non-finite input, invalid model, out-of-domain setting or numerical failure

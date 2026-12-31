@@ -1,0 +1,82 @@
+//! Complete IAPWS R6-95(2018), bounded subcritical SI reference, no ice.
+use crate::iapws95_coefficients::{I,P,G,N};
+use crate::water_saturation::{water_saturation,Saturation,WATER_TRIPLE_T,WATER_CRITICAL_T,WATER_CRITICAL_DENSITY};
+pub const WATER_IAPWS95_R:f64=461.51805;
+const R:f64=WATER_IAPWS95_R;const TC:f64=WATER_CRITICAL_T;const RC:f64=WATER_CRITICAL_DENSITY;const MAX_T:f64=635.;
+type Checked<T>=Result<T,&'static str>;
+fn bounded(x:f64,l:f64,h:f64)->bool{(l..=h).contains(&x)}
+fn sum(xs:impl IntoIterator<Item=f64>)->f64{let(mut s,mut c):(f64,f64)=(0.,0.);for x in xs{let t=s+x;c+=if s.abs()>=x.abs(){(s-t)+x}else{(x-t)+s};s=t}s+c}
+fn vterm(v:f64,d:f64,t:f64,dd:f64,tt:f64,dt:f64)->[f64;6]{[v,v*d,v*t,v*(d*d+dd),v*(t*t+tt),v*(d*t+dt)]}
+fn sign(x:f64)->f64{if x==0.{0.}else{x.signum()}}
+fn helmholtz(delta:f64,tau:f64)->([f64;6],[f64;6],f64,f64){
+ let mut ideal=[delta.ln()+I[0][0]+I[1][0]*tau+I[2][0]*tau.ln(),1./delta,I[1][0]+I[2][0]/tau,-1./(delta*delta),-I[2][0]/(tau*tau),0.];
+ for [n,g] in I.into_iter().skip(3){let e=(-g*tau).exp();let den= -(-g*tau).exp_m1();ideal[0]+=n*den.ln();ideal[2]+=n*g*e/den;ideal[4]-=n*g*g*e/(den*den);}
+ let mut terms=Vec::with_capacity(56);
+ for [n,d,t,c] in P{let x=if c==0.{0.}else{delta.powf(c)};let v=n*delta.powf(d)*tau.powf(t)*(-x).exp();terms.push(vterm(v,(d-c*x)/delta,t/tau,(-d-c*(c-1.)*x)/(delta*delta),-t/(tau*tau),0.));}
+ for [n,d,t,a,b,g,e] in G{let x=delta-e;let y=tau-g;let v=n*delta.powf(d)*tau.powf(t)*(-a*x*x-b*y*y).exp();terms.push(vterm(v,d/delta-2.*a*x,t/tau-2.*b*y,-d/(delta*delta)-2.*a,-t/(tau*tau)-2.*b,0.));}
+ for [n,a,b,big_b,c,d,big_a,beta] in N{
+  let r=delta-1.;let s=r.abs();let u=tau-1.;let k=1./beta;let j=2.*a;
+  let theta= -u+big_a*s.powf(k);let td=big_a*k*sign(r)*s.powf(k-1.);let tdd=big_a*k*(k-1.)*s.powf(k-2.);
+  let cap=theta*theta+big_b*s.powf(j);let cd=2.*theta*td+big_b*j*sign(r)*s.powf(j-1.);let cdd=2.*(td*td+theta*tdd)+big_b*j*(j-1.)*s.powf(j-2.);let ct= -2.*theta;
+  let v=n*delta*cap.powf(b)*(-c*r*r-d*u*u).exp();let ld=cd/cap;let lt=ct/cap;
+  terms.push(vterm(v,1./delta+b*ld-2.*c*r,b*lt-2.*d*u,-1./(delta*delta)+b*(cdd/cap-ld*ld)-2.*c,b*(2./cap-lt*lt)-2.*d,b*(-2.*td/cap-ld*lt)));
+ }
+ let residual=std::array::from_fn(|i|sum(terms.iter().map(|v|v[i])));
+ let z=sum(std::iter::once(1.).chain(terms.iter().map(|v|delta*v[1])));
+ let stiffness=sum(std::iter::once(1.).chain(terms.iter().map(|v|2.*delta*v[1]+delta*delta*v[3])));
+ (ideal,residual,z,stiffness)
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]pub enum WaterBranch{Liquid,Vapour}
+#[derive(Clone,Copy,Debug)]pub struct WaterState{
+ pub t:f64,pub rho:f64,pub delta:f64,pub tau:f64,pub ideal:[f64;6],pub residual:[f64;6],pub z:f64,pub stiffness:f64,pub pressure:f64,pub helmholtz_energy:f64,pub gibbs:f64,pub internal_energy:f64,pub entropy:f64,pub enthalpy:f64,pub cv:f64,pub cp:Option<f64>,pub dpdrho:f64,pub dpdt:f64,pub local_mechanical_stable:bool,pub local_thermal_stable:bool,pub model:&'static str
+}
+fn calc(t:f64,rho:f64)->Checked<WaterState>{
+ let delta=rho/RC;let tau=TC/t;let(ideal,residual,z,stiffness)=helmholtz(delta,tau);let rt=R*t;
+ let phi=sum([ideal[0],residual[0]]);let pt=sum([ideal[2],residual[2]]);let ptt=sum([ideal[4],residual[4]]);
+ let pressure=rho*rt*z;let helmholtz_energy=rt*phi;let gibbs=rt*(phi+z);let internal_energy=rt*tau*pt;let entropy=R*(tau*pt-phi);let enthalpy=rt*(tau*pt+z);let cv= -R*tau*tau*ptt;let dpdrho=rt*stiffness;
+ let thermal=z-delta*tau*residual[5];let dpdt=rho*R*thermal;let cp=(stiffness>0.).then(||cv+R*thermal*thermal/stiffness);
+ if ![pressure,helmholtz_energy,gibbs,internal_energy,entropy,enthalpy,cv,dpdrho,dpdt,cp.unwrap_or(0.)].into_iter().all(f64::is_finite){return Err("Unrepresentable IAPWS state")}
+ Ok(WaterState{t,rho,delta,tau,ideal,residual,z,stiffness,pressure,helmholtz_energy,gibbs,internal_energy,entropy,enthalpy,cv,cp,dpdrho,dpdt,local_mechanical_stable:dpdrho>0.,local_thermal_stable:cv>0.,model:"IAPWS-95-R6-95-2018"})
+}
+struct Limits{sat:Saturation,liquid:[f64;2],vapour:[f64;2]}
+impl Limits{fn branch(&self,b:WaterBranch)->[f64;2]{match b{WaterBranch::Liquid=>self.liquid,WaterBranch::Vapour=>self.vapour}}}
+fn limits(t:f64)->Checked<Limits>{if !bounded(t,WATER_TRIPLE_T,MAX_T){return Err("Outside bounded subcritical IAPWS-95 temperature domain")}let sat=water_saturation(t)?;Ok(Limits{sat,liquid:[sat.liquid_density*0.997,1200.],vapour:[1e-5,sat.vapour_density*1.025]})}
+fn stable(s:WaterState)->bool{s.local_mechanical_stable&&s.local_thermal_stable}
+fn inside(r:f64,b:[f64;2])->bool{bounded(r,b[0],b[1])}
+pub fn iapws95_water_state(t:f64,rho:f64,phase:WaterBranch)->Checked<WaterState>{
+ let b=limits(t)?;if !inside(rho,b.branch(phase)){return Err("Density outside bounded homogeneous branch")}let s=calc(t,rho)?;
+ if s.pressure.abs()<0.001||s.pressure>1e9||!stable(s){return Err("Unstable/out-of-range homogeneous branch")}Ok(s)
+}
+fn pressure_tolerance(p:f64)->f64{3e-5_f64.max(p.abs()*2e-11)}
+#[derive(Clone,Copy,Debug)]pub struct DensityRoot{pub state:WaterState,pub branch:WaterBranch,pub bracket:[f64;2],pub pressure_residual:f64,pub iterations:usize,pub status:&'static str}
+pub fn iapws95_density_at_pressure(t:f64,p:f64,phase:WaterBranch)->Checked<DensityRoot>{
+ let b=limits(t)?;if !bounded(p,500.,1e8){return Err("Pressure outside bounded density-root domain")}
+ let [mut lo,mut hi]=b.branch(phase);let(mut a,mut c)=(calc(t,lo)?,calc(t,hi)?);
+ if a.pressure>p||c.pressure<p{return Err("Pressure not bracketed on selected branch")}
+ for i in 0..=16{if !stable(calc(t,lo+(hi-lo)*i as f64/16.)?){return Err("Unsupported non-monotone selected branch")}}
+ let mut iterations=0;
+ while iterations<80{let mid=lo+(hi-lo)/2.;if mid==lo||mid==hi{break}let s=calc(t,mid)?;if !stable(s){return Err("Unsupported non-monotone selected branch")}
+  if s.pressure<=p{lo=mid;a=s}else{hi=mid;c=s}iterations+=1;}
+ let best=if (a.pressure-p).abs()<(c.pressure-p).abs(){a}else{c};if (best.pressure-p).abs()>pressure_tolerance(p){return Err("Density root residual unresolved")}
+ Ok(DensityRoot{state:best,branch:phase,bracket:[lo,hi],pressure_residual:best.pressure-p,iterations,status:"resolved-bracket"})
+}
+#[derive(Clone,Copy,Debug)]pub struct Coexistence{pub t:f64,pub pressure:f64,pub liquid:WaterState,pub vapour:WaterState,pub latent_enthalpy:f64,pub latent_entropy:f64,pub delta_specific_volume:f64,pub dpdt:f64,pub pressure_residual:f64,pub gibbs_residual:f64,pub iterations:usize,pub ancillary_pressure:f64,pub model:&'static str,pub status:&'static str}
+pub fn iapws95_coexistence(t:f64)->Checked<Coexistence>{
+ let b=limits(t)?;let rt=R*t;let(mut v,mut l)=(calc(t,b.sat.vapour_density)?,calc(t,b.sat.liquid_density)?);
+ let valid=|l:WaterState,v:WaterState|stable(l)&&stable(v)&&l.rho>v.rho&&v.pressure>0.&&inside(l.rho,b.liquid)&&inside(v.rho,b.vapour);
+ let merit=|l:WaterState,v:WaterState|((l.pressure-v.pressure).abs()/rt/RC).max((l.gibbs-v.gibbs).abs()/rt);
+ if !valid(l,v){return Err("Invalid ancillary initial branches")}let mut iterations=0;let gt=3e-7_f64.max(rt*2e-12);
+ while iterations<30{let fp=(l.pressure-v.pressure)/(rt*RC);let fg=(l.gibbs-v.gibbs)/rt;
+  if (l.pressure-v.pressure).abs()<=pressure_tolerance(v.pressure)&&(l.gibbs-v.gibbs).abs()<=gt{break}
+  let dl=(-fp+v.delta*fg)/((l.delta-v.delta)*l.stiffness);let dv=(-fp+l.delta*fg)/((l.delta-v.delta)*v.stiffness);
+  let initial=merit(l,v);let mut accepted=false;
+  for k in 0..16{let scale=2_f64.powi(-k);let lrho=l.rho*(scale*dl).exp();let vrho=v.rho*(scale*dv).exp();if !inside(lrho,b.liquid)||!inside(vrho,b.vapour){continue}
+   let ln=calc(t,lrho)?;let vn=calc(t,vrho)?;if valid(ln,vn)&&merit(ln,vn)<initial{l=ln;v=vn;accepted=true;break}
+  }if !accepted{break}iterations+=1;
+ }
+ let pressure_residual=l.pressure-v.pressure;let gibbs_residual=l.gibbs-v.gibbs;
+ if !valid(l,v)||pressure_residual.abs()>pressure_tolerance(v.pressure)||gibbs_residual.abs()>gt{return Err("Coexistence residual unresolved")}
+ let latent_enthalpy=v.enthalpy-l.enthalpy;let latent_entropy=v.entropy-l.entropy;let delta_specific_volume=1./v.rho-1./l.rho;
+ if !(latent_enthalpy>0.&&latent_entropy>0.&&delta_specific_volume>0.){return Err("Invalid coexistence phase differences")}
+ Ok(Coexistence{t,pressure:v.pressure,liquid:l,vapour:v,latent_enthalpy,latent_entropy,delta_specific_volume,dpdt:latent_entropy/delta_specific_volume,pressure_residual,gibbs_residual,iterations,ancillary_pressure:b.sat.pressure,model:"IAPWS-95-R6-95-2018-coexistence",status:"resolved-equal-pressure-gibbs"})
+}
