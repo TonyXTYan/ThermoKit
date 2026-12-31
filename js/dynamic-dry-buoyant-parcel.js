@@ -8,20 +8,21 @@ function check(b,m){if(!b)throw new RangeError(m)}
 const bound=(x,a,b)=>Number.isFinite(x)&&x>=a&&x<=b;
 const nonnegative=(x,max)=>x===0||bound(x,1e-12,max);
 function sum(xs){let s=0,c=0;for(const x of xs){let t=s+x;c+=Math.abs(s)>=Math.abs(x)?(s-t)+x:(x-t)+s;s=t}return s+c}
+function exactSum(xs){let e=[];for(let t of xs){const n=[];for(const x of e){const s=t+x,b=s-t,r=(t-(s-b))+(x-b);if(r!==0)n.push(r);t=s}if(t!==0)n.push(t);e=n}return sum(e)}
 const zero=()=>[0,0,0,0,0,0],absTol=[1e-8,1e-9,1e-12,1e-5,1e-5,1e-5];
 function parameters(cfg){
  const {atmosphere={},initialHeight=100,initialTemperature,initialVelocity=0,heatRelaxationRate=0,dragRate=0,duration=10,maxStep=.25,relativeTolerance=1e-8,maxSteps=4096}=cfg;
  const layers=atmosphere.layers??[{thickness:20000,lapseRate:.0065}];
  check(Array.isArray(layers)&&layers.length>=1&&layers.length<=64&&Array.from(layers).every(l=>l&&bound(l.thickness,1,1e5)), 'Outside bounded dynamic atmosphere layers');
- const top=sum(layers.map(l=>l.thickness));check(top<=1e5&&bound(initialHeight,0,top),'Outside dynamic height domain');
+ const topTerms=layers.map(l=>l.thickness),top=sum(topTerms);check(top<=1e5&&exactSum([1e5,...topTerms.map(x=>-x)])>=0&&bound(initialHeight,0,top)&&exactSum([...topTerms,-initialHeight])>=0,'Outside dynamic height domain');
  const ambient=dryAtmosphereState(atmosphere,initialHeight),T0=initialTemperature??ambient.temperature;
  check(bound(T0,100,2000)&&bound(initialVelocity,-200,200)&&(initialVelocity===0||Math.abs(initialVelocity)>=1e-10)&&nonnegative(heatRelaxationRate,2)&&nonnegative(dragRate,2)&&(duration===0||bound(duration,1e-6,120))&&bound(maxStep,.001,2)&&bound(relativeTolerance,1e-9,1e-4)&&Number.isSafeInteger(maxSteps)&&maxSteps>=1&&maxSteps<=8192,'Invalid dynamic parcel settings');
  const M=atmosphere.molarMass??.0289647,g=atmosphere.gravity??9.80665,gamma=atmosphere.gamma??1.4,Cp=gamma/(gamma-1)*R/M;
- return {atmosphere,layers:layers.length,top,h0:initialHeight,T0,v0:initialVelocity,heatRelaxationRate,dragRate,duration,maxStep,rtol:relativeTolerance,maxSteps,M,g,Cp};
+ return {atmosphere,layers:layers.length,top,topTerms,h0:initialHeight,T0,v0:initialVelocity,heatRelaxationRate,dragRate,duration,maxStep,rtol:relativeTolerance,maxSteps,M,g,Cp};
 }
 function state(p,y){
  const [z,w,chi,Q,D,G]=y,h=p.h0+z,v=p.v0+w;
- check(y.every(Number.isFinite)&&bound(h,0,p.top)&&bound(v,-500,500)&&bound(chi,-20,20)&&D>=0&&G>=0,'Outside dynamic parcel state domain');
+ check(y.every(Number.isFinite)&&bound(h,0,p.top)&&exactSum([p.h0,z])>=0&&exactSum([...p.topTerms,-p.h0,-z])>=0&&bound(v,-500,500)&&exactSum([500,-p.v0,-w])>=0&&exactSum([500,p.v0,w])>=0&&bound(chi,-20,20)&&D>=0&&G>=0,'Outside dynamic parcel state domain');
  const a=dryAdiabaticParcel(p.atmosphere,p.h0,h,p.T0),Ta=a.endAmbient.temperature;
  const logTpChange=sum([a.logParcelTemperatureChange,chi]),Tp=p.T0*Math.exp(logTpChange),contrast=sum([a.rawLogTemperatureRatio,chi]);
  check(bound(Tp,1e-3,1e4)&&bound(Math.abs(contrast),0,12)&&bound(a.endAmbient.pressure,1e-100,1e100)&&bound(a.endAmbient.density,1e-100,1e100),'Outside representable pressure-equilibrated state');

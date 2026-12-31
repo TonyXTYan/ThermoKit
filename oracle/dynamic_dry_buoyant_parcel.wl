@@ -13,4 +13,9 @@ reference[a_List]:=Module[{ts,p0,m,g,gamma,h1,l1,h2,l2,h0,t0,v0,heat,drag,durati
 parse[s_]:=ToExpression[StringReplace[StringSplit[s,","],RegularExpression["[eE]([+-]?[0-9]+)"]->"*^$1"]];
 rows=StringSplit[Import[FileNameJoin[{DirectoryName[$InputFileName],"dynamic-dry-parcel-fixtures.txt"}],"Text"],"\n"];
 tests=Map[Function[row,Module[{f=StringSplit[row,";"],a,b,r},a=parse[f[[1]]];b=parse[f[[2]]];r=reference[a];VerificationTest[Max[Abs[r-b]/Map[Max[1,Abs[#]]&,b]]<2*10^-6,True]]],rows];
+(* Exact stored-anchor mathematical admission, independent of interior ODE. *)
+valid[ls_,h_,z_,v_,w_]:=Module[{a=Rationalize[{h,z,v,w},0],top=Total[Rationalize[ls,0]]},0<=a[[1]]+a[[2]]<=top&&-500<=a[[3]]+a[[4]]<=500];
+boundary=Flatten[Table[With[{z=v*10^-6}, {VerificationTest[valid[{10000.},10000.,z,v,0.],False],VerificationTest[valid[{10000.},10000.,-z,-v,0.],True],VerificationTest[valid[{10000.},0.,-z,-v,0.],False],VerificationTest[valid[{10000.},0.,z,v,0.],True]}],{v,{1.*^-10,1.*^-9,1.*^-8}}]];
+boundary=Join[boundary,{VerificationTest[valid[{10000.,1.+2.^-52},10001.,1.*^-16,0.,0.],True],VerificationTest[valid[{10000.,1.5-2.^-52},10001.5,0.,0.,0.],False],VerificationTest[valid[{10000.},1.,0.,500.,1.*^-16],False],VerificationTest[valid[{10000.},1.,0.,-500.,-1.*^-16],False],VerificationTest[valid[{10000.},1.,0.,500.,-1.*^-16],True],VerificationTest[valid[{10000.},1.,0.,-500.,1.*^-16],True]}];
+tests=Join[tests,boundary];
 report=TestReport[tests];Print[report];If[!TrueQ[report["ReportSucceeded"]],Exit[1]];

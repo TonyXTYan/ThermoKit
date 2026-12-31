@@ -91,6 +91,12 @@ theorem zero_dt_step (f : State K→State K) (y : State K) :
   grind
 section Ordered
 variable [LE K] [LT K] [Std.IsLinearOrder K] [Std.LawfulOrderLT K] [OrderedRing K]
+theorem outward_top (top z : K) (hz : 0<z) : ¬top+z≤top := by grind
+theorem outward_bottom (z : K) (hz : z<0) : ¬0≤0+z := by grind
+theorem inward_top (top z : K) (hz : z≤0) (h : 0≤top+z) :
+    0≤top+z ∧ top+z≤top := by grind
+theorem inward_bottom (top z : K) (hz : 0≤z) (h : z≤top) :
+    0≤0+z ∧ 0+z≤top := by grind
 theorem rk4_drag_nonnegative (f : State K→State K) (y : State K) (dt : K)
     (hf : ∀ x, 0≤(f x).d) (hdt : 0≤dt/6) :
     y.d≤(rk4 f y dt).d := by

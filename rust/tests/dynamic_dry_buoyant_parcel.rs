@@ -14,3 +14,14 @@ fn near(a:f64,b:f64,t:f64){assert!((a-b).abs()<=t*a.abs().max(b.abs()).max(1.),"
  for(x,y)in [r.raw_displacement,r.velocity,r.parcel_temperature,r.raw_heat_in,r.drag_loss,r.gross_heat_exchange,r.pressure,r.parcel_density].into_iter().zip(e){near(x,*y,2e-6)}assert!(r.raw_balance_residual.abs()<=1e-4+1e-7*r.ledger_scale);
  }assert!(accepted>=70,"accepted {accepted}")}
 #[test]fn refinement(){let c=DynamicParcelConfig{initial_height:100.,initial_temperature:Some(300.),heat_relaxation_rate:0.2,drag_rate:0.2,duration:3.,relative_tolerance:1e-4,..Default::default()};let r=simulate_dry_buoyant_parcel(DynamicParcelConfig{max_step:0.005,relative_tolerance:1e-9,..c.clone()}).unwrap().final_state;let mut previous=0.;for step in [0.5,0.25,0.125]{let z=simulate_dry_buoyant_parcel(DynamicParcelConfig{max_step:step,..c.clone()}).unwrap();assert_eq!(z.status,"complete");let e=(z.final_state.raw_displacement-r.raw_displacement).hypot(z.final_state.velocity-r.velocity);if previous!=0.{assert!(previous/e>10.&&previous/e<23.)}previous=e;}}
+#[test]fn exact_anchored_boundaries(){let atmosphere=AtmosphereSettings{layers:vec![Layer{thickness:10000.,lapse_rate:0.}],..Default::default()};
+ for v in [1e-10,1e-9,1e-8]{let c=DynamicParcelConfig{atmosphere:atmosphere.clone(),initial_height:10000.,initial_velocity:v,duration:1e-6,..Default::default()};
+ let z=simulate_dry_buoyant_parcel(c.clone()).unwrap();assert_eq!(z.status,"stopped-domain-or-resolution");assert_eq!(z.elapsed,0.);assert_eq!(z.final_state.raw_displacement,0.);
+ let z=simulate_dry_buoyant_parcel(DynamicParcelConfig{initial_height:0.,initial_velocity:-v,..c.clone()}).unwrap();assert_eq!(z.elapsed,0.);
+ let z=simulate_dry_buoyant_parcel(DynamicParcelConfig{initial_velocity:-v,..c.clone()}).unwrap();assert_eq!(z.status,"complete");assert!(z.final_state.raw_displacement<0.);
+ let z=simulate_dry_buoyant_parcel(DynamicParcelConfig{initial_height:0.,..c.clone()}).unwrap();assert_eq!(z.status,"complete");assert!(z.final_state.raw_displacement>0.);
+ let z=simulate_dry_buoyant_parcel(DynamicParcelConfig{duration:0.,..c}).unwrap();assert_eq!(z.status,"complete");}
+ let l=AtmosphereSettings{layers:vec![Layer{thickness:10000.,lapse_rate:0.},Layer{thickness:1.+2f64.powi(-52),lapse_rate:0.}],..Default::default()};
+ let z=simulate_dry_buoyant_parcel(DynamicParcelConfig{atmosphere:l,initial_height:10001.,initial_velocity:1e-10,duration:1e-6,..Default::default()}).unwrap();assert_eq!(z.status,"complete");
+ let m=AtmosphereSettings{layers:vec![Layer{thickness:10000.,lapse_rate:0.},Layer{thickness:1.5-2f64.powi(-52),lapse_rate:0.}],..Default::default()};assert!(simulate_dry_buoyant_parcel(DynamicParcelConfig{atmosphere:m,initial_height:10001.5,duration:0.,..Default::default()}).is_err());
+}

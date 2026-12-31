@@ -75,3 +75,28 @@ if __name__=='__main__':
     lam=sp.symbols("lam",nonnegative=True)
     assert sp.simplify(cp*Tp*lam*(Ta/Tp-1)-cp*lam*(Ta-Tp))==0
     print('72 independent DOP853 trajectories,3 60-digit direct RK refinements,2 SymPy identities')
+
+def exact_anchor_checks():
+    """Exact mathematical boundary predicate for stored binary64 inputs,
+    separate from the independent smooth interior ODE reference."""
+    from fractions import Fraction
+    f=Fraction.from_float
+    def valid(layers,h,z,v,w):
+        h1=f(h)+f(z);v1=f(v)+f(w)
+        return 0<=h1<=sum(map(f,layers)) and -500<=v1<=500
+    dt=1e-6
+    for v in [1e-10,1e-9,1e-8]:
+        z=v*dt
+        assert not valid([10000.],10000.,z,v,0.)
+        assert valid([10000.],10000.,-z,-v,0.)
+        assert not valid([10000.],0.,-z,-v,0.)
+        assert valid([10000.],0.,z,v,0.)
+    assert valid([10000.,1.+2**-52],10001.,1e-16,0.,0.)
+    assert not valid([10000.,1.5-2**-52],10001.5,0.,0.,0.)
+    assert not valid([10000.],1.,0.,500.,1e-16)
+    assert not valid([10000.],1.,0.,-500.,-1e-16)
+    assert valid([10000.],1.,0.,500.,-1e-16)
+    assert valid([10000.],1.,0.,-500.,1e-16)
+    return 18
+if __name__=='__main__':
+    print(exact_anchor_checks(),'exact binary64 anchored domain checks')

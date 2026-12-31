@@ -7,13 +7,14 @@ const E:f64=f64::EPSILON;const ABS:[f64;6]=[1e-8,1e-9,1e-12,1e-5,1e-5,1e-5];
 fn bound(x:f64,a:f64,b:f64)->bool{x.is_finite()&&x>=a&&x<=b}
 fn nonnegative(x:f64,max:f64)->bool{x==0.||bound(x,1e-12,max)}
 fn sum(xs:impl IntoIterator<Item=f64>)->f64{let(mut s,mut c)=(0_f64,0_f64);for x in xs{let t=s+x;c+=if s.abs()>=x.abs(){(s-t)+x}else{(x-t)+s};s=t}s+c}
+fn exact_sum(xs:impl IntoIterator<Item=f64>)->f64{let mut e=Vec::new();for mut t in xs{let mut n=Vec::new();for x in e{let s=t+x;let b=s-t;let r=(t-(s-b))+(x-b);if r!=0.{n.push(r)}t=s}if t!=0.{n.push(t)}e=n}sum(e)}
 fn signed(raw:f64,error:f64)->Option<f64>{(error==0.||raw.abs()>1000.*error).then_some(raw)}
 #[derive(Clone,Debug)]pub struct DynamicParcelConfig{pub atmosphere:AtmosphereSettings,pub initial_height:f64,pub initial_temperature:Option<f64>,pub initial_velocity:f64,pub heat_relaxation_rate:f64,pub drag_rate:f64,pub duration:f64,pub max_step:f64,pub relative_tolerance:f64,pub max_steps:usize}
 impl Default for DynamicParcelConfig{fn default()->Self{Self{atmosphere:AtmosphereSettings::default(),initial_height:100.,initial_temperature:None,initial_velocity:0.,heat_relaxation_rate:0.,drag_rate:0.,duration:10.,max_step:0.25,relative_tolerance:1e-8,max_steps:4096}}}
 struct Params{c:DynamicParcelConfig,top:f64,t0:f64,cp:f64}
 fn parameters(c:DynamicParcelConfig)->Checked<Params>{
  if c.atmosphere.layers.is_empty()||c.atmosphere.layers.len()>64||c.atmosphere.layers.iter().any(|l|!bound(l.thickness,1.,1e5)){return Err("Outside bounded dynamic atmosphere layers")}
- let top=sum(c.atmosphere.layers.iter().map(|l|l.thickness));if top>1e5||!bound(c.initial_height,0.,top){return Err("Outside dynamic height domain")}
+ let top=sum(c.atmosphere.layers.iter().map(|l|l.thickness));if top>1e5||exact_sum(std::iter::once(1e5).chain(c.atmosphere.layers.iter().map(|l|-l.thickness)))<0.||!bound(c.initial_height,0.,top)||exact_sum(c.atmosphere.layers.iter().map(|l|l.thickness).chain(std::iter::once(-c.initial_height)))<0.{return Err("Outside dynamic height domain")}
  let ambient=dry_atmosphere_state(&c.atmosphere,c.initial_height)?;let t0=c.initial_temperature.unwrap_or(ambient.temperature);
  if !bound(t0,100.,2000.)||!bound(c.initial_velocity,-200.,200.)||c.initial_velocity!=0.&&c.initial_velocity.abs()<1e-10||!nonnegative(c.heat_relaxation_rate,2.)||!nonnegative(c.drag_rate,2.)||c.duration!=0.&&!bound(c.duration,1e-6,120.)||!bound(c.max_step,0.001,2.)||!bound(c.relative_tolerance,1e-9,1e-4)||c.max_steps==0||c.max_steps>8192{return Err("Invalid dynamic parcel settings")}
  let cp=c.atmosphere.gamma/(c.atmosphere.gamma-1.)*R/c.atmosphere.molar_mass;
@@ -22,7 +23,7 @@ fn parameters(c:DynamicParcelConfig)->Checked<Params>{
 #[derive(Clone,Copy)]struct Stage{rhs:Y,h:f64,v:f64,y:Y,ta:f64,tp:f64,rho:f64,a:Parcel,contrast:f64,log_error:f64,raw_buoyancy:f64,heat_rate:f64,drag_power:f64,log_tp_change:f64}
 fn state(p:&Params,y:Y)->Checked<Stage>{
  let c=&p.c;let [z,w,chi,_,d,gross]=y;let h=c.initial_height+z;let v=c.initial_velocity+w;
- if !y.into_iter().all(f64::is_finite)||!bound(h,0.,p.top)||!bound(v,-500.,500.)||!bound(chi,-20.,20.)||d<0.||gross<0.{return Err("Outside dynamic parcel state domain")}
+ if !y.into_iter().all(f64::is_finite)||!bound(h,0.,p.top)||exact_sum([c.initial_height,z])<0.||exact_sum(c.atmosphere.layers.iter().map(|l|l.thickness).chain([-c.initial_height,-z]))<0.||!bound(v,-500.,500.)||exact_sum([500.,-c.initial_velocity,-w])<0.||exact_sum([500.,c.initial_velocity,w])<0.||!bound(chi,-20.,20.)||d<0.||gross<0.{return Err("Outside dynamic parcel state domain")}
  let a=dry_adiabatic_parcel(&c.atmosphere,c.initial_height,h,Some(p.t0))?;let ta=a.end_ambient.temperature;
  let log_tp_change=sum([a.log_parcel_temperature_change,chi]);let tp=p.t0*log_tp_change.exp();let contrast=sum([a.raw_log_temperature_ratio,chi]);
  if !bound(tp,1e-3,1e4)||!bound(contrast.abs(),0.,12.)||!a.end_ambient.pressure.is_some_and(|x|bound(x,1e-100,1e100))||!a.end_ambient.density.is_some_and(|x|bound(x,1e-100,1e100)){return Err("Outside representable pressure-equilibrated state")}

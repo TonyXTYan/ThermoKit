@@ -35,3 +35,21 @@ end
   end
  end
 end
+
+@testset "Exact stored anchor domain (separate from interior ODE)" begin
+ f(x)=rationalize(BigInt,Float64(x);tol=0)
+ valid(L,h,z,v,w)=0<=f(h)+f(z)<=sum(f.(L)) && -500<=f(v)+f(w)<=500
+ for v in [1e-10,1e-9,1e-8]
+  z=v*1e-6
+  @test !valid([10000.],10000.,z,v,0.)
+  @test valid([10000.],10000.,-z,-v,0.)
+  @test !valid([10000.],0.,-z,-v,0.)
+  @test valid([10000.],0.,z,v,0.)
+ end
+ @test valid([10000.,1+2.0^-52],10001.,1e-16,0.,0.)
+ @test !valid([10000.,1.5-2.0^-52],10001.5,0.,0.,0.)
+ @test !valid([10000.],1.,0.,500.,1e-16)
+ @test !valid([10000.],1.,0.,-500.,-1e-16)
+ @test valid([10000.],1.,0.,500.,-1e-16)
+ @test valid([10000.],1.,0.,-500.,1e-16)
+end

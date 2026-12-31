@@ -80,7 +80,7 @@ budget, reduce the step where possible; if no further step resolves,
 return an explicit stopped-domain-or-resolution status and the last
 verified prefix with actual elapsed time. This is **not** an exact
 event-location method and must not be drawn as a completed or
-extrapolated trajectory. No trajectory is silently clamped.
+extrapolated trajectory. No trajectory is silently clamped. Height/velocity admission compares the exact stored anchored sums (h0+z, v0+w) and exact sum of supplied layer thicknesses by expansion arithmetic as well as rounded stage bounds. An outward sub-ULP displacement at the top/bottom is refused without advancing time. An inward sub-ULP step may validly retain the exact anchor even when the displayed altitude rounds to the boundary. Independent high-precision ODE references are smooth interior models; separate Python/Julia/WL exact rational stored-anchor predicate fixtures verify the mathematical boundary convention.
 
 Dynamic subset: parent parameters and 1–64 layers each thickness
 1–100000 m, total top ≤100000 m; initial temperature 100–2000 K,

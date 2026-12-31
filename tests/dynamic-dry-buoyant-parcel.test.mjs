@@ -46,3 +46,18 @@ test('step refinement against fine reference on a smooth interior case',()=>{
   if(prev!==undefined)assert.ok(prev/err>10&&prev/err<23,`ratio ${prev/err}`);prev=err;
  }
 });
+test('exact anchored boundary, sub-ULP outward motion must not advance',()=>{
+ const atmosphere={layers:[{thickness:10000,lapseRate:0}]};
+ for(const v of [1e-10,1e-9,1e-8]){
+  const out=sim({atmosphere,initialHeight:10000,initialVelocity:v,duration:1e-6});assert.equal(out.status,'stopped-domain-or-resolution');assert.equal(out.elapsed,0);assert.equal(out.final.rawDisplacement,0);
+  const down=sim({atmosphere,initialHeight:0,initialVelocity:-v,duration:1e-6});assert.equal(down.elapsed,0);
+  const inside=sim({atmosphere,initialHeight:10000,initialVelocity:-v,duration:1e-6});assert.equal(inside.status,'complete');assert.ok(inside.final.rawDisplacement<0);
+  const up=sim({atmosphere,initialHeight:0,initialVelocity:v,duration:1e-6});assert.equal(up.status,'complete');assert.ok(up.final.rawDisplacement>0);
+ }
+ const zero=sim({atmosphere,initialHeight:10000,initialVelocity:1e-10,duration:0});assert.equal(zero.status,'complete');assert.equal(zero.elapsed,0);
+ // Exact top may not equal the rounded sum of supplied layer thicknesses.
+ const L={layers:[{thickness:10000,lapseRate:0},{thickness:1+2**-52,lapseRate:0}]};
+ const inside=sim({atmosphere:L,initialHeight:10001,initialVelocity:1e-10,duration:1e-6});assert.equal(inside.status,'complete');
+ const M={layers:[{thickness:10000,lapseRate:0},{thickness:1.5-2**-52,lapseRate:0}]};
+ assert.throws(()=>sim({atmosphere:M,initialHeight:10001.5,duration:0}));
+});
