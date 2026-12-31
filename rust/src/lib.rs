@@ -165,3 +165,5 @@ pub extern "C" fn thermo_liquid(
 }
 
 pub mod pancake_gamma;
+
+pub mod pancake_gamma_flywheel;
