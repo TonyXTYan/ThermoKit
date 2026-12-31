@@ -125,10 +125,10 @@ function advanceMode(initial,dt,maxEvents){
  const s={box:[...initial.box],t:initial.t,particles:initial.particles.map(p=>({...p,x:[...p.x],v:[...p.v]})),...(initial.partition!==undefined?{partition:{...initial.partition}}:{})};
  const events=[],flights=[],wallTerms=Array.from({length:6},()=>[]),boundaryTerms=[[],[],[]],errors=s.particles.map(()=>[0,0,0]);
  let elapsed=0,status='complete',tie=[];const anchors=s.particles.map(p=>[0,1,2].map(k=>anchor(s,p,k,0)));
- let pa=s.partition!==undefined?s.particles.map((_,i)=>partitionAnchor(s,i,0)):null,sa=s.partition!==undefined?stopAnchor(s.partition,0):null,qe=0;const sideTerms=[[],[]],stopTerms=[[],[]];
+ let pa=s.partition!==undefined?s.particles.map((_,i)=>partitionAnchor(s,i,0)):null,sa=s.partition!==undefined?stopAnchor(s.partition,0):null,qe=0;const sideTerms=[[],[]],stopTerms=[[],[]];let qTravel=[],qPath=0;const relTravel=s.particles.map(()=>[]),relPath=s.particles.map(()=>0);
  const resetP=i=>{if(pa!==null)pa[i]=partitionAnchor(s,i,elapsed)};
  const resetQ=()=>{if(pa!==null){pa=s.particles.map((_,i)=>partitionAnchor(s,i,elapsed));sa=stopAnchor(s.partition,elapsed)}};
- const drift=t=>{for(let i=0;i<s.particles.length;i++){const p=s.particles[i];for(let k=0;k<3;k++){const z=t*p.v[k]-errors[i][k],y=p.x[k]+z;errors[i][k]=(y-p.x[k])-z;p.x[k]=y}const distance=t*norm(p.v);require(t===0||p.flightTime+t>p.flightTime,'Unrepresentable flight time');require(distance===0||p.flightLength+distance>p.flightLength,'Unrepresentable flight distance');p.flightLength+=distance;p.flightTime+=t}if(s.partition!==undefined){let q=s.partition,z=t*q.v-qe,y=q.x+z;qe=(y-q.x)-z;q.x=y}require(t===0||elapsed+t>elapsed&&initial.t+elapsed+t>s.t,'Unrepresentable elapsed time');elapsed+=t;s.t=initial.t+elapsed};
+ const drift=t=>{if(s.partition!==undefined){const q=s.partition,delta=prod(t,q.v);qTravel=sum(qTravel,delta);qPath+=Math.abs(val(delta));for(let i=0;i<s.particles.length;i++){const d=mul(relativeRate(s.particles[i],q),[t]);relTravel[i]=sum(relTravel[i],d);relPath[i]+=Math.abs(val(d))}}for(let i=0;i<s.particles.length;i++){const p=s.particles[i];for(let k=0;k<3;k++){const z=t*p.v[k]-errors[i][k],y=p.x[k]+z;errors[i][k]=(y-p.x[k])-z;p.x[k]=y}const distance=t*norm(p.v);require(t===0||p.flightTime+t>p.flightTime,'Unrepresentable flight time');require(distance===0||p.flightLength+distance>p.flightLength,'Unrepresentable flight distance');p.flightLength+=distance;p.flightTime+=t}if(s.partition!==undefined){let q=s.partition,z=t*q.v-qe,y=q.x+z;qe=(y-q.x)-z;q.x=y}require(t===0||elapsed+t>elapsed&&initial.t+elapsed+t>s.t,'Unrepresentable elapsed time');elapsed+=t;s.t=initial.t+elapsed};
  while(elapsed<dt){
   const remain=dt-elapsed,cs=candidates(s,remain,dt,anchors,pa,sa);if(!cs.length){drift(remain);break}
   const first=cs[0];drift(first.t);
@@ -157,6 +157,11 @@ function advanceMode(initial,dt,maxEvents){
   validate(s);
  }
  if(status==='complete'&&dt>0){for(const c of contacts(s))require(!unresolvedContact(s,c),'Unresolved '+(c.wall>=6?'partition/stop':c.j<0?'outward wall':'approaching pair')+' endpoint')}
+ if(s.partition!==undefined){const a=initial.partition,b=s.partition;
+  const err=Math.abs(val(sum(diff(b.x,a.x),qTravel.map(x=>-x))));
+  require(err<=1e-8*qPath,'Unresolved planar displacement at continuation handoff');
+  for(let i=0;i<s.particles.length;i++){const start=partitionGap(initial.particles[i],a),end=partitionGap(s.particles[i],b);const err=Math.abs(val(sum(sum(end,start.map(x=>-x)),relTravel[i].map(x=>-x))));const scale=relPath[i]||Math.abs(val(start));require(err<=1e-8*scale,'Unresolved relative partition displacement at continuation handoff')}
+ }
  validate(s);const wallImpulse=wallTerms.map(val),boundary=boundaryTerms.map(val),deltaP=[[],[],[]];let deltaE=[];for(let i=0;i<s.particles.length;i++){const a=initial.particles[i],b=s.particles[i];for(let k=0;k<3;k++){deltaP[k]=sum(deltaP[k],mul(diff(b.v[k],a.v[k]),[a.m]));deltaE=sum(deltaE,mul(mul(diff(b.v[k],a.v[k]),sum([b.v[k]],[a.v[k]])),[a.m/2]));}}
  const gasEnergyChange=val(deltaE);let partitionEnergyChange=0;
  if(s.partition!==undefined){const p=initial.partition,q=s.partition;const de=mul(mul(diff(q.v,p.v),sum([q.v],[p.v])),[p.m/2]);partitionEnergyChange=val(de);deltaE=sum(deltaE,de);deltaP[0]=sum(deltaP[0],mul(diff(q.v,p.v),[p.m]))}

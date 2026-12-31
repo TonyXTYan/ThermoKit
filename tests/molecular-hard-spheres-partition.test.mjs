@@ -32,3 +32,8 @@ test('per-chamber species volumes and unchanged pair-flight censoring',()=>{cons
 test('conditioned stored impulse response rejects materially inaccurate tiny velocity increments',()=>{
  for(const side of [-1,1]){const s=init([10,10,10],[p(0,[5+side*.25,5,5],[1000-side*1e-5,0,0],side,1e-4)],{m:1e4,x:5,v:1000,min:2,max:8});assert.throws(()=>advance(s,1e-6),/Unresolved partition velocity update/);}
 });
+test('sub-ULP partition and relative drift must not disappear on split continuation',()=>{
+ const s=init([10,10,10],[],{x:1-2**-53,v:2**-54,m:1,min:.5,max:1});
+ assert.throws(()=>advance(s,.5),/displacement/);const a=advance(s,2);assert.equal(a.events.length,1);assert.equal(a.state.partition.x,1);assert.equal(a.state.partition.v,-(2**-54));
+ const b=init([10,10,10],[p(0,[4.75-2**-51,5,5],[2**-53,0,0],-1)],q());assert.throws(()=>advance(b,.5),/displacement/);
+});
