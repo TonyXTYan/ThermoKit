@@ -37,3 +37,13 @@ test('sub-ULP partition and relative drift must not disappear on split continuat
  assert.throws(()=>advance(s,.5),/displacement/);const a=advance(s,2);assert.equal(a.events.length,1);assert.equal(a.state.partition.x,1);assert.equal(a.state.partition.v,-(2**-54));
  const b=init([10,10,10],[p(0,[4.75-2**-51,5,5],[2**-53,0,0],-1)],q());assert.throws(()=>advance(b,.5),/displacement/);
 });
+test('stop shares plane contact resource but independent outer wall may act simultaneously',()=>{
+ let a=advance(init([10,10,10],[p(0,[1.25,3,3],[-1,0,0],-1)],q(5,1,2,2,6)),1);
+ assert.equal(a.status,'complete');assert.equal(a.events.length,2);assert.equal(a.state.partition.v,-1);assert.equal(a.state.particles[0].v[0],1);assert.equal(a.boundaryMomentum[0],-2);assert.equal(a.momentumResidual[0],0);
+ a=advance(init([10,10,10],[p(0,[5.25,3,3],[1,0,0],1)],q(5,1,2,2,6)),1.5);
+ assert.equal(a.status,'ambiguous');assert.equal(a.elapsed,1);assert.equal(a.events.length,0);
+});
+test('same-chamber pair collision then plane does not reset intermolecular flight',()=>{
+ const a=advance(init([10,10,10],[p(0,[1,5,5],[1,0,0],-1),p(1,[2,5,5],[0,0,0],-1)],q()),3.5);
+ assert.equal(a.status,'complete');assert.equal(a.events.length,2);assert.equal(a.events[0].other,1);assert.equal(a.events[1].partitionSide,-1);assert.equal(a.flights.length,2);assert.equal(a.state.particles[1].flightKnown,true);assert.equal(a.state.particles[1].flightTime,3);
+});

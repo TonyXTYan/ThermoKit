@@ -56,7 +56,7 @@ function validate(s){
   require(p&&Number.isSafeInteger(p.id)&&p.id>=0&&!ids.has(p.id)&&Number.isInteger(p.species)&&p.species>=0&&p.species<=255&&bound(p.m,1e-4,1e4)&&bound(p.r,1e-5,Math.min(...s.box)/2)&&2*p.r<Math.min(...s.box)&&vec(p.x)&&vec(p.v)&&p.v.every(x=>Math.abs(x)<=1e4&&resolvedSpeed(x)),'Invalid sphere');
   require(bound(p.flightLength,0,1e12)&&bound(p.flightTime,0,1e8)&&typeof p.flightKnown==='boolean','Invalid flight history');
   ids.add(p.id);
-  if(q!==undefined){require([-1,1].includes(p.side)&&resolvedSpeed(p.v[0]-q.v)&&val(partitionGap(p,q))>=-b&&(s.t!==0||esign(partitionGap(p,q))>=0),'Wrong chamber or unresolved partition contact');require(p.side<0?q.min>=2*p.r:q.max<=s.box[0]-2*p.r,'Stop permits chamber narrower than sphere diameter')}
+  if(q!==undefined){require([-1,1].includes(p.side)&&resolvedSpeed(p.v[0]-q.v)&&val(partitionGap(p,q))>=-b&&(s.t!==0||esign(partitionGap(p,q))>=0),'Wrong chamber or unresolved partition contact');require(p.side<0?esign(diff(q.min,2*p.r))>=0:esign(sum(diff(s.box[0],q.max),[-2*p.r]))>=0,'Stop permits chamber narrower than sphere diameter')}
   for(let k=0;k<3;k++)require(gaps(p,s,k).every(g=>g>=-b)&&(s.t!==0||esign(diff(p.x[k],p.r))>=0&&esign(sum(diff(s.box[k],p.r),[-p.x[k]]))>=0),'Sphere outside box');
  }
  for(let i=0;i<s.particles.length;i++)for(let j=i+1;j<s.particles.length;j++){

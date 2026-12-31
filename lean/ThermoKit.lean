@@ -7,3 +7,4 @@ import ThermoKit.Statistics
 import ThermoKit.Finite
 import ThermoKit.Molecular
 import ThermoKit.HardSpheres
+import ThermoKit.HardSpherePartition
