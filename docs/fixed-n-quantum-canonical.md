@@ -1,0 +1,3 @@
+# Fixed-N finite quantum gas canonical reference
+
+Scoped draft for #41. This complements #53's fixed-grand-mean N and #45's enumerated Gibbs states rather than duplicating either. Bounded finite grouped energy levels: BE multiplicity choose(g+n−1,n), FD choose(g,n), MB Gibbs convention g^n/n!, fixed N coefficient of product polynomials. Planned normalized shifted/log partition, occupation/energy mean, variance and covariance under exact fixed-N constraint, numerical uncertainty guards, independent small exact enumeration and meaningful Lean recurrence/invariants. No continuum DOS/BEC, empirical interaction or production UI. Main-only isolated draft, no merge or Pages. Estimate 40–60 minutes for scoped implementation and tests, independent review after.
