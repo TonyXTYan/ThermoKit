@@ -13,6 +13,7 @@ import { Log, table } from "./log.js";
 import { Pace } from "./pace.js";
 import { dressing, halo, paint, swatch } from "./draw.js";
 import { Steady } from "./steady.js";
+import { worn } from "./worn.js";
 import { SQUARES, fresh, linked, settings, settled, sizes } from "./settings.js";
 
 const looks = { plain: shared.plain, ...shared }; // the first is the one that the lab opens with
@@ -600,5 +601,5 @@ panel.playing(playing);
 mark();
 resized();
 $("lab").dataset.ready = "yes";
-dispatchEvent(new CustomEvent("lab-ready", { detail: { link: () => new URLSearchParams({ scene: name, ...linked(set, run.scene), ...panel.link() }).toString() } }));
+dispatchEvent(new CustomEvent("lab-ready", { detail: { link: () => new URLSearchParams({ scene: name, ...linked(set, run.scene), ...panel.link(), ...worn(document.documentElement.dataset) }).toString() } }));
 requestAnimationFrame(frame);

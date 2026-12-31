@@ -309,6 +309,12 @@ to the last digit as it would have, in a browser that runs the same loops, and U
 [js/joule-file.js](../js/joule-file.js) writes and reads these files. A file can come from anyone, so every number in it has to be in its range and every name has to be one
 that the lab knows. If not, nothing is opened.
 
+## Share a link
+
+The button **Copy a link** in the bar gives an address with the scene, every setting that differs from the scene's own, the sensors, and the shape and look of the canvas. It also has the
+page's style and colours where you chose them, as in `?scene=moka&squares=many&canvas=1x1&look=academic&colours=light`. Those two count for that page alone. Whoever opens the link keeps
+the style and colours of their own everywhere else, and can change them here from the same menu. What you have drawn isn't in a link: [keep the box](#keep-a-box) for that.
+
 ## Use the model elsewhere
 
 ```js

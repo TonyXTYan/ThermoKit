@@ -14,6 +14,8 @@ import { Pace } from "../labs/joule-box/pace.js";
 import { Steady } from "../labs/joule-box/steady.js";
 import { heatAlong } from "../labs/joule-box/brush.js";
 import { JouleBox } from "../js/joule-box.js";
+import { wear, worn } from "../labs/joule-box/worn.js";
+import { dressed } from "../tools/pages/parts.mjs";
 import { fresh, linked, settings, settled } from "../labs/joule-box/settings.js";
 
 test("The shared panel is as CMKit has it", () => assert.deepEqual(changed(), []));
@@ -203,4 +205,46 @@ test("A sensor shows the mean of the last steps, and the square itself after a h
   assert.equal(sees(1, 9), 8, "from its new place alone");
   steady.anew();
   assert.equal(sees(1, 9), "now");
+});
+
+test("A link carries the page's style and colours, and leaves the visitor's own choice alone", () => {
+  // The scripts at the head of the page, in the page's order, with as much of a browser as they ask for.
+  const script = [/<script>([\s\S]*?)<\/script>/.exec(dressed("qmkit-theme"))[1], `(${wear})();`].join("\n");
+  const visit = (search, kept = {}, light = false) => {
+    const root = { dataset: {} }, on = { document: {}, window: {}, device: {} }, told = [], page = { location: { search, href: `https://kit.test/lab/joule-box/${search}` } };
+    const hear = (where) => (type, does) => (on[where][type] ??= []).push(does), device = { matches: light, addEventListener: hear("device") };
+    const all = {
+      document: { documentElement: root, querySelector: () => root, addEventListener: hear("document") }, location: page.location, matchMedia: () => device, addEventListener: hear("window"),
+      dispatchEvent: (it) => told.push(it.detail), history: { state: null, replaceState: (_, __, url) => { page.location.href = String(url); page.location.search = new URL(url).search; } },
+      localStorage: { getItem: (key) => kept[key] ?? null, setItem: (key, value) => { kept[key] = value; } },
+    };
+    all.globalThis = all;
+    new Function(...Object.keys(all), script)(...Object.values(all));
+    return { root, kept, page, told, fire: (where, type, event = {}) => on[where][type].forEach((does) => does(event)), pick: (name, value) => on.document.change.forEach((does) => does({ target: { name, value } })) };
+  };
+  const wears = ({ root: { dataset: it } }) => [it.look, it.colours, it.theme], link = (it) => new URLSearchParams(worn(it.root.dataset)).toString();
+
+  const sender = visit("");
+  assert.deepEqual([wears(sender), link(sender)], [["modern", "system", "dark"], ""], "nothing to say for a page as anybody finds it");
+  sender.pick("look", "academic");
+  assert.equal(link(sender), "look=academic");
+  sender.pick("colours", "light");
+  assert.equal(link(sender), "look=academic&colours=light");
+
+  const kept = { "physics-kits-look": "modern", "qmkit-theme": "dark" }, before = { ...kept }, guest = visit(`?scene=moka&${link(sender)}`, kept);
+  assert.deepEqual(wears(guest), ["academic", "light", "light"]);
+  assert.equal(link(guest), link(sender), "and it can be passed on");
+  // The device turns dark, another tab changes something, the page comes back: the link still counts here.
+  for (const [where, type] of [["device", "change"], ["window", "storage"], ["window", "pageshow"]]) {
+    guest.fire(where, type, { persisted: true });
+    assert.deepEqual(wears(guest), ["academic", "light", "light"], type);
+  }
+  assert.deepEqual(kept, before, "what the visitor chose is as it was");
+  assert.deepEqual(wears(visit("", kept)), ["modern", "dark", "dark"], "and counts on the next page");
+
+  guest.pick("colours", "dark");
+  assert.deepEqual([wears(guest), guest.page.location.search], [["academic", "dark", "dark"], "?scene=moka&look=academic"], "a choice in the menu counts from then on");
+  guest.fire("window", "storage");
+  assert.deepEqual(wears(guest), ["academic", "dark", "dark"]);
+  assert.deepEqual(wears(visit("?colours=mauve&look=none", { "qmkit-theme": "light" })), ["modern", "light", "light"], "nonsense is passed over");
 });
