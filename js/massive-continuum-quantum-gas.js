@@ -41,7 +41,7 @@ function tail(stat,d,eta,X){
 function result(statistics,dimension,eta,values,errs,tails,panels,cutoff){
  const [number,pressure,response,entropy]=values,s=dimension/2;
  const energy=s*pressure,gibbsEntropy=(s+1)*pressure-eta*number,formalMB=statistics==='boltzmann';
- return {statistics,dimension,eta,regime:'normal',numberDensityReduced:number,thermalDensityReduced:number,condensedDensityReduced:0,pressureReduced:pressure,energyDensityReduced:energy,entropyDensityReduced:entropy,numberResponseReduced:response,entropyIdentityResidual:entropy-gibbsEntropy,quadratureDifference:errs,tailUpper:tails,panels,cutoff,diluteClassical:formalMB&&eta<=-5,model:'massive-ideal-continuum'};
+ return {statistics,dimension,eta,regime:'normal',numberDensityReduced:number,thermalDensityReduced:number,condensedDensityReduced:0,condensedFraction:0,criticalDensityReduced:statistics==='bose'&&dimension===3?DC:null,pressureReduced:pressure,energyDensityReduced:energy,entropyDensityReduced:entropy,numberResponseReduced:response,entropyIdentityResidual:entropy-gibbsEntropy,quadratureDifference:errs,tailUpper:tails,panels,cutoff,diluteClassical:formalMB&&eta<=-5,model:'massive-ideal-continuum'};
 }
 export function continuumQuantumGas({statistics,dimension,eta}={}){
  if(!valid(statistics,dimension)||!bounded(eta,-80,80)||(statistics==='bose'&&eta>-MIN_GAP))fail('Invalid bounded normal continuum gas');
@@ -54,7 +54,7 @@ export function continuumQuantumGas({statistics,dimension,eta}={}){
  fail('Continuum quadrature unresolved in admitted interval');
 }
 export function continuumBoseCriticalReference(){
- return {statistics:'bose',dimension:3,eta:0,regime:'critical-reference',numberDensityReduced:DC,thermalDensityReduced:DC,condensedDensityReduced:0,pressureReduced:PC,energyDensityReduced:1.5*PC,entropyDensityReduced:2.5*PC,numberResponseReduced:null,entropyIdentityResidual:0,quadratureDifference:null,tailUpper:null,panels:0,cutoff:null,diluteClassical:false,model:'massive-ideal-continuum'};
+ return {statistics:'bose',dimension:3,eta:0,regime:'critical-reference',numberDensityReduced:DC,thermalDensityReduced:DC,condensedDensityReduced:0,condensedFraction:0,criticalDensityReduced:DC,pressureReduced:PC,energyDensityReduced:1.5*PC,entropyDensityReduced:2.5*PC,numberResponseReduced:null,entropyIdentityResidual:0,quadratureDifference:null,tailUpper:null,panels:0,cutoff:null,diluteClassical:false,model:'massive-ideal-continuum'};
 }
 function unresolved(statistics,dimension,target,why){return {statistics,dimension,targetDensityReduced:target,status:'unresolved',reason:why,eta:null,authoritativeEta:null,etaEstimateUncertainty:null,gas:null,bracket:null,densityResidual:null};}
 function solved(statistics,dimension,target,status,gas,bracket){
@@ -69,10 +69,10 @@ export function solveContinuumDensity({statistics,dimension,densityReduced}={}){
  if(statistics==='boltzmann'){let eta=Math.log(target);if(!bounded(eta,-80,80))return unresolved(statistics,dimension,target,'outside-normal-eta-range');let gas=continuumQuantumGas({statistics,dimension,eta});return solved(statistics,dimension,target,'resolved-normal',gas,[eta,eta]);}
  if(statistics==='bose'&&dimension===3){
   if(target===DC){const gas=continuumBoseCriticalReference();return solved(statistics,dimension,target,'critical-reference',gas,[0,0]);}
-  if(target>DC){if(target-DC<=1e-9*DC)return unresolved(statistics,dimension,target,'critical-density-cancellation');const gas={...continuumBoseCriticalReference(),regime:'condensed-thermodynamic-limit',numberDensityReduced:target,condensedDensityReduced:target-DC};return solved(statistics,dimension,target,'condensed-thermodynamic-limit',gas,[0,0]);}
+  if(target>DC){if(target-DC<=1e-9*DC)return unresolved(statistics,dimension,target,'critical-density-cancellation');const gas={...continuumBoseCriticalReference(),regime:'condensed-thermodynamic-limit',numberDensityReduced:target,condensedDensityReduced:target-DC,condensedFraction:(target-DC)/target};return solved(statistics,dimension,target,'condensed-thermodynamic-limit',gas,[0,0]);}
  }
- const map=statistics==='bose'?v=>-Math.exp(-v):v=>v;
- let left=statistics==='bose'?-Math.log(80):-80,right=statistics==='bose'?-Math.log(MIN_GAP):80;
+ const map=statistics==='bose'?v=>v<=0?v-1:-Math.exp(-v):v=>v;
+ let left=statistics==='bose'?-79:-80,right=statistics==='bose'?-Math.log(MIN_GAP):80;
  const evalGas=v=>continuumQuantumGas({statistics,dimension,eta:statistics==='bose'?Math.max(-80,Math.min(-MIN_GAP,map(v))):map(v)});
  let a=continuumQuantumGas({statistics,dimension,eta:-80}),b=continuumQuantumGas({statistics,dimension,eta:statistics==='bose'?-MIN_GAP:80});if(target<a.numberDensityReduced||target>b.numberDensityReduced)return unresolved(statistics,dimension,target,'outside-normal-density-range');
  if(target===a.numberDensityReduced)return solved(statistics,dimension,target,'resolved-normal',a,[a.eta,a.eta]);if(target===b.numberDensityReduced)return solved(statistics,dimension,target,'resolved-normal',b,[b.eta,b.eta]);
@@ -98,7 +98,7 @@ function physicalScale({dimension,mass,temperature,degeneracy}){
 function project(gas,mass,temperature,degeneracy){
  const {dimension,eta}=gas,c=physicalScale({dimension,mass,temperature,degeneracy});
  if((Math.max(0,eta)+64)*c.kT/(mass*C*C)>.01)fail('Outside bounded nonrelativistic scale');
- const f=c.densityScale,k=c.kT;return {...gas,mass,temperature,degeneracy,thermalWavelength:c.thermalWavelength,densityScale:f,chemicalPotential:eta*k,numberDensity:f*gas.numberDensityReduced,thermalDensity:f*gas.thermalDensityReduced,condensedDensity:f*gas.condensedDensityReduced,pressure:f*k*gas.pressureReduced,energyDensity:f*k*gas.energyDensityReduced,entropyDensity:f*KB*gas.entropyDensityReduced,numberResponse:gas.numberResponseReduced===null?null:f*gas.numberResponseReduced/k,densityUnit:'m^(-'+dimension+')',pressureUnit:dimension===3?'Pa':'J/m^'+dimension};
+ const f=c.densityScale,k=c.kT;return {...gas,mass,temperature,degeneracy,thermalWavelength:c.thermalWavelength,densityScale:f,chemicalPotential:eta*k,rawChemicalPotential:eta*k,numberDensity:f*gas.numberDensityReduced,thermalDensity:f*gas.thermalDensityReduced,condensedDensity:f*gas.condensedDensityReduced,pressure:f*k*gas.pressureReduced,energyDensity:f*k*gas.energyDensityReduced,entropyDensity:f*KB*gas.entropyDensityReduced,numberResponse:gas.numberResponseReduced===null?null:f*gas.numberResponseReduced/k,densityUnit:'m^(-'+dimension+')',pressureUnit:dimension===3?'Pa':'J/m^'+dimension};
 }
 export function continuumQuantumGasSI({statistics,dimension,eta,mass,temperature,degeneracy=1}={}){
  return project(continuumQuantumGas({statistics,dimension,eta}),mass,temperature,degeneracy);
@@ -106,7 +106,9 @@ export function continuumQuantumGasSI({statistics,dimension,eta,mass,temperature
 export function solveContinuumDensitySI({statistics,dimension,numberDensity,mass,temperature,degeneracy=1}={}){
  if(!bounded(numberDensity,1e-100,1e100))fail('Invalid SI number density');
  const c=physicalScale({dimension,mass,temperature,degeneracy}),r=solveContinuumDensity({statistics,dimension,densityReduced:numberDensity/c.densityScale});
- return {...r,numberDensityRequested:numberDensity,gas:r.gas?project(r.gas,mass,temperature,degeneracy):null};
+ const projected=r.gas?project(r.gas,mass,temperature,degeneracy):null;
+ if(projected&&r.authoritativeEta===null)projected.chemicalPotential=null;
+ return {...r,numberDensityRequested:numberDensity,authoritativeChemicalPotential:r.authoritativeEta===null?null:r.authoritativeEta*c.kT,chemicalPotentialEstimateUncertainty:r.etaEstimateUncertainty===null?null:r.etaEstimateUncertainty*c.kT,gas:projected};
 }
 
 export function continuumEnergyDistributionSI({statistics,dimension,eta,energy,mass,temperature,degeneracy=1}={}){

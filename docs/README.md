@@ -23,6 +23,8 @@ batch selector 3 is Q3, a partial trace of a quantum state.
 - [Thermal fields, transport and horizons](thermal-fields-models.md) gives the
   corresponding definitions for E1–E4, K1–K4, F1–F4 and H1–H5 in natural units.
 
+- [Massive continuum gas reference](massive-continuum-quantum-gas.md) defines reduced density, generalized pressure units and thermodynamic-limit regimes.
+
 ## Worked examples
 
 - [Choose a batch calculation](examples.md) by topic. Inspect its stored inputs,

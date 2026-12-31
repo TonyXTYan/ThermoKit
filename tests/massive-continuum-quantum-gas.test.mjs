@@ -19,8 +19,8 @@ test('3D saturation distinct from finite box, no finite-T homogeneous saturation
  assert.equal(solve({statistics:'bose',dimension:3,densityReduced:a.numberDensityReduced}).status,'critical-reference');
  assert.equal(solve({statistics:'bose',dimension:3,densityReduced:a.numberDensityReduced+1e-12}).status,'unresolved');
  assert.equal(solve({statistics:'bose',dimension:3,densityReduced:a.numberDensityReduced-1e-12}).status,'unresolved');
- for(const d of [1,2]){const x=solve({statistics:'bose',dimension:d,densityReduced:4});assert.equal(x.status,'resolved-normal');assert.ok(x.eta<0);assert.equal(x.gas.condensedDensityReduced,0);if(d===2)close(x.eta,Math.log1p(-Math.exp(-4)),1e-10);}
- close(b.gas.condensedDensityReduced/4,1-2.612375348685488/4);assert.equal(solve({statistics:'bose',dimension:2,densityReduced:80}).status,'unresolved');
+ for(const d of [1,2]){const x=solve({statistics:'bose',dimension:d,densityReduced:4});assert.equal(x.status,'resolved-normal');assert.ok(x.eta<0);assert.equal(x.gas.condensedDensityReduced,0);assert.equal(x.gas.criticalDensityReduced,null);if(d===2)close(x.eta,Math.log1p(-Math.exp(-4)),1e-10);}
+ close(b.gas.condensedFraction,1-2.612375348685488/4);assert.equal(solve({statistics:'bose',dimension:2,densityReduced:80}).status,'unresolved');
  for(const dimension of [1,2,3])assert.throws(()=>gas({statistics:'bose',dimension,eta:0}));
 });
 test('dimensionful projection and DOS endpoint with bounded nonrelativistic scale',()=>{
@@ -43,4 +43,12 @@ test('390 independent 100-digit polylog, stored-target roots and tail integrals'
   else{const a=gas({statistics,dimension,eta:x[0]});for(let i=0;i<4;i++)assert.ok(a.tailUpper[i]>=y[i]*(1-1e-12));}
   n++;
  }assert.equal(n,390);
+});
+
+test('dilute Bose stored eta roots and SI signed chemical potential guard',()=>{
+ for(const [dimension,eta] of [[2,-77.4013707600534],[2,-74.50846178457141],[1,-77.93074762448668]]){
+  const a=gas({statistics:'bose',dimension,eta}),b=solve({statistics:'bose',dimension,densityReduced:a.numberDensityReduced});assert.equal(b.status,'resolved-normal');close(b.eta,eta,1e-14);close(b.gas.numberDensityReduced,a.numberDensityReduced,3e-14);
+ }
+ const p={statistics:'fermi',dimension:2,mass:9.11e-31,temperature:300,degeneracy:2};const a=si({...p,eta:0}),b=solveSI({...p,numberDensity:a.numberDensity});
+ assert.equal(a.chemicalPotential,0);assert.equal(b.authoritativeEta,null);assert.equal(b.authoritativeChemicalPotential,null);assert.equal(b.gas.chemicalPotential,null);assert.ok(Number.isFinite(b.gas.rawChemicalPotential));assert.ok(b.chemicalPotentialEstimateUncertainty>0);
 });

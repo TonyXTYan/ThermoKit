@@ -9,7 +9,7 @@ fn classical_normalization_and_response(){
 }
 #[test]
 fn saturation(){let a=continuum_bose_critical_reference();close(a.number_density_reduced,2.612375348685488,1e-10,0.);close(a.pressure_reduced,1.3414872572509172,1e-10,0.);assert_eq!(a.number_response_reduced,None);
- let b=solve_continuum_density(ContinuumStatistics::Bose,3,4.).unwrap();assert_eq!(b.status,"condensed-thermodynamic-limit");assert_eq!(b.eta,Some(0.));let g=b.gas.unwrap();close(g.condensed_density_reduced,4.-a.number_density_reduced,1e-10,0.);assert_eq!(g.pressure_reduced,a.pressure_reduced);assert_eq!(g.number_response_reduced,None);
+ let b=solve_continuum_density(ContinuumStatistics::Bose,3,4.).unwrap();assert_eq!(b.status,"condensed-thermodynamic-limit");assert_eq!(b.eta,Some(0.));let g=b.gas.unwrap();close(g.condensed_density_reduced,4.-a.number_density_reduced,1e-10,0.);close(g.condensed_fraction,1.-a.number_density_reduced/4.,1e-10,0.);assert_eq!(g.pressure_reduced,a.pressure_reduced);assert_eq!(g.number_response_reduced,None);
  assert_eq!(solve_continuum_density(ContinuumStatistics::Bose,3,a.number_density_reduced).unwrap().status,"critical-reference");
  for n in [a.number_density_reduced-1e-12,a.number_density_reduced+1e-12]{assert_eq!(solve_continuum_density(ContinuumStatistics::Bose,3,n).unwrap().status,"unresolved");}
  for d in [1,2]{let s=solve_continuum_density(ContinuumStatistics::Bose,d,4.).unwrap();assert_eq!(s.status,"resolved-normal");assert!(s.eta.unwrap()<0.);if d==2{close(s.eta.unwrap(),(-(-4_f64).exp()).ln_1p(),1e-10,0.);}assert_eq!(s.gas.unwrap().condensed_density_reduced,0.);}
@@ -31,3 +31,7 @@ fn polylog_references(){let mut n=0;for line in include_str!("../../oracle/massi
  "R"=>{let a=solve_continuum_density(stat,d,x[0]).unwrap();assert_eq!(a.status,"resolved-normal");close(a.eta.unwrap(),y[0],1e-9,8.*a.eta_estimate_uncertainty.unwrap());close(a.gas.unwrap().number_density_reduced,x[0],3e-14,0.);},
  _=>{let a=continuum_quantum_gas(stat,d,x[0]).unwrap();for i in 0..4{assert!(a.tail_upper.unwrap()[i]>=y[i]*(1.-1e-12));}}}
  n+=1;}assert_eq!(n,390);}
+
+#[test]
+fn dilute_bose_and_si_guard(){for(d,eta)in[(2,-77.4013707600534),(2,-74.50846178457141),(1,-77.93074762448668)]{let a=continuum_quantum_gas(ContinuumStatistics::Bose,d,eta).unwrap();let b=solve_continuum_density(ContinuumStatistics::Bose,d,a.number_density_reduced).unwrap();assert_eq!(b.status,"resolved-normal");close(b.eta.unwrap(),eta,1e-14,0.);close(b.gas.unwrap().number_density_reduced,a.number_density_reduced,3e-14,0.);}
+ let p=PhysicalGasInput{mass:9.11e-31,temperature:300.,degeneracy:2};let a=continuum_quantum_gas_si(ContinuumStatistics::Fermi,2,0.,p).unwrap();let b=solve_continuum_density_si(ContinuumStatistics::Fermi,2,a.number_density,p).unwrap();assert_eq!(a.chemical_potential,Some(0.));assert_eq!(b.reduced.authoritative_eta,None);assert_eq!(b.authoritative_chemical_potential,None);assert!(b.chemical_potential_estimate_uncertainty.unwrap()>0.);let g=b.gas.unwrap();assert_eq!(g.chemical_potential,None);assert!(g.raw_chemical_potential.is_finite());}
