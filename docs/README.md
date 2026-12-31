@@ -57,6 +57,8 @@ batch selector 3 is Q3, a partial trace of a quantum state.
 - [Wolfram Language](../wolfram/README.md) identifies the notebook and the
   three packages by their entry points.
 
+- [Victor Meyer and water saturation](victor-meyer-water-saturation.md) describes the synthetic displacement, uncertainty and sourced liquid–vapour ancillary reference.
+
 ## Verification & evidence
 
 - [Verification inventory](verification.md) maps each lab to its tests
