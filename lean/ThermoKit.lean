@@ -7,3 +7,5 @@ import ThermoKit.Statistics
 import ThermoKit.Finite
 
 import ThermoKit.MassiveContinuum
+
+import ThermoKit.IntrinsicTwoBandCarriers

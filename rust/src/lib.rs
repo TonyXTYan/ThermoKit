@@ -164,3 +164,5 @@ pub extern "C" fn thermo_liquid(
     };
     result.map_or(f64::NAN, |values| values[index])
 }
+
+pub mod intrinsic_two_band_carriers;
