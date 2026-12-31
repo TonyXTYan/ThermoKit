@@ -112,6 +112,7 @@ function shown() {
   $("view").value = look;
   $("labels").value = set.labels ?? "";
   pace.anew(); lagging();
+  sums = new Map(); steady = new Map();
   $("rate").value = RATES.indexOf(RATES.reduce((a, b) => (Math.abs(b - box.heatRate) < Math.abs(a - box.heatRate) ? b : a)));
   const small = Math.abs(box.platePower) > 0 && Math.abs(box.platePower) < 500; // heaters in gas need watts, a plate needs kilowatts
   Object.assign($("plate"), small ? { min: -100, max: 200, step: 10 } : { min: -4000, max: 20000, step: 500 });
@@ -330,7 +331,7 @@ function list() {
   }
 }
 /** The numbers beside the sensors and in the list are the mean of all steps since they last changed, five times a second, since a single square jumps too fast to read. */
-let sums = new Map(), steady = new Map();
+let sums = new Map(), steady = new Map(), touch = 0;
 function gather(now) {
   now.forEach(({ value }, n) => {
     const { id, x, y } = sensors[n], was = sums.get(id), it = was?.x === x && was.y === y ? was : { x, y, sum: 0, n: 0 };
@@ -339,6 +340,8 @@ function gather(now) {
   });
 }
 function settle() {
+  if (!sums.size && touch === run.box.touched) return; // the box stands still, and nobody has changed it
+  touch = run.box.touched;
   steady = new Map([...sums].filter(([, it]) => it.n).map(([id, { x, y, sum, n }]) => [id, { x, y, value: sum / n }]));
   sums = new Map();
 }
