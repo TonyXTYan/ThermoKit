@@ -1,0 +1,3 @@
+# Finite hard-wall box spectrum and DOS reference
+
+Scoped draft for #41. Exact bounded 1–3D rectangular Dirichlet box, integer inverse-square weights and positive mode indices, shell degeneracy and exact complete-through index, cumulative counts and finite-width DOS, factorized single-particle Gaussian partition and mathematical omitted-tail bounds; leading Weyl continuum comparator explicitly not exact finite count. Distinct from #59 supplied-level canonical and #53 finite grand-canonical. JS/Rust actual, independent Python/SymPy/Julia, Lean exact enumeration and conditional bounds, optional Wolfram source. No continuum BE/FD/BEC, no N-body cutoff claim, no production UI, Pages or merge. Estimate 35–50 minutes.
