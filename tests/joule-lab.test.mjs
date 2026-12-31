@@ -1,12 +1,17 @@
 // The page of the Joule Box, without a browser: its panel is the shared one, and undo gives back exactly what was there.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { changed } from "../js/lab-panel/take.mjs";
 import { looks } from "../js/lab-panel/looks.js";
 import { start } from "../js/joule-scenes.js";
 import { matter, WALL, WATER, LID, SHARDS } from "../js/joule-data.js";
 import { colours, dressing, paint } from "../labs/joule-box/draw.js";
+import { label } from "../labs/joule-box/graph.js";
+import { Pace } from "../labs/joule-box/pace.js";
+import { Steady } from "../labs/joule-box/steady.js";
 import { heatAlong } from "../labs/joule-box/brush.js";
 import { JouleBox } from "../js/joule-box.js";
 import { fresh, linked, settings, settled } from "../labs/joule-box/settings.js";
@@ -35,10 +40,46 @@ test("Undo and links keep the settings that belong to the box", () => {
   assert.equal(link(set), "plate=5000&load=2&edge=bath&squares=many");
   assert.equal(link(settings(new URLSearchParams(link(set)))), link(set));
   assert.equal(link(fresh(set)), "squares=many");
+  assert.equal(link(fresh(settled(set, { labels: "on" }))), "squares=many&labels=on");
+  assert.deepEqual(["on", "off", ""].map((it) => link(settings(new URLSearchParams({ labels: it })))), ["labels=on", "", ""]);
   set = pile.pop();
-  assert.deepEqual([set.squares, link(set)], ["usual", "load=2&edge=bath"]);
+  assert.deepEqual([set.squares, link(set)], [undefined, "load=2&edge=bath"]);
   assert.equal(link(settings(new URLSearchParams("heat=1e9&plate=x&load=-3&edge=up&squares=all"))), "heat=240&load=0");
   assert.throws(() => { "use strict"; set.squares = "few"; });
+});
+
+test("No function of the page is hidden by a number of the same name", () => { // nothing here runs the page, and one such name stopped it as soon as the pointer came over the box
+  const code = readFileSync(new URL("../labs/joule-box/lab.js", import.meta.url), "utf8"), names = [...code.matchAll(/^(?:const (\w+) = \([^)]*\) =>|(?:async )?function (\w+))/gm)].map((it) => it[1] ?? it[2]);
+  assert.ok(names.includes("draw") && names.includes("brushWidth"));
+  const inside = code.split("\n").filter((line) => /^\s/.test(line)).flatMap((line) => [...line.matchAll(/\b(?:const|let) ([^;]*)/g)].flatMap(([, all]) => [...all.matchAll(/(?:^|, )(\w+)(?= =|,|$)/g)].map((it) => it[1])));
+  assert.deepEqual(names.filter((it) => inside.includes(it)), []);
+});
+
+// Its front page had cards with the same name as the column of tools, and their rules squeezed the tools into half of it. After the same test in CMKit.
+test("The site's own style sheets style no class of the panel or of the lab", () => {
+  const bare = css => css.replace(/\/\*[\s\S]*?\*\//g, ''), named = text => [...text.matchAll(/\.([a-z][\w-]*)/g)].map(it => it[1]);
+  const selectors = css => [...bare(css).matchAll(/([^{};]+)\{/g)].map(it => it[1].trim()).filter(it => it && !it.startsWith('@'));
+  /** Each selector of a list by itself, and `:is(a, b) c` as `a c` and `b c`. */
+  const each = text => {
+    const open = /:(?:is|where)\(([^()]*)\)/.exec(text);
+    if (open) return open[1].split(',').flatMap(one => each(text.slice(0, open.index) + one.trim() + text.slice(open.index + open[0].length)));
+    return text.replace(/:not\([^()]*\)/g, '').split(',').map(it => it.trim());
+  };
+  const folder = fileURLToPath(new URL('../js/lab-panel', import.meta.url)), labs = [join(folder, '../../labs/joule-box')];
+  const sources = [...readdirSync(folder).map(it => join(folder, it)), ...labs.flatMap(at => readdirSync(at).map(it => join(at, it)))].filter(it => /\.(js|css|html)$/.test(it)).map(it => readFileSync(it, 'utf8'));
+  const own = new Set(sources.flatMap(text => [
+    ...[...text.matchAll(/(?:className(?: =|:)|class=|classList\.\w+\()\s*["'`]([\w -]+)/g)].flatMap(it => it[1].split(' ')),
+    ...(/^\s*(\/\*|<)/.test(text) ? selectors(/<style>([\s\S]*?)<\/style>/.exec(text)?.[1] ?? (text.startsWith('<') ? '' : text)).flatMap(named) : []),
+  ]));
+  for (const name of ['lab-bench', 'lab-tools', 'panel', 'stage', 'bar', 'play', 'which']) assert.ok(own.has(name), name);
+  const pages = join(folder, '../../tools/pages'), found = [];
+  for (const file of readdirSync(pages).filter(it => it.endsWith('.css'))) {
+    for (const one of selectors(readFileSync(join(pages, file), 'utf8')).flatMap(each)) {
+      const names = named(one).filter(it => it !== 'lab'); // the page's own name for the place where a lab stands
+      if (names.length && !/#/.test(one) && names.every(it => own.has(it))) found.push(`${file}: ${one}`);
+    }
+  }
+  assert.deepEqual(found, []);
 });
 
 test("The heat gun warms all of its way, gives what it says, and never more than 50 K at once", () => {
@@ -116,4 +157,57 @@ test("The page's own rules for sections don't move the lab", () => {
   const css = readFileSync(new URL("../labs/joule-box/lab.css", import.meta.url), "utf8");
   assert.match(css, /^#lab \{[^}]*\bpadding: 0;/m); // base.css gives every section with an id 40 pixels of room, and the picture would stick out below the window
   assert.match(css, /^#news \{[^}]*\bbottom: calc\(var\(--strip/m); // what the lab says stands over the bar for the time, not on it
+});
+
+test("The page says when the box is slower than the clock, and stops when it isn’t", () => {
+  const pace = new Pace(), go = (seconds, rate, asked = 1) => { for (let t = 0; t < seconds; t += 1 / 50) pace.took(1 / 50, rate / 50, asked / 50); return pace.words; };
+  assert.equal(go(0.5, 0.1), "", "the first steps are always slow");
+  assert.equal(go(5, 0.31), "Runs at 0.3× real time");
+  assert.equal(go(8, 0.04), "Runs at 0.04× real time");
+  assert.equal(go(9, 0.93), "Runs at 0.9× real time", "it doesn’t come and go at the edge");
+  assert.equal(go(9, 1), "");
+  assert.equal(go(9, 0.95), "");
+  assert.equal(go(9, 0.25, 0.25), "", "slow motion was asked for");
+  assert.equal(go(9, 1.3, 2), "Runs at 1.3×, not 2×");
+  pace.anew();
+  assert.equal(pace.words, "");
+});
+
+test("Labels at the sensors stay on the picture and off each other", () => {
+  const c = { canvas: { width: 400, height: 200 }, measureText: (words) => ({ width: 8 * words.length }), fillRect() {}, fillText() {} }, places = [[20, 100], [30, 100], [40, 104], [395, 100], [390, 3], [200, 199], [205, 190]], taken = [];
+  for (const [x, y] of places) taken.push(label(c, "1.234 atm", 0, x, y, 1, true, taken));
+  for (const a of taken) {
+    assert.ok(a.left >= 0 && a.top >= 0 && a.left + a.w <= 400 && a.top + a.h <= 200);
+    for (const b of taken) assert.ok(a === b || a.left >= b.left + b.w || b.left >= a.left + a.w || a.top >= b.top + b.h || b.top >= a.top + a.h);
+  }
+});
+
+test("A sensor shows the mean of the last steps, and nothing from before a hand changed the box", () => {
+  const steady = new Steady(), at = { id: 1, x: 3, y: 4 }, sees = (touched, x = 3) => steady.of({ ...at, x }, touched, () => "now");
+  const step = (value, before, after = before, x = 3) => { steady.begin(before); steady.take([{ ...at, x, value }], after); };
+  assert.equal(sees(0), "now", "nothing read yet");
+  step(1, 0); step(2, 0); step(null, 0);
+  assert.equal(sees(0), "now");
+  steady.show();
+  assert.equal(sees(0), 1.5);
+  steady.show(); steady.show();
+  assert.equal(sees(0), 1.5, "the box stands still");
+  step(5, 0); // a step, then the box is paused and heated by hand before the next look
+  steady.show();
+  assert.equal(sees(1), "now");
+  steady.show();
+  assert.equal(sees(1), "now");
+  step(6, 1);
+  assert.equal(sees(1), "now", "a step on, the mean from before the hand is not back");
+  steady.show();
+  assert.equal(sees(1), 6);
+  step(100, 1); step(8, 2); step(10, 2); steady.show(); // a hand in the middle of the window
+  assert.equal(sees(2), 9);
+  step(1, 2, 7); step(3, 7, 12); steady.show(); // the plate changes the box in every step, and is no hand
+  assert.equal(sees(12), 2);
+  assert.equal(sees(12, 9), "now", "it was moved");
+  step(1, 12); step(8, 12, 12, 9); steady.show();
+  assert.equal(sees(12, 9), 8, "from its new place alone");
+  steady.anew();
+  assert.equal(sees(12, 9), "now");
 });

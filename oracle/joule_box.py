@@ -153,6 +153,16 @@ def formulas():
     zero["energy left by gas that streams out"] = sp.diff(left, F) + (1 + g1) * left / (1 - F)
     e, x = sp.symbols("e x", real=True)
     zero["entropy of one phase"] = sp.diff(zc + ac * sp.log(T) + bc * T, T) - sp.diff(e + ac * T + bc * T**2 / 2, T) / T
+    # Water into dry grounds, n dx/dt = (K/mu)(D/x + rho g), with x(0) = 0 (Green and Ampt 1911): the time to get to x.
+    K, mu, n, D, rg, X = sp.symbols("K mu n D rg X", positive=True)
+    when = n * mu / (K * rg) * (X - D / rg * sp.log(1 + rg * X / D))
+    zero["how fast a wet front moves"] = sp.simplify(sp.diff(when, X) - n * mu / (K * (D / X + rg)))
+    zero["and that it starts at the surface"] = when.subs(X, 0)
+    # The soluble part s of a first, in water that takes at most M: ds/dt = -(s/tau)(1 - (a - s)/M).
+    A, M, tau = sp.symbols("A M tau", positive=True)
+    s = A * (1 - A / M) / (sp.exp((1 - A / M) * t / tau) - A / M)
+    zero["how coffee dissolves"] = sp.simplify(sp.diff(s, t) + s / tau * (1 - (A - s) / M))
+    zero["and that it starts with all of it"] = sp.simplify(s.subs(t, 0) - A)
     for name, it in zero.items():
         if sp.simplify(sp.expand(it)) != 0:
             raise SystemExit(f"{name}: {sp.simplify(it)} is left over")

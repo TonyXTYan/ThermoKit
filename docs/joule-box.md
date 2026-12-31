@@ -114,7 +114,69 @@ grains by Darcy's law.
 The scheme spreads sharp edges over a few squares, as every first-order one does. Think of it as mixing.
 
 Bubbles in a liquid, and gas that is shut in, are bodies with one pressure each. Water moves from where its
-pressure is high to where it is low, which keeps levels even.
+pressure is high to where it is low, which keeps levels even. Small shut pockets are solved to 0.3 Pa: what is left over in
+one rings, louder with every step, and water would creep up against its pressure.
+
+## Finer squares
+
+Squares are 1 cm wide. **Squares** in the settings cuts each into 4 of ½ cm, 9 of ⅓ cm or 16 of ¼ cm: the same box with the same masses and energies, in more
+detail. The moka pot starts with ½ cm and with the box close round it, since its pipe is only 2 cm wide. What stands for a real size, like the still layer at a surface, the glass of a pot or a large bubble, stays as large in centimetres.
+
+With **Box** at *Large, for a fast computer* the scene is another, larger pot that fills the box, drawn at the size of the squares and not cut from squares of 1 cm: a sloping
+boiler with a copper base and a valve, a funnel that widens into the basket, a column with a cap and two side openings, a spout, a lid and a handle. In a box of 178 × 112 cm it is
+1.7 times as high as the usual one, so it is about 215 squares high with ½ cm, and its pipe is 8 wide where the usual one has 4. The plate gets more power, as the water it has to heat grows with the
+square of the size. It starts with hot water, at 90 °C, which saves a few hundred steps. With squares of 1 cm it brews at up to 2.2 atm. With ½ cm it has 80,000 squares, about three times as many as the usual pot.
+
+In code, `start("moka", { fine: 2 })` does it for a scene and `box.refined(2)` for any box that hasn't started yet.
+
+A liquid moves by whole squares, and that shows most in small shut spaces. When one square of volume $V_1$ leaves the pot, its gas of volume $V$ spreads and the pressure drops by
+
+```math
+\Delta p\approx\gamma p\,V_1/V .
+```
+
+So a graph of the pressure has teeth. In the moka pot each half of the boiler has about 100 cm² of gas, so they are 1,400 Pa high with squares of 1 cm. With ½ cm they are
+310 Pa, about a quarter. What the pressure needs over the weight of the water that it holds up falls to a third. The price is time: a step takes about 5 times as long with ½ cm,
+12 with ⅓ and 25 with ¼.
+
+## Water through coffee
+
+A square with ground coffee or a sieve holds its solid, water in the pores, and gas in what is left of them. Coffee is a bed of 400 kg/m³: 30 % solid,
+34 % pores inside the grains and 36 % between them. The volume that seeps through an area $A$ follows Darcy's law with the viscosity of water at its temperature,
+
+```math
+Q=\frac{KA}{\mu(T)}\,\frac{\psi_1-\psi_2}{d},\qquad\psi=p+\rho gz .
+```
+
+- **Full squares** take in as much as they give, and that sets their pressure. All of them are solved together.
+- **Others** have the pressure of the gas in them less the suction of the pores. Gas seeps so easily that its own pressure is taken to be in balance.
+- **Water comes out** only where its pressure is above that of the gas outside. The pores inside the grains keep theirs, so spent coffee stays wet.
+- **It boils** in the pores where the pressure falls below that of its vapour.
+
+$K=4\times10^{-13}$ m². In moka pots 0.7 to 4, 9 and 23 times $10^{-13}$ m² have been measured, so your own pot may take a fifth or six times as much pressure.
+
+The reactions that make the taste happen in the roaster. In the pot, what is soluble comes out of the grains by diffusion, and that needs no chemistry:
+
+```math
+\frac{ds}{dt}=-\frac{s}{\tau(T)}\left(1-\frac{c}{c_{\max}}\right),\qquad\tau(T)=42\ \mathrm{s}\times\frac{363\ \mathrm{K}}{T}\,\frac{\mu(T)}{\mu(363\ \mathrm{K})}.
+```
+
+$s$ is what is left of the 30 % that dissolves, $c$ its concentration in the pores and $c_{\max}=212$ kg/m³. The dissolved part goes with the water from there on. It weighs and warms nothing.
+
+How strong the cup gets, and how much of the grounds ends up in it, after 720 s with the pot off the heat. This is the usual pot in the box that the page opens, 73 × 66 cm, with the seeds from 5 on.
+The cup is all water above the coffee, that in the column included. After ± stands how much single runs differ, since boiling is partly down to chance:
+
+| Squares | Runs | Water in the cup | Share of the grounds | Strength |
+|---|---|---|---|---|
+| 1 cm | 6 | 3.41 ± 0.04 kg | 28.1 ± 0.4 % | 3.58 ± 0.03 % |
+| ½ cm | 6 | 3.08 ± 0.09 kg | 27.6 ± 0.3 % | 3.88 ± 0.12 % |
+| ⅓ cm | 4 | 2.87 ± 0.06 kg | 28.3 ± 0.2 % | 4.26 ± 0.06 % |
+
+How much of the grounds dissolves hardly depends on the squares. How much water comes over does: it falls with every finer size, so the strength still climbs, and has **not settled** at ⅓ cm. Part of the
+reason is that the water leaves a shallow layer in whole squares, and a larger square takes more of it along. In a box of 80 × 72 cm, four runs at ½ cm gave 3.85 ± 0.06 %, so the box matters little.
+Both numbers lie above the 3.4 % and 22 % measured for a fine grind, so the model isn't confirmed by them. The pot comes off the heat when the first quarter of a kilogram has come over the top, whatever the squares.
+
+Left out: grounds don't swell or shift, one rate stands for fines and coarse grains alike, and the suction of 1 kPa is a cautious guess. Oils, acids and aroma are not told apart.
 
 ## Sensors
 
@@ -123,6 +185,13 @@ move it. Drop it outside the box to take it away. The list under each graph has 
 Enter puts a sensor down or picks it up, and Delete takes it away. Undo brings sensors back and leaves the box as it is. A link carries them.
 A line starts when its sensor does, and has a gap wherever there is nothing to read.
 
+Single squares ring, above all in boiling water, and a real gauge would not follow that. So a point on a graph is the mean of the readings since the last one, and
+the paler band behind the line goes from the lowest to the highest of them. When there are too many points, two become one, and the band still has both extremes.
+**Save the log as a table** gives a CSV file with the two clocks, and mean, lowest and highest for each sensor.
+
+With **Sensors** at **With what they read**, in the settings for the look, each one has its temperature or pressure beside it in the picture, also in a picture that you save. That number and the one in the
+list are the mean of all steps since they last changed, five times a second.
+
 What a pressure sensor reads:
 
 - **In gas:** $p=\sum_k m_kR_kT/V$ of its own square, the pressure that the model moves the gas with.
@@ -130,9 +199,10 @@ What a pressure sensor reads:
   where a liquid boils and which way it goes. A boiling surface rings, so the sensor takes the middle one of all surfaces of that liquid.
 - **In a bubble:** that of the liquid beside it. Surface tension is left out. It would add about 30 Pa to a bubble of 1 cm.
 - **Between grains:** that of the air there, and not the weight of the heap.
+- **In coffee or a sieve:** that of the water where the pores are full, and else that of the air in them.
 - **In a solid:** nothing. The squares carry no stress, so there is no such number in the model. Falling and splashing liquid has none either.
 
-The push of moving liquid, $\tfrac12\rho v^2$, is left out. Water moves by whole squares, which are worth 1 hPa each, so a level can lag behind the pressure by some of them.
+The push of moving liquid, $\tfrac12\rho v^2$, is left out. Water moves by whole squares, which are worth 1 hPa for each centimetre, so a level can lag behind the pressure by some of them.
 
 ## Lids, walls and ensembles
 
@@ -185,9 +255,9 @@ At 1× everything is to scale. **Same heat, two boxes** runs like that.
 - **Ice in warm water.** Work out the end first: $m_wc_w(T_w-T)=m_i\left[c_i(T_m-T_i)+L+c_w(T-T_m)\right]$. Then compare it with the line on the graph.
 - **Steam lifts a weight.** Double the weight. How much hotter does the water have to be? The equation for $d\ln p_s/dT$ above gives it.
 - **Moka pot.** The water starts up the pipe long before it boils. The air that is shut in, $V_0$ at $T_0$, has to make room for the water that has left, $V_w$, so
-  $\frac{p_0V_0}{V_0+V_w}\frac{T}{T_0}+p_s(T)=p_0+\rho gH$, with $H$ from the water below to the end of the pipe. That gives 74 °C for half of the water and 84 °C for all of it, if the air
-  is as hot as the water. In the box it is cooler, so the water has to get hotter. Put a sensor in the air, and see how little pressure it takes. A real pot
-  needs more, since the water has to get through the coffee. Water doesn't soak through grains in this model, so there is none in the pot.
+  $\frac{p_0V_0}{V_0+V_w}\frac{T}{T_0}+p_s(T)=p_0+\rho gH$, with $H$ from the water below to the end of the pipe. Then the water meets the coffee, and
+  that takes ten times as much pressure as the climb. Put a sensor in the grounds, and watch the pressure fall from square to square. How does the coffee change from the first drops to the last, and why?
+  For a pour that is all as strong, what would you do with the heat?
 - **Why ponds freeze from the top.** Wait until the ice is a few squares thick, and look at the bottom.
 - **How long can it burn?** Rub out a hole at the bottom of the glass and one at the top. Which one matters?
 
@@ -200,7 +270,7 @@ At 1× everything is to scale. **Same heat, two boxes** runs like that.
 | | Energy of the gases from 27 to 1,900 °C, ethanol to 1,200 °C | 1 to 2 %, carbon dioxide 8 %, ethanol 5 % |
 | | Heats of burning | Exact against the heats of formation, wood gas 0.3 % |
 | | Flame temperatures at constant volume, with nothing falling apart | 5 to 6 % too cold, since a straight line for $c(T)$ rises too far above 2,200 K |
-| [The same file with SymPy](../oracle/joule_box.py) | The formulas for heat between two squares, $T(U)$, $p_s(T)$, work without heat, gas streaming out, and $ds=du/T$ | Exact |
+| [The same file with SymPy](../oracle/joule_box.py) | The formulas for heat between two squares, $T(U)$, $p_s(T)$, work without heat, gas streaming out, $ds=du/T$, how a wet front moves, and how coffee dissolves | Exact |
 | [Lean](../lean/ThermoKit/JouleBox.lean) | 11 theorems about single steps | Exact arithmetic |
 | [Tests of the model](../tests/joule-box.test.mjs) | Copper bar against the diffusion equation, latent heat, $Q/C_v$ and $Q/C_p$, boiling under a weight, still air, angle of repose, entropy | Limits in the tests |
 | [Scenes](../tests/joule-scenes.test.mjs), [their shapes](../tests/joule-sizes.test.mjs), [fire](../tests/joule-fire.test.mjs) | Energy, atoms and the range of temperatures in every scene, then with big brushes of the hottest and the coldest matter one over another | Energy to 0.05 J of some 10⁵, atoms to 10⁻⁸ kg |
@@ -208,7 +278,18 @@ At 1× everything is to scale. **Same heat, two boxes** runs like that.
 | | $p/p_0$ against $T/T_0$ in air that is shut in | 0.3 % |
 | | Under a weighted lid, on average | 1 % |
 | | Over water at 120 °C in a closed box, against CoolProp's steam and the air | 5 %, of which up to 4 % is the vapour pressure |
-| | In the moka pot, against the column that it holds up | 0 to 10 hPa more |
+| [Coffee](../tests/joule-coffee.test.mjs) | How far water gets into a dry bed, against the closed form of Green and Ampt with the pressure at each moment, for squares of 1 and ½ cm | 2 % |
+| | Flow through a full bed, against Darcy's law | 1 % |
+| | Pressure of the air in dry grounds between 2 and 1 atm, against a straight line | 0.1 % |
+| | Water in the pores while far more goes through than they hold: what they keep, and what fits | None lost, none too much |
+| | What dissolves, against the closed form (a logistic curve) at 20 and 90 °C | 2 % |
+| | Coffee and water that go in, against what is there at the end | 10⁻¹² |
+| [Moka pot](../tests/joule-moka.test.mjs) | Pressure in the boiler, against the column that it holds up | 31 hPa more, and 10 with squares of ½ cm |
+| | Share of the grounds that ends up in the cup, 23 to 27 % for squares from 1 to ¼ cm | Measured: 22 % for a fine grind, 11 to 27 % over all pots |
+| | Strength of the coffee, **3.7 to 5.5 %: it depends on the squares** | Not a confirmed match. Measured: 3.4 % for a fine grind |
+| [The two kinds of loops](../tests/joule-kernel.test.mjs) | One step in Rust against the same step in JavaScript, in every scene | The same to the last digit, apart from the pressure: 20 Pa |
+| [Files and logs](../tests/joule-files.test.mjs) | Every scene from its file, against the same scene that went on | The same to the last digit |
+| | Files that are damaged or made up, in some 40 ways | All turned down |
 | [Long runs](../tests/joule-long-a.test.mjs) | The four wildest scenes for ten seconds | No square hotter, colder or harder pressed than heat and work can make it |
 
 The Lean theorems say that heat between two squares never makes one pass the other and never lowers the entropy, for constant heat capacities;
@@ -220,6 +301,14 @@ No Wolfram Language is used here. The page was tried in a stand-in for a browser
 node --test tests/joule-*.test.mjs
 python3 oracle/joule_box.py
 ```
+
+## Keep a box
+
+**Save the box** in the canvas settings gives a file with everything in it, and **Open a box** brings it back. You can also drop the file on the picture. The box then goes on
+to the last digit as it would have, in a browser that runs the same loops, and Undo brings back the one that was there before. The log starts anew. **Save the picture** gives a PNG.
+
+[js/joule-file.js](../js/joule-file.js) writes and reads these files. A file can come from anyone, so every number in it has to be in its range and every name has to be one
+that the lab knows. If not, nothing is opened.
 
 ## Use the model elsewhere
 
@@ -236,20 +325,34 @@ for (let n = 0; n < 1200; n++) box.step(); // ten seconds
 console.log(box.energyCount(), box.disorder());
 ```
 
-Lengths are in squares, everything else in SI units. `box.T`, `box.P`, `box.m` and `box.g` hold the state, and
+Lengths are in squares, everything else in SI units. `new JouleBox({ dx: 0.005 })` has squares of ½ cm. `box.T`, `box.P`, `box.m` and `box.g` hold the state, and
 `box.save()` with `box.load(saved)` bring a box back to the last digit. `paint` in
 [labs/joule-box/draw.js](../labs/joule-box/draw.js) turns a box into pixels without a browser, as for a slide or a film.
 
 ## Speed
 
-A second of the box takes 120 steps, so it keeps up with the clock while a step takes less than 8.3 ms. With 128 by 80 squares
-under Node.js 22 on one 2.1 GHz server core, a quiet scene takes 5 to 8 ms and the wildest ones 13 to 20. Where a computer can't keep up, the box
-runs slower and no less exactly. Phones and browsers have not been timed.
+A second of the box takes 120 steps, so it keeps up with the clock while a step takes less than 8.3 ms. Where a computer can't, the box runs slower and no less exactly, and a sign
+in the corner of the picture says how fast: "Runs at 0.3× real time". Larger squares, or a smaller box, help most.
 
-The time goes mostly to the pressure (about a quarter) and to the gas that moves (a fifth to a third). One sweep of the pressure solver, written in Rust and compiled to WebAssembly, took
-10 µs against 22 µs in JavaScript. If everything of that kind gained as much, a step would be about 1.4 times faster, for a second copy of the
-physics to keep in agreement. So it stays in one language for now. A graphics card would gain little at this size:
-grains, liquids and bubbles move one after another, and that part would have to wait for the card in every step.
+The slow loops are written in [Rust](../rust/joule/src/lib.rs) and compiled to WebAssembly with SIMD: the pressure, the wind and what it carries, conduction, and the water in a bed.
+All arrays of a box lie in the memory of its own instance, so nothing is copied. Milliseconds for a step under Node.js 22 on one 2.1 GHz server core:
+
+| | In JavaScript alone | With the kernel |
+|---|---|---|
+| Usual moka pot, ½ cm, 104 × 132 squares, while it brews | 103 | 30 |
+| Large moka pot, ½ cm, 356 × 224 squares, while it brews | 611 | 174 |
+| The other scenes, 128 × 80 squares | 6 to 24 | 3 to 11 |
+
+Browsers and phones have not been timed, and neither has drawing.
+
+The same loops are there in JavaScript, for a browser without WebAssembly SIMD, and with `new JouleBox({ fast: false })`. [Tests](../tests/joule-kernel.test.mjs) hold the two against each other in every scene.
+Conduction and the water in the bed come out the same to the last digit. The pressure is solved in single precision, four squares at a time, on what is still missing, and what is left over
+is worked out in double precision. So it is as good as in JavaScript, to half a pascal in a square on average, but not the same number. A box therefore goes on to the last digit only with the same loops.
+
+The pressure alone is now a sixth of a step in the large pot. So a graphics card that solved it in no time would make a step at most 1.2 times as fast, and the rest would have to wait for the card three or four times in each step.
+That bound comes from the times above. No graphics card was tried.
+
+`node tools/joule-wasm.mjs` builds [js/joule-wasm.js](../js/joule-wasm.js) from the Rust, with Rust 1.85.1. CI builds it again and compares the bytes.
 
 ## Sources
 
@@ -259,6 +362,11 @@ grains, liquids and bubbles move one after another, and that part would have to 
 - Wood: I. Milosavljevic, V. Oja and E. M. Suuberg, *Ind. Eng. Chem. Res.* **35**, 653 (1996), for the heat of pyrolysis of cellulose.
 - Film boiling: P. Spiegler, J. Hopenfeld, M. Silberberg, C. F. Bumpus and A. Norman, *Int. J. Heat Mass Transfer* **6**, 987 (1963).
 - Water near 4 °C: B. Gebhart and J. C. Mollendorf, *Deep-Sea Research* **24**, 831 (1977).
+- Moka pots: L. Navarini and others, *Appl. Therm. Eng.* **29**, 998 (2009), C. Gianino, *Am. J. Phys.* **75**, 43 (2007), and W. D. King, *Am. J. Phys.* **76**, 558 (2008), for the permeability, as quoted by
+  A. R. Corrochano and others, [*J. Food Eng.* **150**, 106 (2015)](https://research.birmingham.ac.uk/en/publications/a-new-methodology-to-estimate-the-steady-state-permeability-of-ro), who also give the density of the solid and the pores in the grains.
+  Strength and yield of real ones: *Appl. Sci.* **16**, 10474 (2026).
+- What dissolves and how fast: K. M. Moroney and others, [*Chem. Eng. Sci.* **137**, 216 (2015)](https://researchrepository.ul.ie/server/api/core/bitstreams/265842cc-fa84-4a4d-ab2e-01860768631f/content).
+- Water into dry soil: W. H. Green and G. A. Ampt, *J. Agric. Sci.* **4**, 1 (1911).
 - Flame speeds: I. Glassman and R. A. Yetter, *Combustion*, 4th ed. (2008), appendix F. Least oxygen: NFPA 69.
 
 The idea comes from falling-sand games such as The Powder Toy. No code, data or pictures were taken from them.

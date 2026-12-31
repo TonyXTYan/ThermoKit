@@ -15,3 +15,6 @@ examples/texcast/build/
 __pycache__/
 *.py[co]
 .pytest_cache/
+
+# Rust builds
+/rust/**/target/

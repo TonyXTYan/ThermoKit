@@ -90,7 +90,7 @@ function volatile(it) {
 const phase = (rho, a, b, k, more) => ({ rho, a, b, k, ...more });
 
 export const NONE = 0, WALL = 1, WATER = 2, SAND = 3, STONE = 4, COPPER = 5, IRON = 6, LEAD = 7, GLASS = 8,
-  NITROGEN = 9, DRYICE = 10, ETHANOL = 11, WOOD = 12, COAL = 13, PLATE = 14, SHARDS = 15, LID = 16;
+  NITROGEN = 9, DRYICE = 10, ETHANOL = 11, WOOD = 12, COAL = 13, PLATE = 14, SHARDS = 15, LID = 16, COFFEE = 17, SIEVE = 18;
 
 const list = [
   null,
@@ -127,6 +127,14 @@ const list = [
   plain({ name: "shards", words: "Broken glass", pack: 0.5, Tm: 1000, L: 0, S: 700,
     solid: phase(2500, 690, 0.5, 0.3, { rise: 1, run: 1 }), liquid: phase(2500, 1190, 0, 1.5, { flow: 0.1 }) }),
   { name: "lid", words: "Lid", fixed: true, inert: true, solid: phase(2000, 0, 0, 0) }, // its weight is in the model, and it lets no heat through
+  // `porous`: the permeability K in m², the part of the pores that never lets its water go, and the suction of the rest in Pa.
+  // Ground coffee: solid 1337 kg/m³, and 53 % pores inside the grains (Corrochano and others, J. Food Eng. 150, 106, 2015), so a bed of 400 kg/m³ is
+  // 70 % pores, 34 of them in the grains. K in a moka pot was measured as 0.7 to 4 × 10⁻¹³ (Navarini and others 2009), 9 × 10⁻¹³ (King 2008) and
+  // 23 × 10⁻¹³ (Gianino 2007). 30 % of it dissolves, at most 212 kg in a cubic metre of water, in 42 s for a fine grind (Moroney and others 2015).
+  // The suction, the heat capacity and the conductivity are round numbers. It doesn't burn here.
+  plain({ name: "coffee", words: "Ground coffee", pack: 0.3, porous: { K: 4e-13, hold: 0.48, suction: 1000 }, soluble: { part: 0.3, most: 212, tau: 42 }, S: 1000,
+    solid: phase(1337, 1600, 0, 0.1, { rise: 1, run: 1 }) }),
+  plain({ name: "sieve", words: "Metal sieve", fixed: true, pack: 0.5, porous: { K: 1e-11, hold: 0.02, suction: 0 }, S: 489, solid: phase(7874, 349, 0.336, 20, { rise: 1, run: 1 }) }),
 ];
 
 // Where energy counts from. Nothing measurable depends on it, as long as each chemical element has one zero. Here liquid water, oxygen,

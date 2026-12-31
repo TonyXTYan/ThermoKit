@@ -18,7 +18,7 @@
 .lab-bench .bar .clock { flex: none; min-width: 4.6em; font-size: 15px; text-align: right; color: var(--ink); }
 .lab-bench .bar .speed { flex: none; width: 72px; padding: 0 6px; }
 .lab-bench .bar .speed.on { color: var(--accent); border-color: var(--accent); }
-.lab-bench .bar .past { flex: 1 1 60px; min-width: 0; height: 44px; margin: 0 4px; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; }
+.lab-bench .bar .past { flex: 1 1 60px; min-width: 0; height: 44px; margin: 0 4px; background: none; border: 0; appearance: none; -webkit-appearance: none; cursor: pointer; }
 .lab-bench .past::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--accent) var(--done, 100%), var(--line) var(--done, 100%)); }
 .lab-bench .past::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--accent) var(--done, 100%), var(--line) var(--done, 100%)); }
 .lab-bench .past::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border: 3px solid var(--sheet, var(--paper)); border-radius: 50%; background: var(--accent); }
@@ -106,7 +106,7 @@
 .lab-gallery .all span { display: block; margin-top: 6px; line-height: 1.25; }
 .lab-gallery .all small { color: var(--soft); }
 /* --- the looks: the panel is a sheet of what the picture is on. looks.js has the colours of the picture. --- */
-[data-style="chalk"] { --paper: #1b3027; --sheet: #21392f; --well: #1a2e25; --ink: #f6f4ea; --text: #e4e6da; --soft: #c3cec4; --line: #456054; --edge: #7f968a; --accent: #fff08f; --corner: 3px; --script: "Chalkboard SE", "Segoe Print", "Comic Neue", cursive; }
+[data-style="chalk"] { --paper: #1d1f21; --sheet: #25272a; --well: #1c1e20; --ink: #f6f4ea; --text: #e5e6e3; --soft: #c7c9cb; --line: #4b4f54; --edge: #8b9096; --accent: #fff08f; --corner: 3px; --script: "Chalkboard SE", "Segoe Print", "Comic Neue", cursive; }
 [data-theme="light"] [data-style="chalk"] { --paper: #ffffff; --sheet: #fcfdff; --well: #eef4fa; --ink: #16181f; --text: #2c303a; --soft: #4a4f5c; --line: #c3d3e4; --edge: #6f7f93; --accent: #1c5fbd; --script: "STIX Two Text", "Times New Roman", serif; }
 [data-style="toys"] { --paper: #232a66; --sheet: #1b2150; --well: #141940; --ink: #ffffff; --text: #dfe3fb; --soft: #c3c8ee; --line: #3d4586; --edge: #7b83cf; --accent: #ffd93b; --corner: 14px; --script: ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", Nunito, system-ui, sans-serif; }
 [data-theme="light"] [data-style="toys"] { --paper: #ffffff; --sheet: #e2f2f9; --well: #f6fbfd; --ink: #15213d; --text: #26334f; --soft: #40506f; --line: #a9cfe0; --edge: #5f86a0; --accent: #b3203f; }

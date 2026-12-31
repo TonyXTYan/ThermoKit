@@ -251,7 +251,7 @@ const plain = {
 const CHALK = '"Chalkboard SE", "Segoe Print", "Comic Neue", "Bradley Hand", cursive', BOOK = '"STIX Two Text", "Times New Roman", serif', ROUND = 'ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", Nunito, system-ui, sans-serif', PLATE = '"Hoefler Text", "Baskerville", "Palatino Linotype", Palatino, serif';
 export const looks = {
   chalk: { name: 'Chalk and paper', dark: {
-    skin: drawn, board: true, font: CHALK, paper: '#21392f', ink: '#f6f4ea', soft: '#c3cec4', line: '#4b6357', ground: '#2c463b', edge: '#dcdfd2', shade: '#14241d', grid: 'rgb(255 255 255 / 0.07)',
+    skin: drawn, board: true, font: CHALK, paper: '#25272a', ink: '#f6f4ea', soft: '#c7c9cb', line: '#565a5f', ground: '#34373b', edge: '#dedfdd', shade: '#141517', grid: 'rgb(255 255 255 / 0.07)',
     colours: ['#ffc06a', '#8fd3f2', '#b7e07c', '#ff9fae', '#cdb8ff', '#fff08f', '#7fe0c4', '#f3f1e6'],
     glow: 'lighter',
   }, light: {

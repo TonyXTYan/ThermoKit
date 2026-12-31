@@ -9,18 +9,22 @@
 //   probes            squares to follow on the graph, [x, squares above the floor]; or a function of S
 //   gauges            the same for pressure sensors
 //   lights            a match at the start: { x0, x1, up, steps }; `fire` marks the scenes in which something burns
-//   until             s on the heat clock after which the plate and the heaters go off
+//   least             the smallest box that it fits in, where that is less than LEAST
+//   squares, fine     the size of the box and of its squares that suit it best, where that isn't the usual: see labs/joule-box/settings.js
+//   large             the same scene as it is drawn in a large box, of `from` cm² or more: its own build, plate, probes, gauges and until. `exact` in either
+//                     says that build gets the squares as they will be, with `fine` as its third argument, and not squares of 1 cm that are cut afterwards
+//   until             s on the heat clock after which the plate and the heaters go off, or a function of the box, S and `fine` that says when
 //   foresee(box)      what a formula says the end will be, from the start: { words, T }, or T and `to` for a range
 
 import { JouleBox } from "./joule-box.js";
-import { WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, PLATE, DRYICE, ETHANOL, WOOD, H2, ATM, matter, energy, boilingPoint, vapourPressure } from "./joule-data.js";
+import { WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, PLATE, DRYICE, ETHANOL, WOOD, COFFEE, SIEVE, H2, ATM, matter, energy, boilingPoint, vapourPressure } from "./joule-data.js";
 
 export const SIZE = { W: 128, H: 80 };
 /** The smallest and the largest box, in squares of 1 cm, that every scene fits in. */
 export const LEAST = { W: 80, H: 72 }, MOST = { W: 240, H: 160 };
-/** How many squares, { W, H }, make a box of the shape of a picture of `width` by `height`, with about `squares` of them in all. */
-export function fitBox(width, height, squares = SIZE.W * SIZE.H) {
-  const shape = width / height, clip = (n, side) => Math.round(Math.min(MOST[side], Math.max(LEAST[side], n)));
+/** How many squares, { W, H }, make a box of the shape of a picture of `width` by `height`, with about `squares` of them in all. `least` is what the scene needs. */
+export function fitBox(width, height, squares = SIZE.W * SIZE.H, least = LEAST) {
+  const shape = width / height, clip = (n, side) => Math.round(Math.min(MOST[side], Math.max(least[side], n)));
   let W = clip(Math.sqrt(squares * shape), "W");
   const H = clip(W / shape, "H");
   W = clip(H * shape, "W");
@@ -28,6 +32,33 @@ export function fitBox(width, height, squares = SIZE.W * SIZE.H) {
 }
 
 const C = (t) => t + 273.15;
+
+/** The large moka pot is 100 units high, on a plate in a box of S. How many cm a unit is, and what is at x units right of its middle and y above the floor. */
+const potUnit = ({ w, h }) => Math.min((h - 3) / 100, (w - 4) / 80);
+/** Where places on it are in the box, in cm: [x, up]. */
+const onPot = (S, its) => its.map(([x, y]) => [Math.floor(S.c + x * potUnit(S)), Math.floor(y * potUnit(S))]);
+const between = (y, y0, y1, a, b) => a + (b - a) * Math.min(1, Math.max(0, (y - y0) / (y1 - y0)));
+function pot(x, y) {
+  const r = Math.abs(x), lower = between(y, 5, 50, 25, 18), upper = between(y, 50, 92, 18, 23);
+  if (y < 2) return r < 28 ? PLATE : 0;
+  // The column in the upper pot: up through its floor, with a cap, and an opening on each side under that.
+  if (y > 52 && y < 85 && r < 3.4) return y > 83 || (r > 1.7 && !(y > 77)) ? IRON : 0;
+  if (y > 47 && y < 53 && r < upper) return r < between(y, 47.5, 51.5, 13, 1.7) ? 0 : IRON;                            // its floor, over a dome where the coffee gathers
+  if (y < 50) {                                                                                                       // the boiler
+    if (y < 4) return r < 27.2 ? COPPER : 0;                                                                          // with a base that spreads the heat
+    if (r > lower) return r < lower + 2.2 ? IRON : x > 0 && r < lower + 4.5 && Math.abs(y - 32) < 1.6 ? COPPER : 0;      // and its valve, which stays shut
+    if (y > 37 && r > 14) return r < 15.7 || y > 45 ? IRON : 0;                                                       // the basket, and the ring that it hangs from
+    if (y > 37) return y < 38.5 || y > 45.5 ? SIEVE : COFFEE;
+    const tube = between(y, 30, 37, 1.7, 14);                                                                         // the funnel under it
+    if (y > 7 && r > tube && r < Math.min(tube + (y > 30 ? 2.8 : 1.7), 15.7)) return IRON;
+    return y < 24 ? WATER : 0;
+  }
+  if (y > 92) return r < between(y, 92, 97, 26, 4) && r > between(y, 92, 95, 23, 0) && y < 97 ? IRON : y > 97 && r < 2.5 && y < 100 ? WOOD : 0;   // the lid and its knob
+  if (x < 0 && y > 83) return r > between(y, 83, 92, 21.9, 29) && r < between(y, 83, 92, 24.1, 31.2) ? IRON : 0;              // the spout, open under the lid
+  if (r > upper && r < upper + 2.2) return IRON;
+  if (x > upper && x < 40 && y > 56 && y < 90 && (y > 86 || x > 36)) return x > 27 ? WOOD : IRON;                              // the handle
+  return 0;
+}
 
 /** The temperature at which everything in a closed box has as much energy as it has now, once it has evened out. */
 export function evened(box) {
@@ -171,21 +202,50 @@ export const scenes = [
     },
   },
   {
-    name: "moka", group: "Steam and pressure", title: "Moka pot", try: "Warm air and vapour press on the water until it climbs the pipe, well before all of it boils. There is no coffee in the way, so a few hundredths of an atmosphere will do. It comes off the heat before the end.",
-    box: { heatRate: 30 }, plate: 5000,
+name: "moka", group: "Steam and pressure", title: "Moka pot", try: "Warm air and vapour push the water up the funnel and through the coffee. The finer or deeper the grounds, the more pressure that takes. It comes off the heat as soon as the coffee starts to come. With Box at Large there is a bigger pot, in more detail.",
+    box: { heatRate: 30 }, plate: 5000, least: { W: 52, H: 66 }, squares: "few", fine: 2,
     build(box, { h, c }) {
-      const half = (y) => Math.round(y >= h - 30 ? 12 + 5 * (y - h + 30) / 28 : 12 + 4 * (h - 30 - y) / 28);
-      for (let y = h - 58; y < h - 2; y++) {
-        const n = half(y), lip = Math.max(0, h - 54 - y); // the lip that it pours over
-        box.fill(c - n - 2 - lip, y, c - n - lip, y + 1, IRON); box.fill(c + n, y, c + n + 2, y + 1, IRON);
-        if (y < h - 2 && y >= h - 18) box.fill(c - n, y, c + n, y + 1, WATER, C(20));
+      const up = (x0, y0, x1, y1, kind, ...more) => box.fill(c + x0, h - y1, c + x1, h - y0, kind, ...more); // from y0 to y1 above the floor
+      const half = (y) => Math.round(y <= 35 ? 17 - 5 * (y - 2) / 33 : 12 + 4 * (y - 35) / 28);
+      for (let y = 2; y < 64; y++) {
+        const n = half(y), lip = Math.max(0, y - 59); // the lip that it pours over
+        up(-n - 2 - lip, y, -n - lip, y + 1, IRON); up(n, y, n + 2, y + 1, IRON);
+        if (y < 17) up(-n, y, n, y + 1, WATER, C(20));
       }
-      box.fill(c + half(h - 54) + 2, h - 54, c + 24, h - 52, IRON); box.fill(c + 22, h - 52, c + 24, h - 36, IRON); // the handle
-      box.fill(c - 13, h - 31, c + 13, h - 29, IRON);
-      box.fill(c - half(h) - 2, h - 2, c + half(h) + 2, h, PLATE, C(20));
-      box.fill(c - 2, h - 48, c + 2, h - 4, IRON); box.fill(c - 1, h - 48, c + 1, h - 18, 0); box.fill(c - 1, h - 18, c + 1, h - 4, WATER, C(20));
+      up(half(59) + 2, 57, 24, 59, IRON); up(22, 41, 24, 57, IRON); // the handle
+      up(-half(0) - 2, 0, half(0) + 2, 2, PLATE, C(20));
+      up(-2, 4, 2, 23, IRON); up(-1, 4, 1, 17, WATER, C(20)); up(-1, 17, 1, 23, 0);    // the funnel
+      up(-11, 22, -1, 35, IRON); up(1, 22, 11, 35, IRON); up(-9, 23, 9, 33, 0);        // the basket in its neck
+      up(-half(35), 32, -9, 35, IRON); up(9, 32, half(35), 35, IRON); up(-9, 33, -1, 35, IRON); up(1, 33, 9, 35, IRON); // the floor of the upper pot
+      up(-9, 24, 9, 25, SIEVE, C(20)); up(-9, 25, 9, 31, COFFEE, C(20), { loose: false }); up(-9, 31, 9, 32, SIEVE, C(20));
+      up(-2, 35, 2, 54, IRON); up(-1, 33, 1, 54, 0);                                    // the column
     },
-    probes: ({ c }) => [[c - 9, 8], [c - 8, 31]], gauges: ({ c }) => [[c - 7, 25]], until: 360,
+    probes: ({ c }) => [[c - 9, 8], [c - 5, 28], [c - 8, 37]], gauges: ({ c }) => [[c - 13, 24], [c, 23]],
+    // When the first quarter of a kilogram has come over the top. A time would depend on the size of the squares: with smaller ones it starts later.
+    until(box, { h, c }, fine) {
+      let kg = 0;
+      for (let y = (h - 63) * fine; y < (h - 35) * fine; y++) for (let x = (c - 16) * fine; x < (c + 16) * fine; x++) if (x < (c - 2) * fine || x >= (c + 2) * fine) { const i = box.at(x, y); if (box.mat[i] === WATER) kg += box.m[i]; }
+      return kg > 0.25;
+    },
+    // The same pot, larger and with all its parts. Its water, its grounds and its plate grow with its size.
+    large: {
+      try: "The same as in the usual pot, with more squares along every length. It starts with hot water, at 90 °C, and comes off the heat as soon as the coffee starts to come. Look at its strength in the cup, square by square: the first coffee is by far the strongest.",
+      from: 11000, exact: true, plate: (S) => Math.min(20, Math.round(5 * potUnit(S) ** 2)) * 1000,
+      build(box, S, fine) {
+        const u = potUnit(S) * fine;
+        for (let y = 0; y < box.h; y++) for (let x = 0; x < box.w; x++) {
+          const kind = pot((x + 0.5 - S.c * fine) / u, (box.h - y - 0.5) / u);
+          if (kind) box.put(box.at(x, y), kind, C(kind === WATER ? 90 : 20), kind === WATER ? {} : { loose: false });
+        }
+      },
+      probes: (S) => onPot(S, [[-14, 12], [-6, 42], [-12, 55]]), gauges: (S) => onPot(S, [[-16, 34], [0, 34]]),
+      until(box, S, fine) {
+        const u = potUnit(S) * fine;
+        let kg = 0;
+        for (let y = Math.round(box.h - 92 * u); y < box.h - 53 * u; y++) for (let x = Math.round(S.c * fine - 24 * u); x < S.c * fine + 24 * u; x++) if (Math.abs(x + 0.5 - S.c * fine) > 3.4 * u) { const i = box.at(x, y); if (box.mat[i] === WATER) kg += box.m[i]; }
+        return kg > 0.5 * potUnit(S) ** 2;
+      },
+    },
   },
   {
     name: "lids", group: "Steam and pressure", title: "Same heat, two boxes", try: "The same air in both boxes gets the same heat. One lid is fixed, the other can rise. Which air gets hotter, and by how much?",
@@ -252,29 +312,31 @@ export const scenes = [
 
 const given = (it, S) => (typeof it === "function" ? it(S) : it) ?? [];
 
-/** A box with a scene in it, ready to run. `set` changes the options: heatRate, open, seed. */
-export function start(name, set = {}) {
-  const scene = scenes.find((it) => it.name === name) ?? scenes[0];
-  const box = new JouleBox({ ...SIZE, ...scene.box, ...set });
-  const S = { w: box.w, h: box.h, c: box.w >> 1 };
-  scene.build(box, S);
+/**
+ * A box with a scene in it, ready to run. `set` changes the options: heatRate, open, seed. `fine` cuts each square of 1 cm into that many
+ * across and down. Scenes are laid out in centimetres, so W, H, taps, lights, probes and gauges all stay in those.
+ */
+export function start(name, { fine = 1, ...set } = {}) {
+  const usual = scenes.find((it) => it.name === name) ?? scenes[0], { W, H } = { ...SIZE, ...usual.box, ...set }, S = { w: W, h: H, c: W >> 1 };
+  const scene = usual.large && W * H >= usual.large.from ? { ...usual, ...usual.large } : usual, cut = scene.exact ? fine : 1;
+  let box = new JouleBox({ ...scene.box, ...set, W: W * cut, H: H * cut, dx: 0.01 / cut });
+  scene.build(box, S, fine);
   box.platePower = typeof scene.plate === "function" ? scene.plate(S) : scene.plate ?? 0;
   for (let i = 0; i < box.N; i++) if (!box.out[i]) box.settle(i);
-  box.begin();
+  if (fine > cut) box = box.refined(fine); else box.begin();
   box.spent = false; // whether the heat has been turned off for good. In the box, so that a box that is put back knows it
-  const taps = given(scene.taps, S).map((tap) => ({ ...tap, left: tap.total })), lights = given(scene.lights, S);
+  const taps = given(scene.taps, S).map((tap) => ({ ...tap, left: tap.total })), lights = given(scene.lights, S), part = 1 / fine ** 2;
+  const within = (x, y, what) => { for (let b = 0; b < fine; b++) for (let a = 0; a < fine; a++) what(box.at(x * fine + a, y * fine + b)); }; // the squares of a square centimetre
   return {
-    scene, box, taps, probes: given(scene.probes, S), gauges: given(scene.gauges, S), foreseen: scene.foresee?.(box) ?? null,
+    scene, box, fine, taps, probes: given(scene.probes, S), gauges: given(scene.gauges, S), foreseen: scene.foresee?.(box) ?? null,
     step() {
-      for (const tap of taps) if (tap.left > 0 && box.steps % tap.every === 0) for (let x = tap.x; x < tap.x + tap.w && tap.left > 0; x++) {
-        const i = box.at(x, tap.y);
-        if (!box.mat[i]) { box.put(i, tap.kind, tap.T, { loose: true }); tap.left--; }
-      }
-      for (const { x0, x1, up, steps } of lights) if (box.steps < steps) for (let x = x0; x < x1; x++) {
-        const i = box.at(x, S.h - 1 - up);
-        if (!box.mat[i] && box.T[i] < 1500) box.warm(i, 0.3);
-      }
-      if (scene.until && box.heatTime > scene.until && !box.spent) { box.spent = true; box.platePower = 0; }
+      for (const tap of taps) if (tap.left > 0 && box.steps % tap.every === 0) for (let x = tap.x; x < tap.x + tap.w && tap.left > 0; x++) within(x, tap.y, (i) => {
+        if (!box.mat[i]) { box.put(i, tap.kind, tap.T, { loose: true }); tap.left -= part; }
+      });
+      for (const { x0, x1, up, steps } of lights) if (box.steps < steps) for (let x = x0; x < x1; x++) within(x, S.h - 1 - up, (i) => {
+        if (!box.mat[i] && box.T[i] < 1500) box.warm(i, 0.3 * part);
+      });
+      if (scene.until && !box.spent && (typeof scene.until === "number" ? box.heatTime > scene.until : box.steps % 8 === 0 && scene.until(box, S, fine))) { box.spent = true; box.platePower = 0; }
       box.step();
     },
   };

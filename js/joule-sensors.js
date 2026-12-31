@@ -5,9 +5,12 @@
 //
 // The model has a pressure in gas alone: of what is in the square, by the ideal-gas law. Liquid at rest gets it from there: its surface has that of
 // the gas on it, and a centimetre further down it is ρg·1 cm more. That is also what decides in the model where a liquid boils and which way it is pushed.
+// In the pores of ground coffee or a sieve it is what drives the water there.
 // Solids and grains have weight but no stress, so there is no number for them. Between grains a sensor reads the air.
 
+import { capacity } from "./joule-bed.js";
 import { G } from "./joule-box.js";
+import { matter } from "./joule-data.js";
 
 export const temperatureAt = (box, i) => (box.out[i] ? null : box.T[i]);
 
@@ -15,7 +18,7 @@ const seen = { stamp: new Int32Array(0), head: new Float64Array(0), queue: new I
 /** Whether liquid stands still enough for hydrostatics: it isn't in the air, as a drop or a jet, and there is no gas mixed into its square. */
 const rests = (box, i) => box.wet[i] && !box.out[i] && !(box.Vg[i] > 0) && Math.abs(box.vy[i]) < 0.4 && !(box.Vg[i + box.W] > 0 && !box.mat[i + box.W] && !small(box, i + box.W));
 /** A bubble. Its size is from the last time that the liquids moved. */
-const small = (box, i, most = 40) => box.sizes?.[box.label[i]] <= most;
+const small = (box, i, most = box.large) => box.sizes?.[box.label[i]] <= most;
 
 export function pressureAt(box, i) {
   const { W, V, mat, wet, out, Vg, P } = box;
@@ -30,6 +33,10 @@ export function pressureAt(box, i) {
     return { p: P[i], of: froth ? "the gas in the froth" : "gas" };
   }
   if (!mat[i]) return { p: P[i], of: "gas" };
+  if (matter[mat[i]].porous) { // what is in the pores, from how fast it seeps. What isn't yet known there is the pressure of the gas
+    const soaked = box.fog[i] >= 0.999 * capacity(box, i);
+    return { p: box.pore[i] > 0 ? box.pore[i] : P[i], of: soaked ? "the water in the pores" : "the air in the pores" };
+  }
   if (!wet[i]) return Vg[i] > 0 ? { p: P[i], of: "the air between the grains" } : { p: null, why: "a solid has no pressure here" };
   if (!rests(box, i)) return { p: null, why: "falling or splashing" };
   const p = still(box, i);
@@ -42,7 +49,7 @@ function still(box, i) {
   const { W, N, mat, wet, out, Vg, P, loose } = box;
   // Through the liquid that hangs together with this square, to all of its surfaces. `head` is how much higher the pressure is than at i.
   if (seen.stamp.length < N) Object.assign(seen, { stamp: new Int32Array(N), head: new Float64Array(N), queue: new Int32Array(N), n: 0 });
-  const { stamp, head, queue } = seen, mark = ++seen.n, half = (a) => weight(box, a) / 2, found = [], bubbles = [], under = [];
+  const { stamp, head, queue } = seen, mark = ++seen.n, half = (a) => weight(box, a) / 2, found = [], bubbles = [], under = [], pores = [], slivers = [];
   let at = 0, end = 0;
   queue[end++] = i; stamp[i] = mark; head[i] = 0;
   while (at < end) {
@@ -51,7 +58,10 @@ function still(box, i) {
       const b = a + by, down = by === W ? 1 : by === -W ? -1 : 0;
       if (b < 0 || b >= N || stamp[b] === mark || out[b] === 2 || (out[b] && down >= 0)) continue; // the sides of an open box hold liquid in
       if (rests(box, b)) { stamp[b] = mark; head[b] = head[a] + down * (half(a) + half(b)); queue[end++] = b; continue; }
-      if (Vg[b] > 0) (small(box, b) ? bubbles : found).push(P[b] + (down < 0 ? half(a) + 2 * half(b) : down > 0 ? -half(a) : 0) - head[a]);
+      // A sliver of gas in the pores of a bed, or in a square that is nearly full, swings by many atmospheres. In a bed `pore` has what the water there feels. Neither counts
+      // unless there is nothing else.
+      if (matter[mat[b]]?.porous) { if (box.pore[b] > 0) pores.push(box.pore[b] - down * half(a) - head[a]); }
+      else if (Vg[b] > 0) (wet[b] && Vg[b] < box.V / 2 ? slivers : small(box, b) ? bubbles : found).push(P[b] + (down < 0 ? half(a) + 2 * half(b) : down > 0 ? -half(a) : 0) - head[a]);
       else if (down < 0 && mat[b] && loose[b] && !wet[b]) { // something floats on it
         let top = b, load = 0;
         while (mat[top] && loose[top] && !wet[top] && !out[top]) { load += 2 * half(top); top -= W; }
@@ -59,7 +69,7 @@ function still(box, i) {
       }
     }
   }
-  const all = [found, bubbles, under].find((it) => it.length) ?? [];
+  const all = [found, bubbles, under, pores, slivers].find((it) => it.length) ?? [];
   return all.sort((a, b) => a - b)[all.length >> 1] ?? null; // the middle one, since single squares of a boiling surface ring
 }
 
@@ -80,8 +90,10 @@ export function readSensors(text) {
   const count = { t: 0, p: 0 };
   return its.map(([, kind, x, up]) => ({ kind, x: Number(x), up: Number(up) })).filter(({ kind }) => ++count[kind] <= MOST);
 }
-/** The sensors that a link asks for, or else the scene's own. Two that would stand in one square of a smaller box stay two. */
+/** The same places in a link for squares of another size: `by` times as many of them to a centimetre. */
+export const rescaled = (text, by) => { const its = readSensors(text); return its?.length ? its.map(({ kind, x, up }) => `${kind}${Math.floor((x + 0.5) * by)}.${Math.floor((up + 0.5) * by)}`).join("_") : text; };
+/** The sensors that a link asks for, in squares, or else the scene's own, in centimetres. Two that would stand in one square of a smaller box stay two. */
 export const sensorsOf = (text, run) => {
-  const { box } = run, asked = readSensors(text);
-  return asked ? asked.map(({ kind, x, up }) => place(kind, x + (box.w >> 1), up, box)) : [...(run.probes.length ? run.probes : [[box.w >> 1, 10]]).map(([x, up]) => place("t", x, up, box)), ...run.gauges.map(([x, up]) => place("p", x, up, box))];
+  const { box, fine } = run, asked = readSensors(text), of = (kind) => ([x, up]) => place(kind, Math.floor((x + 0.5) * fine), Math.floor((up + 0.5) * fine), box);
+  return asked ? asked.map(({ kind, x, up }) => place(kind, x + (box.w >> 1), up, box)) : [...(run.probes.length ? run.probes : [[(box.w / fine) >> 1, 10]]).map(of("t")), ...run.gauges.map(of("p"))];
 };

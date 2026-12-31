@@ -3,12 +3,17 @@ import { gallery } from "../../js/lab-panel/gallery.js";
 import { looks as shared } from "../../js/lab-panel/looks.js";
 import { labPanel } from "../../js/lab-panel/panel.js";
 import { fitBox, groups, scenes, start } from "../../js/joule-scenes.js";
-import { matter, gases, WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, DRYICE, ETHANOL, WOOD, COAL, H2, PLATE, ATM } from "../../js/joule-data.js";
-import { KINDS, MOST, place as put, pressureAt, sensorsOf, written } from "../../js/joule-sensors.js";
+import { matter, gases, WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, DRYICE, ETHANOL, WOOD, COAL, COFFEE, SIEVE, H2, PLATE, ATM } from "../../js/joule-data.js";
+import { KINDS, MOST, place as put, pressureAt, rescaled, sensorsOf, written } from "../../js/joule-sensors.js";
+import { fullness } from "../../js/joule-bed.js";
+import { read as unpack, write as pack } from "../../js/joule-file.js";
 import { heatAlong } from "./brush.js";
-import { chart, marker } from "./graph.js";
+import { chart, label, marker } from "./graph.js";
+import { Log, table } from "./log.js";
+import { Pace } from "./pace.js";
 import { dressing, halo, paint, swatch } from "./draw.js";
-import { SQUARES, fresh, linked, settings, settled } from "./settings.js";
+import { Steady } from "./steady.js";
+import { SQUARES, fresh, linked, settings, settled, sizes } from "./settings.js";
 
 const looks = { plain: shared.plain, ...shared }; // the first is the one that the lab opens with
 const $ = (id) => document.getElementById(id);
@@ -19,7 +24,7 @@ const K = 273.15;
 const INKS = [
   ["sand", "Sand", SAND, 20], ["water", "Water", WATER, 20, true], ["ice", "Ice", WATER, -15], ["stone", "Stone", STONE, 20], ["lava", "Lava", STONE, 1200, true],
   ["copper", "Copper", COPPER, 20], ["iron", "Iron", IRON, 20], ["hotiron", "Red-hot iron", IRON, 1000], ["lead", "Lead", LEAD, 20], ["glass", "Glass", GLASS, 20],
-  ["nitrogen", "Nitrogen", NITROGEN, 77 - K, true], ["dryice", "Dry ice", DRYICE, -79], ["ethanol", "Spirit", ETHANOL, 20, true], ["wood", "Wood", WOOD, 20], ["coal", "Charcoal", COAL, 20], ["embers", "Embers", COAL, 850], ["hydrogen", "Hydrogen", 0, 20],
+  ["nitrogen", "Nitrogen", NITROGEN, 77 - K, true], ["dryice", "Dry ice", DRYICE, -79], ["ethanol", "Spirit", ETHANOL, 20, true], ["wood", "Wood", WOOD, 20], ["coal", "Charcoal", COAL, 20], ["coffee", "Coffee", COFFEE, 20], ["sieve", "Sieve", SIEVE, 20], ["embers", "Embers", COAL, 850], ["hydrogen", "Hydrogen", 0, 20],
   ["plate", "Hot plate", PLATE, 20], ["wall", "Wall", WALL, 20], ["air", "Air", 0, 20],
 ];
 const TOOLS = [["heat", "Heat", "#ff7a45"], ["cool", "Cool", "#58b7f0"], ["t", "Thermo­meter", "#ff9b5c"], ["p", "Pressure sensor", "#5cc8f2"]];
@@ -27,9 +32,10 @@ const TOOLS = [["heat", "Heat", "#ff7a45"], ["cool", "Cool", "#58b7f0"], ["t", "
 const asked = new URLSearchParams(location.search);
 let name = scenes.some((it) => it.name === asked.get("scene")) ? asked.get("scene") : scenes[0].name;
 /** What was chosen by hand in place of the scene's own. It holds until another scene comes. */
-let set = settings(asked);
-let look = "", ink = "heat", size = 4, playing = true, run, sensors = [], trace = [], every = 4, pointer = null, drawing = false, changed = false, past = [];
+let set = settings(asked, scenes.find((it) => it.name === name));
+let look = "", ink = "heat", size = 4, playing = true, run, sensors = [], logs = null, pointer = null, drawing = false, changed = false, past = [];
 let panel, shape = "", place = { z: 1, x: 0, y: 0 }, picture, pixels, glowing, glowPixels, soft, backdrop = null, owed = 0, before = 0;
+const pace = new Pace();
 
 /** The look of the picture. What glows is shown in a dark room, whatever the page. */
 const light = () => document.documentElement.dataset.theme === "light" && !run?.scene.dim;
@@ -59,7 +65,9 @@ function describe(i) {
   if (!kind) return `<b>${celsius(T)}</b>${gas.join(", ")}<br><span>${(p / ATM).toFixed(2)} atm, ${grams(box.gasMass(i) + box.fog[i])}${box.fog[i] > 1e-9 ? `, mist ${grams(box.fog[i])}` : ""}</span>`;
   const it = matter[kind], X = box.X[i], solid = it.ice ?? it.words, melt = it.melt ?? (kind === WATER ? "Water" : it.solid ? `Molten ${it.words.toLowerCase()}` : it.words);
   const words = !it.liquid || X === 0 ? solid : X >= 1 ? (box.vit[i] && !box.wet[i] ? "Glass, from sand" : melt) : `${solid}, ${(100 * X).toFixed(0)}% melted`;
-  return `<b>${celsius(T)}</b>${words}<br><span>${grams(box.m[i])}${gas.length && !box.wet[i] ? `, with air at ${(p / ATM).toFixed(2)} atm` : ""}</span>`;
+  const strong = box.brew[i] > 0 ? `, ${(100 * box.brew[i] / (it.porous ? box.fog[i] : box.m[i])).toFixed(1)}% coffee` : "";
+  if (it.porous) return `<b>${celsius(T)}</b>${words}<br><span>${grams(box.m[i])}, ${box.fog[i] > 1e-7 ? `with ${grams(box.fog[i])} of water in its pores${strong}` : "dry"}${fullness(box, i) >= 0.999 ? ", full" : ""}</span>`;
+  return `<b>${celsius(T)}</b>${words}<br><span>${grams(box.m[i])}${strong}${gas.length && !box.wet[i] ? `, with air at ${(p / ATM).toFixed(2)} atm` : ""}</span>`;
 }
 
 // --- a scene ---------------------------------------------------------------------------------------------------------
@@ -69,22 +77,23 @@ function open(next = name, to = set, anew = false) {
   if (run && (changed || run.box.steps > 0)) remember(false);
   if (anew) look = "";
   name = next; set = to;
-  const scene = scenes.find((it) => it.name === name);
-  run = start(name, { ...wanted(), seed: 1 + Math.floor(Math.random() * 1e9), ...(set.heat ? { heatRate: set.heat } : {}) });
+  const scene = known();
+  run = start(name, { ...wanted(), fine: sizes(set, scene).fine, seed: 1 + Math.floor(Math.random() * 1e9), ...(set.heat ? { heatRate: set.heat } : {}) });
   const { box } = run;
   if (set.plate !== undefined) box.platePower = set.plate;
   if (set.load !== undefined) weigh();
   if (set.edge) box.walls(set.edge);
   box.begin();
   sensors = sensorsOf(set.sensors, run).map(numbered);
-  trace = []; every = 4;
+  logs = blank();
   look = look || scene.look || "matter";
   changed = false;
   shown();
 }
-/** Each sensor has a number of its own on the graphs, which nothing else gets once it is gone. */
-let last_id = 0;
-const numbered = (it) => ({ ...it, id: ++last_id });
+const known = () => scenes.find((it) => it.name === name);
+/** Each sensor has a number of its own on the graphs, which nothing else gets once it is gone. `kinds` has all that there ever were. */
+const kinds = new Map();
+const numbered = (it) => { const id = kinds.size + 1; kinds.set(id, it.kind); return { ...it, id }; };
 function weigh() {
   const { box, scene } = run;
   for (const lid of box.lids) box.loadLid(lid, Math.max(set.load * ATM, 100));
@@ -102,19 +111,23 @@ function shown() {
   panel.called(scene.title);
   $("try").textContent = scene.try;
   $("view").value = look;
+  $("labels").value = set.labels ?? "";
+  pace.anew(); lagging();
+  steady.anew();
   $("rate").value = RATES.indexOf(RATES.reduce((a, b) => (Math.abs(b - box.heatRate) < Math.abs(a - box.heatRate) ? b : a)));
   const small = Math.abs(box.platePower) > 0 && Math.abs(box.platePower) < 500; // heaters in gas need watts, a plate needs kilowatts
   Object.assign($("plate"), small ? { min: -100, max: 200, step: 10 } : { min: -4000, max: 20000, step: 500 });
   $("plate").value = box.platePower;
   $("walls").value = box.bath ? "bath" : box.open ? "open" : "closed";
-  $("squares").value = set.squares;
+  $("squares").value = sizes(set, scene).squares;
+  $("fine").value = run.fine;
   $("load").value = (box.lids[0]?.load ?? 0) / ATM;
   panel.buttons.undo.disabled = !past.length;
-  tell(); sample(); fits(); draw(); read();
+  tell(); point(); fits(); draw(); read();
 }
 /** The box as it is goes on the pile that Undo takes from: only a hold on it when another takes its place, and a copy before a stroke. */
 function remember(copy) {
-  past.push({ run, sensors, trace: copy ? [...trace] : trace, every, changed, look, set, foreseen: run.foreseen, saved: copy ? run.box.save() : null, taps: run.taps.map((it) => it.left) });
+  past.push({ run, sensors, logs: copy ? logs.map((it) => it.copy()) : logs, changed, look, set, foreseen: run.foreseen, saved: copy ? run.box.save() : null, taps: run.taps.map((it) => it.left) });
   if (past.length > 12) past.shift();
   panel.buttons.undo.disabled = false;
 }
@@ -127,8 +140,10 @@ function rememberSensors() {
 function undo() {
   const it = past.pop();
   if (!it) return;
-  if (it.alone) { panel.buttons.undo.disabled = !past.length; sensors = it.sensors; set = settled(set, { sensors: it.was }); sample(); draw(); read(); return; }
-  ({ run, sensors, trace, every, changed, look, set } = it);
+  if (it.alone) { panel.buttons.undo.disabled = !past.length; sensors = it.sensors; set = settled(set, { sensors: it.was }); point(); draw(); read(); return; }
+  const { labels } = set; // how the picture is shown isn't what Undo is about
+  ({ run, sensors, logs, changed, look, set } = it);
+  set = settled(set, { labels });
   run.foreseen = it.foreseen;
   if (it.saved) run.box.load(it.saved);
   run.taps.forEach((tap, n) => { tap.left = it.taps[n]; });
@@ -137,9 +152,9 @@ function undo() {
 
 // --- the shape of the box ---------------------------------------------------------------------------------------------
 
-/** How many squares suit the canvas. Each is 1 cm, whatever it looks like, so another shape is another box and not a stretched one. */
-const wanted = () => fitBox(...panel.size, SQUARES[set.squares]);
-const suits = () => { const { W, H } = wanted(), { box } = run; return Math.abs(W - box.w) <= 3 && Math.abs(H - box.h) <= 3; };
+/** How many centimetres suit the canvas. They are as real as they look, so another shape is another box and not a stretched one. */
+const wanted = () => fitBox(...panel.size, SQUARES[sizes(set, known()).squares], known().least);
+const suits = () => { const { W, H } = wanted(), { box, fine } = run; return Math.abs(W - box.w / fine) <= 3 && Math.abs(H - box.h / fine) <= 3; };
 /** The canvas has another size. A box that nobody has touched starts over in the new shape. Otherwise it stays, and there is a button. */
 function resized() {
   if (!panel) return;
@@ -150,13 +165,21 @@ function resized() {
   else { fits(); draw(); plot(); }
 }
 function fits() {
-  const { box } = run;
-  $("shape").textContent = `${box.w} × ${box.h} squares of 1 cm`;
+  const { box, fine } = run;
+  $("shape").textContent = `${box.w} × ${box.h} squares of ${["1", "½", "⅓", "¼"][fine - 1]} cm`;
   $("refit").hidden = suits();
 }
 class Sheet { constructor(w, h) { this.canvas = Object.assign(document.createElement("canvas"), { width: w, height: h }); this.ctx = this.canvas.getContext("2d"); } }
 
 function clock() { const { pace, heatRate } = run.box; $("rate-now").textContent = `${heatRate}×${pace < 0.9 * heatRate ? `, now ${Math.round(pace)}×` : ""}`; }
+/** Says so where the box is slower than the clock on the wall, on the picture and beside the settings that change it. */
+function lagging() {
+  const { words } = pace, it = $("slow"), more = $("slower");
+  it.hidden = more.hidden = !words;
+  if (it.textContent !== words) it.textContent = words;
+  const why = words && `${words}: this computer can’t work it out any faster. It’s no less exact for that. ${run.fine > 1 ? "Larger squares" : sizes(set, run.scene).squares === "few" ? "A calmer scene" : "A smaller box"} would be faster.${run.box.kernel ? "" : " This browser can’t run the fast loops in WebAssembly, so it uses the slower ones in JavaScript."}`;
+  if (more.textContent !== why) more.textContent = why;
+}
 function tell() {
   const { box } = run;
   clock();
@@ -177,14 +200,16 @@ function square(e) {
   const r = canvas.getBoundingClientRect();
   return { x: ((e.clientX - r.left) / panel.zoom - place.x) / place.z, y: ((e.clientY - r.top) / panel.zoom - place.y) / place.z };
 }
+/** The brush, in squares. */
+const brushWidth = () => size * run.fine;
 function stroke(a, b) {
-  const { box } = run, n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, size / 3)));
+  const { box } = run, n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, brushWidth() / 3)));
   for (let s = 1; s <= n; s++) dab(a.x + (b.x - a.x) * s / n, a.y + (b.y - a.y) * s / n);
   box.refresh();
   changed = true;
 }
 function dab(cx, cy) {
-  const { box } = run, r = size / 2, it = INKS.find(([id]) => id === ink);
+  const { box } = run, r = brushWidth() / 2, it = INKS.find(([id]) => id === ink);
   for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) {
     if (x < 0 || y < 0 || x >= box.w || y >= box.h || (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 > r * r + 0.1) continue;
     const i = box.at(x, y);
@@ -202,7 +227,7 @@ function dab(cx, cy) {
 let heated = null;
 function blast(dt) {
   if (!drawing || !pointer || (ink !== "heat" && ink !== "cool")) return;
-  heatAlong(run.box, heated, pointer, size, (ink === "heat" ? 1 : -1) * 3000 * run.box.pace * dt);
+  heatAlong(run.box, heated, pointer, brushWidth(), (ink === "heat" ? 1 : -1) * 3000 * run.box.pace * dt);
   heated = pointer;
 }
 
@@ -252,7 +277,7 @@ canvas.addEventListener("blur", () => up("keys"));
 let held = null;
 const within = ({ x, y }) => x >= -1 && y >= -1 && x < run.box.w + 1 && y < run.box.h + 1;
 const nearest = (at, reach) => sensors.map((it) => [Math.hypot(it.x + 0.5 - at.x, it.y + 0.5 - at.y), it]).filter(([d]) => d <= reach).sort((a, b) => a[0] - b[0])[0]?.[1];
-const reach = () => Math.max(1.5, 16 / (place.z * panel.zoom)); // squares, but at least a finger's width on the screen
+const reach = () => Math.max(1.5 * run.fine, 16 / (place.z * panel.zoom)); // squares, but at least a finger's width on the screen
 const here = (kind, { x, y }) => put(kind, Math.floor(x), run.box.h - 1 - Math.floor(y), run.box);
 /** A place in the scene, and whatever is there now, for the sensors as they are. */
 function arranged(next) { sensors = next; set = settled(set, { sensors: written(sensors, run.box) }); }
@@ -284,6 +309,7 @@ function carry() {
 /** Dropped outside the box, it is gone. The way there is one step for Undo, with the move. */
 function letGo() {
   if (pointer && !within(pointer)) { if (!held.moved) rememberSensors(); arranged(sensors.filter((it) => it.id !== held.id)); say("Taken away. Undo brings it back."); }
+  else if (held.moved && !playing) point(); // its first point on the graph, without waiting for the next step
 }
 /** The list under the graphs: what each one reads now, and a button to take it away. */
 function list() {
@@ -305,12 +331,16 @@ function list() {
     graphs[kind].hidden = !its.length;
   }
 }
-function reading({ kind, x, y }) {
-  const i = run.box.at(x, y);
-  if (kind === "t") return celsius(run.box.T[i]);
-  const it = pressureAt(run.box, i);
-  return it.p === null ? `No reading: ${it.why}` : `${atm(it.p)}, ${it.of}`;
+const steady = new Steady();
+const valueOf = (it) => steady.of(it, run.box.touched, () => KINDS[it.kind].read(run.box, run.box.at(it.x, it.y)));
+function reading(it) {
+  const v = valueOf(it);
+  if (it.kind === "t") return celsius(v);
+  const { of, why } = pressureAt(run.box, run.box.at(it.x, it.y));
+  return v === null ? `No reading: ${why}` : `${atm(v)}${of ? `, ${of}` : ""}`;
 }
+/** The same in few words, for the picture. */
+function brief(it) { const v = valueOf(it); return v === null ? "no reading" : it.kind === "t" ? celsius(v) : atm(v); }
 
 // --- pictures --------------------------------------------------------------------------------------------------------
 
@@ -318,11 +348,11 @@ function reading({ kind, x, y }) {
 function behind(W, H, d) {
   const key = [panel.style, light(), W, H, run.box.w, run.box.h, look === "matter"].join();
   if (backdrop?.key === key) return backdrop.canvas;
-  const [w, h] = panel.size, it = theme(), sheet = new Sheet(W, H), c = sheet.ctx, { z, x, y } = place, bw = run.box.w * z, bh = run.box.h * z;
+  const [w, h] = panel.size, it = theme(), sheet = new Sheet(W, H), c = sheet.ctx, { z, x, y } = place, bw = run.box.w * z, bh = run.box.h * z, cm = z * run.fine;
   c.scale(d, d);
   c.fillStyle = it.paper; c.fillRect(0, 0, w, h);
   // Metres on this paper start at the lower left of the box, so the lines are 10 cm apart.
-  it.skin?.paper(c, it, { width: w, height: h, left: -x / (100 * z), low: -(h - y - bh) / (100 * z), cell: 0.1, scale: 100 * z, grid: look === "matter" });
+  it.skin?.paper(c, it, { width: w, height: h, left: -x / (100 * cm), low: -(h - y - bh) / (100 * cm), cell: 0.1, scale: 100 * cm, grid: look === "matter" });
   c.beginPath(); c.rect(0, 0, w, h); c.rect(x, y, bw, bh);
   c.globalAlpha = 0.28; c.fillStyle = it.shade; c.fill("evenodd"); c.globalAlpha = 1;
   backdrop = { key, canvas: sheet.canvas };
@@ -370,9 +400,14 @@ function draw() {
   ctx.setLineDash([]);
   if (box.open) { ctx.beginPath(); ctx.moveTo(left, top + high); ctx.lineTo(left + wide, top + high); ctx.stroke(); } // the floor holds
   const q = z * d, count = { t: 0, p: 0 };
-  for (const it of sensors) marker(ctx, it.kind, count[it.kind]++, left + (it.x + 0.5) * q, top + (it.y + 0.5) * q, d / panel.zoom, light(), it.id === held?.id);
+  const marks = sensors.map((it) => [it, count[it.kind]++, left + (it.x + 0.5) * q, top + (it.y + 0.5) * q]), e = d / panel.zoom;
+  if (set.labels) { // clear of the markers too
+    const taken = marks.map(([, , x, y]) => ({ left: x - 9 * e, top: y - 9 * e, w: 18 * e, h: 18 * e }));
+    for (const [it, n, x, y] of marks) taken.push(label(ctx, brief(it), n, x, y, e, light(), taken));
+  }
+  for (const [it, n, x, y] of marks) marker(ctx, it.kind, n, x, y, e, light(), it.id === held?.id);
   if (pointer && !KINDS[ink]) {
-    ctx.beginPath(); ctx.arc(left + pointer.x * q, top + pointer.y * q, Math.max(size / 2, 0.5) * q, 0, 7);
+    ctx.beginPath(); ctx.arc(left + pointer.x * q, top + pointer.y * q, Math.max(brushWidth() / 2, 0.5) * q, 0, 7);
     ctx.lineWidth = d; ctx.strokeStyle = it.ink; ctx.stroke();
   }
 }
@@ -388,18 +423,23 @@ function still(sheet, { id }) {
   c.drawImage(small.canvas, 0, 0, sheet.width, sheet.height);
 }
 
+/** Two logs of all sensors: one for the graphs, with about as many points as they have room for, and one for the table. */
+const blank = () => [new Log(4, 240), new Log(2, 6000)];
 function sample() {
-  const { box } = run;
-  trace.push({ t: box.heatTime, at: new Map(sensors.map((it) => [it.id, KINDS[it.kind].read(box, box.at(it.x, it.y))])) });
-  if (trace.length > 480) { trace = trace.filter((_, n) => n % 2 === 0); every *= 2; }
+  const { box, fine } = run, cm = (n) => Math.round((n + 0.5) / fine * 1000) / 1000;
+  const now = sensors.map((it) => ({ id: it.id, value: KINDS[it.kind].read(box, box.at(it.x, it.y)), x: cm(it.x), up: cm(box.h - 1 - it.y) }));
+  for (const log of logs) log.take({ t: box.heatTime, clock: box.t }, now);
+  return now;
 }
+/** A point on the graphs at once, without waiting for the next steps. */
+function point() { sample(); for (const log of logs) log.close(); }
 function plot() {
   const css = getComputedStyle($("lab")), colours = { ink: css.getPropertyValue("--soft"), line: css.getPropertyValue("--line"), pens: marker.pens(document.documentElement.dataset.theme === "light") };
   for (const [kind, sheet] of Object.entries(graphs)) {
     const its = sensors.filter((it) => it.kind === kind);
     if (!its.length || sheet.hidden) continue;
     const goal = kind === "t" && run.foreseen ? [run.foreseen.T - K, ...(run.foreseen.to ? [run.foreseen.to - K] : [])] : [];
-    chart(sheet, trace, its, kind === "t" ? { of: (T) => T - K, unit: "°C", least: 10, goal } : { of: (p) => p / ATM, unit: "atm", least: 0.02, goal }, colours);
+    chart(sheet, logs[0].points, its, kind === "t" ? { of: (T) => T - K, unit: "°C", least: 10, goal } : { of: (p) => p / ATM, unit: "atm", least: 0.02, goal }, colours);
   }
 }
 let last = 0;
@@ -416,7 +456,9 @@ function read(force = true) {
   } else tip.hidden = true;
   if (!force && now - last < 200) return;
   last = now;
+  steady.show();
   clock();
+  lagging();
   const e = box.energyCount(), s = box.shares(), rows = [["Heat you or the plate gave", e.heat], ["Put in by hand or tap", e.hand], [box.open ? "Shone in from outside" : null, e.glow], [box.open ? "Came in with air and splashes" : null, e.vent], ["Change in the box", e.change, "sum"]];
   $("count").innerHTML = rows.filter(([w]) => w).map(([w, v, c = ""]) => `<dt class="${c}">${w}</dt><dd class="${c}">${joules(v)}</dd>`).join("")
     + `<dt>It holds, above 25 °C</dt><dd></dd>` + [["as warmth", s.warmth], ["as melting and boiling", s.latent], ...(s.fuel > 1 ? [["as fuel", s.fuel]] : []), ["as motion and height", s.moving]].map(([w, v]) => `<dt>&emsp;${w}</dt><dd>${joules(v)}</dd>`).join("");
@@ -441,31 +483,85 @@ function law(e) {
 let quiet = 0;
 function say(words) { const it = $("news"); it.textContent = words; it.classList.add("on"); clearTimeout(quiet); quiet = setTimeout(() => it.classList.remove("on"), 3500); }
 
+// --- files -----------------------------------------------------------------------------------------------------------
+
+/** Gives the visitor a file. A page inside another one may have its own way, `labSave`, which says whether the file was kept. */
+async function give(what, type, ending) {
+  const now = new Date(), two = (n) => String(n).padStart(2, "0"), file = `joule-box-${name}-${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}.${ending}`, blob = what instanceof Blob ? what : new Blob([what], { type });
+  if (globalThis.labSave) return globalThis.labSave(file, blob);
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: file });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  return true;
+}
+/** What a button for a file does. It waits until that is done, and says so where it didn’t work. */
+const filing = (id, make) => $(id).addEventListener("click", async () => {
+  $(id).disabled = true;
+  try { if (!await make()) say("Nothing was saved."); } catch { say("That file couldn’t be saved."); }
+  $(id).disabled = false;
+});
+filing("keep", async () => give(await pack(run, { settings: Object.fromEntries(new URLSearchParams(linked({ ...set, sensors: written(sensors, run.box) }, run.scene))), look }), "application/json", "json"));
+filing("shoot", async () => { draw(); return give(await new Promise((done, not) => canvas.toBlob((it) => (it ? done(it) : not(new Error("no picture"))), "image/png")), "image/png", "png"); });
+filing("log", async () => {
+  const all = logs[1].copy(), count = { t: 0, p: 0 }, gone = { t: 0, p: 0 }, stay = new Set(sensors.map((it) => it.id));
+  all.close();
+  const was = [...new Set(all.points.flatMap((it) => [...it.at.keys()]))].filter((id) => !stay.has(id)).sort((a, b) => a - b);
+  return give(`\ufeff${table(all.points, [...sensors.map(({ id, kind }) => ({ id, kind, name: `${KINDS[kind].words} ${++count[kind]}` })), ...was.map((id) => ({ id, kind: kinds.get(id), name: `${KINDS[kinds.get(id)].words} taken away ${++gone[kinds.get(id)]}` }))])}`, "text/csv", "csv");
+});
+async function bring(file) {
+  if (!file) return;
+  // All of it is made ready first. A file that turns out to be wrong anywhere leaves the box that is here as it was.
+  let next;
+  try {
+    if (file.size > 1e8) throw new Error("This file is too large for a Joule Box.");
+    const { run: other, page } = await unpack(await file.text()), to = settings(new URLSearchParams({ ...page.settings, fine: other.fine }), other.scene);
+    next = { run: other, set: to, sensors: sensorsOf(to.sensors, other), look: [...$("view").options].some((o) => o.value === page.look) ? page.look : "matter" };
+  } catch (e) { say(e instanceof Error && /^This /.test(e.message) ? e.message : "This file can’t be opened."); return; }
+  up(drawing);
+  remember(false);
+  ({ run, set, look } = next);
+  sensors = next.sensors.map(numbered);
+  logs = blank();
+  changed = true;
+  shown();
+  say("Opened. Undo brings the box back that was here.");
+}
+$("bring").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", (e) => { const [file] = e.target.files; bring(file); e.target.value = ""; });
+const stage = canvas.parentElement, carries = (e) => [...e.dataTransfer?.types ?? []].includes("Files");
+stage.addEventListener("dragover", (e) => { if (carries(e)) { e.preventDefault(); stage.classList.add("over"); } });
+stage.addEventListener("dragleave", (e) => { if (!stage.contains(e.relatedTarget)) stage.classList.remove("over"); });
+stage.addEventListener("drop", (e) => { stage.classList.remove("over"); if (carries(e)) { e.preventDefault(); bring(e.dataTransfer.files[0]); } });
+
 // --- the loop --------------------------------------------------------------------------------------------------------
 
 function tick() {
+  steady.begin(run.box.touched);
   blast(run.box.dt);
   run.step();
   if (run.box.platePower !== Number($("plate").value)) { $("plate").value = run.box.platePower; tell(); }
   for (const it of run.box.events) if (it.kind === "burst") say(`The glass burst at ${(it.strain / ATM).toFixed(1)} atm over the air outside`);
-  if (run.box.steps % every === 0) sample();
+  const now = sample();
+  steady.take(sensors.map(({ id, x, y }, n) => ({ id, x, y, value: now[n].value })), run.box.touched);
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const passed = Math.min(0.05, Math.max(0, now - before) / 1000);
+  const wall = Math.max(0, now - before) / 1000, passed = Math.min(0.05, wall);
   before = now;
   panel.clock(run.box.t);
   if (!playing || document.hidden) return;
+  const from = run.box.t;
   owed += passed * panel.speed;
   const begin = performance.now();
   while (owed >= run.box.dt) {
     tick();
     owed -= run.box.dt;
-    if (performance.now() - begin > 14) { owed = 0; break; } // too much for this computer: the box runs slower, and no less exactly
+    if (performance.now() - begin > (pace.slow ? 28 : 14)) { owed = 0; break; } // too much for this computer: the box runs slower, and no less exactly
   }
+  if (wall < 1) pace.took(wall, run.box.t - from, wall * panel.speed); else pace.anew(); // the page has been out of sight
   draw(); read(false);
 }
-const play = () => { playing = !playing; panel.playing(playing); };
+const play = () => { pace.anew(); playing = !playing; panel.playing(playing); };
 
 // --- controls --------------------------------------------------------------------------------------------------------
 
@@ -480,10 +576,12 @@ for (const it of [$("tools"), $("palette")]) it.addEventListener("click", (e) =>
 function mark() { for (const it of document.querySelectorAll("[data-ink]")) it.setAttribute("aria-pressed", String(it.dataset.ink === ink)); }
 for (const kind of ["t", "p"]) $(`add-${kind}`).addEventListener("click", () => { // beside the last one, so that new ones don't hide each other
   const last = sensors.filter((it) => it.kind === kind).at(-1), { w, h } = run.box;
-  if (add(kind, last ? { x: last.x + 6 < w ? last.x + 6.5 : 4.5, y: last.y } : { x: (w >> 1) + 0.5, y: h - 10.5 }) !== null) { sample(); draw(); read(); }
+  if (add(kind, last ? { x: last.x + 6 * run.fine < w ? last.x + 6 * run.fine + 0.5 : 4.5 * run.fine, y: last.y } : { x: (w >> 1) + 0.5, y: h - 10.5 * run.fine }) !== null) { point(); draw(); read(); }
 });
+$("labels").addEventListener("change", (e) => { set = settled(set, { labels: e.target.value || undefined }); draw(); });
 $("view").addEventListener("change", (e) => { look = e.target.value; draw(); });
 $("squares").addEventListener("change", (e) => { open(name, settled(set, { squares: e.target.value })); say("Started over. Undo brings the old one back."); });
+$("fine").addEventListener("change", (e) => { const fine = Number(e.target.value); open(name, settled(set, { fine, sensors: rescaled(set.sensors, fine / run.fine) })); say("Started over. Undo brings the old one back."); });
 $("refit").addEventListener("click", () => open());
 $("size").addEventListener("input", (e) => { size = Number(e.target.value); tell(); });
 $("rate").addEventListener("input", (e) => { run.box.heatRate = RATES[Number(e.target.value)]; choose({ heat: run.box.heatRate }); tell(); });
@@ -497,12 +595,12 @@ const all = gallery($("gallery"), { scenes: cards, groups, still, load: (it) => 
 panel = labPanel($("lab"), {
   name: "thermokit-joule-box", looks, also: [$("gallery")],
   scenes: { open: all.open, previous: () => turn(-1), next: () => turn(1) },
-  time: { play, again: () => open(), step: () => { if (playing) play(); tick(); draw(); read(); }, speed: () => {}, undo },
+  time: { play, again: () => open(), step: () => { if (playing) play(); tick(); read(); draw(); }, speed: () => {}, undo },
   change: (what) => { if (what === "size") resized(); else if (run) { draw(); plot(); } },
 });
 panel.playing(playing);
 mark();
 resized();
 $("lab").dataset.ready = "yes";
-dispatchEvent(new CustomEvent("lab-ready", { detail: { link: () => new URLSearchParams({ scene: name, ...linked(set), ...panel.link() }).toString() } }));
+dispatchEvent(new CustomEvent("lab-ready", { detail: { link: () => new URLSearchParams({ scene: name, ...linked(set, run.scene), ...panel.link() }).toString() } }));
 requestAnimationFrame(frame);
