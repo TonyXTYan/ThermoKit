@@ -12,6 +12,7 @@ pub mod lattice;
 pub mod quantum_gr;
 pub mod statistics;
 pub mod steam;
+pub mod virtual_drinking_bird;
 
 /// A non-finite input, invalid model, out-of-domain setting or numerical failure
 /// returns an error. The WebAssembly adapter instead returns NaN in that case.
