@@ -165,3 +165,5 @@ pub extern "C" fn thermo_liquid(
 }
 
 pub mod thermal_expansion;
+
+pub mod mixed_thermoelastic_constraints;
