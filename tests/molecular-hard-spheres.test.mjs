@@ -38,3 +38,12 @@ test('interior point rounded to outward wall or approaching pair cannot resume f
  assert.throws(()=>advance(init([2,2,2],[a,b]),1.25),/pair endpoint/);assert.throws(()=>advance(init([2,2,2],[a,b,c]),1.5),/pair handoff/);
 });
 test('independent rational normal/mass 3D oblique pair exchange',()=>{const rows=fs.readFileSync(new URL('../oracle/hard-sphere-pairs.txt',import.meta.url),'utf8').trim().split('\n').map(s=>s.split(' ').map(Number));for(const a of rows){const [ma,mb,r]=a,s=init([20,20,20],[p(0,a.slice(3,6),a.slice(9,12),ma,r),p(1,a.slice(6,9),a.slice(12,15),mb,r)]),out=advance(s,a[15]);assert.equal(out.status,'complete');assert.equal(out.events.length,1);assert.ok(Math.abs(out.events[0].time-a[16])<1e-12);assert.ok([...out.state.particles[0].v,...out.state.particles[1].v].every((x,i)=>Math.abs(x-a[17+i])<1e-12));assert.ok(Math.abs(out.energyChange)<1e-10)}});
+test('supplied reproducible Maxwell ensemble: measured finite-window pressure and speed scale',()=>{
+ let seed=20261231;const rand=()=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return ((seed>>>0)+0.5)/2**32};
+ const normal=()=>Math.sqrt(-2*Math.log(rand()))*Math.cos(2*Math.PI*rand());
+ const N=512,L=2,r=0.0001,dt=10,m=1;let squared=0,pressure=0,expected=0,envelope=0;
+ for(let i=0;i<N;i++){const v=[normal(),normal(),normal()],x=[rand(),rand(),rand()].map(u=>r+(L-2*r)*u);const a=advance(init([L,L,L],[p(i,x,v,m,r)]),dt);assert.equal(a.status,'complete');squared+=v.reduce((s,c)=>s+c*c,0);for(let k=0;k<3;k++){let ref=m*v[k]*v[k]/((L-2*r)*L*L);let bound=2*m*Math.abs(v[k])/(L*L*dt);for(let w=0;w<2;w++){const p=a.wallPressure[2*k+w];assert.ok(Math.abs(p-ref)<=bound+1e-10);pressure+=p;expected+=ref;envelope+=bound}}}
+ assert.ok(Math.abs(squared/(3*N)-1)<0.12);
+ assert.ok(Math.abs(pressure-expected)<=envelope+1e-9);
+ assert.ok(Math.abs(pressure/(6*N)-1/(L**3))<0.025);
+});
