@@ -1,0 +1,108 @@
+// Closed, bounded 3D hard-sphere gas. Consistent caller units.
+import { sweepBalls } from './vendor/cmkit-contact/contacts.js';
+import { resolveContact } from './vendor/cmkit-contact/response.js';
+const E=Number.EPSILON;
+const require=(ok,msg)=>{if(!ok)throw new RangeError(msg)};
+const dense=a=>Array.isArray(a)&&Array.from({length:a.length},(_,i)=>Object.hasOwn(a,i)).every(Boolean);
+const vec=a=>dense(a)&&a.length===3&&a.every(Number.isFinite);
+const bound=(x,l,h)=>Number.isFinite(x)&&x>=l&&x<=h;
+const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
+const sub=(a,b)=>a.map((x,i)=>x-b[i]);
+const norm=a=>Math.hypot(...a);
+const scale=(a,x)=>a.map(v=>v*x);
+const same=(a,b)=>a.i===b.i&&a.j===b.j&&a.wall===b.wall;
+const shares=(a,b)=>a.i===b.i||a.i===b.j||a.j>=0&&(a.j===b.i||a.j===b.j);
+const tol=s=>128*E*Math.max(...s.box);
+const gaps=(p,s,k)=>[p.x[k]-p.r,s.box[k]-p.r-p.x[k]];
+function validate(s){
+ require(s&&vec(s.box)&&s.box.every(x=>bound(x,.01,100))&&bound(s.t,0,1e8)&&dense(s.particles)&&s.particles.length<=128,'Invalid 3D box/time/count');
+ const ids=new Set(),b=tol(s);
+ for(const p of s.particles){
+  require(p&&Number.isSafeInteger(p.id)&&p.id>=0&&!ids.has(p.id)&&Number.isInteger(p.species)&&p.species>=0&&p.species<=255&&bound(p.m,1e-4,1e4)&&bound(p.r,1e-5,Math.min(...s.box)/2)&&2*p.r<Math.min(...s.box)&&vec(p.x)&&vec(p.v)&&p.v.every(x=>Math.abs(x)<=1e4),'Invalid sphere');
+  require(bound(p.flightLength,0,1e12)&&bound(p.flightTime,0,1e8)&&typeof p.flightKnown==='boolean','Invalid flight history');
+  ids.add(p.id);
+  for(let k=0;k<3;k++)require(gaps(p,s,k).every(g=>g>=-b),'Sphere outside box');
+ }
+ for(let i=0;i<s.particles.length;i++)for(let j=i+1;j<s.particles.length;j++){
+  const a=s.particles[i],c=s.particles[j];require(norm(sub(a.x,c.x))>=a.r+c.r-b,'Overlapping spheres');
+ }
+}
+export function initializeHardSpheres(box,particles){
+ require(dense(particles),'Expected dense particles');
+ const s={box:vec(box)?[...box]:box,t:0,particles:particles.map(p=>({...p,x:vec(p.x)?[...p.x]:p.x,v:vec(p.v)?[...p.v]:p.v,flightLength:0,flightTime:0,flightKnown:false}))};
+ validate(s);return s;
+}
+function totals(s){let energy=0,momentum=[0,0,0];for(const p of s.particles){energy+=p.m*dot(p.v,p.v)/2;for(let k=0;k<3;k++)momentum[k]+=p.m*p.v[k]}return{energy,momentum}}
+function contacts(s){const out=[],b=tol(s);
+ s.particles.forEach((p,i)=>{for(let k=0;k<3;k++)gaps(p,s,k).forEach((g,w)=>{if(g<=b)out.push({i,j:-1,wall:2*k+w})})});
+ for(let i=0;i<s.particles.length;i++)for(let j=i+1;j<s.particles.length;j++){const a=s.particles[i],c=s.particles[j];if(norm(sub(a.x,c.x))-a.r-c.r<=b)out.push({i,j,wall:-1})}return out;
+}
+// CMKit's swept line/sphere contact; explicitly refuse uncertain projected grazing
+// using the input-coordinate scale, including subtractions and normalization.
+function candidates(s,dt){
+ const out=[],b=tol(s);
+ s.particles.forEach((p,i)=>{for(let k=0;k<3;k++){
+  const v=p.v[k];if(v===0)continue;const w=v>0?1:0,g=gaps(p,s,k)[w],speed=Math.abs(v),t=Math.max(0,g)/speed;
+  const band=128*E*Math.max(t,dt);
+  if(t<=dt+band)out.push({i,j:-1,wall:2*k+w,t:Math.min(t,dt),near:t>dt});
+ }});
+ for(let i=0;i<s.particles.length;i++)for(let j=i+1;j<s.particles.length;j++){
+  const a=s.particles[i],c=s.particles[j],x=sub(a.x,c.x),v=sub(a.v,c.v),r=a.r+c.r,d=norm(x),speed=norm(v);
+  if(speed===0)continue;
+  const u=scale(v,1/speed),along=-dot(x,u),miss=norm([x[1]*u[2]-x[2]*u[1],x[2]*u[0]-x[0]*u[2],x[0]*u[1]-x[1]*u[0]]);
+  const band=256*E*(r+a.x.reduce((z,y)=>z+Math.abs(y),0)+c.x.reduce((z,y)=>z+Math.abs(y),0));
+  if(d-r<=b){
+   const n=scale(x,1/d),closing=-dot(v,n);
+   if(closing>0)out.push({i,j,wall:-1,t:0,n,near:false});
+   continue;
+  }
+  if(along<=0||miss>r+band)continue;
+  if(Math.abs(miss-r)<=band){
+   const earliest=(along-Math.sqrt(band*(2*r+band))-band)/speed;
+   if(earliest<=dt)throw new RangeError('Unresolved grazing pair; rescale inputs');
+   continue;
+  }
+  // Request a geometry-conditioned extension only to recognize exact endpoints.
+  const ext=128*E*dt;
+  const hit=sweepBalls(a,c,dt+ext);
+  if(hit&&dot(v,hit.normal)<0)out.push({i,j,wall:-1,t:Math.min(hit.time,dt),n:hit.normal,near:hit.time>dt});
+ }
+ return out.sort((a,b)=>a.t-b.t||a.i-b.i||a.j-b.j||a.wall-b.wall);
+}
+export function advanceHardSpheres(initial,dt,maxEvents=10000){
+ validate(initial);require(bound(dt,0,100)&&Number.isInteger(maxEvents)&&bound(maxEvents,1,10000),'Invalid step/budget');
+ const s={box:[...initial.box],t:initial.t,particles:initial.particles.map(p=>({...p,x:[...p.x],v:[...p.v]}))};
+ const before=totals(s),events=[],flights=[],wallImpulse=Array(6).fill(0),boundary=[0,0,0],errors=s.particles.map(()=>[0,0,0]);
+ let elapsed=0,status='complete',tie=[];
+ const drift=t=>{for(let i=0;i<s.particles.length;i++){const p=s.particles[i];for(let k=0;k<3;k++){const z=t*p.v[k]-errors[i][k],y=p.x[k]+z;errors[i][k]=(y-p.x[k])-z;p.x[k]=y}p.flightLength+=t*norm(p.v);p.flightTime+=t}elapsed+=t;s.t=initial.t+elapsed};
+ while(elapsed<dt){
+  const remain=dt-elapsed,cs=candidates(s,remain);if(!cs.length){drift(remain);break}
+  const first=cs[0];drift(first.t);
+  const touching=contacts(s),active=cs.filter(c=>c.t-first.t<=128*E*Math.max(c.t,first.t)&&touching.some(x=>same(x,c)));
+  const conflict=active.some(a=>touching.some(b=>!same(a,b)&&shares(a,b)));
+  // No impulse for an unresolved shared active/dormant contact. A wall event
+  // just beyond the interval is accepted only if within the geometry band.
+  if(conflict){status='ambiguous';tie=touching;break}
+  if(!active.length){status='ambiguous';tie=[first];break}
+  if(events.length+active.length>maxEvents){status='budget';break}
+  for(const c of active){
+   const p=s.particles[c.i],v=p.v;
+   if(c.j<0){const k=c.wall>>1,w=c.wall%2,imp=2*p.m*Math.abs(v[k]);p.x[k]=w?s.box[k]-p.r:p.r;errors[c.i][k]=0;p.v=[...v];p.v[k]=-v[k];wallImpulse[c.wall]+=imp;boundary[k]+=(w?-1:1)*imp;events.push({time:s.t,id:p.id,wall:c.wall,impulse:imp})}
+   else{
+    const q=s.particles[c.j],n=c.n;
+    for(const r of [p,q]){flights.push({id:r.id,species:r.species,length:r.flightLength,time:r.flightTime,complete:r.flightKnown});r.flightLength=0;r.flightTime=0;r.flightKnown=true}
+    const ans=resolveContact(p,q,{normal:n,depth:0});p.v=ans.a.v;q.v=ans.b.v;events.push({time:s.t,id:p.id,other:q.id,impulse:scale(sub(p.v,v),p.m)});
+   }
+  }
+  validate(s);
+ }
+ const after=totals(s),areas=[s.box[1]*s.box[2],s.box[0]*s.box[2],s.box[0]*s.box[1]];
+ const pressure=elapsed===0?null:wallImpulse.map((x,i)=>x===0?0:x/areas[i>>1]/elapsed);
+ require(!pressure||pressure.every(Number.isFinite),'Unrepresentable pressure');
+ return{state:s,elapsed,remaining:dt-elapsed,status,tie,events,flights,wallImpulse,wallPressure:pressure,energyChange:after.energy-before.energy,momentumResidual:after.momentum.map((x,i)=>x-before.momentum[i]-boundary[i]),boundaryMomentum:boundary};
+}
+export function hardSphereObservables(s){
+ validate(s);const groups=new Map();
+ for(const p of s.particles){const g=groups.get(p.species)??{species:p.species,count:0,mass:0,energy:0,momentum:[0,0,0],speeds:[]};g.count++;g.mass+=p.m;g.energy+=p.m*dot(p.v,p.v)/2;g.speeds.push(norm(p.v));for(let k=0;k<3;k++)g.momentum[k]+=p.m*p.v[k];groups.set(p.species,g)}
+ return [...groups.values()].sort((a,b)=>a.species-b.species).map(g=>({...g,kTInertial:2*g.energy/(3*g.count)}));
+}
