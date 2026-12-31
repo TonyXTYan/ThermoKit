@@ -23,3 +23,26 @@ test('domain and budget stop preserve verified prefix; no false full advance',()
  const b=sim({initialHeight:100,initialTemperature:310,duration:10,maxStep:.1,maxSteps:1});assert.equal(b.status,'stopped-domain-or-resolution');assert.equal(b.acceptedSteps,1);assert.ok(b.elapsed>0&&b.elapsed<10);
  assert.throws(()=>sim({heatRelaxationRate:-1}));assert.throws(()=>sim({atmosphere:{layers:[{thickness:.1,lapseRate:0}]}}));
 });
+import {readFileSync} from 'node:fs';
+test('72 independent direct-temperature physical trajectory references',()=>{
+ let accepted=0;
+ for(const ln of readFileSync(new URL('../oracle/dynamic-dry-parcel-fixtures.txt',import.meta.url),'utf8').trim().split('\n')){
+  const [a,e]=ln.split(';').map(x=>x.split(',').map(Number));
+  const [surfaceTemperature,surfacePressure,molarMass,gravity,gamma,h1,L1,h2,L2,initialHeight,initialTemperature,initialVelocity,heatRelaxationRate,dragRate,duration]=a;
+  const atmosphere={surfaceTemperature,surfacePressure,molarMass,gravity,gamma,layers:[{thickness:h1,lapseRate:L1},{thickness:h2,lapseRate:L2}]};
+  const z=sim({atmosphere,initialHeight,initialTemperature,initialVelocity,heatRelaxationRate,dragRate,duration,relativeTolerance:1e-9,maxStep:.15});
+  if(z.status!=='complete'){assert.ok(z.elapsed<duration);assert.equal(z.final.time,z.elapsed);continue}
+  accepted++;const r=z.final;for(const [i,x] of [r.rawDisplacement,r.velocity,r.parcelTemperature,r.rawHeatIn,r.dragLoss,r.grossHeatExchange,r.pressure,r.parcelDensity].entries())near(x,e[i],2e-6);
+  assert.ok(Math.abs(r.rawBalanceResidual)<=1e-4+1e-7*r.ledgerScale);
+ }
+ assert.ok(accepted>=70,`accepted ${accepted}`);
+});
+test('step refinement against fine reference on a smooth interior case',()=>{
+ const c={initialHeight:100,initialTemperature:300,heatRelaxationRate:.2,dragRate:.2,duration:3,relativeTolerance:1e-4};
+ const ref=sim({...c,maxStep:.005,relativeTolerance:1e-9}).final;let prev;
+ for(const step of [.5,.25,.125]){
+  const z=sim({...c,maxStep:step});assert.equal(z.status,'complete');
+  const err=Math.hypot(z.final.rawDisplacement-ref.rawDisplacement,z.final.velocity-ref.velocity);
+  if(prev!==undefined)assert.ok(prev/err>10&&prev/err<23,`ratio ${prev/err}`);prev=err;
+ }
+});
