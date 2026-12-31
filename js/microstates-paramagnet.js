@@ -70,11 +70,13 @@ export function expectedParamagnetStep(config){
  const target=Math.tanh(b.x),p=b.equilibrium.perSpin;
  const terms=Math.abs(m)>.9?[(1-m)*p.probUp,-(1+m)*p.probDown]:[target,-m];
  const d=sum(terms),resolved=b.a===0||b.x===0||Math.abs(d)>1e-10*sum(terms.map(Math.abs));
- const delta=b.a*d,meanSpin=Math.max(-1,Math.min(1,m*Math.exp(-b.z)+target*b.a));
+ const delta=b.a*d,parts=[m*Math.exp(-b.z),target*b.a],rawMean=sum(parts),roundedMeanSpin=Math.max(-1,Math.min(1,rawMean));
+ const meanSpinResolved=parts[0]===0||parts[1]===0||Math.sign(parts[0])===Math.sign(parts[1])||Math.abs(rawMean)>1e-10*sum(parts.map(Math.abs));
+ const scaledMean=scale=>{if(scale===0)return 0;const first=scale*m*Math.exp(-b.z),tail=Math.abs(first)<1e-280&&m!==0?Math.sign(scale)*Math.sign(m)*Math.exp(Math.log(Math.abs(scale))+Math.log(Math.abs(m))-b.z):first;return tail+scale*target*b.a};
  // meanSpin may round unchanged; meanSpinChange represents the theoretical
  // increment for this single step, or null where rounding masks its sign.
  const e=ledger(config,b,m,d,resolved||b.h===0);
- return {meanSpin,meanSpinChange:resolved?delta:null,targetMeanSpin:target,magnetisation:config.moment*config.spins*meanSpin,energy:-b.h*config.spins*meanSpin,flipUp:b.up,flipDown:b.down,equilibrium:b.equilibrium,...e};
+ return {meanSpin:meanSpinResolved?roundedMeanSpin:null,roundedMeanSpin,meanSpinResolved,meanSpinChange:resolved?delta:null,targetMeanSpin:target,magnetisation:meanSpinResolved?scaledMean(config.moment*config.spins):null,energy:meanSpinResolved?scaledMean(-b.h*config.spins):null,flipUp:b.up,flipDown:b.down,equilibrium:b.equilibrium,...e};
 }
 function twoProduct(a,b){const p=a*b,sa=134217729*a,sb=134217729*b,ah=sa-(sa-a),bh=sb-(sb-b),al=a-ah,bl=b-bh;return [p,((ah*bh-p)+ah*bl+al*bh)+al*bl]}
 function twoSum(a,b){const t=a+b,z=t-a;return [t,(a-(t-z))+(b-z)]}

@@ -52,3 +52,8 @@ test('representable total heat survives per-spin underflow',()=>{
  const a=expectedParamagnetStep({field:1.01e-100,previousField:1.01e-100,moment:1e-30,kT:1e-30,rate:1e-95,time:1,spins:1024,meanSpin:0});
  assert.equal(a.heatIn,-1.04e-322);assert.equal(a.deltaEnergy,-1.04e-322);assert.ok(a.heatResolved);
 });
+test('mean crossing is explicitly unresolved, true zero field zero population remains resolved',()=>{
+ const c={field:Math.atanh(.5),previousField:0,moment:1,kT:1,rate:1,time:Math.LN2,spins:1,meanSpin:-.5};
+ for(const k of [1,-1]){const a=expectedParamagnetStep({...c,field:k*c.field,meanSpin:k*c.meanSpin});assert.equal(a.meanSpin,null);assert.equal(a.magnetisation,null);assert.equal(a.energy,null);assert.ok(Number.isFinite(a.roundedMeanSpin));}
+ const z=expectedParamagnetStep({...c,field:0,meanSpin:0});assert.ok(z.meanSpin===0&&z.meanSpinResolved);
+});

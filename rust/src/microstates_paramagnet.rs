@@ -59,14 +59,15 @@ fn bath(c:BathConfig)->Checked<Bath>{
  Ok(Bath{h,x,z,a,up,down,equilibrium})
 }
 #[derive(Debug)]
-pub struct ExpectedStep{pub mean_spin:f64,pub mean_spin_change:Option<f64>,pub target_mean_spin:f64,pub magnetisation:f64,pub energy:f64,pub flip_up:f64,pub flip_down:f64,pub equilibrium:Paramagnet,pub work_on:f64,pub heat_in:Option<f64>,pub delta_energy:Option<f64>,pub heat_resolved:bool,pub energy_resolved:bool}
+pub struct ExpectedStep{pub mean_spin:Option<f64>,pub rounded_mean_spin:f64,pub mean_spin_resolved:bool,pub mean_spin_change:Option<f64>,pub target_mean_spin:f64,pub magnetisation:Option<f64>,pub energy:Option<f64>,pub flip_up:f64,pub flip_down:f64,pub equilibrium:Paramagnet,pub work_on:f64,pub heat_in:Option<f64>,pub delta_energy:Option<f64>,pub heat_resolved:bool,pub energy_resolved:bool}
 pub fn expected_paramagnet_step(c:BathConfig,m:f64)->Checked<ExpectedStep>{
  let b=bath(c)?;if !(-1.0..=1.).contains(&m){return Err("Invalid mean spin")}
  let target=b.x.tanh();let p=&b.equilibrium;let terms=if m.abs()>0.9{[(1.-m)*p.prob_up,-(1.+m)*p.prob_down]}else{[target,-m]};
  let d=terms[0]+terms[1];let resolved=b.a==0.||b.x==0.||d.abs()>1e-10*(terms[0].abs()+terms[1].abs());let delta=b.a*d;
- let mean_spin=(m*(-b.z).exp()+target*b.a).clamp(-1.,1.);let work_on= -c.moment*(c.field-c.previous_field)*(m*c.spins as f64);let heat_resolved=resolved||b.h==0.;
+ let parts=[m*(-b.z).exp(),target*b.a];let raw_mean=parts[0]+parts[1];let rounded_mean_spin=raw_mean.clamp(-1.,1.);let mean_spin_resolved=parts[0]==0.||parts[1]==0.||parts[0].signum()==parts[1].signum()||raw_mean.abs()>1e-10*(parts[0].abs()+parts[1].abs());let mean_spin=mean_spin_resolved.then_some(rounded_mean_spin);
+ let scaled_mean=|scale:f64|{if scale==0.{return 0.}let first=scale*m*(-b.z).exp();let tail=if first.abs()<1e-280&&m!=0.{scale.signum()*m.signum()*(scale.abs().ln()+m.abs().ln()-b.z).exp()}else{first};tail+scale*target*b.a};let work_on= -c.moment*(c.field-c.previous_field)*(m*c.spins as f64);let heat_resolved=resolved||b.h==0.;
  let heat_in=heat_resolved.then(||(-b.h*c.spins as f64*b.a)*d);let delta_energy=heat_in.and_then(|q|{let net=work_on+q;(work_on==0.||q==0.||net.abs()>1e-10*(work_on.abs()+q.abs())).then_some(net)});let energy_resolved=delta_energy.is_some();
- Ok(ExpectedStep{mean_spin,mean_spin_change:resolved.then_some(delta),target_mean_spin:target,magnetisation:c.moment*c.spins as f64*mean_spin,energy:-b.h*c.spins as f64*mean_spin,flip_up:b.up,flip_down:b.down,equilibrium:b.equilibrium,work_on,heat_in,delta_energy,heat_resolved,energy_resolved})
+ Ok(ExpectedStep{mean_spin,rounded_mean_spin,mean_spin_resolved,mean_spin_change:resolved.then_some(delta),target_mean_spin:target,magnetisation:mean_spin_resolved.then(||scaled_mean(c.moment*c.spins as f64)),energy:mean_spin_resolved.then(||scaled_mean(-b.h*c.spins as f64)),flip_up:b.up,flip_down:b.down,equilibrium:b.equilibrium,work_on,heat_in,delta_energy,heat_resolved,energy_resolved})
 }
 #[derive(Debug)]
 pub struct SampledStep{pub state:Vec<i8>,pub up:u32,pub flips:usize,pub magnetisation:f64,pub energy:f64,pub work_on:f64,pub heat_in:f64,pub delta_energy:f64,pub flip_up:f64,pub flip_down:f64,pub equilibrium:Paramagnet}

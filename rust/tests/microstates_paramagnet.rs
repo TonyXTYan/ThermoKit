@@ -15,8 +15,8 @@ fn directed_cycle(){
 #[test]
 fn bath(){
  let h=2_f64.ln();let mut c=BathConfig{field:-h,previous_field:h,moment:1.,kt:1.,rate:1.,time:0.,spins:1};
- let a=expected_paramagnet_step(c,0.6).unwrap();close(a.mean_spin,0.6);close(a.work_on,1.2*h);assert_eq!(a.heat_in,Some(0.));close(a.target_mean_spin,-0.6);
- c.previous_field=-h;c.time=100.;let b=expected_paramagnet_step(c,0.6).unwrap();close(b.mean_spin,-0.6);close(b.heat_in.unwrap(),-1.2*h);assert_eq!(b.work_on,0.);
+ let a=expected_paramagnet_step(c,0.6).unwrap();close(a.mean_spin.unwrap(),0.6);close(a.work_on,1.2*h);assert_eq!(a.heat_in,Some(0.));close(a.target_mean_spin,-0.6);
+ c.previous_field=-h;c.time=100.;let b=expected_paramagnet_step(c,0.6).unwrap();close(b.mean_spin.unwrap(),-0.6);close(b.heat_in.unwrap(),-1.2*h);assert_eq!(b.work_on,0.);
  c.field=40.;c.previous_field=40.;c.time=1.;let t=expected_paramagnet_step(c,1.).unwrap();close(t.mean_spin_change.unwrap(),-2.*(-80_f64).exp()*(-(-1_f64).exp_m1()));assert!(t.heat_in.unwrap()>0.);
 }
 #[test]
@@ -38,7 +38,7 @@ fn independent_fixtures(){
    let w=microstate_walk(&g,&ints(p[12]).iter().map(|&x|x as u32).collect::<Vec<_>>()).unwrap();assert_eq!(w.history,ints(p[13]).iter().map(|&x|x as usize).collect::<Vec<_>>());for (a,b)in w.distribution.into_iter().zip(floats(p[14])){close(a,b)}
   } else {
    let x=p[1..].iter().map(|s|s.parse::<f64>().unwrap()).collect::<Vec<_>>();let c=BathConfig{field:x[0],previous_field:x[1],moment:x[2],kt:x[3],rate:x[4],time:x[5],spins:x[6]as u32};let a=expected_paramagnet_step(c,x[7]).unwrap();
-   for (v,b)in [Some(a.mean_spin),a.mean_spin_change,Some(a.flip_up),Some(a.flip_down),Some(a.work_on),a.heat_in,a.delta_energy].into_iter().zip(x[8..].iter().copied()){if let Some(v)=v{assert!((v-b).abs()<=1e-9*b.abs().max(1e-200),"{v} != {b} ({line})")}}
+   for (v,b)in [a.mean_spin,a.mean_spin_change,Some(a.flip_up),Some(a.flip_down),Some(a.work_on),a.heat_in,a.delta_energy].into_iter().zip(x[8..].iter().copied()){if let Some(v)=v{assert!((v-b).abs()<=1e-9*b.abs().max(1e-200),"{v} != {b} ({line})")}}
   }
  }
 }
@@ -52,4 +52,10 @@ fn net_energy_cancellation(){
 fn aggregate_heat_tail(){
  let c=BathConfig{field:1.01e-100,previous_field:1.01e-100,moment:1e-30,kt:1e-30,rate:1e-95,time:1.,spins:1024};
  let a=expected_paramagnet_step(c,0.).unwrap();assert_eq!(a.heat_in,Some(-1.04e-322));assert_eq!(a.delta_energy,Some(-1.04e-322));
+}
+#[test]
+fn mean_crossing(){
+ let mut c=BathConfig{field:0.5_f64.atanh(),previous_field:0.,moment:1.,kt:1.,rate:1.,time:2_f64.ln(),spins:1};
+ for k in [1.,-1.]{c.field=k*0.5_f64.atanh();let a=expected_paramagnet_step(c,-k*0.5).unwrap();assert_eq!(a.mean_spin,None);assert_eq!(a.magnetisation,None);assert_eq!(a.energy,None);assert!(a.rounded_mean_spin.is_finite())}
+ c.field=0.;let z=expected_paramagnet_step(c,0.).unwrap();assert_eq!(z.mean_spin,Some(0.));assert!(z.mean_spin_resolved);
 }
