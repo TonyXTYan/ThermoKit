@@ -57,8 +57,8 @@ pub(crate) fn diff(a:f64,b:f64)->Vec<f64>{sum(&[a],&[-b])}
 pub(crate) fn sign(a:&[f64])->f64{a.last().copied().unwrap_or(0.)}
 fn radial(a:&Sphere,b:&Sphere,t:f64)->Vec<f64>{let mut o=vec![];for k in 0..3{let x=sum(&diff(a.x[k],b.x[k]),&mul(&diff(a.v[k],b.v[k]),&[t]));o=sum(&o,&mul(&x,&x))}let r=sum(&[a.r],&[b.r]);sum(&o,&mul(&r,&r).iter().map(|x|-x).collect::<Vec<_>>())}
 fn approach(a:&Sphere,b:&Sphere)->f64{let mut o=vec![];for k in 0..3{o=sum(&o,&mul(&diff(a.x[k],b.x[k]),&diff(a.v[k],b.v[k])))}o.iter().sum()}
-struct Anchor{g:Vec<f64>,width:Vec<f64>,speed:f64,from:f64,hits:usize}
-fn anchor(s:&State,p:&Sphere,k:usize,from:f64)->Anchor{Anchor{g:if p.v[k]>0.{sum(&diff(s.size[k],p.r),&[-p.x[k]])}else{diff(p.x[k],p.r)},width:sum(&[s.size[k]],&[-2.*p.r]),speed:p.v[k].abs(),from,hits:0}}
+struct Anchor{g:Vec<f64>,width:Vec<f64>,speed:f64,from:f64,hits:usize,uncertain:bool}
+fn anchor(s:&State,p:&Sphere,k:usize,from:f64)->Anchor{Anchor{g:if p.v[k]>0.{sum(&diff(s.size[k],p.r),&[-p.x[k]])}else{diff(p.x[k],p.r)},width:sum(&[s.size[k]],&[-2.*p.r]),speed:p.v[k].abs(),from,hits:0,uncertain:false}}
 fn wall_end(a:&Anchor,t:f64)->f64{sign(&sum(&sum(&a.g,&mul(&a.width,&[a.hits as f64])),&mul(&diff(t,a.from),&[-a.speed])))}
 fn tol(s:&State)->f64{128.*E*s.size.iter().copied().fold(0.,f64::max)}
 fn gap(s:&State,p:&Sphere,k:usize,w:usize)->f64{if w==0{p.x[k]-p.r}else{s.size[k]-p.r-p.x[k]}}
@@ -144,7 +144,7 @@ fn touching(s:&State,part:Option<&Partition>,sides:&[i8],ap:Option<[f64;4]>)->Ve
 fn candidates(s:&State,dt:f64,end:f64,anchors:&[[Anchor;3]],part:Option<&Partition>,sides:&[i8],pa:&[ScalarAnchor],sa:Option<&ScalarAnchor>,ap:Option<[f64;4]>,ea:&[ScalarAnchor])->Checked<Vec<Contact>> {
  let mut out=vec![];
  for(i,p)in s.particles.iter().enumerate(){
-  for k in 0..3{let v=p.v[k];if v==0.||ap.is_some()&&k==0&&v>0.{continue}let w=usize::from(v>0.);let t=gap(s,p,k,w).max(0.)/v.abs();if t.is_finite()&&t<=dt+128.*E*t.max(dt)&&wall_end(&anchors[i][k],end)<=0.{out.push(wall(i,2*k+w,t.min(dt)))}}
+  for k in 0..3{let v=p.v[k];if v==0.||ap.is_some()&&k==0&&v>0.{continue}let w=usize::from(v>0.);let t=gap(s,p,k,w).max(0.)/v.abs();if anchors[i][k].uncertain&&t.is_finite(){let uncertainty=256.*E*end.max(anchors[i][k].from).max(t).max(dt)+tol(s)/v.abs();if (t-dt).abs()<=uncertainty{return Err("Unresolved wall endpoint after changed-velocity epoch")}}if t.is_finite()&&t<=dt+128.*E*t.max(dt)&&wall_end(&anchors[i][k],end)<=0.{out.push(wall(i,2*k+w,t.min(dt)))}}
   if let Some(a)=ap{crossing_candidate(s,p,i,dt,end,&ea[i],anchors,&mut out,a)?;for(k,e)in edges(s,a).into_iter().enumerate(){if let Some((t,n))=rim_candidate(p,e,dt)?{if dot(p.v,n)<0.{out.push(Contact{i,j:None,wall:Some(k+10),t,n})}}}}
   if let Some(q)=part{scalar_candidate(&mut out,&partition_gap(p,q,sides[i]),&relative_rate(p,q,sides[i]),dt,end,&pa[i],i,if sides[i]<0{6}else{7});}
   for(j,q)in s.particles.iter().enumerate().skip(i+1){
@@ -200,13 +200,13 @@ fn advance_mode(initial:&State,dt:f64,max_events:usize,part0:Option<&Partition>,
     if du==0.||dq==0.||(actual_p-du).abs()>1e-8*du.abs()||(actual_q-dq).abs()>1e-8*dq.abs(){return Err("Unresolved partition velocity update")}
     let ip=mul(&diff(p.v[0],old[0]),&[p.m]);qt[side]=sum(&qt[side],&ip.iter().map(|x|if side==0{-x}else{*x}).collect::<Vec<_>>());let signed=ip.iter().sum();anchors[c.i][0]=anchor(&s,&s.particles[c.i],0,elapsed);pa=s.particles.iter().enumerate().map(|(i,p)|part_anchor(p,q,sides[i],elapsed)).collect();sa=Some(stop_anchor(q,elapsed));events.push(Event{time:s.t,contact:c,impulse:[signed,0.,0.]});continue}}
 
-   if let Some(w)=c.wall{if let Some((walls,_))=thermal{if let Some(bath)=walls[w]{let k=w/2;let (u,seed)=thermal_uniforms(thermal_seeds[c.i])?;let z=scatter(p.m,bath,w,old,u)?;p.x[k]=if w%2==1{s.size[k]-p.r}else{p.r};err[c.i][k]=0.;p.v=z.outgoing;thermal_seeds[c.i]=seed;let mut heat=vec![];for j in 0..3{let d=diff(p.v[j],old[j]);let impulse=mul(&d,&[p.m]);heat=sum(&heat,&mul(&mul(&d,&sum(&[p.v[j]],&[old[j]])),&[p.m/2.]));bt[j]=sum(&bt[j],&impulse);if j==k{wt[w]=sum(&wt[w],&impulse.iter().map(|x|if w%2==1{-x}else{*x}).collect::<Vec<_>>())}}let id=p.id;let impulse=z.momentum;anchors[c.i]=std::array::from_fn(|j|anchor(&s,&s.particles[c.i],j,elapsed));ht[w]=sum(&ht[w],&heat);records.push(ThermalEvent{time:s.t,id,wall:w,scatter:z,next_seed:seed});events.push(Event{time:s.t,contact:c,impulse});continue}}}
+   if let Some(w)=c.wall{if let Some((walls,_))=thermal{if let Some(bath)=walls[w]{let k=w/2;let (u,seed)=thermal_uniforms(thermal_seeds[c.i])?;let z=scatter(p.m,bath,w,old,u)?;p.x[k]=if w%2==1{s.size[k]-p.r}else{p.r};err[c.i][k]=0.;p.v=z.outgoing;thermal_seeds[c.i]=seed;let mut heat=vec![];for j in 0..3{let d=diff(p.v[j],old[j]);let impulse=mul(&d,&[p.m]);heat=sum(&heat,&mul(&mul(&d,&sum(&[p.v[j]],&[old[j]])),&[p.m/2.]));bt[j]=sum(&bt[j],&impulse);if j==k{wt[w]=sum(&wt[w],&impulse.iter().map(|x|if w%2==1{-x}else{*x}).collect::<Vec<_>>())}}let id=p.id;let impulse=z.momentum;let new=p.v;for j in 0..3{if j==k&&new[j]==-old[j]{anchors[c.i][j].hits+=1}else if j==k||new[j]!=old[j]{let mut a=anchor(&s,&s.particles[c.i],j,elapsed);a.uncertain=elapsed>0.;anchors[c.i][j]=a}}ht[w]=sum(&ht[w],&heat);records.push(ThermalEvent{time:s.t,id,wall:w,scatter:z,next_seed:seed});events.push(Event{time:s.t,contact:c,impulse});continue}}}
    if let Some(w)=c.wall{let k=w/2;let imp=2.*p.m*old[k].abs();p.x[k]=if w%2==1{s.size[k]-p.r}else{p.r};err[c.i][k]=0.;p.v[k]=-old[k];anchors[c.i][k].hits+=1;if k==0{if let Some(q)=part.as_ref(){pa[c.i]=part_anchor(p,q,sides[c.i],elapsed)}if ap.is_some(){ea[c.i]=ScalarAnchor{g:diff(s.size[0],p.x[0]),rate:vec![-p.v[0]],from:elapsed}}}let ip=prod(2.*p.m,old[k].abs());wt[w]=sum(&wt[w],&ip);let signed=if w%2==1{-imp}else{imp};bt[k]=sum(&bt[k],&ip.map(|x|if w%2==1{-x}else{x}));let mut v=[0.;3];v[k]=signed;events.push(Event{time:s.t,contact:c,impulse:v});}
    else if let Some(j)=c.j{let (a,b)=s.particles.split_at_mut(j);let p=&mut a[c.i];let q=&mut b[0];for r in [&mut *p,&mut *q]{flights.push(Flight{id:r.id,species:r.species,length:r.flight_length,time:r.flight_time,complete:r.flight_known});r.flight_length=0.;r.flight_time=0.;r.flight_known=true}
     let kick=-2.*dot(sub(p.v,q.v),c.n);let ma=p.m.max(q.m);let mp=p.m/ma;let aq=q.m/ma;
     for k in 0..3{p.v[k]+=c.n[k]*kick*aq/(mp+aq);q.v[k]-=c.n[k]*kick*mp/(mp+aq)}
     events.push(Event{time:s.t,contact:c,impulse:scale(sub(p.v,old),p.m)});
-    for i in [c.i,j]{anchors[i]=std::array::from_fn(|k|anchor(&s,&s.particles[i],k,elapsed));if let Some(q)=part.as_ref(){pa[i]=part_anchor(&s.particles[i],q,sides[i],elapsed)}if ap.is_some(){ea[i]=aperture_anchor(&s,&s.particles[i],elapsed)}}
+    for i in [c.i,j]{anchors[i]=std::array::from_fn(|k|{let mut a=anchor(&s,&s.particles[i],k,elapsed);a.uncertain=thermal.is_some()&&elapsed>0.;a});if let Some(q)=part.as_ref(){pa[i]=part_anchor(&s.particles[i],q,sides[i],elapsed)}if ap.is_some(){ea[i]=aperture_anchor(&s,&s.particles[i],elapsed)}}
    }
   }
   retired.sort_unstable_by(|a,b|b.cmp(a));for i in retired{s.particles.remove(i);anchors.remove(i);err.remove(i);ea.remove(i);travel.remove(i);path.remove(i);}

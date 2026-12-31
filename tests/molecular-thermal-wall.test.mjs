@@ -27,3 +27,8 @@ test('independent 120-digit supplied transforms and signed stored ledgers',()=>{
  const lines=fs.readFileSync(new URL('../oracle/molecular-thermal-wall-fixtures.txt',import.meta.url),'utf8').trim().split('\n');
  for(const line of lines){let a=line.split(' ').map(Number),[m,kT,wall,accommodation]=a;const z=scatterThermalWall({m,kT,wall,accommodation,incoming:a.slice(4,7),uniforms:a.slice(7,11)});assert.equal(Number(z.diffuse),a[11]);for(let i=0;i<3;i++){const y=a[12+i],x=z.outgoing[i];assert.ok(y===0?x===0:Math.abs(x-y)<=2e-13*Math.abs(y),line+' '+i)}for(const [x,y] of [[z.heatIn,a[15]],...z.momentum.map((x,i)=>[x,a[16+i]]),[z.normalImpulse,a[19]]])assert.ok(Math.abs(x-y)<=2e-13*Math.max(1,Math.abs(y)),line);}
 });
+test('specular anchors preserve exact repeated-wall endpoint and diffuse epoch near-end refuses',()=>{
+ const ps=[{...p(0,[1.4387262005199433,5,5],[-2.2954595786505374,0,0]),r:.5}],w=Array(6).fill({kT:1,accommodation:0});
+ const s=init([3.726972320915443,10,10],ps,w,[42]);assert.throws(()=>advance(s,8.724846489652368),/endpoint/);const r=advance(s,8.724846489652368-1e-12);assert.equal(r.status,'complete');assert.equal(r.events.length,7);let seed=42;for(let i=0;i<7;i++)seed=thermalWallUniforms(seed).nextSeed;assert.equal(r.state.thermalSeeds[0],seed);
+ const b=init([3.764155462384224,100,100],[p(0,[.8122531371191144,50,50],[-.8079374639317394,0,0])],[{kT:1.5277482066769152,accommodation:1},null,null,null,null,null],[2202196219]);assert.throws(()=>advance(b,2.9274226835020882),/endpoint/);
+});

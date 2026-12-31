@@ -145,6 +145,7 @@ function candidates(s,dt,end,anchors,pa,sa,ea){
  s.particles.forEach((p,i)=>{for(let k=0;k<3;k++){
   const v=p.v[k];if(v===0||s.aperture!==undefined&&k===0&&v>0)continue;const w=v>0?1:0,g=gaps(p,s,k)[w],speed=Math.abs(v),t=Math.max(0,g)/speed;
   const band=128*E*Math.max(t,dt);
+  if(anchors[i][k].uncertain&&Number.isFinite(t)){const uncertainty=256*E*Math.max(end,anchors[i][k].from,t,dt)+tol(s)/speed;require(Math.abs(t-dt)>uncertainty,'Unresolved wall endpoint after a changed-velocity epoch')}
   if(Number.isFinite(t)&&t<=dt+band&&wallEnd(anchors[i][k],end)<=0)out.push({i,j:-1,wall:2*k+w,t:Math.min(t,dt),near:t>dt});
  }});
  if(s.aperture!==undefined){const es=apertureEdges(s);for(let i=0;i<s.particles.length;i++){const p=s.particles[i];crossingCandidate(s,p,i,dt,end,ea[i],anchors,out);for(let k=0;k<4;k++){const hit=rimCandidate(p,es[k],dt);if(hit&&dot(p.v,hit.normal)<0)out.push({i,j:-1,wall:k+10,t:hit.time,n:hit.normal})}}}
@@ -215,12 +216,13 @@ function advanceMode(initial,dt,maxEvents){
     const du=-2*rel*b/(a+b),dq=2*rel*a/(a+b);p.v=[p.v[0]+du,p.v[1],p.v[2]];q.v+=dq;
     const actualP=val(diff(p.v[0],v[0])),actualQ=val(diff(q.v,qv));require(du!==0&&dq!==0&&Math.abs(actualP-du)<=1e-8*Math.abs(du)&&Math.abs(actualQ-dq)<=1e-8*Math.abs(dq),'Unresolved partition velocity update');
     const ip=mul(diff(p.v[0],v[0]),[p.m]);sideTerms[side]=sum(sideTerms[side],ip.map(x=>side?x:-x));anchors[c.i][0]=anchor(s,p,0,elapsed);resetQ();events.push({time:s.t,id:p.id,partitionSide:side?1:-1,impulse:val(ip)});continue}
-   if(c.j<0&&s.thermalWalls!==undefined&&s.thermalWalls[c.wall]!==null){const k=c.wall>>1,w=c.wall%2,bath=s.thermalWalls[c.wall],draw=thermalWallUniforms(s.thermalSeeds[c.i]),z=scatterThermalWall({m:p.m,kT:bath.kT,accommodation:bath.accommodation,wall:c.wall,incoming:v,uniforms:draw.uniforms});p.x[k]=w?s.box[k]-p.r:p.r;errors[c.i][k]=0;p.v=z.outgoing;s.thermalSeeds[c.i]=draw.nextSeed;let h=[];for(let j=0;j<3;j++){const d=diff(p.v[j],v[j]),imp=mul(d,[p.m]);h=sum(h,mul(mul(d,sum([p.v[j]],[v[j]])),[p.m/2]));boundaryTerms[j]=sum(boundaryTerms[j],imp);if(j===k)wallTerms[c.wall]=sum(wallTerms[c.wall],imp.map(x=>w?-x:x))}heatTerms[c.wall]=sum(heatTerms[c.wall],h);anchors[c.i]=[0,1,2].map(j=>anchor(s,p,j,elapsed));events.push({time:s.t,id:p.id,wall:c.wall,thermal:true,diffuse:z.diffuse,heatIn:z.heatIn,momentum:z.momentum,impulse:z.normalImpulse,nextSeed:draw.nextSeed});continue}
+   if(c.j<0&&s.thermalWalls!==undefined&&s.thermalWalls[c.wall]!==null){const k=c.wall>>1,w=c.wall%2,bath=s.thermalWalls[c.wall],draw=thermalWallUniforms(s.thermalSeeds[c.i]),z=scatterThermalWall({m:p.m,kT:bath.kT,accommodation:bath.accommodation,wall:c.wall,incoming:v,uniforms:draw.uniforms});p.x[k]=w?s.box[k]-p.r:p.r;errors[c.i][k]=0;p.v=z.outgoing;s.thermalSeeds[c.i]=draw.nextSeed;let h=[];for(let j=0;j<3;j++){const d=diff(p.v[j],v[j]),imp=mul(d,[p.m]);h=sum(h,mul(mul(d,sum([p.v[j]],[v[j]])),[p.m/2]));boundaryTerms[j]=sum(boundaryTerms[j],imp);if(j===k)wallTerms[c.wall]=sum(wallTerms[c.wall],imp.map(x=>w?-x:x))}heatTerms[c.wall]=sum(heatTerms[c.wall],h);for(let j=0;j<3;j++){if(j===k&&p.v[j]===-v[j])anchors[c.i][j].hits++;else if(j===k||p.v[j]!==v[j])anchors[c.i][j]={...anchor(s,p,j,elapsed),uncertain:elapsed>0}}
+   events.push({time:s.t,id:p.id,wall:c.wall,thermal:true,diffuse:z.diffuse,heatIn:z.heatIn,momentum:z.momentum,impulse:z.normalImpulse,nextSeed:draw.nextSeed});continue}
    if(c.j<0){const k=c.wall>>1,w=c.wall%2,imp=2*p.m*Math.abs(v[k]);p.x[k]=w?s.box[k]-p.r:p.r;errors[c.i][k]=0;p.v=[...v];p.v[k]=-v[k];anchors[c.i][k].hits++;if(k===0)resetP(c.i);const ip=prod(2*p.m,Math.abs(v[k]));wallTerms[c.wall]=sum(wallTerms[c.wall],ip);boundaryTerms[k]=sum(boundaryTerms[k],ip.map(x=>w?-x:x));events.push({time:s.t,id:p.id,wall:c.wall,impulse:imp})}
    else{
     const q=s.particles[c.j],n=c.n;
     for(const r of [p,q]){flights.push({id:r.id,species:r.species,length:r.flightLength,time:r.flightTime,complete:r.flightKnown});r.flightLength=0;r.flightTime=0;r.flightKnown=true}
-    const ans=resolveContact(p,q,{normal:n,depth:0});p.v=ans.a.v;q.v=ans.b.v;for(const i of [c.i,c.j]){anchors[i]=[0,1,2].map(k=>anchor(s,s.particles[i],k,elapsed));resetP(i)}events.push({time:s.t,id:p.id,other:q.id,impulse:scale(sub(p.v,v),p.m)});
+    const ans=resolveContact(p,q,{normal:n,depth:0});p.v=ans.a.v;q.v=ans.b.v;for(const i of [c.i,c.j]){anchors[i]=[0,1,2].map(k=>({...anchor(s,s.particles[i],k,elapsed),uncertain:s.thermalWalls!==undefined&&elapsed>0}));resetP(i)}events.push({time:s.t,id:p.id,other:q.id,impulse:scale(sub(p.v,v),p.m)});
    }
   }
   for(const i of retired.sort((a,b)=>b-a)){s.particles.splice(i,1);anchors.splice(i,1);errors.splice(i,1);ea.splice(i,1);travel.splice(i,1);path.splice(i,1)}
