@@ -87,3 +87,5 @@ batch selector 3 is Q3, a partial trace of a quantum state.
 - [IAPWS-95 fluid EOS and coexistence](iapws95-fluid-coexistence.md) — complete formula in a bounded subcritical interval, explicit density roots and fluid phase equilibrium.
 
 - [Ice Ih Gibbs EOS and water phase boundaries](ice-ih-phase-boundaries.md) — primary melting/sublimation correlations and narrow actual two-EOS coexistence.
+
+- [IAPWS-95 upper-subcritical coexistence](iapws95-upper-subcritical.md)

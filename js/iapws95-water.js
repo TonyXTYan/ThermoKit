@@ -2,7 +2,7 @@
 // SI mass basis (J/kg, Pa, kg/m³, K); no ice or global phase certification.
 import {iceIhMeltingPressure,iceIhSublimationPressure} from './ice-ih-boundaries.js';
 import {I,P,G,N} from './iapws95-coefficients.js';
-import {waterSaturation,WATER_TRIPLE_T,WATER_CRITICAL_T,WATER_CRITICAL_DENSITY} from './water-saturation.js';
+import {waterSaturation,WATER_TRIPLE_T,WATER_CRITICAL_T,WATER_CRITICAL_DENSITY,WATER_CRITICAL_P} from './water-saturation.js';
 export const WATER_IAPWS95_R=461.51805;
 const R=WATER_IAPWS95_R,TC=WATER_CRITICAL_T,RC=WATER_CRITICAL_DENSITY,MAX_T=635;
 const check=(ok,msg)=>{if(!ok)throw new RangeError(msg)};
@@ -106,8 +106,9 @@ export function iapws95IceBoundaryDensity(T,p,phase){
  const root=densityInBracket(T,p,phase,bracket,true);
  return {...root,state:{...root.state,boundaryFluidDomain:'ice-Ih-corridor',globalPhase:'not-classified'},referencePressure:ref};
 }
-export function iapws95Coexistence(T){
- const b=limits(T),rt=R*T;
+export function iapws95Coexistence(T){return coexistenceInLimits(T,limits(T));}
+function coexistenceInLimits(T,b){
+ const rt=R*T;
  let v=calc(T,b.sat.vapourDensity),l=calc(T,b.sat.liquidDensity),iterations=0;
  const valid=(l,v)=>l.localMechanicalStable&&v.localMechanicalStable&&l.localThermalStable&&v.localThermalStable&&l.rho>v.rho&&v.pressure>0&&bounded(l.rho,...b.liquid)&&bounded(v.rho,...b.vapour);
  const merit=(l,v)=>Math.max(Math.abs(l.pressure-v.pressure)/rt/RC,Math.abs(l.gibbs-v.gibbs)/rt);
@@ -142,4 +143,34 @@ export function iapws95Coexistence(T){
  const latentEnthalpy=v.enthalpy-l.enthalpy,latentEntropy=v.entropy-l.entropy,deltaSpecificVolume=1/v.rho-1/l.rho;
  check(latentEnthalpy>0&&latentEntropy>0&&deltaSpecificVolume>0,'Invalid coexistence phase differences');
  return {T,pressure:v.pressure,liquid:l,vapour:v,latentEnthalpy,latentEntropy,deltaSpecificVolume,dpdt:latentEntropy/deltaSpecificVolume,pressureResidual,gibbsResidual,pressureNumericalTolerance:pressureTolerance(v.pressure)*.5,pressureComparisonTolerance:Math.max(1e-4,Math.abs(v.pressure)*2e-11),polished,iterations,ancillaryPressure:b.sat.pressure,model:'IAPWS-95-R6-95-2018-coexistence',status:'resolved-equal-pressure-gibbs'};
+}
+
+
+// IAPWS R6-95(2018) constants; not an evaluated singular EOS state.
+export const IAPWS95_CRITICAL_REFERENCE=Object.freeze({T:WATER_CRITICAL_T,pressure:WATER_CRITICAL_P,density:WATER_CRITICAL_DENSITY,source:'IAPWS R6-95(2018) critical constants',status:'reference-only-not-solved'});
+// Separated upper-subcritical branches. Do not extend the inherited public
+// homogeneous/density-root/ice ranges or bridge to the critical singularity.
+function upperLimits(T){
+ check(bounded(T,635,646.9),'Outside bounded upper-subcritical coexistence domain');
+ const sat=waterSaturation(T),gap=sat.liquidDensity-sat.vapourDensity;
+ check(gap>0&&sat.vapourDensity<RC&&sat.liquidDensity>RC,'Invalid separated ancillary seeds');
+ const liquid=[Math.max(RC+.05*gap,sat.liquidDensity-.15*gap),sat.liquidDensity+.25*gap];
+ const vapour=[sat.vapourDensity-.25*gap,Math.min(RC-.05*gap,sat.vapourDensity+.15*gap)];
+ check(vapour[0]>0&&vapour[1]<liquid[0],'Invalid separated branch corridor');
+ return {sat,liquid,vapour};
+}
+export function iapws95UpperSubcriticalCoexistence(T){
+ const b=upperLimits(T),z=coexistenceInLimits(T,b),l=z.liquid,v=z.vapour,rt=R*T;
+ const gap=l.rho-v.rho,seedGap=b.sat.liquidDensity-b.sat.vapourDensity,deltaGap=gap/RC;
+ // Use the inverse of the dimensionless two-equation Newton Jacobian
+ // to expose a practical residual/conditioning scale. The comparison
+ // margins are empirically tested, not proven outward-rounded bounds.
+ const gibbsComparisonTolerance=Math.max(1e-6,rt*2e-11);
+ const pScale=z.pressureComparisonTolerance/(rt*RC),gScale=gibbsComparisonTolerance/rt;
+ const liquidLogDensityErrorIndicator=(pScale+v.delta*gScale)/(deltaGap*l.stiffness);
+ const vapourLogDensityErrorIndicator=(pScale+l.delta*gScale)/(deltaGap*v.stiffness);
+ check(gap>.5*seedGap&&l.rho>RC&&v.rho<RC&&l.stiffness>0&&v.stiffness>0&&Number.isFinite(liquidLogDensityErrorIndicator)&&Number.isFinite(vapourLogDensityErrorIndicator)&&Math.max(liquidLogDensityErrorIndicator,vapourLogDensityErrorIndicator)<=1e-5,'Upper-subcritical phase branches unresolved/ill-conditioned');
+ const latentConsistencyResidual=z.latentEnthalpy-T*z.latentEntropy;
+ check(Math.abs(latentConsistencyResidual)<=Math.max(1e-4,1e-9*z.latentEnthalpy),'Upper-subcritical latent thermodynamic identity unresolved');
+ return {...z,scope:'upper-subcritical-separated',densityGap:gap,ancillaryDensityGap:seedGap,gibbsComparisonTolerance,liquidLogDensityErrorIndicator,vapourLogDensityErrorIndicator,latentConsistencyResidual,liquidDensityBand:b.liquid,vapourDensityBand:b.vapour};
 }
