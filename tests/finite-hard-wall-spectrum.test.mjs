@@ -4,7 +4,7 @@ function close(a,b,r=1e-10){if(!Number.isFinite(a)||!Number.isFinite(b)){assert.
 test('Dirichlet positive modes, exact degeneracy, partial count cutoff and widths',()=>{
  const a=box({weights:[1,1],caps:[2,2],spin:2,binWidth:2});assert.deepEqual(a.shells.map(s=>[s.index,s.degeneracy]),[[2,2],[5,4],[8,2]]);assert.equal(a.completeThrough,9);assert.equal(a.completeCount,8);assert.equal(a.totalEnumerated,8);
  const b=box({weights:[1,3],caps:[1,4],spin:1,binWidth:4});assert.equal(b.firstOmittedIndex,7);assert.equal(b.completeThrough,6);assert.ok(b.shells.some(s=>!s.complete));assert.equal(count({weights:[1,3],caps:[1,4],index:6}).count,1);assert.equal(count({weights:[1,3],caps:[1,4],index:7}).complete,false);assert.equal(b.histogram.find(v=>v.start===4).complete,false);
- assert.equal(weyl({weights:[1],index:16}),4);close(weyl({weights:[1,1],index:16}),4*Math.PI);close(weyl({weights:[1,1,1],index:16}),64*Math.PI/6);
+ assert.equal(weyl({weights:[1],index:16}),4);close(weyl({weights:[1,1],index:16}),4*Math.PI);close(weyl({weights:[1,1,1],index:16}),64*Math.PI/6);assert.equal(weyl({weights:[1,1,1],spin:64,index:1e-216}),7*Number.MIN_VALUE);
 });
 test('factorized partition finite energy moments and cutoff convergence',()=>{
  const a=partition({weights:[1,2],caps:[3,4],spin:3,tau:5});let z=0,m=0;
@@ -28,10 +28,17 @@ test('independent exact spectra and 100-digit Gaussian/Jacobi reference',()=>{
    const a=box({weights,caps,spin,binWidth:param}),got=[a.groundIndex,a.firstOmittedIndex,a.completeThrough,a.totalEnumerated,a.completeCount,a.shells.length,...a.shells.flatMap(s=>[s.index,s.degeneracy]),a.histogram.length,...a.histogram.flatMap(b=>[b.start,b.count])];assert.deepEqual(got,y);
   }else{
    const a=partition({weights,caps,spin,tau:param}),got=[a.logSpatialPartition,a.logShiftedPartition,a.logUnshiftedPartition,a.logOmittedRatioLower,a.logOmittedRatioUpper,y[5],a.logFullShiftedLower,a.logFullShiftedUpper,a.logOmittedFractionLower,a.logOmittedFractionUpper,a.meanIndexAboveGround,a.logMeanIndexAboveGround,a.varianceEnergyIndex,a.logVarianceEnergyIndex,a.heatCapacityOverKB,a.logHeatCapacityOverKB,a.continuumLogPartition,a.continuumLowerLog];
-   for(let i=0;i<got.length;i++)close(got[i],y[i],1e-9);
+   for(let i=0;i<got.length;i++)if(got[i]!==null)close(got[i],y[i],1e-9);
    const tol=1e-10*Math.max(1,Math.abs(y[5]));assert.ok(a.logOmittedRatioLower<=y[5]+tol&&a.logOmittedRatioUpper>=y[5]-tol);
   }
   cases++;
  }
  assert.equal(cases,263);
+});
+
+test('tiny aggregate excited spatial log and nullable absolute cancellation',()=>{
+ const a=partition({weights:[1,1,1],caps:[2,2,2],tau:3/746});assert.equal(a.logSpatialPartition,Number.MIN_VALUE);assert.ok(a.logExcitedSpatialWeight<-740);
+ const b=partition({weights:[1],caps:[1],spin:2,tau:1/Math.log(2)});assert.equal(b.logUnshiftedPartition,null);
+ for(const tau of [3.102847453599489,3.1028474535994897])assert.equal(partition({weights:[1],caps:[2],tau}).logUnshiftedPartition,null);
+ assert.equal(partition({weights:[1],caps:[2],tau:1.2732395447351628}).continuumLowerLog,-Infinity);
 });

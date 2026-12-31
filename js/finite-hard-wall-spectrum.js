@@ -16,7 +16,8 @@ export function hardWallWeylCount({weights,spin=1,index}={}){
  if(!Array.isArray(weights)||weights.length<1||weights.length>3||!int(spin,1,64)||!Number.isFinite(index)||index<0||index>1e12)fail('Invalid Weyl comparator');
  for(let i=0;i<weights.length;i++)if(!int(weights[i],1,1024))fail('Invalid integer geometry');
  const d=weights.length,p=weights.reduce((a,b)=>a*b,1),orthant=[0,1,Math.PI/4,Math.PI/6][d];
- return spin*orthant*index**(d/2)/Math.sqrt(p);
+ const raw=spin*orthant*index**(d/2)/Math.sqrt(p);
+ return index>0&&raw<2.2250738585072014e-308?Math.exp(Math.log(spin*orthant)+(d/2)*Math.log(index)-.5*Math.log(p)):raw;
 }
 export function hardWallBoxSpectrum({weights,caps,spin=1,binWidth=1}={}){
  const c=check({weights,caps,spin});if(!int(binWidth,1,1e7))fail('Invalid integer DOS bin width');
@@ -37,14 +38,14 @@ export function hardWallCountAt({weights,caps,spin=1,index}={}){
 // infinite omitted sum r>=M+1, each next-term ratio <= exp[-a(2M+3)].
 function axis(w,M,tau){
  const a=w/tau,q=Array.from({length:M},(_,i)=>w*((i+1)**2-1)),logs=q.map(v=>-v/tau);
- const logS=logSum(logs);
+ const logExcited=logSum(logs.slice(1)),logS=log1pExp(logExcited);
  const meanLog=logSum(q.slice(1).map((v,i)=>logs[i+1]+Math.log(v)))-logS;
  const varianceLogs=[];
  for(let i=0;i<M;i++)for(let j=i+1;j<M;j++)varianceLogs.push(logs[i]+logs[j]+2*Math.log(q[j]-q[i]));
  const varianceLog=logSum(varianceLogs)-2*logS;
  const first=w*((M+1)**2-1),logTailLower=-first/tau,logTailUpper=logTailLower-Math.log(-Math.expm1(-a*(2*M+3)));
  const logTailRatioLower=logTailLower-logS,logTailRatioUpper=logTailUpper-logS;
- return {weight:w,cap:M,logShiftedPartition:logS,logMeanIndexAboveGround:meanLog,logVarianceEnergyIndex:varianceLog,meanIndexAboveGround:Math.exp(meanLog),varianceEnergyIndex:Math.exp(varianceLog),logTailLower,logTailUpper,logTailRatioLower,logTailRatioUpper};
+ return {weight:w,cap:M,logExcitedWeight:logExcited,logShiftedPartition:logS,logMeanIndexAboveGround:meanLog,logVarianceEnergyIndex:varianceLog,meanIndexAboveGround:Math.exp(meanLog),varianceEnergyIndex:Math.exp(varianceLog),logTailLower,logTailUpper,logTailRatioLower,logTailRatioUpper};
 }
 function productOmittedLog(axes,key){
  const logs=[];for(let mask=1;mask<(1<<axes.length);mask++){let v=0;for(let j=0;j<axes.length;j++)if(mask&(1<<j))v+=axes[j][key];logs.push(v);}return logSum(logs);
@@ -52,7 +53,8 @@ function productOmittedLog(axes,key){
 export function hardWallSingleParticlePartition({weights,caps,spin=1,tau}={}){
  const c=check({weights,caps,spin});if(typeof tau!=='number'||!Number.isFinite(tau)||tau<1e-6||tau>1e12)fail('Invalid reduced temperature tau');
  const axes=c.weights.map((w,i)=>axis(w,c.caps[i],tau));
- const logSpatialPartition=sum(axes.map(a=>a.logShiftedPartition)),logShiftedPartition=Math.log(spin)+logSpatialPartition,logUnshiftedPartition=logShiftedPartition-c.groundIndex/tau;
+ const logExcitedSpatialWeight=productOmittedLog(axes,'logExcitedWeight'),logSpatialPartition=log1pExp(logExcitedSpatialWeight),logShiftedPartition=Math.log(spin)+logSpatialPartition,shift=c.groundIndex/tau,rawLogUnshiftedPartition=logShiftedPartition-shift;
+ const logUnshiftedPartition=logShiftedPartition===0||Math.abs(rawLogUnshiftedPartition)>1e-8*(logShiftedPartition+shift)?rawLogUnshiftedPartition:null;
  const logOmittedRatioLower=productOmittedLog(axes,'logTailRatioLower'),logOmittedRatioUpper=productOmittedLog(axes,'logTailRatioUpper');
  const logFullShiftedLower=logShiftedPartition+log1pExp(logOmittedRatioLower),logFullShiftedUpper=logShiftedPartition+log1pExp(logOmittedRatioUpper);
  const logOmittedFractionLower=-log1pExp(-logOmittedRatioLower),logOmittedFractionUpper=-log1pExp(-logOmittedRatioUpper);
@@ -60,6 +62,6 @@ export function hardWallSingleParticlePartition({weights,caps,spin=1,tau}={}){
  const meanIndexAboveGround=Math.exp(logMeanIndexAboveGround),varianceEnergyIndex=Math.exp(logVarianceEnergyIndex),heatCapacityOverKB=Math.exp(logHeatCapacityOverKB);
  const integrals=c.weights.map(w=>Math.sqrt(Math.PI)*.5*Math.sqrt(tau/w));
  const continuumLogPartition=Math.log(spin)+sum(integrals.map(Math.log));
- const continuumLowerLog=integrals.some(v=>v<=1)?-Infinity:Math.log(spin)+sum(integrals.map(v=>Math.log(v-1)));
- return {...c,tau,axes,logSpatialPartition,logShiftedPartition,logUnshiftedPartition,logOmittedRatioLower,logOmittedRatioUpper,logFullShiftedLower,logFullShiftedUpper,logOmittedFractionLower,logOmittedFractionUpper,omittedFractionLower:Math.exp(logOmittedFractionLower),omittedFractionUpper:Math.exp(logOmittedFractionUpper),meanIndexAboveGround,logMeanIndexAboveGround,varianceEnergyIndex,logVarianceEnergyIndex,heatCapacityOverKB,logHeatCapacityOverKB,continuumLogPartition,continuumLowerLog,model:'single-particle-finite-box',bounds:'mathematical-reference-not-certified-floating-point'};
+ const continuumLowerLog=integrals.some(v=>v<=1+1e-8)?-Infinity:Math.log(spin)+sum(integrals.map(v=>Math.log(v-1)));
+ return {...c,tau,axes,logExcitedSpatialWeight,logSpatialPartition,logShiftedPartition,logUnshiftedPartition,rawLogUnshiftedPartition,logOmittedRatioLower,logOmittedRatioUpper,logFullShiftedLower,logFullShiftedUpper,logOmittedFractionLower,logOmittedFractionUpper,omittedFractionLower:Math.exp(logOmittedFractionLower),omittedFractionUpper:Math.exp(logOmittedFractionUpper),meanIndexAboveGround,logMeanIndexAboveGround,varianceEnergyIndex,logVarianceEnergyIndex,heatCapacityOverKB,logHeatCapacityOverKB,continuumLogPartition,continuumLowerLog,model:'single-particle-finite-box',bounds:'mathematical-reference-not-certified-floating-point'};
 }

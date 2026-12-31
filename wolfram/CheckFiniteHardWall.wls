@@ -1,0 +1,10 @@
+Get[FileNameJoin[{DirectoryName[$InputFileName],"FiniteHardWall.wl"}]];
+r=TestReport[{
+ VerificationTest[HardWallSpectrumReference[{1,1},{2,2},2]["Shells"],{{2,2},{5,4},{8,2}}],
+ VerificationTest[HardWallSpectrumReference[{1,3},{1,4},1]["CompleteThrough"],6],
+ VerificationTest[HardWallSpectrumReference[{1,2,3},{3,2,4},2]["Total"],48],
+ VerificationTest[FullSimplify[HardWallPartitionReference[{1},{2},1,1]["ShiftedPartition"]],1+Exp[-3]],
+ VerificationTest[HardWallPartitionReference[{1,2},{1,1},1,1]["HeatCapacityOverKB"],0],
+ VerificationTest[FullSimplify[HardWallPartitionReference[{1},{1},1,1]["OmittedRatioLower"]],Exp[-3]]
+}];
+Print[r];If[TrueQ[r["ReportSucceeded"]],Exit[0],Exit[1]];
