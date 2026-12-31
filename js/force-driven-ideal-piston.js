@@ -23,6 +23,16 @@ function force(c,s){
  const v=s.volume,terms=[s.temperature,...prod(-c.externalPressure,v),...scale(scale(twoSum(v,-1),-c.spring),v)];
  return sum(terms)/v;
 }
+function boundaryFeasible(c,s){
+ const f=force(c,s),w=s.velocity,v=s.volume,t=s.temperature;
+ if(w===0&&f===0&&(c.heatConductance===0||t===c.ambientTemperature))return true;
+ if(v===.25&&w<=0||v===4&&w>=0)return false;
+ const thermalDrive=sum([...scale(scale(twoSum(c.ambientTemperature,-t),c.heatConductance),v),...prod(-t,w)]);
+ if(t===.25&&thermalDrive<=0||t===4&&thermalDrive>=0)return false;
+ const accel=sum([f,...prod(-c.damping,w)]);
+ if(w===-4&&accel<=0||w===4&&accel>=0)return false;
+ return true;
+}
 function resolveIncrement(old,next,d){
  return d===0?next===old:next!==old&&Math.abs((next-old)-d)<=.001*Math.abs(d);
 }
@@ -79,7 +89,7 @@ function run(c,count){
  if(c.duration===0)return {status:'complete',state:s,ledger:ledger(c,s,q,w,d),entropyProduction:0,points};
  const h=c.duration/count;
  for(let i=0;i<count;i++){
-  if(!appliedHeat(c,s,h/2,q,entropy)||!damp(c,s,h/2,d,entropy)||!kick(c,s,h/2)||!drift(c,s,h,w)||!kick(c,s,h/2)||!damp(c,s,h/2,d,entropy)||!appliedHeat(c,s,h/2,q,entropy)||!valid(s))return failed('substep-domain-or-unrepresentable-increment');
+  if(!boundaryFeasible(c,s)||!appliedHeat(c,s,h/2,q,entropy)||!damp(c,s,h/2,d,entropy)||!kick(c,s,h/2)||!drift(c,s,h,w)||!kick(c,s,h/2)||!damp(c,s,h/2,d,entropy)||!appliedHeat(c,s,h/2,q,entropy)||!valid(s))return failed('substep-domain-or-unrepresentable-increment');
   // Cumulative point fields are raw model diagnostics, not independently
   // sign-resolved or a continuous exact solution.
   points.push(point(c,s,i===count-1?c.duration:(i+1)*h,q.value(),w.value(),d.value(),entropy.unknown?null:entropy.value()));

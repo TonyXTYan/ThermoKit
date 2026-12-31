@@ -25,7 +25,18 @@ test('heat into gas and damping into bath, shared analytic substeps',()=>{
  assert.equal(q.status,'complete');assert.ok(q.ledger.heatIntoGas>0&&q.final.temperature>1&&q.entropyProduction>0);
 });
 test('atomic refusal: drift beyond bound, underresolved motion and large panel error',()=>{
- for(const c of [{initial:{volume:4,velocity:.1,temperature:1},duration:.1},{initial:{volume:1,velocity:1e-100,temperature:1},duration:1},{duration:5,steps:1,initial:{volume:.8,temperature:1.2,velocity:.2}}]){
+ for(const c of [{initial:{volume:4,velocity:.001,temperature:.25},inertia:.25,externalPressure:4,spring:4,heatConductance:0,damping:0,duration:.001,steps:1},{initial:{volume:4,velocity:.1,temperature:1},duration:.1},{initial:{volume:1,velocity:1e-100,temperature:1},duration:1},{duration:5,steps:1,initial:{volume:.8,temperature:1.2,velocity:.2}}]){
   const z=run(c);assert.equal(z.status,'domain-or-resolution');assert.equal(z.final,null);assert.equal(z.elapsed,0);
+ }
+});
+
+import {readFileSync} from 'node:fs';
+test('52 independent 100-digit split references',()=>{
+ const rows=readFileSync(new URL('../oracle/force-driven-ideal-piston-fixtures.txt',import.meta.url),'utf8').trim().split('\n');
+ for(const row of rows){
+  const p=row.split(',').map(Number),[volume,velocity,temperature,inertia,externalPressure,spring,damping,heatConductance,ambientTemperature,duration,steps]=p;
+  const r=run({initial:{volume,velocity,temperature},inertia,externalPressure,spring,damping,heatConductance,ambientTemperature,duration,steps});
+  assert.equal(r.status,'complete',row);const got=[r.final.volume,r.final.velocity,r.final.temperature,r.ledger.rawHeatIntoGas,r.ledger.rawWorkByGas,r.ledger.dampingEnergyToBath,r.entropyProduction,r.ledger.rawTotalResidual];
+  got.forEach((a,i)=>{if(a!==null)assert.ok(Math.abs(a-p[i+11])<=2e-10*Math.max(1,Math.abs(a),Math.abs(p[i+11])),row)});
  }
 });
