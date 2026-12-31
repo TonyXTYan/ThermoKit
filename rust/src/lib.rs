@@ -167,3 +167,5 @@ pub extern "C" fn thermo_liquid(
 }
 
 pub mod reversible_microstate_sampling;
+
+pub mod reversible_relaxation_entropy;
