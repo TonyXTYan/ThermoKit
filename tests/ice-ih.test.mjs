@@ -30,3 +30,22 @@ test('actual numerical ice-fluid equality, distinct from correlations, and three
  const t=iceIhTripleComparison();close(t.pressure,ICE_NUMERICAL_TRIPLE_P,1e-8);assert.ok(Math.abs(t.liquidMinusIce)<1e-6&&Math.abs(t.vapourMinusIce)<1e-6&&Math.abs(t.liquidMinusVapour)<1e-6);
  close(iceIhGibbsCoexistence(273.152519,'melting').pressure,101325,6e-5);
 });
+import {readFileSync} from 'node:fs';
+test('142 independent 75-digit Ice Gibbs derivative/correlation/two-EOS root fixtures',()=>{
+ const keys=['gibbs','gp','gT','gpp','gTp','gTT','enthalpy','helmholtzEnergy','internalEnergy','entropy','cp','density','expansion','pressureCoefficient','kappaT','kappaS'];
+ for(const line of readFileSync(new URL('../oracle/ice-ih-fixtures.txt',import.meta.url),'utf8').trim().split('\n')){
+  const [kind,x,y]=line.split('|'),[T,p]=x.split(',').map(Number),expected=y.split(',').map(Number);
+  if(kind==='I'){const a=iceIhState(T,p);keys.forEach((k,j)=>close(a[k],expected[j],1e-9, ['gibbs','helmholtzEnergy'].includes(k)?5e-8:0));}
+  else if(kind==='B'){const a=(p?melt:sub)(T);[a.pressure,a.dpdt,a.relativePressureUncertainty,a.logPressureRatio].forEach((v,j)=>close(v,expected[j],1e-10,0));}
+  else{const a=iceIhGibbsCoexistence(T,p?'melting':'sublimation');close(a.pressure,expected[0],2e-10,p?.003:1e-8);close(a.fluid.rho,expected[1],1e-9);close(a.ice.gibbs,expected[2],2e-9,1e-5);close(a.fluid.gibbs,expected[3],2e-9,1e-5);[a.latentEnthalpy,a.latentEntropy,a.deltaV,a.dpdt].forEach((v,j)=>close(v,expected[j+4],1e-8));}
+ }
+});
+test('802 actual boundary trace with near-triple inner density polishing guard',()=>{
+ const pts=[];
+ for(let i=0;i<=200;i++)pts.push(['melting',266+(273.16-266)*i/200],['sublimation',230+(273.16-230)*i/200]);
+ for(let i=1;i<=400;i++)pts.push(['melting',273.06+.1*i/400]);
+ let polished=0;
+ for(const [kind,T] of pts){const a=iceIhGibbsCoexistence(T,kind);assert.ok(Math.abs(a.deltaG)<=1e-5&&Math.abs(a.fluidPressureResidual)<=a.fluidPressureNumericalTolerance);assert.ok(a.fluid.rho>=a.fluidDensityBracket[0]&&a.fluid.rho<=a.fluidDensityBracket[1]);polished+=a.densityPolishCount;}
+ assert.ok(polished>0);
+ for(const T of [273.06,273.0635,273.064,273.0735,273.0745,273.075])assert.ok(Math.abs(iceIhGibbsCoexistence(T,'melting').deltaG)<=1e-5);
+});

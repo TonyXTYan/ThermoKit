@@ -9,3 +9,5 @@ import ThermoKit.Finite
 import ThermoKit.VictorMeyer
 
 import ThermoKit.Iapws95Water
+
+import ThermoKit.IceIh

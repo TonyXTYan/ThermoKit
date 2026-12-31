@@ -30,15 +30,16 @@ pub fn ice_ih_state(t:f64,p:f64)->Checked<IceState>{
  if ![gibbs,gt,gp,gtt,gtp,gpp,density,entropy,enthalpy,internal_energy,helmholtz_energy,cp,expansion,pressure_coefficient,kappa_t,kappa_s].into_iter().all(f64::is_finite)||gp<=0.||cp<=0.||gpp>=0.||kappa_s<=0.{return Err("Invalid Ice Ih state")}
  Ok(IceState{t,p,gibbs,gt,gp,gtt,gtp,gpp,specific_volume,density,entropy,enthalpy,internal_energy,helmholtz_energy,cp,expansion,pressure_coefficient,kappa_t,kappa_s,authoritative_gibbs:(gibbs.abs()>1e-5).then_some(gibbs),authoritative_helmholtz_energy:(helmholtz_energy.abs()>1e-5).then_some(helmholtz_energy),phase_reference:water_ice_phase_reference(t,p)?.phase,reference_state:"IAPWS-95",model:"IAPWS-R10-06-2009-Ice-Ih"})
 }
-#[derive(Clone,Copy,Debug)]struct EqPoint{p:f64,ice:IceState,fluid:WaterState,delta_g:f64,delta_v:f64,fluid_pressure_residual:f64}
-#[derive(Clone,Copy,Debug)]pub struct IceCoexistence{pub t:f64,pub kind:IceBoundaryKind,pub pressure:f64,pub ice:IceState,pub fluid:WaterState,pub delta_g:f64,pub delta_v:f64,pub fluid_pressure_residual:f64,pub latent_enthalpy:f64,pub latent_entropy:f64,pub dpdt:f64,pub reference_pressure:f64,pub reference_dpdt:f64,pub bracket:[f64;2],pub iterations:usize,pub status:&'static str,pub model:&'static str}
+#[derive(Clone,Copy,Debug)]struct EqPoint{p:f64,ice:IceState,fluid:WaterState,delta_g:f64,delta_v:f64,fluid_pressure_residual:f64,fluid_density_bracket:[f64;2],fluid_density_status:&'static str}
+#[derive(Clone,Copy,Debug)]pub struct IceCoexistence{pub t:f64,pub kind:IceBoundaryKind,pub pressure:f64,pub ice:IceState,pub fluid:WaterState,pub delta_g:f64,pub delta_v:f64,pub fluid_pressure_residual:f64,pub fluid_pressure_numerical_tolerance:f64,pub fluid_pressure_comparison_tolerance:f64,pub fluid_density_bracket:[f64;2],pub fluid_density_status:&'static str,pub density_polish_count:usize,pub latent_enthalpy:f64,pub latent_entropy:f64,pub dpdt:f64,pub reference_pressure:f64,pub reference_dpdt:f64,pub bracket:[f64;2],pub iterations:usize,pub status:&'static str,pub model:&'static str}
 pub fn ice_ih_gibbs_coexistence(t:f64,kind:IceBoundaryKind)->Checked<IceCoexistence>{
  let phase=if kind==IceBoundaryKind::Melting{WaterBranch::Liquid}else{WaterBranch::Vapour};
  if !bounded(t,if kind==IceBoundaryKind::Melting{266.}else{230.},TT){return Err("Outside actual Ice Ih Gibbs coexistence corridor")}
  let reference=match kind{IceBoundaryKind::Melting=>ice_ih_melting_pressure(t)?,IceBoundaryKind::Sublimation=>ice_ih_sublimation_pressure(t)?};
- let evaluate=|p:f64|->Checked<EqPoint>{let root=iapws95_ice_boundary_density(t,p,phase)?;let ice=ice_ih_state(t,p)?;let fluid=root.state;let delta_g=fluid.gibbs-ice.gibbs;let delta_v=1./fluid.rho-ice.specific_volume;
+ let mut density_polish_count=0;let mut evaluate=|p:f64|->Checked<EqPoint>{let root=iapws95_ice_boundary_density(t,p,phase)?;let ice=ice_ih_state(t,p)?;let fluid=root.state;let delta_g=fluid.gibbs-ice.gibbs;let delta_v=1./fluid.rho-ice.specific_volume;
  if !(if kind==IceBoundaryKind::Melting{delta_v<0.}else{delta_v>0.})||!delta_g.is_finite(){return Err("Unexpected Gibbs derivative sign on boundary corridor")}
- Ok(EqPoint{p,ice,fluid,delta_g,delta_v,fluid_pressure_residual:root.pressure_residual})};
+ if root.status=="resolved-polished-bracket"{density_polish_count+=1;}
+ Ok(EqPoint{p,ice,fluid,delta_g,delta_v,fluid_pressure_residual:root.pressure_residual,fluid_density_bracket:root.bracket,fluid_density_status:root.status})};
  let mut lo=0.98*reference.pressure;let mut hi=(1.02*reference.pressure).min(1e8);let(mut a,mut b)=(evaluate(lo)?,evaluate(hi)?);let orient=if kind==IceBoundaryKind::Melting{-1.}else{1.};
  if orient*a.delta_g>0.||orient*b.delta_g<0.{return Err("Gibbs equality not bracketed in boundary corridor")}
  let mut iterations=0;
@@ -48,7 +49,7 @@ pub fn ice_ih_gibbs_coexistence(t:f64,kind:IceBoundaryKind)->Checked<IceCoexiste
  }
  let best=if a.delta_g.abs()<b.delta_g.abs(){a}else{b};if best.delta_g.abs()>1e-5{return Err("Ice-fluid Gibbs equality unresolved")}
  let latent_enthalpy=best.fluid.enthalpy-best.ice.enthalpy;let latent_entropy=best.fluid.entropy-best.ice.entropy;if latent_enthalpy<=0.||latent_entropy<=0.{return Err("Unexpected phase energy/entropy ordering")}
- Ok(IceCoexistence{t,kind,pressure:best.p,ice:best.ice,fluid:best.fluid,delta_g:best.delta_g,delta_v:best.delta_v,fluid_pressure_residual:best.fluid_pressure_residual,latent_enthalpy,latent_entropy,dpdt:latent_entropy/best.delta_v,reference_pressure:reference.pressure,reference_dpdt:reference.dpdt,bracket:[lo,hi],iterations,status:"resolved-numerical-Gibbs-equality",model:"IAPWS-R10-06-2009+R6-95-2018"})
+ Ok(IceCoexistence{t,kind,pressure:best.p,ice:best.ice,fluid:best.fluid,delta_g:best.delta_g,delta_v:best.delta_v,fluid_pressure_residual:best.fluid_pressure_residual,fluid_pressure_numerical_tolerance:3e-5_f64.max(2e-11*best.p),fluid_pressure_comparison_tolerance:1e-4_f64.max(2e-11*best.p),fluid_density_bracket:best.fluid_density_bracket,fluid_density_status:best.fluid_density_status,density_polish_count,latent_enthalpy,latent_entropy,dpdt:latent_entropy/best.delta_v,reference_pressure:reference.pressure,reference_dpdt:reference.dpdt,bracket:[lo,hi],iterations,status:"resolved-numerical-Gibbs-equality",model:"IAPWS-R10-06-2009+R6-95-2018"})
 }
 #[derive(Clone,Copy,Debug)]pub struct TripleComparison{pub t:f64,pub pressure:f64,pub reference_pressure:f64,pub ice:IceState,pub liquid:WaterState,pub vapour:WaterState,pub liquid_minus_ice:f64,pub vapour_minus_ice:f64,pub liquid_minus_vapour:f64,pub model:&'static str}
 pub fn ice_ih_triple_comparison()->Checked<TripleComparison>{

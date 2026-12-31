@@ -67,7 +67,7 @@ export function iapws95DensityAtPressure(T,p,phase){
  check(bounded(p,500,1e8),'Pressure outside bounded density-root domain');
  return densityInBracket(T,p,phase,b[phase]);
 }
-function densityInBracket(T,p,phase,bracket){
+function densityInBracket(T,p,phase,bracket,allowPolish=false){
  let [lo,hi]=bracket,a=calc(T,lo),c=calc(T,hi);
  // Positive derivative samples provide numerical branch checks, not an
  // interval-arithmetic proof of monotonicity.
@@ -79,9 +79,20 @@ function densityInBracket(T,p,phase,bracket){
   const s=calc(T,mid);check(s.localMechanicalStable&&s.localThermalStable,'Unsupported non-monotone selected branch');
   if(s.pressure<=p){lo=mid;a=s}else{hi=mid;c=s}
  }
- const best=Math.abs(a.pressure-p)<Math.abs(c.pressure-p)?a:c;
+ let best=Math.abs(a.pressure-p)<Math.abs(c.pressure-p)?a:c,polished=false;
+ if(allowPolish&&Math.abs(best.pressure-p)>pressureTolerance(p)){
+  // New boundary-fluid corridor only: bounded adjacent stored densities.
+  // Keep both numerical bracket signs; never relax the pressure tolerance.
+  const view=new DataView(new ArrayBuffer(8));view.setFloat64(0,best.rho);const bits=view.getBigUint64(0);let improved=null;
+  for(let k=-64;k<=64;k++){
+   view.setBigUint64(0,bits+BigInt(k));const rho=view.getFloat64(0);if(!bounded(rho,...bracket))continue;const q=calc(T,rho);
+   const oriented=(rho<=lo&&q.pressure<=p)||(rho>=hi&&q.pressure>=p)||(rho>=lo&&rho<=hi);
+   if(oriented&&q.localMechanicalStable&&q.localThermalStable&&Math.abs(q.pressure-p)<=pressureTolerance(p)&&(!improved||Math.abs(q.pressure-p)<Math.abs(improved.pressure-p)))improved=q;
+  }
+  if(improved){best=improved;lo=Math.min(lo,best.rho);hi=Math.max(hi,best.rho);polished=true;}
+ }
  check(Math.abs(best.pressure-p)<=pressureTolerance(p),'Density root residual unresolved');
- return {state:{...best,branch:phase,globalPhase:'not-classified'},bracket:[lo,hi],pressureResidual:best.pressure-p,iterations,status:'resolved-bracket'};
+ return {state:{...best,branch:phase,globalPhase:'not-classified'},bracket:[lo,hi],pressureResidual:best.pressure-p,iterations,status:polished?'resolved-polished-bracket':'resolved-bracket'};
 }
 // New, explicitly isolated ice-equilibrium fluid extension, restricted to
 // ±2% of the primary Ice Ih correlation. The inherited public state/density
@@ -92,7 +103,7 @@ export function iapws95IceBoundaryDensity(T,p,phase){
  const ref=(phase==='liquid'?iceIhMeltingPressure(T):iceIhSublimationPressure(T)).pressure;
  check(bounded(p,.98*ref,1.02*ref)&&p<=1e8,'Outside bounded ice-equilibrium fluid pressure corridor');
  const estimate=p/(R*T),bracket=phase==='liquid'?[990,1100]:[.97*estimate,1.03*estimate];
- const root=densityInBracket(T,p,phase,bracket);
+ const root=densityInBracket(T,p,phase,bracket,true);
  return {...root,state:{...root.state,boundaryFluidDomain:'ice-Ih-corridor',globalPhase:'not-classified'},referencePressure:ref};
 }
 export function iapws95Coexistence(T){

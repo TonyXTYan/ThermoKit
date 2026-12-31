@@ -29,3 +29,21 @@ fn gibbs_equality(){
  let a=ice_ih_triple_comparison().unwrap();close(a.pressure,ICE_NUMERICAL_TRIPLE_P,1e-8,0.);assert!(a.liquid_minus_ice.abs()<1e-6&&a.vapour_minus_ice.abs()<1e-6&&a.liquid_minus_vapour.abs()<1e-6);
  close(ice_ih_gibbs_coexistence(273.152519,IceBoundaryKind::Melting).unwrap().pressure,101325.,6e-5,0.);
 }
+#[test]
+fn high_precision_fixtures(){
+ for line in include_str!("../../oracle/ice-ih-fixtures.txt").lines(){
+  let p=line.split('|').collect::<Vec<_>>();let parse=|s:&str|s.split(',').map(|v|v.parse::<f64>().unwrap()).collect::<Vec<_>>();let x=parse(p[1]);let e=parse(p[2]);let t=x[0];
+  if p[0]=="I"{let a=ice_ih_state(t,x[1]).unwrap();let v=[a.gibbs,a.gp,a.gt,a.gpp,a.gtp,a.gtt,a.enthalpy,a.helmholtz_energy,a.internal_energy,a.entropy,a.cp,a.density,a.expansion,a.pressure_coefficient,a.kappa_t,a.kappa_s];for(j,(a,b))in v.into_iter().zip(e).enumerate(){close(a,b,1e-9,if j==0||j==7{5e-8}else{0.})}}
+  else if p[0]=="B"{let a=if x[1]==1.{ice_ih_melting_pressure(t)}else{ice_ih_sublimation_pressure(t)}.unwrap();for(a,b)in[a.pressure,a.dpdt,a.relative_pressure_uncertainty,a.log_pressure_ratio].into_iter().zip(e){close(a,b,1e-10,0.)}}
+  else{let melt=x[1]==1.;let a=ice_ih_gibbs_coexistence(t,if melt{IceBoundaryKind::Melting}else{IceBoundaryKind::Sublimation}).unwrap();close(a.pressure,e[0],2e-10,if melt{0.003}else{1e-8});close(a.fluid.rho,e[1],1e-9,0.);close(a.ice.gibbs,e[2],2e-9,1e-5);close(a.fluid.gibbs,e[3],2e-9,1e-5);for(a,b)in[a.latent_enthalpy,a.latent_entropy,a.delta_v,a.dpdt].into_iter().zip(e[4..].iter().copied()){close(a,b,1e-8,0.)}}
+ }
+}
+#[test]
+fn dense_trace(){
+ let mut points=vec![];let mut polished=0;
+ for i in 0..=200{points.push((IceBoundaryKind::Melting,266.+(273.16-266.)*i as f64/200.));points.push((IceBoundaryKind::Sublimation,230.+(273.16-230.)*i as f64/200.));}
+ for i in 1..=400{points.push((IceBoundaryKind::Melting,273.06+0.1*i as f64/400.));}
+ for(k,t)in points{let a=ice_ih_gibbs_coexistence(t,k).unwrap();assert!(a.delta_g.abs()<=1e-5&&a.fluid_pressure_residual.abs()<=a.fluid_pressure_numerical_tolerance);assert!(a.fluid_density_bracket[0]<=a.fluid.rho&&a.fluid.rho<=a.fluid_density_bracket[1]);polished+=a.density_polish_count;if a.density_polish_count>0{println!("POLISHED,{:.17e},{:.17e},{:.17e},{:.17e}",t,a.pressure,a.fluid.rho,a.fluid_pressure_comparison_tolerance);}}
+ println!("{polished} intermediate density polishes");
+ for t in [273.06,273.0635,273.064,273.0735,273.0745,273.075]{assert!(ice_ih_gibbs_coexistence(t,IceBoundaryKind::Melting).unwrap().delta_g.abs()<=1e-5);}
+}

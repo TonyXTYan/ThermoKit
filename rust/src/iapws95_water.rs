@@ -55,17 +55,25 @@ fn pressure_tolerance(p:f64)->f64{3e-5_f64.max(p.abs()*2e-11)}
 #[derive(Clone,Copy,Debug)]pub struct DensityRoot{pub state:WaterState,pub branch:WaterBranch,pub bracket:[f64;2],pub pressure_residual:f64,pub iterations:usize,pub status:&'static str}
 pub fn iapws95_density_at_pressure(t:f64,p:f64,phase:WaterBranch)->Checked<DensityRoot>{
  let b=limits(t)?;if !bounded(p,500.,1e8){return Err("Pressure outside bounded density-root domain")}
- density_in_bracket(t,p,phase,b.branch(phase))
+ density_in_bracket(t,p,phase,b.branch(phase),false)
 }
-fn density_in_bracket(t:f64,p:f64,phase:WaterBranch,bracket:[f64;2])->Checked<DensityRoot>{
+fn density_in_bracket(t:f64,p:f64,phase:WaterBranch,bracket:[f64;2],allow_polish:bool)->Checked<DensityRoot>{
  let [mut lo,mut hi]=bracket;let(mut a,mut c)=(calc(t,lo)?,calc(t,hi)?);
  if a.pressure>p||c.pressure<p{return Err("Pressure not bracketed on selected branch")}
  for i in 0..=16{if !stable(calc(t,lo+(hi-lo)*i as f64/16.)?){return Err("Unsupported non-monotone selected branch")}}
  let mut iterations=0;
  while iterations<80{let mid=lo+(hi-lo)/2.;if mid==lo||mid==hi{break}let s=calc(t,mid)?;if !stable(s){return Err("Unsupported non-monotone selected branch")}
   if s.pressure<=p{lo=mid;a=s}else{hi=mid;c=s}iterations+=1;}
- let best=if (a.pressure-p).abs()<(c.pressure-p).abs(){a}else{c};if (best.pressure-p).abs()>pressure_tolerance(p){return Err("Density root residual unresolved")}
- Ok(DensityRoot{state:best,branch:phase,bracket:[lo,hi],pressure_residual:best.pressure-p,iterations,status:"resolved-bracket"})
+ let mut best=if (a.pressure-p).abs()<(c.pressure-p).abs(){a}else{c};let mut polished=false;
+ if allow_polish&&(best.pressure-p).abs()>pressure_tolerance(p){
+  let bits=best.rho.to_bits();let mut improved:Option<WaterState>=None;
+  for k in -64_i64..=64{let rho=f64::from_bits((bits as i64+k)as u64);if !inside(rho,bracket){continue}let q=calc(t,rho)?;
+   let oriented=(rho<=lo&&q.pressure<=p)||(rho>=hi&&q.pressure>=p)||(rho>=lo&&rho<=hi);
+   if oriented&&stable(q)&&(q.pressure-p).abs()<=pressure_tolerance(p)&&improved.map_or(true,|old|(q.pressure-p).abs()<(old.pressure-p).abs()){improved=Some(q)}
+  }if let Some(q)=improved{best=q;lo=lo.min(best.rho);hi=hi.max(best.rho);polished=true;}
+ }
+ if (best.pressure-p).abs()>pressure_tolerance(p){return Err("Density root residual unresolved")}
+ Ok(DensityRoot{state:best,branch:phase,bracket:[lo,hi],pressure_residual:best.pressure-p,iterations,status:if polished{"resolved-polished-bracket"}else{"resolved-bracket"}})
 }
 /// New boundary-only fluid density extension; the inherited public fluid
 /// APIs preserve their previous temperature range. Corridors are ±2% of the
@@ -75,7 +83,7 @@ pub fn iapws95_ice_boundary_density(t:f64,p:f64,phase:WaterBranch)->Checked<Dens
  let reference=if liquid{ice_ih_melting_pressure(t)?}else{ice_ih_sublimation_pressure(t)?};
  if !bounded(p,0.98*reference.pressure,1.02*reference.pressure)||p>1e8{return Err("Outside bounded ice-equilibrium fluid pressure corridor")}
  let estimate=p/(R*t);let bracket=if liquid{[990.,1100.]}else{[0.97*estimate,1.03*estimate]};
- density_in_bracket(t,p,phase,bracket)
+ density_in_bracket(t,p,phase,bracket,true)
 }
 #[derive(Clone,Copy,Debug)]pub struct Coexistence{pub t:f64,pub pressure:f64,pub liquid:WaterState,pub vapour:WaterState,pub latent_enthalpy:f64,pub latent_entropy:f64,pub delta_specific_volume:f64,pub dpdt:f64,pub pressure_residual:f64,pub gibbs_residual:f64,pub pressure_numerical_tolerance:f64,pub pressure_comparison_tolerance:f64,pub polished:bool,pub iterations:usize,pub ancillary_pressure:f64,pub model:&'static str,pub status:&'static str}
 pub fn iapws95_coexistence(t:f64)->Checked<Coexistence>{

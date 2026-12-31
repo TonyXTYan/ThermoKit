@@ -44,10 +44,12 @@ export function iceIhGibbsCoexistence(T,kind){
  const phase=kind==='melting'?'liquid':'vapour';
  check(bounded(T,phase==='liquid'?266:230,Tt),'Outside actual Ice Ih Gibbs coexistence corridor');
  const ref=(kind==='melting'?iceIhMeltingPressure(T):iceIhSublimationPressure(T));
+ let densityPolishCount=0;
  function evaluate(p){
   const root=iapws95IceBoundaryDensity(T,p,phase),ice=iceIhState(T,p),fluid=root.state,deltaG=fluid.gibbs-ice.gibbs,deltaV=1/fluid.rho-ice.specificVolume;
   check((kind==='melting'?deltaV<0:deltaV>0)&&Number.isFinite(deltaG),'Unexpected Gibbs derivative sign on boundary corridor');
-  return {p,ice,fluid,deltaG,deltaV,fluidPressureResidual:root.pressureResidual};
+  if(root.status==='resolved-polished-bracket')densityPolishCount++;
+  return {p,ice,fluid,deltaG,deltaV,fluidPressureResidual:root.pressureResidual,fluidDensityBracket:root.bracket,fluidDensityStatus:root.status};
  }
  let lo=.98*ref.pressure,hi=Math.min(1.02*ref.pressure,1e8),a=evaluate(lo),b=evaluate(hi),iterations=0;
  const orient=kind==='melting'?-1:1;
@@ -61,7 +63,7 @@ export function iceIhGibbsCoexistence(T,kind){
  check(Math.abs(best.deltaG)<=1e-5,'Ice-fluid Gibbs equality unresolved');
  const latentEnthalpy=best.fluid.enthalpy-best.ice.enthalpy,latentEntropy=best.fluid.entropy-best.ice.entropy;
  check(latentEnthalpy>0&&latentEntropy>0,'Unexpected phase energy/entropy ordering');
- return {T,kind,pressure:best.p,ice:best.ice,fluid:best.fluid,deltaG:best.deltaG,deltaV:best.deltaV,fluidPressureResidual:best.fluidPressureResidual,latentEnthalpy,latentEntropy,dpdt:latentEntropy/best.deltaV,referencePressure:ref.pressure,referenceDpdt:ref.dpdt,bracket:[lo,hi],iterations,status:'resolved-numerical-Gibbs-equality',model:'IAPWS-R10-06-2009+R6-95-2018'};
+ return {T,kind,pressure:best.p,ice:best.ice,fluid:best.fluid,deltaG:best.deltaG,deltaV:best.deltaV,fluidPressureResidual:best.fluidPressureResidual,fluidPressureNumericalTolerance:Math.max(3e-5,2e-11*best.p),fluidPressureComparisonTolerance:Math.max(1e-4,2e-11*best.p),fluidDensityBracket:best.fluidDensityBracket,fluidDensityStatus:best.fluidDensityStatus,densityPolishCount,latentEnthalpy,latentEntropy,dpdt:latentEntropy/best.deltaV,referencePressure:ref.pressure,referenceDpdt:ref.dpdt,bracket:[lo,hi],iterations,status:'resolved-numerical-Gibbs-equality',model:'IAPWS-R10-06-2009+R6-95-2018'};
 }
 // Compare actual three Gibbs energies at the reviewed parent fluid triple
 // pressure; keep official experimental and numerical pressures distinct.
