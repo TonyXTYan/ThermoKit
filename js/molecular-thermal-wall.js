@@ -19,7 +19,7 @@ export function thermalOutgoingVelocity({m,kT,wall,uniforms}={}){
  check(validWall(wall)&&dense(uniforms)&&uniforms.length===3&&open(uniforms[0])&&open(uniforms[1])&&half(uniforms[2]),'Invalid wall or supplied variates');
  const k=wall>>1,side=wall%2===0?1:-1,t=[0,1,2].filter(i=>i!==k),[c,s]=nearestQuadrant(uniforms[2]),v=[0,0,0];
  v[k]=side*sigma*Math.sqrt(-2*Math.log(uniforms[0]));const a=sigma*Math.sqrt(-2*Math.log(uniforms[1]));v[t[0]]=a*c;v[t[1]]=a*s;
- check(v.every(vel)&&side*v[k]>0,'Unrepresentable outgoing thermal velocity');
+ check(v.every(vel)&&side*v[k]>0&&(c===0||v[t[0]]!==0)&&(s===0||v[t[1]]!==0),'Unrepresentable outgoing thermal velocity');
  return v;
 }
 export function thermalWallLedger(m,incoming,outgoing,wall){
