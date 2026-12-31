@@ -8,3 +8,5 @@ import ThermoKit.Finite
 import ThermoKit.JouleBox
 
 import ThermoKit.FiniteThermalPhotonModes
+
+import ThermoKit.FinitePhotonJoint

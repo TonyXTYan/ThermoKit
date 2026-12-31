@@ -32,6 +32,7 @@ batch selector 3 is Q3, a partial trace of a quantum state.
 - [An accelerated thermometer](thermal-fields.md) compares an inertial detector
   with an accelerated one, then examines a supported probe near a horizon.
 - [Finite normalized thermal photon modes](finite-thermal-photon-modes.md): exact PEC mode count, retained thermal sums and directional stress.
+- [Finite photon joint fluctuations](finite-photon-joint-fluctuations.md): retained number/energy/stress covariance and supplied thermal draws.
 - [Ising benchmarks](ising-benchmark.md) compares a sampled trajectory with
   exact finite systems and explains how to interpret the difference.
 
