@@ -24,6 +24,7 @@ batch selector 3 is Q3, a partial trace of a quantum state.
   corresponding definitions for E1–E4, K1–K4, F1–F4 and H1–H5 in natural units.
 
 - [Massive continuum gas reference](massive-continuum-quantum-gas.md) defines reduced density, generalized pressure units and thermodynamic-limit regimes.
+- [Intrinsic two-band carriers](intrinsic-two-band-carriers.md) describes synthetic conduction electron and valence-hole equilibrium.
 
 ## Worked examples
 
