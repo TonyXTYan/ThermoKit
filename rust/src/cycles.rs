@@ -96,6 +96,16 @@ pub fn stirling(hot: f64, cold: f64, ratio: f64, recovery: f64) -> Output {
     finite([heat, work, work / heat])
 }
 
+/// Shared normalized slider travel and d(travel)/dθ, used by both gamma geometries.
+pub(crate) fn gamma_slider(theta:f64,rod:f64,radius:f64)->[f64;2] {
+    let c=theta.cos();let s=theta.sin();let dx=(rod*rod-(radius*s).powi(2)).sqrt();
+    [(theta/2.).sin().powi(2)+radius*s*s/(2.*(rod+dx)),0.5*s*(1.+radius*c/dx)]
+}
+/// Shared pressure for common-pressure two-zone ideal gas.
+pub(crate) fn gamma_two_zone_pressure(charge:f64,vh:f64,vc:f64,hot:f64,cold:f64)->f64{
+    charge/(vh/hot+vc/cold)
+}
+
 /// Instantaneous two-zone gamma Stirling. Temperatures in K, crank lead
 /// and position in degrees. Return pressure (kPa), specific volume (m³/kg)
 /// and mass-weighted temperature (K). Geometry as in js/gamma.js.
@@ -106,19 +116,14 @@ pub fn gamma(hot: f64, cold: f64, lead: f64, angle: f64) -> Output {
     )?;
     let r = 23.0;
     let stroke = 2.0 * r;
-    let position = |degrees: f64, rod: f64| {
-        let theta = degrees.to_radians();
-        let projection = (rod * rod - (r * theta.sin()).powi(2)).sqrt();
-        r * (1.0 - theta.cos()) + rod - projection
-    };
-    let power = position(angle, 144.0);
-    let displacer = position(angle + lead, 102.0);
+    let power=stroke*gamma_slider(angle.to_radians(),144.0,r)[0];
+    let displacer=stroke*gamma_slider((angle+lead).to_radians(),102.0,r)[0];
     // Bore ratio squared gives the power-piston area relative to the
     // displacer. End clearances of 7 at each end, 8 + 4 at the power bore.
     let area = 0.6 / stroke;
     let power_area = area * (20.0_f64 / 26.0).powi(2);
     let vh = area * (7.0 + displacer);
     let vc = area * (7.0 + stroke - displacer) + power_area * (8.0 + 4.0 + power);
-    let p = AIR_R / (vh / hot + vc / cold);
+    let p = gamma_two_zone_pressure(AIR_R,vh,vc,hot,cold);
     finite([p, vh + vc, p * (vh + vc) / AIR_R])
 }
