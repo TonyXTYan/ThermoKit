@@ -44,7 +44,7 @@ function candidates(s,dt){
  s.particles.forEach((p,i)=>{for(let k=0;k<3;k++){
   const v=p.v[k];if(v===0)continue;const w=v>0?1:0,g=gaps(p,s,k)[w],speed=Math.abs(v),t=Math.max(0,g)/speed;
   const band=128*E*Math.max(t,dt);
-  if(t<=dt+band)out.push({i,j:-1,wall:2*k+w,t:Math.min(t,dt),near:t>dt});
+  if(Number.isFinite(t)&&t<=dt+band)out.push({i,j:-1,wall:2*k+w,t:Math.min(t,dt),near:t>dt});
  }});
  for(let i=0;i<s.particles.length;i++)for(let j=i+1;j<s.particles.length;j++){
   const a=s.particles[i],c=s.particles[j],x=sub(a.x,c.x),v=sub(a.v,c.v),r=a.r+c.r,d=norm(x),speed=norm(v);
