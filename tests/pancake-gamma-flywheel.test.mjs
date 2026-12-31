@@ -36,3 +36,13 @@ test('atomic phase/increment/refinement refusal and invalid normalized settings'
  }
  for(const x of [{inertia:0},{lead:181},{hotTemperature:.8,coldTemperature:1},{steps:257},{load:1e-20}])assert.throws(()=>run(x),RangeError);
 });
+import {readFileSync} from 'node:fs';
+test('42 independent 80-digit direct geometry RK4 references',()=>{
+ const rows=readFileSync(new URL('../oracle/pancake-gamma-flywheel-fixtures.txt',import.meta.url),'utf8').trim().split('\n');
+ for(const row of rows){
+  const p=row.split(',').map(Number),[phaseTurns,spin,temperature,lead,hotTemperature,coldTemperature,hotConductance,coldConductance,inertia,externalPressure,friction,load,duration,steps]=p;
+  const r=run({initial:{phaseTurns,spin,temperature},lead,hotTemperature,coldTemperature,hotConductance,coldConductance,inertia,externalPressure,friction,load,duration,steps});assert.equal(r.status,'complete',row);
+  const z=[r.final.phaseTurns,r.final.spin,r.final.temperature,r.ledger.rawHeatHot,r.ledger.rawHeatCold,r.ledger.rawGasWork,r.ledger.frictionHeat,r.ledger.loadWork,r.ledger.entropyProduction];
+  z.forEach((v,i)=>assert.ok(Math.abs(v-p[14+i])<=1e-10*Math.max(1,Math.abs(v),Math.abs(p[14+i])),row));
+ }
+});

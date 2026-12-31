@@ -16,9 +16,9 @@ function config(c={}){
  return {initial:[phaseTurns,spin,temperature],lead,hotTemperature,coldTemperature,hotConductance,coldConductance,inertia,externalPressure,friction,load,duration,steps,base};
 }
 function geom(c,q){
- const raw=q%1,f=raw<0?1+raw:raw,angle=360*f;
+ const raw=q%1,f=raw===0?0:raw<0?1+raw:raw,angle=360*f;
  const nearCardinal=Math.min(Math.abs(raw),Math.abs(Math.abs(raw)-.5),1-Math.abs(raw));
- check(nearCardinal===0||nearCardinal>=1e-100,'Nonzero phase below bounded resolution domain');
+ check(nearCardinal===0||nearCardinal>=4096*Number.EPSILON*Math.max(1,Math.abs(q)),'Nonzero phase below bounded resolution domain');
  check((raw===0||f>0&&f<1)&&((angle!==0&&angle!==180&&angle!==360)||raw===0||Math.abs(raw)===.5),'Phase wrapping unresolved at stored precision');
  const g=pancakeGammaGeometry({lead:c.lead,angle});
  const exactDead=raw===0||Math.abs(raw)===.5;
