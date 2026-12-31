@@ -69,6 +69,7 @@ theorem cp_ge_cv (s v r : K) (hr : 0<r) : cv s v r≤cp s v r := by
     grind
   unfold cp
   grind
+omit [Std.LawfulOrderLT K] in
 theorem cv_positive (s v r : K) (hs : 0<s) (hp : 0<pressureSlope s v r) :
     0<cv s v r := by unfold cv; exact OrderedRing.mul_pos hs hp
 end Ordered

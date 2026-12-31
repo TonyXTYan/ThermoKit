@@ -30,3 +30,26 @@ test('SI projection has dimension-aware units and parent density',()=>{
  near(r.isothermalCompressibility*r.isothermalBulkModulus,1);
  const y=solveSI({statistics:'fermi',dimension:2,numberDensity:r.numberDensity,mass:9.11e-31,temperature:300,degeneracy:2});assert.ok(y.response,y.reason);near(y.response.heatCapacityVolumeDensity,r.heatCapacityVolumeDensity);
 });
+import {readFileSync} from 'node:fs';
+const vector=r=>[r.pressurePerParticleOverKT,r.entropyPerParticleOverKB,r.heatCapacityVolumePerParticleOverKB,r.heatCapacityPressurePerParticleOverKB,r.pressureTemperatureDerivativeOverDensityKB,r.isothermalBulkModulusOverDensityKT,r.adiabaticBulkModulusOverDensityKT,r.isothermalCompressibilityTimesDensityKT,r.adiabaticCompressibilityTimesDensityKT,r.thermalExpansionTimesT,r.helmholtzPerParticleOverKT,r.muTemperatureDerivativeOverKB,r.etaLogTemperatureDerivative];
+test('independent polylog references and signed cancellation guards',()=>{
+ let signedNull=0,accepted=0;
+ for(const ln of readFileSync(new URL('../oracle/continuum-fixed-density-fixtures.txt',import.meta.url),'utf8').trim().split('\n')){
+  const [kind,statistics,dim,x,expected]=ln.split('|'),dimension=Number(dim),v=Number(x);
+  const r=kind==='C'?direct({statistics,dimension,eta:v}).response:solve({statistics,dimension,densityReduced:v}).response;
+  assert.ok(r);accepted++;
+  const ref=expected.split(',').map(s=>s==='null'?null:Number(s));
+  for(const [i,a] of vector(r).entries()){
+   const b=ref[i];if(b===null){assert.equal(a,null);continue}
+   if(a===null){assert.ok(i===10||i===11);assert.ok(Math.abs(b)<1e-8);signedNull++;continue}
+   if(i===10||i===11){assert.equal(Math.sign(a),Math.sign(b));near(a,b,1e-6)}else near(a,b,2e-8);
+  }
+ }
+ assert.ok(accepted>100&&signedNull>=3);
+});
+test('independent constant physical density finite-temperature derivatives',()=>{
+ for(const ln of readFileSync(new URL('../oracle/continuum-fixed-density-derivatives.txt',import.meta.url),'utf8').trim().split('\n')){
+  const [statistics,d,e,D,cv]=ln.split('|'),dimension=Number(d),densityReduced=Number(D);
+  const z=solve({statistics,dimension,densityReduced});assert.ok(z.response,z.reason);near(z.response.heatCapacityVolumePerParticleOverKB,Number(cv),2e-9);
+ }
+});
