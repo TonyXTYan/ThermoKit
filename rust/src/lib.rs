@@ -14,6 +14,7 @@ pub mod statistics;
 pub mod steam;
 pub mod water_saturation;
 pub mod victor_meyer;
+pub mod victor_meyer_transient;
 
 /// A non-finite input, invalid model, out-of-domain setting or numerical failure
 /// returns an error. The WebAssembly adapter instead returns NaN in that case.
