@@ -56,7 +56,7 @@ function rest({ box, fine, scene, taps, foreseen }) {
     scene: scene.name, W: box.w / fine, H: box.h / fine, fine, open: box.open, bath: box.bath, spent: box.spent,
     counts: Object.fromEntries(COUNTS.map((key) => [key, box[key]])), energy: { ...box.count }, vented: [...box.moles.vent], kinds: [...box.kinds], taps: taps.map((it) => it.left), foreseen: foreseen ? [foreseen.T, foreseen.to ?? null] : null,
     pieces: box.pieces.map(({ its, v, way }) => ({ its: [...its], v, way })), lids: box.lids.map(({ x0, x1, y, thick, load, v, s, bank, touch }) => ({ x0, x1, y, thick, load, v, s, bank, touch })),
-    pools: [...box.pools ?? []].map(([region, { g, E, mh }]) => [region, [...g], E, mh]),
+    pools: [...box.pools ?? []].map(([region, { g, E, mh, at }]) => [region, [...g], E, mh, at]),
   };
 }
 
@@ -80,7 +80,7 @@ export function unpack(run, { rest: it, squares }) {
   for (const a of more(box, it.kinds)) { a.set(new a.constructor(squares, at, a.length)); at += a.byteLength; }
   settle(run, it, { taps: it.taps, foreseen: run.foreseen && it.foreseen ? { ...run.foreseen, T: it.foreseen[0], ...(run.foreseen.to ? { to: it.foreseen[1] } : {}) } : run.foreseen,
     pieces: it.pieces.map(({ its, v, way }) => ({ its: new Set(its), v, way })), lids: it.lids.map((lid) => { const A = (lid.x1 - lid.x0) * box.area; return { ...lid, A, M: lid.load * A / G }; }),
-    pools: it.pools.map(([region, g, E, mh]) => [region, { g: Float64Array.from(g), E, mh }]) });
+    pools: it.pools.map(([region, g, E, mh, at]) => [region, { g: Float64Array.from(g), E, mh, at }]) });
   box.sizes = it.sizes;
 }
 /** Everything but the squares, once it is known to be right. */
@@ -133,7 +133,7 @@ export async function read(text) {
     const x0 = whole(lid.x0, 0, box.w - 1), x1 = whole(lid.x1, x0 + 1, box.w), thick = whole(lid.thick, 1, box.h), y = whole(lid.y, thick, box.h), load = number(lid.load, 0, 1e7), A = (x1 - x0) * box.area;
     return { x0, x1, y, thick, A, M: load * A / G, load, v: number(lid.v), s: number(lid.s), bank: number(lid.bank), touch: lid.touch === true };
   });
-  const pools = list(it.pools, N).map(([region, g, E, mh]) => [whole(region, -1, N), { g: Float64Array.from(g.length === box.g.length + 1 ? g : wrong(damaged), (m) => number(m)), E: number(E), mh: number(mh) }]);
+  const pools = list(it.pools, N).map(([region, g, E, mh, at]) => [whole(region, -1 - N, N), { g: Float64Array.from(g.length === box.g.length + 1 ? g : wrong(damaged), (m) => number(m)), E: number(E), mh: number(mh), at: at === undefined ? N >> 1 : whole(at, 0, N - 1) }]); // files from before it was kept have no `at`
   const taps = list(it.taps, run.taps.length).map((n) => number(n));
   if (taps.length !== run.taps.length || vented.length !== box.g.length) wrong(damaged);
   const foreseen = it.foreseen === null || !run.foreseen ? run.foreseen : { ...run.foreseen, T: number(it.foreseen?.[0], 0, 1e5), ...(run.foreseen.to ? { to: number(it.foreseen[1], 0, 1e5) } : {}) };

@@ -1,6 +1,7 @@
 // What leaves the lab and comes back: a box as a file, and the log of its sensors.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { STONE, gases } from "../js/joule-data.js";
 import { read, write } from "../js/joule-file.js";
 import { LEAST, fitBox, scenes, start } from "../js/joule-scenes.js";
 import { Log, table } from "../labs/joule-box/log.js";
@@ -35,6 +36,28 @@ test("A lid that moves, a bath and a tap that ran dry are in the file too", asyn
   assert.deepEqual((await read(await write(sand))).run.taps.map((it) => it.left), sand.taps.map(() => 0));
 });
 
+test("A burst that is on its way when its gas is gone waits for the nearest gas, through a file too", async () => {
+  const run = start("empty", { W: 80, H: 72, seed: 3 }), { box } = run, steam = 2, at = box.at(20, 30);
+  box.walls("closed");
+  box.fill(0, 0, 80, 72, STONE, 293.15, { loose: false });
+  box.begin();
+  const kg = 1e-6, E = kg * (gases[steam].e + gases[steam].a * 400), mass = (it) => { let m = 0; for (let i = 0; i < it.N; i++) m += it.g[steam][i] + it.fog[i]; return m; };
+  box.pools = new Map([[3, { g: Float64Array.from({ length: gases.length + 1 }, (_, k) => (k === steam ? kg : 0)), E, mh: kg * ((at / box.W) | 0), at }]]);
+  const had = box.energyCount().error;
+  run.step(); run.step();
+  assert.deepEqual([...box.pools.keys()], [-2 - at], "it waits under a number that no region has");
+  const { run: other } = await read(await write(run));
+  for (const it of [box, other.box]) {
+    it.put(it.at(22, 30), 0); it.put(it.at(60, 60), 0);
+    const was = it.g[steam][it.at(60, 60)];
+    it.step();
+    assert.ok(!it.pools?.size, "it has gone into the gas");
+    assert.ok(mass(it) > kg && Math.abs(it.g[steam][it.at(60, 60)] + it.fog[it.at(60, 60)] - was) < 1e-9, "into the nearest");
+    assert.ok(Math.abs(it.energyCount().error - had) < 1e-6, `${it.energyCount().error - had} J`);
+  }
+  assert.equal(sum(other.box), sum(box));
+});
+
 test("A file that makes no sense is turned down in plain words, whatever is wrong with it", async () => {
   const run = start("quench", { W: 80, H: 72 });
   run.step();
@@ -44,7 +67,7 @@ test("A file that makes no sense is turned down in plain words, whatever is wron
   await assert.rejects(read(bad({ scene: "__proto__" })), /isn’t here/);
   for (const what of [{ fine: 0 }, { fine: 9 }, { fine: 1.5 }, { W: 81 }, { W: 1e9 }, { W: "80" }, { H: 20 }, { kinds: [0, 1] }, { kinds: [0, 1, 2, 2] }, { kinds: [0, 1, 2, 99] }, { squares: "" }, { squares: "%%%" }, { squares: squares.slice(0, 4000) }, { squares: 5 },
     { counts: { ...counts, t: null } }, { counts: { ...counts, seed: 0 } }, { counts: { ...counts, heatRate: 1e9 } }, { counts: undefined }, { pieces: [{ its: [-1], v: 0, way: 0 }] }, { pieces: [{ its: [0], v: 0, way: 0 }] }, { pieces: {} }, { lids: [{}] },
-    { taps: [1, 2, 3, 4, 5, 6, 7, 8, 9] }, { pools: [[0, [1], 0, 0]] }, { energy: {} }, { vented: [] }]) await assert.rejects(read(bad(what)), /damaged/, JSON.stringify(what).slice(0, 80));
+    { taps: [1, 2, 3, 4, 5, 6, 7, 8, 9] }, { pools: [[0, [1], 0, 0]] }, { pools: [[0, Array(good.vented.length + 1).fill(0), 0, 0, -1]] }, { energy: {} }, { vented: [] }]) await assert.rejects(read(bad(what)), /damaged/, JSON.stringify(what).slice(0, 80));
 });
 
 test("Of what a file says about the page, only words and numbers come back", async () => {
