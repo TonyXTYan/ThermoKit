@@ -19,3 +19,8 @@ test('finite-time mass, energy, entropy, and practical refinement',()=>{
  const a=trace({initial:{phaseTurns:.13,hotTemperature:1.1,coldTemperature:.95,regeneratorTemperature:1.02},duration:1,steps:64});assert.ok(z.scaledRefinement<a.scaledRefinement);
  assert.throws(()=>trace({duration:4,steps:16}));assert.throws(()=>trace({initial:{hotTemperature:0}}));
 });
+test('rounded cardinal is explicitly unresolved; true stored cardinal remains exact',()=>{
+ const a=trace({initial:{phaseTurns:.4},turnsPerTime:.2,duration:.5,steps:32}).final;
+ assert.equal(a.phaseTurns,.5);assert.equal(a.phaseResidual,2**-55);assert.equal(a.geometryResolved,false);assert.equal(a.authoritativeVolumeRate,null);assert.equal(a.authoritativeWorkRate,null);assert.equal(a.hotMoleRate,null);
+ const b=trace({initial:{phaseTurns:.375},turnsPerTime:.25,duration:.5,steps:32}).final;assert.equal(b.phaseTurns,.5);assert.equal(b.phaseResidual,0);assert.equal(b.authoritativeVolumeRate,0);assert.equal(b.geometryResolved,true);
+});

@@ -20,16 +20,17 @@ function setup(c={}){
  return {initial:[hotTemperature,coldTemperature,regeneratorTemperature],phaseTurns,lead,turnsPerTime,hotBath,coldBath,hotConductance,coldConductance,regeneratorCapacity,effectiveness,duration,steps,base};
 }
 function geom(c,t){
- const q=sum([c.phaseTurns,...prod(c.turnsPerTime,t)]),raw=q%1,f=raw<0?1+raw:raw,angle=360*f;
+ const phaseExpansion=expansion([c.phaseTurns,...prod(c.turnsPerTime,t)]),q=val(phaseExpansion),phaseResidual=sum([...phaseExpansion,-q]),raw=q%1,f=raw<0?1+raw:raw,angle=360*f;
  check(bound(q,-9,9)&&(raw===0||f>0&&f<1)&&((angle!==0&&angle!==180&&angle!==360)||raw===0||Math.abs(raw)===.5),'Unresolved phase wrapping');
  const frame=pancakeGammaGeometry({lead:c.lead,angle});
- const powDead=raw===0||Math.abs(raw)===.5;
- const dispOffset=sum([...prod(f,360),c.lead,-180*Math.round((angle+c.lead)/180)]),dispDead=dispOffset===0;
+ const powDead=(raw===0||Math.abs(raw)===.5)&&phaseResidual===0;
+ const wrapResidual=raw<0?sum([1,raw,-f]):0;
+ const dispOffset=sum([...prod(f,360),...prod(phaseResidual,360),...prod(wrapResidual,360),c.lead,-180*Math.round((angle+c.lead)/180)]),dispDead=dispOffset===0;
  const nearPower=Math.min(Math.abs(raw),Math.abs(Math.abs(raw)-.5),1-Math.abs(raw)),margin=4096*E*Math.max(1,Math.abs(q));
  const geometryResolved=c.turnsPerTime===0||(powDead||nearPower>=margin)&&(dispDead||Math.abs(dispOffset)/360>=margin);
  const Vh=frame.hotVolume/c.base,Vc=frame.coldVolume/c.base,V=Vh+Vc;
  const dVh=dispDead||c.turnsPerTime===0?0:TURN*c.turnsPerTime*frame.dHotVolume/c.base,dV=powDead||c.turnsPerTime===0?0:TURN*c.turnsPerTime*frame.dTotalVolume/c.base,dVc=dV-dVh;
- return {phaseTurns:q,angleDegrees:angle,volumeHot:Vh,volumeCold:Vc,volume:V,volumeRateHot:dVh,volumeRateCold:dVc,volumeRate:dV,geometryResolved,volumeResidual:V-frame.totalVolume/c.base};
+ return {phaseTurns:q,phaseResidual,angleDegrees:angle,volumeHot:Vh,volumeCold:Vc,volume:V,volumeRateHot:dVh,volumeRateCold:dVc,volumeRate:dV,authoritativeVolumeRateHot:geometryResolved?dVh:null,authoritativeVolumeRateCold:geometryResolved?dVc:null,authoritativeVolumeRate:geometryResolved?dV:null,geometryResolved,volumeResidual:V-frame.totalVolume/c.base};
 }
 const valid=x=>x.every(v=>bound(v,.25,4));
 function entropyFlow(source,destination,store,eta){
@@ -65,7 +66,7 @@ function rates(c,x,t,guard=true){
  const hotResidual=sum([CV*Vh*dp,CP*p*dVh,-Qh,-hh*flow]);
  const coldResidual=sum([CV*Vc*dp,CP*p*dVc,-Qc,hc*flow]);
  return {...g,hotTemperature:Th,coldTemperature:Tc,regeneratorTemperature:Tr,pressure:p,hotMoles:nh,coldMoles:nc,moleResidual:sum([nh,nc,-1]),gasEnergy:CV*p*V,regeneratorEnergy:c.regeneratorCapacity*Tr,
-  hotHeatRate:Qh,coldHeatRate:Qc,workRate:work,rawHotMoleRate:flow,hotMoleRate:flowResolved?flow:null,flowDirection:flowResolved?(flow>0?'cold-to-hot':flow<0?'hot-to-cold':'none'):'unresolved',rawFlowDirection:flow>0?'cold-to-hot':flow<0?'hot-to-cold':'none',flowResolved,sourceTemperature:source,exitTemperature:exit,regeneratorHeatRate:regHeat,pressureRate:dp,hotTemperatureRate:dh,coldTemperatureRate:dc,regeneratorTemperatureRate:dr,bathEntropyRate:Sbath,regeneratorEntropyRate:Sreg,mixingEntropyRate:Smix,hotRateResidual:hotResidual,coldRateResidual:coldResidual,dx,r};
+  hotHeatRate:Qh,coldHeatRate:Qc,workRate:work,authoritativeWorkRate:g.geometryResolved?work:null,rawHotMoleRate:flow,hotMoleRate:flowResolved?flow:null,flowDirection:flowResolved?(flow>0?'cold-to-hot':flow<0?'hot-to-cold':'none'):'unresolved',rawFlowDirection:flow>0?'cold-to-hot':flow<0?'hot-to-cold':'none',flowResolved,sourceTemperature:source,exitTemperature:exit,regeneratorHeatRate:regHeat,pressureRate:dp,hotTemperatureRate:dh,coldTemperatureRate:dc,regeneratorTemperatureRate:dr,bathEntropyRate:Sbath,regeneratorEntropyRate:Sreg,mixingEntropyRate:Smix,hotRateResidual:hotResidual,coldRateResidual:coldResidual,dx,r};
 }
 export function pancakeGammaTwoZoneRates(config={}){const c=setup(config);return rates(c,c.initial,0)}
 function increment(x,d){const z=x.map((v,i)=>v+d[i]);check(valid(z)&&d.every((a,i)=>a===0||(z[i]!==x[i]&&Math.abs((z[i]-x[i])-a)<=.001*Math.abs(a))),'Unrepresentable two-zone temperature increment');return z}
