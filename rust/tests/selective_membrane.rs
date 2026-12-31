@@ -1,0 +1,15 @@
+use thermokit::{osmotic_membrane::Config,selective_membrane::*};
+fn c()->SelectiveConfig{SelectiveConfig{solvent:Config{left_solute:0.02,right_solute:0.01,gravity:0.,..Config::default()},solute_mobility:0.001}}
+fn close(x:f64,y:f64){assert!((x-y).abs()<=1e-6*x.abs().max(y.abs()).max(1e-14),"{x} != {y}")}
+#[test]fn reference_fixtures(){let mut accepted=0;for l in include_str!("../../oracle/selective-membrane-fixtures.txt").lines(){
+ let v:Vec<Vec<f64>>=l.split(';').map(|x|x.split(',').map(|y|y.parse().unwrap()).collect()).collect();let a=&v[0];let b=&v[1];
+ let cfg=SelectiveConfig{solvent:Config{left_volume:a[0],right_volume:a[1],left_solute:a[2],right_solute:a[3],temperature:a[4],permeability:a[5],gravity:a[7],left_external_pressure:a[8],right_external_pressure:a[9],..Config::default()},solute_mobility:a[6]};
+ let z=advance_selective_membrane(cfg,a[10],a[11],a[12]).unwrap();if z.status!="complete"{assert_eq!(z.elapsed,0.);assert_eq!(z.state.solvent_transfer,a[10]);assert_eq!(z.state.solute_transfer,a[11]);continue}
+ accepted+=1;for(x,y)in [z.state.solvent_transfer,z.state.solute_transfer,z.solvent_energy_change.unwrap(),z.solute_energy_change.unwrap(),z.free_energy_change.unwrap()].into_iter().zip(b){close(x,*y)}
+ }assert!(accepted>=175,"accepted {accepted}")}
+#[test]fn continuation_and_limits(){let mut q=0.;let mut s=0.;for _ in 0..10{let z=advance_selective_membrane(c(),q,s,0.1).unwrap();assert_eq!(z.status,"complete");assert!(z.solvent_volume_change<0.&&z.solute_amount_change>0.&&z.free_energy_change.unwrap()<0.);q=z.state.solvent_transfer;s=z.state.solute_transfer;close(z.state.osmotic.left_volume+z.state.osmotic.right_volume,2.);close(z.state.osmotic.left_solute+z.state.osmotic.right_solute,0.03)}
+ let z=advance_selective_membrane(SelectiveConfig{solute_mobility:0.,..c()},0.,0.,0.1).unwrap();assert_eq!(z.solute_amount_change,0.);
+ let z=advance_selective_membrane(SelectiveConfig{solvent:Config{permeability:0.,..c().solvent},..c()},0.,0.,0.1).unwrap();assert_eq!(z.solvent_volume_change,0.);assert!(z.solute_amount_change>0.);
+ let z=advance_selective_membrane(SelectiveConfig{solvent:Config{left_solute:0.01,..c().solvent},..c()},0.,0.,0.1).unwrap();assert_eq!(z.free_energy_change,Some(0.));
+ let z=advance_selective_membrane(SelectiveConfig{solute_mobility:1e-30,..c()},0.,0.,0.1).unwrap();assert_eq!(z.status,"unresolved");assert_eq!(z.elapsed,0.);assert_eq!(z.state.solvent_transfer,0.);
+ assert!(selective_membrane_state(SelectiveConfig{solvent:Config{left_solute:0.,..c().solvent},..c()},0.,0.).is_err());}

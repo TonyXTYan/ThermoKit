@@ -16,3 +16,16 @@ test('balanced and domain refusal atomic',()=>{
  z=advance({...c,soluteMobility:1e-30},0,0,.1);assert.equal(z.status,'unresolved');assert.equal(z.elapsed,0);assert.equal(z.state.solventTransfer,0);assert.equal(z.state.soluteTransfer,0);
  assert.throws(()=>state({...c,leftSolute:0}));assert.throws(()=>state({...c,leftVanTHoff:2}));
 });
+import {readFileSync} from 'node:fs';
+test('180 independent 100-digit implicit root and common energy fixtures',()=>{
+ let accepted=0;
+ for (const line of readFileSync(new URL('../oracle/selective-membrane-fixtures.txt',import.meta.url),'utf8').trim().split('\n')){
+  const [v,e]=line.split(';').map(x=>x.split(',').map(Number));
+  const [leftVolume,rightVolume,leftSolute,rightSolute,temperature,permeability,soluteMobility,gravity,leftExternalPressure,rightExternalPressure,q,s,dt]=v;
+  const z=advance({leftVolume,rightVolume,leftSolute,rightSolute,temperature,permeability,soluteMobility,gravity,leftExternalPressure,rightExternalPressure},q,s,dt);
+  if(z.status!=='complete'){assert.equal(z.elapsed,0);assert.equal(z.state.solventTransfer,q);assert.equal(z.state.soluteTransfer,s);continue}
+  accepted++;
+  for(let i=0;i<5;i++)close([z.state.solventTransfer,z.state.soluteTransfer,z.solventEnergyChange,z.soluteEnergyChange,z.freeEnergyChange][i],e[i],1e-6);
+ }
+ assert.ok(accepted>=175,`accepted ${accepted}`);
+});

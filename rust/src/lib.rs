@@ -165,3 +165,5 @@ pub extern "C" fn thermo_liquid(
 }
 
 pub mod osmotic_membrane;
+
+pub mod selective_membrane;
