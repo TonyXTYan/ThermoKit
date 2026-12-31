@@ -5,3 +5,27 @@ test('3D exact head-on exchange and flight censoring',()=>{let s=init([10,10,10]
 test('six wall impulse and endpoint convention',()=>{for(let k=0;k<3;k++)for(let s of [-1,1]){const v=[0,0,0];v[k]=s;const a=advance(init([10,10,10],[p(0,[5,5,5],v)]),4.5);assert.equal(a.events.length,1);assert.equal(a.state.particles[0].v[k],-s);assert.equal(a.wallImpulse[2*k+(s>0?1:0)],2);assert.deepEqual(a.momentumResidual,[0,0,0])}});
 test('shared dormant touching constraints fail closed',()=>{let a=advance(init([10,10,10],[p(0,[1,5,5],[1,0,0]),p(1,[3,5,5],[0,0,0]),p(2,[4,5,5],[0,0,0])]),2);assert.equal(a.status,'ambiguous');assert.equal(a.elapsed,1);assert.equal(a.events.length,0)});
 test('nonaxial tangent ambiguity and sparse input reject',()=>{assert.throws(()=>advance(init([10,10,10],[p(0,[2,4,5],[1,0,0]),p(1,[5,5,5],[0,0,0])]),4),/grazing/);assert.throws(()=>init([10,10,10],[p(0,[2,2,2],new Array(3))]));});
+import fs from 'node:fs';
+test('independent rational three-axis wall schedules',()=>{
+ const rows=fs.readFileSync(new URL('../oracle/hard-sphere-walls.txt',import.meta.url),'utf8').trim().split('\n').map(s=>s.split(' ').map(Number));
+ for(const row of rows){const [,a,b,c,r,m,x,y,z,vx,vy,vz,dt,...ref]=row;const a0=advance(init([a,b,c],[p(0,[x,y,z],[vx,vy,vz],m,r)]),dt);assert.equal(a0.status,'complete',row.join(' '));const got=[...a0.state.particles[0].x,...a0.state.particles[0].v,...a0.wallImpulse];for(let i=0;i<got.length;i++)assert.ok(Math.abs(got[i]-ref[i])<1e-10,row.join(' ')+' field '+i+' '+got[i]+' '+ref[i])}
+});
+test('adjacent endpoints, positive tiny gap, exact initial tangent',()=>{
+ let s=init([1,1,1],[p(0,[.25,.5,.5],[.5,0,0],1,.125)]);
+ for(const dt of [1.25-Number.EPSILON,1.25-8*Number.EPSILON])assert.equal(advance(s,dt).events.length,0);
+ assert.equal(advance(s,1.25).events.length,1);
+ s=init([4,4,4],[p(0,[.5,2,2],[.5,0,0],1,.125),p(1,[1.25,2,2],[0,0,0],1,.125)]);
+ for(const dt of [1-Number.EPSILON,1-8*Number.EPSILON])assert.equal(advance(s,dt).events.length,0);
+ assert.equal(advance(s,1).events.length,1);
+ s=init([100,100,100],[p(0,[.5,2,2],[.0001,0,0],1,.125),p(1,[.75+1e-12,2,2],[0,0,0],1,.125)]);
+ assert.equal(advance(s,1e-9).events.length,0);
+ assert.throws(()=>init([100,100,100],[p(0,[.5,2,2],[.0001,0,0],1,.125),p(1,[.75-1e-12,2,2],[0,0,0],1,.125)]));
+ s=init([20,20,20],[p(0,[5+3/16,5+14/16,5+18/16],[14,-3,0],1,23/32),p(1,[5,5,5],[0,0,0],1,23/32)]);
+ assert.equal(advance(s,.01).events.length,0);
+});
+test('signed boundary and species momentum retain representable tiny terms',()=>{
+ const a={...p(0,[.125,2,2],[-1e4,0,0],1e4,.125),species:0},b={...p(1,[.125,3,2],[-1e-9,0,0],1e-4,.125),species:0},c={...p(2,[99.875,4,2],[1e4,0,0],1e4,.125),species:0};
+ for(const ps of [[a,b,c],[a,c,b],[b,a,c],[b,c,a],[c,a,b],[c,b,a]]){const s=init([100,100,100],ps);assert.equal(observe(s)[0].momentum[0],b.m*b.v[0]);const r=advance(s,1e-5);assert.equal(r.boundaryMomentum[0],-2*b.m*b.v[0]);assert.equal(r.momentumResidual[0],0)}
+});
+
+test('nonrepresentable clock and out-of-range returned state refuse',()=>{const s=init([10,10,10],[p(0,[5,5,5],[0,0,0])]);s.t=1e8;s.particles[0].flightTime=1e8;assert.throws(()=>advance(s,1));s.t=1e7;s.particles[0].flightTime=1e7;assert.throws(()=>advance(s,1e-12));assert.equal(advance(s,0).elapsed,0)});
