@@ -184,27 +184,34 @@ test("Labels at the sensors stay on the picture and off each other", () => {
   }
 });
 
-test("A sensor shows the mean of the last steps, and the square itself after a hand has changed it", () => {
-  const steady = new Steady(), at = { id: 1, x: 3, y: 4 }, put = (value, touched, x = 3) => steady.take([{ ...at, x, value }], touched), sees = (touched, x = 3) => steady.of({ ...at, x }, touched, () => "now");
+test("A sensor shows the mean of the last steps, and nothing from before a hand changed the box", () => {
+  const steady = new Steady(), at = { id: 1, x: 3, y: 4 }, sees = (touched, x = 3) => steady.of({ ...at, x }, touched, () => "now");
+  const step = (value, before, after = before, x = 3) => { steady.begin(before); steady.take([{ ...at, x, value }], after); };
   assert.equal(sees(0), "now", "nothing read yet");
-  put(1, 0); put(2, 0); put(null, 0);
+  step(1, 0); step(2, 0); step(null, 0);
   assert.equal(sees(0), "now");
   steady.show();
   assert.equal(sees(0), 1.5);
   steady.show(); steady.show();
   assert.equal(sees(0), 1.5, "the box stands still");
-  put(5, 0); // a step, then the box is paused and heated by hand before the next look
+  step(5, 0); // a step, then the box is paused and heated by hand before the next look
   steady.show();
   assert.equal(sees(1), "now");
   steady.show();
   assert.equal(sees(1), "now");
-  put(6, 1); steady.show();
+  step(6, 1);
+  assert.equal(sees(1), "now", "a step on, the mean from before the hand is not back");
+  steady.show();
   assert.equal(sees(1), 6);
-  assert.equal(sees(1, 9), "now", "it was moved");
-  put(1, 1); put(8, 1, 9); steady.show();
-  assert.equal(sees(1, 9), 8, "from its new place alone");
+  step(100, 1); step(8, 2); step(10, 2); steady.show(); // a hand in the middle of the window
+  assert.equal(sees(2), 9);
+  step(1, 2, 7); step(3, 7, 12); steady.show(); // the plate changes the box in every step, and is no hand
+  assert.equal(sees(12), 2);
+  assert.equal(sees(12, 9), "now", "it was moved");
+  step(1, 12); step(8, 12, 12, 9); steady.show();
+  assert.equal(sees(12, 9), 8, "from its new place alone");
   steady.anew();
-  assert.equal(sees(1, 9), "now");
+  assert.equal(sees(12, 9), "now");
 });
 
 test("A link carries the page's style and colours, and leaves the visitor's own choice alone", () => {
