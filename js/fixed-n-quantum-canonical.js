@@ -90,8 +90,8 @@ export function fixedNCanonicalGas({statistics,levels,particles,kT}={}){
   const vs=sum(weightedCov),sc=sum(weightedScale),condition=sc===0?(vs===0?1:-1):vs/sc;
   if(!unresolved&&condition>1e-9&&condition>best){v=vs;best=condition;}
  }
- const absShift=N*(min/kT),absZ=z===null?null:checkedAbsolute(z,-absShift),free=absZ===null?null:-kT*absZ;
- const absoluteU=checkedAbsolute(kT*u,N*min);
+ const physicalShift=N*min,absShift=physicalShift/kT,shiftResolved=physicalShift===0||Math.abs(absShift)>=2.2250738585072014e-308,absZ=z===null||!shiftResolved?null:checkedAbsolute(z,-absShift),free=z===null?null:checkedAbsolute(physicalShift,-kT*z);
+ const absoluteU=checkedAbsolute(kT*u,physicalShift);
  const covarianceRowResidual=covariance.map(row=>row.some(v=>v===null)?null:sum(row));
  const countResidual=sum(mean)-N;
  if(!finite(rawV)||rawV<0||variance.some(v=>!finite(v)||v<0)||Math.abs(countResidual)>1e-10*Math.max(1,N))fail('Canonical moment invariant failed');

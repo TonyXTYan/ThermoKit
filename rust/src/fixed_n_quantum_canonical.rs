@@ -61,8 +61,8 @@ pub fn fixed_n_canonical_gas(stat:CanonicalStatistics,levels:&[CanonicalLevel],p
  for i in 0..l{for j in 0..l{let cv=covariance[i][j];let factor=dx[i]*dx[j];if cv.is_none()&&factor!=0.{unresolved=true;}weighted_cov.push(cv.unwrap_or(0.)*factor);weighted_scale.push(pair.scale[i][j]*factor.abs());}}
  let vs=sum(weighted_cov);let sc=sum(weighted_scale);let condition=if sc==0.{if vs==0.{1.}else{-1.}}else{vs/sc};
  if !unresolved&&condition>1e-9&&condition>best{v=Some(vs);best=condition;}}
- let abs_z=z.and_then(|z|absolute(z,-(n as f64*(min/k_t))));let free=abs_z.map(|z|-k_t*z).filter(|v|v.is_finite());
- let absolute_u=absolute(k_t*u,n as f64*min);
+ let physical_shift=n as f64*min;let shift=physical_shift/k_t;let abs_z=if physical_shift==0.||shift.abs()>=f64::MIN_POSITIVE{z.and_then(|z|absolute(z,-shift))}else{None};let free=z.and_then(|z|absolute(physical_shift,-k_t*z));
+ let absolute_u=absolute(k_t*u,physical_shift);
  let rows=covariance.iter().map(|r|r.iter().copied().collect::<Option<Vec<f64>>>().map(sum)).collect();
  let count_residual=sum(mean.iter().copied())-n as f64;
  if !raw_v.is_finite()||raw_v<0.||variance.iter().any(|v|!v.is_finite()||*v<0.)||count_residual.abs()>1e-10*(n.max(1) as f64){return Err("Canonical moment invariant failed")}

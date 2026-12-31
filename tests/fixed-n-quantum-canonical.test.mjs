@@ -43,3 +43,9 @@ test('rare Fermi holes retain both cross covariance tails under permutation',()=
   for(let i=0;i<3;i++)for(let j=0;j<3;j++)close(b.covarianceOccupation[i][j],a.covarianceOccupation[perm[i]][perm[j]],1e-10);
  }
 });
+test('physical free energy survives reduced absolute log shift underflow',()=>{
+ for(const E of [1e-300,-1e-300,1e-224,-1e-224,0]){
+  const a=model({statistics:'fermi',levels:[L(E)],particles:1,kT:1e100});
+  assert.equal(a.freeEnergy,E);assert.equal(a.meanEnergy,E);assert.equal(a.absoluteLogPartition,E===0?0:null);assert.equal(a.entropyOverKB,0);
+ }
+});

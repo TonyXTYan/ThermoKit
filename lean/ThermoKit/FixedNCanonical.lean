@@ -100,6 +100,41 @@ theorem sector_nonnegative (rows : List (List Rat)) (n : Nat)
     obtain ⟨k,_,e',he',rfl⟩ := he
     exact Rat.mul_nonneg (h r (by simp) k) (ih (n-k) (by intro row hr j; exact h row (by simp [hr]) j) e' he')
 
+theorem sum_scaled (xs : List Rat) (c : Rat) :
+    (xs.map fun x => c*x).sum = c*xs.sum := by
+  induction xs with
+  | nil => simp <;> grind
+  | cons x xs ih => simp [ih] <;> grind
+
+theorem sum_concat (xs ys : List Rat) : (xs++ys).sum=xs.sum+ys.sum := by
+  induction xs with
+  | nil => simp <;> grind
+  | cons x xs ih => simp [ih] <;> grind
+
+theorem sum_flatMap_weights (xs : List Nat) (f : Nat → List RatedOccupation) :
+    ((xs.flatMap f).map RatedOccupation.weight).sum =
+      (xs.map fun k => ((f k).map RatedOccupation.weight).sum).sum := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    simp [List.flatMap_cons,List.map_append,ih]
+
+theorem sector_partition (rows : List (List Rat)) (n : Nat) :
+    ((sector rows n).map RatedOccupation.weight).sum = partition rows n := by
+  induction rows generalizing n with
+  | nil =>
+    unfold sector partition
+    split <;> simp <;> grind
+  | cons r rs ih =>
+    simp only [sector,partition,sum_flatMap_weights,List.map_map]
+    congr 1
+    apply List.map_congr_left
+    intro k _
+    simp only [Function.comp_def]
+    rw [← ih (n-k)]
+    rw [← sum_scaled]
+    simp [List.map_map,Function.comp_def]
+
 def boseCoefficient (g n : Nat) : Rat :=
   ((List.range n).map fun (j : Nat) => ((g+j:Nat):Rat)/((j+1:Nat):Rat)).prod
 def fermiCoefficient (g n : Nat) : Rat :=
@@ -146,5 +181,19 @@ theorem covariance_fixed_two (a b u v total w : Rat)
     w*(a-u)*(b-v)= -w*(a-u)*(a-u) := by grind
 theorem shift_fixed_energy (a b shift n : Rat) (h : a+b=n) :
     shift*a+shift*b=shift*n := by grind
+
+-- Exact centered pair-product identity underlying the conditional marginals.
+theorem covariance_center_invariance (ex ey exy a b : Rat) :
+    (exy-a*ey-b*ex+a*b)-(ex-a)*(ey-b)=exy-ex*ey := by grind
+
+theorem variance_center_invariance (ex ex2 a : Rat) :
+    (ex2-2*a*ex+a*a)-(ex-a)*(ex-a)=ex2-ex*ex := by grind
+
+theorem energy_difference_gauge (x y a b c d shift : Rat) (h : a+b=c+d) :
+    (x-shift)*a+(y-shift)*b-((x-shift)*c+(y-shift)*d) =
+      x*a+y*b-(x*c+y*d) := by grind
+
+theorem conditional_entropy_accounting (p q sa sb da db mix : Rat) :
+    p*(sa+da)+q*(sb+db)+mix=p*sa+q*sb+p*da+q*db+mix := by grind
 
 end ThermoKit.FixedNCanonical
