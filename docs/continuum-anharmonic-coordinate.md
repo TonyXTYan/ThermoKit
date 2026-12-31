@@ -1,0 +1,3 @@
+# Continuum anharmonic thermal coordinate
+
+Refs #22. Draft backend stage; explicit dependency on #50 at 3c9c0ede2e938d50d1bb1d3a5835704cf9ee85c7. Scope: normalized confining polynomial, paired quadrature and odd moments, coordinate-only canonical response, mathematical tail bounds distinct from practical numerical checks, actual finite-grid comparator. No real material coefficients or general potentials. No UI or deployment. Gate: native ports, independent reference, actual Lean and independent review.
