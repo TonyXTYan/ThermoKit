@@ -39,12 +39,12 @@ fn sub(a:V,b:V)->V{std::array::from_fn(|i|a[i]-b[i])}
 fn scale(a:V,b:f64)->V{a.map(|x|x*b)}
 fn norm(a:V)->f64{a[0].hypot(a[1]).hypot(a[2])}
 fn cross(a:V,b:V)->V{[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]}
-fn grow(a:&[f64],b:f64)->Vec<f64>{let mut q=b;let mut o=vec![];for &x in a{let z=q+x;let bv=z-q;let y=(q-(z-bv))+(x-bv);if y!=0.{o.push(y)}q=z}if q!=0.{o.push(q)}o}
-fn sum(a:&[f64],b:&[f64])->Vec<f64>{b.iter().fold(a.to_vec(),|a,&x|grow(&a,x))}
-fn prod(a:f64,b:f64)->[f64;2]{let p=a*b;[a.mul_add(b,-p),p]}
-fn mul(a:&[f64],b:&[f64])->Vec<f64>{let mut o=vec![];for &x in a{for &y in b{o=sum(&o,&prod(x,y));}}o}
-fn diff(a:f64,b:f64)->Vec<f64>{sum(&[a],&[-b])}
-fn sign(a:&[f64])->f64{a.last().copied().unwrap_or(0.)}
+pub(crate) fn grow(a:&[f64],b:f64)->Vec<f64>{let mut q=b;let mut o=vec![];for &x in a{let z=q+x;let bv=z-q;let y=(q-(z-bv))+(x-bv);if y!=0.{o.push(y)}q=z}if q!=0.{o.push(q)}o}
+pub(crate) fn sum(a:&[f64],b:&[f64])->Vec<f64>{b.iter().fold(a.to_vec(),|a,&x|grow(&a,x))}
+pub(crate) fn prod(a:f64,b:f64)->[f64;2]{let p=a*b;[a.mul_add(b,-p),p]}
+pub(crate) fn mul(a:&[f64],b:&[f64])->Vec<f64>{let mut o=vec![];for &x in a{for &y in b{o=sum(&o,&prod(x,y));}}o}
+pub(crate) fn diff(a:f64,b:f64)->Vec<f64>{sum(&[a],&[-b])}
+pub(crate) fn sign(a:&[f64])->f64{a.last().copied().unwrap_or(0.)}
 fn radial(a:&Sphere,b:&Sphere,t:f64)->Vec<f64>{let mut o=vec![];for k in 0..3{let x=sum(&diff(a.x[k],b.x[k]),&mul(&diff(a.v[k],b.v[k]),&[t]));o=sum(&o,&mul(&x,&x))}let r=sum(&[a.r],&[b.r]);sum(&o,&mul(&r,&r).iter().map(|x|-x).collect::<Vec<_>>())}
 fn approach(a:&Sphere,b:&Sphere)->f64{let mut o=vec![];for k in 0..3{o=sum(&o,&mul(&diff(a.x[k],b.x[k]),&diff(a.v[k],b.v[k])))}o.iter().sum()}
 struct Anchor{g:Vec<f64>,width:Vec<f64>,speed:f64,from:f64,hits:usize}

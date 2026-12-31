@@ -17,13 +17,7 @@ const shares=(a,b)=>resources(a).some(i=>resources(b).includes(i));
 // Exact expansion of stored bounded binary64 sums/products (non-underflowing
 // geometric terms). Tiny product tails below subnormal cannot change a
 // resolvable geometric sign in the admitted radius/box range.
-function grow(a,b){let q=b,o=[];for(const x of a){const z=q+x,bv=z-q,y=(q-(z-bv))+(x-bv);if(y)o.push(y);q=z}if(q)o.push(q);return o}
-const sum=(a,b)=>b.reduce(grow,a);
-function prod(a,b){const p=a*b,ca=134217729*a,cb=134217729*b,ah=ca-(ca-a),bh=cb-(cb-b),al=a-ah,bl=b-bh;const e=((ah*bh-p)+ah*bl+al*bh)+al*bl;return [e,p]}
-const mul=(a,b)=>a.reduce((o,x)=>b.reduce((z,y)=>sum(z,prod(x,y)),o),[]);
-const esign=a=>Math.sign(a[a.length-1]??0);
-const val=a=>a.reduce((x,y)=>x+y,0);
-const diff=(x,y)=>sum([x],[-y]);
+import {sum,prod,mul,esign,val,diff} from './molecular-precise.js';
 function radial(a,c,t){let z=[];for(let k=0;k<3;k++){const x=sum(diff(a.x[k],c.x[k]),mul(diff(a.v[k],c.v[k]),[t]));z=sum(z,mul(x,x))}const r=sum([a.r],[c.r]);return sum(z,mul(r,r).map(x=>-x))}
 function approach(a,c){let z=[];for(let k=0;k<3;k++)z=sum(z,mul(diff(a.x[k],c.x[k]),diff(a.v[k],c.v[k])));return val(z)}
 function anchor(s,p,k,from){const speed=Math.abs(p.v[k]),w=p.v[k]>0;return {g:w?sum(diff(s.box[k],p.r),[-p.x[k]]):diff(p.x[k],p.r),width:sum([s.box[k]],[-2*p.r]),speed,from,hits:0}}
