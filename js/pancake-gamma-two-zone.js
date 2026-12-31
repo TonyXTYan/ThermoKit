@@ -80,7 +80,7 @@ function run(c,N,points){
  if(c.duration>0)for(let i=0;i<N;i++){
   const t=i*h;check(c.turnsPerTime===0||geom(c,t).phaseTurns!==geom(c,(i+1)*h).phaseTurns,'Unrepresentable prescribed phase increment');
   const z=advance(c,x,t,h);x=z.state;if(z.unresolved)unresolved++;for(let j=0;j<9;j++){a[j]=grow(a[j],z.integrals[j]);scale[j]+=z.abs[j]}
-  if(points)frames.push({time:(i+1)*h,...rates(c,x,(i+1)*h,false)});
+  if(points){const endTime=i===N-1?c.duration:(i+1)*h;frames.push({time:endTime,...rates(c,x,endTime,false)})}
  }
  const end=rates(c,x,c.duration,false),I=a.map(val);
  const [Qh,Qc,W,flow,Qr,Sb,Sr,Sm,absFlow]=I;
@@ -98,5 +98,5 @@ export function pancakeGammaTwoZoneTrace(config={}){
  const converged=scaled<=2e-5&&b.ledger.normalizedResidual<=2e-5;
  const authoritative=i=>b.scale[i]===0?0:converged&&Math.abs(b.I[i])>1e-10*b.scale[i]&&refinement[i+3]<=1e-4*Math.abs(b.I[i])?b.I[i]:null;
  const ledger={...b.ledger,heatHot:authoritative(0),heatCold:authoritative(1),work:authoritative(2),hotMoleTransfer:authoritative(3),regeneratorHeat:authoritative(4)};
- return {mode:'normalized-prescribed-common-pressure-two-zone',final:b.end,frames:b.frames,ledger,panels:2*c.steps,refinementDifference:refinement,scaledRefinement:scaled,status:converged?'resolved-practical-refinement':'refine-or-unresolved'};
+ return {mode:'normalized-prescribed-common-pressure-two-zone',final:b.end,frames:b.frames,ledger,panels:c.duration===0?0:2*c.steps,refinementDifference:refinement,scaledRefinement:scaled,status:converged?'resolved-practical-refinement':'refine-or-unresolved'};
 }
