@@ -30,8 +30,9 @@ export function prepareHardSphereGas3D({box,groups,seed=1,attemptsPerParticle=12
  const margin=512*Number.EPSILON*Math.max(...box),ps=[],types=new Map(),volumes=new Map();
  for(const g of groups){
   check(g&&integer(g.count,0,128)&&integer(g.species,0,255)&&bounded(g.m,1e-4,1e4)&&bounded(g.r,1e-5,50)&&(g.kT===0||bounded(g.kT,1e-12,1e6))&&(mode==='partition'?[-1,1].includes(g.side):(g.side===undefined||g.side===0)),'Invalid species preparation');
+  if(g.count===0)continue;
   const old=types.get(g.species);check(old===undefined||(old.m===g.m&&old.r===g.r),'Species mass/radius mismatch');types.set(g.species,{m:g.m,r:g.r});
-  if(g.count===0)continue;check(ps.length+g.count<=128,'Too many spheres');
+  check(ps.length+g.count<=128,'Too many spheres');
   const side=mode==='partition'?g.side:0,lo=[side===1?partition.x:0,0,0],hi=[side===-1?partition.x:box[0],box[1],box[2]],width=hi.map((x,k)=>x-lo[k]);
   check(width.every(d=>d>2*(g.r+margin)),'No resolved accessible center interval');
   const sigma=Math.sqrt(g.kT)/Math.sqrt(g.m);check(sigma<=1000,'Unsupported Maxwell speed scale');
