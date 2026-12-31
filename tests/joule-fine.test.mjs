@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { JouleBox } from "../js/joule-box.js";
-import { COFFEE, DRYICE, ETHANOL, IRON, NITROGEN, PLATE, SAND, SIEVE, STONE, WALL, WATER } from "../js/joule-data.js";
+import { ATM, COFFEE, DRYICE, ETHANOL, IRON, NITROGEN, PLATE, SAND, SIEVE, STONE, WALL, WATER } from "../js/joule-data.js";
 import { LEAST, scenes, start } from "../js/joule-scenes.js";
 import { pressureAt } from "../js/joule-sensors.js";
 
@@ -68,4 +68,26 @@ test("Boxes filled at random with coffee, water, lava, dry ice and liquid nitrog
       for (let i = 0; i < box.N; i++) assert.ok(box.out[i] || (box.T[i] > 0 && box.P[i] >= 0 && box.fog[i] >= 0 && box.brew[i] > -1e-15 && (box.mat[i] || box.m[i] === 0)), `run ${run}, step ${k}, square ${i}`);
     }
   }
+});
+
+test("Water with slivers of gas in it still carries the push of the gas, past bubbles too small to give way", () => {
+  // Gas at 1.5 atm over water on the left, and a pipe that leads up from under it to the open air on the right.
+  const pipe = (what) => {
+    const box = new JouleBox({ W: 30, H: 50, dx: 0.005 });
+    box.fill(0, 0, 30, 50, WALL); box.fill(2, 10, 18, 48, 0); box.fill(20, 0, 24, 48, 0); box.fill(18, 44, 20, 48, 0);
+    for (let y = 10; y < 20; y++) for (let x = 2; x < 18; x++) box.gas(box.at(x, y), box.air, box.T0, 1.5 * ATM);
+    box.fill(2, 20, 18, 48, WATER); box.fill(18, 44, 20, 48, WATER); box.fill(20, 20, 24, 48, WATER);
+    what(box);
+    box.begin();
+    const high = () => { let n = 0; for (let y = 0; y < 20; y++) for (let x = 20; x < 24; x++) if (box.mat[box.at(x, y)] === WATER) n++; return n; }, was = high();
+    box.plumb(box.dt);
+    return high() - was;
+  };
+  const full = pipe(() => {});
+  assert.ok(full > 3, `${full} squares go up`);
+  // A row across its foot with a sliver of gas in each square, as water has them where it boils.
+  const short = pipe((box) => { for (let y = 44; y < 48; y++) { const i = box.at(19, y); box.Vg[i] = 0.03 * box.V; box.air.forEach((part, k) => { box.g[k][i] = part * 1.8 * box.Vg[i]; }); box.settle(i); } });
+  assert.equal(short, full, "past slivers of gas");
+  const bubble = pipe((box) => { box.gas(box.at(21, 30), box.air, box.T0, 0.9 * ATM); box.gas(box.at(22, 30), box.air, box.T0, 0.9 * ATM); });
+  assert.ok(bubble > 3, `${bubble} squares go up past a bubble`);
 });

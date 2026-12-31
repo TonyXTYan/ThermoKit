@@ -1565,7 +1565,8 @@ export class JouleBox {
     for (let i = 0; i < N; i++) { const l = label[i]; if (l >= 0 && sizes[l] < N) { mean[l] += P[i] * Vg[i]; share[l] += Vg[i]; } }
     for (let l = 0; l < sizes.length; l++) mean[l] = share[l] > 0 ? mean[l] / share[l] : 0;
     const press = (i) => { const l = label[i]; return l >= 0 && l < whole.length && mean[l] > 0 ? mean[l] * Math.pow(whole[l] / Math.max(sizes[l], 0.5), 1.35) : P[i]; }; // as it is by now
-    const rest = (i) => wet[i] && !(Vg[i] > 0) && Math.abs(vy[i]) < 0.4 && !(Vg[i + W] > 0 && !mat[i + W] && sizes[label[i + W]] > large);
+    // A square that is a little short of full joins its neighbours too, though nothing is taken from it. Water that boils or seeps away is full of those.
+    const rest = (i) => wet[i] && Vg[i] < 0.5 * V && Math.abs(vy[i]) < 0.4 && !(Vg[i + W] > 0 && !mat[i + W] && sizes[label[i + W]] > large);
     const weight = (i) => m[i] / V * G * dx;
     const base = sizes.length;
     let id = base;
@@ -1656,9 +1657,14 @@ export class JouleBox {
           continue;
         }
         const here = press(i2); // what has gone into it already presses too
-        const drive = press(j1) * Math.pow(small / (small + 0.8), 1.35) - w * ((i1 / W) | 0) - (here * (tight > 1.5 ? Math.pow(tight / (tight - 1), 1.4) : 1) - w * ((i2 / W) | 0));
+        const behind = press(j1) * Math.pow(small / (small + 0.8), 1.35) - w * ((i1 / W) | 0) + w * ((i2 / W) | 0), drive = behind - here * (tight > 1.5 ? Math.pow(tight / (tight - 1), 1.4) : 1);
         if (!(push > to[b][0])) break;
-        if (drive < 0.6 * w) { if (small < 1.25 * large) a++; else break; continue; }
+        if (drive < 0.6 * w) {
+          if (behind - here >= 0.6 * w && tight < large) b++; // only this bubble is too small to give way, so it goes to the next
+          else if (small < 1.25 * large) a++;
+          else break;
+          continue;
+        }
         const v = Math.sqrt(2 * drive * V / m[i1]);
         if (done > 1 + v * dt / dx * Math.min(8 / scale, wide)) break; // no faster than a wide stream at that speed
         this.shift(i1, j1, i2, tight, small < 1.25 * large ? 0 : Math.min(v, 6) / Math.max(1, wide * scale - 2)); // a wide surface rises slowly, a narrow one spouts
