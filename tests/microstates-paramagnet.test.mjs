@@ -26,3 +26,29 @@ test('supplied uniforms reproducibility, isolated spin identities and live field
  const b=sampledParamagnetStep({...g,previousField:-h,time:100,uniforms:[0,0,0.9,0,0.9]});assert.deepEqual(b.state,[-1,-1,1,-1,-1]);close(b.heatIn,-6*h);close(b.energy,-3*h);
  assert.throws(()=>sampledParamagnetStep({...g,uniforms:new Array(5)}));assert.throws(()=>sampledParamagnetStep({...g,uniforms:[1,0,0,0,0]}));
 });
+import {readFileSync} from 'node:fs';
+test('219 independent exact rational graph and 120-digit spin fixtures',()=>{
+ const seq=s=>s===''?[]:s.split(',').map(Number);
+ for(const line of readFileSync(new URL('../oracle/microstates-paramagnet-fixtures.txt',import.meta.url),'utf8').trim().split('\n')){
+  const p=line.split('|');
+  if(p[0]==='G'){
+   const [,ns,as,ds,ss,rs,ws,reach,comp,period,res,cur,ticks,hist,dist]=p,n=+ns,v=seq(rs);
+   const g={energy:Array.from({length:n},(_,i)=>i),allowed:seq(as).map(Boolean),denominator:+ds,start:+ss,transitions:Array.from({length:n},(_,i)=>v.slice(i*n,(i+1)*n)),stationaryWeights:seq(ws),kT:1};
+   const a=microstateAccessibility(g);assert.deepEqual(a.reachable,seq(reach));assert.deepEqual(a.communicating,seq(comp));assert.equal(a.period,+period<0?null:+period);assert.deepEqual(a.certificate.residual,seq(res));assert.deepEqual(a.certificate.currents.flat(),seq(cur));
+   const tickets=seq(ticks),w=microstateWalk(g,{steps:tickets.length,tickets});assert.deepEqual(w.history,seq(hist));w.distribution.forEach((v,i)=>close(v,seq(dist)[i]));
+  }else{
+   const [field,previousField,moment,kT,rate,time,spins,meanSpin,m,d,up,down,w,q,de]=p.slice(1).map(Number);
+   const a=expectedParamagnetStep({field,previousField,moment,kT,rate,time,spins,meanSpin});
+   for(const [x,y] of [[a.meanSpin,m],[a.meanSpinChange,d],[a.flipUp,up],[a.flipDown,down],[a.workOn,w],[a.heatIn,q],[a.deltaEnergy,de]])if(x!==null)close(x,y,1e-9);
+  }
+ }
+});
+test('net-energy cancellation retains a sampled endpoint residual, expected net explicitly unresolved',()=>{
+ const cfg={field:1,previousField:1/3,moment:1,kT:1,rate:1,time:100,spins:3,state:[1,1,1],uniforms:[0,.9,.9]};
+ const v=sampledParamagnetStep(cfg);assert.deepEqual(v.state,[-1,1,1]);assert.equal(v.deltaEnergy,-(2**(-54)));
+ const e=expectedParamagnetStep({...cfg,previousField:1.3307180880980858,rate:1,time:1,spins:1,meanSpin:.5});assert.equal(e.energyResolved,false);assert.equal(e.deltaEnergy,null);
+});
+test('representable total heat survives per-spin underflow',()=>{
+ const a=expectedParamagnetStep({field:1.01e-100,previousField:1.01e-100,moment:1e-30,kT:1e-30,rate:1e-95,time:1,spins:1024,meanSpin:0});
+ assert.equal(a.heatIn,-1.04e-322);assert.equal(a.deltaEnergy,-1.04e-322);assert.ok(a.heatResolved);
+});

@@ -58,11 +58,12 @@ function bath(c){
  const equilibrium=equilibriumParamagnet({field,moment,kT,spins}),a=-Math.expm1(-z);
  return {h,x,z,a,equilibrium,up:equilibrium.perSpin.probUp*a,down:equilibrium.perSpin.probDown*a};
 }
-function previousField(c){check(bounded(c.previousField,-1e30,1e30),'Invalid previous field');return c.previousField}
-function ledger(c,b,initial,delta,heatResolved){
- const workOn=-c.moment*(c.field-previousField(c))*initial*c.spins;
- const heatIn=heatResolved?-b.h*delta*c.spins:null,deltaEnergy=heatResolved?workOn+heatIn:null;
- return {workOn,heatIn,deltaEnergy,heatResolved};
+function previousField(c){check(bounded(c.previousField,-1e30,1e30)&&(c.previousField===0||Math.abs(c.previousField)>=1e-120),'Invalid previous field');return c.previousField}
+function ledger(c,b,initial,d,heatResolved){
+ const workOn=-c.moment*(c.field-previousField(c))*(initial*c.spins);
+ const heatIn=heatResolved?(-b.h*c.spins*b.a)*d:null,net=heatResolved?workOn+heatIn:null;
+ const energyResolved=heatResolved&&(workOn===0||heatIn===0||Math.abs(net)>1e-10*(Math.abs(workOn)+Math.abs(heatIn)));
+ return {workOn,heatIn,deltaEnergy:energyResolved?net:null,heatResolved,energyResolved};
 }
 export function expectedParamagnetStep(config){
  const b=bath(config),m=config.meanSpin;check(bounded(m,-1,1),'Invalid mean spin');
@@ -72,13 +73,16 @@ export function expectedParamagnetStep(config){
  const delta=b.a*d,meanSpin=Math.max(-1,Math.min(1,m*Math.exp(-b.z)+target*b.a));
  // meanSpin may round unchanged; meanSpinChange represents the theoretical
  // increment for this single step, or null where rounding masks its sign.
- const e=ledger(config,b,m,delta,resolved||b.h===0);
+ const e=ledger(config,b,m,d,resolved||b.h===0);
  return {meanSpin,meanSpinChange:resolved?delta:null,targetMeanSpin:target,magnetisation:config.moment*config.spins*meanSpin,energy:-b.h*config.spins*meanSpin,flipUp:b.up,flipDown:b.down,equilibrium:b.equilibrium,...e};
 }
+function twoProduct(a,b){const p=a*b,sa=134217729*a,sb=134217729*b,ah=sa-(sa-a),bh=sb-(sb-b),al=a-ah,bl=b-bh;return [p,((ah*bh-p)+ah*bl+al*bh)+al*bl]}
+function twoSum(a,b){const t=a+b,z=t-a;return [t,(a-(t-z))+(b-z)]}
+function exactDifference(a,b,c,d){const [p,pl]=twoProduct(a,b),[q,ql]=twoProduct(c,d),[r,rl]=twoSum(p,-q),[s,sl]=twoSum(pl,-ql),[t,tl]=twoSum(r,s);return t+(rl+sl+tl)}
 export function sampledParamagnetStep(config){
  const b=bath(config),n=config.spins,s=config.state,uniforms=config.uniforms;
  check(dense(s,n)&&s.every(v=>v===-1||v===1)&&dense(uniforms,n)&&uniforms.every(u=>bounded(u,0,1)&&u<1),'Invalid spins or supplied uniforms');
  const next=s.map((v,i)=>uniforms[i]<(v===1?b.down:b.up)?-v:v),before=sum(s),after=sum(next),delta=after-before;
  const workOn=-config.moment*(config.field-previousField(config))*before,heatIn=-b.h*delta;
- return {state:next,up:(n+after)/2,flips:next.filter((v,i)=>v!==s[i]).length,magnetisation:config.moment*after,energy:-b.h*after,workOn,heatIn,deltaEnergy:workOn+heatIn,flipUp:b.up,flipDown:b.down,equilibrium:b.equilibrium};
+ return {state:next,up:(n+after)/2,flips:next.filter((v,i)=>v!==s[i]).length,magnetisation:config.moment*after,energy:-b.h*after,workOn,heatIn,deltaEnergy:config.moment*exactDifference(config.previousField,before,config.field,after),flipUp:b.up,flipDown:b.down,equilibrium:b.equilibrium};
 }

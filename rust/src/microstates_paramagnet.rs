@@ -51,7 +51,7 @@ pub fn microstate_walk(g:&MicroGraph,tickets:&[u32])->Checked<Walk>{
 pub struct BathConfig{pub field:f64,pub previous_field:f64,pub moment:f64,pub kt:f64,pub rate:f64,pub time:f64,pub spins:u32}
 struct Bath{h:f64,x:f64,z:f64,a:f64,up:f64,down:f64,equilibrium:Paramagnet}
 fn bath(c:BathConfig)->Checked<Bath>{
- if !(-1e30..=1e30).contains(&c.field)||!(-1e30..=1e30).contains(&c.previous_field)||!(1e-30..=1e30).contains(&c.moment)||!(1e-60..=1e60).contains(&c.kt)||!(0.0..=1e12).contains(&c.rate)||!(0.0..=1e12).contains(&c.time)||c.spins==0||c.spins>1024{return Err("Invalid spin-bath settings")}
+ if !(-1e30..=1e30).contains(&c.field)||!(-1e30..=1e30).contains(&c.previous_field)||(c.previous_field!=0.&&c.previous_field.abs()<1e-120)||!(1e-30..=1e30).contains(&c.moment)||!(1e-60..=1e60).contains(&c.kt)||!(0.0..=1e12).contains(&c.rate)||!(0.0..=1e12).contains(&c.time)||c.spins==0||c.spins>1024{return Err("Invalid spin-bath settings")}
  let h=c.moment*c.field;let x=h/c.kt;let z=c.rate*c.time;
  if x.abs()>40.||(c.field!=0.&&x.abs()<1e-100)||(c.rate!=0.&&c.time!=0.&&z<1e-100){return Err("Spin-bath scale outside resolved range")}
  let equilibrium=equilibrium_paramagnet(c.field,c.moment,c.kt,c.spins)?;let a= -(-z).exp_m1();
@@ -59,21 +59,24 @@ fn bath(c:BathConfig)->Checked<Bath>{
  Ok(Bath{h,x,z,a,up,down,equilibrium})
 }
 #[derive(Debug)]
-pub struct ExpectedStep{pub mean_spin:f64,pub mean_spin_change:Option<f64>,pub target_mean_spin:f64,pub magnetisation:f64,pub energy:f64,pub flip_up:f64,pub flip_down:f64,pub equilibrium:Paramagnet,pub work_on:f64,pub heat_in:Option<f64>,pub delta_energy:Option<f64>,pub heat_resolved:bool}
+pub struct ExpectedStep{pub mean_spin:f64,pub mean_spin_change:Option<f64>,pub target_mean_spin:f64,pub magnetisation:f64,pub energy:f64,pub flip_up:f64,pub flip_down:f64,pub equilibrium:Paramagnet,pub work_on:f64,pub heat_in:Option<f64>,pub delta_energy:Option<f64>,pub heat_resolved:bool,pub energy_resolved:bool}
 pub fn expected_paramagnet_step(c:BathConfig,m:f64)->Checked<ExpectedStep>{
  let b=bath(c)?;if !(-1.0..=1.).contains(&m){return Err("Invalid mean spin")}
  let target=b.x.tanh();let p=&b.equilibrium;let terms=if m.abs()>0.9{[(1.-m)*p.prob_up,-(1.+m)*p.prob_down]}else{[target,-m]};
  let d=terms[0]+terms[1];let resolved=b.a==0.||b.x==0.||d.abs()>1e-10*(terms[0].abs()+terms[1].abs());let delta=b.a*d;
- let mean_spin=(m*(-b.z).exp()+target*b.a).clamp(-1.,1.);let work_on= -c.moment*(c.field-c.previous_field)*m*c.spins as f64;let heat_resolved=resolved||b.h==0.;
- let heat_in=heat_resolved.then(||-b.h*delta*c.spins as f64);let delta_energy=heat_in.map(|q|work_on+q);
- Ok(ExpectedStep{mean_spin,mean_spin_change:resolved.then_some(delta),target_mean_spin:target,magnetisation:c.moment*c.spins as f64*mean_spin,energy:-b.h*c.spins as f64*mean_spin,flip_up:b.up,flip_down:b.down,equilibrium:b.equilibrium,work_on,heat_in,delta_energy,heat_resolved})
+ let mean_spin=(m*(-b.z).exp()+target*b.a).clamp(-1.,1.);let work_on= -c.moment*(c.field-c.previous_field)*(m*c.spins as f64);let heat_resolved=resolved||b.h==0.;
+ let heat_in=heat_resolved.then(||(-b.h*c.spins as f64*b.a)*d);let delta_energy=heat_in.and_then(|q|{let net=work_on+q;(work_on==0.||q==0.||net.abs()>1e-10*(work_on.abs()+q.abs())).then_some(net)});let energy_resolved=delta_energy.is_some();
+ Ok(ExpectedStep{mean_spin,mean_spin_change:resolved.then_some(delta),target_mean_spin:target,magnetisation:c.moment*c.spins as f64*mean_spin,energy:-b.h*c.spins as f64*mean_spin,flip_up:b.up,flip_down:b.down,equilibrium:b.equilibrium,work_on,heat_in,delta_energy,heat_resolved,energy_resolved})
 }
 #[derive(Debug)]
 pub struct SampledStep{pub state:Vec<i8>,pub up:u32,pub flips:usize,pub magnetisation:f64,pub energy:f64,pub work_on:f64,pub heat_in:f64,pub delta_energy:f64,pub flip_up:f64,pub flip_down:f64,pub equilibrium:Paramagnet}
+fn two_product(a:f64,b:f64)->(f64,f64){let p=a*b;let sa=134217729.*a;let sb=134217729.*b;let ah=sa-(sa-a);let bh=sb-(sb-b);let al=a-ah;let bl=b-bh;(p,((ah*bh-p)+ah*bl+al*bh)+al*bl)}
+fn two_sum(a:f64,b:f64)->(f64,f64){let t=a+b;let z=t-a;(t,(a-(t-z))+(b-z))}
+fn exact_difference(a:f64,b:f64,c:f64,d:f64)->f64{let(p,pl)=two_product(a,b);let(q,ql)=two_product(c,d);let(r,rl)=two_sum(p,-q);let(s,sl)=two_sum(pl,-ql);let(t,tl)=two_sum(r,s);t+(rl+sl+tl)}
 pub fn sampled_paramagnet_step(c:BathConfig,state:&[i8],uniforms:&[f64])->Checked<SampledStep>{
  let b=bath(c)?;let n=c.spins as usize;if state.len()!=n||uniforms.len()!=n||state.iter().any(|&s|s!=1&&s!=-1)||uniforms.iter().any(|v|!(0.0..1.).contains(v)){return Err("Invalid spins or supplied uniforms")}
  let next=state.iter().zip(uniforms).map(|(&s,&u)|if u<if s==1{b.down}else{b.up}{-s}else{s}).collect::<Vec<_>>();
  let before=state.iter().map(|&s|s as i32).sum::<i32>();let after=next.iter().map(|&s|s as i32).sum::<i32>();let flips=next.iter().zip(state).filter(|(a,b)|a!=b).count();
  let work_on= -c.moment*(c.field-c.previous_field)*before as f64;let heat_in= -b.h*(after-before)as f64;
- Ok(SampledStep{state:next,up:((n as i32+after)/2)as u32,flips,magnetisation:c.moment*after as f64,energy:-b.h*after as f64,work_on,heat_in,delta_energy:work_on+heat_in,flip_up:b.up,flip_down:b.down,equilibrium:b.equilibrium})
+ Ok(SampledStep{state:next,up:((n as i32+after)/2)as u32,flips,magnetisation:c.moment*after as f64,energy:-b.h*after as f64,work_on,heat_in,delta_energy:c.moment*exact_difference(c.previous_field,before as f64,c.field,after as f64),flip_up:b.up,flip_down:b.down,equilibrium:b.equilibrium})
 }
