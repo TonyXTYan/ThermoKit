@@ -32,6 +32,6 @@
 #lab [data-part="readings"] details { margin-top: 14px; }
 @media (prefers-reduced-motion: reduce) { #news { transition: none; } }
 /* --- on a wide window the tools have a place of their own beside the picture, which panel.js makes --- */
-#lab .kit #tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-#lab .kit #palette { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
-#lab .kit .tools button { min-height: 52px; padding: 5px 1px 3px; font-size: 12.5px; }
+#lab .lab-tools #tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#lab .lab-tools #palette { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+#lab .lab-tools .tools button { min-height: 52px; padding: 5px 1px 3px; font-size: 12.5px; }

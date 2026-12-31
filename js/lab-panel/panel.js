@@ -39,12 +39,12 @@ export function labPanel(root, { name, looks, scenes = null, time = {}, keys = {
   const part = Object.fromEntries(PARTS.map(key => [key, panel.querySelector(`[data-part="${key}"]`) ?? (['look', 'canvas'].includes(key) || key === 'scene' && scenes ? make('div') : null)]).filter(([, it]) => it));
   for (const [key, it] of Object.entries(part)) { it.dataset.part = key; panel.append(it); }
   // The tools have a place of their own where there is room for it.
-  const kit = make('div', { className: 'kit' }), wide = matchMedia('(min-width: 1200px)');
-  kit.setAttribute('role', 'group');
-  kit.setAttribute('aria-label', 'Tools');
+  const tools = make('div', { className: 'lab-tools' }), wide = matchMedia('(min-width: 1200px)');
+  tools.setAttribute('role', 'group');
+  tools.setAttribute('aria-label', 'Tools');
   if (part.tools) {
-    const next = part.tools.nextSibling, place = () => { root.classList.toggle('three', wide.matches); if (wide.matches) kit.append(part.tools); else panel.insertBefore(part.tools, next); };
-    panel.after(kit);
+    const next = part.tools.nextSibling, place = () => { root.classList.toggle('three', wide.matches); if (wide.matches) tools.append(part.tools); else panel.insertBefore(part.tools, next); };
+    panel.after(tools);
     place();
     wide.addEventListener('change', place);
   }
