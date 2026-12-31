@@ -23,6 +23,8 @@ batch selector 3 is Q3, a partial trace of a quantum state.
 - [Thermal fields, transport and horizons](thermal-fields-models.md) gives the
   corresponding definitions for E1–E4, K1–K4, F1–F4 and H1–H5 in natural units.
 
+- [Finite hard-wall spectra](finite-hard-wall-spectrum.md) explains exact shell counts and single-particle partition cutoff bounds.
+
 ## Worked examples
 
 - [Choose a batch calculation](examples.md) by topic. Inspect its stored inputs,
