@@ -1,0 +1,3 @@
+# Closed 3D hard-sphere molecular gas (draft claim)
+
+Refs #23, #24. Explicit dependency on reviewed #44 exact `a85f689c4a723a383c919d350b4705c075fe62b3`. Staged actual 3D rectangular closed specular box, isolated pair/wall elastic event dynamics, six-wall impulse pressure, per-species kinetic observables and completed free-flight/censoring diagnostics. Fail closed on unresolved simultaneous/shared/dormant or grazing events; bounded small particle count and event budget. No three-dimensional aperture, partition, thermal or frictional walls in this stage. No production UI or Pages. Claim only; implementation and validation pending.
