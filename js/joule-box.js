@@ -439,12 +439,15 @@ export class JouleBox {
       for (let k = 0; k < K; k++) if (this.air[k] > 0) { this.#with(k); g[k][i] += this.air[k] * dm; moles.vent[k] -= this.air[k] * dm; }
       this.U[i] += dm * (u + r * this.T0);
     } else {
-      const heat = this.#gasHeat(i) * this.T[i], pV = this.P[i] * this.Vg[i];
+      // What stays spreads without heat as the rest leaves: T ∝ ρ^(γ−1) and p ∝ ρ^γ. The rest takes what that costs along.
+      const heat = (this.#gasHeat(i) + this.fog[i] * WA) * this.T[i], g1 = this.P[i] * this.Vg[i] / heat;
       if (!(heat > 0)) return 0;
-      const part = Math.min(0.1, -dp / (this.P[i] * (1 + pV / heat))), mist = this.fog[i] * part;
-      this.U[i] -= part * (this.#gasEnergy(i) + pV);
-      for (const k of kinds) { const m = g[k][i] * part; g[k][i] -= m; moles.vent[k] += m; dm -= m; }
+      const stay = Math.max(0.9, Math.pow(Math.max(0, 1 + dp / this.P[i]), 1 / (1 + g1))), had = this.#gasEnergy(i);
+      for (const k of kinds) { const m = g[k][i] * (1 - stay); g[k][i] -= m; moles.vent[k] += m; dm -= m; }
+      const mist = this.fog[i] * (1 - stay);
       this.fog[i] -= mist; moles.vent[STEAM] += mist; dm -= mist;
+      this.T[i] *= Math.pow(stay, g1);
+      this.U[i] += this.#gasEnergy(i) - had;
     }
     this.settle(i);
     this.count.hand += this.squareEnergy(i) - before;

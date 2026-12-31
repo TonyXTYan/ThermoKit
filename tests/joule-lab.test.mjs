@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { changed } from "../js/lab-panel/take.mjs";
 import { looks } from "../js/lab-panel/looks.js";
 import { start } from "../js/joule-scenes.js";
-import { ATM, matter, WALL, WATER, LID, SHARDS } from "../js/joule-data.js";
+import { ATM, gases, matter, WALL, WATER, LID, SHARDS } from "../js/joule-data.js";
 import { colours, dressing, paint } from "../labs/joule-box/draw.js";
 import { label } from "../labs/joule-box/graph.js";
 import { Pace } from "../labs/joule-box/pace.js";
@@ -127,11 +127,20 @@ test("Air that is let into a shut box warms it as filling a bottle does, and wha
   assert.ok(Math.abs(full.p / (3 * ATM) - 1) < 0.005, `${full.p / ATM} atm`);
   assert.ok(Math.abs(box.T[i] / T - 1) < 0.01, `${box.T[i]} K against ${T}`);
   assert.ok(Math.abs(full.m - was.m - came) < 1e-12 && Math.abs(box.energyCount().error) < 1e-9);
-  // Letting out: what stays has given its work to what went, so T ∝ p^((γ−1)/γ).
-  box = shut();
-  for (let k = 0; k < 400 && box.P[i] > ATM / 2; k++) box.pump(i, -ATM / 400);
-  assert.ok(Math.abs(box.T[i] / (box.T0 * (box.P[i] / ATM) ** (0.4 / 1.4)) - 1) < 0.005, `${box.T[i]} K at ${box.P[i] / ATM} atm`);
-  assert.ok(Math.abs(box.energyCount().error) < 1e-9);
+  // Letting out: what stays has given its work to what went. With heat capacities that change with T, that is ∫ cᵥ dT/T = R ln(ρ/ρ₀), by Simpson here.
+  const [r, c0, c1] = [0, 1, 2].map((n) => box.air.reduce((sum, a, k) => sum + a * [gases[k].r, gases[k].a, gases[k].b][n], 0));
+  for (const part of [400, 40, 1.2]) { // a slow valve, a fast one, and the fastest brush
+    box = shut();
+    const kg = box.gasMass(i);
+    let k = 0;
+    for (; k < 40000 && box.P[i] > 0.06 * ATM; k++) box.pump(i, -ATM / part);
+    const f = (T) => (c0 + c1 * T) / T, T = box.T[i], n = 400, h = (box.T0 - T) / n;
+    let sum = f(T) + f(box.T0);
+    for (let q = 1; q < n; q++) sum += (q % 2 ? 4 : 2) * f(T + q * h);
+    const want = box.T0 * Math.exp(Math.log(box.gasMass(i) / kg) * r / (sum * h / 3 / Math.log(box.T0 / T)));
+    assert.ok(Math.abs(T / want - 1) < 0.002, `${T} K against ${want}, in ${k} steps`);
+    assert.ok(Math.abs(box.energyCount().error) < 1e-9);
+  }
 });
 
 test("The widest and fastest brush for air loses nothing and leaves no vacuum, whatever the squares", () => {
