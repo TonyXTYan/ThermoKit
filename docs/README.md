@@ -83,3 +83,5 @@ batch selector 3 is Q3, a partial trace of a quantum state.
   check and how to update examples and evidence together.
 
 - [Canonical thermodynamics](canonical-thermodynamics.md): finite Gibbs, dimensionless softmax, Einstein/Debye heat and equilibrium paramagnet reference.
+
+- [Microstate accessibility and live paramagnet dynamics](microstates-paramagnet-dynamics.md) — finite exact graph certificates, canonical subsets and reversible-bath spin steps.
