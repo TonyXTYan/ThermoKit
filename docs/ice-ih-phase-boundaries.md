@@ -1,0 +1,5 @@
+# Ice Ih Gibbs EOS and ordinary-water boundaries
+
+Draft #38 continuation explicitly stacked on #56 at `0bafc5dc21612801eed96f655b30e0aa3ad52e18` (itself stacked on #54), for actual complete IAPWS-95 fluid Helmholtz and density solver reuse. Integrate #54 then #56 first, retarget/review this stack on main. No production lab or Pages activation.
+
+Planned: attributed complete Ice Ih Gibbs R10-06(2009) equation, thermodynamic derivatives and SI properties (IAPWS-95 origin, not absolute entropy); official MeltSub R14-08(2011) Ih melting/sublimation correlations and numerical inverses. Distinguish experimental/reference triple from numerical fluid/ice EOS equality. Attempt actual coupled ice/fluid Gibbs equality only in new explicit narrowly documented boundary-fluid domains, no silent widening of inherited public fluid range. Otherwise correlations and unresolved state remain separate. Official sources [Ice-2009](https://iapws.org/public/documents/S1atB/Ice-Rev2009.pdf) and [MeltSub](https://iapws.org/public/documents/MdUFK/MeltSub2011.pdf). Runtime/proofs/tests are not yet implemented.
