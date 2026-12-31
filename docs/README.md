@@ -83,3 +83,5 @@ batch selector 3 is Q3, a partial trace of a quantum state.
   cover reuse and attribution.
 - [Maintaining the guides](maintaining.md) describes the local documentation
   check and how to update examples and evidence together.
+
+- [Abstract ideal stoichiometric equilibrium](ideal-stoichiometric-equilibrium.md)

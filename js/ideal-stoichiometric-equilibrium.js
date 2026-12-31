@@ -9,8 +9,8 @@ function product(a,b){const p=a*b,aa=134217729*a,bb=134217729*b,h=aa-(aa-a),k=bb
 function config(c={}){
  const {m=1,n=1,conserved=1,kT=1,muA0OverKT=0,muB0OverKT=0}=c;
  check(Number.isInteger(m)&&m>=1&&m<=4&&Number.isInteger(n)&&n>=1&&n<=4&&bound(conserved,1e-9,1e9)&&bound(kT,1e-20,1e20)&&bound(muA0OverKT,-20,20)&&bound(muB0OverKT,-20,20),'Invalid abstract reaction model');
- const stdTerms=[...product(n,muB0OverKT),...product(-m,muA0OverKT)],standard=sum(stdTerms),exactSymmetry=m===n&&muA0OverKT===muB0OverKT;
- return {m,n,conserved,kT,muA0OverKT,muB0OverKT,stdTerms,standard,exactSymmetry};
+ const stdTerms=[...product(n,muB0OverKT),...product(-m,muA0OverKT)];
+ return {m,n,conserved,kT,muA0OverKT,muB0OverKT,stdTerms};
 }
 function probabilities(z){
  if(z===Infinity)return {xA:0,xB:1,logA:-Infinity,logB:0};
@@ -39,7 +39,7 @@ function state(c,z){
  return {logitBOverA:z,...p,totalAmount:N,amountA:A,amountB:B,conserved:I,rawConservedResidual:sum([...product(n,A),...product(m,B),-I]),
   conversionA,conversionB,logConversionA:p.logA+Math.log(n)-Math.log(denom),logConversionB:p.logB+Math.log(m)-Math.log(denom),
   rawDeltaOverKT:r?.raw??null,deltaOverKT:delta,affinityOverKT:delta===null?null:-delta,affinityErrorScale:r?.error??null,direction,
-  affinityDerivativeLogitOverKT:Number.isFinite(z)?n*p.xA+m*p.xB:null,
+  deltaDerivativeLogitOverKT:Number.isFinite(z)?n*p.xA+m*p.xB:null,affinityDerivativeLogitOverKT:Number.isFinite(z)?-(n*p.xA+m*p.xB):null,
   gibbsCurvatureExtentOverKT:Number.isFinite(z)?denom*denom/(N*p.xA*p.xB):null,
   gibbsEnergy:parent.G,entropyMixOverKB:parent.entropyMix,parentMixture:parent,parentSwapped:swapped};
 }

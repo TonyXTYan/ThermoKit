@@ -11,7 +11,7 @@ test('one-to-one closed form, balance, pure endpoints and exact symmetry',()=>{
 test('unequal stoichiometry conserved and stable curvature with parent mapping',()=>{
  for(const m of [1,2,3,4])for(const n of [1,2,3,4]){
   const c={m,n,conserved:5,muA0OverKT:4,muB0OverKT:-3,kT:2},r=solve(c,-.3),z=r.equilibrium;
-  near(n*z.amountA+m*z.amountB,5);assert.ok(z.gibbsCurvatureExtentOverKT>0);assert.ok(z.affinityDerivativeLogitOverKT>=Math.min(m,n)-1e-15);assert.ok(Math.abs(r.rootResidualOverKT)<1e-12);
+  near(n*z.amountA+m*z.amountB,5);assert.ok(z.gibbsCurvatureExtentOverKT>0);assert.ok(z.deltaDerivativeLogitOverKT>=Math.min(m,n)-1e-15);assert.ok(Math.abs(r.rootResidualOverKT)<1e-12);assert.equal(z.affinityDerivativeLogitOverKT,-z.deltaDerivativeLogitOverKT);
   near(z.parentMixture.N,z.totalAmount);assert.ok(r.freeEnergyDecrease>=0);
   near((z.amountB-r.initial.amountB)/n,r.extentChange,1e-10);
  }
@@ -26,4 +26,18 @@ test('extreme minority, parent swaps and tiny positive gap',()=>{
 });
 test('invalid bounds and finite logit guard',()=>{
  assert.throws(()=>solve({m:0}));assert.throws(()=>solve({muA0OverKT:21}));assert.throws(()=>state({},401));assert.throws(()=>state({},NaN));
+});
+import {readFileSync} from 'node:fs';
+test('independent 520-digit stationary points, activities, convexity and energy gap',()=>{
+ const rows=readFileSync(new URL('../oracle/ideal-stoichiometric-fixtures.txt',import.meta.url),'utf8').trim().split('\n');
+ for(const line of rows){
+  const [m,n,conserved,kT,muA0OverKT,muB0OverKT,z,root,x,y,A,B,extent,gap,d,deriv,curv]=line.split(',').map(v=>v==='inf'?Infinity:v==='-inf'?-Infinity:Number(v));
+  const r=solve({m,n,conserved,kT,muA0OverKT,muB0OverKT},z),e=r.equilibrium;
+  assert.ok(Math.abs(e.logitBOverA-root)<=1e-12*Math.max(1,Math.abs(root)),line);
+  for(const [a,b] of [[e.xA,x],[e.xB,y],[e.amountA,A],[e.amountB,B]])near(a,b,1e-11);
+  if(r.extentChange!==null)assert.ok(Math.abs(r.extentChange-extent)<=Math.max(2*Number.MIN_VALUE,1e-6*Math.max(Math.abs(extent),Math.abs(r.extentChange))),line);
+  if(r.freeEnergyDecrease!==null)assert.ok(Math.abs(r.freeEnergyDecrease-gap)<=Math.max(2*Number.MIN_VALUE,1e-6*Math.max(Math.abs(gap),Math.abs(r.freeEnergyDecrease))),line);
+  if(r.initial.deltaOverKT!==null)near(r.initial.deltaOverKT,d,1e-6);
+  if(Number.isFinite(z)){near(r.initial.deltaDerivativeLogitOverKT,deriv);near(r.initial.affinityDerivativeLogitOverKT,-deriv);near(r.initial.gibbsCurvatureExtentOverKT,curv,1e-11);}
+ }
 });
