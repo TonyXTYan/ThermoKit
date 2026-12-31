@@ -5,7 +5,7 @@ const E:f64=64.*f64::EPSILON;const EDGE:f64=1./1099511627776.;const ROOT_TOL:f64
 #[derive(Clone,Debug)]pub struct Component{pub present:bool,pub log_activity:Option<SignedValue>,pub activity:f64,pub chemical_potential:Option<SignedValue>}
 #[derive(Clone,Debug)]pub struct AsymmetricMixture{pub x:f64,pub chi:f64,pub asymmetry:f64,pub base_regular_solution:Mixture,pub reduced_mixing_free_energy:SignedValue,pub asymmetric_excess:f64,pub component_a:Component,pub component_b:Component,pub slope:Option<SignedValue>,pub curvature:Option<SignedValue>,pub local_stability:&'static str}
 #[derive(Clone,Debug)]pub struct AsymmetricCoexistence{pub chi:f64,pub asymmetry:f64,pub status:&'static str,pub curvature_minimum_x:f64,pub minimum_curvature:f64,pub critical_guard:f64,pub spinodal:Option<[f64;2]>,pub binodal:Option<[f64;2]>,pub common_slope:Option<f64>,pub chemical_potential_residual:Option<[f64;2]>,pub common_tangent_residual:Option<f64>,pub method:Option<&'static str>,pub boundary_tolerance:Option<f64>}
-#[derive(Clone,Debug)]pub struct AsymmetricEquilibrium{pub state:AsymmetricMixture,pub coexistence:AsymmetricCoexistence,pub phase:&'static str,pub right_fraction:Option<f64>,pub left_fraction:Option<f64>,pub lever_residual:Option<f64>,pub convex_envelope:Option<SignedValue>,pub free_energy_gain:Option<SignedValue>}
+#[derive(Clone,Debug)]pub struct AsymmetricEquilibrium{pub state:AsymmetricMixture,pub coexistence:AsymmetricCoexistence,pub phase:&'static str,pub right_fraction:Option<f64>,pub left_fraction:Option<f64>,pub fraction_conditioning_estimate:Option<f64>,pub fraction_status:Option<&'static str>,pub lever_residual:Option<f64>,pub convex_envelope:Option<SignedValue>,pub free_energy_gain:Option<SignedValue>}
 fn param(c:f64,a:f64)->bool{(-4.0..=8.).contains(&c)&&(-2.0..=2.).contains(&a)&&(c==0.||c.abs()>=1e-100)&&(a==0.||a.abs()>=1e-100)}
 fn composition(x:f64)->bool{(0.0..=1.).contains(&x)&&(x==0.||x>=1e-100)}
 fn sum(xs:&[f64])->f64{let mut s:f64=0.;let mut c=0.;for &x in xs{let t=s+x;c+=if s.abs()>=x.abs(){(s-t)+x}else{(x-t)+s};s=t;}s+c}
@@ -48,11 +48,11 @@ pub fn asymmetric_mixture_coexistence(chi:f64,a:f64)->Result<AsymmetricCoexisten
 }
 pub fn asymmetric_mixture_equilibrium(x:f64,chi:f64,a:f64)->Result<AsymmetricEquilibrium,&'static str>{
  let state=asymmetric_binary_mixture(x,chi,a)?;let co=asymmetric_mixture_coexistence(chi,a)?;
- let blank=|phase,env|AsymmetricEquilibrium{state:state.clone(),coexistence:co.clone(),phase,right_fraction:None,left_fraction:None,lever_residual:None,convex_envelope:env,free_energy_gain:None};
+ let blank=|phase,env|AsymmetricEquilibrium{state:state.clone(),coexistence:co.clone(),phase,right_fraction:None,left_fraction:None,fraction_conditioning_estimate:None,fraction_status:None,lever_residual:None,convex_envelope:env,free_energy_gain:None};
  if co.status=="single-phase"{return Ok(blank("homogeneous",Some(state.reduced_mixing_free_energy)))}if co.status!="coexistence"{return Ok(blank("unresolved",None))}
  let [l,r]=co.binodal.unwrap();let t=co.boundary_tolerance.unwrap();if (x-l).abs()<=t||(x-r).abs()<=t{return Ok(blank("binodal-boundary-unresolved",None))}
  if x<l||x>r{return Ok(blank("homogeneous",Some(state.reduced_mixing_free_energy)))}
- let f=(x-l)/(r-l);let gl=g(l,chi,a);let gr=g(r,chi,a);let env=diag(&[(1.-f)*gl,f*gr],ROOT_TOL);let gain=diag(&[state.reduced_mixing_free_energy.raw,-env.raw],2.*ROOT_TOL);
+ let gap=r-l;if gap<=2.*t{return Ok(blank("unresolved",None))}let f=(x-l)/gap;let gl=g(l,chi,a);let gr=g(r,chi,a);let fe=t/(gap-2.*t);let line_guard=ROOT_TOL+t*slope(l,chi,a).abs().max(slope(r,chi,a).abs())+fe*(gr-gl).abs();let env=diag(&[(1.-f)*gl,f*gr],line_guard);let gain=diag(&[state.reduced_mixing_free_energy.raw,-env.raw],line_guard+ROOT_TOL);
  if gain.value.is_some_and(|x|x<0.){return Ok(blank("unresolved",None))}
- Ok(AsymmetricEquilibrium{state,coexistence:co,phase:"two-phase",right_fraction:Some(f),left_fraction:Some(1.-f),lever_residual:Some((1.-f)*l+f*r-x),convex_envelope:Some(env),free_energy_gain:Some(gain)})
+ Ok(AsymmetricEquilibrium{state,coexistence:co,phase:"two-phase",right_fraction:Some(f),left_fraction:Some(1.-f),fraction_conditioning_estimate:Some(fe),fraction_status:Some(if fe>1e-6{"conditioning-limited"}else{"approximate"}),lever_residual:Some((1.-f)*l+f*r-x),convex_envelope:Some(env),free_energy_gain:Some(gain)})
 }

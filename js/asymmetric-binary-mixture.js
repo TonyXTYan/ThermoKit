@@ -62,12 +62,12 @@ export function asymmetricMixtureCoexistence({chi,asymmetry:A=0}={}){
 }
 export function asymmetricMixtureEquilibrium({x,chi,asymmetry:A=0}={}){
  const state=asymmetricBinaryMixture({x,chi,asymmetry:A}),coexistence=asymmetricMixtureCoexistence({chi,asymmetry:A});
- const blank=(phase,convexEnvelope=null)=>({state,coexistence,phase,rightFraction:null,leftFraction:null,leverResidual:null,convexEnvelope,freeEnergyGain:null});
+ const blank=(phase,convexEnvelope=null)=>({state,coexistence,phase,rightFraction:null,leftFraction:null,fractionConditioningEstimate:null,fractionStatus:null,leverResidual:null,convexEnvelope,freeEnergyGain:null});
  if(coexistence.status==='single-phase')return blank('homogeneous',state.reducedMixingFreeEnergy);
  if(coexistence.status!=='coexistence')return blank('unresolved');
  const [l,r]=coexistence.binodal,t=coexistence.boundaryTolerance;if(Math.abs(x-l)<=t||Math.abs(x-r)<=t)return blank('binodal-boundary-unresolved');
  if(x<l||x>r)return blank('homogeneous',state.reducedMixingFreeEnergy);
- const f=(x-l)/(r-l),gL=g(l,chi,A),gR=g(r,chi,A),env=diagnostic([(1-f)*gL,f*gR],ROOT_TOL),gain=diagnostic([state.reducedMixingFreeEnergy.raw,-env.raw],ROOT_TOL*2);
+ const gap=r-l;if(!(gap>2*t))return blank("unresolved");const f=(x-l)/gap,gL=g(l,chi,A),gR=g(r,chi,A),fractionConditioningEstimate=t/(gap-2*t),lineGuard=ROOT_TOL+t*Math.max(Math.abs(slope(l,chi,A)),Math.abs(slope(r,chi,A)))+fractionConditioningEstimate*Math.abs(gR-gL),env=diagnostic([(1-f)*gL,f*gR],lineGuard),gain=diagnostic([state.reducedMixingFreeEnergy.raw,-env.raw],lineGuard+ROOT_TOL);
  if(gain.value!==null&&gain.value<0)return blank('unresolved');
- return {state,coexistence,phase:'two-phase',rightFraction:f,leftFraction:1-f,leverResidual:(1-f)*l+f*r-x,convexEnvelope:env,freeEnergyGain:gain};
+ return {state,coexistence,phase:'two-phase',rightFraction:f,leftFraction:1-f,fractionConditioningEstimate,fractionStatus:fractionConditioningEstimate>1e-6?'conditioning-limited':'approximate',leverResidual:(1-f)*l+f*r-x,convexEnvelope:env,freeEnergyGain:gain};
 }
