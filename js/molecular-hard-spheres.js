@@ -6,6 +6,7 @@ const require=(ok,msg)=>{if(!ok)throw new RangeError(msg)};
 const dense=a=>Array.isArray(a)&&Array.from({length:a.length},(_,i)=>Object.hasOwn(a,i)).every(Boolean);
 const vec=a=>dense(a)&&a.length===3&&a.every(Number.isFinite);
 const bound=(x,l,h)=>Number.isFinite(x)&&x>=l&&x<=h;
+const resolvedSpeed=x=>x===0||Math.abs(x)>=1e-100;
 const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
 const sub=(a,b)=>a.map((x,i)=>x-b[i]);
 const norm=a=>Math.hypot(...a);
@@ -23,7 +24,7 @@ const esign=a=>Math.sign(a[a.length-1]??0);
 const val=a=>a.reduce((x,y)=>x+y,0);
 const diff=(x,y)=>sum([x],[-y]);
 function radial(a,c,t){let z=[];for(let k=0;k<3;k++){const x=sum(diff(a.x[k],c.x[k]),mul(diff(a.v[k],c.v[k]),[t]));z=sum(z,mul(x,x))}const r=sum([a.r],[c.r]);return sum(z,mul(r,r).map(x=>-x))}
-function approach(a,c){let z=[];for(let k=0;k<3;k++)z=sum(z,mul(diff(a.x[k],c.x[k]),diff(a.v[k],c.v[k])));return esign(z)}
+function approach(a,c){let z=[];for(let k=0;k<3;k++)z=sum(z,mul(diff(a.x[k],c.x[k]),diff(a.v[k],c.v[k])));return val(z)}
 function anchor(s,p,k,from){const speed=Math.abs(p.v[k]),w=p.v[k]>0;return {g:w?sum(diff(s.box[k],p.r),[-p.x[k]]):diff(p.x[k],p.r),width:sum([s.box[k]],[-2*p.r]),speed,from,hits:0}}
 function wallEnd(a,t){return esign(sum(sum(a.g,mul(a.width,[a.hits])),mul(diff(t,a.from),[-a.speed])))}
 const tol=s=>128*E*Math.max(...s.box);
@@ -32,13 +33,13 @@ function validate(s){
  require(s&&vec(s.box)&&s.box.every(x=>bound(x,.01,100))&&bound(s.t,0,1e8)&&dense(s.particles)&&s.particles.length<=128,'Invalid 3D box/time/count');
  const ids=new Set(),b=tol(s);
  for(const p of s.particles){
-  require(p&&Number.isSafeInteger(p.id)&&p.id>=0&&!ids.has(p.id)&&Number.isInteger(p.species)&&p.species>=0&&p.species<=255&&bound(p.m,1e-4,1e4)&&bound(p.r,1e-5,Math.min(...s.box)/2)&&2*p.r<Math.min(...s.box)&&vec(p.x)&&vec(p.v)&&p.v.every(x=>Math.abs(x)<=1e4),'Invalid sphere');
+  require(p&&Number.isSafeInteger(p.id)&&p.id>=0&&!ids.has(p.id)&&Number.isInteger(p.species)&&p.species>=0&&p.species<=255&&bound(p.m,1e-4,1e4)&&bound(p.r,1e-5,Math.min(...s.box)/2)&&2*p.r<Math.min(...s.box)&&vec(p.x)&&vec(p.v)&&p.v.every(x=>Math.abs(x)<=1e4&&resolvedSpeed(x)),'Invalid sphere');
   require(bound(p.flightLength,0,1e12)&&bound(p.flightTime,0,1e8)&&typeof p.flightKnown==='boolean','Invalid flight history');
   ids.add(p.id);
   for(let k=0;k<3;k++)require(gaps(p,s,k).every(g=>g>=-b)&&(s.t!==0||esign(diff(p.x[k],p.r))>=0&&esign(sum(diff(s.box[k],p.r),[-p.x[k]]))>=0),'Sphere outside box');
  }
  for(let i=0;i<s.particles.length;i++)for(let j=i+1;j<s.particles.length;j++){
-  const a=s.particles[i],c=s.particles[j];require(norm(sub(a.x,c.x))>=a.r+c.r-b&&(s.t!==0||esign(radial(a,c,0))>=0),'Overlapping spheres');
+  const a=s.particles[i],c=s.particles[j];require(sub(a.v,c.v).every(resolvedSpeed),'Unresolved relative velocity component; rescale units');require(norm(sub(a.x,c.x))>=a.r+c.r-b&&(s.t!==0||esign(radial(a,c,0))>=0),'Overlapping spheres');
  }
 }
 export function initializeHardSpheres(box,particles){
@@ -68,7 +69,7 @@ function candidates(s,dt,end,anchors){
   const start=radial(a,c,0);
   if(esign(start)<=0){
    const n=scale(x,1/d),closing=-dot(v,n);
-   if(closing>0&&approach(a,c)<0)out.push({i,j,wall:-1,t:0,n,near:false});
+   const raw=approach(a,c);if(raw<0){const exact=-raw/d;require(closing>0&&Math.abs(closing-exact)<=1e-8*exact,'Unresolved initial contact approach');out.push({i,j,wall:-1,t:0,n,near:false})}
    continue;
   }
   if(along<=0||miss>r+band)continue;
@@ -91,7 +92,7 @@ function candidates(s,dt,end,anchors){
  return out.sort((a,b)=>a.t-b.t||a.i-b.i||a.j-b.j||a.wall-b.wall);
 }
 export function advanceHardSpheres(initial,dt,maxEvents=10000){
- validate(initial);require(bound(dt,0,100)&&initial.t+dt<=1e8&&(dt===0||initial.t+dt>initial.t)&&Number.isInteger(maxEvents)&&bound(maxEvents,1,10000),'Invalid step/budget');
+ validate(initial);require(bound(dt,0,100)&&resolvedSpeed(dt)&&initial.t+dt<=1e8&&(dt===0||initial.t+dt>initial.t)&&Number.isInteger(maxEvents)&&bound(maxEvents,1,10000),'Invalid step/budget');
  const s={box:[...initial.box],t:initial.t,particles:initial.particles.map(p=>({...p,x:[...p.x],v:[...p.v]}))};
  const events=[],flights=[],wallTerms=Array.from({length:6},()=>[]),boundaryTerms=[[],[],[]],errors=s.particles.map(()=>[0,0,0]);
  let elapsed=0,status='complete',tie=[];const anchors=s.particles.map(p=>[0,1,2].map(k=>anchor(s,p,k,0)));

@@ -47,3 +47,8 @@ test('supplied reproducible Maxwell ensemble: measured finite-window pressure an
  assert.ok(Math.abs(pressure-expected)<=envelope+1e-9);
  assert.ok(Math.abs(pressure/(6*N)-1/(L**3))<0.025);
 });
+
+test('tiny unsupported velocity components refuse rather than miss exact touching impulse',()=>{
+ for(const tiny of [Number.MIN_VALUE,2**-1022,1e-101])for(const tang of [0,1])assert.throws(()=>init([1,1,1],[p(0,[.25,.5,.5],[tiny,tang,0],1e4,.125),p(1,[.5,.5,.5],[0,0,0],1e4,.125)]));
+ const s=init([1,1,1],[p(0,[.25,.5,.5],[1e-100,0,0],1e4,.125),p(1,[.5,.5,.5],[0,0,0],1e4,.125)]);const a=advance(s,1);assert.equal(a.events.length,1);assert.deepEqual(a.state.particles[0].v,[0,0,0]);assert.deepEqual(a.state.particles[1].v,[1e-100,0,0]);
+});

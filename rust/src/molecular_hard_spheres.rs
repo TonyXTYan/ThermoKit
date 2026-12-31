@@ -17,6 +17,7 @@ pub struct Event{pub time:f64,pub contact:Contact,pub impulse:V}
 pub struct Advance{pub state:State,pub elapsed:f64,pub remaining:f64,pub status:Status,pub tie:Vec<Contact>,pub events:Vec<Event>,pub flights:Vec<Flight>,pub wall_impulse:[f64;6],pub wall_pressure:Option<[f64;6]>,pub energy_change:f64,pub momentum_residual:V,pub boundary_momentum:V}
 const E:f64=f64::EPSILON;
 fn bound(x:f64,l:f64,h:f64)->bool{x.is_finite()&&x>=l&&x<=h}
+fn resolved_speed(x:f64)->bool{x==0.||x.abs()>=1e-100}
 fn dot(a:V,b:V)->f64{a[0]*b[0]+a[1]*b[1]+a[2]*b[2]}
 fn sub(a:V,b:V)->V{std::array::from_fn(|i|a[i]-b[i])}
 fn scale(a:V,b:f64)->V{a.map(|x|x*b)}
@@ -29,7 +30,7 @@ fn mul(a:&[f64],b:&[f64])->Vec<f64>{let mut o=vec![];for &x in a{for &y in b{o=s
 fn diff(a:f64,b:f64)->Vec<f64>{sum(&[a],&[-b])}
 fn sign(a:&[f64])->f64{a.last().copied().unwrap_or(0.)}
 fn radial(a:&Sphere,b:&Sphere,t:f64)->Vec<f64>{let mut o=vec![];for k in 0..3{let x=sum(&diff(a.x[k],b.x[k]),&mul(&diff(a.v[k],b.v[k]),&[t]));o=sum(&o,&mul(&x,&x))}let r=sum(&[a.r],&[b.r]);sum(&o,&mul(&r,&r).iter().map(|x|-x).collect::<Vec<_>>())}
-fn approach(a:&Sphere,b:&Sphere)->f64{let mut o=vec![];for k in 0..3{o=sum(&o,&mul(&diff(a.x[k],b.x[k]),&diff(a.v[k],b.v[k])))}sign(&o)}
+fn approach(a:&Sphere,b:&Sphere)->f64{let mut o=vec![];for k in 0..3{o=sum(&o,&mul(&diff(a.x[k],b.x[k]),&diff(a.v[k],b.v[k])))}o.iter().sum()}
 struct Anchor{g:Vec<f64>,width:Vec<f64>,speed:f64,from:f64,hits:usize}
 fn anchor(s:&State,p:&Sphere,k:usize,from:f64)->Anchor{Anchor{g:if p.v[k]>0.{sum(&diff(s.size[k],p.r),&[-p.x[k]])}else{diff(p.x[k],p.r)},width:sum(&[s.size[k]],&[-2.*p.r]),speed:p.v[k].abs(),from,hits:0}}
 fn wall_end(a:&Anchor,t:f64)->f64{sign(&sum(&sum(&a.g,&mul(&a.width,&[a.hits as f64])),&mul(&diff(t,a.from),&[-a.speed])))}
@@ -41,9 +42,9 @@ pub fn validate(s:&State)->Checked<()>{
  if !s.size.iter().all(|&x|bound(x,0.01,100.))||!bound(s.t,0.,1e8)||s.particles.len()>128{return Err("Invalid box/time/count")}
  let b=tol(s);let d=s.size.iter().copied().fold(f64::INFINITY,f64::min);
  for (i,p) in s.particles.iter().enumerate(){
-  if p.id>9007199254740991||s.particles[..i].iter().any(|q|q.id==p.id)||!bound(p.m,1e-4,1e4)||!bound(p.r,1e-5,d/2.)||2.*p.r>=d||!p.x.iter().all(|x|x.is_finite())||!p.v.iter().all(|&x|bound(x,-1e4,1e4))||!bound(p.flight_length,0.,1e12)||!bound(p.flight_time,0.,1e8){return Err("Invalid sphere")}
+  if p.id>9007199254740991||s.particles[..i].iter().any(|q|q.id==p.id)||!bound(p.m,1e-4,1e4)||!bound(p.r,1e-5,d/2.)||2.*p.r>=d||!p.x.iter().all(|x|x.is_finite())||!p.v.iter().all(|&x|bound(x,-1e4,1e4)&&resolved_speed(x))||!bound(p.flight_length,0.,1e12)||!bound(p.flight_time,0.,1e8){return Err("Invalid sphere")}
   for k in 0..3{for w in 0..2{if gap(s,p,k,w)< -b||s.t==0.&&sign(&if w==0{diff(p.x[k],p.r)}else{sum(&diff(s.size[k],p.r),&[-p.x[k]])})<0.{return Err("Outside box")}}}
-  for q in s.particles.iter().skip(i+1){if norm(sub(p.x,q.x))<p.r+q.r-b||s.t==0.&&sign(&radial(p,q,0.))<0.{return Err("Overlapping spheres")}}
+  for q in s.particles.iter().skip(i+1){if !sub(p.v,q.v).into_iter().all(resolved_speed){return Err("Unresolved relative velocity component")}if norm(sub(p.x,q.x))<p.r+q.r-b||s.t==0.&&sign(&radial(p,q,0.))<0.{return Err("Overlapping spheres")}}
  }Ok(())
 }
 fn wall(i:usize,w:usize,t:f64)->Contact{Contact{i,j:None,wall:Some(w),t,n:[0.;3]}}
@@ -56,7 +57,7 @@ fn candidates(s:&State,dt:f64,end:f64,anchors:&[[Anchor;3]])->Checked<Vec<Contac
   for(j,q)in s.particles.iter().enumerate().skip(i+1){
    let x=sub(p.x,q.x);let v=sub(p.v,q.v);let d=norm(x);let r=p.r+q.r;let speed=norm(v);if speed==0.{continue}let u=scale(v,1./speed);let along=-dot(x,u);let c=cross(x,u);let miss=norm(c);
    let band=256.*E*(r+p.x.iter().map(|x|x.abs()).sum::<f64>()+q.x.iter().map(|x|x.abs()).sum::<f64>());
-   let start=radial(p,q,0.);if sign(&start)<=0.{let n=scale(x,1./d);if dot(v,n)<0.&&approach(p,q)<0.{out.push(pair(i,j,0.,n))}continue}
+   let start=radial(p,q,0.);if sign(&start)<=0.{let n=scale(x,1./d);let raw=approach(p,q);if raw<0.{let exact=-raw/d;let closing=-dot(v,n);if closing<=0.||(closing-exact).abs()>1e-8*exact{return Err("Unresolved initial contact approach")}out.push(pair(i,j,0.,n))}continue}
    if along<=0.||miss>r+band{continue}
    if (miss-r).abs()<=band{if (along-(band*(2.*r+band)).sqrt()-band)/speed<=dt{return Err("Unresolved grazing pair")}continue}
    // Same swept chord and rationalized travel as pinned CMKit 2D/3D JS.
@@ -72,7 +73,7 @@ fn candidates(s:&State,dt:f64,end:f64,anchors:&[[Anchor;3]])->Checked<Vec<Contac
  out.sort_by(|a,b|a.t.total_cmp(&b.t).then(a.i.cmp(&b.i)).then(a.j.cmp(&b.j)).then(a.wall.cmp(&b.wall)));Ok(out)
 }
 pub fn advance(initial:&State,dt:f64,max_events:usize)->Checked<Advance>{
- validate(initial)?;if !bound(dt,0.,100.)||initial.t+dt>1e8||dt>0.&&initial.t+dt<=initial.t||max_events==0||max_events>10000{return Err("Invalid step/budget")}
+ validate(initial)?;if !bound(dt,0.,100.)||!resolved_speed(dt)||initial.t+dt>1e8||dt>0.&&initial.t+dt<=initial.t||max_events==0||max_events>10000{return Err("Invalid step/budget")}
  let mut s=initial.clone();let mut events=vec![];let mut flights=vec![];let mut wt:[Vec<f64>;6]=std::array::from_fn(|_|vec![]);let mut bt:[Vec<f64>;3]=std::array::from_fn(|_|vec![]);let mut err=vec![[0.;3];s.particles.len()];let mut elapsed=0.;let mut status=Status::Complete;let mut tie=vec![];let mut anchors:Vec<[Anchor;3]>=s.particles.iter().map(|p|std::array::from_fn(|k|anchor(&s,p,k,0.))).collect();
  while elapsed<dt{
   let remain=dt-elapsed;let cs=candidates(&s,remain,dt,&anchors)?;let t=cs.first().map_or(remain,|c|c.t);
@@ -128,6 +129,7 @@ pub fn observables(s:&State)->Checked<Vec<Group>>{
  #[test]fn censoring(){let s=state(vec![p(0,[2.,5.,5.],[1.,0.,0.]),p(1,[5.,5.,5.],[0.;3])]);let a=advance(&s,15.,100).unwrap();let g=&flight_summary(&a.state,&a.flights).unwrap()[0];assert_eq!((g.left_censored,g.complete,g.right_censored,g.double_censored),(2,2,2,0));assert!(g.mean_free_path.unwrap()>0.)}
  #[test]fn rounded_pair_handoff(){let mut a=p(0,[0.75-E/2.,1.,1.],[E/4.,0.,0.]);let mut b=p(1,[1.;3],[0.;3]);let mut c=p(2,[0.625,0.25,1.75],[1.,0.,0.]);for q in [&mut a,&mut b,&mut c]{q.r=0.125}let s=State{size:[2.;3],t:0.,particles:vec![a.clone(),b.clone()]};assert!(advance(&s,1.25,100).is_err());let s=State{size:[2.;3],t:0.,particles:vec![a,b,c]};assert!(advance(&s,1.5,100).is_err());}
  #[test]fn supplied_maxwell_pressure(){let mut seed=20261231u32;let mut rand=||{seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;(seed as f64+0.5)/4294967296.};let n=512;let l=2.;let r=0.0001;let dt=10.;let mut squared=0.;let mut pressure=0.;let mut expected=0.;let mut envelope=0.;for i in 0..n{let v:V=std::array::from_fn(|_|(-2.*rand().ln()).sqrt()*(2.*std::f64::consts::PI*rand()).cos());let x:V=std::array::from_fn(|_|r+(l-2.*r)*rand());let mut p=p(i,x,v);p.r=r;let s=State{size:[l;3],t:0.,particles:vec![p]};let a=advance(&s,dt,1000).unwrap();assert_eq!(a.status,Status::Complete);squared+=dot(v,v);for k in 0..3{let rf=v[k]*v[k]/((l-2.*r)*l*l);let bd=2.*v[k].abs()/(l*l*dt);for w in 0..2{let p=a.wall_pressure.unwrap()[2*k+w];assert!((p-rf).abs()<=bd+1e-10);pressure+=p;expected+=rf;envelope+=bd}}}assert!((squared/(3.*n as f64)-1.).abs()<0.12);assert!((pressure-expected).abs()<=envelope+1e-9);assert!((pressure/(6.*n as f64)-1./(l*l*l)).abs()<0.025);}
+ #[test]fn unsafe_relative_velocity(){for v in [f64::from_bits(1),f64::MIN_POSITIVE,1e-101]{for tang in [0.,1.]{let mut a=p(0,[0.25,0.5,0.5],[v,tang,0.]);let mut b=p(1,[0.5,0.5,0.5],[0.;3]);a.m=1e4;b.m=1e4;a.r=0.125;b.r=0.125;let s=State{size:[1.;3],t:0.,particles:vec![a,b]};assert!(advance(&s,1.,100).is_err());}}let mut a=p(0,[0.25,0.5,0.5],[1e-100,0.,0.]);let mut b=p(1,[0.5,0.5,0.5],[0.;3]);a.m=1e4;b.m=1e4;a.r=0.125;b.r=0.125;let s=State{size:[1.;3],t:0.,particles:vec![a,b]};let out=advance(&s,1.,100).unwrap();assert_eq!(out.events.len(),1);assert_eq!(out.state.particles[0].v,[0.;3]);assert_eq!(out.state.particles[1].v,[1e-100,0.,0.]);}
  #[test]fn grazing(){assert!(advance(&state(vec![p(0,[2.,4.,5.],[1.,0.,0.]),p(1,[5.;3],[0.;3])]),4.,100).is_err());}
 }
 #[derive(Clone,Debug,Default)]
