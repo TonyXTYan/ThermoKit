@@ -19,7 +19,7 @@ const small = (scene) => scene.least ?? LEAST;
 /** A stand-in for a Worker. `turn()` lets all messages through that wait on either side. */
 function pair() {
   const inbox = [], outbox = [], later = [], hear = {}, copy = (it, buffers) => structuredClone(it, { transfer: buffers });
-  const works = new Works((it, buffers) => outbox.push(copy(it, buffers)), (what) => later.push(what));
+  const works = new Works((it, buffers) => outbox.push(copy(it, buffers)), (what) => later.push(what), () => 0); // no time goes by, so a busy computer takes the same steps
   const thread = { postMessage: (it, buffers) => inbox.push(copy(it, buffers)), addEventListener: (type, does) => { hear[type] = does; }, terminate() { thread.gone = true; } };
   const far = new Far(thread);
   hear.message({ data: { say: "ready" } });

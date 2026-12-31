@@ -1,7 +1,7 @@
 // The box at work in a thread of its own, so that the page stays quick while a step takes long. worker.js runs this in a Worker, and far.js is the page's side of it. The tests put the two together
 // without a thread.
 //
-//   const works = new Works(send, later)     send(message, buffers) tells the page something, later(what) calls back once other messages have been heard
+//   const works = new Works(send, later)     send(message, buffers) tells the page something, later(what) calls back once other messages have been heard. A third one gives the time in ms
 //   works.hear(message)
 //
 // Messages from the page:
@@ -25,7 +25,7 @@ const SPELL = 12; // ms of steps before it listens again. One step may take long
 const ROOMS = 1;  // how many states may be on their way at once
 
 export class Works {
-  constructor(send, later) { Object.assign(this, { send, later, run: null, turn: 0, id: 0, gun: null, heated: null, sensors: [], owed: 0, seen: [], rooms: ROOMS, room: null, busy: false }); }
+  constructor(send, later, now = () => performance.now()) { Object.assign(this, { send, later, now, run: null, turn: 0, id: 0, gun: null, heated: null, sensors: [], owed: 0, seen: [], rooms: ROOMS, room: null, busy: false }); }
   hear(it) {
     if (it.do === "take") {
       const { scene, W, H, fine } = it.rest;
@@ -46,8 +46,8 @@ export class Works {
     this.later(() => { this.busy = false; this.work(); });
   }
   work() {
-    const { run } = this, { box } = run, begin = performance.now();
-    while (this.owed >= box.dt && performance.now() - begin < SPELL) {
+    const { run } = this, { box } = run, begin = this.now();
+    while (this.owed >= box.dt && this.now() - begin < SPELL) {
       this.owed -= box.dt;
       this.seen.push(stepped(run, this.sensors, () => {
         if (!this.gun) return;
