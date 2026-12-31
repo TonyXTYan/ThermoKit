@@ -4,16 +4,19 @@ import { looks as shared } from "../../js/lab-panel/looks.js";
 import { labPanel } from "../../js/lab-panel/panel.js";
 import { named } from "../../js/lab-panel/share.js";
 import { fitBox, groups, scenes, start } from "../../js/joule-scenes.js";
-import { matter, gases, WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, DRYICE, ETHANOL, WOOD, COAL, COFFEE, SIEVE, H2, PLATE, ATM } from "../../js/joule-data.js";
+import { matter, gases, WALL, WATER, PLATE, ATM } from "../../js/joule-data.js";
 import { KINDS, MOST, place as put, pressureAt, rescaled, sensorsOf, written } from "../../js/joule-sensors.js";
 import { fullness } from "../../js/joule-bed.js";
 import { read as unpack, write as pack } from "../../js/joule-file.js";
 import { heatAlong } from "./brush.js";
+import { Far } from "./far.js";
 import { chart, label, marker } from "./graph.js";
+import { INKS, act } from "./hands.js";
 import { Log, table } from "./log.js";
 import { Pace } from "./pace.js";
 import { dressing, halo, paint, swatch } from "./draw.js";
 import { Steady } from "./steady.js";
+import { readings, stepped } from "./steps.js";
 import { worn } from "./worn.js";
 import { SQUARES, fresh, linked, settings, settled, sizes } from "./settings.js";
 
@@ -23,12 +26,6 @@ const canvas = $("box"), ctx = canvas.getContext("2d"), graphs = { t: $("graph")
 const RATES = [1, 3, 10, 15, 20, 30, 60, 120, 240];
 const K = 273.15;
 
-const INKS = [
-  ["sand", "Sand", SAND, 20], ["water", "Water", WATER, 20, true], ["ice", "Ice", WATER, -15], ["stone", "Stone", STONE, 20], ["lava", "Lava", STONE, 1200, true],
-  ["copper", "Copper", COPPER, 20], ["iron", "Iron", IRON, 20], ["hotiron", "Red-hot iron", IRON, 1000], ["lead", "Lead", LEAD, 20], ["glass", "Glass", GLASS, 20],
-  ["nitrogen", "Nitrogen", NITROGEN, 77 - K, true], ["dryice", "Dry ice", DRYICE, -79], ["ethanol", "Spirit", ETHANOL, 20, true], ["wood", "Wood", WOOD, 20], ["coal", "Charcoal", COAL, 20], ["coffee", "Coffee", COFFEE, 20], ["sieve", "Sieve", SIEVE, 20], ["embers", "Embers", COAL, 850], ["hydrogen", "Hydrogen", 0, 20],
-  ["plate", "Hot plate", PLATE, 20], ["wall", "Wall", WALL, 20], ["air", "Air", 0, 20],
-];
 const TOOLS = [["heat", "Heat", "#ff7a45"], ["cool", "Cool", "#58b7f0"], ["t", "Thermo­meter", "#ff9b5c"], ["p", "Pressure sensor", "#5cc8f2"]];
 
 const asked = new URLSearchParams(location.search);
@@ -38,6 +35,11 @@ let set = settings(asked, scenes.find((it) => it.name === name));
 let look = "", ink = "heat", size = 4, playing = true, run, sensors = [], logs = null, pointer = null, drawing = false, changed = false, past = [];
 let panel, shape = "", place = { z: 1, x: 0, y: 0 }, picture, pixels, glowing, glowPixels, soft, backdrop = null, owed = 0, before = 0;
 const pace = new Pace();
+/** The box works in a thread of its own while it plays, where the browser has them. Otherwise, and until that thread is there, the page does the steps itself. */
+const far = new Far(thread());
+function thread() { try { return new Worker(new URL("./worker.js", import.meta.url), { type: "module" }); } catch { return null; } }
+/** Does something to the box by hand, in both threads. */
+function hand(it) { act(run, it); if (far.has(run)) far.hand(it); }
 
 /** The look of the picture. What glows is shown in a dark room, whatever the page. */
 const light = () => document.documentElement.dataset.theme === "light" && !run?.scene.dim;
@@ -96,13 +98,10 @@ const known = () => scenes.find((it) => it.name === name);
 /** Each sensor has a number of its own on the graphs, which nothing else gets once it is gone. `kinds` has all that there ever were. */
 const kinds = new Map();
 const numbered = (it) => { const id = kinds.size + 1; kinds.set(id, it.kind); return { ...it, id }; };
-function weigh() {
-  const { box, scene } = run;
-  for (const lid of box.lids) box.loadLid(lid, Math.max(set.load * ATM, 100));
-  if (scene.name === "weight") run.foreseen = scene.foresee(box);
-}
+const weigh = () => hand({ do: "load", to: set.load });
 /** What the page has to do when another box comes in. */
 function shown() {
+  far.leave();
   const { box, scene } = run;
   name = scene.name;
   picture = new Sheet(box.w, box.h); pixels = picture.ctx.createImageData(box.w, box.h);
@@ -204,33 +203,15 @@ function square(e) {
 }
 /** The brush, in squares. */
 const brushWidth = () => size * run.fine;
-function stroke(a, b) {
-  const { box } = run, n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, brushWidth() / 3)));
-  for (let s = 1; s <= n; s++) dab(a.x + (b.x - a.x) * s / n, a.y + (b.y - a.y) * s / n);
-  box.refresh();
-  changed = true;
-}
-function dab(cx, cy) {
-  const { box } = run, r = brushWidth() / 2, it = INKS.find(([id]) => id === ink);
-  for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) {
-    if (x < 0 || y < 0 || x >= box.w || y >= box.h || (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 > r * r + 0.1) continue;
-    const i = box.at(x, y);
-    if (!it) continue;
-    const [, , kind, t, melted] = it;
-    if (ink === "hydrogen") { if (!box.mat[i]) box.gas(i, { [H2]: 1 }); continue; }
-    if (kind && box.mat[i] === kind && (box.wet[i] > 0) === !!melted) continue;
-    if (kind && melted !== undefined && box.mat[i] && !melted) continue;
-    if (!kind && !box.mat[i] && !box.g[H2][i]) continue;
-    if (kind && kind !== WALL && melted && box.mat[i]) continue; // a liquid is poured into gas alone
-    box.put(i, kind, t + K);
-  }
-}
+function stroke(a, b) { hand({ do: "stroke", ink, a, b, width: brushWidth() }); changed = true; }
 /** The heat gun: 3 kW, on the clock of heat, from where it last was to where it is. While the box stands still, each move of the hand gives a sixtieth of a second of it. */
 let heated = null;
+const gun = () => (drawing && pointer && (ink === "heat" || ink === "cool") ? { at: pointer, width: brushWidth(), power: ink === "heat" ? 3000 : -3000 } : null);
 function blast(dt) {
-  if (!drawing || !pointer || (ink !== "heat" && ink !== "cool")) return;
-  heatAlong(run.box, heated, pointer, brushWidth(), (ink === "heat" ? 1 : -1) * 3000 * run.box.pace * dt);
-  heated = pointer;
+  const it = gun();
+  if (!it) return;
+  heatAlong(run.box, heated, it.at, it.width, it.power * run.box.pace * dt);
+  heated = it.at;
 }
 
 /** The brush goes down at a place, moves with or without drawing, and comes up. A finger, a mouse and the keys all do it through these, and only what put it down lifts it: `drawing` is "hand" or "keys". */
@@ -427,14 +408,13 @@ function still(sheet, { id }) {
 
 /** Two logs of all sensors: one for the graphs, with about as many points as they have room for, and one for the table. */
 const blank = () => [new Log(4, 240), new Log(2, 6000)];
-function sample() {
-  const { box, fine } = run, cm = (n) => Math.round((n + 0.5) / fine * 1000) / 1000;
-  const now = sensors.map((it) => ({ id: it.id, value: KINDS[it.kind].read(box, box.at(it.x, it.y)), x: cm(it.x), up: cm(box.h - 1 - it.y) }));
-  for (const log of logs) log.take({ t: box.heatTime, clock: box.t }, now);
-  return now;
+/** Notes what the sensors read at a time { t, clock }. */
+function note(time, now) {
+  const { h } = run.box, cm = (n) => Math.round((n + 0.5) / run.fine * 1000) / 1000, its = now.map(({ id, x, y, value }) => ({ id, value, x: cm(x), up: cm(h - 1 - y) }));
+  for (const log of logs) log.take(time, its);
 }
 /** A point on the graphs at once, without waiting for the next steps. */
-function point() { sample(); for (const log of logs) log.close(); }
+function point() { note({ t: run.box.heatTime, clock: run.box.t }, readings(run, sensors)); for (const log of logs) log.close(); }
 function plot() {
   const css = getComputedStyle($("lab")), colours = { ink: css.getPropertyValue("--soft"), line: css.getPropertyValue("--line"), pens: marker.pens(document.documentElement.dataset.theme === "light") };
   for (const [kind, sheet] of Object.entries(graphs)) {
@@ -516,15 +496,19 @@ $("log").addEventListener("click", async () => {
 
 // --- the loop --------------------------------------------------------------------------------------------------------
 
-function tick() {
-  steady.begin(run.box.touched);
-  blast(run.box.dt);
-  run.step();
+/** One step, here. */
+function tick() { took([stepped(run, sensors, () => blast(run.box.dt))]); }
+/** What the page makes of steps that are done, here or in the other thread. */
+function took(steps) {
+  for (const { t, clock: fallen, before, after, burst, now } of steps) {
+    steady.begin(before);
+    note({ t, clock: fallen }, now);
+    steady.take(now, after);
+    if (burst) say(`The glass burst at ${(burst / ATM).toFixed(1)} atm over the air outside`);
+  }
   if (run.box.platePower !== Number($("plate").value)) { $("plate").value = run.box.platePower; tell(); }
-  for (const it of run.box.events) if (it.kind === "burst") say(`The glass burst at ${(it.strain / ATM).toFixed(1)} atm over the air outside`);
-  const now = sample();
-  steady.take(sensors.map(({ id, x, y }, n) => ({ id, x, y, value: now[n].value })), run.box.touched);
 }
+let drawn = null; // where the brush was in the last picture
 function frame(now) {
   requestAnimationFrame(frame);
   const wall = Math.max(0, now - before) / 1000, passed = Math.min(0.05, wall);
@@ -532,17 +516,28 @@ function frame(now) {
   panel.clock(run.box.t);
   if (!playing || document.hidden) return;
   const from = run.box.t;
-  owed += passed * panel.speed;
-  const begin = performance.now();
-  while (owed >= run.box.dt) {
-    tick();
-    owed -= run.box.dt;
-    if (performance.now() - begin > (pace.slow ? 28 : 14)) { owed = 0; break; } // too much for this computer: the box runs slower, and no less exactly
+  let news = true;
+  if (far.ready) {
+    if (!far.has(run)) far.take(run, sensors);
+    const steps = far.news();
+    if (steps) took(steps);
+    far.due(passed * panel.speed, 0.05 * panel.speed, sensors, gun());
+    heated = pointer;
+    news = steps !== null;
+  } else {
+    owed += passed * panel.speed;
+    const begin = performance.now();
+    while (owed >= run.box.dt) {
+      tick();
+      owed -= run.box.dt;
+      if (performance.now() - begin > (pace.slow ? 28 : 14)) { owed = 0; break; } // too much for this computer: the box runs slower, and no less exactly
+    }
   }
   if (wall < 1) pace.took(wall, run.box.t - from, wall * panel.speed); else pace.anew(); // the page has been out of sight
-  draw(); read(false);
+  if (news || drawn !== pointer) { draw(); drawn = pointer; }
+  read(false);
 }
-const play = () => { pace.anew(); playing = !playing; panel.playing(playing); };
+const play = () => { far.leave(); pace.anew(); playing = !playing; panel.playing(playing); };
 
 // --- controls --------------------------------------------------------------------------------------------------------
 
@@ -565,10 +560,10 @@ $("squares").addEventListener("change", (e) => { open(name, settled(set, { squar
 $("fine").addEventListener("change", (e) => { const fine = Number(e.target.value); open(name, settled(set, { fine, sensors: rescaled(set.sensors, fine / run.fine) })); say("Started over. Undo brings the old one back."); });
 $("refit").addEventListener("click", () => open());
 $("size").addEventListener("input", (e) => { size = Number(e.target.value); tell(); });
-$("rate").addEventListener("input", (e) => { run.box.heatRate = RATES[Number(e.target.value)]; choose({ heat: run.box.heatRate }); tell(); });
-$("plate").addEventListener("input", (e) => { run.box.platePower = Number(e.target.value); choose({ plate: run.box.platePower }); tell(); read(); });
+$("rate").addEventListener("input", (e) => { hand({ do: "rate", to: RATES[Number(e.target.value)] }); choose({ heat: run.box.heatRate }); tell(); });
+$("plate").addEventListener("input", (e) => { hand({ do: "plate", to: Number(e.target.value) }); choose({ plate: run.box.platePower }); tell(); read(); });
 $("load").addEventListener("input", (e) => { choose({ load: Number(e.target.value) }); weigh(); tell(); read(); });
-$("walls").addEventListener("change", (e) => { choose({ edge: e.target.value }); run.box.walls(set.edge); tell(); read(); draw(); });
+$("walls").addEventListener("change", (e) => { choose({ edge: e.target.value }); hand({ do: "walls", to: set.edge }); tell(); read(); draw(); });
 new MutationObserver(() => { if (run) { draw(); plot(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-look"] });
 
 const cards = scenes.map(({ name: id, title, group }) => ({ id, name: title, group }));

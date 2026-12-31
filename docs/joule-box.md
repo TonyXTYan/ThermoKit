@@ -288,6 +288,7 @@ At 1× everything is to scale. **Same heat, two boxes** runs like that.
 | | Share of the grounds that ends up in the cup, 23 to 27 % for squares from 1 to ¼ cm | Measured: 22 % for a fine grind, 11 to 27 % over all pots |
 | | Strength of the coffee, **3.7 to 5.5 %: it depends on the squares** | Not a confirmed match. Measured: 3.4 % for a fine grind |
 | [The two kinds of loops](../tests/joule-kernel.test.mjs) | One step in Rust against the same step in JavaScript, in every scene | The same to the last digit, apart from the pressure: 20 Pa |
+| [The box in a thread of its own](../tests/joule-thread.test.mjs) | Every scene, and changes by hand, against the same box without a thread | The same to the last digit |
 | [Files and logs](../tests/joule-files.test.mjs) | Every scene from its file, against the same scene that went on | The same to the last digit |
 | | Files that are damaged or made up, in some 40 ways | All turned down |
 | [Long runs](../tests/joule-long-a.test.mjs) | The four wildest scenes for ten seconds | No square hotter, colder or harder pressed than heat and work can make it |
@@ -358,7 +359,18 @@ is worked out in double precision. So it is as good as in JavaScript, to half a 
 The pressure alone is now a sixth of a step in the large pot. So a graphics card that solved it in no time would make a step at most 1.2 times as fast, and the rest would have to wait for the card three or four times in each step.
 That bound comes from the times above. No graphics card was tried.
 
-Several threads would gain little too. The pressure rounds were split by rows over 1 to 4 threads with one shared memory, on a server with four cores. Each row's sum is added in the same order, so the
+On the page the box works in a thread of its own, a [Worker](../labs/joule-box/works.js), so that the page stays quick while a step takes long. The page has the same box as it was after the last steps that came, and draws and reads that one.
+What a hand does happens to both. A pause makes the page's box the one that counts again. [Tests](../tests/joule-thread.test.mjs) run every scene on in the other thread, to the same last digit, also with changes by hand in between. Where a browser has no such threads, the page does the steps itself.
+
+| 12 s of the page on the same server, without a browser | Pictures a second, before | With the thread | The box got as far as |
+|---|---|---|---|
+| Large moka pot, ½ cm | 9 | 58 | 1.05 s, before 0.92 s |
+| Usual moka pot, ½ cm | 31 | 59 | 4.9 s, before 4.3 s |
+| Lava meets ice | 40 | 60 | 8.2 s, before 6.6 s |
+
+What a browser takes to put the picture on the screen is not in these.
+
+Several threads for one step would gain little. The pressure rounds were split by rows over 1 to 4 threads with one shared memory, on a server with four cores. Each row's sum is added in the same order, so the
 answer has the same bits at any number of threads. With four threads the rounds ran 1.7 times as fast at ½ cm, and 1.1 times at 1 cm, where the threads mostly wait for each other. At ½ cm a further
 third of a step could be split by rows. The rest goes from square to square in an order that matters: the wind, the level of the water in the bed, and everything that moves.
 
@@ -368,7 +380,7 @@ third of a step could be split by rows. The rest goes from square to square in a
 | ½ cm, 356 × 224 squares, 174 ms a step | 52% | 1.2× | 1.5× | 1.6× |
 
 These are generous estimates for a whole step, inferred and not run: they take the measured pressure rounds, a guess for them at eight threads, and assume that all else that can be split does so perfectly. Shared memory also needs
-headers that GitHub Pages doesn't send. So the box stays on one thread.
+headers that GitHub Pages doesn't send. So each step stays on one thread.
 
 `node tools/joule-wasm.mjs` builds [js/joule-wasm.js](../js/joule-wasm.js) from the Rust, with Rust 1.85.1. CI builds it again and compares the bytes.
 
