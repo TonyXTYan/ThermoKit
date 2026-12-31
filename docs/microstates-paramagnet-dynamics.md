@@ -1,0 +1,5 @@
+# Microstate accessibility and live paramagnet dynamics
+
+Draft backend scope for #30 and #31. This branch deliberately depends on #45 at `3ada0bc6a1c56b94cef0ebc5633840ffeec12f47` for finite canonical Gibbs and equilibrium paramagnet reference functions. Merge order: #45 first, then independently review this branch on its integrated base; #45's WebGL install lane was cancelled despite independent scientific review. No production lab or Pages deployment.
+
+Planned: exact finite reachability/allowed-state constraints, integer row-weight transition validation, stationarity and detailed-balance certificates, finite-time distributions and sampled histories, conditional accessible-set partition function. Noninteracting two-state spin bath dynamics with instantaneous field switch preserving state, finite-time expected and supplied-uniform transitions, explicit work-on-system/heat-in ledger, isolated limit and finite-rate schedules. No general mixing-time theorem, interacting Ising duplications or automatic readiness. Runtime/proofs/tests are not yet implemented.
