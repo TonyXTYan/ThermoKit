@@ -53,6 +53,7 @@ batch selector 3 is Q3, a partial trace of a quantum state.
   sampling diagnostics, phase calculations and the equation catalogue.
 - [Event-driven molecular collisions](molecular-collisions.md) describes the bounded 2D headless gas and partition reference.
 - [Molecular effusion](molecular-effusion.md) documents the open aperture, escape ledgers, Maxwell flux and independently checked speed/energy distributions.
+- [Closed 3D hard-sphere gas](molecular-hard-spheres.md) documents the isolated-contact event solver, measured wall pressure and censored intermolecular flights.
 - [Rust and WebAssembly](rust.md) lists the gallery calculation IDs and
   the lattice kernels. For the separate numerical models use the
   [batch interface](quantum-gr.md#batch-interface).
