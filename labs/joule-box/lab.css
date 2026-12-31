@@ -12,6 +12,10 @@
 #lab .tools i { width: 24px; height: 24px; border-radius: 5px; border: 1px solid var(--edge); }
 #lab .pick + .pick, #lab .control + .pick { margin-top: 10px; }
 #lab #refit { margin-top: 8px; width: 100%; }
+#lab .files { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; margin-top: 10px; }
+#lab .files button { padding: 6px 4px; }
+#lab #log { margin-top: 10px; width: 100%; }
+.stage.over #box { outline: 3px dashed var(--accent, currentColor); outline-offset: -6px; }
 #lab :is(#graph, #graph-p) { display: block; width: 100%; height: 180px; margin: 8px 0; }
 #lab [data-part="readings"] h3:has(button) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #lab h3 button { min-height: 32px; padding: 3px 10px; font-size: 14px; font-weight: normal; }
@@ -32,10 +36,6 @@
 #lab [data-part="readings"] details { margin-top: 14px; }
 @media (prefers-reduced-motion: reduce) { #news { transition: none; } }
 /* --- on a wide window the tools have a place of their own beside the picture, which panel.js makes --- */
-/* The cards of the kits on the site's pages are .kit too, and in the academic look their rules win over the shared panel's. Until that has a name of its own: */
-#lab:not(.three) > .kit { display: none; }
-#lab.three > .kit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: normal; align-content: start; margin: 0; padding: 14px 12px 28px; overflow: hidden auto; border: 0; border-left: 1px solid var(--line); }
-#lab.three[data-side="right"] > .kit { border-left: 0; border-right: 1px solid var(--line); }
-#lab .kit #tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-#lab .kit #palette { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
-#lab .kit .tools button { min-height: 52px; padding: 5px 1px 3px; font-size: 12.5px; }
+#lab .lab-tools #tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#lab .lab-tools #palette { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+#lab .lab-tools .tools button { min-height: 52px; padding: 5px 1px 3px; font-size: 12.5px; }

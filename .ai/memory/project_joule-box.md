@@ -11,8 +11,11 @@ A falling-sand lab with real physics. Tony asked for it on 30 December 2026: "ph
 
 Open, for Tony: whether to merge it, and a bigger box by Rust or the graphics card.
 - **Sensors are in `js/joule-sensors.js`.** A pressure sensor reads gas, the head in still liquid, and nothing in a solid. Keep "no reading" as null, never as 0, so that the graph shows a gap.
-- **The moka pot comes off the heat at 470 s of heat.** With the plate on, the last water shuts the pipe and the pressure climbs to several atmospheres, which a real pot would blow out as steam.
+- **The moka pot comes off the heat when the first quarter of a kilogram is over the top**, not at a fixed time: finer squares brew later, and a fixed time cut them off before they had started. With the plate left on, the last water shuts the pipe and the pressure climbs to several atmospheres, which a real pot would blow out as steam.
 - **Coffee is soaking and dissolving, not reactions** (`js/joule-bed.js`): Darcy's law, and grains that lose what is soluble. Dissolved coffee is a tracer without weight or heat, so it can't upset the energy.
 - **`box.scale` is the squares' width in centimetres.** Whatever stands for a real size goes through it. A new constant in squares would make ½ cm a different world from 1 cm; `tests/joule-fine.test.mjs` looks for that.
-- **Teeth in the pressure of a shut pot are real for the model:** one square of water leaves at a time, $\Delta p\approx\gamma pV_1/V$. They shrink with the squares. Don't smooth the graph.
+- **Teeth in the pressure of a shut pot are real for the model:** one square of water leaves at a time, $\Delta p\approx\gamma pV_1/V$. They shrink with the squares. The graph shows means with a band from the lowest to the highest reading; don't drop the band.
 - **Two faults that looked like physics:** a liquid held up by a tiny bubble at low pressure, which made the graph jump, and a pocket of gas that was solved too loosely and rang. Solve small pockets tightly.
+- **Water must never stand in a square that is full.** What came out of the coffee once did, up to 3.7 times over, and its weight held the flow back, the more the finer the squares. `tests/joule-moka.test.mjs` looks for it.
+- **Every field of the box is declared in its constructor.** Fields that `load` adds one by one turn the object into a slow dictionary, and Undo then made every later step slower.
+- **A saved box can come from anyone.** `js/joule-file.js` checks every number and name before anything is put into a box. A new field that the next step needs has to go into its lists; `tests/joule-files.test.mjs` runs every scene on from its file to find one that is missing.

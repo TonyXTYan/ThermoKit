@@ -6,10 +6,12 @@ import { fitBox, groups, scenes, start } from "../../js/joule-scenes.js";
 import { matter, gases, WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, DRYICE, ETHANOL, WOOD, COAL, COFFEE, SIEVE, H2, PLATE, ATM } from "../../js/joule-data.js";
 import { KINDS, MOST, place as put, pressureAt, rescaled, sensorsOf, written } from "../../js/joule-sensors.js";
 import { fullness } from "../../js/joule-bed.js";
+import { read as unpack, write as pack } from "../../js/joule-file.js";
 import { heatAlong } from "./brush.js";
 import { chart, marker } from "./graph.js";
+import { Log, table } from "./log.js";
 import { dressing, halo, paint, swatch } from "./draw.js";
-import { SQUARES, fresh, linked, settings, settled } from "./settings.js";
+import { SQUARES, fresh, linked, settings, settled, sizes } from "./settings.js";
 
 const looks = { plain: shared.plain, ...shared }; // the first is the one that the lab opens with
 const $ = (id) => document.getElementById(id);
@@ -29,7 +31,7 @@ const asked = new URLSearchParams(location.search);
 let name = scenes.some((it) => it.name === asked.get("scene")) ? asked.get("scene") : scenes[0].name;
 /** What was chosen by hand in place of the scene's own. It holds until another scene comes. */
 let set = settings(asked);
-let look = "", ink = "heat", size = 4, playing = true, run, sensors = [], trace = [], every = 4, pointer = null, drawing = false, changed = false, past = [];
+let look = "", ink = "heat", size = 4, playing = true, run, sensors = [], logs = null, pointer = null, drawing = false, changed = false, past = [];
 let panel, shape = "", place = { z: 1, x: 0, y: 0 }, picture, pixels, glowing, glowPixels, soft, backdrop = null, owed = 0, before = 0;
 
 /** The look of the picture. What glows is shown in a dark room, whatever the page. */
@@ -72,22 +74,23 @@ function open(next = name, to = set, anew = false) {
   if (run && (changed || run.box.steps > 0)) remember(false);
   if (anew) look = "";
   name = next; set = to;
-  const scene = scenes.find((it) => it.name === name);
-  run = start(name, { ...wanted(), fine: set.fine, seed: 1 + Math.floor(Math.random() * 1e9), ...(set.heat ? { heatRate: set.heat } : {}) });
+  const scene = known();
+  run = start(name, { ...wanted(), fine: sizes(set, scene).fine, seed: 1 + Math.floor(Math.random() * 1e9), ...(set.heat ? { heatRate: set.heat } : {}) });
   const { box } = run;
   if (set.plate !== undefined) box.platePower = set.plate;
   if (set.load !== undefined) weigh();
   if (set.edge) box.walls(set.edge);
   box.begin();
   sensors = sensorsOf(set.sensors, run).map(numbered);
-  trace = []; every = 4;
+  logs = blank();
   look = look || scene.look || "matter";
   changed = false;
   shown();
 }
-/** Each sensor has a number of its own on the graphs, which nothing else gets once it is gone. */
-let last_id = 0;
-const numbered = (it) => ({ ...it, id: ++last_id });
+const known = () => scenes.find((it) => it.name === name);
+/** Each sensor has a number of its own on the graphs, which nothing else gets once it is gone. `kinds` has all that there ever were. */
+const kinds = new Map();
+const numbered = (it) => { const id = kinds.size + 1; kinds.set(id, it.kind); return { ...it, id }; };
 function weigh() {
   const { box, scene } = run;
   for (const lid of box.lids) box.loadLid(lid, Math.max(set.load * ATM, 100));
@@ -110,15 +113,15 @@ function shown() {
   Object.assign($("plate"), small ? { min: -100, max: 200, step: 10 } : { min: -4000, max: 20000, step: 500 });
   $("plate").value = box.platePower;
   $("walls").value = box.bath ? "bath" : box.open ? "open" : "closed";
-  $("squares").value = set.squares;
-  $("fine").value = set.fine;
+  $("squares").value = sizes(set, scene).squares;
+  $("fine").value = run.fine;
   $("load").value = (box.lids[0]?.load ?? 0) / ATM;
   panel.buttons.undo.disabled = !past.length;
-  tell(); sample(); fits(); draw(); read();
+  tell(); point(); fits(); draw(); read();
 }
 /** The box as it is goes on the pile that Undo takes from: only a hold on it when another takes its place, and a copy before a stroke. */
 function remember(copy) {
-  past.push({ run, sensors, trace: copy ? [...trace] : trace, every, changed, look, set, foreseen: run.foreseen, saved: copy ? run.box.save() : null, taps: run.taps.map((it) => it.left) });
+  past.push({ run, sensors, logs: copy ? logs.map((it) => it.copy()) : logs, changed, look, set, foreseen: run.foreseen, saved: copy ? run.box.save() : null, taps: run.taps.map((it) => it.left) });
   if (past.length > 12) past.shift();
   panel.buttons.undo.disabled = false;
 }
@@ -131,8 +134,8 @@ function rememberSensors() {
 function undo() {
   const it = past.pop();
   if (!it) return;
-  if (it.alone) { panel.buttons.undo.disabled = !past.length; sensors = it.sensors; set = settled(set, { sensors: it.was }); sample(); draw(); read(); return; }
-  ({ run, sensors, trace, every, changed, look, set } = it);
+  if (it.alone) { panel.buttons.undo.disabled = !past.length; sensors = it.sensors; set = settled(set, { sensors: it.was }); point(); draw(); read(); return; }
+  ({ run, sensors, logs, changed, look, set } = it);
   run.foreseen = it.foreseen;
   if (it.saved) run.box.load(it.saved);
   run.taps.forEach((tap, n) => { tap.left = it.taps[n]; });
@@ -142,7 +145,7 @@ function undo() {
 // --- the shape of the box ---------------------------------------------------------------------------------------------
 
 /** How many centimetres suit the canvas. They are as real as they look, so another shape is another box and not a stretched one. */
-const wanted = () => fitBox(...panel.size, SQUARES[set.squares]);
+const wanted = () => fitBox(...panel.size, SQUARES[sizes(set, known()).squares], known().least);
 const suits = () => { const { W, H } = wanted(), { box, fine } = run; return Math.abs(W - box.w / fine) <= 3 && Math.abs(H - box.h / fine) <= 3; };
 /** The canvas has another size. A box that nobody has touched starts over in the new shape. Otherwise it stays, and there is a button. */
 function resized() {
@@ -155,7 +158,7 @@ function resized() {
 }
 function fits() {
   const { box, fine } = run;
-  $("shape").textContent = `${box.w} × ${box.h} squares of ${["1", "½", "⅓"][fine - 1]} cm`;
+  $("shape").textContent = `${box.w} × ${box.h} squares of ${["1", "½", "⅓", "¼"][fine - 1]} cm`;
   $("refit").hidden = suits();
 }
 class Sheet { constructor(w, h) { this.canvas = Object.assign(document.createElement("canvas"), { width: w, height: h }); this.ctx = this.canvas.getContext("2d"); } }
@@ -290,7 +293,7 @@ function carry() {
 /** Dropped outside the box, it is gone. The way there is one step for Undo, with the move. */
 function letGo() {
   if (pointer && !within(pointer)) { if (!held.moved) rememberSensors(); arranged(sensors.filter((it) => it.id !== held.id)); say("Taken away. Undo brings it back."); }
-  else if (held.moved && !playing) sample(); // its first point on the graph, without waiting for the next step
+  else if (held.moved && !playing) point(); // its first point on the graph, without waiting for the next step
 }
 /** The list under the graphs: what each one reads now, and a button to take it away. */
 function list() {
@@ -395,18 +398,22 @@ function still(sheet, { id }) {
   c.drawImage(small.canvas, 0, 0, sheet.width, sheet.height);
 }
 
+/** Two logs of all sensors: one for the graphs, with about as many points as they have room for, and one for the table. */
+const blank = () => [new Log(4, 240), new Log(2, 6000)];
 function sample() {
-  const { box } = run;
-  trace.push({ t: box.heatTime, at: new Map(sensors.map((it) => [it.id, KINDS[it.kind].read(box, box.at(it.x, it.y))])) });
-  if (trace.length > 480) { trace = trace.filter((_, n) => n % 2 === 0); every *= 2; }
+  const { box, fine } = run, cm = (n) => Math.round((n + 0.5) / fine * 1000) / 1000;
+  const now = sensors.map((it) => ({ id: it.id, value: KINDS[it.kind].read(box, box.at(it.x, it.y)), x: cm(it.x), up: cm(box.h - 1 - it.y) }));
+  for (const log of logs) log.take({ t: box.heatTime, clock: box.t }, now);
 }
+/** A point on the graphs at once, without waiting for the next steps. */
+function point() { sample(); for (const log of logs) log.close(); }
 function plot() {
   const css = getComputedStyle($("lab")), colours = { ink: css.getPropertyValue("--soft"), line: css.getPropertyValue("--line"), pens: marker.pens(document.documentElement.dataset.theme === "light") };
   for (const [kind, sheet] of Object.entries(graphs)) {
     const its = sensors.filter((it) => it.kind === kind);
     if (!its.length || sheet.hidden) continue;
     const goal = kind === "t" && run.foreseen ? [run.foreseen.T - K, ...(run.foreseen.to ? [run.foreseen.to - K] : [])] : [];
-    chart(sheet, trace, its, kind === "t" ? { of: (T) => T - K, unit: "°C", least: 10, goal } : { of: (p) => p / ATM, unit: "atm", least: 0.02, goal }, colours);
+    chart(sheet, logs[0].points, its, kind === "t" ? { of: (T) => T - K, unit: "°C", least: 10, goal } : { of: (p) => p / ATM, unit: "atm", least: 0.02, goal }, colours);
   }
 }
 let last = 0;
@@ -448,6 +455,54 @@ function law(e) {
 let quiet = 0;
 function say(words) { const it = $("news"); it.textContent = words; it.classList.add("on"); clearTimeout(quiet); quiet = setTimeout(() => it.classList.remove("on"), 3500); }
 
+// --- files -----------------------------------------------------------------------------------------------------------
+
+/** Gives the visitor a file. A page inside another one may have its own way, `labSave`, which says whether the file was kept. */
+async function give(what, type, ending) {
+  const now = new Date(), two = (n) => String(n).padStart(2, "0"), file = `joule-box-${name}-${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}.${ending}`, blob = what instanceof Blob ? what : new Blob([what], { type });
+  if (globalThis.labSave) return globalThis.labSave(file, blob);
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: file });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  return true;
+}
+/** What a button for a file does. It waits until that is done, and says so where it didn’t work. */
+const filing = (id, make) => $(id).addEventListener("click", async () => {
+  $(id).disabled = true;
+  try { if (!await make()) say("Nothing was saved."); } catch { say("That file couldn’t be saved."); }
+  $(id).disabled = false;
+});
+filing("keep", async () => give(await pack(run, { settings: Object.fromEntries(new URLSearchParams(linked({ ...set, sensors: written(sensors, run.box) }, run.scene))), look }), "application/json", "json"));
+filing("shoot", async () => { draw(); return give(await new Promise((done, not) => canvas.toBlob((it) => (it ? done(it) : not(new Error("no picture"))), "image/png")), "image/png", "png"); });
+filing("log", async () => {
+  const all = logs[1].copy(), count = { t: 0, p: 0 }, gone = { t: 0, p: 0 }, stay = new Set(sensors.map((it) => it.id));
+  all.close();
+  const was = [...new Set(all.points.flatMap((it) => [...it.at.keys()]))].filter((id) => !stay.has(id)).sort((a, b) => a - b);
+  return give(`\ufeff${table(all.points, [...sensors.map(({ id, kind }) => ({ id, kind, name: `${KINDS[kind].words} ${++count[kind]}` })), ...was.map((id) => ({ id, kind: kinds.get(id), name: `${KINDS[kinds.get(id)].words} taken away ${++gone[kinds.get(id)]}` }))])}`, "text/csv", "csv");
+});
+async function bring(file) {
+  if (!file) return;
+  let it;
+  try { if (file.size > 1e8) throw new Error("This file is too large for a Joule Box."); it = await unpack(await file.text()); } catch (e) { say(e instanceof Error && e.message ? e.message : "This file can’t be opened."); return; }
+  up(drawing);
+  remember(false);
+  run = it.run; name = run.scene.name;
+  const asks = it.page.settings, words = asks && typeof asks === "object" ? Object.fromEntries(Object.entries(asks).map(([key, v]) => [key, String(v)])) : {};
+  set = settled(settings(new URLSearchParams(words)), { fine: run.fine === (run.scene.fine ?? 1) ? undefined : run.fine });
+  sensors = sensorsOf(set.sensors, run).map(numbered);
+  logs = blank();
+  look = [...$("view").options].some((o) => o.value === it.page.look) ? it.page.look : "matter";
+  changed = true;
+  shown();
+  say("Opened. Undo brings the box back that was here.");
+}
+$("bring").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", (e) => { const [file] = e.target.files; bring(file); e.target.value = ""; });
+const stage = canvas.parentElement, carries = (e) => [...e.dataTransfer?.types ?? []].includes("Files");
+stage.addEventListener("dragover", (e) => { if (carries(e)) { e.preventDefault(); stage.classList.add("over"); } });
+stage.addEventListener("dragleave", (e) => { if (!stage.contains(e.relatedTarget)) stage.classList.remove("over"); });
+stage.addEventListener("drop", (e) => { stage.classList.remove("over"); if (carries(e)) { e.preventDefault(); bring(e.dataTransfer.files[0]); } });
+
 // --- the loop --------------------------------------------------------------------------------------------------------
 
 function tick() {
@@ -455,7 +510,7 @@ function tick() {
   run.step();
   if (run.box.platePower !== Number($("plate").value)) { $("plate").value = run.box.platePower; tell(); }
   for (const it of run.box.events) if (it.kind === "burst") say(`The glass burst at ${(it.strain / ATM).toFixed(1)} atm over the air outside`);
-  if (run.box.steps % every === 0) sample();
+  sample();
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -487,11 +542,11 @@ for (const it of [$("tools"), $("palette")]) it.addEventListener("click", (e) =>
 function mark() { for (const it of document.querySelectorAll("[data-ink]")) it.setAttribute("aria-pressed", String(it.dataset.ink === ink)); }
 for (const kind of ["t", "p"]) $(`add-${kind}`).addEventListener("click", () => { // beside the last one, so that new ones don't hide each other
   const last = sensors.filter((it) => it.kind === kind).at(-1), { w, h } = run.box;
-  if (add(kind, last ? { x: last.x + 6 * run.fine < w ? last.x + 6 * run.fine + 0.5 : 4.5 * run.fine, y: last.y } : { x: (w >> 1) + 0.5, y: h - 10.5 * run.fine }) !== null) { sample(); draw(); read(); }
+  if (add(kind, last ? { x: last.x + 6 * run.fine < w ? last.x + 6 * run.fine + 0.5 : 4.5 * run.fine, y: last.y } : { x: (w >> 1) + 0.5, y: h - 10.5 * run.fine }) !== null) { point(); draw(); read(); }
 });
 $("view").addEventListener("change", (e) => { look = e.target.value; draw(); });
 $("squares").addEventListener("change", (e) => { open(name, settled(set, { squares: e.target.value })); say("Started over. Undo brings the old one back."); });
-$("fine").addEventListener("change", (e) => { const fine = Number(e.target.value); open(name, settled(set, { fine, sensors: rescaled(set.sensors, fine / set.fine) })); say("Started over. Undo brings the old one back."); });
+$("fine").addEventListener("change", (e) => { const fine = Number(e.target.value); open(name, settled(set, { fine, sensors: rescaled(set.sensors, fine / run.fine) })); say("Started over. Undo brings the old one back."); });
 $("refit").addEventListener("click", () => open());
 $("size").addEventListener("input", (e) => { size = Number(e.target.value); tell(); });
 $("rate").addEventListener("input", (e) => { run.box.heatRate = RATES[Number(e.target.value)]; choose({ heat: run.box.heatRate }); tell(); });
@@ -512,5 +567,5 @@ panel.playing(playing);
 mark();
 resized();
 $("lab").dataset.ready = "yes";
-dispatchEvent(new CustomEvent("lab-ready", { detail: { link: () => new URLSearchParams({ scene: name, ...linked(set), ...panel.link() }).toString() } }));
+dispatchEvent(new CustomEvent("lab-ready", { detail: { link: () => new URLSearchParams({ scene: name, ...linked(set, run.scene), ...panel.link() }).toString() } }));
 requestAnimationFrame(frame);

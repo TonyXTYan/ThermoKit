@@ -119,8 +119,8 @@ one rings, louder with every step, and water would creep up against its pressure
 
 ## Finer squares
 
-Squares are 1 cm wide. **Squares** in the settings cuts each into 4 of ½ cm, or into 9 of ⅓ cm: the same box with the same masses and energies, in more
-detail. What stands for a real size, like the still layer at a surface, the glass of a pot or a large bubble, stays as large in centimetres.
+Squares are 1 cm wide. **Squares** in the settings cuts each into 4 of ½ cm, 9 of ⅓ cm or 16 of ¼ cm: the same box with the same masses and energies, in more
+detail. The moka pot starts with ½ cm and with the box close round it, since its pipe is only 2 cm wide. What stands for a real size, like the still layer at a surface, the glass of a pot or a large bubble, stays as large in centimetres.
 In code, `start("moka", { fine: 2 })` does it for a scene and `box.refined(2)` for any box that hasn't started yet.
 
 A liquid moves by whole squares, and that shows most in small shut spaces. When one square of volume $V_1$ leaves the pot, its gas of volume $V$ spreads and the pressure drops by
@@ -130,7 +130,8 @@ A liquid moves by whole squares, and that shows most in small shut spaces. When 
 ```
 
 So a graph of the pressure has teeth. In the moka pot each half of the boiler has about 100 cm² of gas, so they are 1,400 Pa high with squares of 1 cm. With ½ cm they are
-310 Pa, about a quarter. What the pressure needs over the weight of the water that it holds up falls to a third. The price is time: a step takes four to five times as long.
+310 Pa, about a quarter. What the pressure needs over the weight of the water that it holds up falls to a third. The price is time: a step takes about 5 times as long with ½ cm,
+12 with ⅓ and 25 with ¼.
 
 ## Water through coffee
 
@@ -156,6 +157,19 @@ The reactions that make the taste happen in the roaster. In the pot, what is sol
 
 $s$ is what is left of the 30 % that dissolves, $c$ its concentration in the pores and $c_{\max}=212$ kg/m³. The dissolved part goes with the water from there on. It weighs and warms nothing.
 
+How strong the cup gets isn't settled. The share of the grounds that ends up in it hardly changes with the size of the squares, but how much water comes up with it does:
+
+| Squares | Water in the cup | Share of the grounds | Strength |
+|---|---|---|---|
+| 1 cm | 3.1 kg | 26.8 % | 3.7 % |
+| ½ cm | 2.7 kg | 24.7 % | 3.9 % |
+| ⅓ cm | 2.1 kg | 23.4 % | 4.7 % |
+| ¼ cm, a little before the end | 2.0 kg | 25.7 % | 5.5 % |
+
+So 3.7 % at 1 cm lies near the 3.4 % measured for a fine grind, but that is no confirmation: smaller squares lead away from it. Which part of the model
+keeps more water in the lower half when the squares are small hasn't been found. One likely reason is that water leaves a shallow layer in whole squares, and a larger square
+takes more of it along. The pot comes off the heat when the first quarter of a kilogram has come over the top, whatever the squares.
+
 Left out: grounds don't swell or shift, one rate stands for fines and coarse grains alike, and the suction of 1 kPa is a cautious guess. Oils, acids and aroma are not told apart.
 
 ## Sensors
@@ -164,6 +178,10 @@ A box can have six thermometers and six pressure sensors. Choose one of the two 
 move it. Drop it outside the box to take it away. The list under each graph has a button for that too. With the keys, the arrows move the brush,
 Enter puts a sensor down or picks it up, and Delete takes it away. Undo brings sensors back and leaves the box as it is. A link carries them.
 A line starts when its sensor does, and has a gap wherever there is nothing to read.
+
+Single squares ring, above all in boiling water, and a real gauge would not follow that. So a point on a graph is the mean of the readings since the last one, and
+the paler band behind the line goes from the lowest to the highest of them. When there are too many points, two become one, and the band still has both extremes.
+**Save the log as a table** gives a CSV file with the two clocks, and mean, lowest and highest for each sensor.
 
 What a pressure sensor reads:
 
@@ -258,7 +276,10 @@ At 1× everything is to scale. **Same heat, two boxes** runs like that.
 | | What dissolves, against the closed form (a logistic curve) at 20 and 90 °C | 2 % |
 | | Coffee and water that go in, against what is there at the end | 10⁻¹² |
 | [Moka pot](../tests/joule-moka.test.mjs) | Pressure in the boiler, against the column that it holds up | 31 hPa more, and 10 with squares of ½ cm |
-| | Coffee in the cup: 3.7 %, with 28 % of the grounds in it. With ½ cm: 4.9 % and 27 %, in a quarter less water | Measured, fine grind: 3.4 % and 22 %, and 11 to 27 % over all pots |
+| | Share of the grounds that ends up in the cup, 23 to 27 % for squares from 1 to ¼ cm | Measured: 22 % for a fine grind, 11 to 27 % over all pots |
+| | Strength of the coffee, **3.7 to 5.5 %: it depends on the squares** | Not a confirmed match. Measured: 3.4 % for a fine grind |
+| [Files and logs](../tests/joule-files.test.mjs) | Every scene from its file, against the same scene that went on | The same to the last digit |
+| | Files that are damaged or made up, in some 40 ways | All turned down |
 | [Long runs](../tests/joule-long-a.test.mjs) | The four wildest scenes for ten seconds | No square hotter, colder or harder pressed than heat and work can make it |
 
 The Lean theorems say that heat between two squares never makes one pass the other and never lowers the entropy, for constant heat capacities;
@@ -270,6 +291,14 @@ No Wolfram Language is used here. The page was tried in a stand-in for a browser
 node --test tests/joule-*.test.mjs
 python3 oracle/joule_box.py
 ```
+
+## Keep a box
+
+**Save the box** in the canvas settings gives a file with everything in it, and **Open a box** brings it back. You can also drop the file on the picture. The box then goes on
+to the last digit as it would have, and Undo brings back the one that was there before. The log starts anew. **Save the picture** gives a PNG.
+
+[js/joule-file.js](../js/joule-file.js) writes and reads these files. A file can come from anyone, so every number in it has to be in its range and every name has to be one
+that the lab knows. If not, nothing is opened.
 
 ## Use the model elsewhere
 

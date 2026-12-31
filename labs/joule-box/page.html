@@ -21,10 +21,12 @@
       <div class="pick"><label for="view">Show</label><select id="view"><option value="matter">What is there</option><option value="heat">Temperature</option><option value="pressure">Pressure of the gas</option><option value="oxygen">Oxygen</option></select></div>
     </div>
     <div data-part="canvas">
-      <div class="pick"><label for="squares">Box</label><select id="squares"><option value="few">Small, for a slow computer</option><option value="usual">As usual</option><option value="many">Large, for a fast computer</option></select></div>
-      <div class="pick"><label for="fine">Squares</label><select id="fine"><option value="1">1 cm</option><option value="2">½ cm, four times the work</option><option value="3">⅓ cm, ten times the work</option></select></div>
+      <div class="pick"><label for="squares">Box</label><select id="squares"><option value="few">Close round the scene</option><option value="usual">With room round it</option><option value="many">Large, for a fast computer</option></select></div>
+      <div class="pick"><label for="fine">Squares</label><select id="fine"><option value="1">1 cm</option><option value="2">½ cm, 5 times the work</option><option value="3">⅓ cm, 12 times the work</option><option value="4">¼ cm, 25 times the work</option></select></div>
       <p id="shape"></p>
       <button type="button" id="refit" hidden>Fit the box to this shape</button>
+      <div class="files"><button type="button" id="keep" title="A file with everything in the box, to open again later">Save the box</button><button type="button" id="bring" title="Open a box that was saved. You can also drop its file on the picture">Open a box</button><button type="button" id="shoot" title="The picture as it is now">Save the picture</button></div>
+      <input id="file" type="file" accept=".json,application/json" hidden>
     </div>
     <div data-part="readings">
       <h3>Thermometers <button type="button" id="add-t" title="Another thermometer in the box">Add one</button></h3>
@@ -34,6 +36,10 @@
       <h3>Pressure sensors <button type="button" id="add-p" title="Another pressure sensor in the box">Add one</button></h3>
       <canvas id="graph-p" role="img" aria-label="Pressure against time for each pressure sensor"></canvas>
       <ul id="list-p" class="sensors"></ul>
+      <button type="button" id="log" title="All readings since the start, as a file with commas between the columns">Save the log as a table</button>
+      <details><summary>What the graphs show</summary>
+        <p>Single squares jump up and down, most of all in boiling water, and a real gauge would not follow that. So each line is the mean of the readings since its last point, a fraction of a second apart at first and longer in a long run. The paler band behind it goes from the lowest to the highest of them, so nothing is left out. Where one moment is far off, the band runs over the edge of the graph. The table has all three.</p>
+      </details>
       <details><summary>What a pressure sensor reads</summary>
         <p>In gas, the pressure of the gas in its square. In liquid that stands still, the pressure on its surface and the weight of the liquid above. Between grains, the air there, and not what the heap weighs. In ground coffee, the water that is pressed through, where its pores are full.</p>
         <p>In a solid there is no reading, since the squares of this model carry no stress. Falling and splashing liquid has none either. The push of a moving liquid is left out, so near a jet the real pressure would differ.</p>

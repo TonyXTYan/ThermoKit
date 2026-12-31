@@ -85,50 +85,87 @@ export function soak(box, t) {
       else if (Vg[j] > 0 && out[j] !== 2 && !(mat[j] && !out[j])) { airy[c] = 1; outer.push({ c, j, g: 2 * K[c], psi: P[j] + RHO * G * high, p: P[j], exit: true }); }
     }
   }
-  const near = Array.from({ length: n }, () => []);
-  for (const it of inner) { near[it.c].push([it, it.d]); near[it.d].push([it, it.c]); }
-  for (const it of outer) near[it.c].push([it, -1]);
+  // The faces of each square again, as plain lists: up to four each, with the square on the other side, or -1 for water outside and -2 for gas.
+  const from4 = new Int32Array(n + 1), to = new Int32Array(4 * n), g = new Float64Array(4 * n), beyond = new Float64Array(4 * n), press = new Float64Array(4 * n);
+  {
+    const near = Array.from({ length: n }, () => []);
+    for (const it of inner) { near[it.c].push([it, it.d]); near[it.d].push([it, it.c]); }
+    for (const it of outer) near[it.c].push([it, it.exit ? -2 : -1]);
+    let e = 0;
+    for (let c = 0; c < n; c++) { for (const [it, d] of near[c]) { to[e] = d; g[e] = it.g; beyond[e] = it.psi ?? 0; press[e++] = it.p ?? 0; } from4[c + 1] = e; }
+  }
+  const thin = new Float64Array(n), diag = new Float64Array(n), rest = new Float64Array(n), dir = new Float64Array(n), turned = new Float64Array(n), k = new Float64Array(n), low = new Float64Array(n), way = new Int32Array(n);
   const least = (c) => (full[c] ? boil[c] : air[c]) + RHO * G * z[c] - suck[c], share = (c) => Math.min(1, Math.max(0, (fog[bed[c]] - hold[c]) / (cap[c] - hold[c])) ** 3);
+
+  // Pressure of the gas in the pores, by conjugate gradients, until no square is more than a pascal off the balance of its faces.
+  const seep = (ways) => {
+    const lead = (c, e) => { const d = to[e]; return d >= 0 ? (full[d] ? 0 : g[e] * Math.min(thin[c], thin[d])) : d === -2 ? g[e] * thin[c] : 0; };
+    let size = 0, far = 0;
+    for (let q = 0; q < ways; q++) {
+      const c = way[q];
+      let a = 0, b = 0;
+      for (let e = from4[c]; e < from4[c + 1]; e++) { const f = lead(c, e); a += f; b += f * ((to[e] < 0 ? press[e] : air[to[e]]) - air[c]); }
+      diag[c] = a; rest[c] = b; dir[c] = a > 0 ? b / a : 0;
+      size += b * dir[c]; far = Math.max(far, Math.abs(dir[c]));
+    }
+    for (let turn = 0; turn < 300 && far > 1; turn++) {
+      let along = 0;
+      for (let q = 0; q < ways; q++) {
+        const c = way[q];
+        let s = diag[c] * dir[c];
+        for (let e = from4[c]; e < from4[c + 1]; e++) if (to[e] >= 0) s -= lead(c, e) * dir[to[e]];
+        turned[c] = s; along += s * dir[c];
+      }
+      if (!(along > 0)) break;
+      const step = size / along;
+      let next = 0;
+      far = 0;
+      for (let q = 0; q < ways; q++) {
+        const c = way[q];
+        if (!(diag[c] > 0)) continue;
+        air[c] += step * dir[c]; rest[c] -= step * turned[c];
+        const by = rest[c] / diag[c];
+        next += rest[c] * by;
+        if (by > far || -by > far) far = Math.abs(by);
+      }
+      const keep = next / size;
+      size = next;
+      for (let q = 0; q < ways; q++) { const c = way[q]; dir[c] = (diag[c] > 0 ? rest[c] / diag[c] : 0) + keep * dir[c]; }
+    }
+  };
 
   let left = t;
   for (let round = 0; round < 12 && left > 0; round++) {
     full.fill(1);
-    const way = [], dry = (c) => fog[bed[c]] < 0.9999 * cap[c];
-    for (let c = 0; c < n; c++) if (airy[c] && dry(c)) { full[c] = 0; way.push(c); }
-    for (const c of way) for (const [, d] of near[c]) if (d >= 0 && full[d] && dry(d)) { full[d] = 0; way.push(d); }
-    const thin = (c) => 1 - 0.99 * fog[bed[c]] / cap[c];
-    for (let turn = 0, far = Infinity; turn < 300 && far > 2; turn++) {
-      far = 0;
-      for (let q = 0; q < way.length; q++) {
-        const c = way[turn & 1 ? way.length - 1 - q : q], own = thin(c);
-        let a = 0, b = 0;
-        for (const [it, d] of near[c]) {
-          if (d >= 0 ? full[d] : !it.exit) continue;
-          const g = it.g * (d < 0 ? own : Math.min(own, thin(d)));
-          a += g; b += g * (d < 0 ? it.p : air[d]);
-        }
-        if (!(a > 0)) continue;
-        const by = b / a - air[c];
-        air[c] += 1.5 * by;
-        if (by > far || -by > far) far = Math.abs(by);
-      }
+    let ways = 0;
+    for (let c = 0; c < n; c++) {
+      const part = fog[bed[c]] / cap[c];
+      thin[c] = 1 - 0.99 * part;
+      if (airy[c] && part < 0.9999) { full[c] = 0; way[ways++] = c; }
     }
-    for (const c of way) psi[c] = least(c);
-    const k = Float64Array.from({ length: n }, (_, c) => (full[c] && fog[bed[c]] < cap[c] * 0.9999 ? Math.max(0.5, share(c)) : share(c)));
+    for (let q = 0; q < ways; q++) for (let e = from4[way[q]]; e < from4[way[q] + 1]; e++) { const d = to[e]; if (d >= 0 && full[d] && fog[bed[d]] < 0.9999 * cap[d]) { full[d] = 0; way[ways++] = d; } }
+    seep(ways);
+    for (let c = 0; c < n; c++) {
+      low[c] = least(c); k[c] = share(c);
+      if (!full[c]) psi[c] = low[c]; else if (fog[bed[c]] < cap[c] * 0.9999) k[c] = Math.max(0.5, k[c]);
+    }
     for (let turn = 0, far = Infinity; turn < 400 && far > 0.5; turn++) { // to half a pascal
       far = 0;
       for (let q = 0; q < n; q++) {
         const c = turn & 1 ? n - 1 - q : q;
         if (!full[c]) continue;
         let a = 0, b = 0;
-        for (const [it, d] of near[c]) {
-          const other = d < 0 ? it.psi : psi[d];
-          if (it.exit && other >= psi[c]) continue;
-          const g = it.g * (other > psi[c] ? (d >= 0 ? k[d] : 1) : k[c]);
-          a += g; b += g * other;
+        const own = psi[c];
+        for (let e = from4[c]; e < from4[c + 1]; e++) {
+          const d = to[e], other = d < 0 ? beyond[e] : psi[d];
+          if (d === -2 && other >= own) continue;
+          const f = g[e] * (other > own ? (d >= 0 ? k[d] : 1) : k[c]);
+          a += f; b += f * other;
         }
-        const now = Math.max(a > 0 ? b / a : least(c), least(c)), to = psi[c] + 1.5 * (now - psi[c]), by = Math.abs(now - psi[c]);
-        psi[c] = Math.max(to, least(c));
+        let now = a > 0 ? b / a : low[c];
+        if (now < low[c]) now = low[c];
+        const next = own + 1.5 * (now - own), by = now > own ? now - own : own - now;
+        psi[c] = next > low[c] ? next : low[c];
         if (by > far) far = by;
       }
     }
@@ -228,14 +265,27 @@ function pay(box, i, { j, body }, dm, T0, strong) {
   if (mat[j] !== WATER || !wet[j]) drops(j);
   m[j] += dm; U[j] += E + dm * drop(box, i, j) - dm * (vx[j] ** 2 + vy[j] ** 2) / 2; brew[j] += s;
   box.settle(j);
-  // What is too much for that square goes to the lowest place on the surface that has room.
-  const over = m[j] - RHO * V;
-  if (over > 0 && body) for (let k = body.tops.length - 1; k >= 0; k--) {
-    const { a, b } = body.tops[k];
-    if (a !== j && wet[a] && m[a] > 0 && m[a] + over <= RHO * V) { pass(box, j, a, over); box.fit(a); box.settle(a); break; }
-    const empty = !mat[b] && !out[b] && Vg[b] > 0;
-    if (empty) drops(b);
-    if (empty || (mat[b] === WATER && wet[b] && m[b] + over <= RHO * V)) { pass(box, j, b, over); box.fit(b); box.settle(b); break; }
+  // What is too much for that square goes to the lowest place on the surface that has room, and where that is full too, on top of it. So the surface rises, as high
+  // as it has to: water doesn't squeeze together. A drop with no such surface runs to the nearest place with room, down first.
+  const full = RHO * V, some = full * (1 - 1e-9), tops = body?.tops ?? [];
+  const holds = (a) => a >= 0 && !out[a] && (mat[a] ? mat[a] === WATER && wet[a] : Vg[a] > 0);
+  const fill = (a) => { if (!mat[a]) drops(a); if (m[a] < some) { pass(box, j, a, Math.min(m[j] - full, full - m[a])); box.fit(a); box.settle(a); } };
+  for (let k = tops.length - 1, tries = tops.length + box.H; k >= 0 && tries > 0 && m[j] > full; tries--) {
+    const { a, b } = tops[k];
+    if (a !== j && holds(a) && m[a] < some) fill(a);
+    else if (holds(b)) {
+      fill(b);
+      if (m[b] >= some) { tops[k] = { a: b, b: b - W, high: (box.H - 1 - ((b / W) | 0)) * box.dx }; tops.sort((p, q) => q.high - p.high); k = tops.length; } // the surface is one square higher there
+    }
+    k--;
+  }
+  if (m[j] > full * (1 + 1e-9)) {
+    const seen = new Set([j]);
+    for (const a of seen) {
+      if (a !== j) fill(a);
+      if (!(m[j] > full) || seen.size > 400) break;
+      for (const c of [a + W, a - 1, a + 1, a - W]) if (holds(c)) seen.add(c);
+    }
   }
   box.fit(j); box.settle(j);
 }

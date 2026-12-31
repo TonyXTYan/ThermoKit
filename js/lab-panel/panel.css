@@ -31,7 +31,7 @@
   .lab-bench .bar { flex-wrap: wrap; gap: 0 6px; padding: 0 10px 8px; }
   .lab-bench .bar .past { order: -2; flex-basis: 60%; }
   .lab-bench .bar .clock { order: -1; }
-  .lab-bench .bar .play { flex: 1; }
+  .lab-bench .bar .play { flex: 1; min-width: 84px; padding: 0 6px; }
 }
 .lab-bench .panel { display: grid; gap: 16px; align-content: start; min-width: 0; padding: 14px var(--gutter) 28px; color: var(--ink); background: var(--sheet, transparent); }
 .lab-bench .title h1 { margin: 0; font-size: 1.5rem; line-height: 1.25; }
@@ -67,10 +67,10 @@
 .lab-bench details summary { min-height: 32px; cursor: pointer; }
 /* Beside each other where the window is wide, or low as a phone on its side is: the picture stays while the panel goes by with the page. From 1200 pixels on the tools
    have a place of their own, on the other side of the picture. Otherwise the panel passes under the picture. panel.js moves the tools, and data-side says where the panel is. */
-.lab-bench > .kit { display: grid; gap: 10px; align-content: start; min-width: 0; padding: 14px 12px 28px; color: var(--ink); background: var(--sheet, transparent); }
-.lab-bench:not(.three) > .kit { display: none; }
-.lab-bench > .kit h2 { margin: 0; font-size: 1.05rem; }
-.lab-bench .kit p { margin: 6px 0 0; font-size: 14px; line-height: 1.45; color: var(--text, var(--ink)); }
+.lab-bench > .lab-tools { display: grid; gap: 10px; align-content: start; min-width: 0; padding: 14px 12px 28px; color: var(--ink); background: var(--sheet, transparent); }
+.lab-bench:not(.three) > .lab-tools { display: none; }
+.lab-bench > .lab-tools h2 { margin: 0; font-size: 1.05rem; }
+.lab-bench .lab-tools p { margin: 6px 0 0; font-size: 14px; line-height: 1.45; color: var(--text, var(--ink)); }
 @media (min-width: 1000px), (min-width: 600px) and (max-height: 540px) {
   .lab-bench { --view: calc(100svh - var(--over, 49px)); display: grid; grid-template: "panel stage" / var(--side) minmax(0, 1fr); }
   .lab-bench[data-side="right"] { grid-template: "stage panel" / minmax(0, 1fr) var(--side); }
@@ -81,13 +81,13 @@
 }
 @media (min-width: 1200px) {
   .lab-bench { --side: clamp(310px, 24vw, 400px); }
-  .lab-bench.three { grid-template: "panel stage kit" / var(--side) minmax(0, 1fr) 216px; }
-  .lab-bench.three[data-side="right"] { grid-template: "kit stage panel" / 216px minmax(0, 1fr) var(--side); }
-  .lab-bench.three.bare { grid-template: "stage kit" / minmax(0, 1fr) 216px; }
-  .lab-bench.three.bare[data-side="right"] { grid-template: "kit stage" / 216px minmax(0, 1fr); }
-  .lab-bench > .kit { grid-area: kit; position: sticky; top: var(--over, 49px); align-self: start; min-height: var(--view); max-height: var(--view); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge, var(--line)) transparent; border-left: 1px solid var(--line); }
-  .lab-bench[data-side="right"] > .kit { border-left: 0; border-right: 1px solid var(--line); }
-  .lab-bench > .kit .tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .lab-bench.three { grid-template: "panel stage tools" / var(--side) minmax(0, 1fr) 216px; }
+  .lab-bench.three[data-side="right"] { grid-template: "tools stage panel" / 216px minmax(0, 1fr) var(--side); }
+  .lab-bench.three.bare { grid-template: "stage tools" / minmax(0, 1fr) 216px; }
+  .lab-bench.three.bare[data-side="right"] { grid-template: "tools stage" / 216px minmax(0, 1fr); }
+  .lab-bench > .lab-tools { grid-area: tools; position: sticky; top: var(--over, 49px); align-self: start; min-height: var(--view); max-height: var(--view); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge, var(--line)) transparent; border-left: 1px solid var(--line); }
+  .lab-bench[data-side="right"] > .lab-tools { border-left: 0; border-right: 1px solid var(--line); }
+  .lab-bench > .lab-tools .tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .lab-bench.bare { --view: calc(100svh - var(--over, 49px)); }
 .lab-bench.bare > .stage { height: var(--view); border-bottom: 0; }
@@ -112,7 +112,7 @@
 [data-theme="light"] [data-style="toys"] { --paper: #ffffff; --sheet: #e2f2f9; --well: #f6fbfd; --ink: #15213d; --text: #26334f; --soft: #40506f; --line: #a9cfe0; --edge: #5f86a0; --accent: #b3203f; }
 [data-style="brass"] { --paper: #15262d; --sheet: #0f1d23; --well: #0a151a; --ink: #f7ead2; --text: #e3d5ba; --soft: #cdb896; --line: #3c4a4c; --edge: #9a7a3a; --accent: #e3b554; --corner: 2px; --script: "Hoefler Text", Baskerville, "Palatino Linotype", Palatino, serif; }
 [data-theme="light"] [data-style="brass"] { --paper: #eef3f1; --sheet: #dde5e2; --well: #f3f7f5; --ink: #20160f; --text: #33271d; --soft: #54483c; --line: #b0bcb6; --edge: #8a6a2c; --accent: #7d3b1c; }
-.lab-bench:not([data-style="plain"]) :is(.panel, .kit) p { color: var(--text); }
+.lab-bench:not([data-style="plain"]) :is(.panel, .lab-tools) p { color: var(--text); }
 .lab-bench:not([data-style="plain"]) :is(.panel h2, .panel h3, .panel b, button, select, summary, label), .lab-gallery:not([data-style="plain"]) :is(button, span) { font-family: var(--script); }
 .lab-bench[data-style="chalk"][data-canvas="fixed"] > .stage > canvas { box-shadow: 0 0 0 1px var(--edge); }
 .lab-bench[data-style="toys"] :is(button, select) { border: 0; box-shadow: 0 0 0 1.5px var(--edge), 0 4px 0 var(--edge); }

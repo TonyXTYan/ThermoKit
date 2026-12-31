@@ -9,7 +9,9 @@
 //   probes            squares to follow on the graph, [x, squares above the floor]; or a function of S
 //   gauges            the same for pressure sensors
 //   lights            a match at the start: { x0, x1, up, steps }; `fire` marks the scenes in which something burns
-//   until             s on the heat clock after which the plate and the heaters go off
+//   least             the smallest box that it fits in, where that is less than LEAST
+//   squares, fine     the size of the box and of its squares that suit it best, where that isn't the usual: see labs/joule-box/settings.js
+//   until             s on the heat clock after which the plate and the heaters go off, or a function of the box, S and `fine` that says when
 //   foresee(box)      what a formula says the end will be, from the start: { words, T }, or T and `to` for a range
 
 import { JouleBox } from "./joule-box.js";
@@ -18,9 +20,9 @@ import { WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, PLATE, D
 export const SIZE = { W: 128, H: 80 };
 /** The smallest and the largest box, in squares of 1 cm, that every scene fits in. */
 export const LEAST = { W: 80, H: 72 }, MOST = { W: 240, H: 160 };
-/** How many squares, { W, H }, make a box of the shape of a picture of `width` by `height`, with about `squares` of them in all. */
-export function fitBox(width, height, squares = SIZE.W * SIZE.H) {
-  const shape = width / height, clip = (n, side) => Math.round(Math.min(MOST[side], Math.max(LEAST[side], n)));
+/** How many squares, { W, H }, make a box of the shape of a picture of `width` by `height`, with about `squares` of them in all. `least` is what the scene needs. */
+export function fitBox(width, height, squares = SIZE.W * SIZE.H, least = LEAST) {
+  const shape = width / height, clip = (n, side) => Math.round(Math.min(MOST[side], Math.max(least[side], n)));
   let W = clip(Math.sqrt(squares * shape), "W");
   const H = clip(W / shape, "H");
   W = clip(H * shape, "W");
@@ -171,8 +173,8 @@ export const scenes = [
     },
   },
   {
-name: "moka", group: "Steam and pressure", title: "Moka pot", try: "Warm air and vapour push the water up the funnel and through the coffee. The finer or deeper the grounds, the more pressure that takes. It comes off the heat before the end.",
-    box: { heatRate: 30 }, plate: 5000,
+name: "moka", group: "Steam and pressure", title: "Moka pot", try: "Warm air and vapour push the water up the funnel and through the coffee. The finer or deeper the grounds, the more pressure that takes. It comes off the heat as soon as the coffee starts to come.",
+    box: { heatRate: 30 }, plate: 5000, least: { W: 52, H: 66 }, squares: "few", fine: 2,
     build(box, { h, c }) {
       const up = (x0, y0, x1, y1, kind, ...more) => box.fill(c + x0, h - y1, c + x1, h - y0, kind, ...more); // from y0 to y1 above the floor
       const half = (y) => Math.round(y <= 35 ? 17 - 5 * (y - 2) / 33 : 12 + 4 * (y - 35) / 28);
@@ -189,7 +191,13 @@ name: "moka", group: "Steam and pressure", title: "Moka pot", try: "Warm air and
       up(-9, 24, 9, 25, SIEVE, C(20)); up(-9, 25, 9, 31, COFFEE, C(20), { loose: false }); up(-9, 31, 9, 32, SIEVE, C(20));
       up(-2, 35, 2, 54, IRON); up(-1, 33, 1, 54, 0);                                    // the column
     },
-    probes: ({ c }) => [[c - 9, 8], [c - 5, 28], [c - 8, 37]], gauges: ({ c }) => [[c - 13, 24], [c, 23]], until: 470,
+    probes: ({ c }) => [[c - 9, 8], [c - 5, 28], [c - 8, 37]], gauges: ({ c }) => [[c - 13, 24], [c, 23]],
+    // When the first quarter of a kilogram has come over the top. A time would depend on the size of the squares: with smaller ones it starts later.
+    until(box, { h, c }, fine) {
+      let kg = 0;
+      for (let y = (h - 63) * fine; y < (h - 35) * fine; y++) for (let x = (c - 16) * fine; x < (c + 16) * fine; x++) if (x < (c - 2) * fine || x >= (c + 2) * fine) { const i = box.at(x, y); if (box.mat[i] === WATER) kg += box.m[i]; }
+      return kg > 0.25;
+    },
   },
   {
     name: "lids", group: "Steam and pressure", title: "Same heat, two boxes", try: "The same air in both boxes gets the same heat. One lid is fixed, the other can rise. Which air gets hotter, and by how much?",
@@ -280,7 +288,7 @@ export function start(name, { fine = 1, ...set } = {}) {
       for (const { x0, x1, up, steps } of lights) if (box.steps < steps) for (let x = x0; x < x1; x++) within(x, S.h - 1 - up, (i) => {
         if (!box.mat[i] && box.T[i] < 1500) box.warm(i, 0.3 * part);
       });
-      if (scene.until && box.heatTime > scene.until && !box.spent) { box.spent = true; box.platePower = 0; }
+      if (scene.until && !box.spent && (typeof scene.until === "number" ? box.heatTime > scene.until : box.steps % 8 === 0 && scene.until(box, S, fine))) { box.spent = true; box.platePower = 0; }
       box.step();
     },
   };

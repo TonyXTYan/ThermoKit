@@ -110,7 +110,9 @@ export class JouleBox {
       }
       this.#air(i);
     }
-    
+    // What the steps make for themselves. All have their place from the start: a box that gets new fields one by one, as from `load`, turns slow.
+    this.melts = this.pushx = this.pushy = this.ratio = this.guess = this.mark = this.gasPart = this.flowing = this.sizes = this.whole = this.mean = this.pools = undefined;
+    this.rounds = this.leftover = this.eddies = 0;
     this.levels = this.#levels();
     this.begin();
   }
@@ -559,7 +561,7 @@ export class JouleBox {
   load(saved) {
     const other = saved.W !== this.W || saved.H !== this.H;
     for (const [key, was] of Object.entries(structuredClone(saved))) {
-      if (ArrayBuffer.isView(this[key]) && this[key].length === was.length) this[key].set(was); // others may hold on to these arrays
+      if (ArrayBuffer.isView(this[key]) && this[key].length === was?.length) this[key].set(was); // others may hold on to these arrays
       else this[key] = was;
     }
     if (other) { this.levels = this.#levels(); this.flowing = undefined; for (const [key, it] of Object.entries(this)) if (it instanceof Float64Array && !(key in saved)) this[key] = undefined; }

@@ -49,7 +49,7 @@ function still(box, i) {
   const { W, N, mat, wet, out, Vg, P, loose } = box;
   // Through the liquid that hangs together with this square, to all of its surfaces. `head` is how much higher the pressure is than at i.
   if (seen.stamp.length < N) Object.assign(seen, { stamp: new Int32Array(N), head: new Float64Array(N), queue: new Int32Array(N), n: 0 });
-  const { stamp, head, queue } = seen, mark = ++seen.n, half = (a) => weight(box, a) / 2, found = [], bubbles = [], under = [];
+  const { stamp, head, queue } = seen, mark = ++seen.n, half = (a) => weight(box, a) / 2, found = [], bubbles = [], under = [], pores = [], slivers = [];
   let at = 0, end = 0;
   queue[end++] = i; stamp[i] = mark; head[i] = 0;
   while (at < end) {
@@ -58,7 +58,10 @@ function still(box, i) {
       const b = a + by, down = by === W ? 1 : by === -W ? -1 : 0;
       if (b < 0 || b >= N || stamp[b] === mark || out[b] === 2 || (out[b] && down >= 0)) continue; // the sides of an open box hold liquid in
       if (rests(box, b)) { stamp[b] = mark; head[b] = head[a] + down * (half(a) + half(b)); queue[end++] = b; continue; }
-      if (Vg[b] > 0) (small(box, b) ? bubbles : found).push(P[b] + (down < 0 ? half(a) + 2 * half(b) : down > 0 ? -half(a) : 0) - head[a]);
+      // A sliver of gas in the pores of a bed, or in a square that is nearly full, swings by many atmospheres. In a bed `pore` has what the water there feels. Neither counts
+      // unless there is nothing else.
+      if (matter[mat[b]]?.porous) { if (box.pore[b] > 0) pores.push(box.pore[b] - down * half(a) - head[a]); }
+      else if (Vg[b] > 0) (wet[b] && Vg[b] < box.V / 2 ? slivers : small(box, b) ? bubbles : found).push(P[b] + (down < 0 ? half(a) + 2 * half(b) : down > 0 ? -half(a) : 0) - head[a]);
       else if (down < 0 && mat[b] && loose[b] && !wet[b]) { // something floats on it
         let top = b, load = 0;
         while (mat[top] && loose[top] && !wet[top] && !out[top]) { load += 2 * half(top); top -= W; }
@@ -66,7 +69,7 @@ function still(box, i) {
       }
     }
   }
-  const all = [found, bubbles, under].find((it) => it.length) ?? [];
+  const all = [found, bubbles, under, pores, slivers].find((it) => it.length) ?? [];
   return all.sort((a, b) => a - b)[all.length >> 1] ?? null; // the middle one, since single squares of a boiling surface ring
 }
 

@@ -1,6 +1,8 @@
 // The page of the Joule Box, without a browser: its panel is the shared one, and undo gives back exactly what was there.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { changed } from "../js/lab-panel/take.mjs";
 import { looks } from "../js/lab-panel/looks.js";
@@ -36,7 +38,7 @@ test("Undo and links keep the settings that belong to the box", () => {
   assert.equal(link(settings(new URLSearchParams(link(set)))), link(set));
   assert.equal(link(fresh(set)), "squares=many");
   set = pile.pop();
-  assert.deepEqual([set.squares, link(set)], ["usual", "load=2&edge=bath"]);
+  assert.deepEqual([set.squares, link(set)], [undefined, "load=2&edge=bath"]);
   assert.equal(link(settings(new URLSearchParams("heat=1e9&plate=x&load=-3&edge=up&squares=all"))), "heat=240&load=0");
   assert.throws(() => { "use strict"; set.squares = "few"; });
 });
@@ -48,11 +50,31 @@ test("No function of the page is hidden by a number of the same name", () => { /
   assert.deepEqual(names.filter((it) => inside.includes(it)), []);
 });
 
-test("The site's academic look has nothing left to say about the column of tools", () => { // its front page has .kit cards, whose rules had squeezed the tools into half of the column
-  const css = (name) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, ""), sheet = css("tools/pages/academic.css"), own = css("labs/joule-box/lab.css");
-  const said = [...sheet.matchAll(/\.kit \{([^}]*)\}/g)].flatMap(([, body]) => body.split(";").map((it) => it.split(":")[0].trim()).filter(Boolean)), ours = /#lab\.three > \.kit \{([^}]*)\}/.exec(own)[1].split(";").map((it) => it.split(":")[0].trim());
-  assert.ok(said.length > 5 && !/\.kit \{[^}]*!important/.test(sheet));
-  assert.deepEqual([...new Set(said)].filter((it) => it !== "max-width" && !ours.includes(it)), []);
+// Its front page had cards with the same name as the column of tools, and their rules squeezed the tools into half of it. After the same test in CMKit.
+test("The site's own style sheets style no class of the panel or of the lab", () => {
+  const bare = css => css.replace(/\/\*[\s\S]*?\*\//g, ''), named = text => [...text.matchAll(/\.([a-z][\w-]*)/g)].map(it => it[1]);
+  const selectors = css => [...bare(css).matchAll(/([^{};]+)\{/g)].map(it => it[1].trim()).filter(it => it && !it.startsWith('@'));
+  /** Each selector of a list by itself, and `:is(a, b) c` as `a c` and `b c`. */
+  const each = text => {
+    const open = /:(?:is|where)\(([^()]*)\)/.exec(text);
+    if (open) return open[1].split(',').flatMap(one => each(text.slice(0, open.index) + one.trim() + text.slice(open.index + open[0].length)));
+    return text.replace(/:not\([^()]*\)/g, '').split(',').map(it => it.trim());
+  };
+  const folder = fileURLToPath(new URL('../js/lab-panel', import.meta.url)), labs = [join(folder, '../../labs/joule-box')];
+  const sources = [...readdirSync(folder).map(it => join(folder, it)), ...labs.flatMap(at => readdirSync(at).map(it => join(at, it)))].filter(it => /\.(js|css|html)$/.test(it)).map(it => readFileSync(it, 'utf8'));
+  const own = new Set(sources.flatMap(text => [
+    ...[...text.matchAll(/(?:className(?: =|:)|class=|classList\.\w+\()\s*["'`]([\w -]+)/g)].flatMap(it => it[1].split(' ')),
+    ...(/^\s*(\/\*|<)/.test(text) ? selectors(/<style>([\s\S]*?)<\/style>/.exec(text)?.[1] ?? (text.startsWith('<') ? '' : text)).flatMap(named) : []),
+  ]));
+  for (const name of ['lab-bench', 'lab-tools', 'panel', 'stage', 'bar', 'play', 'which']) assert.ok(own.has(name), name);
+  const pages = join(folder, '../../tools/pages'), found = [];
+  for (const file of readdirSync(pages).filter(it => it.endsWith('.css'))) {
+    for (const one of selectors(readFileSync(join(pages, file), 'utf8')).flatMap(each)) {
+      const names = named(one).filter(it => it !== 'lab'); // the page's own name for the place where a lab stands
+      if (names.length && !/#/.test(one) && names.every(it => own.has(it))) found.push(`${file}: ${one}`);
+    }
+  }
+  assert.deepEqual(found, []);
 });
 
 test("The heat gun warms all of its way, gives what it says, and never more than 50 K at once", () => {
