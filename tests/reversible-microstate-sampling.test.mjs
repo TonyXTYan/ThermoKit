@@ -22,3 +22,15 @@ test('invalid graph, sparse arrays, tickets and LCM cap fail closed',()=>{
  for(const x of [graph([1,999983],[[0,1]]),graph([1,0],[[0,1]]),{weights:[1,1],edges:[[false,true],[false,false]]},{weights:[1],edges:[[true]]},{weights:Array(2),edges:[[false,false],[false,false]]},graph([0],[])])assert.throws(()=>kernel(x),RangeError);
  const g=graph([1,1],[[0,1]]);assert.throws(()=>walk(g,Array(1)),RangeError);assert.throws(()=>walk(g,[2]),RangeError);
 });
+
+import {readFileSync} from 'node:fs';
+test('independent Fraction kernels, supplied walks and mathematical TV bounds',()=>{
+ const f=readFileSync(new URL('../oracle/reversible-microstate-fixtures.txt',import.meta.url),'utf8').trim().split('\n'),nums=s=>s===''?[]:s.split(',').map(Number);
+ for(const line of f){
+  const [weights,edges,start,D,tickets,transitions,p,k,m,h,dist,tvs]=line.split('|'),w=nums(weights),n=w.length,g={weights:w,start:+start,edges:w.map((_,i)=>w.map((_,j)=>edges[i*n+j]==='1'))};
+  if(+D===0){assert.throws(()=>kernel(g),RangeError);continue}
+  const z=walk(g,nums(tickets));assert.equal(z.graph.denominator,+D);assert.deepEqual(z.graph.transitions.flat(),nums(transitions));assert.deepEqual(z.walk.history,nums(h));assert.equal(z.minorization.blockLength,+k);assert.equal(z.minorization.minTicket,+m);
+  for(const [a,b] of [[z.conditionalProbability,nums(p)],[z.walk.distribution,nums(dist)]])a.forEach((v,i)=>near(v,b[i]));
+  const ref=nums(tvs);[z.rawDistributionTotalVariation,z.rawHistogramTotalVariation,z.totalVariationBound].forEach((v,i)=>assert.ok(Math.abs(v-ref[i])<1e-13,line));
+ }
+});
