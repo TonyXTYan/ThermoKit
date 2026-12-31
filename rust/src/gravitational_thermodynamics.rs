@@ -78,7 +78,7 @@ pub fn dry_atmosphere_state(s:&AtmosphereSettings,height:f64)->Checked<Ambient>{
 pub fn dry_atmosphere_profile(s:&AtmosphereSettings,heights:&[f64])->Checked<Vec<Ambient>>{
  if heights.len()>4096{return Err("Invalid sample heights")}let p=atmosphere(s)?;heights.iter().map(|&h|ambient(&p,h)).collect()
 }
-#[derive(Clone,Copy,Debug)]pub struct Parcel{pub from:f64,pub to:f64,pub initial_temperature:f64,pub initial_ambient:Ambient,pub end_ambient:Ambient,pub parcel_temperature:f64,pub parcel_density:Option<f64>,pub log_pressure_change:f64,pub log_parcel_temperature_change:f64,pub log_temperature_ratio:Option<f64>,pub raw_log_temperature_ratio:f64,pub buoyancy_resolution:&'static str,pub buoyant_acceleration:Option<f64>,pub buoyancy_direction:&'static str,pub dry_lapse_rate:f64}
+#[derive(Clone,Copy,Debug)]pub struct Parcel{pub from:f64,pub to:f64,pub initial_temperature:f64,pub initial_ambient:Ambient,pub end_ambient:Ambient,pub parcel_temperature:f64,pub parcel_density:Option<f64>,pub log_pressure_change:f64,pub log_parcel_temperature_change:f64,pub log_temperature_ratio:Option<f64>,pub raw_log_temperature_ratio:f64,pub temperature_contrast_error_scale:f64,pub buoyancy_resolution:&'static str,pub buoyant_acceleration:Option<f64>,pub buoyancy_direction:&'static str,pub dry_lapse_rate:f64}
 pub fn dry_adiabatic_parcel(s:&AtmosphereSettings,from:f64,to:f64,initial_temperature:Option<f64>)->Checked<Parcel>{
  let p=atmosphere(s)?;let initial_ambient=ambient(&p,from)?;let end_ambient=ambient(&p,to)?;let t0=initial_temperature.unwrap_or(initial_ambient.temperature);
  if !bound(t0,100.,2000.){return Err("Invalid initial parcel temperature")}
@@ -87,7 +87,7 @@ pub fn dry_adiabatic_parcel(s:&AtmosphereSettings,from:f64,to:f64,initial_temper
  let d0=log_ratio(initial_ambient.temperature,t0);let d=sum([d0,i.neutral_departure]);let initial_profile_error=if initial_temperature.is_some()&&from!=0.&&t0!=initial_ambient.temperature{64.*EPS*(p.profile.len()+1) as f64}else{0.};let error=i.uncertainty+32.*EPS*d0.abs()+initial_profile_error;let exact_neutral=from==to&&t0==initial_ambient.temperature;
  let resolved=exact_neutral||d.abs()*1e-3>error||error==0.;let parcel_density=exp_positive(end_ambient.log_pressure+(s.molar_mass/(R*parcel_temperature)).ln());
  let acc=resolved.then_some(s.gravity*d.exp_m1());
- Ok(Parcel{from,to,initial_temperature:t0,initial_ambient,end_ambient,parcel_temperature,parcel_density,log_pressure_change,log_parcel_temperature_change,log_temperature_ratio:resolved.then_some(d),raw_log_temperature_ratio:d,buoyancy_resolution:if resolved{"resolved"}else{"near-neutral-unresolved"},buoyant_acceleration:acc,buoyancy_direction:match acc{None=>"unresolved",Some(a) if a>0.=>"up",Some(a) if a<0.=>"down",_=>"neutral"},dry_lapse_rate:p.dry_lapse_rate})
+ Ok(Parcel{from,to,initial_temperature:t0,initial_ambient,end_ambient,parcel_temperature,parcel_density,log_pressure_change,log_parcel_temperature_change,log_temperature_ratio:resolved.then_some(d),raw_log_temperature_ratio:d,temperature_contrast_error_scale:error,buoyancy_resolution:if resolved{"resolved"}else{"near-neutral-unresolved"},buoyant_acceleration:acc,buoyancy_direction:match acc{None=>"unresolved",Some(a) if a>0.=>"up",Some(a) if a<0.=>"down",_=>"neutral"},dry_lapse_rate:p.dry_lapse_rate})
 }
 #[derive(Clone,Copy,Debug)]pub struct HeightSettings{pub temperature:f64,pub molar_mass:f64,pub gravity:f64,pub height_limit:f64}
 impl Default for HeightSettings{fn default()->Self{Self{temperature:288.15,molar_mass:0.0289647,gravity:9.80665,height_limit:10000.}}}
