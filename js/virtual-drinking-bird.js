@@ -3,30 +3,36 @@
 const check=(ok,msg)=>{if(!ok)throw new RangeError(msg)};
 const bounded=(x,a,b)=>Number.isFinite(x)&&x>=a&&x<=b;
 const EPS=Number.EPSILON;
+const GX=[.1834346424956498,.5255324099163290,.7966664774136267,.9602898564975363],GW=[.3626837833783620,.3137066458778873,.2223810344533745,.1012285362903763];
+function twoSum(a,b){const s=a+b,z=s-a;return [s,(a-(s-z))+(b-z)]}
+function twoProduct(a,b){const p=a*b,sa=134217729*a,sb=134217729*b,ah=sa-(sa-a),bh=sb-(sb-b),al=a-ah,bl=b-bh;return [p,((ah*bh-p)+ah*bl+al*bh)+al*bl]}
+function heatRate(ambient,temperature,k,sink){const [gap,lo]=twoSum(ambient,-temperature),[p,r]=twoProduct(k,gap),[d,dl]=twoSum(p,-sink);return sum([d,dl,r,k*lo]);}
 function sum(xs){let s=0,c=0;for(const x of xs){const t=s+x;c+=Math.abs(s)>=Math.abs(x)?(s-t)+x:(x-t)+s;s=t}return s+c;}
 function phi(z){return z===0?1:-Math.expm1(-z)/z;}
 function oneMinusPhi(z){return Math.abs(z)<.01?z*(.5+z*(-1/6+z*(1/24+z*(-1/120+z/720)))):1-phi(z);}
 function expRemainder(x){return Math.abs(x)<.01?x*x*(.5+x*(1/6+x*(1/24+x*(1/120+x*(1/720+x/5040))))):Math.expm1(x)-x;}
 // Exact frozen constant evaporation sink, with separately evaluated signed
 // ambient sensible heat to avoid subtractive cancellation. Entropy estimate
-// uses positive Simpson quadrature for sensible exchange only.
+// uses positive segmented Gauss quadrature for sensible exchange only.
 export function virtualBirdThermalNode({temperature,ambient,capacity,conductance,sink,time}){
  check(bounded(temperature,.25,4)&&bounded(ambient,.5,2)&&bounded(capacity,.1,10)&&bounded(conductance,0,10)&&bounded(sink,0,10+1e-7)&&bounded(time,0,1),'Invalid normalised thermal node');
  const z=conductance*time/capacity,a=-Math.expm1(-z),qEvap=sink*time;
- const delta=(ambient-temperature)*a-qEvap/capacity*phi(z),end=temperature+delta;
+ const delta=(heatRate(ambient,temperature,conductance,sink)/capacity)*time*phi(z),end=temperature+delta;
  check(bounded(end,.25,4),'Thermal node leaves admitted positive-temperature range');
- const qAmbient=capacity*(ambient-temperature)*a+qEvap*oneMinusPhi(z);
+ const qaParts=[capacity*(ambient-temperature)*a,qEvap*oneMinusPhi(z)],qAmbient=sum(qaParts);
+ const ambientHeatResolved=qaParts[0]===0||qaParts[1]===0||Math.sign(qaParts[0])===Math.sign(qaParts[1])||Math.abs(qAmbient)>1e-9*sum(qaParts.map(Math.abs));
  let entropy=0;
  if(conductance&&time){
-  const n=16;for(let i=0;i<=n;i++){const t=time*i/n,u=conductance*t/capacity;
+  const n=Math.max(16,Math.ceil(z*4)),half=time/(2*n);
+  for(let i=0;i<n;i++)for(let j=0;j<GX.length;j++)for(const sign of [-1,1]){const t=(2*i+1+sign*GX[j])*half,u=conductance*t/capacity;
    const gap=(ambient-temperature)*Math.exp(-u)+sink*t/capacity*phi(u),temp=ambient-gap;
    check(temp>=.25-4*EPS&&temp<=4+4*EPS,'Thermal path leaves range');
-   entropy+=(i===0||i===n?1:i%2?4:2)*conductance*gap*gap/(ambient*temp);
-  }entropy*=time/(3*n);
+   entropy+=GW[j]*conductance*gap*gap/(ambient*temp);
+  }entropy*=half;
  }
  const storedDelta=capacity*(end-temperature),residual=storedDelta-(qAmbient-qEvap);
  check(Number.isFinite(entropy)&&entropy>=0&&Math.abs(residual)<=64*EPS*Math.max(1,capacity*temperature,Math.abs(qAmbient),qEvap),'Thermal ledger unresolved');
- return {temperature:end,temperatureChange:delta,ambientHeat:qAmbient,evaporationOut:qEvap,storedDelta,energyResidual:residual,sensibleEntropyProduction:entropy};
+ return {temperature:end,temperatureChange:delta,ambientHeat:qAmbient,ambientHeatResolved,authoritativeAmbientHeat:ambientHeatResolved?qAmbient:null,evaporationOut:qEvap,storedDelta,energyResidual:residual,sensibleEntropyProduction:entropy};
 }
 // Finite reversible entropy transfer. Heat extraction from the warm node
 // funds both heat into the cold node and a *real accounted* work increment.
@@ -76,15 +82,15 @@ function thermalSegment(c,s,dt,L){
    // If the requested decrement cannot be represented faithfully, leave
    // both inventory and its latent heat unchanged; explicit status below.
    const a=virtualBirdThermalNode({temperature:s.head,ambient:c.ambient,capacity:c.headCapacity,conductance:c.headConductance,sink:c.latentCost*used/wetTime,time:wetTime});
-   s.head=a.temperature;s.wet=remaining;L.ambientHeatHead+=a.ambientHeat;L.evaporationOut+=a.evaporationOut;L.evaporated+=used;L.sensibleEntropyProduction+=a.sensibleEntropyProduction;
-   if(dt>wetTime){const b=virtualBirdThermalNode({temperature:s.head,ambient:c.ambient,capacity:c.headCapacity,conductance:c.headConductance,sink:0,time:dt-wetTime});s.head=b.temperature;L.ambientHeatHead+=b.ambientHeat;L.sensibleEntropyProduction+=b.sensibleEntropyProduction;}
-  }else{L.inventoryUnderResolved=true;const a=virtualBirdThermalNode({temperature:s.head,ambient:c.ambient,capacity:c.headCapacity,conductance:c.headConductance,sink:0,time:dt});s.head=a.temperature;L.ambientHeatHead+=a.ambientHeat;L.sensibleEntropyProduction+=a.sensibleEntropyProduction;}
- }else{const a=virtualBirdThermalNode({temperature:s.head,ambient:c.ambient,capacity:c.headCapacity,conductance:c.headConductance,sink:0,time:dt});s.head=a.temperature;L.ambientHeatHead+=a.ambientHeat;L.sensibleEntropyProduction+=a.sensibleEntropyProduction;}
- const b=virtualBirdThermalNode({temperature:s.body,ambient:c.ambient,capacity:c.bodyCapacity,conductance:c.bodyConductance,sink:0,time:dt});s.body=b.temperature;L.ambientHeatBody+=b.ambientHeat;L.sensibleEntropyProduction+=b.sensibleEntropyProduction;
+   s.head=a.temperature;s.wet=remaining;L.ambientHeatHead+=a.ambientHeat;L.ambientHeadUnresolved||=!a.ambientHeatResolved;L.evaporationOut+=a.evaporationOut;L.evaporated+=used;L.sensibleEntropyProduction+=a.sensibleEntropyProduction;
+   if(dt>wetTime){const b=virtualBirdThermalNode({temperature:s.head,ambient:c.ambient,capacity:c.headCapacity,conductance:c.headConductance,sink:0,time:dt-wetTime});s.head=b.temperature;L.ambientHeatHead+=b.ambientHeat;L.ambientHeadUnresolved||=!b.ambientHeatResolved;L.sensibleEntropyProduction+=b.sensibleEntropyProduction;}
+  }else{L.inventoryUnderResolved=true;const a=virtualBirdThermalNode({temperature:s.head,ambient:c.ambient,capacity:c.headCapacity,conductance:c.headConductance,sink:0,time:dt});s.head=a.temperature;L.ambientHeatHead+=a.ambientHeat;L.ambientHeadUnresolved||=!a.ambientHeatResolved;L.sensibleEntropyProduction+=a.sensibleEntropyProduction;}
+ }else{const a=virtualBirdThermalNode({temperature:s.head,ambient:c.ambient,capacity:c.headCapacity,conductance:c.headConductance,sink:0,time:dt});s.head=a.temperature;L.ambientHeatHead+=a.ambientHeat;L.ambientHeadUnresolved||=!a.ambientHeatResolved;L.sensibleEntropyProduction+=a.sensibleEntropyProduction;}
+ const b=virtualBirdThermalNode({temperature:s.body,ambient:c.ambient,capacity:c.bodyCapacity,conductance:c.bodyConductance,sink:0,time:dt});s.body=b.temperature;L.ambientHeatBody+=b.ambientHeat;L.ambientBodyUnresolved||=!b.ambientHeatResolved;L.sensibleEntropyProduction+=b.sensibleEntropyProduction;
 }
 export function virtualBirdStep(config,state,dt){
  const c=settings(config),s=validate(c,state);check(bounded(dt,0,.2)&&(dt===0||dt>=1e-8)&&s.time+dt<=1e6&&(dt===0||s.time+dt>s.time),'Invalid virtual step');
- const start={...s},events=[],L={ambientHeatHead:0,ambientHeatBody:0,evaporationOut:0,evaporated:0,workOut:0,dampingOut:0,sensibleEntropyProduction:0,dampingEntropyProduction:0,entropyTransfer:0,entropyResidual:0,storedDriveWork:0,inventoryUnderResolved:false};
+ const start={...s},events=[],L={ambientHeatHead:0,ambientHeatBody:0,ambientHeadUnresolved:false,ambientBodyUnresolved:false,evaporationOut:0,evaporated:0,workOut:0,dampingOut:0,sensibleEntropyProduction:0,dampingEntropyProduction:0,entropyTransfer:0,entropyResidual:0,storedDriveWork:0,inventoryUnderResolved:false};
  let remain=dt,elapsed=0,driveStatus='no-step';
  if(s.phase==='tipped'&&remain>0){
   const t=Math.min(remain,s.dwellRemaining);thermalSegment(c,s,t,L);elapsed=t;remain-=t;s.dwellRemaining-=t;driveStatus='tipped-dwell';
@@ -117,6 +123,6 @@ export function virtualBirdTrace(config,initial,{step,steps}){
  settings(config);check(bounded(step,1e-8,.2)&&Number.isSafeInteger(steps)&&steps>=0&&steps<=4096,'Invalid virtual trace budget');
  let s=validate(config,initial);const frames=[{...s}],events=[],ledger=[];for(let i=0;i<steps;i++){const r=virtualBirdStep(config,s,step);s=r.state;frames.push({...s});events.push(...r.events);ledger.push(r.ledger);}
  const totals={};for(const k of ['ambientHeatHead','ambientHeatBody','evaporationOut','evaporated','workOut','dampingOut','sensibleEntropyProduction','dampingEntropyProduction','storedDriveWork','deltaThermal','deltaMechanical','deltaEnergy'])totals[k]=sum(ledger.map(v=>v[k]));
- totals.inventoryResidual=initial.wet-s.wet-totals.evaporated;totals.energyResidual=totals.deltaEnergy-(totals.ambientHeatHead+totals.ambientHeatBody-totals.evaporationOut-totals.workOut-totals.dampingOut);
+ totals.ambientHeadUnresolved=ledger.some(v=>v.ambientHeadUnresolved);totals.ambientBodyUnresolved=ledger.some(v=>v.ambientBodyUnresolved);totals.inventoryResidual=initial.wet-s.wet-totals.evaporated;totals.energyResidual=totals.deltaEnergy-(totals.ambientHeatHead+totals.ambientHeatBody-totals.evaporationOut-totals.workOut-totals.dampingOut);
  return {frames,events,totals,final:s,status:s.wet===0?'wet-exhausted':'finite-trace'};
 }

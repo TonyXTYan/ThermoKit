@@ -27,3 +27,25 @@ fn hybrid_and_refine(){
  let mut times=vec![];for h in [0.1,0.05,0.025,0.0125]{let a=virtual_bird_trace(c,virtual_bird_initial(c,1.,1.,1.).unwrap(),h,(4./h)as usize).unwrap();times.push(a.events.iter().find(|e|e.kind==EventKind::Tip).unwrap().time);}assert!((times[3]-times[2]).abs()<0.06);
  assert!(virtual_bird_step(c,s,0.21).is_err());
 }
+#[test]
+fn stiff_and_cancel(){
+ for t in [0.25,0.5,2.]{let a=virtual_bird_thermal_node(t,1.,0.1,10.,0.,1.).unwrap();let e=0.1*(1_f64/t).ln()-0.1*(1.-t);assert!((a.sensible_entropy_production-e).abs()<=1e-8*e.abs());}
+ let a=virtual_bird_thermal_node(0.9,1.,1.,1.,0.1,1.).unwrap();assert!((a.temperature_change+1.75448699687596e-17).abs()<1e-29);
+ let b=virtual_bird_thermal_node(0.6359337415592987,1.1964915324933827,8.45754946009256,2.4076283178028838e-11,1.3496148112179292e-11,5.706101079578526e-7).unwrap();assert!((b.temperature_change+1.58430e-37).abs()<5e-6*1.58430e-37);
+ let q=virtual_bird_thermal_node(1.1,1.,1.,1.,0.17182818284590465,1.).unwrap();assert_eq!(q.authoritative_ambient_heat,None);assert!(!q.ambient_heat_resolved);
+}
+#[test]
+fn high_precision_fixtures(){
+ let rel=|a:f64,b:f64,r:f64,floor:f64|assert!((a-b).abs()<=floor.max(r*b.abs()),"{a} != {b}");
+ for line in include_str!("../../oracle/virtual-bird-fixtures.txt").lines(){
+  let p=line.split('|').collect::<Vec<_>>();let parse=|s:&str|s.split(',').map(|v|v.parse::<f64>().unwrap()).collect::<Vec<_>>();let x=parse(p[1]);let y=parse(p[2]);
+  if p[0]=="T"{let a=virtual_bird_thermal_node(x[0],x[1],x[2],x[3],x[4],x[5]).unwrap();rel(a.temperature,y[0],1e-12,0.);rel(a.temperature_change,y[1],1e-9,1e-90);if a.ambient_heat_resolved{rel(a.ambient_heat,y[2],1e-7,1e-90)}rel(a.evaporation_out,y[3],1e-12,0.);rel(a.sensible_entropy_production,y[4],1e-8,1e-90);}
+  else if p[0]=="H"{let c=BirdConfig{ambient:x[0],relative_humidity:x[1],head_capacity:x[2],body_capacity:x[3],head_conductance:x[4],body_conductance:x[5],evaporation_rate:x[6],latent_cost:x[7],drive_rate:x[8],pressure_sensitivity:x[9],tip_energy:x[10],dwell:x[11],damping:x[12]};
+   let a=virtual_bird_trace(c,virtual_bird_initial(c,x[13],x[14],x[15]).unwrap(),x[16],x[17] as usize).unwrap();let f=a.final_state;let l=a.totals;
+   for (i,v) in [f.head,f.body,f.wet,f.lift,f.time,f.dwell_remaining,l.ambient_heat_head,l.ambient_heat_body,l.evaporation_out,l.evaporated,l.work_out,l.damping_out].iter().enumerate(){rel(*v,y[i],if i==6||i==7{5e-4}else{2e-5},1e-9);}
+   let tips=a.events.iter().filter(|e|e.kind==EventKind::Tip).collect::<Vec<_>>();assert_eq!(tips.len(),y[12] as usize);assert_eq!(a.events.iter().filter(|e|e.kind==EventKind::Reset).count(),y[13] as usize);
+   for(i,v)in y[14..].iter().enumerate(){rel(tips[i].time,*v,0.,1e-8);}
+  }
+  else{let a=virtual_bird_reversible_drive(x[0],x[1],x[2],x[3],x[4],x[5],x[6]).unwrap();rel(a.analytic_work,y[2],1e-9,1e-90);if a.status=="resolved-drive"{rel(a.head,y[0],1e-12,0.);rel(a.body,y[1],1e-12,0.);rel(a.work_stored,y[2],1.1e-7,1e-90);rel(a.entropy_transfer,y[3],1e-10,1e-90)}else{assert_eq!(a.work_stored,0.)}}
+ }
+}

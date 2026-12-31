@@ -36,3 +36,31 @@ test('step refinement of threshold demonstration, no continuum period claim',()=
  assert.ok(Math.abs(times[3]-times[2])<.06);assert.ok(Math.abs(times[2]-times[1])<.1);
  assert.throws(()=>step(defaults,init(defaults),.21));assert.throws(()=>step(defaults,{...init(defaults),wet:-1},.1));assert.throws(()=>step(defaults,{...init(defaults),lift:1},.1));
 });
+test('stiff sensible entropy and exact stored near-equilibrium heat rate, nullable cancelling ambient heat',()=>{
+ for(const T of [.25,.5,2]){const x=thermal({temperature:T,ambient:1,capacity:.1,conductance:10,sink:0,time:1});const e=.1*Math.log(1/T)-.1*(1-T);close(x.sensibleEntropyProduction,e,1e-8,0);}
+ const a=thermal({temperature:.9,ambient:1,capacity:1,conductance:1,sink:.1,time:1});close(a.temperatureChange,-1.75448699687596e-17,1e-12,0);
+ const b=thermal({temperature:.6359337415592987,ambient:1.1964915324933827,capacity:8.45754946009256,conductance:2.4076283178028838e-11,sink:1.3496148112179292e-11,time:5.706101079578526e-7});close(b.temperatureChange,-1.58430e-37,5e-6,0);
+ const q=thermal({temperature:1.1,ambient:1,capacity:1,conductance:1,sink:.17182818284590465,time:1});assert.equal(q.authoritativeAmbientHeat,null);assert.equal(q.ambientHeatResolved,false);
+});
+import {readFileSync} from 'node:fs';
+test('270 independent 100-digit thermal/entropy/drive references incl tuned steady cases',()=>{
+ for(const line of readFileSync(new URL('../oracle/virtual-bird-fixtures.txt',import.meta.url),'utf8').trim().split('\n')){
+  const [tag,ins,outs]=line.split('|'),x=ins.split(',').map(Number),y=outs.split(',').map(Number);
+  if(tag==='T'){
+   const [temperature,ambient,capacity,conductance,sink,time]=x,a=thermal({temperature,ambient,capacity,conductance,sink,time});
+   close(a.temperature,y[0],1e-12,0);close(a.temperatureChange,y[1],1e-9,1e-90);
+   if(a.ambientHeatResolved)close(a.ambientHeat,y[2],1e-7,1e-90);
+   close(a.evaporationOut,y[3],1e-12,0);close(a.sensibleEntropyProduction,y[4],1e-8,1e-90);
+  }else if(tag==='H'){
+   const [ambient,relativeHumidity,headCapacity,bodyCapacity,headConductance,bodyConductance,evaporationRate,latentCost,driveRate,pressureSensitivity,tipEnergy,dwell,damping,head,body,wet,dt,n]=x;
+   const c={ambient,relativeHumidity,headCapacity,bodyCapacity,headConductance,bodyConductance,evaporationRate,latentCost,driveRate,pressureSensitivity,tipEnergy,dwell,damping},a=trace(c,init(c,{head,body,wet}),{step:dt,steps:n}),f=a.final,l=a.totals,tips=a.events.filter(e=>e.kind==='tip');
+   [f.head,f.body,f.wet,f.lift,f.time,f.dwellRemaining,l.ambientHeatHead,l.ambientHeatBody,l.evaporationOut,l.evaporated,l.workOut,l.dampingOut].forEach((v,i)=>close(v,y[i],i===6||i===7?5e-4:2e-5,1e-9));
+   assert.equal(tips.length,y[12]);assert.equal(a.events.filter(e=>e.kind==='reset').length,y[13]);
+   y.slice(14).forEach((v,i)=>close(tips[i].time,v,0,1e-8));
+  }else{
+   const [head,body,headCapacity,bodyCapacity,rate,pressureSensitivity,time]=x,a=drive({head,body,headCapacity,bodyCapacity,rate,pressureSensitivity,time});
+   close(a.analyticWork,y[2],1e-9,1e-90);
+   if(a.status==='resolved-drive'){close(a.head,y[0],1e-12,0);close(a.body,y[1],1e-12,0);close(a.workStored,y[2],1.1e-7,1e-90);close(a.entropyTransfer,y[3],1e-10,1e-90);}else{assert.equal(a.workStored,0);}
+  }
+ }
+});

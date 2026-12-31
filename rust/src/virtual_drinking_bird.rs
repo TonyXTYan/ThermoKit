@@ -2,22 +2,27 @@
 type Checked<T>=Result<T,&'static str>;
 fn bounded(x:f64,a:f64,b:f64)->bool{(a..=b).contains(&x)}
 fn sum(xs:impl IntoIterator<Item=f64>)->f64{let(mut s,mut c):(f64,f64)=(0.,0.);for x in xs{let t=s+x;c+=if s.abs()>=x.abs(){(s-t)+x}else{(x-t)+s};s=t}s+c}
+const GX:[f64;4]=[0.1834346424956498,0.5255324099163290,0.7966664774136267,0.9602898564975363];
+const GW:[f64;4]=[0.3626837833783620,0.3137066458778873,0.2223810344533745,0.1012285362903763];
+fn two_sum(a:f64,b:f64)->(f64,f64){let s=a+b;let z=s-a;(s,(a-(s-z))+(b-z))}
+fn two_product(a:f64,b:f64)->(f64,f64){let p=a*b;let sa=134217729.*a;let sb=134217729.*b;let ah=sa-(sa-a);let bh=sb-(sb-b);let al=a-ah;let bl=b-bh;(p,((ah*bh-p)+ah*bl+al*bh)+al*bl)}
+fn heat_rate(ambient:f64,temperature:f64,k:f64,sink:f64)->f64{let(gap,lo)=two_sum(ambient,-temperature);let(p,r)=two_product(k,gap);let(d,dl)=two_sum(p,-sink);sum([d,dl,r,k*lo])}
 fn phi(z:f64)->f64{if z==0.{1.}else{-(-z).exp_m1()/z}}
 fn one_minus_phi(z:f64)->f64{if z.abs()<0.01{z*(0.5+z*(-1./6.+z*(1./24.+z*(-1./120.+z/720.))))}else{1.-phi(z)}}
 fn exp_remainder(x:f64)->f64{if x.abs()<0.01{x*x*(0.5+x*(1./6.+x*(1./24.+x*(1./120.+x*(1./720.+x/5040.)))))}else{x.exp_m1()-x}}
-#[derive(Clone,Copy,Debug)]pub struct ThermalNode{pub temperature:f64,pub temperature_change:f64,pub ambient_heat:f64,pub evaporation_out:f64,pub stored_delta:f64,pub energy_residual:f64,pub sensible_entropy_production:f64}
+#[derive(Clone,Copy,Debug)]pub struct ThermalNode{pub temperature:f64,pub temperature_change:f64,pub ambient_heat:f64,pub ambient_heat_resolved:bool,pub authoritative_ambient_heat:Option<f64>,pub evaporation_out:f64,pub stored_delta:f64,pub energy_residual:f64,pub sensible_entropy_production:f64}
 pub fn virtual_bird_thermal_node(temperature:f64,ambient:f64,capacity:f64,conductance:f64,sink:f64,time:f64)->Checked<ThermalNode>{
  if !bounded(temperature,0.25,4.)||!bounded(ambient,0.5,2.)||!bounded(capacity,0.1,10.)||!bounded(conductance,0.,10.)||!bounded(sink,0.,10.+1e-7)||!bounded(time,0.,1.){return Err("Invalid normalised thermal node")}
- let z=conductance*time/capacity;let a= -(-z).exp_m1();let qe=sink*time;let delta=(ambient-temperature)*a-qe/capacity*phi(z);let end=temperature+delta;
+ let z=conductance*time/capacity;let a= -(-z).exp_m1();let qe=sink*time;let delta=(heat_rate(ambient,temperature,conductance,sink)/capacity)*time*phi(z);let end=temperature+delta;
  if !bounded(end,0.25,4.){return Err("Thermal node leaves admitted positive-temperature range")}
- let qa=capacity*(ambient-temperature)*a+qe*one_minus_phi(z);let mut entropy=0.;
- if conductance!=0.&&time!=0.{let n=16;for i in 0..=n{let t=time*i as f64/n as f64;let u=conductance*t/capacity;let gap=(ambient-temperature)*(-u).exp()+sink*t/capacity*phi(u);let temp=ambient-gap;
+ let qa_parts=[capacity*(ambient-temperature)*a,qe*one_minus_phi(z)];let qa=sum(qa_parts);let ambient_heat_resolved=qa_parts[0]==0.||qa_parts[1]==0.||qa_parts[0].signum()==qa_parts[1].signum()||qa.abs()>1e-9*(qa_parts[0].abs()+qa_parts[1].abs());let mut entropy=0.;
+ if conductance!=0.&&time!=0.{let n=16_usize.max((z*4.).ceil()as usize);let half=time/(2.*n as f64);for i in 0..n{for j in 0..GX.len(){for sign in [-1.,1.]{let t=(2.*i as f64+1.+sign*GX[j])*half;let u=conductance*t/capacity;let gap=(ambient-temperature)*(-u).exp()+sink*t/capacity*phi(u);let temp=ambient-gap;
   if !bounded(temp,0.25-4.*f64::EPSILON,4.+4.*f64::EPSILON){return Err("Thermal path leaves range")}
-  entropy+=if i==0||i==n{1.}else if i%2==1{4.}else{2.}*conductance*gap*gap/(ambient*temp);
- }entropy*=time/(3.*n as f64);}
+  entropy+=GW[j]*conductance*gap*gap/(ambient*temp);
+ }}}entropy*=half;}
  let stored=capacity*(end-temperature);let residual=stored-(qa-qe);
  if !entropy.is_finite()||entropy<0.||residual.abs()>64.*f64::EPSILON*1_f64.max(capacity*temperature).max(qa.abs()).max(qe){return Err("Thermal ledger unresolved")}
- Ok(ThermalNode{temperature:end,temperature_change:delta,ambient_heat:qa,evaporation_out:qe,stored_delta:stored,energy_residual:residual,sensible_entropy_production:entropy})
+ Ok(ThermalNode{temperature:end,temperature_change:delta,ambient_heat:qa,ambient_heat_resolved,authoritative_ambient_heat:ambient_heat_resolved.then_some(qa),evaporation_out:qe,stored_delta:stored,energy_residual:residual,sensible_entropy_production:entropy})
 }
 #[derive(Clone,Copy,Debug)]pub struct ReversibleDrive{pub head:f64,pub body:f64,pub work_stored:f64,pub analytic_work:f64,pub entropy_transfer:f64,pub entropy_residual:f64,pub log_pressure_ratio:f64,pub status:&'static str}
 pub fn virtual_bird_reversible_drive(head:f64,body:f64,ch:f64,cb:f64,rate:f64,sensitivity:f64,time:f64)->Checked<ReversibleDrive>{
@@ -48,10 +53,10 @@ fn validate(c:BirdConfig,s:BirdState)->Checked<()>{
 pub fn virtual_bird_initial(c:BirdConfig,head:f64,body:f64,wet:f64)->Checked<BirdState>{
  settings(c)?;let s=BirdState{head,body,wet,lift:0.,time:0.,phase:Phase::Upright,dwell_remaining:0.};validate(c,s)?;Ok(s)
 }
-#[derive(Default,Clone,Copy,Debug)]pub struct Ledger{pub ambient_heat_head:f64,pub ambient_heat_body:f64,pub evaporation_out:f64,pub evaporated:f64,pub work_out:f64,pub damping_out:f64,pub sensible_entropy_production:f64,pub damping_entropy_production:f64,pub entropy_transfer:f64,pub entropy_residual:f64,pub stored_drive_work:f64,pub inventory_under_resolved:bool,pub delta_thermal:f64,pub delta_mechanical:f64,pub delta_energy:f64,pub energy_residual:f64,pub inventory_residual:f64,pub partial_entropy_production:f64}
+#[derive(Default,Clone,Copy,Debug)]pub struct Ledger{pub ambient_heat_head:f64,pub ambient_heat_body:f64,pub ambient_head_unresolved:bool,pub ambient_body_unresolved:bool,pub evaporation_out:f64,pub evaporated:f64,pub work_out:f64,pub damping_out:f64,pub sensible_entropy_production:f64,pub damping_entropy_production:f64,pub entropy_transfer:f64,pub entropy_residual:f64,pub stored_drive_work:f64,pub inventory_under_resolved:bool,pub delta_thermal:f64,pub delta_mechanical:f64,pub delta_energy:f64,pub energy_residual:f64,pub inventory_residual:f64,pub partial_entropy_production:f64}
 fn head_thermal(c:BirdConfig,s:&mut BirdState,dt:f64,sink:f64,l:&mut Ledger)->Checked<()>{
  let a=virtual_bird_thermal_node(s.head,c.ambient,c.head_capacity,c.head_conductance,sink,dt)?;
- s.head=a.temperature;l.ambient_heat_head+=a.ambient_heat;l.evaporation_out+=a.evaporation_out;l.sensible_entropy_production+=a.sensible_entropy_production;Ok(())
+ s.head=a.temperature;l.ambient_heat_head+=a.ambient_heat;l.ambient_head_unresolved|=!a.ambient_heat_resolved;l.evaporation_out+=a.evaporation_out;l.sensible_entropy_production+=a.sensible_entropy_production;Ok(())
 }
 fn thermal_segment(c:BirdConfig,s:&mut BirdState,dt:f64,l:&mut Ledger)->Checked<()>{
  let rate=c.evaporation_rate*(1.-c.relative_humidity);
@@ -62,7 +67,7 @@ fn thermal_segment(c:BirdConfig,s:&mut BirdState,dt:f64,l:&mut Ledger)->Checked<
    if dt>wet_time{head_thermal(c,s,dt-wet_time,0.,l)?;}
   }else{l.inventory_under_resolved=true;head_thermal(c,s,dt,0.,l)?;}
  }else{head_thermal(c,s,dt,0.,l)?;}
- let b=virtual_bird_thermal_node(s.body,c.ambient,c.body_capacity,c.body_conductance,0.,dt)?;s.body=b.temperature;l.ambient_heat_body+=b.ambient_heat;l.sensible_entropy_production+=b.sensible_entropy_production;Ok(())
+ let b=virtual_bird_thermal_node(s.body,c.ambient,c.body_capacity,c.body_conductance,0.,dt)?;s.body=b.temperature;l.ambient_heat_body+=b.ambient_heat;l.ambient_body_unresolved|=!b.ambient_heat_resolved;l.sensible_entropy_production+=b.sensible_entropy_production;Ok(())
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]pub enum EventKind{Tip,Reset}
 #[derive(Clone,Copy,Debug,PartialEq)]pub struct Event{pub kind:EventKind,pub time:f64,pub bracket:[f64;2],pub released:f64,pub work_out:f64,pub damping_out:f64,pub threshold_overshoot:Option<f64>}
@@ -98,6 +103,6 @@ pub fn virtual_bird_trace(c:BirdConfig,initial:BirdState,step:f64,steps:usize)->
  let mut totals=Ledger::default();
  macro_rules! total{($($f:ident),*)=>{$(totals.$f=sum(ledger.iter().map(|l|l.$f));)*}}
  total!(ambient_heat_head,ambient_heat_body,evaporation_out,evaporated,work_out,damping_out,sensible_entropy_production,damping_entropy_production,stored_drive_work,delta_thermal,delta_mechanical,delta_energy);
- totals.inventory_residual=initial.wet-s.wet-totals.evaporated;totals.energy_residual=totals.delta_energy-(totals.ambient_heat_head+totals.ambient_heat_body-totals.evaporation_out-totals.work_out-totals.damping_out);
+ totals.ambient_head_unresolved=ledger.iter().any(|l|l.ambient_head_unresolved);totals.ambient_body_unresolved=ledger.iter().any(|l|l.ambient_body_unresolved);totals.inventory_residual=initial.wet-s.wet-totals.evaporated;totals.energy_residual=totals.delta_energy-(totals.ambient_heat_head+totals.ambient_heat_body-totals.evaporation_out-totals.work_out-totals.damping_out);
  Ok(BirdTrace{frames,events,totals,final_state:s,status:if s.wet==0.{"wet-exhausted"}else{"finite-trace"}})
 }
