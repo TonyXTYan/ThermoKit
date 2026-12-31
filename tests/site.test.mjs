@@ -94,13 +94,18 @@ test("the Joule Box has a page of its own, with all that it needs, and its old k
   for (const theme of ["dark", "light"]) assert.ok(front.includes(`src="pictures/${joule.NAME}-${theme}.webp"`));
   const home = join(out, "lab", joule.NAME), page = read(`lab/${joule.NAME}/index.html`);
   for (const [, to] of page.matchAll(/(?:src|href)="(\.\.?\/[^"#]*)/g)) assert.ok(existsSync(join(home, to.replace(/\/$/, "/index.html"))), to);
+  const [, start, mark] = /<script type="module" src="(lab\.js)(\?v=[0-9a-f]{10})">/.exec(page);
   const seen = new Set(), follow = (file) => { // every module that the page loads, and what those load
     if (seen.has(file)) return;
     seen.add(file);
     assert.ok(existsSync(file), file);
-    for (const [, to] of readFileSync(file, "utf8").matchAll(/^(?:import|export) .*? from ["'](\.[^"']+)["']/gm)) follow(join(file, "..", to));
+    for (const [, to] of readFileSync(file, "utf8").matchAll(/(?:^(?:import|export) .*? from |new URL\()["'](\.[^"']+)["']/gm)) {
+      assert.ok(to.endsWith(`.js${mark}`), `${file} asks for ${to} without the mark, so a browser could put an old copy of it beside the new files`);
+      follow(join(file, "..", to.slice(0, -mark.length)));
+    }
   };
-  follow(join(home, "lab.js"));
+  follow(join(home, start));
+  assert.ok(seen.has(join(home, "worker.js")));
   assert.ok(seen.size >= 9);
   const [, code] = /<script>\((function onward[\s\S]*?)\)\("joule-box"\);/.exec(app);
   const lands = (hash, search = "") => {
