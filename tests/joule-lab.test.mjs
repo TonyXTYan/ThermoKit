@@ -129,11 +129,12 @@ test("Air that is let into a shut box warms it as filling a bottle does, and wha
   assert.ok(Math.abs(full.m - was.m - came) < 1e-12 && Math.abs(box.energyCount().error) < 1e-9);
   // Letting out: what stays has given its work to what went. With heat capacities that change with T, that is ∫ cᵥ dT/T = R ln(ρ/ρ₀), by Simpson here.
   const [r, c0, c1] = [0, 1, 2].map((n) => box.air.reduce((sum, a, k) => sum + a * [gases[k].r, gases[k].a, gases[k].b][n], 0));
-  for (const part of [400, 40, 1.2]) { // a slow valve, a fast one, and the fastest brush
+  for (const part of [400, 40, 4]) { // a slow valve, a fast one, and the fastest brush
     box = shut();
     const kg = box.gasMass(i);
     let k = 0;
-    for (; k < 40000 && box.P[i] > 0.06 * ATM; k++) box.pump(i, -ATM / part);
+    for (; k < 40000 && box.P[i] > 0.0601 * ATM; k++) box.pump(i, box.P[i] * Math.expm1(-1 / part));
+    assert.ok(Math.abs(k - part * Math.log(1 / 0.0601)) < 1 + 0.002 * k, `${k} steps, each to e^(−1/${part}) of the pressure`);
     const f = (T) => (c0 + c1 * T) / T, T = box.T[i], n = 400, h = (box.T0 - T) / n;
     let sum = f(T) + f(box.T0);
     for (let q = 1; q < n; q++) sum += (q % 2 ? 4 : 2) * f(T + q * h);

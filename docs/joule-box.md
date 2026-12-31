@@ -168,12 +168,12 @@ The cup is all water above the coffee, that in the column included. After ± sta
 
 | Squares | Runs | Water in the cup | Share of the grounds | Strength |
 |---|---|---|---|---|
-| 1 cm | 6 | 3.41 ± 0.04 kg | 28.1 ± 0.4 % | 3.58 ± 0.03 % |
-| ½ cm | 6 | 3.08 ± 0.09 kg | 27.6 ± 0.3 % | 3.88 ± 0.12 % |
-| ⅓ cm | 4 | 2.87 ± 0.06 kg | 28.3 ± 0.2 % | 4.26 ± 0.06 % |
+| 1 cm | 6 | 3.35 ± 0.10 kg | 27.9 ± 0.4 % | 3.60 ± 0.07 % |
+| ½ cm | 6 | 3.15 ± 0.11 kg | 27.8 ± 0.4 % | 3.82 ± 0.11 % |
+| ⅓ cm | 6 | 3.11 ± 0.10 kg | 27.7 ± 0.5 % | 3.86 ± 0.17 % |
 
-How much of the grounds dissolves hardly depends on the squares. How much water comes over does: it falls with every finer size, so the strength still climbs, and has **not settled** at ⅓ cm. Part of the
-reason is that the water leaves a shallow layer in whole squares, and a larger square takes more of it along. In a box of 80 × 72 cm, four runs at ½ cm gave 3.85 ± 0.06 %, so the box matters little.
+How much of the grounds dissolves hardly depends on the squares. The strength rises from 1 to ½ cm, as the water leaves a shallow layer in whole squares and a larger square takes more of it along. From ½ to ⅓ cm
+it stays the same within how much single runs differ, so ½ cm is fine enough here. It once went on climbing, to 4.3 %: bursts of steam blew water out of the pores as mist then, the more the finer the squares.
 Both numbers lie above the 3.4 % and 22 % measured for a fine grind, so the model isn't confirmed by them. The pot comes off the heat when the first quarter of a kilogram has come over the top, whatever the squares.
 
 Left out: grounds don't swell or shift, one rate stands for fines and coarse grains alike, and the suction of 1 kPa is a cautious guess. Oils, acids and aroma are not told apart.
@@ -251,8 +251,8 @@ At 1× everything is to scale. **Same heat, two boxes** runs like that.
 **Heat** and **Cool** give or take 300 W to 100 kW, on the clock of heat, shared out over all solid and liquid squares under a brush of 1 to 40 cm. So a wider brush warms more and each square less. The energy count has all of it.
 However strong it is, no square changes by more than about 50 K in one step, and the brush leaves alone what is above 2600 K or below 60 K.
 
-**Pressure +** lets air in from a line at the temperature outside, and **Pressure −** lets gas out, in every square of gas under the brush. Their strength, 0.3 to 100 atm/s, is how fast the pressure changes
-where the gas can't get away. In the open it makes a wind instead. A kilogram brings or takes its enthalpy, $h=u+p/\rho$. So a shut box warms while it is filled, and what stays behind cools while it is emptied:
+**Pressure +** lets air in from a line at the temperature outside, and **Pressure −** lets gas out, in every square of gas under the brush. Their strength, 0.1 to 30 atm/s, is how fast the pressure rises
+where the gas can't get away. In the open it makes a wind instead. On the way down it works as a vacuum pump does, which takes the same volume every second: the pressure falls that fast at 1 atm, and by the same share each second below that. A kilogram brings or takes its enthalpy, $h=u+p/\rho$. So a shut box warms while it is filled, and what stays behind cools while it is emptied:
 
 ```math
 p_2-p_1=\frac{\gamma RT_0\,\Delta m}{MV},\qquad \frac{T_2}{T_1}=\left(\frac{p_2}{p_1}\right)^{(\gamma-1)/\gamma}\ \text{on the way down}.
@@ -297,8 +297,10 @@ Moist air that is let out gets cold enough for mist, as in a cloud chamber. The 
 | | What dissolves, against the closed form (a logistic curve) at 20 and 90 °C | 2 % |
 | | Coffee and water that go in, against what is there at the end | 10⁻¹² |
 | [Moka pot](../tests/joule-moka.test.mjs) | Pressure in the boiler, against the column that it holds up | 31 hPa more, and 10 with squares of ½ cm |
-| | Share of the grounds that ends up in the cup, 23 to 27 % for squares from 1 to ¼ cm | Measured: 22 % for a fine grind, 11 to 27 % over all pots |
-| | Strength of the coffee, **3.7 to 5.5 %: it depends on the squares** | Not a confirmed match. Measured: 3.4 % for a fine grind |
+| | Share of the grounds that ends up in the cup, 28 % for squares from 1 to ⅓ cm | Measured: 22 % for a fine grind, 11 to 27 % over all pots |
+| | Strength of the coffee, 3.6 % for squares of 1 cm, 3.8 to 3.9 % for ½ and ⅓ cm | Not a confirmed match. Measured: 3.4 % for a fine grind |
+| | Mist far from the pot, from one step to the next | At most 2 % more of the air hidden |
+| [The brushes](../tests/joule-lab.test.mjs) | Filling a shut box to 3 atm, and emptying it to 0.06 atm at three speeds, against the closed forms with the heat capacities as they are | 1 and 0.2 % |
 | [The two kinds of loops](../tests/joule-kernel.test.mjs) | One step in Rust against the same step in JavaScript, in every scene | The same to the last digit, apart from the pressure: 20 Pa |
 | [The box in a thread of its own](../tests/joule-thread.test.mjs) | Every scene, and changes by hand, against the same box without a thread | The same to the last digit |
 | [Files and logs](../tests/joule-files.test.mjs) | Every scene from its file, against the same scene that went on | The same to the last digit |

@@ -35,7 +35,7 @@ let set = settings(asked, scenes.find((it) => it.name === name));
 let look = "", ink = "heat", playing = true, run, sensors = [], logs = null, pointer = null, drawing = false, changed = false, past = [];
 let panel, shape = "", place = { z: 1, x: 0, y: 0 }, picture, pixels, glowing, glowPixels, soft, backdrop = null, owed = 0, before = 0;
 /** The brushes that give or take as long as they are down, and which way. How strong each kind is, as a place in its list. */
-const GIVES = { heat: ["heat", 1], cool: ["heat", -1], blow: ["air", 1], suck: ["air", -1] }, STRENGTHS = { heat: POWERS, air: RUSHES }, strength = { heat: 2, air: 2 };
+const GIVES = { heat: ["heat", 1], cool: ["heat", -1], blow: ["air", 1], suck: ["air", -1] }, STRENGTHS = { heat: POWERS, air: RUSHES }, strength = { heat: 2, air: 3 };
 /** How wide the brush is, in centimetres: one width for matter, one for heat and cold, and one for air. */
 const size = { matter: 4, heat: 4, air: 8 }, gives = () => Object.hasOwn(GIVES, ink), which = () => (gives() ? GIVES[ink][0] : "matter");
 const pace = new Pace();
@@ -558,7 +558,7 @@ for (const it of [$("tools"), $("palette")]) it.addEventListener("click", (e) =>
 function mark() { for (const it of document.querySelectorAll("[data-ink]")) it.setAttribute("aria-pressed", String(it.dataset.ink === ink));
   $("size").max = LARGEST[which()]; $("size").value = size[which()]; // in this order, or the old limit would cut it off
   $("for-power").hidden = !gives();
-  if (gives()) { $("power").value = strength[which()]; $("power").title = which() === "air" ? "How fast the pressure changes under the brush where the gas can’t get away" : "How much heat the brush gives or takes each second. It’s shared out over all that is under it"; }
+  if (gives()) { $("power").value = strength[which()]; $("power").title = which() === "air" ? "How fast the pressure changes under the brush at 1 atm, where the gas can’t get away" : "How much heat the brush gives or takes each second. It’s shared out over all that is under it"; }
 }
 for (const kind of ["t", "p"]) $(`add-${kind}`).addEventListener("click", () => { // beside the last one, so that new ones don't hide each other
   const last = sensors.filter((it) => it.kind === kind).at(-1), { w, h } = run.box;

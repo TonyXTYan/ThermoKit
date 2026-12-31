@@ -425,7 +425,7 @@ export class JouleBox {
   /**
    * Lets air into a square of gas, or gas out of it, until its pressure has changed by `dp`. The air comes from a line at the temperature outside, so a kilogram
    * brings its enthalpy, u + p/ρ, and what leaves takes its own along. In a shut box that warms what is there on the way up and cools it on the way down, as with a real
-   * pump. At most a tenth of the gas leaves at once. Gives the kg that came.
+   * pump. At least a hundredth of the pressure stays. Gives the kg that came.
    */
   pump(i, dp) {
     if (this.out[i] || this.mat[i] || !(this.Vg[i] > 0) || !dp) return 0;
@@ -442,7 +442,7 @@ export class JouleBox {
       // What stays spreads without heat as the rest leaves: T ∝ ρ^(γ−1) and p ∝ ρ^γ. The rest takes what that costs along.
       const heat = (this.#gasHeat(i) + this.fog[i] * WA) * this.T[i], g1 = this.P[i] * this.Vg[i] / heat;
       if (!(heat > 0)) return 0;
-      const stay = Math.max(0.9, Math.pow(Math.max(0, 1 + dp / this.P[i]), 1 / (1 + g1))), had = this.#gasEnergy(i);
+      const stay = Math.pow(Math.max(0.01, 1 + dp / this.P[i]), 1 / (1 + g1)), had = this.#gasEnergy(i);
       for (const k of kinds) { const m = g[k][i] * (1 - stay); g[k][i] -= m; moles.vent[k] += m; dm -= m; }
       const mist = this.fog[i] * (1 - stay);
       this.fog[i] -= mist; moles.vent[STEAM] += mist; dm -= mist;
