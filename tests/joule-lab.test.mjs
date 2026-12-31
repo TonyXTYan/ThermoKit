@@ -231,6 +231,13 @@ test("The page's own rules for sections don't move the lab", () => {
   assert.ok(!low[0].includes("academic") && low[1].includes("academic") && low[1].trimEnd().endsWith("}\n}"));
 });
 
+test("The six tools make complete rows in a narrow panel and allow enlarged labels to wrap", () => {
+  const css = readFileSync(new URL("../labs/joule-box/lab.css", import.meta.url), "utf8");
+  const columns = [...css.matchAll(/#lab \.panel #tools\s*\{[^}]*repeat\((\d+),/g)].map(m => Number(m[1]));
+  assert.deepEqual(columns, [3, 6]);
+  assert.match(css, /#lab \.tools button\s*\{[^}]*overflow-wrap: anywhere/);
+});
+
 test("The page says when the box is slower than the clock, and stops when it isn’t", () => {
   const pace = new Pace(), go = (seconds, rate, asked = 1) => { for (let t = 0; t < seconds; t += 1 / 50) pace.took(1 / 50, rate / 50, asked / 50); return pace.words; };
   assert.equal(go(0.5, 0.1), "", "the first steps are always slow");
