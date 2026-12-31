@@ -4,11 +4,12 @@ const require=(ok,msg)=>{if(!ok)throw new RangeError(msg)};
 const bounds=(x,a,b)=>Number.isFinite(x)&&x>=a&&x<=b;
 const floor=1e-100;
 function exposure(rate,time){require(bounds(rate,0,1e6),'Invalid synthetic rate');const x=rate*time;require((rate===0||time===0||x>=floor)&&x<=80,'Exposure outside reference range');return x;}
+function sumAtMost(a,b,cap){const s=a+b,z=s-a,e=(a-(s-z))+(b-z);return s<cap||(s===cap&&e<=0);}
 function phi(x){return x===0?1:-Math.expm1(-x)/x;}
 /** Uniformized finite chain. x,y are dimensionless exposures. The absorbing
  * probability is summed directly (never 1-C-V), preserving rare recovery. */
 export function meyerCompartmentFractions(x,c,l){
- require([x,c,l].every(v=>v===0||bounds(v,floor,80))&&c+l<=80,'Invalid exposure');
+ require([x,c,l].every(v=>v===0||bounds(v,floor,80))&&sumAtMost(c,l,80),'Invalid exposure');
  const y=c+l,converted=-Math.expm1(-x),condensed=Math.exp(-x);
  if(x===0||y===0)return {condensed,vapour:converted,collected:0,lost:0,converted,absorbed:0,poissonTailEstimate:0,terms:0};
  const lam=Math.max(x,y),a=x/lam,b=y/lam;
@@ -18,7 +19,9 @@ export function meyerCompartmentFractions(x,c,l){
   const z=w*A-correction,t=sum+z;correction=(t-sum)-z;sum=t;
  }
  const vapour=x*Math.exp(-Math.min(x,y))*phi(Math.abs(x-y));
- const absorbed=sum,collected=absorbed*(c/y),lost=absorbed*(l/y);
+ // Exact absorption cannot exceed converted fraction; guard numerical overshoot before projection.
+ require(sum<=converted+1e-12*converted,'Absorption sum unresolved');
+ const absorbed=Math.min(sum,converted),collected=absorbed*(c/y),lost=absorbed*(l/y);
  require(absorbed>0&&(!c||collected>0)&&(!l||lost>0),'Absorption below numerical resolution');
  const tail=w*lam/513/(1-lam/514);
  require([condensed,vapour,collected,lost].every(v=>bounds(v,0,1+1e-12))&&Math.abs(condensed+vapour+collected+lost-1)<1e-12,'Compartment ledger unresolved');
@@ -26,7 +29,7 @@ export function meyerCompartmentFractions(x,c,l){
 }
 function validateOptions(s){
  const {duration=1,vaporizationRate=1,collectionRate=1,lossRate=0,thermalRate=1,initialHotTemperature=298.15,targetHotTemperature=400,carrierBlankAmount=0}=s;
- require(bounds(duration,0,1e6)&&bounds(initialHotTemperature,273.16,1000)&&bounds(targetHotTemperature,initialHotTemperature,1000)&&bounds(carrierBlankAmount,0,1e3),'Invalid synthetic transient settings');
+ require(bounds(duration,0,1e6)&&bounds(initialHotTemperature,273.16,1000)&&bounds(targetHotTemperature,initialHotTemperature,1000)&&(carrierBlankAmount===0||bounds(carrierBlankAmount,floor,1e3)),'Invalid synthetic transient settings');
  const x=exposure(vaporizationRate,duration),c=exposure(collectionRate,duration),l=exposure(lossRate,duration),z=exposure(thermalRate,duration);
  return {duration,x,c,l,z,initialHotTemperature,targetHotTemperature,carrierBlankAmount};
 }
@@ -49,7 +52,7 @@ export function victorMeyerTransient(settings={}){
   inference=victorMeyerInfer({...settings,hotTemperature,vaporizedFraction:Math.min(1,f.converted),collectionFraction:Math.min(1,collectionFraction),collectionVolume:blankCorrectedVolume});
  }
  return {...o,fractions:f,initialAmount:n,condensedAmount,vapourAmount,collectedAmount,lostAmount,amountResidual:(condensedAmount+vapourAmount+collectedAmount+lostAmount)-n,
- hotTemperature,deltaHot,collectionTemperature:base.collectionTemperature,dryGasPressure:base.dryGasPressure,gasPressure:base.gasPressure,waterPartialPressure:base.waterPartialPressure,
+ hotTemperature,deltaHot,hotTemperatureRiseStatus:deltaHot===0?'exact-zero':hotTemperature===o.initialHotTemperature?'analytic-only':'stored-visible',collectionTemperature:base.collectionTemperature,dryGasPressure:base.dryGasPressure,gasPressure:base.gasPressure,waterPartialPressure:base.waterPartialPressure,
  virtualVapourVolume:base.hotVapourVolume*f.vapour,carrierDisplacedAmount,sampleVolume,blankVolume,observedVolume,rawBlankCorrectedVolume,blankCorrectedVolume,measurementResolved,collectionFraction,
  apparentMolarMass:inference?.apparentMolarMass??null,molarMass:inference?.molarMass??null,
  status:sampleVolume===0?'no-sample-displacement':!measurementResolved?'blank-unresolved':inference?'inferred':'below-inference-domain'};

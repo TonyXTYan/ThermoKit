@@ -22,3 +22,25 @@ test('trace finite, monotone cumulative amounts, exact endpoints',()=>{
  for(let i=1;i<a.length;i++){assert.ok(a[i].collectedAmount>=a[i-1].collectedAmount&&a[i].lostAmount>=a[i-1].lostAmount&&a[i].blankVolume>=a[i-1].blankVolume);assert.ok(Math.abs(a[i].amountResidual)<1e-14);}
  assert.throws(()=>m({duration:1,initialHotTemperature:400,targetHotTemperature:300}));assert.throws(()=>trace({},257));
 });
+test('independent 340-digit closed-form fixtures',async()=>{
+ const {readFileSync}=await import('node:fs');
+ for(const line of readFileSync(new URL('../oracle/victor-meyer-transient-fixtures.txt',import.meta.url),'utf8').trim().split('\n')){
+  const [x,c,l,C,V,A,L,F]=line.split(' ').map(Number),p=f(x,c,l);
+  for(const [a,b] of [[p.condensed,C],[p.vapour,V],[p.collected,A],[p.lost,L],[p.converted,F]])close(a,b,8e-13);
+ }
+});
+test('independent dry transient measurement fixtures',async()=>{
+ const {readFileSync}=await import('node:fs');
+ for(const line of readFileSync(new URL('../oracle/victor-meyer-transient-measurements.txt',import.meta.url),'utf8').trim().split('\n')){
+  const v=line.split(' ').map(Number);
+  const [duration,vaporizationRate,collectionRate,lossRate,thermalRate,initialHotTemperature,targetHotTemperature,carrierBlankAmount,sampleMass,molarMass,collectionTemperature,ambientPressure]=v;
+  const p=m({duration,vaporizationRate,collectionRate,lossRate,thermalRate,initialHotTemperature,targetHotTemperature,carrierBlankAmount,sampleMass,molarMass,collectionTemperature,ambientPressure,wet:false});
+  for(const [i,k] of ['deltaHot','hotTemperature','initialAmount','condensedAmount','vapourAmount','collectedAmount','lostAmount','sampleVolume','blankVolume','observedVolume','virtualVapourVolume'].entries())close(p[k],v[12+i],8e-13);
+ }
+});
+test('exact cap, unsupported blank amount and analytic-only temperature rise',()=>{
+ assert.throws(()=>f(1,80,1e-100));assert.throws(()=>f(1,1e-100,80));
+ assert.throws(()=>m({carrierBlankAmount:Number.MIN_VALUE}));
+ const p=m({initialHotTemperature:300,targetHotTemperature:301,thermalRate:1e-100,carrierBlankAmount:1e-100});assert.equal(p.hotTemperature,300);assert.equal(p.hotTemperatureRiseStatus,'analytic-only');assert.ok(p.deltaHot>0&&p.blankVolume>0);
+ assert.equal(m({thermalRate:0}).hotTemperatureRiseStatus,'exact-zero');
+});
