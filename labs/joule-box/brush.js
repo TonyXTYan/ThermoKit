@@ -1,6 +1,9 @@
 // The brush of the Joule Box that heats and cools.
 import { WALL } from "../../js/joule-data.js";
 
+/** The largest brush in centimetres, for matter and for heat, and how strong the one for heat can be, in W on the clock of falling. */
+export const LARGEST = { matter: 12, heat: 40 }, POWERS = [300, 1000, 3000, 10000, 30000, 100000];
+
 /**
  * Gives a box the heat `q`, or takes it if q < 0, shared out along the way of a round brush of `size` squares from a to b. Each place on the way
  * gives its part to the solids and liquids under the brush. Gas alone takes a fortieth of it, or it would be white-hot at once.

@@ -248,6 +248,9 @@ convection carries less heat than it should against conduction, and steam would 
 Because of the second one the heat clock slows down while much vapour forms, to as little as a sixth. The page shows the clock as it is.
 At 1× everything is to scale. **Same heat, two boxes** runs like that.
 
+**Heat** and **Cool** give or take 300 W to 100 kW, on the clock of heat, shared out over all solid and liquid squares under a brush of 1 to 40 cm. So a wider brush warms more and each square less. The energy count has all of it.
+However strong it is, no square changes by more than about 50 K in one step, and the brush leaves alone what is above 2600 K or below 60 K.
+
 ## Try this
 
 - **Same heat, two boxes.** Let it run for half a minute. The air under the fixed lid warms about 1.39 times as much as the other.

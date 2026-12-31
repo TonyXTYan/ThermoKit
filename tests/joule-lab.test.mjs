@@ -12,7 +12,7 @@ import { colours, dressing, paint } from "../labs/joule-box/draw.js";
 import { label } from "../labs/joule-box/graph.js";
 import { Pace } from "../labs/joule-box/pace.js";
 import { Steady } from "../labs/joule-box/steady.js";
-import { heatAlong } from "../labs/joule-box/brush.js";
+import { LARGEST, POWERS, heatAlong } from "../labs/joule-box/brush.js";
 import { JouleBox } from "../js/joule-box.js";
 import { wear, worn } from "../labs/joule-box/worn.js";
 import { dressed } from "../tools/pages/parts.mjs";
@@ -102,6 +102,18 @@ test("The heat gun warms all of its way, gives what it says, and never more than
   assert.ok(Math.max(...up()) > 45 && Math.max(...up()) < 55, `${Math.max(...up())} K`);
   was.set(box.T); heatAlong(box, a, a, 6, -1e7); // some of it freezes water
   assert.ok(Math.min(...up()) < -20 && Math.min(...up()) > -55, `${Math.min(...up())} K`);
+});
+
+test("The widest and strongest brush for heat and cold loses no energy and leaves nothing at 0 K, whatever the squares", () => {
+  const most = Math.max(...POWERS);
+  for (const fine of [1, 2, 3, 4]) for (const power of [most, -most]) {
+    const { box, step } = start("melt", { W: 80, H: 72, fine, seed: 3 }), near = (k) => ({ x: (40 + 20 * Math.sin(k / 5)) * fine, y: (50 + 8 * Math.cos(k / 7)) * fine });
+    for (let k = 0; k < 40; k++) { heatAlong(box, near(k), near(k + 1), LARGEST.heat * fine, power * box.pace * box.dt); step(); }
+    const e = box.energyCount(), words = `${power} W on squares of 1/${fine} cm`, T = box.T.filter((_, i) => !box.out[i] && box.cap[i] > 0);
+    assert.ok(Math.sign(e.heat) === Math.sign(power) && Math.abs(e.heat) > 1e5, `${words}: ${e.heat} J`);
+    assert.ok(Math.abs(e.error) < 1e-9 * Math.abs(e.heat), `${words}: ${e.error} J of ${e.heat}`);
+    assert.ok(T.every((it) => it > 40 && it < 2700), `${words}: ${T.reduce((a, b) => Math.min(a, b))} to ${T.reduce((a, b) => Math.max(a, b))} K`);
+  }
 });
 
 test("A box can be put back into one of another size", () => {

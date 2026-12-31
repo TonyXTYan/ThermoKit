@@ -8,7 +8,7 @@ import { matter, gases, WALL, WATER, PLATE, ATM } from "../../js/joule-data.js";
 import { KINDS, MOST, place as put, pressureAt, rescaled, sensorsOf, written } from "../../js/joule-sensors.js";
 import { fullness } from "../../js/joule-bed.js";
 import { read as unpack, write as pack } from "../../js/joule-file.js";
-import { heatAlong } from "./brush.js";
+import { LARGEST, POWERS, heatAlong } from "./brush.js";
 import { Far } from "./far.js";
 import { chart, label, marker } from "./graph.js";
 import { INKS, act } from "./hands.js";
@@ -32,8 +32,10 @@ const asked = new URLSearchParams(location.search);
 let name = scenes.some((it) => it.name === asked.get("scene")) ? asked.get("scene") : scenes[0].name;
 /** What was chosen by hand in place of the scene's own. It holds until another scene comes. */
 let set = settings(asked, scenes.find((it) => it.name === name));
-let look = "", ink = "heat", size = 4, playing = true, run, sensors = [], logs = null, pointer = null, drawing = false, changed = false, past = [];
+let look = "", ink = "heat", power = 3000, playing = true, run, sensors = [], logs = null, pointer = null, drawing = false, changed = false, past = [];
 let panel, shape = "", place = { z: 1, x: 0, y: 0 }, picture, pixels, glowing, glowPixels, soft, backdrop = null, owed = 0, before = 0;
+/** How wide the brush is, in centimetres: one width for matter, and one for heat and cold. */
+const size = { matter: 4, heat: 4 }, heats = () => ink === "heat" || ink === "cool", which = () => (heats() ? "heat" : "matter");
 const pace = new Pace();
 /** The box works in a thread of its own while it plays, where the browser has them. Otherwise, and until that thread is there, the page does the steps itself. */
 const far = new Far(thread());
@@ -184,7 +186,8 @@ function lagging() {
 function tell() {
   const { box } = run;
   clock();
-  $("size-now").textContent = `${size} cm`;
+  $("size-now").textContent = `${size[which()]} cm`;
+  $("power-now").textContent = power < 1000 ? `${power} W` : `${power / 1000} kW`;
   $("plate-now").textContent = Math.abs(box.platePower) < 500 && $("plate").max < 500 ? `${minus(String(box.platePower))} W` : `${minus(String(box.platePower / 1000))} kW`;
   $("load-now").textContent = `${((box.lids[0]?.load ?? 0) / ATM).toFixed(2)} atm`;
   $("foreseen").textContent = run.foreseen ? `${run.foreseen.words} ${run.foreseen.to ? `${(run.foreseen.T - K).toFixed(0)} to ${celsius(run.foreseen.to).replace(/\.\d/, "")}` : celsius(run.foreseen.T)}, worked out beforehand.` : "";
@@ -202,11 +205,11 @@ function square(e) {
   return { x: ((e.clientX - r.left) / panel.zoom - place.x) / place.z, y: ((e.clientY - r.top) / panel.zoom - place.y) / place.z };
 }
 /** The brush, in squares. */
-const brushWidth = () => size * run.fine;
+const brushWidth = () => size[which()] * run.fine;
 function stroke(a, b) { hand({ do: "stroke", ink, a, b, width: brushWidth() }); changed = true; }
-/** The heat gun: 3 kW, on the clock of heat, from where it last was to where it is. While the box stands still, each move of the hand gives a sixtieth of a second of it. */
+/** The heat gun, on the clock of heat, from where it last was to where it is. While the box stands still, each move of the hand gives a sixtieth of a second of it. */
 let heated = null;
-const gun = () => (drawing && pointer && (ink === "heat" || ink === "cool") ? { at: pointer, width: brushWidth(), power: ink === "heat" ? 3000 : -3000 } : null);
+const gun = () => (drawing && pointer && heats() ? { at: pointer, width: brushWidth(), power: ink === "heat" ? power : -power } : null);
 function blast(dt) {
   const it = gun();
   if (!it) return;
@@ -549,7 +552,10 @@ const swatches = (rows) => rows.map(([id, words, colour]) => `<button type="butt
 $("tools").innerHTML = swatches(TOOLS);
 $("palette").innerHTML = swatches(INKS.map(([id, words, kind, , melted]) => [id, words, { lava: "#ff7b2e", hotiron: "#e8502a", embers: "#e8502a", hydrogen: "#5c8fe0", wall: "var(--edge)" }[id] ?? (kind ? swatch(kind, !!melted && kind === WATER) : "transparent")]));
 for (const it of [$("tools"), $("palette")]) it.addEventListener("click", (e) => { const to = e.target.closest("[data-ink]"); if (to) { ink = to.dataset.ink; mark(); tell(); } });
-function mark() { for (const it of document.querySelectorAll("[data-ink]")) it.setAttribute("aria-pressed", String(it.dataset.ink === ink)); }
+function mark() { for (const it of document.querySelectorAll("[data-ink]")) it.setAttribute("aria-pressed", String(it.dataset.ink === ink));
+  $("size").max = LARGEST[which()]; $("size").value = size[which()]; // in this order, or the old limit would cut it off
+  $("for-power").hidden = !heats();
+}
 for (const kind of ["t", "p"]) $(`add-${kind}`).addEventListener("click", () => { // beside the last one, so that new ones don't hide each other
   const last = sensors.filter((it) => it.kind === kind).at(-1), { w, h } = run.box;
   if (add(kind, last ? { x: last.x + 6 * run.fine < w ? last.x + 6 * run.fine + 0.5 : 4.5 * run.fine, y: last.y } : { x: (w >> 1) + 0.5, y: h - 10.5 * run.fine }) !== null) { point(); draw(); read(); }
@@ -559,7 +565,8 @@ $("view").addEventListener("change", (e) => { look = e.target.value; draw(); });
 $("squares").addEventListener("change", (e) => { open(name, settled(set, { squares: e.target.value })); say("Started over. Undo brings the old one back."); });
 $("fine").addEventListener("change", (e) => { const fine = Number(e.target.value); open(name, settled(set, { fine, sensors: rescaled(set.sensors, fine / run.fine) })); say("Started over. Undo brings the old one back."); });
 $("refit").addEventListener("click", () => open());
-$("size").addEventListener("input", (e) => { size = Number(e.target.value); tell(); });
+$("size").addEventListener("input", (e) => { size[which()] = Number(e.target.value); tell(); draw(); });
+$("power").addEventListener("input", (e) => { power = POWERS[Number(e.target.value)]; tell(); });
 $("rate").addEventListener("input", (e) => { hand({ do: "rate", to: RATES[Number(e.target.value)] }); choose({ heat: run.box.heatRate }); tell(); });
 $("plate").addEventListener("input", (e) => { hand({ do: "plate", to: Number(e.target.value) }); choose({ plate: run.box.platePower }); tell(); read(); });
 $("load").addEventListener("input", (e) => { choose({ load: Number(e.target.value) }); weigh(); tell(); read(); });
