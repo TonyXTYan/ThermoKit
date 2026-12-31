@@ -32,3 +32,6 @@ test('specular anchors preserve exact repeated-wall endpoint and diffuse epoch n
  const s=init([3.726972320915443,10,10],ps,w,[42]);assert.throws(()=>advance(s,8.724846489652368),/endpoint/);const r=advance(s,8.724846489652368-1e-12);assert.equal(r.status,'complete');assert.equal(r.events.length,7);let seed=42;for(let i=0;i<7;i++)seed=thermalWallUniforms(seed).nextSeed;assert.equal(r.state.thermalSeeds[0],seed);
  const b=init([3.764155462384224,100,100],[p(0,[.8122531371191144,50,50],[-.8079374639317394,0,0])],[{kT:1.5277482066769152,accommodation:1},null,null,null,null,null],[2202196219]);assert.throws(()=>advance(b,2.9274226835020882),/endpoint/);
 });
+test('actual finite hot/cold wall sequence preserves signed heat and momentum ledger',()=>{
+ const s=init([2,100,100],[p(0,[1,50,50],[-1,0,0])],[{kT:4,accommodation:1},{kT:.25,accommodation:1},null,null,null,null],[42]);const a=advance(s,10);assert.equal(a.status,'complete');assert.equal(a.events.length,8);close(a.wallHeatIn[0],46.02049508368955);close(a.wallHeatIn[1],-45.724616918023344);assert.equal(a.energyResidual,0);assert.deepEqual(a.momentumResidual,[0,0,0]);assert.deepEqual(a.state.thermalSeeds,[1459594714]);
+});

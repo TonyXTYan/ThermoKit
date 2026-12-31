@@ -9,3 +9,4 @@ import ThermoKit.Molecular
 import ThermoKit.HardSpheres
 import ThermoKit.HardSpherePartition
 import ThermoKit.HardSphereEffusion
+import ThermoKit.MolecularThermalWall
