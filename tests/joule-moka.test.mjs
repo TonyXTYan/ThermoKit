@@ -59,6 +59,18 @@ test("In a large box the pot is larger too, and shut but for its funnel, whateve
   assert.ok(tall(large) > 1.6 * tall(usual) && tall(large) > 200, `${tall(large)} squares high, and ${tall(usual)}`);
 });
 
+test("Mist drifts out of the pot, and never fills the air far from it in one step", { timeout: 600000 }, () => {
+  // How much of what is behind the squares is hidden by mist, as the page draws it.
+  const veil = (box, its) => its.reduce((sum, i) => sum - Math.expm1(-15 * box.fog[i] / box.V * box.depth / 0.1), 0) / its.length;
+  for (const [W, H, fine, seed, steps] of [[80, 72, 1, 3, 1950], [52, 66, 2, 1, 1800]]) { // both flashed, at steps 1879 and 1745
+    const { box, step } = start("moka", { W, H, fine, seed }), far = Array.from({ length: 12 * box.w * fine }, (_, n) => box.at(n % box.w, 2 * fine + ((n / box.w) | 0)));
+    let was = veil(box, far), most = 0;
+    while (box.steps < steps) { step(); const now = veil(box, far); most = Math.max(most, now - was); was = now; }
+    assert.ok(most < 0.02, `${100 * most} % more of it is hidden after one step`);
+    assert.ok(Math.abs(box.energyCount().error) < 0.02, `${box.energyCount().error} J`);
+  }
+});
+
 test("The large moka pot makes coffee as well", { timeout: 600000 }, () => {
   const it = start("moka", { W: 150, H: 100, seed: 5 }), { box } = it, [x, up] = it.gauges[0], gauge = box.at(x, box.h - 1 - up), floor = box.h - 53 * 0.97;
   let grounds = 0, high = 0, kg = 0, first = 0;
