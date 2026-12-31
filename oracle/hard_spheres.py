@@ -38,11 +38,29 @@ def generate():
         o,q,j=exact_wall(box,r,m,x,v,t)
         rows.append([0,*box,r,m,*x,*v,t,*o,*q,*j])
     return rows
+def pairs():
+    rng=Random(44422);rows=[]
+    normals=[[F(3,5),F(4,5),F(0)],[F(2,3),F(2,3),F(1,3)],[F(3,13),F(4,13),F(12,13)]]
+    for k in range(180):
+        n=normals[k%3].copy();rng.shuffle(n);n=[x*rng.choice([-1,1]) for x in n]
+        r=F(1,2);ma=F(rng.randint(1,8),2);mb=F(rng.randint(1,8),2)
+        u=[-2*x for x in n];v=[F(0)]*3;t=F(rng.randint(1,8),8)
+        x=[F(10)+z*(1+2*t) for z in n];y=[F(10)]*3
+        j=-2*dot(sub(u,v),n)/(1/ma+1/mb)
+        up=[a+j*z/ma for a,z in zip(u,n)];vp=[a-j*z/mb for a,z in zip(v,n)]
+        # End after contact, avoiding endpoint ambiguity.
+        dt=t+F(1,16)
+        rows.append([ma,mb,r,*x,*y,*u,*v,dt,t,*up,*vp])
+    return rows
 def main():
     rows=generate(); lines=[' '.join(str(float(x)) for x in row) for row in rows]
     path=Path(__file__).with_name('hard-sphere-walls.txt')
     if '--write' in __import__('sys').argv:path.write_text('\n'.join(lines)+'\n')
     else:assert path.read_text()=='\n'.join(lines)+'\n'
+    plines=[' '.join(str(float(x)) for x in row) for row in pairs()]
+    pp=path.with_name('hard-sphere-pairs.txt')
+    if '--write' in __import__('sys').argv:pp.write_text('\n'.join(plines)+'\n')
+    else:assert pp.read_text()=='\n'.join(plines)+'\n'
     # Independent general vector impulse symbolic identities.
     ma,mb,j=sp.symbols('ma mb j',nonzero=True)
     u=sp.Matrix(sp.symbols('u0:3'));v=sp.Matrix(sp.symbols('v0:3'));n=sp.Matrix(sp.symbols('n0:3'))

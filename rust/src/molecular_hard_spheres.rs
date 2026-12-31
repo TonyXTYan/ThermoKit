@@ -81,6 +81,7 @@ pub fn advance(initial:&State,dt:f64,max_events:usize)->Checked<Advance>{
   let active:Vec<_>=cs.into_iter().filter(|c|c.t-first.t<=128.*E*c.t.max(first.t)&&touch.iter().any(|&x|same(x,*c))).collect();
   if active.iter().any(|&a|touch.iter().any(|&b|!same(a,b)&&share(a,b))){status=Status::Ambiguous;tie=touch;break}
   if active.is_empty(){status=Status::Ambiguous;tie=vec![first];break}
+  for &c in &touch{if active.iter().any(|&a|same(a,c)){continue}let p=&s.particles[c.i];if let Some(w)=c.wall{let k=w/2;if (if w%2==1{p.v[k]>0.}else{p.v[k]<0.})&&sign(&if w%2==1{sum(&diff(s.size[k],p.r),&[-p.x[k]])}else{diff(p.x[k],p.r)})<=0.{return Err("Unresolved rounded wall handoff")}}else if let Some(j)=c.j{let q=&s.particles[j];if sign(&radial(p,q,0.))<=0.&&approach(p,q)<0.{return Err("Unresolved rounded pair handoff")}}}
   if events.len()+active.len()>max_events{status=Status::Budget;break}
   for c in active{
    let p=&mut s.particles[c.i];let old=p.v;
@@ -94,6 +95,7 @@ pub fn advance(initial:&State,dt:f64,max_events:usize)->Checked<Advance>{
   }
   validate(&s)?;
  }
+ if status==Status::Complete&&dt>0.{for p in &s.particles{for k in 0..3{let v=p.v[k];if v!=0.&&sign(&if v>0.{sum(&diff(s.size[k],p.r),&[-p.x[k]])}else{diff(p.x[k],p.r)})<=0.{return Err("Unresolved outward wall endpoint")}}}for(i,a)in s.particles.iter().enumerate(){for b in s.particles.iter().skip(i+1){if sign(&radial(a,b,0.))<=0.&&approach(a,b)<0.{return Err("Unresolved approaching pair endpoint")}}}}
  validate(&s)?;let wi=wt.map(|o|o.iter().sum::<f64>());let boundary=bt.clone().map(|o|o.iter().sum::<f64>());let mut dp:[Vec<f64>;3]=std::array::from_fn(|_|vec![]);let mut de=vec![];for(a,b)in initial.particles.iter().zip(&s.particles){for k in 0..3{dp[k]=sum(&dp[k],&mul(&diff(b.v[k],a.v[k]),&[a.m]));de=sum(&de,&mul(&mul(&diff(b.v[k],a.v[k]),&sum(&[b.v[k]],&[a.v[k]])),&[a.m/2.]));}}
  let areas=[s.size[1]*s.size[2],s.size[0]*s.size[2],s.size[0]*s.size[1]];let pressure=if elapsed==0.{None}else{Some(std::array::from_fn(|i|if wi[i]==0.{0.}else{wi[i]/areas[i/2]/elapsed}))};
  if pressure.is_some_and(|p|!p.iter().all(|x|x.is_finite())){return Err("Unrepresentable pressure")}
@@ -121,5 +123,17 @@ pub fn observables(s:&State)->Checked<Vec<Group>>{
  let mut a=p(0,[5.+3./16.,5.+14./16.,5.+18./16.],[14.,-3.,0.]);let mut b=p(1,[5.;3],[0.;3]);a.r=23./32.;b.r=23./32.;assert!(advance(&state(vec![a,b]),0.01,100).unwrap().events.is_empty());}
  #[test]fn signed_ledger(){let mut a=p(0,[0.125,2.,2.],[-1e4,0.,0.]);let mut b=p(1,[0.125,3.,2.],[-1e-9,0.,0.]);let mut c=p(2,[99.875,4.,2.],[1e4,0.,0.]);a.m=1e4;b.m=1e-4;c.m=1e4;for q in [&mut a,&mut b,&mut c]{q.r=0.125}let tiny=b.m*b.v[0];for ps in [vec![a.clone(),b.clone(),c.clone()],vec![a.clone(),c.clone(),b.clone()],vec![b.clone(),a.clone(),c.clone()],vec![b.clone(),c.clone(),a.clone()],vec![c.clone(),a.clone(),b.clone()],vec![c,b,a]]{let s=State{size:[100.;3],t:0.,particles:ps};assert_eq!(observables(&s).unwrap()[0].momentum[0],tiny);let r=advance(&s,1e-5,100).unwrap();assert_eq!(r.boundary_momentum[0],-2.*tiny);assert_eq!(r.momentum_residual[0],0.);}}
  #[test]fn clock(){let mut s=state(vec![p(0,[5.;3],[0.;3])]);s.t=1e8;s.particles[0].flight_time=1e8;assert!(advance(&s,1.,100).is_err());s.t=1e7;s.particles[0].flight_time=1e7;assert!(advance(&s,1e-12,100).is_err());assert!(advance(&s,0.,100).is_ok());}
+ #[test]fn rounded_resume(){let mut a=p(0,[0.875-E/2.,0.5,0.5],[E/4.,0.,0.]);a.r=0.125;let s=State{size:[1.;3],t:0.,particles:vec![a]};assert!(advance(&s,1.25,100).is_err());}
+ #[test]fn pairs(){for line in include_str!("../../oracle/hard-sphere-pairs.txt").lines(){let a:Vec<f64>=line.split_whitespace().map(|v|v.parse().unwrap()).collect();let mut p=p(0,[a[3],a[4],a[5]],[a[9],a[10],a[11]]);let q=Sphere{id:1,species:0,m:a[1],r:a[2],x:[a[6],a[7],a[8]],v:[a[12],a[13],a[14]],flight_length:0.,flight_time:0.,flight_known:false};p.m=a[0];p.r=a[2];let s=State{size:[20.;3],t:0.,particles:vec![p,q]};let r=advance(&s,a[15],100).unwrap();assert_eq!(r.status,Status::Complete);assert_eq!(r.events.len(),1);assert!((r.events[0].time-a[16]).abs()<1e-12);for(x,y)in r.state.particles[0].v.into_iter().chain(r.state.particles[1].v).zip(&a[17..]){assert!((x-y).abs()<1e-12)}assert!(r.energy_change.abs()<1e-10)}}
+ #[test]fn censoring(){let s=state(vec![p(0,[2.,5.,5.],[1.,0.,0.]),p(1,[5.,5.,5.],[0.;3])]);let a=advance(&s,15.,100).unwrap();let g=&flight_summary(&a.state,&a.flights).unwrap()[0];assert_eq!((g.left_censored,g.complete,g.right_censored,g.double_censored),(2,2,2,0));assert!(g.mean_free_path.unwrap()>0.)}
+ #[test]fn rounded_pair_handoff(){let mut a=p(0,[0.75-E/2.,1.,1.],[E/4.,0.,0.]);let mut b=p(1,[1.;3],[0.;3]);let mut c=p(2,[0.625,0.25,1.75],[1.,0.,0.]);for q in [&mut a,&mut b,&mut c]{q.r=0.125}let s=State{size:[2.;3],t:0.,particles:vec![a.clone(),b.clone()]};assert!(advance(&s,1.25,100).is_err());let s=State{size:[2.;3],t:0.,particles:vec![a,b,c]};assert!(advance(&s,1.5,100).is_err());}
  #[test]fn grazing(){assert!(advance(&state(vec![p(0,[2.,4.,5.],[1.,0.,0.]),p(1,[5.;3],[0.;3])]),4.,100).is_err());}
+}
+#[derive(Clone,Debug,Default)]
+pub struct FlightSummary{pub species:u8,pub complete:usize,pub left_censored:usize,pub right_censored:usize,pub double_censored:usize,pub complete_distance:f64,pub complete_time:f64,pub mean_free_path:Option<f64>,pub mean_free_time:Option<f64>}
+pub fn flight_summary(s:&State,flights:&[Flight])->Checked<Vec<FlightSummary>>{
+ validate(s)?;let mut groups=std::collections::BTreeMap::new();
+ for f in flights{if !bound(f.length,0.,1e12)||!bound(f.time,0.,1e8){return Err("Invalid flight record")}let g=groups.entry(f.species).or_insert(FlightSummary{species:f.species,..Default::default()});if f.complete{g.complete+=1;g.complete_distance+=f.length;g.complete_time+=f.time}else{g.left_censored+=1}}
+ for p in &s.particles{let g=groups.entry(p.species).or_insert(FlightSummary{species:p.species,..Default::default()});if p.flight_known{g.right_censored+=1}else{g.double_censored+=1}}
+ Ok(groups.into_values().map(|mut g|{if g.complete>0{g.mean_free_path=Some(g.complete_distance/g.complete as f64);g.mean_free_time=Some(g.complete_time/g.complete as f64)}g}).collect())
 }

@@ -105,6 +105,7 @@ export function advanceHardSpheres(initial,dt,maxEvents=10000){
   // just beyond the interval is accepted only if within the geometry band.
   if(conflict){status='ambiguous';tie=touching;break}
   if(!active.length){status='ambiguous';tie=[first];break}
+  for(const c of touching){if(active.some(a=>same(a,c)))continue;const p=s.particles[c.i];if(c.j<0){const k=c.wall>>1,w=c.wall%2;if((w?p.v[k]>0:p.v[k]<0)&&esign(w?sum(diff(s.box[k],p.r),[-p.x[k]]):diff(p.x[k],p.r))<=0)throw new RangeError('Unresolved rounded wall handoff')}else{const q=s.particles[c.j];if(esign(radial(p,q,0))<=0&&approach(p,q)<0)throw new RangeError('Unresolved rounded pair handoff')}}
   if(events.length+active.length>maxEvents){status='budget';break}
   for(const c of active){
    const p=s.particles[c.i],v=p.v;
@@ -117,6 +118,7 @@ export function advanceHardSpheres(initial,dt,maxEvents=10000){
   }
   validate(s);
  }
+ if(status==='complete'&&dt>0){for(let i=0;i<s.particles.length;i++){const p=s.particles[i];for(let k=0;k<3;k++){const v=p.v[k];if(v!==0)require(esign(v>0?sum(diff(s.box[k],p.r),[-p.x[k]]):diff(p.x[k],p.r))>0,'Unresolved outward wall endpoint; rescale or shorten step')}}for(let i=0;i<s.particles.length;i++)for(let j=i+1;j<s.particles.length;j++){const a=s.particles[i],b=s.particles[j];require(esign(radial(a,b,0))>0||approach(a,b)>=0,'Unresolved approaching pair endpoint')}}
  validate(s);const wallImpulse=wallTerms.map(val),boundary=boundaryTerms.map(val),deltaP=[[],[],[]];let deltaE=[];for(let i=0;i<s.particles.length;i++){const a=initial.particles[i],b=s.particles[i];for(let k=0;k<3;k++){deltaP[k]=sum(deltaP[k],mul(diff(b.v[k],a.v[k]),[a.m]));deltaE=sum(deltaE,mul(mul(diff(b.v[k],a.v[k]),sum([b.v[k]],[a.v[k]])),[a.m/2]));}}
  const areas=[s.box[1]*s.box[2],s.box[0]*s.box[2],s.box[0]*s.box[1]];
  const pressure=elapsed===0?null:wallImpulse.map((x,i)=>x===0?0:x/areas[i>>1]/elapsed);
@@ -127,4 +129,13 @@ export function hardSphereObservables(s){
  validate(s);const groups=new Map();
  for(const p of s.particles){const g=groups.get(p.species)??{species:p.species,count:0,mass:0,energy:0,momentumTerms:[[],[],[]],speeds:[]};g.count++;g.mass+=p.m;g.energy+=p.m*dot(p.v,p.v)/2;g.speeds.push(norm(p.v));for(let k=0;k<3;k++)g.momentumTerms[k]=sum(g.momentumTerms[k],prod(p.m,p.v[k]));groups.set(p.species,g)}
  return [...groups.values()].sort((a,b)=>a.species-b.species).map(({momentumTerms,...g})=>({...g,momentum:momentumTerms.map(val),kTInertial:2*g.energy/(3*g.count)}));
+}
+// Completed intermolecular paths only. First observed collision closes a
+// left-censored path; currently active paths are right-censored and excluded.
+export function hardSphereFlightSummary(s,flights){
+ validate(s);require(dense(flights),'Expected dense flight records');
+ const groups=new Map(),get=k=>{if(!groups.has(k))groups.set(k,{species:k,complete:0,leftCensored:0,rightCensored:0,doubleCensored:0,completeDistance:0,completeTime:0});return groups.get(k)};
+ for(const f of flights){require(f&&Number.isInteger(f.species)&&bound(f.species,0,255)&&bound(f.length,0,1e12)&&bound(f.time,0,1e8)&&typeof f.complete==='boolean','Invalid flight record');const g=get(f.species);if(f.complete){g.complete++;g.completeDistance+=f.length;g.completeTime+=f.time}else g.leftCensored++}
+ for(const p of s.particles){const g=get(p.species);if(p.flightKnown)g.rightCensored++;else g.doubleCensored++}
+ return [...groups.values()].sort((a,b)=>a.species-b.species).map(g=>({...g,meanFreePath:g.complete?g.completeDistance/g.complete:null,meanFreeTime:g.complete?g.completeTime/g.complete:null}));
 }

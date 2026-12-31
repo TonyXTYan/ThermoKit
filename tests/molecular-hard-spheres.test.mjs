@@ -29,3 +29,12 @@ test('signed boundary and species momentum retain representable tiny terms',()=>
 });
 
 test('nonrepresentable clock and out-of-range returned state refuse',()=>{const s=init([10,10,10],[p(0,[5,5,5],[0,0,0])]);s.t=1e8;s.particles[0].flightTime=1e8;assert.throws(()=>advance(s,1));s.t=1e7;s.particles[0].flightTime=1e7;assert.throws(()=>advance(s,1e-12));assert.equal(advance(s,0).elapsed,0)});
+import {hardSphereFlightSummary} from '../js/molecular-hard-spheres.js';
+test('completed flight averages do not include censored paths',()=>{let a=advance(init([10,10,10],[p(0,[2,5,5],[1,0,0]),{...p(1,[5,5,5],[0,0,0]),species:0}]),15);let g=hardSphereFlightSummary(a.state,a.flights)[0];assert.equal(g.leftCensored,2);assert.equal(g.complete,2);assert.equal(g.rightCensored,2);assert.ok(g.meanFreePath>0);assert.equal(g.doubleCensored,0)});
+test('interior point rounded to outward wall or approaching pair cannot resume falsely',()=>{
+ const s=init([1,1,1],[p(0,[.875-2**-53,.5,.5],[2**-54,0,0],1,.125)]);
+ assert.throws(()=>advance(s,1.25),/outward wall endpoint/);
+ const a=p(0,[.75-2**-53,1,1],[2**-54,0,0],1,.125),b=p(1,[1,1,1],[0,0,0],1,.125),c=p(2,[.625,.25,1.75],[1,0,0],1,.125);
+ assert.throws(()=>advance(init([2,2,2],[a,b]),1.25),/pair endpoint/);assert.throws(()=>advance(init([2,2,2],[a,b,c]),1.5),/pair handoff/);
+});
+test('independent rational normal/mass 3D oblique pair exchange',()=>{const rows=fs.readFileSync(new URL('../oracle/hard-sphere-pairs.txt',import.meta.url),'utf8').trim().split('\n').map(s=>s.split(' ').map(Number));for(const a of rows){const [ma,mb,r]=a,s=init([20,20,20],[p(0,a.slice(3,6),a.slice(9,12),ma,r),p(1,a.slice(6,9),a.slice(12,15),mb,r)]),out=advance(s,a[15]);assert.equal(out.status,'complete');assert.equal(out.events.length,1);assert.ok(Math.abs(out.events[0].time-a[16])<1e-12);assert.ok([...out.state.particles[0].v,...out.state.particles[1].v].every((x,i)=>Math.abs(x-a[17+i])<1e-12));assert.ok(Math.abs(out.energyChange)<1e-10)}});
