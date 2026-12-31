@@ -49,7 +49,7 @@ export function victorMeyerTransient(settings={}){
  const collectionFraction=f.converted===0?0:f.collected/f.converted;
  // Parent bounded inference deliberately refuses recovery fractions <1e-12.
  if(blankCorrectedVolume!==null&&blankCorrectedVolume>=floor&&f.converted>=1e-12&&collectionFraction>=1e-12){
-  inference=victorMeyerInfer({...settings,hotTemperature,vaporizedFraction:Math.min(1,f.converted),collectionFraction:Math.min(1,collectionFraction),collectionVolume:blankCorrectedVolume});
+  inference=victorMeyerInfer({...settings,hotTemperature,vaporizedFraction:Math.min(1,f.converted),collectionFraction:Math.min(1,collectionFraction),collectionVolume:blankCorrectedVolume,uncertainty:{}});
  }
  return {...o,fractions:f,initialAmount:n,condensedAmount,vapourAmount,collectedAmount,lostAmount,amountResidual:(condensedAmount+vapourAmount+collectedAmount+lostAmount)-n,
  hotTemperature,deltaHot,hotTemperatureRiseStatus:deltaHot===0?'exact-zero':hotTemperature===o.initialHotTemperature?'analytic-only':'stored-visible',collectionTemperature:base.collectionTemperature,dryGasPressure:base.dryGasPressure,gasPressure:base.gasPressure,waterPartialPressure:base.waterPartialPressure,
