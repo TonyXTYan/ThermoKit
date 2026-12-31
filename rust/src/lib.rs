@@ -6,6 +6,7 @@
 //! do not implement the animations, control schedules or a general flow solver.
 
 pub mod cycles;
+pub mod finite_hard_wall_spectrum;
 pub mod flow;
 pub mod gas;
 pub mod lattice;
