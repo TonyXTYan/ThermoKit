@@ -24,6 +24,7 @@ batch selector 3 is Q3, a partial trace of a quantum state.
   corresponding definitions for E1–E4, K1–K4, F1–F4 and H1–H5 in natural units.
 
 - [Massive continuum gas reference](massive-continuum-quantum-gas.md) defines reduced density, generalized pressure units and thermodynamic-limit regimes.
+- [Continuum fixed-density response](continuum-fixed-density-response.md): Cv, Cp, Helmholtz, compressibility and singular ideal Bose response.
 
 ## Worked examples
 
