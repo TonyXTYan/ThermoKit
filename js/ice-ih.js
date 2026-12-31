@@ -1,7 +1,7 @@
 // Complete Ice Ih Gibbs equation, IAPWS R10-06(2009), Tables 1–4.
 // International Association for the Properties of Water and Steam.
 // https://iapws.org/public/documents/S1atB/Ice-Rev2009.pdf
-import {ICE_TRIPLE_T,ICE_TRIPLE_P,iceIhMeltingPressure,iceIhSublimationPressure,waterIcePhaseReference} from './ice-ih-boundaries.js';
+import {ICE_TRIPLE_T,ICE_TRIPLE_P,iceIhMeltingPressure,iceIhSublimationPressure,iceIhBoundaryTemperature,waterIcePhaseReference} from './ice-ih-boundaries.js';
 const Tt=ICE_TRIPLE_T,Pt=ICE_TRIPLE_P,P0=101325;
 const g0=[-632020.233335886,.655022213658955,-1.89369929326131e-8,3.39746123271053e-15,-5.56464869058991e-22];
 const s0=-3327.33756492168,t1=[.0368017112855051,.0510878114959572],t2=[.337315741065416,.335449415919309];
@@ -70,4 +70,38 @@ export function iceIhGibbsCoexistence(T,kind){
 export function iceIhTripleComparison(){
  const c=iapws95Coexistence(Tt),ice=iceIhState(Tt,c.pressure);
  return {T:Tt,pressure:c.pressure,referencePressure:ICE_TRIPLE_P,ice,liquid:c.liquid,vapour:c.vapour,liquidMinusIce:c.liquid.gibbs-ice.gibbs,vapourMinusIce:c.vapour.gibbs-ice.gibbs,liquidMinusVapour:c.gibbsResidual,model:'IAPWS-equations-triple-comparison'};
+}
+
+// Actual inverse: temperature root of the same two Gibbs potentials at a
+// fixed pressure, not the published correlation inverse. Correlation band
+// is used only to limit the below-triple fluid evaluations.
+export function iceIhGibbsBoundaryTemperature(pressure,kind){
+ check(kind==='melting'||kind==='sublimation','Expected Ice Ih coexistence kind');
+ const phase=kind==='melting'?'liquid':'vapour',minT=kind==='melting'?266:230,curve=kind==='melting'?iceIhMeltingPressure:iceIhSublimationPressure;
+ const p0=curve(minT).pressure,p1=curve(Tt).pressure,minP=Math.min(p0,p1),maxP=Math.max(p0,p1);
+ check(bounded(pressure,.98*minP,Math.min(1.02*maxP,1e8)),'Pressure outside actual Ice Ih Gibbs inverse corridor');
+ const clamp=p=>Math.min(maxP,Math.max(minP,p)),aT=iceIhBoundaryTemperature(clamp(pressure/1.01),kind).state.T,bT=iceIhBoundaryTemperature(clamp(pressure/.99),kind).state.T;
+ let lo=Math.min(aT,bT),hi=Math.max(aT,bT),densityPolishCount=0;
+ function evaluate(T){
+  const root=iapws95IceBoundaryDensity(T,pressure,phase),ice=iceIhState(T,pressure),fluid=root.state,deltaG=fluid.gibbs-ice.gibbs,latentEntropy=fluid.entropy-ice.entropy,deltaV=1/fluid.rho-ice.specificVolume;
+  check(latentEntropy>0&&(kind==='melting'?deltaV<0:deltaV>0),'Unexpected Gibbs temperature derivative or phase-volume sign');
+  if(root.status==='resolved-polished-bracket')densityPolishCount++;
+  return {T,ice,fluid,deltaG,latentEntropy,deltaV,fluidPressureResidual:root.pressureResidual,fluidDensityBracket:root.bracket,fluidDensityStatus:root.status};
+ }
+ let a=evaluate(lo),b=evaluate(hi),iterations=0,endpoint=false;
+ if(a.deltaG<0||b.deltaG>0){
+  const candidate=Math.abs(a.deltaG)<Math.abs(b.deltaG)?a:b;
+  check((candidate.T===minT||candidate.T===Tt)&&Math.abs(candidate.deltaG)<=1e-7,'Temperature Gibbs equality not numerically bracketed');
+  lo=hi=candidate.T;a=b=candidate;endpoint=true;
+ }
+ if(lo===hi)endpoint=true;
+ if(!endpoint)for(;iterations<80;iterations++){
+  const mid=lo+(hi-lo)/2;if(mid===lo||mid===hi)break;const q=evaluate(mid);
+  if(q.deltaG>=0){lo=mid;a=q}else{hi=mid;b=q}
+  if(Math.abs(q.deltaG)<=1e-7&&hi-lo<=1e-9)break;
+ }
+ const best=Math.abs(a.deltaG)<Math.abs(b.deltaG)?a:b;
+ check(Math.abs(best.deltaG)<=1e-5,'Temperature Gibbs equality unresolved');
+ const referenceTemperature=bounded(pressure,minP,maxP)?iceIhBoundaryTemperature(pressure,kind).state.T:null;
+ return {...best,pressure,kind,referenceTemperature,fluidPressureNumericalTolerance:Math.max(3e-5,2e-11*pressure),fluidPressureComparisonTolerance:Math.max(1e-4,2e-11*pressure),densityPolishCount,latentEnthalpy:best.fluid.enthalpy-best.ice.enthalpy,dpdt:best.latentEntropy/best.deltaV,temperatureBracket:[lo,hi],iterations,status:endpoint?'numerical-endpoint-compatible':'resolved-numerical-Gibbs-equality-temperature',model:'IAPWS-R10-06-2009+R6-95-2018'};
 }

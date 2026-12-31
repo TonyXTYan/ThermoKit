@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {iceIhState,iceIhGibbsCoexistence,iceIhTripleComparison} from '../js/ice-ih.js';
+import {iceIhState,iceIhGibbsCoexistence,iceIhTripleComparison,iceIhGibbsBoundaryTemperature} from '../js/ice-ih.js';
 import {iceIhMeltingPressure as melt,iceIhSublimationPressure as sub,iceIhBoundaryTemperature as inverse,waterIcePhaseReference as phase,ICE_TRIPLE_P,ICE_NUMERICAL_TRIPLE_P} from '../js/ice-ih-boundaries.js';
 import {iapws95WaterState,iapws95DensityAtPressure,iapws95IceBoundaryDensity} from '../js/iapws95-water.js';
 const close=(a,b,t=1e-8,abs=0)=>assert.ok(Math.abs(a-b)<=Math.max(abs,t*Math.abs(b)),`${a} != ${b}`);
@@ -48,4 +48,11 @@ test('802 actual boundary trace with near-triple inner density polishing guard',
  for(const [kind,T] of pts){const a=iceIhGibbsCoexistence(T,kind);assert.ok(Math.abs(a.deltaG)<=1e-5&&Math.abs(a.fluidPressureResidual)<=a.fluidPressureNumericalTolerance);assert.ok(a.fluid.rho>=a.fluidDensityBracket[0]&&a.fluid.rho<=a.fluidDensityBracket[1]);polished+=a.densityPolishCount;}
  assert.ok(polished>0);
  for(const T of [273.06,273.0635,273.064,273.0735,273.0745,273.075])assert.ok(Math.abs(iceIhGibbsCoexistence(T,'melting').deltaG)<=1e-5);
+});
+test('actual 1-atm Gibbs melting inverse is independent of reference correlation inverse',()=>{
+ const a=iceIhGibbsBoundaryTemperature(101325,'melting');close(a.T,273.1525192654,0,2e-9);close(a.referenceTemperature,273.15251907977,0,2e-10);assert.notEqual(a.T,a.referenceTemperature);assert.equal(a.pressure,101325);assert.ok(Math.abs(a.deltaG)<=1e-5&&Math.abs(a.fluidPressureResidual)<=a.fluidPressureNumericalTolerance);
+ for(const [p,k] of [[1e7,'melting'],[100,'sublimation'],[10,'sublimation'],[ICE_NUMERICAL_TRIPLE_P,'melting'],[ICE_NUMERICAL_TRIPLE_P,'sublimation']]){
+  const z=iceIhGibbsBoundaryTemperature(p,k);assert.ok(Math.abs(z.deltaG)<=1e-5&&Math.abs(z.fluidPressureResidual)<=z.fluidPressureNumericalTolerance);assert.ok(z.T>=z.temperatureBracket[0]&&z.T<=z.temperatureBracket[1]);close(iceIhGibbsCoexistence(z.T,k).pressure,p,2e-10,k==='melting'?.004:1e-7);
+ }
+ assert.throws(()=>iceIhGibbsBoundaryTemperature(1,'melting'));assert.throws(()=>iceIhGibbsBoundaryTemperature(1e-10,'sublimation'));
 });

@@ -97,6 +97,18 @@ theorem gibbs_refine_sign (melting : Bool) (difference : Rat → Rat) (lo hi : R
     0≤oriented melting (difference (gibbsRefine melting difference lo hi n).2) :=
   Iapws95Water.refine_sign (fun p=>oriented melting (difference p)) 0 lo hi n hlo hhi
 
+-- At fixed pressure, d(Δg)/dT = -Δs < 0; the actual temperature
+-- inverse uses the same oriented rational bracket recurrence.
+theorem temperature_refine_sign (difference : Rat → Rat) (lo hi : Rat) (n : Nat)
+    (hlo : 0 ≤ difference lo) (hhi : difference hi ≤ 0) :
+    0 ≤ difference (gibbsRefine true difference lo hi n).1 ∧
+    difference (gibbsRefine true difference lo hi n).2 ≤ 0 := by
+  have h1 : oriented true (difference lo)≤0 := by simp [oriented];grind
+  have h2 : 0≤oriented true (difference hi) := by simp [oriented];grind
+  have hr := gibbs_refine_sign true difference lo hi n h1 h2
+  simp [oriented] at hr
+  grind
+
 theorem melt_slope_sign (ds dv : Rat) (hs : 0<ds) (hv : dv<0) : ds/dv<0 := by
   have h : 0< -dv := by grind
   have h2 : 0 < ds/(-dv) := (Rat.lt_div_iff h).2 (by grind)

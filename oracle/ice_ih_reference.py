@@ -87,7 +87,29 @@ def validate_runtime():
     root=Path(__file__).resolve().parent.parent
     result=json.loads(subprocess.check_output(['node','--input-type=module','-e',code],cwd=root,text=True))
     print('Actual JS intermediate density polishes',result['count']);check_stored(result['selected'])
+def validate_inverse():
+    import subprocess,json
+    code="""import {iceIhGibbsBoundaryTemperature as t} from './js/ice-ih.js';
+    const pts=[[101325,'melting'],[1e7,'melting'],[100,'sublimation'],[10,'sublimation'],[611.654771007894,'melting'],[611.654771007894,'sublimation']];
+    console.log(JSON.stringify(pts.map(([p,k])=>{const a=t(p,k);return [p,k,a.T,a.fluid.rho,a.referenceTemperature,a.fluidPressureComparisonTolerance]})))"""
+    root=Path(__file__).resolve().parent.parent
+    values=json.loads(subprocess.check_output(['node','--input-type=module','-e',code],cwd=root,text=True))
+    for p,k,t,rho,rt,tol in values:
+        P=M(p)
+        def residual(T,r):
+            pf,gf=p_and_g(T,r)
+            return (pf-P)/(R*T*322),(gf-g_ice(T,P))/(R*T)
+        true_t,true_r=mp.findroot(residual,(M(t),M(rho)),tol=M('1e-55'),verify=True)
+        pf,gf=p_and_g(M(t),M(rho));gi=g_ice(M(t),P)
+        assert abs(true_t-M(t))<=M('1e-9') and abs(pf-P)<=tol and abs(gf-gi)<=1e-5
+        if p==101325:
+            tr=mp.findroot(lambda T:melt(T)-P,M(rt),tol=M('1e-55'))
+            assert abs(tr-M(rt))<=M('1e-10')
+            print('1 atm independent exact-decimal T',mp.nstr(true_t,25),'correlation T',mp.nstr(tr,25),'actual stored-density residuals',float(pf-P),float(gf-gi))
+    print(len(values),'fixed-pressure two-EOS independent inverse roots pass')
 if __name__=='__main__':
+    if '--validate-inverse' in sys.argv:
+        validate_inverse();sys.exit(0)
     if '--validate-runtime' in sys.argv:
         validate_runtime();sys.exit(0)
     data=fixtures();path=Path(__file__).with_name('ice-ih-fixtures.txt')

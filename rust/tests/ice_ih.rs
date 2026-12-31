@@ -47,3 +47,11 @@ fn dense_trace(){
  println!("{polished} intermediate density polishes");
  for t in [273.06,273.0635,273.064,273.0735,273.0745,273.075]{assert!(ice_ih_gibbs_coexistence(t,IceBoundaryKind::Melting).unwrap().delta_g.abs()<=1e-5);}
 }
+#[test]
+fn actual_temperature_inverse(){
+ let a=ice_ih_gibbs_boundary_temperature(101325.,IceBoundaryKind::Melting).unwrap();close(a.t,273.1525192654,0.,2e-9);close(a.reference_temperature.unwrap(),273.15251907977,0.,2e-10);assert_ne!(a.t,a.reference_temperature.unwrap());assert_eq!(a.pressure,101325.);assert!(a.delta_g.abs()<=1e-5&&a.fluid_pressure_residual.abs()<=a.fluid_pressure_numerical_tolerance);println!("1-atm inverse T={:.17e} referenceT={:.17e} deltaG={:.17e} fluidDeltaP={:.17e}",a.t,a.reference_temperature.unwrap(),a.delta_g,a.fluid_pressure_residual);
+ for(p,k)in[(1e7,IceBoundaryKind::Melting),(100.,IceBoundaryKind::Sublimation),(10.,IceBoundaryKind::Sublimation),(ICE_NUMERICAL_TRIPLE_P,IceBoundaryKind::Melting),(ICE_NUMERICAL_TRIPLE_P,IceBoundaryKind::Sublimation)]{
+  let z=ice_ih_gibbs_boundary_temperature(p,k).unwrap();assert!(z.delta_g.abs()<=1e-5&&z.fluid_pressure_residual.abs()<=z.fluid_pressure_numerical_tolerance);assert!(z.temperature_bracket[0]<=z.t&&z.t<=z.temperature_bracket[1]);close(ice_ih_gibbs_coexistence(z.t,k).unwrap().pressure,p,2e-10,if k==IceBoundaryKind::Melting{0.004}else{1e-7});
+ }
+ assert!(ice_ih_gibbs_boundary_temperature(1.,IceBoundaryKind::Melting).is_err());assert!(ice_ih_gibbs_boundary_temperature(1e-10,IceBoundaryKind::Sublimation).is_err());
+}

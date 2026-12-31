@@ -1,7 +1,7 @@
 //! Complete Ice Ih Gibbs R10-06(2009), Tables 1–4, IAPWS-95 reference.
 //! International Association for the Properties of Water and Steam.
 //! https://iapws.org/public/documents/S1atB/Ice-Rev2009.pdf
-use crate::ice_ih_boundaries::{ICE_TRIPLE_T,ICE_TRIPLE_P,IceBoundaryKind,ice_ih_melting_pressure,ice_ih_sublimation_pressure,water_ice_phase_reference};
+use crate::ice_ih_boundaries::{ICE_TRIPLE_T,ICE_TRIPLE_P,IceBoundaryKind,ice_ih_melting_pressure,ice_ih_sublimation_pressure,ice_ih_boundary_temperature,water_ice_phase_reference};
 use crate::iapws95_water::{iapws95_ice_boundary_density,iapws95_coexistence,WaterBranch,WaterState};
 const TT:f64=ICE_TRIPLE_T;const PT:f64=ICE_TRIPLE_P;const P0:f64=101325.;
 const G0:[f64;5]=[-632020.233335886,0.655022213658955,-1.89369929326131e-8,3.39746123271053e-15,-5.56464869058991e-22];const S0:f64= -3327.33756492168;
@@ -55,4 +55,28 @@ pub fn ice_ih_gibbs_coexistence(t:f64,kind:IceBoundaryKind)->Checked<IceCoexiste
 pub fn ice_ih_triple_comparison()->Checked<TripleComparison>{
  let c=iapws95_coexistence(TT)?;let ice=ice_ih_state(TT,c.pressure)?;
  Ok(TripleComparison{t:TT,pressure:c.pressure,reference_pressure:PT,ice,liquid:c.liquid,vapour:c.vapour,liquid_minus_ice:c.liquid.gibbs-ice.gibbs,vapour_minus_ice:c.vapour.gibbs-ice.gibbs,liquid_minus_vapour:c.gibbs_residual,model:"IAPWS-equations-triple-comparison"})
+}
+/// Actual fixed-pressure temperature Gibbs root, distinct from the official
+/// correlation inverse. New boundary-only fluid corridor applies at each T.
+#[derive(Clone,Copy,Debug)]pub struct IceTemperatureRoot{
+ pub t:f64,pub pressure:f64,pub kind:IceBoundaryKind,pub ice:IceState,pub fluid:WaterState,pub delta_g:f64,pub latent_entropy:f64,pub latent_enthalpy:f64,pub delta_v:f64,pub dpdt:f64,pub fluid_pressure_residual:f64,pub fluid_pressure_numerical_tolerance:f64,pub fluid_pressure_comparison_tolerance:f64,pub fluid_density_bracket:[f64;2],pub fluid_density_status:&'static str,pub density_polish_count:usize,pub reference_temperature:Option<f64>,pub temperature_bracket:[f64;2],pub iterations:usize,pub status:&'static str,pub model:&'static str
+}
+#[derive(Clone,Copy)]struct TPoint{t:f64,ice:IceState,fluid:WaterState,delta_g:f64,latent_entropy:f64,delta_v:f64,fluid_pressure_residual:f64,fluid_density_bracket:[f64;2],fluid_density_status:&'static str}
+pub fn ice_ih_gibbs_boundary_temperature(pressure:f64,kind:IceBoundaryKind)->Checked<IceTemperatureRoot>{
+ let melting=kind==IceBoundaryKind::Melting;let phase=if melting{WaterBranch::Liquid}else{WaterBranch::Vapour};let min_t=if melting{266.}else{230.};let curve=if melting{ice_ih_melting_pressure}else{ice_ih_sublimation_pressure};
+ let p0=curve(min_t)?.pressure;let p1=curve(TT)?.pressure;let min_p=p0.min(p1);let max_p=p0.max(p1);
+ if !bounded(pressure,0.98*min_p,(1.02*max_p).min(1e8)){return Err("Pressure outside actual Ice Ih Gibbs inverse corridor")}
+ let at=ice_ih_boundary_temperature((pressure/1.01).clamp(min_p,max_p),kind)?.state.t;let bt=ice_ih_boundary_temperature((pressure/0.99).clamp(min_p,max_p),kind)?.state.t;
+ let mut lo=at.min(bt);let mut hi=at.max(bt);let mut density_polish_count=0;
+ let mut evaluate=|t:f64|->Checked<TPoint>{let root=iapws95_ice_boundary_density(t,pressure,phase)?;let ice=ice_ih_state(t,pressure)?;let fluid=root.state;let delta_g=fluid.gibbs-ice.gibbs;let latent_entropy=fluid.entropy-ice.entropy;let delta_v=1./fluid.rho-ice.specific_volume;
+  if !(latent_entropy>0.&&(if melting{delta_v<0.}else{delta_v>0.})){return Err("Unexpected Gibbs temperature derivative or phase-volume sign")}
+  if root.status=="resolved-polished-bracket"{density_polish_count+=1}
+  Ok(TPoint{t,ice,fluid,delta_g,latent_entropy,delta_v,fluid_pressure_residual:root.pressure_residual,fluid_density_bracket:root.bracket,fluid_density_status:root.status})};
+ let(mut a,mut b)=(evaluate(lo)?,evaluate(hi)?);let mut iterations=0;let mut endpoint=false;
+ if a.delta_g<0.||b.delta_g>0.{let candidate=if a.delta_g.abs()<b.delta_g.abs(){a}else{b};if !(candidate.t==min_t||candidate.t==TT)||candidate.delta_g.abs()>1e-7{return Err("Temperature Gibbs equality not numerically bracketed")}lo=candidate.t;hi=candidate.t;a=candidate;b=candidate;endpoint=true}
+ if lo==hi{endpoint=true;}
+ if !endpoint{while iterations<80{let mid=lo+(hi-lo)/2.;if mid==lo||mid==hi{break}let q=evaluate(mid)?;if q.delta_g>=0.{lo=mid;a=q}else{hi=mid;b=q}iterations+=1;if q.delta_g.abs()<=1e-7&&hi-lo<=1e-9{break}}}
+ let best=if a.delta_g.abs()<b.delta_g.abs(){a}else{b};if best.delta_g.abs()>1e-5{return Err("Temperature Gibbs equality unresolved")}
+ let reference_temperature=if bounded(pressure,min_p,max_p){Some(ice_ih_boundary_temperature(pressure,kind)?.state.t)}else{None};
+ Ok(IceTemperatureRoot{t:best.t,pressure,kind,ice:best.ice,fluid:best.fluid,delta_g:best.delta_g,latent_entropy:best.latent_entropy,latent_enthalpy:best.fluid.enthalpy-best.ice.enthalpy,delta_v:best.delta_v,dpdt:best.latent_entropy/best.delta_v,fluid_pressure_residual:best.fluid_pressure_residual,fluid_pressure_numerical_tolerance:3e-5_f64.max(2e-11*pressure),fluid_pressure_comparison_tolerance:1e-4_f64.max(2e-11*pressure),fluid_density_bracket:best.fluid_density_bracket,fluid_density_status:best.fluid_density_status,density_polish_count,reference_temperature,temperature_bracket:[lo,hi],iterations,status:if endpoint{"numerical-endpoint-compatible"}else{"resolved-numerical-Gibbs-equality-temperature"},model:"IAPWS-R10-06-2009+R6-95-2018"})
 }
