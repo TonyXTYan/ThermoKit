@@ -32,25 +32,27 @@ function speciesState(spec,L,R,kT,t){
  // Preserve exact stored-input unbiased allocation residual, including
  // exactly proportional volumes/initial probability.
  const d0=bias===0?expansion([...twoProduct(p0,L),...twoProduct(p0,R),-L])/(L+R):lam>=0?qr-r0:p0-q;
- const margin=256*Number.EPSILON*(1+Math.abs(lam))*Math.min(Math.max(p0,q),Math.max(r0,qr));
+ const margin=4096*Number.EPSILON*(1+Math.abs(lam))*Math.min(Math.max(p0,q),Math.max(r0,qr));
  const resolved=bias===0||Math.abs(d0)>margin,dt=d0*decay;
- const p=p0*decay+q*a,r=r0*decay+qr*a;
+ const unchanged=z===0||(resolved&&d0===0);
+ const p=unchanged?p0:p0*decay+q*a,r=unchanged?r0:r0*decay+qr*a;
  const gap=(P,R,D)=>n*kT*(klTerm(P,q,D)+klTerm(R,qr,-D));
  const g0=n===0?0:resolved?gap(p0,r0,d0):null,g1=n===0?0:resolved?gap(p,r,dt):null;
  const rawLoss=g0===null||g1===null?null:g0-g1;
- const loss=n===0||z===0||(resolved&&d0===0)?0:rawLoss!==null&&rawLoss>256*Number.EPSILON*(g0+g1)?rawLoss:null;
+ let loss=n===0||z===0||(resolved&&d0===0)?0:null;
  let direction='unresolved',deltaMu=null,affinityStatus='unresolved';
  if(n===0){direction='absent';affinityStatus='absent'}
  else if(resolved){
   if(p===0||r===0){direction=p===0?'right-to-left':'left-to-right';affinityStatus='one-sided-infinite'}
   else{
    const mismatch=Math.abs(dt/q)<.5&&Math.abs(dt/qr)<.5?Math.log1p(dt/q)-Math.log1p(-dt/qr):Math.log(p/q)-Math.log(r/qr);
+   if(loss===null&&z>0){const step=d0*a;loss=n*kT*(klTerm(p0,p,step)+klTerm(r0,r,-step)+step*mismatch);check(Number.isFinite(loss)&&loss>=0,'Unresolved free-energy dissipation')}
    deltaMu=kT*mismatch;direction=chemicalExchange({kTLeft:kT,kTRight:kT,muLeft:deltaMu,muRight:0}).direction;affinityStatus='resolved';
   }
  }
  return {count:n,biasOverKT:bias,rate,logSingleCombined:logAdd(logL,logR),equilibriumLeftProbability:q,equilibriumRightProbability:qr,
   leftProbability:p,rightProbability:r,rawInitialLeftOffset:d0,rawFinalLeftOffset:dt,offsetResolved:resolved,
-  meanTransferLeft:n===0||z===0?0:resolved?-n*d0*a:null,instantaneousFluxLeft:n===0||rate===0?0:resolved?-n*rate*dt:null,
+  meanTransferLeft:n===0||unchanged?0:resolved?-n*d0*a:null,instantaneousFluxLeft:n===0||rate===0||(resolved&&d0===0)?0:resolved?-n*rate*dt:null,
   equilibrium:distribution(n,q,qr),initial:distribution(n,p0,r0),final:distribution(n,p,r),
   leftDensity:n*p/L,rightDensity:n*r/R,equilibriumLeftDensity:n*q/L,equilibriumRightDensity:n*qr/R,
   reducedChemicalPotentialLeft:n===0||p===0?null:Math.log(n*p)-logL,reducedChemicalPotentialRight:n===0||r===0?null:Math.log(n*r)-logR,
