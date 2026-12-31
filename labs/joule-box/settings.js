@@ -11,13 +11,14 @@ export const FINE = [1, 2, 3, 4];
 export const sizes = (set, scene) => ({ squares: set.squares ?? scene.squares ?? "usual", fine: set.fine ?? scene.fine ?? 1 });
 const EDGES = ["open", "closed", "bath"];
 
-/** From the words of a link: the clock of heat, the power of the plate in W, the weight on the lid in atm, the edge, the size of the box and of its squares, and the sensors. What isn't there, or makes no sense, stays the scene's own. */
-export function settings(asked = new URLSearchParams()) {
+/** From the words of a link: the clock of heat, the power of the plate in W, the weight on the lid in atm, the edge, the size of the box and of its squares, and the sensors. What isn't there, or makes no sense, stays the scene's own.
+ *  So does the size of the squares where it is that of the `scene`: it came along for the sensors, and nobody chose it. */
+export function settings(asked = new URLSearchParams(), scene = {}) {
   const between = (key, low, high) => { const n = Number(asked.get(key) || NaN); return Number.isFinite(n) ? Math.min(high, Math.max(low, n)) : undefined; };
   return Object.freeze({
     heat: between("heat", 1, 240), plate: between("plate", -4000, 20000), load: between("load", 0, 3),
     edge: EDGES.find((it) => it === asked.get("edge")), squares: Object.hasOwn(SQUARES, asked.get("squares") ?? "") ? asked.get("squares") : undefined,
-    fine: FINE.find((it) => String(it) === asked.get("fine")),
+    fine: FINE.find((it) => String(it) === asked.get("fine") && it !== (scene.fine ?? 1)),
     sensors: readSensors(asked.get("sensors")) ? asked.get("sensors") : undefined,
   });
 }

@@ -30,7 +30,7 @@ const TOOLS = [["heat", "Heat", "#ff7a45"], ["cool", "Cool", "#58b7f0"], ["t", "
 const asked = new URLSearchParams(location.search);
 let name = scenes.some((it) => it.name === asked.get("scene")) ? asked.get("scene") : scenes[0].name;
 /** What was chosen by hand in place of the scene's own. It holds until another scene comes. */
-let set = settings(asked);
+let set = settings(asked, scenes.find((it) => it.name === name));
 let look = "", ink = "heat", size = 4, playing = true, run, sensors = [], logs = null, pointer = null, drawing = false, changed = false, past = [];
 let panel, shape = "", place = { z: 1, x: 0, y: 0 }, picture, pixels, glowing, glowPixels, soft, backdrop = null, owed = 0, before = 0;
 
@@ -488,7 +488,7 @@ async function bring(file) {
   remember(false);
   run = it.run; name = run.scene.name;
   const asks = it.page.settings, words = asks && typeof asks === "object" ? Object.fromEntries(Object.entries(asks).map(([key, v]) => [key, String(v)])) : {};
-  set = settled(settings(new URLSearchParams(words)), { fine: run.fine === (run.scene.fine ?? 1) ? undefined : run.fine });
+  set = settings(new URLSearchParams({ ...words, fine: run.fine }), run.scene);
   sensors = sensorsOf(set.sensors, run).map(numbered);
   logs = blank();
   look = [...$("view").options].some((o) => o.value === it.page.look) ? it.page.look : "matter";

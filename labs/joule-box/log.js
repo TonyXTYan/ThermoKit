@@ -2,7 +2,7 @@
 //
 // A single square rings, above all in a boiling pot, and nobody's gauge would follow that. So a point is the mean of the readings since the last one, as a gauge
 // with that response time would show, and it keeps the lowest and the highest of them. Nothing gets lost that way: the graph draws both as a band.
-// When there are too many points, two neighbours become one, by their weights in time.
+// When there are too many points, two neighbours become one, by their weights in time. If a sensor read nothing for a part of that time, the point is about the rest of it.
 
 const join = (a, b) => { // two points of one sensor, or one that has nothing
   if (!a || !b) return a ?? b;
@@ -30,8 +30,12 @@ export class Log {
   /** What has been read so far becomes a point, also before its time. */
   close() {
     if (!this.now) return;
-    if (this.points.at(-1)?.clock === this.now.clock) this.points.push(joined(this.points.pop(), this.now)); // no time has gone by
-    else this.points.push(this.now);
+    const last = this.points.at(-1);
+    if (last?.clock === this.now.clock) { // no time has gone by, so only what a hand has moved or put there is news, also where that reads nothing
+      const at = new Map(last.at);
+      for (const [id, it] of this.now.at) { const was = at.get(id); if (!it || !was || was.x !== it.x || was.up !== it.up) at.set(id, it); }
+      this.points[this.points.length - 1] = { ...last, at };
+    } else this.points.push(this.now);
     this.now = null; this.steps = 0;
     if (this.points.length <= this.most) return;
     const half = [];

@@ -80,6 +80,17 @@ test("Where a sensor reads nothing, the line has a gap and the table an empty ce
   assert.equal(rows[3], "2,2,101330.25,101330.25,101330.25,2,2,2,2,5");
 });
 
+test("A sensor that is moved while the box stands still has the new reading at that moment, or none", () => {
+  const log = new Log(4, 100), at = (value, x) => { log.take({ t: 5, clock: 1 }, [{ id: 1, value, x, up: 2 }, { id: 2, value: 300, x: 9, up: 9 }]); log.close(); return log.points.map((it) => it.at.get(1)?.mean); };
+  for (const [k, value] of [290, 294].entries()) log.take({ t: 4 + k, clock: k }, [{ id: 1, value, x: 1, up: 2 }, { id: 2, value: 298 + 4 * k, x: 9, up: 9 }]);
+  log.close();
+  assert.deepEqual(at(294, 1), [292]); // nothing moved: the mean of the last steps stands
+  assert.deepEqual(at(350, 4), [350]);
+  assert.deepEqual(at(null, 5), [undefined]);
+  assert.deepEqual(at(310, 6), [310]);
+  assert.equal(log.points[0].at.get(2).mean, 300);
+});
+
 test("A scene opens at the size that suits it, unless another one was chosen by hand", () => {
   const moka = scenes.find((it) => it.name === "moka"), lava = scenes.find((it) => it.name === "lava"), none = settings();
   assert.deepEqual(sizes(none, moka), { squares: "few", fine: 2 });
@@ -87,6 +98,9 @@ test("A scene opens at the size that suits it, unless another one was chosen by 
   assert.deepEqual(sizes(settled(none, { fine: 1 }), moka), { squares: "few", fine: 1 });
   assert.deepEqual(linked(none, moka), {});
   assert.deepEqual(linked(settled(none, { sensors: "t0.5" }), moka), { fine: 2, sensors: "t0.5" }); // a place in squares means nothing without their size
+  const from = (link, scene) => settings(new URLSearchParams(link), scene);
+  assert.equal(from("fine=2&sensors=t0.5", moka).fine, undefined); // but it isn't a choice that goes along to the next scene
+  assert.deepEqual([from("fine=1", moka).fine, from("fine=2", lava).fine, sizes(from("fine=1&sensors=t0.5", moka), moka).fine], [1, 2, 1]);
   for (const [w, h] of [[1600, 900], [900, 900], [400, 700]]) {
     const { W, H } = fitBox(w, h, SQUARES.few, least(moka));
     assert.ok(W >= 52 && H >= 66 && (W <= 53 || H <= 67) && Math.abs(W / H - w / h) < 0.25, `${w} × ${h}: ${W} × ${H}`);
