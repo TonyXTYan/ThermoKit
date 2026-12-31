@@ -1,0 +1,3 @@
+# Finite-bath gravothermal exchange (draft)
+
+Refs #27 partial backend. Exact #52 parent 9b1aaf458da34c76f3f9071f18adaf425ef9c658 for actual quasi-static virial energy exchange reuse. Closed finite positive bath exchanging heat with negative-capacity virial sphere, exact linear normalized thermal path, stable/unstable/marginal ratio and ordinary positive-C comparator, signed energy and total entropy, positive temperatures and parent-domain refusal. Estimate25–35min. JS/Rust/Python/SymPy/Julia/WL source and Lean exact algorithm/characteristics. No real star evolution or unbounded canonical partition, production UI/Pages/merge/promotion. Stack CI main-only.
