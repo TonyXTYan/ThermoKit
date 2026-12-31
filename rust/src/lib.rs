@@ -6,6 +6,7 @@
 //! do not implement the animations, control schedules or a general flow solver.
 
 pub mod cycles;
+pub mod fixed_n_quantum_canonical;
 pub mod flow;
 pub mod gas;
 pub mod lattice;

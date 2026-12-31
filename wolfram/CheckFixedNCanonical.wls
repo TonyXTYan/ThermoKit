@@ -1,0 +1,10 @@
+Get[FileNameJoin[{DirectoryName[$InputFileName],"FixedNCanonical.wl"}]];
+r=TestReport[{
+ VerificationTest[FixedNCanonicalReference["bose",{0,0},{1,2},2,1]["RelativePartition"],6],
+ VerificationTest[FixedNCanonicalReference["fermi",{0,0},{1,2},2,1]["RelativePartition"],3],
+ VerificationTest[FixedNCanonicalReference["boltzmann",{0,0},{1,2},2,1]["RelativePartition"],9/2],
+ VerificationTest[FixedNCanonicalReference["bose",{0,0},{1,2},2,1]["CovarianceOccupation"],{{5/9,-5/9},{-5/9,5/9}}],
+ VerificationTest[FixedNCanonicalReference["fermi",{0,1},{2,3},5,1]["MeanOccupation"],{2,3}],
+ VerificationTest[FixedNCanonicalReference["fermi",{0,1},{2,3},5,1]["HeatCapacityOverKB"],0]
+}];
+Print[r];If[TrueQ[r["ReportSucceeded"]],Exit[0],Exit[1]];
