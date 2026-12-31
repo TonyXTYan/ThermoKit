@@ -16,6 +16,7 @@ batch selector 3 is Q3, a partial trace of a quantum state.
 
 - [Gas models and limits](../README.md#physics-and-limits) covers dimensionality,
   non-ideal corrections, particle speeds and temperature.
+- [Finite-rate paramagnet ramp](paramagnet-finite-field-ramp.md) describes the conditional continuous-field response and exact panel approximation.
 - [Heat, work and entropy](../README.md#heat-work-and-entropy) explains the signs
   in a gas energy balance. Check the work convention again for a quantum process.
 - [Quantum systems and relativity](quantum-gr-models.md) gives the ordered inputs,
