@@ -41,3 +41,20 @@
 #lab .lab-tools #tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #lab .lab-tools #palette { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 #lab .lab-tools .tools button { min-height: 52px; padding: 5px 1px 3px; font-size: 12.5px; }
+/* --- the Academic style of the page: this lab's own rows are as low as those of the shared panel, and only for a mouse or trackpad --- */
+@media (pointer: fine) {
+  [data-look="academic"] #lab :is(.panel, .lab-tools) .tools button { min-height: 44px; padding: 3px 1px 2px; font-size: 12.5px; line-height: 1.2; }
+  [data-look="academic"] #lab .tools i { width: 18px; height: 18px; }
+  [data-look="academic"] #lab .lab-tools #palette { gap: 4px; }
+  [data-look="academic"] #lab :is(#palette, .files, #log, #refit) { margin-top: 6px; }
+  [data-look="academic"] #lab :is(.pick, .control) + .pick { margin-top: 4px; }
+  [data-look="academic"] #lab .files { gap: 4px; }
+  [data-look="academic"] #lab .files button { padding: 2px 4px; }
+  [data-look="academic"] #lab :is(h3 button, .sensors button) { min-height: 26px; padding-block: 0; }
+  [data-look="academic"] #lab :is(.sensors, .sums) { font-size: 14px; line-height: 1.35; }
+  [data-look="academic"] #lab :is(#graph, #graph-p) { height: 140px; margin: 4px 0; }
+  [data-look="academic"] #lab .sums { row-gap: 1px; margin-top: 4px; }
+  [data-look="academic"] #lab .sums .sum { padding-top: 3px; margin-top: 2px; }
+  [data-look="academic"] #lab [data-part="readings"] h3:not(:first-child) { margin-top: 10px; }
+  [data-look="academic"] #lab [data-part="readings"] details { margin-top: 6px; }
+}

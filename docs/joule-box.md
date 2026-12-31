@@ -357,6 +357,18 @@ is worked out in double precision. So it is as good as in JavaScript, to half a 
 The pressure alone is now a sixth of a step in the large pot. So a graphics card that solved it in no time would make a step at most 1.2 times as fast, and the rest would have to wait for the card three or four times in each step.
 That bound comes from the times above. No graphics card was tried.
 
+Several threads would gain little too. The pressure rounds were split by rows over 1 to 4 threads with one shared memory, on a server with four cores. Each row's sum is added in the same order, so the
+answer has the same bits at any number of threads. With four threads the rounds ran 1.7 times as fast at ½ cm, and 1.1 times at 1 cm, where the threads mostly wait for each other. At ½ cm a further
+third of a step could be split by rows. The rest goes from square to square in an order that matters: the wind, the level of the water in the bed, and everything that moves.
+
+| Large moka pot, while it brews | Could be split | 2 threads | 4 threads | 8 threads |
+|---|---|---|---|---|
+| 1 cm, 178 × 112 squares, 35 ms a step | 57% | 1.1× | 1.3× | 1.4× |
+| ½ cm, 356 × 224 squares, 174 ms a step | 52% | 1.2× | 1.5× | 1.6× |
+
+These are generous estimates for a whole step, inferred and not run: they take the measured pressure rounds, a guess for them at eight threads, and assume that all else that can be split does so perfectly. Shared memory also needs
+headers that GitHub Pages doesn't send. So the box stays on one thread.
+
 `node tools/joule-wasm.mjs` builds [js/joule-wasm.js](../js/joule-wasm.js) from the Rust, with Rust 1.85.1. CI builds it again and compares the bytes.
 
 ## Sources

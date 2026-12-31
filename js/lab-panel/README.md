@@ -51,6 +51,8 @@ the page's own: read `document.documentElement.dataset.theme` whenever you draw.
   moves it to the right (`side=right` in a link).
 - **Keys**: Space plays, R starts over, a full stop is one step, L is slow motion, Ctrl or Command and Z undoes, G snaps to a grid. S hides the panel and F fills the screen,
   which the bar of the page hears.
+- **Rows**: in the Academic style of the page the panel's rows are 28 pixels high, not 44, with smaller text and gaps, so that more is in view. Only for a mouse or trackpad: with fingers
+  they stay at 44 (`pointer: fine` at the end of `panel.css`). A lab with rows of its own needs a few lines like it.
 - **Canvas**: Auto fills the room beside the panel. The others are 16:9, 4:3, square, tall (9:16), and a size from 200 to 4000 pixels a side. A size with no room is shown smaller, at the
   same proportions. In a link they are `canvas=16x9` or `canvas=1280x720`, and the look is `style=chalk`.
 - **Size and simulation**: another size may show more, and must never change what happens in the scene.

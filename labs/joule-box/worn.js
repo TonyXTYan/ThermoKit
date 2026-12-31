@@ -8,7 +8,6 @@ export const worn = ({ look, colours }) => ({ ...(look === "academic" ? { look }
 export function wear() {
   const root = document.documentElement;
   let asked = /[?&]colours=(dark|light)(?=&|$)/.exec(location.search)?.[1];
-  if (!asked) return;
   const put = () => {
     if (!asked) return;
     root.dataset.colours = asked;
@@ -18,12 +17,13 @@ export function wear() {
     dispatchEvent(new CustomEvent("qmkit-theme", { detail: asked }));
   };
   put();
-  // A choice in the menu counts from then on, and the address no longer says another.
-  document.addEventListener("change", ({ target }) => {
-    if (target.name !== "colours" || !asked) return;
-    asked = null;
+  // A choice in the menu counts from then on, and the address no longer says another. A link that was copied to the address bar may have put one there since.
+  document.addEventListener("change", ({ target: { name } }) => {
+    if (name !== "colours" && name !== "look") return;
+    if (name === "colours") asked = null;
     const url = new URL(location.href);
-    url.searchParams.delete("colours");
+    if (!url.searchParams.has(name)) return;
+    url.searchParams.delete(name);
     history.replaceState(history.state, "", url);
   });
   // The shared script puts the visitor's own colours back on these, and it hears of them first.

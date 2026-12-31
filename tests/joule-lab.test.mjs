@@ -158,6 +158,9 @@ test("The page has every part that its script asks for", () => {
 test("The page's own rules for sections don't move the lab", () => {
   const css = readFileSync(new URL("../labs/joule-box/lab.css", import.meta.url), "utf8");
   assert.match(css, /^#lab \{[^}]*\bpadding: 0;/m); // base.css gives every section with an id 40 pixels of room, and the picture would stick out below the window
+  const low = css.split("@media (pointer: fine) {"); // Academic has low rows, and never under a finger
+  assert.equal(low.length, 2);
+  assert.ok(!low[0].includes("academic") && low[1].includes("academic") && low[1].trimEnd().endsWith("}\n}"));
   assert.match(css, /^#news \{[^}]*\bbottom: calc\(var\(--strip/m); // what the lab says stands over the bar for the time, not on it
 });
 
@@ -253,5 +256,10 @@ test("A link carries the page's style and colours, and leaves the visitor's own 
   assert.deepEqual([wears(guest), guest.page.location.search], [["academic", "dark", "dark"], "?scene=moka&look=academic"], "a choice in the menu counts from then on");
   guest.fire("window", "storage");
   assert.deepEqual(wears(guest), ["academic", "dark", "dark"]);
+  const copied = visit("?scene=moka");
+  copied.pick("colours", "light"); copied.pick("look", "academic");
+  copied.page.location.href += `&${link(copied)}`; // where the clipboard says no, the bar puts the link in the address
+  copied.pick("colours", "dark"); copied.pick("look", "modern");
+  assert.equal(copied.page.location.search, "?scene=moka", "a reload doesn't bring the old choice back");
   assert.deepEqual(wears(visit("?colours=mauve&look=none", { "qmkit-theme": "light" })), ["modern", "light", "light"], "nonsense is passed over");
 });
