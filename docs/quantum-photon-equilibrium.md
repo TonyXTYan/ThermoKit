@@ -1,0 +1,3 @@
+# Quantum gases and photon equilibrium reference (draft)
+
+Related to #41 and #42. ChatGPT Dot implementation claim against c5a86aeffafc6d94127040a65b2b5e0ba5588a66. Bounded finite discrete BE/FD/MB grand-canonical fixed chemical potential and fixed grand mean N, centered fluctuations, stable roots/uncertainty and reduced chemical potential. SI continuum photon equilibrium cavity thermodynamics, isotropic versus collimated momentum moments, adiabatic relation. Independent JS/Rust/Python/SymPy/Julia/Lean; no production lab, canonical fixed N, continuum massive DOS, thermodynamic-limit BEC or Pages.
