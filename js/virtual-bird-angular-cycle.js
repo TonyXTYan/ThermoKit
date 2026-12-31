@@ -90,6 +90,10 @@ export function virtualBirdAngularTrace(config,initial,{step,steps}={}){
  const totals={};for(const k of ['ambientHeatHead','ambientHeatBody','ambientHeadScale','ambientBodyScale','evaporationOut','evaporated','storedDriveWork','redistributionEnergyChange','entropyTransfer','entropyResidual','angularDampingOut','tipDissipationOut','dampingOut','workOut','sensibleEntropyProduction','dampingEntropyProduction','partialEntropyProduction','deltaThermal','deltaMechanical','deltaEnergy','energyResidual'])totals[k]=sum(ledgers.map(l=>l[k]));
  for(const [side,scale] of [['Head','ambientHeadScale'],['Body','ambientBodyScale']]){const key='ambientHeat'+side,flag='ambient'+side+'Unresolved';totals[flag]=ledgers.some(l=>l[flag])||totals[scale]>0&&Math.abs(totals[key])<=1e-9*totals[scale];totals['authoritativeAmbientHeat'+side]=totals[flag]?null:totals[key]}
  totals.inventoryUnderResolved=ledgers.some(l=>l.inventoryUnderResolved);totals.inventoryResidual=initial.wet-s.wet-totals.evaporated;
+ totals.summedStepEnergyResidual=totals.energyResidual;const external=sum([totals.ambientHeatHead,totals.ambientHeatBody,-totals.evaporationOut,-totals.dampingOut,-totals.workOut]);
+ totals.energyResidual=totals.deltaEnergy-external;
+ totals.rawEndpointEnergyChange=sum([c.headCapacity*(s.head-initial.head),c.bodyCapacity*(s.body-initial.body),.5*c.inertia*(s.angularVelocity-initial.angularVelocity)*(s.angularVelocity+initial.angularVelocity),potential(c.gravity,c.shift,s.fluidFraction,s.angle),-potential(c.gravity,c.shift,initial.fluidFraction,initial.angle)]);
+ totals.rawEndpointEnergyResidual=totals.rawEndpointEnergyChange-external;
  const tips=events.filter(e=>e.kind==='tip'),tipIntervals=tips.slice(1).map((e,i)=>({elapsed:e.time-tips[i].time,bracket:[Math.max(0,e.bracket[0]-tips[i].bracket[1]),e.bracket[1]-tips[i].bracket[0]]}));
  return {frames,events,totals,tipIntervals,final:s,status:tips.length>1?'observed-repeated-tips':tips.length===1?'one-tip':'no-observed-tip'};
 }
