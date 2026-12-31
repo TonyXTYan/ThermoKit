@@ -15,6 +15,7 @@ batch selector 3 is Q3, a partial trace of a quantum state.
 ## Concepts & conventions
 
 - [Osmosis and selective membrane](osmotic-membrane.md) describes ideal dilute pressure balance and bounded transport reference.
+- [Selective membrane transport (neutral-solute leakage)](selective-membrane-transport.md)
 
 - [Gas models and limits](../README.md#physics-and-limits) covers dimensionality,
   non-ideal corrections, particle speeds and temperature.
