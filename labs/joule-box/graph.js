@@ -12,6 +12,17 @@ export function marker(c, kind, n, x, y, d, light, held = false) {
   c.fillStyle = light ? "#fff" : "#000"; c.font = `bold ${11 * d}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif`;
   c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(String(n + 1), x, y + 0.5 * d);
 }
+/** What a sensor reads, beside its marker at x and y: to the right where it fits, or else to the left, and clear of the labels that are there already. Gives the place that it takes. */
+export function label(c, words, n, x, y, d, light, taken = []) {
+  c.font = `600 ${13 * d}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif`;
+  const w = c.measureText(words).width + 12 * d, h = 21 * d, off = 12 * d, W = c.canvas.width, H = c.canvas.height, at = (left, top) => ({ left, top: Math.max(0, Math.min(H - h, top)), w, h });
+  const clear = (a) => a.left >= 0 && a.left + w <= W && taken.every((b) => a.left >= b.left + b.w || b.left >= a.left + a.w || a.top >= b.top + b.h || b.top >= a.top + a.h);
+  const tries = [0, 1, -1, 2, -2, 3, -3].flatMap((k) => [at(x + off, y - h / 2 + k * (h + 2 * d)), at(x - off - w, y - h / 2 + k * (h + 2 * d))]), it = tries.find(clear) ?? tries[x + off + w <= W ? 0 : 1];
+  c.fillStyle = light ? "rgb(255 255 255 / 0.9)" : "rgb(0 0 0 / 0.78)"; c.fillRect(it.left, it.top, w, h);
+  c.fillStyle = marker.pens(light)[n]; c.fillRect(it.left < x ? it.left + w - 3 * d : it.left, it.top, 3 * d, h);
+  c.fillStyle = light ? "#111" : "#fff"; c.textAlign = "left"; c.textBaseline = "middle"; c.fillText(words, it.left + 6 * d, it.top + h / 2 + 0.5 * d);
+  return it;
+}
 marker.pens = (light) => (light ? LIGHT : DARK);
 
 const minus = (s) => s.replace("-", "−");

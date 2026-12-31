@@ -230,7 +230,7 @@ name: "moka", group: "Steam and pressure", title: "Moka pot", try: "Warm air and
     // The same pot, larger and with all its parts. Its water, its grounds and its plate grow with its size.
     large: {
       try: "The same as in the usual pot, with more squares along every length. It starts with hot water, at 90 °C, and comes off the heat as soon as the coffee starts to come. Look at its strength in the cup, square by square: the first coffee is by far the strongest.",
-      from: 15000, exact: true, plate: (S) => Math.min(20, Math.round(5 * potUnit(S) ** 2)) * 1000,
+      from: 11000, exact: true, plate: (S) => Math.min(20, Math.round(5 * potUnit(S) ** 2)) * 1000,
       build(box, S, fine) {
         const u = potUnit(S) * fine;
         for (let y = 0; y < box.h; y++) for (let x = 0; x < box.w; x++) {

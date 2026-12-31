@@ -6,10 +6,11 @@ A falling-sand lab with real physics. Tony asked for it on 30 December 2026: "ph
 - **One energy per square, and T from it.** Nothing may set a temperature. The heat of burning, melting and boiling is in the constants of `js/joule-data.js`, so a new material needs its constants on the same zero.
 - **A page of its own**, not in the offline file: its picture is a canvas of thousands of squares. `lab/#joule-box` leads to it.
 - **`js/lab-panel/` is a copy** of CMKit's, taken with `take.mjs`. Change it there.
+- **The slow loops are there twice**, in `rust/joule/` and in JavaScript. Change both, run `node tools/joule-wasm.mjs`, and `tests/joule-kernel.test.mjs` tells whether they agree. In single precision a square's own weight V/dt is lost beside those of its faces, a hundred thousand times larger, so the pressure solver works with differences between neighbours.
 - **Two clocks.** Heat runs up to 30 times faster than motion, and slows down while much vapour forms. Without that the steam throws the water out of the pot.
 - **Tests that find faults:** entropy that falls in a closed box, and `tests/joule-stays.mjs`, which looks for squares hotter or colder than heat and work can make them. Both have found several.
 
-Open, for Tony: whether to merge it, and a bigger box by Rust or the graphics card.
+Open, for Tony: whether to merge it, and whether 3.5 times as fast is enough.
 - **Sensors are in `js/joule-sensors.js`.** A pressure sensor reads gas, the head in still liquid, and nothing in a solid. Keep "no reading" as null, never as 0, so that the graph shows a gap.
 - **The moka pot comes off the heat when the first quarter of a kilogram is over the top**, not at a fixed time: finer squares brew later, and a fixed time cut them off before they had started. With the plate left on, the last water shuts the pipe and the pressure climbs to several atmospheres, which a real pot would blow out as steam.
 - **Coffee is soaking and dissolving, not reactions** (`js/joule-bed.js`): Darcy's law, and grains that lose what is soluble. Dissolved coffee is a tracer without weight or heat, so it can't upset the energy.

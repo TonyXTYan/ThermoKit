@@ -2,6 +2,7 @@
   <div class="stage">
     <canvas id="box" tabindex="0" role="img" aria-label="A box of squares with the scene in it. Draw in it with the chosen material: the arrow keys move the brush, and Enter holds it down. With a sensor as the tool, Enter puts one there or picks up the one that is there, and Delete takes it away."></canvas>
     <output id="here" aria-live="off" hidden></output>
+    <p id="slow" hidden></p>
     <p id="news" role="status"></p>
   </div>
   <div class="panel">
@@ -19,11 +20,13 @@
     </div>
     <div data-part="look">
       <div class="pick"><label for="view">Show</label><select id="view"><option value="matter">What is there</option><option value="heat">Temperature</option><option value="pressure">Pressure of the gas</option><option value="oxygen">Oxygen</option></select></div>
+      <div class="pick"><label for="labels">Sensors</label><select id="labels" title="What the picture shows beside each thermometer and pressure sensor"><option value="">With their numbers</option><option value="on">With what they read</option></select></div>
     </div>
     <div data-part="canvas">
       <div class="pick"><label for="squares">Box</label><select id="squares"><option value="few">Close round the scene</option><option value="usual">With room round it</option><option value="many">Large, for a fast computer</option></select></div>
       <div class="pick"><label for="fine">Squares</label><select id="fine"><option value="1">1 cm</option><option value="2">½ cm, 5 times the work</option><option value="3">⅓ cm, 12 times the work</option><option value="4">¼ cm, 25 times the work</option></select></div>
       <p id="shape"></p>
+      <p id="slower" hidden></p>
       <button type="button" id="refit" hidden>Fit the box to this shape</button>
       <div class="files"><button type="button" id="keep" title="A file with everything in the box, to open again later">Save the box</button><button type="button" id="bring" title="Open a box that was saved. You can also drop its file on the picture">Open a box</button><button type="button" id="shoot" title="The picture as it is now">Save the picture</button></div>
       <input id="file" type="file" accept=".json,application/json" hidden>

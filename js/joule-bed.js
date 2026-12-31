@@ -17,6 +17,7 @@
 //
 // Left out: the heat that pressing water through makes, 10 J per litre for each 0.1 atm, and what dissolved coffee weighs and adds to the viscosity.
 
+import { bedArrays, bedKernel } from "./joule-kernel.js";
 import { matter, STEAM, WATER, vapourPressure } from "./joule-data.js";
 import { G } from "./joule-box.js";
 
@@ -67,44 +68,44 @@ export function soak(box, t) {
   if (!bed.length) return;
   const P = calm(box);
   const n = bed.length, at = new Map(bed.map((i, c) => [i, c])), of = bodies(box, bed);
-  const K = new Float64Array(n), cap = new Float64Array(n), z = new Float64Array(n), suck = new Float64Array(n), hold = new Float64Array(n), air = new Float64Array(n), boil = new Float64Array(n), psi = new Float64Array(n), full = new Uint8Array(n);
+  const K = new Float64Array(n), cap = new Float64Array(n), z = new Float64Array(n), suck = new Float64Array(n), hold = new Float64Array(n), boil = new Float64Array(n);
+  // The faces of each square as plain lists: up to four each, from `from4`, with the square on the other side, or -1 for water outside and -2 for gas.
+  const fast = box.plain ? null : bedKernel(n), { from4, to, way, full, g, beyond, press, lead, air, thin, diag, rest, dir, turned, psi, low, k, C, D, Q, inAt, fromAt, into, from, down, come, leave, have, space, give, take, high, order, face } = fast ?? Object.fromEntries(bedArrays(n).map(([key, Kind, size]) => [key, new Kind(size)]));
   for (let c = 0; c < n; c++) {
     const i = bed[c], it = matter[mat[i]].porous;
     K[c] = it.K * depth / viscosity(T[i]); cap[c] = capacity(box, i); z[c] = (H - 1.5 - ((i / W) | 0)) * dx; suck[c] = it.suction; hold[c] = it.hold * cap[c];
     air[c] = pore[i] > 0 ? pore[i] : P[i]; psi[c] = air[c] + RHO * G * z[c]; boil[c] = vapourPressure(matter[WATER], T[i]);
   }
   // The faces: between two porous squares, to water outside, and to gas, into which water only comes out.
-  const inner = [], outer = [], airy = new Uint8Array(n);
+  const inner = [], one = [], two = [], outer = [], airy = new Uint8Array(n); // conductances, and the squares on both sides
   for (let c = 0; c < n; c++) {
     const i = bed[c];
     for (const by of [1, W, -1, -W]) {
       const j = i + by, d = at.get(j);
-      if (d !== undefined) { if (by > 0) inner.push({ c, d, g: 2 * K[c] * K[d] / (K[c] + K[d]) }); continue; }
+      if (d !== undefined) { if (by > 0) { one.push(c); two.push(d); inner.push(2 * K[c] * K[d] / (K[c] + K[d])); } continue; }
       const body = of.get(j), high = z[c] + (by === -W ? dx / 2 : by === W ? -dx / 2 : 0);
       if (body) { if (Number.isFinite(body.psi)) outer.push({ c, j, body, g: 2 * K[c], psi: body.psi }); }
       else if (Vg[j] > 0 && out[j] !== 2 && !(mat[j] && !out[j])) { airy[c] = 1; outer.push({ c, j, g: 2 * K[c], psi: P[j] + RHO * G * high, p: P[j], exit: true }); }
     }
   }
-  // The faces of each square again, as plain lists: up to four each, with the square on the other side, or -1 for water outside and -2 for gas.
-  const from4 = new Int32Array(n + 1), to = new Int32Array(4 * n), g = new Float64Array(4 * n), beyond = new Float64Array(4 * n), press = new Float64Array(4 * n);
   {
-    const near = Array.from({ length: n }, () => []);
-    for (const it of inner) { near[it.c].push([it, it.d]); near[it.d].push([it, it.c]); }
-    for (const it of outer) near[it.c].push([it, it.exit ? -2 : -1]);
-    let e = 0;
-    for (let c = 0; c < n; c++) { for (const [it, d] of near[c]) { to[e] = d; g[e] = it.g; beyond[e] = it.psi ?? 0; press[e++] = it.p ?? 0; } from4[c + 1] = e; }
+    const put = (c, d, by, ψ, p) => { const e = from4[c] + thick[c]++; to[e] = d; g[e] = by; beyond[e] = ψ; press[e] = p; }, thick = new Uint8Array(n);
+    for (const c of [...one, ...two]) from4[c + 1]++;
+    for (const it of outer) from4[it.c + 1]++;
+    for (let c = 0; c < n; c++) from4[c + 1] += from4[c];
+    for (let e = 0; e < inner.length; e++) { put(one[e], two[e], inner[e], 0, 0); put(two[e], one[e], inner[e], 0, 0); }
+    for (const it of outer) put(it.c, it.exit ? -2 : -1, it.g, it.psi, it.p ?? 0);
   }
-  const thin = new Float64Array(n), diag = new Float64Array(n), rest = new Float64Array(n), dir = new Float64Array(n), turned = new Float64Array(n), k = new Float64Array(n), low = new Float64Array(n), way = new Int32Array(n);
+  const room = new Float64Array(n), was = new Float64Array(n), held = new Float64Array(n), warm = new Float64Array(n), more = new Float64Array(n), heat = new Float64Array(n), other = new Uint8Array(n); // `other`: water came or went
   const least = (c) => (full[c] ? boil[c] : air[c]) + RHO * G * z[c] - suck[c], share = (c) => Math.min(1, Math.max(0, (fog[bed[c]] - hold[c]) / (cap[c] - hold[c])) ** 3);
 
   // Pressure of the gas in the pores, by conjugate gradients, until no square is more than a pascal off the balance of its faces.
   const seep = (ways) => {
-    const lead = (c, e) => { const d = to[e]; return d >= 0 ? (full[d] ? 0 : g[e] * Math.min(thin[c], thin[d])) : d === -2 ? g[e] * thin[c] : 0; };
     let size = 0, far = 0;
     for (let q = 0; q < ways; q++) {
       const c = way[q];
       let a = 0, b = 0;
-      for (let e = from4[c]; e < from4[c + 1]; e++) { const f = lead(c, e); a += f; b += f * ((to[e] < 0 ? press[e] : air[to[e]]) - air[c]); }
+      for (let e = from4[c]; e < from4[c + 1]; e++) { const d = to[e], f = lead[e] = d >= 0 ? (full[d] ? 0 : g[e] * Math.min(thin[c], thin[d])) : d === -2 ? g[e] * thin[c] : 0; a += f; b += f * ((to[e] < 0 ? press[e] : air[to[e]]) - air[c]); }
       diag[c] = a; rest[c] = b; dir[c] = a > 0 ? b / a : 0;
       size += b * dir[c]; far = Math.max(far, Math.abs(dir[c]));
     }
@@ -113,7 +114,7 @@ export function soak(box, t) {
       for (let q = 0; q < ways; q++) {
         const c = way[q];
         let s = diag[c] * dir[c];
-        for (let e = from4[c]; e < from4[c + 1]; e++) if (to[e] >= 0) s -= lead(c, e) * dir[to[e]];
+        for (let e = from4[c]; e < from4[c + 1]; e++) if (to[e] >= 0) s -= lead[e] * dir[to[e]];
         turned[c] = s; along += s * dir[c];
       }
       if (!(along > 0)) break;
@@ -144,12 +145,13 @@ export function soak(box, t) {
       if (airy[c] && part < 0.9999) { full[c] = 0; way[ways++] = c; }
     }
     for (let q = 0; q < ways; q++) for (let e = from4[way[q]]; e < from4[way[q] + 1]; e++) { const d = to[e]; if (d >= 0 && full[d] && fog[bed[d]] < 0.9999 * cap[d]) { full[d] = 0; way[ways++] = d; } }
-    seep(ways);
+    if (fast) fast.seep(ways); else seep(ways);
     for (let c = 0; c < n; c++) {
       low[c] = least(c); k[c] = share(c);
       if (!full[c]) psi[c] = low[c]; else if (fog[bed[c]] < cap[c] * 0.9999) k[c] = Math.max(0.5, k[c]);
     }
-    for (let turn = 0, far = Infinity; turn < 400 && far > 0.5; turn++) { // to half a pascal
+    if (fast) fast.level();
+    else for (let turn = 0, far = Infinity; turn < 400 && far > 0.5; turn++) { // to half a pascal
       far = 0;
       for (let q = 0; q < n; q++) {
         const c = turn & 1 ? n - 1 - q : q;
@@ -170,17 +172,18 @@ export function soak(box, t) {
       }
     }
     // kg/s over each face, and how long until some square is full or has given all it has.
-    const go = [], come = new Float64Array(n), leave = new Float64Array(n);
-    for (const it of inner) {
-      const d = psi[it.c] - psi[it.d], q = RHO * it.g * d * k[d > 0 ? it.c : it.d];
-      if (q > 0) { go.push([it.c, it.d, q, null, psi[it.c]]); leave[it.c] += q; come[it.d] += q; } else if (q < 0) { go.push([it.d, it.c, -q, null, psi[it.d]]); leave[it.d] -= q; come[it.c] -= q; }
+    let all = 0;
+    const go = (c, d, q, ψ, e) => { C[all] = c; D[all] = d; Q[all] = q; high[all] = ψ; face[all++] = e; if (c >= 0) leave[c] += q; if (d >= 0) come[d] += q; };
+    come.fill(0); leave.fill(0);
+    for (let e = 0; e < inner.length; e++) {
+      const c = one[e], d = two[e], by = psi[c] - psi[d], q = RHO * inner[e] * by * k[by > 0 ? c : d];
+      if (q > 0) go(c, d, q, psi[c], -1); else if (q < 0) go(d, c, -q, psi[d], -1);
     }
-    for (const it of outer) {
-      const d = psi[it.c] - it.psi;
-      if (d > 0) { const q = RHO * it.g * d * k[it.c]; if (q > 0) { go.push([it.c, -1, q, it, psi[it.c]]); leave[it.c] += q; } }
-      else if (d < 0 && !it.exit) { go.push([-1, it.c, -RHO * it.g * d, it, it.psi]); come[it.c] -= RHO * it.g * d; }
+    for (let e = 0; e < outer.length; e++) {
+      const it = outer[e], { c } = it, by = psi[c] - it.psi;
+      if (by > 0) { const q = RHO * it.g * by * k[c]; if (q > 0) go(c, -1, q, psi[c], e); } else if (by < 0 && !it.exit) go(-1, c, -RHO * it.g * by, it.psi, e);
     }
-    if (!go.length) break;
+    if (!all) break;
     let dt = left;
     for (let c = 0; c < n; c++) {
       const net = come[c] - leave[c], i = bed[c];
@@ -192,39 +195,61 @@ export function soak(box, t) {
     // No square takes more than it has room for, nor gives more than it has.
     // What comes in may be less than planned, and then less goes on. All water runs from high ψ to low, so a sweep that way carries what is missing
     // through the whole bed, and one the other way carries what doesn't fit. Two or three of them agree.
-    const give = new Float64Array(n).fill(1), take = new Float64Array(n).fill(1), real = ([c, d, q]) => q * Math.min(c < 0 ? 1 : give[c], d < 0 ? 1 : take[d]);
-    const into = Array.from({ length: n }, () => []), from = Array.from({ length: n }, () => []), down = Array.from({ length: n }, (_, c) => c).sort((c, d) => psi[d] - psi[c]);
-    for (const it of go) { if (it[0] >= 0) from[it[0]].push(it); if (it[1] >= 0) into[it[1]].push(it); }
-    const all = (its) => its.reduce((sum, it) => sum + real(it), 0);
+    for (let c = 0; c < n; c++) { const w = fog[bed[c]]; have[c] = Math.max(w - hold[c], 0); space[c] = Math.max(cap[c] - w, 0); }
+    if (fast) fast.share(all, dt); else {
+    // What comes into square c, and what leaves it, in lists again: `into[e]` for e from inAt[c] to inAt[c + 1], and in the same way `from`.
+    inAt.fill(0); fromAt.fill(0); give.fill(1); take.fill(1);
+    for (let e = 0; e < all; e++) { if (C[e] >= 0) fromAt[C[e] + 2]++; if (D[e] >= 0) inAt[D[e] + 2]++; }
+    for (let c = 2; c < n + 2; c++) { fromAt[c] += fromAt[c - 1]; inAt[c] += inAt[c - 1]; }
+    for (let e = 0; e < all; e++) { if (C[e] >= 0) from[fromAt[C[e] + 1]++] = e; if (D[e] >= 0) into[inAt[D[e] + 1]++] = e; }
+    for (let c = 0; c < n; c++) down[c] = c;
+    down.sort((c, d) => psi[d] - psi[c] || c - d);
     for (let turn = 0, off = 1; turn < 50 && off > 1e-9; turn++) {
       off = 0;
-      for (const c of down) if (leave[c] > 0) { const to = Math.min(give[c], (Math.max(fog[bed[c]] - hold[c], 0) / dt + all(into[c])) / leave[c]); off = Math.max(off, give[c] - to); give[c] = to; }
-      for (let q = n - 1; q >= 0; q--) { const c = down[q]; if (come[c] > 0) { const to = Math.min(take[c], (Math.max(cap[c] - fog[bed[c]], 0) / dt + all(from[c])) / come[c]); off = Math.max(off, take[c] - to); take[c] = to; } }
+      for (const c of down) if (leave[c] > 0) {
+        let sum = 0;
+        for (let q = inAt[c]; q < inAt[c + 1]; q++) { const e = into[q], a = C[e] < 0 ? 1 : give[C[e]]; sum += Q[e] * (a < take[c] ? a : take[c]); }
+        const to = Math.min(give[c], (have[c] / dt + sum) / leave[c]);
+        off = Math.max(off, give[c] - to); give[c] = to;
+      }
+      for (let q = n - 1; q >= 0; q--) {
+        const c = down[q];
+        if (!(come[c] > 0)) continue;
+        let sum = 0;
+        for (let q = fromAt[c]; q < fromAt[c + 1]; q++) { const e = from[q], a = D[e] < 0 ? 1 : take[D[e]]; sum += Q[e] * (a < give[c] ? a : give[c]); }
+        const to = Math.min(take[c], (space[c] / dt + sum) / come[c]);
+        off = Math.max(off, take[c] - to); take[c] = to;
+      }
     }
-    const room = Float64Array.from(bed, (i) => Vg[i]), was = Float64Array.from(bed, (i) => T[i]), held = Float64Array.from(bed, (i) => fog[i]), warm = Float64Array.from(bed, (i) => box.cap[i]);
-    const more = new Float64Array(n), heat = new Float64Array(n); // the water that has come, and what it brought
+    }
+    for (let c = 0; c < n; c++) { const i = bed[c]; room[c] = Vg[i]; was[c] = T[i]; held[c] = fog[i]; warm[c] = box.cap[i]; }
+    more.fill(0); heat.fill(0); // the water that has come, and what it brought
+    other.fill(0);
     // In the same order, so that all that a square gets is there before it gives. More than it holds can go through in one round, and that leaves
     // with the warmth and the strength of the mixture.
-    go.sort((p, q) => q[4] - p[4]);
-    for (const it of go) {
-      const [c, d, , face] = it;
-      let dm = real(it) * dt;
+    if (fast) fast.sort(all);
+    else { for (let e = 0; e < all; e++) order[e] = e; order.subarray(0, all).sort((p, q) => high[q] - high[p] || p - q); }
+    for (let q = 0; q < all; q++) {
+      const e = order[q], c = C[e], d = D[e], a = c < 0 ? 1 : give[c], b = d < 0 ? 1 : take[d];
+      let dm = Q[e] * (a < b ? a : b) * dt;
       if (c >= 0) dm = Math.min(dm, fog[bed[c]] - Math.min(hold[c], held[c]));
       if (!(dm > 0)) continue;
-      if (c < 0) { const [kg, E] = draw(box, face, bed[d], dm); more[d] += kg; heat[d] += E; continue; }
+      if (c >= 0) other[c] = 1;
+      if (d >= 0) other[d] = 1;
+      if (c < 0) { const [kg, E] = draw(box, outer[face[e]], bed[d], dm); more[d] += kg; heat[d] += E; continue; }
       if (more[c] > 0) { was[c] = (warm[c] * was[c] + heat[c] - water.e * more[c]) / (warm[c] + water.a * more[c]); warm[c] += water.a * more[c]; more[c] = heat[c] = 0; }
       const i = bed[c], strong = brew[i] / fog[i];
       if (d < 0) {
-        const { j } = face; // a bubble that fills up belongs to the water round it from then on
-        pay(box, i, { j, body: face.body ?? of.get(j - W) ?? of.get(j - 1) ?? of.get(j + 1) ?? of.get(j + W) }, dm, was[c], strong);
+        const { j, body } = outer[face[e]]; // a bubble that fills up belongs to the water round it from then on
+        pay(box, i, { j, body: body ?? of.get(j - W) ?? of.get(j - 1) ?? of.get(j + 1) ?? of.get(j + W) }, dm, was[c], strong);
         continue;
       }
       const j = bed[d], E = dm * warmth(was[c]), s = Math.min(dm * strong, brew[i]), by = E + dm * G * (z[c] - z[d]);
       fog[i] -= dm; fog[j] += dm; U[i] -= E; U[j] += by; more[d] += dm; heat[d] += by;
       brew[i] -= s; brew[j] += s;
     }
-    for (let c = 0; c < n; c++) box.breathe(bed[c], room[c]);
-    for (const i of bed) box.settle(i);
+    for (let c = 0; c < n; c++) if (other[c]) box.breathe(bed[c], room[c]);
+    for (let c = 0; c < n; c++) if (other[c]) box.settle(bed[c]);
   }
   for (let c = 0; c < n; c++) pore[bed[c]] = full[c] ? psi[c] - RHO * G * z[c] : air[c];
 }

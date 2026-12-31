@@ -1,7 +1,7 @@
 // The moka pot, from cold water to coffee.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ATM, COFFEE, SIEVE, WATER } from "../js/joule-data.js";
+import { ATM, COFFEE, COPPER, SIEVE, WATER } from "../js/joule-data.js";
 import { SQUARES } from "../labs/joule-box/settings.js";
 import { fitBox, start } from "../js/joule-scenes.js";
 import { pressureAt } from "../js/joule-sensors.js";
@@ -35,7 +35,7 @@ test("A moka pot lifts the water up the funnel, presses it through the grounds, 
   assert.ok(Math.abs(box.energyCount().error) < 0.005, `${box.energyCount().error} J`);
 });
 
-const shapes = [[16, 10], [16, 9], [4, 3], [1, 1], [3, 4], [9, 20], [21, 9], [3, 1]].map(([w, h]) => fitBox(100 * w, 100 * h, SQUARES.many, { W: 52, H: 66 }));
+const shapes = [[16, 10], [9, 16], [16, 9], [4, 3], [1, 1], [3, 4], [9, 20], [21, 9], [3, 1]].map(([w, h]) => fitBox(100 * w, 100 * h, SQUARES.many, { W: 52, H: 66 }));
 test("In a large box the pot is larger too, and shut but for its funnel, whatever the shape and the size of the squares", () => {
   for (const { W, H } of shapes) for (const fine of [1, 2]) {
     const { box, probes, gauges } = start("moka", { W, H, fine }), words = `${W} × ${H} cm in ${fine}`, at = ([x, up]) => box.at(x * fine, box.h - 1 - up * fine);
@@ -51,8 +51,10 @@ test("In a large box the pot is larger too, and shut but for its funnel, whateve
     for (let i = box.at(W * fine >> 1, box.h - Math.round(16 * Math.min((H - 3) / 100, (W - 4) / 80) * fine)); box.mat[i] === WATER; i++) pipe++;
     assert.ok(pipe >= fine, `${words}: the pipe is ${2 * pipe} squares wide`);
     assert.deepEqual([...probes, ...gauges].map((it) => box.mat[at(it)]), [WATER, COFFEE, 0, 0, 0], words);
+    assert.ok(box.mat.includes(COPPER), `${words}: it is the usual pot`); // only the large one has a copper base
     assert.ok(box.platePower > 0 && box.platePower <= 20000);
   }
+  for (const [w, h] of [[16, 10], [1, 1], [9, 16], [9, 20], [21, 9]]) assert.ok(!start("moka", fitBox(100 * w, 100 * h, SQUARES.usual, { W: 52, H: 66 })).box.mat.includes(COPPER), "with room round it, it is the usual pot");
   const usual = start("moka", { W: 87, H: 66, fine: 2 }).box, large = start("moka", { W: 178, H: 112, fine: 2 }).box, tall = (box) => { let y = 0; while (![...Array(box.w).keys()].some((x) => box.mat[box.at(x, y)])) y++; return box.h - y; };
   assert.ok(tall(large) > 1.6 * tall(usual) && tall(large) > 200, `${tall(large)} squares high, and ${tall(usual)}`);
 });

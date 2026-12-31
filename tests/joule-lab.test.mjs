@@ -9,6 +9,8 @@ import { looks } from "../js/lab-panel/looks.js";
 import { start } from "../js/joule-scenes.js";
 import { matter, WALL, WATER, LID, SHARDS } from "../js/joule-data.js";
 import { colours, dressing, paint } from "../labs/joule-box/draw.js";
+import { label } from "../labs/joule-box/graph.js";
+import { Pace } from "../labs/joule-box/pace.js";
 import { heatAlong } from "../labs/joule-box/brush.js";
 import { JouleBox } from "../js/joule-box.js";
 import { fresh, linked, settings, settled } from "../labs/joule-box/settings.js";
@@ -37,6 +39,8 @@ test("Undo and links keep the settings that belong to the box", () => {
   assert.equal(link(set), "plate=5000&load=2&edge=bath&squares=many");
   assert.equal(link(settings(new URLSearchParams(link(set)))), link(set));
   assert.equal(link(fresh(set)), "squares=many");
+  assert.equal(link(fresh(settled(set, { labels: "on" }))), "squares=many&labels=on");
+  assert.deepEqual(["on", "off", ""].map((it) => link(settings(new URLSearchParams({ labels: it })))), ["labels=on", "", ""]);
   set = pile.pop();
   assert.deepEqual([set.squares, link(set)], [undefined, "load=2&edge=bath"]);
   assert.equal(link(settings(new URLSearchParams("heat=1e9&plate=x&load=-3&edge=up&squares=all"))), "heat=240&load=0");
@@ -152,4 +156,27 @@ test("The page's own rules for sections don't move the lab", () => {
   const css = readFileSync(new URL("../labs/joule-box/lab.css", import.meta.url), "utf8");
   assert.match(css, /^#lab \{[^}]*\bpadding: 0;/m); // base.css gives every section with an id 40 pixels of room, and the picture would stick out below the window
   assert.match(css, /^#news \{[^}]*\bbottom: calc\(var\(--strip/m); // what the lab says stands over the bar for the time, not on it
+});
+
+test("The page says when the box is slower than the clock, and stops when it isn’t", () => {
+  const pace = new Pace(), go = (seconds, rate, asked = 1) => { for (let t = 0; t < seconds; t += 1 / 50) pace.took(1 / 50, rate / 50, asked / 50); return pace.words; };
+  assert.equal(go(0.5, 0.1), "", "the first steps are always slow");
+  assert.equal(go(5, 0.31), "Runs at 0.3× real time");
+  assert.equal(go(8, 0.04), "Runs at 0.04× real time");
+  assert.equal(go(9, 0.93), "Runs at 0.9× real time", "it doesn’t come and go at the edge");
+  assert.equal(go(9, 1), "");
+  assert.equal(go(9, 0.95), "");
+  assert.equal(go(9, 0.25, 0.25), "", "slow motion was asked for");
+  assert.equal(go(9, 1.3, 2), "Runs at 1.3×, not 2×");
+  pace.anew();
+  assert.equal(pace.words, "");
+});
+
+test("Labels at the sensors stay on the picture and off each other", () => {
+  const c = { canvas: { width: 400, height: 200 }, measureText: (words) => ({ width: 8 * words.length }), fillRect() {}, fillText() {} }, places = [[20, 100], [30, 100], [40, 104], [395, 100], [390, 3], [200, 199], [205, 190]], taken = [];
+  for (const [x, y] of places) taken.push(label(c, "1.234 atm", 0, x, y, 1, true, taken));
+  for (const a of taken) {
+    assert.ok(a.left >= 0 && a.top >= 0 && a.left + a.w <= 400 && a.top + a.h <= 200);
+    for (const b of taken) assert.ok(a === b || a.left >= b.left + b.w || b.left >= a.left + a.w || a.top >= b.top + b.h || b.top >= a.top + a.h);
+  }
 });

@@ -172,7 +172,7 @@ How strong the cup gets, and how much of the grounds ends up in it, after 720 s 
 | ⅓ cm | 2.9 kg | 28.6 % | 4.3 % |
 
 So ½ and ⅓ cm agree, and 1 cm brings up more water: that leaves a shallow layer in whole squares, and a larger square takes more of it along. Boiling is partly down to
-chance, and another run at ½ cm ended at 3.9 %. Both numbers lie above the 3.4 % and 22 % measured for a fine grind, so the model isn't confirmed by them. The pot comes off the
+chance, and two more runs at ½ cm ended at 3.9 and 4.0 %. Both numbers lie above the 3.4 % and 22 % measured for a fine grind, so the model isn't confirmed by them. The pot comes off the
 heat when the first quarter of a kilogram has come over the top, whatever the squares.
 
 Left out: grounds don't swell or shift, one rate stands for fines and coarse grains alike, and the suction of 1 kPa is a cautious guess. Oils, acids and aroma are not told apart.
@@ -187,6 +187,9 @@ A line starts when its sensor does, and has a gap wherever there is nothing to r
 Single squares ring, above all in boiling water, and a real gauge would not follow that. So a point on a graph is the mean of the readings since the last one, and
 the paler band behind the line goes from the lowest to the highest of them. When there are too many points, two become one, and the band still has both extremes.
 **Save the log as a table** gives a CSV file with the two clocks, and mean, lowest and highest for each sensor.
+
+With **Sensors** at **With what they read**, in the settings for the look, each one has its temperature or pressure beside it in the picture, also in a picture that you save. That number and the one in the
+list are the mean of all steps since they last changed, five times a second.
 
 What a pressure sensor reads:
 
@@ -283,6 +286,7 @@ At 1× everything is to scale. **Same heat, two boxes** runs like that.
 | [Moka pot](../tests/joule-moka.test.mjs) | Pressure in the boiler, against the column that it holds up | 31 hPa more, and 10 with squares of ½ cm |
 | | Share of the grounds that ends up in the cup, 23 to 27 % for squares from 1 to ¼ cm | Measured: 22 % for a fine grind, 11 to 27 % over all pots |
 | | Strength of the coffee, **3.7 to 5.5 %: it depends on the squares** | Not a confirmed match. Measured: 3.4 % for a fine grind |
+| [The two kinds of loops](../tests/joule-kernel.test.mjs) | One step in Rust against the same step in JavaScript, in every scene | The same to the last digit, apart from the pressure: 20 Pa |
 | [Files and logs](../tests/joule-files.test.mjs) | Every scene from its file, against the same scene that went on | The same to the last digit |
 | | Files that are damaged or made up, in some 40 ways | All turned down |
 | [Long runs](../tests/joule-long-a.test.mjs) | The four wildest scenes for ten seconds | No square hotter, colder or harder pressed than heat and work can make it |
@@ -300,7 +304,7 @@ python3 oracle/joule_box.py
 ## Keep a box
 
 **Save the box** in the canvas settings gives a file with everything in it, and **Open a box** brings it back. You can also drop the file on the picture. The box then goes on
-to the last digit as it would have, and Undo brings back the one that was there before. The log starts anew. **Save the picture** gives a PNG.
+to the last digit as it would have, in a browser that runs the same loops, and Undo brings back the one that was there before. The log starts anew. **Save the picture** gives a PNG.
 
 [js/joule-file.js](../js/joule-file.js) writes and reads these files. A file can come from anyone, so every number in it has to be in its range and every name has to be one
 that the lab knows. If not, nothing is opened.
@@ -326,14 +330,28 @@ Lengths are in squares, everything else in SI units. `new JouleBox({ dx: 0.005 }
 
 ## Speed
 
-A second of the box takes 120 steps, so it keeps up with the clock while a step takes less than 8.3 ms. With 128 by 80 squares
-under Node.js 22 on one 2.1 GHz server core, a quiet scene takes 5 to 8 ms and the wildest ones 13 to 20. Where a computer can't keep up, the box
-runs slower and no less exactly. Phones and browsers have not been timed.
+A second of the box takes 120 steps, so it keeps up with the clock while a step takes less than 8.3 ms. Where a computer can't, the box runs slower and no less exactly, and a sign
+in the corner of the picture says how fast: "Runs at 0.3× real time". Larger squares, or a smaller box, help most.
 
-The time goes mostly to the pressure (about a quarter) and to the gas that moves (a fifth to a third). One sweep of the pressure solver, written in Rust and compiled to WebAssembly, took
-10 µs against 22 µs in JavaScript. If everything of that kind gained as much, a step would be about 1.4 times faster, for a second copy of the
-physics to keep in agreement. So it stays in one language for now. A graphics card would gain little at this size:
-grains, liquids and bubbles move one after another, and that part would have to wait for the card in every step.
+The slow loops are written in [Rust](../rust/joule/src/lib.rs) and compiled to WebAssembly with SIMD: the pressure, the wind and what it carries, conduction, and the water in a bed.
+All arrays of a box lie in the memory of its own instance, so nothing is copied. Milliseconds for a step under Node.js 22 on one 2.1 GHz server core:
+
+| | In JavaScript alone | With the kernel |
+|---|---|---|
+| Usual moka pot, ½ cm, 104 × 132 squares, while it brews | 103 | 30 |
+| Large moka pot, ½ cm, 356 × 224 squares, while it brews | 611 | 174 |
+| The other scenes, 128 × 80 squares | 6 to 24 | 3 to 11 |
+
+Browsers and phones have not been timed, and neither has drawing.
+
+The same loops are there in JavaScript, for a browser without WebAssembly SIMD, and with `new JouleBox({ fast: false })`. [Tests](../tests/joule-kernel.test.mjs) hold the two against each other in every scene.
+Conduction and the water in the bed come out the same to the last digit. The pressure is solved in single precision, four squares at a time, on what is still missing, and what is left over
+is worked out in double precision. So it is as good as in JavaScript, to half a pascal in a square on average, but not the same number. A box therefore goes on to the last digit only with the same loops.
+
+The pressure alone is now a sixth of a step in the large pot. So a graphics card that solved it in no time would make a step at most 1.2 times as fast, and the rest would have to wait for the card three or four times in each step.
+That bound comes from the times above. No graphics card was tried.
+
+`node tools/joule-wasm.mjs` builds [js/joule-wasm.js](../js/joule-wasm.js) from the Rust, with Rust 1.85.1. CI builds it again and compares the bytes.
 
 ## Sources
 

@@ -6,6 +6,8 @@
 #here span { color: var(--soft); }
 #news { position: absolute; left: 50%; bottom: calc(var(--strip, 60px) + 14px); translate: -50% 0; margin: 0; padding: 6px 14px; font-size: 16px; color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: var(--corner); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
 #news.on { opacity: 1; }
+#slow { position: absolute; z-index: 1; left: 10px; top: 10px; margin: 0; padding: 3px 10px 3px 26px; font-size: 14px; line-height: 1.5; color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: var(--corner); pointer-events: none; font-variant-numeric: tabular-nums; }
+#slow::before { content: ""; position: absolute; left: 10px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: #e0a100; }
 #lab .tools button { align-content: start; min-height: 58px; }
 #lab #palette { margin-top: 10px; }
 #lab .panel #palette { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }

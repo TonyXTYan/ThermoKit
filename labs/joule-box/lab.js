@@ -8,8 +8,9 @@ import { KINDS, MOST, place as put, pressureAt, rescaled, sensorsOf, written } f
 import { fullness } from "../../js/joule-bed.js";
 import { read as unpack, write as pack } from "../../js/joule-file.js";
 import { heatAlong } from "./brush.js";
-import { chart, marker } from "./graph.js";
+import { chart, label, marker } from "./graph.js";
 import { Log, table } from "./log.js";
+import { Pace } from "./pace.js";
 import { dressing, halo, paint, swatch } from "./draw.js";
 import { SQUARES, fresh, linked, settings, settled, sizes } from "./settings.js";
 
@@ -33,6 +34,7 @@ let name = scenes.some((it) => it.name === asked.get("scene")) ? asked.get("scen
 let set = settings(asked, scenes.find((it) => it.name === name));
 let look = "", ink = "heat", size = 4, playing = true, run, sensors = [], logs = null, pointer = null, drawing = false, changed = false, past = [];
 let panel, shape = "", place = { z: 1, x: 0, y: 0 }, picture, pixels, glowing, glowPixels, soft, backdrop = null, owed = 0, before = 0;
+const pace = new Pace();
 
 /** The look of the picture. What glows is shown in a dark room, whatever the page. */
 const light = () => document.documentElement.dataset.theme === "light" && !run?.scene.dim;
@@ -108,6 +110,8 @@ function shown() {
   panel.called(scene.title);
   $("try").textContent = scene.try;
   $("view").value = look;
+  $("labels").value = set.labels ?? "";
+  pace.anew(); lagging();
   $("rate").value = RATES.indexOf(RATES.reduce((a, b) => (Math.abs(b - box.heatRate) < Math.abs(a - box.heatRate) ? b : a)));
   const small = Math.abs(box.platePower) > 0 && Math.abs(box.platePower) < 500; // heaters in gas need watts, a plate needs kilowatts
   Object.assign($("plate"), small ? { min: -100, max: 200, step: 10 } : { min: -4000, max: 20000, step: 500 });
@@ -135,7 +139,9 @@ function undo() {
   const it = past.pop();
   if (!it) return;
   if (it.alone) { panel.buttons.undo.disabled = !past.length; sensors = it.sensors; set = settled(set, { sensors: it.was }); point(); draw(); read(); return; }
+  const { labels } = set; // how the picture is shown isn't what Undo is about
   ({ run, sensors, logs, changed, look, set } = it);
+  set = settled(set, { labels });
   run.foreseen = it.foreseen;
   if (it.saved) run.box.load(it.saved);
   run.taps.forEach((tap, n) => { tap.left = it.taps[n]; });
@@ -164,6 +170,14 @@ function fits() {
 class Sheet { constructor(w, h) { this.canvas = Object.assign(document.createElement("canvas"), { width: w, height: h }); this.ctx = this.canvas.getContext("2d"); } }
 
 function clock() { const { pace, heatRate } = run.box; $("rate-now").textContent = `${heatRate}×${pace < 0.9 * heatRate ? `, now ${Math.round(pace)}×` : ""}`; }
+/** Says so where the box is slower than the clock on the wall, on the picture and beside the settings that change it. */
+function lagging() {
+  const { words } = pace, it = $("slow"), more = $("slower");
+  it.hidden = more.hidden = !words;
+  if (it.textContent !== words) it.textContent = words;
+  const why = words && `${words}: this computer can’t work it out any faster. It’s no less exact for that. ${run.fine > 1 ? "Larger squares" : sizes(set, run.scene).squares === "few" ? "A calmer scene" : "A smaller box"} would be faster.`;
+  if (more.textContent !== why) more.textContent = why;
+}
 function tell() {
   const { box } = run;
   clock();
@@ -315,12 +329,31 @@ function list() {
     graphs[kind].hidden = !its.length;
   }
 }
-function reading({ kind, x, y }) {
-  const i = run.box.at(x, y);
-  if (kind === "t") return celsius(run.box.T[i]);
-  const it = pressureAt(run.box, i);
-  return it.p === null ? `No reading: ${it.why}` : `${atm(it.p)}, ${it.of}`;
+/** The numbers beside the sensors and in the list are the mean of all steps since they last changed, five times a second, since a single square jumps too fast to read. */
+let sums = new Map(), steady = new Map();
+function gather(now) {
+  now.forEach(({ value }, n) => {
+    const { id, x, y } = sensors[n], was = sums.get(id), it = was?.x === x && was.y === y ? was : { x, y, sum: 0, n: 0 };
+    if (value !== null) { it.sum += value; it.n++; }
+    sums.set(id, it);
+  });
 }
+function settle() {
+  steady = new Map([...sums].filter(([, it]) => it.n).map(([id, { x, y, sum, n }]) => [id, { x, y, value: sum / n }]));
+  sums = new Map();
+}
+function valueOf({ id, kind, x, y }) {
+  const it = steady.get(id);
+  return it?.x === x && it.y === y ? it.value : KINDS[kind].read(run.box, run.box.at(x, y));
+}
+function reading(it) {
+  const v = valueOf(it);
+  if (it.kind === "t") return celsius(v);
+  const { of, why } = pressureAt(run.box, run.box.at(it.x, it.y));
+  return v === null ? `No reading: ${why}` : `${atm(v)}${of ? `, ${of}` : ""}`;
+}
+/** The same in few words, for the picture. */
+function brief(it) { const v = valueOf(it); return v === null ? "no reading" : it.kind === "t" ? celsius(v) : atm(v); }
 
 // --- pictures --------------------------------------------------------------------------------------------------------
 
@@ -380,7 +413,12 @@ function draw() {
   ctx.setLineDash([]);
   if (box.open) { ctx.beginPath(); ctx.moveTo(left, top + high); ctx.lineTo(left + wide, top + high); ctx.stroke(); } // the floor holds
   const q = z * d, count = { t: 0, p: 0 };
-  for (const it of sensors) marker(ctx, it.kind, count[it.kind]++, left + (it.x + 0.5) * q, top + (it.y + 0.5) * q, d / panel.zoom, light(), it.id === held?.id);
+  const marks = sensors.map((it) => [it, count[it.kind]++, left + (it.x + 0.5) * q, top + (it.y + 0.5) * q]), e = d / panel.zoom;
+  if (set.labels) { // clear of the markers too
+    const taken = marks.map(([, , x, y]) => ({ left: x - 9 * e, top: y - 9 * e, w: 18 * e, h: 18 * e }));
+    for (const [it, n, x, y] of marks) taken.push(label(ctx, brief(it), n, x, y, e, light(), taken));
+  }
+  for (const [it, n, x, y] of marks) marker(ctx, it.kind, n, x, y, e, light(), it.id === held?.id);
   if (pointer && !KINDS[ink]) {
     ctx.beginPath(); ctx.arc(left + pointer.x * q, top + pointer.y * q, Math.max(brushWidth() / 2, 0.5) * q, 0, 7);
     ctx.lineWidth = d; ctx.strokeStyle = it.ink; ctx.stroke();
@@ -404,6 +442,7 @@ function sample() {
   const { box, fine } = run, cm = (n) => Math.round((n + 0.5) / fine * 1000) / 1000;
   const now = sensors.map((it) => ({ id: it.id, value: KINDS[it.kind].read(box, box.at(it.x, it.y)), x: cm(it.x), up: cm(box.h - 1 - it.y) }));
   for (const log of logs) log.take({ t: box.heatTime, clock: box.t }, now);
+  gather(now);
 }
 /** A point on the graphs at once, without waiting for the next steps. */
 function point() { sample(); for (const log of logs) log.close(); }
@@ -430,7 +469,9 @@ function read(force = true) {
   } else tip.hidden = true;
   if (!force && now - last < 200) return;
   last = now;
+  settle();
   clock();
+  lagging();
   const e = box.energyCount(), s = box.shares(), rows = [["Heat you or the plate gave", e.heat], ["Put in by hand or tap", e.hand], [box.open ? "Shone in from outside" : null, e.glow], [box.open ? "Came in with air and splashes" : null, e.vent], ["Change in the box", e.change, "sum"]];
   $("count").innerHTML = rows.filter(([w]) => w).map(([w, v, c = ""]) => `<dt class="${c}">${w}</dt><dd class="${c}">${joules(v)}</dd>`).join("")
     + `<dt>It holds, above 25 °C</dt><dd></dd>` + [["as warmth", s.warmth], ["as melting and boiling", s.latent], ...(s.fuel > 1 ? [["as fuel", s.fuel]] : []), ["as motion and height", s.moving]].map(([w, v]) => `<dt>&emsp;${w}</dt><dd>${joules(v)}</dd>`).join("");
@@ -516,20 +557,22 @@ function tick() {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const passed = Math.min(0.05, Math.max(0, now - before) / 1000);
+  const wall = Math.max(0, now - before) / 1000, passed = Math.min(0.05, wall);
   before = now;
   panel.clock(run.box.t);
   if (!playing || document.hidden) return;
+  const from = run.box.t;
   owed += passed * panel.speed;
   const begin = performance.now();
   while (owed >= run.box.dt) {
     tick();
     owed -= run.box.dt;
-    if (performance.now() - begin > 14) { owed = 0; break; } // too much for this computer: the box runs slower, and no less exactly
+    if (performance.now() - begin > (pace.slow ? 28 : 14)) { owed = 0; break; } // too much for this computer: the box runs slower, and no less exactly
   }
+  if (wall < 1) pace.took(wall, run.box.t - from, wall * panel.speed); else pace.anew(); // the page has been out of sight
   draw(); read(false);
 }
-const play = () => { playing = !playing; panel.playing(playing); };
+const play = () => { pace.anew(); playing = !playing; panel.playing(playing); };
 
 // --- controls --------------------------------------------------------------------------------------------------------
 
@@ -546,6 +589,7 @@ for (const kind of ["t", "p"]) $(`add-${kind}`).addEventListener("click", () => 
   const last = sensors.filter((it) => it.kind === kind).at(-1), { w, h } = run.box;
   if (add(kind, last ? { x: last.x + 6 * run.fine < w ? last.x + 6 * run.fine + 0.5 : 4.5 * run.fine, y: last.y } : { x: (w >> 1) + 0.5, y: h - 10.5 * run.fine }) !== null) { point(); draw(); read(); }
 });
+$("labels").addEventListener("change", (e) => { set = settled(set, { labels: e.target.value || undefined }); draw(); });
 $("view").addEventListener("change", (e) => { look = e.target.value; draw(); });
 $("squares").addEventListener("change", (e) => { open(name, settled(set, { squares: e.target.value })); say("Started over. Undo brings the old one back."); });
 $("fine").addEventListener("change", (e) => { const fine = Number(e.target.value); open(name, settled(set, { fine, sensors: rescaled(set.sensors, fine / run.fine) })); say("Started over. Undo brings the old one back."); });

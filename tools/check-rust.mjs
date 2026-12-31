@@ -1,4 +1,4 @@
-// Run after the release builds. No Rust or WASM dependency in the labs.
+// Run after the release builds. No Rust or WASM dependency in the labs, apart from the Joule Box, which has the same loops in JavaScript too.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -158,3 +158,6 @@ for (const wasm of [scalar,simd]) {
   }
 }
 console.log(grids+" grids agree exactly across JavaScript, native Rust, WASM scalar and SIMD128");
+
+// The Joule Box's kernel is in the repo as built, since the labs need no build. Here it is built again and has to come out the same.
+execFileSync(process.execPath,[fileURLToPath(new URL("joule-wasm.mjs",import.meta.url)),"--check"],{stdio:"inherit"});

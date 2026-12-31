@@ -17,11 +17,14 @@
 // Two clocks: heat, evaporation from surfaces and charring run up to `heatRate` times faster than falling and
 // flowing, and slow down where much vapour forms at once (#pacing).
 
+import { kernelFor } from "./joule-kernel.js";
 import { R, T_REF, SIGMA, ATM, AIR, N2, O2, STEAM, CO2, WOODGAS, gases, fires, matter, NONE, WALL, WATER, SAND, WOOD, COAL, PLATE, GLASS, SHARDS, LID, vapourPressure } from "./joule-data.js";
 import { blend, capacity, dissolve, soak } from "./joule-bed.js";
 
 export const G = 9.80665;
 const K = gases.length, GAMMA = 1.4;
+// What each square has, as a number.
+const REALS = ["U", "T", "m", "fog", "Vg", "P", "phat", "vx", "vy", "ux", "uy", "kx", "ky", "cap", "bend", "k", "X", "fx", "fy", "wx", "wy", "wfx", "wfy", "rhs", "gasE", "tmp", "tmp2", "flame", "wind", "lit", "pore", "brew", "left", "melts"];
 const CALM = 0.2; // m/s: the speed, over the whole width of the box, at which new vapour may leave before the heat clock slows
 const waterLiquid = matter[WATER].liquid;
 
@@ -52,22 +55,18 @@ function saturation(kind, T) {
 const root = (e, a, b) => (e < 0 ? -2 * e / (a + Math.sqrt(a * a - 2 * b * e)) : 0.1);
 
 export class JouleBox {
-  constructor({ W = 160, H = 100, dx = 0.01, depth = 0.1, heatRate = 30, dt = 1 / 120, open = true, T0 = 293.15, p0 = ATM, humidity = 0.5, seed = 1, calm = CALM } = {}) {
+  constructor({ W = 160, H = 100, dx = 0.01, depth = 0.1, heatRate = 30, dt = 1 / 120, open = true, T0 = 293.15, p0 = ATM, humidity = 0.5, seed = 1, calm = CALM, fast = true } = {}) {
     // A ring of squares round the box is its edge: walls, or the air outside.
     this.w = W; this.h = H;
     W += 2; H += 2;
     const N = W * H;
-    this.made = { depth, heatRate, dt, open, T0, p0, humidity, calm };
+    this.made = { depth, heatRate, dt, open, T0, p0, humidity, calm, fast };
     Object.assign(this, { W, H, N, dx, depth, heatRate, dt, T0, p0, humidity, calm, scale: dx / 0.01, area: dx * depth, V: dx * dx * depth, large: 40 / (dx / 0.01) ** 2, t: 0, steps: 0 });
-    for (const name of ["U", "T", "m", "fog", "Vg", "P", "phat", "vx", "vy", "ux", "uy", "kx", "ky", "cap", "bend", "k", "X", "fx", "fy", "wx", "wy", "wfx", "wfy", "rhs", "gasE", "tmp", "tmp2", "flame", "wind", "lit", "pore", "brew", "left"]) this[name] = new Float64Array(N);
-    this.g = Array.from({ length: K }, () => new Float64Array(N));
+    this.plain = !fast;
+    this.#lay();
     this.present = Uint8Array.from({ length: K }, (_, k) => (k < 3 ? 1 : 0)); // nitrogen, oxygen and steam always count
     this.kinds = [N2, O2, STEAM];
-    this.mat = new Uint8Array(N);     // what is here
-    this.wet = new Uint8Array(N);     // 1 while it runs like a liquid
     this.loose = new Uint8Array(N);   // 1 if it falls
-    this.vit = new Uint8Array(N);     // 1 for sand that has melted once, and so is glass
-    this.out = new Uint8Array(N);     // 1 for the air outside, 2 for the walls
     this.dir = new Int8Array(N);
     this.grain = new Uint8Array(N);   // a fixed random number for each piece, for drawing
     this.rough = new Uint8Array(N);
@@ -111,10 +110,21 @@ export class JouleBox {
       this.#air(i);
     }
     // What the steps make for themselves. All have their place from the start: a box that gets new fields one by one, as from `load`, turns slow.
-    this.melts = this.pushx = this.pushy = this.ratio = this.guess = this.mark = this.gasPart = this.flowing = this.sizes = this.whole = this.mean = this.pools = undefined;
+    this.pushx = this.pushy = this.ratio = this.guess = this.mark = this.gasPart = this.flowing = this.sizes = this.whole = this.mean = this.pools = undefined;
     this.rounds = this.leftover = this.eddies = 0;
-    this.levels = this.#levels();
     this.begin();
+  }
+  /** Room for what each square has. The kernel, where there is one, has all of it in its own memory. */
+  #lay() {
+    const { W, H, N } = this, kernel = this.kernel = this.plain ? null : kernelFor(W, H, { reals: REALS.length + K + 4, bytes: 4, kinds: K + 1, matter }), real = () => kernel?.real() ?? new Float64Array(N), byte = () => kernel?.byte() ?? new Uint8Array(N);
+    for (const name of REALS) this[name] = real();
+    this.g = Array.from({ length: K }, real);
+    this.mat = byte();   // what is here
+    this.wet = byte();   // 1 while it runs like a liquid
+    this.vit = byte();   // 1 for sand that has melted once, and so is glass
+    this.out = byte();   // 1 for the air outside, 2 for the walls
+    this.levels = this.#levels({ D: real(), r: real(), gm: real(), open: real() });
+    kernel?.join(this);
   }
 
   random() {
@@ -529,6 +539,7 @@ export class JouleBox {
   #thin(hot) {
     const { N, W, mat, Vg, T, U, cap, k, wind, depth, out } = this, most = 2 * depth * hot;
     for (let i = W; i < N - W; i++) {
+      if (this.kernel && (i = this.kernel.thin(i, most)) >= N) break;
       if (mat[i] || out[i] || !(cap[i] > 0)) continue;
       const own = 8.2e-5 * T[i] * wind[i] * most; // the conductance of a face, times the time
       if (3 * cap[i] > 4 * own) continue;
@@ -555,16 +566,23 @@ export class JouleBox {
   }
   /** Everything that `load` needs to bring the box back to how it is now, in memory of its own. What is only worked with inside a step is left out. */
   save() {
-    return structuredClone(Object.fromEntries(Object.entries(this).filter(([key]) => !["levels", "gasTable", "flowing"].includes(key))));
+    const own = (it) => (ArrayBuffer.isView(it) ? it.slice() : Array.isArray(it) && ArrayBuffer.isView(it[0]) ? it.map(own) : structuredClone(it)); // a clone of a view would take all the memory behind it along
+    return Object.fromEntries(Object.entries(this).filter(([key]) => !["levels", "gasTable", "flowing", "kernel"].includes(key)).map(([key, it]) => [key, own(it)]));
   }
   /** Puts back what `save` gave, also into a box of another size. */
   load(saved) {
-    const other = saved.W !== this.W || saved.H !== this.H;
-    for (const [key, was] of Object.entries(structuredClone(saved))) {
-      if (ArrayBuffer.isView(this[key]) && this[key].length === was?.length) this[key].set(was); // others may hold on to these arrays
-      else this[key] = was;
+    if (saved.W !== this.W || saved.H !== this.H) {
+      Object.assign(this, { W: saved.W, H: saved.H, N: saved.N });
+      this.#lay();
+      this.flowing = undefined;
+      for (const [key, it] of Object.entries(this)) if (it instanceof Float64Array && !(key in saved)) this[key] = undefined;
     }
-    if (other) { this.levels = this.#levels(); this.flowing = undefined; for (const [key, it] of Object.entries(this)) if (it instanceof Float64Array && !(key in saved)) this[key] = undefined; }
+    for (const [key, was] of Object.entries(saved)) {
+      if (key === "plain") continue;
+      if (key === "g") was.forEach((it, k) => this.g[k].set(it));
+      else if (ArrayBuffer.isView(this[key]) && this[key].length === was?.length) this[key].set(was); // others may hold on to these arrays
+      else this[key] = structuredClone(was);
+    }
     this.touched++;
   }
   /** Conductivities, and the phase that each square moves as. */
@@ -617,8 +635,9 @@ export class JouleBox {
    * passes the other, and no step is too long to be stable.
    */
   conduct(t) {
+    if (this.kernel) { this.#gases(); Object.assign(this.count, this.kernel.conduct(t, this, this.count)); return; }
     const { N, W, H, T, cap, bend, k, depth, out, mat, wet, U, wind } = this, bath = this.bath;
-    const melts = this.melts ??= new Float64Array(N);
+    const { melts } = this;
     let fastest = 0;
     for (let i = 0; i < N; i++) {
       const kind = mat[i];
@@ -691,6 +710,11 @@ export class JouleBox {
       if (!this.wet[j]) return Tl - it.Tm > 2 ? film(8) : 1;
       if (j - l === 1 || l - j === 1) return 30;
       const up = l < j ? l : j, low = l < j ? j : l;
+      if (this.mat[l] === WATER) { // the same without its powers, wherever that is clear
+        const a = Math.abs(this.T[up] - 277.18), b = Math.abs(this.T[low] - 277.18);
+        if (a >= b) return 1;
+        if (a > 1 && b - a > 0.01) return 1000;
+      }
       return this.#dense(up) > this.#dense(low) * (1 + 1e-7) ? 1000 : 1;
     }
     if (!this.mat[j]) return 1;
@@ -959,10 +983,29 @@ export class JouleBox {
    * would cross a square in 30 µs, sets no limit on the step. Then the masses move with the flow, always from the square that they leave.
    */
   flow(dt) {
-    const { N, W, H, Vg, P, T, phat, ux, uy, wx, wy, rhs, out, mat, dx, area, V, gasE, U, wet, fx, fy, fog, g, kinds } = this;
-    const { gm: rho, open: A1 } = this.levels[0], part = this.tmp2, D = this.levels[0].D, pushx = this.pushx ??= new Float64Array(N), pushy = this.pushy ??= new Float64Array(N);
+    const { N, V, T, U, out, mat, fog, kinds } = this, A1 = this.levels[0].open;
     // Water in pores doesn't blow about. For as long as the gas moves, it and its warmth stand aside. Mist that the gas brings joins it.
     const aside = this.bed.filter((i) => POROUS[mat[i]] && fog[i] > 0).map((i) => { const f = fog[i], E = f * (WE + WA * T[i]); fog[i] = 0; U[i] -= E; return [i, f, E]; });
+    if (this.kernel) {
+      this.#gases();
+      const { rounds, left, eddies, over, moles } = this.kernel.flow(dt, this, this.count.vent, (i) => this.#seeps(i));
+      this.rounds = rounds; this.eddies = eddies; this.leftover = Math.sqrt(over / N) * dt / V; this.count.vent = left;
+      moles.forEach((n, c) => { this.moles.vent[c < kinds.length ? kinds[c] : STEAM] += n; });
+    } else this.#blow(dt);
+    for (const [i, f, E] of aside) { fog[i] += f; U[i] += E; }
+    if (this.kernel) this.kernel.settle(); else for (let i = 0; i < N; i++) if (A1[i] > 0 && !out[i]) this.settle(i);
+    this.even();
+    this.#relieve();
+    this.#renew();
+  }
+  /** Tells the kernel which gases there are, and the mist. */
+  #gases() {
+    this.kernel.gases([...this.kinds.map((k) => ({ m: this.g[k], a: GA[k], b: GB[k], r: GR[k], e: GE[k] })), { m: this.fog, a: WA, b: 0, r: 0, e: WE }]);
+  }
+  /** All of the flow but what stands in pores. */
+  #blow(dt) {
+    const { N, W, H, Vg, P, T, phat, ux, uy, wx, wy, rhs, out, mat, dx, area, V, gasE, U, wet, fx, fy, fog, g, kinds } = this;
+    const { gm: rho, open: A1 } = this.levels[0], part = this.tmp2, D = this.levels[0].D, pushx = this.pushx ??= new Float64Array(N), pushy = this.pushy ??= new Float64Array(N);
     this.#drift(dt);
     rho.fill(0);
     for (const k of kinds) { const q = g[k]; for (let i = 0; i < N; i++) rho[i] += q[i]; }
@@ -1103,11 +1146,6 @@ export class JouleBox {
         if (a + b > 0) { U[i] += q * a / (a + b); U[j] += q * b / (a + b); } else this.count.vent -= q;
       }
     }
-    for (const [i, f, E] of aside) { fog[i] += f; U[i] += E; }
-    for (let i = 0; i < N; i++) if (A1[i] > 0 && !out[i]) this.settle(i);
-    this.even();
-    this.#relieve();
-    this.#renew();
   }
   /**
    * How easily gas seeps through a square with grains, m²: 2 × 10⁻¹⁰ for half a millimetre. Finer grounds are much tighter, and water in their pores is in the
@@ -1181,6 +1219,7 @@ export class JouleBox {
       for (let c = 0; c < 4; c++) {
         const by = c < 2 ? 1 : W, odd = c & 1;
         for (let i = W + 1; i < N - W - 1; i++) {
+          if (this.kernel && (i = this.kernel.uneven(c, i)) >= N) break;
           const j = i + by, a = P[i], b = P[j], d = a - b;
           if (d < 0.05 * a && d > -0.05 * b) continue;
           if (((by === 1 ? i % W : (i / W) | 0) & 1) !== odd || !(Vg[i] > 0 && Vg[j] > 0) || out[i] || out[j] || POROUS[mat[i]] || POROUS[mat[j]] || (wet[i] && Vg[i] < V / 2) || (wet[j] && Vg[j] < V / 2)) continue;
@@ -1265,11 +1304,15 @@ export class JouleBox {
     // All kinds go with the same wind, so they are worked out side by side.
     const live = sorts.filter((k) => k <= STEAM || (k === K ? fog : this.g[k]).some((q) => q > 0)), n = live.length, side = S.side, start = S.start;
     for (let k = 0; k < n; k++) { const c = S.c[live[k]], m = live[k] === K ? fog : this.g[live[k]]; for (let i = 0, at = k; i < N; i++, at += n) { side[at] = c[i]; start[at] = m[i]; } }
+    // In later turns only a square into which something new blows is worked out again.
+    const tell = (i) => { if (fx[i] < 0) on[i - 1] = 2; if (fx[i + 1] > 0) on[i + 1] = 2; if (fy[i] < 0) on[i - W] = 2; if (fy[i + W] > 0) on[i + W] = 2; };
     for (let turn = 0, from = 0, far = 1; turn < 10 && far > 1e-3; turn++) {
       far = 0;
       for (let o = from; o < tail; o++) {
         const i = order[o], part = into[i];
-        if (part === 0) continue;
+        if (part === 0 || (turn > 0 && on[i] !== 2)) continue;
+        if (loops >= 0) on[i] = 1;
+        let fresh = 0;
         const l = fx[i], e = -fx[i + 1], u = fy[i], d = -fy[i + W], at = i * n;
         for (let k = at; k < at + n; k++) {
           let sum = start[k];
@@ -1280,8 +1323,9 @@ export class JouleBox {
           sum *= part;
           const by = sum - side[k];
           side[k] = sum;
-          if (by > far * (sum + 1e-3)) far = by / (sum + 1e-3);
+          if (by > fresh * (sum + 1e-3)) fresh = by / (sum + 1e-3);
         }
+        if (loops >= 0 && fresh > 1e-4) { tell(i); if (fresh > far) far = fresh; }
       }
       if (loops < 0) break;
       from = loops;
@@ -1306,7 +1350,8 @@ export class JouleBox {
       far = 0;
       for (let n = from; n < tail; n++) {
         const i = order[n];
-        if (into[i] === 0) continue;
+        if (into[i] === 0 || (turn > 0 && on[i] !== 2)) continue;
+        if (loops >= 0) on[i] = 1;
         let sum = w[i], q = fx[i];
         if (q > 0) sum += q * h[i - 1];
         if ((q = fx[i + 1]) < 0) sum -= q * h[i + 1];
@@ -1315,7 +1360,7 @@ export class JouleBox {
         const Ti = warm(i, sum), d = Math.abs(Ti - t[i]);
         t[i] = Ti;
         h[i] = (a[i] + r[i]) * Ti + b[i] * Ti * Ti / 2;
-        if (d > far * 300) far = d / 300;
+        if (d > 0.03) { if (loops >= 0) tell(i); if (d > far * 300) far = d / 300; }
       }
       if (loops < 0) break;
       from = loops;
@@ -1370,12 +1415,13 @@ export class JouleBox {
     ux.set(nx); uy.set(ny);
   }
 
-  #levels() {
+  #levels(top) {
+    if (this.kernel) return [top]; // it has its own
     const all = [];
     let { W, H } = this;
     for (;;) {
       const n = W * H, make = () => new Float64Array(n);
-      all.push({ W, H, n, D: make(), wx: make(), wy: make(), x: make(), b: make(), r: make(), z: make(), p: make(), Ap: make(), s: make(), inv: make(), gm: all.length ? null : make(), open: all.length ? null : make() });
+      all.push({ W, H, n, D: make(), r: make(), ...(all.length ? {} : top), wx: make(), wy: make(), x: make(), b: make(), z: make(), p: make(), Ap: make(), s: make(), inv: make() });
       if (W <= 6 || H <= 6) break;
       W = (W + 1) >> 1; H = (H + 1) >> 1;
     }
