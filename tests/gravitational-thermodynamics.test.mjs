@@ -28,3 +28,21 @@ test('Height distribution normalized, uniform limit and domain guards',()=>{
  const p={temperature:2000,molarMass:.001,gravity:.001,heightLimit:.001},r=isothermalHeightDistribution(p,.0005);near(r.meanHeight,p.heightLimit/2,'uniform mean');near(r.varianceHeight,p.heightLimit**2/12,'uniform variance');near(r.cdf,.5,'uniform cdf');assert.equal(isothermalHeightDistribution(p,0).cdf,0);assert.equal(isothermalHeightDistribution(p,p.heightLimit).cdf,1);
  for(const f of [()=>virialSphere({mass:-1}),()=>virialSphere({mass:1e32,radius:100}),()=>virialEnergyExchange({},-1),()=>canonicalVarianceHeatCapacity(-1,300),()=>dryAtmosphereState({layers:new Array(1)},0),()=>dryAtmosphereState({layers:[{thickness:1000,lapseRate:1}]},0),()=>dryAtmosphereState({},-1),()=>dryAtmosphereProfile({},new Array(1)),()=>dryAdiabaticParcel({},0,100,-1),()=>isothermalHeightDistribution({},-1)])assert.throws(f);
 });
+test('Near-neutral stored-input lapse cancellation is explicitly unresolved',()=>{
+ const cfg={gamma:1.020487682474777,gravity:9.8,molarMass:.028,surfaceTemperature:300,layers:[{thickness:1000,lapseRate:.0006625749150988081}]};
+ const r=dryAdiabaticParcel(cfg,0,1000);assert.equal(r.buoyantAcceleration,null);assert.equal(r.logTemperatureRatio,null);assert.equal(r.buoyancyDirection,'unresolved');assert.ok(Number.isFinite(r.rawLogTemperatureRatio));
+ const lapse=r.dryLapseRate,v=new DataView(new ArrayBuffer(8));v.setFloat64(0,lapse);const bits=v.getBigUint64(0);
+ for(const i of [-100n,-75n,-1n,0n,1n,75n,100n]){v.setBigUint64(0,bits+i);const l=v.getFloat64(0);const a=dryAdiabaticParcel({...cfg,layers:[{thickness:1000,lapseRate:l}]},0,1000);assert.equal(a.buoyantAcceleration,null);assert.equal(a.logTemperatureRatio,null);}
+ for(const f of [-1e-6,1e-6]){const a=dryAdiabaticParcel({...cfg,layers:[{thickness:1000,lapseRate:lapse*(1+f)}]},0,1000);assert.equal(a.buoyancyDirection,f<0?'down':'up');}
+});
+test('Cumulative thin-layer rounding cannot manufacture buoyancy direction',()=>{
+ for(const lapseRate of [-.04999807671315933,-.04999807671315934]){
+  const cfg={surfaceTemperature:300,gravity:.001,molarMass:.028,gamma:1.4,layers:[{thickness:999998,lapseRate:0},{thickness:.001,lapseRate:.05},{thickness:.002,lapseRate}]};
+  const a=dryAdiabaticParcel(cfg,999998,999998.002);assert.equal(a.buoyantAcceleration,null);assert.equal(a.logTemperatureRatio,null);assert.equal(a.buoyancyDirection,'unresolved');
+  const f=dryAdiabaticParcel(cfg,999998.001,999998.0015);assert.equal(f.buoyancyDirection,'down');
+  const boundary=dryAtmosphereState(cfg,999998.001);near(boundary.temperature,300-.05*.001,'continuous realised boundary');
+ }
+});
+test('CDF retains representable tiny height probability',()=>{
+ const p={temperature:2000,molarMass:.001,gravity:.001,heightLimit:.001};const r=isothermalHeightDistribution(p,Number.MIN_VALUE);assert.ok(r.cdf>0);assert.equal(r.cdf,Number.MIN_VALUE/.001);
+});

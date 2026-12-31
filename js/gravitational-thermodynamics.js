@@ -37,27 +37,38 @@ function log1pOverX(x){return x===0?1:Math.log1p(x)/x}
 function atmosphericParameters(cfg={}){
  const {surfaceTemperature=288.15,surfacePressure=101325,molarMass=.0289647,gravity=9.80665,gamma=1.4,layers=[{thickness:20000,lapseRate:.0065}]}=cfg;
  require(bound(surfaceTemperature,100,2000)&&bound(surfacePressure,1,1e9)&&bound(molarMass,.001,.2)&&bound(gravity,.001,100)&&bound(gamma,1.01,2)&&Array.isArray(layers)&&layers.length>=1&&layers.length<=64,'Invalid atmosphere parameters');
- let top=0,T=surfaceTemperature,profile=[];
+ let top=0,T=surfaceTemperature,profile=[],topError=0,tempError=0;
  for(let i=0;i<layers.length;i++){const l=layers[i];require(l&&bound(l.thickness,.001,1e6)&&bound(l.lapseRate,-.1,.1),'Invalid atmosphere layer');
   const end=top+l.thickness,Tend=T-l.lapseRate*l.thickness;
   require(end<=1e6&&end>top&&bound(Tend,100,2000),'Atmosphere exceeds bounded height or temperature domain');
-  profile.push({bottom:top,top:end,T,lapseRate:l.lapseRate});top=end;T=Tend;
+  const roundoff=Math.abs(top)>=Math.abs(l.thickness)?(top-end)+l.thickness:(l.thickness-end)+top;
+  const endError=topError+Math.abs(roundoff);
+  const endTempError=tempError+16*EPS*(Math.abs(T)+Math.abs(l.lapseRate*l.thickness));
+  profile.push({bottom:top,top:end,T,Tend,lapseRate:l.lapseRate,bottomError:topError,topError:endError,tempError});
+  top=end;T=Tend;topError=endError;tempError=endTempError;
  }
- const gravityOverRT=gravity*molarMass/R,dryLapseRate=(1-1/gamma)*gravityOverRT;
+ const gravityOverRT=gravity*molarMass/R,dryLapseRate=((gamma-1)/gamma)*gravityOverRT;
  return {surfaceTemperature,surfacePressure,molarMass,gravity,gamma,gravityOverRT,dryLapseRate,profile,top};
 }
-function temperatureAt(p,h){require(bound(h,0,p.top),'Height outside atmosphere');const l=p.profile.find(x=>h<=x.top);return l.T-l.lapseRate*(h-l.bottom)}
+function temperatureAt(p,h){require(bound(h,0,p.top),'Height outside atmosphere');const l=p.profile.find(x=>h<=x.top);return h===l.top?l.Tend:l.T-l.lapseRate*(h-l.bottom)}
 /** Exact analytical integral for linear local temperature, continuous in
  * zero lapse: ∫ dz/T(z). Also integrate the departure from dry adiabat
  * without subtracting two almost equal absolute parcel temperatures. */
 function integrate(p,from,to){
  require(bound(from,0,p.top)&&bound(to,0,p.top),'Height outside atmosphere');
  const lo=Math.min(from,to),hi=Math.max(from,to),sgn=to>=from?1:-1,weights=[],ratios=[],unc=[];
- for(const l of p.profile){const a=Math.max(lo,l.bottom),b=Math.min(hi,l.top);if(b<=a)continue;
+ for(const l of p.profile){const a=Math.max(lo,l.bottom),b=Math.min(hi,l.top);
+  const diff=l.lapseRate-p.dryLapseRate,coefficientScale=Math.abs(l.lapseRate)+p.dryLapseRate;
+  if(b<=a){if(hi>=l.bottom-l.bottomError&&lo<=l.top+l.topError)unc.push((l.bottomError+l.topError)*coefficientScale/100);continue;}
   const length=b-a,T=l.T-l.lapseRate*(a-l.bottom),x=-l.lapseRate*length/T;
   const w=(length/T)*log1pOverX(x);
-  weights.push(w);const diff=l.lapseRate-p.dryLapseRate;ratios.push(w*diff);
-  unc.push(32*EPS*w*(Math.abs(l.lapseRate)+p.dryLapseRate));
+  weights.push(w);ratios.push(w*diff);
+  // Exact sum-residual magnitudes bound cumulative boundary rounding, so
+  // short layers at large altitudes cannot manufacture a near-neutral sign.
+  const lengthError=(Math.abs(lo-l.bottom)<=l.bottomError||a===l.bottom?l.bottomError:0)+(Math.abs(hi-l.top)<=l.topError||b===l.top?l.topError:0);
+  const tError=l.tempError+Math.abs(l.lapseRate)*l.bottomError+16*EPS*(Math.abs(T)+Math.abs(l.lapseRate*length));
+  const wError=lengthError/100+w*tError/100+32*EPS*w;
+  unc.push(32*EPS*w*coefficientScale+wError*coefficientScale);
  }
  return {weight:sgn*sum(weights),neutralDeparture:sgn*sum(ratios),uncertainty:sum(unc)};
 }
@@ -76,18 +87,20 @@ export function dryAtmosphereProfile(settings={},heights=[0,1000,5000]){
 export function dryAdiabaticParcel(settings={},from=0,to=1000,initialTemperature=undefined){
  const p=atmosphericParameters(settings),initialAmbient=ambient(p,from),endAmbient=ambient(p,to),T0=initialTemperature===undefined?initialAmbient.temperature:initialTemperature;
  require(bound(T0,100,2000),'Invalid initial parcel temperature');
- const integral=integrate(p,from,to),logPressureChange=-p.gravityOverRT*integral.weight,logParcelTemperatureChange=(1-1/p.gamma)*logPressureChange;
+ const integral=integrate(p,from,to),logPressureChange=-p.gravityOverRT*integral.weight,logParcelTemperatureChange=((p.gamma-1)/p.gamma)*logPressureChange;
  const parcelTemperature=T0*Math.exp(logParcelTemperatureChange);
  require(bound(parcelTemperature,1e-6,1e6),'Parcel outside representable dry model temperature');
  const departure0=logRatio(initialAmbient.temperature,T0);
- const departure=sum([departure0,integral.neutralDeparture]),error=integral.uncertainty+32*EPS*Math.abs(departure0);
+ const departure=sum([departure0,integral.neutralDeparture]);
+ const initialProfileError=initialTemperature!==undefined&&from!==0&&T0!==initialAmbient.temperature?64*EPS*(p.profile.length+1):0;
+ const error=integral.uncertainty+32*EPS*Math.abs(departure0)+initialProfileError;
  // Exactly identical initial ambient at identical height is neutral.
  const exactNeutral=from===to&&T0===initialAmbient.temperature;
- const resolved=exactNeutral||Math.abs(departure)>error||error===0;
+ const resolved=exactNeutral||Math.abs(departure)*1e-3>error||error===0;
  const temperatureRatioMinusOne=Math.expm1(departure);
  const parcelDensity=expPositive(endAmbient.logPressure+Math.log(p.molarMass/(R*parcelTemperature)));
  const buoyantAcceleration=resolved?p.gravity*temperatureRatioMinusOne:null;
- return {from,to,initialTemperature:T0,initialAmbient,endAmbient,parcelTemperature,parcelDensity,logPressureChange,logParcelTemperatureChange,logTemperatureRatio:departure,buoyancyResolution:resolved?'resolved':'near-neutral-unresolved',buoyantAcceleration,buoyancyDirection:buoyantAcceleration===null?'unresolved':buoyantAcceleration>0?'up':buoyantAcceleration<0?'down':'neutral',dryLapseRate:p.dryLapseRate};
+ return {from,to,initialTemperature:T0,initialAmbient,endAmbient,parcelTemperature,parcelDensity,logPressureChange,logParcelTemperatureChange,logTemperatureRatio:resolved?departure:null,rawLogTemperatureRatio:departure,buoyancyResolution:resolved?'resolved':'near-neutral-unresolved',buoyantAcceleration,buoyancyDirection:buoyantAcceleration===null?'unresolved':buoyantAcceleration>0?'up':buoyantAcceleration<0?'down':'neutral',dryLapseRate:p.dryLapseRate};
 }
 /** Confined one-dimensional height distribution at uniform temperature,
  * gravitational Boltzmann factor, continuous configurational normalization
@@ -95,8 +108,9 @@ export function dryAdiabaticParcel(settings={},from=0,to=1000,initialTemperature
 export function isothermalHeightDistribution({temperature=288.15,molarMass=.0289647,gravity=9.80665,heightLimit=10000}={},height=0){
  require(bound(temperature,100,2000)&&bound(molarMass,.001,.2)&&bound(gravity,.001,100)&&bound(heightLimit,.001,1e6)&&bound(height,0,heightLimit),'Invalid confined height distribution');
  const H=R*temperature/(molarMass*gravity),x=heightLimit/H,normalizer=H*(-Math.expm1(-x)),logFactor=-height/H;
+ const y=-logFactor,cdf=height===heightLimit?1:y<.01?(height/normalizer)*(y===0?1:-Math.expm1(-y)/y):-Math.expm1(logFactor)/(-Math.expm1(-x));
  let meanFraction,varianceFraction;
  if(x<.01){const q=x*x;meanFraction=.5-x*(1/12-q*(1/720-q/30240));varianceFraction=1/12-q*(1/240-q*(1/6048-q/172800));}
  else {const e=Math.exp(-x),den=-Math.expm1(-x);meanFraction=1/x-e/den;varianceFraction=1/(x*x)-e/(den*den);}
- return {height,heightLimit,scaleHeight:H,logBoltzmannFactor:logFactor,boltzmannFactor:expPositive(logFactor),normalizer,logDensity:logFactor-Math.log(normalizer),density:expPositive(logFactor-Math.log(normalizer)),cdf:height===heightLimit?1:-Math.expm1(logFactor)/(-Math.expm1(-x)),meanHeight:heightLimit*meanFraction,varianceHeight:heightLimit**2*varianceFraction};
+ return {height,heightLimit,scaleHeight:H,logBoltzmannFactor:logFactor,boltzmannFactor:expPositive(logFactor),normalizer,logDensity:logFactor-Math.log(normalizer),density:expPositive(logFactor-Math.log(normalizer)),cdf,meanHeight:heightLimit*meanFraction,varianceHeight:heightLimit**2*varianceFraction};
 }
