@@ -9,3 +9,5 @@ import ThermoKit.Finite
 import ThermoKit.CanonicalThermodynamics
 
 import ThermoKit.MicrostatesParamagnet
+
+import ThermoKit.ParamagnetFiniteFieldRamp
