@@ -88,3 +88,5 @@ batch selector 3 is Q3, a partial trace of a quantum state.
   cover reuse and attribution.
 - [Maintaining the guides](maintaining.md) describes the local documentation
   check and how to update examples and evidence together.
+
+- [Virtual translating partition drag and thermal encounter](molecular-partition-thermal-drag.md) — actual bounded drag split and isolated normal thermal encounter.

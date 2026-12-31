@@ -12,3 +12,4 @@ import ThermoKit.HardSphereEffusion
 import ThermoKit.MolecularThermalWall
 
 import ThermoKit.Molecular3DPreparation
+import ThermoKit.MolecularPartitionThermalDrag

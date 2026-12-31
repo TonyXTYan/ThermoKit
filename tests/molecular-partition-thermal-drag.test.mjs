@@ -14,3 +14,29 @@ test('elastic conservation at encounter scale, not lab kinetic scale',()=>{
  assert.throws(()=>thermal(s),/encounter-scale/);
  assert.throws(()=>thermal({...s,velocity:s.velocity.map(x=>-x),partitionVelocity:-s.partitionVelocity,side:-1}),/encounter-scale/);
 });
+test('independent high-precision kick and normal encounter fixtures',async()=>{
+ const {readFileSync}=await import('node:fs');
+ let rows=k=>readFileSync(new URL('../oracle/molecular-partition-thermal-drag-'+k+'.txt',import.meta.url),'utf8').trim().split('\n').map(l=>l.split(' ').map(Number));
+ for(const [velocity,m,exposure,v,P,D] of rows('kicks')){let a=kick({velocity,m,exposure});close(a.velocity,v,3e-11);close(a.externalMomentum,P,3e-11);close(a.dissipatedEnergy,D,3e-11);}
+ for(const [m,partitionMass,v,partitionVelocity,side,kT,accommodation,u,w,v2,q2,r,mu,J,Jq,Q] of rows('encounters')){let a=thermal({m,partitionMass,velocity:[v,0,0],partitionVelocity,side,kT,accommodation,uniforms:[u,w]});for(const [x,y] of [[a.velocity[0],v2],[a.partitionVelocity,q2],[a.outgoingRelative,r],[a.reducedMass,mu],[a.gasImpulse,J],[a.partitionImpulse,Jq]])close(x,y,3e-11);if(a.heatIn!==null)close(a.heatIn,Q,3e-8);}
+});
+test('independent single-collision split reference',async()=>{
+ const {readFileSync}=await import('node:fs');let accepted=0;
+ for(const line of readFileSync(new URL('../oracle/molecular-partition-thermal-drag-splits.txt',import.meta.url),'utf8').trim().split('\n')){
+  const [dt,drag,panels,side,p,v,q,w,m,M,r,p2,v2,q2,w2,D,J,n]=line.split(' ').map(Number);
+  const s=initializePartitionHardSpheres([20,20,20],[{id:1,species:0,m,r,x:[p,10,10],v:[v,0,0],side}],{x:q,v:w,m:M,min:4,max:16});
+  let a;try{a=advance(s,dt,{drag,panels});}catch(e){assert.match(e.message,/split clock|handoff|Incomplete ballistic|Unresolved|Unrepresentable/);continue}
+  accepted++;for(const [x,y] of [[a.state.particles[0].x[0],p2],[a.state.particles[0].v[0],v2],[a.state.partition.x,q2],[a.state.partition.v,w2],[a.dragDissipatedEnergy,D],[a.dragMomentum,J]])close(x,y,3e-9);assert.equal(a.events.length,n);
+ }
+ assert.ok(accepted>=65,`accepted ${accepted}`);
+});
+test('raw versus authoritative split wall cancellation, zero branch retains parent',()=>{
+ const s=initializePartitionHardSpheres([10,10,10],[{id:1,species:0,x:[1,3,5],v:[-1,0,0],m:1,r:.25,side:-1},{id:2,species:0,x:[9,7,5],v:[1,0,0],m:1,r:.25,side:1}],{x:5,v:0,m:2,min:2,max:8});
+ const a=advance(s,1,{drag:1,panels:4});assert.equal(a.boundaryMomentum[0],0);assert.equal(a.authoritativeBoundaryMomentum[0],null);assert.equal(a.authoritativeBoundaryMomentum[1],0);assert.equal(a.dragMomentum,0);
+ const z=advance(s,1,{drag:0});assert.equal(Object.hasOwn(z,'authoritativeBoundaryMomentum'),false);assert.deepEqual(z.boundaryMomentum,advancePartitionHardSpheres(s,1).boundaryMomentum);
+});
+test('deterministic relative flux ensemble, not an equilibrium trajectory',async()=>{
+ const {thermalWallUniforms}=await import('../js/molecular-thermal-wall.js');let seed=8123,N=8192,s=0,s2=0,q=0,q2=0;
+ for(let i=0;i<N;i++){let d=thermalWallUniforms(seed);let rel=Math.sqrt(-2*Math.log(d.uniforms[1])/1.2);let a=seeded({m:2,partitionMass:3,velocity:[.6*rel,0,0],partitionVelocity:-.4*rel,side:-1,kT:1},d.nextSeed);seed=a.nextSeed;assert.notEqual(a.heatIn,null);let e=.6*a.outgoingRelative*a.outgoingRelative;s+=e;s2+=e*e;q+=a.heatIn;q2+=a.heatIn*a.heatIn;}
+ const se=(x,x2)=>Math.sqrt((x2-x*x/N)/(N-1)/N);assert.ok(Math.abs(s/N-1)<5*se(s,s2));assert.ok(Math.abs(q/N)<5*se(q,q2));
+});
