@@ -429,7 +429,7 @@ function sample() {
   const { box, fine } = run, cm = (n) => Math.round((n + 0.5) / fine * 1000) / 1000;
   const now = sensors.map((it) => ({ id: it.id, value: KINDS[it.kind].read(box, box.at(it.x, it.y)), x: cm(it.x), up: cm(box.h - 1 - it.y) }));
   for (const log of logs) log.take({ t: box.heatTime, clock: box.t }, now);
-  steady.take(sensors.map(({ id, x, y }, n) => ({ id, x, y, value: now[n].value })), box.touched);
+  return now;
 }
 /** A point on the graphs at once, without waiting for the next steps. */
 function point() { sample(); for (const log of logs) log.close(); }
@@ -536,11 +536,13 @@ stage.addEventListener("drop", (e) => { stage.classList.remove("over"); if (carr
 // --- the loop --------------------------------------------------------------------------------------------------------
 
 function tick() {
+  steady.begin(run.box.touched);
   blast(run.box.dt);
   run.step();
   if (run.box.platePower !== Number($("plate").value)) { $("plate").value = run.box.platePower; tell(); }
   for (const it of run.box.events) if (it.kind === "burst") say(`The glass burst at ${(it.strain / ATM).toFixed(1)} atm over the air outside`);
-  sample();
+  const now = sample();
+  steady.take(sensors.map(({ id, x, y }, n) => ({ id, x, y, value: now[n].value })), run.box.touched);
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -593,7 +595,7 @@ const all = gallery($("gallery"), { scenes: cards, groups, still, load: (it) => 
 panel = labPanel($("lab"), {
   name: "thermokit-joule-box", looks, also: [$("gallery")],
   scenes: { open: all.open, previous: () => turn(-1), next: () => turn(1) },
-  time: { play, again: () => open(), step: () => { if (playing) play(); tick(); draw(); read(); }, speed: () => {}, undo },
+  time: { play, again: () => open(), step: () => { if (playing) play(); tick(); read(); draw(); }, speed: () => {}, undo },
   change: (what) => { if (what === "size") resized(); else if (run) { draw(); plot(); } },
 });
 panel.playing(playing);
