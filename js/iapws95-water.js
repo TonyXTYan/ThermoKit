@@ -1,5 +1,6 @@
 // Complete IAPWS R6-95(2018) Helmholtz formula, bounded subcritical reference.
 // SI mass basis (J/kg, Pa, kg/m³, K); no ice or global phase certification.
+import {iceIhMeltingPressure,iceIhSublimationPressure} from './ice-ih-boundaries.js';
 import {I,P,G,N} from './iapws95-coefficients.js';
 import {waterSaturation,WATER_TRIPLE_T,WATER_CRITICAL_T,WATER_CRITICAL_DENSITY} from './water-saturation.js';
 export const WATER_IAPWS95_R=461.51805;
@@ -64,7 +65,10 @@ function pressureTolerance(p){return Math.max(3e-5,Math.abs(p)*2e-11);}
 export function iapws95DensityAtPressure(T,p,phase){
  const b=limits(T);check(phase==='liquid'||phase==='vapour','Expected explicit liquid or vapour branch');
  check(bounded(p,500,1e8),'Pressure outside bounded density-root domain');
- let [lo,hi]=b[phase],a=calc(T,lo),c=calc(T,hi);
+ return densityInBracket(T,p,phase,b[phase]);
+}
+function densityInBracket(T,p,phase,bracket,allowPolish=false){
+ let [lo,hi]=bracket,a=calc(T,lo),c=calc(T,hi);
  // Positive derivative samples provide numerical branch checks, not an
  // interval-arithmetic proof of monotonicity.
  check(a.pressure<=p&&c.pressure>=p,'Pressure not bracketed on selected branch');
@@ -75,9 +79,32 @@ export function iapws95DensityAtPressure(T,p,phase){
   const s=calc(T,mid);check(s.localMechanicalStable&&s.localThermalStable,'Unsupported non-monotone selected branch');
   if(s.pressure<=p){lo=mid;a=s}else{hi=mid;c=s}
  }
- const best=Math.abs(a.pressure-p)<Math.abs(c.pressure-p)?a:c;
+ let best=Math.abs(a.pressure-p)<Math.abs(c.pressure-p)?a:c,polished=false;
+ if(allowPolish&&Math.abs(best.pressure-p)>pressureTolerance(p)){
+  // New boundary-fluid corridor only: bounded adjacent stored densities.
+  // Keep both numerical bracket signs; never relax the pressure tolerance.
+  const view=new DataView(new ArrayBuffer(8));view.setFloat64(0,best.rho);const bits=view.getBigUint64(0);let improved=null;
+  for(let k=-64;k<=64;k++){
+   view.setBigUint64(0,bits+BigInt(k));const rho=view.getFloat64(0);if(!bounded(rho,...bracket))continue;const q=calc(T,rho);
+   const oriented=(rho<=lo&&q.pressure<=p)||(rho>=hi&&q.pressure>=p)||(rho>=lo&&rho<=hi);
+   if(oriented&&q.localMechanicalStable&&q.localThermalStable&&Math.abs(q.pressure-p)<=pressureTolerance(p)&&(!improved||Math.abs(q.pressure-p)<Math.abs(improved.pressure-p)))improved=q;
+  }
+  if(improved){best=improved;lo=Math.min(lo,best.rho);hi=Math.max(hi,best.rho);polished=true;}
+ }
  check(Math.abs(best.pressure-p)<=pressureTolerance(p),'Density root residual unresolved');
- return {state:{...best,branch:phase,globalPhase:'not-classified'},bracket:[lo,hi],pressureResidual:best.pressure-p,iterations,status:'resolved-bracket'};
+ return {state:{...best,branch:phase,globalPhase:'not-classified'},bracket:[lo,hi],pressureResidual:best.pressure-p,iterations,status:polished?'resolved-polished-bracket':'resolved-bracket'};
+}
+// New, explicitly isolated ice-equilibrium fluid extension, restricted to
+// ±2% of the primary Ice Ih correlation. The inherited public state/density
+// functions retain their previous 273.16–635 K domain.
+export function iapws95IceBoundaryDensity(T,p,phase){
+ check(phase==='liquid'||phase==='vapour','Expected Ice Ih boundary fluid phase');
+ check(bounded(T,phase==='liquid'?266:230,WATER_TRIPLE_T),'Outside bounded ice-equilibrium fluid temperature corridor');
+ const ref=(phase==='liquid'?iceIhMeltingPressure(T):iceIhSublimationPressure(T)).pressure;
+ check(bounded(p,.98*ref,1.02*ref)&&p<=1e8,'Outside bounded ice-equilibrium fluid pressure corridor');
+ const estimate=p/(R*T),bracket=phase==='liquid'?[990,1100]:[.97*estimate,1.03*estimate];
+ const root=densityInBracket(T,p,phase,bracket,true);
+ return {...root,state:{...root.state,boundaryFluidDomain:'ice-Ih-corridor',globalPhase:'not-classified'},referencePressure:ref};
 }
 export function iapws95Coexistence(T){
  const b=limits(T),rt=R*T;
