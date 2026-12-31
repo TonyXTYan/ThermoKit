@@ -15,6 +15,7 @@ batch selector 3 is Q3, a partial trace of a quantum state.
 ## Concepts & conventions
 
 - [Thermodynamic potentials and binary mixtures](thermodynamic-potentials.md) describes the bounded backend reference, natural derivatives, phase stability and partition bridges.
+- [Finite ideal reservoir exchange](finite-ideal-reservoir-exchange.md): fixed-T finite allocations and reversible conditional relaxation.
 
 - [Gas models and limits](../README.md#physics-and-limits) covers dimensionality,
   non-ideal corrections, particle speeds and temperature.
