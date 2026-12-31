@@ -10,6 +10,7 @@ pub mod flow;
 pub mod gas;
 pub mod lattice;
 pub mod quantum_gr;
+pub mod quantum_photon_equilibrium;
 pub mod statistics;
 pub mod steam;
 
