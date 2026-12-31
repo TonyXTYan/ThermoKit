@@ -1,5 +1,5 @@
 // Closed, bounded 3D hard-sphere gas. Consistent caller units.
-import { sweepBalls } from './vendor/cmkit-contact/contacts.js';
+import { sweepBalls, sweepSegment } from './vendor/cmkit-contact/contacts.js';
 import { resolveContact } from './vendor/cmkit-contact/response.js';
 const E=Number.EPSILON;
 const require=(ok,msg)=>{if(!ok)throw new RangeError(msg)};
@@ -12,7 +12,7 @@ const sub=(a,b)=>a.map((x,i)=>x-b[i]);
 const norm=a=>Math.hypot(...a);
 const scale=(a,x)=>a.map(v=>v*x);
 const same=(a,b)=>a.i===b.i&&a.j===b.j&&a.wall===b.wall;
-const resources=c=>[...(c.i>=0?[c.i]:[]),...(c.j>=0?[c.j]:[]),...(c.wall>=6?[-1]:[])];
+const resources=c=>[...(c.i>=0?[c.i]:[]),...(c.j>=0?[c.j]:[]),...(c.wall>=6&&c.wall<=9?[-1]:[])];
 const shares=(a,b)=>resources(a).some(i=>resources(b).includes(i));
 // Exact expansion of stored bounded binary64 sums/products (non-underflowing
 // geometric terms). Tiny product tails below subnormal cannot change a
@@ -39,7 +39,66 @@ function scalarCandidate(out,g,rate,dt,end,anchor,i,wall){
  const t=Math.max(0,val(g))/closing;
  if(Number.isFinite(t)&&t<=dt+128*E*Math.max(t,dt)&&scalarEnd(anchor,end)<=0)out.push({i,j:-1,wall,t:Math.min(t,dt)});
 }
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+function apertureEdges(s){const [yl,yh,zl,zh]=s.aperture,w=s.box[0];return [
+ {axis:1,start:[w,yl,zl],end:[w,yh,zl]}, {axis:1,start:[w,yl,zh],end:[w,yh,zh]},
+ {axis:2,start:[w,yl,zl],end:[w,yl,zh]}, {axis:2,start:[w,yh,zl],end:[w,yh,zh]}]}
+function edgePoint(p,e){const x=[...e.start];x[e.axis]=clamp(p.x[e.axis],e.start[e.axis],e.end[e.axis]);return {x,v:[0,0,0],r:0}}
+function insideOpening(p,s){const [yl,yh,zl,zh]=s.aperture;return p.x[1]>yl&&p.x[1]<yh&&p.x[2]>zl&&p.x[2]<zh}
+function facePoint(p,s){return {x:[s.box[0],p.x[1],p.x[2]],v:[0,0,0],r:0}}
+function solidClear(p,s){
+ const pts=insideOpening(p,s)?apertureEdges(s).map(e=>edgePoint(p,e)):[facePoint(p,s)];
+ return pts.every(q=>norm(sub(p.x,q.x))>=p.r-tol(s)&&(s.t!==0||esign(radial(p,q,0))>=0));
+}
+function projectedGap(p,s,atRadius,k,edge,side,clearance){
+ const dx=sum(diff(s.box[0],p.x[0]),[-atRadius]);
+ const c=sum(diff(p.x[k],edge).map(x=>side*x),[-clearance]);
+ return val(sum(mul(c,[p.v[0]]),mul(dx,[side*p.v[k]])));
+}
+function apertureAnchor(s,p,from){return {g:diff(s.box[0],p.x[0]),rate:[-p.v[0]],from}}
+function crossingCandidate(s,p,i,dt,end,ea,anchors,out){
+ if(p.v[0]<=0)return;
+ const g=val(diff(s.box[0],p.x[0])),t=Math.max(0,g)/p.v[0],b=tol(s),[yl,yh,zl,zh]=s.aperture;
+ const cle=[projectedGap(p,s,0,1,yl,1,p.r),projectedGap(p,s,0,1,yh,-1,p.r),projectedGap(p,s,0,2,zl,1,p.r),projectedGap(p,s,0,2,zh,-1,p.r)];
+ if(t<=dt+128*E*Math.max(t,dt)&&scalarEnd(ea,end)<=0){
+  if(cle.every(z=>z>b*p.v[0]))out.push({i,j:-1,wall:14,t:Math.min(t,dt)});
+  else if(cle.every(z=>z>=-b*p.v[0]))throw new RangeError('Unresolved aperture clearance at center crossing');
+ }
+ const fg=val(sum(diff(s.box[0],p.x[0]),[-p.r]));if(fg<0){require(insideOpening(p,s),'Unresolved solid face penetration');return}const tf=fg/p.v[0],face=[projectedGap(p,s,p.r,1,yl,1,0),projectedGap(p,s,p.r,1,yh,-1,0),projectedGap(p,s,p.r,2,zl,1,0),projectedGap(p,s,p.r,2,zh,-1,0)];
+ if(tf<=dt+128*E*Math.max(tf,dt)&&wallEnd(anchors[i][0],end)<=0&&face.some(z=>z<=0))out.push({i,j:-1,wall:1,t:Math.min(tf,dt)});
+}
+// Independent conditioned projected chord for capsule side/caps, guarding
+// coordinate-scale tangent cancellation. Ordinary compatible contacts use
+// pinned CMKit sweepSegment; near-start/near-end cases use unsnapped chord.
+function projectedHit(p,point,axis,dt,admit){
+ const a={x:[...p.x],v:[...p.v],r:p.r},b={x:[...point],v:[0,0,0],r:0};
+ if(axis>=0){a.x[axis]=b.x[axis];a.v[axis]=0}
+ const x=sub(a.x,b.x),v=a.v,r=a.r,d=norm(x),speed=norm(v);if(speed===0)return null;
+ const start=radial(a,b,0);
+ if(esign(start)<=0){const raw=approach(a,b);if(raw>=0||!admit(0,0))return null;const n=scale(x,1/d),closing=-dot(v,n),exact=-raw/d;require(closing>0&&Math.abs(closing-exact)<=1e-8*exact,'Unresolved rim approach');return {time:0,normal:n}}
+ const u=scale(v,1/speed),along=-dot(x,u);if(along<=0)return null;
+ const cross=[x[1]*u[2]-x[2]*u[1],x[2]*u[0]-x[0]*u[2],x[0]*u[1]-x[1]*u[0]],miss=norm(cross);
+ const band=256*E*(r+a.x.reduce((q,y)=>q+Math.abs(y),0)+b.x.reduce((q,y)=>q+Math.abs(y),0));
+ if(miss>r+band)return null;
+ if(Math.abs(miss-r)<=band){const slack=Math.sqrt(band*(2*r+band))/speed;if((along-band)/speed-slack<=dt&&admit(along/speed,slack+band/speed))throw new RangeError('Unresolved grazing rim');return null}
+ const half=Math.sqrt((r-miss)*(r+miss));const travel=half<=along/2?along-half:val(start)/(along+half),time=travel/speed;
+ if(time<0||time>dt+128*E*dt||!admit(time,0))return null;
+ if(along>=speed*dt&&esign(radial(a,b,dt))>0)return null;
+ const y=[u[1]*cross[2]-u[2]*cross[1]-half*u[0],u[2]*cross[0]-u[0]*cross[2]-half*u[1],u[0]*cross[1]-u[1]*cross[0]-half*u[2]];
+ return {time:Math.min(time,dt),normal:scale(y,1/norm(y))};
+}
+function rimCandidate(p,e,dt){
+ const k=e.axis,lo=e.start[k],hi=e.end[k],at=t=>p.x[k]+p.v[k]*t;
+ const hs=[projectedHit(p,e.start,k,dt,(t,b)=>at(t)>=lo-Math.abs(p.v[k])*b&&at(t)<=hi+Math.abs(p.v[k])*b),
+ projectedHit(p,e.start,-1,dt,(t,b)=>at(t)<=lo+Math.abs(p.v[k])*b),
+ projectedHit(p,e.end,-1,dt,(t,b)=>at(t)>=hi-Math.abs(p.v[k])*b)].filter(Boolean).sort((a,b)=>a.time-b.time);
+ if(!hs.length)return null;
+ const h=hs[0],vendor=sweepSegment(p,{start:e.start,end:e.end},dt);
+ if(vendor&&Math.abs(vendor.time-h.time)<=128*E*Math.max(h.time,dt)&&dot(vendor.normal,h.normal)>1-1e-12)return {time:h.time,normal:vendor.normal};
+ return h;
+}
 function unresolvedContact(s,c){
+ if(c.wall>=10){const p=s.particles[c.i];if(c.wall===14)return p.v[0]>0&&p.x[0]>=s.box[0];const q=edgePoint(p,apertureEdges(s)[c.wall-10]);return esign(radial(p,q,0))<=0&&approach(p,q)<0}
  if(c.wall>=8){const q=s.partition,w=c.wall-8;return (w?q.v>0:q.v<0)&&esign(stopGap(q,w))<=0}
  const p=s.particles[c.i];
  if(c.wall>=6)return esign(partitionGap(p,s.partition))<=0&&esign(relativeRate(p,s.partition))<0;
@@ -51,13 +110,15 @@ const gaps=(p,s,k)=>[p.x[k]-p.r,s.box[k]-p.r-p.x[k]];
 function validate(s){
  require(s&&vec(s.box)&&s.box.every(x=>bound(x,.01,100))&&bound(s.t,0,1e8)&&dense(s.particles)&&s.particles.length<=128,'Invalid 3D box/time/count');
  const ids=new Set(),b=tol(s),q=s.partition;
+ if(s.aperture!==undefined){const a=s.aperture;require(q===undefined&&dense(a)&&a.length===4&&a.every(Number.isFinite)&&a[0]>b&&a[1]<s.box[1]-b&&a[2]>b&&a[3]<s.box[2]-b&&a[1]>a[0]&&a[3]>a[2]&&a[1]-a[0]>2*b&&a[3]-a[2]>2*b,'Invalid aperture or concurrent partition')}
  if(q!==undefined)require(q&&bound(q.m,1e-4,1e4)&&bound(q.v,-1e4,1e4)&&resolvedSpeed(q.v)&&bound(q.min,0,s.box[0])&&bound(q.max,0,s.box[0])&&q.min<q.max&&bound(q.x,q.min-b,q.max+b)&&(s.t!==0||q.x>=q.min&&q.x<=q.max),'Invalid moving partition or stops');
  for(const p of s.particles){
   require(p&&Number.isSafeInteger(p.id)&&p.id>=0&&!ids.has(p.id)&&Number.isInteger(p.species)&&p.species>=0&&p.species<=255&&bound(p.m,1e-4,1e4)&&bound(p.r,1e-5,Math.min(...s.box)/2)&&2*p.r<Math.min(...s.box)&&vec(p.x)&&vec(p.v)&&p.v.every(x=>Math.abs(x)<=1e4&&resolvedSpeed(x)),'Invalid sphere');
   require(bound(p.flightLength,0,1e12)&&bound(p.flightTime,0,1e8)&&typeof p.flightKnown==='boolean','Invalid flight history');
   ids.add(p.id);
   if(q!==undefined){require([-1,1].includes(p.side)&&resolvedSpeed(p.v[0]-q.v)&&val(partitionGap(p,q))>=-b&&(s.t!==0||esign(partitionGap(p,q))>=0),'Wrong chamber or unresolved partition contact');require(p.side<0?esign(diff(q.min,2*p.r))>=0:esign(sum(diff(s.box[0],q.max),[-2*p.r]))>=0,'Stop permits chamber narrower than sphere diameter')}
-  for(let k=0;k<3;k++)require(gaps(p,s,k).every(g=>g>=-b)&&(s.t!==0||esign(diff(p.x[k],p.r))>=0&&esign(sum(diff(s.box[k],p.r),[-p.x[k]]))>=0),'Sphere outside box');
+  for(let k=0;k<3;k++){const right=k===0&&s.aperture!==undefined?s.box[k]-p.x[k]:s.box[k]-p.r-p.x[k];require(p.x[k]-p.r>=-b&&right>=-b&&(s.t!==0||esign(diff(p.x[k],p.r))>=0&&esign(sum(diff(s.box[k],k===0&&s.aperture!==undefined?0:p.r),[-p.x[k]]))>=0),'Sphere outside box')}
+  if(s.aperture!==undefined)require(solidClear(p,s),'Sphere intersects solid right face or rim');
  }
  for(let i=0;i<s.particles.length;i++)for(let j=i+1;j<s.particles.length;j++){
   const a=s.particles[i],c=s.particles[j];if(q!==undefined&&a.side!==c.side)continue;require(sub(a.v,c.v).every(resolvedSpeed),'Unresolved relative velocity component; rescale units');require(norm(sub(a.x,c.x))>=a.r+c.r-b&&(s.t!==0||esign(radial(a,c,0))>=0),'Overlapping spheres');
@@ -69,24 +130,27 @@ function initialState(box,particles){
  return s;
 }
 export function initializeHardSpheres(box,particles){const s=initialState(box,particles);validate(s);return s;}
+export function initializeEffusionHardSpheres(box,particles,aperture){const s=initialState(box,particles);s.aperture=dense(aperture)?[...aperture]:aperture;require(s.aperture!==undefined,"Missing aperture");validate(s);return s;}
 export function initializePartitionHardSpheres(box,particles,partition){
  const s=initialState(box,particles);s.partition={...partition};validate(s);return s;
 }
 function totals(s){let energy=0,momentum=[0,0,0];for(const p of s.particles){energy+=p.m*dot(p.v,p.v)/2;for(let k=0;k<3;k++)momentum[k]+=p.m*p.v[k]}return{energy,momentum}}
 function contacts(s){const out=[],b=tol(s);
- s.particles.forEach((p,i)=>{for(let k=0;k<3;k++)gaps(p,s,k).forEach((g,w)=>{if(g<=b)out.push({i,j:-1,wall:2*k+w})})});
+ s.particles.forEach((p,i)=>{for(let k=0;k<3;k++)gaps(p,s,k).forEach((g,w)=>{if(g<=b&&!(s.aperture!==undefined&&k===0&&w===1&&insideOpening(p,s)))out.push({i,j:-1,wall:2*k+w})})});
+ if(s.aperture!==undefined){const es=apertureEdges(s);for(let i=0;i<s.particles.length;i++){const p=s.particles[i];for(let k=0;k<4;k++)if(norm(sub(p.x,edgePoint(p,es[k]).x))-p.r<=b)out.push({i,j:-1,wall:k+10});if(p.x[0]>=s.box[0]-b)out.push({i,j:-1,wall:14})}}
  if(s.partition!==undefined){const q=s.partition;for(let i=0;i<s.particles.length;i++){const p=s.particles[i];if(val(partitionGap(p,q))<=b)out.push({i,j:-1,wall:p.side<0?6:7})}for(let w=0;w<2;w++)if(val(stopGap(q,w))<=b)out.push({i:-1,j:-1,wall:8+w})}
  for(let i=0;i<s.particles.length;i++)for(let j=i+1;j<s.particles.length;j++){const a=s.particles[i],c=s.particles[j];if(s.partition!==undefined&&a.side!==c.side)continue;if(norm(sub(a.x,c.x))-a.r-c.r<=b)out.push({i,j,wall:-1})}return out;
 }
 // CMKit's swept line/sphere contact; explicitly refuse uncertain projected grazing
 // using the input-coordinate scale, including subtractions and normalization.
-function candidates(s,dt,end,anchors,pa,sa){
+function candidates(s,dt,end,anchors,pa,sa,ea){
  const out=[],b=tol(s);
  s.particles.forEach((p,i)=>{for(let k=0;k<3;k++){
-  const v=p.v[k];if(v===0)continue;const w=v>0?1:0,g=gaps(p,s,k)[w],speed=Math.abs(v),t=Math.max(0,g)/speed;
+  const v=p.v[k];if(v===0||s.aperture!==undefined&&k===0&&v>0)continue;const w=v>0?1:0,g=gaps(p,s,k)[w],speed=Math.abs(v),t=Math.max(0,g)/speed;
   const band=128*E*Math.max(t,dt);
   if(Number.isFinite(t)&&t<=dt+band&&wallEnd(anchors[i][k],end)<=0)out.push({i,j:-1,wall:2*k+w,t:Math.min(t,dt),near:t>dt});
  }});
+ if(s.aperture!==undefined){const es=apertureEdges(s);for(let i=0;i<s.particles.length;i++){const p=s.particles[i];crossingCandidate(s,p,i,dt,end,ea[i],anchors,out);for(let k=0;k<4;k++){const hit=rimCandidate(p,es[k],dt);if(hit&&dot(p.v,hit.normal)<0)out.push({i,j:-1,wall:k+10,t:hit.time,n:hit.normal})}}}
  if(s.partition!==undefined){const q=s.partition;for(let i=0;i<s.particles.length;i++){const p=s.particles[i];scalarCandidate(out,partitionGap(p,q),relativeRate(p,q),dt,end,pa[i],i,p.side<0?6:7)}if(q.v!==0){const w=q.v>0?1:0;scalarCandidate(out,stopGap(q,w),[-Math.abs(q.v)],dt,end,sa,-1,8+w)}}
  for(let i=0;i<s.particles.length;i++)for(let j=i+1;j<s.particles.length;j++){
   const a=s.particles[i],c=s.particles[j];if(s.partition!==undefined&&a.side!==c.side)continue;const x=sub(a.x,c.x),v=sub(a.v,c.v),r=a.r+c.r,d=norm(x),speed=norm(v);
@@ -118,19 +182,22 @@ function candidates(s,dt,end,anchors,pa,sa){
  }
  return out.sort((a,b)=>a.t-b.t||a.i-b.i||a.j-b.j||a.wall-b.wall);
 }
-export function advanceHardSpheres(initial,dt,maxEvents=10000){require(initial?.partition===undefined,'Use advancePartitionHardSpheres for moving partition');return advanceMode(initial,dt,maxEvents)}
+export function advanceHardSpheres(initial,dt,maxEvents=10000){require(initial?.partition===undefined&&initial?.aperture===undefined,'Use matching partition or effusion API');return advanceMode(initial,dt,maxEvents)}
+export function advanceEffusionHardSpheres(initial,dt,maxEvents=10000){require(initial?.aperture!==undefined,'Missing aperture');return advanceMode(initial,dt,maxEvents)}
 export function advancePartitionHardSpheres(initial,dt,maxEvents=10000){require(initial?.partition!==undefined,'Missing moving partition');return advanceMode(initial,dt,maxEvents)}
 function advanceMode(initial,dt,maxEvents){
  validate(initial);require(bound(dt,0,100)&&resolvedSpeed(dt)&&initial.t+dt<=1e8&&(dt===0||initial.t+dt>initial.t)&&Number.isInteger(maxEvents)&&bound(maxEvents,1,10000),'Invalid step/budget');
- const s={box:[...initial.box],t:initial.t,particles:initial.particles.map(p=>({...p,x:[...p.x],v:[...p.v]})),...(initial.partition!==undefined?{partition:{...initial.partition}}:{})};
+ const s={box:[...initial.box],t:initial.t,particles:initial.particles.map(p=>({...p,x:[...p.x],v:[...p.v]})),...(initial.partition!==undefined?{partition:{...initial.partition}}:{}),...(initial.aperture!==undefined?{aperture:[...initial.aperture]}:{})};
  const events=[],flights=[],wallTerms=Array.from({length:6},()=>[]),boundaryTerms=[[],[],[]],errors=s.particles.map(()=>[0,0,0]);
  let elapsed=0,status='complete',tie=[];const anchors=s.particles.map(p=>[0,1,2].map(k=>anchor(s,p,k,0)));
  let pa=s.partition!==undefined?s.particles.map((_,i)=>partitionAnchor(s,i,0)):null,sa=s.partition!==undefined?stopAnchor(s.partition,0):null,qe=0;const sideTerms=[[],[]],stopTerms=[[],[]];let qTravel=[],qPath=0;const relTravel=s.particles.map(()=>[]),relPath=s.particles.map(()=>0);
- const resetP=i=>{if(pa!==null)pa[i]=partitionAnchor(s,i,elapsed)};
+ let ea=s.aperture!==undefined?s.particles.map(p=>apertureAnchor(s,p,0)):null;const escaped=[],rimTerms=[[],[],[]],travel=s.particles.map(()=>[[],[],[]]),path=s.particles.map(()=>[0,0,0]);
+ const checkTravel=i=>{if(ea===null)return;const p=s.particles[i],a=initial.particles.find(x=>x.id===p.id);for(let k=0;k<3;k++){const err=Math.abs(val(sum(diff(p.x[k],a.x[k]),travel[i][k].map(x=>-x))));require(err<=1e-8*path[i][k],"Unresolved aperture displacement at continuation handoff")}};
+ const resetP=i=>{if(pa!==null)pa[i]=partitionAnchor(s,i,elapsed);if(ea!==null)ea[i]=apertureAnchor(s,s.particles[i],elapsed)};
  const resetQ=()=>{if(pa!==null){pa=s.particles.map((_,i)=>partitionAnchor(s,i,elapsed));sa=stopAnchor(s.partition,elapsed)}};
- const drift=t=>{if(s.partition!==undefined){const q=s.partition,delta=prod(t,q.v);qTravel=sum(qTravel,delta);qPath+=Math.abs(val(delta));for(let i=0;i<s.particles.length;i++){const d=mul(relativeRate(s.particles[i],q),[t]);relTravel[i]=sum(relTravel[i],d);relPath[i]+=Math.abs(val(d))}}for(let i=0;i<s.particles.length;i++){const p=s.particles[i];for(let k=0;k<3;k++){const z=t*p.v[k]-errors[i][k],y=p.x[k]+z;errors[i][k]=(y-p.x[k])-z;p.x[k]=y}const distance=t*norm(p.v);require(t===0||p.flightTime+t>p.flightTime,'Unrepresentable flight time');require(distance===0||p.flightLength+distance>p.flightLength,'Unrepresentable flight distance');p.flightLength+=distance;p.flightTime+=t}if(s.partition!==undefined){let q=s.partition,z=t*q.v-qe,y=q.x+z;qe=(y-q.x)-z;q.x=y}require(t===0||elapsed+t>elapsed&&initial.t+elapsed+t>s.t,'Unrepresentable elapsed time');elapsed+=t;s.t=initial.t+elapsed};
+ const drift=t=>{if(s.partition!==undefined){const q=s.partition,delta=prod(t,q.v);qTravel=sum(qTravel,delta);qPath+=Math.abs(val(delta));for(let i=0;i<s.particles.length;i++){const d=mul(relativeRate(s.particles[i],q),[t]);relTravel[i]=sum(relTravel[i],d);relPath[i]+=Math.abs(val(d))}}for(let i=0;i<s.particles.length;i++){const p=s.particles[i];for(let k=0;k<3;k++){if(ea!==null){const d=prod(t,p.v[k]);travel[i][k]=sum(travel[i][k],d);path[i][k]+=Math.abs(val(d))}const z=t*p.v[k]-errors[i][k],y=p.x[k]+z;errors[i][k]=(y-p.x[k])-z;p.x[k]=y}const distance=t*norm(p.v);require(t===0||p.flightTime+t>p.flightTime,'Unrepresentable flight time');require(distance===0||p.flightLength+distance>p.flightLength,'Unrepresentable flight distance');p.flightLength+=distance;p.flightTime+=t}if(s.partition!==undefined){let q=s.partition,z=t*q.v-qe,y=q.x+z;qe=(y-q.x)-z;q.x=y}require(t===0||elapsed+t>elapsed&&initial.t+elapsed+t>s.t,'Unrepresentable elapsed time');elapsed+=t;s.t=initial.t+elapsed};
  while(elapsed<dt){
-  const remain=dt-elapsed,cs=candidates(s,remain,dt,anchors,pa,sa);if(!cs.length){drift(remain);break}
+  const remain=dt-elapsed,cs=candidates(s,remain,dt,anchors,pa,sa,ea);if(!cs.length){drift(remain);break}
   const first=cs[0];drift(first.t);
   const touching=contacts(s),active=cs.filter(c=>c.t-first.t<=128*E*Math.max(c.t,first.t)&&touching.some(x=>same(x,c)));
   const conflict=active.some(a=>touching.some(b=>!same(a,b)&&shares(a,b)));
@@ -140,7 +207,10 @@ function advanceMode(initial,dt,maxEvents){
   if(!active.length){status='ambiguous';tie=[first];break}
   for(const c of touching)if(!active.some(a=>same(a,c))&&unresolvedContact(s,c))throw new RangeError('Unresolved rounded '+(c.wall>=6?'partition/stop':c.j<0?'wall':'pair')+' handoff');
   if(events.length+active.length>maxEvents){status='budget';break}
+  const retired=[];
   for(const c of active){
+   if(c.wall===14){const p=s.particles[c.i];p.x[0]=s.box[0];checkTravel(c.i);escaped.push({id:p.id,species:p.species,time:s.t,particle:{...p,x:[...p.x],v:[...p.v]},mass:p.m,energy:p.m*dot(p.v,p.v)/2,momentum:scale(p.v,p.m)});retired.push(c.i);events.push({time:s.t,id:p.id,escape:true});continue}
+   if(c.wall>=10){const p=s.particles[c.i],old=p.v,ans=resolveContact(p,null,{normal:c.n,depth:0});p.v=ans.a.v;const impulse=[];for(let k=0;k<3;k++){const d=mul(diff(p.v[k],old[k]),[p.m]);impulse.push(val(d));rimTerms[k]=sum(rimTerms[k],d);boundaryTerms[k]=sum(boundaryTerms[k],d)}anchors[c.i]=[0,1,2].map(k=>anchor(s,p,k,elapsed));resetP(c.i);events.push({time:s.t,id:p.id,rim:c.wall-10,impulse});continue}
    if(c.wall>=8){const q=s.partition,w=c.wall-8,ip=prod(2*q.m,Math.abs(q.v));q.x=w?q.max:q.min;qe=0;q.v=-q.v;stopTerms[w]=sum(stopTerms[w],ip);boundaryTerms[0]=sum(boundaryTerms[0],ip.map(x=>w?-x:x));resetQ();events.push({time:s.t,stop:w,impulse:val(ip)});continue}
    const p=s.particles[c.i],v=p.v;
    if(c.wall>=6){const q=s.partition,qv=q.v,side=c.wall-6,rel=p.v[0]-q.v,ma=Math.max(p.m,q.m),a=p.m/ma,b=q.m/ma;
@@ -154,6 +224,7 @@ function advanceMode(initial,dt,maxEvents){
     const ans=resolveContact(p,q,{normal:n,depth:0});p.v=ans.a.v;q.v=ans.b.v;for(const i of [c.i,c.j]){anchors[i]=[0,1,2].map(k=>anchor(s,s.particles[i],k,elapsed));resetP(i)}events.push({time:s.t,id:p.id,other:q.id,impulse:scale(sub(p.v,v),p.m)});
    }
   }
+  for(const i of retired.sort((a,b)=>b-a)){s.particles.splice(i,1);anchors.splice(i,1);errors.splice(i,1);ea.splice(i,1);travel.splice(i,1);path.splice(i,1)}
   validate(s);
  }
  if(status==='complete'&&dt>0){for(const c of contacts(s))require(!unresolvedContact(s,c),'Unresolved '+(c.wall>=6?'partition/stop':c.j<0?'outward wall':'approaching pair')+' endpoint')}
@@ -162,13 +233,17 @@ function advanceMode(initial,dt,maxEvents){
   require(err<=1e-8*qPath,'Unresolved planar displacement at continuation handoff');
   for(let i=0;i<s.particles.length;i++){const start=partitionGap(initial.particles[i],a),end=partitionGap(s.particles[i],b);const err=Math.abs(val(sum(sum(end,start.map(x=>-x)),relTravel[i].map(x=>-x))));const scale=relPath[i]||Math.abs(val(start));require(err<=1e-8*scale,'Unresolved relative partition displacement at continuation handoff')}
  }
- validate(s);const wallImpulse=wallTerms.map(val),boundary=boundaryTerms.map(val),deltaP=[[],[],[]];let deltaE=[];for(let i=0;i<s.particles.length;i++){const a=initial.particles[i],b=s.particles[i];for(let k=0;k<3;k++){deltaP[k]=sum(deltaP[k],mul(diff(b.v[k],a.v[k]),[a.m]));deltaE=sum(deltaE,mul(mul(diff(b.v[k],a.v[k]),sum([b.v[k]],[a.v[k]])),[a.m/2]));}}
+ if(ea!==null)for(let i=0;i<s.particles.length;i++)checkTravel(i);
+ validate(s);const wallImpulse=wallTerms.map(val),boundary=boundaryTerms.map(val),deltaP=[[],[],[]];let deltaE=[];for(let i=0;i<initial.particles.length;i++){const a=initial.particles[i],b=s.aperture!==undefined?(s.particles.find(p=>p.id===a.id)??escaped.find(p=>p.id===a.id)?.particle):s.particles[i];require(b!==undefined&&a.m===b.m,'Lost particle identity or mass');for(let k=0;k<3;k++){deltaP[k]=sum(deltaP[k],mul(diff(b.v[k],a.v[k]),[a.m]));deltaE=sum(deltaE,mul(mul(diff(b.v[k],a.v[k]),sum([b.v[k]],[a.v[k]])),[a.m/2]));}}
  const gasEnergyChange=val(deltaE);let partitionEnergyChange=0;
  if(s.partition!==undefined){const p=initial.partition,q=s.partition;const de=mul(mul(diff(q.v,p.v),sum([q.v],[p.v])),[p.m/2]);partitionEnergyChange=val(de);deltaE=sum(deltaE,de);deltaP[0]=sum(deltaP[0],mul(diff(q.v,p.v),[p.m]))}
  const areas=[s.box[1]*s.box[2],s.box[0]*s.box[2],s.box[0]*s.box[1]];
  const pressure=elapsed===0?null:wallImpulse.map((x,i)=>x===0?0:x/areas[i>>1]/elapsed);
  require(!pressure||pressure.every(Number.isFinite),'Unrepresentable pressure');
  const result={state:s,elapsed,remaining:dt-elapsed,status,tie,events,flights,wallImpulse,wallPressure:pressure,energyChange:val(deltaE),momentumResidual:deltaP.map((x,i)=>val(sum(x,boundaryTerms[i].map(x=>-x)))),boundaryMomentum:boundary};
+ if(s.aperture!==undefined){const [yl,yh,zl,zh]=s.aperture,area=(yh-yl)*(zh-zl),solid=s.box[2]*(yl+(s.box[1]-yh))+(yh-yl)*(zl+(s.box[2]-zh));const rightPressure=elapsed===0?null:wallImpulse[1]===0?0:wallImpulse[1]/solid/elapsed;require(rightPressure===null||Number.isFinite(rightPressure),'Unrepresentable solid face pressure');if(result.wallPressure)result.wallPressure[1]=rightPressure;
+ const escapedMomentum=[0,1,2].map(k=>val(escaped.reduce((a,r)=>sum(a,prod(r.particle.m,r.particle.v[k])),[]))),escapedEnergy=escaped.reduce((a,r)=>a+r.energy,0),escapedMass=escaped.reduce((a,r)=>a+r.mass,0);const groups=new Map();for(const p of initial.particles)if(!groups.has(p.species))groups.set(p.species,{species:p.species,initialCount:0,remainingCount:0,escapedCount:0,escapedMass:0,escapedEnergy:0,speeds:[]});for(const p of initial.particles)groups.get(p.species).initialCount++;for(const p of s.particles)groups.get(p.species).remainingCount++;for(const e of escaped){const q=groups.get(e.species);q.escapedCount++;q.escapedMass+=e.mass;q.escapedEnergy+=e.energy;q.speeds.push(norm(e.particle.v))}
+ const escapedBySpecies=[...groups.values()].sort((a,b)=>a.species-b.species).map(q=>({...q,numberFlux:elapsed===0?null:q.escapedCount===0?0:q.escapedCount/area/elapsed,meanEscapedEnergy:q.escapedCount?q.escapedEnergy/q.escapedCount:null}));require(escapedBySpecies.every(q=>q.numberFlux===null||Number.isFinite(q.numberFlux)),'Unrepresentable species flux');const countResidual=initial.particles.length-s.particles.length-escaped.length;require(countResidual===0,"Invalid open count ledger");Object.assign(result,{escaped,escapedMass,escapedEnergy,escapedMomentum,escapedBySpecies,rimImpulse:rimTerms.map(val),countResidual,massResidual:0});}
  if(s.partition!==undefined){const partitionImpulse=sideTerms.map(val),stopImpulse=stopTerms.map(val),partitionPressure=elapsed===0?null:partitionImpulse.map(x=>x===0?0:x/areas[0]/elapsed);require(!partitionPressure||partitionPressure.every(Number.isFinite),'Unrepresentable partition pressure');Object.assign(result,{partitionImpulse,partitionPressure,stopImpulse,gasEnergyChange,partitionEnergyChange})}return result;
 }
 export function hardSphereObservables(s){
