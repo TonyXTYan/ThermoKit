@@ -25,3 +25,9 @@ test('observed repeated tips, finite wet inventory, no free reset and event refi
  const a=trace(defaults,initial(defaults),{step:.02,steps:1000}),b=trace(defaults,initial(defaults),{step:.01,steps:2000}),c=trace(defaults,initial(defaults),{step:.005,steps:4000});
  const [ta,tb,tc]=[a,b,c].map(z=>z.events.find(e=>e.kind==='tip').time);assert.ok(Math.abs(tb-tc)<Math.abs(ta-tb));assert.ok(Math.abs(tb-tc)<.03);near(a.totals.energyResidual,0);near(b.totals.energyResidual,0);near(c.totals.energyResidual,0);
 });
+test('tiny nonzero resolution refuses, exact stall and parent inventory refusal flag',()=>{
+ for(const [angle,angularVelocity] of [[Number.MIN_VALUE,0],[0,Number.MIN_VALUE],[1e-300,0],[0,1e-300]])assert.throws(()=>motion({...defaults,angle,angularVelocity,fluidFraction:0,time:.02}),/resolution|resolved/);
+ const zero=motion({...defaults,angle:0,angularVelocity:0,fluidFraction:0,time:.02});assert.equal(zero.energy,0);assert.equal(zero.torque,0);
+ const ok=motion({...defaults,angle:2e-80,angularVelocity:2e-80,fluidFraction:0,time:.02});assert.ok(ok.energy>0&&ok.kinetic>0);
+ const c={...defaults,evaporationRate:1e-20},z=trace(c,initial(c,{wet:1}),{step:.02,steps:1});assert.equal(z.totals.inventoryUnderResolved,true);assert.equal(z.final.wet,1);
+});
