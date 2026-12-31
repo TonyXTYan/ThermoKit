@@ -163,17 +163,18 @@ The reactions that make the taste happen in the roaster. In the pot, what is sol
 
 $s$ is what is left of the 30 % that dissolves, $c$ its concentration in the pores and $c_{\max}=212$ kg/m³. The dissolved part goes with the water from there on. It weighs and warms nothing.
 
-How strong the cup gets, and how much of the grounds ends up in it, after 720 s with the pot off the heat, in one run for each size:
+How strong the cup gets, and how much of the grounds ends up in it, after 720 s with the pot off the heat. This is the usual pot in the box that the page opens, 73 × 66 cm, with the seeds from 5 on.
+The cup is all water above the coffee, that in the column included. After ± stands how much single runs differ, since boiling is partly down to chance:
 
-| Squares | Water in the cup | Share of the grounds | Strength |
-|---|---|---|---|
-| 1 cm | 3.4 kg | 28.3 % | 3.6 % |
-| ½ cm | 2.7 kg | 27.6 % | 4.4 % |
-| ⅓ cm | 2.9 kg | 28.6 % | 4.3 % |
+| Squares | Runs | Water in the cup | Share of the grounds | Strength |
+|---|---|---|---|---|
+| 1 cm | 6 | 3.41 ± 0.04 kg | 28.1 ± 0.4 % | 3.58 ± 0.03 % |
+| ½ cm | 6 | 3.08 ± 0.09 kg | 27.6 ± 0.3 % | 3.88 ± 0.12 % |
+| ⅓ cm | 4 | 2.87 ± 0.06 kg | 28.3 ± 0.2 % | 4.26 ± 0.06 % |
 
-So ½ and ⅓ cm agree, and 1 cm brings up more water: that leaves a shallow layer in whole squares, and a larger square takes more of it along. Boiling is partly down to
-chance, and two more runs at ½ cm ended at 3.9 and 4.0 %. Both numbers lie above the 3.4 % and 22 % measured for a fine grind, so the model isn't confirmed by them. The pot comes off the
-heat when the first quarter of a kilogram has come over the top, whatever the squares.
+How much of the grounds dissolves hardly depends on the squares. How much water comes over does: it falls with every finer size, so the strength still climbs, and has **not settled** at ⅓ cm. Part of the
+reason is that the water leaves a shallow layer in whole squares, and a larger square takes more of it along. In a box of 80 × 72 cm, four runs at ½ cm gave 3.85 ± 0.06 %, so the box matters little.
+Both numbers lie above the 3.4 % and 22 % measured for a fine grind, so the model isn't confirmed by them. The pot comes off the heat when the first quarter of a kilogram has come over the top, whatever the squares.
 
 Left out: grounds don't swell or shift, one rate stands for fines and coarse grains alike, and the suction of 1 kPa is a cautious guess. Oils, acids and aroma are not told apart.
 
