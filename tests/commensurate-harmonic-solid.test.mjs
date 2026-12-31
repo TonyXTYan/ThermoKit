@@ -20,3 +20,22 @@ test('positive temperature independent groups, canonical cutoff and tail',()=>{
  const cold=canonical({weights:[64,64],maxExcitation:192,kT:.25});assert.ok(cold.heatCapacity>0);assert.equal(cold.omittedProbability,null);assert.equal(cold.logProbability[1],-Infinity);
  assert.throws(()=>canonical({weights:[1],maxExcitation:1,kT:-1}));assert.throws(()=>counts(new Array(2),1));assert.throws(()=>counts([0],1));
 });
+import {readFileSync} from 'node:fs';
+test('independent exact and high precision fixtures',()=>{
+ for(const line of readFileSync(new URL('../oracle/commensurate-harmonic-fixtures.txt',import.meta.url),'utf8').trim().split('\n')){
+  const [kind,ws,qs,other,...ref]=line.split('|'),weights=ws.split(',').map(Number),q=Number(qs);
+  if(kind==='S'){
+   const z=shell({weights,excitation:q,splitIndex:Number(other)});assert.equal(z.shellCount,ref[0]);
+   if(!z.reachable)continue;
+   assert.deepEqual(z.marginals.map(x=>x.counts),ref[1].split(';').map(x=>x.split(',')));
+   assert.deepEqual(z.subsystem.counts,ref[2].split(','));
+  }else{
+   const z=canonical({weights,maxExcitation:q,kT:Number(other)}),r=ref[0].split(',').map(Number);
+   for(const [i,x] of [z.logZThermal,z.thermalEnergy,z.heatCapacity,z.entropy,z.capturedProbability].entries())near(x,r[i],2e-12);
+   if(z.omittedProbability!==null)near(z.omittedProbability,r[5],1e-3);
+   near(z.omittedUpper,r[6],2e-12);
+   if(z.absoluteResolved){near(z.logZ,r[7],1e-5);near(z.freeEnergy,r[8],1e-5)}
+   assert.ok(r[5]<=z.omittedUpper*(1+1e-12)+Number.MIN_VALUE);
+  }
+ }
+});
