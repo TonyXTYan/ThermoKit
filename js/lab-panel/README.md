@@ -10,6 +10,7 @@ what the lab is about. CMKit's [mechanics sandbox](../../labs/mechanics-sandbox/
 | `canvas.js` | The choices of canvas, and the size that one has in a room: `readCanvas`, `fitCanvas` |
 | `looks.js` | `looks[name].dark` and `.light`: colours, a font, and a `skin` that paints the paper (`skin.paper`, `skin.over`) and solid things (`skin.land`, `skin.coat`) |
 | `gallery.js` | The window with a picture of each scene |
+| `share.js` | The buttons that copy a link, save the picture, and save and open a file, for a lab that gives `share` |
 | `take.mjs` | Takes these files into another kit, and checks the copy there |
 
 ## Use it
@@ -33,6 +34,7 @@ panel = labPanel(document.querySelector('.demo'), {
   scenes: { open: all.open, previous, next },
   time: { play, again, step, undo, speed: times => {}, seek: seconds => {} },   // leave out what the lab doesn't have
   keys: { g: snap },                                                   // keys of the lab's own
+  share: { link, why, name, save, open, words },                       // share.js says what each is. Leave it out for a lab with no files
   change: what => {},                                                  // 'size' or 'look'; 'size' comes once before labPanel returns
 });
 ```
@@ -44,13 +46,17 @@ the page's own: read `document.documentElement.dataset.theme` whenever you draw.
 ## What stays the same in every lab
 
 - **The bar under the picture**: start over, play, one step, a slider back through the last seconds, the time, the speed, and undo. It stays when the panel is hidden, and on a phone.
-- **The panel**: the lab's title, scene, tools or materials, settings of the scene, look, canvas, then readings and explanation. Something for `data-part="time"` that a lab has besides the
+- **The panel**: the lab's title, scene, tools or materials, settings of the scene, look, canvas, share and save, then readings and explanation. Something for `data-part="time"` that a lab has besides the
   bar comes after the scene.
 - **Places**: picture and panel fill the window under the bar of the page, as in the other labs of the kits. From 1200 pixels on, the tools stand on the other side of the picture, where they
   stay when the panel is hidden. Below 1000 pixels the panel is under the picture, which stays in view, but for a low window at least 600 pixels wide. The panel is on the left, and a menu
   moves it to the right (`side=right` in a link).
 - **Keys**: Space plays, R starts over, a full stop is one step, L is slow motion, Ctrl or Command and Z undoes, G snaps to a grid. S hides the panel and F fills the screen,
   which the bar of the page hears.
+- **Share and save**: one place for what leaves the lab and comes back: copy the link, save the picture, save a file, open one. A file can also be dropped on the picture. The link is the
+  same as that of the button in the bar of the page, and says `look=academic` where the page has that style. `say(words)` shows a few words over the picture.
+- **Rows**: in the Academic style of the page the panel's rows are 28 pixels high, not 44, with smaller text and gaps, so that more is in view. Only for a mouse or trackpad: with fingers
+  they stay at 44 (`pointer: fine` at the end of `panel.css`). A lab with rows of its own needs a few lines like it.
 - **Canvas**: Auto fills the room beside the panel. The others are 16:9, 4:3, square, tall (9:16), and a size from 200 to 4000 pixels a side. A size with no room is shown smaller, at the
   same proportions. In a link they are `canvas=16x9` or `canvas=1280x720`, and the look is `style=chalk`.
 - **Size and simulation**: another size may show more, and must never change what happens in the scene.

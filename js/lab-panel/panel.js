@@ -1,7 +1,7 @@
 // The controls of a lab, in the same places in every lab that uses them, with the same names, icons and keys. What runs the time is in a bar along the lower edge of
 // the picture: start over, play, one step, how far back to go, how fast, and undo. All the rest is in the panel beside the picture, in this order:
 //
-//   the lab's title, scene, tools, settings, look, canvas, readings
+//   the lab's title, scene, tools, settings, look, canvas, share, readings
 //
 // On a window of 1200 pixels or more the tools stand on the other side of the picture. The panel is on the left, and a menu moves it to the right.
 //
@@ -9,8 +9,9 @@
 // lab doesn't need is left out. This file puts the parts in order, makes what all labs have (the bar, the scene's name, the menus for look and canvas), and
 // tells the lab how large its picture is. panel.css has the style. The page's own bar has the buttons that hide the panel (S) and fill the screen (F).
 import { canvases, fitCanvas, LEAST, MOST, readCanvas } from './canvas.js';
+import { sharing } from './share.js';
 
-export const PARTS = ['scene', 'time', 'tools', 'settings', 'look', 'canvas', 'readings'];
+export const PARTS = ['scene', 'time', 'tools', 'settings', 'look', 'canvas', 'share', 'readings'];
 const icon = path => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
 export const ICONS = {
   previous: icon('<path d="M15 5l-7 7 7 7"/>'), next: icon('<path d="M9 5l7 7-7 7"/>'), play: icon('<path d="M7 5l12 7-12 7z"/>'), pause: icon('<path d="M8 5v14M16 5v14"/>'),
@@ -30,13 +31,14 @@ const make = (tag, given = {}, ...inside) => { const it = Object.assign(document
  *   `seek(seconds)` the slider to go back in time. Tell it where the time is with `clock` from what this returns.
  * - `keys` are the lab's own, by the letter: `{ g: () => {} }`.
  * - `change(what)` is called when the picture needs another look at itself: 'size' or 'look'. Read `size`, `zoom`, `style` and `speed` from what this returns.
+ * - `share` makes the buttons for a link, a file and the picture. share.js says what to give.
  * - `also` are other elements that wear the look, a dialog say.
  */
-export function labPanel(root, { name, looks, scenes = null, time = {}, keys = {}, change = () => {}, also = [] }) {
+export function labPanel(root, { name, looks, scenes = null, time = {}, keys = {}, change = () => {}, share = null, also = [] }) {
   const panel = root.querySelector('.panel'), stage = root.querySelector('.stage'), canvas = stage.querySelector('canvas'), query = new URLSearchParams(location.search);
   const remember = (what, value) => { try { localStorage.setItem(`${name}-${what}`, value); } catch { /* it lasts for this page */ } };
   const recall = what => { try { return localStorage.getItem(`${name}-${what}`); } catch { return null; } };
-  const part = Object.fromEntries(PARTS.map(key => [key, panel.querySelector(`[data-part="${key}"]`) ?? (['look', 'canvas'].includes(key) || key === 'scene' && scenes ? make('div') : null)]).filter(([, it]) => it));
+  const part = Object.fromEntries(PARTS.map(key => [key, panel.querySelector(`[data-part="${key}"]`) ?? (['look', 'canvas'].includes(key) || key === 'scene' && scenes || key === 'share' && share ? make('div') : null)]).filter(([, it]) => it));
   for (const [key, it] of Object.entries(part)) { it.dataset.part = key; panel.append(it); }
   // The tools have a place of their own where there is room for it.
   const tools = make('div', { className: 'lab-tools' }), wide = matchMedia('(min-width: 1200px)');
@@ -179,6 +181,15 @@ export function labPanel(root, { name, looks, scenes = null, time = {}, keys = {
   addEventListener('resize', () => measure());
   tell();
 
+  // --- link, file and picture ---
+  const news = make('p', { className: 'news' });
+  news.setAttribute('role', 'status');
+  stage.append(news);
+  let quiet = 0;
+  /** A few words over the picture, for a moment. */
+  const say = words => { news.textContent = words; news.classList.add('on'); clearTimeout(quiet); quiet = setTimeout(() => news.classList.remove('on'), 4000); };
+  if (share) sharing(part.share, stage, canvas, say, share);
+
   // --- keys ---
   // They count while the focus is in the lab, and never while somebody is typing. S and F are heard by the bar of the page.
   root.addEventListener('keydown', event => {
@@ -195,12 +206,12 @@ export function labPanel(root, { name, looks, scenes = null, time = {}, keys = {
   measure(true);
   return {
     get size() { return size; }, get zoom() { return zoom; }, get style() { return style; }, get speed() { return speed; },
-    playing, clock, part, buttons, bar,
+    playing, clock, part, buttons, bar, say,
     /** The name of the scene. */
     called(words) { title.textContent = words; },
     /** Bring something in the panel into view where the panel is beside the picture. Under the picture nothing moves, so that the page doesn't jump. */
     show(it) { const [a, b] = [panel.getBoundingClientRect(), stage.getBoundingClientRect()]; if (a.left >= b.right - 1 || a.right <= b.left + 1) it.scrollIntoView?.({ block: 'nearest' }); },
-    /** What goes into a link to the lab as it stands. */
-    link: () => ({ style, canvas: choice, ...(side === 'left' ? {} : { side }) }),
+    /** What goes into a link to the lab as it stands. The style of the page is Modern unless a link says otherwise. */
+    link: () => ({ ...(document.documentElement.dataset.look === 'academic' ? { look: 'academic' } : {}), style, canvas: choice, ...(side === 'left' ? {} : { side }) }),
   };
 }

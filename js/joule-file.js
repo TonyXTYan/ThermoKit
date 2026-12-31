@@ -4,6 +4,8 @@
 //                            and of the settings only words and numbers come back
 //   await read(text)         { run, page }: a box that goes on exactly as the one that was written. A file that makes no sense throws an error with plain words
 //
+//   pack(run), unpack(run, it)   the same between two threads of one page, without words, checks or compression
+//
 // The file is JSON. What the box has for every square is one block in it, compressed: all numbers of 8 bytes, then those of 4 and 1. Bytes of the same weight
 // stand together, since neighbours differ least in the first ones. A file can come from anyone, so nothing in it is taken for granted: each number has to be
 // in its range, and words only choose from what is there already.
@@ -19,6 +21,7 @@ const WHOLE = ["stamp"], BYTE = ["mat", "wet", "loose", "vit", "out", "dir", "gr
 const COUNTS = ["t", "steps", "seed", "pace", "heatTime", "vapour", "brisk", "platePower", "heatRate", "touched", "lost", "burstAt", "start"];
 const POSITIVE = new Set(["T", "m", "fog", "Vg", "P", "phat", "cap", "X", "wx", "wy", "pore", "brew", "left"]);
 
+/** Every array with something in it that the next step needs, in a fixed order. */
 const blocks = (box, kinds) => [...REAL.map((key) => box[key]), ...kinds.map((k) => box.g[k]), ...WHOLE.map((key) => box[key]), ...BYTE.map((key) => box[key])];
 const through = async (bytes, stream, most = Infinity) => {
   const reader = new Blob([bytes]).stream().pipeThrough(stream).getReader(), parts = [];
@@ -45,13 +48,49 @@ export async function write(run, page = {}) {
   const all = new Uint8Array(parts.reduce((sum, it) => sum + it.length, 0));
   let at = 0;
   for (const it of parts) { all.set(it, at); at += it.length; }
-  return JSON.stringify({
-    format: FORMAT, version: VERSION, scene: scene.name, W: box.w / fine, H: box.h / fine, fine, open: box.open, bath: box.bath, spent: box.spent, page,
-    counts: Object.fromEntries(COUNTS.map((key) => [key, box[key]])), energy: box.count, vented: [...box.moles.vent], kinds: box.kinds, taps: run.taps.map((it) => it.left), foreseen: run.foreseen ? [run.foreseen.T, run.foreseen.to ?? null] : null,
+  return JSON.stringify({ format: FORMAT, version: VERSION, page, ...rest(run), squares: words(await through(all, new CompressionStream("gzip"))) });
+}
+/** What a box has besides its squares, in plain objects. */
+function rest({ box, fine, scene, taps, foreseen }) {
+  return {
+    scene: scene.name, W: box.w / fine, H: box.h / fine, fine, open: box.open, bath: box.bath, spent: box.spent,
+    counts: Object.fromEntries(COUNTS.map((key) => [key, box[key]])), energy: { ...box.count }, vented: [...box.moles.vent], kinds: [...box.kinds], taps: taps.map((it) => it.left), foreseen: foreseen ? [foreseen.T, foreseen.to ?? null] : null,
     pieces: box.pieces.map(({ its, v, way }) => ({ its: [...its], v, way })), lids: box.lids.map(({ x0, x1, y, thick, load, v, s, bank, touch }) => ({ x0, x1, y, thick, load, v, s, bank, touch })),
-    pools: [...box.pools ?? []].map(([region, { g, E, mh }]) => [region, [...g], E, mh]),
-    squares: words(await through(all, new CompressionStream("gzip"))),
-  });
+    pools: [...box.pools ?? []].map(([region, { g, E, mh, at }]) => [region, [...g], E, mh, at]),
+  };
+}
+
+// --- between two threads -----------------------------------------------------------------------------------------------
+
+/** The same arrays with the bubbles, which only the sensors and the hand ask for between two steps. A file does without them. Bytes stand last, so that each number is at a place that suits it. */
+const more = (box, kinds) => { const its = blocks(box, kinds); its.splice(-BYTE.length, 0, box.label); return its; };
+/**
+ * A box as it is, for another thread: { rest, squares }, with all squares in one buffer that can be handed over. `room` is a buffer from the last time, which is used again if it
+ * has the right size. `unpack` puts it into a run of the same scene and size, which then goes on exactly as this one. Unlike a file it comes from the page itself, so nothing is checked.
+ */
+export function pack(run, room = null) {
+  const { box } = run, its = more(box, box.kinds), size = its.reduce((sum, a) => sum + a.byteLength, 0), squares = room?.byteLength === size ? room : new ArrayBuffer(size);
+  let at = 0;
+  for (const a of its) { new a.constructor(squares, at, a.length).set(a); at += a.byteLength; }
+  return { rest: { ...rest(run), sizes: box.sizes ? [...box.sizes] : undefined }, squares };
+}
+export function unpack(run, { rest: it, squares }) {
+  const { box } = run;
+  let at = 0;
+  for (const a of more(box, it.kinds)) { a.set(new a.constructor(squares, at, a.length)); at += a.byteLength; }
+  settle(run, it, { taps: it.taps, foreseen: run.foreseen && it.foreseen ? { ...run.foreseen, T: it.foreseen[0], ...(run.foreseen.to ? { to: it.foreseen[1] } : {}) } : run.foreseen,
+    pieces: it.pieces.map(({ its, v, way }) => ({ its: new Set(its), v, way })), lids: it.lids.map((lid) => { const A = (lid.x1 - lid.x0) * box.area; return { ...lid, A, M: lid.load * A / G }; }),
+    pools: it.pools.map(([region, g, E, mh, at]) => [region, { g: Float64Array.from(g), E, mh, at }]) });
+  box.sizes = it.sizes;
+}
+/** Everything but the squares, once it is known to be right. */
+function settle(run, { counts, energy, kinds, vented, spent, open, bath }, { taps, foreseen, pieces, lids, pools }) {
+  const { box } = run;
+  for (let k = 0; k < box.g.length; k++) { if (!kinds.includes(k)) box.g[k].fill(0); box.present[k] = kinds.includes(k) ? 1 : 0; }
+  Object.assign(box, counts, { kinds: [...kinds], pieces, lids, count: { ...energy }, spent, open, bath, pools: pools.length ? new Map(pools) : undefined });
+  box.moles.vent.set(vented);
+  run.taps.forEach((tap, n) => { tap.left = taps[n]; });
+  run.foreseen = foreseen;
 }
 
 const wrong = (what) => { throw new Error(what); };
@@ -94,16 +133,12 @@ export async function read(text) {
     const x0 = whole(lid.x0, 0, box.w - 1), x1 = whole(lid.x1, x0 + 1, box.w), thick = whole(lid.thick, 1, box.h), y = whole(lid.y, thick, box.h), load = number(lid.load, 0, 1e7), A = (x1 - x0) * box.area;
     return { x0, x1, y, thick, A, M: load * A / G, load, v: number(lid.v), s: number(lid.s), bank: number(lid.bank), touch: lid.touch === true };
   });
-  const pools = list(it.pools, N).map(([region, g, E, mh]) => [whole(region, -1, N), { g: Float64Array.from(g.length === box.g.length + 1 ? g : wrong(damaged), (m) => number(m)), E: number(E), mh: number(mh) }]);
+  const pools = list(it.pools, N).map(([region, g, E, mh, at]) => [whole(region, -1 - N, N), { g: Float64Array.from(g.length === box.g.length + 1 ? g : wrong(damaged), (m) => number(m)), E: number(E), mh: number(mh), at: at === undefined ? N >> 1 : whole(at, 0, N - 1) }]); // files from before it was kept have no `at`
   const taps = list(it.taps, run.taps.length).map((n) => number(n));
   if (taps.length !== run.taps.length || vented.length !== box.g.length) wrong(damaged);
   const foreseen = it.foreseen === null || !run.foreseen ? run.foreseen : { ...run.foreseen, T: number(it.foreseen?.[0], 0, 1e5), ...(run.foreseen.to ? { to: number(it.foreseen[1], 0, 1e5) } : {}) };
 
   to.forEach((a, n) => a.set(got[n]));
-  for (let k = 0; k < box.g.length; k++) { if (!kinds.includes(k)) box.g[k].fill(0); box.present[k] = kinds.includes(k) ? 1 : 0; }
-  Object.assign(box, counts, { kinds, pieces, lids, count: energy, spent: it.spent === true, open: it.open === true, bath: it.bath === null ? null : number(it.bath, 1, 5000), pools: pools.length ? new Map(pools) : undefined });
-  box.moles.vent.set(vented);
-  run.taps.forEach((tap, n) => { tap.left = taps[n]; });
-  run.foreseen = foreseen;
+  settle(run, { counts, energy, kinds, vented, spent: it.spent === true, open: it.open === true, bath: it.bath === null ? null : number(it.bath, 1, 5000) }, { taps, foreseen, pieces, lids, pools });
   return { run, page: { look: typeof it.page?.look === "string" ? it.page.look : undefined, settings: Object.fromEntries(Object.entries(it.page?.settings ?? {}).filter(([, v]) => typeof v === "string" || typeof v === "number")) } };
 }

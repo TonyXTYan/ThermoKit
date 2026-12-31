@@ -7,13 +7,15 @@ import { test } from "node:test";
 import { changed } from "../js/lab-panel/take.mjs";
 import { looks } from "../js/lab-panel/looks.js";
 import { start } from "../js/joule-scenes.js";
-import { matter, WALL, WATER, LID, SHARDS } from "../js/joule-data.js";
+import { ATM, gases, matter, WALL, WATER, LID, SHARDS } from "../js/joule-data.js";
 import { colours, dressing, paint } from "../labs/joule-box/draw.js";
 import { label } from "../labs/joule-box/graph.js";
 import { Pace } from "../labs/joule-box/pace.js";
 import { Steady } from "../labs/joule-box/steady.js";
-import { heatAlong } from "../labs/joule-box/brush.js";
+import { LARGEST, POWERS, RUSHES, airAlong, heatAlong } from "../labs/joule-box/brush.js";
 import { JouleBox } from "../js/joule-box.js";
+import { wear, worn } from "../labs/joule-box/worn.js";
+import { dressed } from "../tools/pages/parts.mjs";
 import { fresh, linked, settings, settled } from "../labs/joule-box/settings.js";
 
 test("The shared panel is as CMKit has it", () => assert.deepEqual(changed(), []));
@@ -102,6 +104,60 @@ test("The heat gun warms all of its way, gives what it says, and never more than
   assert.ok(Math.min(...up()) < -20 && Math.min(...up()) > -55, `${Math.min(...up())} K`);
 });
 
+test("The widest and strongest brush for heat and cold loses no energy and leaves nothing at 0 K, whatever the squares", () => {
+  const most = Math.max(...POWERS);
+  for (const fine of [1, 2, 3, 4]) for (const power of [most, -most]) {
+    const { box, step } = start("melt", { W: 80, H: 72, fine, seed: 3 }), near = (k) => ({ x: (40 + 20 * Math.sin(k / 5)) * fine, y: (50 + 8 * Math.cos(k / 7)) * fine });
+    for (let k = 0; k < 40; k++) { heatAlong(box, near(k), near(k + 1), LARGEST.heat * fine, power * box.pace * box.dt); step(); }
+    const e = box.energyCount(), words = `${power} W on squares of 1/${fine} cm`, T = box.T.filter((_, i) => !box.out[i] && box.cap[i] > 0);
+    assert.ok(Math.sign(e.heat) === Math.sign(power) && Math.abs(e.heat) > 1e5, `${words}: ${e.heat} J`);
+    assert.ok(Math.abs(e.error) < 1e-9 * Math.abs(e.heat), `${words}: ${e.error} J of ${e.heat}`);
+    assert.ok(T.every((it) => it > 40 && it < 2700), `${words}: ${T.reduce((a, b) => Math.min(a, b))} to ${T.reduce((a, b) => Math.max(a, b))} K`);
+  }
+});
+
+test("Air that is let into a shut box warms it as filling a bottle does, and what is let out cools the rest without heat", () => {
+  const shut = () => { const box = new JouleBox({ W: 20, H: 20, open: false }); box.begin(); return box; }, all = (box) => { let m = 0, pV = 0; for (let i = 0; i < box.N; i++) if (!box.out[i]) { m += box.gasMass(i); pV += box.P[i] * box.Vg[i]; } return { m, p: pV / (400 * box.V) }; };
+  // Filling: dU = h₀ dm, so with one heat capacity p₂ − p₁ = γ R T₀ dm/V, and T₂ = T₀ p₂/(p₁ + (p₂ − p₁)/γ).
+  let box = shut();
+  const was = all(box), i = box.at(10, 10);
+  let came = 0;
+  for (let k = 0; k < 40; k++) for (let y = 0; y < 20; y++) for (let x = 0; x < 20; x++) came += box.pump(box.at(x, y), ATM / 20);
+  const full = all(box), T = box.T0 * full.p / (was.p + (full.p - was.p) / 1.4);
+  assert.ok(Math.abs(full.p / (3 * ATM) - 1) < 0.005, `${full.p / ATM} atm`);
+  assert.ok(Math.abs(box.T[i] / T - 1) < 0.01, `${box.T[i]} K against ${T}`);
+  assert.ok(Math.abs(full.m - was.m - came) < 1e-12 && Math.abs(box.energyCount().error) < 1e-9);
+  // Letting out: what stays has given its work to what went. With heat capacities that change with T, that is ∫ cᵥ dT/T = R ln(ρ/ρ₀), by Simpson here.
+  const [r, c0, c1] = [0, 1, 2].map((n) => box.air.reduce((sum, a, k) => sum + a * [gases[k].r, gases[k].a, gases[k].b][n], 0));
+  for (const part of [400, 40, 4]) { // a slow valve, a fast one, and the fastest brush
+    box = shut();
+    const kg = box.gasMass(i);
+    let k = 0;
+    for (; k < 40000 && box.P[i] > 0.0601 * ATM; k++) box.pump(i, box.P[i] * Math.expm1(-1 / part));
+    assert.ok(Math.abs(k - part * Math.log(1 / 0.0601)) < 1 + 0.002 * k, `${k} steps, each to e^(−1/${part}) of the pressure`);
+    const f = (T) => (c0 + c1 * T) / T, T = box.T[i], n = 400, h = (box.T0 - T) / n;
+    let sum = f(T) + f(box.T0);
+    for (let q = 1; q < n; q++) sum += (q % 2 ? 4 : 2) * f(T + q * h);
+    const want = box.T0 * Math.exp(Math.log(box.gasMass(i) / kg) * r / (sum * h / 3 / Math.log(box.T0 / T)));
+    assert.ok(Math.abs(T / want - 1) < 0.002, `${T} K against ${want}, in ${k} steps`);
+    assert.ok(Math.abs(box.energyCount().error) < 1e-9);
+  }
+});
+
+test("The widest and fastest brush for air loses nothing and leaves no vacuum, whatever the squares", () => {
+  for (const [scene, fine] of [["quench", 1], ["moka", 1], ["melt", 2], ["empty", 3]]) for (const rush of [Math.max(...RUSHES), -Math.max(...RUSHES)]) {
+    const { box, step } = start(scene, { W: 80, H: 80, fine, seed: 3 }), near = (k) => ({ x: (40 + 20 * Math.sin(k / 9)) * fine, y: (40 + 18 * Math.cos(k / 13)) * fine });
+    box.walls("closed"); box.begin();
+    const mass = () => { const { gas, solid } = box.masses(); return gas.reduce((sum, m, k) => sum + m + box.moles.vent[k], 0) + solid.reduce((a, b) => a + b, 0); }, had = mass();
+    for (let k = 0; k < 60; k++) { airAlong(box, near(k), near(k + 1), LARGEST.air * fine, rush * box.dt); step(); }
+    const e = box.energyCount(), words = `${scene}, ${rush / ATM} atm/s on squares of 1/${fine} cm`, air = Array.from({ length: box.N }, (_, i) => i).filter((i) => !box.out[i] && !box.mat[i]);
+    assert.ok(Math.sign(e.hand) === Math.sign(rush), `${words}: ${e.hand} J`);
+    assert.ok(Math.abs(e.error) < 1e-3, `${words}: ${e.error} J`);
+    assert.ok(Math.abs(mass() - had) < 1e-10, `${words}: ${mass() - had} kg`);
+    assert.ok(air.every((i) => box.P[i] > 0.005 * ATM && box.P[i] < 60 * ATM && box.T[i] > 50 && box.T[i] < 2700), `${words}: a square out of range`);
+  }
+});
+
 test("A box can be put back into one of another size", () => {
   const a = start("quench"), b = start("kettle", { W: 90, H: 72 });
   for (let k = 0; k < 20; k++) { a.box.step(); b.box.step(); }
@@ -156,7 +212,9 @@ test("The page has every part that its script asks for", () => {
 test("The page's own rules for sections don't move the lab", () => {
   const css = readFileSync(new URL("../labs/joule-box/lab.css", import.meta.url), "utf8");
   assert.match(css, /^#lab \{[^}]*\bpadding: 0;/m); // base.css gives every section with an id 40 pixels of room, and the picture would stick out below the window
-  assert.match(css, /^#news \{[^}]*\bbottom: calc\(var\(--strip/m); // what the lab says stands over the bar for the time, not on it
+  const low = css.split("@media (pointer: fine) {"); // Academic has low rows, and never under a finger
+  assert.equal(low.length, 2);
+  assert.ok(!low[0].includes("academic") && low[1].includes("academic") && low[1].trimEnd().endsWith("}\n}"));
 });
 
 test("The page says when the box is slower than the clock, and stops when it isn’t", () => {
@@ -210,4 +268,51 @@ test("A sensor shows the mean of the last steps, and nothing from before a hand 
   assert.equal(sees(12, 9), 8, "from its new place alone");
   steady.anew();
   assert.equal(sees(12, 9), "now");
+});
+
+test("A link carries the page's style and colours, and leaves the visitor's own choice alone", () => {
+  // The scripts at the head of the page, in the page's order, with as much of a browser as they ask for.
+  const script = [/<script>([\s\S]*?)<\/script>/.exec(dressed("qmkit-theme"))[1], `(${wear})();`].join("\n");
+  const visit = (search, kept = {}, light = false) => {
+    const root = { dataset: {} }, on = { document: {}, window: {}, device: {} }, told = [], page = { location: { search, href: `https://kit.test/lab/joule-box/${search}` } };
+    const hear = (where) => (type, does) => (on[where][type] ??= []).push(does), device = { matches: light, addEventListener: hear("device") };
+    const all = {
+      document: { documentElement: root, querySelector: () => root, addEventListener: hear("document") }, location: page.location, matchMedia: () => device, addEventListener: hear("window"),
+      dispatchEvent: (it) => told.push(it.detail), history: { state: null, replaceState: (_, __, url) => { page.location.href = String(url); page.location.search = new URL(url).search; } },
+      localStorage: { getItem: (key) => kept[key] ?? null, setItem: (key, value) => { kept[key] = value; } },
+    };
+    all.globalThis = all;
+    new Function(...Object.keys(all), script)(...Object.values(all));
+    return { root, kept, page, told, fire: (where, type, event = {}) => on[where][type].forEach((does) => does(event)), pick: (name, value) => on.document.change.forEach((does) => does({ target: { name, value } })) };
+  };
+  const wears = ({ root: { dataset: it } }) => [it.look, it.colours, it.theme], link = ({ root: { dataset: it } }) => new URLSearchParams({ ...(it.look === "academic" ? { look: "academic" } : {}), ...worn(it) }).toString(); // the panel writes the style
+
+  const sender = visit("");
+  assert.deepEqual([wears(sender), link(sender)], [["modern", "system", "dark"], ""], "nothing to say for a page as anybody finds it");
+  sender.pick("look", "academic");
+  assert.equal(link(sender), "look=academic");
+  sender.pick("colours", "light");
+  assert.equal(link(sender), "look=academic&colours=light");
+
+  const kept = { "physics-kits-look": "modern", "qmkit-theme": "dark" }, before = { ...kept }, guest = visit(`?scene=moka&${link(sender)}`, kept);
+  assert.deepEqual(wears(guest), ["academic", "light", "light"]);
+  assert.equal(link(guest), link(sender), "and it can be passed on");
+  // The device turns dark, another tab changes something, the page comes back: the link still counts here.
+  for (const [where, type] of [["device", "change"], ["window", "storage"], ["window", "pageshow"]]) {
+    guest.fire(where, type, { persisted: true });
+    assert.deepEqual(wears(guest), ["academic", "light", "light"], type);
+  }
+  assert.deepEqual(kept, before, "what the visitor chose is as it was");
+  assert.deepEqual(wears(visit("", kept)), ["modern", "dark", "dark"], "and counts on the next page");
+
+  guest.pick("colours", "dark");
+  assert.deepEqual([wears(guest), guest.page.location.search], [["academic", "dark", "dark"], "?scene=moka&look=academic"], "a choice in the menu counts from then on");
+  guest.fire("window", "storage");
+  assert.deepEqual(wears(guest), ["academic", "dark", "dark"]);
+  const copied = visit("?scene=moka");
+  copied.pick("colours", "light"); copied.pick("look", "academic");
+  copied.page.location.href += `&${link(copied)}`; // where the clipboard says no, the bar puts the link in the address
+  copied.pick("colours", "dark"); copied.pick("look", "modern");
+  assert.equal(copied.page.location.search, "?scene=moka", "a reload doesn't bring the old choice back");
+  assert.deepEqual(wears(visit("?colours=mauve&look=none", { "qmkit-theme": "light" })), ["modern", "light", "light"], "nonsense is passed over");
 });

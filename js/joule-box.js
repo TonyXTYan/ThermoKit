@@ -239,10 +239,12 @@ export class JouleBox {
     if (X > 0 && it.liquid) u += X * (it.liquid.e + it.liquid.a * T + it.liquid.b * T * T / 2);
     return u;
   }
+  /** The water in the pores of a square, in kg. It is kept in `fog` as mist is, but no gas takes it along. */
+  #held(i) { return POROUS[this.mat[i]] ? this.fog[i] : 0; }
   /** Moves a share of the gas in one square to another, with its energy. */
   #share(from, to, part) {
     if (!(part > 0)) return;
-    const held = POROUS[this.mat[from]] ? this.fog[from] : 0; // water in pores stays there
+    const held = this.#held(from);
     const E = (this.#gasEnergy(from) - held * (WE + WA * this.T[from])) * part;
     let mass = (this.fog[from] - held) * part;
     this.fog[from] -= mass; this.fog[to] += mass;
@@ -302,15 +304,15 @@ export class JouleBox {
   #around(i) { return [i - this.W, i - 1, i + 1, i + this.W].filter((j) => j >= 0 && j < this.N); }
   /** Gas that leaves for the air outside. */
   #vent(from, to, part) {
-    const E = this.#gasEnergy(from) * part;
-    this.count.vent -= (this.gasMass(from) + this.fog[from]) * part * G * this.dx * (this.H - 2 - ((from / this.W) | 0));
+    const held = this.#held(from), mist = (this.fog[from] - held) * part, E = (this.#gasEnergy(from) - held * (WE + WA * this.T[from])) * part;
+    this.count.vent -= (this.gasMass(from) * part + mist) * G * this.dx * (this.H - 2 - ((from / this.W) | 0));
     for (let k = 0; k < K; k++) if (this.present[k]) {
       const m = this.g[k][from] * part;
       this.g[k][from] -= m;
       this.moles.vent[k] += m;
     }
-    this.moles.vent[STEAM] += this.fog[from] * part;
-    this.fog[from] *= 1 - part;
+    this.moles.vent[STEAM] += mist;
+    this.fog[from] -= mist;
     this.U[from] -= E;
     this.count.vent -= E;
   }
@@ -419,6 +421,37 @@ export class JouleBox {
     this.count.heat += q;
     this.settle(i);
     return q;
+  }
+  /**
+   * Lets air into a square of gas, or gas out of it, until its pressure has changed by `dp`. The air comes from a line at the temperature outside, so a kilogram
+   * brings its enthalpy, u + p/ρ, and what leaves takes its own along. In a shut box that warms what is there on the way up and cools it on the way down, as with a real
+   * pump. At least a hundredth of the pressure stays. Gives the kg that came.
+   */
+  pump(i, dp) {
+    if (this.out[i] || this.mat[i] || !(this.Vg[i] > 0) || !dp) return 0;
+    this.touched++;
+    const { g, moles, kinds } = this, before = this.squareEnergy(i);
+    let dm = 0;
+    if (dp > 0) {
+      let r = 0, c = 0, u = 0; // of the air outside, per kg
+      for (let k = 0; k < K; k++) if (this.air[k] > 0) { const it = gases[k], a = this.air[k]; r += a * it.r; c += a * (it.a + it.b * this.T0); u += a * (it.e + it.a * this.T0 + it.b * this.T0 ** 2 / 2); }
+      dm = dp * this.Vg[i] / ((1 + r / c) * r * this.T0);
+      for (let k = 0; k < K; k++) if (this.air[k] > 0) { this.#with(k); g[k][i] += this.air[k] * dm; moles.vent[k] -= this.air[k] * dm; }
+      this.U[i] += dm * (u + r * this.T0);
+    } else {
+      // What stays spreads without heat as the rest leaves: T ∝ ρ^(γ−1) and p ∝ ρ^γ. The rest takes what that costs along.
+      const heat = (this.#gasHeat(i) + this.fog[i] * WA) * this.T[i], g1 = this.P[i] * this.Vg[i] / heat;
+      if (!(heat > 0)) return 0;
+      const stay = Math.pow(Math.max(0.01, 1 + dp / this.P[i]), 1 / (1 + g1)), had = this.#gasEnergy(i);
+      for (const k of kinds) { const m = g[k][i] * (1 - stay); g[k][i] -= m; moles.vent[k] += m; dm -= m; }
+      const mist = this.fog[i] * (1 - stay);
+      this.fog[i] -= mist; moles.vent[STEAM] += mist; dm -= mist;
+      this.T[i] *= Math.pow(stay, g1);
+      this.U[i] += this.#gasEnergy(i) - had;
+    }
+    this.settle(i);
+    this.count.hand += this.squareEnergy(i) - before;
+    return dm;
   }
   /** Forgets how the box got to where it is: the energy count starts from here. */
   begin() {
@@ -1582,6 +1615,7 @@ export class JouleBox {
    */
   plumb(dt) {
     const { N, W, wet, mat, m, Vg, P, T, out, label, queue, V, dx, vy, loose, stamp, large, scale } = this, crowd = 40 / scale ** 2, turns = 16 / scale;
+    this.#spread(); // what is on its way goes by the regions as they were, and those are numbered anew here
     label.fill(-1);
     const sizes = this.sizes = [];
     const tight = (i) => mat[i] && matter[mat[i]].porous?.K < 1e-11; // no pressure evens out through fine grounds within a step
@@ -1806,14 +1840,14 @@ export class JouleBox {
     return work;
   }
   #toPool(b, region, work, part = 1, own = false) {
-    const pool = (this.pools ??= new Map()).get(region) ?? { g: new Float64Array(K + 1), E: 0, mh: 0 };
+    const pool = (this.pools ??= new Map()).get(region) ?? { g: new Float64Array(K + 1), E: 0, mh: 0, at: b };
     this.pools.set(region, pool);
-    const E = this.#gasEnergy(b) * part;
+    const held = this.#held(b), mist = (this.fog[b] - held) * part, E = (this.#gasEnergy(b) - held * (WE + WA * this.T[b])) * part;
     pool.E += E + work; this.U[b] -= E + (own ? work : 0);
-    pool.mh += (this.gasMass(b) + this.fog[b]) * part * ((b / this.W) | 0);
+    pool.mh += (this.gasMass(b) * part + mist) * ((b / this.W) | 0);
     for (let k = 0; k < K; k++) { const m = this.g[k][b] * part; pool.g[k] += m; this.g[k][b] -= m; }
-    pool.g[K] += this.fog[b] * part; this.fog[b] *= 1 - part;
-    if (part === 1) { for (let k = 0; k < K; k++) this.g[k][b] = 0; this.fog[b] = 0; }
+    pool.g[K] += mist; this.fog[b] = part === 1 ? held : this.fog[b] - mist;
+    if (part === 1) for (let k = 0; k < K; k++) this.g[k][b] = 0;
   }
   /** Spreads what was sent away over the squares of its region. */
   #spread() {
@@ -1825,12 +1859,20 @@ export class JouleBox {
       for (let i = 0; i < N; i++) if (its(i)) { room += Vg[i]; high += Vg[i] * ((i / W) | 0); }
       let mass = 0;
       for (const m of pool.g) mass += m;
-      if (!room) { // the region is gone: into any gas there is
-        for (let i = 0; i < N; i++) if (Vg[i] > 0 && !out[i] && !(wet[i] && Vg[i] < V * 0.5)) { label[i] = region; room += Vg[i]; high += Vg[i] * ((i / W) | 0); }
-        if (!room) continue; // none anywhere: it waits
+      let only = -1;
+      if (!room) { // the region is gone: into the nearest square of gas, and the flow takes it on from there
+        only = this.#nearest(pool.at);
+        if (only < 0) { // none anywhere: it waits, under a number that no region ever has
+          const key = region < -1 ? region : -2 - pool.at, there = this.pools.get(key);
+          if (key === region) continue;
+          this.pools.delete(region);
+          if (there) { pool.g.forEach((m, k) => { there.g[k] += m; }); there.E += pool.E; there.mh += pool.mh; } else this.pools.set(key, pool);
+          continue;
+        }
+        room = Vg[only]; high = room * ((only / W) | 0);
       }
       const E = pool.E + (mass * high / room - pool.mh) * G * this.dx;
-      for (let i = 0; i < N; i++) if (its(i)) {
+      for (let i = only < 0 ? 0 : only; i < (only < 0 ? N : only + 1); i++) if (only >= 0 || its(i)) {
         const part = Vg[i] / room;
         for (let k = 0; k < K; k++) if (pool.g[k]) g[k][i] += pool.g[k] * part;
         fog[i] += pool.g[K] * part;
@@ -1839,6 +1881,19 @@ export class JouleBox {
       }
       this.pools.delete(region);
     }
+  }
+  /** The square of gas with room for more that is nearest to square b, or −1. */
+  #nearest(b) {
+    const { N, W, H, Vg, wet, out, V, mat } = this, x = b % W, y = (b / W) | 0;
+    let best = -1, near = Infinity;
+    for (let r = 0; r < Math.max(W, H) && r * r <= near; r++) for (let q = Math.max(y - r, 0); q <= Math.min(y + r, H - 1); q++) {
+      const across = q === y - r || q === y + r ? 1 : 2 * r || 1;
+      for (let p = x - r; p <= x + r; p += across) {
+        const i = q * W + p, far = (p - x) ** 2 + (q - y) ** 2;
+        if (p >= 0 && p < W && far < near && Vg[i] > 0 && !out[i] && !(wet[i] && Vg[i] < V * 0.5) && !POROUS[mat[i]]) { best = i; near = far; }
+      }
+    }
+    return best;
   }
   /** Matter alone, with its energy, from i to the cleared square b. */
   #carryOver(i, b) {

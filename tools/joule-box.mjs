@@ -4,6 +4,7 @@
 
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { wear } from "../labs/joule-box/worn.js";
 import { bar, barScript, base, below, css, dress, dressed, fonts, look } from "./pages/parts.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -18,7 +19,7 @@ export function write(out, { card, read: more, links }) {
   mkdirSync(join(out, "js"), { recursive: true });
   for (const it of MODULES) cpSync(new URL(`js/${it}.js`, root), join(out, "js", `${it}.js`));
   cpSync(new URL("js/lab-panel/", root), join(out, "js", "lab-panel"), { recursive: true, filter: (it) => !/(README\.md|take\.mjs|pin\.json)$/.test(it) });
-  for (const it of ["lab.js", "draw.js", "settings.js", "brush.js", "graph.js", "log.js", "pace.js", "steady.js"]) cpSync(new URL(`labs/joule-box/${it}`, root), join(to, it));
+  for (const it of ["lab.js", "draw.js", "settings.js", "brush.js", "graph.js", "log.js", "pace.js", "steady.js", "worn.js", "far.js", "hands.js", "steps.js", "worker.js", "works.js"]) cpSync(new URL(`labs/joule-box/${it}`, root), join(to, it));
   writeFileSync(join(to, "index.html"), `<!doctype html>
 <html lang="en" ${dress("ThermoKit")}>
 <head>
@@ -27,6 +28,7 @@ export function write(out, { card, read: more, links }) {
 <title>${TITLE} · ThermoKit</title>
 <meta name="description" content="${LINE}">
 ${dressed("qmkit-theme")}
+<script>(${String(wear)})();</script>
 <link rel="icon" href="data:,">
 ${fonts()}
 <style>

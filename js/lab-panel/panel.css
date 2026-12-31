@@ -65,6 +65,12 @@
 .lab-bench .own-size { display: flex; align-items: center; gap: 6px; margin: 8px 0 0 72px; font-size: 15px; }
 .lab-bench .own-size input { width: 5em; min-width: 0; min-height: 44px; padding: 0 8px; font-variant-numeric: tabular-nums; background: var(--well); }
 .lab-bench details summary { min-height: 32px; cursor: pointer; }
+.lab-bench .ways { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.lab-bench .ways button { padding-inline: 6px; line-height: 1.2; }
+.lab-bench .news { position: absolute; left: 50%; bottom: calc(var(--strip, 60px) + 14px); width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 6px 14px; font-size: 16px; color: var(--ink); background: var(--sheet, var(--paper)); border: 1px solid var(--edge, var(--line)); border-radius: var(--corner); transform: translateX(-50%); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+.lab-bench .news.on { opacity: 1; }
+.lab-bench > .stage.over > canvas { outline: 3px dashed currentColor; outline-offset: -6px; }
+@media (prefers-reduced-motion: reduce) { .lab-bench .news { transition: none; } }
 /* Beside each other where the window is wide, or low as a phone on its side is: the picture stays while the panel goes by with the page. From 1200 pixels on the tools
    have a place of their own, on the other side of the picture. Otherwise the panel passes under the picture. panel.js moves the tools, and data-side says where the panel is. */
 .lab-bench > .lab-tools { display: grid; gap: 10px; align-content: start; min-width: 0; padding: 14px 12px 28px; color: var(--ink); background: var(--sheet, transparent); }
@@ -120,3 +126,27 @@
 .lab-bench[data-style="toys"] :is(.row, .tools) { row-gap: 12px; }
 .lab-bench[data-style="toys"] .bar { padding-bottom: 12px; }
 .lab-bench[data-style="brass"][data-canvas="fixed"] > .stage > canvas { box-shadow: 0 0 0 1px var(--edge); }
+/* --- the Academic style of the page: low rows, as on the rest of the page, so that more of the panel is in view. Fingers keep the large ones, and so does the bar for the time. --- */
+@media (pointer: fine) {
+  [data-look="academic"] .lab-bench :is(.panel, .lab-tools) { gap: 10px; padding-top: 10px; font-size: 14px; line-height: 1.35; }
+  [data-look="academic"] .lab-bench .panel > * + * { padding-top: 9px; }
+  [data-look="academic"] .lab-bench .panel > [data-part="canvas"] { margin-top: -6px; padding-top: 0; }
+  [data-look="academic"] .lab-bench .title h1 { font-size: 20px; }
+  [data-look="academic"] .lab-bench :is(.panel, .lab-tools) :is(p, .title .line) { margin-top: 4px; font-size: 14px; line-height: 1.35; }
+  [data-look="academic"] .lab-bench :is(.panel, .lab-tools) h2 { margin-top: 8px; font-size: 16px; }
+  [data-look="academic"] .lab-bench .lab-tools h2 { margin-top: 0; }
+  [data-look="academic"] .lab-bench .panel h3 { font-size: 15px; }
+  [data-look="academic"] .lab-bench :is(.panel, .lab-tools) :is(button, select, input:not([type="range"])) { min-height: 28px; font-size: 14px; }
+  [data-look="academic"] .lab-bench :is(.panel, .lab-tools) button { padding-block: 2px; }
+  [data-look="academic"] .lab-bench .which .step { width: 30px; }
+  [data-look="academic"] .lab-bench .row { gap: 6px; }
+  [data-look="academic"] .lab-bench .tools { gap: 4px; }
+  [data-look="academic"] .lab-bench .tools button { gap: 0; padding: 3px 2px 2px; font-size: 13px; }
+  [data-look="academic"] .lab-bench .tools button svg { width: 18px; height: 18px; }
+  [data-look="academic"] .lab-bench .control { margin-top: 4px; font-size: 14px; }
+  [data-look="academic"] .lab-bench .control input[type="range"] { min-height: 20px; }
+  [data-look="academic"] .lab-bench .pick + .pick { margin-top: 4px; }
+  [data-look="academic"] .lab-bench .ways { gap: 4px; margin-top: 4px; }
+  [data-look="academic"] .lab-bench .own-size { margin-top: 4px; font-size: 14px; }
+  [data-look="academic"] .lab-bench details summary { min-height: 24px; }
+}

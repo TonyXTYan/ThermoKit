@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const FILES = ['README.md', 'canvas.js', 'gallery.js', 'looks.js', 'panel.css', 'panel.js', 'take.mjs'];
+export const FILES = ['README.md', 'canvas.js', 'gallery.js', 'looks.js', 'panel.css', 'panel.js', 'share.js', 'take.mjs'];
 const here = dirname(fileURLToPath(import.meta.url)), sum = text => createHash('sha256').update(text).digest('hex');
 
 /** The files that are not as pin.json has them. */
