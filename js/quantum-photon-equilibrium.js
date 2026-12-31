@@ -152,15 +152,21 @@ export function photonDirectionMoments(samples){
  let maximum=0;
  for(const s of samples){require(s&&Array.isArray(s.direction)&&s.direction.length===3&&Array.from(s.direction).every(x=>bounds(x,-1,1))&&bounds(s.weight??1,1e-100,1e100),'Invalid directional sample');
   const [x,y,z]=s.direction;require(Math.abs(x*x+y*y+z*z-1)<=1e-10,'Expected unit direction');maximum=Math.max(maximum,s.weight??1);}
- const scale=2**Math.floor(Math.log2(maximum)),acc=Array.from({length:8},expansion),underflow=[false,false,false];
+ const scale=2**Math.floor(Math.log2(maximum)),acc=Array.from({length:8},expansion),underflow=[false,false,false],positiveUnderflow=[false,false,false,false];
  for(const s of samples){const [x,y,z]=s.direction,w=(s.weight??1)/scale;
   acc[0].add(w);
   const pairs=[[x,x],[y,y],[z,z],[x,y],[x,z],[y,z]];
   for(let i=0;i<pairs.length;i++){const [a,b]=pairs[i];for(const term of triple(w,a,b))acc[i+1].add(term);
-   if(i>=3&&a!==0&&b!==0&&(Math.abs(w*a)<2.2250738585072014e-308||Math.abs(w*a*b)<2.2250738585072014e-308))underflow[i-3]=true;}
-  for(const term of twoProduct(w,Math.max(z,0)))acc[7].add(term);
+   if(a!==0&&b!==0&&(Math.abs(w*a)<2.2250738585072014e-308||Math.abs(w*a*b)<2.2250738585072014e-308)){if(i>=3)underflow[i-3]=true;else positiveUnderflow[i]=true;}}
+  for(const term of twoProduct(w,Math.max(z,0)))acc[7].add(term);if(z>0&&w*z<2.2250738585072014e-308)positiveUnderflow[3]=true;
  }
  const total=acc[0].value(),vals=acc.slice(1).map(a=>a.value()/total);
+ // Positive individual products may underflow while their normalized sum
+ // is representable. Log-aggregate before rounding if expansion is tiny.
+ for(let i=0;i<4;i++){const idx=i===3?6:i;if(positiveUnderflow[i]&&Math.abs(vals[idx])<=8*samples.length*Number.MIN_VALUE/total){
+  const logs=samples.map(s=>{const x=i===3?Math.max(s.direction[2],0):Math.abs(s.direction[i]);return x===0?-Infinity:Math.log((s.weight??1)/scale)+(i===3?1:2)*Math.log(x);});
+  vals[idx]=Math.exp(logsum(logs)-Math.log(total));
+ }}
  const signed=vals.slice(3,6).map((v,i)=>underflow[i]&&Math.abs(v)<=8*samples.length*Number.MIN_VALUE/total?null:v);
  return {count:samples.length,xx:vals[0],yy:vals[1],zz:vals[2],xy:signed[0],xz:signed[1],yz:signed[2],crossResolution:signed.some(x=>x===null)?'underflow-unresolved':'resolved',outgoingFluxFraction:vals[6]};
 }

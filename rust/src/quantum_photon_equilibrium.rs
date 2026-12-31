@@ -122,12 +122,14 @@ fn triple(w:f64,x:f64,y:f64)->[f64;4]{let[p,e]=two_product(w,x);let[a,b]=two_pro
 pub fn photon_direction_moments(samples:&[Direction])->Checked<DirectionMoments>{
  if samples.is_empty()||samples.len()>65536{return Err("Invalid direction sample list")}
  let mut maximum:f64=0.;for s in samples{if !s.direction.iter().all(|&x|bounds(x,-1.,1.))||!bounds(s.weight,1e-100,1e100){return Err("Invalid directional sample")}let [x,y,z]=s.direction;if (x*x+y*y+z*z-1.).abs()>1e-10{return Err("Expected unit direction")}maximum=maximum.max(s.weight);}
- let scale=2f64.powf(maximum.log2().floor());let mut acc:[Expansion;8]=std::array::from_fn(|_|Expansion::default());let mut underflow=[false;3];
+ let scale=2f64.powf(maximum.log2().floor());let mut acc:[Expansion;8]=std::array::from_fn(|_|Expansion::default());let mut underflow=[false;3];let mut positive_underflow=[false;4];
  for s in samples{let[x,y,z]=s.direction;let w=s.weight/scale;acc[0].add(w);
-  for(i,(a,b))in [(x,x),(y,y),(z,z),(x,y),(x,z),(y,z)].into_iter().enumerate(){for term in triple(w,a,b){acc[i+1].add(term)}if i>=3&&a!=0.&&b!=0.&&((w*a).abs()<f64::MIN_POSITIVE||(w*a*b).abs()<f64::MIN_POSITIVE){underflow[i-3]=true;}}
-  for term in two_product(w,z.max(0.)){acc[7].add(term)}
+  for(i,(a,b))in [(x,x),(y,y),(z,z),(x,y),(x,z),(y,z)].into_iter().enumerate(){for term in triple(w,a,b){acc[i+1].add(term)}if a!=0.&&b!=0.&&((w*a).abs()<f64::MIN_POSITIVE||(w*a*b).abs()<f64::MIN_POSITIVE){if i>=3{underflow[i-3]=true}else{positive_underflow[i]=true}}}
+  for term in two_product(w,z.max(0.)){acc[7].add(term)}if z>0.&&w*z<f64::MIN_POSITIVE{positive_underflow[3]=true}
  }
- let total=acc[0].value();let vals:[f64;7]=std::array::from_fn(|i|acc[i+1].value()/total);
+ let total=acc[0].value();let mut vals:[f64;7]=std::array::from_fn(|i|acc[i+1].value()/total);
+ for i in 0..4{let idx=if i==3{6}else{i};if positive_underflow[i]&&vals[idx].abs()<=8.*samples.len() as f64*f64::from_bits(1)/total{
+  vals[idx]=(logsum(samples.iter().map(|s|{let x=if i==3{s.direction[2].max(0.)}else{s.direction[i].abs()};if x==0.{f64::NEG_INFINITY}else{(s.weight/scale).ln()+if i==3{x.ln()}else{2.*x.ln()}}}))-total.ln()).exp();}}
  let signed:[Option<f64>;3]=std::array::from_fn(|i|{let v=vals[3+i];(!(underflow[i]&&v.abs()<=8.*samples.len() as f64*f64::from_bits(1)/total)).then_some(v)});
  Ok(DirectionMoments{count:samples.len(),xx:vals[0],yy:vals[1],zz:vals[2],xy:signed[0],xz:signed[1],yz:signed[2],cross_resolution:if signed.iter().any(Option::is_none){"underflow-unresolved"}else{"resolved"},outgoing_flux_fraction:vals[6]})
 }

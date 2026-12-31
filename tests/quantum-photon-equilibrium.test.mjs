@@ -54,3 +54,7 @@ test('Opposite signed log-domain energy and formal MB entropy report unresolved 
 test('FD displayed per-level filling never exceeds degeneracy',()=>{
  const r=finiteGrandGas({statistics:'fermi',levels:[{energy:0,degeneracy:9}],kT:1,reducedMu:100});assert.equal(r.levels[0].meanCount,9);assert.ok(r.holeCount>0);
 });
+test('Positive angular diagonal aggregates individually underflowed terms',()=>{
+ const s=[{direction:[0,0,1],weight:1e100},...Array.from({length:1000},()=>({direction:[1e-63,0,1],weight:1e-100}))];
+ const r=photonDirectionMoments(s);assert.equal(r.xx,1e-323);near(r.xz,1e-260,'signed xz tail',1e-12);assert.equal(r.zz,1);
+});
