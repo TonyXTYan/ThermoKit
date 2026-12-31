@@ -124,8 +124,8 @@ detail. The moka pot starts with ½ cm and with the box close round it, since it
 
 With **Box** at *Large, for a fast computer* the scene is another, larger pot that fills the box, drawn at the size of the squares and not cut from squares of 1 cm: a sloping
 boiler with a copper base and a valve, a funnel that widens into the basket, a column with a cap and two side openings, a spout, a lid and a handle. In a box of 178 × 112 cm it is
-1.7 times as high as the usual one, so it is 210 squares high with ½ cm, and its pipe is 8 wide where the usual one has 4. The plate gets more power, as the water it has to heat grows with the
-square of the size. It starts with water at 90 °C, as many people fill theirs, and that saves a few hundred steps. With ½ cm it has 80,000 squares, about three times as many as the usual pot.
+1.7 times as high as the usual one, so it is about 215 squares high with ½ cm, and its pipe is 8 wide where the usual one has 4. The plate gets more power, as the water it has to heat grows with the
+square of the size. It starts with hot water, at 90 °C, which saves a few hundred steps. With squares of 1 cm it brews at up to 2.2 atm. With ½ cm it has 80,000 squares, about three times as many as the usual pot.
 
 In code, `start("moka", { fine: 2 })` does it for a scene and `box.refined(2)` for any box that hasn't started yet.
 
@@ -163,18 +163,17 @@ The reactions that make the taste happen in the roaster. In the pot, what is sol
 
 $s$ is what is left of the 30 % that dissolves, $c$ its concentration in the pores and $c_{\max}=212$ kg/m³. The dissolved part goes with the water from there on. It weighs and warms nothing.
 
-How strong the cup gets isn't settled. The share of the grounds that ends up in it hardly changes with the size of the squares, but how much water comes up with it does:
+How strong the cup gets, and how much of the grounds ends up in it, after 720 s with the pot off the heat, in one run for each size:
 
 | Squares | Water in the cup | Share of the grounds | Strength |
 |---|---|---|---|
-| 1 cm | 3.1 kg | 26.8 % | 3.7 % |
-| ½ cm | 2.7 kg | 24.7 % | 3.9 % |
-| ⅓ cm | 2.1 kg | 23.4 % | 4.7 % |
-| ¼ cm, a little before the end | 2.0 kg | 25.7 % | 5.5 % |
+| 1 cm | 3.4 kg | 28.3 % | 3.6 % |
+| ½ cm | 2.7 kg | 27.6 % | 4.4 % |
+| ⅓ cm | 2.9 kg | 28.6 % | 4.3 % |
 
-So 3.7 % at 1 cm lies near the 3.4 % measured for a fine grind, but that is no confirmation: smaller squares lead away from it. Which part of the model
-keeps more water in the lower half when the squares are small hasn't been found. One likely reason is that water leaves a shallow layer in whole squares, and a larger square
-takes more of it along. The pot comes off the heat when the first quarter of a kilogram has come over the top, whatever the squares.
+So ½ and ⅓ cm agree, and 1 cm brings up more water: that leaves a shallow layer in whole squares, and a larger square takes more of it along. Boiling is partly down to
+chance, and another run at ½ cm ended at 3.9 %. Both numbers lie above the 3.4 % and 22 % measured for a fine grind, so the model isn't confirmed by them. The pot comes off the
+heat when the first quarter of a kilogram has come over the top, whatever the squares.
 
 Left out: grounds don't swell or shift, one rate stands for fines and coarse grains alike, and the suction of 1 kPa is a cautious guess. Oils, acids and aroma are not told apart.
 
