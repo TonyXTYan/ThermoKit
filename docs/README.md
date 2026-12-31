@@ -56,6 +56,7 @@ batch selector 3 is Q3, a partial trace of a quantum state.
 - [Closed 3D hard-sphere gas](molecular-hard-spheres.md) documents the isolated-contact event solver, measured wall pressure and censored intermolecular flights.
 - [3D translating partition](molecular-hard-spheres-partition.md) extends the hard-sphere event loop with a finite-mass impermeable plane and stops.
 - [Virtual 3D rectangular aperture](molecular-hard-spheres-effusion.md) covers finite-sphere rim contacts, center crossing and open escaped-particle ledgers.
+- [Virtual molecular thermal wall](molecular-thermal-wall.md) covers supplied flux-weighted reflection, accommodation and heat/momentum ledgers.
 - [Rust and WebAssembly](rust.md) lists the gallery calculation IDs and
   the lattice kernels. For the separate numerical models use the
   [batch interface](quantum-gr.md#batch-interface).
