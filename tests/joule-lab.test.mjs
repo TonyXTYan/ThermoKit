@@ -48,6 +48,13 @@ test("No function of the page is hidden by a number of the same name", () => { /
   assert.deepEqual(names.filter((it) => inside.includes(it)), []);
 });
 
+test("The site's academic look has nothing left to say about the column of tools", () => { // its front page has .kit cards, whose rules had squeezed the tools into half of the column
+  const css = (name) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, ""), sheet = css("tools/pages/academic.css"), own = css("labs/joule-box/lab.css");
+  const said = [...sheet.matchAll(/\.kit \{([^}]*)\}/g)].flatMap(([, body]) => body.split(";").map((it) => it.split(":")[0].trim()).filter(Boolean)), ours = /#lab\.three > \.kit \{([^}]*)\}/.exec(own)[1].split(";").map((it) => it.split(":")[0].trim());
+  assert.ok(said.length > 5 && !/\.kit \{[^}]*!important/.test(sheet));
+  assert.deepEqual([...new Set(said)].filter((it) => it !== "max-width" && !ours.includes(it)), []);
+});
+
 test("The heat gun warms all of its way, gives what it says, and never more than 50 K at once", () => {
   const box = new JouleBox({ W: 80, H: 72, open: false });
   box.fill(0, 30, 80, 72, WATER, 293.15); box.begin();
