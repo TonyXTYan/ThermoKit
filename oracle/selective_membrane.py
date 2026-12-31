@@ -41,3 +41,15 @@ if __name__=='__main__':
     assert sp.simplify(sp.diff(F,s)-T*(sp.log((b+s)/(R+q))-sp.log((a-s)/(L-q))))==0
     assert sp.simplify(sp.diff(F,s,2)-T*(1/(a-s)+1/(b+s)))==0
     print('180 independent 100-digit split roots + 3 symbolic identities')
+
+def continuous_refinement_reference():
+    """Optional independent continuous ODE comparison, not a split root."""
+    from scipy.integrate import solve_ivp
+    import math
+    rt=8.31446261815324*298.15;h=1000*3/(1e6*.01)
+    def ode(t,y):
+        q,s=y;L=1-q;r=1.7+q;a=.04-s;b=.01+s
+        return [.001*(4+h*(L-r)-rt*(a/L-b/r)),.01*math.log((a/L)/(b/r))]
+    z=solve_ivp(ode,[0,.5],[0,0],method='DOP853',rtol=2.3e-14,atol=2.3e-16)
+    assert z.success
+    return tuple(z.y[:,-1])

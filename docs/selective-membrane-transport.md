@@ -82,3 +82,14 @@ secants, positivity/conservation, conditional monotonicity and convex tangent
 descent, plus parent bisection signs; proofs do not certify floating point or
 a real membrane. Scalar root finding is not a measured SIMD/GPU workload.
 No hardware acceleration claim.
+
+The independent continuous ODE test case (volumes 1/1.7 L, solute .04/.01
+mol, normal inherited bath, g=3, pLext=103/pRext=99, K=.001, M=.01,
+t=.5) was integrated separately with SciPy DOP853, giving
+q≈−.03172009140267666 L, s≈.007301539856048625 mol. Actual sequential
+5/10/20/40-step refinements reduce Euclidean coordinate error by factors
+between 1.8 and 2.1 in each native JS/Rust fixture. These are numerical
+first-order demonstrations in one smooth interior case, not a general
+convergence theorem; the coordinate norm mixes scaled numerical units
+and is only a fixed fixture diagnostic. The exact reflected compartment
+example gives opposite transfers and identical free-energy change.

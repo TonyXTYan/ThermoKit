@@ -38,3 +38,14 @@ test('exact stored bounds are not rounded into the admitted domain',()=>{
  assert.throws(()=>state(r,-(2**-74),0));assert.doesNotThrow(()=>state(r,0,0));
  const u={...c,rightVolume:1e6};assert.throws(()=>state(u,2**-36,0));
 });
+test('mirror symmetry and first-order split refinement against independent continuous ODE',()=>{
+ const x={...c,rightVolume:1.7,leftSolute:.04,soluteMobility:.01,gravity:3,leftExternalPressure:103,rightExternalPressure:99};
+ const m={...x,leftVolume:x.rightVolume,rightVolume:x.leftVolume,leftSolute:x.rightSolute,rightSolute:x.leftSolute,leftExternalPressure:x.rightExternalPressure,rightExternalPressure:x.leftExternalPressure};
+ let u=advance(x,0,0,.2),v=advance(m,0,0,.2);assert.equal(u.status,'complete');assert.equal(v.status,'complete');assert.equal(u.solventVolumeChange,-v.solventVolumeChange);assert.equal(u.soluteAmountChange,-v.soluteAmountChange);assert.equal(u.freeEnergyChange,v.freeEnergyChange);
+ // Independent SciPy DOP853 at fixed t=.5, rtol 2.3e-14, atol 2.3e-16.
+ const ref=[-.03172009140267666,.007301539856048625];let previous;
+ for(let n of [5,10,20,40]){
+  let q=0,s=0;for(let j=0;j<n;j++){const z=advance(x,q,s,.5/n);assert.equal(z.status,'complete');q=z.state.solventTransfer;s=z.state.soluteTransfer}
+  const err=Math.hypot(q-ref[0],s-ref[1]);if(previous)assert.ok(previous/err>1.8&&previous/err<2.1);previous=err;
+ }
+});

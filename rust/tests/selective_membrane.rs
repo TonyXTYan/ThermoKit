@@ -19,3 +19,9 @@ fn close(x:f64,y:f64){assert!((x-y).abs()<=1e-6*x.abs().max(y.abs()).max(1e-14),
  let r=SelectiveConfig{solvent:Config{right_volume:1e-6,right_solute:1e-8,..c().solvent},..c()};assert!(selective_membrane_state(r,-2f64.powi(-74),0.).is_err());assert!(selective_membrane_state(r,0.,0.).is_ok());
  let u=SelectiveConfig{solvent:Config{right_volume:1e6,..c().solvent},..c()};assert!(selective_membrane_state(u,2f64.powi(-36),0.).is_err());
 }
+#[test]fn mirror_and_refinement(){
+ let x=SelectiveConfig{solvent:Config{right_volume:1.7,left_solute:0.04,gravity:3.,left_external_pressure:103.,right_external_pressure:99.,..c().solvent},solute_mobility:0.01};
+ let w=x.solvent;let m=SelectiveConfig{solvent:Config{left_volume:w.right_volume,right_volume:w.left_volume,left_solute:w.right_solute,right_solute:w.left_solute,left_external_pressure:w.right_external_pressure,right_external_pressure:w.left_external_pressure,..w},..x};
+ let a=advance_selective_membrane(x,0.,0.,0.2).unwrap();let b=advance_selective_membrane(m,0.,0.,0.2).unwrap();assert_eq!(a.status,"complete");assert_eq!(b.status,"complete");assert_eq!(a.solvent_volume_change,-b.solvent_volume_change);assert_eq!(a.solute_amount_change,-b.solute_amount_change);assert_eq!(a.free_energy_change,b.free_energy_change);
+ let mut previous=0.;for n in [5,10,20,40]{let mut q=0.;let mut s=0.;for _ in 0..n{let z=advance_selective_membrane(x,q,s,0.5/n as f64).unwrap();assert_eq!(z.status,"complete");q=z.state.solvent_transfer;s=z.state.solute_transfer}let err=(q+0.03172009140267666).hypot(s-0.007301539856048625);if previous!=0.{assert!(previous/err>1.8&&previous/err<2.1)}previous=err}
+}
