@@ -32,7 +32,7 @@ function speciesState(spec,L,R,kT,t){
  // Preserve exact stored-input unbiased allocation residual, including
  // exactly proportional volumes/initial probability.
  const d0=bias===0?expansion([...twoProduct(p0,L),...twoProduct(p0,R),-L])/(L+R):lam>=0?qr-r0:p0-q;
- const margin=4096*Number.EPSILON*(1+Math.abs(lam))*Math.min(Math.max(p0,q),Math.max(r0,qr));
+ const margin=(1e-9+4096*Number.EPSILON*(1+Math.abs(lam)))*Math.min(Math.max(p0,q),Math.max(r0,qr));
  const resolved=bias===0||Math.abs(d0)>margin,dt=d0*decay;
  const unchanged=z===0||(resolved&&d0===0);
  const p=unchanged?p0:p0*decay+q*a,r=unchanged?r0:r0*decay+qr*a;
@@ -50,7 +50,8 @@ function speciesState(spec,L,R,kT,t){
    deltaMu=kT*mismatch;direction=chemicalExchange({kTLeft:kT,kTRight:kT,muLeft:deltaMu,muRight:0}).direction;affinityStatus='resolved';
   }
  }
- return {count:n,biasOverKT:bias,rate,logSingleCombined:logAdd(logL,logR),equilibriumLeftProbability:q,equilibriumRightProbability:qr,
+ const logSingleCombined=bias===0&&(L+R)>.5&&(L+R)<1.5?Math.log1p(expansion([L,R,-1])):bias===0?Math.log(L+R):logAdd(logL,logR);
+ return {count:n,biasOverKT:bias,rate,logSingleCombined,equilibriumLeftProbability:q,equilibriumRightProbability:qr,
   leftProbability:p,rightProbability:r,rawInitialLeftOffset:d0,rawFinalLeftOffset:dt,offsetResolved:resolved,
   meanTransferLeft:n===0||unchanged?0:resolved?-n*d0*a:null,instantaneousFluxLeft:n===0||rate===0||(resolved&&d0===0)?0:resolved?-n*rate*dt:null,
   equilibrium:distribution(n,q,qr),initial:distribution(n,p0,r0),final:distribution(n,p,r),
@@ -64,5 +65,10 @@ export function finiteIdealReservoirExchange({leftVolume:L,rightVolume:R,kT,dura
  const results=Array.from(species,s=>speciesState(s,L,R,kT,t));
  const equilibriumPartition=classicalMixturePartition({countA:results[0].count,countB:results[1].count,logSingleA:results[0].logSingleCombined,logSingleB:results[1].logSingleCombined,kT});
  const total=k=>results.some(s=>s[k]===null)?null:results.reduce((a,s)=>a+s[k],0);
- return {leftVolume:L,rightVolume:R,kT,duration:t,species:results,equilibriumPartition,totalFreeEnergyDecrease:total('freeEnergyDecrease'),totalEntropyProductionOverKB:total('entropyProductionOverKB')};
+ // Parent partition is conditional on supplied rounded log weights. Apply an
+ // upstream practical cancellation guard except direct unbiased N<=1 factors.
+ const direct=results.every(s=>s.count===0||(s.count===1&&s.biasOverKT===0));
+ const scale=results.reduce((a,s)=>a+s.count*(1+Math.abs(Math.log(L))+Math.abs(Math.log(R))+Math.abs(s.biasOverKT)),0)+equilibriumPartition.logFactA+equilibriumPartition.logFactB;
+ const logZ=equilibriumPartition.logZ,partitionResolved=logZ!==null&&(direct||Math.abs(logZ)>512*Number.EPSILON*scale);
+ return {leftVolume:L,rightVolume:R,kT,duration:t,species:results,equilibriumPartition,partitionResolved,equilibriumLogZ:partitionResolved?logZ:null,equilibriumFreeEnergy:partitionResolved?(logZ===0?0:-kT*logZ):null,totalFreeEnergyDecrease:total('freeEnergyDecrease'),totalEntropyProductionOverKB:total('entropyProductionOverKB')};
 }

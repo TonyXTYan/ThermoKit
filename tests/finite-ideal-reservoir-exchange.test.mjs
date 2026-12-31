@@ -26,3 +26,29 @@ test('structurally stationary state returns exact identical allocation',()=>{
  const z=exchange({leftVolume:3,rightVolume:29,kT:1,duration:.5797688663005829,species:[{count:128,initialLeftProbability:.09375,biasOverKT:0,rate:1},{count:0,initialLeftProbability:0,biasOverKT:0,rate:0}]}).species[0];
  assert.equal(z.rawInitialLeftOffset,0);assert.equal(z.leftProbability,.09375);assert.equal(z.rightProbability,.90625);assert.deepEqual(z.final,z.initial);assert.equal(z.meanTransferLeft,0);assert.equal(z.instantaneousFluxLeft,0);
 });
+import {readFileSync} from 'node:fs';
+test('96 independent 300-digit allocation and thermodynamic references',()=>{
+ const parse=s=>s.split(',').map(Number);
+ for(const row of readFileSync(new URL('../oracle/finite-ideal-reservoir-fixtures.txt',import.meta.url),'utf8').trim().split('\n')){
+  const [c,N,values,P,Q]=row.split('|'),[L,R,T,t,p0,bias,rate]=parse(c),count=Number(N),v=parse(values);
+  const a=exchange({leftVolume:L,rightVolume:R,kT:T,duration:t,species:[{count,initialLeftProbability:p0,biasOverKT:bias,rate},{count:0,initialLeftProbability:0,biasOverKT:0,rate:0}]}).species[0];
+  const got=[a.equilibriumLeftProbability,a.equilibriumRightProbability,a.leftProbability,a.rightProbability,a.offsetResolved?a.rawInitialLeftOffset:null,a.offsetResolved?a.rawFinalLeftOffset:null,a.meanTransferLeft,a.instantaneousFluxLeft,a.deltaMu,a.initialFreeEnergyGap,a.finalFreeEnergyGap,a.freeEnergyDecrease,a.logSingleCombined,a.final.varianceLeft];
+  got.forEach((x,i)=>{if(x!==null){if(i===12)assert.ok(Math.abs(x-v[i])<=2e-12*Math.max(1,Math.abs(v[i])));else near(x,v[i],2e-7)}});
+  for(const [x,y] of [[a.final.pmf,parse(P)],[a.equilibrium.pmf,parse(Q)]])x.forEach((w,i)=>near(w,y[i],2e-10));
+ }
+});
+test('biased near-equilibrium relative conditioning on both signs',()=>{
+ for(const d of [-1e-11,1e-11]){const a=exchange({leftVolume:3,rightVolume:1,kT:1,duration:1,species:[{count:1,initialLeftProbability:.4498225449417468+d,biasOverKT:-1.3,rate:1},{count:0,initialLeftProbability:0,biasOverKT:0,rate:0}]}).species[0];assert.equal(a.offsetResolved,false);assert.equal(a.deltaMu,null);assert.equal(a.freeEnergyDecrease,null)}
+});
+
+test('unbiased absolute partition exact reference and stored signed log tails',()=>{
+ for(const L of [.25,.25+Number.EPSILON/4,.25-Number.EPSILON/8]){
+ const z=exchange({leftVolume:L,rightVolume:.75,kT:1,duration:1,species:[{count:1,initialLeftProbability:.5,biasOverKT:0,rate:1},{count:0,initialLeftProbability:0,biasOverKT:0,rate:0}]});
+ assert.equal(z.partitionResolved,true);assert.equal(z.equilibriumLogZ,Math.log1p(L-.25));assert.equal(z.equilibriumFreeEnergy,L===.25?0:-Math.log1p(L-.25)); }
+});
+test('biased absolute and aggregate partition cancellation remain explicitly unresolved',()=>{
+ const a={count:1,initialLeftProbability:.5,biasOverKT:Math.log(4/3),rate:1},b={count:0,initialLeftProbability:0,biasOverKT:2,rate:0};
+ const z=exchange({leftVolume:.25,rightVolume:1,kT:1,duration:1,species:[a,b]});assert.equal(z.partitionResolved,false);assert.equal(z.equilibriumLogZ,null);assert.equal(z.equilibriumFreeEnergy,null);
+ const g=exchange({leftVolume:.5,rightVolume:Math.SQRT2-.5,kT:1,duration:1,species:[{...a,count:2,biasOverKT:0},b]});assert.equal(g.partitionResolved,false);assert.equal(g.equilibriumFreeEnergy,null);
+ const empty=exchange({leftVolume:.25,rightVolume:1,kT:1,duration:1,species:[{...a,count:0},b]});assert.equal(empty.partitionResolved,true);assert.equal(empty.equilibriumFreeEnergy,0);
+});
