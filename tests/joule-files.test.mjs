@@ -46,6 +46,16 @@ test("A file that makes no sense is turned down in plain words, whatever is wron
     { taps: [1, 2, 3, 4, 5, 6, 7, 8, 9] }, { pools: [[0, [1], 0, 0]] }, { energy: {} }, { vented: [] }]) await assert.rejects(read(bad(what)), /damaged/, JSON.stringify(what).slice(0, 80));
 });
 
+test("Of what a file says about the page, only words and numbers come back", async () => {
+  const run = start("quench", { W: 80, H: 72 }), good = JSON.parse(await write(run, { look: "heat", settings: { heat: 60, sensors: "t0.5" } }));
+  assert.deepEqual((await read(JSON.stringify(good))).page, { look: "heat", settings: { heat: 60, sensors: "t0.5" } });
+  for (const [page, settings] of [[{ look: {}, settings: { heat: { toString: 1 }, edge: ["bath"], load: null, plate: 5 } }, { plate: 5 }], [{ settings: "abc" }, { 0: "a", 1: "b", 2: "c" }], [null, {}], [7, {}], [{ settings: 7 }, {}]]) {
+    const { page: got } = await read(JSON.stringify({ ...good, page }));
+    assert.deepEqual(got, { look: undefined, settings });
+    new URLSearchParams(got.settings);
+  }
+});
+
 test("A file with impossible numbers in its squares is turned down", async () => {
   for (const [key, v] of [["T", NaN], ["T", 1e9], ["m", -1], ["m", 1e6], ["U", Infinity], ["mat", 200], ["out", 1], ["wet", 7], ["X", 2]]) {
     const run = start("empty", { W: 80, H: 72 });

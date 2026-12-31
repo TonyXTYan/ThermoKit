@@ -482,16 +482,18 @@ filing("log", async () => {
 });
 async function bring(file) {
   if (!file) return;
-  let it;
-  try { if (file.size > 1e8) throw new Error("This file is too large for a Joule Box."); it = await unpack(await file.text()); } catch (e) { say(e instanceof Error && e.message ? e.message : "This file can’t be opened."); return; }
+  // All of it is made ready first. A file that turns out to be wrong anywhere leaves the box that is here as it was.
+  let next;
+  try {
+    if (file.size > 1e8) throw new Error("This file is too large for a Joule Box.");
+    const { run: other, page } = await unpack(await file.text()), to = settings(new URLSearchParams({ ...page.settings, fine: other.fine }), other.scene);
+    next = { run: other, set: to, sensors: sensorsOf(to.sensors, other), look: [...$("view").options].some((o) => o.value === page.look) ? page.look : "matter" };
+  } catch (e) { say(e instanceof Error && /^This /.test(e.message) ? e.message : "This file can’t be opened."); return; }
   up(drawing);
   remember(false);
-  run = it.run; name = run.scene.name;
-  const asks = it.page.settings, words = asks && typeof asks === "object" ? Object.fromEntries(Object.entries(asks).map(([key, v]) => [key, String(v)])) : {};
-  set = settings(new URLSearchParams({ ...words, fine: run.fine }), run.scene);
-  sensors = sensorsOf(set.sensors, run).map(numbered);
+  ({ run, set, look } = next);
+  sensors = next.sensors.map(numbered);
   logs = blank();
-  look = [...$("view").options].some((o) => o.value === it.page.look) ? it.page.look : "matter";
   changed = true;
   shown();
   say("Opened. Undo brings the box back that was here.");

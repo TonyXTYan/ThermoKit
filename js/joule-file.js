@@ -1,6 +1,7 @@
 // A Joule Box as a file, and back. Nothing here draws or saves anything by itself.
 //
-//   await write(run, page)   the text of a file with the box as it is, to the last digit. `page` is what the page wants to find in it again
+//   await write(run, page)   the text of a file with the box as it is, to the last digit. `page` is what the page wants to find in it again: { settings, look },
+//                            and of the settings only words and numbers come back
 //   await read(text)         { run, page }: a box that goes on exactly as the one that was written. A file that makes no sense throws an error with plain words
 //
 // The file is JSON. What the box has for every square is one block in it, compressed: all numbers of 8 bytes, then those of 4 and 1. Bytes of the same weight
@@ -104,5 +105,5 @@ export async function read(text) {
   box.moles.vent.set(vented);
   run.taps.forEach((tap, n) => { tap.left = taps[n]; });
   run.foreseen = foreseen;
-  return { run, page: it.page && typeof it.page === "object" ? it.page : {} };
+  return { run, page: { look: typeof it.page?.look === "string" ? it.page.look : undefined, settings: Object.fromEntries(Object.entries(it.page?.settings ?? {}).filter(([, v]) => typeof v === "string" || typeof v === "number")) } };
 }
