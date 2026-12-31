@@ -1,0 +1,3 @@
+# Gravitational thermodynamics reference (draft)
+
+Related to #27 and #28. ChatGPT Dot implementation claim against exact base c5a86aeffafc6d94127040a65b2b5e0ba5588a66. Planned bounded synthetic reference, not production lab: quasi-static Newtonian uniform sphere virial/negative microcanonical heat capacity and confined ideal gas contrast; hydrostatic dry atmosphere isothermal or piecewise-linear temperature, pressure-equilibrated reversible dry parcel, buoyancy and gravitational Boltzmann distribution. Independent JS/Rust/Python/SymPy/Julia, exact Lean reference/properties and documented uncertainty. No full stellar evolution, trajectories/latent heat, empirical atmosphere or general canonical gravitational partition function. No production UI or Pages.
