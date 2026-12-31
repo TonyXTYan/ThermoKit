@@ -58,6 +58,7 @@ batch selector 3 is Q3, a partial trace of a quantum state.
   three packages by their entry points.
 
 - [Gravitational thermodynamics](gravitational-thermodynamics.md) covers the virial sphere, dry atmosphere and confined height distribution.
+- [Dynamic dry buoyant parcel](dynamic-dry-buoyant-parcel.md): virtual pressure-equilibrated trajectory, heat and drag energy ledger.
 
 ## Verification & evidence
 
