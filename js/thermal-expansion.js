@@ -9,6 +9,7 @@ function sum(xs){let s=0,c=0;for(const x of xs){const t=s+x;c+=Math.abs(s)>=Math
 function product(a,b){const p=a*b,sa=134217729*a,sb=134217729*b,ah=sa-(sa-a),bh=sb-(sb-b);return [p,((ah*bh-p)+ah*(b-bh)+(a-ah)*bh)+(a-ah)*(b-bh)]}
 function expansion(xs){let e=[];for(const t of xs){let q=t,next=[];for(const x of e){const s=q+x,b=s-q,r=(q-(s-b))+(x-b);if(r!==0)next.push(r);q=s}if(q!==0)next.push(q);e=next}return e}
 function times(a,b){return expansion(a.flatMap(x=>b.flatMap(y=>product(x,y))))}
+function expm1mx(x){if(Math.abs(x)<.02){let t=x*x/2,s=t;for(let k=3;k<=12;k++){t*=x/k;s+=t}return s}return Math.expm1(x)-x}
 function guarded(xs){const x=sum(xs),scale=sum(xs.map(Math.abs));return scale===0||Math.abs(x)>64*EPS*scale?x:null}
 function law({from,to,reference=293.15,alpha0,slope=0}={}){
  check([from,to,reference].every(x=>bounded(x,1,2000))&&coef(alpha0,.01)&&coef(slope,1e-4),'Invalid differential expansion law');
@@ -81,8 +82,10 @@ export function bimetalFreeBeam({bottom,top,length=1}={}){
  check(Math.abs(e1)<=.01&&Math.abs(e2)<=.01,'Outside small thermal strain model');
  const mismatch=Math.exp(l.logStrain)*Math.expm1(sum(expansion([...r.logTerms,...l.logTerms.map(x=>-x)])));
  const t1=bottom.thickness,t2=top.thickness,E1=bottom.young,E2=top.young,w1=E1*t1,w2=E2*t2,A=w1+w2,z1=-t1/2,z2=t2/2,sep=z2-z1;
- const zbar=(w1*z1+w2*z2)/A,pair=w1*w2/A,EI=w1*t1*t1/12+w2*t2*t2/12+pair*sep*sep;
- const curvature=pair*sep*mismatch/EI,neutralStrain=(w1*e1+w2*e2)/A,interfaceStrain=sum([neutralStrain,-curvature*zbar]);
+ const w1terms=product(E1,t1),w2terms=product(E2,t2),zbar=sum(expansion([...times(w1terms,[z1]),...times(w2terms,[z2])]))/A,pair=w1*w2/A,EI=w1*t1*t1/12+w2*t2*t2/12+pair*sep*sep;
+ const curvature=pair*sep*mismatch/EI;
+ const linear=sum(expansion([...times(w1terms,l.logTerms),...times(w2terms,r.logTerms)])),rem=sum(expansion([...times(w1terms,[expm1mx(l.logStrain)]),...times(w2terms,[expm1mx(r.logStrain)])]));
+ const ns=guarded([linear,rem]),neutralStrain=ns===null?null:ns/A,interfaceStrain=neutralStrain===null?null:guarded([neutralStrain,-curvature*zbar]);
  const mech1=z=>sum([w2/A*mismatch,curvature*(z-zbar)]),mech2=z=>sum([-w1/A*mismatch,curvature*(z-zbar)]);
  const mech=[mech1(-t1),mech1(0),mech2(0),mech2(t2)],theta=curvature*length;
  check(mech.every(x=>Math.abs(x)<=.01)&&Math.abs(theta)<=Math.PI/2,'Outside small-strain/bounded beam arc model');
@@ -106,6 +109,7 @@ export function anharmonicBondReference({quadratic=100,cubic=-20,quartic=10,temp
  const Z=sum(weights),mean=sum(odd)/Z;
  const variance=sum([mean*mean,...rows.map(a=>a.leftWeight*(-a.x-mean)**2+a.rightWeight*(a.x-mean)**2)])/Z;
  const edge=rows.at(-1),edgeRelative=2*Math.max(edge.leftWeight,edge.rightWeight);
- const status=dx*Math.sqrt(quadratic/temperature)>.25||sum(weights.slice(1))<1e-10?'grid-under-resolved':edgeRelative>Math.exp(-12)?'boundary-significant':'finite-grid';
- return {temperature,quadratic,cubic,quartic,span,pairs,dx,mean,variance,secondMoment:sum(second)/Z,logCoordinateIntegral:Math.log(dx*Z),edgeRelative,status,rows};
+ const meshScale=dx*Math.max(Math.sqrt(quadratic/temperature),(quartic/temperature)**.25,Math.cbrt(Math.abs(cubic)/temperature));
+ const status=meshScale>.25||sum(weights.slice(1))<1e-10?'grid-under-resolved':edgeRelative>Math.exp(-12)?'boundary-significant':'finite-grid';
+ return {temperature,quadratic,cubic,quartic,span,pairs,dx,mean,variance,secondMoment:sum(second)/Z,logCoordinateIntegral:Math.log(dx*Z),edgeRelative,meshScale,status,rows};
 }
