@@ -17,7 +17,7 @@ fn state(c:SelectiveConfig,q:f64,s:f64)->Checked<SelectiveState>{
  if !ok(q,-1e6,1e6)||!ok(s,-1e6,1e6){return Err("Invalid transfers")}
  let w=c.solvent;let l=w.left_volume-q;let r=w.right_volume+q;let a=w.left_solute-s;let b=w.right_solute+s;
  let le=sum([w.left_volume,-q,-l]);let re=sum([w.right_volume,q,-r]);let ae=sum([w.left_solute,-s,-a]);let be=sum([w.right_solute,s,-b]);
- if ![l,r].into_iter().all(|x|ok(x,1e-6,1e6))||![a,b].into_iter().all(|x|ok(x,MIN,1e6))||sum([l,le,-a,-ae])<0.||sum([r,re,-b,-be])<0.||sum([a,ae,-MIN])<0.||sum([b,be,-MIN])<0.{return Err("Outside positive dilute domain")}
+ if ![l,r].into_iter().all(|x|ok(x,1e-6,1e6))||![a,b].into_iter().all(|x|ok(x,MIN,1e6))||sum([l,le,-a,-ae])<0.||sum([r,re,-b,-be])<0.||sum([a,ae,-MIN])<0.||sum([b,be,-MIN])<0.||sum([l,le,-1e-6])<0.||sum([r,re,-1e-6])<0.||sum([1e6,-l,-le])<0.||sum([1e6,-r,-re])<0.||sum([1e6,-a,-ae])<0.||sum([1e6,-b,-be])<0.{return Err("Outside positive dilute domain")}
  let mut osm=osmotic_state(Config{left_volume:l,right_volume:r,left_solute:a,right_solute:b,..w},0.)?;
  let hl=w.density*w.gravity/(1e6*w.left_area);let hr=w.density*w.gravity/(1e6*w.right_area);let rt=OSMOTIC_R*w.temperature;
  let inherited=2.*(hl*le.abs()+hr*re.abs()+rt*(ae.abs()/l+be.abs()/r+(a/l)*le.abs()/l+(b/r)*re.abs()/r));

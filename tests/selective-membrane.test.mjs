@@ -29,3 +29,12 @@ test('180 independent 100-digit implicit root and common energy fixtures',()=>{
  }
  assert.ok(accepted>=175,`accepted ${accepted}`);
 });
+test('exact stored bounds are not rounded into the admitted domain',()=>{
+ const x={...c,leftVolume:1e-6,leftSolute:1e-8,soluteMobility:0};
+ assert.throws(()=>state(x,2**-74,0));assert.doesNotThrow(()=>state(x,0,0));
+ const y={...c,leftVolume:1e6};
+ assert.throws(()=>state(y,-(2**-36),0));assert.doesNotThrow(()=>state(y,0,0));
+ const r={...c,rightVolume:1e-6,rightSolute:1e-8};
+ assert.throws(()=>state(r,-(2**-74),0));assert.doesNotThrow(()=>state(r,0,0));
+ const u={...c,rightVolume:1e6};assert.throws(()=>state(u,2**-36,0));
+});

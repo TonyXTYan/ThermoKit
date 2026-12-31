@@ -12,7 +12,7 @@ function state(c,q,s){
  check(ok(q,-1e6,1e6)&&ok(s,-1e6,1e6),'Invalid transfers');
  const L=c.leftVolume-q,R=c.rightVolume+q,a=c.leftSolute-s,b=c.rightSolute+s;
  const le=sum([c.leftVolume,-q,-L]),re=sum([c.rightVolume,q,-R]),ae=sum([c.leftSolute,-s,-a]),be=sum([c.rightSolute,s,-b]);
- check([L,R].every(x=>ok(x,1e-6,1e6))&&[a,b].every(x=>ok(x,MIN,1e6))&&sum([L,le,-a,-ae])>=0&&sum([R,re,-b,-be])>=0&&sum([a,ae,-MIN])>=0&&sum([b,be,-MIN])>=0,'Outside positive dilute domain');
+ check([L,R].every(x=>ok(x,1e-6,1e6))&&[a,b].every(x=>ok(x,MIN,1e6))&&sum([L,le,-a,-ae])>=0&&sum([R,re,-b,-be])>=0&&sum([a,ae,-MIN])>=0&&sum([b,be,-MIN])>=0&&sum([L,le,-1e-6])>=0&&sum([R,re,-1e-6])>=0&&sum([1e6,-L,-le])>=0&&sum([1e6,-R,-re])>=0&&sum([1e6,-a,-ae])>=0&&sum([1e6,-b,-be])>=0,'Outside positive dilute domain');
  const base={...c,leftVolume:L,rightVolume:R,leftSolute:a,rightSolute:b};
  const osm=osmoticState(base),d=sum([...product(a,R),...neg(product(b,L))]);
  const T=c.temperature??298.15,hL=(c.density??1000)*(c.gravity??9.80665)/(1e6*(c.leftArea??.01)),hR=(c.density??1000)*(c.gravity??9.80665)/(1e6*(c.rightArea??.01));

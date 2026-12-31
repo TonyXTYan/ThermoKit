@@ -13,3 +13,9 @@ fn close(x:f64,y:f64){assert!((x-y).abs()<=1e-6*x.abs().max(y.abs()).max(1e-14),
  let z=advance_selective_membrane(SelectiveConfig{solvent:Config{left_solute:0.01,..c().solvent},..c()},0.,0.,0.1).unwrap();assert_eq!(z.free_energy_change,Some(0.));
  let z=advance_selective_membrane(SelectiveConfig{solute_mobility:1e-30,..c()},0.,0.,0.1).unwrap();assert_eq!(z.status,"unresolved");assert_eq!(z.elapsed,0.);assert_eq!(z.state.solvent_transfer,0.);
  assert!(selective_membrane_state(SelectiveConfig{solvent:Config{left_solute:0.,..c().solvent},..c()},0.,0.).is_err());}
+#[test]fn exact_stored_bounds(){
+ let x=SelectiveConfig{solvent:Config{left_volume:1e-6,left_solute:1e-8,..c().solvent},..c()};assert!(selective_membrane_state(x,2f64.powi(-74),0.).is_err());assert!(selective_membrane_state(x,0.,0.).is_ok());
+ let y=SelectiveConfig{solvent:Config{left_volume:1e6,..c().solvent},..c()};assert!(selective_membrane_state(y,-2f64.powi(-36),0.).is_err());assert!(selective_membrane_state(y,0.,0.).is_ok());
+ let r=SelectiveConfig{solvent:Config{right_volume:1e-6,right_solute:1e-8,..c().solvent},..c()};assert!(selective_membrane_state(r,-2f64.powi(-74),0.).is_err());assert!(selective_membrane_state(r,0.,0.).is_ok());
+ let u=SelectiveConfig{solvent:Config{right_volume:1e6,..c().solvent},..c()};assert!(selective_membrane_state(u,2f64.powi(-36),0.).is_err());
+}
