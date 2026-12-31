@@ -89,3 +89,4 @@ batch selector 3 is Q3, a partial trace of a quantum state.
 - [Ice Ih Gibbs EOS and water phase boundaries](ice-ih-phase-boundaries.md) — primary melting/sublimation correlations and narrow actual two-EOS coexistence.
 
 - [IAPWS-95 upper-subcritical coexistence](iapws95-upper-subcritical.md)
+- [Equilibrium water quality](water-coexistence-quality.md) covers two-phase mass fractions and conditioned lever-rule inverses.

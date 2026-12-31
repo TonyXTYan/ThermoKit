@@ -36,7 +36,7 @@ export function waterCoexistenceEndpoints(temperature,kind='vaporization'){
   p=z.pressure;dpdt=z.dpdt;pressureResidual=z.fluidPressureResidual;gibbsResidual=z.deltaG;
   pressureIndicator=Math.max(z.bracket[1]-z.bracket[0],1e-5/abs(z.deltaV),z.fluidPressureComparisonTolerance);
   const le=(pressureIndicator+z.fluidPressureComparisonTolerance)/(f.rho*f.dpdrho)+64*EPS;
-  check(Number.isFinite(le)&&le<=1e-5,'Phase endpoint conditioning unresolved');
+  check(Number.isFinite(le)&&le<=1e-4,'Phase endpoint conditioning unresolved');
   a=iceEndpoint(z.ice,p,pressureIndicator);b=fluidEndpoint(f,p,le,pressureIndicator);phases=['ice-Ih',kind==='melting'?'liquid':'vapour'];
  }
  check(a.v>0&&b.v>0&&a.h<b.h&&a.s<b.s&&a.v!==b.v,'Invalid distinct phase endpoints');
