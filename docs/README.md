@@ -24,6 +24,7 @@ batch selector 3 is Q3, a partial trace of a quantum state.
   corresponding definitions for E1–E4, K1–K4, F1–F4 and H1–H5 in natural units.
 
 - [Virtual evaporative engine reference](virtual-drinking-bird.md) explains the synthetic thermal, discrete event and energy ledger scope.
+- [Normalized virtual angular evaporative cycle](virtual-bird-angular-cycle.md): paid redistribution, discrete-gradient mechanics and no-free-reset return.
 
 ## Worked examples
 
