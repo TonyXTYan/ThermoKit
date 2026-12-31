@@ -15,6 +15,7 @@ batch selector 3 is Q3, a partial trace of a quantum state.
 ## Concepts & conventions
 
 - [Thermal expansion](thermal-expansion.md) describes the stress-free law, water-density anomaly, elastic fit, beam and finite coordinate reference.
+- [Continuum anharmonic coordinate](continuum-anharmonic-coordinate.md) distinguishes classical coordinate moments from the finite-grid comparison.
 
 - [Gas models and limits](../README.md#physics-and-limits) covers dimensionality,
   non-ideal corrections, particle speeds and temperature.
