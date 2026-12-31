@@ -94,20 +94,20 @@ function plan(p,N){
  check(bounded(initialT,1,1e4),'Periodic bulk temperature outside reference domain');
  return {panels,initialT,totalB};
 }
-function entropyPanel(p,s,T0){
- if(s.b===0)return 0;
+function entropyPanel(p,s,T0,tempError){
+ if(s.b===0)return [0,0];
  const {a,bh,bc,z,source}=s;
  const rule=nodes=>{
   let v=0,error=0;for(const [u,w] of nodes){
    const [p1]=phi(z*u),e=Math.exp(-z*u),T=T0*e+source*u*p1;
    const ht=[(p.hot-T0)*e,u*a*p.hot*p1,u*bc*(p.hot-p.cold)*p1],ct=[(p.cold-T0)*e,u*a*p.cold*p1,u*bh*(p.cold-p.hot)*p1];
-   const hotGap=sum(ht),coldGap=sum(ct),he=64*EPS*sum(ht.map(Math.abs)),ce=64*EPS*sum(ct.map(Math.abs));
+   const hotGap=sum(ht),coldGap=sum(ct),he=tempError*e+64*EPS*sum(ht.map(Math.abs)),ce=tempError*e+64*EPS*sum(ct.map(Math.abs));
    v+=w*(bh*hotGap*hotGap/(T*p.hot)+bc*coldGap*coldGap/(T*p.cold));
    error+=w*(bh*(2*Math.abs(hotGap)*he+he*he)/(T*p.hot)+bc*(2*Math.abs(coldGap)*ce+ce*ce)/(T*p.cold));
   }return [p.C*v,p.C*error];
  };
  const [fine,err]=rule(G16),[coarse]=rule(G8);
- return Number.isFinite(fine)&&fine>=0&&Math.abs(fine-coarse)<=1e-8*Math.max(fine,1e-300)&&err<=1e-8*Math.max(fine,1e-300)?fine:null;
+ return Number.isFinite(fine)&&fine>=0&&Math.abs(fine-coarse)<=1e-8*Math.max(fine,1e-300)&&err<=1e-3*Math.max(fine,1e-300)?[fine,err+Math.abs(fine-coarse)]:null;
 }
 function bulkState(p,g,T,theta,time){
  const P=p.k*T/g.totalVolume,hotMoles=p.n*g.hotVolume/g.totalVolume,coldMoles=p.n*g.coldVolume/g.totalVolume;
@@ -118,6 +118,10 @@ function bulkState(p,g,T,theta,time){
 function run(p,N,trace){
  const {panels,initialT,totalB}=plan(p,N),W=accumulator(),H=accumulator(),C=accumulator(),D=accumulator(),S=accumulator(),gross=accumulator();
  let y=initialT,temperature=initialT,entropyResolved=true;
+ // Conservative heuristic scale for inherited binary64 temperature error,
+ // including repeated geometry and affine recurrence rounding.
+ const tempError=64*EPS*(N+1)*Math.max(initialT,p.hot);
+ const heatErrorH=accumulator(),heatErrorC=accumulator(),entropyError=accumulator();
  const points=trace?[{...bulkState(p,panels[0].a0,initialT,0,0),W:0,Qh:0,Qc:0,dU:0,entropyProduction:0}]:null;
  let minTemperature=initialT,maxTemperature=initialT;
  for(const [i,s] of panels.entries()){
@@ -133,28 +137,40 @@ function run(p,N,trace){
   // in the high-conductance and near-steady limits.
   const qh=p.C*bh*sum([(p.hot-T0)*p1,(a*p.hot+bc*(p.hot-p.cold))*p2]);
   const qc=p.C*bc*sum([(p.cold-T0)*p1,(a*p.cold+bh*(p.cold-p.hot))*p2]);
-  const sp=entropyPanel(p,s,T0);if(sp===null)entropyResolved=false;else S.add(sp);
+  const sp=entropyPanel(p,s,T0,tempError);
+  heatErrorH.add(p.C*bh*tempError*Math.abs(p1));heatErrorC.add(p.C*bc*tempError*Math.abs(p1));if(sp===null)entropyResolved=false;else {S.add(sp[0]);entropyError.add(sp[1]);}
   W.add(w);H.add(qh);C.add(qc);D.add(dU);gross.add(Math.abs(w)+Math.abs(qh)+Math.abs(qc)+Math.abs(dU));
   if(trace){const f=(i+1)/N;points.push({...bulkState(p,s.a1,temperature,f*TURN,f*p.period),W:W.value(),Qh:H.value(),Qc:C.value(),dU:D.value(),entropyProduction:entropyResolved?S.value():null})}
  }
- const gasQh=H.value(),gasQc=C.value(),rawWork=W.value(),dU=D.value(),gasEntropy=entropyResolved?S.value():null;
+ const rawGasQh=H.value(),rawGasQc=C.value(),rawWork=W.value(),dU=D.value(),gasEntropy=entropyResolved?S.value():null;
  const deltaU=p.C*(temperature-initialT),deltaSgas=p.C*logRatio(initialT,temperature);
- const energyResidual=sum([dU,-gasQh,-gasQc,rawWork]),temperatureClosure=temperature-initialT,entropyLedger=sum([deltaSgas,-gasQh/p.hot,-gasQc/p.cold]);
- const carnot=(p.hot-p.cold)/p.hot;
- // For the exact periodic solution: W = Carnot·Qh − Tc·Sprod.
- // Retain positive production even when net work is below integral
- // cancellation resolution. Raw integral and closure check independently.
- const thermodynamicWork=gasEntropy===null?null:sum([carnot*gasQh,-p.cold*gasEntropy]),scale=gross.value();
- const residual=thermodynamicWork===null?null:rawWork-thermodynamicWork;
- const closure=thermodynamicWork!==null&&Math.abs(temperatureClosure)<=1e-10*initialT&&Math.abs(energyResidual)<=1e-10*Math.max(scale,1e-30)&&Math.abs(residual)<=1e-8*Math.max(scale,1e-30);
+ const energyResidual=sum([dU,-rawGasQh,-rawGasQc,rawWork]),temperatureClosure=temperature-initialT,entropyLedger=sum([deltaSgas,-rawGasQh/p.hot,-rawGasQc/p.cold]);
+ const carnot=(p.hot-p.cold)/p.hot,scale=gross.value();
  const directLeakHeat=p.leakConductance*(p.hot-p.cold)*p.period,leakEntropy=p.leakConductance*p.period*(p.hot-p.cold)**2/(p.hot*p.cold);
- return {initialT,finalT:temperature,minTemperature,maxTemperature,totalB,gasQh,gasQc,Qh:gasQh+directLeakHeat,Qc:gasQc-directLeakHeat,rawWork,thermodynamicWork,work:closure?thermodynamicWork:null,gasEntropy,entropyProduction:gasEntropy===null?null:gasEntropy+leakEntropy,entropyLedger,energyResidual,temperatureClosure,deltaU,deltaULedger:dU,deltaSgas,workDiscrepancy:residual,directLeakHeat,leakEntropy,grossEnergy:scale,closure,points};
+ const eh=heatErrorH.value()+64*EPS*scale,ec=heatErrorC.value()+64*EPS*scale;
+ // A periodic one-reservoir system has exact Q=W=−T*S. Do not
+ // infer a sign from cancellation of a nearly zero heat integral.
+ let gasQh=p.hotConductance===0?0:Math.abs(rawGasQh)*1e-3>eh?rawGasQh:null;
+ let gasQc=p.coldConductance===0?0:Math.abs(rawGasQc)*1e-3>ec?rawGasQc:null;
+ let tw=null;
+ if(totalB===0){gasQh=0;gasQc=0;tw=0;}
+ else if(gasEntropy!==null&&p.coldConductance===0){tw=-p.hot*gasEntropy;gasQh=tw;gasQc=0;}
+ else if(gasEntropy!==null&&p.hotConductance===0){tw=-p.cold*gasEntropy;gasQh=0;gasQc=tw;}
+ else if(gasEntropy!==null&&gasQh!==null){
+  const entTerm=p.cold*gasEntropy,heatTerm=carnot*gasQh,candidate=sum([heatTerm,-entTerm]);
+  if(carnot===0||Math.abs(candidate)*1e-3>carnot*eh+p.cold*entropyError.value()+64*EPS*scale)tw=candidate;
+ }
+ const residual=tw===null?null:rawWork-tw;
+ // Check both integrated ledger algebra and independent endpoint ΔU.
+ const periodEnergyResidual=dU-deltaU;
+ const closure=tw!==null&&gasQh!==null&&gasQc!==null&&Math.abs(temperatureClosure)<=1e-10*initialT&&Math.abs(energyResidual)<=1e-10*Math.max(scale,1e-30)&&Math.abs(periodEnergyResidual)<=1e-10*Math.max(scale,1e-30)+p.C*tempError&&Math.abs(residual)<=1e-8*Math.max(scale,1e-30)+eh+ec&&Math.abs(gasQh+gasQc-tw)<=1e-8*Math.max(scale,1e-30)+eh+ec;
+ return {initialT,finalT:temperature,minTemperature,maxTemperature,totalB,gasQh,gasQc,Qh:gasQh===null?null:gasQh+directLeakHeat,Qc:gasQc===null?null:gasQc-directLeakHeat,rawGasQh,rawGasQc,rawWork,thermodynamicWork:tw,work:closure?tw:null,gasEntropy,entropyProduction:gasEntropy===null?null:gasEntropy+leakEntropy,entropyLedger,energyResidual,periodEnergyResidual,temperatureClosure,deltaU,deltaULedger:dU,deltaSgas,workDiscrepancy:residual,directLeakHeat,leakEntropy,grossEnergy:scale,closure,points};
 }
 export function pancakeGammaFiniteCycle(settings={},panels=256){
  check(Number.isSafeInteger(panels)&&panels>=64&&panels<=2048&&panels%2===0,'Invalid even finite-rate panel count');
  const p=finiteSetup(settings),coarse=run(p,panels,false),fine=run(p,2*panels,true),scale=Math.max(fine.grossEnergy,1e-30);
- const workDifference=coarse.work===null||fine.work===null?null:Math.abs(fine.work-coarse.work),heatDifference=Math.max(Math.abs(fine.gasQh-coarse.gasQh),Math.abs(fine.gasQc-coarse.gasQc));
- const convergence=fine.closure&&coarse.closure&&workDifference!==null&&workDifference<=1e-3*Math.max(Math.abs(fine.work),Math.abs(coarse.work))+1e-12*scale&&heatDifference<=1e-5*scale?'resolved':'refine-or-unresolved';
+ const workDifference=coarse.work===null||fine.work===null?null:Math.abs(fine.work-coarse.work),heatDifference=[fine.gasQh,coarse.gasQh,fine.gasQc,coarse.gasQc].some(x=>x===null)?null:Math.max(Math.abs(fine.gasQh-coarse.gasQh),Math.abs(fine.gasQc-coarse.gasQc));
+ const convergence=fine.closure&&coarse.closure&&workDifference!==null&&workDifference<=1e-3*Math.max(Math.abs(fine.work),Math.abs(coarse.work))+1e-12*scale&&heatDifference!==null&&heatDifference<=1e-5*scale?'resolved':'refine-or-unresolved';
  const carnot=(p.hot-p.cold)/p.hot,W=fine.work;
  const efficiency=convergence==='resolved'&&W!==null&&W>0&&fine.Qh>0&&W/fine.Qh<=carnot+64*EPS?W/fine.Qh:null;
  return {mode:'finite-rate-prescribed-bulk-air',panels:2*panels,rpm:p.rpm,period:p.period,heatCapacity:p.C,hot:p.hot,cold:p.cold,carnot,...fine,workDifference,heatDifference,convergence,efficiency,mechanicalDynamics:'prescribed-crank-only'};

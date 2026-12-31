@@ -57,6 +57,8 @@ batch selector 3 is Q3, a partial trace of a quantum state.
 - [Wolfram Language](../wolfram/README.md) identifies the notebook and the
   three packages by their entry points.
 
+- [Pancake gamma reference](pancake-gamma.md) describes the vertical displacer and finite-rate cycle backend.
+
 ## Verification & evidence
 
 - [Verification inventory](verification.md) maps each lab to its tests

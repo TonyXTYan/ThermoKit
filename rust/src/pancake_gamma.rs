@@ -70,39 +70,50 @@ fn plan(p:FParams,n:usize)->Checked<(Vec<Panel>,f64,f64)>{
  panels.push(Panel{a0,a1,a,b,bh,bc,z,p1,p2,source,scale1,eb,add});bsum.add(b);added=eb*added+add;}
  let b=bsum.value();let initial=if b==0.{p.initial_insulated}else{added/(-(-b).exp_m1())};if !bounded(initial,1.,1e4){return Err("Periodic bulk temperature outside reference domain")}Ok((panels,initial,b))
 }
-fn entropy_panel(p:FParams,s:Panel,t0:f64)->Option<f64>{
- if s.b==0.{return Some(0.)}
+fn entropy_panel(p:FParams,s:Panel,t0:f64,temp_error:f64)->Option<(f64,f64)>{
+ if s.b==0.{return Some((0.,0.))}
  let hot=p.p.s.hot;let cold=p.p.s.cold;
  let rule=|nodes:&[(f64,f64)]|{let(mut v,mut error)=(0.,0.);for &(u,w)in nodes{let(p1,_)=phi(s.z*u);let e=(-s.z*u).exp();let t=t0*e+s.source*u*p1;
- let ht=[(hot-t0)*e,u*s.a*hot*p1,u*s.bc*(hot-cold)*p1];let ct=[(cold-t0)*e,u*s.a*cold*p1,u*s.bh*(cold-hot)*p1];let hg=sum(ht);let cg=sum(ct);let he=64.*EPS*sum(ht.map(f64::abs));let ce=64.*EPS*sum(ct.map(f64::abs));
+ let ht=[(hot-t0)*e,u*s.a*hot*p1,u*s.bc*(hot-cold)*p1];let ct=[(cold-t0)*e,u*s.a*cold*p1,u*s.bh*(cold-hot)*p1];let hg=sum(ht);let cg=sum(ct);let he=temp_error*e+64.*EPS*sum(ht.map(f64::abs));let ce=temp_error*e+64.*EPS*sum(ct.map(f64::abs));
  v+=w*(s.bh*hg*hg/(t*hot)+s.bc*cg*cg/(t*cold));error+=w*(s.bh*(2.*hg.abs()*he+he*he)/(t*hot)+s.bc*(2.*cg.abs()*ce+ce*ce)/(t*cold))}
  (p.capacity*v,p.capacity*error)};
- let(fine,err)=rule(&G16);let(coarse,_)=rule(&G8);(fine.is_finite()&&fine>=0.&&(fine-coarse).abs()<=1e-8*fine.max(1e-300)&&err<=1e-8*fine.max(1e-300)).then_some(fine)
+ let(fine,err)=rule(&G16);let(coarse,_)=rule(&G8);(fine.is_finite()&&fine>=0.&&(fine-coarse).abs()<=1e-8*fine.max(1e-300)&&err<=1e-3*fine.max(1e-300)).then_some((fine,err+(fine-coarse).abs()))
 }
 #[derive(Clone,Copy,Debug)]pub struct BulkState{pub geom:Frame,pub angle:f64,pub time:f64,pub p:f64,pub t:f64,pub hot_moles:f64,pub cold_moles:f64,pub u:f64,pub d_hot_moles:f64,pub hot_heat_rate:f64,pub cold_heat_rate:f64,pub work_rate:f64}
 fn bulk(p:FParams,g:Frame,t:f64,theta:f64,time:f64)->BulkState{let pressure=p.p.k*t/g.total_volume;BulkState{geom:g,angle:theta,time,p:pressure,t,hot_moles:p.p.s.n*g.hot_volume/g.total_volume,cold_moles:p.p.s.n*g.cold_volume/g.total_volume,u:p.capacity*t,d_hot_moles:p.p.s.n*(g.d_hot_volume*g.total_volume-g.hot_volume*g.d_total_volume)/g.total_volume.powi(2),hot_heat_rate:p.t.hot_conductance*g.hot_contact_fraction*(p.p.s.hot-t),cold_heat_rate:p.t.cold_conductance*g.cold_contact_fraction*(p.p.s.cold-t),work_rate:pressure*g.d_total_volume*TURN/p.period}}
 #[derive(Clone,Copy,Debug)]pub struct Point{pub state:BulkState,pub w:f64,pub qh:f64,pub qc:f64,pub du:f64,pub entropy_production:Option<f64>}
-#[derive(Clone,Debug)]pub struct BulkCycle{pub initial_t:f64,pub final_t:f64,pub min_temperature:f64,pub max_temperature:f64,pub total_b:f64,pub gas_qh:f64,pub gas_qc:f64,pub qh:f64,pub qc:f64,pub raw_work:f64,pub thermodynamic_work:Option<f64>,pub work:Option<f64>,pub gas_entropy:Option<f64>,pub entropy_production:Option<f64>,pub entropy_ledger:f64,pub energy_residual:f64,pub temperature_closure:f64,pub delta_u:f64,pub delta_u_ledger:f64,pub delta_s_gas:f64,pub work_discrepancy:Option<f64>,pub direct_leak_heat:f64,pub leak_entropy:f64,pub gross_energy:f64,pub closure:bool,pub points:Vec<Point>}
+#[derive(Clone,Debug)]pub struct BulkCycle{pub initial_t:f64,pub final_t:f64,pub min_temperature:f64,pub max_temperature:f64,pub total_b:f64,pub gas_qh:Option<f64>,pub gas_qc:Option<f64>,pub qh:Option<f64>,pub qc:Option<f64>,pub raw_gas_qh:f64,pub raw_gas_qc:f64,pub raw_work:f64,pub thermodynamic_work:Option<f64>,pub work:Option<f64>,pub gas_entropy:Option<f64>,pub entropy_production:Option<f64>,pub entropy_ledger:f64,pub energy_residual:f64,pub period_energy_residual:f64,pub temperature_closure:f64,pub delta_u:f64,pub delta_u_ledger:f64,pub delta_s_gas:f64,pub work_discrepancy:Option<f64>,pub direct_leak_heat:f64,pub leak_entropy:f64,pub gross_energy:f64,pub closure:bool,pub points:Vec<Point>}
 fn run(p:FParams,n:usize,trace:bool)->Checked<BulkCycle>{
  let(panels,initial,total_b)=plan(p,n)?;let(mut w,mut h,mut c,mut d,mut entropy,mut gross)=(Acc::default(),Acc::default(),Acc::default(),Acc::default(),Acc::default(),Acc::default());let(mut y,mut t,mut min,mut max)=(initial,initial,initial,initial);let mut er=true;let mut points=Vec::new();
  if trace{points.push(Point{state:bulk(p,panels[0].a0,initial,0.,0.),w:0.,qh:0.,qc:0.,du:0.,entropy_production:Some(0.)})}
- let hot=p.p.s.hot;let cold=p.p.s.cold;
+ let hot=p.p.s.hot;let cold=p.p.s.cold;let temp_error=64.*EPS*(n+1) as f64*initial.max(hot);let(mut heat_error_h,mut heat_error_c,mut entropy_error)=(Acc::default(),Acc::default(),Acc::default());
  for(i,s)in panels.iter().copied().enumerate(){let t0=t;let dy=sum([(-s.b).exp_m1()*y,s.add]);y=if dy.abs()<0.5*y{y+dy}else{s.eb*y+s.add};t=y/s.scale1;
  if !bounded(t,1.,1e4){return Err("Bulk temperature leaves reference domain")}min=min.min(t);max=max.max(t);
  let avg=sum([t0*s.p1,s.source*s.p2]);let work=p.capacity*s.a*avg;let du=p.capacity*sum([s.bh*(hot-t0),s.bc*(cold-t0),-s.a*t0])*s.p1;
- let qh=p.capacity*s.bh*sum([(hot-t0)*s.p1,(s.a*hot+s.bc*(hot-cold))*s.p2]);let qc=p.capacity*s.bc*sum([(cold-t0)*s.p1,(s.a*cold+s.bh*(cold-hot))*s.p2]);let sp=entropy_panel(p,s,t0);
- if let Some(v)=sp{entropy.add(v)}else{er=false}w.add(work);h.add(qh);c.add(qc);d.add(du);gross.add(work.abs()+qh.abs()+qc.abs()+du.abs());
+ let qh=p.capacity*s.bh*sum([(hot-t0)*s.p1,(s.a*hot+s.bc*(hot-cold))*s.p2]);let qc=p.capacity*s.bc*sum([(cold-t0)*s.p1,(s.a*cold+s.bh*(cold-hot))*s.p2]);let sp=entropy_panel(p,s,t0,temp_error);heat_error_h.add(p.capacity*s.bh*temp_error*s.p1.abs());heat_error_c.add(p.capacity*s.bc*temp_error*s.p1.abs());
+ if let Some((v,e))=sp{entropy.add(v);entropy_error.add(e)}else{er=false}w.add(work);h.add(qh);c.add(qc);d.add(du);gross.add(work.abs()+qh.abs()+qc.abs()+du.abs());
  if trace{let f=(i+1)as f64/n as f64;points.push(Point{state:bulk(p,s.a1,t,f*TURN,f*p.period),w:w.value(),qh:h.value(),qc:c.value(),du:d.value(),entropy_production:er.then(||entropy.value())})}
  }
- let gh=h.value();let gc=c.value();let raw=w.value();let du=d.value();let se=er.then(||entropy.value());let delta_u=p.capacity*(t-initial);let delta_s=p.capacity*log_ratio(initial,t);let energy_residual=sum([du,-gh,-gc,raw]);let tc=t-initial;let entropy_ledger=sum([delta_s,-gh/hot,-gc/cold]);
- let carnot=(hot-cold)/hot;let tw=se.map(|s|sum([carnot*gh,-cold*s]));let scale=gross.value();let resid=tw.map(|x|raw-x);let closure=tw.is_some()&&tc.abs()<=1e-10*initial&&energy_residual.abs()<=1e-10*scale.max(1e-30)&&resid.is_some_and(|x|x.abs()<=1e-8*scale.max(1e-30));
+ let raw_gh=h.value();let raw_gc=c.value();let raw=w.value();let du=d.value();let se=er.then(||entropy.value());let delta_u=p.capacity*(t-initial);let delta_s=p.capacity*log_ratio(initial,t);let energy_residual=sum([du,-raw_gh,-raw_gc,raw]);let tc=t-initial;let entropy_ledger=sum([delta_s,-raw_gh/hot,-raw_gc/cold]);
+ let carnot=(hot-cold)/hot;let scale=gross.value();let eh=heat_error_h.value()+64.*EPS*scale;let ec=heat_error_c.value()+64.*EPS*scale;
  let leak=p.t.leak_conductance*(hot-cold)*p.period;let le=p.t.leak_conductance*p.period*(hot-cold).powi(2)/(hot*cold);
- Ok(BulkCycle{initial_t:initial,final_t:t,min_temperature:min,max_temperature:max,total_b,gas_qh:gh,gas_qc:gc,qh:gh+leak,qc:gc-leak,raw_work:raw,thermodynamic_work:tw,work:if closure{tw}else{None},gas_entropy:se,entropy_production:se.map(|x|x+le),entropy_ledger,energy_residual,temperature_closure:tc,delta_u,delta_u_ledger:du,delta_s_gas:delta_s,work_discrepancy:resid,direct_leak_heat:leak,leak_entropy:le,gross_energy:scale,closure,points})
+ let mut gh=if p.t.hot_conductance==0.{Some(0.)}else{(raw_gh.abs()*1e-3>eh).then_some(raw_gh)};
+ let mut gc=if p.t.cold_conductance==0.{Some(0.)}else{(raw_gc.abs()*1e-3>ec).then_some(raw_gc)};
+ let mut tw=None;
+ if total_b==0.{gh=Some(0.);gc=Some(0.);tw=Some(0.)}
+ else if let Some(s)=se{
+  if p.t.cold_conductance==0.{tw=Some(-hot*s);gh=tw;gc=Some(0.)}
+  else if p.t.hot_conductance==0.{tw=Some(-cold*s);gh=Some(0.);gc=tw}
+  else if let Some(q)=gh{let ent_term=cold*s;let heat_term=carnot*q;let candidate=sum([heat_term,-ent_term]);if carnot==0.||candidate.abs()*1e-3>carnot*eh+cold*entropy_error.value()+64.*EPS*scale{tw=Some(candidate)}}
+ }
+ let resid=tw.map(|x|raw-x);let period_energy_residual=du-delta_u;
+ let closure=tw.is_some()&&gh.is_some()&&gc.is_some()&&tc.abs()<=1e-10*initial&&energy_residual.abs()<=1e-10*scale.max(1e-30)&&period_energy_residual.abs()<=1e-10*scale.max(1e-30)+p.capacity*temp_error&&resid.is_some_and(|x|x.abs()<=1e-8*scale.max(1e-30)+eh+ec)&&gh.zip(gc).zip(tw).is_some_and(|((h,c),w)|(h+c-w).abs()<=1e-8*scale.max(1e-30)+eh+ec);
+ Ok(BulkCycle{initial_t:initial,final_t:t,min_temperature:min,max_temperature:max,total_b,gas_qh:gh,gas_qc:gc,qh:gh.map(|x|x+leak),qc:gc.map(|x|x-leak),raw_gas_qh:raw_gh,raw_gas_qc:raw_gc,raw_work:raw,thermodynamic_work:tw,work:if closure{tw}else{None},gas_entropy:se,entropy_production:se.map(|x|x+le),entropy_ledger,energy_residual,period_energy_residual,temperature_closure:tc,delta_u,delta_u_ledger:du,delta_s_gas:delta_s,work_discrepancy:resid,direct_leak_heat:leak,leak_entropy:le,gross_energy:scale,closure,points})
 }
-#[derive(Clone,Debug)]pub struct FiniteCycle{pub mode:&'static str,pub panels:usize,pub rpm:f64,pub period:f64,pub heat_capacity:f64,pub hot:f64,pub cold:f64,pub carnot:f64,pub cycle:BulkCycle,pub work_difference:Option<f64>,pub heat_difference:f64,pub convergence:&'static str,pub efficiency:Option<f64>,pub mechanical_dynamics:&'static str}
+#[derive(Clone,Debug)]pub struct FiniteCycle{pub mode:&'static str,pub panels:usize,pub rpm:f64,pub period:f64,pub heat_capacity:f64,pub hot:f64,pub cold:f64,pub carnot:f64,pub cycle:BulkCycle,pub work_difference:Option<f64>,pub heat_difference:Option<f64>,pub convergence:&'static str,pub efficiency:Option<f64>,pub mechanical_dynamics:&'static str}
 pub fn pancake_gamma_finite_cycle(s:Settings,t:Thermal,n:usize)->Checked<FiniteCycle>{
- panel_count(n)?;let p=finite_setup(s,t)?;let coarse=run(p,n,false)?;let fine=run(p,2*n,true)?;let scale=fine.gross_energy.max(1e-30);let wd=coarse.work.zip(fine.work).map(|(a,b)|(b-a).abs());let hd=(fine.gas_qh-coarse.gas_qh).abs().max((fine.gas_qc-coarse.gas_qc).abs());
- let conv=fine.closure&&coarse.closure&&wd.is_some_and(|d|d<=1e-3*fine.work.unwrap().abs().max(coarse.work.unwrap().abs())+1e-12*scale)&&hd<=1e-5*scale;
- let carnot=(s.hot-s.cold)/s.hot;let efficiency=if conv{fine.work.filter(|&w|w>0.&&fine.qh>0.&&w/fine.qh<=carnot+64.*EPS).map(|w|w/fine.qh)}else{None};
+ panel_count(n)?;let p=finite_setup(s,t)?;let coarse=run(p,n,false)?;let fine=run(p,2*n,true)?;let scale=fine.gross_energy.max(1e-30);let wd=coarse.work.zip(fine.work).map(|(a,b)|(b-a).abs());let hd=fine.gas_qh.zip(coarse.gas_qh).zip(fine.gas_qc.zip(coarse.gas_qc)).map(|((a,b),(c,d))|(a-b).abs().max((c-d).abs()));
+ let conv=fine.closure&&coarse.closure&&wd.is_some_and(|d|d<=1e-3*fine.work.unwrap().abs().max(coarse.work.unwrap().abs())+1e-12*scale)&&hd.is_some_and(|x|x<=1e-5*scale);
+ let carnot=(s.hot-s.cold)/s.hot;let efficiency=if conv{fine.work.zip(fine.qh).filter(|&(w,q)|w>0.&&q>0.&&w/q<=carnot+64.*EPS).map(|(w,q)|w/q)}else{None};
  Ok(FiniteCycle{mode:"finite-rate-prescribed-bulk-air",panels:2*n,rpm:t.rpm,period:p.period,heat_capacity:p.capacity,hot:s.hot,cold:s.cold,carnot,cycle:fine,work_difference:wd,heat_difference:hd,convergence:if conv{"resolved"}else{"refine-or-unresolved"},efficiency,mechanical_dynamics:"prescribed-crank-only"})
 }

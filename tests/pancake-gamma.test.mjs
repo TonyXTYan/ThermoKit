@@ -30,3 +30,13 @@ test('physical output limits, leakage and phase reversal; no passive equal-tempe
 test('invalid geometry, temperature, panel and stiffness limits fail closed',()=>{
  for(const s of [{geometry:{displacerRadius:.04}},{geometry:{displacerRod:.001}},{geometry:{powerCrank:0}},{lead:181},{hot:299,cold:300},{n:0}])assert.throws(()=>pancakeGammaIsothermalCycle(s));assert.throws(()=>pancakeGammaGeometry({angle:-1}));assert.throws(()=>pancakeGammaFiniteCycle({},63));assert.throws(()=>pancakeGammaFiniteCycle({rpm:0}));assert.throws(()=>pancakeGammaFiniteCycle({hotConductance:-1}));assert.throws(()=>pancakeGammaFiniteCycle({hotConductance:1000,n:1e-6,rpm:1},64));
 });
+test('tiny stroke one-bath cycles never manufacture positive work or heat',()=>{
+ const geometry={chamberRadius:.2,displacerRadius:.1999,displacerThickness:.003,hotClearance:.02,coldClearance:.02,displacerCrank:.001,displacerRod:.02,powerRadius:.0005,powerCrank:.00001,powerRod:.001,powerClearance:.03,ductVolume:.1};
+ for(const p of [{hot:300,cold:300,hotConductance:.1,rpm:60},{hot:330,cold:300,hotConductance:1e-5,rpm:600}]){
+  const r=pancakeGammaFiniteCycle({geometry,n:.001,coldConductance:0,...p},64);
+  assert.equal(r.efficiency,null);assert.equal(r.gasQc,0);
+  assert.equal(r.gasQh,r.work);assert.ok(r.work===null||r.work<=0);
+  assert.equal(r.closure,false);assert.equal(r.convergence,'refine-or-unresolved');assert.equal(r.gasQh,null);
+  assert.ok(r.rawGasQh>0); // deliberately diagnostic only
+ }
+});
