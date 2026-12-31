@@ -161,7 +161,6 @@ test("The page's own rules for sections don't move the lab", () => {
   const low = css.split("@media (pointer: fine) {"); // Academic has low rows, and never under a finger
   assert.equal(low.length, 2);
   assert.ok(!low[0].includes("academic") && low[1].includes("academic") && low[1].trimEnd().endsWith("}\n}"));
-  assert.match(css, /^#news \{[^}]*\bbottom: calc\(var\(--strip/m); // what the lab says stands over the bar for the time, not on it
 });
 
 test("The page says when the box is slower than the clock, and stops when it isn’t", () => {
@@ -232,7 +231,7 @@ test("A link carries the page's style and colours, and leaves the visitor's own 
     new Function(...Object.keys(all), script)(...Object.values(all));
     return { root, kept, page, told, fire: (where, type, event = {}) => on[where][type].forEach((does) => does(event)), pick: (name, value) => on.document.change.forEach((does) => does({ target: { name, value } })) };
   };
-  const wears = ({ root: { dataset: it } }) => [it.look, it.colours, it.theme], link = (it) => new URLSearchParams(worn(it.root.dataset)).toString();
+  const wears = ({ root: { dataset: it } }) => [it.look, it.colours, it.theme], link = ({ root: { dataset: it } }) => new URLSearchParams({ ...(it.look === "academic" ? { look: "academic" } : {}), ...worn(it) }).toString(); // the panel writes the style
 
   const sender = visit("");
   assert.deepEqual([wears(sender), link(sender)], [["modern", "system", "dark"], ""], "nothing to say for a page as anybody finds it");

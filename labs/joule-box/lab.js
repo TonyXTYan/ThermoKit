@@ -2,6 +2,7 @@
 import { gallery } from "../../js/lab-panel/gallery.js";
 import { looks as shared } from "../../js/lab-panel/looks.js";
 import { labPanel } from "../../js/lab-panel/panel.js";
+import { named } from "../../js/lab-panel/share.js";
 import { fitBox, groups, scenes, start } from "../../js/joule-scenes.js";
 import { matter, gases, WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, DRYICE, ETHANOL, WOOD, COAL, COFFEE, SIEVE, H2, PLATE, ATM } from "../../js/joule-data.js";
 import { KINDS, MOST, place as put, pressureAt, rescaled, sensorsOf, written } from "../../js/joule-sensors.js";
@@ -481,58 +482,37 @@ function law(e) {
   $("disorder").innerHTML = rows.map(([w, v, c = ""]) => `<dt class="${c}">${w}</dt><dd class="${c}">${v}</dd>`).join("");
   $("law").textContent = box.open ? "Air comes and goes here and takes entropy along. Close the box to see it only grow." : box.bath ? "The box alone can lose entropy to its walls. The two together can’t." : box.platePower ? "The heater brings entropy in all the time. Turn it off to see it only grow." : "Nothing gets in or out, so this can only grow.";
 }
-let quiet = 0;
-function say(words) { const it = $("news"); it.textContent = words; it.classList.add("on"); clearTimeout(quiet); quiet = setTimeout(() => it.classList.remove("on"), 3500); }
+const say = (words) => panel.say(words);
 
-// --- files -----------------------------------------------------------------------------------------------------------
+// --- what leaves the lab and comes back ------------------------------------------------------------------------------
 
-/** Gives the visitor a file. A page inside another one may have its own way, `labSave`, which says whether the file was kept. */
-async function give(what, type, ending) {
-  const now = new Date(), two = (n) => String(n).padStart(2, "0"), file = `joule-box-${name}-${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}.${ending}`, blob = what instanceof Blob ? what : new Blob([what], { type });
-  if (globalThis.labSave) return globalThis.labSave(file, blob);
-  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: file });
-  document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  return true;
-}
-/** What a button for a file does. It waits until that is done, and says so where it didn’t work. */
-const filing = (id, make) => $(id).addEventListener("click", async () => {
-  $(id).disabled = true;
-  try { if (!await make()) say("Nothing was saved."); } catch { say("That file couldn’t be saved."); }
-  $(id).disabled = false;
-});
-filing("keep", async () => give(await pack(run, { settings: Object.fromEntries(new URLSearchParams(linked({ ...set, sensors: written(sensors, run.box) }, run.scene))), look }), "application/json", "json"));
-filing("shoot", async () => { draw(); return give(await new Promise((done, not) => canvas.toBlob((it) => (it ? done(it) : not(new Error("no picture"))), "image/png")), "image/png", "png"); });
-filing("log", async () => {
-  const all = logs[1].copy(), count = { t: 0, p: 0 }, gone = { t: 0, p: 0 }, stay = new Set(sensors.map((it) => it.id));
-  all.close();
-  const was = [...new Set(all.points.flatMap((it) => [...it.at.keys()]))].filter((id) => !stay.has(id)).sort((a, b) => a - b);
-  return give(`\ufeff${table(all.points, [...sensors.map(({ id, kind }) => ({ id, kind, name: `${KINDS[kind].words} ${++count[kind]}` })), ...was.map((id) => ({ id, kind: kinds.get(id), name: `${KINDS[kinds.get(id)].words} taken away ${++gone[kinds.get(id)]}` }))])}`, "text/csv", "csv");
-});
-async function bring(file) {
-  if (!file) return;
-  // All of it is made ready first. A file that turns out to be wrong anywhere leaves the box that is here as it was.
-  let next;
-  try {
-    if (file.size > 1e8) throw new Error("This file is too large for a Joule Box.");
-    const { run: other, page } = await unpack(await file.text()), to = settings(new URLSearchParams({ ...page.settings, fine: other.fine }), other.scene);
-    next = { run: other, set: to, sensors: sensorsOf(to.sensors, other), look: [...$("view").options].some((o) => o.value === page.look) ? page.look : "matter" };
-  } catch (e) { say(e instanceof Error && /^This /.test(e.message) ? e.message : "This file can’t be opened."); return; }
+/** What goes into a link to the lab as it stands. The panel has the page's style in it already. */
+const link = () => new URLSearchParams({ scene: name, ...linked(set, run.scene), ...panel.link(), ...worn(document.documentElement.dataset) }).toString();
+const save = () => pack(run, { settings: Object.fromEntries(new URLSearchParams(linked({ ...set, sensors: written(sensors, run.box) }, run.scene))), look });
+/** A box from a file. All of it is made ready first, so a file that turns out to be wrong anywhere leaves the box that is here as it was. */
+async function bring(text) {
+  const { run: other, page } = await unpack(text), to = settings(new URLSearchParams({ ...page.settings, fine: other.fine }), other.scene), its = sensorsOf(to.sensors, other);
   up(drawing);
   remember(false);
-  ({ run, set, look } = next);
-  sensors = next.sensors.map(numbered);
+  run = other; set = to;
+  look = [...$("view").options].some((o) => o.value === page.look) ? page.look : "matter";
+  sensors = its.map(numbered);
   logs = blank();
   changed = true;
   shown();
-  say("Opened. Undo brings the box back that was here.");
 }
-$("bring").addEventListener("click", () => $("file").click());
-$("file").addEventListener("change", (e) => { const [file] = e.target.files; bring(file); e.target.value = ""; });
-const stage = canvas.parentElement, carries = (e) => [...e.dataTransfer?.types ?? []].includes("Files");
-stage.addEventListener("dragover", (e) => { if (carries(e)) { e.preventDefault(); stage.classList.add("over"); } });
-stage.addEventListener("dragleave", (e) => { if (!stage.contains(e.relatedTarget)) stage.classList.remove("over"); });
-stage.addEventListener("drop", (e) => { stage.classList.remove("over"); if (carries(e)) { e.preventDefault(); bring(e.dataTransfer.files[0]); } });
+/** The log as a table for the visitor. A page inside another one may have its own way, `labSave`, which says whether the file was kept. */
+$("log").addEventListener("click", async () => {
+  const all = logs[1].copy(), count = { t: 0, p: 0 }, gone = { t: 0, p: 0 }, stay = new Set(sensors.map((it) => it.id)), file = named(`joule-box-${name}`, "csv");
+  all.close();
+  const was = [...new Set(all.points.flatMap((it) => [...it.at.keys()]))].filter((id) => !stay.has(id)).sort((a, b) => a - b);
+  const words = `\ufeff${table(all.points, [...sensors.map(({ id, kind }) => ({ id, kind, name: `${KINDS[kind].words} ${++count[kind]}` })), ...was.map((id) => ({ id, kind: kinds.get(id), name: `${KINDS[kinds.get(id)].words} taken away ${++gone[kinds.get(id)]}` }))])}`;
+  const blob = new Blob([words], { type: "text/csv" });
+  if (globalThis.labSave) { try { if (!await globalThis.labSave(file, blob)) say("Nothing was saved."); } catch { say("That couldn’t be saved."); } return; }
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: file });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+});
 
 // --- the loop --------------------------------------------------------------------------------------------------------
 
@@ -597,11 +577,12 @@ panel = labPanel($("lab"), {
   name: "thermokit-joule-box", looks, also: [$("gallery")],
   scenes: { open: all.open, previous: () => turn(-1), next: () => turn(1) },
   time: { play, again: () => open(), step: () => { if (playing) play(); tick(); read(); draw(); }, speed: () => {}, undo },
+  share: { link, name: () => `joule-box-${name}`, save, open: bring, picture: draw, words: { save: "Save the box", open: "Open a box", opened: "Opened. Undo brings the box back that was here." } },
   change: (what) => { if (what === "size") resized(); else if (run) { draw(); plot(); } },
 });
 panel.playing(playing);
 mark();
 resized();
 $("lab").dataset.ready = "yes";
-dispatchEvent(new CustomEvent("lab-ready", { detail: { link: () => new URLSearchParams({ scene: name, ...linked(set, run.scene), ...panel.link(), ...worn(document.documentElement.dataset) }).toString() } }));
+dispatchEvent(new CustomEvent("lab-ready", { detail: { link } }));
 requestAnimationFrame(frame);

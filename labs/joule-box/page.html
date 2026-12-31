@@ -3,7 +3,6 @@
     <canvas id="box" tabindex="0" role="img" aria-label="A box of squares with the scene in it. Draw in it with the chosen material: the arrow keys move the brush, and Enter holds it down. With a sensor as the tool, Enter puts one there or picks up the one that is there, and Delete takes it away."></canvas>
     <output id="here" aria-live="off" hidden></output>
     <p id="slow" hidden></p>
-    <p id="news" role="status"></p>
   </div>
   <div class="panel">
     <div data-part="scene"><p id="try"></p></div>
@@ -28,8 +27,6 @@
       <p id="shape"></p>
       <p id="slower" hidden></p>
       <button type="button" id="refit" hidden>Fit the box to this shape</button>
-      <div class="files"><button type="button" id="keep" title="A file with everything in the box, to open again later">Save the box</button><button type="button" id="bring" title="Open a box that was saved. You can also drop its file on the picture">Open a box</button><button type="button" id="shoot" title="The picture as it is now">Save the picture</button></div>
-      <input id="file" type="file" accept=".json,application/json" hidden>
     </div>
     <div data-part="readings">
       <h3>Thermometers <button type="button" id="add-t" title="Another thermometer in the box">Add one</button></h3>

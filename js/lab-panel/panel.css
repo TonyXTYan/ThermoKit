@@ -65,6 +65,12 @@
 .lab-bench .own-size { display: flex; align-items: center; gap: 6px; margin: 8px 0 0 72px; font-size: 15px; }
 .lab-bench .own-size input { width: 5em; min-width: 0; min-height: 44px; padding: 0 8px; font-variant-numeric: tabular-nums; background: var(--well); }
 .lab-bench details summary { min-height: 32px; cursor: pointer; }
+.lab-bench .ways { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.lab-bench .ways button { padding-inline: 6px; line-height: 1.2; }
+.lab-bench .news { position: absolute; left: 50%; bottom: calc(var(--strip, 60px) + 14px); width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 6px 14px; font-size: 16px; color: var(--ink); background: var(--sheet, var(--paper)); border: 1px solid var(--edge, var(--line)); border-radius: var(--corner); transform: translateX(-50%); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+.lab-bench .news.on { opacity: 1; }
+.lab-bench > .stage.over > canvas { outline: 3px dashed currentColor; outline-offset: -6px; }
+@media (prefers-reduced-motion: reduce) { .lab-bench .news { transition: none; } }
 /* Beside each other where the window is wide, or low as a phone on its side is: the picture stays while the panel goes by with the page. From 1200 pixels on the tools
    have a place of their own, on the other side of the picture. Otherwise the panel passes under the picture. panel.js moves the tools, and data-side says where the panel is. */
 .lab-bench > .lab-tools { display: grid; gap: 10px; align-content: start; min-width: 0; padding: 14px 12px 28px; color: var(--ink); background: var(--sheet, transparent); }
@@ -140,6 +146,7 @@
   [data-look="academic"] .lab-bench .control { margin-top: 4px; font-size: 14px; }
   [data-look="academic"] .lab-bench .control input[type="range"] { min-height: 20px; }
   [data-look="academic"] .lab-bench .pick + .pick { margin-top: 4px; }
+  [data-look="academic"] .lab-bench .ways { gap: 4px; margin-top: 4px; }
   [data-look="academic"] .lab-bench .own-size { margin-top: 4px; font-size: 14px; }
   [data-look="academic"] .lab-bench details summary { min-height: 24px; }
 }
