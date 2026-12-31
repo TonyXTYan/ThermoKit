@@ -11,3 +11,5 @@ import ThermoKit.CanonicalThermodynamics
 import ThermoKit.MicrostatesParamagnet
 
 import ThermoKit.ReversibleMicrostateSampling
+
+import ThermoKit.ReversibleRelaxationEntropy
