@@ -1859,7 +1859,13 @@ export class JouleBox {
       let only = -1;
       if (!room) { // the region is gone: into the nearest square of gas, and the flow takes it on from there
         only = this.#nearest(pool.at);
-        if (only < 0) continue; // none anywhere: it waits
+        if (only < 0) { // none anywhere: it waits, under a number that no region ever has
+          const key = region < -1 ? region : -2 - pool.at, there = this.pools.get(key);
+          if (key === region) continue;
+          this.pools.delete(region);
+          if (there) { pool.g.forEach((m, k) => { there.g[k] += m; }); there.E += pool.E; there.mh += pool.mh; } else this.pools.set(key, pool);
+          continue;
+        }
         room = Vg[only]; high = room * ((only / W) | 0);
       }
       const E = pool.E + (mass * high / room - pool.mh) * G * this.dx;
