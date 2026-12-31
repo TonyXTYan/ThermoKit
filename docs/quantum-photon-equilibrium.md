@@ -150,7 +150,7 @@ momentum/energy fluxes, not per-reflection impulses (reflecting
 wall momentum reversal is separate). Power-of-two weight
 normalisation, product decompositions and disjoint finite
 expansions retain small signed cross moments even when huge
-opposite contributions cancel. Positive diagonal/flux underflow tails are log-aggregated before rounding if needed. If subnormal product uncertainty
+opposite contributions cancel. Positive diagonal/flux terms use log aggregation whenever any intermediate positive term is subnormal, including partially rounded nonzero terms. If subnormal product uncertainty
 can dominate a cross component, it is null with explicit
 underflow-unresolved status. Neutral ideal analytic cross moments
 need not be exactly zero for stored rounded sample directions.

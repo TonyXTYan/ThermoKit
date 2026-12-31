@@ -58,3 +58,12 @@ test('Positive angular diagonal aggregates individually underflowed terms',()=>{
  const s=[{direction:[0,0,1],weight:1e100},...Array.from({length:1000},()=>({direction:[1e-63,0,1],weight:1e-100}))];
  const r=photonDirectionMoments(s);assert.equal(r.xx,1e-323);near(r.xz,1e-260,'signed xz tail',1e-12);assert.equal(r.zz,1);
 });
+test('Positive angular partially rounded subnormals do not accumulate per-term rounding',()=>{
+ for(const n of [1000,10000]){
+  const diag=[{direction:[0,0,1],weight:1e100},...Array.from({length:n},()=>({direction:[1e-61,0,1],weight:1e-100}))];
+  const r=photonDirectionMoments(diag),expected=n===1000?1e-319:1e-318;
+  assert.ok(Math.abs(r.xx-expected)<=Number.MIN_VALUE);
+  const flux=[{direction:[1,0,0],weight:1e100},...Array.from({length:n},()=>({direction:[1,0,1e-122],weight:1e-100}))];
+  assert.ok(Math.abs(photonDirectionMoments(flux).outgoingFluxFraction-expected)<=Number.MIN_VALUE);
+ }
+});

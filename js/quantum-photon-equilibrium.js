@@ -162,8 +162,8 @@ export function photonDirectionMoments(samples){
  }
  const total=acc[0].value(),vals=acc.slice(1).map(a=>a.value()/total);
  // Positive individual products may underflow while their normalized sum
- // is representable. Log-aggregate before rounding if expansion is tiny.
- for(let i=0;i<4;i++){const idx=i===3?6:i;if(positiveUnderflow[i]&&Math.abs(vals[idx])<=8*samples.length*Number.MIN_VALUE/total){
+ // is representable. Any positive subnormal product is log-aggregated before rounding, including partially rounded nonzero terms.
+ for(let i=0;i<4;i++){const idx=i===3?6:i;if(positiveUnderflow[i]){
   const logs=samples.map(s=>{const x=i===3?Math.max(s.direction[2],0):Math.abs(s.direction[i]);return x===0?-Infinity:Math.log((s.weight??1)/scale)+(i===3?1:2)*Math.log(x);});
   vals[idx]=Math.exp(logsum(logs)-Math.log(total));
  }}

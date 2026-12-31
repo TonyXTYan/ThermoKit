@@ -128,7 +128,7 @@ pub fn photon_direction_moments(samples:&[Direction])->Checked<DirectionMoments>
   for term in two_product(w,z.max(0.)){acc[7].add(term)}if z>0.&&w*z<f64::MIN_POSITIVE{positive_underflow[3]=true}
  }
  let total=acc[0].value();let mut vals:[f64;7]=std::array::from_fn(|i|acc[i+1].value()/total);
- for i in 0..4{let idx=if i==3{6}else{i};if positive_underflow[i]&&vals[idx].abs()<=8.*samples.len() as f64*f64::from_bits(1)/total{
+ for i in 0..4{let idx=if i==3{6}else{i};if positive_underflow[i]{
   vals[idx]=(logsum(samples.iter().map(|s|{let x=if i==3{s.direction[2].max(0.)}else{s.direction[i].abs()};if x==0.{f64::NEG_INFINITY}else{(s.weight/scale).ln()+if i==3{x.ln()}else{2.*x.ln()}}}))-total.ln()).exp();}}
  let signed:[Option<f64>;3]=std::array::from_fn(|i|{let v=vals[3+i];(!(underflow[i]&&v.abs()<=8.*samples.len() as f64*f64::from_bits(1)/total)).then_some(v)});
  Ok(DirectionMoments{count:samples.len(),xx:vals[0],yy:vals[1],zz:vals[2],xy:signed[0],xz:signed[1],yz:signed[2],cross_resolution:if signed.iter().any(Option::is_none){"underflow-unresolved"}else{"resolved"},outgoing_flux_fraction:vals[6]})
