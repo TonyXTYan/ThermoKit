@@ -44,7 +44,7 @@ export function finitePhotonThermalSamples({uniforms,...config}={}){
  check(Array.isArray(uniforms)&&uniforms.length>=1&&uniforms.length<=4096&&uniforms.length*g<=1000000,'Invalid bounded sample batch');
  const rows=Array.from(uniforms);
  check(rows.every(r=>Array.isArray(r)&&r.length===g&&Array.from(r).every(u=>Number.isFinite(u)&&u>=0&&u<1)),'Invalid dense uniform rows');
- const vectors=[],mean=Array(5).fill(0),m2=Array(5).fill(0);
+ const vectors=[],mean=Array(5).fill(0),m2=Array.from({length:5},()=>Array(5).fill(0));
  for(const r of rows){
   const a=Array(5).fill(0),c=Array(5).fill(0);let k=0;
   for(const m of s.modes){
@@ -54,9 +54,12 @@ export function finitePhotonThermalSamples({uniforms,...config}={}){
    }
   }
   const sample=a.map((x,i)=>x+c[i]);vectors.push(sample);
-  for(let i=0;i<5;i++){const d=sample[i]-mean[i];mean[i]+=d/vectors.length;m2[i]+=d*(sample[i]-mean[i])}
+  const d=sample.map((x,i)=>x-mean[i]),factor=(vectors.length-1)/vectors.length;
+  for(let i=0;i<5;i++){mean[i]+=d[i]/vectors.length;for(let j=i;j<5;j++)m2[i][j]+=factor*d[i]*d[j]}
  }
- return {expected,samples:vectors,sampleMean:mean,sampleVariance:rows.length>1?m2.map(x=>x/(rows.length-1)):null,
+ for(let i=0;i<5;i++)for(let j=0;j<i;j++)m2[i][j]=m2[j][i];
+ const sampleCovariance=rows.length>1?m2.map(r=>r.map(x=>x/(rows.length-1))):null;
+ return {expected,samples:vectors,sampleMean:mean,sampleCovariance,sampleVariance:sampleCovariance?.map((r,i)=>r[i])??null,
   conditionalMeanStandardError:expected.logCovariance.map((r,i)=>r[i]===null?0:Math.exp((r[i]-Math.log(rows.length))/2)),sampleCount:rows.length,
   realizedPressure:vectors.map(r=>r.slice(2).map(x=>x*s.kT/expected.volume))};
 }

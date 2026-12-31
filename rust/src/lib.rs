@@ -165,3 +165,5 @@ pub extern "C" fn thermo_liquid(
 }
 
 pub mod finite_thermal_photon_modes;
+
+pub mod finite_photon_joint_fluctuations;

@@ -25,3 +25,20 @@ test('supplied independent polarization draws, trace, uncertainty and threshold 
  assert.throws(()=>sample({...f,uniforms:[new Array(g)]}));assert.throws(()=>sample({...f,uniforms:new Array(2)}));assert.throws(()=>sample({...f,uniforms:[Array(g).fill(1)]}));
  assert.equal(sample({...f,cap:0,uniforms:[[]]}).sampleVariance,null);
 });
+test('deterministic externally supplied Monte Carlo convergence, not an IID guarantee',()=>{
+ const f={lengths:[.7,1.3,2],kT:2,cap:1},g=spectrum(f).polarizedModes;
+ let state=42;const u=()=>{state=(Math.imul(1664525,state)+1013904223)>>>0;return (state+.5)/2**32};
+ const rows=Array.from({length:4096},()=>Array.from({length:g},u)),z=sample({...f,uniforms:rows});
+ for(let i=0;i<5;i++){assert.ok(Math.abs(z.sampleMean[i]-z.expected.mean[i])<5*z.conditionalMeanStandardError[i]);assert.ok(Math.abs(z.sampleVariance[i]/z.expected.covariance[i][i]-1)<.15);}
+ for(let i=0;i<5;i++)for(let j=0;j<5;j++){assert.equal(z.sampleCovariance[i][j],z.sampleCovariance[j][i]);assert.ok(Math.abs(z.sampleCovariance[i][j]-z.expected.covariance[i][j])<.15*Math.sqrt(z.expected.covariance[i][i]*z.expected.covariance[j][j]));}
+});
+import {readFileSync} from 'node:fs';
+test('independent 100-digit covariance, logs and supplied quantiles',()=>{
+ for(const row of readFileSync(new URL('../oracle/finite-photon-joint-fixtures.txt',import.meta.url),'utf8').trim().split('\n')){
+  const [l,t,k,mu,C,LC,U,S]=row.split('|'),parse=s=>s===''?[]:s.split(',').map(x=>x==='-inf'?-Infinity:Number(x));
+  const cap=Number(k),g=2*cap**3+3*cap**2;let state=Number(U);const u=()=>{state=(Math.imul(1664525,state)+1013904223)>>>0;return (state+.5)/2**32};
+  const z=sample({lengths:parse(l),kT:Number(t),cap,uniforms:Array.from({length:3},()=>Array.from({length:g},u))});
+  for(const [a,b] of [[z.expected.mean,parse(mu)],[z.expected.covariance.flat(),parse(C)],[z.samples.flat(),parse(S)]])a.forEach((x,i)=>near(x,b[i],2e-11));
+  z.expected.logCovariance.flat().forEach((v,i)=>parse(LC)[i]===-Infinity?assert.equal(v,null):near(v,parse(LC)[i],2e-11));
+ }
+});
