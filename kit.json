@@ -3,10 +3,10 @@
  "name": "ThermoKit",
  "line": "Gases, engines, jets and rockets, and the statistics behind the laws.",
  "can": "ThermoKit follows heat and work through gases, engines, refrigerators, jets and rockets. It also simulates the many small parts behind the laws, from Brownian motion and magnets to quantum gases and thermal light.",
- "use": "Try it in {labs} that run in your browser, or download them all as one file that works offline.",
+ "use": "Try it in {labs} that run in your browser. One file holds all but the Joule Box, and works offline.",
  "docs": "https://github.com/TonyXTYan/ThermoKit/tree/main/docs",
  "checks": [
-  {"n": 89, "what": "theorems proved in Lean", "of": "some for every lab", "at": "blob/main/docs/lean.md"},
+  {"n": 100, "what": "theorems proved in Lean", "of": "some for every lab", "at": "blob/main/docs/lean.md"},
   {"n": 135, "what": "identities checked in SymPy", "at": "blob/main/docs/sympy.md"},
   {"n": 51, "what": "identities in the Wolfram Language, run with Mathics", "at": "blob/main/docs/verification.md"}
  ],
@@ -43,6 +43,7 @@
   "radiation": {"title": "Blackbody radiation", "area": "Statistical mechanics", "level": "first course", "tags": ["educational"], "related": ["quantum", "boltzmann", "QMKit/starlight"]},
   "feedback": {"title": "Information and work", "area": "Statistical mechanics", "level": "second course", "tags": ["educational"], "related": ["boltzmann", "entropy", "quantum"]},
   "bosons": {"title": "Bose fluctuations", "area": "Statistical mechanics", "level": "second course", "tags": ["educational"], "related": ["quantum", "entropy", "boltzmann"]},
+  "joule-box": {"title": "Joule Box", "area": "Gases and heat", "level": "intro", "tags": ["sandbox", "game", "educational"], "related": ["temperature", "phases", "ideal-gas", "first-law"]},
   "phases": {"title": "Liquid and vapour", "area": "Statistical mechanics", "level": "second course", "tags": ["educational"], "related": ["lattice", "rankine"]}
  },
  "elsewhere": {

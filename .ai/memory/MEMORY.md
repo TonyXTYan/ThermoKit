@@ -5,6 +5,7 @@ Index of active memory files. One line per file.
 ## Not settled (`project_*.md`)
 
 - [Open questions](project_open-questions.md): scope, Python API, layout and licence, all for Tony to decide.
+- [Joule Box](project_joule-box.md): what must stay as it is in the falling-sand lab, and why.
 
 ## Results (`results/`)
 

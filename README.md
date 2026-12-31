@@ -57,6 +57,10 @@ also saves the selected plot and playback position.
 | Blackbody radiation | `#radiation` | Drag the wavelength probe from infrared to ultraviolet. Where does the classical prediction fail? |
 | Liquid and vapour | `#phases` | Drag the piston across the plateau. Compare the volume and mole fractions. |
 
+The [Joule Box](https://tonyxtyan.github.io/ThermoKit/lab/joule-box/) has a page of its own and is not in the offline file.
+It is a box of squares that hold real mass and energy: pour lava on ice, burst a sealed pot, or build something yourself.
+[Its guide](docs/joule-box.md) says what is exact in it and what isn't.
+
 ### Statistical mechanics
 
 Start with the two cells in **Temperature**, then open **Stats → Entropy**.

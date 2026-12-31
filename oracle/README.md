@@ -14,6 +14,7 @@ values unchanged.
 | [Batch 1–14](../docs/quantum-gr-models.md) · Q and R | [Inputs](quantum_gr/cases.json) and [results](quantum_gr/reference.json) | `python3 oracle/quantum_gr/reference.py` |
 | [Batch 15–31](../docs/thermal-fields-models.md) · E, K, F and H | [Inputs](thermal_fields/cases.json) and [results](thermal_fields/reference.json) | `python3 oracle/thermal_fields/reference.py` |
 | Optional stellar checks for R7 | [stellar.csv](quantum_gr/stellar.csv) covers cold gas integrals and stellar surfaces | `python3 oracle/quantum_gr/stellar.py` |
+| [Joule Box](../docs/joule-box.md#how-it-is-checked) | Vapour pressures, heat contents, heats of burning and flame temperatures from CoolProp 7.2.0, and formulas in SymPy | `python3 oracle/joule_box.py` |
 | Water and R134a properties | [Fluid tables](../js/fluid-data.js) from CoolProp 7.2.0 | `python3 oracle/fluids.py --check` |
 
 The [gallery reference](../docs/verification.md) uses decimal inputs.

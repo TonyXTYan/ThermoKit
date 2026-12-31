@@ -25,6 +25,7 @@ export const docs = {
   radiation: ["docs/stat-distributions.md", "blackbody", "Blackbody"],
   feedback: ["docs/stat-distributions.md", "information-and-work", "Information and work"],
   bosons: ["docs/stat-distributions.md", "bose-fluctuations", "Bose fluctuations"],
+  "joule-box": ["docs/joule-box.md", "what-is-exact-and-what-isnt", "What is exact in the Joule Box, and what isn’t"],
   phases: ["docs/matter.md", "one-component-van-der-waals-fluid", "One-component van der Waals fluid"],
 };
 export const proofs = {
@@ -52,5 +53,9 @@ export const proofs = {
   radiation: [["Statistics", "thermal_scaling", "how the peak and the total flux go with the temperature"]],
   feedback: [["Finite", "swap_work", "the mean work from swapping on an excited report"]],
   bosons: [["Finite", "shell_conditioning", "the thermal weight cancels within an energy shell"]],
+  "joule-box": [
+    ["JouleBox", "pair_between", "two squares that share heat never pass each other, however long the step"],
+    ["JouleBox", "transport_positive", "however much gas blows through a square, what stays is never less than nothing"],
+  ],
   phases: [["Statistics", "maxwell", "equal areas and equal Gibbs energies are one condition"]],
 };

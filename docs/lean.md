@@ -1,6 +1,6 @@
 # ThermoKit in Lean
 
-The [Lake package](../lean/) contains 89 machine-checked theorems. It uses
+The [Lake package](../lean/) contains 100 machine-checked theorems. It uses
 Lean 4.36.0 and its standard library. It has no external packages or
 submodules. The experiments still run entirely offline without Lean.
 
@@ -21,7 +21,7 @@ lake build
 lake env lean Check.lean
 ```
 
-The [audit](../lean/Check.lean) compares the lab keys with the theorem
+The [audit](../lean/Check.lean) compares the lab keys, the [Joule Box](joule-box.md) included, with the theorem
 namespaces, requires a theorem in each and inspects the dependencies of
 every public ThermoKit theorem. It rejects extra axioms, including any
 admitted proof. The allowed Lean foundations are propositional
@@ -76,6 +76,7 @@ For the heat engine $T_h>T_c>0$ and both heats denote magnitudes. The reversible
 | Quantum statistics | [Quantum](../lean/ThermoKit/Statistics.lean) | 3 | Classical corrections, Bose tail probability and the first moment omitted at any cut-off |
 | Blackbody radiation | [Radiation](../lean/ThermoKit/Statistics.lean) | 2 | Planck factor, peak wavelength and total flux scaling |
 | Liquid and vapour | [Phases](../lean/ThermoKit/Statistics.lean) | 4 | Critical isotherm, equivalence of equal areas and equal Gibbs energies, coexistence pressures and the lever rule |
+| Joule Box | [JouleBox](../lean/ThermoKit/JouleBox.lean) | 11 | Heat between two squares keeps the energy, never passes equal temperatures and never lowers the entropy; transport keeps the mass and leaves nothing negative; one energy has one temperature; atoms balance in all fires |
 
 Three further [Fluid](../lean/ThermoKit/Thermal.lean) theorems shared by
 the water and refrigerant cycles establish exact reproduction of a cubic
