@@ -83,3 +83,4 @@ batch selector 3 is Q3, a partial trace of a quantum state.
   check and how to update examples and evidence together.
 
 - [Canonical thermodynamics](canonical-thermodynamics.md): finite Gibbs, dimensionless softmax, Einstein/Debye heat and equilibrium paramagnet reference.
+- [Synthetic token support](synthetic-token-truncation.md): deterministic top-k, conditional nucleus, log mass and seeded/supplied sampling.

@@ -10,19 +10,23 @@ function rationalCmp(k,n,p){const [hi,lo]=product(p,n);if(k!==hi)return Math.sig
 // Numerically compare exact mathematical cumulative support to threshold.
 // Uniform branch is exact integer-vs-stored-binary64 comparison. General
 // branch compares the smaller tail in log space; gray band refuses.
-function comparePrefix(logs,k,p,uniform){
- if(k===logs.length)return p===1?0:1;
+const logAdd=(a,b)=>a===-Infinity?b:b===-Infinity?a:Math.max(a,b)+Math.log1p(Math.exp(-Math.abs(a-b)));
+function prefixTable(logs){const n=logs.length,prefix=Array(n+1).fill(-Infinity),suffix=Array(n+1).fill(-Infinity);for(let i=0;i<n;i++)prefix[i+1]=logAdd(prefix[i],logs[i]);for(let i=n-1;i>=0;i--)suffix[i]=logAdd(suffix[i+1],logs[i]);return {n,prefix,suffix}}
+function comparePrefix(table,k,p,uniform){
+ const {n,prefix,suffix}=table;
+ if(k===n)return p===1?0:1;
  if(p===1)return -1;
  if(p===0)return 1;
- if(uniform)return rationalCmp(k,logs.length,p);
- const low=p<.5,lp=low?lse(logs.slice(0,k)):lse(logs.slice(k)),target=low?Math.log(p):Math.log1p(-p);
- const d=low?lp-target:target-lp,band=256*EPS*Math.max(1,Math.abs(lp),Math.abs(target),logs.length);
+ if(uniform)return rationalCmp(k,n,p);
+ const low=p<.5,lp=low?prefix[k]:suffix[k],target=low?Math.log(p):Math.log1p(-p);
+ const d=low?lp-target:target-lp,band=256*EPS*Math.max(1,Math.abs(lp),Math.abs(target),n);
  check(Math.abs(d)>band,'Unresolved cumulative threshold; choose a less conditioned cutoff');
  return Math.sign(d);
 }
-function select(logs,p,uniform,strict){
- for(let k=1;k<=logs.length;k++){const c=comparePrefix(logs,k,p,uniform);if(strict?c>0:c>=0)return k}
- throw new RangeError('No cumulative support');
+function select(table,p,uniform,strict){
+ let lo=1,hi=table.n;
+ while(lo<hi){const k=(lo+hi)>>1,c=comparePrefix(table,k,p,uniform);if(strict?c>0:c>=0)hi=k;else lo=k+1}
+ return lo;
 }
 function partitionMass(logs,selected){
  const kept=lse(logs.slice(0,selected)),omitted=lse(logs.slice(selected));
@@ -41,7 +45,7 @@ export function syntheticTokenSupport({logits,temperature,topK=null,nucleus=1}={
  const ranked=Array.from({length:n},(_,i)=>i).sort((a,b)=>logits[a]===logits[b]?a-b:(logits[a]>logits[b]?-1:1));
  const candidates=ranked.slice(0,k),scores=candidates.map(i=>logits[i]);
  const base=syntheticSoftmax(scores,temperature);
- const count=nucleus===1?k:select(base.logProb,nucleus,scores.every(x=>x===scores[0]),false);
+ const count=nucleus===1?k:select(prefixTable(base.logProb),nucleus,scores.every(x=>x===scores[0]),false);
  const ids=ranked.slice(0,count),cond=syntheticSoftmax(ids.map(i=>logits[i]),temperature);
  const mass=partitionMass(ranked.map(i=>full.logProb[i]),count);
  const withinTopK=partitionMass(base.logProb,count);
@@ -57,5 +61,5 @@ export function quantileSyntheticTokens(config,uniforms){
  const s=syntheticTokenSupport(config);
  check(dense(uniforms)&&uniforms.length<=1_000_000&&uniforms.every(u=>Number.isFinite(u)&&u>=0&&u<1),'Invalid supplied uniforms');
  const scores=s.ids.map(i=>config.logits[i]),logs=s.ids.map(i=>s.logProb[i]),uniform=scores.every(x=>x===scores[0]);
- return uniforms.map(u=>s.ids[select(logs,u,uniform,true)-1]);
+ const table=prefixTable(logs);return uniforms.map(u=>s.ids[select(table,u,uniform,true)-1]);
 }
