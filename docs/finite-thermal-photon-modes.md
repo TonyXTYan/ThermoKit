@@ -1,0 +1,3 @@
+# Finite normalized thermal photon modes (draft)
+
+Refs #42 partial backend. Exact current main 2bbc733505d765ba9429190325b12a4e4285fb19. Distinct ideal normalized finite rectangular closed PEC thermal electromagnetic eigenmodes (not a real cavity design), vacuum/Casimir omitted, μ=0, exact polarization/count and directional thermal stress, retained Planck sums and separable geometric mathematical omitted-tail bounds, scale/continuum comparisons. Estimate30–40min. JS/Rust/Python/SymPy/Julia/WL source, Lean exact algorithm/characteristics, no production UI/Pages/merge/promotion. No unmerged imports.
