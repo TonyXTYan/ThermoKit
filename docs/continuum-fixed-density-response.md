@@ -1,0 +1,3 @@
+# Continuum fixed-density thermodynamic response (draft)
+
+Refs #41 partial backend. Explicit stack on #61 at b42d4b2eae61333b91e443529c555abcf88e8c90 for actual continuum occupation integrals and density inversion. Normal and d3 thermodynamic-limit ideal Bose condensed fixed-density response, Cv/Cp, compressibility/expansivity, thermal pressure derivative, Helmholtz and conditioned sign, SI projection. Estimate30–40min. JS/Rust/Python/SymPy/Julia/WL source, Lean exact conditional identities and algorithm characteristics, no production UI/Pages/merge/promotion. No general critical, finite-system condensation, or interacting EOS claim. Stack CI main-only.
