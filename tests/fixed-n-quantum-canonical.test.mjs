@@ -33,3 +33,13 @@ test('198 independent exhaustive 260-digit canonical references',()=>{
  }
  assert.equal(count,198);assert.ok(log>190&&cv>190);
 });
+test('rare Fermi holes retain both cross covariance tails under permutation',()=>{
+ const levels=[L(0),L(50),L(50+1e-12)],a=model({statistics:'fermi',levels,particles:2,kT:1});
+ close(a.covarianceOccupation[0][1],-4.821874619904963e-23,1e-12);
+ close(a.covarianceOccupation[0][2],-4.8218746199097946e-23,1e-12);
+ assert.ok(a.covarianceOccupation[0][1]!==null&&a.covarianceOccupation[0][2]!==null);close(a.heatCapacityOverKB,2.41093981928872e-19,1e-8);
+ for(const perm of [[1,2,0],[2,0,1],[2,1,0],[1,0,2],[0,2,1]]){
+  const b=model({statistics:'fermi',levels:perm.map(i=>levels[i]),particles:2,kT:1});
+  for(let i=0;i<3;i++)for(let j=0;j<3;j++)close(b.covarianceOccupation[i][j],a.covarianceOccupation[perm[i]][perm[j]],1e-10);
+ }
+});

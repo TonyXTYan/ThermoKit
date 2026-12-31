@@ -18,3 +18,9 @@ fn references(){let(mut count,mut logs,mut cv)=(0,0,0);
  }
  assert_eq!(count,198);assert!(logs>190&&cv>190);
 }
+#[test]
+fn rare_fermi_holes(){let levels=[level(0.,1),level(50.,1),level(50.+1e-12,1)];let stat=CanonicalStatistics::Fermi;let a=fixed_n_canonical_gas(stat,&levels,2,1.).unwrap();
+ assert!(a.covariance_occupation[0][1].is_some()&&a.covariance_occupation[0][2].is_some());
+ close(a.covariance_occupation[0][1],-4.821874619904963e-23,1e-12,0.);close(a.covariance_occupation[0][2],-4.8218746199097946e-23,1e-12,0.);close(a.heat_capacity_over_kb,2.41093981928872e-19,1e-8,0.);
+ for perm in [[1,2,0],[2,0,1],[2,1,0],[1,0,2],[0,2,1]]{let b=fixed_n_canonical_gas(stat,&perm.map(|i|levels[i]),2,1.).unwrap();for i in 0..3{for j in 0..3{close(b.covariance_occupation[i][j],a.covariance_occupation[perm[i]][perm[j]].unwrap(),1e-10,0.);}}}
+}
