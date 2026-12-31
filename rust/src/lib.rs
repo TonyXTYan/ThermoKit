@@ -164,3 +164,5 @@ pub extern "C" fn thermo_liquid(
     };
     result.map_or(f64::NAN, |values| values[index])
 }
+
+pub mod spin_microcanonical_negative_temperature;
