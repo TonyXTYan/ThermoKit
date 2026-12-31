@@ -57,6 +57,8 @@ batch selector 3 is Q3, a partial trace of a quantum state.
 - [Wolfram Language](../wolfram/README.md) identifies the notebook and the
   three packages by their entry points.
 
+- [Quantum gases and photon equilibrium](quantum-photon-equilibrium.md) covers finite grand mean-N gases and SI photon cavity thermodynamics.
+
 ## Verification & evidence
 
 - [Verification inventory](verification.md) maps each lab to its tests

@@ -12,18 +12,18 @@ fn two_product(a:f64,b:f64)->[f64;2]{let p=a*b;[p,a.mul_add(b,-p)]}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]pub enum Statistics{Bose,Fermi,Classical}
 #[derive(Clone,Copy,Debug)]pub struct Level{pub energy:f64,pub degeneracy:u32}
 #[derive(Clone,Debug)]pub struct GasSettings{pub statistics:Statistics,pub levels:Vec<Level>,pub kt:f64}
-#[derive(Clone,Copy,Debug)]struct ParsedLevel{energy:f64,degeneracy:u32,difference:[f64;2],gap:f64}
+#[derive(Clone,Copy,Debug)]struct ParsedLevel{energy:f64,degeneracy:u32,difference:[f64;2],gap:f64,log_absolute_gap:f64}
 struct Params<'a>{s:&'a GasSettings,list:Vec<ParsedLevel>,minimum:f64,capacity:u32}
 fn parse(s:&GasSettings)->Checked<Params<'_>>{
  if s.levels.is_empty()||s.levels.len()>256||!bounds(s.kt,1e-100,1e100){return Err("Invalid finite gas settings")}
  if s.levels.iter().any(|l|!bounds(l.energy,-1e100,1e100)||l.degeneracy<1||l.degeneracy>1_000_000){return Err("Invalid energy or degeneracy")}
  let minimum=s.levels.iter().map(|l|l.energy).fold(f64::INFINITY,f64::min);let capacity=s.levels.iter().map(|l|l.degeneracy).sum();
  let mut list=Vec::with_capacity(s.levels.len());for l in &s.levels{let difference=two_diff(l.energy,minimum);let gap=sum(difference.map(|x|x/s.kt));if !bounds(gap,0.,1e6){return Err("Reduced energy span exceeds bounded reference domain")}
-  list.push(ParsedLevel{energy:l.energy,degeneracy:l.degeneracy,difference,gap});}
+  let log_absolute_gap=if l.energy==minimum{f64::NEG_INFINITY}else{sum(difference).ln()};list.push(ParsedLevel{energy:l.energy,degeneracy:l.degeneracy,difference,gap,log_absolute_gap});}
  Ok(Params{s,list,minimum,capacity})
 }
 #[derive(Clone,Copy)]struct Orbital{mean:f64,variance:f64,log_xi:f64,mean_log:f64,variance_log:f64,log_xi_log:f64,hole_log:Option<f64>,entropy_log:f64,entropy_sign:f64}
-fn orbital(stat:Statistics,x:f64)->Checked<Orbital>{
+fn orbital(stat:Statistics,x:f64,entropy_factor:f64)->Checked<Orbital>{
  match stat{
  Statistics::Bose=>{
   if x<=0.{return Err("Bose chemical potential must be strictly below ground")}
@@ -38,7 +38,7 @@ fn orbital(stat:Statistics,x:f64)->Checked<Orbital>{
   let variance=q/(1.+q).powi(2);let log_xi=(-x).max(0.)+d;let soft_log=if a>40.{-a}else{d.ln()};let log_xi_log=if x<0.{logadd((-x).ln(),soft_log)}else{soft_log};
   Ok(Orbital{mean,variance,log_xi,mean_log,variance_log,log_xi_log,hole_log:Some(hole_log),entropy_log:logadd(soft_log,if a==0.{f64::NEG_INFINITY}else{a.ln()-a-d}),entropy_sign:1.})
  },
- Statistics::Classical=>{let mean_log=-x;if mean_log>100.{return Err("Classical occupation exceeds bounded reference domain")}let term=1.+x;let sign=if term==0.{0.}else{term.signum()};let mean=mean_log.exp();
+ Statistics::Classical=>{let mean_log=-x;if mean_log>100.{return Err("Classical occupation exceeds bounded reference domain")}let term=entropy_factor;let sign=if term==0.{0.}else{term.signum()};let mean=mean_log.exp();
   Ok(Orbital{mean,variance:mean,log_xi:mean,mean_log,variance_log:mean_log,log_xi_log:mean_log,hole_log:None,entropy_log:if sign==0.{f64::NEG_INFINITY}else{mean_log+term.abs().ln()},entropy_sign:sign})}
  }
 }
@@ -48,32 +48,32 @@ fn moments(p:&Params,coordinate:f64)->Checked<Moments>{
  let bose=p.s.statistics==Statistics::Bose;if !bounds(coordinate,if bose{-40.}else{-1e6},if bose{1e6f64.ln()}else{1e6}){return Err("Reduced chemical coordinate outside bounded domain")}
  let mut modes=Vec::new();for l in &p.list{
   let x=if bose{l.gap+coordinate.exp()}else{let m=two_product(coordinate,p.s.kt);sum([l.difference[0],l.difference[1],-m[0],-m[1]])/p.s.kt};
-  let o=orbital(p.s.statistics,x)?;let g=(l.degeneracy as f64).ln();modes.push(Mode{l:*l,x,o,g,log_count:g+o.mean_log,log_variance:g+o.variance_log});
+  let m=two_product(coordinate,p.s.kt);let entropy_factor=if p.s.statistics==Statistics::Classical{sum([p.s.kt,l.difference[0],l.difference[1],-m[0],-m[1]])/p.s.kt}else{1.+x};let o=orbital(p.s.statistics,x,entropy_factor)?;let g=(l.degeneracy as f64).ln();modes.push(Mode{l:*l,x,o,g,log_count:g+o.mean_log,log_variance:g+o.variance_log});
  }
  let log_number=logsum(modes.iter().map(|m|m.log_count));let log_variance=logsum(modes.iter().map(|m|m.log_variance));let log_holes=(p.s.statistics==Statistics::Fermi).then(||logsum(modes.iter().map(|m|m.g+m.o.hole_log.unwrap())));
  Ok(Moments{modes,log_number,log_variance,log_holes})
 }
 fn signed_sum(terms:Vec<(f64,f64)>)->(Option<f64>,Option<f64>){
  let scale_log=logsum(terms.iter().map(|t|t.1));if scale_log==f64::NEG_INFINITY{return (Some(0.),Some(f64::NEG_INFINITY))}
- let rel=sum(terms.iter().map(|(s,l)|s*(l-scale_log).exp()));if rel.abs()<=128.*EPS{return (None,None)}
+ let rel=sum(terms.iter().map(|(s,l)|s*(l-scale_log).exp()));let error=64.*EPS*(1.+scale_log.abs()+terms.iter().filter(|(_,l)|l.is_finite()).map(|(_,l)|l.abs()).fold(0.,f64::max));if rel.abs()*1e-3<=error{return (None,None)}
  let log_abs=scale_log+rel.abs().ln();(Some(rel.signum()*log_abs.exp()),Some(log_abs))
 }
 #[derive(Clone,Copy,Debug)]pub struct LevelResult{pub energy:f64,pub degeneracy:u32,pub reduced_energy:f64,pub mean_per_orbital:f64,pub variance_per_orbital:f64,pub log_mean_per_orbital:f64,pub log_variance_per_orbital:f64,pub mean_count:f64,pub log_mean_count:f64,pub log_xi_per_orbital:f64,pub log_hole_per_orbital:Option<f64>}
-#[derive(Clone,Debug)]pub struct GasResult{pub statistics:Statistics,pub kt:f64,pub ground_energy:f64,pub reduced_mu:f64,pub log_reduced_gap:Option<f64>,pub mu:f64,pub ensemble:&'static str,pub capacity:Option<u32>,pub mean_number:f64,pub log_mean_number:f64,pub hole_count:Option<f64>,pub log_hole_count:Option<f64>,pub number_variance:f64,pub log_number_variance:f64,pub number_response:f64,pub mean_energy_above_ground:f64,pub log_mean_energy_above_ground:f64,pub mean_energy:Option<f64>,pub log_abs_mean_energy:Option<f64>,pub energy_resolution:&'static str,pub energy_variance:f64,pub relative_energy_variance:f64,pub relative_number_energy_covariance:f64,pub fixed_mean_heat_capacity_over_kb:f64,pub log_fixed_mean_heat_capacity_over_kb:f64,pub entropy_over_kb:Option<f64>,pub log_abs_entropy_over_kb:Option<f64>,pub entropy_resolution:&'static str,pub log_xi:f64,pub log_log_xi:f64,pub grand_potential:f64,pub ground_fraction:f64,pub dilute_classical_approximation:bool,pub levels:Vec<LevelResult>}
+#[derive(Clone,Debug)]pub struct GasResult{pub statistics:Statistics,pub kt:f64,pub ground_energy:f64,pub reduced_mu:f64,pub log_reduced_gap:Option<f64>,pub mu:Option<f64>,pub mu_resolution:&'static str,pub ensemble:&'static str,pub capacity:Option<u32>,pub mean_number:f64,pub log_mean_number:f64,pub hole_count:Option<f64>,pub log_hole_count:Option<f64>,pub number_variance:f64,pub log_number_variance:f64,pub number_response:f64,pub mean_energy_above_ground:f64,pub log_mean_energy_above_ground:f64,pub mean_energy:Option<f64>,pub log_abs_mean_energy:Option<f64>,pub energy_resolution:&'static str,pub energy_variance:f64,pub relative_energy_variance:f64,pub log_relative_energy_variance:f64,pub relative_number_energy_covariance:f64,pub log_relative_number_energy_covariance:f64,pub fixed_mean_heat_capacity_over_kb:f64,pub log_fixed_mean_heat_capacity_over_kb:f64,pub entropy_over_kb:Option<f64>,pub log_abs_entropy_over_kb:Option<f64>,pub entropy_resolution:&'static str,pub log_xi:f64,pub log_log_xi:f64,pub grand_potential:f64,pub ground_fraction:f64,pub dilute_classical_approximation:bool,pub levels:Vec<LevelResult>}
 fn result(p:&Params,coordinate:f64,m:Moments)->GasResult{
  let kt=p.s.kt;let modes=&m.modes;let log_number=m.log_number;let log_variance=m.log_variance;
- let energy_log=logsum(modes.iter().filter(|x|x.l.gap>0.).map(|x|x.log_count+x.l.gap.ln()+kt.ln()));
+ let energy_log=logsum(modes.iter().filter(|x|x.l.energy!=p.minimum).map(|x|x.log_count+x.l.log_absolute_gap));
  let (absolute,log_abs_energy)=signed_sum(modes.iter().map(|x|(x.l.energy.signum(),if x.l.energy==0.{f64::NEG_INFINITY}else{x.log_count+x.l.energy.abs().ln()})).collect());
  let (entropy,log_abs_entropy)=signed_sum(modes.iter().map(|x|(x.o.entropy_sign,x.g+x.o.entropy_log)).collect());
  let log_xi_log=logsum(modes.iter().map(|x|x.g+x.o.log_xi_log));
- let mut terms=Vec::new();for i in 0..modes.len(){for j in 0..i{let d=sum(two_diff(modes[i].l.energy,modes[j].l.energy).map(|v|v/kt));if d!=0.{terms.push(modes[i].log_variance+modes[j].log_variance-log_variance+2.*d.abs().ln())}}}
+ let mut terms=Vec::new();for i in 0..modes.len(){for j in 0..i{let d=sum(two_diff(modes[i].l.energy,modes[j].l.energy));if d!=0.{terms.push(modes[i].log_variance+modes[j].log_variance-log_variance+2.*(d.abs().ln()-kt.ln()))}}}
  let heat_log=logsum(terms);
  let absolute_variance_log=logsum(modes.iter().filter(|x|x.l.energy!=0.).map(|x|x.log_variance+2.*x.l.energy.abs().ln()));
- let relative_cov_log=logsum(modes.iter().filter(|x|x.l.gap>0.).map(|x|x.log_variance+x.l.gap.ln()+kt.ln()));
- let relative_var_log=logsum(modes.iter().filter(|x|x.l.gap>0.).map(|x|x.log_variance+2.*(x.l.gap.ln()+kt.ln())));
- let ground_log=logsum(modes.iter().filter(|x|x.l.gap==0.).map(|x|x.log_count));let reduced_mu=if p.s.statistics==Statistics::Bose{-coordinate.exp()}else{coordinate};let mu=p.minimum+reduced_mu*kt;
- let levels=modes.iter().map(|x|LevelResult{energy:x.l.energy,degeneracy:x.l.degeneracy,reduced_energy:x.x,mean_per_orbital:x.o.mean,variance_per_orbital:x.o.variance,log_mean_per_orbital:x.o.mean_log,log_variance_per_orbital:x.o.variance_log,mean_count:x.log_count.exp(),log_mean_count:x.log_count,log_xi_per_orbital:x.o.log_xi,log_hole_per_orbital:x.o.hole_log}).collect();
- GasResult{statistics:p.s.statistics,kt,ground_energy:p.minimum,reduced_mu,log_reduced_gap:(p.s.statistics==Statistics::Bose).then_some(coordinate),mu,ensemble:"grand-canonical",capacity:(p.s.statistics==Statistics::Fermi).then_some(p.capacity),mean_number:if p.s.statistics==Statistics::Fermi{log_number.exp().min(p.capacity as f64)}else{log_number.exp()},log_mean_number:log_number,hole_count:m.log_holes.map(|x|x.exp().min(p.capacity as f64)),log_hole_count:m.log_holes,number_variance:log_variance.exp(),log_number_variance:log_variance,number_response:(log_variance-kt.ln()).exp(),mean_energy_above_ground:energy_log.exp(),log_mean_energy_above_ground:energy_log,mean_energy:absolute,log_abs_mean_energy:log_abs_energy,energy_resolution:if absolute.is_none(){"unresolved-cancellation"}else{"resolved"},energy_variance:absolute_variance_log.exp(),relative_energy_variance:relative_var_log.exp(),relative_number_energy_covariance:relative_cov_log.exp(),fixed_mean_heat_capacity_over_kb:heat_log.exp(),log_fixed_mean_heat_capacity_over_kb:heat_log,entropy_over_kb:entropy,log_abs_entropy_over_kb:log_abs_entropy,entropy_resolution:if entropy.is_none(){"unresolved-cancellation"}else{"resolved"},log_xi:log_xi_log.exp(),log_log_xi:log_xi_log,grand_potential:-(log_xi_log+kt.ln()).exp(),ground_fraction:(ground_log-log_number).exp().min(1.),dilute_classical_approximation:modes.iter().all(|x|x.o.mean_log<=0.01f64.ln()),levels}
+ let relative_cov_log=logsum(modes.iter().filter(|x|x.l.energy!=p.minimum).map(|x|x.log_variance+x.l.log_absolute_gap));
+ let relative_var_log=logsum(modes.iter().filter(|x|x.l.energy!=p.minimum).map(|x|x.log_variance+2.*x.l.log_absolute_gap));
+ let ground_log=logsum(modes.iter().filter(|x|x.l.energy==p.minimum).map(|x|x.log_count));let reduced_mu=if p.s.statistics==Statistics::Bose{-coordinate.exp()}else{coordinate};let mu_product=two_product(reduced_mu,kt);let absolute_mu=sum([p.minimum,mu_product[0],mu_product[1]]);let mu=if p.s.statistics==Statistics::Bose&&absolute_mu.abs()<=64.*EPS*p.minimum.abs().max(mu_product[0].abs()){None}else{Some(absolute_mu)};
+ let levels=modes.iter().map(|x|LevelResult{energy:x.l.energy,degeneracy:x.l.degeneracy,reduced_energy:x.x,mean_per_orbital:x.o.mean,variance_per_orbital:x.o.variance,log_mean_per_orbital:x.o.mean_log,log_variance_per_orbital:x.o.variance_log,mean_count:if p.s.statistics==Statistics::Fermi{x.log_count.exp().min(x.l.degeneracy as f64)}else{x.log_count.exp()},log_mean_count:x.log_count,log_xi_per_orbital:x.o.log_xi,log_hole_per_orbital:x.o.hole_log}).collect();
+ GasResult{statistics:p.s.statistics,kt,ground_energy:p.minimum,reduced_mu,log_reduced_gap:(p.s.statistics==Statistics::Bose).then_some(coordinate),mu,mu_resolution:if mu.is_none(){"unresolved-cancellation"}else{"resolved"},ensemble:"grand-canonical",capacity:(p.s.statistics==Statistics::Fermi).then_some(p.capacity),mean_number:if p.s.statistics==Statistics::Fermi{log_number.exp().min(p.capacity as f64)}else{log_number.exp()},log_mean_number:log_number,hole_count:m.log_holes.map(|x|x.exp().min(p.capacity as f64)),log_hole_count:m.log_holes,number_variance:log_variance.exp(),log_number_variance:log_variance,number_response:(log_variance-kt.ln()).exp(),mean_energy_above_ground:energy_log.exp(),log_mean_energy_above_ground:energy_log,mean_energy:absolute,log_abs_mean_energy:log_abs_energy,energy_resolution:if absolute.is_none(){"unresolved-cancellation"}else{"resolved"},energy_variance:absolute_variance_log.exp(),relative_energy_variance:relative_var_log.exp(),log_relative_energy_variance:relative_var_log,relative_number_energy_covariance:relative_cov_log.exp(),log_relative_number_energy_covariance:relative_cov_log,fixed_mean_heat_capacity_over_kb:heat_log.exp(),log_fixed_mean_heat_capacity_over_kb:heat_log,entropy_over_kb:entropy,log_abs_entropy_over_kb:log_abs_entropy,entropy_resolution:if entropy.is_none(){"unresolved-cancellation"}else{"resolved"},log_xi:log_xi_log.exp(),log_log_xi:log_xi_log,grand_potential:-(log_xi_log+kt.ln()).exp(),ground_fraction:(ground_log-log_number).exp().min(1.),dilute_classical_approximation:modes.iter().all(|x|x.o.mean_log<=0.01f64.ln()),levels}
 }
 pub fn finite_grand_gas(settings:&GasSettings,coordinate:f64)->Checked<GasResult>{
  let p=parse(settings)?;let m=moments(&p,coordinate)?;Ok(result(&p,coordinate,m))
@@ -82,7 +82,7 @@ pub fn finite_grand_gas(settings:&GasSettings,coordinate:f64)->Checked<GasResult
 pub fn solve_finite_grand_mean(settings:&GasSettings,target:f64)->Checked<SolveResult>{
  let p=parse(settings)?;if !bounds(target,1e-200,1e12)||(settings.statistics==Statistics::Fermi&&target>=p.capacity as f64){return Err("Target outside finite grand mean domain")}
  let holes=settings.statistics==Statistics::Fermi&&target>p.capacity as f64/2.;let lt=(if holes{p.capacity as f64-target}else{target}).ln();let bose=settings.statistics==Statistics::Bose;
- if settings.statistics==Statistics::Classical{let weights=p.list.iter().map(|l|if l.gap==0.{l.degeneracy as f64}else{((l.degeneracy as f64).ln()-l.gap).exp()}).collect::<Vec<_>>();let z=sum(weights.iter().copied());let delta=sum(std::iter::once(target).chain(weights.iter().map(|w|-w)))/z;let c=if delta.abs()<0.5{delta.ln_1p()}else{lt-z.ln()};let m=moments(&p,c)?;let residual=m.log_number-lt;let uncertain=64.*EPS*sum(weights.iter().zip(&p.list).filter(|(_,l)|l.gap>0.).map(|(&w,_)|w))/z;let resolved=uncertain==0.||c.abs()*1e-3>uncertain;return Ok(SolveResult{status:if resolved{"resolved"}else{"unresolved-precision"},state:resolved.then(||result(&p,c,m)),coordinate:Some(c),bracket:[c,c],log_residual:Some(residual),coordinate_uncertainty:Some(uncertain),iterations:0,solves_holes:false,target})}
+ if settings.statistics==Statistics::Classical{let weights=p.list.iter().map(|l|if l.energy==p.minimum{l.degeneracy as f64}else{((l.degeneracy as f64).ln()-l.gap).exp()}).collect::<Vec<_>>();let z=sum(weights.iter().copied());let delta=sum(std::iter::once(target).chain(weights.iter().map(|w|-w)))/z;let c=if delta.abs()<0.5{delta.ln_1p()}else{lt-z.ln()};let m=moments(&p,c)?;let residual=m.log_number-lt;let uncertain=64.*EPS*sum(weights.iter().zip(&p.list).filter(|(_,l)|l.energy!=p.minimum).map(|(&w,_)|w))/z;let resolved=uncertain==0.||c.abs()*1e-3>uncertain;return Ok(SolveResult{status:if resolved{"resolved"}else{"unresolved-precision"},state:resolved.then(||result(&p,c,m)),coordinate:Some(c),bracket:[c,c],log_residual:Some(residual),coordinate_uncertainty:Some(uncertain),iterations:0,solves_holes:false,target})}
  let(mut lo,mut hi)=if bose{(-40.,1e6f64.ln())}else{(-1e6,1e6)};
  let metric=|m:&Moments|if holes{m.log_holes.unwrap()}else{m.log_number};let residual=|m:&Moments|(if bose||holes{-1.}else{1.})*(metric(m)-lt);
  if residual(&moments(&p,lo)?)>0.||residual(&moments(&p,hi)?)<0.{return Ok(SolveResult{status:"unresolved-outside-bracket",state:None,coordinate:None,bracket:[lo,hi],log_residual:None,coordinate_uncertainty:None,iterations:0,solves_holes:holes,target})}
@@ -112,13 +112,24 @@ pub fn photon_adiabatic_expansion(t:f64,v:f64,final_volume:f64)->Checked<PhotonA
  Ok(PhotonAdiabatic{initial,final_state,work,heat:0.,delta_u:-work,delta_entropy:0.,delta_mean_number:0.,log_temperature_ratio:-lr/3.})
 }
 #[derive(Clone,Copy,Debug)]pub struct Direction{pub direction:[f64;3],pub weight:f64}
-#[derive(Clone,Copy,Debug)]pub struct DirectionMoments{pub count:usize,pub xx:f64,pub yy:f64,pub zz:f64,pub xy:f64,pub xz:f64,pub yz:f64,pub outgoing_flux_fraction:f64}
+#[derive(Clone,Copy,Debug)]pub struct DirectionMoments{pub count:usize,pub xx:f64,pub yy:f64,pub zz:f64,pub xy:Option<f64>,pub xz:Option<f64>,pub yz:Option<f64>,pub cross_resolution:&'static str,pub outgoing_flux_fraction:f64}
+#[derive(Default)]struct Expansion{partials:Vec<f64>}
+impl Expansion{
+ fn add(&mut self,mut x:f64){let mut j=0;for i in 0..self.partials.len(){let mut y=self.partials[i];if x.abs()<y.abs(){std::mem::swap(&mut x,&mut y)}let hi=x+y;let lo=y-(hi-x);if lo!=0.{self.partials[j]=lo;j+=1;}x=hi;}self.partials.truncate(j);if x!=0.{self.partials.push(x)}}
+ fn value(&self)->f64{sum(self.partials.iter().copied())}
+}
+fn triple(w:f64,x:f64,y:f64)->[f64;4]{let[p,e]=two_product(w,x);let[a,b]=two_product(p,y);let[c,d]=two_product(e,y);[a,b,c,d]}
 pub fn photon_direction_moments(samples:&[Direction])->Checked<DirectionMoments>{
  if samples.is_empty()||samples.len()>65536{return Err("Invalid direction sample list")}
- let(mut total,mut xx,mut yy,mut zz,mut xy,mut xz,mut yz,mut flux)=(0.,0.,0.,0.,0.,0.,0.,0.);
- for s in samples{if !s.direction.iter().all(|&x|bounds(x,-1.,1.))||!bounds(s.weight,1e-100,1e100){return Err("Invalid directional sample")}let [x,y,z]=s.direction;let w=s.weight;if (x*x+y*y+z*z-1.).abs()>1e-10{return Err("Expected unit direction")}
- total+=w;xx+=w*x*x;yy+=w*y*y;zz+=w*z*z;xy+=w*x*y;xz+=w*x*z;yz+=w*y*z;flux+=w*z.max(0.);
- }Ok(DirectionMoments{count:samples.len(),xx:xx/total,yy:yy/total,zz:zz/total,xy:xy/total,xz:xz/total,yz:yz/total,outgoing_flux_fraction:flux/total})
+ let mut maximum:f64=0.;for s in samples{if !s.direction.iter().all(|&x|bounds(x,-1.,1.))||!bounds(s.weight,1e-100,1e100){return Err("Invalid directional sample")}let [x,y,z]=s.direction;if (x*x+y*y+z*z-1.).abs()>1e-10{return Err("Expected unit direction")}maximum=maximum.max(s.weight);}
+ let scale=2f64.powf(maximum.log2().floor());let mut acc:[Expansion;8]=std::array::from_fn(|_|Expansion::default());let mut underflow=[false;3];
+ for s in samples{let[x,y,z]=s.direction;let w=s.weight/scale;acc[0].add(w);
+  for(i,(a,b))in [(x,x),(y,y),(z,z),(x,y),(x,z),(y,z)].into_iter().enumerate(){for term in triple(w,a,b){acc[i+1].add(term)}if i>=3&&a!=0.&&b!=0.&&((w*a).abs()<f64::MIN_POSITIVE||(w*a*b).abs()<f64::MIN_POSITIVE){underflow[i-3]=true;}}
+  for term in two_product(w,z.max(0.)){acc[7].add(term)}
+ }
+ let total=acc[0].value();let vals:[f64;7]=std::array::from_fn(|i|acc[i+1].value()/total);
+ let signed:[Option<f64>;3]=std::array::from_fn(|i|{let v=vals[3+i];(!(underflow[i]&&v.abs()<=8.*samples.len() as f64*f64::from_bits(1)/total)).then_some(v)});
+ Ok(DirectionMoments{count:samples.len(),xx:vals[0],yy:vals[1],zz:vals[2],xy:signed[0],xz:signed[1],yz:signed[2],cross_resolution:if signed.iter().any(Option::is_none){"underflow-unresolved"}else{"resolved"},outgoing_flux_fraction:vals[6]})
 }
 pub fn photon_isotropic_moments(polar:usize,azimuth:usize)->Checked<DirectionMoments>{
  if !(4..=256).contains(&polar)||polar%2!=0||!(4..=256).contains(&azimuth)||azimuth%2!=0{return Err("Invalid even angular resolution")}

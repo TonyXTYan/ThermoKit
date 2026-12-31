@@ -37,3 +37,20 @@ test('Photon cavity pressure vs directional flux and adiabatic energy',()=>{
 test('Domain and ensemble guards',()=>{
  for(const f of [()=>finiteGrandGas({statistics:'bose',levels:new Array(1),kT:1,logReducedGap:0}),()=>finiteGrandGas({statistics:'fermi',levels:[{energy:0,degeneracy:0}],kT:1,reducedMu:0}),()=>finiteGrandGas({statistics:'bose',levels:[{energy:0}],kT:0,logReducedGap:0}),()=>finiteGrandGas({statistics:'classical',levels:[{energy:0}],kT:1,reducedMu:101}),()=>photonCavityEquilibrium({T:0}),()=>photonAdiabaticExpansion({},0),()=>photonDirectionMoments([{direction:[1,1,0]}]),()=>photonDirectionMoments([{direction:new Array(3)}]),()=>photonIsotropicMoments(3,8)])assert.throws(f);
 });
+test('Distinct stored levels retain ground identity and log heat despite reduced-gap underflow',()=>{
+ for(const energies of [[0,1e-225],[-1e-225,0],[0,Number.MIN_VALUE]]){const s=finiteGrandGas({statistics:'fermi',levels:energies.map(energy=>({energy})),kT:1e100,reducedMu:0});near(s.groundFraction,.5);assert.ok(Number.isFinite(s.logFixedMeanHeatCapacityOverKb));assert.ok(Number.isFinite(s.logMeanEnergyAboveGround));assert.ok(Number.isFinite(s.logRelativeNumberEnergyCovariance));if(energies[1]-energies[0]>=1e-225){near(s.meanEnergyAboveGround,5e-226);near(s.relativeNumberEnergyCovariance,2.5e-226);}}
+});
+test('Absolute chemical potential uses stored product remainder; angular tensor retains signed tails',()=>{
+ const r=finiteGrandGas({statistics:'fermi',levels:[{energy:1.1000000000000001e99}],kT:1e99,reducedMu:-1.1});near(r.mu,8.116568609973877e82,'absolute chemical potential',1e-12);
+ const a=Math.SQRT1_2;
+ for(const sign of [-1,1]){const s=[{direction:[a,a,0],weight:1e100},{direction:[a,sign*a,0],weight:1},{direction:[a,-a,0],weight:1e100}];for(const p of [s,[s[0],s[2],s[1]],[s[1],s[2],s[0]]]){const m=photonDirectionMoments(p);near(m.xy,sign*2.5e-101,'signed cross tail',1e-12);assert.equal(m.crossResolution,'resolved');}}
+});
+test('Opposite signed log-domain energy and formal MB entropy report unresolved near cancellation',()=>{
+ const e=1e99*(1+4e-14),base={statistics:'fermi',levels:[{energy:-1e99},{energy:e}],kT:1e95,reducedMu:1e6};
+ for(const l of [base.levels,[...base.levels].reverse()]){const r=finiteGrandGas({...base,levels:l});assert.equal(r.meanEnergy,null);assert.equal(r.energyResolution,'unresolved-cancellation');assert.ok(r.meanEnergyAboveGround>0);}
+ const zero=finiteGrandGas({statistics:'fermi',levels:[{energy:0}],kT:1,reducedMu:0});assert.equal(zero.meanEnergy,0);
+ const mb=finiteGrandGas({statistics:'classical',levels:[{energy:0},{energy:2**-39}],kT:1,reducedMu:1+2**-40});assert.equal(mb.entropyOverKb,null);assert.equal(mb.entropyResolution,'unresolved-cancellation');
+});
+test('FD displayed per-level filling never exceeds degeneracy',()=>{
+ const r=finiteGrandGas({statistics:'fermi',levels:[{energy:0,degeneracy:9}],kT:1,reducedMu:100});assert.equal(r.levels[0].meanCount,9);assert.ok(r.holeCount>0);
+});
