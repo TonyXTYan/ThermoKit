@@ -43,7 +43,14 @@ export function reducedVdwThermodynamics({t,v,particles:n=1,cv=1.5}={}){
 export function reducedVdwFromSVN({entropyOverKB:S,volume:V,particles:n=1,cv=1.5}={}){
  check(bounded(S,-1e8,1e8)&&bounded(V,.00034,2e7)&&bounded(n,1e-3,1e6)&&bounded(cv,.5,10),'Bounded SVN coordinates');
  const v=V/n;check(bounded(v,.34,20),'Bounded volume per particle');
- const lt=times(terms(S/n,-volLog(v)),1/cv),t=Math.exp(lt.raw),state=reducedVdwThermodynamics({t,v,particles:n,cv});return {...state,logTemperatureFromSVN:lt};
+ const lt=times(terms(S/n,-volLog(v)),1/cv),t=Math.exp(lt.raw),state=reducedVdwThermodynamics({t,v,particles:n,cv});
+ const exactCritical=S===0&&V===n,ve=exactCritical?0:E*Math.abs(v),te=exactCritical?0:t*(lt.errorEstimate+E+state.entropyV*ve/cv),lo=v-ve,den=3*lo-1;
+ check(exactCritical||(lo>=.34&&v+ve<=20&&t-te>=.8&&t+te<=5),"Inverse coordinates near bounded domain unresolved");
+ const pvError=state.pressureV.errorEstimate+24*te/(den*den)+(216*(t+te)/(den**3)+18/lo**4)*ve;
+ const pressureError=state.pressure.errorEstimate+8*te/den+(24*(t+te)/(den*den)+6/lo**3)*ve;
+ check(exactCritical||(state.pressureV.value!==null&&Math.abs(state.pressureV.raw)>10*pvError&&Math.abs(state.pressure.raw)>10*pressureError),"Inverse coordinate stability or pressure sign unresolved");
+ if(state.responseResolved&&pvError/Math.abs(state.pressureV.raw)>1e-6){state.responseResolved=false;state.response=null;state.H.hessian=null;state.G.hessian=null;}
+ return {...state,logTemperatureFromSVN:lt,inputEntropyOverKB:S,inputVolume:V,reconstructedEntropyResidual:state.entropyOverKB.raw-S,reconstructedVolumeResidual:state.volume-V,inverseCoordinateConditioning:{temperatureErrorEstimate:te,volumePerParticleErrorEstimate:ve,pressureVErrorEstimate:pvError,pressureErrorEstimate:pressureError}};
 }
 export function reducedVdwCoexistenceDiagnostics({t,liquid:l,vapour:r,p,cv=1.5}={}){
  check(bounded(t,.8,1)&&bounded(l,.34,20)&&bounded(r,.34,20)&&bounded(p,0,20)&&bounded(cv,.5,10)&&r>=l,'Bounded supplied coexistence endpoints');
