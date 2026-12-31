@@ -1,0 +1,3 @@
+# Dynamic dry buoyant parcel (draft)
+
+Refs #28 partial backend. Explicit stack on #52 at 9b1aaf458da34c76f3f9071f18adaf425ef9c658 for actual atmospheric hydrostatic and dry adiabatic baseline. Virtual one-dimensional pressure-equilibrated dry parcel with finite bath relaxation and linear drag, anchored displacement/velocity/log thermal state, adaptive step-doubling and signed enthalpy+PE+KE/heat/dissipation ledger. Estimate30–40min. JS/Rust/Python/SymPy/Julia/WL source + Lean exact algorithm and conditional energy characteristics. No humidity/weather/real flight/engineering, production UI/Pages/merge/promotion. Stack CI main-only.
