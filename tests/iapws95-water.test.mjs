@@ -48,3 +48,10 @@ test('arbitrary triple-point reference origins and resolved comparison diagnosti
  assert.ok(Math.abs(a.pressureResidual)<=a.pressureNumericalTolerance);assert.equal(a.pressureComparisonTolerance,1e-4);
  const b=coex(273.1600000001);assert.ok(Math.abs(b.pressureResidual)<=b.pressureNumericalTolerance);
 });
+test('dense near-triple and broad trace use same guards after bounded local polishing',()=>{
+ let count=0;
+ for(let i=0;i<=2000;i++)for(const t of [273.16+.1*i/2000,273.16+(635-273.16)*i/2000]){
+  const a=coex(t);assert.ok(Math.abs(a.pressureResidual)<=a.pressureNumericalTolerance);assert.ok(Math.abs(a.gibbsResidual)<=Math.max(3e-7,WATER_IAPWS95_R*t*2e-12));if(a.polished)count++;
+ }
+ assert.ok(count>0);
+});

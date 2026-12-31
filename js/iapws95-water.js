@@ -96,9 +96,23 @@ export function iapws95Coexistence(T){
   }
   if(!accepted)break;
  }
+ // If Newton has reached the floating density lattice, test a bounded
+ // local neighbourhood on the liquid branch. This does not relax the
+ // pressure or Gibbs thresholds; reject when none meets both.
+ let polished=false;
+ const gt=Math.max(3e-7,rt*2e-12),pt=pressureTolerance(v.pressure)*.5;
+ if(Math.abs(l.pressure-v.pressure)>pt||Math.abs(l.gibbs-v.gibbs)>gt){
+  const view=new DataView(new ArrayBuffer(8));view.setFloat64(0,l.rho);const bits=view.getBigUint64(0);let best=null;
+  for(let k=-64;k<=64;k++){
+   view.setBigUint64(0,bits+BigInt(k));const rho=view.getFloat64(0);
+   if(!bounded(rho,...b.liquid))continue;const q=calc(T,rho);
+   if(valid(q,v)&&Math.abs(q.pressure-v.pressure)<=pt&&Math.abs(q.gibbs-v.gibbs)<=gt&&(!best||Math.abs(q.pressure-v.pressure)<Math.abs(best.pressure-v.pressure)))best=q;
+  }
+  if(best){l=best;polished=true;}
+ }
  const pressureResidual=l.pressure-v.pressure,gibbsResidual=l.gibbs-v.gibbs;
  check(valid(l,v)&&Math.abs(pressureResidual)<=pressureTolerance(v.pressure)*.5&&Math.abs(gibbsResidual)<=Math.max(3e-7,rt*2e-12),'Coexistence residual unresolved');
  const latentEnthalpy=v.enthalpy-l.enthalpy,latentEntropy=v.entropy-l.entropy,deltaSpecificVolume=1/v.rho-1/l.rho;
  check(latentEnthalpy>0&&latentEntropy>0&&deltaSpecificVolume>0,'Invalid coexistence phase differences');
- return {T,pressure:v.pressure,liquid:l,vapour:v,latentEnthalpy,latentEntropy,deltaSpecificVolume,dpdt:latentEntropy/deltaSpecificVolume,pressureResidual,gibbsResidual,pressureNumericalTolerance:pressureTolerance(v.pressure)*.5,pressureComparisonTolerance:Math.max(1e-4,Math.abs(v.pressure)*2e-11),iterations,ancillaryPressure:b.sat.pressure,model:'IAPWS-95-R6-95-2018-coexistence',status:'resolved-equal-pressure-gibbs'};
+ return {T,pressure:v.pressure,liquid:l,vapour:v,latentEnthalpy,latentEntropy,deltaSpecificVolume,dpdt:latentEntropy/deltaSpecificVolume,pressureResidual,gibbsResidual,pressureNumericalTolerance:pressureTolerance(v.pressure)*.5,pressureComparisonTolerance:Math.max(1e-4,Math.abs(v.pressure)*2e-11),polished,iterations,ancillaryPressure:b.sat.pressure,model:'IAPWS-95-R6-95-2018-coexistence',status:'resolved-equal-pressure-gibbs'};
 }

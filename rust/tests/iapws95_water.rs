@@ -43,3 +43,11 @@ fn triple_reference_origin(){
  let a=iapws95_coexistence(273.16).unwrap();assert_eq!(a.liquid.absolute_reference.internal_energy,None);assert_eq!(a.liquid.absolute_reference.entropy,None);assert!(a.liquid.absolute_reference.gibbs.is_some());assert!(a.pressure_residual.abs()<=a.pressure_numerical_tolerance);assert_eq!(a.pressure_comparison_tolerance,1e-4);
  let b=iapws95_coexistence(273.1600000001).unwrap();assert!(b.pressure_residual.abs()<=b.pressure_numerical_tolerance);
 }
+#[test]
+fn dense_near_triple(){
+ let mut count=0;
+ for i in 0..=2000{for t in [273.16+0.1*i as f64/2000.,273.16+(635.-273.16)*i as f64/2000.]{
+  let a=iapws95_coexistence(t).unwrap();assert!(a.pressure_residual.abs()<=a.pressure_numerical_tolerance);assert!(a.gibbs_residual.abs()<=(3e-7_f64).max(WATER_IAPWS95_R*t*2e-12));if a.polished{count+=1;println!("POLISHED,{:.17e},{:.17e},{:.17e},{:.17e}",t,a.liquid.rho,a.vapour.rho,a.pressure_comparison_tolerance);}
+ }}
+ println!("{count} polished roots");
+}

@@ -63,7 +63,7 @@ pub fn iapws95_density_at_pressure(t:f64,p:f64,phase:WaterBranch)->Checked<Densi
  let best=if (a.pressure-p).abs()<(c.pressure-p).abs(){a}else{c};if (best.pressure-p).abs()>pressure_tolerance(p){return Err("Density root residual unresolved")}
  Ok(DensityRoot{state:best,branch:phase,bracket:[lo,hi],pressure_residual:best.pressure-p,iterations,status:"resolved-bracket"})
 }
-#[derive(Clone,Copy,Debug)]pub struct Coexistence{pub t:f64,pub pressure:f64,pub liquid:WaterState,pub vapour:WaterState,pub latent_enthalpy:f64,pub latent_entropy:f64,pub delta_specific_volume:f64,pub dpdt:f64,pub pressure_residual:f64,pub gibbs_residual:f64,pub pressure_numerical_tolerance:f64,pub pressure_comparison_tolerance:f64,pub iterations:usize,pub ancillary_pressure:f64,pub model:&'static str,pub status:&'static str}
+#[derive(Clone,Copy,Debug)]pub struct Coexistence{pub t:f64,pub pressure:f64,pub liquid:WaterState,pub vapour:WaterState,pub latent_enthalpy:f64,pub latent_entropy:f64,pub delta_specific_volume:f64,pub dpdt:f64,pub pressure_residual:f64,pub gibbs_residual:f64,pub pressure_numerical_tolerance:f64,pub pressure_comparison_tolerance:f64,pub polished:bool,pub iterations:usize,pub ancillary_pressure:f64,pub model:&'static str,pub status:&'static str}
 pub fn iapws95_coexistence(t:f64)->Checked<Coexistence>{
  let b=limits(t)?;let rt=R*t;let(mut v,mut l)=(calc(t,b.sat.vapour_density)?,calc(t,b.sat.liquid_density)?);
  let valid=|l:WaterState,v:WaterState|stable(l)&&stable(v)&&l.rho>v.rho&&v.pressure>0.&&inside(l.rho,b.liquid)&&inside(v.rho,b.vapour);
@@ -77,9 +77,17 @@ pub fn iapws95_coexistence(t:f64)->Checked<Coexistence>{
    let ln=calc(t,lrho)?;let vn=calc(t,vrho)?;if valid(ln,vn)&&merit(ln,vn)<initial{l=ln;v=vn;accepted=true;break}
   }if !accepted{break}iterations+=1;
  }
+ let mut polished=false;let pt=pressure_tolerance(v.pressure)*0.5;
+ if (l.pressure-v.pressure).abs()>pt||(l.gibbs-v.gibbs).abs()>gt{
+  let bits=l.rho.to_bits();let mut best:Option<WaterState>=None;
+  for k in -64_i64..=64{
+   let rho=f64::from_bits((bits as i64+k)as u64);if !inside(rho,b.liquid){continue}
+   let q=calc(t,rho)?;if valid(q,v)&&(q.pressure-v.pressure).abs()<=pt&&(q.gibbs-v.gibbs).abs()<=gt&&best.map_or(true,|old|(q.pressure-v.pressure).abs()<(old.pressure-v.pressure).abs()){best=Some(q)}
+  }if let Some(q)=best{l=q;polished=true;}
+ }
  let pressure_residual=l.pressure-v.pressure;let gibbs_residual=l.gibbs-v.gibbs;
  if !valid(l,v)||pressure_residual.abs()>pressure_tolerance(v.pressure)*0.5||gibbs_residual.abs()>gt{return Err("Coexistence residual unresolved")}
  let latent_enthalpy=v.enthalpy-l.enthalpy;let latent_entropy=v.entropy-l.entropy;let delta_specific_volume=1./v.rho-1./l.rho;
  if !(latent_enthalpy>0.&&latent_entropy>0.&&delta_specific_volume>0.){return Err("Invalid coexistence phase differences")}
- Ok(Coexistence{t,pressure:v.pressure,liquid:l,vapour:v,latent_enthalpy,latent_entropy,delta_specific_volume,dpdt:latent_entropy/delta_specific_volume,pressure_residual,gibbs_residual,pressure_numerical_tolerance:pressure_tolerance(v.pressure)*0.5,pressure_comparison_tolerance:1e-4_f64.max(v.pressure.abs()*2e-11),iterations,ancillary_pressure:b.sat.pressure,model:"IAPWS-95-R6-95-2018-coexistence",status:"resolved-equal-pressure-gibbs"})
+ Ok(Coexistence{t,pressure:v.pressure,liquid:l,vapour:v,latent_enthalpy,latent_entropy,delta_specific_volume,dpdt:latent_entropy/delta_specific_volume,pressure_residual,gibbs_residual,pressure_numerical_tolerance:pressure_tolerance(v.pressure)*0.5,pressure_comparison_tolerance:1e-4_f64.max(v.pressure.abs()*2e-11),polished,iterations,ancillary_pressure:b.sat.pressure,model:"IAPWS-95-R6-95-2018-coexistence",status:"resolved-equal-pressure-gibbs"})
 }

@@ -84,7 +84,9 @@ def validate_runtime():
     code="""import {iapws95Coexistence as c} from './js/iapws95-water.js';
     const ts=[273.16,...Array.from({length:100},(_,i)=>273.16+i*.3),
       ...Array.from({length:50},(_,i)=>273.16+10**(-10+i/10))];
-    console.log(JSON.stringify(ts.map(t=>{const a=c(t);return [t,a.liquid.rho,a.vapour.rho,a.pressureComparisonTolerance]})))"""
+    const fine=Array.from({length:2001},(_,i)=>273.16+.1*i/2000);
+    const selected=fine.map(t=>c(t)).filter(a=>a.polished);
+    console.log(JSON.stringify([...ts.map(t=>c(t)),...selected].map(a=>[a.T,a.liquid.rho,a.vapour.rho,a.pressureComparisonTolerance])))"""
     root=Path(__file__).resolve().parent.parent
     values=json.loads(subprocess.check_output(['node','--input-type=module','-e',code],cwd=root,text=True))
     largest=0.
