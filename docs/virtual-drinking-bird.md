@@ -1,0 +1,34 @@
+# Virtual evaporative engine — drinking-bird reference
+
+This backend is a **normalized synthetic** energy-accounting demonstration for #33, not a real apparatus simulation or construction guide. It illustrates how evaporation can maintain a temperature gradient, which permits finite-reservoir energy transfer and the release of stored mechanical potential. The physical principle is discussed by Güémez et al., American Journal of Physics 71 (2003), DOI [10.1119/1.1603272](https://doi.org/10.1119/1.1603272). No material, chemical, equipment dimensions, pressure operations or empirical parameter values are taken from that apparatus.
+
+## Model and conventions
+
+Thermal state variables are normalized positive temperatures in [0.25,4], capacities [0.1,10], conductance [0,10], ambient [0.5,2]. Source functions reject nonfinite/out-of-range state and thermal trajectories. External wet inventory is [0,100], relative humidity [0,1]. The model uses a normalized evaporation rate proportional to (1-RH), independent of temperature, not an empirical mass-transfer law. It vanishes when dry or saturated. The step splits at inventory exhaustion; if its requested decrement cannot be stored to relative 1e-8, both mass and latent sink are frozen and an explicit flag is returned.
+
+The thermal equation is $C\dot T=K(A-T)-L$, where (L) is the constant nonnegative evaporation energy sink during each segment. Positive bath heat enters, and evaporation/work/damping leave the system. With $z=Kt/C$, the exact mathematical change is $\Delta T=t[K(A-T)-L]\phi_1(z)/C$, $\phi_1(z)=(1-e^{-z})/z$ with removable zero limit. The runtime retains the stored-input rate residual using split products and compensated sums; the displayed endpoint may round to its initial value even while the independently computed temperature change is nonzero. The signed bath heat is evaluated separately. Near cancellation it has a raw finite diagnostic and a nullable authoritative value; step/trace flags propagate unresolved segment signs and guard cancellation relative to the sum of absolute bath contributions. Cumulative raw sums remain energy ledger diagnostics, not independently exact net bath-heat signs.
+
+Sensible irreversible entropy is the positive integral $\int K(A-T)^2/(AT)\,dt$, evaluated by fixed composite eight-point Gauss quadrature with at least 16 panels and relaxation-width at most 0.25. This is tested numerically, not rigorously bounded for all floating-point input. It excludes evaporative mass/entropy, actual fluid mixing, frictional details and phase chemistry. Damping delivered to the common bath adds (D/A). Therefore the reported partial entropy is not the full entropy budget of a real engine.
+
+Pressure is a synthetic dimensionless monotone reference $p(T)=\exp(\kappa(T-1))$, not a vapor pressure or safe operating value. The forward drive transfers a fraction of the reversible entropy required to bring finite nodes to the same temperature:
+$s_{eq}=C_h C_b\log(T_b/T_h)/(C_h+C_b)$;
+$s=s_{eq}(1-\exp[-r t\kappa(T_b-T_h)])$ when $T_b>T_h$.
+Then $T'_h=T_h\exp(s/C_h)$, $T'_b=T_b\exp(-s/C_b)$. The exact reversible thermal energy decrease funds the raised-liquid potential. Runtime accepts work only when its actual stored change is positive and agrees with a stable analytic estimate to relative 1e-7; otherwise it freezes the unresolved drive. This deliberately suppresses microscopic heat transfers near equilibrium rather than creating phantom work. Initial heat imbalance can supply finite work even with evaporation shut off. No perpetual motion, actual pressure, water uptake, torque, geometry, continuous trajectory, efficiency or real cycle period is modeled.
+
+The hybrid states are upright and tipped. At the end of a forward split step, potential reaching a threshold is released exactly into output (W) and damping (D). Tipped dwell is a label for a fixed synthetic time, followed by zero-energy reset; there is no free reset. The threshold bracket is a discrete observation interval, not a resolved continuous crossing. Steps are zero or [1e-8,0.2] and traces at most 4096 steps. Parameter choices can leave the admitted thermal domain, producing an explicit error. The finite step operator order is thermal then reversible then threshold; time refinement is useful but does not establish a convergent real mechanical period.
+
+The first-law ledger (rounded residual reported and bounded at every step) is:
+`deltaEnergy = ambientHeatHead + ambientHeatBody − evaporationOut − workOut − dampingOut`,
+including both thermal and mechanical potential. The external inventory separately obeys `wetInitial − wetFinal = evaporated`. Raw heat and rounded residuals are diagnostic, not certified FP identities.
+
+## APIs and evidence
+
+JavaScript `js/virtual-drinking-bird.js`: `virtualBirdThermalNode`, `virtualBirdPressureReference`, `virtualBirdReversibleDrive`, `virtualBirdDefaults`, `virtualBirdInitial`, `virtualBirdStep`, `virtualBirdTrace`. Rust equivalents in `thermokit::virtual_drinking_bird` use typed inputs, errors and optional authoritative bath heat. Both expose the per-step ledger, event brackets, drive state and uncertainty flags. No UI route or production build is added.
+
+- `node --test tests/virtual-drinking-bird.test.mjs` and pinned Rust integration test verify the numerical APIs, edge cases and shared 270 high-precision fixtures, including tuned near-steady cancellation, stiff thermal relaxation and four independent hybrid traces. The four reference curves match event counts and discrete times; guard-induced drift is explicitly tolerated at 2e-5 for state/output (1e-9 absolute floor) and 5e-4 for cumulative individual bath heat. These are limited reference observations, not global error bounds.
+- `python3 oracle/virtual_bird_reference.py`: independent 100-digit mpmath reference and five SymPy exact identities; `julia --startup-file=no oracle/virtual_bird_reference.jl`: independent 384-bit exact-form thermal and event references (including a distinct analytic entropy integral).
+- `lean/ThermoKit/VirtualDrinkingBird.lean`: exact rational wet use, first-law, positive entropy density, reversible energy identity, threshold and reset algorithms with proved conditional conservation/positivity/no-drive properties. This is not a proof of the transcendental implementation, empirical model or floating-point arithmetic.
+- `wolfram/VirtualDrinkingBird.wl` and `wolfram/CheckVirtualBird.wls`: independent exact-form source, **Wolfram runtime unrun**.
+- Scalar sequential state and small quadrature: no GPU/SIMD implementation or unmeasured performance claim. Independent ensembles could be a later acceleration target.
+
+Further work: validated real-fluid evaporation and flow, a physical mechanical and reset model, uncertainty, richer equilibrium/material treatment, design-only private UI review. No production lab, deployment or merge follows from this draft.
