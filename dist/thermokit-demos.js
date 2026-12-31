@@ -4946,12 +4946,22 @@ const { radius: r, powerRod, displacerRod, powerBore, displacerBore, hotGap, col
 const swept = .6; // m³/kg in the displacer tube (600 mL for 1 g)
 const powerSweep = swept*(powerBore/displacerBore)**2;
 
-function slider(theta, length) {
-  // Positive travel is towards the wheel. x = pin x minus the
-  // axial projection of the rod. Return travel and d(travel)/dθ.
-  const c = Math.cos(theta), s = Math.sin(theta);
-  const dx = Math.sqrt(length**2 - (r*s)**2);
-  return [(length + r - r*c - dx)/(2*r), .5*s*(1 + r*c/dx)];
+// Shared normalized slider travel and derivative for any valid crank radius.
+// The rationalized projection loss and sin² half-angle avoid endpoint
+// cancellation. The native horizontal engine and pancake use this helper.
+function gammaSlider(theta,length,radius=r) {
+  if(!Number.isFinite(theta)||!Number.isFinite(length)||!Number.isFinite(radius)||radius<1e-12||length>1e12||length<=radius||Math.abs(theta)>1e6)
+    throw new RangeError("Invalid gamma crank geometry");
+  const c=Math.cos(theta),s=Math.sin(theta),dx=Math.sqrt(length**2-(radius*s)**2);
+  return [Math.sin(theta/2)**2+radius*s*s/(2*(length+dx)),.5*s*(1+radius*c/dx)];
+}
+// R*amount or specific gas constant, in consistent P·V/T units.
+function gammaTwoZonePressure(charge,hotVolume,coldVolume,hot,cold){
+  if(![charge,hotVolume,coldVolume,hot,cold].every(x=>Number.isFinite(x)&&x>0))
+    throw new RangeError("Invalid gamma pressure state");
+  const p=charge/(hotVolume/hot+coldVolume/cold);
+  if(!Number.isFinite(p)||p<=0)throw new RangeError('Unrepresentable gamma pressure');
+  return p;
 }
 
 // Refine the largest and smallest sampled values, including near wraparound.
@@ -4976,10 +4986,10 @@ function gammaStirling({hot=900, cold=300, lead=90, inertia=.08, regeneration=80
   const phase = lead*turn/360, epsilon = regeneration/100;
   const vMin = swept*(1+(hotGap+coldGap)/(2*r)) + powerSweep*(powerGap+duct)/(2*r);
   function state(theta) {
-    const [power,dp] = slider(theta,powerRod);
-    const [displacer,dd] = slider(theta+phase,displacerRod);
+    const [power,dp] = gammaSlider(theta,powerRod);
+    const [displacer,dd] = gammaSlider(theta+phase,displacerRod);
     const v = vMin+powerSweep*power, vHot = swept*(displacer+hotGap/(2*r)), vCold = v-vHot;
-    const P = R/(vHot/hot + vCold/cold);
+    const P = gammaTwoZonePressure(R,vHot,vCold,hot,cold);
     const hotMass = P*vHot/(R*hot);
     // The cold port carries the change in gas mass inside the power bore.
     const powerMass = P*powerSweep*(power+powerGap/(2*r))/(R*cold);
@@ -5057,7 +5067,7 @@ function gammaStirling({hot=900, cold=300, lead=90, inertia=.08, regeneration=80
     W, Q:W, heat, rejected:heat-W, efficiency:W/heat, carnot };
 }
 
-return {linkage, gammaStirling};
+return {linkage, gammaSlider, gammaTwoZonePressure, gammaStirling};
 })();
 // labs/orbit.js
 const module51 = (() => {
