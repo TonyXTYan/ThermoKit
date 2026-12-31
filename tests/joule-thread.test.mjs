@@ -43,8 +43,8 @@ test("Every scene goes on in another thread exactly as it would have here", () =
   }
 });
 
-test("The page has the box as the thread left it, and every reading in between", () => {
-  const { far, turn } = pair(), run = start("kettle", { W: 80, H: 72, seed: 4 }), alone = start("kettle", { W: 80, H: 72, seed: 4 }), sensors = sensorsOf(undefined, run).map((it, n) => ({ ...it, id: n + 1 }));
+for (const name of ["kettle", "moka"]) test(`The page has the box as the thread left it, and every reading in between in ${name}`, () => {
+  const { far, turn } = pair(), run = start(name, { W: 80, H: 72, seed: 4 }), alone = start(name, { W: 80, H: 72, seed: 4 }), sensors = sensorsOf(undefined, run).map((it, n) => ({ ...it, id: n + 1 }));
   far.take(run, sensors);
   let steps = 0;
   for (let k = 0; k < 40 && steps < 60; k++) {

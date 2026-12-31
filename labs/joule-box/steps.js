@@ -1,4 +1,5 @@
 // One step of a box as the page sees it, whichever thread it is in: { t, clock, before, after, burst, now }, with what every sensor reads after it.
+import { samplePot } from "./brew.js";
 import { KINDS } from "../../js/joule-sensors.js";
 
 /** The readings of all sensors now: { id, x, y, value } with where each one is, in squares. */
@@ -10,5 +11,5 @@ export function stepped(run, sensors, heat = () => {}) {
   heat();
   run.step();
   const burst = box.events.find((it) => it.kind === "burst");
-  return { t: box.heatTime, clock: box.t, before, after: box.touched, burst: burst ? burst.strain : 0, now: readings(run, sensors) };
+  return { t: box.heatTime, clock: box.t, before, after: box.touched, burst: burst ? burst.strain : 0, now: readings(run, sensors), ...(run.cup ? { pot: samplePot(run) } : {}) };
 }

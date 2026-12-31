@@ -59,6 +59,7 @@ also saves the selected plot and playback position.
 
 The [Joule Box](https://tonyxtyan.github.io/ThermoKit/lab/joule-box/) has a page of its own and is not in the offline file.
 It is a box of squares that hold real mass and energy: pour lava on ice, burst a sealed pot, or build something yourself.
+In the [moka pot](https://tonyxtyan.github.io/ThermoKit/lab/joule-box/?scene=moka), compare the pressure at two powers and see when the first coffee arrives.
 [Its guide](docs/joule-box.md) says what is exact in it and what isn't.
 
 ### Statistical mechanics

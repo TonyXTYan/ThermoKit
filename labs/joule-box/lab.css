@@ -36,6 +36,29 @@
 #lab .lab-tools #tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #lab .lab-tools #palette { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 #lab .lab-tools .tools button { min-height: 52px; padding: 5px 1px 3px; font-size: 12.5px; }
+/* Keep all six time controls on one row in a phone's sticky picture. The play button has its own accessible name. */
+@container (max-width: 510px) {
+  #lab .bar { gap: 4px; padding: 6px; }
+  #lab .bar .speed { width: 60px; padding-inline: 2px; }
+  #lab .bar .clock { order: 0; min-width: 4.2em; font-size: 14px; }
+}
+@container (max-width: 370px) {
+  #lab .bar { gap: 2px; padding-inline: 2px; }
+  #lab .bar .play { min-width: 44px; }
+  #lab .bar .play span { display: none; }
+}
+/* A fixed gauge at the boiler, even if every movable sensor is taken away. */
+#brew { margin: 14px 0 10px; font-variant-numeric: tabular-nums; }
+#brew .boiler { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; }
+#brew #boiler-p { font-weight: 600; color: var(--accent); }
+#brew-trace { display: block; width: 100%; height: 134px; margin-block: 6px; }
+#brew .pot-readings { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin: 0; padding-block: 8px; border-block: 1px solid var(--line); }
+#brew dt { font-size: 0.84rem; color: var(--soft); }
+#brew dd { margin: 0; font-weight: 600; white-space: nowrap; }
+#brew :is(#brew-key, #brew-event) { font-size: 0.9rem; }
+#brew #brew-key { color: var(--soft); }
+#brew #compare-pot { width: 100%; margin-top: 8px; }
+#lab .line a { color: var(--accent); }
 /* --- the Academic style of the page: this lab's own rows are as low as those of the shared panel, and only for a mouse or trackpad --- */
 @media (pointer: fine) {
   [data-look="academic"] #lab :is(.panel, .lab-tools) .tools button { min-height: 44px; padding: 3px 1px 2px; font-size: 12.5px; line-height: 1.2; }

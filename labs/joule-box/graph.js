@@ -46,13 +46,13 @@ export function runs(trace, id) {
 }
 
 /** Readings against time: the mean since the last point as the line, and behind it all that was read in between, from the lowest to the highest. `goal` is what was worked out beforehand, one number or a range of two. */
-export function chart(sheet, trace, sensors, { of, unit, least, goal = [] }, { ink, line, pens }) {
+export function chart(sheet, trace, sensors, { of, unit, least, goal = [], event = null }, { ink, line, pens }) {
   const g = sheet.getContext("2d"), d = Math.min(devicePixelRatio || 1, 2), w = sheet.clientWidth, h = sheet.clientHeight;
   if (!w) return;
   if (sheet.width !== Math.round(w * d) || sheet.height !== Math.round(h * d)) { sheet.width = Math.round(w * d); sheet.height = Math.round(h * d); }
   g.setTransform(d, 0, 0, d, 0, 0);
   g.clearRect(0, 0, w, h);
-  const lines = sensors.map((it) => runs(trace, it.id).map((run) => run.map(([t, v]) => [t, of(v.mean), of(v.low), of(v.high)])));
+  const lines = sensors.map((it) => runs(it.trace ?? trace, it.id).map((run) => run.map(([t, v]) => [t, of(v.mean), of(v.low), of(v.high)])));
   let from = Infinity, to = -Infinity;
   for (const v of [...goal, ...lines.flat(2).map((it) => it[1])]) { from = Math.min(from, v); to = Math.max(to, v); }
   if (!(to >= from)) return;
@@ -62,17 +62,18 @@ export function chart(sheet, trace, sensors, { of, unit, least, goal = [] }, { i
   const [low, high, by] = ticks(from, to, least), digits = Math.max(0, Math.ceil(-Math.log10(by) - 1e-9) + (Math.abs(by * 10 ** Math.ceil(-Math.log10(by)) % 1) > 1e-6 ? 1 : 0));
   g.font = "13px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif";
   const words = (v) => minus(v.toFixed(digits)).replace(/^−(0\.?0*)$/, "$1"), rows = Math.round((high - low) / by);
-  const left = 8 + Math.max(...Array.from({ length: rows + 1 }, (_, n) => g.measureText(words(low + n * by)).width)), bottom = h - 24, top = 24, right = w - 10, end = Math.max(trace.at(-1)?.t ?? 0, 20);
+  const left = 8 + Math.max(...Array.from({ length: rows + 1 }, (_, n) => g.measureText(words(low + n * by)).width)), bottom = h - 24, top = 24, right = w - 10, end = Math.max(20, ...sensors.map((it) => (it.trace ?? trace).at(-1)?.t ?? 0));
   const y = (v) => bottom - (v - low) / (high - low) * (bottom - top), x = (t) => left + t / end * (right - left);
   g.fillStyle = ink; g.strokeStyle = line; g.lineWidth = 1; g.textBaseline = "middle"; g.textAlign = "right";
   for (let n = 0; n <= rows; n++) { const v = low + n * by, at = Math.round(y(v)) + 0.5; g.beginPath(); g.moveTo(left, at); g.lineTo(right, at); g.stroke(); g.fillText(words(v), left - 6, at); }
   g.textBaseline = "alphabetic"; g.textAlign = "left"; g.fillText(unit, 0, 12); g.fillText("0", left, h - 6);
-  g.textAlign = "right"; g.fillText(end >= 180 ? `${(end / 60).toFixed(0)} min of heating` : `${end.toFixed(0)} s of heating`, right, h - 6);
+  g.textAlign = "right"; g.fillText(end >= 180 ? `${(end / 60).toFixed(1)} min of heating` : `${end.toFixed(0)} s of heating`, right, h - 6);
   if (goal.length === 2) { g.globalAlpha = 0.25; g.fillRect(left, y(goal[1]), right - left, y(goal[0]) - y(goal[1])); g.globalAlpha = 1; }
   if (goal.length) { g.setLineDash([5, 4]); g.strokeStyle = ink; g.beginPath(); g.moveTo(left, y(goal[0])); g.lineTo(right, y(goal[0])); g.stroke(); g.setLineDash([]); }
   g.save(); g.beginPath(); g.rect(left, top - 2, right - left + 2, bottom - top + 4); g.clip();
   g.lineWidth = 2; g.lineJoin = "round";
   lines.forEach((its, n) => {
+    g.setLineDash(sensors[n].dashed ? [5, 4] : []);
     g.strokeStyle = g.fillStyle = pens[n];
     g.globalAlpha = 0.28;
     for (const run of its) if (run.length > 1) {
@@ -87,5 +88,15 @@ export function chart(sheet, trace, sensors, { of, unit, least, goal = [] }, { i
       g.beginPath(); run.forEach(([t, v], k) => (k ? g.lineTo(x(t), y(v)) : g.moveTo(x(t), y(v)))); g.stroke();
     }
   });
+  if (event !== null) {
+    g.strokeStyle = ink; g.lineWidth = 1.5; g.setLineDash([2, 3]);
+    g.beginPath(); g.moveTo(x(event), top); g.lineTo(x(event), bottom); g.stroke();
+  }
   g.restore();
+  if (event !== null) {
+    g.fillStyle = ink;
+    const text = "First coffee", half = g.measureText(text).width / 2;
+    g.textAlign = "center";
+    g.fillText(text, Math.max(left + half, Math.min(right - half, x(event))), 12);
+  }
 }

@@ -9,6 +9,31 @@ It is a box of squares, like the falling-sand games, in which every square holds
 [js/joule-data.js](../js/joule-data.js) holds the material data with their sources and
 [js/joule-scenes.js](../js/joule-scenes.js) the scenes. [js/joule-sensors.js](../js/joule-sensors.js) says what thermometers and pressure sensors read. The page is in [labs/joule-box](../labs/joule-box).
 
+## When will the coffee arrive?
+
+Open the [moka pot](https://tonyxtyan.github.io/ThermoKit/lab/joule-box/?scene=moka). Watch the water climb
+inside the narrow pipe as the gas above the water warms. Look at the temperature in the boiler when the first
+coffee reaches the upper pot. Did the water need to boil?
+
+Choose **Compare at 2.5 kW**. The same pot starts again, with the same grid and random seed. The dashed line
+keeps the previous pressure trace. Look for the first coffee on the second run and compare the two times.
+**Undo** brings back the first run. Strokes you made by hand are part of the old run and are not repeated.
+
+- **Boiler pressure** is absolute, in atmospheres. The line follows the mean over each group of readings.
+  The band spans the lowest to the highest. Both the gauge above the water and the thermometer below it
+  keep their original positions for these readings, even if you move the instruments on the picture.
+- **Water in cup** counts water in the collecting area, excluding the column. **Strength** is the mass of
+  dissolved coffee per 100 units of water mass, averaged over that water. It can change as more water arrives.
+- **First coffee** marks the first step with both water and dissolved coffee in the collecting area.
+  The graph and the arrival time use the [heat clock](#the-heat-clock). The plate turns off a little later,
+  once enough water has come over. The clock below the picture measures motion.
+
+A link carries the initial random seed of a fresh pot. **Start over** keeps that seed and clears the trace.
+The box can have a different shape on a different screen.
+The earlier trace stays on the page. A saved box has no history, so opening it starts a new trace with no
+claim about when coffee first arrived. The [instrument checks](../tests/joule-brew.test.mjs) cover these
+measurements and the [whole-pot tests](../tests/joule-moka.test.mjs) follow a brew from cold.
+
 ## What is exact, and what isn't
 
 A square is 1 cm wide, 1 cm high and 10 cm deep. It holds at most one kind of solid or liquid of mass $m$,
@@ -249,7 +274,10 @@ Because of the second one the heat clock slows down while much vapour forms, to 
 At 1× everything is to scale. **Same heat, two boxes** runs like that.
 
 **Heat** and **Cool** give or take 300 W to 100 kW, on the clock of heat, shared out over all solid and liquid squares under a brush of 1 to 40 cm. So a wider brush warms more and each square less. The energy count has all of it.
-However strong it is, no square changes by more than about 50 K in one step, and the brush leaves alone what is above 2600 K or below 60 K.
+The brush limits the energy it gives or takes in a step to the current heat capacity of each square times 50 K.
+It skips heating a square already at or above 2600 K and cooling one already at or below 60 K. These tests
+come before the transfer. The last stroke can cross the threshold, and motion, mixing and reactions during
+the step can change the temperature further. The energy account uses the amount actually transferred.
 
 **Pressure +** lets air in from a line at the temperature outside, and **Pressure −** lets gas out, in every square of gas under the brush. Their strength, 0.1 to 30 atm/s, is how fast the pressure rises
 where the gas can't get away. In the open it makes a wind instead. On the way down it works as a vacuum pump does, which takes the same volume every second: the pressure falls that fast at 1 atm, and by the same share each second below that. A kilogram brings or takes its enthalpy, $h=u+p/\rho$. So a shut box warms while it is filled, and what stays behind cools while it is emptied:

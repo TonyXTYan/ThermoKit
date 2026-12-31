@@ -9,6 +9,7 @@ import { KINDS, MOST, place as put, pressureAt, rescaled, sensorsOf, written } f
 import { fullness } from "../../js/joule-bed.js";
 import { read as unpack, write as pack } from "../../js/joule-file.js";
 import { LARGEST, POWERS, RUSHES, blow } from "./brush.js";
+import { Brew, samplePot } from "./brew.js";
 import { Far } from "./far.js";
 import { chart, label, marker } from "./graph.js";
 import { INKS, act } from "./hands.js";
@@ -33,6 +34,7 @@ let name = scenes.some((it) => it.name === asked.get("scene")) ? asked.get("scen
 /** What was chosen by hand in place of the scene's own. It holds until another scene comes. */
 let set = settings(asked, scenes.find((it) => it.name === name));
 let look = "", ink = "heat", playing = true, run, sensors = [], logs = null, pointer = null, drawing = false, changed = false, past = [];
+let brew = null;
 let panel, shape = "", place = { z: 1, x: 0, y: 0 }, picture, pixels, glowing, glowPixels, soft, backdrop = null, owed = 0, before = 0;
 /** The brushes that give or take as long as they are down, and which way. How strong each kind is, as a place in its list. */
 const GIVES = { heat: ["heat", 1], cool: ["heat", -1], blow: ["air", 1], suck: ["air", -1] }, STRENGTHS = { heat: POWERS, air: RUSHES }, strength = { heat: 2, air: 3 };
@@ -81,21 +83,26 @@ function describe(i) {
 // --- a scene ---------------------------------------------------------------------------------------------------------
 
 /** Another box: the scene `next` with the settings `to`. The one that was here goes on the pile first, with the settings that it had. */
-function open(next = name, to = set, anew = false) {
+function open(next = name, to = set, anew = false, repeat = null) {
   if (run && (changed || run.box.steps > 0)) remember(false);
   if (anew) look = "";
   name = next; set = to;
   const scene = known();
-  run = start(name, { ...wanted(), fine: sizes(set, scene).fine, seed: 1 + Math.floor(Math.random() * 1e9), ...(set.heat ? { heatRate: set.heat } : {}) });
+  const initial = !run && name === "moka" ? Number(asked.get("seed")) : 0;
+  // Starting over or refitting the same pot keeps its initial random choices. Visiting another scene starts fresh.
+  const same = !anew && name === "moka" ? brew?.start?.seed : null;
+  const seed = same ?? (Number.isInteger(initial) && initial > 0 && initial <= 1e9 ? initial : 1 + Math.floor(Math.random() * 1e9));
+  run = start(name, { ...(repeat?.start ?? wanted()), fine: sizes(set, scene).fine, seed, ...(set.heat ? { heatRate: set.heat } : {}) });
   const { box } = run;
   if (set.plate !== undefined) box.platePower = set.plate;
   if (set.load !== undefined) weigh();
   if (set.edge) box.walls(set.edge);
   box.begin();
+  brew = run.cup ? new Brew(run, seed, repeat?.comparison()) : null;
   sensors = sensorsOf(set.sensors, run).map(numbered);
   logs = blank();
   look = look || scene.look || "matter";
-  changed = false;
+  changed = !!repeat; // a comparison keeps the original box, even if a phone turns
   shown();
 }
 const known = () => scenes.find((it) => it.name === name);
@@ -115,6 +122,9 @@ function shown() {
   since = null;
   panel.called(scene.title);
   $("try").textContent = scene.try;
+  $("brew").hidden = !brew;
+  $("make-coffee").parentElement.hidden = !!brew;
+  $("compare-pot").hidden = !brew?.start;
   $("view").value = look;
   $("labels").value = set.labels ?? "";
   pace.anew(); lagging();
@@ -132,7 +142,7 @@ function shown() {
 }
 /** The box as it is goes on the pile that Undo takes from: only a hold on it when another takes its place, and a copy before a stroke. */
 function remember(copy) {
-  past.push({ run, sensors, logs: copy ? logs.map((it) => it.copy()) : logs, changed, look, set, foreseen: run.foreseen, saved: copy ? run.box.save() : null, taps: run.taps.map((it) => it.left) });
+  past.push({ run, sensors, brew: copy && brew ? brew.copy() : brew, logs: copy ? logs.map((it) => it.copy()) : logs, changed, look, set, foreseen: run.foreseen, saved: copy ? run.box.save() : null, taps: run.taps.map((it) => it.left) });
   if (past.length > 12) past.shift();
   panel.buttons.undo.disabled = false;
 }
@@ -147,7 +157,7 @@ function undo() {
   if (!it) return;
   if (it.alone) { panel.buttons.undo.disabled = !past.length; sensors = it.sensors; set = settled(set, { sensors: it.was }); point(); draw(); read(); return; }
   const { labels } = set; // how the picture is shown isn't what Undo is about
-  ({ run, sensors, logs, changed, look, set } = it);
+  ({ run, sensors, logs, brew, changed, look, set } = it);
   set = settled(set, { labels });
   run.foreseen = it.foreseen;
   if (it.saved) run.box.load(it.saved);
@@ -423,6 +433,12 @@ function note(time, now) {
 function point() { note({ t: run.box.heatTime, clock: run.box.t }, readings(run, sensors)); for (const log of logs) log.close(); }
 function plot() {
   const css = getComputedStyle($("lab")), colours = { ink: css.getPropertyValue("--soft"), line: css.getPropertyValue("--line"), pens: marker.pens(document.documentElement.dataset.theme === "light") };
+  if (brew) {
+    const series = [{ id: 0 }];
+    if (brew.previous) series.unshift({ id: 0, trace: brew.previous.points, dashed: true });
+    const pens = brew.previous ? [colours.ink, colours.pens[0]] : [colours.pens[0]];
+    chart($("brew-trace"), brew.points(), series, { of: (p) => p / ATM, unit: "atm", least: 0.02, event: brew.first }, { ...colours, pens });
+  }
   for (const [kind, sheet] of Object.entries(graphs)) {
     const its = sensors.filter((it) => it.kind === kind);
     if (!its.length || sheet.hidden) continue;
@@ -430,6 +446,24 @@ function plot() {
     chart(sheet, logs[0].points, its, kind === "t" ? { of: (T) => T - K, unit: "°C", least: 10, goal } : { of: (p) => p / ATM, unit: "atm", least: 0.02, goal }, colours);
   }
 }
+// The clock in the bar is for motion. All times beside the graph use the heat clock.
+function showBrew() {
+  const { pressure, temperature, water, coffee } = samplePot(run);
+  const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+  put("boiler-p", pressure === null ? "No reading" : atm(pressure));
+  put("boiler-t", temperature === null ? "—" : celsius(temperature));
+  put("cup-water", water >= 1 ? `${water.toFixed(2)} kg` : water > 0 ? grams(water) : "0 g");
+  put("cup-strength", water > 0 ? `${(100 * coffee / water).toFixed(1)}%` : "—");
+  const watts = run.box.platePower;
+  const state = !watts ? "Plate off" : `${watts < 0 ? "Cooling" : "Heating"} set to ${Math.abs(watts) / 1000} kW`;
+  put("brew-event", brew.first !== null ? `First coffee at ${brew.first.toFixed(1)} s of heating · ${state.toLowerCase()}` :
+    brew.start ? `${state} · Waiting for coffee` : "Readings since opening the box");
+  $("brew-key").hidden = !brew.previous;
+  if (brew.previous) put("brew-key", `Dashed line · started at ${brew.previous.power / 1000} kW` + (brew.previous.first === null ? "" : ` · first coffee at ${brew.previous.first.toFixed(1)} s`));
+  $("compare-pot").disabled = !run.box.steps;
+  put("compare-pot", `Compare at ${otherPower() / 1000} kW`);
+}
+const otherPower = () => (set.plate ?? brew.power) === 2500 ? 5000 : 2500;
 let last = 0;
 function read(force = true) {
   const { box } = run, now = performance.now();
@@ -452,6 +486,7 @@ function read(force = true) {
     + `<dt>It holds, above 25 °C</dt><dd></dd>` + [["as warmth", s.warmth], ["as melting and boiling", s.latent], ...(s.fuel > 1 ? [["as fuel", s.fuel]] : []), ["as motion and height", s.moving]].map(([w, v]) => `<dt>&emsp;${w}</dt><dd>${joules(v)}</dd>`).join("");
   $("check").textContent = `Unaccounted for: ${Math.abs(e.error) < 1e-3 ? "less than 0.001 J" : joules(Math.abs(e.error))}.`;
   law(e);
+  if (brew) showBrew();
   list();
   plot();
 }
@@ -473,7 +508,7 @@ const say = (words) => panel.say(words);
 // --- what leaves the lab and comes back ------------------------------------------------------------------------------
 
 /** What goes into a link to the lab as it stands. The panel has the page's style in it already. */
-const link = () => new URLSearchParams({ scene: name, ...linked(set, run.scene), ...panel.link(), ...worn(document.documentElement.dataset) }).toString();
+const link = () => new URLSearchParams({ scene: name, ...(brew?.start ? { seed: brew.start.seed } : {}), ...linked(set, run.scene), ...panel.link(), ...worn(document.documentElement.dataset) }).toString();
 const save = () => pack(run, { settings: Object.fromEntries(new URLSearchParams(linked({ ...set, sensors: written(sensors, run.box) }, run.scene))), look });
 /** A box from a file. All of it is made ready first, so a file that turns out to be wrong anywhere leaves the box that is here as it was. */
 async function bring(text) {
@@ -481,6 +516,7 @@ async function bring(text) {
   up(drawing);
   remember(false);
   run = other; set = to;
+  brew = run.cup ? new Brew(run) : null;
   look = [...$("view").options].some((o) => o.value === page.look) ? page.look : "matter";
   sensors = its.map(numbered);
   logs = blank();
@@ -506,9 +542,10 @@ $("log").addEventListener("click", async () => {
 function tick() { took([stepped(run, sensors, () => blast(run.box.dt))]); }
 /** What the page makes of steps that are done, here or in the other thread. */
 function took(steps) {
-  for (const { t, clock: fallen, before, after, burst, now } of steps) {
+  for (const { t, clock: fallen, before, after, burst, now, pot } of steps) {
     steady.begin(before);
     note({ t, clock: fallen }, now);
+    if (pot) brew.take(t, fallen, pot);
     steady.take(now, after);
     if (burst) say(`The glass burst at ${(burst / ATM).toFixed(1)} atm over the air outside`);
   }
@@ -543,13 +580,22 @@ function frame(now) {
   if (news || drawn !== pointer) { draw(); drawn = pointer; }
   read(false);
 }
-const play = () => { far.leave(); pace.anew(); playing = !playing; panel.playing(playing); };
+const play = () => { far.leave(); pace.anew(); lagging(); playing = !playing; panel.playing(playing); };
 
 // --- controls --------------------------------------------------------------------------------------------------------
 
 /** Something was chosen by hand for the box that is here. */
 const choose = (what) => { set = settled(set, what); changed = true; };
 const visit = (next) => open(next, fresh(set), true);
+$("make-coffee").addEventListener("click", (e) => {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  visit("moka");
+  $("lab").querySelector(".which .name").focus({ preventScroll: true });
+});
+$("compare-pot").addEventListener("click", () => {
+  if (brew?.start) open(name, settled(set, { plate: otherPower() }), false, brew);
+});
 const turn = (by) => visit(scenes[(scenes.findIndex((it) => it.name === name) + by + scenes.length) % scenes.length].name);
 const swatches = (rows) => rows.map(([id, words, colour]) => `<button type="button" data-ink="${id}"><i style="background:${colour}"></i>${words}</button>`).join("");
 $("tools").innerHTML = swatches(TOOLS);

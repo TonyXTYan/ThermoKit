@@ -104,6 +104,20 @@ test("The heat gun warms all of its way, gives what it says, and never more than
   assert.ok(Math.min(...up()) < -20 && Math.min(...up()) > -55, `${Math.min(...up())} K`);
 });
 
+test("The heat brush checks the initial temperature and accounts for a final stroke across the threshold", () => {
+  const box = new JouleBox({ W: 20, H: 20, open: false }), i = box.at(10, 10), at = { x: 10.5, y: 10.5 };
+  box.gas(i, box.air, 2590, box.outside(i));
+  box.begin();
+  const allowed = 50 * box.cap[i];
+  heatAlong(box, at, at, 0.5, 1e9);
+  const warmed = box.T[i];
+  assert.ok(warmed > 2600 && warmed < 2650);
+  assert.ok(Math.abs(box.energyCount().heat - allowed) < 1e-8);
+  heatAlong(box, at, at, 0.5, 1e9);
+  assert.equal(box.T[i], warmed, "the next stroke leaves the hot square alone");
+  assert.ok(Math.abs(box.energyCount().error) < 1e-8);
+});
+
 test("The widest and strongest brush for heat and cold loses no energy and leaves nothing at 0 K, whatever the squares", () => {
   const most = Math.max(...POWERS);
   for (const fine of [1, 2, 3, 4]) for (const power of [most, -most]) {
@@ -221,6 +235,7 @@ test("The page says when the box is slower than the clock, and stops when it isn
   const pace = new Pace(), go = (seconds, rate, asked = 1) => { for (let t = 0; t < seconds; t += 1 / 50) pace.took(1 / 50, rate / 50, asked / 50); return pace.words; };
   assert.equal(go(0.5, 0.1), "", "the first steps are always slow");
   assert.equal(go(5, 0.31), "Runs at 0.3× real time");
+  assert.equal(go(9, 0.001), "Running below 0.01× real time");
   assert.equal(go(8, 0.04), "Runs at 0.04× real time");
   assert.equal(go(9, 0.93), "Runs at 0.9× real time", "it doesn’t come and go at the edge");
   assert.equal(go(9, 1), "");

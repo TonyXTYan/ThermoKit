@@ -202,7 +202,7 @@ export const scenes = [
     },
   },
   {
-name: "moka", group: "Steam and pressure", title: "Moka pot", try: "Warm air and vapour push the water up the funnel and through the coffee. The finer or deeper the grounds, the more pressure that takes. It comes off the heat as soon as the coffee starts to come. With Box at Large there is a bigger pot, in more detail.",
+    name: "moka", group: "Steam and pressure", title: "Moka pot", try: "Watch the water climb the funnel as the gas warms. Will the coffee reach the cup before the water boils? Compare the same pot at a different power.",
     box: { heatRate: 30 }, plate: 5000, least: { W: 52, H: 66 }, squares: "few", fine: 2,
     build(box, { h, c }) {
       const up = (x0, y0, x1, y1, kind, ...more) => box.fill(c + x0, h - y1, c + x1, h - y0, kind, ...more); // from y0 to y1 above the floor
@@ -222,14 +222,20 @@ name: "moka", group: "Steam and pressure", title: "Moka pot", try: "Warm air and
     },
     probes: ({ c }) => [[c - 9, 8], [c - 5, 28], [c - 8, 37]], gauges: ({ c }) => [[c - 13, 24], [c, 23]],
     // When the first quarter of a kilogram has come over the top. A time would depend on the size of the squares: with smaller ones it starts later.
-    until(box, { h, c }, fine) {
-      let kg = 0;
-      for (let y = (h - 63) * fine; y < (h - 35) * fine; y++) for (let x = (c - 16) * fine; x < (c + 16) * fine; x++) if (x < (c - 2) * fine || x >= (c + 2) * fine) { const i = box.at(x, y); if (box.mat[i] === WATER) kg += box.m[i]; }
-      return kg > 0.25;
+    until(box, S, fine) { return this.cup(box, S, fine).water > 0.25; },
+    // Count only what has come over the column. Both masses are in kg. The dissolved solids are a tracer.
+    cup(box, { h, c }, fine) {
+      let water = 0, coffee = 0;
+      for (let y = (h - 63) * fine; y < (h - 35) * fine; y++) for (let x = (c - 16) * fine; x < (c + 16) * fine; x++) {
+        if (x >= (c - 2) * fine && x < (c + 2) * fine) continue;
+        const i = box.at(x, y);
+        if (box.mat[i] === WATER) { water += box.m[i]; coffee += box.brew[i]; }
+      }
+      return { water, coffee };
     },
     // The same pot, larger and with all its parts. Its water, its grounds and its plate grow with its size.
     large: {
-      try: "The same as in the usual pot, with more squares along every length. It starts with hot water, at 90 °C, and comes off the heat as soon as the coffee starts to come. Look at its strength in the cup, square by square: the first coffee is by far the strongest.",
+      try: "This larger pot starts at 90 °C. Watch the strength in the cup as water pushes through the grounds. When is the coffee strongest?",
       from: 11000, exact: true, plate: (S) => Math.min(20, Math.round(5 * potUnit(S) ** 2)) * 1000,
       build(box, S, fine) {
         const u = potUnit(S) * fine;
@@ -239,11 +245,16 @@ name: "moka", group: "Steam and pressure", title: "Moka pot", try: "Warm air and
         }
       },
       probes: (S) => onPot(S, [[-14, 12], [-6, 42], [-12, 55]]), gauges: (S) => onPot(S, [[-16, 34], [0, 34]]),
-      until(box, S, fine) {
+      until(box, S, fine) { return this.cup(box, S, fine).water > 0.5 * potUnit(S) ** 2; },
+      cup(box, S, fine) {
         const u = potUnit(S) * fine;
-        let kg = 0;
-        for (let y = Math.round(box.h - 92 * u); y < box.h - 53 * u; y++) for (let x = Math.round(S.c * fine - 24 * u); x < S.c * fine + 24 * u; x++) if (Math.abs(x + 0.5 - S.c * fine) > 3.4 * u) { const i = box.at(x, y); if (box.mat[i] === WATER) kg += box.m[i]; }
-        return kg > 0.5 * potUnit(S) ** 2;
+        let water = 0, coffee = 0;
+        for (let y = Math.round(box.h - 92 * u); y < box.h - 53 * u; y++) for (let x = Math.round(S.c * fine - 24 * u); x < S.c * fine + 24 * u; x++) {
+          if (Math.abs(x + 0.5 - S.c * fine) <= 3.4 * u) continue;
+          const i = box.at(x, y);
+          if (box.mat[i] === WATER) { water += box.m[i]; coffee += box.brew[i]; }
+        }
+        return { water, coffee };
       },
     },
   },
@@ -329,6 +340,7 @@ export function start(name, { fine = 1, ...set } = {}) {
   const within = (x, y, what) => { for (let b = 0; b < fine; b++) for (let a = 0; a < fine; a++) what(box.at(x * fine + a, y * fine + b)); }; // the squares of a square centimetre
   return {
     scene, box, fine, taps, probes: given(scene.probes, S), gauges: given(scene.gauges, S), foreseen: scene.foresee?.(box) ?? null,
+    cup: scene.cup ? () => scene.cup(box, S, fine) : undefined,
     step() {
       for (const tap of taps) if (tap.left > 0 && box.steps % tap.every === 0) for (let x = tap.x; x < tap.x + tap.w && tap.left > 0; x++) within(x, tap.y, (i) => {
         if (!box.mat[i]) { box.put(i, tap.kind, tap.T, { loose: true }); tap.left -= part; }

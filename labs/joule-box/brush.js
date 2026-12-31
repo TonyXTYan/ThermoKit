@@ -20,7 +20,8 @@ function* places(box, a, b, size) {
 /**
  * Gives a box the heat `q`, or takes it if q < 0, shared out along the way of a round brush of `size` squares from a to b. Each place on the way
  * gives its part to the solids and liquids under the brush. Gas alone takes a fortieth of it, or it would be white-hot at once.
- * However large q is and however long the brush stays over it, no square changes by more than about `most` kelvins, nor goes far past 60 K or 2600 K.
+ * Check 60 K and 2600 K before the stroke. Limit the energy by the current heat capacity times `most` kelvins.
+ * A final stroke can cross a threshold. The rest of the step can change the temperature independently.
  */
 export function heatAlong(box, a, b, size, q, most = 50) {
   const gets = new Map();

@@ -33,7 +33,7 @@ export function write(out, { card, read: more, links }) {
   mkdirSync(join(out, "js"), { recursive: true });
   for (const it of MODULES) cpSync(new URL(`js/${it}.js`, root), join(out, "js", `${it}.js`));
   cpSync(new URL("js/lab-panel/", root), join(out, "js", "lab-panel"), { recursive: true, filter: (it) => !/(README\.md|take\.mjs|pin\.json)$/.test(it) });
-  for (const it of ["lab.js", "draw.js", "settings.js", "brush.js", "graph.js", "log.js", "pace.js", "steady.js", "worn.js", "far.js", "hands.js", "steps.js", "worker.js", "works.js"]) cpSync(new URL(`labs/joule-box/${it}`, root), join(to, it));
+  for (const it of ["lab.js", "brew.js", "draw.js", "settings.js", "brush.js", "graph.js", "log.js", "pace.js", "steady.js", "worn.js", "far.js", "hands.js", "steps.js", "worker.js", "works.js"]) cpSync(new URL(`labs/joule-box/${it}`, root), join(to, it));
   const v = mark([to, join(out, "js"), join(out, "js", "lab-panel")]);
   writeFileSync(join(to, "index.html"), `<!doctype html>
 <html lang="en" ${dress("ThermoKit")}>
@@ -57,7 +57,6 @@ ${read("labs/joule-box/lab.css")}
 ${bar({ kit: "ThermoKit", home: "../../", read: more, look })}
 <main class="lab">
 <h1>${TITLE}</h1>
-<p class="line">${LINE}</p>
 ${read("labs/joule-box/page.html")}
 </main>
 ${below({ kit: "ThermoKit", name: NAME, card, links, read: more })}

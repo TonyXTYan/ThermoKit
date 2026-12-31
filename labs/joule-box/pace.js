@@ -20,6 +20,7 @@ export class Pace {
   /** What to tell the visitor, or nothing while it keeps up. */
   get words() {
     if (!this.slow) return "";
+    if (this.rate < 0.005) return "Running below 0.01× real time";
     const of = (n) => `${n < 0.095 ? n.toFixed(2) : n < 0.95 ? n.toFixed(1) : String(Number(n.toFixed(1)))}×`, due = this.due / this.wall;
     return this.rate < 0.95 ? `Runs at ${of(this.rate)} real time` : `Runs at ${of(this.rate)}, not ${of(due)}`;
   }
