@@ -23,3 +23,18 @@ test('deep finite-bath relaxation retains physical heat-rate tail',()=>{
  const r=exchange({bathCapacityRatio:.2,bathTemperatureRatio:.9,rate:2,duration:100});
  assert.equal(r.status,'complete');assert.equal(r.temperatureDifferenceRatio,null);assert.ok(r.starHeatRate<0&&r.starHeatRate!==0);near(Math.log(Math.abs(r.starHeatRate)),r.logAbsHeatRate,1e-12);assert.equal(r.entropyProductionRate,null);assert.ok(Number.isFinite(r.logEntropyProductionRate));
 });
+
+import {readFileSync} from 'node:fs';
+test('independent 180-digit exact stored model fixtures',()=>{
+ const lines=readFileSync(new URL('../oracle/finite-bath-gravothermal-fixtures.txt',import.meta.url),'utf8').trim().split('\n');
+ for(const line of lines){
+  const [s,c,b,rate,duration,j,ts,tb,entropy,growth,delta,logDelta]=line.split(',').map(x=>x==='-inf'?-Infinity:Number(x));
+  const z=exchange({model:s<0?'virial':'confined',bathCapacityRatio:c,bathTemperatureRatio:b,rate,duration});
+  assert.equal(z.status,'complete',line);
+  for(const [a,e] of [[z.signedExtractedFraction,j],[z.final.starTemperatureRatio,ts],[z.final.bathTemperatureRatio,tb],[z.growthRate,growth]])near(a,e,1e-11);
+  if(z.entropyChangeOverCapacity!==null)near(z.entropyChangeOverCapacity,entropy,1e-9);
+  if(delta!==0&&Math.abs(delta)>1e-300)near(z.temperatureDifferenceRatio,delta,1e-10);
+  if(Number.isFinite(logDelta))near(z.logAbsTemperatureDifference,logDelta,1e-10);
+  else assert.equal(z.logAbsTemperatureDifference,-Infinity);
+ }
+});

@@ -7,3 +7,5 @@ import ThermoKit.Statistics
 import ThermoKit.Finite
 
 import ThermoKit.GravitationalThermodynamics
+
+import ThermoKit.FiniteBathGravothermalExchange
