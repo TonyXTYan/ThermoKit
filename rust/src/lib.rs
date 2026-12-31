@@ -12,6 +12,7 @@ pub mod lattice;
 pub mod quantum_gr;
 pub mod statistics;
 pub mod canonical_thermodynamics;
+pub mod microstates_paramagnet;
 pub mod steam;
 
 /// A non-finite input, invalid model, out-of-domain setting or numerical failure
