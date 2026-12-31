@@ -1,0 +1,9 @@
+Get[FileNameJoin[{DirectoryName[$InputFileName],"PhotonWallPressure.wl"}]];
+r=TestReport[{
+ VerificationTest[VirtualPhotonAxisReference[1,1/4,1,3/4],{1,-1,0,1}],
+ VerificationTest[VirtualPhotonAxisReference[1,1,-1,1],{0,1,1,0}],
+ VerificationTest[VirtualPhotonAxisReference[1,1/4,1,11/4],{1,-1,1,2}],
+ VerificationTest[VirtualPhotonAxisReference[1,1,1,1],$Failed],
+ VerificationTest[VirtualPhotonPlanckNumberReference[1,{1/2,1/2,1/2,1/2}][[1]],1],
+ VerificationTest[VirtualPhotonPlanckNumberReference[1,{1/2,1/2,1/2,1/2}][[3]],3]
+}];Print[r];If[TrueQ[r["ReportSucceeded"]],Exit[0],Exit[1]];

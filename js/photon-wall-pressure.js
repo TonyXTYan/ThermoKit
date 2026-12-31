@@ -58,9 +58,9 @@ export function virtualPhotonPressure({lengths,photons,time}={}){
  const totals=terms.map(exactSum),wallImpulses=totals.map(t=>rounded(...t)),netWallMomentum=[0,1,2].map(i=>signedDifference(totals[2*i+1],totals[2*i])),changeTotals=changeTerms.map(exactSum),photonMomentumChange=[0,1,2].map(i=>{momentumBalance(totals[2*i+1],totals[2*i],changeTotals[2*i+1],changeTotals[2*i]);return signedDifference(changeTotals[2*i+1],changeTotals[2*i]);}),totalEnergy=sum(energies);
  const expectedPressure=expectedLogs.map(xs=>Math.exp(logSum(xs)-Math.log(V))),logExpectedPressure=expectedLogs.map(xs=>logSum(xs)-Math.log(V));
  const pressure=time===0?null:totals.map(([m,e],i)=>exactPressure(m,e,areas[Math.floor(i/2)]*time).value),logPressure=time===0?null:totals.map(([m,e],i)=>exactPressure(m,e,areas[Math.floor(i/2)]*time).log);
- const finiteWindowEnvelope=time===0?null:envelopeLogs.map((xs,i)=>Math.exp(logSum(xs)-Math.log(areas[i]*time)));
+ const logFiniteWindowEnvelope=time===0?null:envelopeLogs.map((xs,i)=>logSum(xs)-Math.log(areas[i]*time)),finiteWindowEnvelope=logFiniteWindowEnvelope?.map(Math.exp)??null;
  const isotropicPressureReference=totalEnergy/(3*V),logIsotropicConditionalSE=.5*(Math.log(4/45)+logSum(energies.map(e=>2*Math.log(e))))-Math.log(V),isotropicConditionalSE=Math.exp(logIsotropicConditionalSE);
- return {lengths:L,time,photons:frames,totalEnergy,energyChange:0,volume:V,wallAreas:areas,counts,wallImpulses,netWallMomentum,photonMomentumChange,momentumResidual:[0,0,0],pressure,logPressure,expectedPressure,logExpectedPressure,finiteWindowEnvelope,isotropicPressureReference,isotropicConditionalSE,logIsotropicConditionalSE,model:'virtual-specular-ray-window'};
+ return {lengths:L,time,photons:frames,totalEnergy,energyChange:0,volume:V,wallAreas:areas,counts,wallImpulses,netWallMomentum,photonMomentumChange,momentumResidual:[0,0,0],pressure,logPressure,expectedPressure,logExpectedPressure,finiteWindowEnvelope,logFiniteWindowEnvelope,isotropicPressureReference,isotropicConditionalSE,logIsotropicConditionalSE,model:'virtual-specular-ray-window'};
 }
 export function virtualIsotropicDirection(u,v){
  if(!finite(u,0,1)||u===1||!finite(v,0,1)||v===1)fail('Expected supplied uniforms in [0,1)');
