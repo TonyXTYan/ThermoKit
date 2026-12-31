@@ -25,3 +25,12 @@ test('positive omitted-tail envelope, empty cutoff, cold log mode',()=>{
  const z=thermo({...c,cap:0});assert.equal(z.polarizedModes,0);assert.equal(z.thermalEnergy,0);
  const cold=mode({lengths:[1,2,3],kT:.02,indices:[64,64,64]});assert.equal(cold.number,0);assert.ok(cold.logNumber<-700&&Number.isFinite(cold.logHeatCapacity));
 });
+import {readFileSync} from 'node:fs';
+test('64 independent high precision cavities and geometric moment tail bounds',()=>{
+ for(const ln of readFileSync(new URL('../oracle/finite-thermal-photon-fixtures.txt',import.meta.url),'utf8').trim().split('\n')){
+  const [l,t,k,vs,bs]=ln.split('|'),lengths=l.split(',').map(Number),kT=Number(t),cap=Number(k),v=vs.split(',').map(Number),b=bs.split(',').map(Number);
+  const z=thermo({lengths,kT,cap}),actual=[z.number,z.logZ,z.thermalEnergyOverKT,z.entropyOverKB,z.heatCapacityOverKB,z.numberVariance,...z.stressWorkOverKT];
+  for(let j=0;j<actual.length;j++)near(actual[j],v[j],2e-11);
+  const a=z.tail.logUpper;for(const [i,x] of [a.number,a.logZ,a.thermalEnergyOverKT,a.entropyOverKB,a.heatCapacityOverKB,a.numberVariance,a.stressWorkOverKT].entries())near(x,b[i],2e-11);
+ }
+});
