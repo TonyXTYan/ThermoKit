@@ -175,7 +175,7 @@ function lagging() {
   const { words } = pace, it = $("slow"), more = $("slower");
   it.hidden = more.hidden = !words;
   if (it.textContent !== words) it.textContent = words;
-  const why = words && `${words}: this computer can’t work it out any faster. It’s no less exact for that. ${run.fine > 1 ? "Larger squares" : sizes(set, run.scene).squares === "few" ? "A calmer scene" : "A smaller box"} would be faster.`;
+  const why = words && `${words}: this computer can’t work it out any faster. It’s no less exact for that. ${run.fine > 1 ? "Larger squares" : sizes(set, run.scene).squares === "few" ? "A calmer scene" : "A smaller box"} would be faster.${run.box.kernel ? "" : " This browser can’t run the fast loops in WebAssembly, so it uses the slower ones in JavaScript."}`;
   if (more.textContent !== why) more.textContent = why;
 }
 function tell() {
