@@ -8,7 +8,8 @@
 //   { do: "take", turn, rest, squares, sensors }   from here on this box is the one that counts, in the state that pack() gave. `turn` comes back with all that is sent about it
 //   { do: "due", seconds, most }                    the clock on the wall went on. More than `most` seconds are never owed, or a slow computer would never catch up
 //   { do: "hand", id, act }                         something done by hand (hands.js)
-//   { do: "gun", gun }                              the brush that heats: { at, width, power } in squares and W on the falling clock, or null once it is up
+//   { do: "gun", gun }                              the brush that heats: { at, width, power, stroke } in squares and W on the falling clock, or null once it is up.
+//                                                   Another number for `stroke` says that it came up in between
 //   { do: "sensors", sensors }
 //   { do: "room", squares }                         a buffer that the page has read, to be filled again
 // and to the page:
@@ -36,7 +37,7 @@ export class Works {
     } else if (it.do === "room") { this.rooms++; this.room = it.squares; this.tell(); }
     else if (!this.run || it.turn !== this.turn) return; // about a box that is no longer here
     else if (it.do === "hand") { act(this.run, it.act); this.id = it.id; this.news = true; }
-    else if (it.do === "gun") { this.heated = it.gun && (this.heated ?? it.gun.at); this.gun = it.gun; }
+    else if (it.do === "gun") { this.heated = it.gun && (it.gun.stroke === this.gun?.stroke ? this.heated ?? it.gun.at : it.gun.at); this.gun = it.gun; }
     else if (it.do === "sensors") this.sensors = it.sensors;
     else if (it.do === "due") { this.owed = Math.min(this.owed + it.seconds, Math.max(it.most, it.seconds)); this.go(); }
   }

@@ -205,8 +205,8 @@ function square(e) {
 const brushWidth = () => size * run.fine;
 function stroke(a, b) { hand({ do: "stroke", ink, a, b, width: brushWidth() }); changed = true; }
 /** The heat gun: 3 kW, on the clock of heat, from where it last was to where it is. While the box stands still, each move of the hand gives a sixtieth of a second of it. */
-let heated = null;
-const gun = () => (drawing && pointer && (ink === "heat" || ink === "cool") ? { at: pointer, width: brushWidth(), power: ink === "heat" ? 3000 : -3000 } : null);
+let heated = null, strokes = 0;
+const gun = () => (drawing && pointer && (ink === "heat" || ink === "cool") ? { at: pointer, width: brushWidth(), power: ink === "heat" ? 3000 : -3000, stroke: strokes } : null);
 function blast(dt) {
   const it = gun();
   if (!it) return;
@@ -219,6 +219,7 @@ function down(at, by) {
   if (drawing) return;
   drawing = by;
   pointer = heated = at;
+  strokes++;
   if (KINDS[ink]) grab();
   else { remember(true); stroke(pointer, pointer); if (!playing) blast(1 / 60); }
   draw();

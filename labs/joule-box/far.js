@@ -43,7 +43,7 @@ export class Far {
   /** What goes on between two pictures: the time, where the sensors are, and the brush that heats. */
   due(seconds, most, sensors, gun) {
     if (sensors !== this.sensors) { this.sensors = sensors; this.send({ do: "sensors", sensors: plain(sensors) }); }
-    if (gun?.at !== this.gun?.at || gun?.power !== this.gun?.power || gun?.width !== this.gun?.width) { this.gun = gun; this.send({ do: "gun", gun }); }
+    if (["at", "width", "power", "stroke"].some((key) => gun?.[key] !== this.gun?.[key])) { this.gun = gun; this.send({ do: "gun", gun }); }
     this.send({ do: "due", seconds, most });
   }
   /** Puts what has come from the thread into the page's box, and gives what the sensors read in each step since the last time, or null where nothing has come. */

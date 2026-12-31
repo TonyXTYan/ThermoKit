@@ -84,8 +84,9 @@ test("The brush that heats goes on in the thread from where it was", () => {
   const { far, turn } = pair(), run = start("quench", { W: 80, H: 72, seed: 4 }), alone = start("quench", { W: 80, H: 72, seed: 4 }), at = [{ x: 30, y: 60 }, { x: 34, y: 60 }, { x: 40, y: 58 }];
   far.take(run, []);
   let heated = null;
-  for (const place of [...at, null, null]) {
-    far.due(run.box.dt * 1.01, 1, [], place && { at: place, width: 4, power: 3000 });
+  for (const [place, stroke] of [...at.map((it) => [it, 1]), [{ x: 60, y: 62 }, 2], [{ x: 62, y: 62 }, 2], [null], [null]]) { // the second stroke comes so soon that nobody saw the brush up
+    if (stroke === 2 && place.x === 60) heated = null;
+    far.due(run.box.dt * 1.01, 1, [], place && { at: place, width: 4, power: 3000, stroke });
     turn(); far.news();
     heatStep(alone, place);
   }
