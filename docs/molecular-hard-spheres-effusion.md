@@ -1,0 +1,3 @@
+# Virtual 3D rectangular aperture effusion (draft claim)
+
+Refs #23 and #24. Explicit stack on reviewed #65 exact `1593aa53704a5233d06d0ab324d3bcfaed0c34e4`, underlying #63/#44. Actual geometric right-wall rectangular aperture with finite-radius rim/center clearance, static plane only, no moving partition concurrently. Shared event loop, stable IDs/escaped count mass energy momentum and rim impulse, fail closed unresolved coupled impacts/grazes/handoffs, finite-window supplied dilute reference and sampling uncertainty. No real apparatus design, production UI or Pages. Claim only; implementation and evidence pending.
