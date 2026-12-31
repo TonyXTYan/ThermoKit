@@ -11,6 +11,7 @@ pub mod gas;
 pub mod lattice;
 pub mod molecular;
 pub mod molecular_hard_spheres;
+pub mod molecular_partition_thermal_drag;
 pub mod molecular_thermal_wall;
 pub mod quantum_gr;
 pub mod statistics;
