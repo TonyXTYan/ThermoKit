@@ -1,0 +1,3 @@
+# Virtual molecular reflecting thermal wall (draft claim)
+
+Refs #23/#24. Explicit stack on independently reviewed #67 exact `d3ddb63833edbdc8de60b465fb386a3fd2090ef4` and underlying #65/#63/#44. Distinct bounded ideal stationary wall thermal/accommodation scattering: flux-weighted normal Rayleigh and two tangential Gaussian variates, supplied/reproducible draws, signed gas heat and momentum ledger, exact specular limit and conditional detailed balance. Isolated reusable kernel first, then closed 3D event integration where clean (no aperture or partition concurrently). Not a real apparatus design or proof of finite-time equilibration. Claim only; implementation/tests pending. No production UI/Pages.
