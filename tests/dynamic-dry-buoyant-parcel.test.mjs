@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {simulateDryBuoyantParcel as sim} from '../js/dynamic-dry-buoyant-parcel.js';
+import {dryAdiabaticParcel,dryAtmosphereState} from '../js/gravitational-thermodynamics.js';
+const near=(a,b,t=1e-8)=>assert.ok(Math.abs(a-b)<=t*Math.max(1,Math.abs(a),Math.abs(b)),`${a} != ${b}`);
+test('exact neutral fixed state and zero-duration',()=>{
+ const z=sim({initialHeight:100,duration:10,heatRelaxationRate:.2,dragRate:.3});assert.equal(z.status,'complete');assert.equal(z.final.displacement,0);assert.equal(z.final.velocity,0);assert.equal(z.final.rawHeatIn,0);assert.equal(z.final.dragLoss,0);assert.equal(z.final.energyChange,0);assert.equal(z.final.buoyantAcceleration,0);
+ const x=sim({initialHeight:100,duration:0,initialTemperature:310});assert.equal(x.path.length,1);assert.equal(x.elapsed,0);assert.equal(x.final.parcelTemperature,310);
+});
+test('dry baseline and energy ledger, finite heat and drag',()=>{
+ const c={initialHeight:100,initialTemperature:300,duration:10},z=sim(c);assert.equal(z.status,'complete');assert.ok(z.final.displacement>0);assert.equal(z.final.rawHeatIn,0);assert.equal(z.final.dragLoss,0);
+ const a=dryAdiabaticParcel({},100,z.final.height,300);near(a.parcelTemperature,z.final.parcelTemperature,1e-14);assert.ok(Math.abs(z.final.rawBalanceResidual)<1e-6);
+ const h=sim({...c,heatRelaxationRate:.1,dragRate:.2});assert.equal(h.status,'complete');assert.ok(h.final.rawHeatIn<0&&h.final.dragLoss>0&&h.final.parcelTemperature<z.final.parcelTemperature);assert.ok(h.final.grossHeatExchange>=Math.abs(h.final.rawHeatIn)*(1-1e-14));assert.ok(Math.abs(h.final.rawBalanceResidual)<1e-5);
+});
+test('stable and unstable dry lapse, with actual ambient pressure',()=>{
+ for(const [lapse,pred] of [[0,-1],[.02,1]]){
+  const atmosphere={layers:[{thickness:1000,lapseRate:lapse}]},c={atmosphere,initialHeight:100,initialVelocity:1,duration:4};const z=sim(c);
+  assert.equal(z.status,'complete');assert.equal(Math.sign(z.final.velocity-1),pred);near(z.final.pressure,dryAtmosphereState(atmosphere,z.final.height).pressure,1e-14);assert.ok(z.path.every(x=>x.parcelTemperature>0&&x.pressure>0));
+ }
+});
+test('domain and budget stop preserve verified prefix; no false full advance',()=>{
+ const a=sim({initialHeight:0,initialVelocity:-10,duration:1,maxStep:.1});assert.equal(a.status,'stopped-domain-or-resolution');assert.equal(a.elapsed,0);assert.equal(a.path.length,1);
+ const b=sim({initialHeight:100,initialTemperature:310,duration:10,maxStep:.1,maxSteps:1});assert.equal(b.status,'stopped-domain-or-resolution');assert.equal(b.acceptedSteps,1);assert.ok(b.elapsed>0&&b.elapsed<10);
+ assert.throws(()=>sim({heatRelaxationRate:-1}));assert.throws(()=>sim({atmosphere:{layers:[{thickness:.1,lapseRate:0}]}}));
+});

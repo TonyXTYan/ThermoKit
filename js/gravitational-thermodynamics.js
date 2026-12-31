@@ -100,7 +100,7 @@ export function dryAdiabaticParcel(settings={},from=0,to=1000,initialTemperature
  const temperatureRatioMinusOne=Math.expm1(departure);
  const parcelDensity=expPositive(endAmbient.logPressure+Math.log(p.molarMass/(R*parcelTemperature)));
  const buoyantAcceleration=resolved?p.gravity*temperatureRatioMinusOne:null;
- return {from,to,initialTemperature:T0,initialAmbient,endAmbient,parcelTemperature,parcelDensity,logPressureChange,logParcelTemperatureChange,logTemperatureRatio:resolved?departure:null,rawLogTemperatureRatio:departure,buoyancyResolution:resolved?'resolved':'near-neutral-unresolved',buoyantAcceleration,buoyancyDirection:buoyantAcceleration===null?'unresolved':buoyantAcceleration>0?'up':buoyantAcceleration<0?'down':'neutral',dryLapseRate:p.dryLapseRate};
+ return {from,to,initialTemperature:T0,initialAmbient,endAmbient,parcelTemperature,parcelDensity,logPressureChange,logParcelTemperatureChange,logTemperatureRatio:resolved?departure:null,rawLogTemperatureRatio:departure,temperatureContrastErrorScale:error,buoyancyResolution:resolved?'resolved':'near-neutral-unresolved',buoyantAcceleration,buoyancyDirection:buoyantAcceleration===null?'unresolved':buoyantAcceleration>0?'up':buoyantAcceleration<0?'down':'neutral',dryLapseRate:p.dryLapseRate};
 }
 /** Confined one-dimensional height distribution at uniform temperature,
  * gravitational Boltzmann factor, continuous configurational normalization
