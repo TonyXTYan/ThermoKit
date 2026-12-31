@@ -961,7 +961,7 @@ export class JouleBox {
   flow(dt) {
     const { N, W, H, Vg, P, T, phat, ux, uy, wx, wy, rhs, out, mat, dx, area, V, gasE, U, wet, fx, fy, fog, g, kinds } = this;
     const { gm: rho, open: A1 } = this.levels[0], part = this.tmp2, D = this.levels[0].D, pushx = this.pushx ??= new Float64Array(N), pushy = this.pushy ??= new Float64Array(N);
-    // Water in pores doesn't blow about. For as long as the gas moves, it and its warmth stand aside.
+    // Water in pores doesn't blow about. For as long as the gas moves, it and its warmth stand aside. Mist that the gas brings joins it.
     const aside = this.bed.filter((i) => POROUS[mat[i]] && fog[i] > 0).map((i) => { const f = fog[i], E = f * (WE + WA * T[i]); fog[i] = 0; U[i] -= E; return [i, f, E]; });
     this.#drift(dt);
     rho.fill(0);
@@ -1103,7 +1103,7 @@ export class JouleBox {
         if (a + b > 0) { U[i] += q * a / (a + b); U[j] += q * b / (a + b); } else this.count.vent -= q;
       }
     }
-    for (const [i, f, E] of aside) { fog[i] = f; U[i] += E; }
+    for (const [i, f, E] of aside) { fog[i] += f; U[i] += E; }
     for (let i = 0; i < N; i++) if (A1[i] > 0 && !out[i]) this.settle(i);
     this.even();
     this.#relieve();

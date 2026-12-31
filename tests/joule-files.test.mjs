@@ -11,8 +11,9 @@ const sum = (box) => ["U", "m", "T", "P", "fog", "X"].reduce((s, key) => box[key
 const least = (scene) => scene.least ?? LEAST;
 
 test("Every scene goes on from its file exactly as it would have", async () => {
-  for (const scene of scenes) {
-    const run = start(scene.name, { W: LEAST.W, H: LEAST.H, seed: 3, fine: scene.name === "moka" ? 2 : 1 });
+  const its = scenes.map((scene) => [scene, { ...LEAST, fine: scene.name === "moka" ? 2 : 1 }]), moka = scenes.find((it) => it.name === "moka");
+  for (const [scene, size] of [...its, [moka, { W: 150, H: 100, fine: 1 }]]) {
+    const run = start(scene.name, { ...size, seed: 3 });
     for (let k = 0; k < 30; k++) run.step();
     const { run: other, page } = await read(await write(run, { look: "heat" }));
     assert.equal(page.look, "heat");

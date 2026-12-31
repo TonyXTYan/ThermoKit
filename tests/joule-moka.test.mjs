@@ -1,8 +1,9 @@
 // The moka pot, from cold water to coffee.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ATM, WATER } from "../js/joule-data.js";
-import { start } from "../js/joule-scenes.js";
+import { ATM, COFFEE, SIEVE, WATER } from "../js/joule-data.js";
+import { SQUARES } from "../labs/joule-box/settings.js";
+import { fitBox, start } from "../js/joule-scenes.js";
 import { pressureAt } from "../js/joule-sensors.js";
 
 test("A moka pot lifts the water up the funnel, presses it through the grounds, and makes coffee", { timeout: 300000 }, () => {
@@ -32,4 +33,49 @@ test("A moka pot lifts the water up the funnel, presses it through the grounds, 
   assert.ok(brew / (grounds / 0.3) > 0.18 && brew / grounds < 1, `${brew / grounds * 30} % of the grounds`);
   assert.ok(Math.abs(all / grounds - 1) < 1e-12, "no coffee goes missing");
   assert.ok(Math.abs(box.energyCount().error) < 0.005, `${box.energyCount().error} J`);
+});
+
+const shapes = [[16, 10], [16, 9], [4, 3], [1, 1], [3, 4], [9, 20], [21, 9], [3, 1]].map(([w, h]) => fitBox(100 * w, 100 * h, SQUARES.many, { W: 52, H: 66 }));
+test("In a large box the pot is larger too, and shut but for its funnel, whatever the shape and the size of the squares", () => {
+  for (const { W, H } of shapes) for (const fine of [1, 2]) {
+    const { box, probes, gauges } = start("moka", { W, H, fine }), words = `${W} × ${H} cm in ${fine}`, at = ([x, up]) => box.at(x * fine, box.h - 1 - up * fine);
+    // From the sensor over the water, through gas and water: that gets to the sieve, and never out.
+    const seen = new Set([at(gauges[0])]);
+    let sieve = 0, water = 0, pipe = 0;
+    for (const a of seen) {
+      assert.ok(!box.out[a], `${words}: the boiler leaks`);
+      if (box.mat[a] === WATER) { water++; assert.ok(box.loose[a], "water runs"); }
+      for (const b of [a - box.W, a + 1, a - 1, a + box.W]) { if (box.mat[b] === SIEVE) sieve++; else if (!box.mat[b] || box.mat[b] === WATER) seen.add(b); }
+    }
+    assert.ok(sieve > 12 * fine && water * box.dx ** 2 > 0.04, `${words}: ${sieve} squares of sieve, ${water} of water`);
+    for (let i = box.at(W * fine >> 1, box.h - Math.round(16 * Math.min((H - 3) / 100, (W - 4) / 80) * fine)); box.mat[i] === WATER; i++) pipe++;
+    assert.ok(pipe >= fine, `${words}: the pipe is ${2 * pipe} squares wide`);
+    assert.deepEqual([...probes, ...gauges].map((it) => box.mat[at(it)]), [WATER, COFFEE, 0, 0, 0], words);
+    assert.ok(box.platePower > 0 && box.platePower <= 20000);
+  }
+  const usual = start("moka", { W: 87, H: 66, fine: 2 }).box, large = start("moka", { W: 178, H: 112, fine: 2 }).box, tall = (box) => { let y = 0; while (![...Array(box.w).keys()].some((x) => box.mat[box.at(x, y)])) y++; return box.h - y; };
+  assert.ok(tall(large) > 1.6 * tall(usual) && tall(large) > 200, `${tall(large)} squares high, and ${tall(usual)}`);
+});
+
+test("The large moka pot makes coffee as well", { timeout: 600000 }, () => {
+  const it = start("moka", { W: 150, H: 100, seed: 5 }), { box } = it, [x, up] = it.gauges[0], gauge = box.at(x, box.h - 1 - up), floor = box.h - 53 * 0.97;
+  let grounds = 0, high = 0, kg = 0, first = 0;
+  for (let i = 0; i < box.N; i++) { grounds += box.left[i]; if (box.mat[i] === WATER) kg += box.m[i]; }
+  while (box.heatTime < 500) { it.step(); high = Math.max(high, pressureAt(box, gauge).p || 0); if (!first && box.spent) first = box.heatTime; }
+  let cup = 0, brew = 0, all = box.lost, out = 0;
+  for (let i = 0; i < box.N; i++) {
+    all += box.brew[i] + box.left[i];
+    if (box.mat[i] !== WATER) continue;
+    const y = ((i / box.W) | 0) - 1, r = Math.abs(i % box.W - 1 - 75);
+    if (r > 30) out += box.m[i]; else if (y < floor) { cup += box.m[i]; brew += box.brew[i]; }
+  }
+  assert.ok(first > 0, "it is off the heat");
+  assert.ok(high > 1.2 * ATM && high < 4 * ATM, `${high / ATM} atm`);
+  assert.ok(cup > 0.4 * kg, `${cup} of ${kg} kg came up`);
+  assert.ok(out < 0.01 * kg, `${out} kg went over`);
+  // It isn't done by then, and the first coffee is the strongest.
+  assert.ok(brew / cup > 0.02 && brew / cup < 0.07, `${100 * brew / cup} % of it is coffee`);
+  assert.ok(brew / (grounds / 0.3) > 0.18 && brew < grounds, `${brew / grounds * 30} % of the grounds`);
+  assert.ok(Math.abs(all / grounds - 1) < 1e-12, "no coffee goes missing");
+  assert.ok(Math.abs(box.energyCount().error) < 0.02, `${box.energyCount().error} J`);
 });

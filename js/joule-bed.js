@@ -214,7 +214,11 @@ export function soak(box, t) {
       if (c < 0) { const [kg, E] = draw(box, face, bed[d], dm); more[d] += kg; heat[d] += E; continue; }
       if (more[c] > 0) { was[c] = (warm[c] * was[c] + heat[c] - water.e * more[c]) / (warm[c] + water.a * more[c]); warm[c] += water.a * more[c]; more[c] = heat[c] = 0; }
       const i = bed[c], strong = brew[i] / fog[i];
-      if (d < 0) { pay(box, i, face, dm, was[c], strong); continue; }
+      if (d < 0) {
+        const { j } = face; // a bubble that fills up belongs to the water round it from then on
+        pay(box, i, { j, body: face.body ?? of.get(j - W) ?? of.get(j - 1) ?? of.get(j + 1) ?? of.get(j + W) }, dm, was[c], strong);
+        continue;
+      }
       const j = bed[d], E = dm * warmth(was[c]), s = Math.min(dm * strong, brew[i]), by = E + dm * G * (z[c] - z[d]);
       fog[i] -= dm; fog[j] += dm; U[i] -= E; U[j] += by; more[d] += dm; heat[d] += by;
       brew[i] -= s; brew[j] += s;
@@ -283,7 +287,7 @@ function pay(box, i, { j, body }, dm, T0, strong) {
     const seen = new Set([j]);
     for (const a of seen) {
       if (a !== j) fill(a);
-      if (!(m[j] > full) || seen.size > 400) break;
+      if (!(m[j] > full)) break;
       for (const c of [a + W, a - 1, a + 1, a - W]) if (holds(c)) seen.add(c);
     }
   }

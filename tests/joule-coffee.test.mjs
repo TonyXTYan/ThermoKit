@@ -146,3 +146,20 @@ test("Cut into finer squares a box holds the same", () => {
     near(fine.P[fine.at(5 * n, 8 * n)], box.P[box.at(5, 8)], 1e-12, "pressure");
   }
 });
+
+test("Water that comes out into a bubble under the bed goes round it to the surface, and isn't squeezed", () => {
+  // A full bed on a deep pool, in which a pipe on the right leads up to the open air. All air there was under the bed is one bubble.
+  const box = new JouleBox({ W: 50, H: 60 });
+  box.fill(0, 0, 40, 60, WALL); box.fill(2, 2, 38, 58, 0);
+  for (let y = 2; y < 16; y++) for (let x = 2; x < 38; x++) box.gas(box.at(x, y), box.air, box.T0, 2 * ATM);
+  box.fill(2, 16, 38, 20, WATER); box.fill(2, 20, 38, 22, SIEVE, box.T0, { loose: false }); box.fill(2, 22, 38, 58, WATER); box.fill(38, 54, 48, 58, WATER); box.fill(40, 10, 42, 54, WALL); box.fill(48, 10, 50, 60, WALL); box.fill(40, 58, 50, 60, WALL); box.fill(42, 40, 48, 58, WATER);
+  box.gas(box.at(20, 22), box.air, box.T0, 1.5 * ATM);
+  box.refresh();
+  for (const i of box.bed) { box.fog[i] = capacity(box, i); box.U[i] += box.fog[i] * (matter[WATER].liquid.e + matter[WATER].liquid.a * box.T[i]); box.fit(i); box.settle(i); }
+  box.begin();
+  const had = water(box);
+  let most = 0;
+  for (let k = 0; k < 20; k++) { box.step(); for (let i = 0; i < box.N; i++) if (box.mat[i] === WATER) most = Math.max(most, box.m[i] / (1000 * box.V)); }
+  assert.ok(most < 1.1, `${most} of what a square holds`);
+  near(water(box), had, 1e-9, "water");
+});

@@ -121,6 +121,12 @@ one rings, louder with every step, and water would creep up against its pressure
 
 Squares are 1 cm wide. **Squares** in the settings cuts each into 4 of ½ cm, 9 of ⅓ cm or 16 of ¼ cm: the same box with the same masses and energies, in more
 detail. The moka pot starts with ½ cm and with the box close round it, since its pipe is only 2 cm wide. What stands for a real size, like the still layer at a surface, the glass of a pot or a large bubble, stays as large in centimetres.
+
+With **Box** at *Large, for a fast computer* the scene is another, larger pot that fills the box, drawn at the size of the squares and not cut from squares of 1 cm: a sloping
+boiler with a copper base and a valve, a funnel that widens into the basket, a column with a cap and two side openings, a spout, a lid and a handle. In a box of 178 × 112 cm it is
+1.7 times as high as the usual one, so it is 210 squares high with ½ cm, and its pipe is 8 wide where the usual one has 4. The plate gets more power, as the water it has to heat grows with the
+square of the size. It starts with water at 90 °C, as many people fill theirs, and that saves a few hundred steps. With ½ cm it has 80,000 squares, about three times as many as the usual pot.
+
 In code, `start("moka", { fine: 2 })` does it for a scene and `box.refined(2)` for any box that hasn't started yet.
 
 A liquid moves by whole squares, and that shows most in small shut spaces. When one square of volume $V_1$ leaves the pot, its gas of volume $V$ spreads and the pressure drops by
