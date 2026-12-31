@@ -64,3 +64,9 @@ test('270 independent 100-digit thermal/entropy/drive references incl tuned stea
   }
  }
 });
+
+test('wet/dry bath cancellation propagates to step and trace flags',()=>{
+ const c={...defaults,ambient:1,headCapacity:1,bodyCapacity:1,headConductance:1,bodyConductance:0,evaporationRate:1,relativeHumidity:0,latentCost:1,driveRate:0};
+ const s=init(c,{head:1.06,body:1,wet:.1}),dt=.12157402024413859,a=step(c,s,dt),b=trace(c,s,{step:dt,steps:1});
+ assert.ok(a.ledger.ambientHeadUnresolved);assert.ok(b.totals.ambientHeadUnresolved);assert.equal(a.ledger.authoritativeAmbientHeatHead,null);assert.equal(b.totals.authoritativeAmbientHeatHead,null);assert.equal(b.totals.partialEntropyProduction,b.totals.sensibleEntropyProduction+b.totals.dampingEntropyProduction);
+});

@@ -53,10 +53,10 @@ fn validate(c:BirdConfig,s:BirdState)->Checked<()>{
 pub fn virtual_bird_initial(c:BirdConfig,head:f64,body:f64,wet:f64)->Checked<BirdState>{
  settings(c)?;let s=BirdState{head,body,wet,lift:0.,time:0.,phase:Phase::Upright,dwell_remaining:0.};validate(c,s)?;Ok(s)
 }
-#[derive(Default,Clone,Copy,Debug)]pub struct Ledger{pub ambient_heat_head:f64,pub ambient_heat_body:f64,pub ambient_head_unresolved:bool,pub ambient_body_unresolved:bool,pub evaporation_out:f64,pub evaporated:f64,pub work_out:f64,pub damping_out:f64,pub sensible_entropy_production:f64,pub damping_entropy_production:f64,pub entropy_transfer:f64,pub entropy_residual:f64,pub stored_drive_work:f64,pub inventory_under_resolved:bool,pub delta_thermal:f64,pub delta_mechanical:f64,pub delta_energy:f64,pub energy_residual:f64,pub inventory_residual:f64,pub partial_entropy_production:f64}
+#[derive(Default,Clone,Copy,Debug)]pub struct Ledger{pub ambient_heat_head:f64,pub ambient_heat_body:f64,pub ambient_head_scale:f64,pub ambient_body_scale:f64,pub authoritative_ambient_heat_head:Option<f64>,pub authoritative_ambient_heat_body:Option<f64>,pub ambient_head_unresolved:bool,pub ambient_body_unresolved:bool,pub evaporation_out:f64,pub evaporated:f64,pub work_out:f64,pub damping_out:f64,pub sensible_entropy_production:f64,pub damping_entropy_production:f64,pub entropy_transfer:f64,pub entropy_residual:f64,pub stored_drive_work:f64,pub inventory_under_resolved:bool,pub delta_thermal:f64,pub delta_mechanical:f64,pub delta_energy:f64,pub energy_residual:f64,pub inventory_residual:f64,pub partial_entropy_production:f64}
 fn head_thermal(c:BirdConfig,s:&mut BirdState,dt:f64,sink:f64,l:&mut Ledger)->Checked<()>{
  let a=virtual_bird_thermal_node(s.head,c.ambient,c.head_capacity,c.head_conductance,sink,dt)?;
- s.head=a.temperature;l.ambient_heat_head+=a.ambient_heat;l.ambient_head_unresolved|=!a.ambient_heat_resolved;l.evaporation_out+=a.evaporation_out;l.sensible_entropy_production+=a.sensible_entropy_production;Ok(())
+ s.head=a.temperature;l.ambient_heat_head+=a.ambient_heat;l.ambient_head_scale+=a.ambient_heat.abs();l.ambient_head_unresolved|=!a.ambient_heat_resolved;l.evaporation_out+=a.evaporation_out;l.sensible_entropy_production+=a.sensible_entropy_production;Ok(())
 }
 fn thermal_segment(c:BirdConfig,s:&mut BirdState,dt:f64,l:&mut Ledger)->Checked<()>{
  let rate=c.evaporation_rate*(1.-c.relative_humidity);
@@ -67,7 +67,7 @@ fn thermal_segment(c:BirdConfig,s:&mut BirdState,dt:f64,l:&mut Ledger)->Checked<
    if dt>wet_time{head_thermal(c,s,dt-wet_time,0.,l)?;}
   }else{l.inventory_under_resolved=true;head_thermal(c,s,dt,0.,l)?;}
  }else{head_thermal(c,s,dt,0.,l)?;}
- let b=virtual_bird_thermal_node(s.body,c.ambient,c.body_capacity,c.body_conductance,0.,dt)?;s.body=b.temperature;l.ambient_heat_body+=b.ambient_heat;l.ambient_body_unresolved|=!b.ambient_heat_resolved;l.sensible_entropy_production+=b.sensible_entropy_production;Ok(())
+ let b=virtual_bird_thermal_node(s.body,c.ambient,c.body_capacity,c.body_conductance,0.,dt)?;s.body=b.temperature;l.ambient_heat_body+=b.ambient_heat;l.ambient_body_scale+=b.ambient_heat.abs();l.ambient_body_unresolved|=!b.ambient_heat_resolved;l.sensible_entropy_production+=b.sensible_entropy_production;Ok(())
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]pub enum EventKind{Tip,Reset}
 #[derive(Clone,Copy,Debug,PartialEq)]pub struct Event{pub kind:EventKind,pub time:f64,pub bracket:[f64;2],pub released:f64,pub work_out:f64,pub damping_out:f64,pub threshold_overshoot:Option<f64>}
@@ -88,6 +88,7 @@ pub fn virtual_bird_step(c:BirdConfig,start:BirdState,dt:f64)->Checked<BirdStep>
   }
  }
  s.time=start.time+dt;validate(c,s)?;
+ l.ambient_head_unresolved|=l.ambient_head_scale>0.&&l.ambient_heat_head.abs()<=1e-9*l.ambient_head_scale;l.ambient_body_unresolved|=l.ambient_body_scale>0.&&l.ambient_heat_body.abs()<=1e-9*l.ambient_body_scale;l.authoritative_ambient_heat_head=if l.ambient_head_unresolved{None}else{Some(l.ambient_heat_head)};l.authoritative_ambient_heat_body=if l.ambient_body_unresolved{None}else{Some(l.ambient_heat_body)};
  l.delta_thermal=c.head_capacity*(s.head-start.head)+c.body_capacity*(s.body-start.body);l.delta_mechanical=s.lift-start.lift;l.delta_energy=l.delta_thermal+l.delta_mechanical;
  let predicted=l.ambient_heat_head+l.ambient_heat_body-l.evaporation_out-l.work_out-l.damping_out;
  l.energy_residual=l.delta_energy-predicted;let scale=1_f64.max(c.head_capacity*start.head).max(c.body_capacity*start.body).max(start.lift).max(predicted.abs());
@@ -102,7 +103,7 @@ pub fn virtual_bird_trace(c:BirdConfig,initial:BirdState,step:f64,steps:usize)->
  for _ in 0..steps{let r=virtual_bird_step(c,s,step)?;s=r.state;frames.push(s);events.extend(r.events);ledger.push(r.ledger);}
  let mut totals=Ledger::default();
  macro_rules! total{($($f:ident),*)=>{$(totals.$f=sum(ledger.iter().map(|l|l.$f));)*}}
- total!(ambient_heat_head,ambient_heat_body,evaporation_out,evaporated,work_out,damping_out,sensible_entropy_production,damping_entropy_production,stored_drive_work,delta_thermal,delta_mechanical,delta_energy);
- totals.ambient_head_unresolved=ledger.iter().any(|l|l.ambient_head_unresolved);totals.ambient_body_unresolved=ledger.iter().any(|l|l.ambient_body_unresolved);totals.inventory_residual=initial.wet-s.wet-totals.evaporated;totals.energy_residual=totals.delta_energy-(totals.ambient_heat_head+totals.ambient_heat_body-totals.evaporation_out-totals.work_out-totals.damping_out);
+ total!(ambient_heat_head,ambient_heat_body,ambient_head_scale,ambient_body_scale,evaporation_out,evaporated,work_out,damping_out,sensible_entropy_production,damping_entropy_production,stored_drive_work,entropy_transfer,entropy_residual,delta_thermal,delta_mechanical,delta_energy);
+ totals.ambient_head_unresolved=ledger.iter().any(|l|l.ambient_head_unresolved)||(totals.ambient_head_scale>0.&&totals.ambient_heat_head.abs()<=1e-9*totals.ambient_head_scale);totals.ambient_body_unresolved=ledger.iter().any(|l|l.ambient_body_unresolved)||(totals.ambient_body_scale>0.&&totals.ambient_heat_body.abs()<=1e-9*totals.ambient_body_scale);totals.authoritative_ambient_heat_head=if totals.ambient_head_unresolved{None}else{Some(totals.ambient_heat_head)};totals.authoritative_ambient_heat_body=if totals.ambient_body_unresolved{None}else{Some(totals.ambient_heat_body)};totals.inventory_under_resolved=ledger.iter().any(|l|l.inventory_under_resolved);totals.partial_entropy_production=totals.sensible_entropy_production+totals.damping_entropy_production;totals.inventory_residual=initial.wet-s.wet-totals.evaporated;totals.energy_residual=totals.delta_energy-(totals.ambient_heat_head+totals.ambient_heat_body-totals.evaporation_out-totals.work_out-totals.damping_out);
  Ok(BirdTrace{frames,events,totals,final_state:s,status:if s.wet==0.{"wet-exhausted"}else{"finite-trace"}})
 }

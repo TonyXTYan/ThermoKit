@@ -49,3 +49,6 @@ fn high_precision_fixtures(){
   else{let a=virtual_bird_reversible_drive(x[0],x[1],x[2],x[3],x[4],x[5],x[6]).unwrap();rel(a.analytic_work,y[2],1e-9,1e-90);if a.status=="resolved-drive"{rel(a.head,y[0],1e-12,0.);rel(a.body,y[1],1e-12,0.);rel(a.work_stored,y[2],1.1e-7,1e-90);rel(a.entropy_transfer,y[3],1e-10,1e-90)}else{assert_eq!(a.work_stored,0.)}}
  }
 }
+
+#[test]
+fn wet_dry_bath_cancellation(){let c=BirdConfig{ambient:1.,head_capacity:1.,body_capacity:1.,head_conductance:1.,body_conductance:0.,evaporation_rate:1.,relative_humidity:0.,latent_cost:1.,drive_rate:0.,..BirdConfig::default()};let s=virtual_bird_initial(c,1.06,1.,0.1).unwrap();let dt=0.12157402024413859;let a=virtual_bird_step(c,s,dt).unwrap();let b=virtual_bird_trace(c,s,dt,1).unwrap();assert!(a.ledger.ambient_head_unresolved&&b.totals.ambient_head_unresolved);assert_eq!(a.ledger.authoritative_ambient_heat_head,None);assert_eq!(b.totals.authoritative_ambient_heat_head,None);assert_eq!(b.totals.partial_entropy_production,b.totals.sensible_entropy_production+b.totals.damping_entropy_production);}
