@@ -1,0 +1,3 @@
+# Selective membrane transport (draft)
+
+Refs #37 partial backend. Explicit stack on #48 at 29649537658d98d36d9df8554d1160e394844d59, actual solvent-only implicit solver reused; no hidden dependencies. Bounded virtual dilute neutral one-solute transport: conservative two-compartment solvent and solute exchange, independent mobilities, implicit sequential Lie split, common free-energy descent and atomic refusal. Estimate 30–40 min. JS/Rust/Python/SymPy/Julia/Wolfram source, Lean actual characteristic identities, independent high precision; no production UI/Pages/merge/promotion or real device design. Stack CI main-only, local actual gates pending.
