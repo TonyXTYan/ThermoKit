@@ -40,10 +40,10 @@ export class Far {
   }
   /** Something done by hand, which the page's box has had already. */
   hand(it) { if (!this.run) return; this.pending.push({ id: ++this.id, it }); this.send({ do: "hand", id: this.id, act: it }); }
-  /** What goes on between two pictures: the time, where the sensors are, and the brush that heats. */
+  /** What goes on between two pictures: the time, where the sensors are, and the brush that gives or takes. */
   due(seconds, most, sensors, gun) {
     if (sensors !== this.sensors) { this.sensors = sensors; this.send({ do: "sensors", sensors: plain(sensors) }); }
-    if (["at", "width", "power", "stroke"].some((key) => gun?.[key] !== this.gun?.[key])) { this.gun = gun; this.send({ do: "gun", gun }); }
+    if (["at", "width", "power", "air", "stroke"].some((key) => gun?.[key] !== this.gun?.[key])) { this.gun = gun; this.send({ do: "gun", gun }); }
     this.send({ do: "due", seconds, most });
   }
   /** Puts what has come from the thread into the page's box, and gives what the sensors read in each step since the last time, or null where nothing has come. */

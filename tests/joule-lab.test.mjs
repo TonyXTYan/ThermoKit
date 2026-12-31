@@ -7,12 +7,12 @@ import { test } from "node:test";
 import { changed } from "../js/lab-panel/take.mjs";
 import { looks } from "../js/lab-panel/looks.js";
 import { start } from "../js/joule-scenes.js";
-import { matter, WALL, WATER, LID, SHARDS } from "../js/joule-data.js";
+import { ATM, matter, WALL, WATER, LID, SHARDS } from "../js/joule-data.js";
 import { colours, dressing, paint } from "../labs/joule-box/draw.js";
 import { label } from "../labs/joule-box/graph.js";
 import { Pace } from "../labs/joule-box/pace.js";
 import { Steady } from "../labs/joule-box/steady.js";
-import { LARGEST, POWERS, heatAlong } from "../labs/joule-box/brush.js";
+import { LARGEST, POWERS, RUSHES, airAlong, heatAlong } from "../labs/joule-box/brush.js";
 import { JouleBox } from "../js/joule-box.js";
 import { wear, worn } from "../labs/joule-box/worn.js";
 import { dressed } from "../tools/pages/parts.mjs";
@@ -113,6 +113,38 @@ test("The widest and strongest brush for heat and cold loses no energy and leave
     assert.ok(Math.sign(e.heat) === Math.sign(power) && Math.abs(e.heat) > 1e5, `${words}: ${e.heat} J`);
     assert.ok(Math.abs(e.error) < 1e-9 * Math.abs(e.heat), `${words}: ${e.error} J of ${e.heat}`);
     assert.ok(T.every((it) => it > 40 && it < 2700), `${words}: ${T.reduce((a, b) => Math.min(a, b))} to ${T.reduce((a, b) => Math.max(a, b))} K`);
+  }
+});
+
+test("Air that is let into a shut box warms it as filling a bottle does, and what is let out cools the rest without heat", () => {
+  const shut = () => { const box = new JouleBox({ W: 20, H: 20, open: false }); box.begin(); return box; }, all = (box) => { let m = 0, pV = 0; for (let i = 0; i < box.N; i++) if (!box.out[i]) { m += box.gasMass(i); pV += box.P[i] * box.Vg[i]; } return { m, p: pV / (400 * box.V) }; };
+  // Filling: dU = h₀ dm, so with one heat capacity p₂ − p₁ = γ R T₀ dm/V, and T₂ = T₀ p₂/(p₁ + (p₂ − p₁)/γ).
+  let box = shut();
+  const was = all(box), i = box.at(10, 10);
+  let came = 0;
+  for (let k = 0; k < 40; k++) for (let y = 0; y < 20; y++) for (let x = 0; x < 20; x++) came += box.pump(box.at(x, y), ATM / 20);
+  const full = all(box), T = box.T0 * full.p / (was.p + (full.p - was.p) / 1.4);
+  assert.ok(Math.abs(full.p / (3 * ATM) - 1) < 0.005, `${full.p / ATM} atm`);
+  assert.ok(Math.abs(box.T[i] / T - 1) < 0.01, `${box.T[i]} K against ${T}`);
+  assert.ok(Math.abs(full.m - was.m - came) < 1e-12 && Math.abs(box.energyCount().error) < 1e-9);
+  // Letting out: what stays has given its work to what went, so T ∝ p^((γ−1)/γ).
+  box = shut();
+  for (let k = 0; k < 400 && box.P[i] > ATM / 2; k++) box.pump(i, -ATM / 400);
+  assert.ok(Math.abs(box.T[i] / (box.T0 * (box.P[i] / ATM) ** (0.4 / 1.4)) - 1) < 0.005, `${box.T[i]} K at ${box.P[i] / ATM} atm`);
+  assert.ok(Math.abs(box.energyCount().error) < 1e-9);
+});
+
+test("The widest and fastest brush for air loses nothing and leaves no vacuum, whatever the squares", () => {
+  for (const [scene, fine] of [["quench", 1], ["moka", 1], ["melt", 2], ["empty", 3]]) for (const rush of [Math.max(...RUSHES), -Math.max(...RUSHES)]) {
+    const { box, step } = start(scene, { W: 80, H: 80, fine, seed: 3 }), near = (k) => ({ x: (40 + 20 * Math.sin(k / 9)) * fine, y: (40 + 18 * Math.cos(k / 13)) * fine });
+    box.walls("closed"); box.begin();
+    const mass = () => { const { gas, solid } = box.masses(); return gas.reduce((sum, m, k) => sum + m + box.moles.vent[k], 0) + solid.reduce((a, b) => a + b, 0); }, had = mass();
+    for (let k = 0; k < 60; k++) { airAlong(box, near(k), near(k + 1), LARGEST.air * fine, rush * box.dt); step(); }
+    const e = box.energyCount(), words = `${scene}, ${rush / ATM} atm/s on squares of 1/${fine} cm`, air = Array.from({ length: box.N }, (_, i) => i).filter((i) => !box.out[i] && !box.mat[i]);
+    assert.ok(Math.sign(e.hand) === Math.sign(rush), `${words}: ${e.hand} J`);
+    assert.ok(Math.abs(e.error) < 1e-3, `${words}: ${e.error} J`);
+    assert.ok(Math.abs(mass() - had) < 1e-10, `${words}: ${mass() - had} kg`);
+    assert.ok(air.every((i) => box.P[i] > 0.005 * ATM && box.P[i] < 60 * ATM && box.T[i] > 50 && box.T[i] < 2700), `${words}: a square out of range`);
   }
 });
 

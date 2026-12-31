@@ -8,7 +8,7 @@ import { matter, gases, WALL, WATER, PLATE, ATM } from "../../js/joule-data.js";
 import { KINDS, MOST, place as put, pressureAt, rescaled, sensorsOf, written } from "../../js/joule-sensors.js";
 import { fullness } from "../../js/joule-bed.js";
 import { read as unpack, write as pack } from "../../js/joule-file.js";
-import { LARGEST, POWERS, heatAlong } from "./brush.js";
+import { LARGEST, POWERS, RUSHES, blow } from "./brush.js";
 import { Far } from "./far.js";
 import { chart, label, marker } from "./graph.js";
 import { INKS, act } from "./hands.js";
@@ -26,16 +26,18 @@ const canvas = $("box"), ctx = canvas.getContext("2d"), graphs = { t: $("graph")
 const RATES = [1, 3, 10, 15, 20, 30, 60, 120, 240];
 const K = 273.15;
 
-const TOOLS = [["heat", "Heat", "#ff7a45"], ["cool", "Cool", "#58b7f0"], ["t", "Thermo­meter", "#ff9b5c"], ["p", "Pressure sensor", "#5cc8f2"]];
+const TOOLS = [["heat", "Heat", "#ff7a45"], ["cool", "Cool", "#58b7f0"], ["blow", "Pressure +", "#ffc46b"], ["suck", "Pressure −", "#9d8cf0"], ["t", "Thermo­meter", "#ff9b5c"], ["p", "Pressure sensor", "#5cc8f2"]];
 
 const asked = new URLSearchParams(location.search);
 let name = scenes.some((it) => it.name === asked.get("scene")) ? asked.get("scene") : scenes[0].name;
 /** What was chosen by hand in place of the scene's own. It holds until another scene comes. */
 let set = settings(asked, scenes.find((it) => it.name === name));
-let look = "", ink = "heat", power = 3000, playing = true, run, sensors = [], logs = null, pointer = null, drawing = false, changed = false, past = [];
+let look = "", ink = "heat", playing = true, run, sensors = [], logs = null, pointer = null, drawing = false, changed = false, past = [];
 let panel, shape = "", place = { z: 1, x: 0, y: 0 }, picture, pixels, glowing, glowPixels, soft, backdrop = null, owed = 0, before = 0;
-/** How wide the brush is, in centimetres: one width for matter, and one for heat and cold. */
-const size = { matter: 4, heat: 4 }, heats = () => ink === "heat" || ink === "cool", which = () => (heats() ? "heat" : "matter");
+/** The brushes that give or take as long as they are down, and which way. How strong each kind is, as a place in its list. */
+const GIVES = { heat: ["heat", 1], cool: ["heat", -1], blow: ["air", 1], suck: ["air", -1] }, STRENGTHS = { heat: POWERS, air: RUSHES }, strength = { heat: 2, air: 2 };
+/** How wide the brush is, in centimetres: one width for matter, one for heat and cold, and one for air. */
+const size = { matter: 4, heat: 4, air: 8 }, gives = () => Object.hasOwn(GIVES, ink), which = () => (gives() ? GIVES[ink][0] : "matter");
 const pace = new Pace();
 /** The box works in a thread of its own while it plays, where the browser has them. Otherwise, and until that thread is there, the page does the steps itself. */
 const far = new Far(thread());
@@ -187,7 +189,7 @@ function tell() {
   const { box } = run;
   clock();
   $("size-now").textContent = `${size[which()]} cm`;
-  $("power-now").textContent = power < 1000 ? `${power} W` : `${power / 1000} kW`;
+  if (gives()) { const it = STRENGTHS[which()][strength[which()]]; $("power-now").textContent = which() === "air" ? `${it / ATM} atm/s` : it < 1000 ? `${it} W` : `${it / 1000} kW`; }
   $("plate-now").textContent = Math.abs(box.platePower) < 500 && $("plate").max < 500 ? `${minus(String(box.platePower))} W` : `${minus(String(box.platePower / 1000))} kW`;
   $("load-now").textContent = `${((box.lids[0]?.load ?? 0) / ATM).toFixed(2)} atm`;
   $("foreseen").textContent = run.foreseen ? `${run.foreseen.words} ${run.foreseen.to ? `${(run.foreseen.T - K).toFixed(0)} to ${celsius(run.foreseen.to).replace(/\.\d/, "")}` : celsius(run.foreseen.T)}, worked out beforehand.` : "";
@@ -207,13 +209,13 @@ function square(e) {
 /** The brush, in squares. */
 const brushWidth = () => size[which()] * run.fine;
 function stroke(a, b) { hand({ do: "stroke", ink, a, b, width: brushWidth() }); changed = true; }
-/** The heat gun, on the clock of heat, from where it last was to where it is. While the box stands still, each move of the hand gives a sixtieth of a second of it. */
+/** The brush that gives or takes heat or air, from where it last was to where it is. While the box stands still, each move of the hand gives a sixtieth of a second of it. */
 let heated = null, strokes = 0;
-const gun = () => (drawing && pointer && heats() ? { at: pointer, width: brushWidth(), power: ink === "heat" ? power : -power, stroke: strokes } : null);
+const gun = () => (drawing && pointer && gives() ? { at: pointer, width: brushWidth(), power: GIVES[ink][1] * STRENGTHS[which()][strength[which()]], air: which() === "air", stroke: strokes } : null);
 function blast(dt) {
   const it = gun();
   if (!it) return;
-  heatAlong(run.box, heated, it.at, it.width, it.power * run.box.pace * dt);
+  blow(run.box, heated, it, dt);
   heated = it.at;
 }
 
@@ -229,7 +231,7 @@ function down(at, by) {
   if (!playing) read();
 }
 function along(to) {
-  if (drawing) { if (KINDS[ink]) { pointer = to; carry(); } else if (ink !== "heat" && ink !== "cool") stroke(pointer, to); }
+  if (drawing) { if (KINDS[ink]) { pointer = to; carry(); } else if (!gives()) stroke(pointer, to); }
   pointer = to;
   if (!playing) { blast(1 / 60); draw(); read(); }
 }
@@ -432,7 +434,7 @@ let last = 0;
 function read(force = true) {
   const { box } = run, now = performance.now();
   const tip = $("here"), near = pointer && (held ? sensors.find((it) => it.id === held.id) : KINDS[ink] && nearest(pointer, reach()));
-  if (pointer && !(drawing && ink !== "heat" && ink !== "cool" && !KINDS[ink])) {
+  if (pointer && !(drawing && !gives() && !KINDS[ink])) {
     const x = Math.max(0, Math.min(box.w - 1, Math.floor(pointer.x))), y = Math.max(0, Math.min(box.h - 1, Math.floor(pointer.y))), words = near ? `<b>${KINDS[near.kind].words} ${sensors.filter((it) => it.kind === near.kind).indexOf(near) + 1}</b>${reading(near)}` : describe(box.at(x, y));
     tip.hidden = !words;
     tip.innerHTML = words;
@@ -555,7 +557,8 @@ $("palette").innerHTML = swatches(INKS.map(([id, words, kind, , melted]) => [id,
 for (const it of [$("tools"), $("palette")]) it.addEventListener("click", (e) => { const to = e.target.closest("[data-ink]"); if (to) { ink = to.dataset.ink; mark(); tell(); draw(); } });
 function mark() { for (const it of document.querySelectorAll("[data-ink]")) it.setAttribute("aria-pressed", String(it.dataset.ink === ink));
   $("size").max = LARGEST[which()]; $("size").value = size[which()]; // in this order, or the old limit would cut it off
-  $("for-power").hidden = !heats();
+  $("for-power").hidden = !gives();
+  if (gives()) { $("power").value = strength[which()]; $("power").title = which() === "air" ? "How fast the pressure changes under the brush where the gas can’t get away" : "How much heat the brush gives or takes each second. It’s shared out over all that is under it"; }
 }
 for (const kind of ["t", "p"]) $(`add-${kind}`).addEventListener("click", () => { // beside the last one, so that new ones don't hide each other
   const last = sensors.filter((it) => it.kind === kind).at(-1), { w, h } = run.box;
@@ -567,7 +570,7 @@ $("squares").addEventListener("change", (e) => { open(name, settled(set, { squar
 $("fine").addEventListener("change", (e) => { const fine = Number(e.target.value); open(name, settled(set, { fine, sensors: rescaled(set.sensors, fine / run.fine) })); say("Started over. Undo brings the old one back."); });
 $("refit").addEventListener("click", () => open());
 $("size").addEventListener("input", (e) => { size[which()] = Number(e.target.value); tell(); draw(); });
-$("power").addEventListener("input", (e) => { power = POWERS[Number(e.target.value)]; tell(); });
+$("power").addEventListener("input", (e) => { strength[which()] = Number(e.target.value); tell(); });
 $("rate").addEventListener("input", (e) => { hand({ do: "rate", to: RATES[Number(e.target.value)] }); choose({ heat: run.box.heatRate }); tell(); });
 $("plate").addEventListener("input", (e) => { hand({ do: "plate", to: Number(e.target.value) }); choose({ plate: run.box.platePower }); tell(); read(); });
 $("load").addEventListener("input", (e) => { choose({ load: Number(e.target.value) }); weigh(); tell(); read(); });

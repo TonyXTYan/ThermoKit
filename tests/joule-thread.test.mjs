@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { pack, unpack } from "../js/joule-file.js";
 import { LEAST, scenes, start } from "../js/joule-scenes.js";
 import { sensorsOf } from "../js/joule-sensors.js";
-import { heatAlong } from "../labs/joule-box/brush.js";
+import { blow } from "../labs/joule-box/brush.js";
 import { Far } from "../labs/joule-box/far.js";
 import { act } from "../labs/joule-box/hands.js";
 import { stepped } from "../labs/joule-box/steps.js";
@@ -84,15 +84,15 @@ test("The brush that heats goes on in the thread from where it was", () => {
   const { far, turn } = pair(), run = start("quench", { W: 80, H: 72, seed: 4 }), alone = start("quench", { W: 80, H: 72, seed: 4 }), at = [{ x: 30, y: 60 }, { x: 34, y: 60 }, { x: 40, y: 58 }];
   far.take(run, []);
   let heated = null;
-  for (const [place, stroke] of [...at.map((it) => [it, 1]), [{ x: 60, y: 62 }, 2], [{ x: 62, y: 62 }, 2], [null], [null]]) { // the second stroke comes so soon that nobody saw the brush up
-    if (stroke === 2 && place.x === 60) heated = null;
-    far.due(run.box.dt * 1.01, 1, [], place && { at: place, width: 4, power: 3000, stroke });
+  for (const [place, stroke] of [...at.map((it) => [it, 1]), [{ x: 60, y: 62 }, 2], [{ x: 62, y: 62 }, 2], [{ x: 40, y: 20 }, 3], [{ x: 44, y: 20 }, 3], [null], [null]]) { // the second stroke comes so soon that nobody saw the brush up
+    if ((stroke === 2 && place.x === 60) || (stroke === 3 && place.x === 40)) heated = null;
+    far.due(run.box.dt * 1.01, 1, [], place && { at: place, width: 4, ...(stroke === 3 ? { power: 3e5, air: true } : { power: 3000 }), stroke });
     turn(); far.news();
-    heatStep(alone, place);
+    brushStep(alone, place, stroke);
   }
-  function heatStep(it, place) {
+  function brushStep(it, place, stroke) {
     heated = place && (heated ?? place);
-    stepped(it, [], () => { if (place) { heatAlong(it.box, heated, place, 4, 3000 * it.box.pace * it.box.dt); heated = place; } });
+    stepped(it, [], () => { if (place) { blow(it.box, heated, { at: place, width: 4, power: stroke === 3 ? 3e5 : 3000, air: stroke === 3 }, it.box.dt); heated = place; } });
   }
   same(everything(run), everything(alone));
   assert.ok(run.box.count.hand > 0 || run.box.count.heat > 0);

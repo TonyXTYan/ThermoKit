@@ -422,6 +422,34 @@ export class JouleBox {
     this.settle(i);
     return q;
   }
+  /**
+   * Lets air into a square of gas, or gas out of it, until its pressure has changed by `dp`. The air comes from a line at the temperature outside, so a kilogram
+   * brings its enthalpy, u + p/ρ, and what leaves takes its own along. In a shut box that warms what is there on the way up and cools it on the way down, as with a real
+   * pump. At most a tenth of the gas leaves at once. Gives the kg that came.
+   */
+  pump(i, dp) {
+    if (this.out[i] || this.mat[i] || !(this.Vg[i] > 0) || !dp) return 0;
+    this.touched++;
+    const { g, moles, kinds } = this, before = this.squareEnergy(i);
+    let dm = 0;
+    if (dp > 0) {
+      let r = 0, c = 0, u = 0; // of the air outside, per kg
+      for (let k = 0; k < K; k++) if (this.air[k] > 0) { const it = gases[k], a = this.air[k]; r += a * it.r; c += a * (it.a + it.b * this.T0); u += a * (it.e + it.a * this.T0 + it.b * this.T0 ** 2 / 2); }
+      dm = dp * this.Vg[i] / ((1 + r / c) * r * this.T0);
+      for (let k = 0; k < K; k++) if (this.air[k] > 0) { this.#with(k); g[k][i] += this.air[k] * dm; moles.vent[k] -= this.air[k] * dm; }
+      this.U[i] += dm * (u + r * this.T0);
+    } else {
+      const heat = this.#gasHeat(i) * this.T[i], pV = this.P[i] * this.Vg[i];
+      if (!(heat > 0)) return 0;
+      const part = Math.min(0.1, -dp / (this.P[i] * (1 + pV / heat))), mist = this.fog[i] * part;
+      this.U[i] -= part * (this.#gasEnergy(i) + pV);
+      for (const k of kinds) { const m = g[k][i] * part; g[k][i] -= m; moles.vent[k] += m; dm -= m; }
+      this.fog[i] -= mist; moles.vent[STEAM] += mist; dm -= mist;
+    }
+    this.settle(i);
+    this.count.hand += this.squareEnergy(i) - before;
+    return dm;
+  }
   /** Forgets how the box got to where it is: the energy count starts from here. */
   begin() {
     for (const key in this.count) this.count[key] = 0;

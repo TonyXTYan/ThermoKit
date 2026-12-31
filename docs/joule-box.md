@@ -251,6 +251,15 @@ At 1× everything is to scale. **Same heat, two boxes** runs like that.
 **Heat** and **Cool** give or take 300 W to 100 kW, on the clock of heat, shared out over all solid and liquid squares under a brush of 1 to 40 cm. So a wider brush warms more and each square less. The energy count has all of it.
 However strong it is, no square changes by more than about 50 K in one step, and the brush leaves alone what is above 2600 K or below 60 K.
 
+**Pressure +** lets air in from a line at the temperature outside, and **Pressure −** lets gas out, in every square of gas under the brush. Their strength, 0.3 to 100 atm/s, is how fast the pressure changes
+where the gas can't get away. In the open it makes a wind instead. A kilogram brings or takes its enthalpy, $h=u+p/\rho$. So a shut box warms while it is filled, and what stays behind cools while it is emptied:
+
+```math
+p_2-p_1=\frac{\gamma RT_0\,\Delta m}{MV},\qquad \frac{T_2}{T_1}=\left(\frac{p_2}{p_1}\right)^{(\gamma-1)/\gamma}\ \text{on the way down}.
+```
+
+Moist air that is let out gets cold enough for mist, as in a cloud chamber. The brush stops at 20 atm and at 0.05 atm, and leaves bubbles in a liquid and the pores of a powder alone. What it gives and takes is counted as put in by hand.
+
 ## Try this
 
 - **Same heat, two boxes.** Let it run for half a minute. The air under the fixed lid warms about 1.39 times as much as the other.

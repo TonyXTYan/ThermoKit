@@ -8,7 +8,7 @@
 //   { do: "take", turn, rest, squares, sensors }   from here on this box is the one that counts, in the state that pack() gave. `turn` comes back with all that is sent about it
 //   { do: "due", seconds, most }                    the clock on the wall went on. More than `most` seconds are never owed, or a slow computer would never catch up
 //   { do: "hand", id, act }                         something done by hand (hands.js)
-//   { do: "gun", gun }                              the brush that heats: { at, width, power, stroke } in squares and W on the falling clock, or null once it is up.
+//   { do: "gun", gun }                              the brush that gives or takes: { at, width, power, air, stroke }, or null once it is up. `power` is heat in W on the falling clock, or with `air` pressure in Pa/s.
 //                                                   Another number for `stroke` says that it came up in between
 //   { do: "sensors", sensors }
 //   { do: "room", squares }                         a buffer that the page has read, to be filled again
@@ -18,7 +18,7 @@
 //   { say: "broken" }                                 this thread can't go on. The page goes on by itself with what it has
 import { pack, unpack } from "../../js/joule-file.js";
 import { start } from "../../js/joule-scenes.js";
-import { heatAlong } from "./brush.js";
+import { blow } from "./brush.js";
 import { act } from "./hands.js";
 import { stepped } from "./steps.js";
 
@@ -52,7 +52,7 @@ export class Works {
       this.owed -= box.dt;
       this.seen.push(stepped(run, this.sensors, () => {
         if (!this.gun) return;
-        heatAlong(box, this.heated, this.gun.at, this.gun.width, this.gun.power * box.pace * box.dt);
+        blow(box, this.heated, this.gun, box.dt);
         this.heated = this.gun.at;
       }));
     }
