@@ -1,0 +1,3 @@
+# Commensurate harmonic-solid reference (draft)
+
+Refs #29 partial backend. Explicit stack on #45 at 3ada0bc6a1c56b94cef0ebc5633840ffeec12f47 for actual independent harmonic canonical reuse. Exact finite integer-weight excitation shell DP, occupation marginals, subsystem energy sharing, equal-weight stars-and-bars reference, positive-temperature canonical shell comparison. Estimate 30–40min. No arbitrary anharmonic/material or continuum Debye claim. JS/Rust/Python/SymPy/Julia/WL source, Lean exact algorithm and characteristics, no production UI/Pages/merge/promotion. Stack hosted absent until integration.
