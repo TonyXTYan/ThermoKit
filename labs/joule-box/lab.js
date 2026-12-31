@@ -12,6 +12,7 @@ import { chart, label, marker } from "./graph.js";
 import { Log, table } from "./log.js";
 import { Pace } from "./pace.js";
 import { dressing, halo, paint, swatch } from "./draw.js";
+import { Steady } from "./steady.js";
 import { SQUARES, fresh, linked, settings, settled, sizes } from "./settings.js";
 
 const looks = { plain: shared.plain, ...shared }; // the first is the one that the lab opens with
@@ -112,7 +113,7 @@ function shown() {
   $("view").value = look;
   $("labels").value = set.labels ?? "";
   pace.anew(); lagging();
-  sums = new Map(); steady = new Map();
+  steady.anew();
   $("rate").value = RATES.indexOf(RATES.reduce((a, b) => (Math.abs(b - box.heatRate) < Math.abs(a - box.heatRate) ? b : a)));
   const small = Math.abs(box.platePower) > 0 && Math.abs(box.platePower) < 500; // heaters in gas need watts, a plate needs kilowatts
   Object.assign($("plate"), small ? { min: -100, max: 200, step: 10 } : { min: -4000, max: 20000, step: 500 });
@@ -330,25 +331,8 @@ function list() {
     graphs[kind].hidden = !its.length;
   }
 }
-/** The numbers beside the sensors and in the list are the mean of all steps since they last changed, five times a second, since a single square jumps too fast to read. */
-let sums = new Map(), steady = new Map(), touch = 0;
-function gather(now) {
-  now.forEach(({ value }, n) => {
-    const { id, x, y } = sensors[n], was = sums.get(id), it = was?.x === x && was.y === y ? was : { x, y, sum: 0, n: 0 };
-    if (value !== null) { it.sum += value; it.n++; }
-    sums.set(id, it);
-  });
-}
-function settle() {
-  if (!sums.size && touch === run.box.touched) return; // the box stands still, and nobody has changed it
-  touch = run.box.touched;
-  steady = new Map([...sums].filter(([, it]) => it.n).map(([id, { x, y, sum, n }]) => [id, { x, y, value: sum / n }]));
-  sums = new Map();
-}
-function valueOf({ id, kind, x, y }) {
-  const it = steady.get(id);
-  return it?.x === x && it.y === y ? it.value : KINDS[kind].read(run.box, run.box.at(x, y));
-}
+const steady = new Steady();
+const valueOf = (it) => steady.of(it, run.box.touched, () => KINDS[it.kind].read(run.box, run.box.at(it.x, it.y)));
 function reading(it) {
   const v = valueOf(it);
   if (it.kind === "t") return celsius(v);
@@ -445,7 +429,7 @@ function sample() {
   const { box, fine } = run, cm = (n) => Math.round((n + 0.5) / fine * 1000) / 1000;
   const now = sensors.map((it) => ({ id: it.id, value: KINDS[it.kind].read(box, box.at(it.x, it.y)), x: cm(it.x), up: cm(box.h - 1 - it.y) }));
   for (const log of logs) log.take({ t: box.heatTime, clock: box.t }, now);
-  gather(now);
+  steady.take(sensors.map(({ id, x, y }, n) => ({ id, x, y, value: now[n].value })), box.touched);
 }
 /** A point on the graphs at once, without waiting for the next steps. */
 function point() { sample(); for (const log of logs) log.close(); }
@@ -472,7 +456,7 @@ function read(force = true) {
   } else tip.hidden = true;
   if (!force && now - last < 200) return;
   last = now;
-  settle();
+  steady.show();
   clock();
   lagging();
   const e = box.energyCount(), s = box.shares(), rows = [["Heat you or the plate gave", e.heat], ["Put in by hand or tap", e.hand], [box.open ? "Shone in from outside" : null, e.glow], [box.open ? "Came in with air and splashes" : null, e.vent], ["Change in the box", e.change, "sum"]];

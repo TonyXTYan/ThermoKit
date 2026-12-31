@@ -11,6 +11,7 @@ import { matter, WALL, WATER, LID, SHARDS } from "../js/joule-data.js";
 import { colours, dressing, paint } from "../labs/joule-box/draw.js";
 import { label } from "../labs/joule-box/graph.js";
 import { Pace } from "../labs/joule-box/pace.js";
+import { Steady } from "../labs/joule-box/steady.js";
 import { heatAlong } from "../labs/joule-box/brush.js";
 import { JouleBox } from "../js/joule-box.js";
 import { fresh, linked, settings, settled } from "../labs/joule-box/settings.js";
@@ -179,4 +180,27 @@ test("Labels at the sensors stay on the picture and off each other", () => {
     assert.ok(a.left >= 0 && a.top >= 0 && a.left + a.w <= 400 && a.top + a.h <= 200);
     for (const b of taken) assert.ok(a === b || a.left >= b.left + b.w || b.left >= a.left + a.w || a.top >= b.top + b.h || b.top >= a.top + a.h);
   }
+});
+
+test("A sensor shows the mean of the last steps, and the square itself after a hand has changed it", () => {
+  const steady = new Steady(), at = { id: 1, x: 3, y: 4 }, put = (value, touched, x = 3) => steady.take([{ ...at, x, value }], touched), sees = (touched, x = 3) => steady.of({ ...at, x }, touched, () => "now");
+  assert.equal(sees(0), "now", "nothing read yet");
+  put(1, 0); put(2, 0); put(null, 0);
+  assert.equal(sees(0), "now");
+  steady.show();
+  assert.equal(sees(0), 1.5);
+  steady.show(); steady.show();
+  assert.equal(sees(0), 1.5, "the box stands still");
+  put(5, 0); // a step, then the box is paused and heated by hand before the next look
+  steady.show();
+  assert.equal(sees(1), "now");
+  steady.show();
+  assert.equal(sees(1), "now");
+  put(6, 1); steady.show();
+  assert.equal(sees(1), 6);
+  assert.equal(sees(1, 9), "now", "it was moved");
+  put(1, 1); put(8, 1, 9); steady.show();
+  assert.equal(sees(1, 9), 8, "from its new place alone");
+  steady.anew();
+  assert.equal(sees(1, 9), "now");
 });
