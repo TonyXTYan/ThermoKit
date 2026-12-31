@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {selectiveMembraneState as state,advanceSelectiveMembrane as advance} from '../js/selective-membrane.js';
+const c={leftVolume:1,rightVolume:1,leftSolute:.02,rightSolute:.01,soluteMobility:.001,gravity:0,permeability:.001};
+const close=(a,b,t=1e-9)=>assert.ok(Math.abs(a-b)<=t*Math.max(1e-14,Math.abs(a),Math.abs(b)),`${a} != ${b}`);
+test('two independent directions and conservative continuation',()=>{
+ let q=0,s=0;
+ for(let i=0;i<10;i++){let z=advance(c,q,s,.1);assert.equal(z.status,'complete');assert.ok(z.solventVolumeChange<0&&z.soluteAmountChange>0);assert.ok(z.freeEnergyChange<0);q=z.state.solventTransfer;s=z.state.soluteTransfer;close(z.state.leftVolume+z.state.rightVolume,2);close(z.state.leftSolute+z.state.rightSolute,.03)}
+});
+test('blocked solute and blocked solvent limits',()=>{
+ let z=advance({...c,soluteMobility:0},0,0,.1);assert.equal(z.status,'complete');assert.equal(z.soluteAmountChange,0);assert.equal(z.state.leftSolute,.02);
+ z=advance({...c,permeability:0},0,0,.1);assert.equal(z.status,'complete');assert.equal(z.solventVolumeChange,0);assert.ok(z.soluteAmountChange>0)
+});
+test('balanced and domain refusal atomic',()=>{
+ let z=advance({...c,leftSolute:.01},0,0,.1);assert.equal(z.status,'complete');assert.equal(z.freeEnergyChange,0);
+ z=advance({...c,soluteMobility:1e-30},0,0,.1);assert.equal(z.status,'unresolved');assert.equal(z.elapsed,0);assert.equal(z.state.solventTransfer,0);assert.equal(z.state.soluteTransfer,0);
+ assert.throws(()=>state({...c,leftSolute:0}));assert.throws(()=>state({...c,leftVanTHoff:2}));
+});
