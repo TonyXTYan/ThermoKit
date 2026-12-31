@@ -37,9 +37,15 @@ function calc(T,rho){
  const delta=rho/RC,tau=TC/T,{ideal,residual,z,stiffness}=helmholtz(delta,tau),rt=R*T;
  const phi=sum([ideal[0],residual[0]]),pt=sum([ideal[2],residual[2]]),ptt=sum([ideal[4],residual[4]]);
  const pressure=rho*rt*z,helmholtzEnergy=rt*phi,gibbs=rt*(phi+z),internalEnergy=rt*tau*pt,entropy=R*(tau*pt-phi),enthalpy=rt*(tau*pt+z),cv=-R*tau*tau*ptt,dpdrho=rt*stiffness;
+ // IAPWS fixes arbitrary reference origins at the triple-point liquid.
+ // Returned raw values are numerical diagnostics; authoritative absolute
+ // signs are withheld if cancellation dominates the resolved reference scale.
+ const phiScale=Math.abs(ideal[0])+Math.abs(residual[0]),uScale=tau*(Math.abs(ideal[2])+Math.abs(residual[2]));
+ const reliable=(v,scale,floor)=>Math.abs(v)>Math.max(floor,1e-10*scale)?v:null;
+ const absoluteReference={helmholtzEnergy:reliable(helmholtzEnergy,rt*phiScale,1e-5),gibbs:reliable(gibbs,rt*(phiScale+Math.abs(z)),1e-5),internalEnergy:reliable(internalEnergy,rt*uScale,1e-5),entropy:reliable(entropy,R*(uScale+phiScale),1e-7),enthalpy:reliable(enthalpy,rt*(uScale+Math.abs(z)),1e-5)};
  const dpdT=rho*R*(z-delta*tau*residual[5]),cp=stiffness>0?cv+R*(z-delta*tau*residual[5])**2/stiffness:null;
  check([pressure,helmholtzEnergy,gibbs,internalEnergy,entropy,enthalpy,cv,dpdrho,dpdT,cp??0].every(Number.isFinite),'Unrepresentable IAPWS state');
- return {T,rho,delta,tau,ideal,residual,z,stiffness,pressure,helmholtzEnergy,gibbs,internalEnergy,entropy,enthalpy,cv,cp,dpdrho,dpdT,localMechanicalStable:dpdrho>0,localThermalStable:cv>0,model:'IAPWS-95-R6-95-2018'};
+ return {T,rho,delta,tau,ideal,residual,z,stiffness,pressure,helmholtzEnergy,gibbs,internalEnergy,entropy,enthalpy,cv,cp,dpdrho,dpdT,absoluteReference,localMechanicalStable:dpdrho>0,localThermalStable:cv>0,model:'IAPWS-95-R6-95-2018'};
 }
 function limits(T){
  check(bounded(T,WATER_TRIPLE_T,MAX_T),'Outside bounded subcritical IAPWS-95 temperature domain');
@@ -51,7 +57,7 @@ function limits(T){
 export function iapws95WaterState(T,rho,phase){
  const b=limits(T);check(phase==='liquid'||phase==='vapour','Expected explicit liquid or vapour branch');
  check(bounded(rho,...b[phase]),'Density outside bounded homogeneous branch');
- const s=calc(T,rho);check(Math.abs(s.pressure)>=.001&&s.pressure<=1e9&&s.localMechanicalStable&&s.localThermalStable,'Unstable/out-of-range homogeneous branch');
+ const s=calc(T,rho);check(Math.abs(s.pressure)>=1&&s.pressure<=1e9&&s.localMechanicalStable&&s.localThermalStable,'Unstable/out-of-range homogeneous branch');
  return {...s,branch:phase,globalPhase:'not-classified'};
 }
 function pressureTolerance(p){return Math.max(3e-5,Math.abs(p)*2e-11);}
@@ -81,7 +87,7 @@ export function iapws95Coexistence(T){
  check(valid(l,v),'Invalid ancillary initial branches');
  for(;iterations<30;iterations++){
   const fp=(l.pressure-v.pressure)/(rt*RC),fg=(l.gibbs-v.gibbs)/rt;
-  if(Math.abs(l.pressure-v.pressure)<=pressureTolerance(v.pressure)&&Math.abs(l.gibbs-v.gibbs)<=Math.max(3e-7,rt*2e-12))break;
+  if(Math.abs(l.pressure-v.pressure)<=pressureTolerance(v.pressure)*.25&&Math.abs(l.gibbs-v.gibbs)<=Math.max(3e-7,rt*2e-12))break;
   const dl=(-fp+v.delta*fg)/((l.delta-v.delta)*l.stiffness),dv=(-fp+l.delta*fg)/((l.delta-v.delta)*v.stiffness);
   const initial=merit(l,v);let accepted=false;
   for(let k=0;k<16;k++){const scale=2**(-k),lrho=l.rho*Math.exp(scale*dl),vrho=v.rho*Math.exp(scale*dv);
@@ -91,8 +97,8 @@ export function iapws95Coexistence(T){
   if(!accepted)break;
  }
  const pressureResidual=l.pressure-v.pressure,gibbsResidual=l.gibbs-v.gibbs;
- check(valid(l,v)&&Math.abs(pressureResidual)<=pressureTolerance(v.pressure)&&Math.abs(gibbsResidual)<=Math.max(3e-7,rt*2e-12),'Coexistence residual unresolved');
+ check(valid(l,v)&&Math.abs(pressureResidual)<=pressureTolerance(v.pressure)*.5&&Math.abs(gibbsResidual)<=Math.max(3e-7,rt*2e-12),'Coexistence residual unresolved');
  const latentEnthalpy=v.enthalpy-l.enthalpy,latentEntropy=v.entropy-l.entropy,deltaSpecificVolume=1/v.rho-1/l.rho;
  check(latentEnthalpy>0&&latentEntropy>0&&deltaSpecificVolume>0,'Invalid coexistence phase differences');
- return {T,pressure:v.pressure,liquid:l,vapour:v,latentEnthalpy,latentEntropy,deltaSpecificVolume,dpdt:latentEntropy/deltaSpecificVolume,pressureResidual,gibbsResidual,iterations,ancillaryPressure:b.sat.pressure,model:'IAPWS-95-R6-95-2018-coexistence',status:'resolved-equal-pressure-gibbs'};
+ return {T,pressure:v.pressure,liquid:l,vapour:v,latentEnthalpy,latentEntropy,deltaSpecificVolume,dpdt:latentEntropy/deltaSpecificVolume,pressureResidual,gibbsResidual,pressureNumericalTolerance:pressureTolerance(v.pressure)*.5,pressureComparisonTolerance:Math.max(1e-4,Math.abs(v.pressure)*2e-11),iterations,ancillaryPressure:b.sat.pressure,model:'IAPWS-95-R6-95-2018-coexistence',status:'resolved-equal-pressure-gibbs'};
 }

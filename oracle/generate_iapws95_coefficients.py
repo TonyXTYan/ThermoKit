@@ -8,7 +8,7 @@ for line in (p/'iapws95-coefficients.txt').read_text().splitlines():
     name,*row=line.split();groups[name].append(row)
 assert [len(groups[k]) for k in 'IPGN']==[8,51,3,2]
 comment='IAPWS R6-95(2018), Tables 1 and 2. International Association for the Properties of Water and Steam. https://iapws.org/public/documents/k3PSK/IAPWS95-2018.pdf'
-def rustnum(s): 
+def rustnum(s):
     if s.startswith('-.'):s='-0'+s[1:]
     elif s.startswith('.'):s='0'+s
     return s+'.' if '.' not in s and 'e' not in s else s

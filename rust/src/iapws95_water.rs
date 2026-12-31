@@ -27,16 +27,19 @@ fn helmholtz(delta:f64,tau:f64)->([f64;6],[f64;6],f64,f64){
  (ideal,residual,z,stiffness)
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]pub enum WaterBranch{Liquid,Vapour}
+#[derive(Clone,Copy,Debug)]pub struct AbsoluteReference{pub helmholtz_energy:Option<f64>,pub gibbs:Option<f64>,pub internal_energy:Option<f64>,pub entropy:Option<f64>,pub enthalpy:Option<f64>}
 #[derive(Clone,Copy,Debug)]pub struct WaterState{
- pub t:f64,pub rho:f64,pub delta:f64,pub tau:f64,pub ideal:[f64;6],pub residual:[f64;6],pub z:f64,pub stiffness:f64,pub pressure:f64,pub helmholtz_energy:f64,pub gibbs:f64,pub internal_energy:f64,pub entropy:f64,pub enthalpy:f64,pub cv:f64,pub cp:Option<f64>,pub dpdrho:f64,pub dpdt:f64,pub local_mechanical_stable:bool,pub local_thermal_stable:bool,pub model:&'static str
+ pub t:f64,pub rho:f64,pub delta:f64,pub tau:f64,pub ideal:[f64;6],pub residual:[f64;6],pub z:f64,pub stiffness:f64,pub pressure:f64,pub helmholtz_energy:f64,pub gibbs:f64,pub internal_energy:f64,pub entropy:f64,pub enthalpy:f64,pub cv:f64,pub cp:Option<f64>,pub dpdrho:f64,pub dpdt:f64,pub absolute_reference:AbsoluteReference,pub local_mechanical_stable:bool,pub local_thermal_stable:bool,pub model:&'static str
 }
 fn calc(t:f64,rho:f64)->Checked<WaterState>{
  let delta=rho/RC;let tau=TC/t;let(ideal,residual,z,stiffness)=helmholtz(delta,tau);let rt=R*t;
  let phi=sum([ideal[0],residual[0]]);let pt=sum([ideal[2],residual[2]]);let ptt=sum([ideal[4],residual[4]]);
  let pressure=rho*rt*z;let helmholtz_energy=rt*phi;let gibbs=rt*(phi+z);let internal_energy=rt*tau*pt;let entropy=R*(tau*pt-phi);let enthalpy=rt*(tau*pt+z);let cv= -R*tau*tau*ptt;let dpdrho=rt*stiffness;
+ let phi_scale=ideal[0].abs()+residual[0].abs();let u_scale=tau*(ideal[2].abs()+residual[2].abs());let reliable=|v:f64,scale:f64,floor:f64|(v.abs()>floor.max(1e-10*scale)).then_some(v);
+ let absolute_reference=AbsoluteReference{helmholtz_energy:reliable(helmholtz_energy,rt*phi_scale,1e-5),gibbs:reliable(gibbs,rt*(phi_scale+z.abs()),1e-5),internal_energy:reliable(internal_energy,rt*u_scale,1e-5),entropy:reliable(entropy,R*(u_scale+phi_scale),1e-7),enthalpy:reliable(enthalpy,rt*(u_scale+z.abs()),1e-5)};
  let thermal=z-delta*tau*residual[5];let dpdt=rho*R*thermal;let cp=(stiffness>0.).then(||cv+R*thermal*thermal/stiffness);
  if ![pressure,helmholtz_energy,gibbs,internal_energy,entropy,enthalpy,cv,dpdrho,dpdt,cp.unwrap_or(0.)].into_iter().all(f64::is_finite){return Err("Unrepresentable IAPWS state")}
- Ok(WaterState{t,rho,delta,tau,ideal,residual,z,stiffness,pressure,helmholtz_energy,gibbs,internal_energy,entropy,enthalpy,cv,cp,dpdrho,dpdt,local_mechanical_stable:dpdrho>0.,local_thermal_stable:cv>0.,model:"IAPWS-95-R6-95-2018"})
+ Ok(WaterState{t,rho,delta,tau,ideal,residual,z,stiffness,pressure,helmholtz_energy,gibbs,internal_energy,entropy,enthalpy,cv,cp,dpdrho,dpdt,absolute_reference,local_mechanical_stable:dpdrho>0.,local_thermal_stable:cv>0.,model:"IAPWS-95-R6-95-2018"})
 }
 struct Limits{sat:Saturation,liquid:[f64;2],vapour:[f64;2]}
 impl Limits{fn branch(&self,b:WaterBranch)->[f64;2]{match b{WaterBranch::Liquid=>self.liquid,WaterBranch::Vapour=>self.vapour}}}
@@ -45,7 +48,7 @@ fn stable(s:WaterState)->bool{s.local_mechanical_stable&&s.local_thermal_stable}
 fn inside(r:f64,b:[f64;2])->bool{bounded(r,b[0],b[1])}
 pub fn iapws95_water_state(t:f64,rho:f64,phase:WaterBranch)->Checked<WaterState>{
  let b=limits(t)?;if !inside(rho,b.branch(phase)){return Err("Density outside bounded homogeneous branch")}let s=calc(t,rho)?;
- if s.pressure.abs()<0.001||s.pressure>1e9||!stable(s){return Err("Unstable/out-of-range homogeneous branch")}Ok(s)
+ if s.pressure.abs()<1.||s.pressure>1e9||!stable(s){return Err("Unstable/out-of-range homogeneous branch")}Ok(s)
 }
 fn pressure_tolerance(p:f64)->f64{3e-5_f64.max(p.abs()*2e-11)}
 #[derive(Clone,Copy,Debug)]pub struct DensityRoot{pub state:WaterState,pub branch:WaterBranch,pub bracket:[f64;2],pub pressure_residual:f64,pub iterations:usize,pub status:&'static str}
@@ -60,14 +63,14 @@ pub fn iapws95_density_at_pressure(t:f64,p:f64,phase:WaterBranch)->Checked<Densi
  let best=if (a.pressure-p).abs()<(c.pressure-p).abs(){a}else{c};if (best.pressure-p).abs()>pressure_tolerance(p){return Err("Density root residual unresolved")}
  Ok(DensityRoot{state:best,branch:phase,bracket:[lo,hi],pressure_residual:best.pressure-p,iterations,status:"resolved-bracket"})
 }
-#[derive(Clone,Copy,Debug)]pub struct Coexistence{pub t:f64,pub pressure:f64,pub liquid:WaterState,pub vapour:WaterState,pub latent_enthalpy:f64,pub latent_entropy:f64,pub delta_specific_volume:f64,pub dpdt:f64,pub pressure_residual:f64,pub gibbs_residual:f64,pub iterations:usize,pub ancillary_pressure:f64,pub model:&'static str,pub status:&'static str}
+#[derive(Clone,Copy,Debug)]pub struct Coexistence{pub t:f64,pub pressure:f64,pub liquid:WaterState,pub vapour:WaterState,pub latent_enthalpy:f64,pub latent_entropy:f64,pub delta_specific_volume:f64,pub dpdt:f64,pub pressure_residual:f64,pub gibbs_residual:f64,pub pressure_numerical_tolerance:f64,pub pressure_comparison_tolerance:f64,pub iterations:usize,pub ancillary_pressure:f64,pub model:&'static str,pub status:&'static str}
 pub fn iapws95_coexistence(t:f64)->Checked<Coexistence>{
  let b=limits(t)?;let rt=R*t;let(mut v,mut l)=(calc(t,b.sat.vapour_density)?,calc(t,b.sat.liquid_density)?);
  let valid=|l:WaterState,v:WaterState|stable(l)&&stable(v)&&l.rho>v.rho&&v.pressure>0.&&inside(l.rho,b.liquid)&&inside(v.rho,b.vapour);
  let merit=|l:WaterState,v:WaterState|((l.pressure-v.pressure).abs()/rt/RC).max((l.gibbs-v.gibbs).abs()/rt);
  if !valid(l,v){return Err("Invalid ancillary initial branches")}let mut iterations=0;let gt=3e-7_f64.max(rt*2e-12);
  while iterations<30{let fp=(l.pressure-v.pressure)/(rt*RC);let fg=(l.gibbs-v.gibbs)/rt;
-  if (l.pressure-v.pressure).abs()<=pressure_tolerance(v.pressure)&&(l.gibbs-v.gibbs).abs()<=gt{break}
+  if (l.pressure-v.pressure).abs()<=pressure_tolerance(v.pressure)*0.25&&(l.gibbs-v.gibbs).abs()<=gt{break}
   let dl=(-fp+v.delta*fg)/((l.delta-v.delta)*l.stiffness);let dv=(-fp+l.delta*fg)/((l.delta-v.delta)*v.stiffness);
   let initial=merit(l,v);let mut accepted=false;
   for k in 0..16{let scale=2_f64.powi(-k);let lrho=l.rho*(scale*dl).exp();let vrho=v.rho*(scale*dv).exp();if !inside(lrho,b.liquid)||!inside(vrho,b.vapour){continue}
@@ -75,8 +78,8 @@ pub fn iapws95_coexistence(t:f64)->Checked<Coexistence>{
   }if !accepted{break}iterations+=1;
  }
  let pressure_residual=l.pressure-v.pressure;let gibbs_residual=l.gibbs-v.gibbs;
- if !valid(l,v)||pressure_residual.abs()>pressure_tolerance(v.pressure)||gibbs_residual.abs()>gt{return Err("Coexistence residual unresolved")}
+ if !valid(l,v)||pressure_residual.abs()>pressure_tolerance(v.pressure)*0.5||gibbs_residual.abs()>gt{return Err("Coexistence residual unresolved")}
  let latent_enthalpy=v.enthalpy-l.enthalpy;let latent_entropy=v.entropy-l.entropy;let delta_specific_volume=1./v.rho-1./l.rho;
  if !(latent_enthalpy>0.&&latent_entropy>0.&&delta_specific_volume>0.){return Err("Invalid coexistence phase differences")}
- Ok(Coexistence{t,pressure:v.pressure,liquid:l,vapour:v,latent_enthalpy,latent_entropy,delta_specific_volume,dpdt:latent_entropy/delta_specific_volume,pressure_residual,gibbs_residual,iterations,ancillary_pressure:b.sat.pressure,model:"IAPWS-95-R6-95-2018-coexistence",status:"resolved-equal-pressure-gibbs"})
+ Ok(Coexistence{t,pressure:v.pressure,liquid:l,vapour:v,latent_enthalpy,latent_entropy,delta_specific_volume,dpdt:latent_entropy/delta_specific_volume,pressure_residual,gibbs_residual,pressure_numerical_tolerance:pressure_tolerance(v.pressure)*0.5,pressure_comparison_tolerance:1e-4_f64.max(v.pressure.abs()*2e-11),iterations,ancillary_pressure:b.sat.pressure,model:"IAPWS-95-R6-95-2018-coexistence",status:"resolved-equal-pressure-gibbs"})
 }

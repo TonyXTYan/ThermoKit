@@ -7,3 +7,5 @@ import ThermoKit.Statistics
 import ThermoKit.Finite
 
 import ThermoKit.VictorMeyer
+
+import ThermoKit.Iapws95Water

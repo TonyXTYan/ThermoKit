@@ -83,3 +83,5 @@ batch selector 3 is Q3, a partial trace of a quantum state.
   cover reuse and attribution.
 - [Maintaining the guides](maintaining.md) describes the local documentation
   check and how to update examples and evidence together.
+
+- [IAPWS-95 fluid EOS and coexistence](iapws95-fluid-coexistence.md) — complete formula in a bounded subcritical interval, explicit density roots and fluid phase equilibrium.

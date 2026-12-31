@@ -18,7 +18,7 @@ fn iapws_table8(){
   let r=iapws95_coexistence(t).unwrap();for(a,b)in[(r.pressure,p),(r.liquid.rho,l),(r.vapour.rho,v),(r.liquid.enthalpy,hl),(r.vapour.enthalpy,hv),(r.liquid.entropy,sl),(r.vapour.entropy,sv)]{close(a,b,2e-8,0.)}
   close(r.latent_enthalpy,t*r.latent_entropy,1e-9,0.);close(r.dpdt,r.latent_enthalpy/(t*r.delta_specific_volume),1e-9,0.);close(r.liquid.pressure,r.pressure,2e-11,3e-5);close(r.liquid.gibbs,r.vapour.gibbs,0.,1e-6);
  }
- close(iapws95_coexistence(273.16).unwrap().pressure,611.654771,2e-8,0.);
+ let triple=iapws95_coexistence(273.16).unwrap();close(triple.pressure,611.654771,2e-8,0.);assert!(triple.pressure_residual.abs()<=1.5e-5);
 }
 #[test]
 fn trace(){
@@ -27,4 +27,19 @@ fn trace(){
   if i>0&&i<100{let dt=0.0005;close((iapws95_coexistence(t+dt).unwrap().pressure-iapws95_coexistence(t-dt).unwrap().pressure)/(2.*dt),r.dpdt,3e-6,0.);}
  }
  assert!(iapws95_coexistence(647.096).is_err());assert!(iapws95_water_state(500.,322.,WaterBranch::Vapour).is_err());assert!(iapws95_density_at_pressure(300.,1e8,WaterBranch::Vapour).is_err());assert!(iapws95_density_at_pressure(300.,f64::NAN,WaterBranch::Liquid).is_err());
+}
+#[test]
+fn high_precision_fixtures(){
+ for line in include_str!("../../oracle/iapws95-water-fixtures.txt").lines(){
+  let p=line.split('|').collect::<Vec<_>>();let parse=|v:&str|v.split(',').map(|v|v.parse::<f64>().unwrap()).collect::<Vec<_>>();let ins=parse(p[1]);let expected=parse(p[2]);let t=ins[0];
+  let values=if p[0]=="C"{let a=iapws95_coexistence(t).unwrap();vec![a.pressure,a.liquid.rho,a.vapour.rho,a.liquid.enthalpy,a.vapour.enthalpy,a.liquid.entropy,a.vapour.entropy,a.latent_enthalpy,a.latent_entropy,a.delta_specific_volume,a.dpdt]}else{
+   let a=iapws95_water_state(t,ins[1],if ins[2]==1.{WaterBranch::Liquid}else{WaterBranch::Vapour}).unwrap();
+   let mut v=vec![a.pressure,a.helmholtz_energy,a.gibbs,a.internal_energy,a.entropy,a.enthalpy,a.cv,a.cp.unwrap(),a.dpdrho,a.dpdt];v.extend(a.ideal);v.extend(a.residual);v};
+  for(j,(v,e))in values.into_iter().zip(expected).enumerate(){close(v,e,1e-8,if p[0]=="C"&&(j==3||j==5){5e-6}else{1e-9})}
+ }
+}
+#[test]
+fn triple_reference_origin(){
+ let a=iapws95_coexistence(273.16).unwrap();assert_eq!(a.liquid.absolute_reference.internal_energy,None);assert_eq!(a.liquid.absolute_reference.entropy,None);assert!(a.liquid.absolute_reference.gibbs.is_some());assert!(a.pressure_residual.abs()<=a.pressure_numerical_tolerance);assert_eq!(a.pressure_comparison_tolerance,1e-4);
+ let b=iapws95_coexistence(273.1600000001).unwrap();assert!(b.pressure_residual.abs()<=b.pressure_numerical_tolerance);
 }
