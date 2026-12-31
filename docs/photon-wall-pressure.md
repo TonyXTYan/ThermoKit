@@ -1,0 +1,3 @@
+# Virtual specular photon cavity pressure
+
+Scoped #42 backend draft: normalized ideal rectangular specular photon wave-packet/ray bookkeeping (not a real apparatus); exact/conditioned axis folding and hit counts, reflecting-wall momentum/energy ledger, finite-window per-wall pressure vs conditional long-time expectation, supplied isotropic directions/variates, bounded photon-number Planck mixture with explicit omitted probability. Distinct from #53 equilibrium and deterministic angular tensor; no physical cavity design, photon interactions, thermalization, production lab/Pages/merge. JS/Rust actual, independent Python/SymPy/Julia, meaningful Lean exact reference/characteristics, Wolfram source. Estimate 45–60 min.
