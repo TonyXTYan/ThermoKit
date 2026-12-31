@@ -83,3 +83,4 @@ batch selector 3 is Q3, a partial trace of a quantum state.
   check and how to update examples and evidence together.
 
 - [Canonical thermodynamics](canonical-thermodynamics.md): finite Gibbs, dimensionless softmax, Einstein/Debye heat and equilibrium paramagnet reference.
+- [Finite acoustic phonon spectrum](finite-acoustic-phonon-spectrum.md) compares finite scalar dispersion with a matched continuum Debye model.
