@@ -34,11 +34,11 @@ function initialCheck(initial,dt,drag,panels,maxEvents){
  * refuse atomically; no claim of exact continuous drag collision times. */
 export function advanceDragPartition(initial,dt,{drag=0,panels=16,maxEvents=10000}={}){
  initialCheck(initial,dt,drag,panels,maxEvents);
- if(drag===0||dt===0){const a=advancePartitionHardSpheres(initial,dt,maxEvents);return {...a,dragMomentum:0,dragDissipatedEnergy:0,energyResidual:a.energyChange,splitPanels:0,dragModel:'exact-ballistic'};}
+ if(drag===0||dt===0){const a=advancePartitionHardSpheres(initial,dt,maxEvents);return {...a,dragMomentum:0,dragDissipatedEnergy:0,energyResidual:a.energyChange,splitPanels:0,timeError:0,dragModel:'exact-ballistic'};}
  let s=advancePartitionHardSpheres(initial,0,maxEvents).state;
  let dragP=[],diss=[],wallP=[[],[],[]],walls=Array.from({length:6},()=>[]),side=[[],[]],stop=[[],[]];
- const events=[],flights=[];let elapsed=0;
- const kick=z=>{const q=s.partition,k=partitionDragKick({velocity:q.v,m:q.m,exposure:z});dragP=sum(dragP,deltaMomentum(q.m,k.velocity,q.v));diss=sum(diss,neg(deltaEnergy(q.m,k.velocity,q.v)));q.v=k.velocity;};
+ const events=[],flights=[],boundaryScale=[0,0,0];let elapsed=0;
+ const kick=z=>{const q=s.partition,k=partitionDragKick({velocity:q.v,m:q.m,exposure:z});dragP=sum(dragP,deltaMomentum(q.m,k.velocity,q.v));boundaryScale[0]+=Math.abs(k.externalMomentum);diss=sum(diss,neg(deltaEnergy(q.m,k.velocity,q.v)));q.v=k.velocity;};
  for(let i=0;i<panels;i++){
   const target=i===panels-1?dt:dt*(i+1)/panels,h=target-elapsed,z=drag*h/2;
   check(h>0&&z>0&&z<=80&&s.t+h>s.t,'Unresolved split panel');
@@ -51,17 +51,18 @@ export function advanceDragPartition(initial,dt,{drag=0,panels=16,maxEvents=1000
   s=advancePartitionHardSpheres(s,0,1).state;
   events.push(...a.events);flights.push(...a.flights);
   for(let j=0;j<3;j++)wallP[j]=sum(wallP[j],[a.boundaryMomentum[j]]);
-  for(let j=0;j<6;j++)walls[j]=sum(walls[j],[a.wallImpulse[j]]);
-  for(let j=0;j<2;j++){side[j]=sum(side[j],[a.partitionImpulse[j]]);stop[j]=sum(stop[j],[a.stopImpulse[j]]);}
+  for(let j=0;j<6;j++){walls[j]=sum(walls[j],[a.wallImpulse[j]]);boundaryScale[j>>1]+=a.wallImpulse[j];}
+  for(let j=0;j<2;j++){side[j]=sum(side[j],[a.partitionImpulse[j]]);stop[j]=sum(stop[j],[a.stopImpulse[j]]);boundaryScale[0]+=a.stopImpulse[j];}
  }
  const timeError=val(diff(s.t,initial.t+dt));check(timeError===0,'Unresolved split clock');
  // Endpoint energy/momentum from stored velocity changes, not sums of rounded energies.
  let gasE=[],deltaP=[[],[],[]];for(let i=0;i<s.particles.length;i++){const p=s.particles[i],q=initial.particles[i];check(p.id===q.id,'Partition identity changed');for(let j=0;j<3;j++){gasE=sum(gasE,deltaEnergy(p.m,p.v[j],q.v[j]));deltaP[j]=sum(deltaP[j],deltaMomentum(p.m,p.v[j],q.v[j]));}}
  const q=s.partition,p=initial.partition,partE=deltaEnergy(q.m,q.v,p.v),deltaE=sum(gasE,partE);
  deltaP[0]=sum(deltaP[0],deltaMomentum(q.m,q.v,p.v));const boundaryMomentum=wallP.map(val);boundaryMomentum[0]=val(sum(wallP[0],dragP));
+ const authoritativeBoundaryMomentum=boundaryMomentum.map((x,j)=>boundaryScale[j]===0||Math.abs(x)>1e-10*boundaryScale[j]?x:null);
  const momentumResidual=deltaP.map((a,j)=>val(sum(a,neg(j===0?sum(wallP[j],dragP):wallP[j]))));
  const wallImpulse=walls.map(val),partitionImpulse=side.map(val),stopImpulse=stop.map(val),areas=[s.box[1]*s.box[2],s.box[1]*s.box[2],s.box[0]*s.box[2],s.box[0]*s.box[2],s.box[0]*s.box[1],s.box[0]*s.box[1]];
- return {state:s,elapsed:dt,remaining:0,status:'complete',tie:[],events,flights,wallImpulse,wallPressure:wallImpulse.map((x,j)=>x===0?0:x/areas[j]/dt),partitionImpulse,partitionPressure:partitionImpulse.map(x=>x===0?0:x/areas[0]/dt),stopImpulse,gasEnergyChange:val(gasE),partitionEnergyChange:val(partE),energyChange:val(deltaE),boundaryMomentum,momentumResidual,dragMomentum:val(dragP),dragDissipatedEnergy:val(diss),energyResidual:val(sum(deltaE,diss)),splitPanels:panels,dragModel:'symmetric-ballistic-split',timeError};
+ return {state:s,elapsed:dt,remaining:0,status:'complete',tie:[],events,flights,wallImpulse,wallPressure:wallImpulse.map((x,j)=>x===0?0:x/areas[j]/dt),partitionImpulse,partitionPressure:partitionImpulse.map(x=>x===0?0:x/areas[0]/dt),stopImpulse,gasEnergyChange:val(gasE),partitionEnergyChange:val(partE),energyChange:val(deltaE),boundaryMomentum,authoritativeBoundaryMomentum,momentumResidual,dragMomentum:val(dragP),dragDissipatedEnergy:val(diss),energyResidual:val(sum(deltaE,diss)),splitPanels:panels,dragModel:'symmetric-ballistic-split',timeError};
 }
 export function partitionDragRefinement(initial,dt,options={}){
  const panels=options.panels??16;check(Number.isInteger(panels)&&bound(panels,1,128),'Invalid refinement panels');
@@ -86,9 +87,10 @@ export function thermalPartitionEncounter({m,partitionMass,velocity,partitionVel
  const actualE=val(sum(deltaEnergy(m,v,velocity[0]),deltaEnergy(partitionMass,q,partitionVelocity)));
  const idealHeatRaw=diffuse?val(deltaEnergy(mu,outgoingRelative,incomingRelative)):0;
  const energyScale=mu/2*(outgoingRelative*outgoingRelative+incomingRelative*incomingRelative);
+ check(Math.abs(actualE-idealHeatRaw)<=1e-8*energyScale,'Unresolved encounter-scale energy conservation');
  const heatResolved=!diffuse||Math.abs(idealHeatRaw)>1e-10*energyScale&&Math.abs(actualE-idealHeatRaw)<=1e-8*Math.abs(idealHeatRaw);
  const heatIn=heatResolved?(diffuse?actualE:0):null;
- return {velocity:[v,velocity[1],velocity[2]],partitionVelocity:q,diffuse,incomingRelative,outgoingRelative,actualRelative,reducedMass:mu,sigma,gasImpulse:val(J),partitionImpulse:val(Jq),momentumResidual,storedEnergyChange:actualE,idealHeatRaw,heatIn,heatResolved,energyResidual:heatIn===null?null:val(diff(actualE,heatIn))};
+ return {velocity:[v,velocity[1],velocity[2]],partitionVelocity:q,diffuse,incomingRelative,outgoingRelative,actualRelative,reducedMass:mu,sigma,gasImpulse:val(J),partitionImpulse:val(Jq),momentumResidual,storedEnergyChange:actualE,idealHeatRaw,modelEnergyResidual:val(diff(actualE,idealHeatRaw)),heatIn,heatResolved,energyResidual:heatIn===null?null:val(diff(actualE,heatIn))};
 }
 export function seededThermalPartitionEncounter(settings,seed){
  const d=thermalWallUniforms(seed);return {...thermalPartitionEncounter({...settings,uniforms:d.uniforms.slice(0,2)}),nextSeed:d.nextSeed};
