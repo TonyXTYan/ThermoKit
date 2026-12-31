@@ -761,7 +761,7 @@ export class JouleBox {
     const h = v.e + (v.a + v.r) * Ti + v.b * Ti * Ti / 2, L = h - this.#specific(i);
     const part = ps > P[j] ? 0.35 : Math.min(slow * this.wind[j], 0.35); // a boiling surface keeps up with its heat within a few steps
     let dm = part * (ps - pv) / (v.r * Tj / Vg[j] + ps * L * L / (v.r * Ti * Ti) / (this.cap[i] || 1e-9));
-    if (dm > 0) dm = Math.min(dm, m[i], L > 0 ? 0.25 * this.cap[i] * Ti / L : m[i]); // and can't pay with more warmth than it has
+    if (dm > 0) dm = Math.min(dm, m[i], L > 0 ? m[i] / (1 + 4 * L * m[i] / (this.cap[i] * Ti)) : m[i]); // what stays pays with its warmth, and keeps three quarters of it at least
     else {
       if (m[i] > 1.02 * this.V * (it.liquid ?? it.solid).rho) return;
       dm = Math.max(dm, -0.5 * g[j]);

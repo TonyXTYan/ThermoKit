@@ -130,3 +130,13 @@ test("A box kept at one temperature gives its entropy to the walls, and the two 
   for (let k = 0; k < 400; k++) { box.step(); const now = box.disorder() - S - box.count.given; assert.ok(now >= both - 1e-6, `step ${k}`); both = now; }
   assert.ok(box.disorder() < S - 10 && both > 1);
 });
+
+test("A drop that is far hotter than boiling leaves as steam and never cools below what is left of it can pay", () => {
+  const box = new JouleBox({ W: 5, H: 5 }), i = box.at(2, 2);
+  box.put(i, WATER, 373);
+  const part = 1e-3; // a tiny drop, in air of 1000 K on all sides
+  box.m[i] *= part; box.U[i] *= part; box.settle(i);
+  box.U[i] += box.cap[i] * 650; box.settle(i);
+  for (const b of [1, -1, box.W, -box.W]) box.gas(i + b, box.air, 1000);
+  for (let n = 0; n < 6 && box.mat[i] === WATER; n++) { box.evaporate(0.1); assert.ok(box.T[i] > 200, `${box.T[i]} K after ${n + 1} rounds`); }
+});
