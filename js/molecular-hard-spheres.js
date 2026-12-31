@@ -63,13 +63,14 @@ function validate(s){
   const a=s.particles[i],c=s.particles[j];if(q!==undefined&&a.side!==c.side)continue;require(sub(a.v,c.v).every(resolvedSpeed),'Unresolved relative velocity component; rescale units');require(norm(sub(a.x,c.x))>=a.r+c.r-b&&(s.t!==0||esign(radial(a,c,0))>=0),'Overlapping spheres');
  }
 }
-export function initializeHardSpheres(box,particles){
+function initialState(box,particles){
  require(dense(particles),'Expected dense particles');
  const s={box:vec(box)?[...box]:box,t:0,particles:particles.map(p=>({...p,x:vec(p.x)?[...p.x]:p.x,v:vec(p.v)?[...p.v]:p.v,flightLength:0,flightTime:0,flightKnown:false}))};
- validate(s);return s;
+ return s;
 }
+export function initializeHardSpheres(box,particles){const s=initialState(box,particles);validate(s);return s;}
 export function initializePartitionHardSpheres(box,particles,partition){
- const s=initializeHardSpheres(box,particles);s.partition={...partition};validate(s);return s;
+ const s=initialState(box,particles);s.partition={...partition};validate(s);return s;
 }
 function totals(s){let energy=0,momentum=[0,0,0];for(const p of s.particles){energy+=p.m*dot(p.v,p.v)/2;for(let k=0;k<3;k++)momentum[k]+=p.m*p.v[k]}return{energy,momentum}}
 function contacts(s){const out=[],b=tol(s);
@@ -144,7 +145,7 @@ function advanceMode(initial,dt,maxEvents){
    const p=s.particles[c.i],v=p.v;
    if(c.wall>=6){const q=s.partition,qv=q.v,side=c.wall-6,rel=p.v[0]-q.v,ma=Math.max(p.m,q.m),a=p.m/ma,b=q.m/ma;
     const du=-2*rel*b/(a+b),dq=2*rel*a/(a+b);p.v=[p.v[0]+du,p.v[1],p.v[2]];q.v+=dq;
-    require(p.v[0]!==v[0]&&dq!==0&&q.v!==qv,'Unresolved partition velocity update');
+    const actualP=val(diff(p.v[0],v[0])),actualQ=val(diff(q.v,qv));require(du!==0&&dq!==0&&Math.abs(actualP-du)<=1e-8*Math.abs(du)&&Math.abs(actualQ-dq)<=1e-8*Math.abs(dq),'Unresolved partition velocity update');
     const ip=mul(diff(p.v[0],v[0]),[p.m]);sideTerms[side]=sum(sideTerms[side],ip.map(x=>side?x:-x));anchors[c.i][0]=anchor(s,p,0,elapsed);resetQ();events.push({time:s.t,id:p.id,partitionSide:side?1:-1,impulse:val(ip)});continue}
    if(c.j<0){const k=c.wall>>1,w=c.wall%2,imp=2*p.m*Math.abs(v[k]);p.x[k]=w?s.box[k]-p.r:p.r;errors[c.i][k]=0;p.v=[...v];p.v[k]=-v[k];anchors[c.i][k].hits++;if(k===0)resetP(c.i);const ip=prod(2*p.m,Math.abs(v[k]));wallTerms[c.wall]=sum(wallTerms[c.wall],ip);boundaryTerms[k]=sum(boundaryTerms[k],ip.map(x=>w?-x:x));events.push({time:s.t,id:p.id,wall:c.wall,impulse:imp})}
    else{
@@ -179,3 +180,5 @@ export function hardSphereFlightSummary(s,flights){
  for(const p of s.particles){const g=get(p.species);if(p.flightKnown)g.rightCensored++;else g.doubleCensored++}
  return [...groups.values()].sort((a,b)=>a.species-b.species).map(g=>({...g,meanFreePath:g.complete?g.completeDistance/g.complete:null,meanFreeTime:g.complete?g.completeTime/g.complete:null}));
 }
+
+export function partitionHardSphereObservables(s){require(s?.partition!==undefined,'Missing moving partition');validate(s);const area=s.box[1]*s.box[2];return [-1,1].map(side=>({side,volume:area*(side<0?s.partition.x:s.box[0]-s.partition.x),groups:hardSphereObservables({...s,particles:s.particles.filter(p=>p.side===side)})}));}

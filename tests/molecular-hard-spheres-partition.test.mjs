@@ -22,3 +22,13 @@ test('near-end exact comparisons, invalid sides and wrong stop clearance',()=>{
  assert.throws(()=>init([10,10,10],[p(0,[6,5,5],[1,0,0],-1)],q()));
  assert.throws(()=>init([10,10,10],[p(0,[2,5,5],[1,0,0],-1)],q(5,0,2,.1,8)));
 });
+import fs from 'node:fs';
+import {partitionHardSphereObservables} from '../js/molecular-hard-spheres.js';
+test('independent exact Fraction partition/stop/3D wall schedules',()=>{
+ const rows=fs.readFileSync(new URL('../oracle/hard-sphere-partition-fixtures.txt',import.meta.url),'utf8').trim().split('\n');
+ for(const line of rows){let a=line.split(' ').map(Number),n=a[0],parts=[];for(let i=0;i<n;i++){const z=a.slice(10+i*9,19+i*9);parts.push(p(i,z.slice(3,6),z.slice(6,9),z[2],z[0],z[1]))}const s=init(a.slice(1,4),parts,{m:a[4],x:a[5],v:a[6],min:a[7],max:a[8]});const r=advance(s,a[9]);assert.equal(r.status,'complete',line);const actual=[r.state.partition.x,r.state.partition.v,r.events.length,...r.wallImpulse,...r.partitionImpulse,...r.stopImpulse,...r.state.particles.flatMap(p=>[...p.x,...p.v])];const ref=a.slice(10+9*n);actual.forEach((x,i)=>assert.ok(Math.abs(x-ref[i])<1e-9,line+' field '+i+' '+x+' '+ref[i]));assert.ok(Math.abs(r.energyChange)<1e-9);assert.ok(r.momentumResidual.every(x=>Math.abs(x)<1e-9))}
+});
+test('per-chamber species volumes and unchanged pair-flight censoring',()=>{const s=init([10,10,10],[p(0,[2,5,5],[1,.5,-.25],-1),p(1,[7,5,5],[0,0,0],1)],q());const [l,r]=partitionHardSphereObservables(s);assert.equal(l.volume,500);assert.equal(r.volume,500);assert.equal(l.groups[0].count,1);assert.equal(r.groups[0].count,1);const a=advance(s,3);assert.equal(a.flights.length,0)});
+test('conditioned stored impulse response rejects materially inaccurate tiny velocity increments',()=>{
+ for(const side of [-1,1]){const s=init([10,10,10],[p(0,[5+side*.25,5,5],[1000-side*1e-5,0,0],side,1e-4)],{m:1e4,x:5,v:1000,min:2,max:8});assert.throws(()=>advance(s,1e-6),/Unresolved partition velocity update/);}
+});

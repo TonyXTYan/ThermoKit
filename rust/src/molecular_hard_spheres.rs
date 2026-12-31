@@ -120,8 +120,8 @@ fn advance_mode(initial:&State,dt:f64,max_events:usize,part0:Option<&Partition>,
   for c in active{
    if let Some(w)=c.wall{if w>=8{let q=part.as_mut().unwrap();let w=w-8;let ip=prod(2.*q.m,q.v.abs());q.x=if w==1{q.max}else{q.min};qe=0.;q.v=-q.v;st[w]=sum(&st[w],&ip);let signed=ip.iter().sum::<f64>()*if w==1{-1.}else{1.};bt[0]=sum(&bt[0],&ip.map(|x|if w==1{-x}else{x}));pa=s.particles.iter().enumerate().map(|(i,p)|part_anchor(p,q,sides[i],elapsed)).collect();sa=Some(stop_anchor(q,elapsed));events.push(Event{time:s.t,contact:c,impulse:[signed,0.,0.]});continue}}
    let p=&mut s.particles[c.i];let old=p.v;
-   if let Some(w)=c.wall{if w>=6{let q=part.as_mut().unwrap();let side=w-6;let qv=q.v;let rel=p.v[0]-q.v;let m=p.m.max(q.m);let a=p.m/m;let b=q.m/m;p.v[0]+=-2.*rel*b/(a+b);q.v+=2.*rel*a/(a+b);
-    if p.v[0]==old[0]||q.v==qv{return Err("Unresolved partition velocity update")}
+   if let Some(w)=c.wall{if w>=6{let q=part.as_mut().unwrap();let side=w-6;let qv=q.v;let rel=p.v[0]-q.v;let m=p.m.max(q.m);let a=p.m/m;let b=q.m/m;let du=-2.*rel*b/(a+b);let dq=2.*rel*a/(a+b);p.v[0]+=du;q.v+=dq;let actual_p=p.v[0]-old[0];let actual_q=q.v-qv;
+    if du==0.||dq==0.||(actual_p-du).abs()>1e-8*du.abs()||(actual_q-dq).abs()>1e-8*dq.abs(){return Err("Unresolved partition velocity update")}
     let ip=mul(&diff(p.v[0],old[0]),&[p.m]);qt[side]=sum(&qt[side],&ip.iter().map(|x|if side==0{-x}else{*x}).collect::<Vec<_>>());let signed=ip.iter().sum();anchors[c.i][0]=anchor(&s,&s.particles[c.i],0,elapsed);pa=s.particles.iter().enumerate().map(|(i,p)|part_anchor(p,q,sides[i],elapsed)).collect();sa=Some(stop_anchor(q,elapsed));events.push(Event{time:s.t,contact:c,impulse:[signed,0.,0.]});continue}}
 
    if let Some(w)=c.wall{let k=w/2;let imp=2.*p.m*old[k].abs();p.x[k]=if w%2==1{s.size[k]-p.r}else{p.r};err[c.i][k]=0.;p.v[k]=-old[k];anchors[c.i][k].hits+=1;if k==0{if let Some(q)=part.as_ref(){pa[c.i]=part_anchor(p,q,sides[c.i],elapsed)}}let ip=prod(2.*p.m,old[k].abs());wt[w]=sum(&wt[w],&ip);let signed=if w%2==1{-imp}else{imp};bt[k]=sum(&bt[k],&ip.map(|x|if w%2==1{-x}else{x}));let mut v=[0.;3];v[k]=signed;events.push(Event{time:s.t,contact:c,impulse:v});}
@@ -181,3 +181,6 @@ pub fn flight_summary(s:&State,flights:&[Flight])->Checked<Vec<FlightSummary>>{
  for p in &s.particles{let g=groups.entry(p.species).or_insert(FlightSummary{species:p.species,..Default::default()});if p.flight_known{g.right_censored+=1}else{g.double_censored+=1}}
  Ok(groups.into_values().map(|mut g|{if g.complete>0{g.mean_free_path=Some(g.complete_distance/g.complete as f64);g.mean_free_time=Some(g.complete_time/g.complete as f64)}g}).collect())
 }
+
+#[derive(Clone,Debug)]pub struct ChamberObservables{pub side:i8,pub volume:f64,pub groups:Vec<Group>}
+pub fn partition_observables(s:&PartitionState)->Checked<[ChamberObservables;2]>{validate_partition(s)?;let area=s.gas.size[1]*s.gas.size[2];let make=|side:i8|->Checked<ChamberObservables>{let gas=State{size:s.gas.size,t:s.gas.t,particles:s.gas.particles.iter().zip(&s.sides).filter(|(_,a)|**a==side).map(|(p,_)|p.clone()).collect()};Ok(ChamberObservables{side,volume:area*if side<0{s.partition.x}else{s.gas.size[0]-s.partition.x},groups:observables(&gas)?})};Ok([make(-1)?,make(1)?])}
