@@ -1,7 +1,7 @@
 //! Complete IAPWS R6-95(2018), bounded subcritical SI reference, no ice.
 use crate::ice_ih_boundaries::{ice_ih_melting_pressure,ice_ih_sublimation_pressure};
 use crate::iapws95_coefficients::{I,P,G,N};
-use crate::water_saturation::{water_saturation,Saturation,WATER_TRIPLE_T,WATER_CRITICAL_T,WATER_CRITICAL_DENSITY};
+use crate::water_saturation::{water_saturation,Saturation,WATER_TRIPLE_T,WATER_CRITICAL_T,WATER_CRITICAL_DENSITY,WATER_CRITICAL_P};
 pub const WATER_IAPWS95_R:f64=461.51805;
 const R:f64=WATER_IAPWS95_R;const TC:f64=WATER_CRITICAL_T;const RC:f64=WATER_CRITICAL_DENSITY;const MAX_T:f64=635.;
 type Checked<T>=Result<T,&'static str>;
@@ -86,8 +86,9 @@ pub fn iapws95_ice_boundary_density(t:f64,p:f64,phase:WaterBranch)->Checked<Dens
  density_in_bracket(t,p,phase,bracket,true)
 }
 #[derive(Clone,Copy,Debug)]pub struct Coexistence{pub t:f64,pub pressure:f64,pub liquid:WaterState,pub vapour:WaterState,pub latent_enthalpy:f64,pub latent_entropy:f64,pub delta_specific_volume:f64,pub dpdt:f64,pub pressure_residual:f64,pub gibbs_residual:f64,pub pressure_numerical_tolerance:f64,pub pressure_comparison_tolerance:f64,pub polished:bool,pub iterations:usize,pub ancillary_pressure:f64,pub model:&'static str,pub status:&'static str}
-pub fn iapws95_coexistence(t:f64)->Checked<Coexistence>{
- let b=limits(t)?;let rt=R*t;let(mut v,mut l)=(calc(t,b.sat.vapour_density)?,calc(t,b.sat.liquid_density)?);
+pub fn iapws95_coexistence(t:f64)->Checked<Coexistence>{coexistence_in_limits(t,limits(t)?)}
+fn coexistence_in_limits(t:f64,b:Limits)->Checked<Coexistence>{
+ let rt=R*t;let(mut v,mut l)=(calc(t,b.sat.vapour_density)?,calc(t,b.sat.liquid_density)?);
  let valid=|l:WaterState,v:WaterState|stable(l)&&stable(v)&&l.rho>v.rho&&v.pressure>0.&&inside(l.rho,b.liquid)&&inside(v.rho,b.vapour);
  let merit=|l:WaterState,v:WaterState|((l.pressure-v.pressure).abs()/rt/RC).max((l.gibbs-v.gibbs).abs()/rt);
  if !valid(l,v){return Err("Invalid ancillary initial branches")}let mut iterations=0;let gt=3e-7_f64.max(rt*2e-12);
@@ -112,4 +113,32 @@ pub fn iapws95_coexistence(t:f64)->Checked<Coexistence>{
  let latent_enthalpy=v.enthalpy-l.enthalpy;let latent_entropy=v.entropy-l.entropy;let delta_specific_volume=1./v.rho-1./l.rho;
  if !(latent_enthalpy>0.&&latent_entropy>0.&&delta_specific_volume>0.){return Err("Invalid coexistence phase differences")}
  Ok(Coexistence{t,pressure:v.pressure,liquid:l,vapour:v,latent_enthalpy,latent_entropy,delta_specific_volume,dpdt:latent_entropy/delta_specific_volume,pressure_residual,gibbs_residual,pressure_numerical_tolerance:pressure_tolerance(v.pressure)*0.5,pressure_comparison_tolerance:1e-4_f64.max(v.pressure.abs()*2e-11),polished,iterations,ancillary_pressure:b.sat.pressure,model:"IAPWS-95-R6-95-2018-coexistence",status:"resolved-equal-pressure-gibbs"})
+}
+
+/// Sourced IAPWS R6-95(2018) constants, not an evaluated critical EOS state.
+#[derive(Clone,Copy,Debug)]pub struct CriticalReference{pub t:f64,pub pressure:f64,pub density:f64,pub source:&'static str,pub status:&'static str}
+pub const IAPWS95_CRITICAL_REFERENCE:CriticalReference=CriticalReference{t:WATER_CRITICAL_T,pressure:WATER_CRITICAL_P,density:WATER_CRITICAL_DENSITY,source:"IAPWS R6-95(2018) critical constants",status:"reference-only-not-solved"};
+fn upper_limits(t:f64)->Checked<Limits>{
+ if !bounded(t,635.,646.9){return Err("Outside bounded upper-subcritical coexistence domain")}
+ let sat=water_saturation(t)?;let gap=sat.liquid_density-sat.vapour_density;
+ if !(gap>0.&&sat.vapour_density<RC&&sat.liquid_density>RC){return Err("Invalid separated ancillary seeds")}
+ let liquid=[(RC+0.05*gap).max(sat.liquid_density-0.15*gap),sat.liquid_density+0.25*gap];
+ let vapour=[sat.vapour_density-0.25*gap,(RC-0.05*gap).min(sat.vapour_density+0.15*gap)];
+ if !(vapour[0]>0.&&vapour[1]<liquid[0]){return Err("Invalid separated branch corridor")}
+ Ok(Limits{sat,liquid,vapour})
+}
+#[derive(Clone,Copy,Debug)]pub struct UpperSubcriticalCoexistence{
+ pub coexistence:Coexistence,pub scope:&'static str,pub density_gap:f64,pub ancillary_density_gap:f64,pub gibbs_comparison_tolerance:f64,pub liquid_log_density_error_indicator:f64,pub vapour_log_density_error_indicator:f64,pub latent_consistency_residual:f64,pub liquid_density_band:[f64;2],pub vapour_density_band:[f64;2]
+}
+pub fn iapws95_upper_subcritical_coexistence(t:f64)->Checked<UpperSubcriticalCoexistence>{
+ let b=upper_limits(t)?;let seed_gap=b.sat.liquid_density-b.sat.vapour_density;let liquid_density_band=b.liquid;let vapour_density_band=b.vapour;
+ let z=coexistence_in_limits(t,b)?;let(l,v)=(z.liquid,z.vapour);let rt=R*t;let gap=l.rho-v.rho;let delta_gap=gap/RC;
+ let gibbs_comparison_tolerance=1e-6_f64.max(rt*2e-11);
+ let p_scale=z.pressure_comparison_tolerance/(rt*RC);let g_scale=gibbs_comparison_tolerance/rt;
+ let liquid_log_density_error_indicator=(p_scale+v.delta*g_scale)/(delta_gap*l.stiffness);
+ let vapour_log_density_error_indicator=(p_scale+l.delta*g_scale)/(delta_gap*v.stiffness);
+ if !(gap>0.5*seed_gap&&l.rho>RC&&v.rho<RC&&l.stiffness>0.&&v.stiffness>0.&&liquid_log_density_error_indicator.is_finite()&&vapour_log_density_error_indicator.is_finite()&&liquid_log_density_error_indicator.max(vapour_log_density_error_indicator)<=1e-5){return Err("Upper-subcritical phase branches unresolved/ill-conditioned")}
+ let latent_consistency_residual=z.latent_enthalpy-t*z.latent_entropy;
+ if latent_consistency_residual.abs()>1e-4_f64.max(1e-9*z.latent_enthalpy){return Err("Upper-subcritical latent thermodynamic identity unresolved")}
+ Ok(UpperSubcriticalCoexistence{coexistence:z,scope:"upper-subcritical-separated",density_gap:gap,ancillary_density_gap:seed_gap,gibbs_comparison_tolerance,liquid_log_density_error_indicator,vapour_log_density_error_indicator,latent_consistency_residual,liquid_density_band,vapour_density_band})
 }

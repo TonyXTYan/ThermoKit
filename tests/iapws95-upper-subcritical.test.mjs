@@ -31,3 +31,15 @@ test('Clapeyron slope compared to independent numerical pressure derivative',()=
   near((c(t+h).pressure-c(t-h).pressure)/(2*h),z.dpdt,2e-6);
  }
 });
+
+import {readFileSync} from 'node:fs';
+test('42 independent 90-digit complete decimal-coefficient phase roots',()=>{
+ const data=readFileSync(new URL('../oracle/iapws95-upper-subcritical-fixtures.txt',import.meta.url),'utf8').trim().split('\n');
+ for(const line of data){
+  const [T,values]=line.split('|'),a=values.split(',').map(Number),r=c(+T),l=r.liquid,v=r.vapour;
+  const b=[r.pressure,l.rho,v.rho,l.enthalpy,v.enthalpy,l.entropy,v.entropy,r.latentEnthalpy,r.latentEntropy,r.deltaSpecificVolume,r.dpdt];
+  for(let i=0;i<a.length;i++)near(b[i],a[i],1e-7);
+  assert.ok(Math.abs(Math.log(l.rho/a[1]))<=r.liquidLogDensityErrorIndicator, line);
+  assert.ok(Math.abs(Math.log(v.rho/a[2]))<=r.vapourLogDensityErrorIndicator,line);
+ }
+});

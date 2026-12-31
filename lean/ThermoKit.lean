@@ -11,3 +11,5 @@ import ThermoKit.VictorMeyer
 import ThermoKit.Iapws95Water
 
 import ThermoKit.IceIh
+
+import ThermoKit.Iapws95UpperSubcritical
