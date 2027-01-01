@@ -1,11 +1,16 @@
 <section class="demo lab-bench" id="lab" data-ready="no">
   <div class="stage">
-    <canvas id="box" tabindex="0" role="img" aria-label="A box of squares with the scene in it. Draw in it with the chosen material: the arrow keys move the brush, and Enter holds it down. With a sensor as the tool, Enter puts one there or picks up the one that is there, and Delete takes it away."></canvas>
+    <canvas id="box" tabindex="0" role="img" aria-label="Interactive scene" aria-describedby="box-help"></canvas>
     <output id="here" aria-live="off" hidden></output>
     <p id="slow" hidden></p>
   </div>
   <div class="panel">
-    <div data-part="scene"><p id="try"></p></div>
+    <div data-part="scene">
+      <p id="try"></p>
+      <p class="scene-guide">Pause to inspect the scene, then play or use Start over to explore it again.</p>
+      <div class="row scene-jumps"><button type="button" id="jump-picture">Focus picture</button><button type="button" id="jump-readings">Energy &amp; entropy</button></div>
+      <p id="box-help">Keyboard: arrows move the pointer (Shift: four squares); Enter uses the selected tool; Delete removes a nearby sensor.</p>
+    </div>
     <div data-part="tools">
       <div class="tools" id="tools" role="toolbar" aria-label="Tools"></div>
       <div class="control"><label for="size">Brush</label><output id="size-now"></output><input id="size" type="range" min="1" max="12" step="1" value="4"></div>
@@ -30,12 +35,19 @@
       <button type="button" id="refit" hidden>Fit the box to this shape</button>
     </div>
     <div data-part="readings">
+      <h3 id="energy-readings" tabindex="-1">Energy count</h3>
+      <dl id="count" class="sums"></dl>
+      <p id="check"></p>
+      <h3>Entropy</h3>
+      <dl id="disorder" class="sums"></dl>
+      <p id="law"></p>
+      <button type="button" id="back-picture" class="back-picture">Back to picture</button>
       <h3>Thermometers <button type="button" id="add-t" title="Another thermometer in the box">Add one</button></h3>
-      <canvas id="graph" role="img" aria-label="Temperature against time for each thermometer"></canvas>
+      <canvas id="graph" role="img" aria-label="Temperature against thermal time for each thermometer"></canvas>
       <ul id="list-t" class="sensors"></ul>
       <p id="foreseen"></p>
       <h3>Pressure sensors <button type="button" id="add-p" title="Another pressure sensor in the box">Add one</button></h3>
-      <canvas id="graph-p" role="img" aria-label="Pressure against time for each pressure sensor"></canvas>
+      <canvas id="graph-p" role="img" aria-label="Pressure against thermal time for each pressure sensor"></canvas>
       <ul id="list-p" class="sensors"></ul>
       <button type="button" id="log" title="All readings since the start, as a file with commas between the columns">Save the log as a table</button>
       <details><summary>What the graphs show</summary>
@@ -45,12 +57,6 @@
         <p>In gas, the pressure of the gas in its square. In liquid that stands still, the pressure on its surface and the weight of the liquid above. Between grains, the air there, and not what the heap weighs. In ground coffee, the water that is pressed through, where its pores are full.</p>
         <p>In a solid there is no reading, since the squares of this model carry no stress. Falling and splashing liquid has none either. The push of a moving liquid is left out, so near a jet the real pressure would differ.</p>
       </details>
-      <h3>Energy count</h3>
-      <dl id="count" class="sums"></dl>
-      <p id="check"></p>
-      <h3>Entropy</h3>
-      <dl id="disorder" class="sums"></dl>
-      <p id="law"></p>
       <details><summary>What is real here</summary>
         <p>Each square is 1 cm wide and high, or as small as you choose, and 10 cm deep, with real mass, heat capacity, conductivity and latent heat. Mass and energy only ever move from square to square, and fuels give off the heat that the tables have for them.</p>
         <p>Grains and liquids move by rules that suit a grid, so splashes and swirls are only roughly right. Flames are thinner than a square, so their shape is roughly right too. <span id="clocks"></span></p>

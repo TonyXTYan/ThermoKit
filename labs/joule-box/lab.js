@@ -18,6 +18,7 @@ import { dressing, halo, paint, swatch } from "./draw.js";
 import { Steady } from "./steady.js";
 import { readings, stepped } from "./steps.js";
 import { worn } from "./worn.js";
+import { goTo, tooltipPosition } from "./experience.js";
 import { SQUARES, fresh, linked, settings, settled, sizes } from "./settings.js";
 
 const looks = { plain: shared.plain, ...shared }; // the first is the one that the lab opens with
@@ -449,8 +450,12 @@ function read(force = true) {
     tip.hidden = !words;
     tip.innerHTML = words;
     const r = canvas.getBoundingClientRect(), room = canvas.parentElement.getBoundingClientRect(), a = r.left - room.left + (place.x + pointer.x * place.z) * panel.zoom, b = r.top - room.top + (place.y + pointer.y * place.z) * panel.zoom;
-    tip.style.left = a > room.width - 230 ? "" : `${a + 18}px`; tip.style.right = a > room.width - 230 ? `${room.width - a + 18}px` : "";
-    tip.style.top = `${Math.max(4, Math.min(r.bottom - room.top - 76, b - 30))}px`;
+    if (words) {
+      const bounds = tip.getBoundingClientRect();
+      const at = tooltipPosition({ width: room.width, height: room.height, x: a, y: b, tooltipWidth: bounds.width, tooltipHeight: bounds.height, canvasTop: r.top - room.top, canvasBottom: r.bottom - room.top });
+      tip.style.left = `${at.left}px`; tip.style.right = "";
+      tip.style.top = `${at.top}px`;
+    }
   } else tip.hidden = true;
   if (!force && now - last < 200) return;
   last = now;
@@ -590,6 +595,9 @@ $("plate").addEventListener("input", (e) => { hand({ do: "plate", to: Number(e.t
 $("load").addEventListener("input", (e) => { choose({ load: Number(e.target.value) }); weigh(); tell(); read(); });
 $("walls").addEventListener("change", (e) => { choose({ edge: e.target.value }); hand({ do: "walls", to: set.edge }); tell(); read(); draw(); });
 new MutationObserver(() => { if (run) { draw(); plot(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-look"] });
+
+for (const id of ["jump-picture", "back-picture"]) $(id).addEventListener("click", () => goTo(canvas));
+$("jump-readings").addEventListener("click", () => goTo($("energy-readings"), "start"));
 
 const cards = scenes.map(({ name: id, title, group }) => ({ id, name: title, group }));
 const all = gallery($("gallery"), { scenes: cards, groups, still, load: (it) => visit(it.id), now: () => cards.find((it) => it.id === name) });

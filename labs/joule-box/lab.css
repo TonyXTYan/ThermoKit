@@ -1,19 +1,19 @@
 /* What only the Joule Box has. The panel, its looks and the canvas are js/lab-panel/panel.css. */
 #lab { max-width: none; margin: 0; padding: 0; scroll-margin: 0; } /* sections with an id have room above them on the front page */
 #box { cursor: crosshair; }
-#here { position: absolute; z-index: 1; padding: 6px 10px; font-size: 14px; line-height: 1.35; color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: var(--corner); pointer-events: none; font-variant-numeric: tabular-nums; max-width: 240px; }
+#here { position: absolute; z-index: 1; padding: 6px 10px; font-size: 14px; line-height: 1.35; color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: var(--corner); pointer-events: none; font-variant-numeric: tabular-nums; width: max-content; max-width: min(240px, calc(100% - 12px)); overflow-wrap: anywhere; }
 #here b { display: block; font-weight: 600; }
 #here span { color: var(--soft); }
 #slow { position: absolute; z-index: 1; left: 10px; top: 10px; margin: 0; padding: 3px 10px 3px 26px; font-size: 14px; line-height: 1.5; color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: var(--corner); pointer-events: none; font-variant-numeric: tabular-nums; }
 #slow::before { content: ""; position: absolute; left: 10px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: #e0a100; }
 #lab .tools button { align-content: start; min-height: 58px; }
 #lab #palette { margin-top: 10px; }
-#lab .panel #palette { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }
+#lab .panel #palette { grid-template-columns: repeat(auto-fill, minmax(min(100%, 4.25rem), 1fr)); }
 #lab .tools i { width: 24px; height: 24px; border-radius: 5px; border: 1px solid var(--edge); }
 #lab .pick + .pick, #lab .control + .pick { margin-top: 10px; }
 #lab #refit { margin-top: 8px; width: 100%; }
 #lab #log { margin-top: 10px; width: 100%; }
-#lab :is(#graph, #graph-p) { display: block; width: 100%; height: 180px; margin: 8px 0; }
+#lab :is(#graph, #graph-p) { display: block; width: 100%; height: 11.25rem; margin: 8px 0; font-size: .8125rem; }
 #lab [data-part="readings"] h3:has(button) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #lab h3 button { min-height: 32px; padding: 3px 10px; font-size: 14px; font-weight: normal; }
 #lab .sensors { margin: 0; padding: 0; list-style: none; font-size: 15px; }
@@ -25,13 +25,26 @@
 #lab .sensors button { min-height: 32px; padding: 0; border-color: transparent; font-size: 18px; line-height: 1; }
 #lab .sensors button:is(:hover, :focus-visible) { border-color: var(--edge); }
 @media (pointer: coarse) { #lab .sensors button, #lab h3 button { min-height: 44px; } }
-#lab .sums { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; margin: 8px 0 0; font-size: 15px; }
-#lab .sums dt { color: var(--soft); }
-#lab .sums dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+#lab .sums { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, max-content); gap: 3px 12px; margin: 8px 0 0; font-size: 15px; }
+#lab .sums dt { color: var(--soft); overflow-wrap: anywhere; }
+#lab .sums dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 #lab .sums .sum { padding-top: 5px; margin-top: 3px; border-top: 1px solid var(--line); color: var(--ink); }
 #lab [data-part="readings"] h3:not(:first-child) { margin-top: 18px; }
 #lab [data-part="readings"] details { margin-top: 14px; }
-@media (max-width: 400px) { #lab .tools button { font-size: 11.5px; } } /* the longest word has to fit a narrow phone */
+#lab .tools button { overflow-wrap: anywhere; }
+#lab .scene-guide, #lab #box-help { color: var(--soft); }
+#lab .scene-jumps { margin-top: 8px; }
+#lab .scene-jumps button, #lab .back-picture { flex: 1 1 auto; min-width: 0; }
+#lab #energy-readings { scroll-margin-top: calc(var(--over, 49px) + 8px); }
+#lab #energy-readings:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+#lab .back-picture { margin: 8px 0 0; }
+@media (max-width: 999px) and (min-height: 541px), (max-width: 599px) and (min-height: 431px) {
+  #lab #energy-readings { scroll-margin-top: calc(var(--over, 49px) + var(--view) + 8px); }
+}
+@media (max-width: 400px) {
+  #lab .panel #tools { grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr)); }
+  #lab .tools button { font-size: .8125rem; }
+}
 /* --- on a wide window the tools have a place of their own beside the picture, which panel.js makes --- */
 #lab .lab-tools #tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #lab .lab-tools #palette { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
@@ -45,7 +58,7 @@
   [data-look="academic"] #lab :is(.pick, .control) + .pick { margin-top: 4px; }
   [data-look="academic"] #lab :is(h3 button, .sensors button) { min-height: 26px; padding-block: 0; }
   [data-look="academic"] #lab :is(.sensors, .sums) { font-size: 14px; line-height: 1.35; }
-  [data-look="academic"] #lab :is(#graph, #graph-p) { height: 140px; margin: 4px 0; }
+  [data-look="academic"] #lab :is(#graph, #graph-p) { height: 8.75rem; margin: 4px 0; }
   [data-look="academic"] #lab .sums { row-gap: 1px; margin-top: 4px; }
   [data-look="academic"] #lab .sums .sum { padding-top: 3px; margin-top: 2px; }
   [data-look="academic"] #lab [data-part="readings"] h3:not(:first-child) { margin-top: 10px; }

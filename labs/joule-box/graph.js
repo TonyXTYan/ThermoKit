@@ -60,14 +60,19 @@ export function chart(sheet, trace, sensors, { of, unit, least, goal = [] }, { i
   const room = Math.max(least, (to - from) / 2), ends = lines.flat(2).reduce(([a, b], [, , low, high]) => [Math.min(a, low), Math.max(b, high)], [from, to]);
   from = Math.max(from - room, ends[0]); to = Math.min(to + room, ends[1]);
   const [low, high, by] = ticks(from, to, least), digits = Math.max(0, Math.ceil(-Math.log10(by) - 1e-9) + (Math.abs(by * 10 ** Math.ceil(-Math.log10(by)) % 1) > 1e-6 ? 1 : 0));
-  g.font = "13px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif";
+  const font = Math.max(13, parseFloat(globalThis.getComputedStyle?.(sheet)?.fontSize) || 13);
+  g.font = `${font}px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif`;
   const words = (v) => minus(v.toFixed(digits)).replace(/^−(0\.?0*)$/, "$1"), rows = Math.round((high - low) / by);
-  const left = 8 + Math.max(...Array.from({ length: rows + 1 }, (_, n) => g.measureText(words(low + n * by)).width)), bottom = h - 24, top = 24, right = w - 10, end = Math.max(trace.at(-1)?.t ?? 0, 20);
+  const left = 8 + Math.max(...Array.from({ length: rows + 1 }, (_, n) => g.measureText(words(low + n * by)).width)), bottom = h - font - 11, top = font + 11, right = w - 10, end = Math.max(trace.at(-1)?.t ?? 0, 20);
   const y = (v) => bottom - (v - low) / (high - low) * (bottom - top), x = (t) => left + t / end * (right - left);
   g.fillStyle = ink; g.strokeStyle = line; g.lineWidth = 1; g.textBaseline = "middle"; g.textAlign = "right";
   for (let n = 0; n <= rows; n++) { const v = low + n * by, at = Math.round(y(v)) + 0.5; g.beginPath(); g.moveTo(left, at); g.lineTo(right, at); g.stroke(); g.fillText(words(v), left - 6, at); }
-  g.textBaseline = "alphabetic"; g.textAlign = "left"; g.fillText(unit, 0, 12); g.fillText("0", left, h - 6);
-  g.textAlign = "right"; g.fillText(end >= 180 ? `${(end / 60).toFixed(0)} min of heating` : `${end.toFixed(0)} s of heating`, right, h - 6);
+  g.textBaseline = "alphabetic"; g.textAlign = "left"; g.fillText(unit, 0, font); g.fillText("0", left, h - 6);
+  g.textAlign = "right";
+  // Thermal time is the same horizontal quantity during warming or cooling.
+  const time = end >= 180 ? `${(end / 60).toFixed(0)} min` : `${end.toFixed(0)} s`, long = `${time} · thermal time`;
+  const available = right - left - g.measureText("0").width - 8;
+  g.fillText(g.measureText(long).width <= available ? long : time, right, h - 6);
   if (goal.length === 2) { g.globalAlpha = 0.25; g.fillRect(left, y(goal[1]), right - left, y(goal[0]) - y(goal[1])); g.globalAlpha = 1; }
   if (goal.length) { g.setLineDash([5, 4]); g.strokeStyle = ink; g.beginPath(); g.moveTo(left, y(goal[0])); g.lineTo(right, y(goal[0])); g.stroke(); g.setLineDash([]); }
   g.save(); g.beginPath(); g.rect(left, top - 2, right - left + 2, bottom - top + 4); g.clip();
