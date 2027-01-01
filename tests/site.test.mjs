@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { labs } from "../labs/models.js";
 import { about, known } from "../tools/pages/parts.mjs";
 import { changed } from "../tools/pages/take.mjs";
+import { COURSES } from "../tools/courses.mjs";
 import * as joule from "../tools/joule-box.mjs";
 import { reading, write } from "../tools/site.mjs";
 
@@ -39,6 +40,16 @@ test("the front page has every lab once, with a picture in both styles", () => {
     }
   }
   assert.equal(readdirSync(join(out, "pictures")).length, 2 * names.length);
+});
+
+test("a course's link finds its labs, and nothing on the page speaks of it", () => {
+  assert.deepEqual(Object.keys(COURSES), ["course_thermo"]);
+  for (const [label, names] of Object.entries(COURSES)) {
+    const found = [...front.matchAll(/<li data-name="([^"]+)"[^>]* data-labels="([^"]*)"/g)].filter(([, , its]) => its.split(" ").includes(label.toLowerCase())).map(([, name]) => name);
+    assert.deepEqual(found.sort(), [...names].sort(), `${label}: every lab in it is on the page, once`);
+  }
+  const shown = front.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "").replace(/ data-labels="[^"]*"/g, "");
+  assert.doesNotMatch(shown, /course_/i);
 });
 
 test("an old address of a lab goes on to it with its settings", () => {
