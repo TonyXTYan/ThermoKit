@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { goTo, tooltipPosition } from "../labs/joule-box/experience.js";
+import { clearInspection, goTo, showInspection, tooltipPosition } from "../labs/joule-box/experience.js";
 import { chart } from "../labs/joule-box/graph.js";
 
 test("the tooltip stays within its stage and moves to the left when it must", () => {
@@ -73,4 +73,52 @@ test("a thermal-time plot scales its font and uses a short axis label when neede
     if (oldStyle === undefined) delete globalThis.getComputedStyle; else globalThis.getComputedStyle = oldStyle;
     if (oldRatio === undefined) delete globalThis.devicePixelRatio; else globalThis.devicePixelRatio = oldRatio;
   }
+});
+
+test("a large inspection tooltip is not placed across the canvas edge or time bar", () => {
+  const geometry = { width: 260, height: 150, x: 15, y: 80, canvasTop: 0, canvasBottom: 90 };
+  assert.equal(tooltipPosition({ ...geometry, tooltipWidth: 250, tooltipHeight: 40 }), null);
+  assert.equal(tooltipPosition({ ...geometry, tooltipWidth: 240, tooltipHeight: 100 }), null);
+  const fit = tooltipPosition({ ...geometry, tooltipWidth: 240, tooltipHeight: 78 });
+  assert.deepEqual(fit, { left: 6, top: 6 });
+  // Measured sizes already include browser text scaling. A taller reading
+  // at 130% could no longer fit a short landscape canvas.
+  const measured = { ...geometry, tooltipWidth: 210, tooltipHeight: 64 };
+  assert.ok(tooltipPosition(measured));
+  assert.equal(tooltipPosition({ ...measured, tooltipWidth: 240, tooltipHeight: 84 }), null);
+  assert.equal(tooltipPosition({ ...measured, height: 15, canvasBottom: 8 }), null);
+});
+
+test("an overheight inspection retains the complete words in the panel, not on the picture", () => {
+  let width = 240, height = 100;
+  const tip = { hidden: true, innerHTML: "", style: {},
+    getBoundingClientRect: () => ({width, height}) };
+  const fallback = {hidden: true}, reading = {innerHTML: ""};
+  const geometry = { width: 260, height: 150, x: 15, y: 80, canvasTop: 0, canvasBottom: 90 };
+  const words = "<b>Selected sample</b><span>Reading and units remain intact</span>";
+  showInspection(tip, fallback, reading, words, geometry);
+  assert.equal(tip.hidden, true);
+  assert.equal(fallback.hidden, false);
+  assert.equal(reading.innerHTML, words);
+  // Leaving the picture to read or scroll to the fallback keeps it available.
+  showInspection(tip, fallback, reading, "", geometry);
+  assert.equal(tip.hidden, true);
+  assert.equal(fallback.hidden, false);
+  assert.equal(reading.innerHTML, words);
+  height = 50;
+  showInspection(tip, fallback, reading, words, geometry);
+  assert.equal(tip.hidden, false);
+  assert.equal(fallback.hidden, true);
+  assert.equal(reading.innerHTML, "");
+  height = 100;
+  showInspection(tip, fallback, reading, words, geometry);
+  clearInspection(tip, fallback, reading);
+  assert.equal(tip.hidden, true);
+  assert.equal(fallback.hidden, true);
+  assert.equal(reading.innerHTML, "");
+  const html = readFileSync(new URL("../labs/joule-box/page.html", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../labs/joule-box/lab.js", import.meta.url), "utf8");
+  assert.match(html, /id="inspection-fallback" hidden/);
+  assert.match(html, /id="inspection-reading"[^>]*aria-live="off"/);
+  assert.match(source, /function shown\(\) \{\s*far.leave\(\);\s*clearInspection/);
 });

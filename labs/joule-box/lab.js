@@ -18,7 +18,7 @@ import { dressing, halo, paint, swatch } from "./draw.js";
 import { Steady } from "./steady.js";
 import { readings, stepped } from "./steps.js";
 import { worn } from "./worn.js";
-import { goTo, tooltipPosition } from "./experience.js";
+import { clearInspection, goTo, showInspection } from "./experience.js";
 import { SQUARES, fresh, linked, settings, settled, sizes } from "./settings.js";
 
 const looks = { plain: shared.plain, ...shared }; // the first is the one that the lab opens with
@@ -107,6 +107,7 @@ const weigh = () => hand({ do: "load", to: set.load });
 /** What the page has to do when another box comes in. */
 function shown() {
   far.leave();
+  clearInspection($("here"), $("inspection-fallback"), $("inspection-reading"));
   const { box, scene } = run;
   name = scene.name;
   picture = new Sheet(box.w, box.h); pixels = picture.ctx.createImageData(box.w, box.h);
@@ -447,15 +448,8 @@ function read(force = true) {
   const tip = $("here"), near = pointer && (held ? sensors.find((it) => it.id === held.id) : KINDS[ink] && nearest(pointer, reach()));
   if (pointer && !(drawing && !gives() && !KINDS[ink])) {
     const x = Math.max(0, Math.min(box.w - 1, Math.floor(pointer.x))), y = Math.max(0, Math.min(box.h - 1, Math.floor(pointer.y))), words = near ? `<b>${KINDS[near.kind].words} ${sensors.filter((it) => it.kind === near.kind).indexOf(near) + 1}</b>${reading(near)}` : describe(box.at(x, y));
-    tip.hidden = !words;
-    tip.innerHTML = words;
     const r = canvas.getBoundingClientRect(), room = canvas.parentElement.getBoundingClientRect(), a = r.left - room.left + (place.x + pointer.x * place.z) * panel.zoom, b = r.top - room.top + (place.y + pointer.y * place.z) * panel.zoom;
-    if (words) {
-      const bounds = tip.getBoundingClientRect();
-      const at = tooltipPosition({ width: room.width, height: room.height, x: a, y: b, tooltipWidth: bounds.width, tooltipHeight: bounds.height, canvasTop: r.top - room.top, canvasBottom: r.bottom - room.top });
-      tip.style.left = `${at.left}px`; tip.style.right = "";
-      tip.style.top = `${at.top}px`;
-    }
+    showInspection(tip, $("inspection-fallback"), $("inspection-reading"), words, { width: room.width, height: room.height, x: a, y: b, canvasTop: r.top - room.top, canvasBottom: r.bottom - room.top });
   } else tip.hidden = true;
   if (!force && now - last < 200) return;
   last = now;

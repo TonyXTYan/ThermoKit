@@ -9,6 +9,11 @@
       <p id="try"></p>
       <p class="scene-guide">Pause to inspect the scene, then play or use Start over to explore it again.</p>
       <div class="row scene-jumps"><button type="button" id="jump-picture">Focus picture</button><button type="button" id="jump-readings">Energy &amp; entropy</button></div>
+      <div id="inspection-fallback" hidden>
+        <h3 id="inspection-title">Last point inspected</h3>
+        <p>The full pointer reading is here when the picture has too little room.</p>
+        <output id="inspection-reading" aria-labelledby="inspection-title" aria-live="off"></output>
+      </div>
       <p id="box-help">Keyboard: arrows move the pointer (Shift: four squares); Enter uses the selected tool; Delete removes a nearby sensor.</p>
     </div>
     <div data-part="tools">

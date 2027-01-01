@@ -33,6 +33,9 @@
 #lab [data-part="readings"] details { margin-top: 14px; }
 #lab .tools button { overflow-wrap: anywhere; }
 #lab .scene-guide, #lab #box-help { color: var(--soft); }
+#lab #inspection-fallback { margin-top: 10px; border: 1px solid var(--line); border-radius: var(--corner); padding: 8px 10px; overflow-wrap: anywhere; }
+#lab #inspection-reading { display: block; margin-top: 5px; font-size: .875rem; color: var(--ink); line-height: 1.4; }
+#lab #inspection-reading b { display: block; }
 #lab .scene-jumps { margin-top: 8px; }
 #lab .scene-jumps button, #lab .back-picture { flex: 1 1 auto; min-width: 0; }
 #lab #energy-readings { scroll-margin-top: calc(var(--over, 49px) + 8px); }
