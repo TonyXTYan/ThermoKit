@@ -13,6 +13,7 @@ import { crop, frames } from "../labs/thumbnails.js";
 import { abstract, base, below, belowCss, checks, css, dress, dressed, finder, fonts, foot, intro, introScript, known, list, listScript, look, over, proved, readMore, reads, related, share, viewScript } from "./pages/parts.mjs";
 import { take } from "./pages/assets.mjs";
 import { changes } from "./pages/dates.mjs";
+import { labels } from "./courses.mjs";
 import { docs, proofs } from "./reads.mjs";
 import * as joule from "./joule-box.mjs";
 
@@ -186,7 +187,7 @@ ${intro(FILM)}
 </header>
 ${finder({ kit: KIT, names, links: LINKS.slice(0, 1), look, dates })}
 <main>
-${list({ kit: KIT, names, card: card("", "lab/"), dates })}
+${list({ kit: KIT, names, labels, card: card("", "lab/"), dates })}
 </main>
 ${foot({ kit: KIT, links: LINKS })}
 ${listScript()}
