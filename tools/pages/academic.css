@@ -8,6 +8,8 @@
 [data-kit][data-look="academic"][data-look], [data-look="academic"][data-look] [data-kit] { --accent: var(--ink); } /* ThermoKit's labs have the colour of heat under that name */
 :root[data-look="academic"][data-look] { --chosen: #d0d0d0; --button: #f4f4f4; --rule: #9a9a9a; --link: #0033bb; --seen: #61308f; }
 :root[data-look="academic"][data-look][data-theme="dark"] { --chosen: #5a5a5a; --button: #262626; --rule: #6a6a6a; --link: #8fb6f2; --seen: #c0a6e2; }
+:root[data-look="academic"][data-look][data-contrast="true"] { --chosen: #d0d0d0; --button: #f4f4f4; --rule: #6a6a6a; --link: #00268a; --seen: #4a1f73; }
+:root[data-look="academic"][data-look][data-theme="dark"][data-contrast="true"] { --chosen: #404040; --button: #262626; --rule: #9a9a9a; --link: #b5d0ff; --seen: #d9c6f5; }
 :root[data-look="academic"][data-look]:not([data-contrast="true"]) { --paper: #ffffff; --ink: #000000; --text: #000000; --strong: #000000; --soft: #444444; --line: #d8d8d8; --edge: #8a8a8a; --well: #ffffff; --panel: #ffffff; --code: #f2f2f2; }
 :root[data-look="academic"][data-look][data-theme="dark"]:not([data-contrast="true"]) { --paper: #000000; --ink: #dedede; --text: #dedede; --strong: #ffffff; --soft: #a8a8a8; --line: #333333; --edge: #757575; --well: #000000; --panel: #000000; --code: #242424; }
 [data-look="academic"][data-look] :is(body, .below, h1, h2, h3, button, input, select, textarea, .figure b, .slide b) { font-family: var(--prose); }
@@ -39,7 +41,17 @@
 [data-look="academic"][data-look] :is(.filters, .view) label input { position: static; width: auto; height: auto; opacity: 1; }
 [data-look="academic"][data-look] :is(.filters, .view) label span { min-height: 0; margin: 0; padding: 0; color: var(--ink); background: none; border: 0; outline: 0; }
 [data-look="academic"][data-look] :is(.filters, .view) .which { color: var(--ink); }
-@media (pointer: coarse) { [data-look="academic"][data-look] :is(.filters, .view) label { min-height: 40px; } }
+@media (pointer: coarse) { [data-look="academic"][data-look] :is(.filters, .view) label { min-height: 44px; } }
+@media (max-width: 500px) { /* the five levels of graphics in one row */
+  [data-look="academic"][data-look] .view.levels { padding: 14px 10px 4px; }
+  [data-look="academic"][data-look] .view.levels .its { gap: 2px 6px; }
+  [data-look="academic"][data-look] .view.levels label input { width: 13px; height: 13px; } /* some browsers draw them wider */
+}
+@media (max-width: 350px) {
+  [data-look="academic"][data-look] .view.levels { padding: 14px 8px 4px; }
+  [data-look="academic"][data-look] .view.levels .its { gap: 2px 4px; }
+  [data-look="academic"][data-look] .view.levels label { gap: 3px; }
+}
 [data-look="academic"][data-look] .filters .clear { padding: 0 14px !important; text-decoration: none; }
 /* A front page: its name, what the kit does and what checks it, with the film at the right. */
 [data-look="academic"][data-look] body:not([data-demo]) { --gutter: 20px; font-size: 16px; line-height: 1.4; }

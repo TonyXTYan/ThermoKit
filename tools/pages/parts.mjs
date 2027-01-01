@@ -54,7 +54,7 @@ export const base = () => file("base.css");
 /** Goes on <html>, so that the page has the accent of its kit. */
 export const dress = (kit) => `data-kit="${kit}"`;
 
-const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+export const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const tool = (what, words, d, more = "") => `<button class="tool ${what}" type="button" aria-label="${words}" title="${words}"${more} hidden>${icon(d)}</button>`;
 
 /** Theorems as links. `its` are `[file, theorem, words]`, `dir` is the folder that has the files and `at` its address. A page is built from the commit that it links to,
@@ -67,29 +67,38 @@ export const proved = (dir, at, its = []) => its.map(([name, theorem, words]) =>
   return { to: `${at}${name}.lean#L${n + 1}`, words };
 });
 const PAGE = "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"; // a page: a book is what the guide of a workbench has
-/** The two ways to read more, in the bar of a lab. `docs` is `{ to, words, near }`: the part of the documentation about this lab, or with `near` the closest one.
- *  `lean` is what proved() gives. A lab that has no theorem has no link to one. */
-export const reads = ({ docs, lean = [] } = {}) => [
-  docs && `<a class="read" href="${docs.to}" title="${safe(`Documentation${docs.near ? ", the closest part" : ""}: ${docs.words}`)}">${icon(PAGE)}<span>Documentation</span></a>`,
-  lean.length && `<a class="read lean" href="${lean[0].to}" title="${safe(`Proved in Lean: ${lean[0].words}`)}"><span>Lean</span></a>`,
-].filter(Boolean).join("\n");
-/** The same in words, on every lab's page under the lab. `links` are the kit's own: `[address, words]`. */
-export const readMore = ({ docs, lean = [], links = [] } = {}) => `<section class="read-more" aria-label="Read more">
+/** The way to the documentation, in the bar of a lab: `docs` is `{ to, words, near }`, the part about this lab, or with `near` the closest one. What Lean has proved is under the lab. A lab with a page that explains it has the way there instead, and that page has the one to the documentation. */
+export const reads = ({ explained, docs } = {}) => (explained ? `<a class="read" href="explained/" title="What it shows, how it is worked out, and what it leaves out">${icon(PAGE)}<span>Explained</span></a>` : docs
+  ? `<a class="read" href="${docs.to}" title="${safe(`Documentation${docs.near ? ", the closest part" : ""}: ${docs.words}`)}">${icon(PAGE)}<span>Documentation</span></a>` : "");
+/** How to cite a lab, as one line to copy: who made it, its title, its kit, and the commit that the page was built from, which says everything about the page. `made` is what version()
+ *  in dates.mjs gives, and without it there is no line. A page built from files that no commit has says so. */
+export const cited = (kit, title, made) => {
+  if (!made) return "";
+  const { code } = kits.find((it) => it.name === kit), day = new Date(made.date).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Australia/Sydney" });
+  return `${safe(made.by)}, “${safe(title)}”, ${safe(kit)}, version ${made.commit.slice(0, 7)} of ${day}${made.changed ? " with changes of its own" : ""}, <a href="${code}/tree/${made.commit}">${code.replace("https://", "")}</a>`;
+};
+const way = ([to, words]) => `<a href="${to}">${safe(words)}</a>`;
+/** What there is to read, in words, on every lab's page under the lab. `lean` is what proved() gives, and a lab that has no theorem says nothing of Lean. `docs.all` leads to all of the
+ *  kit's documentation, `explained` is for a lab that has such a page (explained.mjs), and `proofs` to all that is proved for it, `links` are the kit's own, each `[address, words]`, and `cite` is what cited() gives. */
+export const readMore = ({ explained = false, docs, lean = [], proofs, links = [], cite = "" } = {}) => `<section class="read-more" aria-label="Read more">
 <dl>
-${docs ? `<dt>Documentation</dt><dd><a href="${docs.to}">${safe(docs.words)}</a>${docs.near ? " is the closest part. None is about this lab alone." : ""}</dd>` : ""}
-${lean.length ? `<dt>Proved in Lean</dt><dd>${lean.map(({ to, words }) => `<a href="${to}">${safe(words[0].toUpperCase() + words.slice(1))}</a>`).join("<br>\n")}<br>\n<small>Lean proves the formulas, in exact arithmetic. Tests check that the program follows them.</small></dd>` : ""}
-${links.length ? `<dt>Use it</dt><dd>${links.map(([to, words]) => `<a href="${to}">${safe(words)}</a>`).join("<br>\n")}</dd>` : ""}
+${explained ? `<dt>Explained</dt><dd><a href="explained/">What it shows, how it is worked out, and what it leaves out</a></dd>` : ""}
+${docs ? `<dt>Documentation</dt><dd><a href="${docs.to}">${safe(docs.words)}</a>${docs.near ? " is the closest part. None is about this lab alone." : ""}${docs.all ? `<br>\n${way(docs.all)}` : ""}</dd>` : ""}
+${lean.length ? `<dt>Supported by Lean</dt><dd>${[...lean.map(({ to, words }) => [to, words[0].toUpperCase() + words.slice(1)]), ...(proofs ? [proofs] : [])].map(way).join("<br>\n")}<br>\n<small>Lean proves the formulas, in exact arithmetic. Tests check that the program follows them.</small></dd>` : ""}
+${links.length ? `<dt>Use it</dt><dd>${links.map(way).join("<br>\n")}</dd>` : ""}
+${cite && `<dt>Cite</dt><dd>${cite}</dd>`}
 </dl>
 </section>`;
 
-/** The bar over a lab: one way back, to all labs of the kit, and what a visitor can do with the page. `read` is for reads(), and `look` is the kit's button for dark and light. */
-export const bar = ({ kit, home, read, look = "", own = "" }) => `<div class="head labbar">
+/** The bar over a lab: one way back, to all labs of the kit, and what a visitor can do with the page. `read` is for reads(), `look` is the kit's button for dark and light,
+ * and with `lab: false` the page is no lab, such as a benchmark or a scene for a headset, and has nothing to copy, hide or fill the screen with. */
+export const bar = ({ kit, home, read, look = "", own = "", lab = true }) => `<div class="head labbar">
 <a class="all" href="${home}" aria-label="All ${safe(kit)} labs">${icon("M15 5l-7 7 7 7")}<span><i>All </i>${safe(kit)}<i> labs</i></span></a>
 <span class="told" role="status"></span>
 ${reads(read)}
-${own && `<div class="own" role="group" aria-label="More for this lab">${own}</div>\n`}${tool("link", "Copy a link to the lab as it stands", "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1")}
+${!lab ? "" : `${own && `<div class="own" role="group" aria-label="More for this lab">${own}</div>\n`}${tool("link", "Copy a link to the lab as it stands", "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1")}
 ${tool("side", "Hide the settings (S)", "M4 5h16v14H4zM15 5v14", ' aria-pressed="false"')}
-${tool("full", "Full screen (F)", "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5", ' aria-pressed="false"')}
+${tool("full", "Full screen (F)", "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5", ' aria-pressed="false"')}`}
 ${look}
 </div>`;
 /**
@@ -111,7 +120,12 @@ export function over({ page, kit, home, read, look = "", own = [], id = "all" })
     .replace('class="all"', `class="all" id="${id}"`)}\n</header>\n${barScript()}`);
 }
 /** Goes at the end of a lab's page. The page's own script says when its lab is there: page.js in each kit. */
-export const barScript = () => script("lab.js");
+export const barScript = () => `${script("lab.js")}\n<script data-lines="${safe(JSON.stringify(JSON.parse(file("lines.json"))))}">\n${file("loading.js").trim()}\n</script>`;
+
+/** What a page says if its lab does not come or does not start, hidden until then, and in a browser that is too old for the labs: old.js. The lab's own script shows it, and so does `FAILED` on the
+ *  tag of that script, because it may itself be what is missing. */
+export const failed = (title) => `<p class="use failed" role="alert" hidden>${safe(title)} did not load. Reload the page to try again.</p>\n${script("old.js")}`;
+export const FAILED = `onerror="document.querySelector('.failed').hidden = false"`;
 
 /** The labs that go with this one, at the very bottom of its page. `card(name)` is the kit's own card for one of its labs, as in its list. */
 export function related({ kit, name, card = () => "" }) {
@@ -131,8 +145,16 @@ ${others.length ? `<ul class="elsewhere">\n${others.join("\n")}\n</ul>` : ""}
 </section>`;
 }
 
-/** The row of kits at the bottom of every page. `links` are the kit's own: [address, words]. */
-export const foot = ({ kit, links = [] }) => `<footer class="kits">
+/** Goes at the end of a lab's page and of a front page: keeps it for a time without a network. `up` leads from the page to the top of the kit's site, where the kit's builder writes worker() as sw.js. */
+export const offline = (up = "") => `<script data-up="${up}">\n${file("offline.js").trim()}\n</script>`;
+export const worker = () => file("worker.js");
+
+/** Words to wait by, of no use but to smile at: lines.json has some for every kit and some for one. */
+export const lines = (kit) => { const { all, [kit]: own = [] } = JSON.parse(file("lines.json")); return [...own, ...all]; };
+const speed = (kit) => `<script data-kit="${kit}" data-lines="${safe(JSON.stringify(lines(kit)))}">\n${file("speed.js").trim()}\n</script>`;
+
+/** The row of kits at the bottom of every page. `links` are the kit's own: [address, words]. With `keep`, on a front page, a button keeps all labs on the device, and another tests them there: speed.js. */
+export const foot = ({ kit, links = [], keep = false }) => `<footer class="kits">
 <nav aria-label="Physics Kits">
 <a class="hub" href="${HUB}">Physics Kits</a>
 <ul>
@@ -140,7 +162,10 @@ ${kits.map((k) => `<li>${k.name === kit ? `<b aria-current="true">${k.name}</b>`
 </ul>
 </nav>
 ${links.length ? `<p>${links.map(([to, words]) => `<a href="${to}">${safe(words)}</a>`).join("\n")}</p>` : ""}
-</footer>`;
+${keep ? `<p><button class="keep" type="button" hidden>Keep all labs on this device</button> <span class="kept" role="status"></span></p>
+<p><button class="speed" type="button" hidden>Test all labs on this device</button></p>
+${speed(kit)}` : ""}
+</footer>`.replace("\n\n", "\n");
 
 /** The bottom of a lab's page that has a style sheet of its own: related labs and the row of kits. belowCss() is its sheet, with that of the bar, and nothing else of css() is needed there. */
 export const below = ({ kit, name, card, links, read }) => `<div class="below" ${dress(kit)}>\n${read ? `${readMore(read)}\n` : ""}${related({ kit, name, card })}\n${foot({ kit, links })}\n</div>`;
@@ -172,12 +197,15 @@ const bare = (name) => file(name).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\n+/
 /** The menu behind the button `look`, which dressed() has already. A workbench with its own settings takes it alone: view.js says how. */
 export const viewScript = () => script("view.js");
 /**
- * For the head of every page, before its style sheets. A page is dark or light as the device says, or as the visitor chose on any page of any kit, and Modern or Academic. The button `look`
- * opens a menu with both, which view.js has. All of it stands before anything is drawn, so that no page flashes. `keys` are the names that the colours are kept under, "system" for the
- * device's, and the first one counts. Pictures hear of a change by the events qmkit-theme and physics-kits-look.
+ * For the head of every page, before its style sheets. A page is dark or light as the device says, or as the visitor chose on any page of any kit, with the usual contrast or more, and Modern or Academic. The button `look`
+ * opens a menu with all of them, which view.js has. Less motion is data-motion="less" on <html>, by the device or by the visitor, for whatever would play by itself: it is the one place to ask. All of it stands before anything is drawn, so that no page flashes. `keys` are the names that the colours are kept under, "system" for the
+ * device's, and the first one counts. Pictures hear of a change by the events qmkit-theme, physics-kits-contrast, physics-kits-motion, physics-kits-wheel, physics-kits-hdr and physics-kits-look.
  */
 export const dressed = (...keys) => `<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <style>
+${bare("contrast.css")}
 ${bare("academic.css")}
 </style>
 <script>
@@ -208,6 +236,38 @@ ${bare("academic.css")}
     document.querySelector('meta[name="theme-color"]').content = now === "light" ? "#ffffff" : "#000000";
     if (was) dispatchEvent(new CustomEvent("qmkit-theme", { detail: now }));
   };
+  // More contrast or the usual: as the device says, or as the visitor chose.
+  const CONTRAST = "physics-kits-contrast", CONTRASTS = ["system", "usual", "more"];
+  const stark = globalThis.matchMedia?.("(prefers-contrast: more)");
+  const contrast = () => {
+    const was = root.dataset.contrast;
+    const choice = root.dataset.contrasts = first(CONTRASTS, kept(CONTRAST), chosen[CONTRAST], "system");
+    const now = root.dataset.contrast = String(choice === "system" ? Boolean(stark?.matches) : choice === "more");
+    if (was && was !== now) dispatchEvent(new CustomEvent("physics-kits-contrast", { detail: now === "true" }));
+  };
+  // Less motion or the usual: as the device says, or as the visitor chose.
+  const MOTION = "physics-kits-motion", MOTIONS = ["system", "usual", "less"];
+  const slow = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const motion = () => {
+    const was = root.dataset.motion;
+    const choice = root.dataset.motions = first(MOTIONS, kept(MOTION), chosen[MOTION], "system");
+    const now = root.dataset.motion = choice === "system" ? (slow?.matches ? "less" : "usual") : choice;
+    if (was && was !== now) dispatchEvent(new CustomEvent("physics-kits-motion", { detail: now }));
+  };
+  // The colours of a phase: the usual wheel, or one that the colour-blind can read. No browser says who needs it, so it is off until the visitor asks.
+  const WHEEL = "physics-kits-wheel", WHEELS = ["usual", "safe"];
+  const phase = () => {
+    const was = root.dataset.wheel;
+    const now = root.dataset.wheel = first(WHEELS, kept(WHEEL), chosen[WHEEL], "usual");
+    if (was && was !== now) dispatchEvent(new CustomEvent("physics-kits-wheel", { detail: now }));
+  };
+  // Whether what glows in a picture is brighter than white, on a screen that has room for that. A lab finds out whether this one has.
+  const HDR = "physics-kits-hdr", HDRS = ["on", "off"];
+  const bright = () => {
+    const was = root.dataset.hdr;
+    const now = root.dataset.hdr = first(HDRS, kept(HDR), chosen[HDR], "on");
+    if (was && was !== now) dispatchEvent(new CustomEvent("physics-kits-hdr", { detail: now }));
+  };
   // Modern or Academic. An address may say which, as in ?look=academic, and that is for this page alone.
   const LOOKS = ["modern", "academic"];
   let asked = /[?&]look=([a-z]+)/.exec(globalThis.location?.search)?.[1];
@@ -227,6 +287,10 @@ ${bare("academic.css")}
     }
     style();
   };
+  contrast();
+  motion();
+  phase();
+  bright();
   wear();
   style();
   document.addEventListener("change", ({ target }) => {
@@ -234,17 +298,31 @@ ${bare("academic.css")}
     else if (target.name === "colours" && COLOURS.includes(target.value)) {
       keep(keys, target.value);
       wear();
+    } else if (target.name === "contrast" && CONTRASTS.includes(target.value)) {
+      keep([CONTRAST], target.value);
+      contrast();
+    } else if (target.name === "motion" && MOTIONS.includes(target.value)) {
+      keep([MOTION], target.value);
+      motion();
+    } else if (target.name === "wheel" && WHEELS.includes(target.value)) {
+      keep([WHEEL], target.value);
+      phase();
+    } else if (target.name === "hdr" && HDRS.includes(target.value)) {
+      keep([HDR], target.value);
+      bright();
     }
   });
   // Either may change meanwhile: on the device, in another tab, or before the visitor comes back to this page.
-  const see = () => { wear(); style(); };
+  const see = () => { contrast(); motion(); phase(); bright(); wear(); style(); };
   device?.addEventListener?.("change", wear);
+  stark?.addEventListener?.("change", contrast);
+  slow?.addEventListener?.("change", motion);
   addEventListener("storage", see);
   addEventListener("pageshow", ({ persisted }) => persisted && see());
 }
 </script>
 ${viewScript()}`;
-export const look = `<button class="look" type="button" aria-label="View: colours and style" title="View: colours and style" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg></button>`;
+export const look = `<button class="look" type="button" aria-label="View: colours, contrast, motion and style" title="View: colours, contrast, motion and style" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg></button>`;
 
 /**
  * One button, and a panel with every choice there is, each a button to press: no menu in a menu. `rows` are `{ name, words, all: [[value, words, n]] }`, of which a visitor may press

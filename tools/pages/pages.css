@@ -22,6 +22,8 @@
 .labbar .all { display: flex; align-items: center; gap: 6px; min-height: 48px; margin-right: auto; padding: 0 12px 0 calc(var(--gutter) - 6px); color: var(--ink); text-decoration: none; white-space: nowrap; }
 @media (hover: hover) { .labbar .all:hover { color: var(--accent); } }
 .labbar .all svg { width: 20px; height: 20px; }
+.labbar .all { min-width: 0; }
+.labbar .all span { overflow: hidden; text-overflow: ellipsis; } /* the title of a lab, on the page that explains it, may be longer than a phone is wide */
 .labbar svg { flex: none; fill: none; stroke: currentcolor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .labbar .all i { font-style: normal; }
 .read { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 10px; color: var(--soft); font-size: 15px; text-decoration: none; white-space: nowrap; }
@@ -29,7 +31,7 @@
 .read svg { display: none; width: 20px; height: 20px; }
 @media (max-width: 760px) {
   /* All of the row has to fit a phone: the links to read more become small, and the way back says only the kit. */
-  .labbar .all i, .labbar .read:not(.lean) span { display: none; }
+  .labbar .all i, .labbar .read span { display: none; }
   .labbar .read svg { display: block; }
   .labbar .read { justify-content: center; min-width: 40px; padding: 0 6px; }
 }
@@ -51,16 +53,42 @@
 .labbar + .own { flex: 1 1 auto; flex-wrap: wrap; padding: 0 calc(var(--gutter) - 10px); border-bottom: 1px solid var(--line); }
 .labbar :focus-visible, .own :focus-visible, .find :focus-visible { outline-offset: -3px; }
 /* Where to read more, under a lab. */
-.read-more { max-width: 1500px; margin: 0 auto; padding: 24px var(--gutter) 4px; font-size: 16px; }
+.read-more { max-width: 1500px; margin: 0 auto; padding: 24px var(--gutter); font-size: 16px; }
 .read-more dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 28px; margin: 0; }
 .read-more dt { color: var(--soft); }
 .read-more dd { margin: 0; max-width: 78ch; text-align: left; }
 .read-more small { color: var(--soft); font-size: 14px; }
 @media (max-width: 640px) { .read-more dl { grid-template-columns: minmax(0, 1fr); gap: 2px; } .read-more dd { margin-bottom: 12px; } }
+/* The page that explains a lab: explained.mjs. */
+.explained { max-width: calc(76ch + 2 * var(--gutter)); margin: 0 auto; padding: 32px var(--gutter) 24px; outline: 0; }
+.explained h1 { margin: 0; white-space: normal; overflow-wrap: break-word; }
+.explained p { color: var(--ink); }
+.explained > .line { margin: 6px 0 14px; max-width: none; color: var(--soft); font-size: 18px; }
+.explained .go { display: inline-flex; align-items: center; min-height: 44px; }
+.explained h2 { margin: 36px 0 10px; }
+.explained h3 { margin: 22px 0 4px; }
+.explained p, .explained dd { overflow-wrap: break-word; }
+.explained section:not(.read-more) dl { display: block; margin: 0; }
+.explained section:not(.read-more) dl > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 2px 24px; padding: 9px 0; border-top: 1px solid var(--line); }
+.explained .read-more { margin-top: 36px; padding-inline: 0; border-top: 1px solid var(--line); }
+.explained math[display="block"] { overflow-x: auto; }
+@media (max-width: 640px) { .explained section:not(.read-more) dl > div { grid-template-columns: minmax(0, 1fr); } }
 /* Its settings hidden, a lab's picture has the whole window under the bar. */
 .split.bare { display: block; }
 .split.bare > .stage { height: calc(100svh - var(--head)); border-bottom: 0; }
 .split.bare > .beside { display: none; }
+/* The picture alone with the whole screen, or with the whole window where the browser gives no full screen. What is left of the bar stands in a corner over it, and goes while nobody touches anything. */
+:root[data-filled]:has(.demo.bare) { --head: 0px; }
+:root[data-filled="window"]:has(.demo.bare) { overflow: hidden; }
+:root[data-filled="window"]:has(.demo.bare) body > :not(:has(.labbar), .labbar, :has(.demo), .demo, .view, script, style) { display: none; }
+:root[data-filled="window"] .demo.bare { position: fixed; inset: 0; z-index: 3; margin: 0; padding: 0; background: var(--paper); }
+:root[data-filled] .demo.bare > .stage { height: 100vh; height: 100dvh; }
+:root[data-filled] .demo.bare:not(.split) > .stage { display: grid; align-content: center; } /* a picture of its own shape, in the middle */
+:root[data-filled] .demo.bare:not(.split) > .stage > :is(svg, canvas) { width: min(100%, 100vh * var(--shape, 100)); width: min(100%, 100dvh * var(--shape, 100)); margin-inline: auto; }
+:root[data-filled]:has(.demo.bare) .labbar { position: fixed; inset: 6px 6px auto auto; z-index: 4; min-height: 0; padding: 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--corner); transition: opacity 0.3s; }
+:root[data-filled]:has(.demo.bare) :is(.labbar > :not(.side, .full, .look), .labbar + .own) { display: none; }
+:root[data-filled][data-idle]:has(.demo.bare) .labbar:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
+:root[data-filled] .demo.bare .qmkit-tools { right: 148px; }
 
 /* --- the short film beside a kit's name --- */
 #intro { position: relative; align-self: center; width: 100%; max-width: 420px; margin: 0; }
@@ -92,7 +120,7 @@
 }
 @media (pointer: coarse) { #intro .over :is(button, a) { min-height: 44px; } }
 
-/* The menu behind the circle: colours and style. */
+/* The menu behind the circle: colours, contrast and style. */
 .view { position: fixed; z-index: 9; padding: 14px 16px 4px; font: 15px/1.4 var(--sans, sans-serif); color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: var(--corner); box-shadow: 0 12px 32px rgb(0 0 0 / 0.35); }
 .view[hidden] { display: none; }
 .view .row { display: grid; grid-template-columns: 70px auto; margin: 0 0 12px; }
@@ -106,6 +134,26 @@
 .view :checked + span { color: var(--paper); background: var(--ink); border-color: var(--ink); }
 .view :focus-visible + span { outline: 2px solid var(--strong, var(--ink)); outline-offset: 2px; }
 @media (pointer: coarse) { .view label span { min-height: 44px; } }
+.view .row[hidden] { display: none; }
+.view .level { contain: inline-size; margin: -4px 0 12px 70px; color: var(--soft); font-size: 13px; text-wrap: pretty; } /* as wide as the rows make the menu, whatever it says */
+.view .row[hidden] + .level { margin: 0 0 12px; }
+.view .why { contain: inline-size; align-self: center; margin: 0; color: var(--soft); font-size: 13px; text-wrap: pretty; } /* in the place of a choice */
+@media (max-width: 500px) { .view { max-width: calc(100vw - 16px); } }
+/* Five levels of graphics are the widest row: on a phone each row then has its name above it. A menu without them stays as it is anywhere. */
+@media (max-width: 500px) {
+  .view.levels .row { grid-template-columns: auto; gap: 4px; }
+  .view.levels .its { flex-wrap: wrap; }
+  .view.levels label span { padding: 0 9px; font-size: 13px; }
+  .view.levels .level { margin-left: 0; min-height: 2.8em; } /* two lines, so that the menu stays as high with a shorter sentence */
+}
+@media (max-width: 350px) { .view.levels label span { padding: 0 6px; font-size: 12px; } } /* so that the five still stand in one row */
+
+/* What a lab on its way shows: loading.js. */
+.lab-loading { position: fixed; z-index: 5; display: grid; gap: 8px; width: min(280px, 80vw); transform: translate(-50%, -50%); text-align: center; font: 15px/1.4 var(--sans, sans-serif); color: var(--ink); pointer-events: none; }
+.lab-loading p { margin: 0; }
+.lab-loading progress { width: 100%; height: 6px; accent-color: var(--accent, currentcolor); }
+.lab-loading small { color: var(--soft); font-size: 13px; }
+body:has(> .lab-loading) .qmkit-notice { visibility: hidden; } /* the lab's own word for the same */
 
 /* --- a front page: search and filters --- */
 .find { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 0 6px var(--gutter); }
@@ -201,6 +249,23 @@
 .kits li span { color: var(--soft); }
 .kits b { font-weight: 500; color: var(--accent); }
 .kits p { margin-top: 14px; color: var(--soft); gap: 6px 24px; }
+.kits :is(.keep, .speed) { padding: 7px 14px; border: 1px solid var(--edge); border-radius: 6px; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.kits :is(.keep, .speed):hover:not(:disabled) { border-color: var(--ink); }
+.kits .keep:disabled { opacity: 0.5; cursor: default; }
+.away { opacity: 0.45; }
+.speedtest { box-sizing: border-box; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 12px var(--gutter); border: 0; color: var(--ink); background: var(--paper); font: 15px/1.4 var(--sans, sans-serif); overflow-y: auto; }
+.speedtest[open] { display: flex; flex-direction: column; gap: 8px; }
+.speedtest .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.speedtest h2 { flex: 1 1 auto; margin: 0; font-size: 1.1rem; }
+.speedtest button { padding: 7px 14px; border: 1px solid var(--edge); border-radius: 6px; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.speedtest progress { flex: none; width: 100%; height: 6px; accent-color: var(--accent); }
+.speedtest p { margin: 0; color: var(--soft); }
+.speedtest .stage { flex: 1 1 auto; min-height: 0; height: auto; }
+.speedtest iframe { display: block; width: 100%; height: 100%; border: 0; pointer-events: none; }
+.speedtest table { border-collapse: collapse; max-width: 900px; font-variant-numeric: tabular-nums; }
+.speedtest :is(th, td) { padding: 6px 12px 6px 0; border-top: 1px solid var(--line); text-align: left; }
+.speedtest th { border: 0; color: var(--soft); font-weight: 400; }
+.speedtest .low td { font-weight: 600; }
 @media (max-width: 640px) {
   .kits ul { display: grid; width: 100%; gap: 0; }
   .kits li { display: flex; justify-content: space-between; border-top: 1px solid var(--line); }

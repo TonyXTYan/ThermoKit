@@ -13,12 +13,24 @@ page for each lab, and nothing dresses it up again after it has loaded.
 | `below.css` | Related labs and the row of kits under a lab whose page has a style sheet of its own |
 | `base.css` | The page itself, for a site that hasn't QMKit's sheet |
 | `site.mjs` | Builds the whole site of a kit that has no builder of its own, from its folder `labs/` |
+| `explained.mjs` | The page that explains a lab, `<lab>/explained/`, for the kits whose labs are written with `kit/define.js`: what it shows, the physics, how it is worked out, what it leaves out and what can be set, all from what the lab declares. The notes of a lab go to their part by their titles, and `bounded()` tells a kit's tests whether a lab says what it leaves out |
 | `docs.mjs` | The documentation of a kit in the same look: a kit makes the text of its pages, and this puts the bar, the list of pages and the row of kits round it. `docs.css` and `docs.js` are its style and its script |
-| `dates.mjs` | When each lab was last changed, from the history of its own files in git, for the order "Last updated". It has no dates without the whole history, so the Pages workflow fetches it, without the files: `fetch-depth: 0` and `filter: blob:none` |
+| `dates.mjs` | When each lab was last changed, from the history of its own files in git, for the order "Last updated". It has no dates without the whole history, so the Pages workflow fetches it, without the files: `fetch-depth: 0` and `filter: blob:none`. `version(root)` is the commit that a page is built from, for `cited()` in `parts.mjs`: the line that says how to cite a lab |
 | `academic.css` | What Academic changes, on every page |
-| `view.js` | The menu behind the circle: colours and style |
+| `contrast.css` | The colours of a page with more contrast, for either style, dark and light |
+| `view.js` | The menu behind the circle: colours, contrast, motion and style, and graphics in a lab that can be set |
 | `front.js` | Search, filters, order and size of the pictures, all of it in the address |
-| `lab.js` | The buttons of the bar: a link to the lab as it stands, hiding the settings, full screen |
+| `lab.js` | The buttons of the bar: a link to the lab as it stands, hiding the settings, full screen, or the whole window where the browser has no full screen, as on an iPhone |
+| `loading.js` | The bar while a lab is on its way, by the files that have come, with a line from `lines.json`. It comes after half a second and goes with the first picture |
+| `lines.json` | Those lines: some for every kit, and some for one |
+| `speed.js` | The button "Test all labs on this device" on a front page: opens every lab for a moment and tells its frames a second and its errors. Automatic graphics learns from it. `tools/devices.mjs` on the branch `labs-shared` has it done on a Mac's browsers and on a phone, with one command |
+| `worker.js` | The labs without a network: a site's service worker, which a builder writes to the top of the site as `sw.js` with `worker()`. It keeps a page only once all of its styles and scripts have arrived, and brings every kept page to a new version whole or not at all. A lab that fetches much as it runs, films or saved runs, is left out: its card has `data-online` and its page `<meta name="offline" content="none">`. A lab that can't do without a file which no script names whole, a `.wasm` say, names it in `<meta name="offline" content="../a.wasm?v=…">` |
+| `fresh.mjs` | Gives every style and script of a built site the mark of its version, `?v=` and ten digits. `worker.js` counts on it, so a kit runs it as the last step of its builder |
+| `kept.mjs` | For the tests of a kit: runs that worker on a built site and says what is kept, how much it is, and what a kept page names that is missing |
+| `pace.mjs` | For the tests of a kit: how much work a frame of each lab takes, against a fixed piece of arithmetic timed in the same run, and which labs take more than they may |
+| `reach.mjs` | For the tests that a kit runs in real browsers: what on a page can be pressed and the Tab key never comes to |
+| `offline.js` | The page's side of it: `offline(up)` at the end of a lab's page and of a front page. A lab that is opened is kept, and the button that `foot({ keep: true })` has on a front page keeps them all |
+| `old.js` | What a page says in a browser that is too old for the labs. It stands after the line that says that a lab did not come: `failed()` in `parts.mjs` gives both |
 | `kits.json` | The kits: the name of each, its subject, its code, and its `site` once it has one. Until then every page leads to its code |
 | `kit.mjs` | Reads what the kit says about itself, its `kit.json`, and says in words what is wrong with one |
 | `take.mjs` | Takes these files into a kit at one commit, and checks them there |
@@ -34,7 +46,8 @@ A copy from before 30 December 2026 still has `labs.json`, and its `take.mjs` ca
 `kit.json` at the top of the kit with what `labs.json` and `kits.json` had about it, and then run the new `take.mjs`.
 
 A page has `data-kit="QMKit"` on `<html>`, and `pages.css` after the kit's sheet. Its lab sends `lab-ready` to the window once it is there, with `link()` in `detail`, which
-gives the lab's settings as they stand in an address. A lab that `kit.json` doesn't have still gets its page and its card, under "More labs", and the kit's tests say that it is missing.
+gives the lab's settings as they stand in an address. It may have `drawn()` there too, how many pictures there have been so far, `playing()`, whether it plays and its time goes on (not while it rests before it starts over), which `loading.js` and `speed.js` ask, and `how()`, a word for
+what works the lab out. A lab that `kit.json` doesn't have still gets its page and its card, under "More labs", and the kit's tests say that it is missing.
 
 ## What a kit says about itself
 
@@ -56,7 +69,7 @@ here or in PhysicsKits.
 
 `node take.mjs --check` says what is wrong with it, and so do the kit's own tests.
 
-The bar over a lab is `bar()` on every page: the way back, Documentation and Lean, then the tools, which copy a link, hide the settings and fill the screen, then the circle. A lab that is a
+The bar over a lab is `bar()` on every page: the way back and Documentation, then the tools, which hide the settings, fill the screen and, in a lab whose panel has no `.share` for that, or is hidden, copy a link, then the circle. A lab that is a
 workbench, with a page and style sheet of its own, gets the same bar from `over()` in place of its own header, and its style from `belowCss()`. What only that lab has, a guide or scenes say, stands
 as words before the tools, and on a narrow screen in a row under the bar. Its script sends `lab-ready` with `url()`, `side()` and `keys`: `lab.js` says what they are.
 
@@ -65,15 +78,38 @@ as words before the tools, and on a narrow screen in a row under the bar. Its sc
 `dressed()` goes in the head of every page: a page is dark or light as the visitor's device says, until the visitor presses the button, and that choice holds on every page of every kit. A lab in a frame on
 another page goes by its address alone: dark, unless that has `?theme=light`.
 
+## More contrast
+
+`dressed()` also sets `data-contrast` on `<html>`: `"true"` where the visitor's device asks for more contrast, or where the visitor chose so in the menu, on any page of any kit. `contrast.css` then has
+other greys for the page: words at 10 to 1 or more against the paper, lines at 3 to 1. A lab's pictures have colours of their own, so its script reads `data-contrast` when it starts and hears of a change by the
+event `physics-kits-contrast`, whose `detail` is true or false.
+
+## Phases that the colour-blind can read
+
+A lab whose colours are phases sets `window.labWheel` to true, and the menu then has a row Phase: Usual, or Colour-blind safe. `dressed()` keeps the choice for every page of every kit as `data-wheel` on `<html>`,
+"usual" or "safe", and sends `physics-kits-wheel` when it changes. The lab reads the one when it starts, and draws itself again when it hears the other.
+
+A lab whose light is drawn brighter than white sets `window.labHdr` to true while the screen that it is on can show it, and to false when it no longer can. The menu then has a row HDR: On, or Off, kept as `data-hdr`, "on" unless somebody says otherwise, with the event `physics-kits-hdr`.
+Where it is not so, `window.labHdrWhy` can have the reason in a few words, as in "this browser has no WebGPU, which it needs". The menu says it in that row's place.
+
 ## Modern or Academic
 
-The circle, `look`, opens the same small menu on every page of every kit: colours, as the device has them or light or dark, and the style. `view.js` has the menu, and `dressed()` has it with it.
+`data-motion` on `<html>` is `"less"` or `"usual"` in the same way, and `physics-kits-motion` tells of a change. Whatever plays by itself asks there, and not the device: a lab, a film, the pictures of a front page.
+
+The circle, `look`, opens the same small menu on every page of every kit: colours, as the device has them or light or dark, the contrast, the motion, and the style. `view.js` has the menu, and `dressed()` has it with it.
 
 Academic is the plain page of a physicist who writes software, laid out as one ruled table across the window: each part of the labs is a row, with its name and what it is about at the
 left and its labs at the right, in cells that share their lines. Arial, black on white, underlined blue links, light grey buttons, and the browser's own boxes and sliders. No bands, shadows or
 tints. It has to differ from Modern in its layout and not in polish: its sizes, its steps of space and what a link looks like are at the top of `academic.css`. The film beside a kit's name and the pictures of the labs move as they do in Modern. In a lab nothing
 moves, and the picture keeps its colours. Every rule in `academic.css` waits for `data-look="academic"` on `<html>`. EMKit's and ThermoKit's workbenches take part by `share()`, `viewScript()` and
 `window.viewChoices`. `?look=academic` in an address holds for that page alone.
+
+## Graphics
+
+A lab that can be drawn more finely or more coarsely gives the page `window.labGraphics`, and the menu behind the circle then has a row for it: Automatic, Lowest, Low, Medium and High. The top of `view.js`
+says what the object has. A choice holds for every lab of every kit, so it is kept under `physics-kits-graphics` in the browser's storage, by the lab and not by the page: `demos/kit/quality.js` and
+`demos/kit/graphics.js` in QMKit are the ones to copy. A lab without that object has no such row. Where no level would help, because
+the calculation is what takes the time, a lab says so by `why()`, and the menu, which asks when it opens, has that sentence in place of the levels.
 
 ## The address of a front page
 
