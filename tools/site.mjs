@@ -51,6 +51,21 @@ function onward(name) {
   addEventListener("hashchange", go);
   go();
 }
+/** In the other kits a lab is at lab/<name>/. Here most share one page, so that address goes on to the lab's place in it, with the settings that stand after ?. */
+const named = (name, title) => `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${safe(title)} · ThermoKit</title>
+<link rel="canonical" href="../#${name}">
+<link rel="icon" href="data:,">
+<script>location.replace("../#${name}" + location.search);</script>
+<noscript><meta http-equiv="refresh" content="0;url=../#${name}"></noscript>
+</head>
+<body><p><a href="../#${name}">${safe(title)}</a> is one of the labs on this page of ThermoKit.</p></body>
+</html>
+`;
 /** A lab opens in the colours that the front page has, "system" for the device's, and what is chosen in a lab goes back there. High contrast is the labs' own, and stays. */
 function agree() {
   try {
@@ -190,6 +205,10 @@ ${introScript()}
     .replace("<head>", () => `<head>\n<script>(${String(onward)})("${joule.NAME}");\n(${String(agree)})();\n(${String(share)})("thermokit.view");</script>`)
     .replace("</head>", () => `<style>\n${belowCss()}${OWN}\n</style>\n${viewScript()}\n</head>`)
     .replace("<noscript>", () => `${bottom}\n${templates}\n<script>(${String(relate)})();</script>\n<noscript>`));
+  for (const name of here) {
+    mkdirSync(join(out, "lab", name), { recursive: true });
+    put(`lab/${name}/index.html`, named(name, all[name].title));
+  }
   take({ root: fileURLToPath(root), files: [["media/intro-960.mp4"], ["media/intro-960.webp"], ...["dark", "light"].map((theme) => [`thumbs/${joule.NAME}-${theme}.webp`, `pictures/${joule.NAME}-${theme}.webp`])], out });
   mkdirSync(join(out, "intro"), { recursive: true });
   put("intro/index.html", read("site/intro/ThermoKit-Flow.html"));
