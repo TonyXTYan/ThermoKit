@@ -38,7 +38,40 @@ test("the front page has every lab once, with a picture in both styles", () => {
       assert.deepEqual(open, [], name);
     }
   }
-  assert.equal(readdirSync(join(out, "pictures")).length, 2 * names.length);
+  assert.equal(readdirSync(join(out, "pictures")).length, 4 * names.length, "two stills and two clips for each");
+});
+
+test("every picture on the front page moves, and only while it is seen", () => {
+  for (const name of [...labs.map((lab) => lab.name), joule.NAME]) for (const theme of ["dark", "light"]) {
+    const [clip] = new RegExp(`<video class="when-${theme}" src="pictures/${name}-${theme}\\.mp4"[^>]*>`).exec(front) ?? [];
+    assert.ok(clip, `${name}: no clip, ${theme}`);
+    for (const word of ["muted", "loop", "playsinline", 'preload="none"', 'aria-hidden="true"']) assert.ok(clip.includes(word), `${name}: ${word}`);
+    assert.equal(readFileSync(join(out, `pictures/${name}-${theme}.mp4`)).toString("latin1", 4, 8), "ftyp", name);
+  }
+  assert.doesNotMatch(app, /<video/, "the labs' own pages have stills for related labs");
+
+  // tools/cards.js, with a stand-in for the browser.
+  const play = (matches) => {
+    const less = { matches, addEventListener: (_, heard) => { less.heard = heard; } };
+    const clip = { on: false, classList: { add() {} }, addEventListener() {}, play() { this.on = true; return Promise.resolve(); }, pause() { this.on = false; } };
+    const button = { hidden: true, addEventListener: (_, press) => { button.press = press; } };
+    let see;
+    new Function("document", "matchMedia", "IntersectionObserver", readFileSync(new URL("../tools/cards.js", import.meta.url), "utf8"))(
+      { querySelector: () => button, querySelectorAll: () => [clip] }, () => less, class { constructor(f) { see = (isIntersecting) => f([{ target: clip, isIntersecting }]); } observe() {} });
+    return { clip, button, see, less };
+  };
+  const usual = play(false);
+  assert.equal(usual.clip.on, false, "nothing is fetched before it is on the screen");
+  usual.see(true); assert.equal(usual.clip.on, true);
+  usual.see(false); assert.equal(usual.clip.on, false);
+  usual.see(true); usual.button.press(); assert.equal(usual.clip.on, false);
+  assert.deepEqual([usual.button.hidden, usual.button.textContent], [false, "Play the pictures"]);
+  const later = play(false);
+  later.see(true); later.less.matches = true; later.less.heard();
+  assert.deepEqual([later.clip.on, later.button.textContent], [false, "Play the pictures"], "asked for less motion while the page is open");
+  const less = play(true);
+  less.see(true); assert.equal(less.clip.on, false, "someone who asked for less motion gets the stills");
+  less.button.press(); assert.equal(less.clip.on, true, "and can still play them");
 });
 
 test("an old address of a lab goes on to it with its settings", () => {

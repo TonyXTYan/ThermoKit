@@ -10,7 +10,7 @@
   {"n": 135, "what": "identities checked in SymPy", "at": "blob/main/docs/sympy.md"},
   {"n": 51, "what": "identities in the Wolfram Language, run with Mathics", "at": "blob/main/docs/verification.md"}
  ],
- "featured": ["ideal-gas", "stirling", "ising", "radiation"],
+ "featured": ["ideal-gas", "stirling", "lattice", "entropy"],
  "pictures": {"*": "thumbs/*"},
  "areas": {
   "Gases and heat": "Push a piston, add heat, and see where the energy goes.",

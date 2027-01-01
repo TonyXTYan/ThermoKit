@@ -74,9 +74,12 @@ related labs there. The
 is made from the same file on `main`, once a night,
 or at once with **Run workflow** under Actions, Pages,
 in [PhysicsKits](https://github.com/TonyXTYan/PhysicsKits).
-The lab's picture for that page goes in `thumbs/` on the branch `assets-only`:
+The lab's pictures go in `thumbs/` on the branch `assets-only`:
 `LAB-dark.webp` and `LAB-light.webp`, 8 by 5, and a clip of the same names in
-`.mp4` if there is one. Without a picture, the lab stands there with none.
+`.mp4`. ThermoKit's own front page needs the clips too, and its build stops
+without them. `thumbs/record.mjs` there records all of them from the lab's own
+code. Record a lab again when its picture changes, then put the new commit in
+[assets-only.lock](../assets-only.lock).
 
 Inclusion in the index
 does not grant permission to publish a source or its data.

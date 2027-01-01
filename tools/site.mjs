@@ -131,8 +131,9 @@ function without(svg, test) {
   return out;
 }
 /** A lab's picture for a card, as labs/thumbnails.js makes them for the menu of the offline file. */
-export function picture(components, name, theme) {
-  const svg = components[`thermokit-${name}`].svg({ theme, ...frames[name] }, { width: 510, height: 314 });
+export const picture = (components, name, theme) => trimmed(components[`thermokit-${name}`].svg({ theme, ...frames[name] }, { width: 510, height: 314 }), name);
+/** Of what a lab draws, the part that a card shows, without the words. The clips are made with it too, by thumbs/record.mjs on the branch assets-only. */
+export function trimmed(svg, name) {
   if (!svg.startsWith("<svg") || /\b(NaN|Infinity|undefined)\b/.test(svg)) throw new Error(`no picture of ${name}`);
   const bare = without(svg, (tag, more) => ["title", "desc", "text"].includes(tag) || /class="[^"]*\b(stage-band|jet-readings)\b/.test(more));
   const [x, y, w, h] = crop[name]?.split(" ") ?? [];
@@ -153,8 +154,10 @@ export function write(out) {
   const here = names.filter((name) => name !== joule.NAME); // the labs that share one page, and draw their own pictures
   for (const name of here) for (const theme of ["dark", "light"]) put(`pictures/${name}-${theme}.svg`, picture(components, name, theme));
 
+  const clip = (name, theme) => `pictures/${name}-${theme}.mp4`;
+  take({ root: fileURLToPath(root), files: names.flatMap((name) => ["dark", "light"].map((theme) => [`thumbs/${name}-${theme}.mp4`, clip(name, theme)])), out });
   const card = (up, lab) => (name) => all[name] && `<a class="card" href="${lab}${name === joule.NAME ? `${name}/` : `#${name}`}"><span class="picture">${["dark", "light"].map((theme) =>
-    `<img class="when-${theme}" src="${up}pictures/${name}-${theme}.${name === joule.NAME ? "webp" : "svg"}" width="640" height="400" alt="" loading="lazy" decoding="async">`).join("")}</span>
+    `<img class="when-${theme}" src="${up}pictures/${name}-${theme}.${name === joule.NAME ? "webp" : "svg"}" width="640" height="400" alt="" loading="lazy" decoding="async">${up ? "" : `<video class="when-${theme}" src="${clip(name, theme)}" width="960" height="600" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>`}`).join("")}</span>
 <h3>${safe(all[name].title)}</h3><p>${safe(all[name].line)}</p></a>`;
 
   const dates = changes({ root: fileURLToPath(root), files: FILES });
@@ -178,6 +181,7 @@ ${fonts()}
 <h1>ThermoKit</h1>
 <p>${safe(abstract(KIT, names.length))}</p>
 ${checks(KIT)}
+<button class="motion" type="button" hidden>Pause the pictures</button>
 ${intro(FILM)}
 </header>
 ${finder({ kit: KIT, names, links: LINKS.slice(0, 1), look, dates })}
@@ -187,6 +191,8 @@ ${list({ kit: KIT, names, card: card("", "lab/"), dates })}
 ${foot({ kit: KIT, links: LINKS })}
 ${listScript()}
 ${introScript()}
+<script>
+${read("tools/cards.js")}</script>
 </body>
 </html>
 `);
