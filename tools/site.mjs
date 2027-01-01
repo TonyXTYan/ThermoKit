@@ -13,6 +13,7 @@ import { crop, frames } from "../labs/thumbnails.js";
 import { abstract, base, below, belowCss, checks, css, dress, dressed, finder, fonts, foot, intro, introScript, known, list, listScript, look, over, proved, readMore, reads, related, share, viewScript } from "./pages/parts.mjs";
 import { take } from "./pages/assets.mjs";
 import { changes } from "./pages/dates.mjs";
+import { lasting } from "./pages/lasting.mjs";
 import { labels } from "./courses.mjs";
 import { docs, proofs } from "./reads.mjs";
 import * as joule from "./joule-box.mjs";
@@ -227,4 +228,5 @@ ${read("tools/cards.js")}</script>
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (!process.argv[2]) throw new Error("usage: node tools/site.mjs OUT");
   write(resolve(process.argv[2]));
+  lasting(resolve(process.argv[2]), { alone: true }); // the last step: a visitor fetches each picture and clip once
 }
