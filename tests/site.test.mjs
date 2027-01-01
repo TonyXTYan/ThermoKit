@@ -51,13 +51,14 @@ test("every picture on the front page moves, and only while it is seen", () => {
   assert.doesNotMatch(app, /<video/, "the labs' own pages have stills for related labs");
 
   // tools/cards.js, with a stand-in for the browser.
-  const play = (less) => {
+  const play = (matches) => {
+    const less = { matches, addEventListener: (_, heard) => { less.heard = heard; } };
     const clip = { on: false, classList: { add() {} }, addEventListener() {}, play() { this.on = true; return Promise.resolve(); }, pause() { this.on = false; } };
     const button = { hidden: true, addEventListener: (_, press) => { button.press = press; } };
     let see;
     new Function("document", "matchMedia", "IntersectionObserver", readFileSync(new URL("../tools/cards.js", import.meta.url), "utf8"))(
-      { querySelector: () => button, querySelectorAll: () => [clip] }, () => ({ matches: less }), class { constructor(f) { see = (isIntersecting) => f([{ target: clip, isIntersecting }]); } observe() {} });
-    return { clip, button, see };
+      { querySelector: () => button, querySelectorAll: () => [clip] }, () => less, class { constructor(f) { see = (isIntersecting) => f([{ target: clip, isIntersecting }]); } observe() {} });
+    return { clip, button, see, less };
   };
   const usual = play(false);
   assert.equal(usual.clip.on, false, "nothing is fetched before it is on the screen");
@@ -65,6 +66,9 @@ test("every picture on the front page moves, and only while it is seen", () => {
   usual.see(false); assert.equal(usual.clip.on, false);
   usual.see(true); usual.button.press(); assert.equal(usual.clip.on, false);
   assert.deepEqual([usual.button.hidden, usual.button.textContent], [false, "Play the pictures"]);
+  const later = play(false);
+  later.see(true); later.less.matches = true; later.less.heard();
+  assert.deepEqual([later.clip.on, later.button.textContent], [false, "Play the pictures"], "asked for less motion while the page is open");
   const less = play(true);
   less.see(true); assert.equal(less.clip.on, false, "someone who asked for less motion gets the stills");
   less.button.press(); assert.equal(less.clip.on, true, "and can still play them");

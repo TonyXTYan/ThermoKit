@@ -3,7 +3,8 @@
 // under the name of the kit is for everyone else, or to change that.
 {
   const button = document.querySelector('.top > .motion'), clips = [...document.querySelectorAll('.labs video')], seen = new Set();
-  let moving = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const less = matchMedia('(prefers-reduced-motion: reduce)');
+  let moving = !less.matches;
   const follow = clip => { if (moving && seen.has(clip)) clip.play().catch(() => {}); else clip.pause(); };
   const show = () => { button.textContent = moving ? 'Pause the pictures' : 'Play the pictures'; };
   const watch = new IntersectionObserver(all => {
@@ -16,7 +17,9 @@
     clip.addEventListener('playing', () => clip.classList.add('on'), { once: true });
     watch.observe(clip);
   }
-  button.addEventListener('click', () => { moving = !moving; clips.forEach(follow); show(); });
+  const turn = on => { moving = on; clips.forEach(follow); show(); };
+  button.addEventListener('click', () => turn(!moving));
+  less.addEventListener('change', () => { if (less.matches) turn(false); });
   show();
   button.hidden = !clips.length;
 }
