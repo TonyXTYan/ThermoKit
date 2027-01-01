@@ -76,7 +76,8 @@ test("The site's own style sheets style no class of the panel or of the lab", ()
   for (const name of ['lab-bench', 'lab-tools', 'panel', 'stage', 'bar', 'play', 'which']) assert.ok(own.has(name), name);
   const pages = join(folder, '../../tools/pages'), found = [];
   for (const file of readdirSync(pages).filter(it => it.endsWith('.css'))) {
-    for (const one of selectors(readFileSync(join(pages, file), 'utf8')).flatMap(each)) {
+    // The rules for a lab that fills the screen are meant for every lab, and lab.js of the shared pages turns them on.
+    for (const one of selectors(readFileSync(join(pages, file), 'utf8')).filter(it => !it.startsWith(':root[data-filled')).flatMap(each)) {
       const names = named(one).filter(it => it !== 'lab'); // the page's own name for the place where a lab stands
       if (names.length && !/#/.test(one) && names.every(it => own.has(it))) found.push(`${file}: ${one}`);
     }

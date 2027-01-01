@@ -53,12 +53,12 @@ test("every picture on the front page moves, and only while it is seen", () => {
 
   // tools/cards.js, with a stand-in for the browser.
   const play = (matches) => {
-    const less = { matches, addEventListener: (_, heard) => { less.heard = heard; } };
+    const less = { dataset: { motion: matches ? "less" : "usual" } };
     const clip = { on: false, classList: { add() {} }, addEventListener() {}, play() { this.on = true; return Promise.resolve(); }, pause() { this.on = false; } };
     const button = { hidden: true, addEventListener: (_, press) => { button.press = press; } };
     let see;
-    new Function("document", "matchMedia", "IntersectionObserver", readFileSync(new URL("../tools/cards.js", import.meta.url), "utf8"))(
-      { querySelector: () => button, querySelectorAll: () => [clip] }, () => less, class { constructor(f) { see = (isIntersecting) => f([{ target: clip, isIntersecting }]); } observe() {} });
+    new Function("document", "addEventListener", "IntersectionObserver", readFileSync(new URL("../tools/cards.js", import.meta.url), "utf8"))(
+      { documentElement: less, querySelector: () => button, querySelectorAll: () => [clip] }, (what, heard) => { assert.equal(what, "physics-kits-motion"); less.heard = heard; }, class { constructor(f) { see = (isIntersecting) => f([{ target: clip, isIntersecting }]); } observe() {} });
     return { clip, button, see, less };
   };
   const usual = play(false);
@@ -68,7 +68,7 @@ test("every picture on the front page moves, and only while it is seen", () => {
   usual.see(true); usual.button.press(); assert.equal(usual.clip.on, false);
   assert.deepEqual([usual.button.hidden, usual.button.textContent], [false, "Play the pictures"]);
   const later = play(false);
-  later.see(true); later.less.matches = true; later.less.heard();
+  later.see(true); later.less.dataset.motion = "less"; later.less.heard();
   assert.deepEqual([later.clip.on, later.button.textContent], [false, "Play the pictures"], "asked for less motion while the page is open");
   const less = play(true);
   less.see(true); assert.equal(less.clip.on, false, "someone who asked for less motion gets the stills");
@@ -143,7 +143,8 @@ test("every lab leads to a part of the documentation that is there, and to a the
     assert.ok(lean.length && lean.every(({ to }) => /\.lean#L\d+$/.test(to)), name);
     if (name === joule.NAME) { assert.ok(read(`lab/${name}/index.html`).includes(docs.to)); continue; }
     const [, its] = new RegExp(`<template data-of="${name}">([\\s\\S]*?)</template>`).exec(app);
-    assert.equal(its.split('class="read').length, 4, `${name}: two links for the bar, and the same in words`);
+    assert.equal(its.split('class="read').length, 3, `${name}: the documentation in the bar, and what there is to read in words`);
+    assert.ok(its.includes(`href="${lean[0].to}"`), `${name}: what Lean has proved is under the lab`);
   }
 });
 
