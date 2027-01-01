@@ -140,6 +140,7 @@ export function write(out) {
   for (const name of here) for (const theme of ["dark", "light"]) put(`pictures/${name}-${theme}.svg`, picture(components, name, theme));
 
   const clip = (name, theme) => `pictures/${name}-${theme}.mp4`;
+  take({ root: fileURLToPath(root), files: names.flatMap((name) => ["dark", "light"].map((theme) => [`thumbs/${name}-${theme}.mp4`, clip(name, theme)])), out });
   const card = (up, lab) => (name) => all[name] && `<a class="card" href="${lab}${name === joule.NAME ? `${name}/` : `#${name}`}"><span class="picture">${["dark", "light"].map((theme) =>
     `<img class="when-${theme}" src="${up}pictures/${name}-${theme}.${name === joule.NAME ? "webp" : "svg"}" width="640" height="400" alt="" loading="lazy" decoding="async">${up ? "" : `<video class="when-${theme}" src="${clip(name, theme)}" width="960" height="600" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>`}`).join("")}</span>
 <h3>${safe(all[name].title)}</h3><p>${safe(all[name].line)}</p></a>`;
@@ -195,7 +196,7 @@ ${read("tools/cards.js")}</script>
     .replace("<head>", () => `<head>\n<script>(${String(onward)})("${joule.NAME}");\n(${String(agree)})();\n(${String(share)})("thermokit.view");</script>`)
     .replace("</head>", () => `<style>\n${belowCss()}${OWN}\n</style>\n${viewScript()}\n</head>`)
     .replace("<noscript>", () => `${bottom}\n${templates}\n<script>(${String(relate)})();</script>\n<noscript>`));
-  take({ root: fileURLToPath(root), files: [["media/intro-960.mp4"], ["media/intro-960.webp"], ...["dark", "light"].map((theme) => [`thumbs/${joule.NAME}-${theme}.webp`, `pictures/${joule.NAME}-${theme}.webp`]), ...names.flatMap((name) => ["dark", "light"].map((theme) => [`thumbs/${name}-${theme}.mp4`, clip(name, theme)]))], out });
+  take({ root: fileURLToPath(root), files: [["media/intro-960.mp4"], ["media/intro-960.webp"], ...["dark", "light"].map((theme) => [`thumbs/${joule.NAME}-${theme}.webp`, `pictures/${joule.NAME}-${theme}.webp`])], out });
   mkdirSync(join(out, "intro"), { recursive: true });
   put("intro/index.html", read("site/intro/ThermoKit-Flow.html"));
   put("intro/TeXCast-LICENSE", read("site/intro/reference/TeXCast-LICENSE"));
