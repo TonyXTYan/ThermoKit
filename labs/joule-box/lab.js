@@ -18,6 +18,7 @@ import { dressing, halo, paint, swatch } from "./draw.js";
 import { Steady } from "./steady.js";
 import { readings, stepped } from "./steps.js";
 import { worn } from "./worn.js";
+import { clearInspection, goTo, showInspection } from "./experience.js";
 import { SQUARES, fresh, linked, settings, settled, sizes } from "./settings.js";
 
 const looks = { plain: shared.plain, ...shared }; // the first is the one that the lab opens with
@@ -106,6 +107,7 @@ const weigh = () => hand({ do: "load", to: set.load });
 /** What the page has to do when another box comes in. */
 function shown() {
   far.leave();
+  clearInspection($("here"), $("inspection-fallback"), $("inspection-reading"));
   const { box, scene } = run;
   name = scene.name;
   picture = new Sheet(box.w, box.h); pixels = picture.ctx.createImageData(box.w, box.h);
@@ -236,14 +238,24 @@ function along(to) {
   if (!playing) { blast(1 / 60); draw(); read(); }
 }
 function up(by) { if (drawing !== by) return; drawing = false; if (held) { if (KINDS[ink]) letGo(); held = null; } tell(); read(); }
+let activePointer = null;
 canvas.addEventListener("pointerdown", (e) => {
+  if (activePointer !== null || drawing || !e.isPrimary || e.button !== 0) return;
   e.preventDefault();
   canvas.focus({ preventScroll: true });
   canvas.setPointerCapture(e.pointerId);
+  activePointer = e.pointerId;
   down(square(e), "hand");
 });
-canvas.addEventListener("pointermove", (e) => along(square(e)));
-for (const type of ["pointerup", "pointercancel"]) canvas.addEventListener(type, (e) => { up("hand"); if (e.pointerType !== "mouse") setTimeout(() => { if (!drawing) { pointer = null; read(); } }, 2500); });
+canvas.addEventListener("pointermove", (e) => {
+  if (activePointer !== null ? e.pointerId === activePointer : e.isPrimary && e.pointerType === "mouse") along(square(e));
+});
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) canvas.addEventListener(type, (e) => {
+  if (e.pointerId !== activePointer) return;
+  activePointer = null;
+  up("hand");
+  if (e.pointerType !== "mouse") setTimeout(() => { if (!drawing) { pointer = null; read(); } }, 2500);
+});
 canvas.addEventListener("pointerleave", (e) => { if (!drawing && e.pointerType === "mouse") { pointer = null; read(); draw(); } });
 // With the keys: the arrows move the brush, four squares at a time with Shift, and Enter holds it down.
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -436,11 +448,8 @@ function read(force = true) {
   const tip = $("here"), near = pointer && (held ? sensors.find((it) => it.id === held.id) : KINDS[ink] && nearest(pointer, reach()));
   if (pointer && !(drawing && !gives() && !KINDS[ink])) {
     const x = Math.max(0, Math.min(box.w - 1, Math.floor(pointer.x))), y = Math.max(0, Math.min(box.h - 1, Math.floor(pointer.y))), words = near ? `<b>${KINDS[near.kind].words} ${sensors.filter((it) => it.kind === near.kind).indexOf(near) + 1}</b>${reading(near)}` : describe(box.at(x, y));
-    tip.hidden = !words;
-    tip.innerHTML = words;
     const r = canvas.getBoundingClientRect(), room = canvas.parentElement.getBoundingClientRect(), a = r.left - room.left + (place.x + pointer.x * place.z) * panel.zoom, b = r.top - room.top + (place.y + pointer.y * place.z) * panel.zoom;
-    tip.style.left = a > room.width - 230 ? "" : `${a + 18}px`; tip.style.right = a > room.width - 230 ? `${room.width - a + 18}px` : "";
-    tip.style.top = `${Math.max(4, Math.min(r.bottom - room.top - 76, b - 30))}px`;
+    showInspection(tip, $("inspection-fallback"), $("inspection-reading"), words, { width: room.width, height: room.height, x: a, y: b, canvasTop: r.top - room.top, canvasBottom: r.bottom - room.top });
   } else tip.hidden = true;
   if (!force && now - last < 200) return;
   last = now;
@@ -568,7 +577,11 @@ $("labels").addEventListener("change", (e) => { set = settled(set, { labels: e.t
 $("view").addEventListener("change", (e) => { look = e.target.value; draw(); });
 $("squares").addEventListener("change", (e) => { open(name, settled(set, { squares: e.target.value })); say("Started over. Undo brings the old one back."); });
 $("fine").addEventListener("change", (e) => { const fine = Number(e.target.value); open(name, settled(set, { fine, sensors: rescaled(set.sensors, fine / run.fine) })); say("Started over. Undo brings the old one back."); });
-$("refit").addEventListener("click", () => open());
+$("refit").addEventListener("click", () => {
+  const wasFocused = document.activeElement === $("refit");
+  open();
+  if (wasFocused && $("refit").hidden) canvas.focus({ preventScroll: true });
+});
 $("size").addEventListener("input", (e) => { size[which()] = Number(e.target.value); tell(); draw(); });
 $("power").addEventListener("input", (e) => { strength[which()] = Number(e.target.value); tell(); });
 $("rate").addEventListener("input", (e) => { hand({ do: "rate", to: RATES[Number(e.target.value)] }); choose({ heat: run.box.heatRate }); tell(); });
@@ -576,6 +589,9 @@ $("plate").addEventListener("input", (e) => { hand({ do: "plate", to: Number(e.t
 $("load").addEventListener("input", (e) => { choose({ load: Number(e.target.value) }); weigh(); tell(); read(); });
 $("walls").addEventListener("change", (e) => { choose({ edge: e.target.value }); hand({ do: "walls", to: set.edge }); tell(); read(); draw(); });
 new MutationObserver(() => { if (run) { draw(); plot(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-look"] });
+
+for (const id of ["jump-picture", "back-picture"]) $(id).addEventListener("click", () => goTo(canvas));
+$("jump-readings").addEventListener("click", () => goTo($("energy-readings"), "start"));
 
 const cards = scenes.map(({ name: id, title, group }) => ({ id, name: title, group }));
 const all = gallery($("gallery"), { scenes: cards, groups, still, load: (it) => visit(it.id), now: () => cards.find((it) => it.id === name) });
