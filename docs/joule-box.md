@@ -329,7 +329,7 @@ that the lab knows. If not, nothing is opened.
 
 **Copy the link** under *Share and save*, or the same button in the bar of the page, gives an address with the scene, every setting that differs from the scene's own, the sensors, and the shape and look of the canvas. It also has the
 page's style and colours where you chose them, as in `?scene=moka&squares=many&canvas=1x1&look=academic&colours=light`. Those two count for that page alone. Whoever opens the link keeps
-the style and colours of their own everywhere else, and can change them here from the same menu. What you have drawn isn't in a link: [keep the box](#keep-a-box) for that.
+the style and colours of their own everywhere else, and can change them here from the same menu. A link describes the initial scene options, not a recording of its evolution or an exact replay of the original run. What you have drawn isn't in a link: [keep the box](#keep-a-box) for that.
 
 ## Use the model elsewhere
 
