@@ -55,6 +55,20 @@ test("an old address of a lab goes on to it with its settings", () => {
   assert.equal(lands("#carnot?hot=600&cold=300&plot=ts&embed=1"), "lab/#carnot?hot=600&cold=300&plot=ts&embed=1");
 });
 
+test("each lab also has the address that labs have in the other kits, lab/<name>/, with its settings", () => {
+  for (const { name } of labs) {
+    const html = read(`lab/${name}/index.html`), [, script] = /<script>([\s\S]*?)<\/script>/.exec(html);
+    const lands = (search) => {
+      let to = null;
+      new Function("location", script)({ search, hash: "", replace: (url) => { to = url; } });
+      return to;
+    };
+    assert.equal(lands(""), `../#${name}`);
+    assert.equal(lands("?hot=600&plot=ts"), `../#${name}?hot=600&plot=ts`);
+    assert.ok(html.includes(`<a href="../#${name}">`), "a link for a browser without scripts");
+  }
+});
+
 test("the labs are the offline file with one way back, and related labs for each", () => {
   const offline = readFileSync(new URL("../dist/index.html", import.meta.url), "utf8");
   assert.equal(app.split('id="gallery-open" href="../"').length, 2);
