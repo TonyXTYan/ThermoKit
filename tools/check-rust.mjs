@@ -1,5 +1,6 @@
 // Run after the release builds. No Rust or WASM dependency in the labs, apart from the Joule Box, which has the same loops in JavaScript too.
 import assert from "node:assert/strict";
+import { jumpBalance } from "../js/jump-balance.js";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -20,6 +21,24 @@ async function loadWasm(profile, lanes) {
 }
 const scalar = await loadWasm("release",1), simd = await loadWasm("simd",4);
 const {thermo_eval,thermo_liquid} = scalar;
+for (const {thermo_jump_balance: balance} of [scalar, simd]) {
+  for (const p of [0, .25, 2/3, 1]) for (const q of [0, .3, .4, 1]) for (const a of [0,.5,1]) {
+    const forward = {target:.2,proposal:q,acceptance:a};
+    const reverse = {target:.4,proposal:q,acceptance:1};
+    const v = jumpBalance({p,forward,reverse});
+    const expected = [v.forward,v.reverse,v.missedForward,v.missedReverse,v.current,v.stationary];
+    expected.forEach((value, i) => {
+      const actual = balance(i,p,.2,q,a,.4,q,1);
+      if (value === null) assert.ok(Number.isNaN(actual));
+      else assert.ok(Math.abs(actual-value) <= 4*Number.EPSILON);
+    });
+  }
+  const tiny = Number.MIN_VALUE;
+  assert.equal(balance(4,2/3,tiny,1,1,tiny,1,1),0);
+  for (const x of [-1,.25,6,NaN]) assert.ok(Number.isNaN(balance(x,.5,.2,1,1,.4,1,1)));
+  for (const x of [-1,1.25,NaN]) assert.ok(Number.isNaN(balance(0,x,.2,1,1,.4,1,1)));
+}
+
 const rows = references();
 const input = rows.map(({id,inputs}) => [id,...inputs].join(",")).join("\n")+"\n";
 const lines = execFileSync(native,[],{input,encoding:"utf8"}).trim().split(/\r?\n/);

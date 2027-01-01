@@ -35,6 +35,57 @@ error 0.006629. Only about 1,942 of the 10,000 retained measurements count
 as independent observations for this observable. Changing the seed can
 change both estimates.
 
+## Clipped jumps and detailed balance
+
+Take one trial per step in each row of a two-state chain. A proposed jump has
+probability q of being offered and conditional probability a of passing a
+preliminary check. The target jump probability T then faces a cap qa. The
+remaining acceptance is min(1,T/(qa)) when qa > 0. With zero capacity no
+jump is possible. The realised jump probability is min(T,qa). The unused
+probability in each row stays in the same state.
+
+```js
+import { jumpBalance } from "./js/jump-balance.js";
+const forward = {target: 0.2, proposal: 0.3, acceptance: 1};
+const reverse = {target: 0.4, proposal: 0.3, acceptance: 1};
+const step = jumpBalance({p: 2/3, forward, reverse});
+```
+
+Here p is the initial probability of state zero. All seven inputs are
+probabilities between zero and one inclusive. If T represents a rate times
+a step length, choose a short enough step to keep T in that interval.
+
+| Field | Meaning | Example in exact arithmetic |
+|---|---|---|
+| forward, reverse | Realised jumps f from 0 to 1 and r from 1 to 0 | 1/5, 3/10 |
+| missedForward, missedReverse | Each target minus its realised probability | 0, 1/10 |
+| current | Change in the probability of state one, p f − (1 − p) r | 1/30 |
+| stationary | Invariant probability of state zero, r/(f+r) | 3/5 |
+
+Before clipping, the initial weights (⅔, ⅓) obey detailed balance.
+Reducing both jumps in the same proportion preserves this law. The cap
+above cuts only the reverse jump and changes the invariant weights to
+(⅗, ⅖). When both jumps vanish every law is invariant and `stationary`
+is null. When both equal one, the chain alternates. It has a unique
+stationary law but need not converge to it.
+
+A positive capacity below the numerical range can turn a transition into
+an absorbing state. The numerical backends reject it when the corresponding
+target is positive. Near equilibrium, judge current by an absolute tolerance
+relative to the flows.
+
+* [Rust](../rust/src/jump_balance.rs) uses `jump_balance(p, forward, reverse)`
+  with two `Trial` values and an optional invariant probability. Both
+  WebAssembly builds export `thermo_jump_balance(field,p,tf,qf,af,tr,qr,ar)`.
+  Fields 0–5 follow the table in order. Invalid calls and a missing
+  invariant probability give NaN.
+* [SymPy](../oracle/jump_balance.py) solves the fixed point of the two-row
+  matrix independently. [Wolfram Language](../wolfram/JumpBalance.wl) uses
+  `JumpBalance[p, {tf,qf,af}, {tr,qr,ar}]` and gives the six fields in order.
+* [The general jump proof](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/e744c66ed28abf284d2ba7b339804804ceaa028b/PhyslibColdAtoms/Simulation/JumpStep.lean)
+  covers the proposal rule. [The two-state calculation](https://github.com/TonyXTYan/physlib_StatisticalMechanics/pull/11)
+  derives the current and checks this example.
+
 ## Estimate sampling error
 
 `analyseSeries(values, options)` in [uncertainty.js](../js/uncertainty.js)
