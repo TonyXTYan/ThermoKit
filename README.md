@@ -14,4 +14,11 @@ These are storage paths. A consumer should pin an exact commit in its own source
 
 ## `thumbs/`
 
-The pictures of the labs on the [page of all kits](https://tonyxtyan.github.io/PhysicsKits/), which takes them from here at the commit in `assets-only.lock` on `main`. Each lab has `LAB-dark.webp` and `LAB-light.webp`, and four have clips of the same names. Each is 480 by 300 pixels, and its clip, where it has one, is 640 by 400 at 30 frames a second, with no sound. A picture may be larger, 8 by 5: that page makes its own smaller one. ThermoKit's own site draws its pictures when it is built.
+The pictures of the labs, still and moving, on ThermoKit's own [front page](https://tonyxtyan.github.io/ThermoKit/) and on the [page of all kits](https://tonyxtyan.github.io/PhysicsKits/). Both take them from here at the commit in `assets-only.lock` on `main`. Each lab has `LAB-dark.webp` and `LAB-light.webp`, 480 by 300 pixels, and a clip beside each of the same name in `.mp4`, 960 by 600 at 30 frames a second, H.264 with no sound. The page of all kits makes its own smaller ones, 8 by 5. The front page draws its stills when it is built, all but the Joule Box's.
+
+[`record.mjs`](thumbs/record.mjs) makes all of them with the labs' own code, and says how to run it. A clip starts with the lab's still and ends where it began. After a change to how a lab looks, or for a new lab, record it again and commit the files here:
+
+```sh
+npm install --prefix /tmp/packages @resvg/resvg-js @napi-rs/canvas
+node thumbs/record.mjs PATH/TO/ThermoKit /tmp/packages thumbs LAB
+```
