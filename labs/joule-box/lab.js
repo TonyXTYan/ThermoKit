@@ -236,14 +236,24 @@ function along(to) {
   if (!playing) { blast(1 / 60); draw(); read(); }
 }
 function up(by) { if (drawing !== by) return; drawing = false; if (held) { if (KINDS[ink]) letGo(); held = null; } tell(); read(); }
+let activePointer = null;
 canvas.addEventListener("pointerdown", (e) => {
+  if (activePointer !== null || drawing || !e.isPrimary || e.button !== 0) return;
   e.preventDefault();
   canvas.focus({ preventScroll: true });
   canvas.setPointerCapture(e.pointerId);
+  activePointer = e.pointerId;
   down(square(e), "hand");
 });
-canvas.addEventListener("pointermove", (e) => along(square(e)));
-for (const type of ["pointerup", "pointercancel"]) canvas.addEventListener(type, (e) => { up("hand"); if (e.pointerType !== "mouse") setTimeout(() => { if (!drawing) { pointer = null; read(); } }, 2500); });
+canvas.addEventListener("pointermove", (e) => {
+  if (activePointer !== null ? e.pointerId === activePointer : e.isPrimary && e.pointerType === "mouse") along(square(e));
+});
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) canvas.addEventListener(type, (e) => {
+  if (e.pointerId !== activePointer) return;
+  activePointer = null;
+  up("hand");
+  if (e.pointerType !== "mouse") setTimeout(() => { if (!drawing) { pointer = null; read(); } }, 2500);
+});
 canvas.addEventListener("pointerleave", (e) => { if (!drawing && e.pointerType === "mouse") { pointer = null; read(); draw(); } });
 // With the keys: the arrows move the brush, four squares at a time with Shift, and Enter holds it down.
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -568,7 +578,11 @@ $("labels").addEventListener("change", (e) => { set = settled(set, { labels: e.t
 $("view").addEventListener("change", (e) => { look = e.target.value; draw(); });
 $("squares").addEventListener("change", (e) => { open(name, settled(set, { squares: e.target.value })); say("Started over. Undo brings the old one back."); });
 $("fine").addEventListener("change", (e) => { const fine = Number(e.target.value); open(name, settled(set, { fine, sensors: rescaled(set.sensors, fine / run.fine) })); say("Started over. Undo brings the old one back."); });
-$("refit").addEventListener("click", () => open());
+$("refit").addEventListener("click", () => {
+  const wasFocused = document.activeElement === $("refit");
+  open();
+  if (wasFocused && $("refit").hidden) canvas.focus({ preventScroll: true });
+});
 $("size").addEventListener("input", (e) => { size[which()] = Number(e.target.value); tell(); draw(); });
 $("power").addEventListener("input", (e) => { strength[which()] = Number(e.target.value); tell(); });
 $("rate").addEventListener("input", (e) => { hand({ do: "rate", to: RATES[Number(e.target.value)] }); choose({ heat: run.box.heatRate }); tell(); });
