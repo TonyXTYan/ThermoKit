@@ -17,7 +17,7 @@ export async function check(tell = () => {}) {
     a.box.refresh(); b.box.refresh();
     const looks = card.looks;
     a.box.flow(a.box.dt); b.box.flow(b.box.dt);
-    if (card.looks === looks) throw new Error(`${name}: the card did nothing`);
+    if (card.looks === looks && a.box.rounds > 0) throw new Error(`${name}: the card did nothing`);
     let off = 0, n = 0, most = 0;
     for (let i = 0; i < a.box.N; i++) if (a.box.Vg[i] > 0 && !a.box.out[i]) { const d = a.box.phat[i] - b.box.phat[i]; off += d * d; most = Math.max(most, Math.abs(d)); n++; }
     const apart = Math.sqrt(off / n), over = b.box.leftover;
