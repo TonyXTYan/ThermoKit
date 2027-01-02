@@ -24,6 +24,7 @@ import { equation, substitution, variables, coefficients } from "./equation.js";
 import { units } from "./units.js";
 import { guide, credits } from "./guide.js";
 import { cameraState, projectionCamera } from "./space.js";
+import { cloudImage } from "./cloud.js";
 import { spatial } from "./spatial.js";
 
 const $ = selector => document.querySelector(selector);
@@ -218,7 +219,7 @@ function openLab() {
   const animate = !reduced.matches && options.get("motion") !== "off";
   motion = withParticles() && animate;
   // Saved links name a precise frame, including t=0. Leave it still.
-  const autoplay = demo === temperature ? options.get("play")==="on" : options.get("play")!=="off";
+  const autoplay = demo === temperature || demo.waits ? options.get("play")==="on" : options.get("play")!=="off";
   playing = hasPath() && !noTransfer() && autoplay && animate && !options.has("t");
   loop = options.has("loop") ? options.get("loop") === "on" : cycle;
   newSample();
@@ -507,6 +508,8 @@ function change(settings) {
   if (hasGas() && settings.dim && settings.dim !== run.params.dim) newSample();
   const outcome = run.set(settings);
   if (demo.stats) {
+    // A new preparation has its partition back in place, so wait for Play again.
+    if (demo.waits && outcome==="fresh") playing = false;
     if (demo.name==="lattice" && settings.start && outcome!=="fresh") run.reset();
     if (demo.keepTime && outcome==="fresh" && t<=demo.clock.end) run.seek(t);
     sync();
@@ -907,7 +910,7 @@ function adjustTemperature(key, value) {
   change(temperatureChange(run.params, key, Math.min(max, Math.max(min, setting(key, value)))));
 }
 $("#controls").oninput = ({ target }) => {
-  if (demo.stats) return change({[target.dataset.stat]:target.valueAsNumber});
+  if (demo.stats) return target.dataset.stat && change({[target.dataset.stat]:target.valueAsNumber});
   const key = sliderKey(target);
   if (key) adjustTemperature(key, temperatureAt(target.valueAsNumber, temperatureRange(run, key)));
   else if (target.type === "number") {
@@ -1280,6 +1283,7 @@ function savePicture(picture,code) {
   // locations, heat arrows and palette. Strip invisible drag targets.
   const style = getComputedStyle(picture);
   const copy = picture.cloneNode(true);
+  if (picture === stage && demo.stats) copy.insertAdjacentHTML("beforeend",cloudImage());
   if (picture === stage) {
     const dependent = ".direction,.reference,.flow-in,.flow-out,.stream";
     const live = picture.querySelectorAll(dependent);

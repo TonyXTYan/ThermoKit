@@ -57,7 +57,7 @@ The [parameter table](rust.md#model-rows) gives units and input order.
 | [Refrigeration](../tests/fluids.test.mjs) | 3 | 3 | Evaporator heat, signed net work and cooling COP from corner enthalpies |
 | [Vortex tube](../tests/vortex.test.mjs) | 3 | 5 | Outlet temperatures and cooling per kilogram supplied for an assumed separation |
 | [Entropy and microstates](../tests/microstates.test.mjs) | 2 | 3 | Split probability, combined entropy in kB, forward kBT/ε for A |
-| [Expansion and mixing](../tests/microstates.test.mjs) | 2 | 4 | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases |
+| [Expansion and mixing](../tests/microstates.test.mjs) | 2 | 4 | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases. [Collisions and attraction](../tests/discs.test.mjs) have JavaScript tests only |
 | [Boltzmann distribution](../tests/stat-distributions.test.mjs) | 2 | 3 | Partition function, mean level index, heat capacity in kB |
 | [Brownian motion](../tests/microstates.test.mjs) | 3 | 3 | Diffusivity (µm²/s), planar mean squared distance (µm²), RMS distance (µm) |
 | [Ising magnet](../tests/matter.test.mjs) | 2 | 3 | Flip cost in J units, Metropolis acceptance, bulk zero-field order |

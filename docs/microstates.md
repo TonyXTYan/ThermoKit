@@ -53,6 +53,7 @@ indicates a bar above the scale. The clock has no physical time calibration.
 ## Free expansion and mixing · `#mixing`
 
 Choose **Half** and compare **Vacuum**, **Two gases** and **Same gas**.
+The lab opens with the partition in place. Press **Play** to remove it.
 The first two gains coincide at this volume ratio. Move to **Left 20%**
 and compare again. In **Occupancy**, the dashed line is the expected
 fraction of each species in the left region at uniform density.
@@ -61,9 +62,9 @@ The box is rigid and insulated. The gas is ideal and all occupied regions
 start at the same temperature and number density. Initial species counts
 are fixed. The box has unit width and half that height. Independent normal
 velocity components have unit variance in units of box widths per crossing
-time. The projected particles move freely between elastic reflections.
+time. By default the projected particles move freely between elastic reflections.
 Symbol centres determine occupancy. The particles do no work and take in
-no heat. Their individual speeds stay constant.
+no heat. Their individual speeds then stay constant.
 
 For each distinct species $i$ expanding from $V_i$ to $V$ the equilibrium
 entropy gain is $N_i k_B\ln(V/V_i)$. With initial left volume fraction $x$
@@ -84,9 +85,60 @@ The live two-region estimate instead follows fluctuations of the local
 counts. For each species, let $p$ be the observed fraction on the left.
 Subtract $N_i[p\ln(p/x)+(1-p)\ln((1-p)/(1-x))]$ from the bulk gain in
 units of $k_B$. This is the leading ideal-gas entropy deficit at the
-measured density. It vanishes at uniform density. It discards fine position
+measured density. It vanishes at uniform density and is otherwise positive,
+so the estimate never exceeds the bulk gain. Near uniform density the
+deficit is $N_i(p-x)^2/[2x(1-x)]$. Once mixed, $p$ has variance
+$x(1-x)/N_i$, so the deficit averages about $1/2$ for each species at any
+$N_i$. **Same gas** starts at exactly uniform density and its estimate is
+therefore zero or negative. The estimate discards fine position
 and velocity information, so changes in this estimate are compatible with
 reversible microscopic dynamics.
+
+### Number of particles
+
+Type any whole number from 10 to 1,000,000 or use the slider, which has a
+logarithmic scale. Up to 500 particles each have a symbol. Above that the
+symbols shrink so that together they cover a fixed part of the box, and the
+live page draws them on a canvas. Once they are finer than a pixel, each pixel
+shows the number and the mixture of the particles in it. A change to the
+preparation puts the partition back and waits for **Play**.
+
+### Collisions and attraction
+
+Both are off by default. **On · discs** makes the particles hard discs of
+diameter $d$ that cover $\eta=0.05$ of the box at any $N$, drawn to scale.
+Their centres reflect from the walls. **Attraction** adds a square well of
+depth $\varepsilon$, from 0 to 1 in units of $k_B$ times the initial
+temperature, between $d$ and $\lambda d$ with $\lambda=1.5$. The second virial
+coefficient shows their relation to $b$ and $a$ in the van der Waals equation:
+
+$$
+B_2=\frac{\pi d^2}{2}\left[1-(\lambda^2-1)
+\left(e^{\varepsilon/k_BT}-1\right)\right].
+$$
+
+The [model](../js/discs.js) moves from one collision to the next, so no time
+step enters and the energy is exact up to rounding. Each side settles behind
+the partition for about ten collisions a disc before $t=0$.
+
+- **Free expansion of hard discs** gains
+  $N[f(\eta/x)-f(\eta)]k_B$ beyond the ideal gas, with
+  $f(\eta)=\tfrac98\eta/(1-\eta)-\tfrac78\ln(1-\eta)$ from the equation of state
+  $Z=(1+\eta^2/8)/(1-\eta)^2$ (D. Henderson, *Molecular Physics* 30, 971, 1975).
+  The temperature cannot change, since all the energy is kinetic.
+- **Two gases** of equal discs at equal density gain the ideal value exactly,
+  and **Same gas** still gains nothing in bulk.
+- **With attraction**, a free expansion breaks bonds and cools the gas. The lab
+  measures the temperature. Its entropy rows keep the ideal formula and leave
+  out the effects of attraction and disc volume.
+
+Collisions slow the mixing. At fixed $\eta$ the mean free path falls as
+$1/\sqrt N$, so many small discs mix by diffusion. Every collision is followed,
+which limits the number to 5,000 discs, or 500 with attraction. Attraction
+between points without volume is not offered, because nothing would stop them
+from collapsing together. A link to an interacting gas beyond the first window
+needs a checkpoint of every disc. Where that is too long for a link, the link
+opens at the end of the first window instead.
 
 ## Brownian motion · `#brownian`
 
@@ -129,6 +181,8 @@ and predicted spread still use the original release. See the
   Einstein solids and ideal-gas mixing.
 - A. Einstein, *Annalen der Physik* 17, 549–560 (1905), sections 4 and 5,
   for diffusion and suspended particles.
+- Run `node --test tests/discs.test.mjs` for energy, overlaps, the collision
+  rate, the equation of state, cooling and exact replay of interacting gases.
 - Run `node --test tests/microstates.test.mjs` for enumeration, moments,
   conservation, Monte Carlo sampling, Gibbs limits, projection, units,
   Gaussian statistics and reproducible playback checks.

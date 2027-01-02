@@ -45,16 +45,16 @@ test("mixing retains the original ballistic trajectories and entropy reference",
   let i = 0;
   const box = simulate(mixing,()=>draws[i++%4]);
   box.advance(10_000_000.04);
-  const {t,count,particles,la,lb,trace,change,ds} = box.frame();
+  const {t,count,na,u,v,la,lb,trace,change,ds} = box.frame();
   assert.equal(i,count*4);
   assert.equal(trace.length,301);
   assert.equal(trace.at(-1).t,t);
-  for (const {a,u,v} of particles) {
-    const unfolded = ((a ? .25:.75)+t*.75)%2;
-    close(u,Math.min(unfolded,2-unfolded));
-    close(v,.5);
+  for (let k=0;k<count;k++) {
+    const unfolded = ((k<na ? .25:.75)+t*.75)%2;
+    close(u[k],Math.min(unfolded,2-unfolded));
+    close(v[k],.5);
   }
-  assert.equal(la+lb,particles.filter(p=>p.u<.5).length);
+  assert.equal(la+lb,u.filter(p=>p<.5).length);
   close(ds,count*Math.log(2));
   close(change,0);
 });

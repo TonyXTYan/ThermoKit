@@ -131,7 +131,12 @@ function recorder(demo, params, seed) {
     frame,
     write(options) {
       if (latest>index(sim.t)) options.set("latest",this.head);
-      if (checkpoints[0].data.t>0) options.set("checkpoint",JSON.stringify(checkpoints[0]));
+      if (checkpoints[0].data.t>0) {
+        // A longer one would be refused on opening. Without it the link
+        // opens at the end of the first window.
+        const saved = JSON.stringify(checkpoints[0]);
+        if (saved.length<=32768) options.set("checkpoint",saved);
+      }
     },
     open(options) {
       // Bound work for arbitrary URLs. A generated link names the checkpoint

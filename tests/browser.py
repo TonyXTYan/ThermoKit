@@ -283,7 +283,25 @@ def check_statistics(browser, mobile=False):
             page.wait_for_function("Number(document.querySelector('#time').value)>0")
             activate("#play")
         elif name == "mixing":
+            # The partition stays in place until Play, unless a link asks otherwise.
+            page.goto("about:blank")
+            page.emulate_media(reduced_motion="no-preference")
+            page.goto(address+"#mixing?seed=43")
+            page.wait_for_timeout(300)
+            assert page.inner_text("#play") == "Play" and page.input_value("#time") == "0"
+            page.goto("about:blank")
+            page.goto(address+"#mixing?seed=43&play=on")
+            page.wait_for_function("Number(document.querySelector('#time').value)>0")
+            # A new preparation is paused with its partition in place.
             activate('#stat-mode button[value="same"]')
+            assert page.inner_text("#play") == "Play" and page.input_value("#time") == "0"
+            page.fill("#stat-count","2000")
+            page.press("#stat-count","Enter")
+            assert page.is_visible("#cloud") and "2,000" in page.inner_text("#readings")
+            activate('#stat-collide button[value="on"]')
+            page.fill("#stat-attract","0.5")
+            assert page.input_value("#stat-count") == "500" and page.is_hidden("#cloud")
+            page.emulate_media(reduced_motion="reduce")
             assert "0.00 kB" in page.inner_text("#energy")
         elif name == "lattice":
             page.goto(address+"#lattice?seed=43&t=5.55")

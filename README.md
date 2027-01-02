@@ -46,7 +46,7 @@ also saves the selected plot and playback position.
 | Refrigeration | `#refrigeration` | Switch from cooling to heating. Where does the extra heat come from? |
 | Vortex tube | `#vortex` | Reduce the cold fraction. Compare **Outlets** and **Cooling**. Does colder air always mean more cooling? |
 | Entropy and microstates | `#entropy` | Choose **Tiny** and step away from an equal split. What happens to the entropy? |
-| Expansion and mixing | `#mixing` | Compare **Two gases** with **Same gas**. What happens to the bulk entropy gain? |
+| Expansion and mixing | `#mixing` | Compare **Two gases** with **Same gas**. What happens to the bulk entropy gain? Turn on collisions and attraction, then expand into **Vacuum**. |
 | Boltzmann distribution | `#boltzmann` | Select **Triplet**. Why is the first excited level more populated than the ground level? |
 | Brownian motion | `#brownian` | Pause at 3 s. Double the bead radius and compare the mean squared distances. |
 | Ising magnet | `#ising` | Start with all spins up. Compare **Cold** and **Hot** after 50 sweeps. |
@@ -148,7 +148,8 @@ propulsion](docs/propulsion-designs.md) and [steam power and cooling](docs/therm
 Toggle **Repeat** beside the timeline to change this. Dragging the timeline or
 stepping to a corner pauses playback. Shared links with a position and devices
 set to reduce motion open paused. Add `play=off` to the lab parameters to
-disable autoplay, or `loop=off` to stop after a cycle.
+disable autoplay, or `loop=off` to stop after a cycle. **Mixing** opens paused
+with its partition in place. Add `play=on` to start it at once.
 
 In **Otto & Diesel**, select a phase under the piston to inspect its midpoint.
 Use **Flywheel** to compare shaft speed against the lightest wheel. The

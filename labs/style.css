@@ -26,7 +26,10 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .stage>* { flex:none }
 .instruments { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:100%; gap:1vw; min-height:0; flex:0 1 auto }
 #device,#plot { display:flex; flex-direction:column; align-items:center; gap:14px; min-height:0 }
-#device { gap:5px }
+.stats .kelvin input { width:104px }
+#device { gap:5px; position:relative }
+#cloud { position:absolute; pointer-events:none }
+#cloud[hidden],main:not(.stats) #cloud { display:none }
 #heat-controls { display:flex; gap:8px; flex:none }
 #heat-controls button {
   min-height:44px; padding:1px 10px 1px 5px; gap:3px;

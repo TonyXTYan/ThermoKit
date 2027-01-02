@@ -77,9 +77,9 @@ test("free expansion, two distinct gases and the Gibbs paradox", () => {
         assert.equal(run.frame.lb,0);
         for (const t of [.01,.1,.5,2,6]) {
           run.seek(t);
-          const {particles,la,lb,change,ds} = run.frame;
-          assert.ok(particles.every(({u,v})=>u>=0 && u<=1 && v>=0 && v<=1));
-          assert.equal(particles.filter(p=>p.u<x).length,la+lb);
+          const {u,v,la,lb,change,ds} = run.frame;
+          assert.ok([u,v].every(a=>a.every(p=>p>=0 && p<=1)));
+          assert.equal(u.filter(p=>p<x).length,la+lb);
           assert.ok(change<=ds+1e-10);
           assert.ok(Number.isFinite(change));
         }
@@ -87,6 +87,28 @@ test("free expansion, two distinct gases and the Gibbs paradox", () => {
     }
   }
   assert.throws(()=>mixingEntropy("vacuum",10,0),RangeError);
+});
+
+test("a mixed gas sits half a kB per species below the equilibrium gain", () => {
+  for (const [mode,species] of [["vacuum",1],["same",1],["distinct",2]]) for (const count of [40,160]) {
+    const gaps = Array.from({length:3000},(_,seed)=>{
+      const run = new Run(mixing,{mode,count,left:50},{seed});
+      run.seek(6);
+      return run.frame.ds-run.frame.change;
+    });
+    assert.ok(gaps.every(gap=>gap>=-1e-10));
+    close(sum(gaps)/gaps.length,species/2,.08);
+  }
+});
+
+test("the worked equation has one term for each expanding species", () => {
+  const worked = params => {
+    const run = new Run(mixing,params,{seed:1});
+    return mixing.info({...run.frame,params:run.params},"entropy").substitution;
+  };
+  assert.equal(worked({mode:"distinct",left:20}),"ΔS/kB = 16 ln(1/0.20) + 64 ln(1/0.80) ≈ 40.03");
+  assert.equal(worked({mode:"vacuum",left:50}),"ΔS/kB = 80 ln(1/0.50) ≈ 55.45");
+  assert.equal(worked({mode:"same",left:50}),"ΔS/kB = 0");
 });
 
 test("Stokes–Einstein units and projected Gaussian moments", () => {
