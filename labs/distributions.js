@@ -1,6 +1,7 @@
 import { corrections } from "../js/thermo.js";
 import { thermalScale, speeds } from "./particles.js";
 import { units } from "./units.js";
+import { noteTable } from "./stat-axes.js";
 
 // Radial density of d independent N(0, σ²) components, with v in m/s.
 export function speedDensity(v, sigma, dim) {
@@ -40,6 +41,8 @@ const text = (x, y, str, anchor = "middle") => `<text x="${x}" y="${y}" text-anc
 export function speedChart(gas) {
   const law = speedLaw(gas);
   const { counts, width, max, density } = histogram(speeds(gas), law.sigma);
+  // The bars at the middle of each, then the curve.
+  noteTable(() => ({ columns:["curve","Speed (m/s)","Density (s/m)","Particles"], rows:[...density.map((p,i) => ["particles",(i+.5)*width,p,counts[i]]),...ticks(140).map(t => ["law",max*t,law.density(max*t),""])] }));
   const top = 48, base = 255, left = 74, right = 484;
   const x = v => fmt(left + (right - left) * v / max);
   // Include the analytical peak even when this finite sample misses it.
@@ -91,6 +94,7 @@ export function correctionChart(gas) {
   ];
   if (virial) rows.push(["Third virial (B₃)", third]);
   rows.push(["Net change", gas.P - ideal]);
+  noteTable(() => ({ columns:["part",`Pressure (${pUnit})`], rows:[["Ideal",ideal],...rows,["Model",gas.P]] }));
   // With a = b = 0 every bar has zero length.
   const max = Math.max(...rows.map(([, v]) => Math.abs(v))) || 1;
   const zero = 276;

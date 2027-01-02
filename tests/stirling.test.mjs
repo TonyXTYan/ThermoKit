@@ -92,7 +92,7 @@ test("the Stirling schematic tracks total volume, gas transfers and external con
 });
 
 test("invalid Stirling settings and timeline positions are rejected", () => {
-  for (const params of [{ hot: 400 }, { cold: 500 }, { ratio: 1 }, { ratio: NaN },
+  for (const params of [{ hot: 200 }, { cold: 1600 }, { ratio: 1 }, { ratio: NaN },
     { regeneration: -1 }, { regeneration: 101 }, { cold: Infinity }]) {
     assert.throws(() => stirling(params), RangeError);
   }

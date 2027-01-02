@@ -23,7 +23,8 @@ test("the camera projects perpendicular screen axes at equal scale", () => {
 
 test("orbit moves the camera around the bench without following a piston or moving the thermodynamic state", () => {
   const demo = labs.find(d=>d.name==="stirling");
-  for (const drive of ["gamma","wheel","pistons"]) {
+  // The crank engines have one drawing for every view. See gamma-geometry and pancake.
+  for (const drive of ["wheel","pistons"]) {
     const run = new Run(demo,{drive});
     const cameras = [orbit(-42,50), orbit(0,27), orbit(42,27), orbit(24,37)];
     const body = camera => demo.pictures.stage({...run.frame,depth:true,camera});

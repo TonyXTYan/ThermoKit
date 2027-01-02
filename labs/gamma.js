@@ -1,165 +1,101 @@
-import { benchFrame } from "./orbit.js";
-import { innerRadius, spokedWheel } from "./rim.js";
-import { matrixCell, reservoirTint } from "./piston-response.js";
-import { stirlingBench } from "./bench.js";
+import { scene, rpmText, circle, cameraState, isoPitch, repeat, ink, soft, wall, hot, cold } from "./space.js";
 import { linkage } from "../js/gamma.js";
+import { runningGear, callout, stageOf, sideName, depth } from "./running-gear.js";
+import { matrixCell } from "./piston-response.js";
+import { shards } from "./shards.js";
+import { lit } from "./bulb.js";
 
-const ink="var(--ink)", soft="var(--soft)", edge="var(--edge)", pale="var(--well)";
-const hot="var(--accent)", cold="var(--blue)", paper="var(--paper)", fill="var(--trough)";
-const {radius:r, powerRod, displacerRod, powerBore, displacerBore, hotGap, coldGap, powerGap} = linkage;
-const fmt = n => Number(n.toFixed(2));
-const text = (x,y,label,colour=ink,size=18) => `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}">${label}</text>`;
-const line = (d,colour,width=2,extra="") => `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${width}" ${extra}/>`;
-const pin = (x,y,size,colour) => `<circle cx="${fmt(x)}" cy="${fmt(y)}" r="${size}" fill="${colour}" stroke="${ink}" stroke-width="1.7"/>`;
-const repeat = (n,fn) => Array.from({length:n},(_,i)=>fn(i)).join("");
-
-const rear = -126, front = 14;
-
-// The pin centre is a fixed distance r from the shaft at all times.
-// The crosshead is constrained to the bore axis and the pin-to-wrist
-// distance equals the corresponding rod length in world coordinates.
-function linkageView(cam,theta,station,x,colour) {
-  const {plane} = cam, u = fmt(-r*Math.cos(theta)), v = fmt(-r*Math.sin(theta));
-  const d = `M${x} 0L${u} ${v}`;
-  // Each crank web sits inboard of the moving rod. The shaft ends
-  // at the web, leaving the rod free to cross the shaft axis.
-  const web = station===rear ? station+9 : station-9;
-  const throwPath = `M${cam.p(0,web)}L${cam.p(u,web,-v)}`;
-  return `<g class="crank-link">
-    ${line(throwPath,ink,14)}${line(throwPath,colour,9)}
-    ${pin(...cam.point(0,web),7,colour)}
-    ${pin(...cam.point(0,web),3,paper)}
-    ${line(`M${cam.p(u,web,-v)}L${cam.p(u,station,-v)}`,soft,10)}
-    <g transform="${plane(0,station)}">
-    ${line(d,paper,11)}${line(d,ink,7)}${line(d,fill,3)}
-    ${pin(x,0,5.5,colour)}${pin(u,v,6,colour)}</g>
-  </g>`;
+// One drawing for every view, as for the pancake engine. Both cylinders point
+// at the shaft, so both rods end on the crank at the wheel's hub. The power
+// cylinder is tilted until the head stands right above the cold end of the
+// displacer tube. One straight pipe then joins the two.
+const { radius:r, powerRod, displacerRod, powerBore, displacerBore, hotGap, coldGap, powerGap } = linkage;
+const tilt = 40*Math.PI/180, across = [-Math.cos(tilt),Math.sin(tilt)];
+const middle = 9, front = 18; // the planes of the displacer and of the power piston
+const length = 96, body = displacerBore-5; // the displacer. Air passes through the gap round it
+const right = -146, left = right-length-2*r-hotGap-coldGap, rim = 77, ground = -85;
+const head = powerRod+r+8+powerGap, mouth = 104; // distances from the shaft
+const along = (distance,side=0) => [across[0]*distance-across[1]*side,front,across[1]*distance+across[0]*side];
+const port = right-coldGap/2, lamp = left+15;
+const join = (-port-powerBore*Math.sin(tilt))/Math.cos(tilt), y = 14; // where the pipe meets the barrel
+const low = [port,y,displacerBore-2], high = [port,y,across[1]*join-powerBore*Math.cos(tilt)+1];
+// Where the rods and the pipe are at one moment, as [x, z] in the plane of each.
+export function layout(gas,lead) {
+  const pinAt = a => [r*Math.cos(a),-r*Math.sin(a)], flat = ([x,,z]) => [x,z];
+  return {
+    power: {y:front, wrist:flat(along(powerRod+r-2*r*gas.power)), pin:pinAt(Math.PI+tilt+gas.angle)},
+    displacer: {y:middle, wrist:[-displacerRod-r+2*r*gas.displacer,0], pin:pinAt(Math.PI+gas.angle+lead*Math.PI/180)},
+    pipe: {low:flat(low), high:flat(high)}, tube: {left,right},
+    cylinder: {axis:across, head, crown:powerRod+r+8},
+  };
 }
+const bounds = [...circle([left,middle,0],0,displacerBore),...circle([0,0,0],1,rim),...circle([0,0,0],1,rim).map(([x,,z])=>[x,-9,z]),
+  along(head,powerBore),along(head,-powerBore),[lamp,middle,ground],[0,-22,ground],[20,-22,ground],[rim+24,30,ground]];
 
-function wheel(cam,angle,inertia) {
-  const {plane,depth} = cam;
-  const width = 77-innerRadius(77,inertia);
-  return `${depth ? `<circle class="rim-depth" transform="${plane(0,-9)}" r="${77-width/2}" stroke="${edge}" fill="none" stroke-width="${width}"/>` : ""}
-    <g class="wheel-plane" transform="${plane(0,0)}">
-      ${spokedWheel(77,fmt(angle*180/Math.PI),inertia)}
-    </g>`;
+const bulbAt = [rim+14,30,ground];
+export function gammaSpace(f) {
+  const {path,gas:g} = f, flat = !f.camera, burst = f.broken ?? {};
+  const c = scene(f.camera ?? {yaw:0,pitch:-isoPitch,perspective:false},[-110,middle,10],705,flat ? 0 : -23);
+  c.fit(bounds,476,232,255,158);
+  const {line,tube,barrel,pin,ring} = c, k = c.zoom();
+  // Reservoir 1 is at the far end of the tube and 2 at the near end, with the power cylinder.
+  // When 2 is the hot one the burner is there, and the wheel turns the other way.
+  const { swapped } = path, spin = (swapped ? -1 : 1)*g.angle, far1 = swapped ? "cold" : "hot", near2 = swapped ? "hot" : "cold", tones = { hot, cold };
+  const tint = name => depth(path[name],name==="hot",[250,1500],name==="hot" ? 500 : 450), flame = Math.max(.35,Math.min(1.25,.5+.75*(path.hot-500)/1000)), burnerAt = swapped ? right-14 : lamp, [tone1,tone2] = [tones[far1],tones[near2]];
+  const lead = path.lead*Math.PI/180;
+  const {wheel,stand,handle,link} = runningGear(c,{flat,rim,throwRadius:r,spin,inertia:path.inertia,ground,hub:31});
+  const bar = (pts,width=7) => line(pts,ink,width*k)+line(pts,wall,(width-3)*k);
+
+  // --- the displacer in its tube, with the flame under the hot end
+  const near = left+hotGap+2*r*g.displacer, far = near+length, wrist = far+displacerRodEnd;
+  const bore = (a,b,R,tone,fill,alpha,face) => barrel([a,middle,0],[b,middle,0],R,tone,fill,alpha,face);
+  const inward = g.flow>0!==!!swapped; // towards reservoir 1
+  const gap = (displacerBore+body)/2, hotSpot = (left+near)/2, coldSpot = (far+right)/2;
+  const ways = [1,-1].map(side => {
+    const way = [[coldSpot,middle,side*8],[coldSpot,middle,side*gap],[hotSpot,middle,side*gap],[hotSpot,middle,side*8]];
+    const run = inward ? way : way.reverse(), half = [(near+far)/2+(inward ? -9 : 9),middle,side*gap];
+    return line(run,ink,2,"none",'opacity=".35"')+
+      line(run,ink,2.4,"none",`stroke-dasharray="2 8" stroke-dashoffset="${(inward ? -1 : 1)*Math.round(g.hotMass*300)}"`)+
+      c.arrow(run[1],half,ink,7);
+  }).join("");
+  const cells = repeat(6,i => {
+    const {active,full} = matrixCell(path,g,6,i), x = near+13+i*14, pts = [[x,middle,-11],[x,middle,11]];
+    return line(pts,wall,4,"none",`opacity="${active}"`)+line(pts,hot,4,"none",`opacity="${full}"`);
+  });
+  const tubeParts = `<g class="displacer-tube">
+    ${far1 in burst ? "" : bore(left,near,displacerBore,tone1,tone1,tint(far1))}${bore(far,right,displacerBore,tone2,tone2,tint(near2))}
+    ${far1 in burst ? "" : bore(left,right,displacerBore,soft,wall,.2)}
+    ${bore(near,far,body,ink,wall,1,wall)}${bore(near,far,body,ink,soft,.5)}<g class="regenerator">${cells}</g>
+    ${line([[far,middle,0],[wrist,middle,0]],ink,3.6*k)}${bore(right-2,right+5,7,ink,wall,1,wall)}${ways}</g>`;
+  const feet = bar([[-196,middle,-displacerBore],[-196,middle,ground]])+bar([[-262,middle,-displacerBore],[-262,middle,ground]]);
+  const burner = `<g class="spirit-lamp">${tube([burnerAt,middle,ground],[burnerAt,middle,ground+14],2,17,12,ink,wall,1)}
+    ${line([[burnerAt,middle,ground+14],[burnerAt,middle,ground+20]],ink,4*k)}
+    <g class="flame">${path.hot>330 ? line([[-9,0],[-5,15],[0,28],[6,13],[9,0],[-9,0]].map(([x,z]) => [burnerAt+x,middle,ground+21+z*flame]),hot,2,hot) : ""}</g></g>`;
+
+  // --- the power cylinder, which points at the shaft too
+  const at = powerRod+r-2*r*g.power, crown = at+8;
+  const lying = (a,b,R,tone,fill,alpha,face) => barrel(along(a),along(b),R,tone,fill,alpha,face);
+  const out = g.powerFlow>=0, between = t => low.map((x,i)=>x+(high[i]-x)*t);
+  const pipe = `<g class="transfer-duct">${barrel(low,high,5,ink,wall,1)}${barrel(low,high,5,ink,tone2,.55)}
+    ${barrel([port,y,displacerBore-3],[port,y,displacerBore+3],8,ink,wall,1,wall)}
+    ${c.arrow(between(out ? .2 : .8),between(out ? .62 : .38),ink,7)}</g>`;
+  const power = `<g class="power-cylinder">${near2 in burst ? "" : lying(crown,head,powerBore,tone2,tone2,tint(near2))+lying(mouth,head,powerBore,soft,wall,.25)}
+    ${lying(at-7,crown,powerBore-1,ink,wall,1,wall)}</g>${link(along(at),Math.PI+tilt+spin,front,tone2)}`;
+
+  const [px,,pz] = along(mouth+10,powerBore-3), post = bar([[px,-6,pz],[px,-6,ground]]);
+  const base = `<g class="shaft-stand">${line([[px,-6,ground],[px,middle,ground]],soft,4*k)}${line([[-262,middle,ground],[0,middle,ground],[0,-22,ground]],soft,4*k)}
+    ${line([[-22,-22,ground],[22,-22,ground]],soft,4*k)}</g>`;
+  const model = `<g class="gamma-engine">${base}${c.order([[[0,-22,0],stand],[[0,-4,0],post],[[0,0,0],wheel],...lit(c,f,bulbAt,[20,-22,ground]),
+    [[0,middle,0],feet+burner+tubeParts+link([wrist,middle,0],Math.PI+spin+lead,middle,tone1)],[[0,front,0],pipe+power]])}${handle}${Object.entries(burst).map(([side,seconds]) => shards(c,seconds,side,side===far1 ? { a:[left,middle,0], b:[right,middle,0], radius:displacerBore, ground } : { a:along(mouth), b:along(head), radius:powerBore, ground })).join("")}</g>`;
+  const rpm = rpmText(g.rpm,4);
+  const notes = callout(c,13,96,"Air pipe",[port-5,y,(low[2]+high[2])/2])+callout(c,13,flat ? 128 : 126,"Displacer",[near+24,middle,body-4]);
+  const spots = { flames:path.hot>330 ? [[burnerAt,middle,ground+34]] : [], [far1]:[hotSpot,middle,0], [near2]:[coldSpot,middle,0], power:along((crown+head)/2), regenerator:[(near+far)/2,middle,0],
+    source:[burnerAt,middle,ground+34], sink:[swapped ? left : right,middle,-displacerBore], backwards:!!swapped, work:[0,4,0], bulb:[bulbAt,10*k,c], rim,
+    torch:[swapped ? right-38 : left+38,middle,-displacerBore], ice:swapped ? [left+30,middle,displacerBore] : along((head+mouth)/2,-powerBore) };
+  return { c, model, notes, spots, labels:[[sideName("gamma",2,swapped)+" · "+path[near2]+" K",tone2],["Flywheel · "+rpm,ink],[sideName("gamma",1,swapped)+" · "+path[far1]+" K",tone1],["Displacer lead · "+path.lead+"°",ink]],
+    description:`Gamma Stirling engine. Displacer leads the power piston by ${path.lead}°. One shared flywheel at ${rpm.trim()}. ${sideName("gamma",1,swapped)} ${path[far1]} K, ${sideName("gamma",2,swapped)} ${path[near2]} K` };
 }
+// From the cold face of the displacer to its wrist pin.
+const displacerRodEnd = -displacerRod-r-(left+hotGap+length);
 
-function lamp(x,y,theta,flame) {
-  const sway = fmt(2*Math.sin(5*theta));
-  return `<g class="spirit-lamp" transform="translate(${x} ${y})">
-    <path d="M-9 -22V-15L-22 -11V0H22V-11L9 -15V-22Z" fill="${fill}" stroke="${soft}" stroke-width="2"/>
-    ${line("M-17 -6H17",hot,4)}${line("M0 -22V-30",ink,5)}
-    <g class="flame" transform="translate(0 -25) scale(1 ${flame})">
-      <path d="M0 0Q-17 -2 ${sway} -26C1 -18 21 -4 0 0Z" fill="${hot}"/>
-      <path d="M0 -1Q-6 -3 0 -12Q6 -3 0 -1" fill="${paper}"/>
-    </g>
-  </g>`;
-}
-
-export function gammaStage({path,gas,depth=false,camera}) {
-  const cam=stirlingBench(depth,depth?391:393,depth?115:149,camera), {plane,p,shell,end,point} = cam;
-  const theta=gas.angle, lead=path.lead*Math.PI/180;
-  const {warm,cool,flame}=reservoirTint(path);
-  const xp = fmt(-powerRod-r+2*r*gas.power), xd = fmt(-displacerRod-r+2*r*gas.displacer);
-  const head = -powerRod-r-8-powerGap, right = -146, left = right-96-2*r-hotGap-coldGap;
-  const displacer = fmt(left+hotGap+2*r*gas.displacer);
-  const [lampX,lampY] = point(left+15,front);
-  const [px,py] = point(xp-5,rear,25);
-  const [dx,dy] = point(displacer+43,front,-29);
-  const [wx,wy] = point(0,0,-80);
-  const phase = fmt(gas.hotMass*130);
-  const flow = gas.flow>0 ? -1 : 1;
-  const rpm = Math.round(gas.rpm)+" rpm";
-  const guide = depth ? 255 : 257;
-  // Both branches meet at a tee above the cold end. The power port is
-  // halfway into the head clearance, on the visible side of the barrel.
-  // Each branch carries a different flow, set by its chamber's gas mass.
-  const port = head+powerGap/2, tee = right-coldGap/2, bend = -73;
-  const passage = `M${p(port,rear+powerBore)}L${p(port,bend)}L${p(tee,bend)}L${p(tee,front,38)}`;
-  const bypass = `M${left+hotGap/2} ${-displacerBore}V-38H${tee}`;
-  const [tx,ty] = point(port,bend);
-  const axle = `M${p(0,rear+9)}L${p(0,front-9)}`;
-  const model = `    <g class="shaft-stand">
-      ${line(`M${p(-168,front,-85)}L${p(0,front,-85)}L${p(0,-82,-85)}L${p(-117,-82,-85)}L${p(-117,rear,-85)}`,edge,5)}
-      ${[-82,-27].map(y => `<path d="M${p(-12,y,-85)}L${p(0,y)}L${p(12,y,-85)}Z" fill="${fill}" stroke="${soft}" stroke-width="2"/>
-        ${pin(...point(0,y),11,fill)}`).join("")}
-
-      ${line(`M${p(-168,front,-85)}L${p(-168,front,-displacerBore)}M${p(-117,rear,-85)}L${p(-117,rear,-powerBore)}`,soft,8,'stroke-linecap="butt"')}
-    </g>
-    <g class="common-shaft">
-      ${line(axle,paper,17)}${line(axle,soft,12)}${line(axle,ink,3)}
-      ${[-82,-27].map(y=>pin(...point(0,y),10,fill)+pin(...point(0,y),6,soft)).join("")}
-    </g>
-    <g class="power-cylinder">
-      ${shell(head,-104,rear,powerBore,pale,soft)}
-      ${shell(head,xp-8,rear,powerBore,cold,cold,cool)}
-      ${shell(xp-8,xp+7,rear,powerBore-1,fill,ink)}
-      ${end(xp+7,rear,powerBore-1,ink,fill)}
-      ${linkageView(cam,theta,rear,xp,cold)}
-    </g>
-    ${wheel(cam,theta,path.inertia)}
-    <!-- A dashed centreline traces the hidden shaft through the spokes. -->
-    ${line(axle,paper,5,'stroke-dasharray="4 6"')}${line(axle,ink,2,'stroke-dasharray="4 6"')}
-    ${line(`M${p(0,0)}L${p(0,front-9)}`,ink,9)}
-    <g class="displacer-tube">
-      ${shell(left,right,front,displacerBore,pale,soft)}
-      ${shell(left,displacer,front,displacerBore,hot,hot,warm)}
-      ${shell(displacer+96,right,front,displacerBore,cold,cold,cool)}
-      ${shell(displacer,displacer+96,front,displacerBore-1,fill,ink)}
-      ${end(displacer+96,front,displacerBore-1,ink,fill)}
-      ${line(`M${p(displacer+96,front)}L${p(xd,front)}`,ink,5)}
-      ${end(right,front,displacerBore,soft)}
-      ${pin(...point(right,front),6,fill)}
-      <g class="regenerator" transform="${plane(0,front)}">
-        ${line(bypass,soft,9)}${line(bypass,paper,6)}
-        ${line(bypass,gas.flow>0 ? hot : cold,3,`stroke-dasharray="1 10" stroke-dashoffset="${phase}"`)}
-        <rect x="-242" y="-46" width="40" height="16" rx="3" fill="${fill}" stroke="${ink}" stroke-width="1.5"/>
-        ${repeat(6,i=>{
-          const {active,full}=matrixCell(path,gas,6,i);
-          const d=`M${-237+i*6} -43v10`;
-          return line(d,soft,3,`opacity="${active}"`)+line(d,hot,3,`opacity="${full}"`);
-        })}
-        ${line(`M${-189-4*flow} -43l${6*flow} 5 ${-6*flow} 5`,ink,2.3)}
-      </g>
-    </g>
-    <g class="transfer-duct">
-      ${line(passage,soft,10)}${line(passage,pale,6)}
-      ${line(passage,cold,3,`class="power-flow" stroke-dasharray="2 10" stroke-dashoffset="${fmt(gas.powerMass*150)}"`)}
-      ${line(`M${p(tee,front,38)}L${p(tee,front,displacerBore)}`,soft,10)}
-      ${line(`M${p(tee,front,38)}L${p(tee,front,displacerBore)}`,pale,6)}
-      ${pin(...point(tee,front,38),5,cold)}
-    </g>
-    ${linkageView(cam,theta+lead,front,xd,hot)}
-    <circle class="wheel-handle" transform="${plane(0,0)}" r="77" opacity="0" pointer-events="all"/>
-    ${lamp(lampX,fmt(lampY+85),theta,flame)}
-`;
-  const body = camera ? benchFrame(cam,model,[
-    [left,front,0,displacerBore], [right,front,0,displacerBore], [left+15,front,-85],
-    [head,rear,0,powerBore], [-104,rear,0,powerBore], [-117,rear,-85],
-    [-168,front,-85], [0,front,-85], [0,-82,-85], [-242,front,46], [tee,front,46],
-    [0,0,0,77,"y"], [0,-9,0,77,"y"], [0,rear,0,r+9,"y"],
-  ],[
-    ["Hot end · "+path.hot+" K",hot], ["Power piston · "+path.cold+" K",cold],
-    ["Displacer lead · "+path.lead+"°",ink], ["Flywheel · "+rpm,ink],
-  ]) : model + `    <g class="machine-labels">
-      ${text(72,23,"Power piston",cold,19)}
-      ${text(72,48,path.cold+" K",ink,19)}
-      ${line(`M134 24H${depth ? px : 168}V${py}H${px}`,soft,1.5)}
-      ${text(depth?52:116,83,"Gas duct",cold)}
-      ${line(`M${depth?94:158} 81L${tx-22} ${ty}H${tx-7}`,soft,1.5)}
-      ${text(depth?56:54,depth?119:105,"Hot end",hot,18)}
-      ${text(depth?56:54,depth?142:128,path.hot+" K",ink,19)}
-      ${line(`M${dx} ${dy}V${guide-9}H155`,soft,1.5)}
-      ${text(155,guide+15,"Displacer",hot,19)}
-      ${line(`M${wx} ${wy+4}V${guide-10}`,soft,1.5)}
-      ${text(391,guide+13,"Flywheel",soft,18)}
-      ${text(391,guide+40,rpm,ink,22)}
-      ${text(155,guide+40,"Lead "+path.lead+"°",ink,20)}
-    </g>
-`;
-  return `<g class="gamma-engine" text-anchor="middle" stroke-linejoin="round" stroke-linecap="round">
-    <desc id="heat-description">Gamma Stirling engine. Displacer leads the power piston by ${path.lead}°. One shared flywheel at ${rpm}. Hot end ${path.hot} K, cold end ${path.cold} K.</desc>
-    ${body}
-  </g>`;
-}
+export const gammaStage = frame => stageOf(gammaSpace,{...frame,camera:frame.camera ?? (frame.depth ? cameraState(0,0,false) : undefined)});

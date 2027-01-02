@@ -64,30 +64,63 @@
         <option value="full">Every screen refresh</option>
       </select>
     </label>
+    <label class="canvas-choice">Motion blur
+      <select id="motion-blur" name="blur" aria-label="Motion blur of the running Stirling engine">
+        <option value="short">Short exposure</option>
+        <option value="long">Long exposure</option>
+        <option value="off">Off</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="hdr" name="hdr"> HDR light</label>
+    <p id="hdr-note"></p>
     <label><input type="checkbox" id="show-meter" name="meter"> Show frame rate and timings</label>
-    <p>Auto follows the screen in Mixing and draws the other labs 30 times a second.</p>
+    <p>Auto follows the screen in Mixing and for a running Stirling engine, and draws the other labs 30 times a second. Motion blur is for the Stirling engines, and shows best at high speed.</p>
   </fieldset>
   <button id="view-done" class="done">Done</button>
 </div>
+<div id="glare" aria-hidden="true"><i hidden></i></div>
 <div id="export-menu" class="lab-menu" popover="auto" role="group" aria-label="Export options">
   <section>
-    <h2>Share settings</h2>
-    <p>Start a fresh run with these settings.</p>
-    <button id="share-settings"><i data-icon="share"></i>Copy lab URL</button>
+    <h2>Link</h2>
+    <p>Lab URL starts a fresh run. Share keeps the view and position.</p>
+    <div class="buttons">
+      <button id="share-settings"><i data-icon="share"></i>Copy lab URL</button>
+      <button id="share"><i data-icon="share"></i>Share this view</button>
+    </div>
     <input id="settings-url" type="text" aria-label="Settings link" readonly hidden>
     <p id="copy-status" role="status"></p>
   </section>
   <section>
-    <h2>Current view</h2>
-    <p>Keep the selected view and playback position.</p>
-    <button id="share"><i data-icon="share"></i>Share this view</button>
+    <h2>Picture and video</h2>
     <div class="buttons">
       <button id="save-stage"><i data-icon="download"></i>Apparatus SVG</button>
       <button id="save"><i data-icon="download"></i>Plot SVG</button>
     </div>
+    <label class="keep-what">PNG and video show
+      <select id="keep-what">
+        <option value="both">Both</option>
+        <option value="stage">Apparatus</option>
+        <option value="chart">Plot</option>
+      </select>
+    </label>
+    <div class="buttons">
+      <button id="save-png"><i data-icon="download"></i>PNG</button>
+      <button id="record-video"><i data-icon="download"></i>Record video</button>
+    </div>
+  </section>
+  <section>
+    <h2>Data and settings</h2>
+    <div class="buttons">
+      <button id="save-csv"><i data-icon="download"></i>Plot CSV</button>
+      <button id="save-json"><i data-icon="download"></i>Export JSON</button>
+      <button id="open-json"><i data-icon="share"></i>Import JSON</button>
+    </div>
+    <p>JSON holds every setting and the view. You can also drop the file on the apparatus.</p>
+    <input id="json-file" type="file" accept=".json,application/json" aria-label="Setup file" hidden>
   </section>
   <button id="export-done" class="done">Done</button>
 </div>
+<div id="keep-news" hidden><span role="status"></span><button></button></div>
 <main>
   <section class="stage" aria-label="Experiment">
     <div id="meter" aria-hidden="true" hidden></div>
@@ -112,8 +145,11 @@
       <button id="pressure-view" value="pressure" aria-controls="plot" hidden>Pressure</button>
       <button id="outlets-view" value="outlets" aria-controls="plot" hidden>Outlets</button>
       <button id="cooling-view" value="cooling" aria-controls="plot" hidden>Cooling</button>
+      <button id="potential-view" value="potential" aria-controls="plot" title="An energy of the air against its entropy" hidden>Energy–S</button>
       <button id="strokes-view" value="strokes" aria-controls="plot" hidden>Motion</button>
       <button id="wheel-view" value="flywheel" aria-controls="plot" hidden>Flywheel</button>
+      <button id="torque-view" value="torque" aria-controls="plot" hidden>Torque</button>
+      <button id="map-view" value="map" aria-controls="plot" title="Where the engine runs, and where it stops" hidden>Map</button>
       <button id="speed-view" value="speeds" aria-controls="plot">Speeds</button>
       <button id="spectrum-view" value="spectrum" aria-controls="plot">Spectrum</button>
       <button id="correction-view" value="corrections" aria-controls="plot" aria-label="Pressure corrections"><span>Corrections</span><span>ΔP</span></button>
@@ -121,6 +157,7 @@
     <div class="instruments">
       <div id="device">
         <svg id="stage" viewBox="0 0 510 312" role="img" aria-label="Piston with pressure gauge and volume scale" aria-describedby="heat-description"></svg>
+        <svg id="writing" viewBox="0 0 510 312" aria-hidden="true" hidden></svg>
         <canvas id="cloud" aria-hidden="true" hidden></canvas>
         <div id="heat-controls" role="group" aria-label="Heat transfer">
           <button id="remove-heat" title="Tap or hold to remove heat">
@@ -177,6 +214,8 @@
       <div id="plot">
         <svg id="chart" viewBox="0 0 510 314" role="img"></svg>
         <div id="legend"></div>
+        <div id="potential-choice" hidden><div id="potential" role="group" aria-label="Which energy"></div></div>
+        <div id="across-choice" hidden><label>Across <select id="across"></select></label><button id="swap-axes" type="button" title="Swap the axes" aria-label="Swap the axes">⇄</button><label>Up <select id="upward"></select></label></div>
       </div>
     </div>
     <div id="substitution" role="math" aria-label="Equation with current values"></div>
@@ -186,9 +225,13 @@
       <div id="timeline">
         <button id="play"></button>
         <button id="previous" aria-label="Previous corner" title="Previous corner"><i data-icon="previous"></i></button>
-        <input type="range" min="0" step="0.001" id="time" aria-label="Position on path">
+        <span class="slide"><input type="range" min="0" step="0.001" id="time" aria-label="Position on path"><span id="time-blur" aria-hidden="true" hidden></span></span>
         <button id="next" aria-label="Next corner" title="Next corner"><i data-icon="next"></i></button>
         <button id="loop" hidden aria-pressed="false" aria-label="Repeat" title="Repeat"><i data-icon="repeat"></i><span>Repeat</span></button>
+        <div id="pace" role="group" aria-label="Playback speed" hidden>
+          <button></button><button></button><button></button><button></button>
+          <label><input type="number" id="own-pace" step="any" inputmode="decimal" autocomplete="off" placeholder="Custom" aria-label="Your own playback speed"> ×</label>
+        </div>
         <button id="live" hidden title="Return to the latest recorded step and resume">Go live</button>
         <span id="leg"></span>
       </div>
@@ -216,9 +259,10 @@
             <button value="flat">Flat</button><button value="iso">Isometric</button><button value="3d" title="Perspective projection">Perspective</button>
           </div>
           <button id="rotate" aria-pressed="false" title="Drag to rotate the view">Rotate</button>
+          <i class="line-end" aria-hidden="true"></i><span id="kicker" hidden><button id="push-wheel" title="Flick the wheel">Kick</button><span id="kick-hint" role="status" hidden><span></span><button aria-label="Hide this hint">×</button></span></span><button id="stop-wheel" hidden title="Hold the wheel until it stands still">Stop</button><button id="settle" hidden title="Go on to the speed that the engine keeps">Steady speed</button>
         </div>
         <div id="drive" role="group" aria-label="Stirling mechanism" hidden>
-          <button value="gamma">Gamma crank</button><button value="wheel">Ideal cams</button><button value="pistons">Pistons only</button>
+          <button value="gamma">Gamma crank</button><button value="pancake">Pancake</button><button value="syringes">Syringes</button><button value="wheel">Ideal cams</button><button value="pistons">Pistons only</button>
         </div>
         <div id="brayton-mode" role="group" aria-label="Brayton view" hidden>
           <button id="cycle-panel">Turbine cycle</button><button id="burner-panel">Burner</button>
@@ -231,7 +275,28 @@
     </div>
   </section>
   <section class="column" aria-label="Settings and results">
-    <div id="controls"></div>
+    <div id="settings">
+      <section id="challenge" aria-label="Challenge" hidden>
+        <div><h2>Challenge</h2><span role="timer"></span><button type="button"></button></div>
+        <p></p>
+        <dl hidden><div><dt>Steady now</dt><dd></dd></div><div><dt>Best</dt><dd></dd></div></dl>
+      </section>
+      <div id="physics-choice" class="control" data-help="physics" hidden>
+        <div><span id="physics-title">Engine</span></div>
+        <div id="physics" class="choices" role="group" aria-labelledby="physics-title">
+          <button value="ideal" title="Air at the temperature of the walls, and a load that takes all the work">Ideal</button><button value="real" title="Slow heat transfer, friction and a generator. The speed follows, and the engine can stop">Real</button>
+        </div>
+      </div>
+      <div id="span-choice" class="control" data-help="span" hidden>
+        <div><span id="span-title">Time shown</span></div>
+        <div id="span" class="choices" role="group" aria-labelledby="span-title"><button value="turns">Last 3 turns</button><button value="all">Whole run</button><label>Last <input type="number" id="span-seconds" value="10" min="0.1" max="3600" step="any" inputmode="decimal" autocomplete="off" aria-label="Seconds shown"> s</label></div>
+      </div>
+      <div id="label-choice" class="control" data-help="labels" hidden>
+        <div><span id="label-title">Labels</span></div>
+        <div id="labels" role="group" aria-labelledby="label-title"></div>
+      </div>
+      <div id="controls"></div>
+    </div>
     <div class="numbers">
       <dl id="internal" aria-label="Internal energy"></dl>
       <div class="balance">
@@ -241,12 +306,19 @@
       <p>Heat in and work done by the gas are positive.</p>
     </div>
     <div id="compare"></div>
+    <section id="records" aria-label="Achievements" hidden>
+      <div><h2>Achievements</h2><span></span></div>
+      <dl></dl>
+      <ul></ul>
+      <button type="button">Clear these</button>
+    </section>
     <div class="under">
       <div id="try"><h2>Try it</h2><p></p><a href="#engines" hidden>Explore a crank and flywheel in Piston engines</a></div>
       <button id="credits">Physics, references and credits</button>
     </div>
   </section>
 </main>
+<div id="tip" role="tooltip" hidden></div>
 <dialog id="details" aria-labelledby="dialog-title">
   <div class="panelhead"><h2 id="dialog-title"></h2><button id="close" aria-label="Close"><i data-icon="close"></i></button></div>
   <article></article>

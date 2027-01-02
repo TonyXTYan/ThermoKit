@@ -1,6 +1,7 @@
 import { benchFrame } from "./orbit.js";
 import { camDrive, stroke } from "./cams.js";
 import { stirlingBench } from "./bench.js";
+import { room, rpmText } from "./space.js";
 import { heatWidth, matrixCell, reservoirTint } from "./piston-response.js";
 
 // Equal bores stacked on one bench. The volume transfer moves the crowns
@@ -81,8 +82,8 @@ export function stirlingStage(frame) {
   const title = complete ? "Net heat" : fromHot ? "Heat in" : toCold ? "Heat out" : "External heat";
   const colour = fromHot ? hot : toCold ? cold : ink;
   const heat = complete ? path.Q : Math.abs(gas.Q - path.states[leg].Q);
-  const stored = gas.stored.toFixed(1) + " kJ/kg";
-  const amount = heat.toFixed(1) + " kJ/kg";
+  const stored = room(gas.stored.toFixed(1),5) + " kJ/kg";
+  const amount = room(heat.toFixed(1),5) + " kJ/kg";
   const hotTravel = total * (1 - coldShare), coldTravel = total * coldShare;
   const cam = stirlingBench(depth,depth ? 392 : 371,depth ? 110 : 164,camera);
   const yoke = depth ? 14 : 0;
@@ -92,6 +93,8 @@ export function stirlingStage(frame) {
     ${cylinder(cam,yoke,coldTravel,1,toCold ? width : 0,complete ? 0 : [0,1,-1,-1][leg],driven,cool)}
     ${driven ? camDrive(frame,cam,hotTravel,coldTravel,yoke,head+piston,spacing) : ""}
 `;
+  frame.report?.({ hot:[head+9,yoke,-spacing], cold:[head+9,yoke,spacing], regenerator:[head-37,yoke,0], work:driven ? [0,0,0] :
+    [head+(leg===1 || leg===2 ? coldTravel : hotTravel)+piston/2,yoke,leg===1 || leg===2 ? spacing : -spacing] },point => cam.point(...point));
   const body = camera ? benchFrame(cam,model,[
     [head-37,yoke,spacing], [head-37,yoke,-spacing], [head-52,yoke,0],
     ...[-1,1].flatMap(side=>[[head,yoke,side*spacing,bore],
@@ -103,14 +106,14 @@ export function stirlingStage(frame) {
     ["Stored · "+stored,ink], [title+" · "+amount,colour],
   ]) : model + `    ${label(79,18,"Regenerator")}
     ${label(79,42,stored,ink,19)}
-    ${line(`M${rx-34} 51V${ry}H${rx-22}`,soft,1.5)}
+    ${line(`M${rx-34} 51V${ry}H${rx-22}`,soft,1.5,'class="note"')}
     ${label(164,66,"Cold · "+path.cold+" K",cold,19)}
     ${label(143,depth ? 305 : 286,"Hot · "+path.hot+" K",hot,19)}
     ${label(driven ? 244 : 401,driven ? 18 : 79,title,colour)}
     ${label(driven ? 244 : 401,driven ? 42 : 104,amount,colour,20)}
     ${driven ? `
-      ${label(275,271,"Shaft · "+Math.round(gas.angle*180/Math.PI)+"°")}
-      ${label(275,297,Math.round(gas.rpm)+" rpm",ink,21)}
+      ${label(275,271,"Shaft · "+room(Math.round(gas.angle*180/Math.PI),3)+"°")}
+      ${label(275,297,rpmText(gas.rpm),ink,21)}
       ${label(420,271,"Wheel energy")}
       ${label(420,297,gas.kinetic.toFixed(1)+" J",ink,21)}
     ` : `
@@ -119,7 +122,7 @@ export function stirlingStage(frame) {
     `}
 `;
   return `<g text-anchor="middle" stroke-linecap="round" stroke-linejoin="round">
-    <desc id="heat-description">Air at ${gas.T.toFixed(1)} K. Regenerator stores ${stored}. ${title} ${amount}.${driven ? " Shared flywheel at "+Math.round(gas.rpm)+" rpm." : ""}</desc>
+    <desc id="heat-description">Air at ${gas.T.toFixed(1)} K. Regenerator stores ${stored.trim()}. ${title} ${amount.trim()}.${driven ? " Shared flywheel at "+Math.round(gas.rpm)+" rpm." : ""}</desc>
     ${body}
   </g>`;
 }

@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 import { spinThresholds } from "../js/ising.js";
 import { latticeKernel } from "../js/lattice-kernel.js";
 import { latticeLaw } from "../js/lattice.js";
-import { compare, javascript, references } from "../oracle/compare.mjs";
+import { compare, javascript, references, tolerance } from "../oracle/compare.mjs";
 
 const target = process.env.CARGO_TARGET_DIR || fileURLToPath(new URL("../rust/target",import.meta.url));
 const native = resolve(target,"release",process.platform === "win32" ? "thermokit.exe" : "thermokit");
@@ -66,7 +66,7 @@ function crossCheck(id,...args) {
   const expected = javascript({id,inputs});
   const result = [0,1,2].map(i => thermo_eval(id,i,...inputs));
   const label = "WASM "+id+" inputs "+inputs;
-  peak = Math.max(peak,compare({expected,label},result,id === 5 ? 2e-9 : 2e-11));
+  peak = Math.max(peak,compare({expected,label},result,tolerance(id)));
   count++;
 }
 for (let i=0;i<60;i++) {
@@ -104,6 +104,22 @@ for (let n=1;n<=12;n++) {
   crossCheck(25,between(.1,5),between(0,.5));
   crossCheck(26,n,between(.2,8),n+1);
 }
+// Engines that run by themselves. Both must agree on which ones stop. An output
+// that passes near zero is compared with the heat and work of the same run.
+let stopped = 0, runs = 0;
+for (let i=0;i<60;i++) {
+  const id = 30+i%3, [hot,cold,film] = [[[500,1500],[250,450],[30,360]],[[305,400],[265,300],[2.5,30]],[[400,700],[275,350],[15,180]]][i%3];
+  const inputs = [between(...hot),between(...cold),between(60,120),between(0,100),between(0,100),between(20,300),between(...film)];
+  const result = [0,1,2].map(j => thermo_eval(id,j,...inputs));
+  let expected;
+  try { expected = javascript({id,inputs}); }
+  catch (error) { assert.match(error.message,/stops/); }
+  if (!expected) { assert.ok(result.every(Number.isNaN),"Only Rust runs on with "+inputs); stopped++; continue; }
+  const size = Math.max(...expected.map(Math.abs));
+  result.forEach((v,j) => assert.ok(Math.abs(v-expected[j]) <= tolerance(id)*size,"WASM "+id+" inputs "+inputs+" output "+(j+1)+" was "+v+", expected "+expected[j]));
+  runs++;
+}
+console.log(runs+" engines that run by themselves agree between JS and scalar WASM, and "+stopped+" stop in both");
 console.log(count+" additional JS and scalar WASM comparisons, peak scaled error "+peak);
 
 // Supply identical quantised probabilities to each implementation. The

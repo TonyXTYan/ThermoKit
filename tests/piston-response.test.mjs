@@ -6,7 +6,7 @@ import { gammaStirling } from "../js/gamma.js";
 import { stirlingDrive } from "../js/stirling.js";
 import { crank } from "../labs/crank.js";
 import { fourStrokeStage } from "../labs/four-stroke.js";
-import { gammaStage } from "../labs/gamma.js";
+import { gammaSpace } from "../labs/gamma.js";
 import { stirlingStage } from "../labs/stirling.js";
 import { pistonSpace, stirlingSpace } from "../labs/space-engines.js";
 import { cameraState } from "../labs/space.js";
@@ -21,12 +21,17 @@ function render(path,t,view) {
   const leg=Math.min(3,Math.floor(t)), gas=path.at(t);
   const frame={path,t,gas,leg,kind:path.kinds[leg],depth:!!view};
   const stirling=path.cycle==="stirling", four=path.trigger!=null;
+  // The gamma engine has one drawing for every view.
+  if (path.drive==="gamma") {
+    const {c,model,notes}=gammaSpace({...frame,camera:typeof view==="object" ? view : view ? cameraState(0,0,false) : undefined});
+    return {svg:model+notes,c};
+  }
   if (typeof view==="object") {
     frame.camera=view;
     const {c,model,notes}=stirling ? stirlingSpace(frame) : pistonSpace(frame,four);
     return {svg:model+notes,c};
   }
-  const stage=stirling ? path.drive==="gamma" ? gammaStage : stirlingStage : four ? fourStrokeStage : crank;
+  const stage=stirling ? stirlingStage : four ? fourStrokeStage : crank;
   return {svg:stage(frame)};
 }
 

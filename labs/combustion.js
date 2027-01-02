@@ -1,3 +1,4 @@
+import { noteTable } from "./stat-axes.js";
 import { iso, isoRing } from "./iso.js";
 import { jetShell, station, sectionPath } from "./jet-shell.js";
 import { combustion } from "../js/brayton.js";
@@ -62,6 +63,7 @@ export function burner({ path, depth }) {
 
 export function productsChart({ path: { burn } }) {
   const species = [["N2", "Nitrogen N₂"], ["O2", "Oxygen O₂"], ["H2O", "Water H₂O"], ["CO2", "Carbon dioxide CO₂"]];
+  noteTable(() => ({ columns:["gas","Mass per kg of air (kg)"], rows:species.map(([id,name]) => [name,burn.products[id]]) }));
   return `${text(15,26,"Exhaust per kg of air",19,"var(--ink)","start")}
     ${species.map(([id, label], i) => {
       const y = 66 + 64 * i;
@@ -77,6 +79,7 @@ export function burnerChart({ path }) {
   const x = lambda => 74 + (lambda - 2.5) * 201;
   const y = T => 254 - (T - 800) * 198 / 1600;
   const outlet = (fuel, lambda) => states[1].T + combustion(fuel, lambda).heat / 1.0045;
+  noteTable(() => ({ columns:["fuel","Air supplied / air required","Outlet temperature (K)"], rows:[...["methane","hydrogen"].flatMap(fuel => Array.from({length:81},(_,j) => [fuel,2.5+j/40,outlet(fuel,2.5+j/40)])),["now: "+burn.fuel,burn.excess,states[2].T]] }));
   return `${text(74,27,"Outlet temperature (K)",19,"var(--ink)","start")}
     ${text(478,27,Math.round(states[2].T)+" K",20,"var(--ink)","end")}
     ${[800,1200,1600,2000,2400].map(T => `<path d="M74 ${y(T)}H476" stroke="var(--grid)"/>${text(63,y(T)+6,T,16,"currentColor","end")}`).join("")}

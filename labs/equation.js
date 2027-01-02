@@ -4,6 +4,8 @@ import { units } from "./units.js";
 // Include the division in the linear text used for the accessible name.
 const fraction = (top, bottom) => `<span class="frac"><span>${top}</span><span><i hidden> divided by (</i>${bottom}<i hidden>)</i></span></span>`;
 const rounded = x => String(Number(x.toPrecision(5))).replace("-", "−");
+// The readings keep two decimals, so that they don’t change width as they run.
+const hundredths = x => x.toFixed(2);
 const constant = R.toFixed(5);
 const kelvin = T => T.toFixed(1);
 const moles = n => n.toFixed(2);
@@ -38,8 +40,8 @@ export function substitution(s) {
 export function variables(s) {
   const { name, symbol, unit, pressure, pUnit } = units(s.dim);
   return [
-    ["P", pressure, rounded(s.P), pUnit],
-    [symbol, name, rounded(s.V), unit],
+    ["P", pressure, hundredths(s.P), pUnit],
+    [symbol, name, hundredths(s.V), unit],
     ["n", "Amount", moles(s.n), "mol"],
     ["R", "Gas constant", constant, "J/(mol·K)"],
     ["T", "Temperature", kelvin(s.T), "K"],
