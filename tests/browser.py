@@ -1088,6 +1088,10 @@ with sync_playwright() as playwright:
     assert page.get_attribute("#lab-picker", "data-group") == "engines"
     select_lab(page, "stirling")
     assert page.is_visible("#stage .regenerator")
+    # The lab opens on two syringes as a real engine. What follows is for the
+    # ideal cycle of a Gamma engine, with every other setting as it is at first.
+    page.goto(address + "#stirling?drive=gamma&physics=ideal&play=off")
+    page.wait_for_selector(".gamma-engine")
     assert page.is_visible(".gamma-engine") and page.locator(".crank-link").count() == 2
     assert page.get_attribute('#drive [aria-pressed="true"]',"value") == "gamma"
     assert page.is_visible("#lead") and page.is_hidden("#ratio")
@@ -1113,7 +1117,9 @@ with sync_playwright() as playwright:
     page.click('#drive [value="wheel"]')
     assert page.is_visible(".cam-drive") and page.is_hidden("#lead") and page.is_visible("#ratio")
     page.fill("#regeneration", "100")
-    assert "66.7%" in page.inner_text("#substitution")
+    # The line under the picture has the work. 300 K over 900 K leaves two thirds of the heat.
+    assert "119.4 kJ/kg" in page.inner_text("#substitution")
+    assert "179.0 kJ/kg" in page.inner_text("#compare") and "66.7%" in page.inner_text("#compare")
     page.click("#switch")
     assert page.is_visible("#chart .process-marker")
 
@@ -1153,6 +1159,8 @@ with sync_playwright() as playwright:
         before = page.inner_text("#energy"), page.input_value("#time"), page.inner_html("#chart")
         model = stage.locator(".orbit-model")
         home = model.inner_html()
+        # Further down the page a button would be pressed, so the picture may be off the screen.
+        page.evaluate("scrollTo(0,0)")
         bounds = stage.bounding_box()
         x, y = bounds["x"]+bounds["width"]*.3, bounds["y"]+bounds["height"]*.5
         page.mouse.move(x,y)
@@ -1542,6 +1550,10 @@ with sync_playwright() as playwright:
             phone.tap("#burner-panel")
         else:
             select_lab(phone, lab)
+            if lab == "stirling":
+                # The timing of the pistons is a plot of the ideal engines.
+                phone.goto(address + "#stirling?drive=gamma&physics=ideal&play=off")
+                phone.wait_for_selector(".gamma-engine")
         assert phone.is_visible("#stage") and phone.is_hidden("#chart")
         phone.tap(plot)
         assert phone.is_visible("#chart") and phone.is_hidden("#stage")
@@ -1566,6 +1578,7 @@ with sync_playwright() as playwright:
     for view in ("depth", "flat"):
         assert phone.get_attribute("#stage", "data-view") == view
         before = float(phone.input_value("#time"))
+        phone.evaluate("scrollTo(0,0)") # pressing a button further down has scrolled the page
         points = [dict(x=x, y=y) for x,y in quarter_turn(phone)]
         for step, point in enumerate(points):
             session.send("Input.dispatchTouchEvent", {
@@ -1577,6 +1590,7 @@ with sync_playwright() as playwright:
         toggle_projection(phone)
     phone.tap('#projection [value="3d"]')
     phone.tap("#rotate")
+    phone.evaluate("scrollTo(0,0)")
     bounds = phone.locator("#stage").bounding_box()
     model = phone.inner_html(".orbit-model")
     before = phone.input_value("#time")
