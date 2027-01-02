@@ -1089,9 +1089,9 @@ with sync_playwright() as playwright:
     select_lab(page, "stirling")
     assert page.is_visible("#stage .regenerator")
     # The lab opens on two syringes as a real engine. What follows is for the
-    # ideal cycle of a Gamma engine, with its slider for the crank angle.
-    page.click('#physics [value="ideal"]')
-    page.click('#drive [value="gamma"]')
+    # ideal cycle of a Gamma engine, with every other setting as it is at first.
+    page.goto(address + "#stirling?drive=gamma&physics=ideal&play=off")
+    page.wait_for_selector(".gamma-engine")
     assert page.is_visible(".gamma-engine") and page.locator(".crank-link").count() == 2
     assert page.get_attribute('#drive [aria-pressed="true"]',"value") == "gamma"
     assert page.is_visible("#lead") and page.is_hidden("#ratio")
