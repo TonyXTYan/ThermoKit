@@ -28,7 +28,9 @@ fn brighter(hot: f32) -> f32 { return pow(1.0 + (given.high - 1.0) * hot, 1.0 / 
   let behind = textureLoad(back, vec2u(at.xy), 0).rgb;
   let place = (at.xy - given.start) / given.wide;
   if (any(place < vec2f(0.0)) || any(place >= vec2f(1.0))) { return vec4f(behind, 1.0); }
-  let i = vec2u(place * given.squares), own = textureLoad(pixels, i, 0), hot = textureLoad(heat, i, 0).a;
+  let i = vec2u(place * given.squares);
+  let own = textureLoad(pixels, i, 0);
+  let hot = textureLoad(heat, i, 0).a;
   let soft = 0.5 * textureSampleLevel(a, smooth_, place, 0.0) + 0.55 * textureSampleLevel(b, smooth_, place, 0.0) + 0.6 * textureSampleLevel(c, smooth_, place, 0.0) + 0.5 * textureSampleLevel(d, smooth_, place, 0.0);
   let square = mix(behind, own.rgb, own.a);
   let usual = min(square + given.glow * soft.rgb, vec3f(1.0));
