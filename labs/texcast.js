@@ -10,6 +10,7 @@ import { speedChart, correctionChart } from "./distributions.js";
 import { spectrumChart } from "./spectrum.js";
 import { flywheelChart } from "./flywheel.js";
 import { cameraState, projectionCamera } from "./space.js";
+import { energyColours } from "./energy-bands.js";
 import { spatial } from "./spatial.js";
 
 const off = value => ["off", "false", "0", "no", "flat"].includes(String(value));
@@ -24,11 +25,11 @@ function settings(demo, values) {
   const name = picture === "chart" || picture === "plot" ? plot ?? demo.plots?.[0] ?? "pv"
     : picture ?? plot ?? "stage";
   const plots = demo.plots ?? (demo === machine ? ["pv", "ts", "flywheel"]
-    : ["pv", "speeds", "spectrum", "corrections", ...(demo === engine ? ["ts"] : [])]);
-  if (name !== "stage" && !plots.includes(name)) throw new RangeError(`Unknown picture for ${demo.name}: ${name}`);
+    : ["pv", ...(demo === first ? ["energy"] : []), "speeds", "spectrum", "corrections", ...(demo === engine ? ["ts"] : [])]);
+  if (name !== "stage" && !(name === "card" && demo.pictures.card) && !plots.includes(name)) throw new RangeError(`Unknown picture for ${demo.name}: ${name}`);
   return {
     params: settle(demo, params), theme, picture: name, time: time == null ? null : +time,
-    play: !demo.static && time == null && !off(play) && (name === "stage" || !(demo === gas || demo.steady || demo.name === "vortex")),
+    play: !demo.static && time == null && !off(play) && (name === "stage" || name === "card" || !(demo === gas || demo.steady || demo.name === "vortex")),
     depth: !off(depth), plot: plots.includes(plot) ? plot : undefined,
     camera: !off(depth) && (depth==="3d" || depth==="perspective" || yaw!=null || pitch!=null)
       ? cameraState(yaw,pitch,depth==="3d" || depth==="perspective") : undefined,
@@ -70,6 +71,8 @@ function pictureOf(run, options, seconds) {
   }
   const depth = options.depth && !(demo.name==="temperature" && run.frame.gas.dim===2);
   const frame = { ...run.frame, params:run.params, depth, light:options.theme==="light", camera:projectionCamera(depth,options.camera), plot:options.plot, front: !depth };
+  if (picture === "card") return populate(demo.pictures.card({ ...frame, front: true, depth: false }), { ...frame, front: true, depth: false }, seconds);
+  if (picture === "energy" && demo === first) return demo.pictures.energy(frame);
   if (picture === "stage") {
     const projected = frame.camera && spatial(demo,frame);
     const body = projected?.svg ?? demo.pictures.stage(frame, false);
@@ -92,7 +95,9 @@ function draw(run, settings, box, themes, prefix, seconds = 0) {
   if (!(Number.isFinite(+width) && +width > 0 && Number.isFinite(+height) && +height > 0)) {
     throw new RangeError("Expected positive component dimensions in mm");
   }
-  const palette = themes[settings.theme];
+  const palette = { ...energyColours[settings.theme], ...themes[settings.theme] };
+  // A lab with more to draw around its apparatus has a taller picture.
+  const view = settings.picture === "stage" && run.demo.box || "0 0 510 314", tall = view.split(" ")[3];
   const light = settings.theme === "light";
   const colour = run.params.colour;
   const outline = light && colour === "blackbody"
@@ -105,9 +110,9 @@ function draw(run, settings, box, themes, prefix, seconds = 0) {
     })
     .replace(/(id="|url\(#)([\w-]+)/g, `$1${prefix}$2`)
     .replace(/ style="cursor:[^"]*"/g, "");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${+width}mm" height="${+height}mm" viewBox="0 0 510 314" color="${palette.soft}" font-family="Arial, sans-serif">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${+width}mm" height="${+height}mm" viewBox="${view}" color="${palette.soft}" font-family="Arial, sans-serif">
     <title>${run.demo.title.replaceAll("&", "&amp;")}</title>
-    <rect width="510" height="314" fill="${palette.paper}"/>${body}</svg>`;
+    <rect width="510" height="${tall}" fill="${palette.paper}"/>${body}</svg>`;
 }
 
 let serial = 0;

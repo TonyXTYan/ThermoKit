@@ -83,6 +83,33 @@ pub fn first_law(
     finite([du + w * p_factor, du + w, du])
 }
 
+/// One mole of a van der Waals gas by hand: an insulated piston goes from `size` to
+/// `last`, then heat takes the locked gas to `end` (K). Return the heat into the gas,
+/// the work that it does and its change in internal energy (J).
+pub fn by_hand(
+    start: f64,
+    size: f64,
+    last: f64,
+    end: f64,
+    dim: Dimension,
+    a: f64,
+    b: f64,
+) -> Output {
+    positive(&[start, size, last, end])?;
+    require(
+        a.is_finite() && a >= 0.0 && b >= 0.0 && b < size.min(last),
+        "invalid interactions or excluded size",
+    )?;
+    let cv = dim.half_d() * R;
+    let middle = start * ((size - b) / (last - b)).powf(1.0 / dim.half_d());
+    let apart = a * (last - size) / (size * last);
+    finite([
+        cv * (end - middle),
+        cv * (start - middle) - apart,
+        cv * (end - start) + apart,
+    ])
+}
+
 /// Reversible ideal gas. Return signed hot heat, cold heat and work (J).
 /// Size and dimension set the corner states, but cancel from these totals.
 pub fn carnot(

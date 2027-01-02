@@ -113,7 +113,7 @@ for (const demo of labs.filter(d => !d.stats)) {
         assert.equal(run.t, 0);
         run.seek(0.5);
         assert.deepEqual(run.frame.gas, mid);
-        const times = demo.system ? [0, .37, 1, 1.5, 2, 2.5, 3, 3.8, 5] : [0, 0.37, 1, run.end - 0.2, run.end + 1];
+        const times = demo.system ? [0, .37, 1, 1.5, 2, 2.5, 3, 3.8, 5] : [0, 0.37, 1, Math.max(0, run.end - 0.2), run.end + 1];
         for (const t of times) {
           run.seek(t);
           const f = run.frame;
@@ -132,6 +132,7 @@ for (const demo of labs.filter(d => !d.stats)) {
           assert.doesNotMatch(svg, /NaN|Infinity|undefined|null|\[object/);
         }
       }
+      if (demo === first) run.set({ [name]: spec.value }); // a path by hand has no legs for the next settings
     }
     assert.throws(() => run.set({ invalid: 1 }), RangeError);
     run.close();
@@ -178,6 +179,7 @@ function checkHeat(run, t, expected) {
   assert.equal(/class="flow-in"/.test(svg), exchange, label);
   assert.equal(/class="flow-out"/.test(svg), exchange, label);
   assert.equal(/class="handle locked"/.test(svg), locked, label);
+  if (demo === first) return; // its amounts have a test of their own
   const q = expected === "complete" ? frame.gas.Q : frame.gas.Q - frame.path.states[frame.leg].Q;
   const displayed = svg.match(/>([+−]?[\d.]+) J<\/text>/)?.[1].replace("−", "-");
   assert.ok(Math.abs(Number(displayed) - q) <= 0.05, label);

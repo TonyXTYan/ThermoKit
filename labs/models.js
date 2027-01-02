@@ -3,7 +3,10 @@ import { LiveEngine } from "../js/live-engine.js";
 import { statistics } from "./statistics.js";
 import { choice, define, range } from "./kit/define.js";
 import { state, process, paths, carnot, defaultInteractions } from "../js/thermo.js";
-import { hottest, gasFloor, firstFloor, hotFloor, coldLimits } from "./temperature.js";
+import { hottest, gasFloor, firstFloor, firstSize, hotFloor, coldLimits } from "./temperature.js";
+import { ByHand } from "./by-hand.js";
+import { energyCard } from "./energy-card.js";
+import { energyChart } from "./energy-chart.js";
 import { engineCycle } from "../js/engine.js";
 import { contact } from "../js/contact.js";
 import { contactStage } from "./contact.js";
@@ -96,20 +99,36 @@ export const temperature = define({
 
 export const first = define({
   name: "first-law", title: "First law of thermodynamics", tab: "First law",
-  line: "Which path makes the gas do more work?",
-  pictures, clock: clock(2),
+  line: "Heat that goes in stays in the gas or leaves as work. Which path makes the gas do more work?",
+  pictures: { stage: chamber, chart, energy: energyChart, card: energyCard }, clock: clock(2), box: "0 0 510 350", buttons: true,
   params: {
-    ...gasSettings,
-    route: choice("Path", [["heat", "Raise pressure first"], ["expand", "Expand first"]], "heat"),
-    pressure: scale("Pressure ratio", 1.2, 2.5, 2),
-    expansion: scale("Volume ratio", 1.2, 2.5, 2),
-    startT: initial(firstFloor), colour,
+    route: choice("Path", [["heat", "Pressure first"], ["expand", "Volume first"], ["hand", "By hand"]], "heat"),
+    heating: choice("Piston while you heat", [["locked", "Locked"], ["free", "Free"]], "locked", { look: true, when: p => p.route === "hand" }),
+    pressure: scale("Pressure ratio", 0.25, 4, 2),
+    expansion: scale("Volume ratio", 0.5, 2.5, 2),
+    startT: initial(firstFloor),
+    ...gasSettings, colour,
   },
   simulate(params) {
     const { dim, model, route, startT, pressure, expansion } = params;
-    const both = paths(state(1, startT, 12, Number(dim), model, params), pressure, expansion);
-    const i = route === "heat" ? 0 : 1;
-    return simulation({ path: both[i], other: both[1 - i], capacity: 32 });
+    const start = state(1, startT, firstSize, Number(dim), model, params);
+    const both = paths(start, pressure, expansion), capacity = 32;
+    if (route !== "hand") {
+      const i = route === "heat" ? 0 : 1;
+      return simulation({ path: both[i], other: both[1 - i], both, capacity });
+    }
+    const hand = new ByHand(start, both[0].states[2]);
+    return {
+      hand,
+      get t() { return hand.t; },
+      get end() { return hand.end; },
+      seek(t) { hand.seek(t); },
+      advance(by) { hand.advance(by); },
+      frame() {
+        const { path, t } = hand, leg = Math.max(0, Math.min(path.kinds.length - 1, Math.floor(t)));
+        return { path, other: both[0], both, hand, capacity, t, leg, kind: path.kinds[leg] ?? "none", gas: hand.gas };
+      },
+    };
   },
 });
 

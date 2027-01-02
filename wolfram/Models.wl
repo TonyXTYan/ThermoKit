@@ -403,13 +403,20 @@ bosons[n_,t_,q_] := Module[{states,counts,energies,w,shell,mean,m},
   m = Total[shell]/Length[shell];
   {mean,(counts-mean)^2 . w/Total[w],Total[(shell-m)^2]/Length[shell]}]
 
+(* One mole of a van der Waals gas: an insulated piston from size to last, then heat
+   with the piston locked. Heat in, work by the gas and the change in energy in J. *)
+byHand[start_,size_,last_,end_,dim_,a_,b_] := Module[{cv,middle,apart},
+  If[!MemberQ[{2,3}, dim], Return[$Failed]];
+  cv = dim gasR/2; apart = a (1/size-1/last);
+  middle = start ((size-b)/(last-b))^(2/dim);
+  {cv (end-middle), cv (start-middle)-apart, cv (end-start)+apart}];
 LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
-  If[id < 1 || id > 32, Return[$Failed]];
+  If[id < 1 || id > 33, Return[$Failed]];
   (* The original five-argument contact model is three-dimensional. *)
   If[id == 15 && Length[input] == 5, Return[LabResult[15,Append[input,3]]]];
   If[id == 15 && Length[input] == 7 && Take[input,-2] == {0,0},
     Return[LabResult[15,Take[input,5]]]];
-  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7}[[id]]},
+  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7}[[id]]},
     If[Length[input] < n || Length[input] > 7 ||
        !And @@ (TrueQ[# == 0] & /@ Drop[input,n]), Return[$Failed]]];
   {a,b,c,d,e,f,g} = PadRight[input,7];
@@ -438,6 +445,7 @@ LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
     28, smallEngine[pancakeSpaces[N[c Degree]],a,b,d,e],
     29, smallEngine[syringeSpaces[N[c Degree]],a,b,d,e],
     30|31|32, drivenEngine[id-29,{a,b,c,d,e,f,g}],
+    33, byHand[a,b,c,d,e,f,g],
     _, $Failed]
 ]
 End[]
