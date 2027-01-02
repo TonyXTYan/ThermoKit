@@ -97,6 +97,9 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 #time { flex:1; min-width:0 }
 #time-blur { position:absolute; inset:0 20px 0 0; pointer-events:none; isolation:isolate }
 #time-blur i { position:absolute; top:calc(50% - 10px); width:20px; height:20px; border-radius:50%; background:var(--ink); mix-blend-mode:plus-lighter }
+.bright-layer { position:absolute; pointer-events:none; dynamic-range-limit:no-limit }
+.bright-layer[hidden] { display:none }
+#device:has(.bulb-light,.shards) { z-index:1 }
 #time-blur.far { filter:blur(3px) }
 #time.blurred { background:var(--track) center / 100% 3px no-repeat }
 #time.blurred::-webkit-slider-thumb { opacity:0 }

@@ -89,6 +89,10 @@ export const limits = { gamma:[1600,200], pancake:[1000,200], syringes:[1000,200
 // Where the wheel stands at first: just past dead centre, in degrees. The air has a
 // short lever there, so its pressure can rise before the wheel gives way.
 export const parked = { gamma:7, pancake:5, syringes:2.3 };
+// The bulb on the generator. Its glass warms with the power it gets, towards `bulbLimit` at
+// the power here, and melts there. Each is about 85% of the most that its engine can make
+// with every setting at its best, which is hundreds of times what it makes at first.
+export const bulbLimit = 1000, bulbMelts = { gamma:1420, pancake:.74, syringes:9.5 };
 // The brake pad: a thin one, which warms by so many joules a kelvin. It grips less as it
 // gets hot, cools within some tens of seconds, and cracks near `padLimit`.
 export const padLimit = 1000;
@@ -140,6 +144,7 @@ export class LiveEngine {
     this.braked = false;
     this.padHeat = 0; // J, since the brake went on
     this.newPad();
+    this.bulb = { T:ambient, melted:0 };
     this.push();
   }
   get path() { return this.turn.path; }
@@ -241,6 +246,7 @@ export class LiveEngine {
     this.engine.swapped = isSwapped(params);
     this.engine.set.brake *= this.gripped = padGrip(this.pad.T);
     Object.assign(this.engine.set,{ hot:this.engine.set.hot+this.heat.hot, cold:this.engine.set.cold+this.heat.cold, braked:this.braked });
+    if (this.bulb.melted) this.engine.set.load = 0; // its circuit is open
     this.reference = this.ideal(params);
   }
   // Where the engine is now: the sample, those before it and its state.
@@ -527,6 +533,9 @@ export class LiveEngine {
   // So many seconds of the engine's own time.
   get turns() { return this.number-1+(this.loose ? this.loose.angle/turn : this.t/4); }
   run(seconds) {
+    // In short steps too while the bulb takes power, as that can change quickly.
+    for (;seconds>.1 && this.power>.2*bulbMelts[this.params.drive];seconds-=.1) this.run(.1);
+    this.#light(seconds);
     // With the brake on, in short steps, since its grip changes as it warms.
     for (;this.braked && seconds>1e-9;) {
       const by = Math.min(seconds,.04);
@@ -539,6 +548,25 @@ export class LiveEngine {
     if (!(seconds>1e-9)) return;
     this.#go(seconds);
     this.coolPad(seconds);
+  }
+  // Without a load the wheel has run away in the meantime, and would melt the next bulb at
+  // once. So it goes back to the speed that it had.
+  newBulb() {
+    const { rpm } = this.bulb;
+    this.bulb = { T:ambient, melted:0 };
+    this.set(this.params,[]);
+    const { from, past, y } = this.#here(), was = y[col.kinetic], now = this.#speed(y)*60/turn;
+    if (this.loose || this.standing || !(rpm<now)) return;
+    y[col.kinetic] *= (rpm/now)**2;
+    this.#jump(from,y,was);
+    this.#compute(from,past,y);
+  }
+  // The electric power of this turn, in watts.
+  get power() { const { seconds, budget } = this.path; return this.loose || this.standing || !(seconds>0) ? 0 : budget.electric/seconds; }
+  #light(seconds) {
+    const { bulb } = this, end = bulb.melted ? ambient : ambient+(bulbLimit-ambient)*this.power/bulbMelts[this.params.drive];
+    bulb.T = end+(bulb.T-end)*Math.exp(-seconds/4);
+    if (bulb.T>=bulbLimit && !bulb.melted) { bulb.melted = bulb.T = bulbLimit; bulb.rpm = this.path.meanRpm; this.set(this.params,[]); }
   }
   newPad() { this.pad = { T:ambient, limit:padLimit+scatter*(2*Math.random()-1), cracked:0 }; }
   coolPad(seconds) { this.pad.T = ambient+(this.pad.T-ambient)*Math.exp(-seconds/15); }

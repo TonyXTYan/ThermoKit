@@ -3,6 +3,7 @@ import { syringes } from "../js/syringes.js";
 import { runningGear, callout, stageOf } from "./running-gear.js";
 import { matrixCell } from "./piston-response.js";
 import { shards } from "./shards.js";
+import { lit } from "./bulb.js";
 
 // Two syringes lie side by side on a board, one on each side of the wheel.
 // From the side one would hide the other, so Flat looks straight down at the
@@ -16,6 +17,7 @@ const bounds = [...board.map(([x,y]) => [x,y,ground]),...circle([0,0,0],1,rim),[
 const share = (x,[lo,hi]) => Math.max(.2,Math.min(.85,.2+.45*(x-lo)/(hi-lo)));
 const dish = [closed+42,18];
 
+const bulbAt = [58,42,ground];
 export function syringeSpace(f) {
   const {path,gas:g} = f, flat = !f.camera;
   const c = scene(f.camera ?? {yaw:0,pitch:90-isoPitch,perspective:false},[-90,0,-20],700,flat ? 0 : -24);
@@ -75,15 +77,16 @@ export function syringeSpace(f) {
   const plank = (pts,fill) => line([...pts,pts[0]],soft,1.6,fill);
   const sides = flat ? "" : edge.map((p,i) => plank([p,edge[(i+1)%4],under[(i+1)%4],under[i]],wall)).join("");
   const base = `<g class="board">${sides}${plank(edge,paper)}<path d="M${edge.map(p => c.pt(p).join(" ")).join("L")}Z" fill="${soft}" opacity=".13"/></g>`;
-  const model = `<g class="gamma-engine syringe-engine">${base}${c.order([[[0,behind,0],coldOne.link],[[0,back,0],disc],[[0,standY,0],stand],[[0,0,0],wheel],
+  const model = `<g class="gamma-engine syringe-engine">${base}${c.order([[[0,behind,0],coldOne.link],[[0,back,0],disc],[[0,standY,0],stand],[[0,0,0],wheel],...lit(c,f,bulbAt,[20,standY,ground]),
     [[0,front,0],hotOne.link],[[open,behind,0],sources[1]+coldOne.body],[[open,front,0],sources[0]+hotOne.body],[[bend,middle,0],hose]])}${flat ? "" : handle}${Object.entries(f.broken ?? {}).map(([side,seconds]) => { const y = side===names[0] ? front : behind; return shards(c,seconds,side,{ a:[closed,y,0], b:[open,y,0], radius:bore, ground }); }).join("")}</g>`;
   const rpm = rpmText(g.rpm,3);
   const notes = callout(c,13,flat ? 66 : 122,"Steel wool",[bend,flat ? b-26 : middle,flat ? 0 : 8],"below")+
     (flat && kelvin[names[0]]>330 ? callout(c,13,268,"Flame",[lamp-12,front+13,0],"above") : "");
   const face = travel => -rod-r+2*r*travel-plunger;
   const place = name => { const first = name===names[0]; return [(closed+face(travel[name]))/2,first ? front : behind,0]; }, depthOf = name => name===names[0] ? front : behind;
-  const spots = { hot:place("hot"), cold:place("cold"), regenerator:[bend,middle,0],
-    source:[lamp,depthOf("hot"),ground+34], sink:[closed+40,depthOf("cold"),0], work:[0,4,0], rim, backwards:!!swapped,
+  const flames = names.map((name,i) => kelvin[name]>330 ? [lamp,i ? behind : front,ground+32] : null).filter(Boolean);
+  const spots = { flames, hot:place("hot"), cold:place("cold"), regenerator:[bend,middle,0],
+    source:[lamp,depthOf("hot"),ground+34], sink:[closed+40,depthOf("cold"),0], work:[0,4,0], bulb:[bulbAt,10*k,c], rim, backwards:!!swapped,
     torch:[closed+34,depthOf("hot"),flat ? 0 : -bore], ice:[closed+44,depthOf("cold"),bore] };
   const title = name => [(name==="hot" ? "Hot" : "Cold")+" syringe · "+kelvin[name]+" K",tones[name]];
   return { c, model, notes, spots, labels:[title(names[1]),["Flywheel · "+rpm,ink],title(names[0]),["Hot piston lead · "+path.lead+"°",ink]],

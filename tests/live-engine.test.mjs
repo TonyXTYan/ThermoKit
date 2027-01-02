@@ -656,7 +656,7 @@ test("all of the time passes at any speed, in one piece or in many", () => {
   // A change still counts when the turns have been repeating.
   one.run(20);
   const before = one.path.meanRpm;
-  one.set({...one.params,load:60},["load"]);
+  one.set({...one.params,friction:300},["friction"]);
   one.run(3);
   assert.ok(one.path.meanRpm<.9*before);
 });

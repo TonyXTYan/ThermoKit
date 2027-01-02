@@ -3,6 +3,7 @@ import { pancake, pancakeLimits } from "../js/pancake.js";
 import { runningGear, callout, stageOf } from "./running-gear.js";
 import { matrixCell } from "./piston-response.js";
 import { shards } from "./shards.js";
+import { lit } from "./bulb.js";
 
 // One drawing for every view. The power cylinder stands in the middle of the
 // cold plate and its rod ends on the hub. Behind it come the wheel, the stand
@@ -21,6 +22,7 @@ const bounds = [...circle([0,middle,top],2,chamber),...circle([0,middle,base-22]
   ...circle([0,middle,base],2,chamber),...circle([0,0,0],1,rim)];
 const share = (x,[lo,hi]) => .18+.5*(x-lo)/(hi-lo);
 
+const bulbAt = [-26,86,top];
 export function pancakeSpace(f) {
   const {path,gas:g} = f, flat = !f.camera, burst = f.broken ?? {};
   const c = scene(f.camera ?? {yaw:0,pitch:-isoPitch,perspective:false},[0,middle-20,-35],640,flat ? -90 : view);
@@ -98,7 +100,7 @@ export function pancakeSpace(f) {
   const cylinder = `<g class="power-cylinder">${upright(head,head+3,bore+5,ink,wall,1,wall)}
     ${upright(head+3,xp-crown,bore,cold,cold,cool)}${upright(head,mouth,bore,soft,wall,.25)}
     ${upright(xp-crown,xp+crown,bore-1,ink,wall,1,wall)}</g>${link([0,middle,xp],p,middle,cold)}`;
-  const machine = c.order([[[0,liftAt,0],lift+disc+link([0,liftAt,wrist],d,liftAt,hot,back)],[[0,standY,0],stand],[[0,0,0],wheel],[[0,middle,0],cylinder]]);
+  const machine = c.order([[[0,liftAt,0],lift+disc+link([0,liftAt,wrist],d,liftAt,hot,back)],[[0,standY,0],stand],[[0,0,0],wheel],[[0,middle,0],cylinder],...lit(c,f,bulbAt,[-20,standY,top])]);
   const coldOut = (flat ? [[0,middle+62],[0,middle+78]] : [[66,middle-20],[82,middle-20]]).map(([x,y]) => line([[x,y,top+3],[x,y,top+20]],cold,3)+c.arrow([x,y,top+3],[x,y,top+20],cold,7)).join("");
   // Air passes between the chamber and the cylinder through a hole in the plate.
   const ends = [[0,middle,roof-2],[0,middle,head+15]];
@@ -113,7 +115,7 @@ export function pancakeSpace(f) {
   const across = (cuts.length ? cuts : [bearing-.6,bearing+.6]).map(a => [c.pt(spot(a,chamber,0))[0],a]).sort((p,q) => p[0]-q[0]).map(([,a]) => a);
   const seen = (R,z,right) => spot(across.at(right ? -1 : 0),cuts.length ? R : chamber,z);
   const spots = { hot:seen(52,(floor+low)/2), cold:seen(66,(high+roof)/2), power:[0,middle,(head+3+xp-crown)/2], regenerator:seen(displacer-32,(low+high)/2),
-    source:seen(chamber-12,(base+floor)/2), sink:seen(chamber-12,(roof+top)/2,true), work:[0,4,0], rim,
+    source:seen(chamber-12,(base+floor)/2), sink:seen(chamber-12,(roof+top)/2,true), work:[0,4,0], bulb:[bulbAt,10*k,c], rim,
     torch:flat ? [0,middle+chamber*.7,base] : spot(bearing+.75,chamber,(base+floor)/2), ice:flat ? [0,middle-chamber*.6,top] : spot(bearing-1.3,chamber*.66,top), tilt:flat ? 38 : 7 };
   return { c, model, notes, spots, labels:[["Displacer lead · "+path.lead+"°",ink],["Flywheel · "+rpm,ink],["Hot plate · "+path.hot+" K",hot],["Cold plate · "+path.cold+" K",cold]],
     description:`Pancake Stirling engine. Hot plate ${path.hot} K below, cold plate ${path.cold} K above. Displacer leads the power piston by ${path.lead}°. Flywheel at ${rpm.trim()}` };

@@ -33,11 +33,14 @@ import { spatial } from "./spatial.js";
 import { annotate, labelModes, labelSet, labelsAtFirst, frameOf } from "./annotate.js";
 import { explain } from "./help.js";
 import { handTools } from "./hand-tools.js";
+import { MapThread } from "./map-thread.js";
+import { bulbPower, brightness, powerText, bulbLight, splinters } from "./bulb.js";
+import { brightLayer, why } from "./bright.js";
 import { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } from "./keep.js";
 import { kickArrow, brakePad, padPieces, handNote } from "./running-gear.js";
 import { Challenge, given, roundTime, steadyEfficiency } from "./challenge.js";
 import { Records, feats } from "./achievements.js";
-import { RunningMap, rolesOf, impulseOf, gainOf, kicksNeeded, limits, parked, scatter } from "../js/live-engine.js";
+import { rolesOf, impulseOf, gainOf, kicksNeeded, limits, parked, scatter } from "../js/live-engine.js";
 import { energies } from "./energy-plot.js";
 import { acrossKeys, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } from "./live-plots.js";
 
@@ -76,7 +79,7 @@ const withinSeconds = value => Number.isFinite(value) && value>0 ? Math.min(3600
 const impulseText = p => { const J = impulseOf(p); return J<.1 ? `${Number((1e3*J).toPrecision(2))} mN·m·s` : `${Number(J.toPrecision(2))} N·m·s`; };
 const pushWords = p => p.push ? `${impulseText(p)}, ${Math.round(gainOf(p))} rpm` : "Off";
 let labelled = null;
-let shown = ["speed","electric"], span = "recent", seconds = 10, pointer = null, across = "load", potential = "f", overlay = false, map = null, mapKey = "", mapping = 0;
+let shown = ["speed","electric"], span = "recent", seconds = 10, pointer = null, across = "load", potential = "f", overlay = false, map = null, mapKey = "";
 // The ideal engine is shown 216 times slower than it would turn, and its speeds
 // count from there. The real one keeps its own time, so 1× is as fast as life.
 const paces = {
@@ -405,7 +408,7 @@ function controls() {
     const field = p.kind === "choice" ?
       `<select id="${key}">${p.options.map(([v, title]) => `<option value="${v}">${title}</option>`).join("")}</select>` :
       `<input id="${key}" type="range" min="${p.min}" max="${p.max}" step="${p.step}">`;
-    const held = { friction:["brake-on","Brake","Hold to press a pad on the wheel"], hotFilm:["flame-on","Add heat","Hold to heat the hot side further. Careful with glass"], coldFilm:["ice-on","Remove heat","Hold to chill the cold side further. Careful with glass"] }[key];
+    const held = { load:["bulb-new","New bulb","Put in a new light bulb"], friction:["brake-on","Brake","Hold to press a pad on the wheel"], hotFilm:["flame-on","Add heat","Hold to heat the hot side further. Careful with glass"], coldFilm:["ice-on","Remove heat","Hold to chill the cold side further. Careful with glass"] }[key];
     const kick = key === "push" ? `<button id="kick" type="button" title="Flick the wheel. A heavy wheel gains less from it">Kick</button>`
       : held && demo.name === "stirling" ? `<button id="${held[0]}" type="button" data-hold title="${held[2]}">${held[1]}</button>${held[0] === "flame-on" ? `<span id="heat-hint" role="status" hidden><span>Or hold this until it turns</span><button type="button" aria-label="Hide this hint">×</button></span>` : ""}` : "";
     return `<div class="control" id="${key}-control"${demo.name === "stirling" ? ` data-help="${key}"` : ""}><div><label for="${key}">${p.label}</label><output for="${key}"></output></div>${kick ? `<div class="with-button">${field}${kick}</div>` : field}</div>`;
@@ -984,7 +987,7 @@ const during = f => exposure(f).map(at => 4*at/places);
 function blur(f, picture, drawn) {
   const list = exposure(f);
   if (!list.length) return drawn;
-  const { camera:eye } = picture.frame, key = JSON.stringify([run.params,f.live?.heat,eye && [eye.yaw,eye.pitch,eye.perspective],Object.keys(f.live ? broken?.sides ?? {} : {}),labelling,stage.dataset.theme]);
+  const { camera:eye } = picture.frame, key = JSON.stringify([run.params,f.live?.heat,eye && [eye.yaw,eye.pitch,eye.perspective],Object.keys(f.live ? broken?.sides ?? {} : {}),labelling,stage.dataset.theme,f.live?.bulb.melted]);
   return blurred(drawn,album.take(key,list,picture));
 }
 // The quarters under the picture and the slider, as they look over the same time.
@@ -1025,7 +1028,27 @@ function drawStage(f) {
     +(f.live?.braked && spots?.rim ? brakePad(spots.rim,at,(spots.backwards ? -1 : 1)*f.gas.angle,!standing(f.live),f.live.pad.T) : "")
     +(f.live?.pad.cracked && spots?.rim && !reduced.matches ? padPieces(spots.rim,at,(performance.now()-crackedAt)/1000) : "")
     +(f.live && padNote>0 && spots?.rim ? handNote(f.live.pad.cracked ? "The brake pad cracked" : "Brake heat",brakeWords(f.live),Math.min(1,padNote)) : "")
-    +(f.live && spots?.torch ? handTools(spots,at,toolsNow(f.live)) : "");
+    +(f.live && spots?.torch ? handTools(spots,at,toolsNow(f.live)) : "")+bulbOn(f,spots,at);
+}
+// What a screen that can goes beyond white for. It says under View options why one cannot.
+const bright = brightLayer(stage,state => {
+  $("#hdr").disabled = state !== "";
+  $("#hdr-note").textContent = state === "" ? "The bulb and the flame can be brighter than white here." : state === null ? "Starting." : "Not here: "+why[state]+".";
+});
+const burst = { bulb:null, at:0 };
+// The bulb of a real engine shines with the power that its generator gives at this moment.
+function bulbOn(f, spots, at) {
+  if (!f.live || !spots?.bulb) { bright.show([]); return ""; }
+  const [[x,y,z],R,c] = spots.bulb, [u,v] = at([x,y,z+21]), drive = f.path.drive, watts = f.live.power || bulbPower(f.live,f.gas.rpm ?? 0), level = brightness(drive,watts), pale = stage.dataset.theme === "light";
+  // An average over the turn is easier to read than a number that swings with the wheel.
+  const { seconds, budget } = f.path, mean = seconds > .01 && budget && !f.live.loose ? budget.electric/seconds : watts;
+  const lights = root.dataset.hdr === "0" ? [] : [...(pale ? [] : spots.flames ?? []).map(p => { const [a,b] = at(p); return { x:a, y:b, r:R*.8, power:2.4, colour:[1,.62,.25], cover:.5 }; }),
+    ...(level > .9 && !f.live.bulb.melted ? [{ x:u, y:v, r:R, power:1.6*level**2.2, colour:[1,.9,.68] }] : [])];
+  bright.show(lights);
+  const { T, melted } = f.live.bulb, words = melted ? "Melted" : run.params.load > 0 ? powerText(mean)+(T > 450 ? ` · ${Math.round(T)} K` : "") : "Unplugged", named = labelSet("stirling",labelling).length > 0;
+  if (melted && burst.bulb !== f.live.bulb) Object.assign(burst,{ bulb:f.live.bulb, at:performance.now() });
+  const since = (performance.now()-burst.at)/1000, glass = melted && since < 9 ? splinters(c,[x,y,z],reduced.matches ? 9 : since) : "";
+  return glass+bulbLight([u,v],R,melted ? 0 : level,pale,melted ? 300 : T)+(named ? `<text class="bulb-power" pointer-events="none" x="${u}" y="${(v+R*3.1).toFixed(1)}" text-anchor="middle" font-size="15" fill="var(--ink)" stroke="var(--paper)" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${words}</text>` : "");
 }
 
 function render() {
@@ -1035,20 +1058,14 @@ function render() {
 
 // The hot side of the map: its slider, or for a syringe the part where glass holds.
 const mapRange = p => { const [hot,cold] = rolesOf(p), { min, max } = demo.params[hot]; return p.drive === "syringes" ? [Math.max(400,Math.min(900,p[cold])),980] : [min,max]; };
-// The map takes some tenths of a second, a little at a time between pictures.
+// The map takes a second or so, in a thread of its own where the page may have one.
+const mapThread = new MapThread($("#map-worker")?.textContent,() => { if (plot === "map" && run.frame.live && !playing) render(); });
 function runningMap() {
   const p = run.params, plan = mapPlan(p,across,mapRange(p));
   if (plan.key !== mapKey) {
     mapKey = plan.key;
-    map = new RunningMap(p,across,plan.values,plan.temperatures);
+    map = mapThread.start(p,across,plan.values,plan.temperatures);
   }
-  if (!map.done && !mapping) mapping = setTimeout(() => {
-    mapping = 0;
-    if (plot !== "map" || !run.frame.live) return;
-    map.work(24);
-    if (!playing) render();
-    else if (!map.done) runningMap();
-  });
   return map;
 }
 function showMapPoint(event) {
@@ -1178,7 +1195,7 @@ function keepRecords(elapsed, now) {
   if (live.idle) flicked = false;
   const { path } = live, { set } = live.engine, [most,least] = limits[run.params.drive], efficiency = steadyEfficiency(live.recent), steady = efficiency !== null && !standing(live) && !live.braked;
   const fresh = records.update({ drive:run.params.drive, swapped:!!path.swapped, rpm:run.frame.gas.rpm, mean:path.meanRpm, steady, efficiency, power:path.budget.electric/path.seconds, flicked:flicked || !!run.params.push,
-    braked:live.braked, hot:set.hot, cold:set.cold, edge:set.hot >= most-25 || set.cold <= least+25, cracked:!!live.pad.cracked, broken:broken?.live === live ? Object.keys(broken.sides) : [], stars:game?.over === "time" ? game.stars : 0 },elapsed);
+    braked:live.braked, hot:set.hot, cold:set.cold, edge:set.hot >= most-25 || set.cold <= least+25, cracked:!!live.pad.cracked, melted:!!live.bulb.melted, broken:broken?.live === live ? Object.keys(broken.sides) : [], stars:game?.over === "time" ? game.stars : 0 },elapsed);
   if (fresh.length) tell(`★ ${fresh.map(({name}) => name).join(" · ")}`);
   if (fresh.length || now-noted > 1000) { noted = now; showRecords(); }
 }
@@ -1260,6 +1277,7 @@ function hold(button) {
   const { live } = run.frame;
   holding.set(button.id,{ began:performance.now() });
   if (!live || broken?.live === live) return;
+  if (button.id === "bulb-new") { holding.delete(button.id); live.newBulb(); wheelButton(); return render(); }
   if (button.id === "brake-on" && live.pad.cracked) { holding.delete(button.id); live.newPad(); wheelButton(); return render(); }
   playing = true;
   playback();
@@ -1336,6 +1354,7 @@ function wheelButton() {
   $("#stop-wheel").disabled = $("#settle").disabled = still;
   const pad = live.pad.cracked ? "New pad" : "Brake";
   if ($("#brake-on") && $("#brake-on").textContent !== pad) $("#brake-on").textContent = pad;
+  if ($("#bulb-new")) $("#bulb-new").hidden = !live.bulb.melted;
   const does = `Flick the wheel: ${impulseText(run.params)}, which gives this wheel ${Math.round(gainOf(run.params))} rpm`;
   for (const button of [$("#push-wheel"),$("#kick")]) if (button && button.title !== does) button.title = does;
   // Wait a moment, so that it does not flash up between two kicks or while a slider moves.
@@ -1405,7 +1424,7 @@ function renderLab() {
   const field = $("#span-seconds");
   field.parentElement.classList.toggle("chosen",span === "recent");
   if (document.activeElement !== field) field.value = seconds;
-  $("#chart").innerHTML = demo.system ? demo.pictures.chart(f.live ? {...f, during:during(f), potential, overlay, params:run.params, map:plot === "map" ? runningMap() : null, stood:stoodFor(f.live), span, seconds, shown, pointer} : plot === "potential" ? {...f, during:during(f), potential} : demo.name === "stirling" ? {...f, during:during(f)} : f, plot)
+  $("#chart").innerHTML = demo.system ? demo.pictures.chart(f.live ? {...f, during:during(f), potential, overlay, params:f.live.bulb.melted && plot === "torque" ? { ...run.params, load:0 } : run.params, map:plot === "map" ? runningMap() : null, stood:stoodFor(f.live), span, seconds, shown, pointer} : plot === "potential" ? {...f, during:during(f), potential} : demo.name === "stirling" ? {...f, during:during(f)} : f, plot)
     : plot === "flywheel" ? flywheelChart(f)
     : plot === "spectrum" ? spectrumChart(s)
     : plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)

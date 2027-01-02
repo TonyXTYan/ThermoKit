@@ -4,7 +4,7 @@ const choices = {
   layout:["workbench","plain"], theme:["dark","light","system","contrast"],
   canvas:["match","dark","light"], panel:["auto","left","right","hidden"],
   dock:["auto","left","right"], largeText:["0","1"],
-  rate:["auto","30","60","full"], meter:["0","1"], blur:["short","long","off"],
+  rate:["auto","30","60","full"], meter:["0","1"], blur:["short","long","off"], hdr:["1","0"],
 };
 const storageKey = "thermokit.view";
 const $ = selector => document.querySelector(selector);
@@ -85,13 +85,13 @@ export function installWorkbench(redraw, freshLink) {
   // How fast to draw belongs to the device, so links leave it out.
   function write(params, link=true) {
     for (const [key,value] of Object.entries(state)) {
-      if (link && ["rate","meter","blur"].includes(key) || key==="dock" && state.panel!=="hidden") params.delete(key);
+      if (link && ["rate","meter","blur","hdr"].includes(key) || key==="dock" && state.panel!=="hidden") params.delete(key);
       else params.set(key,value);
     }
     return params;
   }
   function apply() {
-    const {layout,theme,canvas,panel,largeText,rate,meter,blur} = state;
+    const {layout,theme,canvas,panel,largeText,rate,meter,blur,hdr} = state;
     root.dataset.look = layout==="plain" ? "academic" : "modern"; // tools/pages/academic.css has what that changes, and nothing moves
     root.dataset.theme = theme==="light" || (theme==="system" && device.matches) ? "light" : "dark";
     root.dataset.contrast = String(theme==="contrast");
@@ -106,6 +106,8 @@ export function installWorkbench(redraw, freshLink) {
     root.dataset.rate = rate;
     $("#frame-rate").value = rate;
     root.dataset.blur = blur;
+    root.dataset.hdr = hdr;
+    $("#hdr").checked = hdr==="1";
     $("#motion-blur").value = blur;
     $("#show-meter").checked = meter==="1";
     $("#meter").hidden = meter!=="1";

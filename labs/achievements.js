@@ -15,6 +15,7 @@ export const feats = [
   { id:"tug", name:"Tug of war", how:"Keep an engine turning for 5 seconds with the brake on.", got:(s,has,held) => held.brake>=5 },
   { id:"edge", name:"Living on the edge", how:"Run for 10 seconds within 25 K of breaking, and do not break.", got:(s,has,held) => held.edge>=10 },
   { id:"pad", name:"Brake failure", how:"Build an engine so fast that it cracks the brake pad.", got:s => s.cracked },
+  { id:"bulb", name:"Lights out", how:"Melt the light bulb. Nearly every setting has to be at its best.", got:s => s.melted },
   { id:"hot", name:"Too hot to handle", how:"Break the hot side.", got:s => s.broken.includes("hot") },
   { id:"cold", name:"Cold snap", how:"Break the cold side.", got:s => s.broken.includes("cold") },
   { id:"both", name:"Butterfingers", how:"Break both sides of one engine.", got:s => s.broken.length>1 },
