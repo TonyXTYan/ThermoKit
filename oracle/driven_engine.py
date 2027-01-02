@@ -10,6 +10,12 @@ and the heat of a leak are continuous but have a kink where the flow turns. The
 solver follows one branch of the equations until a turn, finds its angle, and
 starts again there on the other branch. Every piece is then smooth. Extrapolated
 midpoint steps (Gragg, Bulirsch and Stoer) converge fast on such pieces.
+
+The first wall can also be the colder one. The engine then turns the other way, and
+angles count in that direction: the displacer trails by the lead. Nothing here
+changes its name, unlike in the lab, so this checks the lab's exchange of both spaces.
+Two syringes are the same engine from both sides, as the lab counts the tube with
+the colder one in either case. So they have the hot one first here.
 """
 from mpmath import mp, mpf
 
@@ -32,7 +38,10 @@ class Engine:
         # Dimensions as in the drawings, in units of `unit` metres.
         self.hot, self.cold, self.film = hot, cold, film
         self.share, self.s = recovery/100, load/100
-        phase = mp.radians(lead)
+        self.swapped = hot < cold
+        if self.swapped and drive == "syringes":
+            raise ValueError("The hot syringe comes first")
+        phase = -mp.radians(lead) if self.swapped else mp.radians(lead)
         self.alpha = drive == "syringes"
         if drive == "gamma":
             crank, bore, neck = 23, 26, 20
@@ -131,7 +140,7 @@ class Engine:
         # Energy gained by each space apart from the flow between them.
         gain_h = heat-pressure*dvh
         gain_c = (self.film*ac*(self.cold-tc)/omega-pressure*dvc
-                  - self.cp*lost*(tc if branch[1] > 0 else self.cold))
+                  - self.cp*lost*(tc if branch[1] > 0 else min(self.hot, self.cold)))
         # Uh Vc = Uc Vh at all times. Its rate gives the flow to the hot space.
         drive = gain_c*vh+uc*dvh-gain_h*vc-uh*dvc
         flow = drive/(self.cp*(arrives*vc+leaves*vh))
@@ -148,7 +157,7 @@ class Engine:
         torque = excess*(dvh+dvc)-drag
         return [gain_h+self.cp*flow*arrives, gain_c-self.cp*flow*leaves,
                 flow, -flow-lost, mean+tilt, mean-tilt, torque/(self.inertia*omega),
-                pressure*(dvh+dvc), heat], (drive, excess)
+                pressure*(dvh+dvc), self.film*ac*(self.cold-tc)/omega if self.swapped else heat], (drive, excess)
 
     def step(self, angle, y, width, branch):
         """One extrapolated step, and the change in its last round."""
@@ -242,6 +251,6 @@ def _run(engine, steps):
 
 
 def opening(drive, *inputs, steps=STEPS):
-    """Energy of the wheel after two turns, work of the air and heat in, in mJ."""
+    """Energy of the wheel after two turns, work of the air and heat from the hotter wall, in mJ."""
     with mp.workdps(DPS):
         return _run(Engine(drive, *(mpf(x.p)/x.q for x in inputs)), steps)

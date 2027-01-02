@@ -12,7 +12,7 @@ python3 oracle/symbolic.py
 python3 oracle/models.py
 ```
 
-[Symbolic checks](../oracle/symbolic.py) simplify 170 residuals to exact
+[Symbolic checks](../oracle/symbolic.py) simplify 185 residuals to exact
 zero. They load only the list of lab names from the JavaScript registry.
 An unevaluated residual fails the check. Every registered lab must appear.
 
@@ -41,7 +41,7 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 3 | Carnot | 4 | Signed hot heat, signed cold heat, work |
 | 4 | Otto and Diesel | 4 | Temperature after heat addition, work, efficiency |
 | 5 | Four-stroke | 5 | Net work, rejected energy, residual gas temperature |
-| 6 | Ideal Stirling | 22 shared with 14 and 28 to 32 | External heat input, work, efficiency |
+| 6 | Ideal Stirling | 37 shared with 14 and 28 to 32 | External heat input, work, efficiency |
 | 7 | Brayton | 4 | Heat input, work, efficiency |
 | 8 | Burner | 5 | Fuel mass, water mass, heat release |
 | 9 | Ramjet | 4 | Exit Mach number, exit temperature, specific thrust |
@@ -161,7 +161,7 @@ a displacer leaves the total volume alone, that the volume of two equal
 cranks is symmetrical about the angle midway between them, and that the steady
 pressure of the room does no net work in a turn.
 
-**Stirling engines that run by themselves.** Each space has one temperature and
+**Stirling engines that run by themselves.** The four cases in which the first wall is the colder one check that the lab exchanges both spaces correctly, as the reference gives nothing another name. Each space has one temperature and
 trades heat with its wall at $hA(T_{\mathrm{wall}}-T)$. It holds the energy
 $PV/(\gamma-1)$, so its first law gives $P'$. Both spaces have the same $P'$, and
 this fixes the flow between them. The checks put that flow back into both first

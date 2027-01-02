@@ -191,8 +191,9 @@ export function charge(rig, set) {
   for (let i=0;i<180;++i) { const q = geometry(rig,set.lead,i*turn/180); mean += R/(q.hot/set.hot+q.cold/set.cold)/180; }
   return room/mean;
 }
-export function prepare(drive, given) {
-  const rig = rigs[drive], set = { ...machines[drive], ...given };
+// `near` says that the space at the power piston is the hot one.
+export function prepare(drive, { near=false, ...given }) {
+  const rig = near && !rigs[drive].alpha ? { ...rigs[drive], near } : rigs[drive], set = { ...machines[drive], ...given };
   set.charge ??= charge(rig,set);
   set.capacity = 12*set.charge*cp; // of the regenerator, in J/K
   return { rig, set };
@@ -265,7 +266,8 @@ function solve(a, b) {
 // The first two turns after a push, in mJ: energy of the wheel at their end, work
 // of the air and heat in. The checks in other languages work these out again.
 export function opening(drive, given, n=720) {
-  const engine = prepare(drive,given), y = atRest(engine.rig,engine.set,given.push);
+  // With the first wall colder than the second, the engine turns the other way.
+  const { hot, cold } = given, engine = prepare(drive,{ ...given, hot:Math.max(hot,cold), cold:Math.min(hot,cold), near:cold>hot }), y = atRest(engine.rig,engine.set,given.push);
   let work = 0, heat = 0;
   for (let i=0;i<2;++i) {
     const { totals, stopped } = revolve(engine,y,{keep:false,n});

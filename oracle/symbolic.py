@@ -223,6 +223,47 @@ def stirling():
           rejected/C - heat/H - (1-recovery)*cv*(H-C)**2/(H*C))
 
 
+def stirling_extras():
+    """What hands, the bulb and the plots of the Stirling engine add."""
+    lab = "stirling"
+    inertia, impulse, speed, k, tau = s.symbols("I J omega k tau", positive=True)
+    gain = s.integrate(impulse/tau/inertia, (s.Symbol("t"), 0, tau))
+    check(lab, "a kick is torque times time", gain - impulse/inertia)
+    check(lab, "energy of a kick", inertia*(speed+gain)**2/2 - inertia*speed**2/2
+          - impulse*speed - impulse**2/(2*inertia))
+    # A pad that cools, or a bulb that takes a steady power.
+    t, start, end = s.symbols("t T_0 T_end", positive=True)
+    warm = end+(start-end)*s.exp(-t/tau)
+    check(lab, "approach to a temperature", tau*warm.diff(t) - (end-warm))
+    check(lab, "approach starts at the temperature there", warm.subs(t, 0) - start)
+    # Ideal air per kilogram with zero entropy at T0 and P0.
+    T, P, R, cv, T0, P0, v = s.symbols("T P R c_v T_0 P_0 v", positive=True)
+    entropy = (cv+R)*s.log(T/T0) - R*s.log(P/P0)
+    gibbs = (cv+R)*T - T*entropy
+    check(lab, "entropy from the Gibbs energy", gibbs.diff(T) + entropy)
+    check(lab, "volume from the Gibbs energy", gibbs.diff(P) - R*T/P)
+    at_volume = entropy.subs(P, R*T/v)
+    free = cv*T - T*at_volume
+    check(lab, "entropy from the Helmholtz energy", free.diff(T) + at_volume)
+    check(lab, "pressure from the Helmholtz energy", free.diff(v) + R*T/v)
+    enthalpy, inner = (cv+R)*T, cv*T
+    check(lab, "temperature from the enthalpy", enthalpy.diff(T) - T*entropy.diff(T))
+    check(lab, "temperature from the internal energy", inner.diff(T) - T*at_volume.diff(T))
+    # Light through a sphere round the bulb does not depend on its radius.
+    r, power = s.symbols("r p", positive=True)
+    check(lab, "light through every sphere", 4*s.pi*r**2*(power/(4*s.pi*r**2)) - power)
+    check(lab, "glare keeps its shape", k**2*power/(k*r)**2 - power/r**2)
+    # The generator gives the most at a given speed where half of the resistance is outside.
+    share, grip = s.symbols("share grip", positive=True)
+    check(lab, "best share of the coil", (grip*share*(1-share)).diff(share).subs(share, s.Rational(1, 2)))
+    # Travel of a slider, and the same engine turned backwards.
+    x, lead, crank = s.symbols("x phi r_c", real=True, positive=True)
+    rod = s.Symbol("L", positive=True)
+    travel = lambda a: crank+rod-crank*s.cos(a)-s.sqrt(rod**2-crank**2*s.sin(a)**2)
+    check(lab, "the displacer trails when it turns backwards", travel(-x+lead) - travel(x-lead))
+    check(lab, "its rate changes sign", travel(-x+lead).diff(x) - travel(x-lead).diff(x))
+
+
 def driven_stirling():
     """An engine that runs by itself, with rates per radian of the shaft."""
     lab = "stirling"
@@ -627,6 +668,7 @@ def main():
     reservoirs()
     piston_engines()
     stirling()
+    stirling_extras()
     driven_stirling()
     turbine()
     propulsion()
