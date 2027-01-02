@@ -128,9 +128,8 @@ with sync_playwright() as playwright:
             page.wait_for_function("!document.querySelector('canvas.light')?.hidden && /GPU/.test(document.getElementById('drawn-now').textContent)", timeout=30000)
         page.mouse.move(5, 5)
         page.wait_for_timeout(500)
-        print(which, page.inner_text("#lab .clock"))
         shots.append(base64.b64encode(page.locator("#lab .stage").screenshot()).decode())
-    print("The canvas before and after the card is the same:", shots[0] == shots.pop())
+    need(shots[0] == shots.pop(), "The box stands still while its picture changes")
     apart = page.evaluate("""async shots => {
         const [a, b] = await Promise.all(shots.map(async s => {
             const it = await createImageBitmap(await (await fetch("data:image/png;base64," + s)).blob()), c = new OffscreenCanvas(it.width, it.height).getContext("2d");
@@ -138,13 +137,13 @@ with sync_playwright() as playwright:
             return c.getImageData(0, 0, it.width, it.height).data;
         }));
         // A pixel is odd where the other picture has nothing like it there or one pixel away: the edge of a square may fall on either side.
-        const w = innerWidth && (await createImageBitmap(await (await fetch("data:image/png;base64," + shots[0])).blob())).width, h = a.length / 4 / w, map = new Float64Array(24 * 12);
+        const w = (await createImageBitmap(await (await fetch("data:image/png;base64," + shots[0])).blob())).width, h = a.length / 4 / w, map = new Float64Array(24 * 12);
         const near = (X, Y) => { let best = 999; for (let y = Math.max(0, Y - 1); y <= Math.min(h - 1, Y + 1); y++) for (let x = Math.max(0, X - 1); x <= Math.min(w - 1, X + 1); x++) { let d = 0; for (let k = 0; k < 3; k++) d = Math.max(d, Math.abs(a[4 * (Y * w + X) + k] - b[4 * (y * w + x) + k])); best = Math.min(best, d); } return best; };
-        let odd = 0, sum = 0, bright = 0, some = [];
+        let odd = 0, sum = 0, bright = 0;
         for (let i = 0; i < a.length; i++) { sum += Math.abs(a[i] - b[i]); if (a[i] > 200) bright++; }
-        for (let Y = 0; Y < h; Y++) for (let X = 0; X < w; X++) if (near(X, Y) > 12) { if (odd++ % 2000 === 0) some.push([X, Y, ...a.slice(4 * (Y * w + X), 4 * (Y * w + X) + 3), "|", ...b.slice(4 * (Y * w + X), 4 * (Y * w + X) + 3)].join(" ")); map[Math.floor(12 * Y / h) * 24 + Math.floor(24 * X / w)]++; }
+        for (let Y = 0; Y < h; Y++) for (let X = 0; X < w; X++) if (near(X, Y) > 12) { odd++; map[Math.floor(12 * Y / h) * 24 + Math.floor(24 * X / w)]++; }
         const most = Math.max(...map);
-        return { some, screen: matchMedia("(dynamic-range: high)").matches, said: document.querySelector('[data-part="graphics"]').innerText.slice(0, 900), odd: odd / (w * h), mean: sum / a.length, bright: bright / a.length, where: Array.from({ length: 12 }, (_, y) => Array.from(map.slice(24 * y, 24 * y + 24), (n) => (n ? Math.ceil(9 * n / most) : ".")).join("")) };
+        return { odd: odd / (w * h), mean: sum / a.length, bright: bright / a.length, where: Array.from({ length: 12 }, (_, y) => Array.from(map.slice(24 * y, 24 * y + 24), (n) => (n ? Math.ceil(9 * n / most) : ".")).join("")) };
     }""", shots)
     print("The card's picture and the canvas's:", json.dumps(apart))
     need(apart["odd"] < 0.01 and apart["mean"] < 1.5, "The card draws what the canvas draws")
