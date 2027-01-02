@@ -638,17 +638,21 @@ dl>div:has(.switch) { position:relative }
 #challenge dl>div { display:flex; gap:8px; padding:0; border:0 }
 .control.given { opacity:.45 }
 
-#records { margin-top:22px }
-#records>div { display:flex; align-items:baseline; justify-content:space-between }
-#records>div span { color:var(--soft); font-size:14px }
-#records ul { list-style:none; margin:10px 0; padding:0; display:grid; gap:8px }
-#records li { display:grid; grid-template-columns:20px 1fr; font-size:13px; line-height:1.35; color:var(--soft) }
-#records li::before { content:"☆"; grid-row:span 2 }
-#records li.done::before { content:"★"; color:var(--accent) }
-#records li b { font-weight:600 }
-#records li.done b { color:var(--ink) }
-#records li span { grid-column:2 }
-#records button { min-height:30px; padding:0 12px; font-size:13px }
+#keep-choice { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:4px 12px; font-size:13px; color:var(--soft) }
+#keep-choice[hidden] { display:none }
+#keep-choice button { min-height:28px; padding:0 10px; font-size:13px }
+#keep-choice b { color:var(--ink); font-weight:600 }
+.records { margin-top:22px }
+.records>div { display:flex; align-items:baseline; justify-content:space-between }
+.records>div span { color:var(--soft); font-size:14px }
+.records ul { list-style:none; margin:10px 0; padding:0; display:grid; gap:8px }
+.records li { display:grid; grid-template-columns:20px 1fr; font-size:13px; line-height:1.35; color:var(--soft) }
+.records li::before { content:"☆"; grid-row:span 2 }
+.records li.done::before { content:"★"; color:var(--accent) }
+.records li b { font-weight:600 }
+.records li.done b { color:var(--ink) }
+.records li span { grid-column:2 }
+.records button { min-height:30px; padding:0 12px; font-size:13px }
 
 /* The first law: one colour each for work and for the energy that stays. Slides and
    cards take the same ones from labs/energy-bands.js. */
@@ -1084,6 +1088,7 @@ dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty
       <div id="plot">
         <svg id="chart" viewBox="0 0 510 314" role="img"></svg>
         <div id="legend"></div>
+        <div id="keep-choice" hidden><button id="keep-curve" type="button" title="Leave this curve on the plot while you change the settings"></button><span role="status"></span></div>
         <div id="potential-choice" hidden><div id="potential" role="group" aria-label="Which energy"></div></div>
         <div id="across-choice" hidden><label>Across <select id="across"></select></label><button id="swap-axes" type="button" title="Swap the axes" aria-label="Swap the axes">⇄</button><label>Up <select id="upward"></select></label></div>
       </div>
@@ -1181,7 +1186,12 @@ dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty
       </section>
     </div>
     <div id="compare"></div>
-    <section id="records" aria-label="Achievements" hidden>
+    <section id="goals" class="records" aria-label="Goals" hidden>
+      <div><h2>Goals</h2><span></span></div>
+      <ul></ul>
+      <button type="button">Clear these</button>
+    </section>
+    <section id="records" class="records" aria-label="Achievements" hidden>
       <div><h2>Achievements</h2><span></span></div>
       <dl></dl>
       <ul></ul>
@@ -10281,13 +10291,13 @@ function axis(max, count) {
   return { ticks, max: ticks.at(-1) };
 }
 
-function pressureAxis({ path, locus, limits, hand, both }) {
+function pressureAxis({ path, locus, limits, hand, both, kept }) {
   // Dragging the piston should not rescale the diagram. For an isochore,
   // the temperature controls span several decades, so fit the actual stroke.
   const moving = locus && path.kinds[0] !== "isochoric";
   // By hand there is no telling how far the path goes, but its goal is known.
   const states = moving ? limits.map(locus) : hand ? [...path.states, ...both[0].states] : path.states;
-  return axis(Math.max(...states.map(s => s.P)) * 1.04, 6);
+  return axis(Math.max(...states.map(s => s.P), ...(kept?.states ?? []).map(s => s.P)) * 1.04, 6);
 }
 
 const pressureMax = frame => pressureAxis(frame).max;
@@ -10295,7 +10305,8 @@ const pressureText = p => p < 1 ? p.toPrecision(2) : p.toFixed(p < 10 ? 2 : p < 
 
 // Keep a small reservoir difference visible. Moving the T origin leaves
 // the signed area of a closed T–S loop unchanged because ∮ dS = 0.
-function temperatureAxis({ states }) {
+function temperatureAxis({ states }, kept) {
+  if (kept) states = states.concat(kept.states);
   const hot = Math.max(...states.map(s => s.T));
   const cold = Math.min(...states.map(s => s.T));
   const gap = hot - cold;
@@ -10309,7 +10320,7 @@ function temperatureAxis({ states }) {
 
 // The same function draws the live diagram and the exported vector image.
 function chart(frame, ts = false) {
-  const { path: route, other, gas, locus, limits, t, hand, both } = frame;
+  const { path: route, other, gas, locus, limits, t, hand, both, kept } = frame;
   const a = route.states[0];
   const { name, unit, pressure, pUnit } = units(a.dim);
   // A path by hand can have four steps too, and it does not close.
@@ -10320,9 +10331,12 @@ function chart(frame, ts = false) {
     (Math.log(s.T / a.T) / (route.gamma - 1) + Math.log(s.V / a.V))) : s => entropyChange(a, s);
   const u = ts ? entropy : route.cycle ? s => 1000 * s.V : s => s.V;
   const v = ts ? s => s.T : s => s.P;
-  const bound = locus ? 36 : Math.max(...route.states.map(u), ...(hand ? both[0].states.map(u) : []));
+  const ghost = kept ? kept.kinds.flatMap((_, i) => sample(kept.at, i, i + 1)) : [];
+  // A gas with another equation of state has its own start for the entropy.
+  const since = ts && !route.cycle ? s => entropyChange(kept.states[0], s) : u;
+  const bound = locus ? 36 : Math.max(...route.states.map(u), ...ghost.map(since), ...(hand ? both[0].states.map(u) : []));
   const horizontal = axis(bound * 1.06, 7);
-  const vertical = ts ? temperatureAxis(route) : pressureAxis(frame);
+  const vertical = ts ? temperatureAxis(route, kept) : pressureAxis(frame);
   const left = vertical.max >= 10000 ? 91 : 74, right = 489, top = 17, base = 262;
   const x = w => left + (right - left) * w / horizontal.max;
   const bottom = vertical.ticks[0];
@@ -10370,6 +10384,7 @@ function chart(frame, ts = false) {
       for (const path of hand ? both : [other]) picture += curve(path.states, "var(--blue)", 'stroke-width="2" stroke-dasharray="6 5"');
       if (hand) picture += `<g class="goal"><circle cx="${x(hand.goal.V)}" cy="${y(hand.goal.P)}" r="11" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="${hand.there ? "none" : "5 4"}"/></g>`;
     }
+    if (kept) picture += `<g class="kept-curve">${path(ghost.map(s => [x(since(s)).toFixed(2), y(v(s)).toFixed(2)]), 'fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-dasharray="8 6" opacity=".6"')}</g>`;
     for (const [i, leg] of legs.entries()) {
       const colour = cycle && route.kinds[i] === "adiabatic" ? "var(--soft)"
         : cycle && (route.cycle ? i === 3 : leg[0].T < a.T) ? "var(--blue)" : ink;
@@ -11777,11 +11792,13 @@ const text = (x,y,s,anchor="middle") => `<text x="${x}" y="${y}" text-anchor="${
 const round = v => Number(v.toFixed(2));
 const cache = new WeakMap();
 
-function axes(path, timing) {
+function axes(path, timing, kept) {
   const samples = Array.from({length:721}, (_,i) => path.at(i/180));
   samples.splice(540,0,path.at(3-1e-9));
   const bottom = timing ? 185 : axis;
-  const peak = Math.max(...samples.map(s => s.P))/100;
+  const ghost = kept ? Array.from({length:721}, (_,i) => kept.at(i/180)) : [];
+  if (kept) ghost.splice(540,0,kept.at(3-1e-9));
+  const peak = Math.max(...samples.concat(ghost).map(s => s.P))/100;
   const step = [1,2,5,10,20,25,40,50,100].find(n => 4*n>=peak*1.03);
   const X = deg => round(left+(right-left)*deg/720);
   const x = s => timing ? X(s.deg) : round(left+(right-left)*s.V/path.full);
@@ -11813,14 +11830,14 @@ function axes(path, timing) {
       ${timing ? text(left-8,240,"Lift","end")+text(X(255),237,"Inlet")+text(X(462),237,"Exhaust") : ""}
     </g>${band}
     <path d="M${left} ${top}V${bottom}H${right}M${left} ${axis}H${right}" stroke="var(--edge)" fill="none"/>
-    <g fill="none" stroke-width="3" stroke-linejoin="round">${curves}</g>`;
-  return {svg,x,y,liftY};
+    <g fill="none" stroke-width="3" stroke-linejoin="round">${kept ? `<path class="kept-curve" d="M${ghost.slice(timing ? 0 : 180,timing ? 722 : 542).map(s => x(s)+" "+y(s.P)).join("L")}${timing ? "" : "Z"}" stroke="${ink}" stroke-width="2.2" stroke-dasharray="8 6" opacity=".6"/>` : ""}${curves}</g>`;
+  return {svg,x,y,liftY,kept};
 }
 
-function fourStrokePlot({path,gas},plot) {
+function fourStrokePlot({path,gas,kept},plot) {
   const timing = plot!=="pv";
   if (!cache.has(path)) cache.set(path,{});
-  const {svg,x,y,liftY} = cache.get(path)[plot] ??= axes(path,timing);
+  const held = cache.get(path), {svg,x,y,liftY} = held[plot]?.kept===kept && held[plot] || (held[plot] = axes(path,timing,kept));
   const X = x(gas), Y = y(gas.P);
   const label = path.diesel ? "Injection" : "Spark";
   return `<g class="four-stroke-plot">
@@ -14394,7 +14411,7 @@ function arrow(points) {
   return `<path transform="translate(${x} ${y}) rotate(${angle})" d="M-6 -6L7 0L-6 6Z" fill="currentColor"/>`;
 }
 
-function diagram(path, plot, last, overlay) {
+function diagram(path, plot, last, overlay, kept) {
   const whole = last ? Array.from({length:73}, (_, i) => last.at(i/18)) : [];
   const ts = plot === "ts", ph = plot === "ph";
   const horizontal = ts ? s => s.s : ph ? s => s.h : s => s.v;
@@ -14409,7 +14426,8 @@ function diagram(path, plot, last, overlay) {
   // The cycle of the textbook between the same walls and the same volumes.
   const book = overlay ? textbook(path.ideal ? {...path, vMin:path.ideal.vMin, vMax:path.ideal.vMax} : path) : null;
   const way = Array.from({length:49}, (_, i) => path.vMin+(path.vMax-path.vMin)*i/48), perfect = book ? [...way.map(v => ({ v, P:book.P(path.hot,v) })),...way.toReversed().map(v => ({ v, P:book.P(path.cold,v) }))] : [];
-  const all = legs.flat().concat(path.dome ?? [],ideal,path.ideal ? whole : [],perfect);
+  const ghost = kept ? Array.from({length:kept.kinds.length*64+1}, (_, i) => kept.at(i/64)) : [];
+  const all = legs.flat().concat(path.dome ?? [],ideal,path.ideal ? whole : [],perfect,ghost);
   const x = axis(all.map(horizontal), left, right);
   const y = axis(all.map(vertical), base, top, ph);
   const point = state => [x.position(horizontal(state)), y.position(vertical(state))];
@@ -14428,7 +14446,8 @@ function diagram(path, plot, last, overlay) {
     <path d="M${left} ${top}V${base}H${right}" stroke="var(--edge)" fill="none"/>
     ${path.dome ? `<path class="saturation" d="M${path.dome.map(point).join("L")}" stroke="var(--soft)" opacity=".8" stroke-dasharray="5 4" stroke-width="2" fill="none"/>` : ""}
     ${book ? `<path class="perfect-cycle" d="M${perfect.map(point).join("L")}Z" stroke="var(--trace-electric)" stroke-width="2" stroke-linejoin="round" fill="var(--trace-electric)" fill-opacity=".1"/>` : ""}
-    ${path.ideal ? `<path class="ideal-loop" d="M${ideal.map(point).join("L")}Z" stroke="var(--soft)" opacity=".75" stroke-dasharray="3 5" stroke-width="1.8" fill="none"/>` : ""}`;
+    ${path.ideal ? `<path class="ideal-loop" d="M${ideal.map(point).join("L")}Z" stroke="var(--soft)" opacity=".75" stroke-dasharray="3 5" stroke-width="1.8" fill="none"/>` : ""}
+    ${kept ? `<path class="kept-curve" d="M${ghost.map(point).join("L")}" stroke="var(--ink)" opacity=".6" stroke-dasharray="8 6" stroke-width="2.2" stroke-linejoin="round" fill="none"/>` : ""}`;
   const strokes = legs.map(leg => {
     const q = cranked(path.drive) ? leg.at(-1).v - leg[0].v : leg.at(-1).Q - leg[0].Q;
     const colour = Math.abs(q) < 1e-9 ? "var(--soft)" : q > 0 ? "var(--accent)" : "var(--blue)";
@@ -14441,14 +14460,14 @@ function diagram(path, plot, last, overlay) {
     return `<circle cx="${px}" cy="${py}" r="4.2" fill="var(--paper)" stroke="var(--soft)" stroke-width="2"/>`;
   }).join("");
   const reading = state => `${symbol} = ${fmt(horizontal(state))} ${unit}`;
-  return { grid, point, strokes, corners, reading, ts };
+  return { grid, point, strokes, corners, reading, ts, kept };
 }
 
-function processPlot({ path, gas, leg, t, whole, trace, stood, overlay, during }, plot) {
+function processPlot({ path, gas, leg, t, whole, trace, stood, overlay, during, kept }, plot) {
   if (!plots.has(path)) plots.set(path, new Map());
   const cache = plots.get(path);
   const key = plot === "pv" && overlay ? "pv+" : plot;
-  if (!cache.has(key)) cache.set(key, diagram(path, plot, whole, key !== plot));
+  if (!cache.has(key) || cache.get(key).kept !== kept) cache.set(key, diagram(path, plot, whole, key !== plot, kept));
   const { grid, point, strokes, corners, reading, ts } = cache.get(key);
   // Once the engine stands, its old curves fade and the marker stays where it stopped.
   // `stood` says for how many seconds. The picture may be drawn anew in the meantime.
@@ -14650,20 +14669,24 @@ function energyPlot({ path, gas, leg, t, whole, trace, stood, during, potential:
 // against its entropy. It has the whole height, since Lost work shows where these go.
 const upright = { ...energies, t:["Temperature","T","Temperature"] }, floor = 254, sheets = new WeakMap();
 const valueOf = { f:"f", u:"u", h:"h", g:"g", t:"T" };
-function sheet(path, which) {
+function sheet(path, which, other) {
   const key = valueOf[which], { energy, entropy } = counted(path), at = t => { const it = energiesOf(path.at(t),path,t); return [it.s,it[key]]; };
   const apart = path.cycle==="vortex", fine = path.kinds[0]==="intake" ? 180 : 64, legs = apart ? [] : path.kinds.map((_,i) => Array.from({length:fine+1},(_,j) => at(i+j/fine)));
   const points = apart ? Object.entries(outletsOf(path)).map(([name,it]) => [name,[it.s,which==="t" ? path[name] : it[key]]]) : [];
   // The tables have no volume close to the critical point, which U and F need.
   const needs = key==="u" || key==="f", full = path.dome ?? [], known = s => !needs || s.v!==undefined, place = s => { const it = energiesOf(s,path); return [it.s,it[key]]; };
   const gap = full.findIndex(s => !known(s)), sides = gap<0 ? [full] : [full.slice(0,gap),full.slice(gap).filter(known)], domes = sides.map(side => side.map(place)), dome = domes.flat();
-  const all = [...legs.flat(),...points.map(([,p]) => p),...dome];
+  // The run that is kept to compare with, on the same axes.
+  const then = t => { const it = energiesOf(other.at(t),other,t); return [it.s,it[key]]; };
+  const ghost = !other ? [] : apart ? Object.entries(outletsOf(other)).map(([name,it]) => [it.s,which==="t" ? other[name] : it[key]]) : Array.from({length:4*fine+1},(_,i) => then(i/fine));
+  const all = [...legs.flat(),...points.map(([,p]) => p),...dome,...ghost];
   const x = axis(all.map(p => p[0]),left,right), y = axis(all.map(p => p[1]),floor,top), point = ([s,e]) => [x.position(s),y.position(e)];
   const grid = `<g stroke="var(--grid)" fill="none">${x.ticks.map(([px]) => `<path d="M${px} ${top}V${floor}"/>`).join("")}${y.ticks.map(([py]) => `<path d="M${left} ${py}H${right}"/>`).join("")}</g>
     <g font-size="15" fill="currentColor">${x.ticks.map(([px,n]) => text(px,floor+18,minus(String(n)))).join("")}${y.ticks.map(([py,n]) => text(left-9,py+5,minus(String(n)),"end")).join("")}</g>
     <g font-size="17" fill="${ink}">${text((left+right)/2,floor+42,`Entropy S (${entropy})`)}<g transform="translate(14 ${(top+floor)/2}) rotate(-90)">${text(0,0,`${upright[which][1]} (${which==="t" ? "K" : energy})`)}</g></g>
     <path d="M${left} ${top}V${floor}H${right}" stroke="var(--edge)" fill="none"/>
-    ${dome.length ? `<path class="saturation" d="${domes.map(side => "M"+side.map(point).join("L")).join("")}" stroke="${soft}" opacity=".8" stroke-dasharray="5 4" stroke-width="2" fill="none"/>` : ""}`;
+    ${dome.length ? `<path class="saturation" d="${domes.map(side => "M"+side.map(point).join("L")).join("")}" stroke="${soft}" opacity=".8" stroke-dasharray="5 4" stroke-width="2" fill="none"/>` : ""}
+    ${!other ? "" : apart ? ghost.map(point).map(([px,py]) => `<circle class="kept-curve" cx="${px}" cy="${py}" r="6" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="3 2.5" opacity=".7"/>`).join("") : `<path class="kept-curve" d="M${ghost.map(point).join("L")}" stroke="var(--ink)" opacity=".6" stroke-dasharray="8 6" stroke-width="2.2" stroke-linejoin="round" fill="none"/>`}`;
   const strokes = legs.map((leg,i) => {
     const heat = part => { const s = path.at(Math.min(4,i+part)); return path.cycle==="staged-combustion" ? s.released : s.Q; }, drawn = leg.map(point);
     const tone = (a,b) => { const q = heat(Math.min(b,1-1e-9))-heat(a); return Math.abs(q)<1e-6*Math.max(1,Math.abs(path.heat ?? path.Qhot ?? 1)) ? soft : q>0 ? warm : cool; };
@@ -14672,16 +14695,16 @@ function sheet(path, which) {
     for (let j=1;j<=fine;j++) { const next = j<fine ? tone(j/fine,(j+1)/fine) : ""; if (next!==colour) { runs += `<path d="M${drawn.slice(from,j+1).join("L")}" stroke="${colour}" stroke-linejoin="round" fill="none"/>`; from = j; colour = next; } }
     return `<g class="process-leg" color="${tone(0,1)}">${runs}${arrow(drawn)}</g>`;
   });
-  return { grid, point, strokes, points };
+  return { grid, point, strokes, points, other };
 }
 
-function statePlot({ path, gas, leg, t, still }, which = "f") {
+function statePlot({ path, gas, leg, t, still, kept:other }, which = "f") {
   const { energy, entropy } = counted(path), unit = which==="t" ? "K" : energy, key = valueOf[which];
   const show = (x,digits) => minus(x.toFixed(digits)), small = Math.max(...[0,1,2,3].map(i => Math.abs(energiesOf(path.at(i),path,i).s)))<10;
   noteTable(() => ({ columns:["position",`S (${entropy})`,"T (K)",...Object.values(energies).map(([,letter]) => `${letter} (${energy})`)],
     rows:Array.from({length:161},(_,i) => { const it = energiesOf(path.at(i/40),path,i/40); return [i/40,it.s,it.T,...Object.keys(energies).map(name => it[name])]; }) }));
   if (!sheets.has(path)) sheets.set(path,{});
-  const kept = sheets.get(path), { grid, point, strokes, points } = kept[which] ??= sheet(path,which);
+  const kept = sheets.get(path), { grid, point, strokes, points } = kept[which]?.other===other && kept[which] || (kept[which] = sheet(path,which,other));
   const at = still ?? t, now = energiesOf(still===undefined ? gas : path.at(still),path,at), [x,y] = point([now.s,now[key]]), on = still===undefined ? leg : Math.max(0,Math.ceil(still)-1);
   const reading = `<g fill="${ink}" font-size="18" font-weight="500">${text(12,20,`${upright[which][1]} = ${show(now[key],1)} ${unit}`,"start")}${text(right,20,`S = ${show(now.s,small ? 3 : 1)} ${entropy}`,"end")}</g>`;
   if (points.length) {
@@ -14953,8 +14976,9 @@ const round = x => Number(x.toFixed(2)), show = (x,digits = 1) => (Math.abs(x)<.
 const text = (x,y,value,anchor = "middle",more = "") => `<text x="${x}" y="${y}" text-anchor="${anchor}" ${more}>${value}</text>`;
 const start = 14, end = 496, top = 74, thick = 96, columns = [110,212,314,416], foot = 226;
 
-function lostPlot({ path, leg, t, still, heating }) {
-  const it = lostWork(path,{ heating }), [given,all] = it.given, [got,out] = it.got, size = x => all>1e-9 ? thick*Math.max(0,x)/all : 0;
+function lostPlot({ path, leg, t, still, heating, kept, keptHeating }) {
+  // What a kept run lost stands under what this one loses.
+  const then = kept ? lostWork(kept,{ heating:keptHeating }) : null, it = lostWork(path,{ heating }), [given,all] = it.given, [got,out] = it.got, size = x => all>1e-9 ? thick*Math.max(0,x)/all : 0;
   const share = x => all>1e-9 ? Math.round(100*x/all)+"%" : "0%", on = still ?? (t<4 ? leg : -1);
   noteTable(() => ({ columns:["step",`Work lost (${it.unit})`,`Entropy made (${it.unit}/K)`],
     rows:[[given,all,""],...it.parts.map(({ name, lost, kept }) => [name,lost,kept ? 0 : lost/it.T0]),[got,out,""]] }));
@@ -14965,7 +14989,7 @@ function lostPlot({ path, leg, t, still, heating }) {
     low -= w;
     const bend = 14, a = round(x-w/2), b = round(x+w/2);
     const body = w>.3 ? `<path class="lost-part" d="M${round(a-bend)} ${round(low)}H${round(b-2)}Q${b} ${round(low)} ${b} ${round(low+bend)}V${foot-9}L${x} ${foot}L${a} ${foot-9}V${round(under+bend)}Q${a} ${round(under)} ${round(a-bend)} ${round(under)}Z" fill="${colour}" fill-opacity="${active ? .95 : .6}"/>` : "";
-    return { body, words:`<g font-weight="${active ? 600 : 400}">${text(x,foot+20,name,"middle",`font-size="15" fill="${active ? ink : "currentColor"}"`)}${text(x,foot+40,show(lost),"middle",`font-size="17" fill="${w>.3 ? colour : soft}"`)}${text(x,foot+58,share(lost),"middle",`font-size="14" fill="${soft}"`)}</g>` };
+    return { body, words:`<g font-weight="${active ? 600 : 400}">${text(x,foot+20,name,"middle",`font-size="15" fill="${active ? ink : "currentColor"}"`)}${text(x,foot+40,show(lost),"middle",`font-size="17" fill="${w>.3 ? colour : soft}"`)}${text(x,foot+58,then ? "was "+show(then.parts[i].lost) : share(lost),"middle",`font-size="14" fill="${soft}"${then ? ' class="kept-curve"' : ""}`)}</g>` };
   });
   // The upper edge is straight, and the lower edge has a step at each loss.
   let y = top+thick, edge = `M${start} ${top}H${end-12}L${end} ${round(top+size(out)/2)}L${end-12} ${round(top+size(out))}`;
@@ -14973,7 +14997,7 @@ function lostPlot({ path, leg, t, still, heating }) {
   for (const [x,before,after] of steps.reverse()) edge += `H${x}${before===after ? "" : `V${before}`}`;
   const band = all>1e-9 ? `<path class="work-band" d="${edge}H${start}Z" fill="${warm}" fill-opacity=".85"/>` : text(255,top+50,"Nothing goes in, and nothing is lost","middle",`font-size="17" fill="${soft}"`);
   return `<g fill="currentColor"><g font-size="17" font-weight="500" fill="${ink}">${text(start,22,given,"start")}${text(end,22,got,"end")}</g>
-    <g font-size="19" font-weight="600" fill="${ink}">${text(start,46,`${show(all)} ${it.unit}`,"start")}${text(end,46,`${show(out)} ${it.unit} · ${share(out)}`,"end")}</g>
+    <g font-size="19" font-weight="600" fill="${ink}">${text(start,46,`${show(all)} ${it.unit}`,"start")}${text(end,46,`${show(out)} ${it.unit} · ${share(out)}`,"end")}</g>${then ? `<g class="kept-curve" font-size="14" fill="${soft}">${text(start,65,`was ${show(then.given[1])}`,"start")}${text(end,65,`was ${show(then.got[1])} · ${then.given[1]>1e-9 ? Math.round(100*then.got[1]/then.given[1]) : 0}%`,"end")}</g>` : ""}
     ${band}${falls.map(f => f.body).join("")}${falls.map(f => f.words).join("")}
     ${text(start,306,`Lost ${show(it.lost)} ${it.unit} = ${show(it.T0,0)} K × ${(it.unit==="J" || it.made>=10 ? it.made : it.made).toFixed(3)} ${it.unit==="J" ? "J/K" : "kJ/(kg·K)"} of new entropy`,"start",`font-size="15" fill="${soft}"`)}</g>`;
 }
@@ -14999,7 +15023,7 @@ const heating = params => params?.task==="heating";
 
 /** The plots of a lab, with the shared ones drawn here and the others by the lab itself. */
 const withEnergies = (lab, own) => lab==="stirling" ? own : (frame, plot) => !sharedPlot(lab,plot) ? own(frame,plot)
-  : plot==="lost" ? lostPlot({ ...frame, still:still(lab)===undefined ? undefined : 1, heating:heating(frame.params) })
+  : plot==="lost" ? lostPlot({ ...frame, still:still(lab)===undefined ? undefined : 1, heating:heating(frame.params), keptHeating:heating(frame.keptParams) })
   : statePlot({ ...frame, still:still(lab) }, plot==="ts" ? "t" : frame.potential ?? "f");
 
 const fixed = (x, digits = 1) => (Number(x.toFixed(digits)) || 0).toFixed(digits).replace("-","−"), signed = x => x<0 ? "("+fixed(x)+")" : fixed(x);
@@ -16795,8 +16819,174 @@ function navigation(experiments, writeView, openLab) {
 
 return {navigation};
 })();
-// labs/contact-tex.js
+// js/knock.js
 const module131 = (() => {
+// Whether the last of the petrol charge lights by itself before the flame reaches it.
+// The ignition delay of Douglas and Eyzat (SAE 780080) in ms, with p in atm and T in K, is
+// 17.68 (octane/100)^3.402 p^-1.7 exp(3800/T). Livengood and Wu add up dt/delay while the
+// charge is squeezed. It lights when the sum reaches one.
+const octane = 98, rpm = 3000;
+// A mixture of air and fuel has a lower γ than the air of the lab, so squeezing warms it less.
+const mixture = 1.33;
+
+/** The sum at the end of the burn, and the crank angle in degrees where it reaches one. */
+function knock(path) {
+  if (path.diesel || !path.heat) return { sum:0, at:null };
+  const start = path.at(1), step = .25;
+  let sum = 0, at = null;
+  for (let deg=180;deg<path.finish;deg+=step) {
+    const { P } = path.at((deg+step/2)/180), T = start.T*(P/start.P)**((mixture-1)/mixture);
+    sum += step/(6*rpm)/(17.68e-3*(octane/100)**3.402*(P/101.325)**-1.7*Math.exp(3800/T));
+    if (at===null && sum>=1) at = deg+step;
+  }
+  return { sum, at };
+}
+
+return {octane, knock};
+})();
+// labs/outcomes.js
+const module132 = (() => {
+// What a lab comes to at its settings: one main number, which the kept curve compares, and
+// the others that the goals ask about.
+const { knock } = module131;
+
+const pct = x => (100*x).toFixed(1).replace("-","−")+"%", num = (x,digits = 1) => x.toFixed(digits).replace("-","−"), known = new WeakMap();
+const rules = {
+  carnot:(path,p) => { const reverse = p.mode!=="engine", cop = p.mode==="fridge" ? path.copCooling : path.copHeating;
+    return { ...(reverse ? { name:"COP", value:cop, text:num(cop,2) } : { name:"Efficiency", value:path.efficiency, text:pct(path.efficiency) }), mode:p.mode, hot:p.hot, cold:p.cold }; },
+  engines:(path,p) => ({ name:"Efficiency", value:path.efficiency, text:pct(path.efficiency), cycle:p.cycle, work:path.W, swing:path.maxRpm-path.minRpm }),
+  "four-stroke":path => ({ name:"Net work", value:path.W, text:num(path.W)+" J", diesel:path.diesel, work:path.W, efficiency:path.heat ? path.W/path.heat : 0, peak:path.peak.P/100, knock:knock(path) }),
+  brayton:path => ({ name:"Efficiency", value:path.efficiency, text:pct(path.efficiency), work:path.W, hottest:path.states[2].T }),
+  combustion:path => ({ name:"Outlet", value:path.states[2].T, text:num(path.states[2].T,0)+" K", fuel:path.burn.fuel, outlet:path.states[2].T, grams:1e3*path.burn.fuelMass }),
+  ramjet:path => ({ name:"Specific thrust", value:path.thrust, text:num(path.thrust)+" m/s", thrust:path.thrust, heat:path.heat, efficiency:path.heat ? path.thrust*path.states[0].speed/1000/path.heat : 0 }),
+  "staged-combustion":path => ({ name:"Heat before the turbines", value:path.early/path.total, text:pct(path.early/path.total), variant:path.variant, through:path.through/path.feed, early:path.early/path.total, main:path.main }),
+  rankine:path => ({ name:"Efficiency", value:path.efficiency, text:pct(path.efficiency), liquid:path.states[3].quality===null ? 0 : 1-path.states[3].quality, work:path.W }),
+  refrigeration:(path,p) => { const warm = p.task==="heating", cop = path.cop+(warm ? 1 : 0); return { name:warm ? "Heating COP" : "Cooling COP", value:cop, text:num(cop,2), warm, evaporator:p.evaporator, condenser:p.condenser }; },
+  vortex:path => ({ name:"Cooling", value:path.cooling, text:num(path.cooling)+" kJ/kg", cold:path.cold, hot:path.hot, cooling:path.cooling }),
+};
+const hasOutcome = lab => Object.hasOwn(rules,lab);
+function comesTo(lab, path, params) {
+  if (!known.has(path)) known.set(path,rules[lab](path,params));
+  return known.get(path);
+}
+
+return {hasOutcome, comesTo};
+})();
+// labs/keep-curve.js
+const module133 = (() => {
+// A run that stays on the plot while the settings change, so that two can be compared.
+const { comesTo } = module132;
+
+const loops = ["pv","ts","ph","potential","lost"];
+const drawn = { carnot:["pv","ts","potential","lost"], engines:["pv","ts","potential","lost"], "four-stroke":["timing",...loops], brayton:loops, combustion:["ts","potential","lost"], ramjet:["ts","potential","lost"],
+  "staged-combustion":["potential"], rankine:loops, refrigeration:loops, vortex:["ts","potential","lost"] };
+const keepable = (lab, plot) => !!drawn[lab]?.includes(plot);
+
+const say = (p, value) => p.options ? p.options.find(([key]) => key===String(value))?.[1] ?? value : p.text ? p.text(value) : `${Number(Number(value).toFixed(2))}${p.unit ? " "+p.unit : ""}`;
+/** What differs between the kept run and this one, and what each comes to. */
+function compared(demo, lab, kept, params, path) {
+  const was = comesTo(lab,kept.path,kept.params), now = comesTo(lab,path,params);
+  const changed = Object.keys(demo.params).filter(key => key!=="colour" && String(kept.params[key])!==String(params[key]));
+  const settings = changed.slice(0,2).map(key => `${demo.params[key].label} ${say(demo.params[key],kept.params[key])}`).join(", ")+(changed.length>2 ? ` and ${changed.length-2} more` : "");
+  return { settings:changed.length ? settings : "Change a setting to compare", name:now.name, was:was.name===now.name ? was.text : `${was.name} ${was.text}`, now:now.text, same:!changed.length };
+}
+
+// For a link: key:value pairs with commas between them.
+const keptText = params => Object.entries(params).filter(([,value]) => ["string","number"].includes(typeof value)).map(([key,value]) => key+":"+value).join(",");
+function keptFrom(text, demo) {
+  const params = {};
+  for (const pair of text.split(",")) {
+    const at = pair.indexOf(":"), key = pair.slice(0,at), value = pair.slice(at+1), p = Object.hasOwn(demo.params,key) ? demo.params[key] : null;
+    if (!p) continue;
+    if (p.options ? p.options.some(([name]) => name===value) : value!=="" && Number.isFinite(Number(value))) params[key] = p.options ? value : Number(value);
+  }
+  return Object.keys(params).length ? params : null;
+}
+
+return {keepable, compared, keptText, keptFrom};
+})();
+// labs/goals.js
+const module134 = (() => {
+// Goals for the engine labs. `got` looks at what the lab comes to at its settings. The page
+// remembers them on this device and sends them nowhere.
+const goals = {
+  carnot:[
+    { id:"wide", name:"Worlds apart", how:"Reach an efficiency of 75%.", got:o => o.mode==="engine" && o.value>=.75 },
+    { id:"pump", name:"Ten for one", how:"Move ten joules of heat with one joule of work, as a heat pump.", got:o => o.mode==="pump" && o.value>=10 },
+    { id:"fridge", name:"Cold store", how:"Keep the cold side at 250 K or less with a cooling COP of 5.", got:o => o.mode==="fridge" && o.cold<=250 && o.value>=5 },
+  ],
+  engines:[
+    { id:"otto", name:"Tight squeeze", how:"Reach an efficiency of 67%.", got:o => o.value>=.67 },
+    { id:"diesel", name:"Oil burner", how:"Get 60% from a Diesel cycle.", got:o => o.cycle==="diesel" && o.value>=.6 },
+    { id:"smooth", name:"Smooth running", how:"Do 400 J of work with a speed swing of 100 rpm at most.", got:o => o.work>=400 && o.swing<=100 },
+  ],
+  "four-stroke":[
+    { id:"knock", name:"On the edge", how:"Get 500 J from petrol without knock.", got:o => !o.diesel && o.work>=500 && o.knock.at===null },
+    { id:"lean", name:"Every drop", how:"Turn 61% of the petrol into work without knock.", got:o => !o.diesel && o.efficiency>=.61 && o.knock.at===null },
+    { id:"gentle", name:"Gentle push", how:"Do 300 J of work and keep the pressure below 35 bar.", got:o => o.work>=300 && o.peak<35 },
+  ],
+  brayton:[
+    { id:"high", name:"High pressure", how:"Reach an efficiency of 45%.", got:o => o.value>=.45 },
+    { id:"strong", name:"Strong shaft", how:"Get 480 kJ of work from each kilogram of air.", got:o => o.work>=480 },
+    { id:"cool", name:"Cool blades", how:"Keep the turbine below 1400 K and still reach 38%.", got:o => o.hottest<1400 && o.value>=.38 },
+  ],
+  combustion:[
+    { id:"clean", name:"Only water", how:"Heat the air to 1500 K or more without making carbon dioxide.", got:o => o.fuel==="hydrogen" && o.outlet>=1500 },
+    { id:"target", name:"Just right", how:"Bring the outlet to within 5 K of 1400 K.", got:o => Math.abs(o.outlet-1400)<=5 },
+    { id:"sip", name:"A sip of fuel", how:"Pass 1300 K on less than 8 g of fuel.", got:o => o.grams<8 && o.outlet>=1300 },
+  ],
+  ramjet:[
+    { id:"push", name:"Full push", how:"Reach a specific thrust of 520 m/s.", got:o => o.thrust>=520 },
+    { id:"thrift", name:"Long range", how:"Turn 55% of the fuel's heat into thrust work.", got:o => o.heat>0 && o.efficiency>=.55 },
+    { id:"coast", name:"Dead heat", how:"Keep the burner lit with no net thrust, to within 5 m/s.", got:o => o.heat>0 && Math.abs(o.thrust)<=5 },
+  ],
+  "staged-combustion":[
+    { id:"half", name:"Half before", how:"Release half of the heat before the turbines.", got:o => o.early>=.5 },
+    { id:"oxygen", name:"Oxygen does the work", how:"Send 85% of the propellant through an oxygen-rich turbine.", got:o => o.variant==="oxidiser" && o.through>=.85 },
+    { id:"main", name:"Save it for last", how:"Release 90 MW in the main chamber.", got:o => o.main>=90 },
+  ],
+  rankine:[
+    { id:"hot", name:"Hot and hard", how:"Reach an efficiency of 37%.", got:o => o.value>=.37 },
+    { id:"dry", name:"Dry blades", how:"Keep the steam at the outlet at least 95% dry.", got:o => o.liquid<=.05 },
+    { id:"both", name:"Best of both", how:"Reach 33% with no more than 12% liquid at the outlet.", got:o => o.value>=.33 && o.liquid<=.12 },
+  ],
+  refrigeration:[
+    { id:"easy", name:"Easy cooling", how:"Reach a cooling COP of 7.", got:o => !o.warm && o.value>=7 },
+    { id:"deep", name:"Deep freeze", how:"Cool at −25 °C or below with a COP of 2.5.", got:o => !o.warm && o.evaporator<=-25 && o.value>=2.5 },
+    { id:"warm", name:"Warm house", how:"Heat with a COP of 4 while it is −10 °C outdoors or colder.", got:o => o.warm && o.evaporator<=-10 && o.value>=4 },
+  ],
+  vortex:[
+    { id:"cold", name:"Frosty", how:"Cool the cold stream to 220 K.", got:o => o.cold<=220 },
+    { id:"most", name:"Most cooling", how:"Get 25 kJ of cooling from each kilogram of air.", got:o => o.cooling>=25 },
+    { id:"hot", name:"Hot end", how:"Heat the hot stream to 420 K.", got:o => o.hot>=420 },
+  ],
+};
+const goalsOf = lab => goals[lab] ?? [];
+
+class Goals {
+  constructor(text = "") {
+    this.done = {};
+    // Anything can be in the store of a browser, so take only what makes sense.
+    let was = null;
+    try { was = JSON.parse(text); } catch { /* Nothing yet. */ }
+    for (const [lab,list] of Object.entries(goals)) for (const { id } of list) if (was?.[lab+"/"+id]===true) this.done[lab+"/"+id] = true;
+  }
+  get text() { return JSON.stringify(this.done); }
+  has(lab, id) { return !!this.done[lab+"/"+id]; }
+  count(lab) { return goalsOf(lab).filter(({ id }) => this.has(lab,id)).length; }
+  // Returns the goals of this lab that are new.
+  update(lab, out) {
+    const fresh = goalsOf(lab).filter(goal => !this.has(lab,goal.id) && goal.got(out));
+    for (const { id } of fresh) this.done[lab+"/"+id] = true;
+    return fresh;
+  }
+  forget(lab) { for (const { id } of goalsOf(lab)) delete this.done[lab+"/"+id]; }
+}
+
+return {goals, goalsOf, Goals};
+})();
+// labs/contact-tex.js
+const module135 = (() => {
 // Generated by tools/contact-equations.py from LaTeX. See THIRD_PARTY_NOTICES.md.
 const outlines = [
   "M 2.906 -6.312 C 2.906 -6.562 2.906 -6.578 2.672 -6.578 C 2.062 -5.938 1.188 -5.938 0.875 -5.938 L 0.875 -5.641 C 1.078 -5.641 1.656 -5.641 2.172 -5.891 L 2.172 -0.781 C 2.172 -0.422 2.141 -0.312 1.25 -0.312 L 0.938 -0.312 L 0.938 0 C 1.281 -0.031 2.141 -0.031 2.531 -0.031 C 2.938 -0.031 3.797 -0.031 4.141 0 L 4.141 -0.312 L 3.828 -0.312 C 2.938 -0.312 2.906 -0.422 2.906 -0.781 Z M 2.906 -6.312 ",
@@ -16866,8 +17056,8 @@ for (const key of Object.keys(equations)) {
 return {equations};
 })();
 // labs/contact-ui.js
-const module132 = (() => {
-const { equations } = module131;
+const module136 = (() => {
+const { equations } = module135;
 const { pair, small, signedEntropy } = module69;
 
 const fixed = (x,digits=1) => (+x.toFixed(digits)).toFixed(digits).replace("-","−");
@@ -16964,9 +17154,9 @@ function contactGuide(dim) {
 return {scenarios, contactMath, contactBalance, contactSummary, prompts, contactGuide};
 })();
 // labs/system-ui.js
-const module133 = (() => {
+const module137 = (() => {
 const { potentials, textbook } = module105;
-const { contactMath, contactBalance, contactGuide, contactSummary } = module132;
+const { contactMath, contactBalance, contactGuide, contactSummary } = module136;
 const { cranked, tabletop } = module23;
 const fixed = (value, digits = 1) => Number(value.toFixed(digits)).toFixed(digits).replace("-", "−");
 const pct = n => fixed(100 * n) + "%";
@@ -17370,7 +17560,7 @@ const systemGuides = {
 return {systemMath, balance, systemSummary, systemGuides};
 })();
 // labs/heat.js
-const module134 = (() => {
+const module138 = (() => {
 // Q is cumulative along a path. An action adds (+1) or removes (−1) heat
 // relative to the current state, even if the total Q has the opposite sign.
 function nextHeat(run, sign) {
@@ -17409,7 +17599,7 @@ function nextHeat(run, sign) {
 return {nextHeat};
 })();
 // labs/recording.js
-const module135 = (() => {
+const module139 = (() => {
 // Only the live gallery records. Explicit finite runs for slides, stills
 // and numerical tests use the same simulation with its ordinary clock.
 const { Run, randomFrom } = module61;
@@ -17615,7 +17805,7 @@ function galleryRun(demo,settings,{seed}={}) {
 return {galleryRun};
 })();
 // labs/equation.js
-const module136 = (() => {
+const module140 = (() => {
 const { R, virialCoefficients } = module3;
 const { units } = module58;
 
@@ -17703,7 +17893,7 @@ function firstReadings({ gas, path, leg }) {
 return {equation, substitution, variables, coefficients, firstLaw, firstAmounts, firstNumbers, firstReadings};
 })();
 // labs/first-help.js
-const module137 = (() => {
+const module141 = (() => {
 // What each setting and reading of the First law lab means, for whoever points at it.
 const settings = {
   route: p => "<b>Pressure first</b> locks the piston while the heat changes the pressure, then lets it move. <b>Volume first</b> does it the other way round. Both end in the same state, so ΔU is the same, but Q and W are not. <b>By hand</b> gives you the piston and the heat, to make a path of your own.",
@@ -17737,7 +17927,7 @@ const shortNames = {
 return {explainFirst, shortNames};
 })();
 // labs/guide.js
-const module138 = (() => {
+const module142 = (() => {
 const { units } = module58;
 const { defaultInteractions } = module3;
 
@@ -17820,7 +18010,7 @@ const credits = `<h3>Physics</h3>
 return {guide, credits};
 })();
 // labs/meter.js
-const module139 = (() => {
+const module143 = (() => {
 // How often the screen refreshes, how often the lab draws, and where the time goes.
 const middle = list => [...list].sort((a,b)=>a-b)[list.length>>1];
 
@@ -17855,7 +18045,7 @@ function frameMeter(element) {
 return {frameMeter};
 })();
 // labs/brush.js
-const module140 = (() => {
+const module144 = (() => {
 // Heat, cool or move particles by hand. Distances are in the units of the diagram.
 const { places } = module17;
 const { see } = module14;
@@ -17962,7 +18152,7 @@ function touchInput(stage,current,redraw,changed) {
 return {under, step, touchInput};
 })();
 // labs/annotate.js
-const module141 = (() => {
+const module145 = (() => {
 const { label, round, room, rpmText, ink, soft, hot, cold } = module9;
 
 // What is written on the picture of an engine. Parts is what each drawing
@@ -18112,7 +18302,7 @@ function annotate(svg, lab, frame, wanted, spots = {}, at = p => p) {
 return {labelModes, labelsAtFirst, labelSet, ledger, spaces, loopTotals, corners, frameOf, annotate};
 })();
 // labs/help.js
-const module142 = (() => {
+const module146 = (() => {
 const { settingKeys, rolesOf, gainOf } = module28;
 
 // What each setting of the Stirling lab does, for whoever points at it.
@@ -18164,7 +18354,7 @@ function explainSetting(key, p) {
 return {explain};
 })();
 // labs/ui/icons.js
-const module143 = (() => {
+const module147 = (() => {
 // The line icons of the page. Each is one path in a box of 24.
 const shapes = {
   grid: "M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z",
@@ -18190,7 +18380,7 @@ function fillIcons(root) {
 return {icon, fillIcons};
 })();
 // labs/ui/help.js
-const module144 = (() => {
+const module148 = (() => {
 // Where a tip goes: beside the panel where there is room, otherwise under the setting
 // or over it. Everything is in pixels of the window.
 function tipPlace(at, [w,h], [width,height], edge = 8) {
@@ -18249,7 +18439,7 @@ function hoverHelp(panel, tip, words) {
 return {tipPlace, hoverHelp};
 })();
 // labs/ui/hint.js
-const module145 = (() => {
+const module149 = (() => {
 // A bubble that says what to press first. The reader can close it, and then it stays away.
 const hintMarkup = (words = "") => `<span>${words}</span><button type="button" aria-label="Hide this hint">×</button>`;
 function hint(find) {
@@ -18275,7 +18465,7 @@ function hint(find) {
 return {hintMarkup, hint};
 })();
 // labs/ui/hold.js
-const module146 = (() => {
+const module150 = (() => {
 // Buttons that work for as long as they are held. Both kinds capture the pointer, so that
 // a redraw under the finger does not end the press.
 
@@ -18331,7 +18521,7 @@ function whileHeld(panel, { press, release, held }) {
 return {stopRepeating, repeatWhileHeld, stopRepeatingElsewhere, whileHeld};
 })();
 // labs/ui/pace.js
-const module147 = (() => {
+const module151 = (() => {
 const { press, onPick } = module20;
 
 // Playback speed: a few presets and a box for any other. `current()` gives the speeds of
@@ -18377,7 +18567,7 @@ function paceControl(box, current) {
 return {within, paceControl};
 })();
 // labs/ui/readings.js
-const module148 = (() => {
+const module152 = (() => {
 // Numbers that change while a lab runs. Their places in the page stay, so that nothing
 // jumps and a press is never lost.
 const readingRow = (name, symbol, value, unit, help = "") => `<div${help ? ` data-help="${help}"` : ""}><dt>${name} <em>${symbol}</em></dt><dd>${value} ${unit}</dd></div>`;
@@ -18457,7 +18647,7 @@ function showMath(element, markup) {
 return {readingRow, legendKey, updateValues, SteadyWidths, switchRows, showMath};
 })();
 // labs/ui/news.js
-const module149 = (() => {
+const module153 = (() => {
 // A line at the foot of the page that says what just happened, with one button at most.
 // It goes by itself unless `stays()`.
 function newsLine(box, stays = () => false) {
@@ -18477,7 +18667,7 @@ function newsLine(box, stays = () => false) {
 return {newsLine};
 })();
 // labs/hand-tools.js
-const module150 = (() => {
+const module154 = (() => {
 const { ink, soft, wall, paper, hot } = module9;
 
 // What a hand holds to an engine: a blowtorch to its hot wall, and dry ice to its cold
@@ -18548,7 +18738,7 @@ function handTools({ torch:hotSpot, ice, tilt=38 }, at, { heat=0, chill=0, hotSh
 return {handTools};
 })();
 // labs/map-thread.js
-const module151 = (() => {
+const module155 = (() => {
 // The map of an engine, from threads of its own where a page may have them. Otherwise from
 // this one, a little at a time between pictures. `code` is the worker as one script.
 const { RunningMap } = module28;
@@ -18612,7 +18802,7 @@ class MapThread {
 return {MapThread};
 })();
 // labs/bright.js
-const module152 = (() => {
+const module156 = (() => {
 // Light that is brighter than white, on a screen that has room for it. It is a second
 // canvas over the picture, on WebGPU, as in GRKit's labs/kit/glow.js. That one copies
 // the whole picture in each frame, and the page then shows both one frame late. This one
@@ -18735,7 +18925,7 @@ function brightLayer(svg, tell, { gpu = globalThis.navigator?.gpu, media = globa
 return {shader, why, packed, brightLayer};
 })();
 // labs/keep.js
-const module153 = (() => {
+const module157 = (() => {
 const { plotted } = module30;
 const { speedChart, correctionChart } = module72;
 const { spectrumChart } = module127;
@@ -18877,7 +19067,7 @@ function filming(look, paper, { longest = 120 } = {}) {
 return {csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming};
 })();
 // labs/challenge.js
-const module154 = (() => {
+const module158 = (() => {
 // A game with the real Stirling engine: the highest efficiency that it keeps at a
 // steady speed before the time is up, without breaking it.
 const roundTime = 90; // seconds
@@ -18922,10 +19112,10 @@ class Challenge {
 return {roundTime, given, stars, steadyEfficiency, Challenge};
 })();
 // labs/achievements.js
-const module155 = (() => {
+const module159 = (() => {
 // What a player has done with the real Stirling engines. The page remembers it on this
 // device and sends it nowhere.
-const { roundTime } = module154;
+const { roundTime } = module158;
 
 const drives = ["syringes","pancake","gamma"];
 // `got` looks at the engine now. A secret one does not say how until it is found.
@@ -18981,7 +19171,7 @@ class Records {
 return {feats, Records};
 })();
 // labs/app.js
-const module156 = (() => {
+const module160 = (() => {
 const { installWorkbench, readingRoles } = module0;
 const { outletLiquid } = module1;
 const { settingsLink } = module5;
@@ -18989,14 +19179,17 @@ const { latticeInput } = module6;
 const { designNote } = module7;
 const { statViews, statControls, statSync, statRender, statActions, bindInspection } = module22;
 const { navigation } = module130;
+const { keepable, compared, keptText, keptFrom } = module133;
+const { comesTo } = module132;
+const { goalsOf, Goals } = module134;
 const { sharedPlot, energyMath, energyKeys, energyQuestion, lostQuestion } = module112;
-const { systemMath, balance, systemSummary, systemGuides } = module133;
-const { nextHeat } = module134;
-const { galleryRun } = module135;
+const { systemMath, balance, systemSummary, systemGuides } = module137;
+const { nextHeat } = module138;
+const { galleryRun } = module139;
 const { machineMath, machineSummary, machineGuide, cycleName } = module125;
 const { flywheelChart } = module89;
 const { flightStep } = module71;
-const { scenarios, prompts } = module132;
+const { scenarios, prompts } = module136;
 const { labs, gas, temperature, first, engine, machine } = module126;
 const { moveParticles, heightFor, isoHeight, travelHeight } = module64;
 const { particleCount, refresh, resetParticles } = module62;
@@ -19005,39 +19198,39 @@ const { spectrumChart } = module127;
 const { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } = module4;
 const { particleRGB, temperatureScale, temperatureEnds, temperatureKey, referenceSetting } = module70;
 const { peakMicrons, blackbodyRGB } = module46;
-const { equation, substitution, variables, coefficients, firstLaw, firstNumbers, firstAmounts, firstReadings } = module136;
-const { explainFirst, shortNames } = module137;
+const { equation, substitution, variables, coefficients, firstLaw, firstNumbers, firstAmounts, firstReadings } = module140;
+const { explainFirst, shortNames } = module141;
 const { handRoom } = module57;
 const { units } = module58;
-const { guide, credits } = module138;
+const { guide, credits } = module142;
 const { cameraState, projectionCamera, room, rpmText } = module9;
 const { cranked, tabletop } = module23;
 const { cloudImage, drawnBy } = module19;
-const { frameMeter } = module139;
+const { frameMeter } = module143;
 const { Album, blurred, moments, places, isWhole, quarters, track } = module86;
-const { touchInput } = module140;
+const { touchInput } = module144;
 const { spatial, isSolid } = module124;
 const { timeOfAngle } = module113;
-const { annotate, labelModes, labelSet, labelsAtFirst, frameOf } = module141;
-const { explain } = module142;
-const { icon, fillIcons } = module143;
+const { annotate, labelModes, labelSet, labelsAtFirst, frameOf } = module145;
+const { explain } = module146;
+const { icon, fillIcons } = module147;
 const { buttonsOf, optionsOf, press, onPick, ticksOf, setTicks, onTick } = module20;
 const { sliderRow, numberRow, menuRow, buttonRow, fillTrack } = module21;
-const { hoverHelp } = module144;
-const { hint, hintMarkup } = module145;
-const { repeatWhileHeld, stopRepeating, stopRepeatingElsewhere, whileHeld } = module146;
-const { paceControl } = module147;
-const { readingRow, legendKey, updateValues, SteadyWidths, switchRows, showMath } = module148;
-const { newsLine } = module149;
-const { handTools } = module150;
-const { MapThread } = module151;
+const { hoverHelp } = module148;
+const { hint, hintMarkup } = module149;
+const { repeatWhileHeld, stopRepeating, stopRepeatingElsewhere, whileHeld } = module150;
+const { paceControl } = module151;
+const { readingRow, legendKey, updateValues, SteadyWidths, switchRows, showMath } = module152;
+const { newsLine } = module153;
+const { handTools } = module154;
+const { MapThread } = module155;
 const { bulbPower, brightness, powerText, bulbLight, splinters, glareSize, glareImage, glareReach, glareSvg } = module81;
-const { brightLayer, why } = module152;
+const { brightLayer, why } = module156;
 const { patch, tree, apart } = module85;
-const { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } = module153;
+const { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } = module157;
 const { kickArrow, brakePad, padPieces, handNote, sideName } = module78;
-const { Challenge, given, roundTime, steadyEfficiency } = module154;
-const { Records, feats } = module155;
+const { Challenge, given, roundTime, steadyEfficiency } = module158;
+const { Records, feats } = module159;
 const { settingKeys, mapKeyOf, rolesOf, impulseOf, gainOf, kicksNeeded, limits, parked, scatter } = module28;
 const { energies } = module108;
 const { mapAxes, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } = module90;
@@ -19067,6 +19260,7 @@ const pushWords = p => p.push ? `${impulseText(p)}, ${Math.round(gainOf(p))} rpm
 let labelled = null;
 // The steps of a path by hand, kept while its settings change.
 let handSteps = "";
+const keptRuns = new Map();
 let shown = ["speed","electric"], span = "recent", seconds = 10, pointer = null, across = "load", upward = "hotT", potential = "f", overlay = false, map = null, mapKey = "";
 // The ideal engine is shown 216 times slower than it would turn, and its speeds
 // count from there. The real one keeps its own time, so 1× is as fast as life.
@@ -19244,6 +19438,8 @@ function openLab() {
   if (Object.hasOwn(mapAxes,options.get("up") ?? "")) upward = options.get("up");
   if (upward === across) [across,upward] = across === "hotT" ? ["load","hotT"] : [across,"hotT"];
   if (Object.hasOwn(energies,options.get("energy") ?? "")) potential = options.get("energy");
+  const held = options.has("keep") && keptFrom(options.get("keep"),run.demo);
+  if (held) try { const other = galleryRun(run.demo,held); if (other.params.dim === run.params.dim) keptRuns.set(detail ? burner.name : demo.name,{ params:other.params, path:other.frame.path }); } catch (e) { if (!(e instanceof RangeError)) throw e; }
   if (options.has("overlay")) overlay = options.get("overlay") === "on";
   if (demo.name === "lattice" && options.has("grid")) {
     run.frame.restore(options.get("grid"),Number(options.get("origin")),Number(options.get("epoch")));
@@ -19343,6 +19539,7 @@ function present(plots, showPlot) {
   $("#drive").hidden = demo.name !== "stirling";
   // Only a running Stirling engine has these, and syncModel() shows them for it.
   for (const id of ["physics-choice","kicker","stop-wheel","settle","span-choice","across-choice","potential-choice","challenge","records"]) $("#"+id).hidden = true;
+  showGoals();
   $("#wheel-view").textContent = demo.name === "stirling" ? "Speed" : "Flywheel";
   $("#phases").hidden = !demo.phases && !motor;
   document.querySelectorAll("#phases button").forEach((b, i) => {
@@ -19568,7 +19765,7 @@ function change(settings) {
     run.seek(0);
   }
   const t = run.t;
-  if (hasGas() && settings.dim && settings.dim !== run.params.dim) newSample();
+  if (hasGas() && settings.dim && settings.dim !== run.params.dim) { newSample(); keptRuns.delete(demo.name); }
   const outcome = run.set(settings);
   if (outcome === "fresh" && run.frame.hand) {
     run.frame.hand.open(handSteps);
@@ -19589,6 +19786,7 @@ function change(settings) {
   if (!run.frame.hand) run.seek(run.frame.live ? run.frame.live.t : t);
   sync();
   render();
+  tryGoals();
 }
 
 const joules = value => `${num(value)} J`;
@@ -20197,6 +20395,25 @@ showGame();
 const store = "thermokit-stirling-records";
 const records = new Records((() => { try { return localStorage.getItem(store) ?? ""; } catch { return ""; } })());
 let noted = 0;
+// The goals of the other engine labs look at the settings alone.
+const goalStore = "thermokit-engine-goals", done = new Goals((() => { try { return localStorage.getItem(goalStore) ?? ""; } catch { return ""; } })());
+function tryGoals() {
+  if (!goalsOf(demo.name).length) return;
+  const fresh = done.update(demo.name,comesTo(demo.name,run.frame.path,run.params));
+  if (!fresh.length) return;
+  tell(`★ ${fresh.map(({name}) => name).join(" · ")}`);
+  showGoals();
+}
+function showGoals() {
+  const list = goalsOf(demo.name), box = $("#goals");
+  box.hidden = !list.length;
+  if (!list.length) return;
+  box.querySelector("span").textContent = `${done.count(demo.name)} of ${list.length}`;
+  box.querySelector("ul").innerHTML = list.map(({id,name,how}) => `<li class="${done.has(demo.name,id) ? "done" : ""}"><b>${name}</b><span>${how}</span></li>`).join("");
+  box.querySelector("button").hidden = !done.count(demo.name);
+  try { localStorage.setItem(goalStore,done.text); } catch { /* Private browsing. */ }
+}
+$("#goals button").onclick = () => { done.forget(demo.name); showGoals(); };
 function keepRecords(elapsed, now) {
   const { live } = run.frame;
   if (!live) return;
@@ -20377,6 +20594,25 @@ $("#settle").onclick = () => {
   render();
 };
 
+// One run of each lab can stay on its plots.
+function showKept() {
+  const box = $("#keep-choice"), kept = keptRuns.get(demo.name), words = box.querySelector("span");
+  box.hidden = !keepable(demo.name,plot);
+  if (box.hidden) return;
+  const button = $("#keep-curve"), name = kept ? "Let it go" : "Keep this curve";
+  if (button.textContent !== name) button.textContent = name;
+  button.setAttribute("aria-pressed",!!kept);
+  if (!kept) { words.textContent = ""; delete words.dataset.shown; return; }
+  const it = compared(run.demo,demo.name,kept,run.params,run.frame.path);
+  const text = it.same ? it.settings : `${plot === "lost" ? "Was" : "Dashed"}: ${it.settings} · ${it.name} ${it.was} → <b>${it.now}</b>`;
+  if (words.dataset.shown !== text) { words.dataset.shown = text; words.innerHTML = text; }
+}
+$("#keep-curve").onclick = () => {
+  if (keptRuns.has(demo.name)) keptRuns.delete(demo.name);
+  else keptRuns.set(demo.name,{ params:{ ...run.params }, path:run.frame.path });
+  render();
+};
+
 function renderLab() {
   if (demo.stats) {
     $("#state").hidden = true;
@@ -20394,7 +20630,7 @@ function renderLab() {
     playback();
     return;
   }
-  const f = run.frame, s = f.gas;
+  const kept = keepable(demo.name,plot) && keptRuns.get(demo.name), f = kept ? { ...run.frame, kept:kept.path, keptParams:kept.params } : run.frame, s = f.gas;
   const { name } = units(s.dim);
   delete $("#device").dataset.transfer;
   if (!hasGas()) {
@@ -20411,6 +20647,7 @@ function renderLab() {
   if (hasGas()) drawDots();
   $("#across-choice").hidden = !f.live || plot !== "map";
   $("#potential-choice").hidden = plot !== "potential";
+  showKept();
   press($("#potential"),potential);
   $("#span-choice").hidden = !f.live || plot !== "flywheel";
   press($("#span"),span);
@@ -20906,6 +21143,7 @@ function viewParams() {
   }
   if (run.frame.hand?.end) params.set("steps",run.frame.hand.text);
   if (plot === "potential") params.set("energy",potential);
+  if (keptRuns.has(demo.name)) params.set("keep",keptText(keptRuns.get(demo.name).params));
   return params;
 }
 $("#share").onclick = () => {
