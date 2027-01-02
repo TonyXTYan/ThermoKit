@@ -14,4 +14,4 @@ jobs:
       - run: |
           python -m pip install playwright==1.62.0
           python -m playwright install --with-deps --no-shell chromium
-      - run: python scratch/link.py
+      - run: python tests/browser.py
