@@ -102,7 +102,8 @@ export function discs(settings,random,engine="js") {
   if (settings.equal) {
     const saved = gas.save(), [,,vx,vy,,,vz] = saved.state;
     for (let i=0;i<count;i++) {
-      const f = Math.sqrt(dims/(vx[i]*vx[i]+vy[i]*vy[i]+(vz ? vz[i]*vz[i] : 0)));
+      const v2 = vx[i]*vx[i]+vy[i]*vy[i]+(vz ? vz[i]*vz[i] : 0), f = v2>0 ? Math.sqrt(dims/v2) : 0;
+      if (!f) { vx[i] = Math.sqrt(dims); continue; } // at rest it has no direction
       vx[i] *= f; vy[i] *= f;
       if (vz) vz[i] *= f;
     }
@@ -117,6 +118,7 @@ export function discs(settings,random,engine="js") {
     get energy() { return dims/2*gas.kinetic()-well*gas.save().pairs.length/2/count; },
     get hits() { return past+gas.hits(); },
     squares:() => gas.squares(),
+    lines:() => gas.lines(),
     run:t => gas.run(t),
     left:(t,x) => [gas.left(t,x,0,na),gas.left(t,x,na,count)],
     places:t => gas.places(t),
@@ -360,6 +362,12 @@ function jsDiscs({count,na,cut,well,d,dims,cells},start) {
     run, kinetic:() => kinetic(),
     /** Meetings of two hard cores since time 0 or the last load. */
     hits:() => hits,
+    /** The straight path of each disc along the box: its place, its velocity and when it was there. */
+    lines() {
+      const all = new Float64Array(3*count);
+      for (let i=0,n=0;i<count;i++) { all[n++] = x[i]; all[n++] = vx[i]; all[n++] = since[i]; }
+      return all;
+    },
     /** The square of every speed. */
     squares:() => Float64Array.from(vx,(v,i)=>v*v+vy[i]*vy[i]+vz[i]*vz[i]),
     settle(rest,rounds) {

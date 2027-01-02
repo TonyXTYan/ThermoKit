@@ -1,6 +1,6 @@
 import { flight } from "./flight.js";
 import { discs, diameter, excess, filled } from "./discs.js";
-import { collect, speedH, diffusivity, farthest } from "./mixing-stats.js";
+import { collect, speedH, diffusivity, farthest, passages, turnings } from "./mixing-stats.js";
 
 // Thermodynamic entropy difference in kB, ideal gas in an insulated rigid
 // container. For two filled chambers equal density makes x both the volume
@@ -59,7 +59,8 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
     }
     // All equally fast, each in the direction that it has.
     if (launch==="equal") for (let i=0;i<count;i++) {
-      const f = Math.sqrt(dims/(du[i]**2+dv[i]**2/4+(dw ? dw[i]**2/4 : 0)));
+      const v2 = du[i]**2+dv[i]**2/4+(dw ? dw[i]**2/4 : 0), f = v2>0 ? Math.sqrt(dims/v2) : 0;
+      if (!f) { du[i] = Math.sqrt(dims); continue; } // at rest it has no direction
       du[i] *= f; dv[i] *= f;
       if (dw) dw[i] *= f;
     }
@@ -89,9 +90,27 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
   // takes longest where many collisions leave only diffusion.
   const wait = interacting ? Math.max(2,Math.ceil(3/(Math.PI**2*diffusivity(count,diameter(count,dims,fill),fill,dims)))) : 2;
   const stats = collect({count,x,rate,wait});
-  // A few particles return to one side often, and briefly. Look more often for that.
-  const looks = count<=100 ? 8 : 1;
+  // A few particles return to one side often, and briefly. Every passage of the
+  // old partition counts. Solid ones turn between ticks, so follow their paths closely.
+  const watching = count<=100, looks = watching && interacting ? 8 : 1;
   const home = ([la,lb]) => mode==="same" ? la+lb===na : la===na && lb===0;
+  let paths = watching && interacting && gas.lines();
+  function watch(k) {
+    const a = Math.max(stats.since,(k-1)/(rate*looks)), b = k/(rate*looks), was = sides(a);
+    let list;
+    if (interacting) { const now = gas.lines(); list = turnings(x,paths,now,a,b); paths = now; }
+    else list = passages(x,start.u0,start.du,a,b);
+    for (const [,i,way] of list) { was[i<na ? 0 : 1] += way; stats.look(home(was)); }
+    stats.look(home(gas.left(b,x)));
+    stats.watch(b-a);
+  }
+  // How many are on the left at a, from the paths that held then.
+  function sides(a) {
+    if (!interacting) return gas.left(a,x);
+    const n = [0,0];
+    for (let i=0;i<count;i++) if (paths[3*i]+paths[3*i+1]*(a-paths[3*i+2])<x) n[i<na ? 0 : 1]++;
+    return n;
+  }
   // Displacements are measured across the box, where the gas is even from the start.
   let across = gas.places(0).v, from = 0, limit = 1/24;
   function displacement(t) {
@@ -113,6 +132,7 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
     limit = farthest(across);
     from = t;
     freeH = undefined;
+    if (paths) paths = gas.lines();
   }
   let last;
   function measure(t) {
@@ -132,7 +152,7 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
       for (let k=Math.max(fine(this.t)+1,(end-long)*looks),stop=fine(t);k<=stop;k++) {
         const at = k/(rate*looks);
         gas.run?.(at);
-        if (looks>1) stats.look(home(gas.left(at,x)),1/(rate*looks));
+        if (watching) watch(k);
         if (k%looks===0) observe(k/looks);
       }
       if (trace.length>intervals+1) trace.splice(0,trace.length-intervals-1);
@@ -201,6 +221,7 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
       if (!Number.isFinite(data?.t) || data.t<0 || !Number.isSafeInteger(tick(data.t))) return false;
       if (interacting && !gas.load(data,data.t)) return false;
       stats.load(data.stats,data.t);
+      if (paths) paths = gas.lines();
       last = undefined;
       this.t = data.t;
       trace.length = 0;
@@ -213,7 +234,7 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
       // where they are needed, which for a large free gas is never.
       return {mode,dims,x,count,na,nb,ds,start,...(interacting && gas.places(t)),engine:gas.engine,
         diameter:interacting ? diameter(count,dims,fill) : 0,warming:interacting ? gas.warming : warming,touched,added,
-        extra:interacting ? volumeGain(mode,count,x,fill,dims) : 0,fill,...(interacting && {squares:gas.squares()}),stats:{...stats.frame(),limit,looked:looks>1},trace:[...trace],...measure(t)};
+        extra:interacting ? volumeGain(mode,count,x,fill,dims) : 0,fill,...(interacting && {squares:gas.squares()}),stats:{...stats.frame(),limit,looked:watching},trace:[...trace],...measure(t)};
     },
   };
 }

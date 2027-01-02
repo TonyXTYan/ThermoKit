@@ -305,8 +305,10 @@ $$
 $$
 
 with the binomial chance $P$. Eight points in half a box return every 40
-crossings. Eighty need $10^{22}$. The lab watches for returns 400 times a crossing,
-up to 100 particles. After a change by hand the expected time uses the
+crossings. Eighty need $10^{22}$. Up to 100 particles the lab counts every
+return from the moments at which particles pass the old partition. For points
+these are exact. Solid particles are followed 400 times a crossing, and only one
+that turns twice between two looks can hide a passage. After a change by hand the expected time uses the
 speeds that the gas has then. The time in nitrogen is for a box of 10 cm at 300 K, where
 a crossing takes 0.34 ms. These are returns of the numbers on each side. A return
 of every place and speed, as in Poincaré's theorem, takes far longer.

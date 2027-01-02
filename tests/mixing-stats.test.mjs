@@ -5,6 +5,8 @@ import * as stats from "../js/mixing-stats.js";
 import { mixing } from "../labs/mixing.js";
 import { statistics } from "../labs/mixing-plots.js";
 import { galleryRun } from "../labs/recording.js";
+import { discs, diameter } from "../js/discs.js";
+import { fillOf } from "../js/mixing.js";
 import { randomFrom } from "../labs/kit/run.js";
 
 const near = (a,b,share) => assert.ok(Math.abs(a/b-1)<=share,a+" vs "+b);
@@ -272,5 +274,47 @@ test("heating one of two gases in unequal volumes is told apart in the time betw
       returns += sim.frame().stats.returns;
     }
     near(returns/seeds/200,expected,.06);
+  }
+});
+
+test("every return counts, however brief, and looking far more closely finds no more", () => {
+  const scan = (left,home,T,by) => {
+    let was = true, returns = 0;
+    for (let k=1,n=Math.round(T/by);k<=n;k++) { const now = home(left(k*by)); if (now && !was) returns++; was = now; }
+    return returns;
+  };
+  for (const launch of ["thermal","equal"]) for (const mode of ["same","vacuum"]) {
+    const count = mode==="same" ? 60 : 5, settings = {mode,left:50,count,launch}, T = 4;
+    const sim = expansion(settings,{random:randomFrom(7)}), {start,na} = sim.frame();
+    const left = t => start.u0.reduce((n,u,i)=>{ const s = u+t*start.du[i], p = s-2*Math.floor(s/2); return n+(Math.min(p,2-p)<.5); },0);
+    sim.advance(T);
+    close(sim.frame().stats.returns,scan(left,n=>n===na,T,1e-5),1);
+  }
+  for (const [dims,size] of [[2,1],[3,1]]) {
+    const count = 60, T = 2, settings = {mode:"same",left:50,count,dim:String(dims),collide:"on",size};
+    const sim = expansion(settings,{random:randomFrom(7)});
+    sim.advance(T);
+    const gas = discs({count,na:30,cut:.5,well:0,dims,fill:fillOf(size,dims)},randomFrom(7),"rust");
+    close(gas.d,diameter(count,dims,fillOf(size,dims)));
+    const seen = scan(t=>{ gas.run(t); const [a,b] = gas.left(t,.5); return a+b; },n=>n===30,T,1e-5);
+    near(sim.frame().stats.returns,seen,.03);
+  }
+  // The fastest gas that the brush can make still agrees with the formula.
+  const sim = expansion({mode:"same",left:50,count:100,launch:"equal"},{random:randomFrom(1)});
+  sim.touch({who:Array.from({length:100},(_,i)=>i),by:4});
+  for (let t=0;t<100;t+=5) sim.advance(5);
+  const {stats:s} = sim.frame();
+  near(s.watched/s.returns,10**stats.logReturn("same",100,.5,stats.evenFlux(2))/4,.08);
+});
+
+test("a particle that is drawn at rest gets a direction when all speeds are equal", () => {
+  const seed = 2463401483;
+  assert.equal(randomFrom(seed)(),0);
+  for (const launch of ["equal","thermal"]) for (const collide of ["off","on"]) for (const dim of ["2","3"]) {
+    const run = galleryRun(mixing,{launch,collide,dim},{seed});
+    run.seek(1);
+    const f = {...run.frame,params:run.params};
+    assert.ok(squares(f).every(Number.isFinite));
+    for (const plot of mixing.plots) assert.doesNotMatch(mixing.pictures.chart(f,plot)+JSON.stringify(mixing.info(f,plot)),/NaN|null/);
   }
 });

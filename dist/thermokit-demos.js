@@ -643,6 +643,11 @@ function rustDiscs({count,na,cut,well,d,dims,cells},start) {
     run:run.discs_run,
     kinetic:run.discs_kinetic,
     hits:() => run.discs_hits()>>>0,
+    lines() {
+      const m = memory(), all = new Float64Array(3*count);
+      for (let i=0,k=0,n=0;i<count;i++,k+=7) { all[n++] = m[k]; all[n++] = m[k+2]; all[n++] = m[k+4]; }
+      return all;
+    },
     squares() {
       const m = memory(), v2 = new Float64Array(count);
       for (let i=0,k=0;i<count;i++,k+=7) v2[i] = m[k+2]*m[k+2]+m[k+3]*m[k+3]+m[k+6]*m[k+6];
@@ -911,7 +916,8 @@ function discs(settings,random,engine="js") {
   if (settings.equal) {
     const saved = gas.save(), [,,vx,vy,,,vz] = saved.state;
     for (let i=0;i<count;i++) {
-      const f = Math.sqrt(dims/(vx[i]*vx[i]+vy[i]*vy[i]+(vz ? vz[i]*vz[i] : 0)));
+      const v2 = vx[i]*vx[i]+vy[i]*vy[i]+(vz ? vz[i]*vz[i] : 0), f = v2>0 ? Math.sqrt(dims/v2) : 0;
+      if (!f) { vx[i] = Math.sqrt(dims); continue; } // at rest it has no direction
       vx[i] *= f; vy[i] *= f;
       if (vz) vz[i] *= f;
     }
@@ -926,6 +932,7 @@ function discs(settings,random,engine="js") {
     get energy() { return dims/2*gas.kinetic()-well*gas.save().pairs.length/2/count; },
     get hits() { return past+gas.hits(); },
     squares:() => gas.squares(),
+    lines:() => gas.lines(),
     run:t => gas.run(t),
     left:(t,x) => [gas.left(t,x,0,na),gas.left(t,x,na,count)],
     places:t => gas.places(t),
@@ -1169,6 +1176,12 @@ function jsDiscs({count,na,cut,well,d,dims,cells},start) {
     run, kinetic:() => kinetic(),
     /** Meetings of two hard cores since time 0 or the last load. */
     hits:() => hits,
+    /** The straight path of each disc along the box: its place, its velocity and when it was there. */
+    lines() {
+      const all = new Float64Array(3*count);
+      for (let i=0,n=0;i<count;i++) { all[n++] = x[i]; all[n++] = vx[i]; all[n++] = since[i]; }
+      return all;
+    },
     /** The square of every speed. */
     squares:() => Float64Array.from(vx,(v,i)=>v*v+vy[i]*vy[i]+vz[i]*vz[i]),
     settle(rest,rounds) {
@@ -1300,6 +1313,32 @@ function between(free,L=.5) {
   return L*L*(1/6-16/Math.PI**4*sum);
 }
 
+/** When points that bounce between 0 and 1 pass x after time a and up to b: [time, particle, 1 into the left or −1 out of it]. */
+function passages(x,u0,du,a,b) {
+  const list = [];
+  for (let i=0;i<u0.length;i++) {
+    const v = du[i], s = u0[i]+a*v, e = u0[i]+b*v, lo = Math.min(s,e), hi = Math.max(s,e);
+    // Unfolded, the path is straight and passes x at 2k+x on its way right and at 2k−x on its way left.
+    for (const [c,way] of [[x,-1],[-x,1]]) for (let k=Math.ceil((lo-c)/2);2*k+c<=hi;k++) if (v) list.push([(2*k+c-u0[i])/v,i,v>0 ? way : -way]);
+  }
+  return list.sort((p,q)=>p[0]-q[0]);
+}
+/** The same for solid particles from their straight paths at a and at b: place, velocity and time for each. One that has
+ * turned in between was on its old path until then. */
+function turnings(x,before,after,a,b) {
+  const list = [];
+  const leg = (i,at,v,since,from,to) => {
+    const s = at+v*(from-since), e = at+v*(to-since);
+    if (to>from && (s<x)!==(e<x)) list.push([Math.max(from,Math.min(to,since+(x-at)/v)),i/3,e<x ? 1 : -1]);
+  };
+  for (let i=0;i<after.length;i+=3) {
+    const turn = Math.max(a,after[i+2]);
+    leg(i,before[i],before[i+1],before[i+2],a,turn);
+    leg(i,after[i],after[i+1],after[i+2],turn,b);
+  }
+  return list.sort((p,q)=>p[0]-q[0]);
+}
+
 /** What the mean squared displacement comes to between those walls, from these places between 0 and 1. An even start gives L²/6. */
 const farthest = (places,L=.5) => L*L*(1/12+places.reduce((s,v)=>s+(v-.5)**2,0)/places.length);
 
@@ -1341,12 +1380,12 @@ function collect({count,x,rate,wait}) {
       counts[Math.max(0,Math.min(many-1,Math.floor((left-lo)/width)))]++;
       samples++;
     },
-    /** Whether the gas is as at the start, some `by` after the last look. */
-    look(now,by) {
+    /** Whether the gas is as at the start. */
+    look(now) {
       if (now && !home) returns++;
       home = now;
-      watched += by;
     },
+    watch(by) { watched += by; },
     save:() => ({since,counts:[...counts],returns,watched,home,spread:spread.map(p=>[...p])}),
     load(data,t) {
       const ok = data && Number.isFinite(data.since) && data.since>=0 && data.since<=t && Array.isArray(data.counts) && data.counts.length===many
@@ -1361,13 +1400,13 @@ function collect({count,x,rate,wait}) {
   };
 }
 
-return {logGamma, logBinomial, evenFlux, maxwell, meanSpeed, classes, speedH, chanceH, collisionRate, diffusivity, wander, between, farthest, logReturn, collect};
+return {logGamma, logBinomial, evenFlux, maxwell, meanSpeed, classes, speedH, chanceH, collisionRate, diffusivity, wander, between, passages, turnings, farthest, logReturn, collect};
 })();
 // js/mixing.js
 const module11 = (() => {
 const { flight } = module8;
 const { discs, diameter, excess, filled } = module9;
-const { collect, speedH, diffusivity, farthest } = module10;
+const { collect, speedH, diffusivity, farthest, passages, turnings } = module10;
 
 // Thermodynamic entropy difference in kB, ideal gas in an insulated rigid
 // container. For two filled chambers equal density makes x both the volume
@@ -1426,7 +1465,8 @@ function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2",launc
     }
     // All equally fast, each in the direction that it has.
     if (launch==="equal") for (let i=0;i<count;i++) {
-      const f = Math.sqrt(dims/(du[i]**2+dv[i]**2/4+(dw ? dw[i]**2/4 : 0)));
+      const v2 = du[i]**2+dv[i]**2/4+(dw ? dw[i]**2/4 : 0), f = v2>0 ? Math.sqrt(dims/v2) : 0;
+      if (!f) { du[i] = Math.sqrt(dims); continue; } // at rest it has no direction
       du[i] *= f; dv[i] *= f;
       if (dw) dw[i] *= f;
     }
@@ -1456,9 +1496,27 @@ function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2",launc
   // takes longest where many collisions leave only diffusion.
   const wait = interacting ? Math.max(2,Math.ceil(3/(Math.PI**2*diffusivity(count,diameter(count,dims,fill),fill,dims)))) : 2;
   const stats = collect({count,x,rate,wait});
-  // A few particles return to one side often, and briefly. Look more often for that.
-  const looks = count<=100 ? 8 : 1;
+  // A few particles return to one side often, and briefly. Every passage of the
+  // old partition counts. Solid ones turn between ticks, so follow their paths closely.
+  const watching = count<=100, looks = watching && interacting ? 8 : 1;
   const home = ([la,lb]) => mode==="same" ? la+lb===na : la===na && lb===0;
+  let paths = watching && interacting && gas.lines();
+  function watch(k) {
+    const a = Math.max(stats.since,(k-1)/(rate*looks)), b = k/(rate*looks), was = sides(a);
+    let list;
+    if (interacting) { const now = gas.lines(); list = turnings(x,paths,now,a,b); paths = now; }
+    else list = passages(x,start.u0,start.du,a,b);
+    for (const [,i,way] of list) { was[i<na ? 0 : 1] += way; stats.look(home(was)); }
+    stats.look(home(gas.left(b,x)));
+    stats.watch(b-a);
+  }
+  // How many are on the left at a, from the paths that held then.
+  function sides(a) {
+    if (!interacting) return gas.left(a,x);
+    const n = [0,0];
+    for (let i=0;i<count;i++) if (paths[3*i]+paths[3*i+1]*(a-paths[3*i+2])<x) n[i<na ? 0 : 1]++;
+    return n;
+  }
   // Displacements are measured across the box, where the gas is even from the start.
   let across = gas.places(0).v, from = 0, limit = 1/24;
   function displacement(t) {
@@ -1480,6 +1538,7 @@ function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2",launc
     limit = farthest(across);
     from = t;
     freeH = undefined;
+    if (paths) paths = gas.lines();
   }
   let last;
   function measure(t) {
@@ -1499,7 +1558,7 @@ function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2",launc
       for (let k=Math.max(fine(this.t)+1,(end-long)*looks),stop=fine(t);k<=stop;k++) {
         const at = k/(rate*looks);
         gas.run?.(at);
-        if (looks>1) stats.look(home(gas.left(at,x)),1/(rate*looks));
+        if (watching) watch(k);
         if (k%looks===0) observe(k/looks);
       }
       if (trace.length>intervals+1) trace.splice(0,trace.length-intervals-1);
@@ -1568,6 +1627,7 @@ function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2",launc
       if (!Number.isFinite(data?.t) || data.t<0 || !Number.isSafeInteger(tick(data.t))) return false;
       if (interacting && !gas.load(data,data.t)) return false;
       stats.load(data.stats,data.t);
+      if (paths) paths = gas.lines();
       last = undefined;
       this.t = data.t;
       trace.length = 0;
@@ -1580,7 +1640,7 @@ function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2",launc
       // where they are needed, which for a large free gas is never.
       return {mode,dims,x,count,na,nb,ds,start,...(interacting && gas.places(t)),engine:gas.engine,
         diameter:interacting ? diameter(count,dims,fill) : 0,warming:interacting ? gas.warming : warming,touched,added,
-        extra:interacting ? volumeGain(mode,count,x,fill,dims) : 0,fill,...(interacting && {squares:gas.squares()}),stats:{...stats.frame(),limit,looked:looks>1},trace:[...trace],...measure(t)};
+        extra:interacting ? volumeGain(mode,count,x,fill,dims) : 0,fill,...(interacting && {squares:gas.squares()}),stats:{...stats.frame(),limit,looked:watching},trace:[...trace],...measure(t)};
     },
   };
 }

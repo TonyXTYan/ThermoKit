@@ -71,6 +71,32 @@ export function between(free,L=.5) {
   return L*L*(1/6-16/Math.PI**4*sum);
 }
 
+/** When points that bounce between 0 and 1 pass x after time a and up to b: [time, particle, 1 into the left or −1 out of it]. */
+export function passages(x,u0,du,a,b) {
+  const list = [];
+  for (let i=0;i<u0.length;i++) {
+    const v = du[i], s = u0[i]+a*v, e = u0[i]+b*v, lo = Math.min(s,e), hi = Math.max(s,e);
+    // Unfolded, the path is straight and passes x at 2k+x on its way right and at 2k−x on its way left.
+    for (const [c,way] of [[x,-1],[-x,1]]) for (let k=Math.ceil((lo-c)/2);2*k+c<=hi;k++) if (v) list.push([(2*k+c-u0[i])/v,i,v>0 ? way : -way]);
+  }
+  return list.sort((p,q)=>p[0]-q[0]);
+}
+/** The same for solid particles from their straight paths at a and at b: place, velocity and time for each. One that has
+ * turned in between was on its old path until then. */
+export function turnings(x,before,after,a,b) {
+  const list = [];
+  const leg = (i,at,v,since,from,to) => {
+    const s = at+v*(from-since), e = at+v*(to-since);
+    if (to>from && (s<x)!==(e<x)) list.push([Math.max(from,Math.min(to,since+(x-at)/v)),i/3,e<x ? 1 : -1]);
+  };
+  for (let i=0;i<after.length;i+=3) {
+    const turn = Math.max(a,after[i+2]);
+    leg(i,before[i],before[i+1],before[i+2],a,turn);
+    leg(i,after[i],after[i+1],after[i+2],turn,b);
+  }
+  return list.sort((p,q)=>p[0]-q[0]);
+}
+
 /** What the mean squared displacement comes to between those walls, from these places between 0 and 1. An even start gives L²/6. */
 export const farthest = (places,L=.5) => L*L*(1/12+places.reduce((s,v)=>s+(v-.5)**2,0)/places.length);
 
@@ -112,12 +138,12 @@ export function collect({count,x,rate,wait}) {
       counts[Math.max(0,Math.min(many-1,Math.floor((left-lo)/width)))]++;
       samples++;
     },
-    /** Whether the gas is as at the start, some `by` after the last look. */
-    look(now,by) {
+    /** Whether the gas is as at the start. */
+    look(now) {
       if (now && !home) returns++;
       home = now;
-      watched += by;
     },
+    watch(by) { watched += by; },
     save:() => ({since,counts:[...counts],returns,watched,home,spread:spread.map(p=>[...p])}),
     load(data,t) {
       const ok = data && Number.isFinite(data.since) && data.since>=0 && data.since<=t && Array.isArray(data.counts) && data.counts.length===many
