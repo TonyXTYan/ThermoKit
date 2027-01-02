@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { annotate, labelSet, frameOf, labelModes, ledger, spaces, loopTotals } from "../labs/annotate.js";
+import { annotate, labelSet, frameOf, labelModes, labelsAtFirst, ledger, spaces, loopTotals } from "../labs/annotate.js";
 import { labs } from "../labs/models.js";
 import { Run } from "../labs/kit/run.js";
 import { spatial } from "../labs/spatial.js";
@@ -86,4 +86,8 @@ test("a mode that an engine lacks falls back to its parts", () => {
   assert.deepEqual(labelSet("stirling","nonsense"),["parts"]);
   assert.deepEqual(labelSet("stirling","energy,parts"),["parts","energy"]);
   assert.deepEqual(labelModes("ideal-gas"),[]);
+});
+
+test("every lab opens with all its labels", () => {
+  for (const { name } of labs) assert.deepEqual(labelSet(name,labelsAtFirst(name)),labelModes(name).map(([key]) => key),name);
 });

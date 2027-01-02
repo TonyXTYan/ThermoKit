@@ -135,7 +135,7 @@ volumes, its heat and work, any of them together, or nothing. Volumes are for en
 cylinders. Heat and work add up from the start of the turn in the piston
 engines. In Brayton, Rankine and Refrigeration they are totals for a kilogram
 that goes round the loop. The burner, jets, rocket and vortex tube have parts
-or nothing. Shared links keep the choice, as `labels=volumes`, `labels=parts,energy`
+or nothing. Every lab opens with all of them on. Shared links keep the choice, as `labels=volumes`, `labels=parts,energy`
 or `labels=off`. Point at a setting of the Stirling lab, or tap its name, to read
 what it does.
 In Gas laws, First law and Carnot, **2D** and **3D** separately set
