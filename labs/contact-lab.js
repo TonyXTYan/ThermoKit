@@ -40,7 +40,7 @@ function opening(options) {
 
 export const temperature = define({
   name:"temperature", title:"What is temperature?", tab:"Temperature", stats:true, gas:true,
-  line:"Which way will heat flow? Join two bodies, or hide their temperatures and measure them. More energy does not mean hotter.",
+  line:"Which way will heat flow? Join two bodies and see. More energy does not mean hotter.",
   params:{
     show:choice("Temperatures",[["shown","Shown"],["hidden","Hidden"]],"shown",
       { brings:value => value==="hidden" ? { joined:"off", guess:"no", probe:"off" } : { probe:"off" } }),
