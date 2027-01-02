@@ -2,7 +2,7 @@
 
 ## Find a reference calculation
 
-Gallery IDs 1–37 and batch selectors 1–31 use separate numbering. For
+Gallery IDs 1–41 and batch selectors 1–31 use separate numbering. For
 example, gallery ID 7 is the Brayton cycle and batch selector 7 is memory
 erasure. Run these checks from the repository root. They leave the stored
 values unchanged.
@@ -10,7 +10,7 @@ values unchanged.
 | Calculation | Inputs and reference values | Check |
 |---|---|---|
 | Ideal gas paths and Carnot cycles | [cases.csv](cases.csv) | `python3 oracle/reference.py --check` |
-| [Gallery IDs 1–37](../docs/rust.md#model-rows) | [models.csv](models.csv) has seven input slots and three results per row | `python3 oracle/models.py` |
+| [Gallery IDs 1–41](../docs/rust.md#model-rows) | [models.csv](models.csv) has seven input slots and three results per row | `python3 oracle/models.py` |
 | [Batch 1–14](../docs/quantum-gr-models.md) · Q and R | [Inputs](quantum_gr/cases.json) and [results](quantum_gr/reference.json) | `python3 oracle/quantum_gr/reference.py` |
 | [Batch 15–31](../docs/thermal-fields-models.md) · E, K, F and H | [Inputs](thermal_fields/cases.json) and [results](thermal_fields/reference.json) | `python3 oracle/thermal_fields/reference.py` |
 | Optional stellar checks for R7 | [stellar.csv](quantum_gr/stellar.csv) covers cold gas integrals and stellar surfaces | `python3 oracle/quantum_gr/stellar.py` |

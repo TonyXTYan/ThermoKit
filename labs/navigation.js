@@ -3,7 +3,7 @@ import { thumbnails } from "./thumbnails.js";
 // The picker groups both Brayton views together. Each has a direct
 // link in the gallery, including the burner at its original address.
 const groups = {gas:"Gas",engines:"Engines",statistics:"Stats"};
-const group = lab => lab.stats ? "statistics" : ["ideal-gas","temperature","first-law"].includes(lab.name) ? "gas" : "engines";
+const group = lab => lab.gas ? "gas" : lab.stats ? "statistics" : ["ideal-gas","first-law"].includes(lab.name) ? "gas" : "engines";
 
 export function navigation(experiments, writeView, openLab) {
   const picker = document.querySelector("#lab-picker");

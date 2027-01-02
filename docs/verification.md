@@ -7,10 +7,10 @@ without changing the browser or fetching submodules.
 
 | Method | Coverage | What a pass means |
 |---|---|---|
-| [Lean](lean.md) | 152 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
-| [SymPy](sympy.md) | 209 identities and 170 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
-| [Rust and WebAssembly](rust.md) | 37 calculations across 26 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 170 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
-| [Wolfram Language](../wolfram/README.md) | 79 identities, the same 170 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
+| [Lean](lean.md) | 162 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
+| [SymPy](sympy.md) | 230 identities and 197 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
+| [Rust and WebAssembly](rust.md) | 41 calculations across 26 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 197 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
+| [Wolfram Language](../wolfram/README.md) | 83 identities, the same 197 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
 | [Heat-bath sweeps](rust.md#lattice-sweeps) | 131 grids for Ising and lattice gas | JavaScript, native Rust, scalar WebAssembly and WebAssembly SIMD128 agree exactly. |
 | [WebGL 2](../tests/lattice-gpu.py) | Two heat-bath labs | The software WebGL implementation agrees with the CPU through replay. A forced context loss exercises the CPU fallback. |
 | [Particles of the mixing lab](microstates.md#computation) | Free flight, discs and spheres | Rust and JavaScript agree exactly on every place, velocity and count tried. WebGL 2 draws the same picture but for a few particles at the edge of a pixel. |
@@ -44,7 +44,7 @@ The [parameter table](rust.md#model-rows) gives units and input order.
 | Lab and selected JS tests | Lean | SymPy | Shared calculation |
 |---|---:|---:|---|
 | [Gas laws](../tests/nonideal.test.mjs) | 9 | 21 | Pressure, internal energy and compressibility in 2D and 3D for ideal, van der Waals and truncated virial gases |
-| [Temperature](../tests/contact.test.mjs) | 6 | 10 | Two gas temperatures and total entropy gain during thermal contact at fixed area (2D) or volume (3D) and fixed amounts |
+| [Temperature](../tests/heat-flow.test.mjs) | 16 | 31 | Two gas temperatures and total [entropy gain](../tests/contact.test.mjs) at any part of the transfer and at any time after they are joined, in 2D and 3D. Energy, heat capacity and entropy of a monatomic gas, nitrogen and copper. A two-state paramagnet at positive and negative temperatures. Mean heat and the [chance of backward heat](../tests/chances.test.mjs) in head-on hits. The moving atoms and the live flips are in JavaScript only, and heat from the torch and dry ice is in JavaScript, SymPy and Lean |
 | [First law](../tests/oracle.test.mjs) | 8 | 16 | Heat along two ideal-gas routes, a path by hand with van der Waals attraction and size, a load that changes at once, a stroke between leaking walls, and change in internal energy |
 | [Carnot](../tests/physics.test.mjs) | 4 | 4 | Signed reservoir heats and work in both directions for ideal gas |
 | [Otto and Diesel](../tests/engine.test.mjs) | 3 | 5 | Temperature after heat addition, work and efficiency |

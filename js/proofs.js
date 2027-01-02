@@ -8,6 +8,7 @@ const discs = "07e3cd328d3d5575d251f7809c199419fec078a9";
 const motion = "058f9baff22fd8cbd9da79a5ad867dbf5dbeab1a";
 const flight = "db07f5e943c8988e00b9f1b31f6baea8dafdac81";
 const race = "e3fcd6cf70dc83a34e1180ebe4d47762db90d576";
+const heat = "1c97adc9392ad602b2631e9455e28d1a08768bd9";
 const library = "PhyslibStatisticalMechanics";
 const repository = "physlib_StatisticalMechanics";
 
@@ -44,6 +45,12 @@ export const equations = Object.freeze([
   entry("temperature","equilibrium",tex`T_f=\frac{C_A T_A+C_B T_B}{C_A+C_B}`,
     "Isolated pair at fixed volumes, constant positive heat capacities and a common final temperature.",
     local("Gas",84,"Temperature.equilibrium")),
+  entry("temperature","flow",tex`\frac{d}{dt}(T_A-T_B)=-G\frac{C_A+C_B}{C_AC_B}(T_A-T_B)`,
+    "A link that carries G times the difference, constant heat capacities and no loss to the room.",
+    local("Contact",19,"Temperature.gap_rate",heat)),
+  entry("temperature","made",tex`G(T_A-T_B)(1/T_B-1/T_A)\ge0`,
+    "Positive absolute temperatures and a positive conductance.",
+    local("Contact",59,"Temperature.entropy_made",heat)),
   entry("temperature","kinetic",tex`m\langle v^2\rangle/2=d k_B T/2`,
     "Classical translation in d dimensions with Maxwell velocities, positive mass and temperature.",
     local("Gas",110,"Temperature.kinetic_energy"),

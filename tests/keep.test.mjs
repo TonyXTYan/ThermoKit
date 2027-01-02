@@ -50,7 +50,7 @@ test("a plot that does not follow the path saves its own numbers", () => {
   const spectrum = save("ideal-gas","spectrum"), top = spectrum.rows.reduce((a,b) => b[1]>a[1] ? b : a);
   assert.ok(Math.abs(top[0]*spectrum.frame.gas.T-2898)<2 && Math.abs(top[1]-1)<1e-6);
   assert.equal(save("ideal-gas","corrections").rows[0][0],"Ideal");
-  for (const [plot,column] of [["slope","Entropy change (J/(mol K))"],["equilibrium","Share of energy in B (%)"],["atoms","Speed (km/s)"]]) assert.ok(save("temperature",plot).columns.includes(column));
+  for (const [plot,column] of [["time","Temperature (K)"],["slope","Entropy change (J/(mol K))"],["equilibrium","Share of the energy in B (%)"],["atoms","Speed (km/s)"]]) assert.ok(save("temperature",plot).columns.includes(column),plot);
   const gases = save("combustion","products"), { burn } = gases.frame.path;
   assert.equal(gases.rows.find(row => /CO/.test(row[0]))[1],burn.products.CO2);
   const outlet = save("combustion","outlet").rows, last = outlet.at(-1);
