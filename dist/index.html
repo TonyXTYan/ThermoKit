@@ -14652,19 +14652,25 @@ const upright = { ...energies, t:["Temperature","T","Temperature"] }, floor = 25
 const valueOf = { f:"f", u:"u", h:"h", g:"g", t:"T" };
 function sheet(path, which) {
   const key = valueOf[which], { energy, entropy } = counted(path), at = t => { const it = energiesOf(path.at(t),path,t); return [it.s,it[key]]; };
-  const apart = path.cycle==="vortex", legs = apart ? [] : path.kinds.map((_,i) => Array.from({length:65},(_,j) => at(i+j/64)));
+  const apart = path.cycle==="vortex", fine = path.kinds[0]==="intake" ? 180 : 64, legs = apart ? [] : path.kinds.map((_,i) => Array.from({length:fine+1},(_,j) => at(i+j/fine)));
   const points = apart ? Object.entries(outletsOf(path)).map(([name,it]) => [name,[it.s,which==="t" ? path[name] : it[key]]]) : [];
-  const dome = (path.dome ?? []).filter(s => s.v!==undefined || key==="h" || key==="g" || key==="T").map(s => { const it = energiesOf(s,path); return [it.s,it[key]]; });
+  // The tables have no volume close to the critical point, which U and F need.
+  const needs = key==="u" || key==="f", full = path.dome ?? [], known = s => !needs || s.v!==undefined, place = s => { const it = energiesOf(s,path); return [it.s,it[key]]; };
+  const gap = full.findIndex(s => !known(s)), sides = gap<0 ? [full] : [full.slice(0,gap),full.slice(gap).filter(known)], domes = sides.map(side => side.map(place)), dome = domes.flat();
   const all = [...legs.flat(),...points.map(([,p]) => p),...dome];
   const x = axis(all.map(p => p[0]),left,right), y = axis(all.map(p => p[1]),floor,top), point = ([s,e]) => [x.position(s),y.position(e)];
   const grid = `<g stroke="var(--grid)" fill="none">${x.ticks.map(([px]) => `<path d="M${px} ${top}V${floor}"/>`).join("")}${y.ticks.map(([py]) => `<path d="M${left} ${py}H${right}"/>`).join("")}</g>
     <g font-size="15" fill="currentColor">${x.ticks.map(([px,n]) => text(px,floor+18,minus(String(n)))).join("")}${y.ticks.map(([py,n]) => text(left-9,py+5,minus(String(n)),"end")).join("")}</g>
-    <g font-size="17" fill="${ink}">${text((left+right)/2,floor+42,`Entropy S (${entropy})`)}<g transform="translate(17 ${(top+floor)/2}) rotate(-90)">${text(0,0,`${upright[which][1]} (${which==="t" ? "K" : energy})`)}</g></g>
+    <g font-size="17" fill="${ink}">${text((left+right)/2,floor+42,`Entropy S (${entropy})`)}<g transform="translate(14 ${(top+floor)/2}) rotate(-90)">${text(0,0,`${upright[which][1]} (${which==="t" ? "K" : energy})`)}</g></g>
     <path d="M${left} ${top}V${floor}H${right}" stroke="var(--edge)" fill="none"/>
-    ${dome.length ? `<path class="saturation" d="M${dome.map(point).join("L")}" stroke="${soft}" opacity=".8" stroke-dasharray="5 4" stroke-width="2" fill="none"/>` : ""}`;
+    ${dome.length ? `<path class="saturation" d="${domes.map(side => "M"+side.map(point).join("L")).join("")}" stroke="${soft}" opacity=".8" stroke-dasharray="5 4" stroke-width="2" fill="none"/>` : ""}`;
   const strokes = legs.map((leg,i) => {
-    const a = path.at(i), b = path.at(i+1-1e-9), heat = path.cycle==="staged-combustion" ? b.released-a.released : b.Q-a.Q, drawn = leg.map(point);
-    return `<g class="process-leg" color="${Math.abs(heat)<1e-6 ? soft : heat>0 ? warm : cool}"><path d="M${drawn.join("L")}" stroke="currentColor" stroke-linejoin="round" fill="none"/>${arrow(drawn)}</g>`;
+    const heat = part => { const s = path.at(Math.min(4,i+part)); return path.cycle==="staged-combustion" ? s.released : s.Q; }, drawn = leg.map(point);
+    const tone = (a,b) => { const q = heat(Math.min(b,1-1e-9))-heat(a); return Math.abs(q)<1e-6*Math.max(1,Math.abs(path.heat ?? path.Qhot ?? 1)) ? soft : q>0 ? warm : cool; };
+    // Within a stroke the fuel may burn for a part of the time only.
+    let runs = "", from = 0, colour = tone(0,1/fine);
+    for (let j=1;j<=fine;j++) { const next = j<fine ? tone(j/fine,(j+1)/fine) : ""; if (next!==colour) { runs += `<path d="M${drawn.slice(from,j+1).join("L")}" stroke="${colour}" stroke-linejoin="round" fill="none"/>`; from = j; colour = next; } }
+    return `<g class="process-leg" color="${tone(0,1)}">${runs}${arrow(drawn)}</g>`;
   });
   return { grid, point, strokes, points };
 }
@@ -14683,7 +14689,7 @@ function statePlot({ path, gas, leg, t, still }, which = "f") {
     const spot = Object.fromEntries(points.map(([name,p]) => [name,point(p)])), colour = { inlet:ink, hot:warm, cold:cool }, chosen = on<2 ? "inlet" : on===2 ? "hot" : "cold";
     const name = { inlet:"Supply", hot:"Hot outlet", cold:"Cold outlet" };
     return `${reading}${grid}${["hot","cold"].map(out => `<path d="M${spot.inlet}L${spot[out]}" stroke="${colour[out]}" stroke-width="2" stroke-dasharray="4 5" fill="none"/>`).join("")}
-      ${points.map(([id]) => { const [px,py] = spot[id], right = px>300, under = id==="hot"; return `${id===chosen ? `<circle class="process-marker" cx="${px}" cy="${py}" r="13" fill="${colour[id]}" opacity=".2"/>` : ""}<circle cx="${px}" cy="${py}" r="6" fill="${colour[id]}" stroke="var(--paper)" stroke-width="2"/>${text(px+(right ? -13 : 13),py+(under ? 24 : -13),name[id],right ? "end" : "start",`font-size="16" fill="${ink}"`)}`; }).join("")}`;
+      ${points.map(([id]) => { const [px,py] = spot[id], right = px>300, under = id==="hot" ? py<floor-34 : py<top+24; return `${id===chosen ? `<circle class="process-marker" cx="${px}" cy="${py}" r="13" fill="${colour[id]}" opacity=".2"/>` : ""}<circle cx="${px}" cy="${py}" r="6" fill="${colour[id]}" stroke="var(--paper)" stroke-width="2"/>${text(px+(right ? -13 : 13),py+(under ? 24 : -13),name[id],right ? "end" : "start",`font-size="16" fill="${ink}"`)}`; }).join("")}`;
   }
   return `${reading}${grid}${strokes.map((svg,i) => `<g stroke-width="${i===on && at<=4 ? 5 : 2.4}">${svg}</g>`).join("")}
     <circle cx="${x}" cy="${y}" r="13" fill="${warm}" opacity=".15"/><circle class="process-marker" cx="${x}" cy="${y}" r="6" fill="${warm}" stroke="var(--paper)" stroke-width="2"/>`;
