@@ -74,6 +74,8 @@ def check_first_law(page, address):
     def joules(text):
         return [float(n.replace("−", "-")) for n in re.findall(r"(−?[0-9.]+) J", text)]
 
+    before = page.viewport_size
+    page.set_viewport_size({"width": 1366, "height": 768})
     page.goto(address + "#first-law?t=2")
     page.wait_for_selector(".energy-bands")
     assert page.text_content("#equation") == "ΔU = Q − W"
@@ -137,12 +139,12 @@ def check_first_law(page, address):
     export_action(page, "#share")
     link = page.input_value("article input")
     page.keyboard.press("Escape")
-    before = page.inner_text("#energy")
+    balance = page.inner_text("#energy")
     page.click("#reset")
     assert page.is_disabled("#play")
     page.goto(link)
     page.wait_for_selector("#chart .goal")
-    assert page.inner_text("#energy") == before
+    assert page.inner_text("#energy") == balance
     page.goto(address + "#first-law?route=hand&steps=v24,t1200")
     page.wait_for_selector("#chart .goal")
     assert "You are there" in page.inner_text("#caption")
@@ -152,6 +154,7 @@ def check_first_law(page, address):
     page.click('#pace [value="10"]')
     page.wait_for_function("document.querySelector('#time').value === '2'", timeout=3000)
     page.click('#pace [value="1"]')
+    page.set_viewport_size(before)
 
 
 def check_apparatus(page):
