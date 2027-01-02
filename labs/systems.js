@@ -39,7 +39,7 @@ export const systems = [
   {
     name: "four-stroke", tab: "Four-stroke", compact: "Petrol & diesel", title: "Four-stroke combustion", fluid: "Ideal air",
     line: "A spark ignites the petrol (gasoline) and air mixture. Diesel fuel ignites when sprayed into hot compressed air.",
-    phases: ["Intake","Compress","Power","Exhaust"], plots: ["timing","pv"],
+    phases: ["Intake","Compress","Power","Exhaust"], plots: ["timing","pv","ts","potential","lost"],
     calculate: fourStroke, pictures: {chart:fourStrokePlot},
     params: {
       cycle: choice("Fuel", [["petrol","Petrol"],["diesel","Diesel"]], "petrol", {
@@ -93,14 +93,14 @@ export const systems = [
   {
     name: "brayton", tab: "Brayton", title: "Brayton gas turbine", fluid: "Ideal air",
     line: "Follow air through the turbine cycle. Switch to Burner to see how the fuel and air ratio set the turbine inlet temperature.",
-    phases: ["Compress", "Burn", "Expand", "Exhaust"], plots: ["ts", "pv"],
+    phases: ["Compress", "Burn", "Expand", "Exhaust"], plots: ["ts", "pv", "potential", "lost"],
     calculate: brayton, pictures: { chart: processPlot }, params: air,
     prompt: "Raise the pressure ratio. Watch the compressor outlet narrow. How much of the turbine’s work now drives the compressor?",
   },
   {
     name: "combustion", tab: "Burner", compact: "Brayton burner", title: "Brayton burner", fluid: "Dry air", steady: true,
     line: "Burn methane or hydrogen in one kilogram of air. Increase the air ratio to dilute the fuel and lower the outlet temperature.",
-    plots: ["products", "outlet"], calculate: brayton,
+    plots: ["products", "outlet", "ts", "potential", "lost"], calculate: brayton,
     pictures: { chart: (frame, plot) => plot === "products" ? productsChart(frame) : burnerChart(frame) },
     params: { ...air, fuel: { ...fuel, when: () => false }, turbine: { ...turbine, when: () => false } },
     prompt: "Switch fuels at the same air ratio. Compare carbon dioxide and water in the exhaust, then follow the hot gas through the turbine.",
@@ -108,7 +108,7 @@ export const systems = [
   {
     name: "ramjet", tab: "Ramjet", title: "Ramjet", fluid: "Ideal air", propulsion: true,
     line: "Flight supplies the compression. Follow air as it slows in the diffuser, heats in the burner and accelerates out of the nozzle.",
-    phases: ["Flight", "Diffuser", "Burner", "Nozzle"], plots: ["energy", "pressure"],
+    phases: ["Flight", "Diffuser", "Burner", "Nozzle"], plots: ["energy", "pressure", "ts", "potential", "lost"],
     calculate: ramjet, pictures: { chart: ramjetChart },
     params: {
       mach: control("Flight Mach number", 1, 4, .1, 2, ""),
@@ -120,7 +120,7 @@ export const systems = [
   {
     name: "staged-combustion", tab: "Rocket", compact: "Staged rocket", title: "Staged-combustion rocket", fluid: "Methane and oxygen", propulsion: true,
     line: "The rocket carries its own oxygen. Hot gas drives the pumps through turbines, then enters the main chamber to finish burning.",
-    phases: ["Pump", "Preburn", "Turbine", "Chamber"], plots: ["routing", "release"],
+    phases: ["Pump", "Preburn", "Turbine", "Chamber"], plots: ["routing", "release", "potential"],
     calculate: staged, pictures: { chart: rocketChart },
     params: {
       variant: choice("Cycle", [["fuel","Fuel-rich"],["oxidiser","Oxidiser-rich"],["full","Full flow"]], "full"),
@@ -132,7 +132,7 @@ export const systems = [
   {
     name: "rankine", tab: "Rankine", title: "Rankine steam turbine", fluid: "Water",
     line: "Follow water through a steam power plant. Tap the boiler to see the water boil at constant temperature.",
-    phases: ["Pump", "Boil", "Expand", "Condense"], plots: ["ts", "ph"],
+    phases: ["Pump", "Boil", "Expand", "Condense"], plots: ["ts", "ph", "potential", "lost"],
     calculate: rankine, pictures: { chart: processPlot },
     params: {
       boiler: control("Boiling point", 160, 300, 5, 250, "°C"),
@@ -145,7 +145,7 @@ export const systems = [
   {
     name: "refrigeration", tab: "Refrigeration", title: "Vapour compression", fluid: "R134a",
     line: "The same loop cools one space and warms another. Follow R134a through the compressor, condenser, valve and evaporator.",
-    phases: ["Compress", "Condense", "Valve", "Evaporate"], plots: ["ph", "ts"],
+    phases: ["Compress", "Condense", "Valve", "Evaporate"], plots: ["ph", "ts", "potential", "lost"],
     calculate: refrigeration, pictures: { chart: processPlot },
     params: {
       task: choice("Useful output", [["cooling","Refrigerator · cooling"],["heating","Heat pump · heating"]], "cooling"),
@@ -158,7 +158,7 @@ export const systems = [
   {
     name: "vortex", tab: "Vortex tube", title: "Ranque–Hilsch vortex tube", fluid: "Dry air",
     line: "One stream of compressed air splits into hot and cold air with no moving rotor. Drag the valve left for more cold air or right for less.",
-    phases: ["Inlet", "Swirl", "Hot end", "Cold core"], plots: ["outlets", "cooling"],
+    phases: ["Inlet", "Swirl", "Hot end", "Cold core"], plots: ["outlets", "cooling", "ts", "potential", "lost"],
     calculate: vortex, pictures: { chart: separationChart },
     params: {
       split: control("Cold fraction by mass", 10, 90, 1, 50, "%"),

@@ -151,6 +151,7 @@ illustrate the cycle calculations and cannot be used to size real hardware.
 Each engine guide links to design examples. Read about the mechanisms and
 their limits in [piston engines](docs/piston-designs.md), [gas turbines and
 propulsion](docs/propulsion-designs.md) and [steam power and cooling](docs/thermal-designs.md).
+[Energy, entropy and lost work](docs/energy-plots.md) explains the two plots that these labs share.
 
 **First law** starts automatically and holds at the end. The cycles repeat.
 Toggle **Repeat** beside the timeline to change this. Dragging the timeline or

@@ -12,6 +12,7 @@ import { flywheelChart } from "./flywheel.js";
 import { cameraState, projectionCamera } from "./space.js";
 import { energyColours } from "./energy-bands.js";
 import { spatial, isSolid } from "./spatial.js";
+import { sharedPlot } from "./energy-ui.js";
 
 const off = value => ["off", "false", "0", "no", "flat"].includes(String(value));
 const start = demo => demo === gas ? 1 : demo.steady ? 2 : 0;
@@ -27,8 +28,8 @@ function settings(demo, values) {
   if (demo.slide) ({ params, time } = demo.slide(params,time == null ? null : +time));
   const name = picture === "chart" || picture === "plot" ? plot ?? demo.plots?.[0] ?? "pv"
     : picture ?? plot ?? "stage";
-  const plots = demo.plots ?? (demo === machine ? ["pv", "ts", "flywheel"]
-    : ["pv", ...(demo === first ? ["energy"] : []), "speeds", "spectrum", "corrections", ...(demo === engine ? ["ts"] : [])]);
+  const plots = demo.plots ?? (demo === machine ? ["pv", "ts", "potential", "lost", "flywheel"]
+    : ["pv", ...(demo === first ? ["energy"] : []), "speeds", "spectrum", "corrections", ...(demo === engine ? ["ts", "potential", "lost"] : [])]);
   if (name !== "stage" && !(name === "card" && demo.pictures.card) && !plots.includes(name)) throw new RangeError(`Unknown picture for ${demo.name}: ${name}`);
   return {
     params: settle(demo, params), theme, picture: name, time: time == null ? null : +time,
@@ -88,7 +89,7 @@ function pictureOf(run, options, seconds) {
   if (picture === "spectrum") return spectrumChart(frame.gas);
   if (picture === "corrections") return correctionChart(frame.gas);
   if (picture === "flywheel") return flywheelChart(frame);
-  return demo.pictures.chart(frame, demo.system ? picture : picture === "ts");
+  return demo.pictures.chart(frame, demo.system || sharedPlot(demo.name,picture) ? picture : picture === "ts");
 }
 
 // Resolve the page palette before handing SVG to librsvg. A unique prefix

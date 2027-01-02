@@ -10,6 +10,7 @@ import { energyChart } from "./energy-chart.js";
 import { engineCycle } from "../js/engine.js";
 import { temperature } from "./contact-lab.js";
 import { systems } from "./systems.js";
+import { withEnergies } from "./energy-ui.js";
 import { isSolid, sideView } from "./spatial.js";
 import { crankTimeline } from "./machine.js";
 import { chamber, carnotCapacity } from "./chamber.js";
@@ -115,7 +116,7 @@ export const first = define({
 export const engine = define({
   name: "carnot", title: "Carnot engine", tab: "Carnot",
   line: "Follow the cycle, then reverse it to pump heat from cold to hot.",
-  pictures, clock: clock(4),
+  pictures: { ...pictures, chart: withEnergies("carnot",chart) }, clock: clock(4),
   params: {
     ...gasSettings,
     mode: choice("Machine", [["engine", "Heat engine"], ["fridge", "Refrigerator"], ["pump", "Heat pump"]], "engine"),
@@ -138,7 +139,7 @@ export const engine = define({
 export const machine = define({
   name: "engines", title: "Piston engines", tab: "Otto & Diesel",
   line: "Compare Otto and Diesel cycles with ideal air. Change the flywheel inertia and watch the shaft speed.",
-  pictures: { stage: sideView({ name: "engines", title: "Piston engines", phases: ["Compress","Heat","Expand","Cool"] }), chart }, clock: clock(4),
+  pictures: { stage: sideView({ name: "engines", title: "Piston engines", phases: ["Compress","Heat","Expand","Cool"] }), chart: withEnergies("engines",chart) }, clock: clock(4),
   params: {
     cycle: choice("Cycle", [["otto", "Otto"], ["diesel", "Diesel"]], "otto"),
     compression: range("Compression ratio", [6, 20, 0.1], 10, { unit: "×" }),
@@ -153,7 +154,7 @@ export const machine = define({
 });
 
 const processLabs = systems.map(spec => define({
-  ...spec, system: true, pictures: isSolid(spec.name) ? { stage: sideView(spec), ...spec.pictures } : spec.pictures, clock: clock(4),
+  ...spec, system: true, pictures: { ...(isSolid(spec.name) ? { stage: sideView(spec) } : {}), ...spec.pictures, chart: withEnergies(spec.name,spec.pictures.chart) }, clock: clock(4),
   simulate(params) {
     if (params.physics==="real" && cranked(params.drive)) return new LiveEngine(params,spec.calculate);
     const path = spec.calculate(params);

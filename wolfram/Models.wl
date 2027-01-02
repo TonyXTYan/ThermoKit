@@ -63,7 +63,7 @@ magnets[gap_, t_] := Module[{x = N[Rationalize[gap/t,0],50]},
    carry heat from B to A as a sum over coins, and what a packet does on its way from A to B. *)
 hits[ta_, tb_, ma_, mb_, n_, packet_] := Module[{k = 1380649/100000000, s, a, b, x, total},
   If[!IntegerQ[Round[n]] || TrueQ[n < 1 || n > 1000], Return[$Failed]];
-  {a,b} = k Rationalize[{ta,tb},0];
+  {a,b} = k {Rationalize[ta,0], Rationalize[tb,0]};
   s = 4 Rationalize[ma,0] Rationalize[mb,0]/(Rationalize[ma,0]+Rationalize[mb,0])^2;
   x = N[(1 - s (a-b)/Sqrt[s^2 (a-b)^2 + 4 s a b])/2, 60];
   total = 2 Round[n] - 1;
