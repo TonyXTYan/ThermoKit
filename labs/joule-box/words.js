@@ -12,6 +12,7 @@ export const TOOL_WORDS = {
   blow: ["Lets air in, up to 20 atm.", "The pressure only builds up where the gas can’t get away. In the open it makes a wind."],
   suck: ["Pumps gas out, down to a twentieth of an atmosphere.", "Water boils at room temperature when enough of it is gone."],
   t: ["Put it on a square to follow its temperature in the graph.", "Drag it to move it. Drop it outside the box to take it away."],
+  erase: ["Rubs out what is under it and leaves air. A press on a sensor takes that away.", "Undo brings it back."],
   p: ["Put it in gas or in still liquid to follow the pressure.", "In a solid it reads nothing."],
 };
 /** The materials, in the same way. */
@@ -37,11 +38,12 @@ export const INK_WORDS = {
   hydrogen: [`A very light gas. Catches fire at about ${C(gases[H2].ignites, 5)}, and burns to water.`, "It fills only squares that are free."],
   plate: ["Heats or cools what stands on it, with the power that the Hot plate slider sets."],
   wall: ["Lets nothing through, heat included."],
-  air: ["Rubs out what is there and leaves air."],
 };
 /** The settings, by what stands beside them. */
 export const SETTING_WORDS = {
-  Brush: ["How wide the brush is. Materials, heat and air each keep a width of their own."],
+  Shape: ["What the brush reaches: a circle, a rectangle, or all of one kind that hangs together with the square you press.", "It works for materials, the eraser, heat and air. The outline in the picture shows it before you press."],
+  Brush: ["How wide the brush is. Materials, heat and air each keep a size of their own."],
+  Height: ["How high the rectangle is."],
   Strength: ["How much the brush gives or takes in a second, shared out over all that is under it."],
   "Heat clock": ["How much faster heat moves than things fall. At 1× both are to scale, and a kettle takes as long as in a kitchen.", "It slows down by itself while much steam forms."],
   "Hot plate": ["The power of all hot plates and heaters in the box. Below zero they cool."],
