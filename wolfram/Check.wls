@@ -35,6 +35,11 @@ expected = N[3 ThermoKit`Private`gasR Log[1 + 10^-16/(4 300 (300+10^-8))]/2,40];
 check["Nearly equal temperatures", Abs[near/expected - 1] < 10^-5];
 zero["First law path area", With[{q=ThermoKit`LabResult[2,{n,t,v,d,p,x}]},
   q[[1]]-q[[2]]-n ThermoKit`Private`gasR t (p-1) (x-1)]];
+(* By hand: the work of the insulated piston is the integral of P, and the books balance. *)
+zero["Work of an insulated piston", With[{t1=t0 ((v0-b)/(v-b))^(2/3)},
+  D[ThermoKit`LabResult[33,{t0,v0,v,t2,3,a,b}][[2]],v]-
+    ThermoKit`Private`gasR t1/(v-b)+a/v^2]];
+zero["First law by hand", {1,-1,-1}.ThermoKit`LabResult[33,{t0,v0,v,t2,2,a,b}]];
 zero["Carnot heat pump", hot/(hot-cold) - cold/(hot-cold) - 1];
 zero["Otto rejection", 5/12 ((300 k + q/(5/12))/k-300)-q/k];
 (* For constant-pressure heating the post-burn expansion ratio is reduced

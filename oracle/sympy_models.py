@@ -39,6 +39,16 @@ def _paths(n, temp, size, dim, p, v, _):
             temp*(cp*(v-1) + cv*v*(p-1)), cv*temp*(p*v-1))
 
 
+def _by_hand(start, size, last, end, dim, a, b):
+    # One mole of a van der Waals gas. T (V-b)^(2/d) is constant while the insulated
+    # piston moves. Then the piston is locked and heat changes T alone.
+    cv = dim*R_MOLAR/2
+    middle = start*((size-b)/(last-b))**(2/dim)
+    heat = cv*(end-middle)
+    work = cv*(start-middle) - a*(1/size-1/last)
+    return heat, work, cv*(end-start) + a*(1/size-1/last)
+
+
 def _carnot(n, hot, cold, ratio, initial_size, reverse, dim):
     # T V^(2/d) constant on both ideal gas adiabats. Derive the heat
     # on each isotherm via its two corner volumes.
@@ -415,6 +425,7 @@ MODELS = {
     27: _discs,
     28: _pancake, 29: _syringes,
     30: _driven("gamma"), 31: _driven("pancake"), 32: _driven("syringes"),
+    33: _by_hand,
 }
 
 
@@ -426,7 +437,7 @@ def evaluate(model_id: int, params: list[str]):
     flags = {3: 5, 4: 0, 5: 0, 7: 3, 8: 0}
     if model_id in flags and inputs[flags[model_id]] not in (0, 1):
         raise ValueError("Expected a binary flag")
-    dimensions = {1: 3, 2: 3, 3: 6, 15: 5, 27: 5}
+    dimensions = {1: 3, 2: 3, 3: 6, 15: 5, 27: 5, 33: 4}
     if model_id in dimensions and inputs[dimensions[model_id]] not in (2, 3):
         raise ValueError("Expected two or three dimensions")
     values = MODELS[model_id](*inputs)
