@@ -21,7 +21,7 @@ export const pancakeVolumes = {
   powerHead: size(bore, powerGap), duct: size(hole, plate),
 };
 // Plate temperatures in kelvin, and the inertia of the wheel in kg·cm².
-export const pancakeLimits = { hot: [305,400], cold: [265,300], inertia: [2,8] };
+export const pancakeLimits = { hot: [265,400], cold: [265,400], inertia: [2,8] };
 export function pancakeStirling({ warm=360, cool=293, lead=90, disc:wheel=4, regeneration=80 } = {}) {
   return openEngine({ drive:"pancake", radius, powerRod, displacerRod, rpm:300 }, pancakeVolumes,
     { hot:warm, cold:cool, lead, inertia:wheel, regeneration }, pancakeLimits);

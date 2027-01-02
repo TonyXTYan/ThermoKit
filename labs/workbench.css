@@ -181,7 +181,8 @@ dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty
 #gallery-grid a:hover { border-color:var(--soft); background:var(--well) }
 #gallery-grid a[aria-current] { color:var(--blue); border-color:currentColor; font-weight:700; box-shadow:inset 0 0 0 1px }
 [data-large-text=true] #gallery-grid a { font-size:18px }
-html:has(#gallery[open]) .stage * { animation-play-state:paused }
+/* With :has here the browser would look at all of the drawing again in every frame. */
+[data-gallery] .stage * { animation-play-state:paused }
 @media(max-width:700px) {
   #gallery { width:100%; height:100%; max-width:100%; max-height:100dvh; border:0; border-radius:0 }
   .gallery-head { flex-wrap:wrap; padding:10px 14px; gap:6px }

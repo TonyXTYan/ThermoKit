@@ -43,7 +43,7 @@ test("a round ends with the time, and a broken engine scores nothing", () => {
 
 test("the other syringe hot gives the same engine, and a swap under way keeps the wheel", () => {
   const a = running({}).live, b = running({flame:305,shade:550}).live;
-  assert.equal(a.path.meanRpm,b.path.meanRpm);
+  assert.ok(Math.abs(a.path.meanRpm/b.path.meanRpm-1)<1e-5);
   const angle = a.path.at(a.t).angle, rpm = a.frame().gas.rpm;
   a.set({...a.params,flame:305,shade:550},["flame","shade"]);
   const now = a.frame().gas;

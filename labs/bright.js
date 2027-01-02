@@ -83,7 +83,7 @@ export function brightLayer(svg, tell, { gpu = globalThis.navigator?.gpu, media 
   // Lies over the drawing. Measured only when sizes change, since that costs time.
   const measure = () => {
     // Light can go well beyond the drawing, but must not make the page wider.
-    const own = svg.getBoundingClientRect(), b = box.getBoundingClientRect(), scale = globalThis.devicePixelRatio || 1;
+    const own = svg.getBoundingClientRect(), b = box.getBoundingClientRect(), scale = 1; // the light has no fine detail
     const left = Math.max(0,own.left-beyond), top = own.top-beyond, width = Math.min(document.documentElement.clientWidth,own.right+beyond)-left, a = { left, top, width, height:own.height+2*beyond };
     const size = [Math.max(1,Math.round(a.width*scale)),Math.max(1,Math.round(a.height*scale))], { a:zoom, e, f } = svg.getScreenCTM();
     Object.assign(layer.canvas,{ width:size[0], height:size[1] });

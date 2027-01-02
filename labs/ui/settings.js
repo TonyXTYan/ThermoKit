@@ -1,4 +1,4 @@
-import { buttonsOf } from "./choices.js";
+import { buttonsOf, optionsOf } from "./choices.js";
 
 // The rows of the settings panel. Every lab gets its rows from here. A row has a name,
 // its value at the right, and a field under them. `help` is the name that the hover
@@ -18,7 +18,7 @@ export const numberRow = ({ id, label, step, unit="", says, data="", most, scale
 // One of a few, as a menu or as buttons in a row. Buttons are what Tony prefers. `stacked`
 // puts each on a line of its own, for long names.
 export const menuRow = ({ id, label, options, ...more }) => `${open(more)}<div><label for="${id}">${label}</label><output for="${id}"></output></div>${
-  after(more,`<select id="${id}">${options.map(([value,name]) => `<option value="${value}">${name}</option>`).join("")}</select>`)}</div>`;
+  after(more,`<select id="${id}">${optionsOf(options)}</select>`)}</div>`;
 export const buttonRow = ({ id, label, options, stacked=false, ...more }) => `${open(more)}<div><span id="${id}-title">${label}</span></div>${
   after(more,`<div id="${id}" class="choices${stacked ? " stacked" : ""}" role="group" aria-labelledby="${id}-title">${buttonsOf(options)}</div>`)}</div>`;
 

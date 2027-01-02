@@ -37,8 +37,9 @@ export function spaces(path, gas, leg) {
     return { hot:all*(1-share), cold:all*share, power:0, all };
   }
   // The air that the model counts in the power cylinder has the cold temperature.
-  const power = path.drive==="syringes" ? 0 : m*gas.powerMass*.287*path.cold/gas.P;
-  return { hot:m*gas.vHot, cold:m*gas.vCold-power, power, all };
+  // With the sides swapped it has the hot one.
+  const near = path.swapped ? path.hot : path.cold, power = path.drive==="syringes" ? 0 : m*gas.powerMass*.287*near/gas.P;
+  return { hot:m*gas.vHot-(path.swapped ? power : 0), cold:m*gas.vCold-(path.swapped ? 0 : power), power, all };
 }
 
 function stirlingNotes({path,gas,leg}, at) {
@@ -47,18 +48,18 @@ function stirlingNotes({path,gas,leg}, at) {
   const energy = (name,x,tone,point) => [`${name} · ${small ? room(figure(1000*x,1),6)+" mJ" : room(figure(x,1),6)+" J"}`,tone,point];
   const volumes = {
     hot:air(syringes ? "Hot syringe" : "Hot space",v.hot,hot,at.hot), all:air("Total",v.all,ink),
-    cold:air(syringes ? "Cold syringe and tube" : "Cold space",v.cold,cold,at.cold), power:air("Power cylinder",v.power,cold,at.power),
+    cold:air(syringes ? "Cold syringe and tube" : "Cold space",v.cold,cold,at.cold), power:air("Power cylinder",v.power,path.swapped ? hot : cold,at.power),
   };
   const turn = {
     in:energy("Heat in",e.heatIn,hot,at.source ?? at.hot), out:energy("Heat out",e.heatOut,cold,at.sink ?? at.cold),
     work:energy("Work done",e.work,ink,at.work), held:energy("Regenerator",e.held,ink,at.regenerator),
   };
-  const order = path.drive==="gamma" || path.drive==="pancake" ? ["held","work","in","out"] : path.swapped ? ["in","work","out","held"] : ["out","work","in","held"];
+  const order = path.drive==="gamma" || path.drive==="pancake" ? path.swapped ? ["held","work","out","in"] : ["held","work","in","out"] : path.swapped ? ["in","work","out","held"] : ["out","work","in","held"];
   // From the corner that is left, a line to the matrix would cross the engine.
   if (order.at(-1)==="held") turn.held.pop();
   const pick = (notes,order) => order.map(key => notes[key]);
   return {
-    volumes:pick(volumes,{gamma:["power","all","hot","cold"],pancake:["cold","power","hot","all"]}[path.drive] ?? (path.swapped ? ["hot","all","cold"] : ["cold","all","hot"])),
+    volumes:pick(volumes,(path.swapped ? {gamma:["power","all","cold","hot"],pancake:["hot","power","cold","all"]} : {gamma:["power","all","hot","cold"],pancake:["cold","power","hot","all"]})[path.drive] ?? (path.swapped ? ["hot","all","cold"] : ["cold","all","hot"])),
     energy:pick(turn,order),
   };
 }

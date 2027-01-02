@@ -1,6 +1,6 @@
 import { scene, rpmText, circle, isoPitch, repeat, ink, soft, paper, wall, hot, cold } from "./space.js";
 import { syringes } from "../js/syringes.js";
-import { runningGear, callout, stageOf } from "./running-gear.js";
+import { runningGear, callout, stageOf, sideName } from "./running-gear.js";
 import { matrixCell } from "./piston-response.js";
 import { shards } from "./shards.js";
 import { lit } from "./bulb.js";
@@ -88,8 +88,8 @@ export function syringeSpace(f) {
   const spots = { flames, hot:place("hot"), cold:place("cold"), regenerator:[bend,middle,0],
     source:[lamp,depthOf("hot"),ground+34], sink:[closed+40,depthOf("cold"),0], work:[0,4,0], bulb:[bulbAt,10*k,c], rim, backwards:!!swapped,
     torch:[closed+34,depthOf("hot"),flat ? 0 : -bore], ice:[closed+44,depthOf("cold"),bore] };
-  const title = name => [(name==="hot" ? "Hot" : "Cold")+" syringe · "+kelvin[name]+" K",tones[name]];
+  const title = name => [sideName("syringes",name===names[0] ? 1 : 2,swapped)+" · "+kelvin[name]+" K",tones[name]];
   return { c, model, notes, spots, labels:[title(names[1]),["Flywheel · "+rpm,ink],title(names[0]),["Hot piston lead · "+path.lead+"°",ink]],
-    description:`Stirling engine made of two glass syringes. Hot syringe ${path.hot} K, cold syringe ${path.cold} K. The hot piston leads by ${path.lead}°. Flywheel at ${rpm.trim()}` };
+    description:`Stirling engine made of two glass syringes. ${sideName("syringes",1,swapped)} ${kelvin[names[0]]} K, ${sideName("syringes",2,swapped)} ${kelvin[names[1]]} K. The hot piston leads by ${path.lead}°. Flywheel at ${rpm.trim()}` };
 }
 export const syringeStage = frame => stageOf(syringeSpace,{...frame,camera:undefined});
