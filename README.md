@@ -216,12 +216,13 @@ Press **Connect** or click the link between them. Heat flows from A to B in real
 time until both are at 400 K. Hold **Heat** or **Cool** to change a body by hand, and
 watch the dashed curves start again from there.
 
-* **A thermometer.** Drag it into a body, or use its buttons. It shows its own
-  temperature, starts at 300 K and takes about a second to follow what it touches.
-  With a heat capacity of 0.5 J/K it also changes what it measures a little.
 * **Hidden temperatures.** Set **Temperatures** to **Hidden** for two bodies that nobody
-  has measured. Measure both, say which way heat will flow, and the link goes in. One
-  pair in three is at equal temperatures.
+  has measured, and a thermometer. Measure both, say which way heat will flow, and the link
+  goes in. One pair in three is at equal temperatures.
+* **The thermometer.** Drag it into a body, or use its buttons. It shows its own
+  temperature, starts at 300 K and takes about a second to follow what it touches.
+  With a heat capacity of 0.5 J/K it also changes what it measures a little. While the
+  temperatures are shown there is nothing for it to tell, so it is not there.
 * **Links.** Each is a bar 5 mm long with a cross-section of 0.1 cm². Copper carries
   0.80 W/K and is shown in real time. Stainless steel carries 0.030 W/K and plays 30 times
   faster, and glass carries 0.0028 W/K and plays 300 times faster.

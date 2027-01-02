@@ -3,6 +3,7 @@ import { scene, projectionCamera, isoPitch, ink, soft, paper, hot, cold, label, 
 import { substances, rms } from "../js/bodies.js";
 import { links, perMole, flight } from "../js/heat-flow.js";
 import { wallAtoms } from "../js/atoms.js";
+import { measuring } from "./contact-plot.js";
 
 // Orange is always body A, and blue is always body B. The thermometer and everything that
 // belongs to both is in the colour of the text.
@@ -116,7 +117,7 @@ function cells(f) {
   });
   const { at, T } = f.probe, held = f.held, [x,y] = held ?? probeAt[at];
   const reading = T.toFixed(1)+" K", words = held ? "" : at==="off" ? label(277,284,reading,ink,18,"start") : label(centres[at==="a" ? 0 : 1],289,"Thermometer "+reading,ink,19);
-  return sides[0].svg+sides[1].svg+linked(f,sides[0].edge,sides[1].edge)+thermometer(x,y,T,words);
+  return sides[0].svg+sides[1].svg+linked(f,sides[0].edge,sides[1].edge)+(measuring(f) ? thermometer(x,y,T,words) : "");
 }
 
 // The simulated atoms: two boxes side by side, with the atoms of the wall between them.
@@ -147,7 +148,7 @@ function simulated(f) {
 export function describe(f) {
   const [a,b] = [0,1].map(side => named(f,side)), says = ({ name, T, hidden, body }) => name+" "+(hidden ? body.seen===null ? "hidden temperature" : "measured "+body.seen.toFixed(0)+" K" : T);
   const between = !f.joined ? "Apart" : f.params?.show==="hidden" ? "Joined" : f.small ? "Joined by a wall of atoms" : f.still ? "Joined, no net heat flow" : `Joined, ${flowText(f.flow)} from ${f.flow>0 ? "A to B" : "B to A"}`;
-  return minus(`${f.dims}D. ${says(a)}. ${says(b)}. ${between}.`)+(f.small ? "" : ` Thermometer ${f.probe.at==="off" ? "away" : "in "+f.probe.at.toUpperCase()}, ${f.probe.T.toFixed(1)} K.`);
+  return minus(`${f.dims}D. ${says(a)}. ${says(b)}. ${between}.`)+(!measuring(f) ? "" : ` Thermometer ${f.probe.at==="off" ? "away" : "in "+f.probe.at.toUpperCase()}, ${f.probe.T.toFixed(1)} K.`);
 }
 export function contactStage(f) {
   // A slide says nothing of a camera, and the page none for the flat view.

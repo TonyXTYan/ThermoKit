@@ -16,7 +16,7 @@ const frame = (run, more={}) => ({ ...run.frame, params:run.params, ...more });
 const words = svg => svg.replace(/<[^>]*>/g," ");
 
 test("every setting draws every plot and reading", () => {
-  const every = [{},{ joined:"on" },{ joined:"on",probe:"a",link:"glass" },{ ma:"copper",mb:"nitrogen",joined:"on",link:"steel" },{ how:"atoms",joined:"on" },{ how:"atoms" },{ show:"hidden" },{ show:"hidden",joined:"on",guess:"ab",probe:"b" },
+  const every = [{},{ joined:"on" },{ joined:"on",link:"glass" },{ ma:"copper",mb:"nitrogen",joined:"on",link:"steel" },{ how:"atoms",joined:"on" },{ how:"atoms" },{ show:"hidden" },{ show:"hidden",joined:"on",guess:"ab",probe:"b" },
     { ta:150,tb:900,na:4,nb:.5,joined:"on" },{ ma:"copper",mb:"copper",ta:150,tb:150 }];
   for (const more of every) for (const dim of ["2","3"]) for (const t of [0,.05,3]) {
     const run = at({ ...more, dim },t);
@@ -69,6 +69,22 @@ test("colours and names keep to their body when the materials and temperatures c
     assert.match(svg,/fill="var\(--accent\)"[^>]*>A · /); assert.match(svg,/fill="var\(--blue\)"[^>]*>B · /);
     assert.doesNotMatch(svg,/rgb\(/);
   }
+});
+
+test("no thermometer beside temperatures that are shown", () => {
+  const drawn = run => { const f = frame(run); return demo.pictures.stage(f)+demo.plots.map(plot => demo.pictures.chart(f,plot)+JSON.stringify(demo.info(f,plot))).join(""); };
+  const run = galleryRun(demo,{ joined:"on" },{ seed:3 });
+  run.advance(1);
+  assert.doesNotMatch(drawn(run),/class="probe"|hermometer/);
+  assert.ok(!demo.params.probe.when(run.params));
+  run.set({ show:"hidden" }); run.advance(.1);
+  assert.match(drawn(run),/class="probe"/); assert.ok(demo.params.probe.when(run.params));
+  run.set(demo.act("probe-a")); run.advance(5);
+  run.set(demo.act("reveal")); run.advance(.1);
+  assert.equal(run.params.probe,"off"); assert.doesNotMatch(demo.pictures.stage(frame(run)),/class="probe"/);
+  assert.equal(demo.opening(new URLSearchParams("link=glass&probe=a")).has("probe"),false);
+  assert.equal(demo.opening(new URLSearchParams("show=hidden&probe=a")).get("probe"),"a");
+  run.close();
 });
 
 test("the thermometer goes where it is let go", () => {

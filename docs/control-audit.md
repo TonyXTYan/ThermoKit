@@ -65,8 +65,8 @@ button response without inspecting the system clipboard.
 * Every setting, plot and reading is drawn in [tests](../tests/contact-view.test.mjs) for all four
   materials, both dimensions, hidden and shown temperatures and the moving atoms.
 * With hidden temperatures no reading, plot, label or speed of the dots gives one away.
-* The large button and the link in the picture do the same. The thermometer can be carried in
-  the picture or set with its buttons.
+* The large button and the link in the picture do the same. The thermometer comes
+  with hidden temperatures, and can be carried in the picture or set with its buttons.
 * On a phone the bodies and the plot are both in sight, so a press shows in the plot.
 * Orange is always body A and blue always body B, whatever they are made of and however hot.
 * Nearly equal temperatures show enough digits to tell them apart. The checks use 900 K

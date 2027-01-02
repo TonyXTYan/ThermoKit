@@ -109,6 +109,10 @@ def check_temperature(page, address, phone=False):
     box = page.locator("#stage .link").bounding_box()
     (page.touchscreen.tap if phone else page.mouse.click)(box["x"]+box["width"]/2, box["y"]+box["height"]/2)
     assert "Connect" in page.inner_text("#stat-actions")
+    assert page.locator("#stage .probe").count() == 0 and page.is_hidden("#stat-probe")
+    # Two bodies that nobody has measured: measure, guess, and see.
+    press('#stat-show button[value="hidden"]')
+    assert page.is_hidden("#stat-ta") and "?" in page.inner_text("#readings")
     if not phone:
         # Carry the thermometer into A.
         probe, cell = (page.locator(f"#stage {s}").first.bounding_box() for s in (".probe", ".contact-cell"))
@@ -117,9 +121,6 @@ def check_temperature(page, address, phone=False):
         page.mouse.move(cell["x"]+cell["width"]/2, cell["y"]+cell["height"]/2, steps=4)
         page.mouse.up()
         assert page.get_attribute('#stat-probe button[value="a"]', "aria-pressed") == "true"
-    # Two bodies that nobody has measured: measure, guess, and see.
-    press('#stat-show button[value="hidden"]')
-    assert page.is_hidden("#stat-ta") and "?" in page.inner_text("#readings")
     for body in "AB":
         page.locator("#stat-actions button", has_text=f"Measure {body}").click()
         page.wait_for_function("b => document.querySelector('#stage').textContent.split('Measured').length > b", arg="AB".index(body)+1, timeout=20000)
@@ -127,7 +128,7 @@ def check_temperature(page, address, phone=False):
     press("#stat-actions button:nth-child(2)")
     assert re.match("Right|Not this time", page.inner_text("#caption"))
     press("#stat-actions button:first-child")
-    assert page.is_visible("#stat-ta") and "?" not in page.inner_text("#readings")
+    assert page.is_visible("#stat-ta") and "?" not in page.inner_text("#readings") and page.locator("#stage .probe").count() == 0
     # No law for heat, only collisions. It needs single atoms.
     press('#stat-presets button:first-child')
     press('#stat-mb button[value="copper"]')
@@ -1394,11 +1395,10 @@ with sync_playwright() as playwright:
     page.goto(orbit_url)
     page.wait_for_selector(".orbit-model")
     assert rotated == stage.inner_html()
+    check_temperature(page, address)
     page.click("#recenter")
     page.click("#rotate")
     page.click('#projection [value="iso"]')
-
-    check_temperature(page, address)
 
     # The same gas model can be drawn flat or as a cutaway. All engine
     # pictures respond to the shared switch without resetting the model.

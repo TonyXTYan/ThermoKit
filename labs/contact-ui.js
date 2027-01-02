@@ -54,7 +54,7 @@ export function heatInfo(f, plot) {
     kilo(a,"Energy of A"), kilo(b,"Energy of B"),
     ...(tiny ? [["In the wall and in collisions",hide ? q : fixed(rest/1000,2)+" kJ"]] : [["Entropy change of A",hide ? q : sign(a.dS,3)+" J/K"],["Entropy change of B",hide ? q : sign(b.dS,3)+" J/K"]]),
     ...(tiny ? [] : [["Both will meet at",hide ? q : f.eq ? fixed(f.eq)+" K" : "Not joined"]]),
-    ...(tiny ? [] : [["Into the thermometer",hide ? q : sign(f.taken,0)+" J"]]),
+    ...(tiny || !hide && Math.abs(f.taken)<.5 ? [] : [["Into the thermometer",hide ? q : sign(f.taken,0)+" J"]]),
     ["By your hand",sign(hand,0)+" J"],
   ];
   const model = tiny ? `${params.dim}D atoms that collide, ${perMole} for each mole. With so few, both temperatures keep wandering by a tenth or so, and only their averages over a long time agree. The wall holds energy too, and starts with its fair share.`
@@ -93,7 +93,7 @@ export const heatGuide = d => `<h3>What is temperature?</h3>
   <h3>Temperature is the reciprocal of a slope</h3>${equations["slope"+d]}
   <p>The slope says how much entropy a body gains for each joule. At 300 K it is twice as steep as at 600 K. A joule that moves from hot to cold therefore takes away less entropy than it brings. <b>Slope</b> plots both per mole, counted from 300 K. The two tangents become parallel when the temperatures are equal. This definition does not mention atoms or a kind of body, so it holds for the copper block as well.</p>
   <h3>Why the flow stops</h3>${equations["equilibrium"+d]}
-  <p><b>Equilibrium</b> shows every way to share out the energy that the two bodies have now. Heat moves the point up the curve. At the top, no exchange can make more entropy, and the temperatures are equal. The entropy made so far is the integral of P(1/T<sub>B</sub> − 1/T<sub>A</sub>) and is never negative. With the thermometer in a body, its own share is added.</p>
+  <p><b>Equilibrium</b> shows every way to share out the energy that the two bodies have now. Heat moves the point up the curve. At the top, no exchange can make more entropy, and the temperatures are equal. The entropy made so far is the integral of P(1/T<sub>B</sub> − 1/T<sub>A</sub>) and is never negative.</p>
   <h3>Equal temperature, different speeds</h3>${equations["atoms"+d]}
   <p>At one temperature, the particles of every gas have the same mean energy of motion, so light ones are faster. The curves are the Maxwell distribution in ${d}D, and the marks are root mean square speeds. Nitrogen also stores energy in tumbling and, when hot, in vibration. The speed tells you nothing about that part.</p>
   <h3>Moving atoms</h3>${equations["micro"+d]}

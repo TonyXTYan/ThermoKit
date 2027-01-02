@@ -18,7 +18,13 @@ const old = has => !["joined","link","probe","ma","mb","how","show"].some(has);
 const wait = (p, part) => -settling(conductance("copper"),p.na*(+p.dim)/2*8.31446261815324,p.nb*(+p.dim)/2*8.31446261815324)*Math.log(Math.max(1-part,1e-6));
 function opening(options) {
   const t = Number(options.get("t"));
-  if (!old(k => options.has(k))) return options;
+  if (!old(k => options.has(k))) {
+    // A thermometer comes only with hidden temperatures.
+    if (!options.has("probe") || options.get("show")==="hidden") return options;
+    const without = new URLSearchParams(options);
+    without.delete("probe");
+    return without;
+  }
   const next = new URLSearchParams(options);
   if (options.get("play")==="on") next.set("joined","on");
   if (!options.has("t") || !Number.isFinite(t) || !(t>0)) return next;
@@ -34,12 +40,12 @@ function opening(options) {
 
 export const temperature = define({
   name:"temperature", title:"What is temperature?", tab:"Temperature", stats:true, gas:true,
-  line:"Which way will heat flow? Join two bodies, or hold a thermometer in each. More energy does not mean hotter.",
+  line:"Which way will heat flow? Join two bodies, or hide their temperatures and measure them. More energy does not mean hotter.",
   params:{
     show:choice("Temperatures",[["shown","Shown"],["hidden","Hidden"]],"shown",
-      { brings:value => value==="hidden" ? { joined:"off", guess:"no", probe:"off" } : {} }),
+      { brings:value => value==="hidden" ? { joined:"off", guess:"no", probe:"off" } : { probe:"off" } }),
     link:choice("Link",[["copper","Copper"],["steel","Steel"],["glass","Glass"]],"copper",{ when:law }),
-    probe:choice("Thermometer",[["a","In A"],["b","In B"],["off","Away"]],"off",{ when:law }),
+    probe:choice("Thermometer",[["a","In A"],["b","In B"],["off","Away"]],"off",{ when:p => law(p) && !known(p) }),
     ma:choice("A is made of",materials,"helium"),
     ta:kelvin("A starts at",600), na:amount("Amount of A",1),
     mb:choice("B is made of",materials,"argon"),
@@ -73,14 +79,14 @@ export const temperature = define({
     ?? (key.startsWith("probe-") ? { probe:key.slice(6) } : key.startsWith("guess-") ? { joined:"on", guess:key.slice(6) } : null),
   // Buttons to hold, for heat by hand. Each press is a small amount.
   holds:[["cool-a","Cool A",{ side:0, by:-40 }],["heat-a","Heat A",{ side:0, by:40 }],["cool-b","Cool B",{ side:1, by:-40 }],["heat-b","Heat B",{ side:1, by:40 }]],
-  // A press in the picture: the link opens and closes, and the thermometer can be carried.
+  // A press in the picture: the link opens and closes, and the thermometer, there while the temperatures are hidden, can be carried.
   grab:{ ".probe":(x,y) => ({ probe:bodyAt(x,y) }), ".link":p => ({ joined:p.joined==="on" ? "off" : "on", guess:"no" }) },
-  hint:f => f.joined || f.changed || f.params.show==="hidden" ? "" : "Press Connect to let heat flow, or drag the thermometer into a gas.",
+  hint:f => f.joined || f.changed || f.params.show==="hidden" ? "" : "Press Connect to let heat flow.",
   // New bodies are apart and not yet measured.
   fresh:p => p.show==="hidden" ? { joined:"off", guess:"no", probe:"off" } : { joined:"off", guess:"no" },
   again:p => p.show==="hidden" ? "New pair" : micro(p) ? "New sample" : "Start again",
   presets:[["Equal energy",pairs.energy],["Equal temperature",pairs.same],["Hotter argon",pairs.argon]],
-  presetAlso:{ joined:"off", guess:"no", show:"shown" },
+  presetAlso:{ joined:"off", guess:"no", show:"shown", probe:"off" },
   opening,
   // On a slide the bodies are joined, and `time` is the part of the heat unless it says how they are joined.
   slide(params, time) {

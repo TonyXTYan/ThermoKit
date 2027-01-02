@@ -11823,169 +11823,8 @@ function onward(f, until) {
 
 return {links, conductance, thermometer, coldest, perMole, flow, making, settling, difference, common, clock, monatomic, micro, flight, heatFlow, onward};
 })();
-// labs/contact.js
-const module72 = (() => {
-const { randomFrom } = module62;
-const { scene, projectionCamera, isoPitch, ink, soft, paper, hot, cold, label, stroke, round } = module9;
-const { substances, rms } = module69;
-const { links, perMole, flight } = module71;
-const { wallAtoms } = module70;
-
-// Orange is always body A, and blue is always body B. The thermometer and everything that
-// belongs to both is in the colour of the text.
-const tone = [hot,cold];
-const front = {yaw:-45, pitch:-isoPitch, perspective:false};
-const middle = 140, centres = [115,395];
-const square = [[-1,0,-1],[1,0,-1],[1,0,1],[-1,0,1],[-1,0,-1]];
-const corners = Array.from({length:8}, (_,i) => [i&1 ? 1:-1, i&2 ? 1:-1, i&4 ? 1:-1]);
-const tracks = [43, 89].map(seed => {
-  const random = randomFrom(seed);
-  const normal = () => Math.sqrt(-2*Math.log(1-random())) * Math.cos(2*Math.PI*random());
-  return Array.from({length:120}, () => [0,1,2].map(() => [2*random(),normal()]));
-});
-const bounce = x => 1 - Math.abs(x - 4*Math.floor(x/4) - 2);
-const minus = text => text.replace("-","−");
-
-// A cell about its own centre. In 2D every path lies in the xz plane.
-function chamber(c, centre, side, planar, perspective) {
-  c.fit(planar ? square : corners, 204, 168, centre, middle);
-  const colour = tone[side];
-  if (planar) return { edge:c.pt(square[side ? 0 : 1])[0], svg:c.line(square,colour,2,colour,'fill-opacity=".05"') };
-  const edges = [], faces = [], crossings = [];
-  for (const [i,p] of corners.entries()) for (let axis=0; axis<3; axis++) {
-    const j = i ^ (1<<axis);
-    if (i >= j) continue;
-    // Meet the silhouette at the height of the link, whichever way the cell is turned.
-    const [x,y] = c.pt(p), [u,v] = c.pt(corners[j]);
-    if ((y<middle)!==(v<middle)) crossings.push(x+(u-x)*(middle-y)/(v-y));
-    const visible = p.some((value,k) => k !== axis && value*c.eye[k] > (perspective ? 1/7 : 0));
-    edges.push(c.line([p,corners[j]], colour, visible ? 1.8 : 1.1, "none", visible ? "" : 'stroke-dasharray="4 5" opacity=".7"'));
-  }
-  for (let axis=0; axis<3; axis++) {
-    const a = 1<<((axis+1)%3), b = 1<<((axis+2)%3), i = c.eye[axis] > 0 ? 1<<axis : 0;
-    faces.push(c.line([i,i+a,i+a+b,i+b].map(k=>corners[k]),"none",0,colour,'fill-opacity="'+[.04,.02,.07][axis]+'"'));
-  }
-  return { edge:round((side ? Math.min : Math.max)(...crossings)), svg:faces.join("")+edges.join("") };
-}
-const dot = ([x,y], r) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;
-
-// What is in a cell: atoms and molecules that fly about, or the atoms of a solid, which
-// stay near their places and swing further when it is hot.
-function contents(c, side, given, f, planar) {
-  // With hidden temperatures every body moves as it would at 400 K, or its speed would tell.
-  const hidden = f.params?.show==="hidden", body = hidden ? { ...given, T:400 } : given;
-  const { kind } = substances[body.key], count = Math.round(body.n*perMole), colour = tone[side];
-  const put = p => c.pt(planar ? [p[0],0,p[2]] : p);
-  if (kind==="solid") {
-    // A block of one density that stands on the floor, so more copper makes a taller one.
-    const across = planar ? 11 : 4, gap = planar ? .165 : .235, swing = .22*gap*Math.sqrt(body.T/1000), at = k => (k-(across-1)/2)*gap;
-    const sites = Array.from({length:count},(_,i) => planar ? [at(i%across),0,-.9+Math.floor(i/across)*gap] : [at(i%across),at(Math.floor(i/across)%across),-.88+Math.floor(i/across/across)*gap]);
-    return sites.map((site,i) => [put(site.map((x,k) => x+swing*Math.sin(f.t*(7+.9*((i*5+k*3)%7))+i*2.4+k*1.9))),site.reduce((sum,x,k) => sum+x*c.eye[k],0)])
-      .sort((a,b) => planar ? 0 : a[1]-b[1]).map(([[x,y]]) => `<circle cx="${x}" cy="${y}" r="${planar ? 5 : 5.6}" fill="${colour}" stroke="${paper}" stroke-width="1.2"/>`).join("");
-  }
-  const pace = flight(rms(body.key,body.T,f.dims),f.dims), way = hidden ? pace*f.t : f.way[side], tail = .055*pace;
-  return tracks[side].slice(0,count).map((track,i) => {
-    const at = d => put(track.map(([x,v])=>.955*bounce(x+v*d)));
-    const [x,y] = at(way), trail = stroke("M"+at(way-tail).join(" ")+"L"+x+" "+y,colour,2,"none",'opacity=".35"');
-    if (kind!=="pairs") return trail+dot([x,y],3.3);
-    const a = i*1.7+way*track[1][1]*1.5, u = 3.1*Math.cos(a), v = 3.1*Math.sin(a);
-    return trail+dot([round(x-u),round(y-v)],2.7)+dot([round(x+u),round(y+v)],2.7);
-  }).join("");
-}
-
-// The names and the numbers of a body. A hidden temperature shows what was measured.
-function named(f, side) {
-  const body = f[side ? "b" : "a"], hidden = f.params?.show==="hidden";
-  const T = hidden ? "? K" : body.T.toFixed(1)+" K";
-  return { body, hidden, T, name:(side ? "B · " : "A · ")+substances[body.key].name,
-    under:hidden ? body.seen===null ? "Not measured yet" : "Measured "+body.seen.toFixed(0)+" K" : "U = "+(body.U/1000).toFixed(2)+" kJ"+(Math.abs(body.gained)<5 ? "" : ` (${body.gained>0 ? "+" : "−"}${Math.abs(body.gained/1000).toFixed(2)})`) };
-}
-const watts = q => { const a = Math.abs(q); return a>=99.95 ? a.toFixed(0) : a>=9.995 ? a.toFixed(1) : a>=.0995 ? a.toFixed(2) : a.toPrecision(1); };
-const flowText = q => watts(q)+" J/s";
-
-// A glass tube with a bulb. Its liquid goes from 100 K at the bulb to 1000 K at the top.
-function thermometer(x, y, T, words) {
-  const top = y-96, level = y-13-76*Math.min(1,Math.max(0,(T-100)/900));
-  return `<g class="probe" style="cursor:grab"><title>Drag the thermometer to a body, or away</title><rect x="${x-22}" y="${top-8}" width="44" height="124" fill="transparent"/>`
-    + `<path d="M${x-7} ${y-10}V${top+7}a7 7 0 0 1 14 0V${y-10}" fill="${paper}" stroke="${ink}" stroke-width="2"/>`
-    + stroke(`M${x} ${y}V${round(level)}`,ink,5)+`<circle cx="${x}" cy="${y}" r="12" fill="${ink}"/></g>`+words;
-}
-const probeHome = [255,278];
-const probeAt = { a:[58,212], b:[338,212], off:probeHome };
-/** The body at a place in the picture, for a thermometer that is let go there. */
-const bodyAt = (x, y) => y>40 && y<235 && Math.abs(x-centres[0])<100 ? "a" : y>40 && y<235 && Math.abs(x-centres[1])<100 ? "b" : "off";
-
-// What a hand holds to a cell, along its lower edge.
-const tools = (side, by) => Array.from({length:7},(_,i) => {
-  const x = centres[side]-66+22*i, y = 228;
-  return by>0 ? `<path d="M${x-7} ${y+14}C${x-9} ${y+4} ${x-2} ${y+2} ${x} ${y-7}C${x+3} ${y+2} ${x+9} ${y+4} ${x+7} ${y+14}Z" fill="${hot}" opacity="${i%2 ? .8 : .55}"/>`
-    : `<path d="M${x-8} ${y-1}h16v13h-16Z" fill="${cold}" fill-opacity="${i%2 ? .4 : .22}" stroke="${cold}"/>`;
-}).join("");
-
-function linked(f, a, b) {
-  const { joined, link } = f, hidden = f.params?.show==="hidden", gap = joined ? "" : `<path d="M238 ${middle-13}v26M272 ${middle-13}v26" stroke="${ink}" stroke-width="3"/>`;
-  const body = joined ? `<rect x="${a}" y="${middle-9}" width="${round(b-a)}" height="18" fill="var(--trough)" stroke="${soft}" stroke-width="1.6"/>`
-    : `<path d="M${a} ${middle-9}H238v18H${a}ZM272 ${middle-9}H${b}v18H272Z" fill="var(--trough)" stroke="${soft}" stroke-width="1.6"/>`;
-  const way = f.flow>0 ? 1 : -1, moving = joined && !f.still && !hidden;
-  const arrow = moving ? `<g transform="translate(255 ${middle}) scale(${way} 1)">`+stroke("M-24 0H24m-8 -6 8 6 -8 6",ink,2.8)+"</g>" : "";
-  const above = !joined ? "" : hidden ? "?" : f.still ? "No net" : flowText(f.flow), below = !joined ? "Apart" : f.still && !hidden ? "flow" : links[link].name;
-  return `<g class="link" style="cursor:pointer"><title>${joined ? "Take the link away" : "Join them"}</title><rect x="212" y="${middle-46}" width="86" height="92" fill="transparent"/>${body}${gap}${arrow}`
-    + label(255,middle-20,above,ink,17)+label(255,middle+32,below,soft,17)+"</g>";
-}
-
-// Both cells side by side, each with its own temperature, and the link between them.
-function cells(f) {
-  const planar = f.dims===2, projection = planar ? front : f.camera ?? front, hands = f.hands ?? [0,0];
-  const sides = [0,1].map(side => {
-    const c = scene(projection,[0,0,0],7), box = chamber(c,centres[side],side,planar,projection.perspective), { body, name, T, under } = named(f,side);
-    return { edge:box.edge, svg:'<g class="contact-cell">'+(hands[side] ? tools(side,hands[side]) : "")+box.svg+`<g fill="${tone[side]}">${contents(c,side,body,f,planar)}</g>`
-      + label(centres[side],19,name,tone[side],20)+label(centres[side],46,T,ink,25)+label(centres[side],262,under,soft,18)+"</g>" };
-  });
-  const { at, T } = f.probe, held = f.held, [x,y] = held ?? probeAt[at];
-  const reading = T.toFixed(1)+" K", words = held ? "" : at==="off" ? label(277,284,reading,ink,18,"start") : label(centres[at==="a" ? 0 : 1],289,"Thermometer "+reading,ink,19);
-  return sides[0].svg+sides[1].svg+linked(f,sides[0].edge,sides[1].edge)+thermometer(x,y,T,words);
-}
-
-// The simulated atoms: two boxes side by side, with the atoms of the wall between them.
-function simulated(f) {
-  const { dims, places:at, count } = f, planar = dims===2, hands = f.hands ?? [0,0];
-  const bounds = planar ? [[0,0,0],[2,0,0],[2,0,1],[0,0,1]] : Array.from({length:8},(_,i) => [i&1 ? 2:0,i&2 ? 1:0,i&4 ? 1:0]);
-  const camera = planar ? front : f.camera ?? front, c = scene(camera,planar ? [1,0,.5] : [1,.5,.5],9);
-  c.fit(bounds,400,196,255,154);
-  const pt = i => c.pt(planar ? [at[2*i],0,1-at[2*i+1]] : [at[3*i],at[3*i+1],1-at[3*i+2]]);
-  const faces = [0,1].map(side => {
-    const q = bounds.map(([x,...rest]) => [side+x/2,...rest]);
-    if (planar) return c.line([...q,q[0]],tone[side],2,tone[side],'fill-opacity=".05"');
-    return q.flatMap((p,i) => [1,2,4].filter(k => !(i&k)).map(k => c.line([p,q[i|k]],tone[side],1.5))).join("");
-  }).join("");
-  const r = planar ? [3.4,4.6] : [3.2,4.3], depth = i => planar ? 0 : at[3*i]*c.eye[0]+at[3*i+1]*c.eye[1]+(1-at[3*i+2])*c.eye[2];
-  const all = Array.from({length:count[0]+count[1]+wallAtoms(dims)},(_,i) => i);
-  if (!planar) all.sort((i,j) => depth(i)-depth(j));
-  const atoms = all.map(i => {
-    const side = i<count[0] ? 0 : i<count[0]+count[1] ? 1 : 2, [x,y] = pt(i);
-    return `<circle cx="${x}" cy="${y}" r="${side===2 ? planar ? 7 : 5.5 : r[f[side ? "b" : "a"].key==="helium" ? 0 : 1]}" fill="${side===2 ? f.joined ? soft : "var(--trough)" : tone[side]}"${side===2 ? ` stroke="${soft}" stroke-width="1.5"` : ""}/>`;
-  }).join("");
-  const words = [0,1].map(side => { const { name, T } = named(f,side), x = side ? 365 : 145;
-    return label(x,19,name,tone[side],20)+label(x,45,T,ink,24)+(hands[side] ? `<g transform="translate(${x-centres[side]} 30)">${tools(side,hands[side])}</g>` : ""); }).join("");
-  return faces+`<g class="link" style="cursor:pointer"><title>${f.joined ? "Hold the wall still" : "Let go of the wall"}</title><rect x="235" y="52" width="40" height="206" fill="transparent"/></g>`
-    + `<g pointer-events="none">${atoms}</g>`+words+label(255,293,f.joined ? "Wall free to move" : "Wall held still",soft,18);
-}
-
-function describe(f) {
-  const [a,b] = [0,1].map(side => named(f,side)), says = ({ name, T, hidden, body }) => name+" "+(hidden ? body.seen===null ? "hidden temperature" : "measured "+body.seen.toFixed(0)+" K" : T);
-  const between = !f.joined ? "Apart" : f.params?.show==="hidden" ? "Joined" : f.small ? "Joined by a wall of atoms" : f.still ? "Joined, no net heat flow" : `Joined, ${flowText(f.flow)} from ${f.flow>0 ? "A to B" : "B to A"}`;
-  return minus(`${f.dims}D. ${says(a)}. ${says(b)}. ${between}.`)+(f.small ? "" : ` Thermometer ${f.probe.at==="off" ? "away" : "in "+f.probe.at.toUpperCase()}, ${f.probe.T.toFixed(1)} K.`);
-}
-function contactStage(f) {
-  // A slide says nothing of a camera, and the page none for the flat view.
-  const frame = { ...f, camera:"camera" in f ? f.camera : projectionCamera(true) };
-  return '<g stroke-linecap="round" stroke-linejoin="round"><desc id="heat-description">'+describe(f)+"</desc>"+(f.small ? simulated : cells)(frame)+"</g>";
-}
-
-return {tone, named, flowText, probeHome, bodyAt, describe, contactStage};
-})();
 // labs/distributions.js
-const module73 = (() => {
+const module72 = (() => {
 const { corrections } = module3;
 const { thermalScale, speeds } = module63;
 const { units } = module59;
@@ -12108,10 +11947,10 @@ function correctionChart(gas) {
 return {speedDensity, speedLaw, histogram, speedChart, correctionChart};
 })();
 // labs/contact-plot.js
-const module74 = (() => {
+const module73 = (() => {
 const { ink, soft, hot, cold, label, stroke, samples } = module9;
 const { axes, noteTable } = module31;
-const { speedDensity } = module73;
+const { speedDensity } = module72;
 const { substances, isGas, energy, entropy, temperatureOf, rms } = module69;
 const { clock, onward } = module71;
 
@@ -12123,17 +11962,19 @@ const ticks = (lo, hi, step) => { const out = []; for (let k=Math.ceil(lo/step-1
 /** Seconds in the unit that suits a length of time: [name, seconds in it]. */
 const unitOf = span => span>=7200 ? ["hours",3600] : span>=150 ? ["minutes",60] : ["seconds",1];
 const hiddenAway = f => f.params?.show==="hidden";
+/** Only hidden temperatures need a thermometer. Beside two that are shown it would be a third number to read. */
+const measuring = f => hiddenAway(f) && !f.small;
 
 // Both temperatures against time, and how they go on if nobody touches them.
 function time(f) {
   const { trace, real, small } = f, from = trace[0].real, rate = f.lapse, end = Math.max(from+clock.end*rate,real+.2*clock.end*rate), [name,unit] = unitOf(end-from);
   // What comes next would give a hidden temperature away before the thermometer settles.
-  const hidden = hiddenAway(f), ahead = small || hidden ? [] : onward(f,end), keys = [...(hidden ? [] : ["a","b"]),...(small ? [] : ["p"])];
+  const hidden = hiddenAway(f), ahead = small || hidden ? [] : onward(f,end), keys = [...(hidden ? [] : ["a","b"]),...(measuring(f) ? ["p"] : [])];
   const rows = [...trace.filter(s => s.real<=real+1e-9),{ real, a:f.a.T, b:f.b.T, p:f.probe.T }];
   const all = [...rows.flatMap(s => keys.map(k => s[k])),...ahead.flatMap(r => keys.map(k => r[["real","a","b","p"].indexOf(k)]))].filter(Number.isFinite);
   let lo = 100*Math.floor((Math.min(...all)-20)/100), hi = 100*Math.ceil((Math.max(...all)+20)/100);
   if (hi-lo<300) hi = lo+300;
-  const step = nice((end-from)/unit/5), value = hidden ? "Hidden until measured" : f.eq ? `${f.probe.at==="off" ? "Both" : "All three"} meet at ${f.eq.toFixed(1)} K` : "Apart";
+  const step = nice((end-from)/unit/5), value = hidden ? "Hidden until measured" : f.eq ? `Both meet at ${f.eq.toFixed(1)} K` : "Apart";
   const { x, y, grid, curve, dot } = axes({ x:[from/unit,end/unit], y:[lo,hi], xticks:ticks(from/unit,end/unit,step), yticks:ticks(lo,hi,nice((hi-lo)/4)),
     xlabel:small ? "Time (box crossings of helium)" : `Time (${name})`, ylabel:"Temperature (K)", title:"Temperature", value:small && f.eq && !hidden ? `Shared out: ${f.eq.toFixed(0)} K` : value });
   const colour = { a:hot, b:cold, p:ink }, wide = { a:3, b:3, p:1.8 }, drawn = [...keys].reverse();
@@ -12207,10 +12048,172 @@ function contactChart(f, plot) {
 const legends = (f, plot) => {
   const [a,b] = [0,1].map(i => [named(f,i),tone[i]]), two = isGas(f.b.key) || plot!=="atoms" ? [a,b] : [a], list = isGas(f.a.key) || plot!=="atoms" ? two : two.slice(1);
   if (hiddenAway(f)) return [["Thermometer",ink]];
-  return plot==="equilibrium" ? [["Now, and the way here",ink],["Any other split",soft]] : plot==="time" && !f.small ? [...list,["Thermometer",ink]] : list;
+  return plot==="equilibrium" ? [["Now, and the way here",ink],["Any other split",soft]] : list;
 };
 
-return {unitOf, hiddenAway, shortfall, names, contactChart, legends};
+return {unitOf, hiddenAway, measuring, shortfall, names, contactChart, legends};
+})();
+// labs/contact.js
+const module74 = (() => {
+const { randomFrom } = module62;
+const { scene, projectionCamera, isoPitch, ink, soft, paper, hot, cold, label, stroke, round } = module9;
+const { substances, rms } = module69;
+const { links, perMole, flight } = module71;
+const { wallAtoms } = module70;
+const { measuring } = module73;
+
+// Orange is always body A, and blue is always body B. The thermometer and everything that
+// belongs to both is in the colour of the text.
+const tone = [hot,cold];
+const front = {yaw:-45, pitch:-isoPitch, perspective:false};
+const middle = 140, centres = [115,395];
+const square = [[-1,0,-1],[1,0,-1],[1,0,1],[-1,0,1],[-1,0,-1]];
+const corners = Array.from({length:8}, (_,i) => [i&1 ? 1:-1, i&2 ? 1:-1, i&4 ? 1:-1]);
+const tracks = [43, 89].map(seed => {
+  const random = randomFrom(seed);
+  const normal = () => Math.sqrt(-2*Math.log(1-random())) * Math.cos(2*Math.PI*random());
+  return Array.from({length:120}, () => [0,1,2].map(() => [2*random(),normal()]));
+});
+const bounce = x => 1 - Math.abs(x - 4*Math.floor(x/4) - 2);
+const minus = text => text.replace("-","−");
+
+// A cell about its own centre. In 2D every path lies in the xz plane.
+function chamber(c, centre, side, planar, perspective) {
+  c.fit(planar ? square : corners, 204, 168, centre, middle);
+  const colour = tone[side];
+  if (planar) return { edge:c.pt(square[side ? 0 : 1])[0], svg:c.line(square,colour,2,colour,'fill-opacity=".05"') };
+  const edges = [], faces = [], crossings = [];
+  for (const [i,p] of corners.entries()) for (let axis=0; axis<3; axis++) {
+    const j = i ^ (1<<axis);
+    if (i >= j) continue;
+    // Meet the silhouette at the height of the link, whichever way the cell is turned.
+    const [x,y] = c.pt(p), [u,v] = c.pt(corners[j]);
+    if ((y<middle)!==(v<middle)) crossings.push(x+(u-x)*(middle-y)/(v-y));
+    const visible = p.some((value,k) => k !== axis && value*c.eye[k] > (perspective ? 1/7 : 0));
+    edges.push(c.line([p,corners[j]], colour, visible ? 1.8 : 1.1, "none", visible ? "" : 'stroke-dasharray="4 5" opacity=".7"'));
+  }
+  for (let axis=0; axis<3; axis++) {
+    const a = 1<<((axis+1)%3), b = 1<<((axis+2)%3), i = c.eye[axis] > 0 ? 1<<axis : 0;
+    faces.push(c.line([i,i+a,i+a+b,i+b].map(k=>corners[k]),"none",0,colour,'fill-opacity="'+[.04,.02,.07][axis]+'"'));
+  }
+  return { edge:round((side ? Math.min : Math.max)(...crossings)), svg:faces.join("")+edges.join("") };
+}
+const dot = ([x,y], r) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;
+
+// What is in a cell: atoms and molecules that fly about, or the atoms of a solid, which
+// stay near their places and swing further when it is hot.
+function contents(c, side, given, f, planar) {
+  // With hidden temperatures every body moves as it would at 400 K, or its speed would tell.
+  const hidden = f.params?.show==="hidden", body = hidden ? { ...given, T:400 } : given;
+  const { kind } = substances[body.key], count = Math.round(body.n*perMole), colour = tone[side];
+  const put = p => c.pt(planar ? [p[0],0,p[2]] : p);
+  if (kind==="solid") {
+    // A block of one density that stands on the floor, so more copper makes a taller one.
+    const across = planar ? 11 : 4, gap = planar ? .165 : .235, swing = .22*gap*Math.sqrt(body.T/1000), at = k => (k-(across-1)/2)*gap;
+    const sites = Array.from({length:count},(_,i) => planar ? [at(i%across),0,-.9+Math.floor(i/across)*gap] : [at(i%across),at(Math.floor(i/across)%across),-.88+Math.floor(i/across/across)*gap]);
+    return sites.map((site,i) => [put(site.map((x,k) => x+swing*Math.sin(f.t*(7+.9*((i*5+k*3)%7))+i*2.4+k*1.9))),site.reduce((sum,x,k) => sum+x*c.eye[k],0)])
+      .sort((a,b) => planar ? 0 : a[1]-b[1]).map(([[x,y]]) => `<circle cx="${x}" cy="${y}" r="${planar ? 5 : 5.6}" fill="${colour}" stroke="${paper}" stroke-width="1.2"/>`).join("");
+  }
+  const pace = flight(rms(body.key,body.T,f.dims),f.dims), way = hidden ? pace*f.t : f.way[side], tail = .055*pace;
+  return tracks[side].slice(0,count).map((track,i) => {
+    const at = d => put(track.map(([x,v])=>.955*bounce(x+v*d)));
+    const [x,y] = at(way), trail = stroke("M"+at(way-tail).join(" ")+"L"+x+" "+y,colour,2,"none",'opacity=".35"');
+    if (kind!=="pairs") return trail+dot([x,y],3.3);
+    const a = i*1.7+way*track[1][1]*1.5, u = 3.1*Math.cos(a), v = 3.1*Math.sin(a);
+    return trail+dot([round(x-u),round(y-v)],2.7)+dot([round(x+u),round(y+v)],2.7);
+  }).join("");
+}
+
+// The names and the numbers of a body. A hidden temperature shows what was measured.
+function named(f, side) {
+  const body = f[side ? "b" : "a"], hidden = f.params?.show==="hidden";
+  const T = hidden ? "? K" : body.T.toFixed(1)+" K";
+  return { body, hidden, T, name:(side ? "B · " : "A · ")+substances[body.key].name,
+    under:hidden ? body.seen===null ? "Not measured yet" : "Measured "+body.seen.toFixed(0)+" K" : "U = "+(body.U/1000).toFixed(2)+" kJ"+(Math.abs(body.gained)<5 ? "" : ` (${body.gained>0 ? "+" : "−"}${Math.abs(body.gained/1000).toFixed(2)})`) };
+}
+const watts = q => { const a = Math.abs(q); return a>=99.95 ? a.toFixed(0) : a>=9.995 ? a.toFixed(1) : a>=.0995 ? a.toFixed(2) : a.toPrecision(1); };
+const flowText = q => watts(q)+" J/s";
+
+// A glass tube with a bulb. Its liquid goes from 100 K at the bulb to 1000 K at the top.
+function thermometer(x, y, T, words) {
+  const top = y-96, level = y-13-76*Math.min(1,Math.max(0,(T-100)/900));
+  return `<g class="probe" style="cursor:grab"><title>Drag the thermometer to a body, or away</title><rect x="${x-22}" y="${top-8}" width="44" height="124" fill="transparent"/>`
+    + `<path d="M${x-7} ${y-10}V${top+7}a7 7 0 0 1 14 0V${y-10}" fill="${paper}" stroke="${ink}" stroke-width="2"/>`
+    + stroke(`M${x} ${y}V${round(level)}`,ink,5)+`<circle cx="${x}" cy="${y}" r="12" fill="${ink}"/></g>`+words;
+}
+const probeHome = [255,278];
+const probeAt = { a:[58,212], b:[338,212], off:probeHome };
+/** The body at a place in the picture, for a thermometer that is let go there. */
+const bodyAt = (x, y) => y>40 && y<235 && Math.abs(x-centres[0])<100 ? "a" : y>40 && y<235 && Math.abs(x-centres[1])<100 ? "b" : "off";
+
+// What a hand holds to a cell, along its lower edge.
+const tools = (side, by) => Array.from({length:7},(_,i) => {
+  const x = centres[side]-66+22*i, y = 228;
+  return by>0 ? `<path d="M${x-7} ${y+14}C${x-9} ${y+4} ${x-2} ${y+2} ${x} ${y-7}C${x+3} ${y+2} ${x+9} ${y+4} ${x+7} ${y+14}Z" fill="${hot}" opacity="${i%2 ? .8 : .55}"/>`
+    : `<path d="M${x-8} ${y-1}h16v13h-16Z" fill="${cold}" fill-opacity="${i%2 ? .4 : .22}" stroke="${cold}"/>`;
+}).join("");
+
+function linked(f, a, b) {
+  const { joined, link } = f, hidden = f.params?.show==="hidden", gap = joined ? "" : `<path d="M238 ${middle-13}v26M272 ${middle-13}v26" stroke="${ink}" stroke-width="3"/>`;
+  const body = joined ? `<rect x="${a}" y="${middle-9}" width="${round(b-a)}" height="18" fill="var(--trough)" stroke="${soft}" stroke-width="1.6"/>`
+    : `<path d="M${a} ${middle-9}H238v18H${a}ZM272 ${middle-9}H${b}v18H272Z" fill="var(--trough)" stroke="${soft}" stroke-width="1.6"/>`;
+  const way = f.flow>0 ? 1 : -1, moving = joined && !f.still && !hidden;
+  const arrow = moving ? `<g transform="translate(255 ${middle}) scale(${way} 1)">`+stroke("M-24 0H24m-8 -6 8 6 -8 6",ink,2.8)+"</g>" : "";
+  const above = !joined ? "" : hidden ? "?" : f.still ? "No net" : flowText(f.flow), below = !joined ? "Apart" : f.still && !hidden ? "flow" : links[link].name;
+  return `<g class="link" style="cursor:pointer"><title>${joined ? "Take the link away" : "Join them"}</title><rect x="212" y="${middle-46}" width="86" height="92" fill="transparent"/>${body}${gap}${arrow}`
+    + label(255,middle-20,above,ink,17)+label(255,middle+32,below,soft,17)+"</g>";
+}
+
+// Both cells side by side, each with its own temperature, and the link between them.
+function cells(f) {
+  const planar = f.dims===2, projection = planar ? front : f.camera ?? front, hands = f.hands ?? [0,0];
+  const sides = [0,1].map(side => {
+    const c = scene(projection,[0,0,0],7), box = chamber(c,centres[side],side,planar,projection.perspective), { body, name, T, under } = named(f,side);
+    return { edge:box.edge, svg:'<g class="contact-cell">'+(hands[side] ? tools(side,hands[side]) : "")+box.svg+`<g fill="${tone[side]}">${contents(c,side,body,f,planar)}</g>`
+      + label(centres[side],19,name,tone[side],20)+label(centres[side],46,T,ink,25)+label(centres[side],262,under,soft,18)+"</g>" };
+  });
+  const { at, T } = f.probe, held = f.held, [x,y] = held ?? probeAt[at];
+  const reading = T.toFixed(1)+" K", words = held ? "" : at==="off" ? label(277,284,reading,ink,18,"start") : label(centres[at==="a" ? 0 : 1],289,"Thermometer "+reading,ink,19);
+  return sides[0].svg+sides[1].svg+linked(f,sides[0].edge,sides[1].edge)+(measuring(f) ? thermometer(x,y,T,words) : "");
+}
+
+// The simulated atoms: two boxes side by side, with the atoms of the wall between them.
+function simulated(f) {
+  const { dims, places:at, count } = f, planar = dims===2, hands = f.hands ?? [0,0];
+  const bounds = planar ? [[0,0,0],[2,0,0],[2,0,1],[0,0,1]] : Array.from({length:8},(_,i) => [i&1 ? 2:0,i&2 ? 1:0,i&4 ? 1:0]);
+  const camera = planar ? front : f.camera ?? front, c = scene(camera,planar ? [1,0,.5] : [1,.5,.5],9);
+  c.fit(bounds,400,196,255,154);
+  const pt = i => c.pt(planar ? [at[2*i],0,1-at[2*i+1]] : [at[3*i],at[3*i+1],1-at[3*i+2]]);
+  const faces = [0,1].map(side => {
+    const q = bounds.map(([x,...rest]) => [side+x/2,...rest]);
+    if (planar) return c.line([...q,q[0]],tone[side],2,tone[side],'fill-opacity=".05"');
+    return q.flatMap((p,i) => [1,2,4].filter(k => !(i&k)).map(k => c.line([p,q[i|k]],tone[side],1.5))).join("");
+  }).join("");
+  const r = planar ? [3.4,4.6] : [3.2,4.3], depth = i => planar ? 0 : at[3*i]*c.eye[0]+at[3*i+1]*c.eye[1]+(1-at[3*i+2])*c.eye[2];
+  const all = Array.from({length:count[0]+count[1]+wallAtoms(dims)},(_,i) => i);
+  if (!planar) all.sort((i,j) => depth(i)-depth(j));
+  const atoms = all.map(i => {
+    const side = i<count[0] ? 0 : i<count[0]+count[1] ? 1 : 2, [x,y] = pt(i);
+    return `<circle cx="${x}" cy="${y}" r="${side===2 ? planar ? 7 : 5.5 : r[f[side ? "b" : "a"].key==="helium" ? 0 : 1]}" fill="${side===2 ? f.joined ? soft : "var(--trough)" : tone[side]}"${side===2 ? ` stroke="${soft}" stroke-width="1.5"` : ""}/>`;
+  }).join("");
+  const words = [0,1].map(side => { const { name, T } = named(f,side), x = side ? 365 : 145;
+    return label(x,19,name,tone[side],20)+label(x,45,T,ink,24)+(hands[side] ? `<g transform="translate(${x-centres[side]} 30)">${tools(side,hands[side])}</g>` : ""); }).join("");
+  return faces+`<g class="link" style="cursor:pointer"><title>${f.joined ? "Hold the wall still" : "Let go of the wall"}</title><rect x="235" y="52" width="40" height="206" fill="transparent"/></g>`
+    + `<g pointer-events="none">${atoms}</g>`+words+label(255,293,f.joined ? "Wall free to move" : "Wall held still",soft,18);
+}
+
+function describe(f) {
+  const [a,b] = [0,1].map(side => named(f,side)), says = ({ name, T, hidden, body }) => name+" "+(hidden ? body.seen===null ? "hidden temperature" : "measured "+body.seen.toFixed(0)+" K" : T);
+  const between = !f.joined ? "Apart" : f.params?.show==="hidden" ? "Joined" : f.small ? "Joined by a wall of atoms" : f.still ? "Joined, no net heat flow" : `Joined, ${flowText(f.flow)} from ${f.flow>0 ? "A to B" : "B to A"}`;
+  return minus(`${f.dims}D. ${says(a)}. ${says(b)}. ${between}.`)+(!measuring(f) ? "" : ` Thermometer ${f.probe.at==="off" ? "away" : "in "+f.probe.at.toUpperCase()}, ${f.probe.T.toFixed(1)} K.`);
+}
+function contactStage(f) {
+  // A slide says nothing of a camera, and the page none for the flat view.
+  const frame = { ...f, camera:"camera" in f ? f.camera : projectionCamera(true) };
+  return '<g stroke-linecap="round" stroke-linejoin="round"><desc id="heat-description">'+describe(f)+"</desc>"+(f.small ? simulated : cells)(frame)+"</g>";
+}
+
+return {tone, named, flowText, probeHome, bodyAt, describe, contactStage};
 })();
 // labs/contact-tex.js
 const module75 = (() => {
@@ -12325,8 +12328,8 @@ const module77 = (() => {
 // The words and the numbers of the Temperature lab.
 const { equations } = module75;
 const { pair, small } = module76;
-const { tone, named, describe, flowText } = module72;
-const { legends, hiddenAway } = module74;
+const { tone, named, describe, flowText } = module74;
+const { legends, hiddenAway } = module73;
 const { substances, isGas, capacity } = module69;
 const { links, thermometer, settling, conductance, monatomic, perMole } = module71;
 
@@ -12378,7 +12381,7 @@ function heatInfo(f, plot) {
     kilo(a,"Energy of A"), kilo(b,"Energy of B"),
     ...(tiny ? [["In the wall and in collisions",hide ? q : fixed(rest/1000,2)+" kJ"]] : [["Entropy change of A",hide ? q : sign(a.dS,3)+" J/K"],["Entropy change of B",hide ? q : sign(b.dS,3)+" J/K"]]),
     ...(tiny ? [] : [["Both will meet at",hide ? q : f.eq ? fixed(f.eq)+" K" : "Not joined"]]),
-    ...(tiny ? [] : [["Into the thermometer",hide ? q : sign(f.taken,0)+" J"]]),
+    ...(tiny || !hide && Math.abs(f.taken)<.5 ? [] : [["Into the thermometer",hide ? q : sign(f.taken,0)+" J"]]),
     ["By your hand",sign(hand,0)+" J"],
   ];
   const model = tiny ? `${params.dim}D atoms that collide, ${perMole} for each mole. With so few, both temperatures keep wandering by a tenth or so, and only their averages over a long time agree. The wall holds energy too, and starts with its fair share.`
@@ -12417,7 +12420,7 @@ const heatGuide = d => `<h3>What is temperature?</h3>
   <h3>Temperature is the reciprocal of a slope</h3>${equations["slope"+d]}
   <p>The slope says how much entropy a body gains for each joule. At 300 K it is twice as steep as at 600 K. A joule that moves from hot to cold therefore takes away less entropy than it brings. <b>Slope</b> plots both per mole, counted from 300 K. The two tangents become parallel when the temperatures are equal. This definition does not mention atoms or a kind of body, so it holds for the copper block as well.</p>
   <h3>Why the flow stops</h3>${equations["equilibrium"+d]}
-  <p><b>Equilibrium</b> shows every way to share out the energy that the two bodies have now. Heat moves the point up the curve. At the top, no exchange can make more entropy, and the temperatures are equal. The entropy made so far is the integral of P(1/T<sub>B</sub> − 1/T<sub>A</sub>) and is never negative. With the thermometer in a body, its own share is added.</p>
+  <p><b>Equilibrium</b> shows every way to share out the energy that the two bodies have now. Heat moves the point up the curve. At the top, no exchange can make more entropy, and the temperatures are equal. The entropy made so far is the integral of P(1/T<sub>B</sub> − 1/T<sub>A</sub>) and is never negative.</p>
   <h3>Equal temperature, different speeds</h3>${equations["atoms"+d]}
   <p>At one temperature, the particles of every gas have the same mean energy of motion, so light ones are faster. The curves are the Maxwell distribution in ${d}D, and the marks are root mean square speeds. Nitrogen also stores energy in tumbling and, when hot, in vibration. The speed tells you nothing about that part.</p>
   <h3>Moving atoms</h3>${equations["micro"+d]}
@@ -12504,8 +12507,8 @@ return {entropyAt, contact};
 // labs/contact-lab.js
 const module79 = (() => {
 const { define, range, choice } = module2;
-const { contactStage, bodyAt } = module72;
-const { contactChart, names, hiddenAway } = module74;
+const { contactStage, bodyAt } = module74;
+const { contactChart, names, hiddenAway } = module73;
 const { heatInfo, heatGuide, guesses } = module77;
 const { heatFlow, clock, micro, monatomic, settling, conductance } = module71;
 const { contact } = module78;
@@ -12523,7 +12526,13 @@ const old = has => !["joined","link","probe","ma","mb","how","show"].some(has);
 const wait = (p, part) => -settling(conductance("copper"),p.na*(+p.dim)/2*8.31446261815324,p.nb*(+p.dim)/2*8.31446261815324)*Math.log(Math.max(1-part,1e-6));
 function opening(options) {
   const t = Number(options.get("t"));
-  if (!old(k => options.has(k))) return options;
+  if (!old(k => options.has(k))) {
+    // A thermometer comes only with hidden temperatures.
+    if (!options.has("probe") || options.get("show")==="hidden") return options;
+    const without = new URLSearchParams(options);
+    without.delete("probe");
+    return without;
+  }
   const next = new URLSearchParams(options);
   if (options.get("play")==="on") next.set("joined","on");
   if (!options.has("t") || !Number.isFinite(t) || !(t>0)) return next;
@@ -12539,12 +12548,12 @@ function opening(options) {
 
 const temperature = define({
   name:"temperature", title:"What is temperature?", tab:"Temperature", stats:true, gas:true,
-  line:"Which way will heat flow? Join two bodies, or hold a thermometer in each. More energy does not mean hotter.",
+  line:"Which way will heat flow? Join two bodies, or hide their temperatures and measure them. More energy does not mean hotter.",
   params:{
     show:choice("Temperatures",[["shown","Shown"],["hidden","Hidden"]],"shown",
-      { brings:value => value==="hidden" ? { joined:"off", guess:"no", probe:"off" } : {} }),
+      { brings:value => value==="hidden" ? { joined:"off", guess:"no", probe:"off" } : { probe:"off" } }),
     link:choice("Link",[["copper","Copper"],["steel","Steel"],["glass","Glass"]],"copper",{ when:law }),
-    probe:choice("Thermometer",[["a","In A"],["b","In B"],["off","Away"]],"off",{ when:law }),
+    probe:choice("Thermometer",[["a","In A"],["b","In B"],["off","Away"]],"off",{ when:p => law(p) && !known(p) }),
     ma:choice("A is made of",materials,"helium"),
     ta:kelvin("A starts at",600), na:amount("Amount of A",1),
     mb:choice("B is made of",materials,"argon"),
@@ -12578,14 +12587,14 @@ const temperature = define({
     ?? (key.startsWith("probe-") ? { probe:key.slice(6) } : key.startsWith("guess-") ? { joined:"on", guess:key.slice(6) } : null),
   // Buttons to hold, for heat by hand. Each press is a small amount.
   holds:[["cool-a","Cool A",{ side:0, by:-40 }],["heat-a","Heat A",{ side:0, by:40 }],["cool-b","Cool B",{ side:1, by:-40 }],["heat-b","Heat B",{ side:1, by:40 }]],
-  // A press in the picture: the link opens and closes, and the thermometer can be carried.
+  // A press in the picture: the link opens and closes, and the thermometer, there while the temperatures are hidden, can be carried.
   grab:{ ".probe":(x,y) => ({ probe:bodyAt(x,y) }), ".link":p => ({ joined:p.joined==="on" ? "off" : "on", guess:"no" }) },
-  hint:f => f.joined || f.changed || f.params.show==="hidden" ? "" : "Press Connect to let heat flow, or drag the thermometer into a gas.",
+  hint:f => f.joined || f.changed || f.params.show==="hidden" ? "" : "Press Connect to let heat flow.",
   // New bodies are apart and not yet measured.
   fresh:p => p.show==="hidden" ? { joined:"off", guess:"no", probe:"off" } : { joined:"off", guess:"no" },
   again:p => p.show==="hidden" ? "New pair" : micro(p) ? "New sample" : "Start again",
   presets:[["Equal energy",pairs.energy],["Equal temperature",pairs.same],["Hotter argon",pairs.argon]],
-  presetAlso:{ joined:"off", guess:"no", show:"shown" },
+  presetAlso:{ joined:"off", guess:"no", show:"shown", probe:"off" },
   opening,
   // On a slide the bodies are joined, and `time` is the part of the heat unless it says how they are joined.
   slide(params, time) {
@@ -18164,7 +18173,7 @@ const { Run } = module62;
 const { settle } = module2;
 const { particleProjection, travelHeight } = module65;
 const { particleRGB } = module82;
-const { speedChart, correctionChart } = module73;
+const { speedChart, correctionChart } = module72;
 const { spectrumChart } = module128;
 const { flywheelChart } = module98;
 const { cameraState, projectionCamera } = module9;
@@ -20213,7 +20222,7 @@ return {shader, why, packed, brightLayer};
 // labs/keep.js
 const module154 = (() => {
 const { plotted } = module31;
-const { speedChart, correctionChart } = module73;
+const { speedChart, correctionChart } = module72;
 const { spectrumChart } = module128;
 
 // Files that leave a lab and come back: tables, setups, pictures and films. All are
@@ -20474,7 +20483,7 @@ const { explainHeat } = module77;
 const { labs, gas, first, engine, machine } = module127;
 const { moveParticles, heightFor, isoHeight, travelHeight } = module65;
 const { particleCount, refresh, resetParticles } = module63;
-const { speedChart, correctionChart } = module73;
+const { speedChart, correctionChart } = module72;
 const { spectrumChart } = module128;
 const { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } = module4;
 const { particleRGB, temperatureScale, temperatureEnds, temperatureKey, referenceSetting } = module82;

@@ -12,17 +12,19 @@ const ticks = (lo, hi, step) => { const out = []; for (let k=Math.ceil(lo/step-1
 /** Seconds in the unit that suits a length of time: [name, seconds in it]. */
 export const unitOf = span => span>=7200 ? ["hours",3600] : span>=150 ? ["minutes",60] : ["seconds",1];
 export const hiddenAway = f => f.params?.show==="hidden";
+/** Only hidden temperatures need a thermometer. Beside two that are shown it would be a third number to read. */
+export const measuring = f => hiddenAway(f) && !f.small;
 
 // Both temperatures against time, and how they go on if nobody touches them.
 function time(f) {
   const { trace, real, small } = f, from = trace[0].real, rate = f.lapse, end = Math.max(from+clock.end*rate,real+.2*clock.end*rate), [name,unit] = unitOf(end-from);
   // What comes next would give a hidden temperature away before the thermometer settles.
-  const hidden = hiddenAway(f), ahead = small || hidden ? [] : onward(f,end), keys = [...(hidden ? [] : ["a","b"]),...(small ? [] : ["p"])];
+  const hidden = hiddenAway(f), ahead = small || hidden ? [] : onward(f,end), keys = [...(hidden ? [] : ["a","b"]),...(measuring(f) ? ["p"] : [])];
   const rows = [...trace.filter(s => s.real<=real+1e-9),{ real, a:f.a.T, b:f.b.T, p:f.probe.T }];
   const all = [...rows.flatMap(s => keys.map(k => s[k])),...ahead.flatMap(r => keys.map(k => r[["real","a","b","p"].indexOf(k)]))].filter(Number.isFinite);
   let lo = 100*Math.floor((Math.min(...all)-20)/100), hi = 100*Math.ceil((Math.max(...all)+20)/100);
   if (hi-lo<300) hi = lo+300;
-  const step = nice((end-from)/unit/5), value = hidden ? "Hidden until measured" : f.eq ? `${f.probe.at==="off" ? "Both" : "All three"} meet at ${f.eq.toFixed(1)} K` : "Apart";
+  const step = nice((end-from)/unit/5), value = hidden ? "Hidden until measured" : f.eq ? `Both meet at ${f.eq.toFixed(1)} K` : "Apart";
   const { x, y, grid, curve, dot } = axes({ x:[from/unit,end/unit], y:[lo,hi], xticks:ticks(from/unit,end/unit,step), yticks:ticks(lo,hi,nice((hi-lo)/4)),
     xlabel:small ? "Time (box crossings of helium)" : `Time (${name})`, ylabel:"Temperature (K)", title:"Temperature", value:small && f.eq && !hidden ? `Shared out: ${f.eq.toFixed(0)} K` : value });
   const colour = { a:hot, b:cold, p:ink }, wide = { a:3, b:3, p:1.8 }, drawn = [...keys].reverse();
@@ -96,5 +98,5 @@ export function contactChart(f, plot) {
 export const legends = (f, plot) => {
   const [a,b] = [0,1].map(i => [named(f,i),tone[i]]), two = isGas(f.b.key) || plot!=="atoms" ? [a,b] : [a], list = isGas(f.a.key) || plot!=="atoms" ? two : two.slice(1);
   if (hiddenAway(f)) return [["Thermometer",ink]];
-  return plot==="equilibrium" ? [["Now, and the way here",ink],["Any other split",soft]] : plot==="time" && !f.small ? [...list,["Thermometer",ink]] : list;
+  return plot==="equilibrium" ? [["Now, and the way here",ink],["Any other split",soft]] : list;
 };
