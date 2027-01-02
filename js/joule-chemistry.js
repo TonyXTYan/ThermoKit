@@ -50,7 +50,7 @@ export function bang(box, dt) {
     const all = full(box, i), gone = 1 - m[i] / all;
     if (T[i] < BANG.ignites && !(it.rocket && gone > 1e-5)) continue;
     const around = [i + W, i - 1, i + 1, i - W];
-    if (P[i] > STOPS || !around.some((j) => free(box, j))) continue; // under water, or shut in
+    if (P[i] > STOPS || !around.some((j) => free(box, j) && (!mat[j] || !around.some((k) => box.wet[k])))) continue; // shut in, or wet: it waits while water touches it, until it has a bubble of its own
     if (it.rocket) { fly(box, i, all, gone, dt); continue; }
     const last = m[i] < 0.002 * all * (mat[i] === STAR ? 1 : 5), dm = last ? m[i] : m[i] * -Math.expm1(-dt / it.tau);
     off(box, i, i, dm);

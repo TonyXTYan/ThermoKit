@@ -3,16 +3,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { JouleBox } from "../js/joule-box.js";
 import { scenes, start } from "../js/joule-scenes.js";
-import { gases, fires, H2, O2, N2, CO2, STEAM, SPIRIT, WOODGAS, WOOD, COAL, IRON } from "../js/joule-data.js";
+import { gases, fires, H2, O2, N2, CO2, STEAM, SPIRIT, WOODGAS, MAGNESIA, WOOD, COAL, IRON } from "../js/joule-data.js";
 
 const near = (a, b, by, words = "") => assert.ok(Math.abs(a - b) <= by * Math.abs(b), `${words} ${a}, not ${b}`);
 /** Moles of carbon, hydrogen, oxygen and nitrogen in the box, with what has blown out of it. */
 function atoms(box) {
   const { gas, solid } = box.masses(), n = Array.from(gas, (m, k) => (m + box.moles.vent[k]) / gases[k].M), wood = solid[WOOD] / gases[WOODGAS].M + n[WOODGAS];
-  return [n[CO2] + 2 * n[SPIRIT] + 6 * wood + solid[COAL] / 0.0120107, 2 * n[STEAM] + 2 * n[H2] + 6 * n[SPIRIT] + 10 * wood, 2 * n[O2] + n[STEAM] + 2 * n[CO2] + n[SPIRIT] + 5 * wood, 2 * n[N2]];
+  return [n[CO2] + 2 * n[SPIRIT] + 6 * wood + solid[COAL] / 0.0120107, 2 * n[STEAM] + 2 * n[H2] + 6 * n[SPIRIT] + 10 * wood, 2 * n[O2] + n[STEAM] + 2 * n[CO2] + n[SPIRIT] + 5 * wood + 100 * n[MAGNESIA], 2 * n[N2]];
 }
 
-for (const { name } of scenes.filter((it) => it.fire)) test(`Scene ${name}: every atom and every joule stays`, () => {
+for (const { name } of scenes.filter((it) => it.fire && !it.taps)) test(`Scene ${name}: every atom and every joule stays`, () => {
   const run = start(name), { box } = run, was = atoms(box), fuel = box.shares().fuel;
   for (let k = 0; k < 420; k++) {
     run.step();

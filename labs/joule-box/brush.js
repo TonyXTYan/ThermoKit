@@ -1,9 +1,10 @@
 // The brushes of the Joule Box that give and take: heat, and air.
-import { ATM, WALL } from "../../js/joule-data.js";
+import { ATM, CO2, N2, O2, STEAM, WALL, gases } from "../../js/joule-data.js";
+import { light } from "../../js/joule-chemistry.js";
 import { region, stride, under } from "./shapes.js";
 
 /** The largest brush in centimetres, for matter and for heat, and how strong the one for heat can be, in W on the clock of falling. */
-export const LARGEST = { matter: 12, heat: 40, air: 40 }, POWERS = [300, 1000, 3000, 10000, 30000, 100000];
+export const LARGEST = { matter: 12, heat: 40, air: 40, fire: 20 }, POWERS = [300, 1000, 3000, 10000, 30000, 100000];
 /** How fast the one for air raises the pressure where the gas can't get away, in Pa a second on the clock of falling, and how fast it lowers that from 1 atm. */
 export const RUSHES = [0.1, 0.3, 1, 3, 10, 30].map((it) => it * ATM);
 
@@ -46,7 +47,31 @@ export function airAlong(box, a, b, brush, dp) {
   }
 }
 
-/** What a brush { at, width, shape, height, power, air } does in `dt` seconds on its way from `from`. Heat goes by the clock of heat, and air by that of falling. */
+/** What comes out of a gas burner with air to spare, by mass, and how hot, in K. */
+const FLAME = { mix: [[N2, 0.74], [O2, 0.06], [STEAM, 0.09], [CO2, 0.11]], T: 1900 };
+/**
+ * A burner's flame along the way, with `q` joules on the clock of falling. Hot gas comes into every square of gas under the brush, and brings its enthalpy. What is solid or liquid there takes half as much
+ * as the brush for heat would give it, `warmth`, and fireworks catch fire. In a square that is shut in it stops at 3 atm.
+ */
+export function flameAlong(box, a, b, brush, q, warmth) {
+  const h = FLAME.mix.reduce((s, [k, part]) => { const v = gases[k]; return s + part * (v.e + (v.a + v.r) * FLAME.T + v.b * FLAME.T ** 2 / 2); }, 0), over = FLAME.mix.reduce((s, [k, part]) => { const v = gases[k]; return s + part * ((v.a + v.r) * (FLAME.T - box.T0) + v.b * (FLAME.T ** 2 - box.T0 ** 2) / 2); }, 0);
+  const gets = new Map();
+  for (const [under, part] of places(box, a, b, brush)) for (const i of under) gets.set(i, (gets.get(i) ?? 0) + part / under.length);
+  for (const [i, part] of gets) {
+    if (box.mat[i]) { if (!light(box, i) && box.T[i] < FLAME.T) box.warm(i, Math.min(warmth * part / 2, 50 * box.cap[i])); continue; }
+    const had = box.gasMass(i), dm = Math.min(q * part / over, 0.3 * had + 1e-7);
+    if (!(box.P[i] < 3 * ATM) || box.out[i]) continue;
+    const was = box.squareEnergy(i);
+    for (const [k, share] of FLAME.mix) { box.g[k][i] += share * dm; box.with(k); box.moles.vent[k] -= share * dm; }
+    box.U[i] += dm * h;
+    box.touched++;
+    box.settle(i);
+    box.count.hand += box.squareEnergy(i) - was;
+    box.flame[i] = Math.max(box.flame[i], 0.75); box.hue[i] = 0;
+  }
+}
+
+/** What a brush { at, width, shape, height, power, air, fire } does in `dt` seconds on its way from `from`. Heat goes by the clock of heat, and air and fire by that of falling. */
 export function blow(box, from, it, dt) {
-  if (it.air) airAlong(box, from, it.at, it, it.power * dt); else heatAlong(box, from, it.at, it, it.power * box.pace * dt);
+  if (it.fire) flameAlong(box, from, it.at, it, it.power * dt, it.power * box.pace * dt); else if (it.air) airAlong(box, from, it.at, it, it.power * dt); else heatAlong(box, from, it.at, it, it.power * box.pace * dt);
 }

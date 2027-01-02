@@ -16,11 +16,14 @@
       </div>
       <div class="control" id="for-power"><label for="power">Strength</label><output id="power-now"></output><input id="power" type="range" min="0" max="5" step="1" value="2"></div>
       <div class="tools" id="palette" role="toolbar" aria-label="Draw with"></div>
+      <p class="group" id="of-chemistry">Chemistry</p>
+      <div class="tools" id="chemistry" role="toolbar" aria-labelledby="of-chemistry"></div>
       <p id="about" role="status"></p>
     </div>
     <div data-part="settings">
       <div class="control"><label for="rate">Heat clock</label><output id="rate-now"></output><input id="rate" type="range" min="0" max="8" step="1" value="5"></div>
       <div class="control" id="for-plate"><label for="plate">Hot plate</label><output id="plate-now"></output><input id="plate" type="range" min="-4" max="20" step="0.5" value="0"></div>
+      <div class="control" id="for-volts"><label for="volts">Voltage</label><output id="volts-now"></output><input id="volts" type="range" min="0" max="60" step="1" value="0"></div>
       <div class="control" id="for-lid"><label for="load">Weight on the lid</label><output id="load-now"></output><input id="load" type="range" min="0" max="3" step="0.05" value="1"></div>
       <div class="pick"><label for="walls">Edge</label><select id="walls"><option value="open">Open to the air</option><option value="closed">Closed, lets no heat out</option><option value="bath">Closed, kept at 20 °C</option></select></div>
     </div>
