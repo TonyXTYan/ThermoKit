@@ -52,6 +52,19 @@ zero["Alpha volume is even", With[{t=ThermoKit`Private`wrist},
    right side vanishes, so the work is the Carnot share of the hot expansion. *)
 zero["Perfect recovery", With[{q=r/(vh[x]/hot+vc[x]/cold)},
   q (vh'[x]+vc'[x])-(1-cold/hot) q vh'[x]+r cold D[q,x]/q]];
+(* An engine that runs by itself. Each space holds the energy p v/(g-1). Take its
+   first law, with the heat and all else that enters as qh and qc, and the enthalpy
+   flow f at the temperatures a and b. Equal rates of pressure give f. *)
+balance[v_,dv_,in_] := ((g-1) in-g p dv)/v;
+drivenFlow = (qc vh-qh vc-g p (vh dvc-vc dvh)/(g-1))/(a vc+b vh);
+zero["Driven engine, one pressure", balance[vh,dvh,qh+drivenFlow a]-
+  balance[vc,dvc,qc-drivenFlow b]];
+(* Air at t enters a matrix with the profile cool+(warm-cool) z at z = 0. Against
+   2 z - 1 the profile itself gives nothing, and the end gives three times cool - t. *)
+zero["Driven engine, slope of the regenerator", With[{half=3 (cool-t)},
+  Integrate[half (2 z-1)^2+(warm-cool) (2 z-1),{z,0,1}]+(t-cool)]];
+(* A coil with the share s of the resistance. *)
+zero["Generator at a matched load", 1/4-s (1-s)-(s-1/2)^2];
 zero["Brayton ideal work", (cp t k+q) (1-1/k)-cp t (k-1)-q (1-1/k)];
 Do[
   out = ThermoKit`LabResult[8,{fuel,lambda}];
@@ -157,18 +170,20 @@ If[!ListQ[rows] || Length[rows] < 2 || First[rows] =!=
 cases = Map[decimal, Rest[rows], {2}];
 If[!FreeQ[cases,$Failed] || !And @@ (Length[#] == 11 & /@ cases),
   Print["Invalid numeric fields"]; Quit[1]];
-check["Reference coverage", Union[First /@ cases] === Range[28]];
+check["Reference coverage", Union[First /@ cases] === Range[31]];
 check["Invalid flags", ThermoKit`LabResult[8,{3/2,4}] === $Failed];
 tested = 0;
 Do[
   id = row[[1]];
   result = N[ThermoKit`LabResult[id, row[[2;;8]]]];
   reference = N[row[[9;;11]]];
-  tol = If[id == 5, 2*^-8, 2*^-11];
+  (* Models 29 to 31 take about twelve steps of order 8 in a turn. Their largest
+     error is 2.4*^-6. *)
+  tol = Which[id == 5, 2*^-8, id >= 29, 5*^-6, True, 2*^-11];
   check[{id,row[[2;;8]],result,reference}, Length[result] == 3 &&
     And @@ MapThread[Abs[#1-#2] <= tol Max[1,Abs[#2]] &, {result,reference}]];
   tested++,
   {row,cases}];
-check["All checks completed", proofs == 53 && tested == Length[cases]];
+check["All checks completed", proofs == 56 && tested == Length[cases]];
 Print[proofs, " identities, ", tested, " reference cases, ", failures, " failures"];
 Quit[If[failures == 0, 0, 1]];

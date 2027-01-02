@@ -49,7 +49,8 @@ per line. It writes three outputs per line and stops on an error. In Rust,
 `thermokit::evaluate(id, inputs)` returns a `Result<[f64; 3], &'static str>`.
 Typed functions are available in [gas](../rust/src/gas.rs),
 [cycles](../rust/src/cycles.rs), [flow](../rust/src/flow.rs),
-[steam](../rust/src/steam.rs) and [statistics](../rust/src/statistics.rs).
+[steam](../rust/src/steam.rs), [small engines](../rust/src/small_engines.rs),
+[driven engines](../rust/src/driven_engine.rs) and [statistics](../rust/src/statistics.rs).
 
 Use `thermo_eval(id, index, a, b, c, d, e, f, g)` from WebAssembly. All arguments
 are binary64. Model and output selectors must be exact integers in range.
@@ -130,6 +131,9 @@ pressure unit is kPa or N/m, so pressure times size is always in J.
 | 26 | Integer N from 1 to 20, positive kBT/Δ, integer E/Δ from 0 to 4N | Ground population mean and variance at fixed T, variance at fixed E |
 | 27 | Lower and upper plate T, lead, crank angle, heat recovery (%) | Pancake Stirling pressure (kPa), work in a turn (mJ), efficiency |
 | 28 | Hot and cold syringe T, lead, crank angle, heat recovery (%) | Two-syringe Stirling pressure (kPa), work in a turn (mJ), efficiency |
+| 29 | Hot and cold wall T, lead, heat recovery (%), generator load (%), push (rpm), heat transfer (W/(m² K)) | Gamma Stirling that runs by itself: energy of the wheel after two turns, work of the air and heat from the hot wall (all mJ) |
+| 30 | The same seven inputs | The same for the pancake engine |
+| 31 | The same seven inputs | The same for the two-syringe engine |
 
 Flags are 0 or 1. The alternative to diesel is Otto in model 4 and petrol
 in model 5. The alternative to hydrogen is methane. Routing 0, 1 and 2
@@ -146,6 +150,12 @@ of a and b are J times size per mol² and size per mol respectively.
   It uses the same idealised pressure and residual model as the lab.
   Model 14 computes a single crank position. Neither model supplies a
   flywheel trajectory.
+- Models 29 to 31 follow a [Stirling engine that runs by itself](../rust/src/driven_engine.rs)
+  from rest at the wall temperatures, with the wheel pushed to a given speed. The
+  wheels have 0.08, 4 × 10⁻⁴ and 6 × 10⁻⁴ kg m². Heat transfer may be 1 to 1,000 W/(m² K)
+  and the push 10 to 300 rpm. An engine that falls below 1.2 rad/s within the two
+  turns is an error, or NaN in WebAssembly. The steps end where the air turns
+  back, so these models also meet the default tolerance.
 - Models 11 and 12 isolate the cycle balances using corner enthalpies.
   The additional functions `steam::water` and `steam::r134a` start from
   the actual lab controls. In WebAssembly call
@@ -175,12 +185,13 @@ of a and b are J times size per mol² and size per mol respectively.
   bisection in superheated vapour. The JavaScript and Rust implementations
   share the data source. [Native tests](../rust/tests/numerics.rs) also
   use six direct CoolProp flash examples independent of the tabulation.
-- The [checker](../tools/check-rust.mjs) runs 120 [reference cases](../oracle/models.csv)
-  across all 28 calculations in native Rust, scalar WebAssembly and the
+- The [checker](../tools/check-rust.mjs) runs 129 [reference cases](../oracle/models.csv)
+  across all 31 calculations in native Rust, scalar WebAssembly and the
   SIMD128 build. It reports each build's maximum scaled error separately.
   These cases check the numerical models. The [lattice sweeps](#lattice-sweeps)
   exercise the vectorised loop. JavaScript and scalar WebAssembly
-  also agree on 1,344 additional control combinations and 1,992
+  also agree on 1,344 additional control combinations, on 60 random engines that run
+  by themselves, of which 5 stop, and on 1,992
   [fluid settings](../rust/tests/fluid-grid.mjs). The fluid grid tolerance is
   `2e-11 × max(1, |reference|)`. This measures numerical agreement under
   the lab assumptions. It does not bound the error against real equipment.

@@ -2,7 +2,7 @@
 
 ## Find a reference calculation
 
-Gallery IDs 1–28 and batch selectors 1–31 use separate numbering. For
+Gallery IDs 1–31 and batch selectors 1–31 use separate numbering. For
 example, gallery ID 7 is the Brayton cycle and batch selector 7 is memory
 erasure. Run these checks from the repository root. They leave the stored
 values unchanged.
@@ -10,14 +10,16 @@ values unchanged.
 | Calculation | Inputs and reference values | Check |
 |---|---|---|
 | Ideal gas paths and Carnot cycles | [cases.csv](cases.csv) | `python3 oracle/reference.py --check` |
-| [Gallery IDs 1–28](../docs/rust.md#model-rows) | [models.csv](models.csv) has seven input slots and three results per row | `python3 oracle/models.py` |
+| [Gallery IDs 1–31](../docs/rust.md#model-rows) | [models.csv](models.csv) has seven input slots and three results per row | `python3 oracle/models.py` |
 | [Batch 1–14](../docs/quantum-gr-models.md) · Q and R | [Inputs](quantum_gr/cases.json) and [results](quantum_gr/reference.json) | `python3 oracle/quantum_gr/reference.py` |
 | [Batch 15–31](../docs/thermal-fields-models.md) · E, K, F and H | [Inputs](thermal_fields/cases.json) and [results](thermal_fields/reference.json) | `python3 oracle/thermal_fields/reference.py` |
 | Optional stellar checks for R7 | [stellar.csv](quantum_gr/stellar.csv) covers cold gas integrals and stellar surfaces | `python3 oracle/quantum_gr/stellar.py` |
 | [Joule Box](../docs/joule-box.md#how-it-is-checked) | Vapour pressures, heat contents, heats of burning and flame temperatures from CoolProp 7.2.0, and formulas in SymPy | `python3 oracle/joule_box.py` |
 | Water and R134a properties | [Fluid tables](../js/fluid-data.js) from CoolProp 7.2.0 | `python3 oracle/fluids.py --check` |
 
-The [gallery reference](../docs/verification.md) uses decimal inputs.
+The [gallery reference](../docs/verification.md) uses decimal inputs. IDs 29 to
+31 come from [a solver of differential equations](driven_engine.py), and the whole
+table takes about 12 seconds.
 [Q and R](../docs/quantum-gr.md) preserve the input decimals and check
 30 significant digits. [E, K, F and H](../docs/thermal-fields.md) first
 round inputs to binary64, then check 32 significant digits at those

@@ -131,15 +131,18 @@ wrist[theta_,radius_,rod_] := radius + rod - radius Cos[theta] -
 wristRate[theta_,radius_,rod_] := radius Sin[theta] *
   (1 + radius Cos[theta]/Sqrt[rod^2-(radius Sin[theta])^2]);
 barrel[radius_,height_,unit_] := Pi radius^2 height unit^3;
-pancakeSpaces[phase_][theta_] := With[{plate=barrel[95,1,3/5],bore=barrel[14,1,3/5],
+(* Plate, bore and the rest of the cold air. Then bore, dead space and tube. *)
+pancakeSizes = N[{barrel[95,1,3/5], barrel[14,1,3/5],
+  barrel[95,10,3/5]-barrel[90,10,3/5]+barrel[8,6,3/5]}];
+syringeSizes = N[{barrel[15,1,1/2], barrel[15,4,1/2]+barrel[3,14,1/2],
+  barrel[3,70,1/2]+9/10 barrel[6,26,1/2]}];
+pancakeSpaces[phase_][theta_] := With[{plate=pancakeSizes[[1]],bore=pancakeSizes[[2]],
    x=wrist[theta+phase,12,34], dx=wristRate[theta+phase,12,34]},
-  {plate (3+x), plate (27-x) + barrel[95,10,3/5]-barrel[90,10,3/5] +
-    barrel[8,6,3/5] + bore (4+wrist[theta,12,43]),
+  {plate (3+x), plate (27-x) + pancakeSizes[[3]] + bore (4+wrist[theta,12,43]),
    plate dx, bore wristRate[theta,12,43]-plate dx}];
-syringeSpaces[phase_][theta_] := With[{bore=barrel[15,1,1/2],
-   still=barrel[15,4,1/2]+barrel[3,14,1/2], a=theta+phase/2, b=theta-phase/2},
-  {still + bore wrist[a,20,90], still + barrel[3,70,1/2] +
-    9/10 barrel[6,26,1/2] + bore wrist[b,20,90],
+syringeSpaces[phase_][theta_] := With[{bore=syringeSizes[[1]],
+   still=syringeSizes[[2]], a=theta+phase/2, b=theta-phase/2},
+  {still + bore wrist[a,20,90], still + syringeSizes[[3]] + bore wrist[b,20,90],
    bore wristRate[a,20,90], bore wristRate[b,20,90]}];
 (* Air turns back where the ratio of the volumes has an extremum. *)
 ratioRate[{vh_,vc_,dvh_,dvc_}] := dvh vc - dvc vh;
@@ -172,6 +175,180 @@ smallTurn[spaces_,hot_,cold_,angle_,recovery_] := Module[
   now = spaces[angle Degree];
   {mr/(now[[1]]/hot+now[[2]]/cold), work/1000, work/heat}
 ]
+
+(* Stirling engines that run by themselves after a push, in SI units and per
+   radian of the shaft. One pressure means that the energy of the air is spread
+   evenly over the volume of both spaces. The flow between them keeps it so. The
+   run has kinks where the flow turns, so the steps end there. They are of order 8
+   (Cooper and Verner, 1972), with 11 stages at only four angles. Block holds the
+   settings and the values on the way. Mathics takes time for every operation, so
+   numbers are decimals and powers replace roots and quotients.
+
+   Scale of the drawing in m, crank, both rods, hot and cold bore, then volumes:
+   hot space, head of the power bore, and the rest of the cold air. Then pressure
+   outside, leak in 1/s, inertia, rated speed in rpm, friction and grip in N m. *)
+drivenParts[1] = With[{s=(6/10^4/(Pi 26^2 46))^(1/3)}, {s,23,102,144,26,20,
+  barrel[26,7,s], barrel[20,8,s], barrel[26,7,s]+barrel[20,4,s],
+  0, 0, 8/100, 900, 1/2, 6}];
+drivenParts[2] = With[{s=6/10^4}, {s,12,34,43,95,14,
+  barrel[95,3,s], barrel[14,4,s], barrel[95,13,s]-barrel[90,10,s]+barrel[8,6,s],
+  101325, 1/20, 4/10^4, 200, 1/1000, 4/1000}];
+drivenParts[3] = With[{s=5/10^4}, With[{still=barrel[15,4,s]+barrel[3,14,s]}, {s,20,90,90,15,15,
+  still, 9/10 barrel[6,26,s], still+barrel[3,70,s],
+  101325, 1/20, 6/10^4, 400, 35/10^4, 2/100}]];
+
+(* Inverse of the volume, hot and cold volume, their rates and both areas that
+   pass heat. *)
+drivenSpaces[angle_] := (
+  sn = Sin[angle+ahead]; cs = crank Cos[angle+ahead]; ax = (long1+rr sn sn)^.5;
+  a = arm1-cs-ax; dh = disc crank sn (1.+cs ax^-1.);
+  sn = Sin[angle+behind]; cs = crank Cos[angle+behind]; ax = (long2+rr sn sn)^.5;
+  top = head+neck (arm2-cs-ax); dc = neck crank sn (1.+cs ax^-1.);
+  vh = hotDead+disc a; b = far (span-a); vc = rest+top+b;
+  If[! alpha, dc = dc-dh];
+  If[flat, areas = {end,end}, areas = {end+side vh, coldEnds+side b+neckSide top}];
+  {(vh+vc)^-1., vh, vc, dh, dc, areas[[1]], areas[[2]]});
+
+(* State: energy of the air in the hot and in the cold space, its mass in each, both
+   ends of the regenerator and the energy of the wheel. Gives their rates and sets
+   those of work and heat. toHot and out say on which smooth piece the run is:
+   whether air flows to the hot space and whether it leaks out. *)
+drivenRates[{iv_,vh_,vc_,dh_,dc_,ah_,ac_}, {uh_,uc_,mh_,mc_,warm_,cool_,wheel_}] := (
+  p = .4 (uh+uc) iv; excess = p+inward;
+  th = uh icv mh^-1.; tc = uc icv mc^-1.;
+  slow = (half wheel^-1.)^.5; (* time for a radian *)
+  work = p (dh+dc); heat = film slow ah (hot-th); lost = leak slow excess;
+  If[toHot, atHot = all tc+eps warm; atCold = tc; entry = cool-tc,
+    atHot = th; atCold = all th+eps cool; entry = warm-th];
+  a = heat-p dh; b = film slow ac (cold-tc)-p dc-cpd lost If[out, tc, cold];
+  (* Keep uh vc = uc vh. The flow here carries the enthalpy of one kelvin. *)
+  flow = (b vh+uc dh-a vc-uh dc) (atHot vc+atCold vh)^-1.;
+  (* Moments of the heat equation of the matrix with 1 and with 2 x - 1. *)
+  back = store flow (atCold-atHot); tilt = store tripled flow entry;
+  speed = pace slow^-1.; f = icp flow;
+  {a+flow atHot, b-flow atCold, f, -f-lost, back+tilt, back-tilt,
+   excess (dh+dc)-drag speed-friction (.7+.3 speed+1.5 2.718281828459045^(rub speed))})
+
+With[{q=N[Sqrt[21]]},
+  tableau = N[{{1/2}, {1/4,1/4}, {1/7,(-7-3 q)/98,(21+5 q)/49},
+    {(11+q)/84,(18+4 q)/63,(21-q)/252},
+    {(5+q)/48,(9+q)/36,(-231+14 q)/360,(63-7 q)/80},
+    {(10-q)/42,(-432+92 q)/315,(633-145 q)/90,(-504+115 q)/70,(63-13 q)/35},
+    {1/14,(14-3 q)/126,(13-3 q)/63,1/9},
+    {1/32,(91-21 q)/576,11/72,(-385-75 q)/1152,(63+13 q)/128},
+    {1/14,1/9,(-733-147 q)/2205,(515+111 q)/504,(-51-11 q)/56,(132+28 q)/245},
+    {(-42+7 q)/18,(-18+28 q)/45,(-273-53 q)/72,(301+53 q)/72,(28-28 q)/45,(49-7 q)/18},
+    {1/20,49/180,16/45,49/180,1/20}}];
+  nodes = N[{1/2,(7+q)/14,(7-q)/14,1}]];
+(* The earlier stages that each one uses, and the node that it is at. *)
+uses = {{1},{1,2},{1,2,3},{1,3,4},{1,3,4,5},{1,3,4,5,6},{1,5,6,7},{1,5,6,7,8},
+  {1,5,6,7,8,9},{5,6,7,8,9,10},{1,8,9,10,11}};
+places = {1,1,2,2,1,3,3,1,2,4};
+(* Both are positive while the run stays on its piece. Use after drivenRates. *)
+margins[] := {If[toHot,flow,-flow], If[closed,1.,If[out,excess,-excess]]};
+(* From state at the angle t, where k1 and q1 are the rates, over the width w. Sets
+   next, with its rates and margins, and the margins in the middle, from stage 9. *)
+drivenStep[] := (
+  stages = Map[drivenSpaces[t+w #]&,nodes];
+  k = {k1}; q = {q1};
+  Do[
+    k = Append[k,drivenRates[stages[[places[[i]]]],
+      Prepend[w tableau[[i]],1.].Prepend[k[[uses[[i]]]],state]]];
+    q = Append[q,{work,heat}];
+    If[i == 8, centre = margins[]],
+    {i,10}];
+  f = w tableau[[11]];
+  next = state+f.k[[uses[[11]]]]; gain = f.q[[uses[[11]]]];
+  last = drivenRates[stages[[4]],next]; q2 = {work,heat}; after = margins[]);
+(* The cubic curve through both ends of the step, and the margins on it. *)
+cubic[z_] := (f = 1.-z;
+  {f f (1.+2. z),z z (1.+2. f),z f f w,-z z f w}.{state,next,k1,last});
+curve[z_] := (drivenRates[drivenSpaces[t+z w],cubic[z]]; margins[]);
+(* Where margin i vanishes on that curve between lo and hi, by false position, and how
+   fast it falls in a whole step. *)
+turning[i_,lo0_,hi0_,flo0_,fhi0_] := (
+  {lo,hi,flo,fhi} = {lo0,hi0,flo0[[i]],fhi0[[i]]}; fall = (flo-fhi)/(hi-lo);
+  Do[
+    mid = lo+(hi-lo) flo/(flo-fhi);
+    f = curve[mid][[i]];
+    If[f > 0, lo = mid; flo = f; fhi = fhi/2, hi = mid; fhi = f; flo = flo/2],
+    {3}];
+  {mid,i,fall})
+negative[list_] := Select[{1,2},list[[#]] < 0&];
+
+drivenEngine[id_,settings_] := Block[{$IterationLimit=10^7,
+   hot, cold, lead, eps, load, push, film, unit, crank, rod1, rod2, bore, pin,
+   hotDead, head, rest, outside, leak, inertia, rated, friction, grip,
+   alpha=(id == 3), flat=(id == 2), closed=(id == 1), all, disc, neck, end, side, neckSide,
+   coldEnds, far, span, ahead, behind, rr, long1, long2, arm1, arm2, inward, half, pace,
+   rub, drag, charge, store, tripled, icv=1/717.5, icp=1/1004.5, cpd=1004.5,
+   toHot=True, out=False, sn, cs, ax, a, b, f, dh, dc, vh, vc, top, areas,
+   p, excess, th, tc, slow, work, heat, lost, atHot, atCold, entry, flow, back,
+   tilt, speed, at, stages, k, q, next, gain, last, after, lo, hi, flo, fhi, mid,
+   t=0., goal, w, state, totals={0.,0.}, k1, q1, q2, before, centre, short, again, turned,
+   whole, extra, slope, fall},
+  {hot,cold,lead,eps,load,push,film} = N[settings {1,1,Degree,1/100,1/100,Pi/30,1}];
+  {unit,crank,rod1,rod2,bore,pin,hotDead,head,rest,outside,leak,inertia,rated,friction,grip} =
+    N[drivenParts[id]];
+  all = 1.-eps; inward = -outside;
+  end = N[Pi] (bore unit)^2; disc = unit end; side = 2./(bore unit);
+  b = N[Pi] (pin unit)^2; neck = unit b; neckSide = 2./(pin unit);
+  {far,coldEnds} = If[alpha,{0.,end},{disc,end+b}]; span = 2. crank;
+  ahead = If[alpha,lead/2,lead]; behind = ahead-lead;
+  rr = -crank^2; long1 = rod1^2; long2 = rod2^2; arm1 = crank+rod1; arm2 = crank+rod2;
+  half = inertia/2; pace = 30/(N[Pi] rated); rub = -20/3.; drag = grip load;
+  (* The open engines hold the air that has the pressure of the room on average. *)
+  charge = If[closed, .001, 101325. 36/(287 Total[Table[
+    With[{v=drivenSpaces[N[2 Pi i/36]]}, 1/(v[[2]]/hot+v[[3]]/cold)], {i,36}]])];
+  store = 1/(12 charge cpd); tripled = 3 eps; leak = leak charge/101325;
+  at = drivenSpaces[0.];
+  a = at[[2]]/hot; b = at[[3]]/cold;
+  state = {717.5 charge hot a/(a+b), 717.5 charge cold b/(a+b),
+    charge a/(a+b), charge b/(a+b), hot, cold, half push^2};
+  (* Either piece tells which way the air starts. *)
+  drivenRates[at,state]; {toHot,out} = {flow > 0, !closed && excess > 0};
+  k1 = drivenRates[at,state]; q1 = {work,heat}; before = margins[]; short = 1;
+  Catch[
+    Do[
+      goal = N[2 Pi j/drivenPanels];
+      While[goal-t > 10^-9,
+        (* Short steps where the air follows its wall within a fraction of one. *)
+        a = film slow icv Max[at[[6]]/state[[3]],at[[7]]/state[[4]]];
+        w = (goal-t)/(short Ceiling[(goal-t) a]);
+        drivenStep[];
+        (* The flow may turn in this step, and even twice. *)
+        turned = {};
+        (* It turned just before this step and does so again at once. *)
+        again = Or @@ Map[before[[#]] < -centre[[#]]/10^5&,negative[centre]];
+        short = If[again,4 short,1];
+        If[short > 10^6, Throw[$Failed]];
+        Which[
+          again, Null,
+          negative[centre] != {}, turned = Map[turning[#,0.,.5,before,centre]&,negative[centre]],
+          negative[after] != {}, turned = Map[turning[#,.5,1.,centre,after]&,negative[after]]];
+        Which[
+          again, Null,
+          turned == {},
+            {t,state,totals,at,k1,q1,before} = {t+w,next,totals+gain,stages[[4]],last,q2,after},
+          True,
+            (* End the step at the first turn. The rates are continuous, so an error d
+               in the angle changes the run by about d^2. *)
+            turned = First[Sort[turned]];
+            whole = w; w = whole First[turned]; slope = turned[[3]]; turned = turned[[2]];
+            drivenStep[];
+            (* What is still missing is a small part of this step. *)
+            flo = after[[turned]]; mid = whole flo/(slope w);
+            fhi = curve[1.+mid][[turned]];
+            If[Abs[flo-fhi] > Abs[fhi]/2, mid = mid flo/(flo-fhi)];
+            state = cubic[1.+mid]; extra = mid w; t = t+w+extra;
+            If[turned == 1, toHot = !toHot, out = !out];
+            at = drivenSpaces[t]; k1 = drivenRates[at,state]; q1 = {work,heat};
+            totals = totals+gain+extra (q1+q2)/2; before = margins[]]];
+      If[state[[7]] < 1.44 half, Throw[$Failed]],
+      {j,2 drivenPanels}];
+    1000 {state[[7]],totals[[1]],totals[[2]]}]
+]
+drivenPanels = 12; (* for a turn *)
 
 (* Excitation energy excludes the common zero point. *)
 solid[n_,q_,a_] := With[{w=Binomial[n+a-1,a] Binomial[n+q-a-1,q-a]},
@@ -217,12 +394,12 @@ bosons[n_,t_,q_] := Module[{states,counts,energies,w,shell,mean,m},
   {mean,(counts-mean)^2 . w/Total[w],Total[(shell-m)^2]/Length[shell]}]
 
 LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
-  If[id < 1 || id > 28, Return[$Failed]];
+  If[id < 1 || id > 31, Return[$Failed]];
   (* The original five-argument contact model is three-dimensional. *)
   If[id == 15 && Length[input] == 5, Return[LabResult[15,Append[input,3]]]];
   If[id == 15 && Length[input] == 7 && Take[input,-2] == {0,0},
     Return[LabResult[15,Take[input,5]]]];
-  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,5,5}[[id]]},
+  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,5,5,7,7,7}[[id]]},
     If[Length[input] < n || Length[input] > 7 ||
        !And @@ (TrueQ[# == 0] & /@ Drop[input,n]), Return[$Failed]]];
   {a,b,c,d,e,f,g} = PadRight[input,7];
@@ -245,8 +422,9 @@ LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
     16, solid[a,b,c], 17, mixing[a,b], 18, levels[a,b,c], 19, brownian[a,b,c,d],
     20, ising[a,b,c,d], 21, occupations[a], 22, spectrum[a,b], 23, isotherm[a,b,c],
     24, lattice[a,b,c], 25, feedback[a,b], 26, bosons[a,b,c],
-    27, smallEngine[pancakeSpaces[c Degree],a,b,d,e],
-    28, smallEngine[syringeSpaces[c Degree],a,b,d,e],
+    27, smallEngine[pancakeSpaces[N[c Degree]],a,b,d,e],
+    28, smallEngine[syringeSpaces[N[c Degree]],a,b,d,e],
+    29|30|31, drivenEngine[id-28,{a,b,c,d,e,f,g}],
     _, $Failed]
 ]
 End[]

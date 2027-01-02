@@ -223,6 +223,79 @@ def stirling():
           rejected/C - heat/H - (1-recovery)*cv*(H-C)**2/(H*C))
 
 
+def driven_stirling():
+    """An engine that runs by itself, with rates per radian of the shaft."""
+    lab = "stirling"
+    x = s.Symbol("angle", real=True)
+    cv, R, heat_h, heat_c, leak = s.symbols("cv R Q_h Q_c leak", real=True, positive=True)
+    gamma, cp = 1+R/cv, cv+R
+    p, vh, vc = (s.Function(key, positive=True)(x) for key in ("p", "vh", "vc"))
+    rate, flow = s.symbols("rate flow", real=True)
+    arrives, leaves = s.symbols("arrives leaves", positive=True)
+    # A space at one temperature holds m cv T = P V cv/R. Its first law has the heat
+    # of the wall, the enthalpy of the air that enters and the work.
+    energy = lambda v: (p*v*cv/R).diff(x).subs(p.diff(x), rate)
+    hot_law = energy(vh) - (heat_h + cp*flow*arrives - p*vh.diff(x))
+    cold_law = energy(vc) - (heat_c - cp*flow*leaves - leak - p*vc.diff(x))
+    # The closed form of the lab, for a flow that is positive towards the hot space.
+    k = gamma/(gamma-1)
+    h = (heat_h - k*p*vh.diff(x))/vh
+    c = (heat_c - leak - k*p*vc.diff(x))/vc
+    found = (c-h)/(cp*(arrives/vh + leaves/vc))
+    common = {flow: found, rate: (gamma-1)*(h + cp*found*arrives/vh)}
+    check(lab, "shared pressure rate, hot space", hot_law.subs(common))
+    check(lab, "shared pressure rate, cold space", cold_law.subs(common))
+
+    # A share of the air passes a matrix with a straight profile. Integrate the heat
+    # equation C T' = -share m' cp dT/dx, with the heat that air brings to the end
+    # where it enters, against 1 and 2z - 1. First towards the hot end, z = 1.
+    C, share, tc, th, warm, cool, z = s.symbols("C share tc th warm cool z", positive=True)
+    m = s.Symbol("m", positive=True)
+    slope = (cool+(warm-cool)*z).diff(z)
+    d_mean, d_half = s.symbols("d_mean d_half")
+    stored = C*(d_mean + d_half*(2*z-1))
+    for name, way, at, entry, given in [
+        ("towards the hot space", 1, 0, tc-cool, tc+share*(warm-tc)-tc),
+        ("towards the cold space", -1, 1, th-warm, th-share*(th-cool)-th),
+    ]:
+        # What the air gains is what the matrix loses.
+        mean = -m*cp*given/C
+        half = 3*m*cp*share*(cool-tc if way > 0 else th-warm)/C
+        for weight, which in [(s.Integer(1), "energy"), (2*z-1, "tilt")]:
+            right = s.integrate(-way*share*m*cp*slope*weight, (z, 0, 1))
+            right += share*m*cp*entry*weight.subs(z, at)
+            left = s.integrate(stored*weight, (z, 0, 1))
+            check(lab, f"regenerator {which} {name}",
+                  (left-right).subs({d_mean: mean, d_half: half}))
+
+    # Energy of both spaces and the matrix changes by heat, work and leak only.
+    matrix = -cp*flow*(arrives-leaves)
+    check(lab, "energy of air and regenerator", (energy(vh)+energy(vc)+matrix
+          - (heat_h+heat_c-p*(vh+vc).diff(x)-leak)).subs(common))
+
+    # Without heat, leak or regenerator and with one temperature the air is adiabatic.
+    pressure = common[rate].subs({heat_h: 0, heat_c: 0, leak: 0, leaves: arrives})
+    check(lab, "adiabatic limit", pressure/p + gamma*(vh+vc).diff(x)/(vh+vc))
+    # With perfect heat transfer each space stays at the temperature of its wall. The
+    # flow is then the rate of the hot mass of the ideal engine.
+    H, K, mass = s.symbols("H K mass", positive=True)
+    ideal = mass*R/(vh/H+vc/K)
+    hot_mass = ideal*vh/(R*H)
+    inflow = hot_mass.diff(x)
+    walls = {heat_h: (ideal*vh*cv/R).diff(x) + ideal*vh.diff(x) - cp*inflow*arrives,
+             heat_c: (ideal*vc*cv/R).diff(x) + ideal*vc.diff(x) + cp*inflow*leaves, leak: 0}
+    check(lab, "isothermal limit", (found.subs(walls).subs(p, ideal)-inflow).doit())
+
+    # A magnet with coupling b turns in a circuit of coil r and load l.
+    b, r, load, omega, inertia = s.symbols("b r load omega inertia", positive=True)
+    current = b*omega/(r+load)
+    part = r/(r+load)
+    grip = b**2*omega/r # torque of a short circuit
+    check(lab, "power of the load", current**2*load - omega*grip*part*(1-part))
+    check(lab, "heat of the coil", current**2*r - omega*grip*part**2)
+    check(lab, "matched load", s.Rational(1, 4)-part*(1-part)-(part-s.Rational(1, 2))**2)
+
+
 def turbine():
     # k = (P2/P1)^(R/cp), with k>1 and efficiencies in (0, 1].
     k, cp, T, Q, compressor, turbine_eta = s.symbols("k cp T Q ec et", positive=True)
@@ -503,6 +576,7 @@ def main():
     reservoirs()
     piston_engines()
     stirling()
+    driven_stirling()
     turbine()
     propulsion()
     real_fluids()

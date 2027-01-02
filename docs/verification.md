@@ -7,10 +7,10 @@ without changing the browser or fetching submodules.
 
 | Method | Coverage | What a pass means |
 |---|---|---|
-| [Lean](lean.md) | 105 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
-| [SymPy](sympy.md) | 138 identities and 120 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
-| [Rust and WebAssembly](rust.md) | 28 calculations across 25 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 120 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
-| [Wolfram Language](../wolfram/README.md) | 53 identities, the same 120 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
+| [Lean](lean.md) | 113 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
+| [SymPy](sympy.md) | 150 identities and 129 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
+| [Rust and WebAssembly](rust.md) | 31 calculations across 25 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 129 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
+| [Wolfram Language](../wolfram/README.md) | 56 identities, the same 129 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
 | [Heat-bath sweeps](rust.md#lattice-sweeps) | 131 grids for Ising and lattice gas | JavaScript, native Rust, scalar WebAssembly and WebAssembly SIMD128 agree exactly. |
 | [WebGL 2](../tests/lattice-gpu.py) | Two heat-bath labs | The software WebGL implementation agrees with the CPU through replay. A forced context loss exercises the CPU fallback. |
 | [Direct fluid checks](../oracle/check_fluids.py) | 1,528 water and 1,032 R134a settings | Interpolated heat, work and efficiency or COP stay within regression thresholds against direct CoolProp calculations. |
@@ -48,7 +48,7 @@ The [parameter table](rust.md#model-rows) gives units and input order.
 | [Carnot](../tests/physics.test.mjs) | 4 | 4 | Signed reservoir heats and work in both directions for ideal gas |
 | [Otto and Diesel](../tests/engine.test.mjs) | 3 | 4 | Temperature after heat addition, work and efficiency |
 | [Four-stroke](../tests/four-stroke.test.mjs) | 4 | 5 | Integrated work, net exhaust enthalpy loss and residual temperature |
-| [Stirling](../tests/gamma.test.mjs) | 10 | 10 | Ideal cycle heat, work and efficiency, gamma pressure, specific volume and temperature at selected crank angles, and for the [pancake](../tests/pancake.test.mjs) and [two-syringe](../tests/syringes.test.mjs) engines the pressure at an angle with the work and efficiency of a whole turn |
+| [Stirling](../tests/gamma.test.mjs) | 18 | 22 | Ideal cycle heat, work and efficiency, gamma pressure, specific volume and temperature at selected crank angles, and for the [pancake](../tests/pancake.test.mjs) and [two-syringe](../tests/syringes.test.mjs) engines the pressure at an angle with the work and efficiency of a whole turn. For each of the three when it [runs by itself](../js/engine-dynamics.js), the energy of the wheel, the work of the air and the heat in after two turns |
 | [Brayton](../tests/brayton.test.mjs) | 2 | 4 | Gas turbine heat, net work and efficiency |
 | [Burner](../tests/brayton.test.mjs) | 2 | 5 | Fuel, product water and heat for methane and hydrogen |
 | [Ramjet](../tests/ramjet.test.mjs) | 3 | 4 | Exit Mach number, temperature and matched-pressure specific thrust |
@@ -124,7 +124,8 @@ independently of the Pages deployment and need no publishing permissions.
 Each row of [models.csv](../oracle/models.csv) contains an integer calculation
 ID, seven inputs padded with zeros and three expected results. The
 [Python reference](../oracle/sympy_models.py) uses exact decimal constants,
-SymPy expressions and high-precision quadrature of the four-stroke burn.
+SymPy expressions, high-precision quadrature of the four-stroke burn and
+[a solver of its own](../oracle/driven_engine.py) for the engines that run by themselves.
 The test suite compares the [actual JavaScript labs](../oracle/compare.mjs)
 against those values. The Rust executable, WebAssembly exports and Wolfram
 package receive only the inputs for each calculation.
@@ -137,9 +138,35 @@ coverage. This check counts models, not every branch of their implementations.
 
 The default numerical tolerance is `2e-11 × max(1, |reference|)`. The
 four-stroke integral allows `2e-9` on that scale in JavaScript and `2e-8`
-in the Wolfram Language check because their quadrature differs. Rust uses
-the default tolerance. Additional sweeps compare 1,344 control combinations
+in the Wolfram Language check because their quadrature differs.
+[The engines that run by themselves](#engines-that-run-by-themselves) allow
+`1e-6` in JavaScript and `5e-6` in the Wolfram Language. Rust uses
+the default tolerance for every row. Additional sweeps compare 1,344 control combinations
 and 1,992 fluid settings between JavaScript and WebAssembly.
+
+### Engines that run by themselves
+
+Calculations 29 to 31 follow a gamma, a pancake and a two-syringe Stirling engine
+for two turns after a push. Heat takes time to pass, air leaks past the piston
+of the two open engines, and friction and a generator hold the wheel back. Each
+language integrates the equations in its own way.
+
+| Language | State | Steps | Largest scaled error in the 9 rows |
+|---|---|---|---|
+| Python reference | Energy and mass of each space | Extrapolated midpoint steps of order 14, at 20 decimal digits | Halving the steps changes at most 10⁻¹⁵ |
+| Rust | Energy of all the air, mass of the hot part | Dormand and Prince, order 5, 720 or more in a turn | 3.5 × 10⁻¹² |
+| Wolfram Language | Energy and mass of each space | Cooper and Verner, order 8, 12 or more in a turn | 2.4 × 10⁻⁶ |
+| JavaScript | Pressure and mass of each space | Runge and Kutta, order 4, 2,880 in a turn | 2.1 × 10⁻⁷ |
+
+The rates have a kink where the air turns back between the spaces or at the
+leak. The first three find each of those angles and start again there. The
+lab's own integrator steps across them. Its error is then up to 1.3 × 10⁻⁶ in
+these rows at the 720 steps of its default, and falls with more steps. The
+check takes 2,880 so that a wrong equation stands out. The Python reference stops
+with an error where it can't resolve a turn or its error estimate exceeds 10⁻¹¹.
+Random settings from the same ranges also agree between JavaScript and
+WebAssembly to 10⁻⁶ of the largest output, 55 engines that run on and 5 that
+stop in both.
 
 The fluid balances start from enthalpies recorded at the JavaScript corners.
 Rust also interpolates the same property tables independently. To check
@@ -177,8 +204,8 @@ an equilibrium ensemble. The 60-sweep spread in the lab is a measurement
 on one trajectory.
 
 The Lean proofs do not certify floating-point execution. The shared
-calculations cover selected states and totals. Flywheel trajectories,
-particle animation, whole turns of the gamma crank engine, non-ideal process paths
+calculations cover selected states and totals. Flywheel trajectories of more than
+two turns, particle animation, whole turns of the ideal gamma engine, non-ideal process paths
 and rendering still depend on additional JavaScript tests. A model can
 conserve energy and still be a poor fit for a real machine. None of the
 checks establish measured combustion timing or turbulent vortex separation.

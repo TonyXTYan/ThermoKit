@@ -8,7 +8,10 @@ from sympy_models import evaluate
 
 FILE = Path(__file__).with_suffix(".csv")
 HEADER = "id,a,b,c,d,e,f,g,x,y,z".split(",")
-ARITY = (7, 6, 7, 3, 5, 4, 5, 2, 3, 3, 4, 3, 4, 4, 6, 3, 2, 3, 4, 4, 1, 2, 3, 3, 2, 3, 5, 5)
+ARITY = (7, 6, 7, 3, 5, 4, 5, 2, 3, 3, 4, 3, 4, 4, 6, 3, 2, 3, 4, 4, 1, 2, 3, 3, 2, 3, 5, 5, 7, 7, 7)
+# Significant digits in the table. The engines that run by themselves are integrated
+# with a checked error, and have fewer.
+DIGITS = {29: 14, 30: 14, 31: 14}
 
 
 def reference_rows(rows):
@@ -30,7 +33,7 @@ def reference_rows(rows):
         # Round well below binary64 resolution. Suppress tiny cancellation
         # residues for analytical zeros in these particular fixtures.
         with localcontext() as ctx:
-            ctx.prec = 30
+            ctx.prec = DIGITS.get(model, 30)
             yield row[:8] + [format(+v, "f") if abs(v) > Decimal("1e-42") else "0" for v in values]
     if {int(k[0]) for k in seen} != set(range(1, len(ARITY)+1)):
         raise ValueError("Missing or unexpected model ID")
