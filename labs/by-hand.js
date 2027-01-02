@@ -48,7 +48,7 @@ export class ByHand {
       this.#rebuild();
       const last = Math.max(0, this.end - 1);
       const passed = Array.from({ length: 9 }, (_, i) => this.path.at(this.end && last + i / 8));
-      if (!passed.every(s => stable(s) && s.T >= 1 && s.T <= 10 * hottest && s.V >= handRoom[0] && s.V <= handRoom[1])) throw new RangeError("Out of reach");
+      if (!passed.every(s => stable(s) && s.T >= 1 && s.T <= Math.max(10 * hottest, 2 * this.goal.T) && s.V >= handRoom[0] && s.V <= handRoom[1])) throw new RangeError("Out of reach");
       this.t = this.end;
       return true;
     } catch (e) {
