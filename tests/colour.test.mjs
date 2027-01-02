@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { thermalRGB, particleRGB, referenceSetting, temperatureScale } from "../labs/colour.js";
+import { thermalRGB, particleRGB, referenceSetting, temperatureScale, temperatureEnds } from "../labs/colour.js";
 import { temperatureChange } from "../labs/temperature.js";
 import { gas, first, engine } from "../labs/models.js";
 import { Run } from "../labs/kit/run.js";
@@ -39,6 +39,7 @@ test("the colour slider previews the reachable gas temperatures without moving t
         const bar = temperatureScale(run, false);
         assert.equal(run.frame, before);
         assert.equal(bar.key, key);
+        assert.deepEqual(temperatureEnds(run)(t), [bar.low, bar.high]);
         assert.equal(bar.step, demo.params[key].step);
         assert.ok(bar.low < bar.high);
         for (const [value, expected] of [[bar.min, bar.low], [bar.max, bar.high]]) {

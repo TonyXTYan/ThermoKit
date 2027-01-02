@@ -212,7 +212,10 @@ dd { text-align:right }
 #thermal-key::-moz-range-thumb {
   box-sizing:border-box; background:var(--particle); border:3px solid var(--ink); box-shadow:0 0 0 1px var(--paper)
 }
-#thermal-labels { margin-top:-5px; white-space:nowrap }
+/* The caption keeps the middle, whatever the two numbers beside it do. */
+#thermal-labels { display:grid; grid-template-columns:1fr auto 1fr; margin-top:-5px; white-space:nowrap }
+#thermal-labels>:last-child { text-align:right }
+#thermal-labels span span,#colour-control output span { display:inline-block; text-align:right; font-variant-numeric:tabular-nums }
 dd span { transition:color .55s }
 dd span.changing { color:var(--accent); transition:none }
 @media(prefers-reduced-motion:reduce) { dd span { transition:none } }

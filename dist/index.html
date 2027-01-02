@@ -225,7 +225,10 @@ dd { text-align:right }
 #thermal-key::-moz-range-thumb {
   box-sizing:border-box; background:var(--particle); border:3px solid var(--ink); box-shadow:0 0 0 1px var(--paper)
 }
-#thermal-labels { margin-top:-5px; white-space:nowrap }
+/* The caption keeps the middle, whatever the two numbers beside it do. */
+#thermal-labels { display:grid; grid-template-columns:1fr auto 1fr; margin-top:-5px; white-space:nowrap }
+#thermal-labels>:last-child { text-align:right }
+#thermal-labels span span,#colour-control output span { display:inline-block; text-align:right; font-variant-numeric:tabular-nums }
 dd span { transition:color .55s }
 dd span.changing { color:var(--accent); transition:none }
 @media(prefers-reduced-motion:reduce) { dd span { transition:none } }
@@ -11278,6 +11281,13 @@ function temperatureScale(run, light) {
     gradient: `linear-gradient(to right, ${points.join(", ")})` };
 }
 
+// The gas temperature at both ends of that control, at any time on the path.
+function temperatureEnds(run) {
+  const key = temperatureKey(run), { min, max } = temperatureRange(run, key);
+  const ends = [min, max].map(value => run.demo.simulate({ ...run.params, ...temperatureChange(run.params, key, value) }));
+  return t => ends.map(end => { end.seek(t); return end.frame().gas.T; });
+}
+
 // Find the nearest available setting for a reference colour. The gas temperature
 // increases with the linked control even between reservoir contacts.
 function referenceSetting(run, target) {
@@ -11299,7 +11309,7 @@ function referenceSetting(run, target) {
   return (Math.abs(a.T - target) <= Math.abs(b.T - target) ? a : b).settings;
 }
 
-return {thermalRGB, particleRGB, temperatureKey, temperatureScale, referenceSetting};
+return {thermalRGB, particleRGB, temperatureKey, temperatureScale, temperatureEnds, referenceSetting};
 })();
 // labs/contact.js
 const module71 = (() => {
@@ -12655,7 +12665,7 @@ const bend = closed-tip-16, middle = (front+behind)/2, lamp = closed+12;
 const board = [[bend-14,54],[74,54],[74,-58],[bend-14,-58]];
 const bounds = [...board.map(([x,y]) => [x,y,ground]),...circle([0,0,0],1,rim),[lamp,front,ground]];
 const share = (x,[lo,hi]) => Math.max(.2,Math.min(.85,.2+.45*(x-lo)/(hi-lo)));
-const dish = [closed+42,18];
+const dish = [closed+30,18]; // clear of the posts
 
 const bulbAt = [58,42,ground];
 function syringeSpace(f) {
@@ -12674,12 +12684,18 @@ function syringeSpace(f) {
     const wrist = -rod-r+2*r*travel, face = wrist-plunger;
     const part = (a,b,R,edge,fill,opacity,near) => barrel([a,y,0],[b,y,0],R,edge,fill,opacity,near);
     const cradle = x => bar([[x,y,ground],[x,y,-bore]],9);
+    const piston = (a,b) => part(a,b,bore-2,ink,wall,1,wall)+part(a,b,bore-2,ink,soft,.35,"none");
+    // The piston hides the far rims of the air and the glass, unless the far end is the closed one.
+    const rims = c.eye[0]>0 ? undefined : "none";
+    // From the nozzle to the thumb plate. Whatever is nearer the camera is drawn later,
+    // and the glass over what is in it.
+    const nozzle = `<g class="nozzle">${part(closed-tip,closed,4,soft,wall,1)}${part(closed-tip,closed,4,tone,tone,alpha)}</g>`;
+    const air = broken ? "" : part(closed,face,bore-1,tone,tone,alpha,rims), inside = piston(face,open), outside = piston(open,wrist-3);
+    const glass = broken ? "" : `<g class="glass">${part(closed,open,bore,soft,wall,.16,rims)}</g>`;
+    const flange = broken ? "" : `<g class="flange">${part(open-3,open,bore+6,ink,wall,1,wall)}</g>`;
+    const plate = `<g class="thumb-plate">${part(wrist-4,wrist,bore+2,ink,wall,1,wall)}</g>`;
     const body = `<g class="syringe">${cradle(closed+56)}${cradle(open-8)}
-      ${part(closed-tip,closed,4,soft,wall,1)}${part(closed-tip,closed,4,tone,tone,alpha)}
-      ${broken ? "" : part(closed,face,bore-1,tone,tone,alpha)}
-      ${part(face,wrist-3,bore-2,ink,wall,1,wall)}${part(face,wrist-3,bore-2,ink,soft,.35)}
-      ${broken ? "" : part(closed,open,bore,soft,wall,.16)+part(open-3,open,bore+6,ink,wall,.9,wall)}
-      ${part(wrist-4,wrist,bore+2,ink,wall,1,wall)}
+      ${(c.eye[0]>0 ? [nozzle,air,inside,glass,flange,outside,plate] : [plate,outside,flange,inside,air,glass,nozzle]).join("")}
       ${broken ? "" : repeat(6,i => line([[closed+12+i*12,y,bore],[closed+12+i*12,y+(i%2 ? 3.5 : 6),bore-1]],soft,1.4))}
       </g>`;
     return {body, link:link([wrist,y,0],Math.PI+angle,y,tone,from)};
@@ -17305,7 +17321,7 @@ const { components } = module125;
 // Keep the two grid samples on the CPU and leave the live lab untouched.
 const frames = {
   temperature:{time:.12}, "first-law":{picture:"card",time:1.6}, carnot:{picture:"pv",time:2.8},
-  engines:{time:.6}, "four-stroke":{time:1.95}, stirling:{time:.5},
+  engines:{time:.6}, "four-stroke":{time:1.95}, stirling:{drive:"syringes",time:.5},
   brayton:{time:1.5}, ramjet:{time:2.4}, "staged-combustion":{time:3.35},
   rankine:{time:1.5}, refrigeration:{time:2.5}, vortex:{time:1.5},
   entropy:{time:25}, mixing:{compute:"js",time:1.1}, boltzmann:{time:15}, brownian:{time:2,zoom:"3"},
@@ -17334,7 +17350,7 @@ function thumbnails(labs, cards) {
     image.setAttribute("aria-hidden","true");
     image.setAttribute("focusable","false");
     if (crop[name]) image.setAttribute("viewBox", crop[name]);
-    image.querySelectorAll("title,desc,text,.stage-band,.jet-readings").forEach(el=>el.remove());
+    image.querySelectorAll("title,desc,text,.note,.stage-band,.jet-readings").forEach(el=>el.remove());
     image.querySelector(".head-detail")?.setAttribute("transform","translate(-144 136) scale(1.8)");
     // Keep fine diagram lines legible at a fraction of their original size.
     for (const line of image.querySelectorAll("[stroke-width]")) {
@@ -19657,7 +19673,7 @@ const { particleCount, refresh, resetParticles } = module62;
 const { speedChart, correctionChart } = module72;
 const { spectrumChart } = module121;
 const { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } = module4;
-const { particleRGB, temperatureScale, temperatureKey, referenceSetting } = module70;
+const { particleRGB, temperatureScale, temperatureEnds, temperatureKey, referenceSetting } = module70;
 const { peakMicrons, blackbodyRGB } = module46;
 const { equation, substitution, variables, coefficients, firstLaw, firstNumbers, firstReadings } = module133;
 const { explainFirst, shortNames } = module134;
@@ -20057,10 +20073,11 @@ function controls() {
   if (!hasGas()) return sync();
   $("#b-control").insertAdjacentHTML("afterend", '<dl id="coefficients" aria-label="Virial coefficients"></dl>');
   if (!$("#colour-control output")) $("#colour-control>div").insertAdjacentHTML("beforeend", '<output for="colour"></output>');
+  $("#colour-control output").innerHTML = "<span></span> K";
   $("#colour-control output").setAttribute("aria-live", "off");
   $("#colour-control").insertAdjacentHTML("beforeend", `
     <input id="thermal-key" type="range" min="0" max="${travel}">
-    <div id="thermal-labels"><span></span><label for="thermal-key"></label><span></span></div>
+    <div id="thermal-labels"><span><span></span> K</span><label for="thermal-key"></label><span><span></span> K</span></div>
     <small id="stability" hidden></small>
     <div id="blackbody-key" hidden>
       <span></span>
@@ -20452,7 +20469,7 @@ function playback() {
   if (play.textContent !== label) play.innerHTML = icon(playing ? "pause" : "play") + label;
 }
 
-const widths = new SteadyWidths(), steadyState = new SteadyWidths();
+const widths = new SteadyWidths(), steadyState = new SteadyWidths(), steadyColour = new SteadyWidths();
 const steady = (rows, path, sample) => widths.of(demo.name,rows,path,part => sample(run.end*part));
 
 // Readings that draw their own curve against time. The buttons stay the same ones
@@ -20494,7 +20511,6 @@ function showColour(T) {
   if (stage.dataset.theme === root.dataset.theme) stage.style.removeProperty("--particle");
   else stage.style.setProperty("--particle", `rgb(${particleRGB(T,run.params.colour,!light)})`);
   $("main").style.setProperty("--particle", `rgb(${rgb})`);
-  $("#colour-control output").textContent = num(T) + " K";
   if (blackbody) {
     const peak = peakMicrons(T);
     const region = peak > 0.78 ? "infrared" : peak < 0.38 ? "ultraviolet" : "visible";
@@ -20515,9 +20531,18 @@ function showColour(T) {
   bar.style.backgroundImage = gradient;
   bar.setAttribute("aria-label", "Gas temperature via " + name);
   bar.setAttribute("aria-valuetext", `${num(T)} K gas, ${name} ${run.params[key]} K`);
-  $("#thermal-labels span:first-child").textContent = +low.toFixed(1) + " K";
   $("#thermal-labels label").textContent = "Adjusts " + name;
-  $("#thermal-labels span:last-child").textContent = +high.toFixed(1) + " K";
+  // One decimal and room for the longest number of the run, so that nothing moves while it plays.
+  const row = list => list.map((x,i) => [["now","low","high"][i],"",num(x),"K"]), { path } = run.frame;
+  let ends;
+  const room = steadyColour.of(demo.name+key,row([T,low,high]),path,part => {
+    const t = run.end*part;
+    return row([path.at(t).T,...(ends ??= temperatureEnds(run))(t)]);
+  });
+  [$("#colour-control output span"),...document.querySelectorAll("#thermal-labels span span")].forEach((number,i) => {
+    number.textContent = num([T,low,high][i]);
+    number.style.minWidth = room[i]+"ch";
+  });
 }
 
 function renderGas(s) {

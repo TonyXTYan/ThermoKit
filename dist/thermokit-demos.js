@@ -7819,6 +7819,13 @@ function temperatureScale(run, light) {
     gradient: `linear-gradient(to right, ${points.join(", ")})` };
 }
 
+// The gas temperature at both ends of that control, at any time on the path.
+function temperatureEnds(run) {
+  const key = temperatureKey(run), { min, max } = temperatureRange(run, key);
+  const ends = [min, max].map(value => run.demo.simulate({ ...run.params, ...temperatureChange(run.params, key, value) }));
+  return t => ends.map(end => { end.seek(t); return end.frame().gas.T; });
+}
+
 // Find the nearest available setting for a reference colour. The gas temperature
 // increases with the linked control even between reservoir contacts.
 function referenceSetting(run, target) {
@@ -7840,7 +7847,7 @@ function referenceSetting(run, target) {
   return (Math.abs(a.T - target) <= Math.abs(b.T - target) ? a : b).settings;
 }
 
-return {thermalRGB, particleRGB, temperatureKey, temperatureScale, referenceSetting};
+return {thermalRGB, particleRGB, temperatureKey, temperatureScale, temperatureEnds, referenceSetting};
 })();
 // labs/contact.js
 const module62 = (() => {
@@ -9196,7 +9203,7 @@ const bend = closed-tip-16, middle = (front+behind)/2, lamp = closed+12;
 const board = [[bend-14,54],[74,54],[74,-58],[bend-14,-58]];
 const bounds = [...board.map(([x,y]) => [x,y,ground]),...circle([0,0,0],1,rim),[lamp,front,ground]];
 const share = (x,[lo,hi]) => Math.max(.2,Math.min(.85,.2+.45*(x-lo)/(hi-lo)));
-const dish = [closed+42,18];
+const dish = [closed+30,18]; // clear of the posts
 
 const bulbAt = [58,42,ground];
 function syringeSpace(f) {
@@ -9215,12 +9222,18 @@ function syringeSpace(f) {
     const wrist = -rod-r+2*r*travel, face = wrist-plunger;
     const part = (a,b,R,edge,fill,opacity,near) => barrel([a,y,0],[b,y,0],R,edge,fill,opacity,near);
     const cradle = x => bar([[x,y,ground],[x,y,-bore]],9);
+    const piston = (a,b) => part(a,b,bore-2,ink,wall,1,wall)+part(a,b,bore-2,ink,soft,.35,"none");
+    // The piston hides the far rims of the air and the glass, unless the far end is the closed one.
+    const rims = c.eye[0]>0 ? undefined : "none";
+    // From the nozzle to the thumb plate. Whatever is nearer the camera is drawn later,
+    // and the glass over what is in it.
+    const nozzle = `<g class="nozzle">${part(closed-tip,closed,4,soft,wall,1)}${part(closed-tip,closed,4,tone,tone,alpha)}</g>`;
+    const air = broken ? "" : part(closed,face,bore-1,tone,tone,alpha,rims), inside = piston(face,open), outside = piston(open,wrist-3);
+    const glass = broken ? "" : `<g class="glass">${part(closed,open,bore,soft,wall,.16,rims)}</g>`;
+    const flange = broken ? "" : `<g class="flange">${part(open-3,open,bore+6,ink,wall,1,wall)}</g>`;
+    const plate = `<g class="thumb-plate">${part(wrist-4,wrist,bore+2,ink,wall,1,wall)}</g>`;
     const body = `<g class="syringe">${cradle(closed+56)}${cradle(open-8)}
-      ${part(closed-tip,closed,4,soft,wall,1)}${part(closed-tip,closed,4,tone,tone,alpha)}
-      ${broken ? "" : part(closed,face,bore-1,tone,tone,alpha)}
-      ${part(face,wrist-3,bore-2,ink,wall,1,wall)}${part(face,wrist-3,bore-2,ink,soft,.35)}
-      ${broken ? "" : part(closed,open,bore,soft,wall,.16)+part(open-3,open,bore+6,ink,wall,.9,wall)}
-      ${part(wrist-4,wrist,bore+2,ink,wall,1,wall)}
+      ${(c.eye[0]>0 ? [nozzle,air,inside,glass,flange,outside,plate] : [plate,outside,flange,inside,air,glass,nozzle]).join("")}
       ${broken ? "" : repeat(6,i => line([[closed+12+i*12,y,bore],[closed+12+i*12,y+(i%2 ? 3.5 : 6),bore-1]],soft,1.4))}
       </g>`;
     return {body, link:link([wrist,y,0],Math.PI+angle,y,tone,from)};

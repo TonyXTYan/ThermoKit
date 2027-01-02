@@ -18,7 +18,7 @@ import { particleCount, refresh, resetParticles } from "./particles.js";
 import { speedChart, correctionChart } from "./distributions.js";
 import { spectrumChart } from "./spectrum.js";
 import { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } from "./temperature.js";
-import { particleRGB, temperatureScale, temperatureKey, referenceSetting } from "./colour.js";
+import { particleRGB, temperatureScale, temperatureEnds, temperatureKey, referenceSetting } from "./colour.js";
 import { peakMicrons, blackbodyRGB } from "../js/blackbody.js";
 import { equation, substitution, variables, coefficients, firstLaw, firstNumbers, firstReadings } from "./equation.js";
 import { explainFirst, shortNames } from "./first-help.js";
@@ -418,10 +418,11 @@ function controls() {
   if (!hasGas()) return sync();
   $("#b-control").insertAdjacentHTML("afterend", '<dl id="coefficients" aria-label="Virial coefficients"></dl>');
   if (!$("#colour-control output")) $("#colour-control>div").insertAdjacentHTML("beforeend", '<output for="colour"></output>');
+  $("#colour-control output").innerHTML = "<span></span> K";
   $("#colour-control output").setAttribute("aria-live", "off");
   $("#colour-control").insertAdjacentHTML("beforeend", `
     <input id="thermal-key" type="range" min="0" max="${travel}">
-    <div id="thermal-labels"><span></span><label for="thermal-key"></label><span></span></div>
+    <div id="thermal-labels"><span><span></span> K</span><label for="thermal-key"></label><span><span></span> K</span></div>
     <small id="stability" hidden></small>
     <div id="blackbody-key" hidden>
       <span></span>
@@ -813,7 +814,7 @@ function playback() {
   if (play.textContent !== label) play.innerHTML = icon(playing ? "pause" : "play") + label;
 }
 
-const widths = new SteadyWidths(), steadyState = new SteadyWidths();
+const widths = new SteadyWidths(), steadyState = new SteadyWidths(), steadyColour = new SteadyWidths();
 const steady = (rows, path, sample) => widths.of(demo.name,rows,path,part => sample(run.end*part));
 
 // Readings that draw their own curve against time. The buttons stay the same ones
@@ -855,7 +856,6 @@ function showColour(T) {
   if (stage.dataset.theme === root.dataset.theme) stage.style.removeProperty("--particle");
   else stage.style.setProperty("--particle", `rgb(${particleRGB(T,run.params.colour,!light)})`);
   $("main").style.setProperty("--particle", `rgb(${rgb})`);
-  $("#colour-control output").textContent = num(T) + " K";
   if (blackbody) {
     const peak = peakMicrons(T);
     const region = peak > 0.78 ? "infrared" : peak < 0.38 ? "ultraviolet" : "visible";
@@ -876,9 +876,18 @@ function showColour(T) {
   bar.style.backgroundImage = gradient;
   bar.setAttribute("aria-label", "Gas temperature via " + name);
   bar.setAttribute("aria-valuetext", `${num(T)} K gas, ${name} ${run.params[key]} K`);
-  $("#thermal-labels span:first-child").textContent = +low.toFixed(1) + " K";
   $("#thermal-labels label").textContent = "Adjusts " + name;
-  $("#thermal-labels span:last-child").textContent = +high.toFixed(1) + " K";
+  // One decimal and room for the longest number of the run, so that nothing moves while it plays.
+  const row = list => list.map((x,i) => [["now","low","high"][i],"",num(x),"K"]), { path } = run.frame;
+  let ends;
+  const room = steadyColour.of(demo.name+key,row([T,low,high]),path,part => {
+    const t = run.end*part;
+    return row([path.at(t).T,...(ends ??= temperatureEnds(run))(t)]);
+  });
+  [$("#colour-control output span"),...document.querySelectorAll("#thermal-labels span span")].forEach((number,i) => {
+    number.textContent = num([T,low,high][i]);
+    number.style.minWidth = room[i]+"ch";
+  });
 }
 
 function renderGas(s) {
