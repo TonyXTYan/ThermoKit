@@ -99,6 +99,10 @@ Do[
   {variant,0,2}];
 zero["Rankine shaft balance", ThermoKit`LabResult[11,{h1,h2,h3,h4}][[2]]-
   (h3-h2)+(h4-h1)];
+zero["Lost work of a power cycle", (h3-h4)-(h2-h1)+room (sb-sa)+room (sc-sb)+room (sd-sc)+
+  (h4-h1)-room (sd-sa)-(h3-h2)];
+zero["Lost work of a refrigerator", (h1-h3) (room/frost-1)+room (sb-sa)+(h2-h3)-room (sb-sc)+
+  room (sa-(h1-h3)/frost-sc)-(h2-h1)];
 zero["Refrigeration COP", (h2-h3)/(h2-h1)-
   ThermoKit`LabResult[12,{h1,h2,h3}][[3]]-1];
 (* A prescribed non-negative gap gives a global maximum at f = 1/2. *)
