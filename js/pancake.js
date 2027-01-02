@@ -13,7 +13,7 @@ export const pancake = {
 };
 const { unit, radius, displacerRod, powerRod, chamber, displacer, thickness, gap, bore, powerGap, plate, hole } = pancake;
 const size = (r,height) => disc(r,height,unit);
-const volumes = {
+export const pancakeVolumes = {
   swept: size(chamber, 2*radius), powerSweep: size(bore, 2*radius),
   hotDead: size(chamber, gap),
   // The gas beside the displacer counts as cold.
@@ -23,6 +23,6 @@ const volumes = {
 // Plate temperatures in kelvin, and the inertia of the wheel in kg·cm².
 export const pancakeLimits = { hot: [305,400], cold: [265,300], inertia: [2,8] };
 export function pancakeStirling({ warm=360, cool=293, lead=90, disc:wheel=4, regeneration=80 } = {}) {
-  return openEngine({ drive:"pancake", radius, powerRod, displacerRod, rpm:300 }, volumes,
+  return openEngine({ drive:"pancake", radius, powerRod, displacerRod, rpm:300 }, pancakeVolumes,
     { hot:warm, cold:cool, lead, inertia:wheel, regeneration }, pancakeLimits);
 }

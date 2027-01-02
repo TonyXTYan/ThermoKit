@@ -23,7 +23,7 @@ const horizontal = { drive:"gamma", radius, powerRod, displacerRod, swept, power
 export const tabletop = drive => drive === "pancake" || drive === "syringes";
 export const cranked = drive => drive === "gamma" || tabletop(drive);
 
-function slider(theta, length, r) {
+export function slider(theta, length, r) {
   // Positive travel is towards the wheel. x = pin x minus the
   // axial projection of the rod. Return travel and d(travel)/dθ.
   const c = Math.cos(theta), s = Math.sin(theta);

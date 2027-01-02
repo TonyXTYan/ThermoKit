@@ -11,7 +11,7 @@ export const syringes = {
 };
 const { unit, radius, rod, bore, gap, tip, tube, tubeLength, wool, woolLength, pores } = syringes;
 const size = (r, height) => disc(r,height,unit);
-const volumes = {
+export const syringeVolumes = {
   swept: size(bore,2*radius), powerSweep: size(bore,2*radius),
   hotDead: size(bore,gap)+size(tube,tip), coldDead: size(bore,gap)+size(tube,tip),
   powerHead: size(wool,woolLength)*pores, duct: size(tube,tubeLength),
@@ -19,6 +19,6 @@ const volumes = {
 // Temperatures of the two syringes in kelvin, and the wheel in kg·cm².
 export const syringeLimits = { hot: [400,700], cold: [275,350], inertia: [4,12] };
 export function syringeStirling({ flame=550, shade=305, lead=90, lid=6, regeneration=80 } = {}) {
-  return openEngine({ drive:"syringes", alpha:true, radius, powerRod:rod, displacerRod:rod, rpm:400 }, volumes,
+  return openEngine({ drive:"syringes", alpha:true, radius, powerRod:rod, displacerRod:rod, rpm:400 }, syringeVolumes,
     { hot:flame, cold:shade, lead, inertia:lid, regeneration }, syringeLimits);
 }
