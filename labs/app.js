@@ -615,7 +615,7 @@ function handWords(hand, unit) {
   if (hand.under === "sudden") return "All at once: not in equilibrium until the piston stops";
   if (other) {
     const way = other.sudden ? "Grain by grain" : "All at once", instead = other.sudden ? "all at once" : "grain by grain";
-    return other.W > 0 ? `${way} the gas did ${joules(other.mine)} of work. It would be ${joules(other.W)} ${instead}.` : `${way} it took ${joules(-other.mine)} of work. It would be ${joules(-other.W)} ${instead}.`;
+    return other.W > 0 ? `${way} the gas did ${joules(other.mine)} of work. It would have been ${joules(other.W)} ${instead}.` : `${way} it took ${joules(-other.mine)} of work. It would have been ${joules(-other.W)} ${instead}.`;
   }
   const clock = leaky ? `Room ${num(start.T)} K · ${num(hand.seconds)} s · ` : "";
   if (!hand.there) return clock+(loop ? hand.end ? `Back to ${num(goal.V)} ${unit} at ${num(goal.T)} K` : "Go round and come back to the circle" : `Aim for ${num(goal.V)} ${unit} at ${num(goal.T)} K`);
