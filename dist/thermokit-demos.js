@@ -7963,7 +7963,7 @@ function common(list, dims, probe) {
 function stepper(bodies, dims) {
   const guess = bodies.map(b => b.T);
   const warm = (i, U) => guess[i] = temperatureOf(bodies[i].key,U/bodies[i].n,dims,guess[i]);
-  return (s, h) => {
+  const on = (s, h) => {
     const G = s.joined ? conductance(s.link) : 0, at = s.probe==="a" ? 0 : s.probe==="b" ? 1 : -1;
     const slope = (ua, ub, ut) => {
       const a = warm(0,ua), b = warm(1,ub), q = G && flow(G,a,b);
@@ -7971,8 +7971,8 @@ function stepper(bodies, dims) {
       const from = at ? b : a, Tt = ut/thermometer.C;
       return [q,flow(thermometer.G,from,Tt),(G && making(G,a,b))+making(thermometer.G,from,Tt)];
     };
-    const on = (k, f) => slope(s.U[0]-f*(k[0]+(at===0 ? k[1] : 0)),s.U[1]+f*(k[0]-(at===1 ? k[1] : 0)),s.Ut+f*k[1]);
-    const k1 = slope(s.U[0],s.U[1],s.Ut), k2 = on(k1,h/2), k3 = on(k2,h/2), k4 = on(k3,h);
+    const to = (k, f) => slope(s.U[0]-f*(k[0]+(at===0 ? k[1] : 0)),s.U[1]+f*(k[0]-(at===1 ? k[1] : 0)),s.Ut+f*k[1]);
+    const k1 = slope(s.U[0],s.U[1],s.Ut), k2 = to(k1,h/2), k3 = to(k2,h/2), k4 = to(k3,h);
     const [q,p,made] = [0,1,2].map(i => h/6*(k1[i]+2*k2[i]+2*k3[i]+k4[i]));
     s.U[0] -= q+(at===0 ? p : 0);
     s.U[1] += q-(at===1 ? p : 0);
@@ -7981,6 +7981,9 @@ function stepper(bodies, dims) {
     s.taken += p;
     s.made += made;
   };
+  // The same start gives the same numbers to the last digit.
+  on.from = Ts => Ts.forEach((T,i) => { guess[i] = T; });
+  return on;
 }
 
 const grid = .1, span = 45; // one sample in a tenth of a second on the screen, kept for 45 s
@@ -8026,12 +8029,16 @@ function heatFlow(params, { random }) {
   look();
   const index = t => Math.floor(t/grid+1e-7);
 
-  // From one moment on the screen to another, within one sample.
-  function go(from, to) {
-    const by = to-from;
+  // Time goes on from the last sample or the last change, however it is cut into frames,
+  // so that anyone gets the same numbers.
+  const copy = a => ({ ...a, U:[...a.U], hand:[...a.hand], way:[...a.way], seen:[...a.seen], mark:a.mark && [...a.mark] });
+  let base;
+  const hold = t => { base = { t, s:copy(s), T:[...T], at:small ? box.temperature(0) : 0 }; };
+  function go(to) {
+    const by = to-base.t;
     if (!(by>0)) return;
+    const { way:_, ...was } = base.s;
     if (small) {
-      const loss = box.temperature(0);
       box.run(Math.round(to/box.step),k => {
         if (k%24) return;
         const r = 24*box.step;
@@ -8042,10 +8049,13 @@ function heatFlow(params, { random }) {
           for (const v of box.speeds(i)) { const b = Math.floor(v*metre/1000/tall*bins); if (b<bins) speeds[i][b]++; }
         }
       });
-      const now = box.temperature(0);
-      s.q += (loss-now)*n[0]*dims/2*R;
-      s.real += by;
+      s.q = was.q+(base.at-box.temperature(0))*n[0]*dims/2*R;
+      s.real = was.real+by;
     } else {
+      Object.assign(s,copy(base.s));
+      T = [...base.T];
+      for (const i of [0,1]) bodies[i].T = T[i];
+      step.from(T);
       // Fine enough for the thermometer, and for the link where it is alone.
       const long = by*lapse(), G = s.joined ? conductance(s.link) : 0;
       const quick = Math.min(s.probe==="off" ? Infinity : lapse()>1 ? .5 : .25, G ? .05*settling(G,...[0,1].map(i => n[i]*capacity(keys[i],T[i],dims))) : Infinity);
@@ -8058,29 +8068,30 @@ function heatFlow(params, { random }) {
     if (small) s.U = T.map((T,i) => n[i]*energy(keys[i],T,dims));
     look();
   }
-  // How it goes on if nobody touches it, worked out once for each change by hand.
-  let future = null;
+  // The state after the last thing that a visitor did. All that follows comes from it.
+  const note = t => { s.mark = [s.real,...s.U,s.Ut]; hold(t); };
+  note(0);
   // Nothing happens before a visitor does something, so the clock starts with that.
   function begin(sim) {
     if (s.joined || s.probe!=="off" || s.changed || !(sim.t>0)) return;
     if (small) { box.zero(); s.changed = true; }
     Object.assign(s,{ real:0, q:0 });
     sim.t = tick = 0;
+    note(0);
     trace = [sample()];
   }
   return {
     t:0, end:Infinity,
     advance(by) {
       const end = this.t+by, last = index(end);
-      let at = this.t;
       while (tick<last) {
         const next = +((tick+1)*grid).toFixed(6);
-        go(at,next);
-        at = next;
+        go(next);
         tick++;
         trace.push(sample());
+        hold(next);
       }
-      go(at,end);
+      go(end);
       if (trace.length>span/grid+1) trace.splice(0,trace.length-span/grid-1);
       this.t = end;
     },
@@ -8096,9 +8107,9 @@ function heatFlow(params, { random }) {
       s.probe = next.probe;
       if (s.joined && s.since===null && s.real>0) s.since = s.real;
       if (box) box.join(s.joined);
-      future = null;
       look();
       if (this.t>0) s.changed = true;
+      note(this.t);
       return true;
     },
     /** Heat or cool a body by hand, by so many J. Returns whether that did anything. */
@@ -8116,10 +8127,10 @@ function heatFlow(params, { random }) {
       T[side] = warm(side);
       if (small) { s.U[side] = n[side]*energy(key,T[side],dims); mean[side] = T[side]; }
       s.hand[side] += got;
-      future = null;
       s.changed = true;
       trace[trace.length-1] = { ...sample(), t:trace.at(-1).t };
       look();
+      note(this.t);
       return true;
     },
     keep() { return s.changed ? { ...this.save(true) } : undefined; },
@@ -8129,26 +8140,30 @@ function heatFlow(params, { random }) {
       return true;
     },
     save(short) {
-      return { t:this.t, s:JSON.parse(JSON.stringify(s)), ...(small && { mean:[...mean], box:box.save(short), ...(!short && { speeds:speeds.map(a => Array.from(a)) }) }) };
+      if (small) return { t:this.t, s:copy(s), T:[...T], mean:[...mean], box:box.save(short), ...(!short && { speeds:speeds.map(a => Array.from(a)) }) };
+      return { t:this.t, from:base.t, s:{ ...copy(base.s), changed:s.changed }, T:[...base.T] };
     },
     load(data) {
-      future = null;
       const d = data?.s, pair = a => Array.isArray(a) && a.length===2 && a.every(Number.isFinite);
-      if (!Number.isFinite(data?.t) || data.t<0 || data.t>1e9 || !d || !pair(d.U) || !pair(d.hand) || !pair(d.way) || !Array.isArray(d.seen)) return false;
+      if (!Number.isFinite(data?.t) || data.t<0 || data.t>1e9 || !d || !pair(d.U) || !pair(d.hand) || !pair(d.way) || !pair(data.T) || !(Array.isArray(d.mark) && d.mark.length===4 && d.mark.every(Number.isFinite)) || !Array.isArray(d.seen)) return false;
       if (![d.Ut,d.q,d.taken,d.made,d.real].every(Number.isFinite) || !(d.Ut>0)) return false;
-      const per = d.U.map((U,i) => U/n[i]), low = keys.map(key => energy(key,50,dims)), high = keys.map(key => energy(key,1200,dims));
+      const from = data.from ?? data.t, per = d.U.map((U,i) => U/n[i]), low = keys.map(key => energy(key,50,dims)), high = keys.map(key => energy(key,1200,dims));
+      if (!(from>=0 && from<=data.t && data.t-from<=grid+1e-6) || !data.T.every(T => T>20 && T<3000)) return false;
       if (!per.every((u,i) => u>=low[i] && u<=high[i]) && !small) return false;
       if (!Object.hasOwn(links,d.link) || !["a","b","off"].includes(d.probe)) return false;
       if (small && (!pair(data.mean) || !box.load(data.box))) return false;
-      Object.assign(s,{ ...d, U:[...d.U], hand:[...d.hand], way:[...d.way], seen:[0,1].map(i => Number.isFinite(d.seen[i]) && d.seen[i]!==null ? d.seen[i] : null), joined:!!d.joined, changed:!!d.changed });
+      Object.assign(s,copy({ ...d, seen:[0,1].map(i => Number.isFinite(d.seen[i]) ? d.seen[i] : null), joined:!!d.joined, changed:!!d.changed }));
       if (small) {
         mean = [...data.mean];
         if (data.speeds) speeds = data.speeds.map(a => Float64Array.from(a));
       }
-      for (const i of [0,1]) bodies[i].T = T0[i];
+      T = [...data.T];
+      for (const i of [0,1]) bodies[i].T = T[i];
       T = [warm(0),warm(1)];
-      this.t = data.t;
+      hold(from);
       tick = index(data.t);
+      go(data.t);
+      this.t = data.t;
       trace = [sample()];
       return true;
     },
@@ -8162,31 +8177,37 @@ function heatFlow(params, { random }) {
       const list = [{ key:keys[0], n:n[0], U:s.U[0] },{ key:keys[1], n:n[1], U:s.U[1] }];
       const at = small || s.probe==="off" ? undefined : reading;
       const eq = s.joined ? common(list,dims,at) : undefined;
-      const state = { U:[...s.U], Ut:s.Ut, q:0, taken:0, made:0, joined:s.joined, link:s.link, probe:s.probe, real:s.real };
       return { t:this.t, real:s.real, lapse:lapse(), dims, small, a, b, joined:s.joined, link:s.link, G, q:s.q, taken:s.taken, made:s.made, changed:s.changed, since:s.since,
-        flow:small ? undefined : G && flow(G,a.T,b.T), eq, still:s.joined && !small && Math.abs(a.T-b.T)<.05, probe:{ at:small ? "off" : s.probe, T:reading }, way:[...s.way], trace:[...trace],
-        ...(small && { places:box.places(), count:box.count, wall:true, energy:box.energy }),
-        /** How it goes on from here if nobody touches it: [real seconds, A, B, thermometer]. */
-        ahead(until) {
-          if (small || !(until>state.real)) return [];
-          // One grid of times for the whole window, so that the curve stands still while time passes.
-          if (!future || future.at(-1)[0]<until) {
-            const long = lapse(), then = structuredClone(state), on = stepper([{ ...bodies[0], T:a.T },{ ...bodies[1], T:b.T }],dims);
-            const fine = Math.max(1,Math.ceil(long/(s.probe==="off" ? long : long>1 ? 1.25 : .5))), last = until+span/4*long;
-            future = [[state.real,a.T,b.T,reading]];
-            while (future.at(-1)[0]<last) {
-              for (let j=0;j<fine;j++) on(then,long/fine);
-              const was = future.at(-1);
-              future.push([was[0]+long,...[0,1].map(i => temperatureOf(keys[i],then.U[i]/n[i],dims,was[i+1])),then.Ut/thermometer.C]);
-            }
-          }
-          return [[state.real,a.T,b.T,reading],...future.filter(([t]) => t>state.real && t<=until)];
-        } };
+        flow:small ? undefined : G && flow(G,a.T,b.T), eq, still:s.joined && !small && Math.abs(a.T-b.T)<.05, probe:{ at:small ? "off" : s.probe, T:reading }, way:[...s.way], mark:[...s.mark], Us:[...s.U], trace:[...trace],
+        ...(small && { places:box.places(), count:box.count, wall:true, energy:box.energy }), };
     },
   };
 }
 
-return {links, conductance, thermometer, coldest, perMole, flow, making, settling, difference, common, clock, monatomic, micro, flight, heatFlow};
+let known = null;
+/** How a frame goes on if nobody touches it: [real seconds, A, B, thermometer]. It is worked out once for
+ *  each change by hand, on one grid of times, so that the curve stands still while time passes. */
+function onward(f, until) {
+  if (f.small || !(until>f.real)) return [];
+  const { a, b, dims, lapse:long, joined, link, probe } = f, keys = [a.key,b.key], now = [f.real,a.T,b.T,probe.T];
+  const name = [...keys,a.n,b.n,dims,joined,link,probe.at,...f.mark].join();
+  if (known?.name!==name || known.rows[0][0]>f.real) {
+    // After a long time it starts from here, which gives the same.
+    const [real,ua,ub,ut] = (f.real-f.mark[0])/long<4*span ? f.mark : [f.real,...f.Us,thermometer.C*probe.T];
+    const bodies = [a,b].map((body,i) => ({ key:body.key, n:body.n, T:temperatureOf(body.key,[ua,ub][i]/body.n,dims,body.T) }));
+    known = { name, on:stepper(bodies,dims), bodies, then:{ U:[ua,ub], Ut:ut, q:0, taken:0, made:0, joined, link, probe:probe.at }, rows:[[real,bodies[0].T,bodies[1].T,ut/thermometer.C]] };
+  }
+  const { rows, then, on } = known, fine = Math.max(1,Math.ceil(long/(probe.at==="off" ? long : long>1 ? 1.25 : .5)));
+  while (rows.at(-1)[0]<until) {
+    for (let j=0;j<fine;j++) on(then,long/fine);
+    const was = rows.at(-1);
+    rows.push([was[0]+long,...[0,1].map(i => temperatureOf(keys[i],then.U[i]/f[i ? "b" : "a"].n,dims,was[i+1])),then.Ut/thermometer.C]);
+  }
+  if (rows.length>8*span) rows.splice(0,rows.length-4*span);
+  return [now,...rows.filter(([t]) => t>f.real && t<=until)];
+}
+
+return {links, conductance, thermometer, coldest, perMole, flow, making, settling, difference, common, clock, monatomic, micro, flight, heatFlow, onward};
 })();
 // labs/contact.js
 const module62 = (() => {
@@ -8263,7 +8284,7 @@ function named(f, side) {
   const body = f[side ? "b" : "a"], hidden = f.params?.show==="hidden";
   const T = hidden ? "? K" : body.T.toFixed(1)+" K";
   return { body, hidden, T, name:(side ? "B · " : "A · ")+substances[body.key].name,
-    under:hidden ? body.seen===null ? "Not measured yet" : "Measured "+body.seen.toFixed(0)+" K" : "U = "+(body.U/1000).toFixed(2)+" kJ" };
+    under:hidden ? body.seen===null ? "Not measured yet" : "Measured "+body.seen.toFixed(0)+" K" : "U = "+(body.U/1000).toFixed(2)+" kJ"+(Math.abs(body.gained)<5 ? "" : ` (${body.gained>0 ? "+" : "−"}${Math.abs(body.gained/1000).toFixed(2)})`) };
 }
 const watts = q => { const a = Math.abs(q); return a>=99.95 ? a.toFixed(0) : a>=9.995 ? a.toFixed(1) : a>=.0995 ? a.toFixed(2) : a.toPrecision(1); };
 const flowText = q => watts(q)+" J/s";
@@ -8478,7 +8499,7 @@ const { ink, soft, hot, cold, label, stroke, samples } = module8;
 const { axes, noteTable } = module9;
 const { speedDensity } = module63;
 const { substances, isGas, energy, entropy, temperatureOf, rms } = module59;
-const { clock } = module61;
+const { clock, onward } = module61;
 
 const dashed = 'stroke-dasharray="6 5"', tone = [hot,cold];
 const sides = f => [f.a,f.b];
@@ -8492,7 +8513,7 @@ const hiddenAway = f => f.params?.show==="hidden";
 // Both temperatures against time, and how they go on if nobody touches them.
 function time(f) {
   const { trace, real, small } = f, from = trace[0].real, rate = f.lapse, end = Math.max(from+clock.end*rate,real+.2*clock.end*rate), [name,unit] = unitOf(end-from);
-  const ahead = small ? [] : f.ahead(end), hidden = hiddenAway(f), keys = [...(hidden ? [] : ["a","b"]),...(small ? [] : ["p"])];
+  const ahead = small ? [] : onward(f,end), hidden = hiddenAway(f), keys = [...(hidden ? [] : ["a","b"]),...(small ? [] : ["p"])];
   const rows = [...trace.filter(s => s.real<=real+1e-9),{ real, a:f.a.T, b:f.b.T, p:f.probe.T }];
   const all = [...rows.flatMap(s => keys.map(k => s[k])),...ahead.flatMap(r => keys.map(k => r[["real","a","b","p"].indexOf(k)]))].filter(Number.isFinite);
   let lo = 100*Math.floor((Math.min(...all)-20)/100), hi = 100*Math.ceil((Math.max(...all)+20)/100);
@@ -8513,9 +8534,10 @@ function time(f) {
 function slope(f) {
   const same = sides(f).every(b => substances[b.key].kind==="atoms"), d = f.dims, tall = same ? [-15,15] : [-30,30], wide = same ? 14 : 24;
   const point = (key, T) => [energy(key,T,d)/1000,entropy(key,T,d)-entropy(key,300,d)];
+  const Ts = samples(120,u => 60*(1100/60)**u), keys = same ? [f.a.key] : [...new Set(sides(f).map(b => b.key))];
+  noteTable(() => ({ columns:["body","Temperature (K)","Energy per mole (kJ/mol)","Entropy change (J/(mol K))"], rows:[...keys.flatMap(key => Ts.map(T => [substances[key].name,T,...point(key,T)])),...sides(f).map((b,i) => ["AB"[i],b.T,...point(b.key,b.T)])] }));
   const { x, y, grid, curve, dot } = axes({ x:[0,wide], y:tall, xticks:ticks(0,wide,same ? 2 : 4), yticks:ticks(...tall,same ? 5 : 10), xlabel:"Energy per mole (kJ/mol)", ylabel:"Entropy, 0 at 300 K (J/(mol K))",
     title:"Slope = 1/T", value:`A ${(1000/f.a.T).toFixed(2)} · B ${(1000/f.b.T).toFixed(2)} mK⁻¹` });
-  const Ts = samples(120,u => 60*(1100/60)**u), keys = same ? [f.a.key] : [...new Set(sides(f).map(b => b.key))];
   const inside = ([u,v]) => u<=wide && v>=tall[0] && v<=tall[1];
   const lines = keys.map(key => curve(Ts.map(T => point(key,T)).filter(inside),same ? soft : tone[sides(f).findIndex(b => b.key===key)],same ? 2.2 : 1.8));
   // A tangent of one length on the screen, whatever its slope.
@@ -8524,7 +8546,6 @@ function slope(f) {
     const ends = [-1,1].map(way => { const most = Math.min(long,way>0 ? wide-u : u,(way>0 ? tall[1]-v : v-tall[0])/up); return [u+way*most,v+way*most*up]; });
     return stroke(`M${x(u)} ${y(v)}V258`,tone[i],1.3,"none",dashed)+stroke("M"+ends.map(([p,q]) => x(p)+" "+y(q)).join("L"),tone[i],i ? 3 : 5,"none",i ? 'stroke-dasharray="9 5"' : "")+dot(u,v,tone[i],i ? 5 : 7);
   });
-  noteTable(() => ({ columns:["body","Temperature (K)","Energy per mole (kJ/mol)","Entropy change (J/(mol K))"], rows:[...keys.flatMap(key => Ts.map(T => [substances[key].name,T,...point(key,T)])),...sides(f).map((b,i) => ["AB"[i],b.T,...point(b.key,b.T)])] }));
   return grid+lines.join("")+tangents.join("");
 }
 
@@ -8744,7 +8765,7 @@ function heatInfo(f, plot) {
     ...(tiny ? [] : [["Into the thermometer",hide ? q : sign(f.taken,0)+" J"]]),
     ["By your hand",sign(hand,0)+" J"],
   ];
-  const model = tiny ? `${params.dim}D atoms that collide, ${perMole} for each mole. With so few, both temperatures keep wandering by several per cent, and only their averages over a long time agree. ${Math.abs(hand)>0 ? "" : "The equation gives the average flow from one gas to a wall."}`
+  const model = tiny ? `${params.dim}D atoms that collide, ${perMole} for each mole. With so few, both temperatures keep wandering by a tenth or so, and only their averages over a long time agree. ${Math.abs(hand)>0 ? "" : "The equation gives the average flow from one gas to a wall."}`
     : `Each body has one temperature throughout, and nothing is lost to the room. Energies count from absolute zero. ${[a,b].some(s => s.key==="copper") ? "Copper keeps its volume here, so its heat capacity is a few per cent below the one in tables. " : ""}${f.probe.at!=="off" ? `The thermometer holds ${thermometer.C} J/K, so it changes what it measures a little.` : ""}`;
   return {
     variables, substitution, rows, caption:caption(f), legend:legends(f,plot), note:model.trim(),
@@ -8893,7 +8914,8 @@ function opening(options) {
   const number = (key, value) => { const { min, max } = temperature.params[key], v = Number(options.get(key) ?? value); return options.get(key)!=="" && Number.isFinite(v) ? Math.min(max,Math.max(min,v)) : value; };
   const p = { dim:options.get("dim")==="2" ? "2" : "3", ta:number("ta",600), tb:number("tb",300), na:number("na",1), nb:number("nb",2) };
   const now = contact(p,Math.min(1,t)), sim = heatFlow({ ...gases, ...p, joined:"on", link:"copper", probe:"off", show:"shown", how:"law" },{ random:Math.random }), state = sim.save();
-  Object.assign(state.s,{ U:[now.ua,now.ub], q:now.q, made:now.ds, changed:true });
+  Object.assign(state.s,{ U:[now.ua,now.ub], q:now.q, made:now.ds, mark:[0,now.ua,now.ub,state.s.Ut], changed:true });
+  state.T = [now.ta,now.tb];
   next.set("joined","on");
   next.set("edited",JSON.stringify(state));
   return next;

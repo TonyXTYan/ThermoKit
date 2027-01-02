@@ -25,7 +25,8 @@ function opening(options) {
   const number = (key, value) => { const { min, max } = temperature.params[key], v = Number(options.get(key) ?? value); return options.get(key)!=="" && Number.isFinite(v) ? Math.min(max,Math.max(min,v)) : value; };
   const p = { dim:options.get("dim")==="2" ? "2" : "3", ta:number("ta",600), tb:number("tb",300), na:number("na",1), nb:number("nb",2) };
   const now = contact(p,Math.min(1,t)), sim = heatFlow({ ...gases, ...p, joined:"on", link:"copper", probe:"off", show:"shown", how:"law" },{ random:Math.random }), state = sim.save();
-  Object.assign(state.s,{ U:[now.ua,now.ub], q:now.q, made:now.ds, changed:true });
+  Object.assign(state.s,{ U:[now.ua,now.ub], q:now.q, made:now.ds, mark:[0,now.ua,now.ub,state.s.Ut], changed:true });
+  state.T = [now.ta,now.tb];
   next.set("joined","on");
   next.set("edited",JSON.stringify(state));
   return next;

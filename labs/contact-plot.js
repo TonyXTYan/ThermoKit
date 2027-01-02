@@ -2,7 +2,7 @@ import { ink, soft, hot, cold, label, stroke, samples } from "./space.js";
 import { axes, noteTable } from "./stat-axes.js";
 import { speedDensity } from "./distributions.js";
 import { substances, isGas, energy, entropy, temperatureOf, rms } from "../js/bodies.js";
-import { clock } from "../js/heat-flow.js";
+import { clock, onward } from "../js/heat-flow.js";
 
 const dashed = 'stroke-dasharray="6 5"', tone = [hot,cold];
 const sides = f => [f.a,f.b];
@@ -16,7 +16,7 @@ export const hiddenAway = f => f.params?.show==="hidden";
 // Both temperatures against time, and how they go on if nobody touches them.
 function time(f) {
   const { trace, real, small } = f, from = trace[0].real, rate = f.lapse, end = Math.max(from+clock.end*rate,real+.2*clock.end*rate), [name,unit] = unitOf(end-from);
-  const ahead = small ? [] : f.ahead(end), hidden = hiddenAway(f), keys = [...(hidden ? [] : ["a","b"]),...(small ? [] : ["p"])];
+  const ahead = small ? [] : onward(f,end), hidden = hiddenAway(f), keys = [...(hidden ? [] : ["a","b"]),...(small ? [] : ["p"])];
   const rows = [...trace.filter(s => s.real<=real+1e-9),{ real, a:f.a.T, b:f.b.T, p:f.probe.T }];
   const all = [...rows.flatMap(s => keys.map(k => s[k])),...ahead.flatMap(r => keys.map(k => r[["real","a","b","p"].indexOf(k)]))].filter(Number.isFinite);
   let lo = 100*Math.floor((Math.min(...all)-20)/100), hi = 100*Math.ceil((Math.max(...all)+20)/100);
@@ -37,9 +37,10 @@ function time(f) {
 function slope(f) {
   const same = sides(f).every(b => substances[b.key].kind==="atoms"), d = f.dims, tall = same ? [-15,15] : [-30,30], wide = same ? 14 : 24;
   const point = (key, T) => [energy(key,T,d)/1000,entropy(key,T,d)-entropy(key,300,d)];
+  const Ts = samples(120,u => 60*(1100/60)**u), keys = same ? [f.a.key] : [...new Set(sides(f).map(b => b.key))];
+  noteTable(() => ({ columns:["body","Temperature (K)","Energy per mole (kJ/mol)","Entropy change (J/(mol K))"], rows:[...keys.flatMap(key => Ts.map(T => [substances[key].name,T,...point(key,T)])),...sides(f).map((b,i) => ["AB"[i],b.T,...point(b.key,b.T)])] }));
   const { x, y, grid, curve, dot } = axes({ x:[0,wide], y:tall, xticks:ticks(0,wide,same ? 2 : 4), yticks:ticks(...tall,same ? 5 : 10), xlabel:"Energy per mole (kJ/mol)", ylabel:"Entropy, 0 at 300 K (J/(mol K))",
     title:"Slope = 1/T", value:`A ${(1000/f.a.T).toFixed(2)} · B ${(1000/f.b.T).toFixed(2)} mK⁻¹` });
-  const Ts = samples(120,u => 60*(1100/60)**u), keys = same ? [f.a.key] : [...new Set(sides(f).map(b => b.key))];
   const inside = ([u,v]) => u<=wide && v>=tall[0] && v<=tall[1];
   const lines = keys.map(key => curve(Ts.map(T => point(key,T)).filter(inside),same ? soft : tone[sides(f).findIndex(b => b.key===key)],same ? 2.2 : 1.8));
   // A tangent of one length on the screen, whatever its slope.
@@ -48,7 +49,6 @@ function slope(f) {
     const ends = [-1,1].map(way => { const most = Math.min(long,way>0 ? wide-u : u,(way>0 ? tall[1]-v : v-tall[0])/up); return [u+way*most,v+way*most*up]; });
     return stroke(`M${x(u)} ${y(v)}V258`,tone[i],1.3,"none",dashed)+stroke("M"+ends.map(([p,q]) => x(p)+" "+y(q)).join("L"),tone[i],i ? 3 : 5,"none",i ? 'stroke-dasharray="9 5"' : "")+dot(u,v,tone[i],i ? 5 : 7);
   });
-  noteTable(() => ({ columns:["body","Temperature (K)","Energy per mole (kJ/mol)","Entropy change (J/(mol K))"], rows:[...keys.flatMap(key => Ts.map(T => [substances[key].name,T,...point(key,T)])),...sides(f).map((b,i) => ["AB"[i],b.T,...point(b.key,b.T)])] }));
   return grid+lines.join("")+tangents.join("");
 }
 

@@ -71,15 +71,19 @@ test("seeking the gas chamber preserves particles and shows only the active heat
   assert.notEqual(carnot.svg({time:2},box), carnot.svg({time:2,depth:"flat"},box));
 });
 
-test("temperature slides share the dimension, signed heat and entropy changes, and planar projection", () => {
+test("temperature slides from before the lab had a clock show the same states", () => {
   const c = player()["thermokit-temperature"];
-  const end = dim => c.svg({time:1, dim}, box);
-  assert.match(end(2), /Heat out −1.663 kJ/);
-  assert.match(end(3), /Heat in \+2.494 kJ/);
-  assert.match(end(2), />ΔS −3\.371 J\/K<\/text>/);
-  assert.match(end(3), />ΔS \+7\.176 J\/K<\/text>/);
+  const end = dim => c.svg({time:1, dim}, box), all = svg => svg.match(/>[\d.]+ K</g);
+  assert.match(end(2), /U = 3\.33 kJ \(−1\.66\)/);
+  assert.match(end(3), /U = 9\.98 kJ \(\+2\.49\)/);
+  assert.deepEqual(all(end(3)).slice(0,2), [">400.0 K<",">400.0 K<"]);
+  assert.deepEqual(all(c.svg({time:.5}, box)).slice(0,2), [">500.0 K<",">350.0 K<"]);
+  assert.deepEqual(all(c.svg({time:0}, box)).slice(0,2), [">600.0 K<",">300.0 K<"]);
   assert.equal(end(2), c.svg({time:1, dim:2, depth:"3d", yaw:40}, box));
+  assert.notEqual(end(3), c.svg({time:1, depth:"3d", yaw:40}, box));
   assert.match(c.svg({time:1, dim:2, picture:"atoms"}, box), /1289 m\/s/);
+  // With a word on how the bodies are joined, time is in seconds.
+  assert.deepEqual(all(c.svg({time:5,joined:"on"}, box)).slice(0,2), [">523.5 K<",">338.3 K<"]);
 });
 
 test("live slide steps seek, scrub backwards, update controls and isolate SVG identifiers", () => {

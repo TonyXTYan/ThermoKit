@@ -134,7 +134,7 @@ test("an untrusted URL can request only bounded replay work",()=>{
 });
 
 test("finite processes, cycles and static plots retain their normal clocks",()=>{
-  assert.equal(experiments.length,8);
+  assert.equal(experiments.length,9);
   for (const demo of labs.filter(d=>!experiments.includes(d))) {
     const run = newRun(demo);
     assert.equal(run.recording,undefined);

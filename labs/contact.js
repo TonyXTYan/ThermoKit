@@ -71,7 +71,7 @@ export function named(f, side) {
   const body = f[side ? "b" : "a"], hidden = f.params?.show==="hidden";
   const T = hidden ? "? K" : body.T.toFixed(1)+" K";
   return { body, hidden, T, name:(side ? "B · " : "A · ")+substances[body.key].name,
-    under:hidden ? body.seen===null ? "Not measured yet" : "Measured "+body.seen.toFixed(0)+" K" : "U = "+(body.U/1000).toFixed(2)+" kJ" };
+    under:hidden ? body.seen===null ? "Not measured yet" : "Measured "+body.seen.toFixed(0)+" K" : "U = "+(body.U/1000).toFixed(2)+" kJ"+(Math.abs(body.gained)<5 ? "" : ` (${body.gained>0 ? "+" : "−"}${Math.abs(body.gained/1000).toFixed(2)})`) };
 }
 const watts = q => { const a = Math.abs(q); return a>=99.95 ? a.toFixed(0) : a>=9.995 ? a.toFixed(1) : a>=.0995 ? a.toFixed(2) : a.toPrecision(1); };
 export const flowText = q => watts(q)+" J/s";
