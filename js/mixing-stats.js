@@ -88,10 +88,11 @@ export function logReturn(mode,count,x,flux=1/Math.sqrt(2*Math.PI)) {
   return -log/Math.LN10;
 }
 
-const moments = [1,2,3,4,6,8,11,15,20,27,37,50,67,90,120,160,220,300];
+// Ticks for the displacement, evenly spread on a log scale up to six crossings.
+const moments = [...new Set(Array.from({length:45},(_,k)=>Math.round(300**(k/44))))];
 /** Everything that the lab collects while the clock runs. It is part of a saved state, so going back in time undoes it. */
 export function collect({count,x,rate,wait}) {
-  const sigma = Math.sqrt(count*x*(1-x)), width = Math.max(1,Math.round(sigma/3));
+  const sigma = Math.sqrt(count*x*(1-x)), width = Math.max(1,Math.round(sigma/5));
   const lo = Math.max(0,Math.floor(count*x-4.5*sigma)), many = Math.ceil((Math.min(count,Math.ceil(count*x+4.5*sigma))-lo+1)/width);
   let since, counts, samples, returns, watched, home, spread;
   const whole = n => Number.isSafeInteger(n) && n>=0;

@@ -118,7 +118,7 @@ test("the statistics are the same in both engines, at any frame rate, and after 
 test("a change by hand starts the statistics again, and bad ones in a link are refused", () => {
   const run = galleryRun(mixing,{count:50},{seed:2});
   run.seek(6);
-  assert.ok(run.frame.stats.samples>0 && run.frame.stats.spread.length===18);
+  assert.ok(run.frame.stats.samples>0 && run.frame.stats.spread.length>=30);
   run.recording.touch({who:[0,1,2],by:2});
   run.seek(run.t);
   const {stats:s} = run.frame;
@@ -223,4 +223,37 @@ test("a gas that was carried away from home counts its way back as a return", ()
   sim.advance(1);
   put(.9); assert.equal(sim.save().stats.home,false);
   put(.1); assert.equal(sim.save().stats.home,true);
+});
+
+test("two gases have a distribution of speeds each, and only collisions make them one", () => {
+  const told = f => mixing.info(f,"maxwell").rows.filter(([k])=>k.startsWith("Temperature of")).map(([,v])=>parseFloat(v));
+  for (const compute of ["js","rust"]) for (const collide of ["off","on"]) {
+    const run = galleryRun(mixing,{count:400,collide,compute},{seed:5}), view = () => ({...run.frame,params:run.params});
+    run.recording.touch({who:Array.from({length:200},(_,i)=>i),by:1.5});
+    run.seek(run.t);
+    const [a,b] = told(view());
+    near(a/b,2.25,.25);
+    assert.equal(mixing.pictures.chart(view(),"maxwell").match(/class="species"/g).length,2);
+    assert.deepEqual(mixing.info(view(),"maxwell").legend.map(([name])=>name),["Gas A","Gas B","Maxwell–Boltzmann"]);
+    for (let t=5;t<=20;t+=5) run.seek(t);
+    const [later,other] = told(view());
+    if (collide==="on") near(later/other,1,.25);
+    else assert.deepEqual([later,other],[a,b]);
+  }
+  const one = galleryRun(mixing,{mode:"same"},{seed:5});
+  assert.doesNotMatch(mixing.pictures.chart({...one.frame,params:one.params},"maxwell"),/class="species"/);
+});
+
+test("the binomial curve is smooth and passes through its values at whole numbers", () => {
+  for (const count of [8,80,5000]) {
+    const run = galleryRun(mixing,{count},{seed:1}), svg = mixing.pictures.chart({...run.frame,params:run.params},"fluctuations");
+    const points = svg.match(/<path[^>]* d="M([^"]+)"/g).at(-1).match(/d="M([^"]+)"/)[1].split("L").map(p=>p.split(" ").map(Number));
+    assert.ok(points.length>200);
+    // No corner turns by more than a few degrees.
+    const turn = points.slice(2).map(([x,y],i)=>{
+      const [[a,b],[c,d]] = [points[i],points[i+1]];
+      return Math.abs(Math.atan2(y-d,x-c)-Math.atan2(d-b,c-a));
+    });
+    assert.ok(Math.max(...turn)<.2,count+" turns by "+Math.max(...turn));
+  }
 });

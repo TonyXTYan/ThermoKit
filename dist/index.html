@@ -3037,10 +3037,11 @@ function logReturn(mode,count,x,flux=1/Math.sqrt(2*Math.PI)) {
   return -log/Math.LN10;
 }
 
-const moments = [1,2,3,4,6,8,11,15,20,27,37,50,67,90,120,160,220,300];
+// Ticks for the displacement, evenly spread on a log scale up to six crossings.
+const moments = [...new Set(Array.from({length:45},(_,k)=>Math.round(300**(k/44))))];
 /** Everything that the lab collects while the clock runs. It is part of a saved state, so going back in time undoes it. */
 function collect({count,x,rate,wait}) {
-  const sigma = Math.sqrt(count*x*(1-x)), width = Math.max(1,Math.round(sigma/3));
+  const sigma = Math.sqrt(count*x*(1-x)), width = Math.max(1,Math.round(sigma/5));
   const lo = Math.max(0,Math.floor(count*x-4.5*sigma)), many = Math.ceil((Math.min(count,Math.ceil(count*x+4.5*sigma))-lo+1)/width);
   let since, counts, samples, returns, watched, home, spread;
   const whole = n => Number.isSafeInteger(n) && n>=0;
@@ -4090,10 +4091,10 @@ const figures = (v,n=3) => Number.isFinite(v) ? String(+v.toPrecision(n)) : "–
 const samples = (lo,hi,n,f) => Array.from({length:n+1},(_,i)=>{ const v = lo+(hi-lo)*i/n; return [v,f(v)]; });
 const bars = ({x,y},list,colour) => list.map(([a,b,v])=>v>0 ? `<rect x="${x(a)}" y="${y(v)}" width="${Math.max(.5,x(b)-x(a)-.6).toFixed(2)}" height="${(y(0)-y(v)).toFixed(2)}" fill="${colour}" opacity=".7"/>` : "").join("");
 const dashed = 'stroke-dasharray="6 5"';
-const middle = (text,y=149) => label(284,y,text,soft,17);
+const middle = (text,y=127) => label(284,y,text,soft,17);
 // A round number a little above v for the top of an axis.
-function above(v) {
-  const p = 10**Math.floor(Math.log10(v)), k = [1,2,4,8,10].find(k=>k*p>=v*(1-1e-9));
+function above(v,steps=[1,2,4,8,10]) {
+  const p = 10**Math.floor(Math.log10(v)), k = steps.find(k=>k*p>=v*(1-1e-9));
   return k*p;
 }
 // Round numbers between two ends, about five of them.
@@ -4102,6 +4103,8 @@ function round(lo,hi) {
   for (let k=Math.ceil(lo/step-1e-9);k*step<=hi*(1+1e-12);k++) list.push(+(k*step).toPrecision(8));
   return list;
 }
+// The same for a vertical axis in four parts, closer to v.
+const top4 = v => above(v,[1,1.2,1.6,2,2.4,3.2,4,6,8,10]);
 const solid = f => f.diameter>0, attracted = f => solid(f) && f.params.attract>0;
 const temperatureOf = (all,dims) => all.reduce((a,b)=>a+b,0)/all.length/dims;
 // The temperature that this gas has now. Points at the start are a sample at 1.
@@ -4113,19 +4116,16 @@ const counts = {
   label:"Fluctuations",
   chart(f) {
     const {count,x,stats:{counts,samples:taken,lo,width,sigma,from}} = f;
-    const chance = k => Math.exp(logBinomial(count,x,k));
-    const law = counts.map((_,i)=>{
-      const a = lo+i*width;
-      return width===1 ? chance(Math.min(count,a)) : width*chance(Math.min(count,a+(width-1)/2));
-    });
-    const top = above(1.15*Math.max(...law,...counts.map(c=>taken>20 ? c/taken : 0)));
+    // The binomial distribution, drawn smoothly through its values at whole numbers.
+    const last = Math.min(count,lo+counts.length*width-1);
+    const law = samples(lo,last,240,k=>width*Math.exp(logBinomial(count,x,k)));
+    const top = top4(1.15*Math.max(...law.map(([,p])=>p),...counts.map(c=>taken>20 ? c/taken : 0)));
     const unit = 100/count, left = (lo-.5)*unit, right = (lo+counts.length*width-.5)*unit;
     const frame = axes({x:[left,right],y:[0,top],xlabel:"On the left (% of all)",ylabel:"Share of the time",title:"Fluctuations",
       value:taken ? "Spread "+figures(100*spreadOf(f)/count,2)+"% · expected "+figures(100*sigma/count,2)+"%":"Counting starts at "+figures(from),
       xticks:round(Math.max(0,left),Math.min(100,right))});
-    const at = i => (lo+(i+.5)*width-.5)*unit;
     return frame.grid+(taken ? bars(frame,counts.map((c,i)=>[(lo+i*width-.5)*unit,(lo+(i+1)*width-.5)*unit,c/taken]),hot):"")
-      +frame.curve(law.map((p,i)=>[at(i),p]),ink,2.4);
+      +frame.curve(law.map(([k,p])=>[k*unit,p]),ink,2.4);
   },
   info(f) {
     const {count,stats:{samples:taken,sigma}} = f;
@@ -4140,29 +4140,42 @@ function spreadOf({stats:{counts,samples:taken,lo,width}}) {
   return Math.sqrt(counts.reduce((s,c,i)=>s+c*(at(i)-mean)**2,0)/taken);
 }
 
+// Two gases have a distribution each. They are equal only once the gases share their energy.
+const kinds = f => f.mode==="distinct" ? [["Gas A",hot,0,f.na],["Gas B",cold,f.na,f.count]] : [["This gas",hot,0,f.count]];
 const speeds = {
   label:"Speeds",
   chart(f) {
-    const {count,dims} = f, all = squares(f), T = temperatureOf(all,dims);
-    const end = Math.max(4,above(4*Math.sqrt(T))), n = Math.max(12,Math.min(40,Math.round(3*Math.cbrt(count)))), step = end/n, tally = Array(n).fill(0);
-    for (let i=0;i<count;i++) { const k = Math.floor(Math.sqrt(all[i])/step); if (k<n) tally[k]++; }
-    const shares = tally.map(c=>c/count/step), peak = maxwell(Math.sqrt((dims-1)*T),T,dims);
-    const frame = axes({x:[0,end],y:[0,above(Math.max(1.3*peak,Math.min(Math.max(...shares),3*peak)))],xlabel:"Speed",ylabel:"Share per unit speed",title:"Speeds now",value:"T = "+T.toFixed(3)+" of the usual"});
+    const {dims} = f, all = squares(f), T = temperatureOf(all,dims), list = kinds(f), split = list.length>1;
+    const fewest = Math.min(...list.map(([,,from,to])=>to-from));
+    const end = Math.max(4,above(4*Math.sqrt(T),[1,2,4,6,8,10]));
+    // As many bars for the width of the curve in a hot gas as in a usual one.
+    const n = Math.round(Math.max(12,Math.min(60,3*Math.cbrt(fewest)))*Math.min(2,end/4/Math.max(1,Math.sqrt(T)))), step = end/n;
+    const shares = list.map(([,,from,to])=>{
+      const tally = Array(n).fill(0);
+      for (let i=from;i<to;i++) { const k = Math.floor(Math.sqrt(all[i])/step); if (k<n) tally[k]++; }
+      return tally.map(c=>c/(to-from)/step);
+    });
+    const peak = maxwell(Math.sqrt((dims-1)*T),T,dims);
+    const frame = axes({x:[0,end],y:[0,top4(Math.max(1.15*peak,Math.min(1.05*Math.max(...shares.flat()),3*peak)))],xlabel:"Speed",ylabel:"Share per unit speed",title:"Speeds now",value:"T = "+T.toFixed(3)+" T₀"});
     const cap = frame.y(0)-218;
+    // Outlines keep both gases visible where their bars overlap.
+    const outline = (values,colour) => frame.curve([[0,0],...values.flatMap((v,k)=>[[k*step,v],[(k+1)*step,v]]),[end,0]],colour,2,'class="species"');
     return frame.grid+`<defs><clipPath id="speed-plot"><rect x="79" y="${cap}" width="410" height="218"/></clipPath></defs><g clip-path="url(#speed-plot)">`
-      +bars(frame,shares.map((v,k)=>[k*step,(k+1)*step,v]),hot)+frame.curve(samples(0,end,160,v=>maxwell(v,T,dims)),ink,2.4)+"</g>";
+      +list.map(([,colour],g)=>split ? `<g opacity=".45">${bars(frame,shares[g].map((v,k)=>[k*step,(k+1)*step,v]),colour)}</g>`+outline(shares[g],colour)
+        :bars(frame,shares[g].map((v,k)=>[k*step,(k+1)*step,v]),colour)).join("")
+      +frame.curve(samples(0,end,200,v=>maxwell(v,T,dims)),ink,2.4)+"</g>";
   },
   info(f) {
-    const all = squares(f), T = temperatureOf(all,f.dims);
-    let mean = 0;
-    for (const s of all) mean += Math.sqrt(s);
-    mean /= all.length;
-    return {rows:[["Mean speed",figures(mean)],["Mean speed expected",figures(meanSpeed(T,f.dims))],["Root-mean-square speed",figures(Math.sqrt(f.dims*T))]],
-      legend:[["This gas",hot],["Maxwell–Boltzmann",ink]],
-      note:"The curve is the Maxwell–Boltzmann distribution with the energy that this gas has. "
+    const all = squares(f), T = temperatureOf(all,f.dims), list = kinds(f);
+    const mean = (from,to) => { let sum = 0; for (let i=from;i<to;i++) sum += Math.sqrt(all[i]); return figures(sum/(to-from)); };
+    return {rows:[...(list.length>1 ? list.map(([name,,from,to])=>["Temperature of "+name.replace("Gas","gas"),temperatureOf(all.subarray(from,to),f.dims).toFixed(3)+" T₀"]):[]),
+        ...list.map(([name,,from,to])=>[list.length>1 ? "Mean speed of "+name.replace("Gas","gas"):"Mean speed",mean(from,to)]),["Mean speed expected",figures(meanSpeed(T,f.dims))]],
+      legend:[...list.map(([name,colour])=>[name,colour]),["Maxwell–Boltzmann",ink]],
+      note:(list.length>1 ? "Each gas has its own bars. Their particles have equal masses, so at one temperature they have the same distribution. Heat one gas while the partition is closed, then press Play. ":"")
+        +"The curve is the Maxwell–Boltzmann distribution with the energy that "+(list.length>1 ? "both gases have together. ":"this gas has. ")
         +(solid(f) ? "Collisions share the energy out and bring any gas to it. Start with all speeds equal, or heat a few particles, and watch."
           :"Points never meet, so each keeps its speed for ever. Start with all speeds equal, or heat a few particles: nothing brings them back to the curve until collisions are on.")
-        +" Speeds are in units of the root-mean-square speed along one axis at the start."};
+        +" Speeds are in units of the root-mean-square speed along one axis at the start, and T₀ is the usual temperature there."};
   },
 };
 
@@ -4173,7 +4186,7 @@ const entropy = {
   chart(f) {
     const {trace,ds,count,t,window,h,change} = f, bounds = window ?? [0,Math.max(6,t)];
     const list = [...trace.filter(s=>s.t>=bounds[0]-1e-9 && s.t<t),{t:Math.min(t,bounds[1]),h,change}].map(s=>({...s,gap:Math.max(0,(ds-s.change)/count)}));
-    const top = above(1.1*Math.max(.35,...list.map(s=>Math.max(s.h,s.gap))));
+    const top = top4(1.1*Math.max(.35,...list.map(s=>Math.max(s.h,s.gap))));
     const frame = axes({...timeAxis(bounds,"Time (box crossings)"),y:[0,top],ylabel:"H above equilibrium",title:"Boltzmann's H",value:"Per particle · "+figures(list.at(-1).h+list.at(-1).gap)});
     const end = list.at(-1);
     return frame.grid+frame.curve(bounds.map(v=>[v,Math.min(top,chanceH(count))]),soft,2,dashed)
@@ -4205,7 +4218,7 @@ const collisions = {
     const {trace,t,window,count,hits} = f, bounds = window ?? [0,Math.max(6,t)], theory = pace(f);
     const list = [...trace.filter(s=>s.t<t-1e-9),{t,hits}], rates = [];
     list.forEach((s,i)=>{ const r = measured(list,i,count); if (r!==undefined && s.t>=bounds[0]-1e-9) rates.push([s.t,r]); });
-    const top = solid(f) ? above(1.15*Math.max(theory,...rates.map(([,r])=>r))) : 1;
+    const top = solid(f) ? top4(1.15*Math.max(theory,...rates.map(([,r])=>r))) : 1;
     const now = rates.at(-1)?.[1];
     const frame = axes({...timeAxis(bounds,"Time (box crossings)"),y:[0,top],ylabel:"Collisions per crossing",title:"Collisions of one particle",value:solid(f) && now!==undefined ? "Now "+figures(now):""});
     return frame.grid+(solid(f) ? (attracted(f) ? "":frame.curve(bounds.map(v=>[v,theory]),ink,2,dashed))+frame.curve(rates,hot,2.6)+(rates.length ? frame.dot(...rates.at(-1),hot):"")
@@ -4235,7 +4248,7 @@ const diffusion = {
     const edge = Math.log10(limit), reached = Math.log10(Math.sqrt(.1));
     return frame.grid+frame.curve([[x[0],edge],[x[1],edge]],soft,2,dashed)+(f.touched ? "":line(t=>t*t,cold,dashed,reached))
       +(usable && !attracted(f) ? line(t=>between(wander(t,D)),ink):"")
-      +spread.filter(([t,v])=>t>=.0199 && v>1e-4).map(([t,v])=>frame.dot(Math.min(x[1],Math.log10(t)),Math.min(y[1],Math.log10(v)),hot,5)).join("");
+      +spread.filter(([t,v])=>t>=.0199 && v>1e-4).map(([t,v])=>frame.dot(Math.min(x[1],Math.log10(t)),Math.min(y[1],Math.log10(v)),hot,4)).join("");
   },
   info(f) {
     const {count,dims,stats:{spread,limit}} = f, D = solid(f) ? Math.sqrt(heat(f))*diffusivity(count,f.diameter,f.fill,dims):0;

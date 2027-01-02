@@ -276,7 +276,9 @@ in box widths, $k_BT=m=1$ at the start and $n$ is the number density.
   the gas has had time to spread. Independent particles follow the binomial
   distribution with a spread of $\sqrt{Nx(1-x)}$. Solid ones vary a little less.
 - **Speeds** compares the speeds now with the Maxwell–Boltzmann distribution at
-  the temperature that the gas has.
+  the temperature that the gas has. **Two gases** have a distribution and a
+  temperature each. Heat one of them behind the partition: collisions bring the
+  two together, and without collisions they stay apart.
 - **H-theorem** shows Boltzmann's $H$ per particle above its equilibrium value
   in two parts. For places it is the entropy still missing on **Entropy**, per
   particle. For speeds it is $\sum_i p_i\ln(p_i/q_i)$ over 20 classes that a gas
