@@ -76,6 +76,25 @@ def gas_equations():
     push, warm = -(U(T1, v) - U(T0, V)), U(T2, v) - U(T1, v)
     check("first-law", "insulated push, then locked heat", warm - push - (U(T2, v) - U(T0, V)))
 
+    # A load that changes at once: the last temperature that the lab uses balances the books
+    # and gives the gas the pressure of the load.
+    for dim in [2, 3]:
+        c, slope = dim*n*R/2, n*R/(v-n*b)
+        last = (c*T0 - a*n**2*(v-V)/(V*v) + a*n**2*(v-V)/v**2)/(c + slope*(v-V))
+        load = slope*last - a*n**2/v**2
+        check("first-law", f"{dim}D load at once",
+              c*(last-T0) - a*n**2*(1/v-1/V) + load*(v-V))
+    # Between leaking walls: the temperature solves its equation, and the heat and the work
+    # of the piston add up to the change of energy.
+    f, x, pull, room, c = s.symbols("f x pull room c", positive=True)
+    temp = pull*room/x + (T0-pull*room/x)*s.exp(-x*f)
+    check("first-law", "leak in time", temp.diff(f) + x*temp - pull*room)
+    mean = s.integrate(temp, (f, 0, 1))
+    check("first-law", "leak over a stroke",
+          c*(temp.subs(f, 1)-T0) - c*pull*(room-mean) + c*(x-pull)*mean)
+    check("first-law", "mean temperature of a stroke",
+          mean - T0*(1-s.exp(-x))/x - pull*room*(1-(1-s.exp(-x))/x)/x)
+
 
 def distributions():
     lab = "ideal-gas"
