@@ -6,6 +6,7 @@
 //! do not implement the animations, control schedules or a general flow solver.
 
 pub mod cycles;
+pub mod driven_engine;
 pub mod flow;
 pub mod gas;
 pub mod lattice;
@@ -108,6 +109,23 @@ pub fn evaluate(id: u32, p: [f64; 7]) -> Output {
         26 => statistics::bosons(a, b, c),
         27 => small_engines::pancake(a, b, c, d, e),
         28 => small_engines::syringes(a, b, c, d, e),
+        29..=31 => {
+            let drive = match id {
+                29 => driven_engine::Drive::Gamma,
+                30 => driven_engine::Drive::Pancake,
+                _ => driven_engine::Drive::Syringes,
+            };
+            let given = driven_engine::Settings {
+                hot: a,
+                cold: b,
+                lead: c,
+                recovery: d,
+                load: e,
+                push: f,
+                film: g,
+            };
+            driven_engine::opening(drive, given)
+        }
         _ => Err("unknown model id"),
     }
 }

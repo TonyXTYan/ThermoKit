@@ -11,7 +11,7 @@ fn near(x: f64, expected: f64, tol: f64) {
 
 #[test]
 fn checked_reference_triples() {
-    let mut seen = [false; 28];
+    let mut seen = [false; 31];
     for (i, line) in include_str!("../../oracle/models.csv")
         .lines()
         .enumerate()
@@ -33,11 +33,11 @@ fn checked_reference_triples() {
 
 #[test]
 fn invalid_values_and_fractional_selectors_are_rejected() {
-    for id in 1..=28 {
+    for id in 1..=31 {
         assert!(evaluate(id, [f64::NAN; 7]).is_err());
         assert!(evaluate(id, [f64::INFINITY; 7]).is_err());
     }
-    for id in [0, 29, u32::MAX] {
+    for id in [0, 32, u32::MAX] {
         assert!(evaluate(id, [0.0; 7]).is_err());
     }
     for (id, p) in [
@@ -73,11 +73,45 @@ fn invalid_values_and_fractional_selectors_are_rejected() {
         (15, [300., 600., 2., 1., 1.01, 2., 0.]),
         (15, [300., 600., 2., 1., 1., 2.5, 0.]),
         (15, [300., 600., 2., 1., 1., 4., 0.]),
+        (29, [499., 300., 90., 80., 20., 100., 120.]),
+        (29, [900., 300., 90., 80., 20., 100., 0.]),
+        (30, [360., 293., 59., 80., 20., 100., 10.]),
+        (31, [550., 305., 90., 80., 101., 100., 60.]),
+        // These stop within two turns.
+        (29, [1200., 450., 120., 100., 0., 10., 120.]),
+        (30, [400., 265., 90., 100., 50., 10., 10.]),
+        (31, [700., 275., 120., 100., 0., 10., 60.]),
     ] {
         assert!(
             evaluate(id, p).is_err(),
             "accepted invalid id {id} settings"
         );
+    }
+}
+
+#[test]
+fn driven_wheel_pays_for_friction_and_generator() {
+    // The room takes no net work in whole turns. So what the wheel had and the
+    // work of the air, less what the wheel has left, went to friction and the
+    // generator. Without a load only friction is left, and its torque stays
+    // between the least and the most that its law allows for these speeds.
+    let turns = 4. * std::f64::consts::PI;
+    for (id, p, inertia, friction) in [
+        (29, [900., 300., 90., 80., 0., 100., 120.], 0.08, 0.5),
+        (30, [360., 293., 90., 80., 0., 100., 10.], 4e-4, 1e-3),
+        (31, [550., 305., 90., 80., 0., 100., 60.], 6e-4, 3.5e-3),
+    ] {
+        let start = 500. * inertia * (p[5] * std::f64::consts::PI / 30.).powi(2);
+        let lost = |load: f64| {
+            let mut q = p;
+            q[4] = load;
+            let [wheel, work, heat] = evaluate(id, q).unwrap();
+            assert!(heat > work.max(0.));
+            start + work - wheel
+        };
+        let rubbed = lost(0.) / (1e3 * friction * turns);
+        assert!(rubbed > 0.7 && rubbed < 2.2, "friction of {id} was {rubbed}");
+        assert!(lost(50.) > lost(0.) && lost(100.) > lost(50.));
     }
 }
 

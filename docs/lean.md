@@ -1,6 +1,6 @@
 # ThermoKit in Lean
 
-The [Lake package](../lean/) contains 105 machine-checked theorems. It uses
+The [Lake package](../lean/) contains 113 machine-checked theorems. It uses
 Lean 4.36.0 and its standard library. It has no external packages or
 submodules. The experiments still run entirely offline without Lean.
 
@@ -57,7 +57,7 @@ For the heat engine $T_h>T_c>0$ and both heats denote magnitudes. The reversible
 | Carnot | [Carnot](../lean/ThermoKit/Core.lean) | 4 | Reversible efficiency, work, reversed coefficients of performance and the two-reservoir bound |
 | Otto and Diesel | [AirStandard](../lean/ThermoKit/Pistons.lean) | 3 | Otto efficiency, Diesel heat rejection and recovery of wheel energy over one revolution |
 | Four-stroke | [FourStroke](../lean/ThermoKit/Pistons.lean) | 4 | Integrating factor cancellation, periodic residual mixing, intake work and cycle energy |
-| Stirling | [Stirling](../lean/ThermoKit/Pistons.lean) | 10 | Rod length, gamma mass and temperature, storage inventory, ideal work and entropy production, total volume with a displacer or with two equal cranks, charge and work against the room, and the Carnot share of the hot expansion with perfect recovery |
+| Stirling | [Stirling](../lean/ThermoKit/Pistons.lean) | 18 | Rod length, gamma mass and temperature, storage inventory, ideal work and entropy production, total volume with a displacer or with two equal cranks, charge and work against the room, and the Carnot share of the hot expansion with perfect recovery. For an engine that runs by itself, the flow and its direction from one pressure rate, the energy of air and regenerator, the steady wheel and the generator's largest share |
 | Brayton | [Brayton](../lean/ThermoKit/Propulsion.lean) | 2 | Net shaft work and ideal efficiency |
 | Burner | [Burner](../lean/ThermoKit/Propulsion.lean) | 2 | Complete combustion of a generic hydrocarbon or hydrogen with excess air, product mass per kg of air |
 | Ramjet | [Ramjet](../lean/ThermoKit/Propulsion.lean) | 3 | Stagnation energy, heat transfer and equal squared speeds in a matched lossless cold engine |
@@ -145,7 +145,9 @@ the two separations and attains the target on the line segment.
 
 The inputs include physical laws, state equations and component models.
 For example, the four-stroke proof assumes the derivative of the compression
-factor, and the Stirling proof assumes the axial rod projection. The proofs
+factor, and the Stirling proof assumes the axial rod projection. The results for an
+engine that runs by itself assume the first law of each space and a straight
+temperature profile in the regenerator. The proofs
 do not derive those assumptions from molecular dynamics or analyse the
 numerical quadrature. The vortex optimum depends on a prescribed temperature
 gap independent of the split. The interpolation proof gives no error bound

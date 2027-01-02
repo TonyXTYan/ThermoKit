@@ -12,17 +12,18 @@ python3 oracle/symbolic.py
 python3 oracle/models.py
 ```
 
-[Symbolic checks](../oracle/symbolic.py) simplify 138 residuals to exact
+[Symbolic checks](../oracle/symbolic.py) simplify 150 residuals to exact
 zero. They load only the list of lab names from the JavaScript registry.
 An unevaluated residual fails the check. Every registered lab must appear.
 
-[Reference calculations](../oracle/sympy_models.py) evaluate 28 selections
-of outputs across the same 25 labs. Stirling has four calculations. The
+[Reference calculations](../oracle/sympy_models.py) evaluate 31 selections
+of outputs across the same 25 labs. Stirling has seven calculations. The
 [fixture checker](../oracle/models.py) compares those results with the
 [shared cases](../oracle/models.csv). Inputs are exact decimal strings.
 Closed forms use SymPy expressions, rounded to 50 significant digits.
-The four-stroke integral uses mpmath at 65 decimal digits. The shared
-file stores 30 significant digits and suppresses residuals smaller than
+The four-stroke integral uses mpmath at 65 decimal digits. The engines that
+run by themselves use 20, and their rows store 14 significant digits. For the
+others the shared file stores 30 significant digits and suppresses residuals smaller than
 10⁻⁴² in magnitude. These are calculation precisions. Input constants,
 tabulated data and physical models have their own limits.
 
@@ -40,7 +41,7 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 3 | Carnot | 4 | Signed hot heat, signed cold heat, work |
 | 4 | Otto and Diesel | 4 | Temperature after heat addition, work, efficiency |
 | 5 | Four-stroke | 5 | Net work, rejected energy, residual gas temperature |
-| 6 | Ideal Stirling | 10 shared with 14, 27 and 28 | External heat input, work, efficiency |
+| 6 | Ideal Stirling | 22 shared with 14 and 27 to 31 | External heat input, work, efficiency |
 | 7 | Brayton | 4 | Heat input, work, efficiency |
 | 8 | Burner | 5 | Fuel mass, water mass, heat release |
 | 9 | Ramjet | 4 | Exit Mach number, exit temperature, specific thrust |
@@ -63,6 +64,9 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 26 | Bose fluctuations | 2 | Thermal mean and variance of the ground count, fixed-energy variance |
 | 27 | Pancake Stirling | Counted in 6 | Pressure at one angle (kPa), work in a turn (mJ), efficiency |
 | 28 | Two-syringe Stirling | Counted in 6 | Pressure at one angle (kPa), work in a turn (mJ), efficiency |
+| 29 | Gamma Stirling that runs by itself | Counted in 6 | Energy of the wheel after two turns, work of the air, heat in (all mJ) |
+| 30 | Pancake Stirling that runs by itself | Counted in 6 | The same |
+| 31 | Two-syringe Stirling that runs by itself | Counted in 6 | The same |
 
 Model 25 computes information directly from the joint probabilities of state and
 report. Model 26 enumerates sorted orbital indices with repetition. The
@@ -155,6 +159,26 @@ recovery the efficiency comes out as $1-C/H$. The symbolic checks show that
 a displacer leaves the total volume alone, that the volume of two equal
 cranks is symmetrical about the angle midway between them, and that the steady
 pressure of the room does no net work in a turn.
+
+**Stirling engines that run by themselves.** Each space has one temperature and
+trades heat with its wall at $hA(T_{\mathrm{wall}}-T)$. It holds the energy
+$PV/(\gamma-1)$, so its first law gives $P'$. Both spaces have the same $P'$, and
+this fixes the flow between them. The checks put that flow back into both first
+laws. They integrate the heat equation of a regenerator with a straight profile
+against $1$ and $2x-1$, for both directions of the flow, and add up the energy of
+the air and the regenerator. Without heat the pressure follows
+$PV^{\gamma}$, and with perfect heat transfer the flow is that of the ideal engine.
+The generator gives a share $s(1-s)$ of its grip, at most a quarter.
+
+[The reference](../oracle/driven_engine.py) follows the energies and masses of both
+spaces, the two ends of the regenerator and the speed for two turns. Where the
+flow or the leak turns back, the rates are continuous but have a kink. The solver
+keeps to one branch of the equations, which is smooth, until it finds that angle,
+and starts again on the other branch. Seven rounds of midpoint steps, extrapolated
+to order 14, take each step. The change in the last round estimates the error,
+and the sum of these must stay below $10^{-11}$ of the result. Halving the steps
+changes these rows by at most $10^{-15}$. The engine has to stay above
+1.2 rad/s, where the lab counts it as stopped.
 
 **Turbine and propulsion.** The Brayton checks cover net shaft work,
 the ideal efficiency limit and the temperature ratios inside the entropy

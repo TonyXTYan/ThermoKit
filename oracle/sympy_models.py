@@ -1,11 +1,13 @@
 """Numerical references for the fixed lab cases. No JavaScript imports.
 
 Pass the seven padded input columns as decimal strings. The contract uses
-the lab units and conventions in docs/sympy.md. Model 5 uses quadrature.
-All other models start from exact decimal constants and SymPy expressions.
+the lab units and conventions in docs/sympy.md. Model 5 uses quadrature and
+models 29 to 31 solve differential equations. All other models start from exact decimal constants and SymPy expressions.
 """
 import mpmath as mp
 import sympy as s
+
+from driven_engine import opening
 
 
 R_MOLAR = s.Rational("6.02214076e23") * s.Rational("1.380649e-23")
@@ -255,6 +257,20 @@ def _syringes(hot, cold, lead, angle, recovery, *_):
     return _small_engine(hot, cold, lead, angle, recovery, True)
 
 
+def _driven(drive):
+    limits = {"gamma": (500, 1500, 250, 450), "pancake": (305, 400, 265, 300),
+              "syringes": (400, 700, 275, 350)}[drive]
+
+    def run(hot, cold, lead, recovery, load, push, film):
+        a, b, c, d = limits
+        if not (a <= hot <= b and c <= cold <= d and 60 <= lead <= 120 and 0 <= recovery <= 100
+                and 0 <= load <= 100 and 10 <= push <= 300 and film > 0):
+            raise ValueError("Outside driven engine limits")
+        return tuple(s.Rational(mp.nstr(v, 15)) for v in opening(
+            drive, hot, cold, lead, recovery, load, push, film))
+    return run
+
+
 def _contact(a, b, na, nb, f, dim, _):
     if not (150 <= a <= 900 and 150 <= b <= 900 and 0 <= f <= 1
             and s.Rational(1, 2) <= na <= 4 and s.Rational(1, 2) <= nb <= 4):
@@ -378,6 +394,7 @@ MODELS = {
     16: _solid, 17: _mixing, 18: _canonical, 19: _diffusion, 20: _magnet,
     21: _occupations, 22: _radiation, 23: _phases, 24: _lattice, 25: _feedback, 26: _bosons,
     27: _pancake, 28: _syringes,
+    29: _driven("gamma"), 30: _driven("pancake"), 31: _driven("syringes"),
 }
 
 

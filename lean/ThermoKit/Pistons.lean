@@ -129,5 +129,68 @@ theorem perfect_recovery {hot cold vh vc dvh dvc p dp gas : K} (tc : cold ≠ 0)
     (rate : dp*(vh/hot+vc/cold) + p*(dvh/hot+dvc/cold) = 0) :
     p*(p*(dvh+dvc) - (1-cold/hot)*(p*dvh)) = -(gas*cold*dp) := by grind
 
+/-! An engine that runs by itself. All rates are per radian. The air of both
+spaces has the pressure p and γ−1 = R/cᵥ. The first law of a space has the heat
+q from its wall and the enthalpy h that flows in. -/
+
+/-- A space holds p v/(γ−1). Its first law then gives the rate of its pressure. -/
+theorem space_rate {γ p v dp dv q h : K} (gas : γ-1 ≠ 0)
+    (law : (dp*v + p*dv)/(γ-1) = q + h - p*dv) :
+    v*dp + γ*p*dv = (γ-1)*(q+h) := by grind
+
+/-- Both spaces have the same rate of pressure, and that fixes the flow f of
+enthalpy capacity from cold to hot. Air comes to the hot space at temperature a and
+leaves the cold one at b. Here qₕ and q꜀ are all other energy that enters. -/
+theorem shared_flow {γ p dp vh vc dvh dvc qh qc f a b : K} (gas : γ-1 ≠ 0)
+    (hot : vh*dp + γ*p*dvh = (γ-1)*(qh + f*a))
+    (cold : vc*dp + γ*p*dvc = (γ-1)*(qc - f*b)) :
+    f*(a*vc + b*vh) = vh*qc - vc*qh - γ/(γ-1)*p*(vh*dvc - vc*dvh) := by grind
+
+/-- Air enters a matrix with the straight profile cool + (warm−cool) x at
+temperature t. The profile moves along and the entry end takes the difference
+t−cool. Together they store what the air gives up. -/
+theorem matrix_store (share f t cool warm : K) :
+    share*f*(t-cool) - share*f*(warm-cool) = f*(t - (t + share*(warm-t))) := by grind
+
+/-- The air of both spaces and the regenerator together gain the heat from the
+walls, less the work and the enthalpy that leaks out. -/
+theorem driven_energy {uh uc um qh qc p dvh dvc f a b leak : K}
+    (hot : uh = qh + f*a - p*dvh) (cold : uc = qc - f*b - leak - p*dvc)
+    (matrix : um = -(f*(a-b))) :
+    uh + uc + um = qh + qc - p*(dvh+dvc) - leak := by grind
+
+/-- Over a turn the wheel keeps its energy exactly when the work of the air covers
+friction, electricity and the heat of the coil. The room takes no net work. -/
+theorem wheel_turn {before after work room v₀ v₁ friction electric coil : K} (period : v₁ = v₀)
+    (shaft : after - before = work - room*(v₁-v₀) - friction - electric - coil) :
+    after = before ↔ work = friction + electric + coil := by grind
+
+/-- With the share s of the circuit's resistance in the coil, electricity and the
+heat of the coil add up to what the generator takes from the shaft. -/
+theorem generator_split (grip s : K) : grip*(s*(1-s)) + grip*(s*s) = grip*s := by grind
+
+section Ordered
+variable [LE K] [LT K] [Std.LawfulOrderLT K] [Std.IsLinearOrder K] [OrderedRing K]
+
+/-- At a given speed the generator gives at most a quarter of its grip. -/
+theorem generator_quarter {grip s : K} (positive : 0 ≤ grip) :
+    4*(grip*(s*(1-s))) ≤ grip := by
+  have square := OrderedRing.sq_nonneg (a := 2*s-1)
+  have := OrderedRing.mul_nonneg positive square
+  grind
+
+/-- On the branch of the equations for either direction the same drive sets the
+flow, over a divisor made of temperatures and volumes. So both agree on which way
+the air goes, and the choice of a branch does not depend on the branch. -/
+theorem flow_direction {drive f₁ f₂ w₁ w₂ : K} (one : 0 < w₁) (two : 0 < w₂)
+    (first : f₁*w₁ = drive) (second : f₂*w₂ = drive) (towards : 0 < f₁) : 0 < f₂ := by
+  have push := OrderedRing.mul_pos towards one
+  apply Classical.byContradiction
+  intro h
+  have back := OrderedRing.mul_nonneg (show 0 ≤ -f₂ by grind) (show 0 ≤ w₂ by grind)
+  grind
+
+end Ordered
+
 end Stirling
 end ThermoKit

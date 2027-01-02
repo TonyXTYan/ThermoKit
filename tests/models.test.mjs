@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { labs } from "../labs/models.js";
-import { compare, fluidCases, fluidMatch, javascript, models, references } from "../oracle/compare.mjs";
+import { compare, fluidCases, fluidMatch, javascript, models, references, tolerance } from "../oracle/compare.mjs";
 
 const cases = references();
 test("every registered lab and each fluid control set has reference cases", () => {
@@ -18,8 +18,7 @@ models.forEach((lab,i) => test(lab+" shares calculation "+(i+1)+" with the numer
   const rows = cases.filter(row => row.id === i+1);
   assert.ok(rows.length >= 3);
   for (const row of rows) {
-    // The four-stroke pressure loop uses a finite composite Simpson sum.
-    compare(row, javascript(row), row.id === 5 ? 2e-9 : 2e-11);
+    compare(row, javascript(row), tolerance(row.id));
   }
 }));
 
