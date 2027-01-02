@@ -43,6 +43,13 @@ export function brayton({ ratio = 10, compressor = 85, turbine = 90,
   const T2 = T0 * (1 + (r - 1) * 100 / compressor);
   const T3 = T2 + heat / cp;
   const T4 = T3 * (1 - (1 - 1 / r) * turbine / 100);
+  return { ...loop({ T2, T3, T4, ratio, fuel, compressor, turbine }), burn };
+}
+
+// The same loop from the temperatures at its corners, for a machine that runs by itself.
+export function loop({ T2, T3, T4, ratio, fuel, compressor, turbine }) {
+  const heat = cp * (T3 - T2), full = combustion(fuel, 1).heat;
+  const burn = combustion(fuel, heat > 0 ? Math.max(1, full / heat) : 1e9);
   const rejected = cp * (T4 - T0), W = heat - rejected;
   const kinds = ["compressor", "combustor", "turbine", "exhaust"];
   function state(T, P, Q) {
@@ -61,5 +68,5 @@ export function brayton({ ratio = 10, compressor = 85, turbine = 90,
     return state(a.T + f * (b.T - a.T), a.P, a.Q + f * (b.Q - a.Q));
   }
   return { cycle: "brayton", states, at, kinds, burn, ratio, compressor, turbine, heat,
-    rejected, W, Q: W, efficiency: W / heat, drive: cp * (T2 - T0), gross: cp * (T3 - T4) };
+    rejected, W, Q: W, efficiency: heat ? W / heat : 0, drive: cp * (T2 - T0), gross: cp * (T3 - T4) };
 }
