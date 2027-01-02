@@ -18,8 +18,8 @@ function pair(scene, steps) {
 }
 const same = (a, b, what) => { for (const key of FIELDS) assert.deepEqual(a[key], b[key], `${what}: ${key}`); };
 
-test("the kernel needs nothing but powers from outside", () => {
-  assert.ok(WebAssembly.Module.imports(new WebAssembly.Module(Buffer.from(wasm, "base64"))).every((it) => it.module === "Math"));
+test("the kernel needs nothing but powers from outside, and the graphics card where it is asked to", () => {
+  assert.ok(WebAssembly.Module.imports(new WebAssembly.Module(Buffer.from(wasm, "base64"))).every((it) => it.module === "Math" || (it.module === "card" && it.name === "solve")));
   assert.ok(kernelFor(10, 10, { reals: 1, bytes: 1, kinds: 1, matter: [] }));
 });
 
@@ -43,4 +43,37 @@ test("a box without the kernel goes on like one that has it", () => {
   for (let n = 0; n < 60; n++) { a.step(); b.step(); }
   const mean = (box) => { let U = 0, m = 0; for (let i = 0; i < box.N; i++) if (!box.out[i]) { U += box.U[i]; m += box.m[i]; } return [U, m]; };
   mean(a).forEach((v, n) => assert.ok(Math.abs(v - mean(b)[n]) < 1e-3 * Math.abs(v), `${v} and ${mean(b)[n]}`));
+});
+
+// The card itself needs a browser: tests/joule-gpu.py. Here another solver stands in for it, to see that what Rust gives it is enough, and that Rust checks what it gives back.
+test("a card gets all that the rounds need, and a poor or a lost one does no harm", () => {
+  const scene = scenes.find((it) => it.name === "cooker");
+  const solve = (share) => (run, fresh, enough) => {
+    const at = (n, which, N) => new Float64Array(run.memory.buffer, run.pressure_place(n, which), N), w = run.pressure_place(0, 0), N = w * run.pressure_place(0, 1);
+    const [own, wx, wy, sum, left, x] = [2, 3, 4, 5, 6, 7].map((which) => at(0, which, N)), r = left.slice(), p = new Float64Array(N), d = new Float64Array(N), q = new Float64Array(N);
+    let rz = 0, rounds = 0;
+    for (; rounds < 3000; rounds++) { // conjugate gradients with nothing else
+      let now = 0, rr = 0, along = 0;
+      for (let i = 0; i < N; i++) if (sum[i] > 0) { now += r[i] * r[i] / sum[i]; rr += r[i] * r[i]; }
+      if (rr <= enough) break;
+      for (let i = 0; i < N; i++) if (sum[i] > 0) p[i] = r[i] / sum[i] + (rz ? now / rz : 0) * p[i];
+      for (let i = 0; i < N; i++) if (sum[i] > 0) { q[i] = own[i] * p[i] + wx[i] * (p[i] - p[i - 1]) + wx[i + 1] * (p[i] - p[i + 1]) + wy[i] * (p[i] - p[i - w]) + wy[i + w] * (p[i] - p[i + w]); along += p[i] * q[i]; }
+      for (let i = 0; i < N; i++) if (sum[i] > 0) { d[i] += now / along * p[i]; r[i] -= now / along * q[i]; }
+      rz = now;
+    }
+    for (let i = 0; i < N; i++) if (sum[i] > 0) x[i] += share * d[i];
+    return Math.max(1, rounds);
+  };
+  for (const [what, card] of [["a good one", { solve: solve(1) }], ["a poor one", { solve: solve(0.3) }], ["a lost one", { solve: () => 0 }]]) {
+    const [a] = pair(scene, 60), b = start(scene.name, { ...small(scene), seed: 4 }).box;
+    b.load(a.save());
+    b.kernel.use(card);
+    a.refresh(); b.refresh();
+    a.flow(a.dt); b.flow(b.dt);
+    let off = 0, n = 0;
+    for (let i = 0; i < a.N; i++) if (a.Vg[i] > 0 && !a.out[i]) { off += (a.phat[i] - b.phat[i]) ** 2; n++; }
+    assert.ok(b.leftover < 0.55, `${what}: ${b.leftover} Pa left over`);
+    assert.ok(Math.sqrt(off / n) < 20, `${what}: ${Math.sqrt(off / n)} Pa apart`);
+    assert.ok(Math.abs(b.energyCount().error) < 1e-3);
+  }
 });
