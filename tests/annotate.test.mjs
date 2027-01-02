@@ -7,7 +7,8 @@ import { spatial } from "../labs/spatial.js";
 import { cameraState } from "../labs/space.js";
 
 const close = (a,b,tolerance=1e-9) => assert.ok(Math.abs(a-b)<=tolerance*Math.max(1,Math.abs(b)), `${a} and ${b}`);
-const engines = labs.filter(d => labelModes(d.name).length), drives = ["gamma","pancake","syringes","wheel","pistons"];
+// First law draws its own labels, and has tests of its own for them.
+const engines = labs.filter(d => labelModes(d.name).length && d.name!=="first-law"), drives = ["gamma","pancake","syringes","wheel","pistons"];
 const cases = engines.flatMap(demo => (demo.name==="stirling" ? drives.map(drive => ({drive})) : [{}]).map(params => [demo,params]));
 function draw(demo, run, mode, camera) {
   let spots, at;
