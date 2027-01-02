@@ -26,6 +26,7 @@ import { particleRGB, temperatureScale, temperatureEnds, temperatureKey, referen
 import { peakMicrons, blackbodyRGB } from "../js/blackbody.js";
 import { equation, substitution, variables, coefficients, firstLaw, firstNumbers, firstAmounts, firstReadings } from "./equation.js";
 import { explainFirst, shortNames } from "./first-help.js";
+import { explainRace, raceCaption, racePrompts } from "./race-ui.js";
 import { handRoom } from "./by-hand.js";
 import { units } from "./units.js";
 import { guide, credits } from "./guide.js";
@@ -98,7 +99,7 @@ const paces = {
 // The speed of the open lab, or nothing where it has none to choose.
 const timing = () => demo.name === "stirling" ? paces[run.frame.live ? "real" : "ideal"] : demo === first ? paces.path : null;
 // What a lab has to say about its settings, for whoever points at them.
-const helps = { stirling:explain, "first-law":explainFirst };
+const helps = { stirling:explain, "first-law":explainFirst, race:explainRace };
 // Keep the camera for other labs when visiting the two fixed contact views.
 // A box of particles can be turned at once with a mouse. On a touch screen
 // that waits for Rotate, so that a swipe still scrolls the page.
@@ -392,6 +393,8 @@ function present(plots, showPlot) {
   render();
 }
 
+// The plots of the engine race name the engines too.
+$("#chart").addEventListener("click",event => { const it = event.target.closest("[data-entrant]"); if (it) change({ pick:it.dataset.entrant }); });
 function braytonPanel(next, station) {
   if (next === demo) return;
   panels.set(demo, { plot, showPlot: $(".stage").classList.contains("show-plot") });
@@ -649,6 +652,14 @@ function describe({ kind, path, other, gas: state, leg }) {
         : key("cold","Compression")+key("","Power")+key("boundary","Gas exchange");
       $("#compare").innerHTML = systemSummary(demo,run.frame);
       $("#try p").textContent = demo.prompt;
+      highlightPhase(leg);
+      return;
+    }
+    if (demo.name === "race") {
+      $("#caption").textContent = raceCaption(path,run.t);
+      $("#legend").innerHTML = plot === "split" ? key("","Work")+key("area","Lost to entropy")+key("cold","Waste of a perfect engine") : key("",upper(p.pick))+key("grey","The others")+key("boundary","Carnot limit");
+      $("#compare").innerHTML = systemSummary(demo,run.frame);
+      $("#try p").textContent = racePrompts[plot] ?? demo.prompt;
       highlightPhase(leg);
       return;
     }
@@ -1505,6 +1516,7 @@ function renderLab() {
     lost: "Work that goes in, work that comes out and the work lost in each step",
     torque: "Torque of the air and of the load against speed", map: "Hot side temperature against a setting, with where the engine starts, keeps running and stops",
     flywheel: "Shaft speed against " + (demo.name === "stirling" ? "shaft" : "crank") + " angle",
+    split: "Work, lost work and waste of each engine", sweep: "Efficiency against hot temperature", size: "Efficiency against work from each kilogram",
     outlets: "Vortex tube outlet temperatures by cold fraction", cooling: "Cooling per kilogram of supplied air",
     speeds: "Particle speeds and " + (s.dim === 2 ? "Rayleigh" : "Maxwell–Boltzmann") + " density",
     spectrum: plot === "spectrum" ? "Blackbody spectrum at " + num(s.T) + " K" : "",
@@ -1544,7 +1556,7 @@ function renderLab() {
       $("#leg").textContent = status;
       time.setAttribute("aria-valuetext",status);
     } else {
-      const complete = demo === first || demo.propulsion || demo.name === "vortex" ? "Path complete" : "Cycle complete";
+      const complete = demo === first || demo.name === "race" || demo.propulsion || demo.name === "vortex" ? "Path complete" : "Cycle complete";
       const prefix = fourStroke() ? "Stroke" : cranked(f.path.drive) ? "Quarter" : demo.propulsion || demo.name === "vortex" ? "Stage" : "Leg";
       $("#leg").textContent = f.live ? f.live.standing ? (f.path.number === 1 && !f.path.seconds ? "At rest" : "Stopped in turn "+f.path.number) : `Turn ${f.path.number} · ${rpmText(f.gas.rpm)}` : f.hand && !run.end ? "No steps yet" : f.hand && run.t === run.end ? `${run.end} step${run.end>1 ? "s" : ""} by hand` : run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${demo.name === "stirling" && f.path.drive !== "pistons" ? rpmText(f.gas.rpm) : upper(f.kind)}`;
     }
@@ -1846,6 +1858,8 @@ stage.onpointerdown = event => {
     drag = { camera:camera ?? cameraState(0,0,false), x:event.clientX, y:event.clientY, id:event.pointerId };
     return;
   }
+  const entrant = event.target.closest("[data-entrant]");
+  if (entrant) { change({ pick:entrant.dataset.entrant }); return; }
   const unit = event.target.closest(".plant-unit");
   if (unit && event.isPrimary && event.button === 0) {
     stage.setPointerCapture(event.pointerId);

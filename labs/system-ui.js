@@ -2,6 +2,7 @@ import { potentials, textbook } from "../js/potentials.js";
 import { contactMath, contactBalance, contactGuide, contactSummary } from "./contact-ui.js";
 import { cranked, tabletop } from "../js/gamma.js";
 import { knock } from "../js/knock.js";
+import { raceMath, raceBalance, raceSummary, raceGuide } from "./race-ui.js";
 const fixed = (value, digits = 1) => Number(value.toFixed(digits)).toFixed(digits).replace("-", "−");
 const pct = n => fixed(100 * n) + "%";
 const amount = x => fixed(x) + " kJ/kg";
@@ -42,6 +43,7 @@ function stirlingMath(path, s, plot, which = "f") {
 
 export function systemMath(demo, { path, gas: s, t, potential }, params, plot) {
   if (demo.name === "temperature") return contactMath(s,plot);
+  if (demo.name === "race") return raceMath({ path });
   if (demo.name === "four-stroke") {
     const signed = value => value<0 ? "("+fixed(value)+")" : fixed(value);
     return {
@@ -162,6 +164,7 @@ export function systemMath(demo, { path, gas: s, t, potential }, params, plot) {
 
 export function balance(demo, { path, gas: s, t }) {
   if (demo.name === "temperature") return contactBalance(s);
+  if (demo.name === "race") return raceBalance({ path },row);
   if (demo.name === "four-stroke") return {
     heading: "Cylinder energy", law: "ΔU = Q + Hₙₑₜ − W",
     detail: row("Gas temperature",fixed(s.T,0)+" K"),
@@ -232,6 +235,7 @@ export function balance(demo, { path, gas: s, t }) {
 const knocks = path => { const { sum, at } = knock(path); return at===null ? `None · ${Math.round(100*sum)}% of the way` : `Yes, at ${Math.round(at)}°`; };
 export function systemSummary(demo, { path, t }) {
   if (demo.name === "temperature") return contactSummary(path);
+  if (demo.name === "race") return raceSummary(path);
   if (demo.name === "four-stroke") {
     const fuel = path.diesel ? "Diesel" : "Petrol";
     const action = path.diesel ? "Injection starts" : "Spark fires";
@@ -305,7 +309,7 @@ const fluids = `<h3>Following a kilogram of fluid</h3>
   <p>Properties are interpolated from tables generated with CoolProp. The paths within machines illustrate changes between the inlet and outlet. Playback speed does not measure residence time. Pressure drops in heat exchangers are neglected.</p>`;
 
 export const systemGuides = {
-  temperature:contactGuide,
+  temperature:contactGuide, race:raceGuide,
   "four-stroke": `<h3>Two crank revolutions</h3>
     <p>Start at top dead centre. The inlet valve opens for the first 180°. The piston descends and fills the cylinder. From 180° to 360° both valves stay shut while the piston compresses the charge. The burning gas expands during the power stroke. At 540° the exhaust opens and pressure drops. The piston pushes exhaust out until 720°.</p>
     <h3>Petrol and diesel</h3>

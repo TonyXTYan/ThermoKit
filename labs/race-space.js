@@ -1,4 +1,4 @@
-import { scene, ink, soft, paper, wall, hot, cold, label, round } from "./space.js";
+import { scene, ink, soft, paper, wall, hot, cold, label } from "./space.js";
 import { solid } from "./solid.js";
 import { engineNames } from "../js/race.js";
 
@@ -20,9 +20,9 @@ const shapes = {
 const finned = (s, x, r, h) => s.turned({ at:[x,0,floor], axis:2, outer:[[0,0],[0,r+4],[8,r+4],[8,r],...[0,1,2,3].flatMap(i => { const z = 8+(h-8)*(i+.45)/4; return [[z,r],[z,r+4],[z+2.5,r+4],[z+2.5,r]]; }),[h,r],[h,r+2],[h+8,r+2],[h+8,0]] });
 
 export function raceSpace(f) {
-  const { path, gas:g } = f, c = scene(f.camera,[0,0,20],900), s = solid(c);
+  const { path, gas:g } = f, c = scene(f.camera,[0,0,20],900,14), s = solid(c);
   const left = laneOf(0)-44, right = laneOf(4)+44, up = part => deck+block+tall*part, line = up(path.limit);
-  c.fit([[left,24,floor-26],[right,24,floor-26],[left,-24,up(1)],[right,-24,up(1)],[left,-24,floor-26],[right,24,up(1)]],486,262,255,142);
+  c.fit([[left,24,floor-26],[right,24,floor-26],[left,-24,up(1)],[right,-24,up(1)],[left,-24,floor-26],[right,24,up(1)]],486,254,255,147);
   const chosen = path.settings.pick, bar = [floor-24,floor-10], wide = 36;
   const lanes = path.entrants.map((it,i) => {
     const x = laneOf(i), lifted = g.heights[i]/path.heat, z = deck+tall*lifted, left = path.heat*g.given-g.heights[i], waste = g.gone[i], picked = it.id===chosen;
@@ -40,9 +40,9 @@ export function raceSpace(f) {
   // The lanes further away go first when the view turns.
   const order = c.eye[0]>0 ? lanes : [...lanes].reverse();
   const limit = `<g class="carnot-line" pointer-events="none">${c.line([[left,12,line],[right,12,line]],ink,2,"none",'stroke-dasharray="7 5"')}</g>`;
-  const [u,v] = c.pt([right,12,line]), said = `Carnot limit · ${(100*path.limit).toFixed(1)}%`;
+  const said = `Carnot limit · ${(100*path.limit).toFixed(1)}%`;
   const names = path.entrants.map((it,i) => { const [u,v] = c.pt([laneOf(i),24,floor-26]), on = it.id===chosen;
     return `<g class="lane-name" pointer-events="none" font-weight="${on ? 650 : 400}">${label(u,v+17,engineNames[it.id],ink,16)}${label(u,v+34,g.t>1 ? it.runs ? `${(g.heights[i]/path.heat*100).toFixed(0)}%` : "Stalled" : "",on ? hot : soft,16)}</g>`; }).join("");
   return { c, labels:[], description:`${said}. `+path.entrants.map(it => `${engineNames[it.id]} ${(100*it.efficiency).toFixed(1)}%`).join(", "),
-    model:`${s.box([left,-26,floor-8],[right,14,floor])}${order.join("")}${limit}${label(Math.min(500,round(u)),round(v)-9,said,ink,17,"end")}${names}` };
+    model:`${s.box([left,-26,floor-8],[right,14,floor])}${order.join("")}${limit}${label(500,21,said,ink,18,"end")}${names}` };
 }
