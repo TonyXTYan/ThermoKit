@@ -76,13 +76,13 @@ function gasSpace(f,movable) {
   return {c,model,labels:[],description:(locked?"Piston locked. ":"")+name+" · "+heat+" J"};
 }
 
+// The machines with solid parts. Their Flat view is the same drawing from the side.
+const solids = { engines:f=>pistonSpace(f,false), "four-stroke":f=>pistonSpace(f,true),
+  ramjet:ramjetSpace, combustion:burnerSpace, brayton:turbineSpace, rankine:steamSpace, refrigeration:coldSpace,
+  vortex:vortexSpace, "staged-combustion":rocketSpace };
+export const isSolid = name => Object.hasOwn(solids,name);
 export function spatial(demo,frame,movable=false) {
-  const render={
-    temperature:contactSpace, stirling:stirlingSpace, engines:f=>pistonSpace(f,false), "four-stroke":f=>pistonSpace(f,true),
-    ramjet:ramjetSpace,combustion:burnerSpace,
-    brayton:turbineSpace, rankine:steamSpace, refrigeration:coldSpace,
-    vortex:vortexSpace, "staged-combustion":rocketSpace,
-  }[demo.name] ?? gasSpace;
+  const render={ temperature:contactSpace, stirling:stirlingSpace, ...solids }[demo.name] ?? gasSpace;
   const {c,model,labels,description,spots,notes:extra="",own}=render(frame,movable);
   frame.report?.(spots,c.pt);
   const notes=labels.map(([value,tone],i)=>label(i%2?497:13,i<2?22:304,value,tone,19,i%2?"end":"start")).join("");

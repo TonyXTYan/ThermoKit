@@ -31,7 +31,7 @@ import { cloudImage, drawnBy } from "./cloud.js";
 import { frameMeter } from "./meter.js";
 import { Album, blurred, moments, places, isWhole, quarters, track } from "./blur.js";
 import { touchInput } from "./brush.js";
-import { spatial } from "./spatial.js";
+import { spatial, isSolid } from "./spatial.js";
 import { annotate, labelModes, labelSet, labelsAtFirst, frameOf } from "./annotate.js";
 import { explain } from "./help.js";
 import { icon, fillIcons } from "./ui/icons.js";
@@ -982,7 +982,7 @@ function blurControls(f) {
 }
 function drawStage(f) {
   const projectedView = demo === temperature ? f.gas.dim === 3 : depth;
-  const viewCamera = projectionCamera(projectedView, demo === temperature ? undefined : camera);
+  const viewCamera = projectionCamera(projectedView, demo === temperature ? undefined : camera, isSolid(demo.name));
   // To write even the same value makes the browser look at all of the drawing again.
   const view = viewCamera?.perspective ? "3d" : projectedView ? "depth" : "flat";
   if (stage.dataset.view !== view) stage.dataset.view = view;

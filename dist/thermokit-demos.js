@@ -1680,12 +1680,15 @@ function cameraState(yaw=0,pitch=0,perspective=true,free=false) {
   const angle = n=>Number.isFinite(+n) ? Math.round(+n) : 0;
   return {yaw:angle(yaw)%360, pitch:Math.min(54,Math.max(-124,angle(pitch))),perspective,free};
 }
+// Straight from the side, in parallel. The Flat view of a machine with solid parts.
+const sideOn = { yaw:0, pitch:0, perspective:false, free:false, flat:true };
 // All non-flat views, including the zero-angle pose, use one scene.
-function projectionCamera(depth,camera) {
-  return depth ? camera ?? cameraState(0,0,false) : undefined;
+// `solid` says that Flat is drawn with the same parts.
+function projectionCamera(depth,camera,solid=false) {
+  return depth ? camera ?? cameraState(0,0,false) : solid ? sideOn : undefined;
 }
 function basis(camera, azimuth=45) {
-  const a=(azimuth+camera.yaw)*rad, b=(isoPitch+camera.pitch)*rad;
+  const a=camera.flat ? 0 : (azimuth+camera.yaw)*rad, b=camera.flat ? 0 : (isoPitch+camera.pitch)*rad;
   const c=Math.cos(a), s=Math.sin(a), v=Math.sin(b), u=Math.cos(b);
   return [[c,-s,0],[s*v,c*v,-u],[s*u,c*u,v]];
 }
@@ -1730,7 +1733,8 @@ function scene(camera,centre,distance,azimuth=45) {
   function fit(points, width=476,height=226, cx=255,cy=156) {
     const pts=points.map(raw), x=pts.map(p=>p[0]), y=pts.map(p=>p[1]);
     const l=Math.min(...x),r=Math.max(...x),t=Math.min(...y),b=Math.max(...y);
-    zoom=Math.min(width/(r-l),height/(b-t));
+    // From the side everything stands level, so leave more room for the words above and below.
+    zoom=Math.min(width/(r-l),(camera.flat ? .9 : 1)*height/(b-t));
     ox=cx-zoom*(l+r)/2;
     oy=cy-zoom*(t+b)/2;
   }
@@ -1795,7 +1799,7 @@ function scene(camera,centre,distance,azimuth=45) {
   return { fit,pt,line,ring,tube,barrel,pin,order,unit,flow,arrow,hit,eye,right,down,toward,depth,zoom:()=>zoom,parallel:!camera.perspective };
 }
 
-return {isoPitch, round, ink, soft, paper, wall, hot, cold, repeat, samples, room, rpmText, label, stroke, add, cameraState, projectionCamera, basis, hull, circle, scene};
+return {isoPitch, round, ink, soft, paper, wall, hot, cold, repeat, samples, room, rpmText, label, stroke, add, cameraState, sideOn, projectionCamera, basis, hull, circle, scene};
 })();
 // labs/stat-axes.js
 const module9 = (() => {
@@ -13573,13 +13577,13 @@ function gasSpace(f,movable) {
   return {c,model,labels:[],description:(locked?"Piston locked. ":"")+name+" · "+heat+" J"};
 }
 
+// The machines with solid parts. Their Flat view is the same drawing from the side.
+const solids = { engines:f=>pistonSpace(f,false), "four-stroke":f=>pistonSpace(f,true),
+  ramjet:ramjetSpace, combustion:burnerSpace, brayton:turbineSpace, rankine:steamSpace, refrigeration:coldSpace,
+  vortex:vortexSpace, "staged-combustion":rocketSpace };
+const isSolid = name => Object.hasOwn(solids,name);
 function spatial(demo,frame,movable=false) {
-  const render={
-    temperature:contactSpace, stirling:stirlingSpace, engines:f=>pistonSpace(f,false), "four-stroke":f=>pistonSpace(f,true),
-    ramjet:ramjetSpace,combustion:burnerSpace,
-    brayton:turbineSpace, rankine:steamSpace, refrigeration:coldSpace,
-    vortex:vortexSpace, "staged-combustion":rocketSpace,
-  }[demo.name] ?? gasSpace;
+  const render={ temperature:contactSpace, stirling:stirlingSpace, ...solids }[demo.name] ?? gasSpace;
   const {c,model,labels,description,spots,notes:extra="",own}=render(frame,movable);
   frame.report?.(spots,c.pt);
   const notes=labels.map(([value,tone],i)=>label(i%2?497:13,i<2?22:304,value,tone,19,i%2?"end":"start")).join("");
@@ -13588,7 +13592,7 @@ function spatial(demo,frame,movable=false) {
     ${model}${extra}${notes}</g>`};
 }
 
-return {spatial};
+return {isSolid, spatial};
 })();
 // labs/texcast.js
 const module119 = (() => {
@@ -13605,7 +13609,7 @@ const { spectrumChart } = module110;
 const { flywheelChart } = module82;
 const { cameraState, projectionCamera } = module8;
 const { energyColours } = module54;
-const { spatial } = module118;
+const { spatial, isSolid } = module118;
 
 const off = value => ["off", "false", "0", "no", "flat"].includes(String(value));
 const start = demo => demo === gas ? 1 : demo.steady ? 2 : 0;
@@ -13664,7 +13668,7 @@ function pictureOf(run, options, seconds) {
     return picture==="stage" ? demo.pictures.stage(frame) : demo.pictures.chart(frame,picture);
   }
   const depth = options.depth && !(demo.name==="temperature" && run.frame.gas.dim===2);
-  const frame = { ...run.frame, params:run.params, depth, light:options.theme==="light", camera:projectionCamera(depth,options.camera), plot:options.plot, front: !depth };
+  const frame = { ...run.frame, params:run.params, depth, light:options.theme==="light", camera:projectionCamera(depth,options.camera,isSolid(demo.name)), plot:options.plot, front: !depth };
   if (picture === "card") return populate(demo.pictures.card({ ...frame, front: true, depth: false }), { ...frame, front: true, depth: false }, seconds);
   if (picture === "energy" && demo === first) return demo.pictures.energy(frame);
   if (picture === "stage") {

@@ -11,7 +11,7 @@ import { spectrumChart } from "./spectrum.js";
 import { flywheelChart } from "./flywheel.js";
 import { cameraState, projectionCamera } from "./space.js";
 import { energyColours } from "./energy-bands.js";
-import { spatial } from "./spatial.js";
+import { spatial, isSolid } from "./spatial.js";
 
 const off = value => ["off", "false", "0", "no", "flat"].includes(String(value));
 const start = demo => demo === gas ? 1 : demo.steady ? 2 : 0;
@@ -70,7 +70,7 @@ function pictureOf(run, options, seconds) {
     return picture==="stage" ? demo.pictures.stage(frame) : demo.pictures.chart(frame,picture);
   }
   const depth = options.depth && !(demo.name==="temperature" && run.frame.gas.dim===2);
-  const frame = { ...run.frame, params:run.params, depth, light:options.theme==="light", camera:projectionCamera(depth,options.camera), plot:options.plot, front: !depth };
+  const frame = { ...run.frame, params:run.params, depth, light:options.theme==="light", camera:projectionCamera(depth,options.camera,isSolid(demo.name)), plot:options.plot, front: !depth };
   if (picture === "card") return populate(demo.pictures.card({ ...frame, front: true, depth: false }), { ...frame, front: true, depth: false }, seconds);
   if (picture === "energy" && demo === first) return demo.pictures.energy(frame);
   if (picture === "stage") {

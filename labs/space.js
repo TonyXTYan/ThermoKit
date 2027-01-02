@@ -25,12 +25,15 @@ export function cameraState(yaw=0,pitch=0,perspective=true,free=false) {
   const angle = n=>Number.isFinite(+n) ? Math.round(+n) : 0;
   return {yaw:angle(yaw)%360, pitch:Math.min(54,Math.max(-124,angle(pitch))),perspective,free};
 }
+// Straight from the side, in parallel. The Flat view of a machine with solid parts.
+export const sideOn = { yaw:0, pitch:0, perspective:false, free:false, flat:true };
 // All non-flat views, including the zero-angle pose, use one scene.
-export function projectionCamera(depth,camera) {
-  return depth ? camera ?? cameraState(0,0,false) : undefined;
+// `solid` says that Flat is drawn with the same parts.
+export function projectionCamera(depth,camera,solid=false) {
+  return depth ? camera ?? cameraState(0,0,false) : solid ? sideOn : undefined;
 }
 export function basis(camera, azimuth=45) {
-  const a=(azimuth+camera.yaw)*rad, b=(isoPitch+camera.pitch)*rad;
+  const a=camera.flat ? 0 : (azimuth+camera.yaw)*rad, b=camera.flat ? 0 : (isoPitch+camera.pitch)*rad;
   const c=Math.cos(a), s=Math.sin(a), v=Math.sin(b), u=Math.cos(b);
   return [[c,-s,0],[s*v,c*v,-u],[s*u,c*u,v]];
 }
@@ -75,7 +78,8 @@ export function scene(camera,centre,distance,azimuth=45) {
   function fit(points, width=476,height=226, cx=255,cy=156) {
     const pts=points.map(raw), x=pts.map(p=>p[0]), y=pts.map(p=>p[1]);
     const l=Math.min(...x),r=Math.max(...x),t=Math.min(...y),b=Math.max(...y);
-    zoom=Math.min(width/(r-l),height/(b-t));
+    // From the side everything stands level, so leave more room for the words above and below.
+    zoom=Math.min(width/(r-l),(camera.flat ? .9 : 1)*height/(b-t));
     ox=cx-zoom*(l+r)/2;
     oy=cy-zoom*(t+b)/2;
   }
