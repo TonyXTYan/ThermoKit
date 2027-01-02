@@ -94,6 +94,10 @@ therefore zero or negative. The estimate discards fine position
 and velocity information, so changes in this estimate are compatible with
 reversible microscopic dynamics.
 
+On **Entropy** the dot is this estimate for the gas as it is now. It climbs from
+zero towards the ring, which marks the bulk gain on the curve. Particles pushed to
+one side by hand bring it down again, and an arrow stands for a value below zero.
+
 ### Number of particles
 
 Type any whole number from 10 to 1,000,000 or use the slider, which has a

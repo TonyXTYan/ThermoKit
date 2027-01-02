@@ -3911,14 +3911,22 @@ function sized(f) {
   return {...f,lens,radius:f.diameter ? zoom*f.diameter/2 : symbol(f.count,f.mode==="vacuum" ? f.x : 1)};
 }
 
-function limit({mode,x,ds,count}) {
-  const {grid,curve,dot} = axes({x:[20,80],y:[0,1.8],xlabel:"Initial left volume (%)",ylabel:"ΔS / (N kB)",
-    title:"Equilibrium gain",value:(ds/count).toFixed(3)+" per particle",yticks:[0,.4,.8,1.2,1.6]});
-  const lines = modes.map(([m],i)=>{
+const tones = {vacuum:hot,distinct:cold,same:soft};
+function limit({mode,x,ds,count,change}) {
+  const now = change/count, {x:across,y:up,grid,curve,dot} = axes({x:[20,80],y:[0,1.8],xlabel:"Initial left volume (%)",ylabel:"ΔS / (N kB)",
+    title:"Entropy gain",value:"Now "+(now<-.0005 ? "−":"")+Math.abs(now).toFixed(3)+" · equilibrium "+(ds/count).toFixed(3),yticks:[0,.4,.8,1.2,1.6]});
+  const lines = modes.map(([m])=>{
     const values = Array.from({length:121},(_,j)=>[20+j/2,mixingEntropy(m,1,.2+j/200)]);
-    return curve(values,[hot,cold,soft][i],mode===m ? 4:2,mode===m ? "":'stroke-dasharray="6 5"');
+    return curve(values,tones[m],mode===m ? 4:2,mode===m ? "":'stroke-dasharray="6 5"');
   }).join("");
-  return grid+lines+dot(x*100,ds/count,ink,6.5);
+  // The gas as it is now climbs from 0 to the ring on the curve. A crowd pushed
+  // together by hand can lie below the plot, and then an arrow points to it.
+  const place = across(100*x), low = now<-.02;
+  const climb = low ? "":stroke("M"+place+" "+up(0)+"V"+up(now),tones[mode],5,"none",'opacity=".55" stroke-linecap="round"');
+  const ring = `<circle class="target" cx="${place}" cy="${up(ds/count)}" r="9" fill="none" stroke="${ink}" stroke-width="2"/>`;
+  const marker = low ? stroke("M"+(place-7)+" "+(up(0)-24)+"h14l-7 11Z",ink,1,ink,'class="now"')
+    :dot(100*x,now,ink,5.5).replace("<circle","<circle class=\"now\"");
+  return grid+lines+climb+ring+marker;
 }
 
 function occupancy({mode,trace,x,t,la,lb,na,nb,count,window}) {
@@ -3980,7 +3988,7 @@ const mixing = define({
         ["Temperature change",interacting || touched ? warmth(warming):"0 K"]],
       caption:t ? "Dashed line marks the old partition":"Play to remove the partition",
       legend:plot==="occupancy" ? [[distinct ? "Gas A":"Gas",hot],...(distinct ? [["Gas B",cold]]:[]),["Uniform",soft]]
-        : [["Vacuum",hot],["Two gases",cold],["Same gas",soft]],
+        : [["Vacuum",hot],["Two gases",cold],["Same gas",soft],["This gas now",ink]],
       note:(touched ? "You have changed this gas by hand. The equilibrium value is for the gas before that. ":"")+(interacting ? "The equation and the two-region estimate are for an ideal gas. "+
         (distinct ? body[0].toUpperCase()+body.slice(1)+"s of one size gain the same by mixing.":mode==="same" ? "One gas at one density gains nothing, with or without collisions.":
           "As the "+body+"s spread out, each one blocks a smaller share of the space.")+

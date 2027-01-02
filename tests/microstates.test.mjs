@@ -5,6 +5,7 @@ import { einstein, largeSolid, multiplicity } from "../js/entropy.js";
 import { mixingEntropy, places } from "../js/mixing.js";
 import { diffusion } from "../js/brownian.js";
 import { entropy } from "../labs/entropy.js";
+import { galleryRun } from "../labs/recording.js";
 import { mixing } from "../labs/mixing.js";
 import { brownian } from "../labs/brownian.js";
 
@@ -99,6 +100,28 @@ test("a mixed gas sits half a kB per species below the equilibrium gain", () => 
     assert.ok(gaps.every(gap=>gap>=-1e-10));
     close(sum(gaps)/gaps.length,species/2,.08);
   }
+});
+
+test("the entropy plot moves from zero to the equilibrium value, and points down below zero", () => {
+  const spot = (svg,name) => +svg.match(new RegExp('<circle class="'+name+'" cx="[^"]+" cy="([^"]+)"'))?.[1];
+  for (const mode of ["vacuum","distinct"]) {
+    const run = galleryRun(mixing,{mode,count:5000,left:35},{seed:3});
+    const draw = () => mixing.pictures.chart({...run.frame,params:run.params},"entropy");
+    const goal = spot(draw(),"target"), heights = [0,.1,.3,.8,6].map(t=>{ run.seek(t); return spot(draw(),"now"); });
+    assert.equal(heights[0],258);
+    for (let k=1;k<4;k++) assert.ok(heights[k]<heights[k-1],"it climbs");
+    close(heights.at(-1),goal,.5);
+    assert.ok(heights.every(h=>h>=goal-.011));
+  }
+  const run = galleryRun(mixing,{mode:"same",count:200},{seed:3});
+  run.seek(1);
+  const {v} = places(run.frame), who = Array.from(v,(_,i)=>i);
+  run.recording.touch({who,to:{u:who.map(()=>.1),v:Array.from(v)}});
+  run.seek(run.t);
+  const svg = mixing.pictures.chart({...run.frame,params:run.params},"entropy");
+  assert.match(svg,/Now −0\.693 · equilibrium 0\.000/);
+  assert.match(svg,/<path[^>]*class="now"/);
+  assert.doesNotMatch(svg,/NaN|undefined/);
 });
 
 test("the worked equation has one term for each expanding species", () => {
