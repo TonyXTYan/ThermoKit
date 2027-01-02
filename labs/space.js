@@ -83,6 +83,17 @@ export function scene(camera,centre,distance,azimuth=45) {
     return stroke(path(hull(points))+"Z",tone,1.7,fill,`fill-opacity="${opacity}"`)+
       ring(a,axis,r,tone,1.2)+ring(b,axis,R,tone,1.2);
   }
+  // The same between any two points, for a cylinder that lies at an angle.
+  function barrel(a,b,r,tone=soft,fill=wall,opacity=.38,near) {
+    const d=b.map((x,i)=>x-a[i]), n=Math.hypot(...d), u=d.map(x=>x/n);
+    const v=Math.abs(u[1])<.9 ? [0,1,0] : [1,0,0];
+    const e=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]], m=Math.hypot(...e), p=e.map(x=>x/m);
+    const q=[u[1]*p[2]-u[2]*p[1],u[2]*p[0]-u[0]*p[2],u[0]*p[1]-u[1]*p[0]];
+    const loop=o=>samples(36,f=>o.map((x,i)=>x+r*(Math.cos(2*Math.PI*f)*p[i]+Math.sin(2*Math.PI*f)*q[i])));
+    const A=loop(a), B=loop(b), front=dot(eye,u)>0;
+    return stroke(path(hull([...A,...B].map(pt)))+"Z",tone,1.7,fill,`fill-opacity="${opacity}"`)+
+      line(front ? A : B,tone,1.2,near && opacity===1 ? "none" : undefined,near ? 'opacity="0"' : "")+line(front ? B : A,tone,1.4,near);
+  }
   function pin(p,r=4,tone=paper) {
     const [x,y]=pt(p);
     return `<circle cx="${x}" cy="${y}" r="${r}" fill="${tone}" stroke="${ink}" stroke-width="1.6"/>`;
@@ -119,5 +130,5 @@ export function scene(camera,centre,distance,azimuth=45) {
     if (Math.abs(ray[axis])<.025) return null;
     return start.map((n,i)=>n+ray[i]*(value-start[axis])/ray[axis]);
   }
-  return { fit,pt,line,ring,tube,pin,order,unit,flow,arrow,hit,eye,zoom:()=>zoom };
+  return { fit,pt,line,ring,tube,barrel,pin,order,unit,flow,arrow,hit,eye,zoom:()=>zoom };
 }

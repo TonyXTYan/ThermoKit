@@ -15,7 +15,7 @@ function direct({warm,cool,lead}, n=20000) {
     const lift = s.displacerRod+s.radius-pinned(b,s.displacerRod), out = s.powerRod+s.radius-pinned(a,s.powerRod);
     const h = area(s.chamber)*(s.gap+lift)*u;
     const c = area(s.chamber)*(s.gap+2*s.radius-lift+s.thickness)*u-area(s.displacer)*s.thickness*u
-      +area(s.bore)*(s.powerGap+out)*u+area(s.pipe)*s.pipeLength*u;
+      +area(s.bore)*(s.powerGap+out)*u+area(s.hole)*s.plate*u;
     return { h, V:h+c, P:m*R/(h/warm+c/cool) };
   };
   let work = 0, hot = 0;
@@ -81,9 +81,11 @@ test("one drawing serves every view, and both rods end on the crank", () => {
         assert.equal(c.hit(...c.pt([20,0,-15]),1,0)?.every((x,j) => Math.abs(x-[20,0,-15][j])<.05) ?? true,true);
       }
       // The wrist, the pin and the shaft make a triangle with the real rod lengths.
-      const a = Math.PI+gas.angle, d = Math.PI/2+gas.angle+lead*Math.PI/180, {radius:r,powerRod:L,displacerRod:D} = pancake;
-      close(Math.hypot(-L-r+2*r*gas.power-r*Math.cos(a),r*Math.sin(a)),L,1e-12);
+      const a = Math.PI/2+gas.angle, d = a+lead*Math.PI/180, {radius:r,powerRod:L,displacerRod:D} = pancake;
+      close(Math.hypot(r*Math.cos(a),-L-r+2*r*gas.power+r*Math.sin(a)),L,1e-12);
       close(Math.hypot(r*Math.cos(d),-D-r+2*r*gas.displacer+r*Math.sin(d)),D,1e-12);
+      // The closed end of the power cylinder stands on the cold plate.
+      close(-L-r-5-pancake.powerGap,pancake.top,1e-12);
       assert.match(pancakeStage(frame),/Pancake Stirling engine/);
     }
   }

@@ -416,7 +416,7 @@ function syncControls() {
     for (const choice of document.querySelectorAll("#drive button")) {
       choice.setAttribute("aria-pressed",choice.value === p.drive);
     }
-    $("#line").textContent = p.drive === "pancake" ? "A hot drink can run this one. The wide displacer moves the air between the plates, and the small piston turns the wheel." : gamma ? "Two crank arms turn one shared shaft. Drag the flywheel to compare the displacer and power piston." : demo.line;
+    $("#line").textContent = p.drive === "pancake" ? "A hot drink can run this one. The wide displacer moves the air between the plates, and the small piston turns the wheel." : gamma ? "Both rods turn one flywheel. Drag it to compare the displacer and the power piston." : demo.line;
     $("#wheel-view").hidden = p.drive === "pistons";
     $("#switch").hidden = gamma;
     $("#strokes-view").hidden = !gamma;
@@ -709,20 +709,38 @@ function playback() {
 // Keep the label nodes stable while the piston moves. Only numbers that
 // actually changed stay highlighted, fading once the value settles.
 const highlights = new WeakMap();
-function updateValues(list, rows) {
+// Room for the longest value of each reading over the whole run, so that the
+// row stands still while it plays. It only ever grows while a lab is open.
+let held = { key:"", widths:[], seen:new WeakSet() };
+function steady(rows, path, sample) {
+  const key = [demo.name, ...rows.map(row => row[0]+row[3])].join("|");
+  if (held.key !== key) held = { key, widths:[], seen:new WeakSet() };
+  const note = list => list.forEach((row,i) => { held.widths[i] = Math.max(held.widths[i] ?? 0, String(row[2]).length); });
+  if (!held.seen.has(path)) {
+    held.seen.add(path);
+    for (let i=0; i<=60; i++) note(sample(run.end*i/60));
+  }
+  note(rows);
+  return held.widths;
+}
+
+function updateValues(list, rows, widths=[]) {
   while (list.children.length > rows.length) list.lastElementChild.remove();
   for (const [i, [symbol, label, value, unit]] of rows.entries()) {
     let row = list.children[i];
     if (!row) row = list.appendChild(document.createElement("div"));
+    const room = widths[i] ? widths[i]+"ch" : "";
     if (row.dataset.symbol !== symbol || row.dataset.unit !== unit || row.dataset.label !== label) {
       row.dataset.label = label;
       row.dataset.symbol = symbol;
       row.dataset.unit = unit;
       const title = list.id === "coefficients" ? `<em>${symbol} = ${label}</em>` : `<em>${symbol}</em> ${label}`;
       row.innerHTML = `<dt>${title}</dt><dd><span>${value}</span> ${unit}</dd>`;
+      row.querySelector("dd span").style.minWidth = room;
     } else {
       const node = row.querySelector("span");
-      if (node.textContent === value) continue;
+      if (node.style.minWidth !== room) node.style.minWidth = room;
+      if (node.textContent === String(value)) continue;
       node.textContent = value;
       clearTimeout(highlights.get(node));
       node.classList.add("changing");
@@ -778,7 +796,7 @@ function renderGas(s) {
   showColour(s.T);
   showMath($("#equation"), equation(s));
   showMath($("#substitution"), substitution(s));
-  updateValues($("#readings"), variables(s));
+  updateValues($("#readings"), variables(s), steady(variables(s), run.frame.path, t => variables(run.frame.path.at(t))));
   $("#coefficients").hidden = s.model !== "virial";
   if (s.model === "virial") updateValues($("#coefficients"), coefficients(s));
 }
@@ -820,10 +838,11 @@ function renderLab() {
   const { name } = units(s.dim);
   delete $("#device").dataset.transfer;
   if (!hasGas()) {
-    const math = demo.system ? systemMath(demo, f, run.params, plot) : machineMath(f, plot === "flywheel");
+    const mathOf = f => demo.system ? systemMath(demo, f, run.params, plot) : machineMath(f, plot === "flywheel");
+    const math = mathOf(f);
     showMath($("#equation"), math.equation);
     showMath($("#substitution"), math.substitution);
-    updateValues($("#readings"), math.readings);
+    updateValues($("#readings"), math.readings, steady(math.readings, f.path, t => mathOf({...f, t, gas:f.path.at(t), leg:Math.min(f.path.kinds.length-1,Math.floor(t))}).readings));
   } else renderGas(s);
   drawStage(f);
   if (hasGas()) drawDots();

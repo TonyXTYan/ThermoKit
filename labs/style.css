@@ -126,6 +126,7 @@ dd { text-align:right }
 #readings dt { font-size:13px }
 #readings em { font-size:18px; color:var(--ink); margin:0 3px 0 0 }
 #readings dd { font-size:15px }
+#readings dd span { display:inline-block; text-align:right; font-variant-numeric:tabular-nums }
 #substitution { font-size:clamp(18px,1.55vw,23px); gap:.42em; flex-wrap:wrap; color:var(--text) }
 #substitution span,#substitution strong { white-space:nowrap }
 #substitution strong { color:var(--ink); font-weight:500 }

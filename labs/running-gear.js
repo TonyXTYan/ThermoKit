@@ -1,0 +1,46 @@
+import { circle, repeat, ink, soft, paper, wall, hot, label } from "./space.js";
+import { innerRadius } from "./rim.js";
+
+// A flywheel in the plane y = 0 on a shaft at the origin, and rods that end on
+// the crank at its hub. Both crank-driven Stirling engines are built on this.
+const turn = 2*Math.PI;
+export function runningGear(c, {flat,rim,throwRadius:r,spin,inertia,ground,hub,standY=-22,back=null}) {
+  const {line,tube,ring,pin} = c, k = c.zoom();
+  // Angles run clockwise from the right, as the wheel turns.
+  const pinAt = (a,y) => [r*Math.cos(a),y,-r*Math.sin(a)];
+  const at = (a,R) => [R*Math.cos(a),0,-R*Math.sin(a)];
+  const rod = (a,b,tone) => line([a,b],paper,9*k)+line([a,b],ink,6.4*k)+line([a,b],tone,2.6*k);
+  const inner = innerRadius(rim,inertia);
+  const band = y => line([...circle([0,y,0],1,rim),...circle([0,y,0],1,inner)],ink,1.4,soft,'class="wheel-rim" fill-rule="evenodd"');
+  const wheel = `<g class="flywheel">${flat ? "" : `<g class="rim-depth">${[-9,-6,-3].map(y => band(y).replace("wheel-rim","wheel-side")).join("")}</g>`}
+    ${repeat(6,i => line([[0,0,0],at(spin+i*turn/6,inner+1)],ink,6*k)+line([[0,0,0],at(spin+i*turn/6,inner+1)],wall,3.6*k))}${band(0)}
+    ${line([at(spin-.1,inner),at(spin-.1,rim),at(spin+.1,rim),at(spin+.1,inner)],"none",0,hot)}
+    ${tube([0,-2,0],[0,4,0],1,hub,hub,ink,wall,1)}${ring([0,4,0],1,hub,ink,1.6,wall)}</g>`;
+  const legs = [[-20,standY,ground],[0,standY,0],[20,standY,ground]];
+  const stand = `<g class="common-shaft">${line(legs,ink,7*k)+line(legs,wall,4*k)}
+    ${tube([0,standY-3,0],[0,standY+3,0],1,8,8,ink,wall,1)}${tube([0,standY-6,0],[0,0,0],1,4.5,4.5,ink,soft,1)}</g>`;
+  // A second crank at the far end of the shaft, where a rod runs behind the stand.
+  const disc = back===null ? "" : tube([0,back-3,0],[0,back,0],1,hub,hub,ink,wall,1);
+  const [x,y] = c.pt([0,0,0]);
+  // In Flat the wheel turns about a point on the page. Otherwise about the axis of the scene.
+  const handle = flat ? `<circle class="wheel-handle" cx="${x}" cy="${y}" r="${rim*k}" opacity="0" pointer-events="all"/>
+    <g class="wheel-plane" transform="translate(${x} ${y})"></g>`
+    : line(circle([0,0,0],1,rim),ink,18,ink,'class="wheel-handle" opacity="0" pointer-events="all"');
+  // A rod in the plane y, from its wrist to the crankpin at angle a.
+  const link = (wrist,a,y,tone,from=4) => `<g class="crank-link">${rod(wrist,pinAt(a,y),tone)}
+    ${tube(pinAt(a,from),pinAt(a,y),1,3.6,3.6,ink,tone,1)}${ring(pinAt(a,y),1,3.6,ink,1.3,tone)}${pin(wrist,3.4*k,tone)}</g>`;
+  return {wheel,stand,handle,link,disc};
+}
+
+// A name beside the picture with a line to its part.
+export function callout(c,x,y,name,point) {
+  const [u,v] = c.pt(point), side = x<255 ? 1 : -1;
+  return `<g pointer-events="none">${label(x,y,name,soft,17,side>0 ? "start" : "end")}
+    <path d="M${x+side*(name.length*8.6+9)} ${y-5}L${u} ${v}" fill="none" stroke="${soft}" stroke-width="1.5" stroke-dasharray="3 4"/>${c.pin(point,3)}</g>`;
+}
+// The same drawing for the page, which has no camera in Flat.
+export function stageOf(space,frame) {
+  const {model,notes,labels,description} = space(frame);
+  return `<g stroke-linecap="round" stroke-linejoin="round"><desc id="heat-description">${description}.</desc>${model}${notes}
+    <g class="machine-labels">${labels.map(([value,tone],i) => label(i%2 ? 497 : 13,i<2 ? 22 : 304,value,tone,19,i%2 ? "end" : "start")).join("")}</g></g>`;
+}

@@ -29,7 +29,7 @@ const joules = value => value.toFixed(1).replace("-", "−") + " J";
 
 export function machineMath({ path, gas }, wheel) {
   const readings = [
-    ["P", "Pressure", Number(gas.P.toPrecision(5)), "kPa"],
+    ["P", "Pressure", gas.P.toFixed(2), "kPa"],
     ["V", "Volume", (1000 * gas.V).toFixed(1), "mL"],
     ["T", "Temperature", gas.T.toFixed(1), "K"],
     ["K", "Wheel energy", gas.kinetic.toFixed(1), "J"],

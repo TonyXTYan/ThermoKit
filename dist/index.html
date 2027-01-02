@@ -139,6 +139,7 @@ dd { text-align:right }
 #readings dt { font-size:13px }
 #readings em { font-size:18px; color:var(--ink); margin:0 3px 0 0 }
 #readings dd { font-size:15px }
+#readings dd span { display:inline-block; text-align:right; font-variant-numeric:tabular-nums }
 #substitution { font-size:clamp(18px,1.55vw,23px); gap:.42em; flex-wrap:wrap; color:var(--text) }
 #substitution span,#substitution strong { white-space:nowrap }
 #substitution strong { color:var(--ink); font-weight:500 }
@@ -2496,6 +2497,17 @@ function scene(camera,centre,distance,azimuth=45) {
     return stroke(path(hull(points))+"Z",tone,1.7,fill,`fill-opacity="${opacity}"`)+
       ring(a,axis,r,tone,1.2)+ring(b,axis,R,tone,1.2);
   }
+  // The same between any two points, for a cylinder that lies at an angle.
+  function barrel(a,b,r,tone=soft,fill=wall,opacity=.38,near) {
+    const d=b.map((x,i)=>x-a[i]), n=Math.hypot(...d), u=d.map(x=>x/n);
+    const v=Math.abs(u[1])<.9 ? [0,1,0] : [1,0,0];
+    const e=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]], m=Math.hypot(...e), p=e.map(x=>x/m);
+    const q=[u[1]*p[2]-u[2]*p[1],u[2]*p[0]-u[0]*p[2],u[0]*p[1]-u[1]*p[0]];
+    const loop=o=>samples(36,f=>o.map((x,i)=>x+r*(Math.cos(2*Math.PI*f)*p[i]+Math.sin(2*Math.PI*f)*q[i])));
+    const A=loop(a), B=loop(b), front=dot(eye,u)>0;
+    return stroke(path(hull([...A,...B].map(pt)))+"Z",tone,1.7,fill,`fill-opacity="${opacity}"`)+
+      line(front ? A : B,tone,1.2,near && opacity===1 ? "none" : undefined,near ? 'opacity="0"' : "")+line(front ? B : A,tone,1.4,near);
+  }
   function pin(p,r=4,tone=paper) {
     const [x,y]=pt(p);
     return `<circle cx="${x}" cy="${y}" r="${r}" fill="${tone}" stroke="${ink}" stroke-width="1.6"/>`;
@@ -2532,7 +2544,7 @@ function scene(camera,centre,distance,azimuth=45) {
     if (Math.abs(ray[axis])<.025) return null;
     return start.map((n,i)=>n+ray[i]*(value-start[axis])/ray[axis]);
   }
-  return { fit,pt,line,ring,tube,pin,order,unit,flow,arrow,hit,eye,zoom:()=>zoom };
+  return { fit,pt,line,ring,tube,barrel,pin,order,unit,flow,arrow,hit,eye,zoom:()=>zoom };
 }
 
 return {isoPitch, round, ink, soft, paper, wall, hot, cold, repeat, samples, label, stroke, add, cameraState, projectionCamera, basis, circle, scene};
@@ -6750,284 +6762,177 @@ function fourStrokePlot({path,gas},plot) {
 
 return {fourStrokePlot};
 })();
-// labs/orbit.js
+// labs/running-gear.js
 const module58 = (() => {
-// Orthographic orbit about the Stirling bench. Measure yaw from the
-// positive shaft axis towards the cylinders' x axis. Keep the camera
-// above the bench, facing the exposed cams, clear of edge-on views.
-function orbit(yaw, pitch) {
-  const angle = (a, fallback, min, max) => a != null && a !== "" && Number.isFinite(+a)
-    ? Math.max(min, Math.min(max, Math.round(+a))) : fallback;
-  return { yaw: angle(yaw, 24, -42, 42), pitch: angle(pitch, 37, 27, 50) };
+const { circle, repeat, ink, soft, paper, wall, hot, label } = module12;
+const { innerRadius } = module52;
+
+// A flywheel in the plane y = 0 on a shaft at the origin, and rods that end on
+// the crank at its hub. Both crank-driven Stirling engines are built on this.
+const turn = 2*Math.PI;
+function runningGear(c, {flat,rim,throwRadius:r,spin,inertia,ground,hub,standY=-22,back=null}) {
+  const {line,tube,ring,pin} = c, k = c.zoom();
+  // Angles run clockwise from the right, as the wheel turns.
+  const pinAt = (a,y) => [r*Math.cos(a),y,-r*Math.sin(a)];
+  const at = (a,R) => [R*Math.cos(a),0,-R*Math.sin(a)];
+  const rod = (a,b,tone) => line([a,b],paper,9*k)+line([a,b],ink,6.4*k)+line([a,b],tone,2.6*k);
+  const inner = innerRadius(rim,inertia);
+  const band = y => line([...circle([0,y,0],1,rim),...circle([0,y,0],1,inner)],ink,1.4,soft,'class="wheel-rim" fill-rule="evenodd"');
+  const wheel = `<g class="flywheel">${flat ? "" : `<g class="rim-depth">${[-9,-6,-3].map(y => band(y).replace("wheel-rim","wheel-side")).join("")}</g>`}
+    ${repeat(6,i => line([[0,0,0],at(spin+i*turn/6,inner+1)],ink,6*k)+line([[0,0,0],at(spin+i*turn/6,inner+1)],wall,3.6*k))}${band(0)}
+    ${line([at(spin-.1,inner),at(spin-.1,rim),at(spin+.1,rim),at(spin+.1,inner)],"none",0,hot)}
+    ${tube([0,-2,0],[0,4,0],1,hub,hub,ink,wall,1)}${ring([0,4,0],1,hub,ink,1.6,wall)}</g>`;
+  const legs = [[-20,standY,ground],[0,standY,0],[20,standY,ground]];
+  const stand = `<g class="common-shaft">${line(legs,ink,7*k)+line(legs,wall,4*k)}
+    ${tube([0,standY-3,0],[0,standY+3,0],1,8,8,ink,wall,1)}${tube([0,standY-6,0],[0,0,0],1,4.5,4.5,ink,soft,1)}</g>`;
+  // A second crank at the far end of the shaft, where a rod runs behind the stand.
+  const disc = back===null ? "" : tube([0,back-3,0],[0,back,0],1,hub,hub,ink,wall,1);
+  const [x,y] = c.pt([0,0,0]);
+  // In Flat the wheel turns about a point on the page. Otherwise about the axis of the scene.
+  const handle = flat ? `<circle class="wheel-handle" cx="${x}" cy="${y}" r="${rim*k}" opacity="0" pointer-events="all"/>
+    <g class="wheel-plane" transform="translate(${x} ${y})"></g>`
+    : line(circle([0,0,0],1,rim),ink,18,ink,'class="wheel-handle" opacity="0" pointer-events="all"');
+  // A rod in the plane y, from its wrist to the crankpin at angle a.
+  const link = (wrist,a,y,tone,from=4) => `<g class="crank-link">${rod(wrist,pinAt(a,y),tone)}
+    ${tube(pinAt(a,from),pinAt(a,y),1,3.6,3.6,ink,tone,1)}${ring(pinAt(a,y),1,3.6,ink,1.3,tone)}${pin(wrist,3.4*k,tone)}</g>`;
+  return {wheel,stand,handle,link,disc};
 }
 
-// Divide all three projected axes by cos(pitch) so z projects to
-// (0,−1). This keeps every crank and cam in the same local coordinates.
-function axes({ yaw, pitch }) {
-  const a = yaw*Math.PI/180, b = pitch*Math.PI/180;
-  const c = Math.cos(a), s = Math.sin(a), z = Math.cos(b), t = Math.tan(b);
-  return [[c/z,s*t],[-s/z,c*t]];
+// A name beside the picture with a line to its part.
+function callout(c,x,y,name,point) {
+  const [u,v] = c.pt(point), side = x<255 ? 1 : -1;
+  return `<g pointer-events="none">${label(x,y,name,soft,17,side>0 ? "start" : "end")}
+    <path d="M${x+side*(name.length*8.6+9)} ${y-5}L${u} ${v}" fill="none" stroke="${soft}" stroke-width="1.5" stroke-dasharray="3 4"/>${c.pin(point,3)}</g>`;
+}
+// The same drawing for the page, which has no camera in Flat.
+function stageOf(space,frame) {
+  const {model,notes,labels,description} = space(frame);
+  return `<g stroke-linecap="round" stroke-linejoin="round"><desc id="heat-description">${description}.</desc>${model}${notes}
+    <g class="machine-labels">${labels.map(([value,tone],i) => label(i%2 ? 497 : 13,i<2 ? 22 : 304,value,tone,19,i%2 ? "end" : "start")).join("")}</g></g>`;
 }
 
-// Fit the swept envelope once per camera position, independent of the
-// current stroke. The two projected radii are the row norms of the map
-// of the disc. Labels stay outside the moving parts, in screen space.
-function benchFrame(cam, model, discs, labels) {
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  for (const [x,y,z,r=0,axis="x"] of discs) {
-    const [u,v] = cam.point(x,y,z);
-    const [a,b] = axis === "x" ? cam.shaft : cam.along;
-    const w = Math.abs(a)*r, h = Math.hypot(b,1)*r;
-    x0 = Math.min(x0,u-w);
-    x1 = Math.max(x1,u+w);
-    y0 = Math.min(y0,v-h);
-    y1 = Math.max(y1,v+h);
-  }
-  const scale = Math.min(474/(x1-x0),224/(y1-y0),1.65);
-  const label = ([text, colour], i) => {
-    const right = i%2;
-    return `<text x="${right ? 498 : 12}" y="${i<2 ? 22 : 304}" text-anchor="${right ? "end" : "start"}" font-size="19" fill="${colour}">${text}</text>`;
-  };
-  return `<g class="orbit-model" transform="translate(255 156) scale(${scale}) translate(${-(x0+x1)/2} ${-(y0+y1)/2})">${model}</g>
-    <g class="machine-labels">${labels.map(label).join("")}</g>`;
-}
-
-return {orbit, axes, benchFrame};
-})();
-// labs/bench.js
-const module59 = (() => {
-const { axes } = module58;
-const { iso } = module51;
-
-const fmt = n => Number(n.toFixed(2));
-const line = (d,colour) => `<path d="${d}" fill="none" stroke="${colour}" stroke-width="2"/>`;
-
-// Yaw the whole bench within the common isometric camera so the two
-// parallel bores, on opposite ends of the shaft, do not hide each other.
-// The front view offsets the rear crank plane to separate the two rods.
-const yaw = -68*Math.PI/180;
-const along = iso(Math.cos(yaw),Math.sin(yaw),0);
-const shaft = iso(-Math.sin(yaw),Math.cos(yaw),0);
-function stirlingBench(depth, ox, oy, camera) {
-  const [[dx,dy],[bx,by]] = camera ? axes(camera) : depth ? [along, shaft] : [[1,0],[0,.9]];
-  const point = (x,y,z=0) => [fmt(ox+dx*x+bx*y),fmt(oy+dy*x+by*y-z)];
-  const p = (...xyz) => point(...xyz).join(" ");
-  const plane = (x,y,z=0) => `matrix(${dx} ${dy} 0 1 ${p(x,y,z)})`;
-  const end = (x,y,radius,colour,bg="none") => bx ?
-    `<circle transform="matrix(${bx} ${by} 0 1 ${p(x,y)})" r="${radius}" fill="${bg}" stroke="${colour}" stroke-width="2"/>` :
-    line(`M${p(x,y,radius)}v${2*radius}`,colour);
-  // Offset of the two tangent generators in the local axial plane.
-  const k = depth ? by-dy*bx/dx : 0, scale = Math.hypot(1,k);
-  function shell(x0,x1,y,radius,bg,colour,opacity=1,air=false) {
-    const h = radius*scale, u = depth ? radius*bx*k/(dx*scale) : 0;
-    const a = x0-u, b = x1-u, w = x1-x0;
-    const d = `M${a} -${h}h${w}L${b+2*u} ${h}h-${w}Z`;
-    // The local y coordinate of an air rectangle is the piston travel.
-    // Project its ends onto the two chords joining the tangent points.
-    const volume = air
-      ? `<rect class="air" transform="matrix(${u/h} 1 1 0 ${x0} 0)" x="-${h}" width="${2*h}" height="${w}" fill="${bg}" opacity="${opacity}"/>`
-      : `<path d="${d}" fill="${bg}" opacity="${opacity}"/>`;
-    return `<g transform="${plane(0,y)}">${volume}
-      ${line(`M${a} -${h}h${w}M${a+2*u} ${h}h${w}`,colour)}
-    </g>${end(x0,y,radius,colour)}${end(x1,y,radius,colour)}`;
-  }
-  return {point,p,plane,end,shell,depth,radialScale:scale,along:[dx,dy],shaft:[bx,by], camera};
-}
-
-return {stirlingBench};
+return {runningGear, callout, stageOf};
 })();
 // labs/gamma.js
-const module60 = (() => {
-const { benchFrame } = module58;
-const { innerRadius, spokedWheel } = module52;
-const { matrixCell, reservoirTint } = module53;
-const { stirlingBench } = module59;
+const module59 = (() => {
+const { scene, circle, cameraState, isoPitch, repeat, ink, soft, wall, hot, cold } = module12;
 const { linkage } = module10;
+const { runningGear, callout, stageOf } = module58;
+const { matrixCell, reservoirTint } = module53;
 
-const ink="var(--ink)", soft="var(--soft)", edge="var(--edge)", pale="var(--well)";
-const hot="var(--accent)", cold="var(--blue)", paper="var(--paper)", fill="var(--trough)";
-const {radius:r, powerRod, displacerRod, powerBore, displacerBore, hotGap, coldGap, powerGap} = linkage;
-const fmt = n => Number(n.toFixed(2));
-const text = (x,y,label,colour=ink,size=18) => `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}">${label}</text>`;
-const line = (d,colour,width=2,extra="") => `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${width}" ${extra}/>`;
-const pin = (x,y,size,colour) => `<circle cx="${fmt(x)}" cy="${fmt(y)}" r="${size}" fill="${colour}" stroke="${ink}" stroke-width="1.7"/>`;
-const repeat = (n,fn) => Array.from({length:n},(_,i)=>fn(i)).join("");
-
-const rear = -126, front = 14;
-
-// The pin centre is a fixed distance r from the shaft at all times.
-// The crosshead is constrained to the bore axis and the pin-to-wrist
-// distance equals the corresponding rod length in world coordinates.
-function linkageView(cam,theta,station,x,colour) {
-  const {plane} = cam, u = fmt(-r*Math.cos(theta)), v = fmt(-r*Math.sin(theta));
-  const d = `M${x} 0L${u} ${v}`;
-  // Each crank web sits inboard of the moving rod. The shaft ends
-  // at the web, leaving the rod free to cross the shaft axis.
-  const web = station===rear ? station+9 : station-9;
-  const throwPath = `M${cam.p(0,web)}L${cam.p(u,web,-v)}`;
-  return `<g class="crank-link">
-    ${line(throwPath,ink,14)}${line(throwPath,colour,9)}
-    ${pin(...cam.point(0,web),7,colour)}
-    ${pin(...cam.point(0,web),3,paper)}
-    ${line(`M${cam.p(u,web,-v)}L${cam.p(u,station,-v)}`,soft,10)}
-    <g transform="${plane(0,station)}">
-    ${line(d,paper,11)}${line(d,ink,7)}${line(d,fill,3)}
-    ${pin(x,0,5.5,colour)}${pin(u,v,6,colour)}</g>
-  </g>`;
+// One drawing for every view, as for the pancake engine. Both cylinders point
+// at the shaft, so both rods end on the crank at the wheel's hub. The power
+// cylinder is tilted until the head stands right above the cold end of the
+// displacer tube. One straight pipe then joins the two.
+const { radius:r, powerRod, displacerRod, powerBore, displacerBore, hotGap, coldGap, powerGap } = linkage;
+const tilt = 40*Math.PI/180, across = [-Math.cos(tilt),Math.sin(tilt)];
+const middle = 9, front = 18; // the planes of the displacer and of the power piston
+const length = 96, body = displacerBore-5; // the displacer. Air passes through the gap round it
+const right = -146, left = right-length-2*r-hotGap-coldGap, rim = 77, ground = -85;
+const head = powerRod+r+8+powerGap, mouth = 104; // distances from the shaft
+const along = (distance,side=0) => [across[0]*distance-across[1]*side,front,across[1]*distance+across[0]*side];
+const port = right-coldGap/2, lamp = left+15;
+const join = (-port-powerBore*Math.sin(tilt))/Math.cos(tilt), y = 14; // where the pipe meets the barrel
+const low = [port,y,displacerBore-2], high = [port,y,across[1]*join-powerBore*Math.cos(tilt)+1];
+// Where the rods and the pipe are at one moment, as [x, z] in the plane of each.
+function layout(gas,lead) {
+  const pinAt = a => [r*Math.cos(a),-r*Math.sin(a)], flat = ([x,,z]) => [x,z];
+  return {
+    power: {y:front, wrist:flat(along(powerRod+r-2*r*gas.power)), pin:pinAt(Math.PI+tilt+gas.angle)},
+    displacer: {y:middle, wrist:[-displacerRod-r+2*r*gas.displacer,0], pin:pinAt(Math.PI+gas.angle+lead*Math.PI/180)},
+    pipe: {low:flat(low), high:flat(high)}, tube: {left,right},
+    cylinder: {axis:across, head, crown:powerRod+r+8},
+  };
 }
+const bounds = [...circle([left,middle,0],0,displacerBore),...circle([0,0,0],1,rim),...circle([0,0,0],1,rim).map(([x,,z])=>[x,-9,z]),
+  along(head,powerBore),along(head,-powerBore),[lamp,middle,ground],[0,-22,ground],[20,-22,ground]];
 
-function wheel(cam,angle,inertia) {
-  const {plane,depth} = cam;
-  const width = 77-innerRadius(77,inertia);
-  return `${depth ? `<circle class="rim-depth" transform="${plane(0,-9)}" r="${77-width/2}" stroke="${edge}" fill="none" stroke-width="${width}"/>` : ""}
-    <g class="wheel-plane" transform="${plane(0,0)}">
-      ${spokedWheel(77,fmt(angle*180/Math.PI),inertia)}
-    </g>`;
+function gammaSpace(f) {
+  const {path,gas:g} = f, flat = !f.camera;
+  const c = scene(f.camera ?? {yaw:0,pitch:-isoPitch,perspective:false},[-110,middle,10],705,flat ? 0 : -23);
+  c.fit(bounds,476,232,255,158);
+  const {line,tube,barrel,pin,ring} = c, k = c.zoom();
+  const {warm,cool,flame} = reservoirTint(path);
+  const lead = path.lead*Math.PI/180;
+  const {wheel,stand,handle,link} = runningGear(c,{flat,rim,throwRadius:r,spin:g.angle,inertia:path.inertia,ground,hub:31});
+  const bar = (pts,width=7) => line(pts,ink,width*k)+line(pts,wall,(width-3)*k);
+
+  // --- the displacer in its tube, with the flame under the hot end
+  const near = left+hotGap+2*r*g.displacer, far = near+length, wrist = far+displacerRodEnd;
+  const bore = (a,b,R,tone,fill,alpha,face) => barrel([a,middle,0],[b,middle,0],R,tone,fill,alpha,face);
+  const inward = g.flow>0; // towards the hot end
+  const gap = (displacerBore+body)/2, hotSpot = (left+near)/2, coldSpot = (far+right)/2;
+  const ways = [1,-1].map(side => {
+    const way = [[coldSpot,middle,side*8],[coldSpot,middle,side*gap],[hotSpot,middle,side*gap],[hotSpot,middle,side*8]];
+    const run = inward ? way : way.reverse(), half = [(near+far)/2+(inward ? -9 : 9),middle,side*gap];
+    return line(run,ink,2,"none",'opacity=".35"')+
+      line(run,ink,2.4,"none",`stroke-dasharray="2 8" stroke-dashoffset="${(inward ? -1 : 1)*Math.round(g.hotMass*300)}"`)+
+      c.arrow(run[1],half,ink,7);
+  }).join("");
+  const cells = repeat(6,i => {
+    const {active,full} = matrixCell(path,g,6,i), x = near+13+i*14, pts = [[x,middle,-11],[x,middle,11]];
+    return line(pts,wall,4,"none",`opacity="${active}"`)+line(pts,hot,4,"none",`opacity="${full}"`);
+  });
+  const tubeParts = `<g class="displacer-tube">
+    ${bore(left,near,displacerBore,hot,hot,warm)}${bore(far,right,displacerBore,cold,cold,cool)}
+    ${bore(left,right,displacerBore,soft,wall,.2)}
+    ${bore(near,far,body,ink,wall,1,wall)}${bore(near,far,body,ink,soft,.5)}<g class="regenerator">${cells}</g>
+    ${line([[far,middle,0],[wrist,middle,0]],ink,3.6*k)}${bore(right-2,right+5,7,ink,wall,1,wall)}${ways}</g>`;
+  const feet = bar([[-196,middle,-displacerBore],[-196,middle,ground]])+bar([[-262,middle,-displacerBore],[-262,middle,ground]]);
+  const burner = `<g class="spirit-lamp">${tube([lamp,middle,ground],[lamp,middle,ground+14],2,17,12,ink,wall,1)}
+    ${line([[lamp,middle,ground+14],[lamp,middle,ground+20]],ink,4*k)}
+    <g class="flame">${line([[lamp-9,middle,ground+21],[lamp-5,middle,ground+21+15*flame],[lamp,middle,ground+21+28*flame],[lamp+6,middle,ground+21+13*flame],[lamp+9,middle,ground+21],[lamp-9,middle,ground+21]],hot,2,hot)}</g></g>`;
+
+  // --- the power cylinder, which points at the shaft too
+  const at = powerRod+r-2*r*g.power, crown = at+8;
+  const lying = (a,b,R,tone,fill,alpha,face) => barrel(along(a),along(b),R,tone,fill,alpha,face);
+  const out = g.powerFlow>=0, between = t => low.map((x,i)=>x+(high[i]-x)*t);
+  const pipe = `<g class="transfer-duct">${barrel(low,high,5,ink,wall,1)}${barrel(low,high,5,ink,cold,.55)}
+    ${barrel([port,y,displacerBore-3],[port,y,displacerBore+3],8,ink,wall,1,wall)}
+    ${c.arrow(between(out ? .2 : .8),between(out ? .62 : .38),ink,7)}</g>`;
+  const power = `<g class="power-cylinder">${lying(crown,head,powerBore,cold,cold,cool)}${lying(mouth,head,powerBore,soft,wall,.25)}
+    ${lying(at-7,crown,powerBore-1,ink,wall,1,wall)}</g>${link(along(at),Math.PI+tilt+g.angle,front,cold)}`;
+
+  const [px,,pz] = along(mouth+10,powerBore-3), post = bar([[px,-6,pz],[px,-6,ground]]);
+  const base = `<g class="shaft-stand">${line([[px,-6,ground],[px,middle,ground]],soft,4*k)}${line([[-262,middle,ground],[0,middle,ground],[0,-22,ground]],soft,4*k)}
+    ${line([[-22,-22,ground],[22,-22,ground]],soft,4*k)}</g>`;
+  const model = `<g class="gamma-engine">${base}${c.order([[[0,-22,0],stand],[[0,-4,0],post],[[0,0,0],wheel],
+    [[0,middle,0],feet+burner+tubeParts+link([wrist,middle,0],Math.PI+g.angle+lead,middle,hot)],[[0,front,0],pipe+power]])}${handle}</g>`;
+  const rpm = Math.round(g.rpm)+" rpm";
+  const notes = callout(c,13,96,"Air pipe",[port-5,y,(low[2]+high[2])/2])+callout(c,13,flat ? 128 : 126,"Displacer",[near+24,middle,body-4]);
+  return { c, model, notes, labels:[["Power piston · "+path.cold+" K",cold],["Flywheel · "+rpm,ink],["Hot end · "+path.hot+" K",hot],["Displacer lead · "+path.lead+"°",ink]],
+    description:`Gamma Stirling engine. Displacer leads the power piston by ${path.lead}°. One shared flywheel at ${rpm}. Hot end ${path.hot} K, cold end ${path.cold} K` };
 }
+// From the cold face of the displacer to its wrist pin.
+const displacerRodEnd = -displacerRod-r-(left+hotGap+length);
 
-function lamp(x,y,theta,flame) {
-  const sway = fmt(2*Math.sin(5*theta));
-  return `<g class="spirit-lamp" transform="translate(${x} ${y})">
-    <path d="M-9 -22V-15L-22 -11V0H22V-11L9 -15V-22Z" fill="${fill}" stroke="${soft}" stroke-width="2"/>
-    ${line("M-17 -6H17",hot,4)}${line("M0 -22V-30",ink,5)}
-    <g class="flame" transform="translate(0 -25) scale(1 ${flame})">
-      <path d="M0 0Q-17 -2 ${sway} -26C1 -18 21 -4 0 0Z" fill="${hot}"/>
-      <path d="M0 -1Q-6 -3 0 -12Q6 -3 0 -1" fill="${paper}"/>
-    </g>
-  </g>`;
-}
+const gammaStage = frame => stageOf(gammaSpace,{...frame,camera:frame.camera ?? (frame.depth ? cameraState(0,0,false) : undefined)});
 
-function gammaStage({path,gas,depth=false,camera}) {
-  const cam=stirlingBench(depth,depth?391:393,depth?115:149,camera), {plane,p,shell,end,point} = cam;
-  const theta=gas.angle, lead=path.lead*Math.PI/180;
-  const {warm,cool,flame}=reservoirTint(path);
-  const xp = fmt(-powerRod-r+2*r*gas.power), xd = fmt(-displacerRod-r+2*r*gas.displacer);
-  const head = -powerRod-r-8-powerGap, right = -146, left = right-96-2*r-hotGap-coldGap;
-  const displacer = fmt(left+hotGap+2*r*gas.displacer);
-  const [lampX,lampY] = point(left+15,front);
-  const [px,py] = point(xp-5,rear,25);
-  const [dx,dy] = point(displacer+43,front,-29);
-  const [wx,wy] = point(0,0,-80);
-  const phase = fmt(gas.hotMass*130);
-  const flow = gas.flow>0 ? -1 : 1;
-  const rpm = Math.round(gas.rpm)+" rpm";
-  const guide = depth ? 255 : 257;
-  // Both branches meet at a tee above the cold end. The power port is
-  // halfway into the head clearance, on the visible side of the barrel.
-  // Each branch carries a different flow, set by its chamber's gas mass.
-  const port = head+powerGap/2, tee = right-coldGap/2, bend = -73;
-  const passage = `M${p(port,rear+powerBore)}L${p(port,bend)}L${p(tee,bend)}L${p(tee,front,38)}`;
-  const bypass = `M${left+hotGap/2} ${-displacerBore}V-38H${tee}`;
-  const [tx,ty] = point(port,bend);
-  const axle = `M${p(0,rear+9)}L${p(0,front-9)}`;
-  const model = `    <g class="shaft-stand">
-      ${line(`M${p(-168,front,-85)}L${p(0,front,-85)}L${p(0,-82,-85)}L${p(-117,-82,-85)}L${p(-117,rear,-85)}`,edge,5)}
-      ${[-82,-27].map(y => `<path d="M${p(-12,y,-85)}L${p(0,y)}L${p(12,y,-85)}Z" fill="${fill}" stroke="${soft}" stroke-width="2"/>
-        ${pin(...point(0,y),11,fill)}`).join("")}
-
-      ${line(`M${p(-168,front,-85)}L${p(-168,front,-displacerBore)}M${p(-117,rear,-85)}L${p(-117,rear,-powerBore)}`,soft,8,'stroke-linecap="butt"')}
-    </g>
-    <g class="common-shaft">
-      ${line(axle,paper,17)}${line(axle,soft,12)}${line(axle,ink,3)}
-      ${[-82,-27].map(y=>pin(...point(0,y),10,fill)+pin(...point(0,y),6,soft)).join("")}
-    </g>
-    <g class="power-cylinder">
-      ${shell(head,-104,rear,powerBore,pale,soft)}
-      ${shell(head,xp-8,rear,powerBore,cold,cold,cool)}
-      ${shell(xp-8,xp+7,rear,powerBore-1,fill,ink)}
-      ${end(xp+7,rear,powerBore-1,ink,fill)}
-      ${linkageView(cam,theta,rear,xp,cold)}
-    </g>
-    ${wheel(cam,theta,path.inertia)}
-    <!-- A dashed centreline traces the hidden shaft through the spokes. -->
-    ${line(axle,paper,5,'stroke-dasharray="4 6"')}${line(axle,ink,2,'stroke-dasharray="4 6"')}
-    ${line(`M${p(0,0)}L${p(0,front-9)}`,ink,9)}
-    <g class="displacer-tube">
-      ${shell(left,right,front,displacerBore,pale,soft)}
-      ${shell(left,displacer,front,displacerBore,hot,hot,warm)}
-      ${shell(displacer+96,right,front,displacerBore,cold,cold,cool)}
-      ${shell(displacer,displacer+96,front,displacerBore-1,fill,ink)}
-      ${end(displacer+96,front,displacerBore-1,ink,fill)}
-      ${line(`M${p(displacer+96,front)}L${p(xd,front)}`,ink,5)}
-      ${end(right,front,displacerBore,soft)}
-      ${pin(...point(right,front),6,fill)}
-      <g class="regenerator" transform="${plane(0,front)}">
-        ${line(bypass,soft,9)}${line(bypass,paper,6)}
-        ${line(bypass,gas.flow>0 ? hot : cold,3,`stroke-dasharray="1 10" stroke-dashoffset="${phase}"`)}
-        <rect x="-242" y="-46" width="40" height="16" rx="3" fill="${fill}" stroke="${ink}" stroke-width="1.5"/>
-        ${repeat(6,i=>{
-          const {active,full}=matrixCell(path,gas,6,i);
-          const d=`M${-237+i*6} -43v10`;
-          return line(d,soft,3,`opacity="${active}"`)+line(d,hot,3,`opacity="${full}"`);
-        })}
-        ${line(`M${-189-4*flow} -43l${6*flow} 5 ${-6*flow} 5`,ink,2.3)}
-      </g>
-    </g>
-    <g class="transfer-duct">
-      ${line(passage,soft,10)}${line(passage,pale,6)}
-      ${line(passage,cold,3,`class="power-flow" stroke-dasharray="2 10" stroke-dashoffset="${fmt(gas.powerMass*150)}"`)}
-      ${line(`M${p(tee,front,38)}L${p(tee,front,displacerBore)}`,soft,10)}
-      ${line(`M${p(tee,front,38)}L${p(tee,front,displacerBore)}`,pale,6)}
-      ${pin(...point(tee,front,38),5,cold)}
-    </g>
-    ${linkageView(cam,theta+lead,front,xd,hot)}
-    <circle class="wheel-handle" transform="${plane(0,0)}" r="77" opacity="0" pointer-events="all"/>
-    ${lamp(lampX,fmt(lampY+85),theta,flame)}
-`;
-  const body = camera ? benchFrame(cam,model,[
-    [left,front,0,displacerBore], [right,front,0,displacerBore], [left+15,front,-85],
-    [head,rear,0,powerBore], [-104,rear,0,powerBore], [-117,rear,-85],
-    [-168,front,-85], [0,front,-85], [0,-82,-85], [-242,front,46], [tee,front,46],
-    [0,0,0,77,"y"], [0,-9,0,77,"y"], [0,rear,0,r+9,"y"],
-  ],[
-    ["Hot end · "+path.hot+" K",hot], ["Power piston · "+path.cold+" K",cold],
-    ["Displacer lead · "+path.lead+"°",ink], ["Flywheel · "+rpm,ink],
-  ]) : model + `    <g class="machine-labels">
-      ${text(72,23,"Power piston",cold,19)}
-      ${text(72,48,path.cold+" K",ink,19)}
-      ${line(`M134 24H${depth ? px : 168}V${py}H${px}`,soft,1.5)}
-      ${text(depth?52:116,83,"Gas duct",cold)}
-      ${line(`M${depth?94:158} 81L${tx-22} ${ty}H${tx-7}`,soft,1.5)}
-      ${text(depth?56:54,depth?119:105,"Hot end",hot,18)}
-      ${text(depth?56:54,depth?142:128,path.hot+" K",ink,19)}
-      ${line(`M${dx} ${dy}V${guide-9}H155`,soft,1.5)}
-      ${text(155,guide+15,"Displacer",hot,19)}
-      ${line(`M${wx} ${wy+4}V${guide-10}`,soft,1.5)}
-      ${text(391,guide+13,"Flywheel",soft,18)}
-      ${text(391,guide+40,rpm,ink,22)}
-      ${text(155,guide+40,"Lead "+path.lead+"°",ink,20)}
-    </g>
-`;
-  return `<g class="gamma-engine" text-anchor="middle" stroke-linejoin="round" stroke-linecap="round">
-    <desc id="heat-description">Gamma Stirling engine. Displacer leads the power piston by ${path.lead}°. One shared flywheel at ${rpm}. Hot end ${path.hot} K, cold end ${path.cold} K.</desc>
-    ${body}
-  </g>`;
-}
-
-return {gammaStage};
+return {layout, gammaSpace, gammaStage};
 })();
 // js/pancake.js
-const module61 = (() => {
+const module60 = (() => {
 const { gammaCycle } = module10;
 
 // A pancake Stirling engine, which runs on a small difference in temperature.
 // It is a gamma engine like the horizontal one: a wide, flat displacer lifts
 // and drops between a hot plate below and a cold plate above, and a small
-// power cylinder is open to the cold side. Both rods turn one crankshaft.
+// power cylinder stands on the cold plate, right under the shaft, and is
+// open to the cold air below. Both rods turn one crankshaft.
 // Lengths are in drawing units of 0.6 mm, measured from the shaft.
 const pancake = {
-  unit: .6, radius: 12, displacerRod: 34, powerRod: 52,
+  unit: .6, radius: 12, displacerRod: 34, powerRod: 43,
   chamber: 95, displacer: 90, thickness: 10, gap: 3, plate: 6, top: -64,
-  bore: 14, powerGap: 4, pipe: 4, pipeLength: 50,
+  bore: 14, powerGap: 4, hole: 8,
 };
-const { unit, radius, displacerRod, powerRod, chamber, displacer, thickness, gap, bore, powerGap, pipe, pipeLength } = pancake;
+const { unit, radius, displacerRod, powerRod, chamber, displacer, thickness, gap, bore, powerGap, plate, hole } = pancake;
 const disc = (r, height) => Math.PI*r*r*height*unit**3; // mm³, or 10⁻⁶ L
 const volumes = {
   swept: disc(chamber, 2*radius), powerSweep: disc(bore, 2*radius),
   hotDead: disc(chamber, gap),
   // The gas beside the displacer counts as cold.
   coldDead: disc(chamber, gap) + disc(chamber, thickness) - disc(displacer, thickness),
-  powerHead: disc(bore, powerGap), duct: disc(pipe, pipeLength),
+  powerHead: disc(bore, powerGap), duct: disc(hole, plate),
 };
 const room = 101.325; // kPa, behind the power piston
 
@@ -7062,35 +6967,38 @@ function pancakeStirling({ warm=360, cool=293, lead=90, disc=4, regeneration=80 
 return {pancake, pancakeLimits, pancakeStirling};
 })();
 // labs/pancake.js
-const module62 = (() => {
-const { scene, circle, isoPitch, repeat, ink, soft, paper, wall, hot, cold, label } = module12;
-const { pancake, pancakeLimits } = module61;
-const { innerRadius } = module52;
+const module61 = (() => {
+const { scene, circle, isoPitch, repeat, ink, soft, wall, hot, cold } = module12;
+const { pancake, pancakeLimits } = module60;
+const { runningGear, callout, stageOf } = module58;
 const { matrixCell } = module53;
 
 // One drawing for every view. Flat looks straight along the shaft, so the
 // parts stand where they do in Isometric and Perspective. The shaft is at the
-// origin, along y. The wheel turns behind both rods, which end on its crank.
-const { radius:r, displacerRod, powerRod, chamber, displacer, thickness, gap, plate, top, bore, powerGap, pipe } = pancake;
+// origin, along y. The power cylinder stands in front of the wheel, and its rod
+// ends on the hub. The displacer rod runs up behind the stand to a second crank.
+const { radius:r, displacerRod, powerRod, chamber, displacer, thickness, gap, plate, top, bore, powerGap, hole } = pancake;
 const turn = 2*Math.PI;
 const roof = top-plate, floor = roof-2*gap-2*r-thickness, base = floor-plate;
-const middle = 9, front = 20; // the planes of the displacer and of the power piston
+const middle = -32, front = 24, standY = -15, back = -21; // the planes of the displacer and of the power piston
+const view = 46; // the starting direction, from which both rods are in sight
 const rim = 54, crown = 5; // the wheel, and how far the crown is beyond the wrist pin
-const head = -powerRod-r-crown-powerGap, mouth = head+powerGap+2*r+14;
+const head = -powerRod-r-crown-powerGap, mouth = head+powerGap+2*r+12;
 const bounds = [...circle([0,middle,top],2,chamber),...circle([0,middle,base-22],2,chamber*.7),
   ...circle([0,middle,base],2,chamber),...circle([0,0,0],1,rim)];
+const barrelPin = (c,p) => c.ring(p,1,3.6,hot,1.6,wall);
 const share = (x,[lo,hi]) => .18+.5*(x-lo)/(hi-lo);
 
 function pancakeSpace(f) {
   const {path,gas:g} = f, flat = !f.camera;
-  const c = scene(f.camera ?? {yaw:0,pitch:-isoPitch,perspective:false},[0,middle,-35],640,flat ? 0 : -23);
+  const c = scene(f.camera ?? {yaw:0,pitch:-isoPitch,perspective:false},[0,middle+20,-35],640,flat ? 0 : view);
   c.fit(bounds,476,232,255,158);
-  const {line,tube,pin,ring} = c, k = c.zoom(), above = c.eye[2] >= -.01;
+  const {line,tube,barrel} = c, k = c.zoom(), above = c.eye[2] >= -.01;
   const warm = share(path.hot,pancakeLimits.hot), cool = share(565-path.cold,pancakeLimits.cold);
   // --- the chamber. A quarter is cut out of everything but the hot plate, so
   // that the air on both sides of the displacer shows in every view. Flat shows
   // the whole section. Each part is a slab: its side, its two cut faces, its top.
-  const from = .06*turn, until = .29*turn;
+  const from = -.05*turn, until = .19*turn;
   const arc = (R,z,a,b) => circle([0,middle,z],2,R,a,b);
   const faces = a => -Math.sin(a)*c.eye[0]+Math.cos(a)*c.eye[1]; // of a cut face that looks towards larger angles
   const spot = (a,R,z) => [R*Math.cos(a),middle+R*Math.sin(a),z];
@@ -7102,7 +7010,7 @@ function pancakeSpace(f) {
     let run = [];
     for (let i=0;i<=n;++i) {
       const a = bearing-Math.PI/2+i*Math.PI/n, b = ((a%turn)+turn)%turn;
-      if (cut && b>from && b<until) { if (run.length>1) out.push(run); run=[]; }
+      if (cut && (b<until || b-turn>from)) { if (run.length>1) out.push(run); run=[]; }
       else run.push(a);
     }
     if (run.length>1) out.push(run);
@@ -7149,67 +7057,37 @@ function pancakeSpace(f) {
 
   // --- what stands on the cold plate
   const spin = g.angle, lead = path.lead*Math.PI/180;
-  // Clockwise, as the wheel is drawn. The power cylinder lies to the left and
-  // the displacer hangs below, so at 90° of lead both rods share one pin.
-  const crank = (a,y) => [r*Math.cos(a),y,-r*Math.sin(a)];
-  const p = Math.PI+spin, d = Math.PI/2+spin+lead;
-  const xp = -powerRod-r+2*r*g.power;
-  const rod = (a,b,tone) => line([a,b],paper,9*k)+line([a,b],ink,6.4*k)+line([a,b],tone,2.6*k);
-  const at = (a,R) => [R*Math.cos(a),0,-R*Math.sin(a)];
-  const inner = innerRadius(rim,path.inertia*250);
-  const band = y => line([...circle([0,y,0],1,rim),...circle([0,y,0],1,inner)],ink,1.4,soft,'class="wheel-rim" fill-rule="evenodd"');
-  const wheel = `<g class="flywheel">${flat ? "" : band(-9)+band(-6)+band(-3)}
-    ${repeat(6,i => line([[0,0,0],at(spin+i*turn/6,inner+1)],ink,6*k)+line([[0,0,0],at(spin+i*turn/6,inner+1)],wall,3.6*k))}${band(0)}
-    ${line([at(spin-.1,inner),at(spin-.1,rim),at(spin+.1,rim),at(spin+.1,inner)],"none",0,hot)}
-    ${tube([0,-2,0],[0,4,0],1,18,18,ink,wall,1)}${ring([0,4,0],1,18,ink,1.6,wall)}</g>`;
-  const stand = y => line([[-20,y,top],[0,y,0],[20,y,top]],ink,7*k)+line([[-20,y,top],[0,y,0],[20,y,top]],wall,4*k)+
-    tube([0,y-3,0],[0,y+3,0],1,8,8,ink,wall,1);
-  const shaft = tube([0,-28,0],[0,0,0],1,4.5,4.5,ink,soft,1);
-  const link = rod([0,middle,wrist],crank(d,middle),hot)+tube(crank(d,4),crank(d,middle+2),1,3.6,3.6,ink,hot,1)+
-    ring(crank(d,middle+2),1,3.6,ink,1.3,hot);
-  const lift = line([[0,middle,top],[0,middle,wrist]],ink,3.4*k)+tube([0,middle,top],[0,middle,top+6],2,7,7,ink,wall,1)+pin([0,middle,wrist],3.6*k,hot);
-  const lying = (a,b,R,tone,fill,alpha) => tube([a,front,0],[b,front,0],0,R,R,tone,fill,alpha);
-  const foot = head+powerGap/2+pipe;
-  const ends = c.eye[0] < 0 ? head : mouth; // the end of the barrel that faces the viewer
-  const riser = `<g class="transfer-duct">${tube([foot,front,top],[foot,front,-bore],2,pipe,pipe,ink,cold,.5)}
-    ${tube([foot,front,top],[foot,front,top+4],2,pipe+4,pipe+4,ink,wall,1)}
-    ${g.powerFlow>=0 ? c.arrow([foot,front,top+6],[foot,front,-bore-14],ink,6) : c.arrow([foot,front,-bore],[foot,front,top+18],ink,6)}</g>`;
-  const cylinder = `<g class="power-cylinder">${riser}
-    ${line([[mouth-8,front,top],[mouth-8,front,-bore]],ink,7*k)}${line([[mouth-8,front,top],[mouth-8,front,-bore]],wall,4*k)}
-    ${lying(head,mouth,bore,soft,wall,.3)}${lying(head,xp-crown,bore,cold,cold,cool)}
-    ${lying(xp-crown,xp+crown,bore-1,ink,wall,1)}${ring([ends===head ? xp-crown : xp+crown,front,0],0,bore-1,ink,1.5,wall)}
-    ${rod([xp,front,0],crank(p,front),cold)}${pin([xp,front,0],3.4*k,cold)}
-    ${tube(crank(p,4),crank(p,front+2),1,3.6,3.6,ink,cold,1)}${ring(crank(p,front+2),1,3.6,ink,1.3,cold)}
-    ${ring([head,front,0],0,bore,soft,2)}${ring([mouth,front,0],0,bore,soft,2)}</g>`;
-  const machine = c.order([[[0,-22,0],stand(-22)+shaft],[[0,0,0],wheel],[[0,middle,0],lift+link],[[0,front,0],cylinder]]);
-  const handle = flat ? `<circle class="wheel-handle" cx="${c.pt([0,0,0])[0]}" cy="${c.pt([0,0,0])[1]}" r="${rim*k}" opacity="0" pointer-events="all"/>
-    <g class="wheel-plane" transform="translate(${c.pt([0,0,0]).join(" ")})"></g>`
-    : line(circle([0,0,0],1,rim),ink,18,ink,'class="wheel-handle" opacity="0" pointer-events="all"');
-  const coldOut = [66,82].map(x => line([[x,-16,top+3],[x,-16,top+20]],cold,3)+c.arrow([x,-16,top+3],[x,-16,top+20],cold,7)).join("");
-  const parts = [vessel,coldOut+machine];
+  // Both cylinders are below the shaft, so the cranks are as far apart as the lead.
+  const p = Math.PI/2+spin, d = p+lead, xp = -powerRod-r+2*r*g.power;
+  const {wheel,stand,handle,link,disc} = runningGear(c,{flat,rim,throwRadius:r,spin,inertia:path.inertia*250,ground:top,hub:18,standY,back});
+  const lift = line([[0,middle,top],[0,middle,wrist]],ink,3.4*k)+tube([0,middle,top],[0,middle,top+6],2,7,7,ink,wall,1);
+  const upright = (a,b,R,tone,fill,alpha,face) => barrel([0,front,a],[0,front,b],R,tone,fill,alpha,face);
+  const out = g.powerFlow>=0;
+  const cylinder = `<g class="power-cylinder">${upright(head,head+3,bore+5,ink,wall,1,wall)}
+    ${upright(head+3,xp-crown,bore,cold,cold,cool)}${upright(head,mouth,bore,soft,wall,.25)}
+    ${upright(xp-crown,xp+crown,bore-1,ink,wall,1,wall)}</g>${link([0,front,xp],p,front,cold)}`;
+  const machine = c.order([[[0,middle,0],lift+disc+link([0,middle,wrist],d,middle,hot,back)],[[0,standY,0],stand],[[0,0,0],wheel],[[0,front,0],cylinder]]);
+  const coldOut = [66,82].map(x => line([[x,middle-20,top+3],[x,middle-20,top+20]],cold,3)+c.arrow([x,middle-20,top+3],[x,middle-20,top+20],cold,7)).join("");
+  // Air passes between the chamber and the cylinder through a hole in the plate.
+  const ends = [[0,front,roof-2],[0,front,head+15]];
+  const port = `<g class="transfer-duct">${line([[0,front,roof-2],[0,front,head+4]],ink,2.4,"none",'stroke-dasharray="2 6"')}${xp-crown-head>11 || !out ? c.arrow(...(out ? ends : ends.toReversed()),ink,6) : ""}</g>`;
+  // Flat looks along the shaft, where the wheel hides the displacer’s rod. Dash it in.
+  const behind = flat ? line([[0,middle,top],[0,middle,wrist],[r*Math.cos(d),middle,-r*Math.sin(d)]],hot,2.4,"none",'class="hidden-rod" stroke-dasharray="5 5"')+barrelPin(c,[r*Math.cos(d),middle,-r*Math.sin(d)]) : "";
+  const parts = [vessel,coldOut+machine+port+behind];
   const model = `<g class="gamma-engine pancake-engine">${(above ? parts : parts.reverse()).join("")}${warmIn}${handle}</g>`;
   const rpm = Math.round(g.rpm)+" rpm";
-  const callout = (x,y,name,point) => {
-    const [u,v] = c.pt(point), side = x<255 ? 1 : -1;
-    return `<g pointer-events="none">${label(x,y,name,soft,17,side>0 ? "start" : "end")}
-      <path d="M${x+side*(name.length*8.3+5)} ${y-5}L${u} ${v}" fill="none" stroke="${soft}" stroke-width="1.5" stroke-dasharray="3 4"/>${pin(point,3)}</g>`;
-  };
-  const notes = callout(13,112,"Air pipe",[foot-pipe,front,-bore-22])+
-    (cuts.length ? callout(497,flat ? 176 : 218,"Displacer",spot(cuts[0],displacer-48,(low+high)/2)) : "");
-  return { c, model, notes, labels:[["Power piston",cold],["Flywheel · "+rpm,ink],["Hot plate · "+path.hot+" K",hot],["Cold plate · "+path.cold+" K",cold]],
+  const notes = callout(c,13,flat ? 150 : 118,"Power piston",[flat ? -bore : 0,front+(flat ? 0 : bore),head+14])+
+    (cuts.length ? callout(c,497,flat ? 176 : 222,"Displacer",spot(cuts[0],displacer-48,(low+high)/2)) : "");
+  return { c, model, notes, labels:[["Displacer lead · "+path.lead+"°",ink],["Flywheel · "+rpm,ink],["Hot plate · "+path.hot+" K",hot],["Cold plate · "+path.cold+" K",cold]],
     description:`Pancake Stirling engine. Hot plate ${path.hot} K below, cold plate ${path.cold} K above. Displacer leads the power piston by ${path.lead}°. Flywheel at ${rpm}` };
 }
 
-function pancakeStage(frame) {
-  const {model,notes,labels,description} = pancakeSpace({...frame,camera:undefined});
-  return `<g stroke-linecap="round" stroke-linejoin="round"><desc id="heat-description">${description}.</desc>${model}${notes}
-    ${labels.map(([value,tone],i) => label(i%2 ? 497 : 13,i<2 ? 22 : 304,value,tone,19,i%2 ? "end" : "start")).join("")}</g>`;
-}
+const pancakeStage = frame => stageOf(pancakeSpace,{...frame,camera:undefined});
 
 return {pancakeSpace, pancakeStage};
 })();
 // labs/gamma-plot.js
-const module63 = (() => {
+const module62 = (() => {
 const { stageBand } = module56;
 const left = 82, right = 484, top = 48, base = 254;
 const round = n => Number(n.toFixed(2));
@@ -7261,7 +7139,7 @@ function strokeChart({ path, gas }) {
 return {strokeChart};
 })();
 // js/stirling.js
-const module64 = (() => {
+const module63 = (() => {
 // Closed Stirling cycle, per kg of ideal diatomic air. Pressure in kPa,
 // v in m³/kg and specific energies in kJ/kg. Five active degrees of freedom.
 const R = 0.287;
@@ -7369,7 +7247,7 @@ function stirlingDrive(params = {}) {
 return {stirling, camPosition, stirlingDrive};
 })();
 // labs/flywheel.js
-const module65 = (() => {
+const module64 = (() => {
 const { stageBand } = module56;
 const reference = path => path.light ?? 0.04; // kg m²
 const left = 82, right = 484, top = 48, base = 254;
@@ -7440,7 +7318,7 @@ function flywheelChart({ path, gas, leg, t }) {
 return {flywheelChart};
 })();
 // js/vortex.js
-const module66 = (() => {
+const module65 = (() => {
 // Steady adiabatic separator. All readings are stagnation quantities
 // in the supply and outlet reservoirs. One kg of dry ideal air enters.
 // The split is a phenomenological input, not a vortex-flow prediction.
@@ -7477,7 +7355,7 @@ function vortex({ inlet = 300, pressure = 6, split = 50, separation = 50 } = {})
 return {vortex};
 })();
 // js/ramjet.js
-const module67 = (() => {
+const module66 = (() => {
 // Air-standard ramjet, evaluated in the engine frame per kilogram of air.
 // T in K, P in kPa, speed in m/s, h and kinetic energy in kJ/kg.
 // A subscript t denotes the state obtained by stopping the air isentropically.
@@ -7532,7 +7410,7 @@ function ramjet({ mach = 2, heat = 800, recovery = 95 } = {}) {
 return {ramjet};
 })();
 // js/staged.js
-const module68 = (() => {
+const module67 = (() => {
 // Mass routing in a closed staged-combustion cycle. Use rounded formula
 // masses (g/mol) for CH₄ + 2 O₂ → CO₂ + 2 H₂O. One equivalent weighs 80 g.
 // The ideal heat ledger burns just the matched amounts at each stage.
@@ -7580,9 +7458,9 @@ function staged({ variant = "full", crossfeed = 10, feed = 5 } = {}) {
 return {staged};
 })();
 // labs/flow-signals.js
-const module69 = (() => {
-const { ramjet } = module67;
-const { staged } = module68;
+const module68 = (() => {
+const { ramjet } = module66;
+const { staged } = module67;
 
 // Fixed scales across slider settings and views. Take the upper limits
 // from the models at their control extremes. Stroke minima keep the
@@ -7617,9 +7495,9 @@ const outletWidth = fraction => round(2 + 5*fraction);
 return {jetSignals, rocketSignals, outletWidth};
 })();
 // labs/vortex.js
-const module70 = (() => {
+const module69 = (() => {
 const { iso } = module51;
-const { outletWidth } = module69;
+const { outletWidth } = module68;
 // Counterflow Ranque–Hilsch tube. The two helices rotate in the same
 // sense but advance in opposite axial directions. Their pitch, speed
 // and the cone travel illustrate how the streams move.
@@ -7834,7 +7712,7 @@ function vortexStage({ path, t, leg, depth = false }) {
 return {outletThermometer, endView, vortexStage};
 })();
 // labs/separation.js
-const module71 = (() => {
+const module70 = (() => {
 const hot = "var(--accent)", cold = "var(--blue)", ink = "var(--ink)", soft = "var(--soft)";
 const text = (x, y, label, colour = ink, size = 17, anchor = "middle") =>
   `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}" text-anchor="${anchor}">${label}</text>`;
@@ -7882,7 +7760,7 @@ function separationChart({ path: p }, plot) {
 return {separationChart};
 })();
 // labs/rocket-section.js
-const module72 = (() => {
+const module71 = (() => {
 const { isoPath, isoPlane, isoPoint, isoRing } = module51;
 
 // The two vertical turbopump assemblies sit on opposite sides of the
@@ -8016,9 +7894,9 @@ function rocketSection({full,left,right,t,frac,pipe,row,text,fuel,oxidiser,prebu
 return {rocketSection};
 })();
 // labs/rocket.js
-const module73 = (() => {
-const { rocketSection } = module72;
-const { rocketSignals } = module69;
+const module72 = (() => {
+const { rocketSection } = module71;
+const { rocketSignals } = module68;
 
 // Schematic flow paths. Colours follow the fuel and oxidiser, then the
 // dominant reactant in each rich stream. Motion illustrates direction only.
@@ -8179,8 +8057,8 @@ function rocketStage({ path, leg, t, depth, plot = "routing" }) {
 return {rocketNames, rocketStage};
 })();
 // labs/routing.js
-const module74 = (() => {
-const { rocketNames } = module73;
+const module73 = (() => {
+const { rocketNames } = module72;
 
 // Colours in the mass diagram track where the mass came from. They
 // do not imply intact molecules after combustion.
@@ -8263,7 +8141,7 @@ function rocketChart(frame,plot) {
 return {rocketChart};
 })();
 // labs/jet-shell.js
-const module75 = (() => {
+const module74 = (() => {
 const { isoPath, isoRing } = module51;
 
 // Air moves along −y. The section plane passes through the centreline
@@ -8309,10 +8187,10 @@ function inletSpike() {
 return {station, sectionPath, jetShell, inletSpike};
 })();
 // labs/ramjet.js
-const module76 = (() => {
+const module75 = (() => {
 const { iso } = module51;
-const { jetShell, inletSpike, station, sectionPath } = module75;
-const { jetSignals } = module69;
+const { jetShell, inletSpike, station, sectionPath } = module74;
+const { jetSignals } = module68;
 
 // Streak weights compare flight and exit speed in the engine frame.
 // The position marker follows the fluid element used in both charts.
@@ -8549,7 +8427,7 @@ function ramjetChart({ path, gas, t }, plot) {
 return {tracer, ramjetStage, jetReadings, ramjetChart};
 })();
 // js/brayton.js
-const module77 = (() => {
+const module76 = (() => {
 // Combustion and the open gas turbine share a basis of 1 kg of dry inlet
 // air, represented as O₂ + 3.76 N₂. Molar masses in kg/kmol.
 // Standard formation enthalpies in kJ/mol from the NIST Chemistry WebBook
@@ -8619,7 +8497,7 @@ function brayton({ ratio = 10, compressor = 85, turbine = 90,
 return {combustion, brayton};
 })();
 // js/fluid-data.js
-const module78 = (() => {
+const module77 = (() => {
 // Computed by oracle/fluids.py with CoolProp 7.2.0. See THIRD_PARTY_NOTICES.md.
 const water = {
   start: 30, step: 5, over: [5.0,10.0,20.0,30.0,40.0,50.0,60.0,80.0,100.0,120.0,140.0,160.0,180.0,200.0],
@@ -8822,8 +8700,8 @@ const r134a = {
 return {water, r134a};
 })();
 // js/fluids.js
-const module79 = (() => {
-const { water, r134a } = module78;
+const module78 = (() => {
+const { water, r134a } = module77;
 
 // Fixed-mass basis of 1 kg through steady-flow components. T in kelvin,
 // P in kPa, v in m³/kg, h, Q, W in kJ/kg and s in kJ/(kg K).
@@ -8994,9 +8872,53 @@ function refrigeration({ evaporator = -10, condenser = 40, compressor = 80 } = {
 
 return {rankine, refrigeration};
 })();
+// labs/orbit.js
+const module79 = (() => {
+// Orthographic orbit about the Stirling bench. Measure yaw from the
+// positive shaft axis towards the cylinders' x axis. Keep the camera
+// above the bench, facing the exposed cams, clear of edge-on views.
+function orbit(yaw, pitch) {
+  const angle = (a, fallback, min, max) => a != null && a !== "" && Number.isFinite(+a)
+    ? Math.max(min, Math.min(max, Math.round(+a))) : fallback;
+  return { yaw: angle(yaw, 24, -42, 42), pitch: angle(pitch, 37, 27, 50) };
+}
+
+// Divide all three projected axes by cos(pitch) so z projects to
+// (0,−1). This keeps every crank and cam in the same local coordinates.
+function axes({ yaw, pitch }) {
+  const a = yaw*Math.PI/180, b = pitch*Math.PI/180;
+  const c = Math.cos(a), s = Math.sin(a), z = Math.cos(b), t = Math.tan(b);
+  return [[c/z,s*t],[-s/z,c*t]];
+}
+
+// Fit the swept envelope once per camera position, independent of the
+// current stroke. The two projected radii are the row norms of the map
+// of the disc. Labels stay outside the moving parts, in screen space.
+function benchFrame(cam, model, discs, labels) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const [x,y,z,r=0,axis="x"] of discs) {
+    const [u,v] = cam.point(x,y,z);
+    const [a,b] = axis === "x" ? cam.shaft : cam.along;
+    const w = Math.abs(a)*r, h = Math.hypot(b,1)*r;
+    x0 = Math.min(x0,u-w);
+    x1 = Math.max(x1,u+w);
+    y0 = Math.min(y0,v-h);
+    y1 = Math.max(y1,v+h);
+  }
+  const scale = Math.min(474/(x1-x0),224/(y1-y0),1.65);
+  const label = ([text, colour], i) => {
+    const right = i%2;
+    return `<text x="${right ? 498 : 12}" y="${i<2 ? 22 : 304}" text-anchor="${right ? "end" : "start"}" font-size="19" fill="${colour}">${text}</text>`;
+  };
+  return `<g class="orbit-model" transform="translate(255 156) scale(${scale}) translate(${-(x0+x1)/2} ${-(y0+y1)/2})">${model}</g>
+    <g class="machine-labels">${labels.map(label).join("")}</g>`;
+}
+
+return {orbit, axes, benchFrame};
+})();
 // labs/cams.js
 const module80 = (() => {
-const { camPosition } = module64;
+const { camPosition } = module63;
 const { wheelFace } = module52;
 
 const ink = "var(--ink)", paper = "var(--paper)";
@@ -9058,11 +8980,53 @@ function camDrive({ gas, path, depth }, cam, hotTravel, coldTravel, yoke, rodSta
 
 return {stroke, camDrive};
 })();
-// labs/stirling.js
+// labs/bench.js
 const module81 = (() => {
-const { benchFrame } = module58;
+const { axes } = module79;
+const { iso } = module51;
+
+const fmt = n => Number(n.toFixed(2));
+const line = (d,colour) => `<path d="${d}" fill="none" stroke="${colour}" stroke-width="2"/>`;
+
+// Yaw the whole bench within the common isometric camera so the two
+// parallel bores, on opposite ends of the shaft, do not hide each other.
+// The front view offsets the rear crank plane to separate the two rods.
+const yaw = -68*Math.PI/180;
+const along = iso(Math.cos(yaw),Math.sin(yaw),0);
+const shaft = iso(-Math.sin(yaw),Math.cos(yaw),0);
+function stirlingBench(depth, ox, oy, camera) {
+  const [[dx,dy],[bx,by]] = camera ? axes(camera) : depth ? [along, shaft] : [[1,0],[0,.9]];
+  const point = (x,y,z=0) => [fmt(ox+dx*x+bx*y),fmt(oy+dy*x+by*y-z)];
+  const p = (...xyz) => point(...xyz).join(" ");
+  const plane = (x,y,z=0) => `matrix(${dx} ${dy} 0 1 ${p(x,y,z)})`;
+  const end = (x,y,radius,colour,bg="none") => bx ?
+    `<circle transform="matrix(${bx} ${by} 0 1 ${p(x,y)})" r="${radius}" fill="${bg}" stroke="${colour}" stroke-width="2"/>` :
+    line(`M${p(x,y,radius)}v${2*radius}`,colour);
+  // Offset of the two tangent generators in the local axial plane.
+  const k = depth ? by-dy*bx/dx : 0, scale = Math.hypot(1,k);
+  function shell(x0,x1,y,radius,bg,colour,opacity=1,air=false) {
+    const h = radius*scale, u = depth ? radius*bx*k/(dx*scale) : 0;
+    const a = x0-u, b = x1-u, w = x1-x0;
+    const d = `M${a} -${h}h${w}L${b+2*u} ${h}h-${w}Z`;
+    // The local y coordinate of an air rectangle is the piston travel.
+    // Project its ends onto the two chords joining the tangent points.
+    const volume = air
+      ? `<rect class="air" transform="matrix(${u/h} 1 1 0 ${x0} 0)" x="-${h}" width="${2*h}" height="${w}" fill="${bg}" opacity="${opacity}"/>`
+      : `<path d="${d}" fill="${bg}" opacity="${opacity}"/>`;
+    return `<g transform="${plane(0,y)}">${volume}
+      ${line(`M${a} -${h}h${w}M${a+2*u} ${h}h${w}`,colour)}
+    </g>${end(x0,y,radius,colour)}${end(x1,y,radius,colour)}`;
+  }
+  return {point,p,plane,end,shell,depth,radialScale:scale,along:[dx,dy],shaft:[bx,by], camera};
+}
+
+return {stirlingBench};
+})();
+// labs/stirling.js
+const module82 = (() => {
+const { benchFrame } = module79;
 const { camDrive, stroke } = module80;
-const { stirlingBench } = module59;
+const { stirlingBench } = module81;
 const { heatWidth, matrixCell, reservoirTint } = module53;
 
 // Equal bores stacked on one bench. The volume transfer moves the crowns
@@ -9189,7 +9153,7 @@ function stirlingStage(frame) {
 return {stirlingStage};
 })();
 // labs/plant-depth.js
-const module82 = (() => {
+const module83 = (() => {
 const { iso, isoPath, isoPlane, isoPoint, isoRing } = module51;
 const { burnerSignals, heatSignal, outletDial, throatRadius } = module1;
 
@@ -9356,8 +9320,8 @@ function isoPlant(frame, drawing) {
 return {isoPlant};
 })();
 // labs/plant.js
-const module83 = (() => {
-const { isoPlant } = module82;
+const module84 = (() => {
+const { isoPlant } = module83;
 const { burnerSignals, heatSignal, outletDial, throatRadius } = module1;
 
 // Schematics of steady flow. The four legs follow a fluid element. Arrows
@@ -9570,10 +9534,10 @@ function plant({ path, gas, t, leg, params, depth = false }) {
 return {plant};
 })();
 // labs/combustion.js
-const module84 = (() => {
+const module85 = (() => {
 const { iso, isoRing } = module51;
-const { jetShell, station, sectionPath } = module75;
-const { combustion } = module77;
+const { jetShell, station, sectionPath } = module74;
+const { combustion } = module76;
 const { burnerSignals } = module1;
 
 const text = (x, y, label, size = 18, fill = "var(--ink)", anchor = "middle") =>
@@ -9666,7 +9630,7 @@ function burnerChart({ path }) {
 return {burner, productsChart, burnerChart};
 })();
 // labs/process-plot.js
-const module85 = (() => {
+const module86 = (() => {
 // Temperature–entropy, pressure–volume and pressure–enthalpy paths are
 // drawn from the model states. An irreversible path need not satisfy δq = T ds.
 const { cranked } = module10;
@@ -9779,32 +9743,32 @@ function processPlot({ path, gas, leg, t }, plot) {
 return {processPlot};
 })();
 // labs/systems.js
-const module86 = (() => {
+const module87 = (() => {
 const { choice, range } = module2;
 const { fourStroke } = module50;
 const { fourStrokeStage } = module55;
 const { fourStrokePlot } = module57;
 const { gammaStirling, cranked } = module10;
-const { gammaStage } = module60;
-const { pancakeStirling, pancakeLimits } = module61;
-const { pancakeStage } = module62;
-const { strokeChart } = module63;
-const { stirlingDrive } = module64;
-const { flywheelChart } = module65;
-const { vortex } = module66;
-const { vortexStage } = module70;
-const { separationChart } = module71;
-const { staged } = module68;
-const { ramjet } = module67;
-const { rocketStage } = module73;
-const { rocketChart } = module74;
-const { ramjetStage, ramjetChart } = module76;
-const { brayton } = module77;
-const { rankine, refrigeration } = module79;
-const { stirlingStage } = module81;
-const { plant } = module83;
-const { burner, burnerChart, productsChart } = module84;
-const { processPlot } = module85;
+const { gammaStage } = module59;
+const { pancakeStirling, pancakeLimits } = module60;
+const { pancakeStage } = module61;
+const { strokeChart } = module62;
+const { stirlingDrive } = module63;
+const { flywheelChart } = module64;
+const { vortex } = module65;
+const { vortexStage } = module69;
+const { separationChart } = module70;
+const { staged } = module67;
+const { ramjet } = module66;
+const { rocketStage } = module72;
+const { rocketChart } = module73;
+const { ramjetStage, ramjetChart } = module75;
+const { brayton } = module76;
+const { rankine, refrigeration } = module78;
+const { stirlingStage } = module82;
+const { plant } = module84;
+const { burner, burnerChart, productsChart } = module85;
+const { processPlot } = module86;
 
 const control = (label, min, max, step, initial, unit) => range(label, [min,max,step], initial, {unit});
 const fuel = choice("Fuel", [["methane","Methane · CH₄"],["hydrogen","Hydrogen · H₂"]], "methane");
@@ -9938,7 +9902,7 @@ const systems = [
 return {systems};
 })();
 // labs/crank.js
-const module87 = (() => {
+const module88 = (() => {
 const { mechanism, sliderCrank, runningGear, cylinder } = module54;
 const { heatInput, heatWidth } = module53;
 
@@ -9993,7 +9957,7 @@ function crank({ path, gas, t, leg, kind, depth, light }) {
 return {crank};
 })();
 // labs/machine.js
-const module88 = (() => {
+const module89 = (() => {
 // The cycle is drawn slowly enough to follow. Advance in proportion to
 // shaft speed during motion, then hold dead centre to show heat transfer.
 function crankTimeline(path) {
@@ -10025,7 +9989,7 @@ const joules = value => value.toFixed(1).replace("-", "−") + " J";
 
 function machineMath({ path, gas }, wheel) {
   const readings = [
-    ["P", "Pressure", Number(gas.P.toPrecision(5)), "kPa"],
+    ["P", "Pressure", gas.P.toFixed(2), "kPa"],
     ["V", "Volume", (1000 * gas.V).toFixed(1), "mL"],
     ["T", "Temperature", gas.T.toFixed(1), "K"],
     ["K", "Wheel energy", gas.kinetic.toFixed(1), "J"],
@@ -10070,7 +10034,7 @@ const machineGuide = `<h3>A piston, a crank and a flywheel</h3>
 return {crankTimeline, cycleName, machineMath, machineSummary, machineGuide};
 })();
 // labs/chart.js
-const module89 = (() => {
+const module90 = (() => {
 const { R, entropyChange } = module3;
 const { units } = module47;
 
@@ -10199,11 +10163,11 @@ function chart(frame, ts = false) {
 return {pressureMax, pressureText, chart};
 })();
 // labs/chamber.js
-const module90 = (() => {
+const module91 = (() => {
 const { iso, isoPlane, isoRing } = module51;
 const { position, particleCount } = module46;
 const { units } = module47;
-const { pressureText } = module89;
+const { pressureText } = module90;
 
 // Orthographic projection. The depth of a circular rim is 17 units for a
 // radius of 102. The scale reads the height at the side of the piston.
@@ -10412,7 +10376,7 @@ function chamber(frame, movable) {
 return {heightFor, carnotCapacity, travelHeight, dial, scale, isoHeight, particleProjection, moveParticles, chamber};
 })();
 // labs/models.js
-const module91 = (() => {
+const module92 = (() => {
 const { cranked } = module10;
 const { statistics } = module39;
 const { choice, define, range } = module2;
@@ -10422,11 +10386,11 @@ const { engineCycle } = module40;
 const { contact } = module41;
 const { contactStage } = module45;
 const { contactChart } = module49;
-const { systems } = module86;
-const { crank } = module87;
-const { crankTimeline } = module88;
-const { chamber, carnotCapacity } = module90;
-const { chart } = module89;
+const { systems } = module87;
+const { crank } = module88;
+const { crankTimeline } = module89;
+const { chamber, carnotCapacity } = module91;
+const { chart } = module90;
 
 const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
 const model = choice("Equation of state", [
@@ -10580,7 +10544,7 @@ const labs = [gas, temperature, first, engine, machine, ...processLabs, ...stati
 return {gas, temperature, first, engine, machine, labs};
 })();
 // labs/spectrum.js
-const module92 = (() => {
+const module93 = (() => {
 const { blackbodyRGB, peakMicrons, relativeRadiance } = module29;
 
 const text = (x, y, str, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${str}</text>`;
@@ -10647,14 +10611,14 @@ function spectrumChart({ T }) {
 return {spectrumChart};
 })();
 // labs/space-engines.js
-const module93 = (() => {
+const module94 = (() => {
 const { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, label } = module12;
-const { linkage } = module10;
-const { pancakeSpace } = module62;
+const { gammaSpace } = module59;
+const { pancakeSpace } = module61;
 const { sliderCrank, mechanism, topCrown } = module54;
 const { innerRadius } = module52;
 const { chargeTint, heatInput, heatWidth, matrixCell, reservoirTint } = module53;
-const { camPosition } = module64;
+const { camPosition } = module63;
 const { detail } = module55;
 const { stroke } = module80;
 
@@ -10691,52 +10655,6 @@ function matrix(c,path,gas,count,start,end) {
     const points=[start(i),end(i)], {active,full}=matrixCell(path,gas,count,i);
     return c.line(points,soft,3,"none",`opacity="${active}"`)+c.line(points,hot,3,"none",`opacity="${full}"`);
   })}</g>`;
-}
-
-function gamma(f) {
-  const {gas:g,path}=f, {radius:r, powerRod, displacerRod, hotGap, coldGap, powerGap, powerBore,displacerBore}=linkage;
-  const front=14, rear=-126, right=-146, left=right-96-2*r-hotGap-coldGap;
-  const head=-powerRod-r-8-powerGap;
-  const c=scene(f.camera,[-120,-50,0],705,-23);
-  c.fit([ ...circle([0,0,0],1,80),...circle([0,rear,0],1,34),
-    ...circle([left,front,0],0,32),...circle([head,rear,0],0,23),
-    [left,front,-85],[0,front,-85],[0,rear,-85],[head,rear,-85],[left,front,40],[right,front,40] ]);
-  const {pin,line,tube}=c;
-  const {warm,cool,flame}=reservoirTint(path);
-  const bore=(a,b,y,r,col,fill,alpha)=>tube([a,y,0],[b,y,0],0,r,r,col,fill,alpha);
-  function crank(theta,x,y,tone) {
-    const web=y+(y===rear?9:-9), u=-r*Math.cos(theta), z=r*Math.sin(theta);
-    const A=[0,web,0], B=[u,web,z], C=[u,y,z], D=[x,y,0];
-    return `<g class="crank-link">${line([A,B],ink,13)}${line([A,B],tone,8)}
-      ${line([B,C],soft,9)}${pin(A,5,wall)}
-      ${line([C,D],paper,10)}${line([C,D],ink,6)}${line([C,D],wall,2)}
-      ${pin(C,5,tone)}${pin(D,4,tone)}</g>`;
-  }
-  const xp=-powerRod-r+2*r*g.power, xd=-displacerRod-r+2*r*g.displacer;
-  const d=left+hotGap+2*r*g.displacer, tee=right-coldGap/2;
-  const port=head+powerGap/2, bend=-73;
-  const pipe=(pts,tone,offset)=>line(pts,soft,8)+line(pts,paper,5)+c.flow(pts,tone,offset,2.4);
-  const support=line([[left,front,-85],[0,front,-85],[0,rear,-85],[head,rear,-85]],soft,3)+
-    line([[-168,front,-85],[-168,front,-26]],soft,6)+line([[-117,rear,-85],[-117,rear,-20]],soft,6)+
-    [-82,-27].map(y=>line([[-13,y,-85],[0,y,0],[13,y,-85],[-13,y,-85]],soft,2,wall)).join("");
-  const shaft=`<g class="common-shaft">${tube([0,rear+9,0],[0,front-9,0],1,6,6,ink,soft,1)}
-    ${[-82,-27].map(y=>tube([0,y-6,0],[0,y+6,0],1,11,11,soft,wall,1)).join("")}</g>`;
-  const power=bore(head,-104,rear,powerBore,soft,wall,.22)+bore(head,xp-8,rear,powerBore,cold,cold,cool)+
-    bore(xp-8,xp+7,rear,powerBore-1,ink,wall,.94)+crank(g.angle,xp,rear,cold);
-  const displacer=bore(left,right,front,displacerBore,soft,wall,.2)+
-    bore(left,d,front,26,hot,hot,warm)+bore(d,d+96,front,25,ink,wall,.94)+bore(d+96,right,front,26,cold,cold,cool)+
-    line([[d+96,front,0],[xd,front,0]],ink,4)+pin([right,front,0],5,wall)+
-    crank(g.angle+path.lead*Math.PI/180,xd,front,hot);
-  const duct=`<g class="transfer-duct">${pipe([[port,rear+powerBore,0],[port,bend,0],[tee,bend,0],[tee,front,38],[tee,front,26]],cold,-g.powerMass*2.5)}
-    ${pipe([[left+hotGap/2,front,26],[left+hotGap/2,front,38],[tee,front,38]],hot,-g.hotMass*2.2)}
-    ${pin([tee,front,38],4,cold)}
-    ${matrix(c,path,g,6,i=>[-237+i*6,front,32],i=>[-237+i*6,front,44])}</g>`;
-  const x=left+15, lamp=tube([x,front,-85],[x,front,-74],2,22,17,soft,wall,1)+
-    line([[x,front,-74],[x,front,-63]],ink,4)+line([[x-8,front,-63],[x,front,-63+26*flame],[x+9,front,-62],[x-8,front,-63]],hot,3,hot,'class="flame"');
-  const model=support+c.order([[[0,rear,0],power],[[0,-45,0],shaft],[[0,0,0],wheel(c,0,0,77,g.angle,path.inertia,true)],
-    [[0,front,0],displacer]])+duct+lamp;
-  return {c,model:`<g class="gamma-engine">${model}</g>`,notes:callout(c,233,"Gas duct",[tee,bend,0]),labels:[["Hot end · "+path.hot+" K",hot],["Power piston · "+path.cold+" K",cold],
-    ["Displacer · "+path.lead+"° lead",hot],["Flywheel · "+Math.round(g.rpm)+" rpm"]]};
 }
 
 function ideal(f) {
@@ -10780,7 +10698,7 @@ function ideal(f) {
 
 function stirlingSpace(frame) {
   const {drive}=frame.path;
-  return drive==="pancake" ? pancakeSpace(frame) : drive==="gamma" ? gamma(frame) : ideal(frame);
+  return drive==="pancake" ? pancakeSpace(frame) : drive==="gamma" ? gammaSpace(frame) : ideal(frame);
 }
 
 function pistonSpace(f,four) {
@@ -10854,13 +10772,13 @@ function pistonSpace(f,four) {
 return {stirlingSpace, pistonSpace};
 })();
 // labs/space-flow.js
-const module94 = (() => {
+const module95 = (() => {
 const { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, add, label } = module12;
-const { jetReadings, tracer } = module76;
-const { endView, outletThermometer } = module70;
-const { station } = module75;
+const { jetReadings, tracer } = module75;
+const { endView, outletThermometer } = module69;
+const { station } = module74;
 const { burnerSignals, heatSignal, outletDial, throatRadius } = module1;
-const { jetSignals, rocketSignals, outletWidth } = module69;
+const { jetSignals, rocketSignals, outletWidth } = module68;
 
 // Use the projected positions, including when the camera is behind
 // the apparatus. The text stays horizontal and outside the moving parts.
@@ -11148,12 +11066,12 @@ function vortexSpace(f) {
 return {ductSpace, plantSpace, rocketSpace, vortexSpace};
 })();
 // labs/spatial.js
-const module95 = (() => {
+const module96 = (() => {
 const { scene, circle, ink, soft, paper, wall, hot, cold, label, repeat } = module12;
-const { stirlingSpace, pistonSpace } = module93;
-const { plantSpace, rocketSpace, ductSpace, vortexSpace } = module94;
+const { stirlingSpace, pistonSpace } = module94;
+const { plantSpace, rocketSpace, ductSpace, vortexSpace } = module95;
 const { particleCount, position } = module46;
-const { heightFor, isoHeight, dial, scale } = module90;
+const { heightFor, isoHeight, dial, scale } = module91;
 const { contactSpace } = module45;
 const { units } = module47;
 
@@ -11233,20 +11151,20 @@ function spatial(demo,frame,movable=false) {
 return {spatial};
 })();
 // labs/texcast.js
-const module96 = (() => {
+const module97 = (() => {
 // TeXCast calls svg() in Node for a PDF page and mount() in the live deck.
 // Every mount has its own clock. A slide's time is the lab's path position
 // (one per leg), so reversing a transition reproduces the same picture.
-const { labs, gas, first, engine, machine } = module91;
+const { labs, gas, first, engine, machine } = module92;
 const { Run } = module42;
 const { settle } = module2;
-const { particleProjection, travelHeight } = module90;
+const { particleProjection, travelHeight } = module91;
 const { particleRGB } = module44;
 const { speedChart, correctionChart } = module48;
-const { spectrumChart } = module92;
-const { flywheelChart } = module65;
+const { spectrumChart } = module93;
+const { flywheelChart } = module64;
 const { cameraState, projectionCamera } = module12;
-const { spatial } = module95;
+const { spatial } = module96;
 
 const off = value => ["off", "false", "0", "no", "flat"].includes(String(value));
 const start = demo => demo === gas ? 1 : demo.steady ? 2 : 0;
@@ -11411,8 +11329,8 @@ function components(themes) {
 return {components};
 })();
 // labs/thumbnails.js
-const module97 = (() => {
-const { components } = module96;
+const module98 = (() => {
+const { components } = module97;
 
 // Representative stills use the slide renderer's own short-lived runs.
 // Keep the two grid samples on the CPU and leave the live lab untouched.
@@ -11469,8 +11387,8 @@ function thumbnails(labs, cards) {
 return {frames, crop, thumbnails};
 })();
 // labs/navigation.js
-const module98 = (() => {
-const { thumbnails } = module97;
+const module99 = (() => {
+const { thumbnails } = module98;
 
 // The picker groups both Brayton views together. Each has a direct
 // link in the gallery, including the burner at its original address.
@@ -11565,7 +11483,7 @@ function navigation(experiments, writeView, openLab) {
 return {navigation};
 })();
 // labs/contact-tex.js
-const module99 = (() => {
+const module100 = (() => {
 // Generated by tools/contact-equations.py from LaTeX. See THIRD_PARTY_NOTICES.md.
 const outlines = [
   "M 2.906 -6.312 C 2.906 -6.562 2.906 -6.578 2.672 -6.578 C 2.062 -5.938 1.188 -5.938 0.875 -5.938 L 0.875 -5.641 C 1.078 -5.641 1.656 -5.641 2.172 -5.891 L 2.172 -0.781 C 2.172 -0.422 2.141 -0.312 1.25 -0.312 L 0.938 -0.312 L 0.938 0 C 1.281 -0.031 2.141 -0.031 2.531 -0.031 C 2.938 -0.031 3.797 -0.031 4.141 0 L 4.141 -0.312 L 3.828 -0.312 C 2.938 -0.312 2.906 -0.422 2.906 -0.781 Z M 2.906 -6.312 ",
@@ -11635,8 +11553,8 @@ for (const key of Object.keys(equations)) {
 return {equations};
 })();
 // labs/contact-ui.js
-const module100 = (() => {
-const { equations } = module99;
+const module101 = (() => {
+const { equations } = module100;
 const { pair, small, signedEntropy } = module43;
 
 const fixed = (x,digits=1) => (+x.toFixed(digits)).toFixed(digits).replace("-","−");
@@ -11733,8 +11651,8 @@ function contactGuide(dim) {
 return {scenarios, contactMath, contactBalance, contactSummary, prompts, contactGuide};
 })();
 // labs/system-ui.js
-const module101 = (() => {
-const { contactMath, contactBalance, contactGuide, contactSummary } = module100;
+const module102 = (() => {
+const { contactMath, contactBalance, contactGuide, contactSummary } = module101;
 const { cranked } = module10;
 const fixed = (value, digits = 1) => Number(value.toFixed(digits)).toFixed(digits).replace("-", "−");
 const pct = n => fixed(100 * n) + "%";
@@ -11743,7 +11661,7 @@ const amount = x => fixed(x) + " kJ/kg";
 const energy = path => path.drive === "pancake" ? x => fixed(1000*path.charge*x) + " mJ" : amount;
 const flowRate = m => fixed(m,2) + " kg/s";
 const power = mw => fixed(mw,2) + " MW";
-const kPa = s => Number(s.P.toPrecision(5));
+const kPa = s => s.P.toFixed(2);
 const row = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
 const quotient = (a,b,result) => `<span>${fixed(a)} / ${fixed(b)}</span> <strong>≈ ${result}</strong>`;
 
@@ -12005,14 +11923,21 @@ const systemGuides = {
     <p>The diffuser slows air to Mach 0.2. Heat is added at constant pressure and Mach number. An ideal nozzle expands to ambient pressure. Neglecting fuel mass, thrust per unit air flow is exit speed minus flight speed. One m/s is one newton per kg/s. A negative result means drag.</p>
     <p>This air-standard model assumes constant heat capacity. It omits shocks, real inlet and burner geometry, fuel chemistry and starting. The marker follows the same air as the chart. Select Pressure or Energy to compare the bars below the engine with the chart. The diagram interpolates between stations and the playback rate is illustrative.</p>`,
   stirling: `<h3>Gamma engine</h3>
-    <p>The flame heats the left end of the long cylinder. A displacer shuttles sealed air through a regenerator to the cool end. The smaller power piston changes the total volume. Separate crankpins on one shaft keep the displacer ahead of the power piston. Drag the flywheel, then select Motion to compare their timing. The flat view separates the crank planes for clarity.</p>
+    <p>The flame heats the left end of the long cylinder. A displacer shuttles sealed air to the cool end and back. The air slips through the gap round it. One straight pipe joins the cool end to the smaller power cylinder, and its piston changes the total volume. Both rods end on the hub of the wheel. Their separate crankpins keep the displacer ahead of the power piston. Drag the flywheel, then select Motion to compare their timing. Flat looks straight along the shaft, so each part stands where it does in the other views.</p>
     <p>In Isometric or Perspective, select Rotate. Drag away from the wheel or focus the diagram and use the arrow keys. Drag the flywheel of a crank engine itself to turn the crank. Turn Rotate off to keep that angle. Home and Reset view restore the initial camera.</p>
     <p>Each space stays at its reservoir temperature. Both have the same pressure, so P = R / (vₕ/Tₕ + v꜀/T꜀). The volumes are per kilogram of the whole charge. The displayed temperature is a mass-weighted mean. The power piston does work ∫P dv. The heat and volume changes overlap throughout a turn.</p>
     <p>The regenerator recovers a fraction of the enthalpy carried by the air between the spaces. The chamber walls have ideal thermal contact with the reservoirs. The model neglects pressure drops, rod volume and mechanical losses.</p>
     <h3>Pancake engine</h3>
-    <p>A pancake engine is a gamma engine made flat, so that it runs on a small difference in temperature. A hot drink under it or ice on top is enough for a real one. The chamber is wide, so that a large area of each plate meets the air. Its displacer is a loose disc. Air slips round its edge, from one plate to the other. The air pipe joins the cold side to the small power piston.</p>
-    <p>A quarter of the chamber is cut away in Isometric and Perspective. Arrows there show which way the air goes. Both rods turn the crank on the wheel’s hub. The power cylinder lies on its side and the displacer hangs below, so with a lead of 90° both rods share one pin.</p>
+    <p>A pancake engine is a gamma engine made flat, so that it runs on a small difference in temperature. A hot drink under it or ice on top is enough for a real one. The chamber is wide, so that a large area of each plate meets the air. Its displacer is a loose disc. Air slips round its edge, from one plate to the other. The small power cylinder stands on the cold plate, right under the shaft, and is open to the cold air below it.</p>
+    <p>A quarter of the chamber is cut away in Isometric and Perspective. Arrows there show which way the air goes. The power rod ends on the front of the wheel’s hub. The displacer rod comes up through the middle of the cold plate to a second crank, behind the wheel. The angle between the two cranks is the displacer lead.</p>
     <p>The model is the one above with the size of this engine: about 0.21 g of air, a chamber 114 mm wide and a power piston 17 mm wide. Both strokes are 14.4 mm. The room’s air pushes on the back of the piston at 101.3 kPa. A real piston leaks a little, so the model holds just enough air to have that mean pressure over a turn. Each space stays at the temperature of its plate. In a real engine the air is far from that, since it has little time to take in heat. Expect it to do much less work than shown here and to turn more slowly under load.</p>
+    <h3>What a regenerator does</h3>
+    <p>Air has to cool on its way to the cold side and warm up again on its way back. Without a regenerator, the flame or hot plate pays for all of that warming in every turn. A regenerator is something with a large surface in the path of the air, such as wire mesh, foam or a narrow gap between metal walls. Hot air leaves heat in it on the way out. The air takes that heat back on its return. It adds no energy. It saves heat that would otherwise go to the cold side.</p>
+    <p>The marks in the drawing show it. Dark marks are the part that can recover heat, set by Heat recovered. They turn orange as they fill, while air moves to the cold side, and empty as it comes back.</p>
+    <p><strong>Gamma crank:</strong> the displacer and the wall round it do the work. Air passes through the narrow gap between them. Larger engines send it through a separate packed tube.</p>
+    <p><strong>Pancake:</strong> the displacer itself, often a disc of foam. Air passes its edge. The plates are close together and differ by little, so many small engines have no other regenerator.</p>
+    <p><strong>Ideal cams and Pistons only:</strong> the packed box in the pipe between the two cylinders. All the air goes through it during Cool and Heat, while the volume is fixed. This is the textbook case.</p>
+    <p>Move Heat recovered from 0 to 100%. In this model the net work stays the same and the heat supplied falls. At 100% the efficiency reaches the Carnot limit. Real regenerators recover less, and their packing slows the air.</p>
     <h3>Ideal cycle with cams or pistons</h3>
     <p>The specific energy balance uses 1 kg of ideal air. The air expands at the hot temperature and compresses at the cold temperature. As the air moves between chambers, the total volume stays fixed. The drawing divides that volume between the two pistons and shows a single mean gas temperature.</p>
     <h3>Shared flywheel</h3>
@@ -12042,7 +11967,7 @@ const systemGuides = {
 return {systemMath, balance, systemSummary, systemGuides};
 })();
 // labs/heat.js
-const module102 = (() => {
+const module103 = (() => {
 // Q is cumulative along a path. An action adds (+1) or removes (−1) heat
 // relative to the current state, even if the total Q has the opposite sign.
 function nextHeat(run, sign) {
@@ -12081,7 +12006,7 @@ function nextHeat(run, sign) {
 return {nextHeat};
 })();
 // labs/recording.js
-const module103 = (() => {
+const module104 = (() => {
 // Only the live gallery records. Explicit finite runs for slides, stills
 // and numerical tests use the same simulation with its ordinary clock.
 const { Run, randomFrom } = module42;
@@ -12258,13 +12183,15 @@ function galleryRun(demo,settings,{seed}={}) {
 return {galleryRun};
 })();
 // labs/equation.js
-const module104 = (() => {
+const module105 = (() => {
 const { R, virialCoefficients } = module3;
 const { units } = module47;
 
 // Include the division in the linear text used for the accessible name.
 const fraction = (top, bottom) => `<span class="frac"><span>${top}</span><span><i hidden> divided by (</i>${bottom}<i hidden>)</i></span></span>`;
 const rounded = x => String(Number(x.toPrecision(5))).replace("-", "−");
+// The readings keep two decimals, so that they don’t change width as they run.
+const hundredths = x => x.toFixed(2);
 const constant = R.toFixed(5);
 const kelvin = T => T.toFixed(1);
 const moles = n => n.toFixed(2);
@@ -12299,8 +12226,8 @@ function substitution(s) {
 function variables(s) {
   const { name, symbol, unit, pressure, pUnit } = units(s.dim);
   return [
-    ["P", pressure, rounded(s.P), pUnit],
-    [symbol, name, rounded(s.V), unit],
+    ["P", pressure, hundredths(s.P), pUnit],
+    [symbol, name, hundredths(s.V), unit],
     ["n", "Amount", moles(s.n), "mol"],
     ["R", "Gas constant", constant, "J/(mol·K)"],
     ["T", "Temperature", kelvin(s.T), "K"],
@@ -12318,7 +12245,7 @@ function coefficients(s) {
 return {equation, substitution, variables, coefficients};
 })();
 // labs/guide.js
-const module105 = (() => {
+const module106 = (() => {
 const { units } = module47;
 const { defaultInteractions } = module3;
 
@@ -12397,35 +12324,35 @@ const credits = `<h3>Physics</h3>
 return {guide, credits};
 })();
 // labs/app.js
-const module106 = (() => {
+const module107 = (() => {
 const { installWorkbench, readingRoles } = module0;
 const { outletLiquid } = module1;
 const { settingsLink } = module5;
 const { latticeInput } = module6;
 const { designNote } = module7;
 const { statViews, statControls, statSync, statRender, statActions, bindInspection } = module9;
-const { navigation } = module98;
-const { systemMath, balance, systemSummary, systemGuides } = module101;
-const { nextHeat } = module102;
-const { galleryRun } = module103;
-const { machineMath, machineSummary, machineGuide, cycleName } = module88;
-const { flywheelChart } = module65;
+const { navigation } = module99;
+const { systemMath, balance, systemSummary, systemGuides } = module102;
+const { nextHeat } = module103;
+const { galleryRun } = module104;
+const { machineMath, machineSummary, machineGuide, cycleName } = module89;
+const { flywheelChart } = module64;
 const { flightStep } = module45;
-const { scenarios, prompts } = module100;
-const { labs, gas, temperature, first, engine, machine } = module91;
-const { moveParticles, heightFor, isoHeight, travelHeight } = module90;
+const { scenarios, prompts } = module101;
+const { labs, gas, temperature, first, engine, machine } = module92;
+const { moveParticles, heightFor, isoHeight, travelHeight } = module91;
 const { particleCount, refresh, resetParticles } = module46;
 const { speedChart, correctionChart } = module48;
-const { spectrumChart } = module92;
+const { spectrumChart } = module93;
 const { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } = module4;
 const { particleRGB, temperatureScale, temperatureKey, referenceSetting } = module44;
 const { peakMicrons, blackbodyRGB } = module29;
-const { equation, substitution, variables, coefficients } = module104;
+const { equation, substitution, variables, coefficients } = module105;
 const { units } = module47;
-const { guide, credits } = module105;
+const { guide, credits } = module106;
 const { cameraState, projectionCamera } = module12;
 const { cranked } = module10;
-const { spatial } = module95;
+const { spatial } = module96;
 
 const $ = selector => document.querySelector(selector);
 const icons = {
@@ -12816,7 +12743,7 @@ function syncControls() {
     for (const choice of document.querySelectorAll("#drive button")) {
       choice.setAttribute("aria-pressed",choice.value === p.drive);
     }
-    $("#line").textContent = p.drive === "pancake" ? "A hot drink can run this one. The wide displacer moves the air between the plates, and the small piston turns the wheel." : gamma ? "Two crank arms turn one shared shaft. Drag the flywheel to compare the displacer and power piston." : demo.line;
+    $("#line").textContent = p.drive === "pancake" ? "A hot drink can run this one. The wide displacer moves the air between the plates, and the small piston turns the wheel." : gamma ? "Both rods turn one flywheel. Drag it to compare the displacer and the power piston." : demo.line;
     $("#wheel-view").hidden = p.drive === "pistons";
     $("#switch").hidden = gamma;
     $("#strokes-view").hidden = !gamma;
@@ -13109,20 +13036,38 @@ function playback() {
 // Keep the label nodes stable while the piston moves. Only numbers that
 // actually changed stay highlighted, fading once the value settles.
 const highlights = new WeakMap();
-function updateValues(list, rows) {
+// Room for the longest value of each reading over the whole run, so that the
+// row stands still while it plays. It only ever grows while a lab is open.
+let held = { key:"", widths:[], seen:new WeakSet() };
+function steady(rows, path, sample) {
+  const key = [demo.name, ...rows.map(row => row[0]+row[3])].join("|");
+  if (held.key !== key) held = { key, widths:[], seen:new WeakSet() };
+  const note = list => list.forEach((row,i) => { held.widths[i] = Math.max(held.widths[i] ?? 0, String(row[2]).length); });
+  if (!held.seen.has(path)) {
+    held.seen.add(path);
+    for (let i=0; i<=60; i++) note(sample(run.end*i/60));
+  }
+  note(rows);
+  return held.widths;
+}
+
+function updateValues(list, rows, widths=[]) {
   while (list.children.length > rows.length) list.lastElementChild.remove();
   for (const [i, [symbol, label, value, unit]] of rows.entries()) {
     let row = list.children[i];
     if (!row) row = list.appendChild(document.createElement("div"));
+    const room = widths[i] ? widths[i]+"ch" : "";
     if (row.dataset.symbol !== symbol || row.dataset.unit !== unit || row.dataset.label !== label) {
       row.dataset.label = label;
       row.dataset.symbol = symbol;
       row.dataset.unit = unit;
       const title = list.id === "coefficients" ? `<em>${symbol} = ${label}</em>` : `<em>${symbol}</em> ${label}`;
       row.innerHTML = `<dt>${title}</dt><dd><span>${value}</span> ${unit}</dd>`;
+      row.querySelector("dd span").style.minWidth = room;
     } else {
       const node = row.querySelector("span");
-      if (node.textContent === value) continue;
+      if (node.style.minWidth !== room) node.style.minWidth = room;
+      if (node.textContent === String(value)) continue;
       node.textContent = value;
       clearTimeout(highlights.get(node));
       node.classList.add("changing");
@@ -13178,7 +13123,7 @@ function renderGas(s) {
   showColour(s.T);
   showMath($("#equation"), equation(s));
   showMath($("#substitution"), substitution(s));
-  updateValues($("#readings"), variables(s));
+  updateValues($("#readings"), variables(s), steady(variables(s), run.frame.path, t => variables(run.frame.path.at(t))));
   $("#coefficients").hidden = s.model !== "virial";
   if (s.model === "virial") updateValues($("#coefficients"), coefficients(s));
 }
@@ -13220,10 +13165,11 @@ function renderLab() {
   const { name } = units(s.dim);
   delete $("#device").dataset.transfer;
   if (!hasGas()) {
-    const math = demo.system ? systemMath(demo, f, run.params, plot) : machineMath(f, plot === "flywheel");
+    const mathOf = f => demo.system ? systemMath(demo, f, run.params, plot) : machineMath(f, plot === "flywheel");
+    const math = mathOf(f);
     showMath($("#equation"), math.equation);
     showMath($("#substitution"), math.substitution);
-    updateValues($("#readings"), math.readings);
+    updateValues($("#readings"), math.readings, steady(math.readings, f.path, t => mathOf({...f, t, gas:f.path.at(t), leg:Math.min(f.path.kinds.length-1,Math.floor(t))}).readings));
   } else renderGas(s);
   drawStage(f);
   if (hasGas()) drawDots();

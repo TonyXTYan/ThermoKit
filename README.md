@@ -565,7 +565,7 @@ finite rates of heat transfer and leakage.
 its own sizes. One drawing unit is 0.6 mm. The chamber has a radius of 95
 units and the displacer 90, with 3 units of clearance at each plate. The power
 bore has a radius of 14 and both strokes are 24. The gap round the displacer,
-the power head and the air pipe count as cold volume. The charge, about 0.21 g of
+the power head and the hole under it count as cold volume. The charge, about 0.21 g of
 air, is set so that the mean pressure over a turn is that of the room, as a slightly leaky piston
 would leave it. The room pushes on the back of the power piston at p₀ = 101.325 kPa, so the wheel
 gets `m(∫P dv − p₀ Δv)`, which over a whole turn is the same net work. The

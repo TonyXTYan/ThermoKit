@@ -533,7 +533,7 @@ with sync_playwright() as playwright:
     page.mouse.down()
     page.mouse.move(x, y + 80, steps=4)
     page.mouse.up()
-    assert page.input_value("#volume") == "8" and "16 L" in page.inner_text("#readings")
+    assert page.input_value("#volume") == "8" and "16.00 L" in page.inner_text("#readings")
     page.fill("#finalT", "150")
     assert page.is_visible("#remove-heat .ice") and "Heat out" in page.text_content("#stage")
     page.fill("#finalT", "300")
@@ -541,7 +541,7 @@ with sync_playwright() as playwright:
     # Tapping either picture changes the gas even from zero heat.
     page.click("#add-heat .burner")
     assert page.input_value("#finalT") == "325" and page.input_value("#startT") == "300"
-    assert "16 L" in page.inner_text("#readings") and "Added 311.8 J" in page.inner_text("#transfer")
+    assert "16.00 L" in page.inner_text("#readings") and "Added 311.8 J" in page.inner_text("#transfer")
     page.click("#remove-heat .ice")
     assert page.input_value("#finalT") == "300" and "Removed 311.8 J" in page.inner_text("#transfer")
     page.press("#remove-heat", "Enter")

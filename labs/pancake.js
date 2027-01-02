@@ -1,31 +1,34 @@
-import { scene, circle, isoPitch, repeat, ink, soft, paper, wall, hot, cold, label } from "./space.js";
+import { scene, circle, isoPitch, repeat, ink, soft, wall, hot, cold } from "./space.js";
 import { pancake, pancakeLimits } from "../js/pancake.js";
-import { innerRadius } from "./rim.js";
+import { runningGear, callout, stageOf } from "./running-gear.js";
 import { matrixCell } from "./piston-response.js";
 
 // One drawing for every view. Flat looks straight along the shaft, so the
 // parts stand where they do in Isometric and Perspective. The shaft is at the
-// origin, along y. The wheel turns behind both rods, which end on its crank.
-const { radius:r, displacerRod, powerRod, chamber, displacer, thickness, gap, plate, top, bore, powerGap, pipe } = pancake;
+// origin, along y. The power cylinder stands in front of the wheel, and its rod
+// ends on the hub. The displacer rod runs up behind the stand to a second crank.
+const { radius:r, displacerRod, powerRod, chamber, displacer, thickness, gap, plate, top, bore, powerGap, hole } = pancake;
 const turn = 2*Math.PI;
 const roof = top-plate, floor = roof-2*gap-2*r-thickness, base = floor-plate;
-const middle = 9, front = 20; // the planes of the displacer and of the power piston
+const middle = -32, front = 24, standY = -15, back = -21; // the planes of the displacer and of the power piston
+const view = 46; // the starting direction, from which both rods are in sight
 const rim = 54, crown = 5; // the wheel, and how far the crown is beyond the wrist pin
-const head = -powerRod-r-crown-powerGap, mouth = head+powerGap+2*r+14;
+const head = -powerRod-r-crown-powerGap, mouth = head+powerGap+2*r+12;
 const bounds = [...circle([0,middle,top],2,chamber),...circle([0,middle,base-22],2,chamber*.7),
   ...circle([0,middle,base],2,chamber),...circle([0,0,0],1,rim)];
+const barrelPin = (c,p) => c.ring(p,1,3.6,hot,1.6,wall);
 const share = (x,[lo,hi]) => .18+.5*(x-lo)/(hi-lo);
 
 export function pancakeSpace(f) {
   const {path,gas:g} = f, flat = !f.camera;
-  const c = scene(f.camera ?? {yaw:0,pitch:-isoPitch,perspective:false},[0,middle,-35],640,flat ? 0 : -23);
+  const c = scene(f.camera ?? {yaw:0,pitch:-isoPitch,perspective:false},[0,middle+20,-35],640,flat ? 0 : view);
   c.fit(bounds,476,232,255,158);
-  const {line,tube,pin,ring} = c, k = c.zoom(), above = c.eye[2] >= -.01;
+  const {line,tube,barrel} = c, k = c.zoom(), above = c.eye[2] >= -.01;
   const warm = share(path.hot,pancakeLimits.hot), cool = share(565-path.cold,pancakeLimits.cold);
   // --- the chamber. A quarter is cut out of everything but the hot plate, so
   // that the air on both sides of the displacer shows in every view. Flat shows
   // the whole section. Each part is a slab: its side, its two cut faces, its top.
-  const from = .06*turn, until = .29*turn;
+  const from = -.05*turn, until = .19*turn;
   const arc = (R,z,a,b) => circle([0,middle,z],2,R,a,b);
   const faces = a => -Math.sin(a)*c.eye[0]+Math.cos(a)*c.eye[1]; // of a cut face that looks towards larger angles
   const spot = (a,R,z) => [R*Math.cos(a),middle+R*Math.sin(a),z];
@@ -37,7 +40,7 @@ export function pancakeSpace(f) {
     let run = [];
     for (let i=0;i<=n;++i) {
       const a = bearing-Math.PI/2+i*Math.PI/n, b = ((a%turn)+turn)%turn;
-      if (cut && b>from && b<until) { if (run.length>1) out.push(run); run=[]; }
+      if (cut && (b<until || b-turn>from)) { if (run.length>1) out.push(run); run=[]; }
       else run.push(a);
     }
     if (run.length>1) out.push(run);
@@ -84,59 +87,29 @@ export function pancakeSpace(f) {
 
   // --- what stands on the cold plate
   const spin = g.angle, lead = path.lead*Math.PI/180;
-  // Clockwise, as the wheel is drawn. The power cylinder lies to the left and
-  // the displacer hangs below, so at 90° of lead both rods share one pin.
-  const crank = (a,y) => [r*Math.cos(a),y,-r*Math.sin(a)];
-  const p = Math.PI+spin, d = Math.PI/2+spin+lead;
-  const xp = -powerRod-r+2*r*g.power;
-  const rod = (a,b,tone) => line([a,b],paper,9*k)+line([a,b],ink,6.4*k)+line([a,b],tone,2.6*k);
-  const at = (a,R) => [R*Math.cos(a),0,-R*Math.sin(a)];
-  const inner = innerRadius(rim,path.inertia*250);
-  const band = y => line([...circle([0,y,0],1,rim),...circle([0,y,0],1,inner)],ink,1.4,soft,'class="wheel-rim" fill-rule="evenodd"');
-  const wheel = `<g class="flywheel">${flat ? "" : band(-9)+band(-6)+band(-3)}
-    ${repeat(6,i => line([[0,0,0],at(spin+i*turn/6,inner+1)],ink,6*k)+line([[0,0,0],at(spin+i*turn/6,inner+1)],wall,3.6*k))}${band(0)}
-    ${line([at(spin-.1,inner),at(spin-.1,rim),at(spin+.1,rim),at(spin+.1,inner)],"none",0,hot)}
-    ${tube([0,-2,0],[0,4,0],1,18,18,ink,wall,1)}${ring([0,4,0],1,18,ink,1.6,wall)}</g>`;
-  const stand = y => line([[-20,y,top],[0,y,0],[20,y,top]],ink,7*k)+line([[-20,y,top],[0,y,0],[20,y,top]],wall,4*k)+
-    tube([0,y-3,0],[0,y+3,0],1,8,8,ink,wall,1);
-  const shaft = tube([0,-28,0],[0,0,0],1,4.5,4.5,ink,soft,1);
-  const link = rod([0,middle,wrist],crank(d,middle),hot)+tube(crank(d,4),crank(d,middle+2),1,3.6,3.6,ink,hot,1)+
-    ring(crank(d,middle+2),1,3.6,ink,1.3,hot);
-  const lift = line([[0,middle,top],[0,middle,wrist]],ink,3.4*k)+tube([0,middle,top],[0,middle,top+6],2,7,7,ink,wall,1)+pin([0,middle,wrist],3.6*k,hot);
-  const lying = (a,b,R,tone,fill,alpha) => tube([a,front,0],[b,front,0],0,R,R,tone,fill,alpha);
-  const foot = head+powerGap/2+pipe;
-  const ends = c.eye[0] < 0 ? head : mouth; // the end of the barrel that faces the viewer
-  const riser = `<g class="transfer-duct">${tube([foot,front,top],[foot,front,-bore],2,pipe,pipe,ink,cold,.5)}
-    ${tube([foot,front,top],[foot,front,top+4],2,pipe+4,pipe+4,ink,wall,1)}
-    ${g.powerFlow>=0 ? c.arrow([foot,front,top+6],[foot,front,-bore-14],ink,6) : c.arrow([foot,front,-bore],[foot,front,top+18],ink,6)}</g>`;
-  const cylinder = `<g class="power-cylinder">${riser}
-    ${line([[mouth-8,front,top],[mouth-8,front,-bore]],ink,7*k)}${line([[mouth-8,front,top],[mouth-8,front,-bore]],wall,4*k)}
-    ${lying(head,mouth,bore,soft,wall,.3)}${lying(head,xp-crown,bore,cold,cold,cool)}
-    ${lying(xp-crown,xp+crown,bore-1,ink,wall,1)}${ring([ends===head ? xp-crown : xp+crown,front,0],0,bore-1,ink,1.5,wall)}
-    ${rod([xp,front,0],crank(p,front),cold)}${pin([xp,front,0],3.4*k,cold)}
-    ${tube(crank(p,4),crank(p,front+2),1,3.6,3.6,ink,cold,1)}${ring(crank(p,front+2),1,3.6,ink,1.3,cold)}
-    ${ring([head,front,0],0,bore,soft,2)}${ring([mouth,front,0],0,bore,soft,2)}</g>`;
-  const machine = c.order([[[0,-22,0],stand(-22)+shaft],[[0,0,0],wheel],[[0,middle,0],lift+link],[[0,front,0],cylinder]]);
-  const handle = flat ? `<circle class="wheel-handle" cx="${c.pt([0,0,0])[0]}" cy="${c.pt([0,0,0])[1]}" r="${rim*k}" opacity="0" pointer-events="all"/>
-    <g class="wheel-plane" transform="translate(${c.pt([0,0,0]).join(" ")})"></g>`
-    : line(circle([0,0,0],1,rim),ink,18,ink,'class="wheel-handle" opacity="0" pointer-events="all"');
-  const coldOut = [66,82].map(x => line([[x,-16,top+3],[x,-16,top+20]],cold,3)+c.arrow([x,-16,top+3],[x,-16,top+20],cold,7)).join("");
-  const parts = [vessel,coldOut+machine];
+  // Both cylinders are below the shaft, so the cranks are as far apart as the lead.
+  const p = Math.PI/2+spin, d = p+lead, xp = -powerRod-r+2*r*g.power;
+  const {wheel,stand,handle,link,disc} = runningGear(c,{flat,rim,throwRadius:r,spin,inertia:path.inertia*250,ground:top,hub:18,standY,back});
+  const lift = line([[0,middle,top],[0,middle,wrist]],ink,3.4*k)+tube([0,middle,top],[0,middle,top+6],2,7,7,ink,wall,1);
+  const upright = (a,b,R,tone,fill,alpha,face) => barrel([0,front,a],[0,front,b],R,tone,fill,alpha,face);
+  const out = g.powerFlow>=0;
+  const cylinder = `<g class="power-cylinder">${upright(head,head+3,bore+5,ink,wall,1,wall)}
+    ${upright(head+3,xp-crown,bore,cold,cold,cool)}${upright(head,mouth,bore,soft,wall,.25)}
+    ${upright(xp-crown,xp+crown,bore-1,ink,wall,1,wall)}</g>${link([0,front,xp],p,front,cold)}`;
+  const machine = c.order([[[0,middle,0],lift+disc+link([0,middle,wrist],d,middle,hot,back)],[[0,standY,0],stand],[[0,0,0],wheel],[[0,front,0],cylinder]]);
+  const coldOut = [66,82].map(x => line([[x,middle-20,top+3],[x,middle-20,top+20]],cold,3)+c.arrow([x,middle-20,top+3],[x,middle-20,top+20],cold,7)).join("");
+  // Air passes between the chamber and the cylinder through a hole in the plate.
+  const ends = [[0,front,roof-2],[0,front,head+15]];
+  const port = `<g class="transfer-duct">${line([[0,front,roof-2],[0,front,head+4]],ink,2.4,"none",'stroke-dasharray="2 6"')}${xp-crown-head>11 || !out ? c.arrow(...(out ? ends : ends.toReversed()),ink,6) : ""}</g>`;
+  // Flat looks along the shaft, where the wheel hides the displacer’s rod. Dash it in.
+  const behind = flat ? line([[0,middle,top],[0,middle,wrist],[r*Math.cos(d),middle,-r*Math.sin(d)]],hot,2.4,"none",'class="hidden-rod" stroke-dasharray="5 5"')+barrelPin(c,[r*Math.cos(d),middle,-r*Math.sin(d)]) : "";
+  const parts = [vessel,coldOut+machine+port+behind];
   const model = `<g class="gamma-engine pancake-engine">${(above ? parts : parts.reverse()).join("")}${warmIn}${handle}</g>`;
   const rpm = Math.round(g.rpm)+" rpm";
-  const callout = (x,y,name,point) => {
-    const [u,v] = c.pt(point), side = x<255 ? 1 : -1;
-    return `<g pointer-events="none">${label(x,y,name,soft,17,side>0 ? "start" : "end")}
-      <path d="M${x+side*(name.length*8.3+5)} ${y-5}L${u} ${v}" fill="none" stroke="${soft}" stroke-width="1.5" stroke-dasharray="3 4"/>${pin(point,3)}</g>`;
-  };
-  const notes = callout(13,112,"Air pipe",[foot-pipe,front,-bore-22])+
-    (cuts.length ? callout(497,flat ? 176 : 218,"Displacer",spot(cuts[0],displacer-48,(low+high)/2)) : "");
-  return { c, model, notes, labels:[["Power piston",cold],["Flywheel · "+rpm,ink],["Hot plate · "+path.hot+" K",hot],["Cold plate · "+path.cold+" K",cold]],
+  const notes = callout(c,13,flat ? 150 : 118,"Power piston",[flat ? -bore : 0,front+(flat ? 0 : bore),head+14])+
+    (cuts.length ? callout(c,497,flat ? 176 : 222,"Displacer",spot(cuts[0],displacer-48,(low+high)/2)) : "");
+  return { c, model, notes, labels:[["Displacer lead · "+path.lead+"°",ink],["Flywheel · "+rpm,ink],["Hot plate · "+path.hot+" K",hot],["Cold plate · "+path.cold+" K",cold]],
     description:`Pancake Stirling engine. Hot plate ${path.hot} K below, cold plate ${path.cold} K above. Displacer leads the power piston by ${path.lead}°. Flywheel at ${rpm}` };
 }
 
-export function pancakeStage(frame) {
-  const {model,notes,labels,description} = pancakeSpace({...frame,camera:undefined});
-  return `<g stroke-linecap="round" stroke-linejoin="round"><desc id="heat-description">${description}.</desc>${model}${notes}
-    ${labels.map(([value,tone],i) => label(i%2 ? 497 : 13,i<2 ? 22 : 304,value,tone,19,i%2 ? "end" : "start")).join("")}</g>`;
-}
+export const pancakeStage = frame => stageOf(pancakeSpace,{...frame,camera:undefined});

@@ -1,5 +1,5 @@
 import { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, label } from "./space.js";
-import { linkage } from "../js/gamma.js";
+import { gammaSpace } from "./gamma.js";
 import { pancakeSpace } from "./pancake.js";
 import { sliderCrank, mechanism, topCrown } from "./slider-crank.js";
 import { innerRadius } from "./rim.js";
@@ -43,52 +43,6 @@ function matrix(c,path,gas,count,start,end) {
   })}</g>`;
 }
 
-function gamma(f) {
-  const {gas:g,path}=f, {radius:r, powerRod, displacerRod, hotGap, coldGap, powerGap, powerBore,displacerBore}=linkage;
-  const front=14, rear=-126, right=-146, left=right-96-2*r-hotGap-coldGap;
-  const head=-powerRod-r-8-powerGap;
-  const c=scene(f.camera,[-120,-50,0],705,-23);
-  c.fit([ ...circle([0,0,0],1,80),...circle([0,rear,0],1,34),
-    ...circle([left,front,0],0,32),...circle([head,rear,0],0,23),
-    [left,front,-85],[0,front,-85],[0,rear,-85],[head,rear,-85],[left,front,40],[right,front,40] ]);
-  const {pin,line,tube}=c;
-  const {warm,cool,flame}=reservoirTint(path);
-  const bore=(a,b,y,r,col,fill,alpha)=>tube([a,y,0],[b,y,0],0,r,r,col,fill,alpha);
-  function crank(theta,x,y,tone) {
-    const web=y+(y===rear?9:-9), u=-r*Math.cos(theta), z=r*Math.sin(theta);
-    const A=[0,web,0], B=[u,web,z], C=[u,y,z], D=[x,y,0];
-    return `<g class="crank-link">${line([A,B],ink,13)}${line([A,B],tone,8)}
-      ${line([B,C],soft,9)}${pin(A,5,wall)}
-      ${line([C,D],paper,10)}${line([C,D],ink,6)}${line([C,D],wall,2)}
-      ${pin(C,5,tone)}${pin(D,4,tone)}</g>`;
-  }
-  const xp=-powerRod-r+2*r*g.power, xd=-displacerRod-r+2*r*g.displacer;
-  const d=left+hotGap+2*r*g.displacer, tee=right-coldGap/2;
-  const port=head+powerGap/2, bend=-73;
-  const pipe=(pts,tone,offset)=>line(pts,soft,8)+line(pts,paper,5)+c.flow(pts,tone,offset,2.4);
-  const support=line([[left,front,-85],[0,front,-85],[0,rear,-85],[head,rear,-85]],soft,3)+
-    line([[-168,front,-85],[-168,front,-26]],soft,6)+line([[-117,rear,-85],[-117,rear,-20]],soft,6)+
-    [-82,-27].map(y=>line([[-13,y,-85],[0,y,0],[13,y,-85],[-13,y,-85]],soft,2,wall)).join("");
-  const shaft=`<g class="common-shaft">${tube([0,rear+9,0],[0,front-9,0],1,6,6,ink,soft,1)}
-    ${[-82,-27].map(y=>tube([0,y-6,0],[0,y+6,0],1,11,11,soft,wall,1)).join("")}</g>`;
-  const power=bore(head,-104,rear,powerBore,soft,wall,.22)+bore(head,xp-8,rear,powerBore,cold,cold,cool)+
-    bore(xp-8,xp+7,rear,powerBore-1,ink,wall,.94)+crank(g.angle,xp,rear,cold);
-  const displacer=bore(left,right,front,displacerBore,soft,wall,.2)+
-    bore(left,d,front,26,hot,hot,warm)+bore(d,d+96,front,25,ink,wall,.94)+bore(d+96,right,front,26,cold,cold,cool)+
-    line([[d+96,front,0],[xd,front,0]],ink,4)+pin([right,front,0],5,wall)+
-    crank(g.angle+path.lead*Math.PI/180,xd,front,hot);
-  const duct=`<g class="transfer-duct">${pipe([[port,rear+powerBore,0],[port,bend,0],[tee,bend,0],[tee,front,38],[tee,front,26]],cold,-g.powerMass*2.5)}
-    ${pipe([[left+hotGap/2,front,26],[left+hotGap/2,front,38],[tee,front,38]],hot,-g.hotMass*2.2)}
-    ${pin([tee,front,38],4,cold)}
-    ${matrix(c,path,g,6,i=>[-237+i*6,front,32],i=>[-237+i*6,front,44])}</g>`;
-  const x=left+15, lamp=tube([x,front,-85],[x,front,-74],2,22,17,soft,wall,1)+
-    line([[x,front,-74],[x,front,-63]],ink,4)+line([[x-8,front,-63],[x,front,-63+26*flame],[x+9,front,-62],[x-8,front,-63]],hot,3,hot,'class="flame"');
-  const model=support+c.order([[[0,rear,0],power],[[0,-45,0],shaft],[[0,0,0],wheel(c,0,0,77,g.angle,path.inertia,true)],
-    [[0,front,0],displacer]])+duct+lamp;
-  return {c,model:`<g class="gamma-engine">${model}</g>`,notes:callout(c,233,"Gas duct",[tee,bend,0]),labels:[["Hot end · "+path.hot+" K",hot],["Power piston · "+path.cold+" K",cold],
-    ["Displacer · "+path.lead+"° lead",hot],["Flywheel · "+Math.round(g.rpm)+" rpm"]]};
-}
-
 function ideal(f) {
   const {gas:g,path:p,leg}=f, driven=p.drive==="wheel", a=g.angle;
   const end=driven ? -169:-103, head=-252, y=14;
@@ -130,7 +84,7 @@ function ideal(f) {
 
 export function stirlingSpace(frame) {
   const {drive}=frame.path;
-  return drive==="pancake" ? pancakeSpace(frame) : drive==="gamma" ? gamma(frame) : ideal(frame);
+  return drive==="pancake" ? pancakeSpace(frame) : drive==="gamma" ? gammaSpace(frame) : ideal(frame);
 }
 
 export function pistonSpace(f,four) {

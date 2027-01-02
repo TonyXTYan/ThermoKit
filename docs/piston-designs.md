@@ -19,18 +19,18 @@ the return trip.
 
 The [Cambridge Hands-On Science demonstration][chaos] uses a mug to heat a
 gamma engine. ThermoKit shows the same division of jobs with a horizontal
-heated tube and a separate parallel power cylinder. The [University of
+heated tube and a separate power cylinder. The [University of
 Minnesota ME 4053 design brief][beta] illustrates a beta alternative with
 two connecting rods on a common crankshaft. Either arrangement can use
 one flywheel. The [MathWorks gamma example][mathworks] connects both sliders
 to a single flywheel with the two cranks set a quarter-turn apart.
 
-The blue and orange crank arms are fixed to opposite ends of a common
-shaft. The shaft runs through two bearings and one flywheel. Each arm has
-a short outboard pin so the connecting rod can pass the centre of the shaft
-without striking it. The dashed centreline in the fixed cutaway shows the
-shaft behind the spokes. The lead slider represents re-indexing one crank
-arm on the shaft between runs. Both arms turn at the same angular speed.
+Both cylinders of the gamma drawing point at the shaft. The blue and orange
+rods end on two pins at the hub of one flywheel. The power cylinder is tilted by
+40°, which puts its head right above the cold end of the displacer tube. One
+straight pipe joins them. The lead slider represents moving one pin round the hub
+between runs. It sets the timing of the two strokes, so the angle between the
+pins is the lead less the tilt.
 
 ### Follow one gamma revolution
 
@@ -68,17 +68,19 @@ carried by the mass crossing between zones.
 **Pancake** in the Stirling lab has the same parts in another shape. The
 chamber is wide and flat, so a large area of each plate meets the air. The
 displacer is a loose disc between a hot plate below and a cold plate above.
-Air passes round its edge. A short pipe joins the cold side to the power cylinder.
+Air passes round its edge. The power cylinder stands on the cold plate and is open to the cold air below.
 
 Its [calculation](../js/pancake.js) calls the gamma model with other sizes, so
 the pressure law above holds here too. The displacer sweeps about 46 times the
 volume of the power piston. The expansion ratio is therefore close to 1,
 which suits a small difference in temperature.
 
-The power cylinder lies on its side and the displacer hangs below the shaft.
-Their directions differ by a quarter-turn. With a lead of 90° one crankpin can
-therefore carry both rods. Any other lead needs two pins. Flat looks straight along
-the shaft, so the parts line up as in Isometric and Perspective.
+[Animated Engines][ltd] describes the usual arrangement. The power cylinder is
+mounted on the top plate, on the other side of the flywheel from the displacer
+rod, and its rod goes to a crank on that side. The drawing follows it. The
+power cylinder is right under the shaft in front of the wheel, and the
+displacer rod rises through the middle of the plate behind it. Flat looks
+straight along the shaft, so the parts line up as in Isometric and Perspective.
 
 ## Carnot and the reversible limit
 
@@ -177,6 +179,7 @@ ThermoKit uses its own diagrams and calculations.
 [chaos]: https://github.com/Cambridge-Hands-On-Science/Experiments/blob/86d0cee0a1fdd5dac68ec9d8f43e0262f6b6fc9b/Experiments/Engineering/Engines.md
 [beta]: https://github.com/chenshuo-aiden-wang/Stirling_Flywheel_Analysis/blob/7c394ad9283969d470fd4269057fae054694c0c9/project_folder/Project01_StirlingEngine_description.pdf
 [ideal]: https://github.com/mtsn-lab/me40/blob/558d1216a7922c5a2f353de24a097a6d486fd7a4/scripts/stirlingCycleAir.ipynb
+[ltd]: https://animatedengines.com/ltdstirling.html
 [otto]: https://github.com/mtsn-lab/me40/blob/558d1216a7922c5a2f353de24a097a6d486fd7a4/scripts/ottoCycle.ipynb
 [diesel]: https://github.com/mtsn-lab/me40/blob/558d1216a7922c5a2f353de24a097a6d486fd7a4/scripts/dieselCycle.ipynb
 [carnot]: https://github.com/openstax/osbooks-university-physics/blob/12ebc76dc68a2026b8f6a7b876234d438568836d/modules/m58406/index.cnxml
