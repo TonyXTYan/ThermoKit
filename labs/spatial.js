@@ -8,7 +8,6 @@ import { particleCount, position } from "./particles.js";
 import { ramjetSpace, burnerSpace, turbineSpace } from "./jet-space.js";
 import { heightFor, isoHeight, dial, scale, ownDial, ownPort, gasHeat } from "./chamber.js";
 import { energyBands } from "./energy-bands.js";
-import { contactSpace } from "./contact.js";
 import { units } from "./units.js";
 
 
@@ -83,7 +82,7 @@ const solids = { engines:f=>pistonSpace(f,false), "four-stroke":f=>pistonSpace(f
   vortex:vortexSpace, "staged-combustion":rocketSpace, race:raceSpace };
 export const isSolid = name => Object.hasOwn(solids,name);
 export function spatial(demo,frame,movable=false) {
-  const render={ temperature:contactSpace, stirling:stirlingSpace, ...solids }[demo.name] ?? gasSpace;
+  const render={ stirling:stirlingSpace, ...solids }[demo.name] ?? gasSpace;
   const {c,model,labels,description,spots,notes:extra="",own}=render(frame,movable);
   frame.report?.(spots,c.pt);
   const notes=labels.map(([value,tone],i)=>label(i%2?497:13,i<2?22:304,value,tone,19,i%2?"end":"start")).join("");

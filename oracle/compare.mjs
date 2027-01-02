@@ -18,6 +18,9 @@ import { staged } from "../js/staged.js";
 import { rankine, refrigeration } from "../js/fluids.js";
 import { vortex } from "../js/vortex.js";
 import { contact } from "../js/contact.js";
+import { settling } from "../js/heat-flow.js";
+import { energy, capacity, entropy, substances } from "../js/bodies.js";
+import { gain, tails, backwards } from "../js/chances.js";
 
 import { einstein } from "../js/entropy.js";
 import { mixingEntropy, volumeGain } from "../js/mixing.js";
@@ -54,7 +57,7 @@ export const models = ["ideal-gas","first-law","carnot","engines","four-stroke",
   "stirling","brayton","combustion","ramjet","staged-combustion","rankine",
   "refrigeration","vortex","stirling","temperature",
   "entropy","mixing","boltzmann","brownian","ising","quantum","radiation","phases","lattice","feedback","bosons","mixing","stirling","stirling",
-  "stirling","stirling","stirling","first-law","first-law","first-law","race","ramjet","brayton"];
+  "stirling","stirling","stirling","first-law","first-law","first-law","temperature","temperature","temperature","temperature","race","ramjet","brayton"];
 
 export function fluidMatch({id,inputs}, controls) {
   if (controls.id !== id) return false;
@@ -62,7 +65,7 @@ export function fluidMatch({id,inputs}, controls) {
   return inputs.slice(0,id === 11 ? 4 : 3).every((h,i) => Math.abs(h-path.states[i].h) < 1e-9);
 }
 
-const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,6,7,5,4,6];
+const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,6,7,7,3,2,6,5,4,6];
 
 // Relative error allowed in the JavaScript results. Calculation 5 is a finite
 // Simpson sum. The engines that run by themselves take fixed Runge–Kutta steps
@@ -73,8 +76,8 @@ const driven = [["gamma",.08],["pancake",4e-4],["syringes",6e-4]]; // inertia in
 
 // Zero-based columns for the flags and three-way selectors.
 const flags = {3:5, 4:0, 5:0, 7:3, 8:0};
-const choices = {1:4, 10:0};
-const dimensions = {1:3, 2:3, 3:6, 15:5, 27:5, 33:4, 34:3, 35:6};
+const choices = {1:4, 10:0, 37:0};
+const dimensions = {1:3, 2:3, 3:6, 15:5, 27:5, 33:4, 34:3, 35:6, 36:6, 37:2};
 
 export function references(csv = readFileSync(new URL("models.csv", import.meta.url),"utf8")) {
   const [header,...rows] = csv.trim().split(/\r?\n/);
@@ -87,7 +90,7 @@ export function references(csv = readFileSync(new URL("models.csv", import.meta.
     if (id in dimensions) assert.ok([2,3].includes(values[dimensions[id]]),"Invalid dimension on line "+(i+2));
     if (id in flags) assert.ok([0,1].includes(values[flags[id]]),"Invalid flag on line "+(i+2));
     if (id in choices) assert.ok([0,1,2].includes(values[choices[id]]),"Invalid selector on line "+(i+2));
-    if (id === 36) assert.ok([0,1,2,3].includes(values[0]),"Invalid engine on line "+(i+2));
+    if (id === 40) assert.ok([0,1,2,3].includes(values[0]),"Invalid engine on line "+(i+2));
     if (id === 24) assert.ok([0,1,2,3,4].includes(values[2]),"Invalid neighbour count on line "+(i+2));
     assert.ok(values.slice(arity[id-1],7).every(x => x === 0),"Nonzero padding on line "+(i+2));
     return {id, inputs:values.slice(0,7), expected:values.slice(7), label:models[id-1]+" line "+(i+2)};
@@ -219,7 +222,7 @@ export function javascript({id,inputs}) {
       const [drive,inertia] = driven[id-30];
       return opening(drive,{hot:a,cold:b,lead:c,recovery:d,load:e,push:f,film:g,inertia},2880);
     }
-    case 36: {
+    case 40: {
       const [name,setting] = [["stirling","regenerator"],["otto","compression"],["diesel","squeeze"],["brayton","pressure"]][a];
       const {q,w,efficiency} = entrant(name,{hot:b,cold:c,quality:d,[setting]:e});
       return [q,w,efficiency];
@@ -236,11 +239,27 @@ export function javascript({id,inputs}) {
       const {T,Q,W} = process(state(1,a,b,g),"leaky",c,{seconds:d,conductance:e,room:f});
       return [T,Q,W];
     }
+    case 36: {
+      const tau = settling(e,g/2*R*c,g/2*R*d), {ta,tb,ds} = contact({ta:a,tb:b,na:c,nb:d,dim:g},-Math.expm1(-f/tau));
+      return [ta,tb,ds];
+    }
     case 37: {
+      const key = ["helium","nitrogen","copper"][a];
+      return [energy(key,b,c),capacity(key,b,c),entropy(key,b,c)-entropy(key,300,c)];
+    }
+    case 38: {
+      assert.equal(a,substances.magnets.gap);
+      return [energy("magnets",b),capacity("magnets",b),entropy("magnets",b)];
+    }
+    case 39: {
+      const {on,back} = tails(a,b,c,d);
+      return [on-back,backwards(e,a,b,c,d),gain(f,b)/gain(f,a)];
+    }
+    case 41: {
       const {thrust,kept} = engine(a,{heat:b,recovery:c});
       return [thrust,dragOf(a,d),kept];
     }
-    case 38: {
+    case 42: {
       const it = built({ratio:c,compressor:d,turbine:e,vane:"open"}), P = pressed(it,a,b);
       return [P/1e5,b*squeezed(it,a,b)/1e6,b*given(it,a,P,f).work/1e6];
     }

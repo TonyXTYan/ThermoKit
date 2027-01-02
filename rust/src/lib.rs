@@ -130,9 +130,21 @@ pub fn evaluate(id: u32, p: [f64; 7]) -> Output {
         33 => gas::by_hand(a, b, c, d, dim(e)?, f, g),
         34 => gas::sudden_load(a, b, c, dim(d)?, e, f),
         35 => gas::leaky_stroke(a, b, c, d, e, f, dim(g)?),
-        36 => cycles::race(a, b, c, d, e),
-        37 => flow::ramjet_flight(a, b, c, d),
-        38 => flow::shaft(a, b, c, d, e, f),
+        36 => gas::contact_in_time(a, b, c, d, e, f, dim(g)?),
+        37 => {
+            let body = match a {
+                0.0 => gas::Body::Monatomic,
+                1.0 => gas::Body::Nitrogen,
+                2.0 => gas::Body::Copper,
+                _ => return Err("unknown body"),
+            };
+            gas::body(body, b, dim(c)?)
+        }
+        38 => gas::magnets(a, b),
+        39 => gas::hits(a, b, c, d, e, f),
+        40 => cycles::race(a, b, c, d, e),
+        41 => flow::ramjet_flight(a, b, c, d),
+        42 => flow::shaft(a, b, c, d, e, f),
         _ => Err("unknown model id"),
     }
 }

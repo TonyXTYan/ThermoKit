@@ -61,12 +61,7 @@ function checkSystemFrame(run) {
     assert.equal(path.cycle, demo.name);
     assert.ok(demo.phases[leg], label);
   }
-  if (demo.name === "temperature") {
-    assert.ok(Math.abs(gas.ua + gas.ub - path.states[0].ua - path.states[0].ub) < 1e-8);
-    assert.ok(gas.ds >= 0);
-    assert.equal(info.heading, "Entropy change");
-    assert.ok(summary.includes(gas.eq.toFixed(1)+" K"));
-  } else if (demo.name === "race") {
+  if (demo.name === "race") {
     for (const it of path.entrants) {
       assert.ok(Math.abs(it.work + it.waste - path.heat) < 1e-9 && it.lost > -1e-6, label);
       assert.ok(summary.includes(it.runs ? (100*it.efficiency).toFixed(1)+"%" : "Stalled"));
