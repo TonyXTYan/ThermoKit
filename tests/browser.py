@@ -1198,6 +1198,20 @@ with sync_playwright() as playwright:
         assert "H =" in page.text_content("#chart")
         # The equation and the readings go with the plot in every lab, Carnot too.
         assert "Flow work" in page.inner_text("#readings") and "PV" in page.text_content("#equation").replace(" ", "")
+    # Pressing an engine of the race tunes it, in the picture and on the plot.
+    page.goto(address + "#race?play=off&t=4")
+    page.wait_for_selector("#stage .race-lane", state="attached")
+    assert page.is_visible("#compression") and "60.2%" in page.inner_text("#compare")
+    page.click("#chart [data-entrant=rankine] text")
+    assert page.is_visible("#boiler") and not page.locator("#compression").is_visible()
+    lane = page.locator("#stage [data-entrant=diesel]").bounding_box()
+    page.mouse.click(lane["x"] + lane["width"]/2, lane["y"] + lane["height"]/3)
+    assert page.is_visible("#squeeze") and page.locator("#stage .race-lane.picked[data-entrant=diesel]").count() == 1
+    page.fill("#hot", "700")
+    assert "Stalled" in page.inner_text("#compare")
+    for plot in ("sweep", "size", "split"):
+        page.click(f"#{plot}-view")
+        assert page.is_visible("#chart .race-plot")
     # A kept curve stays while a setting changes, and goes when it is let go.
     page.goto(address + "#engines?plot=pv&play=off&t=1.4")
     page.wait_for_selector("#keep-curve")
