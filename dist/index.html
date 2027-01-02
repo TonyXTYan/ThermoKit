@@ -546,8 +546,8 @@ main .stage.flow { position:relative; top:0 }
 @media(max-width:700px) { #across-title { display:none } #across button { padding:0 7px; font-size:12px } }
 
 /* Curves against time, and the readings that switch them on. */
-:root,[data-theme="dark"] { --trace-heat:#ff7b72; --trace-friction:#b794f6; --trace-coil:#f38bc4; --trace-electric:#5fd38d; --trace-wheel:#e5cf4f; --trace-share:#56d0c8 }
-[data-theme="light"] { --trace-heat:#c2302a; --trace-friction:#7446c4; --trace-coil:#b8307c; --trace-electric:#1b7f45; --trace-wheel:#7d6a00; --trace-share:#0b7a74 }
+:root,[data-theme="dark"] { --trace-heat:#ff7b72; --trace-friction:#b794f6; --trace-coil:#f38bc4; --trace-electric:#5fd38d; --trace-wheel:#e5cf4f; --trace-share:#56d0c8; --fog:#e3eef6 }
+[data-theme="light"] { --trace-heat:#c2302a; --trace-friction:#7446c4; --trace-coil:#b8307c; --trace-electric:#1b7f45; --trace-wheel:#7d6a00; --trace-share:#0b7a74; --fog:#86a9c2 }
 dl>div:has(.switch) { position:relative }
 .switch { min-height:0; padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; display:inline-flex; align-items:center; gap:8px }
 .switch::after { content:""; position:absolute; inset:0; cursor:pointer }
@@ -2887,7 +2887,7 @@ function engineOf(p) {
 }
 
 function pathOf(engine, rows, stopped, number, ideal, kicked) {
-  const { rig, set } = engine, m = rows[0][col.hotAir]+rows[0][col.coldAir], last = rows.length-1, end = 4*last/n;
+  const { rig, set } = engine, m = rows[0][col.hotAir]+rows[0][col.coldAir], last = rows.length-1, end = stopped===null ? 4*last/n : 4*stopped/turn;
   const lag = rig.alpha ? set.lead*Math.PI/360 : 0;
   const low = Math.min(...rows.map(y => y[col.matrix])), entropy = (y,q) => {
     // Of both spaces, by the temperature of each and the one pressure.
@@ -2932,6 +2932,8 @@ function pathOf(engine, rows, stopped, number, ideal, kicked) {
 
 // Whether a state can be that of an engine: finite, with air in both spaces.
 // The hottest and the coldest wall, in K, that each engine stands before it breaks.
+// No two parts are the same: each breaks up to `scatter` kelvin from there.
+const scatter = 10;
 const limits = { gamma:[1600,200], pancake:[1000,200], syringes:[1000,200] };
 // Where the wheel stands at first: just past dead centre, in degrees. The air has a
 // short lever there, so its pressure can rise before the wheel gives way.
@@ -2985,18 +2987,22 @@ class LiveEngine {
   get standing() { return this.stalled && this.t>=this.path.end; }
   // Near standstill the wheel can stand, give way and swing back. `loose` is then its
   // angle and speed with the state of the air, followed in time by `rock`.
-  #loosen(y, angle, speed=0) {
-    this.loose = { y, angle, speed, calm:0, track:[] };
+  // `from` is where the balance of this turn starts: the energy of the wheel and the angle.
+  #loosen(y, angle, from = { kinetic:y[col.kinetic], angle }) {
+    this.loose = { y, angle, speed:0, calm:0, track:[], from };
     this.#show();
   }
   // What the plots and the drawing see of it: a turn that has come this far.
   #show() {
     const { y, angle, speed } = this.loose, last = Math.max(1,Math.round(angle*n/turn));
     this.turn = { rows:Array(last+1).fill(y.slice()), path:null, stopped:false, after:y };
-    const path = this.turn.path = pathOf(this.engine,this.turn.rows,speed ? null : 0,this.number,this.reference,this.kicked), at = path.at;
-    path.end = 4*angle/turn;
+    const path = this.turn.path = pathOf(this.engine,this.turn.rows,angle,this.number,this.reference,this.kicked), at = path.at;
+    path.stopped = !speed;
     path.meanRpm = path.minRpm = path.maxRpm = Math.abs(speed)*60/turn;
     path.at = t => ({ ...at(t), rpm:path.meanRpm });
+    const { rig, set } = this.engine, { from } = this.loose, room = a => { const q = geometry(rig,set.lead,a); return q.hot+q.cold; };
+    path.budget.work = y[col.gasWork]-rig.outside*(room(angle)-room(from.angle));
+    path.budget.wheel = y[col.kinetic]-from.kinetic-this.kicked;
     this.t = path.end;
   }
   #rock(seconds) {
@@ -3016,6 +3022,7 @@ class LiveEngine {
         this.marks.push([this.before,++this.number]);
         this.kicked = 0;
         for (const i of totals) y[i] = 0;
+        w.from = { kinetic:y[col.kinetic], angle:0 };
         if (w.speed>1.5*least) {
           // It has come round with some speed. From here it goes turn by turn.
           const start = y;
@@ -3198,8 +3205,8 @@ class LiveEngine {
   // A flame or ice held to a wall, and a pad on the rim. The engine goes on from there.
   touch({ hot=this.heat.hot, cold=this.heat.cold, braked=this.braked }) {
     const [most,least] = limits[this.params.drive], [hotKey,coldKey] = keys[this.params.drive];
-    hot = Math.round(Math.min(most-this.params[hotKey],Math.max(0,hot)));
-    cold = Math.round(Math.max(least-this.params[coldKey],Math.min(0,cold)));
+    hot = Math.round(Math.min(most+scatter-this.params[hotKey],Math.max(0,hot)));
+    cold = Math.round(Math.max(least-scatter-this.params[coldKey],Math.min(0,cold)));
     if (hot===this.heat.hot && cold===this.heat.cold && braked===this.braked) return false;
     this.heat = { hot, cold };
     this.braked = braked;
@@ -3294,7 +3301,7 @@ class LiveEngine {
         const { rows } = this.turn, y = Float64Array.from(rows.at(-1)), angle = this.path.end*turn/4;
         this.#record();
         y[col.kinetic] = 0;
-        this.#loosen(y,angle);
+        this.#loosen(y,angle,{ kinetic:rows[0][col.kinetic], angle:0 });
         return this.#rock(seconds);
       }
       this.#next();
@@ -3415,7 +3422,7 @@ class RunningMap {
   }
 }
 
-return {flick, settingKeys, engineOf, limits, parked, traced, swings, LiveEngine, torques, kicksNeeded, RunningMap};
+return {flick, settingKeys, engineOf, scatter, limits, parked, traced, swings, LiveEngine, torques, kicksNeeded, RunningMap};
 })();
 // js/entropy.js
 const module16 = (() => {
@@ -3673,6 +3680,18 @@ const { label, stroke, hot, ink, soft, round } = module17;
 
 const ticks = ([a,b]) => Array.from({length:5},(_,i)=>a+(b-a)*i/4);
 const tick = v => String(+v.toPrecision(4)).replace("-", "−");
+// The numbers that a plot draws, in its own units: run `draw` and note every curve and
+// point that goes through these axes. Null if it draws no curve.
+let noted = null;
+function plotted(draw) {
+  noted = [];
+  const all = noted;
+  try { draw(); } finally { noted = null; }
+  const drawn = all.find(plot => plot.curves.length);
+  if (!drawn) return null;
+  const plain = label => label.replace(/<[^>]*>/g,"").replace(" · 0 = latest","");
+  return { columns:["curve",plain(drawn.xlabel),plain(drawn.ylabel)], rows:[...drawn.curves.flatMap((points,i) => points.map(([x,y]) => [i+1,x,y])),...drawn.dots.map(([x,y]) => ["point",x,y])] };
+}
 function axes({x:xs,y:ys,xlabel,ylabel,xticks=ticks(xs),yticks=ticks(ys),title="",value="",xtickLabel=tick,ytickLabel=tick}) {
   const x = v => round(79+410*(v-xs[0])/(xs[1]-xs[0]));
   const y = v => round(258-218*(v-ys[0])/(ys[1]-ys[0]));
@@ -3682,10 +3701,12 @@ function axes({x:xs,y:ys,xlabel,ylabel,xticks=ticks(xs),yticks=ticks(ys),title="
     + stroke("M79 40V258H489","var(--edge)",1.4)
     + label(284,307,xlabel,ink,18)
     + '<g transform="translate(16 149) rotate(-90)">'+label(0,0,ylabel,ink,18)+'</g>';
+  const note = noted && { xlabel:String(xlabel), ylabel:String(ylabel), curves:[], dots:[] };
+  if (note) noted.push(note);
   const curve = (points,colour=hot,width=3,attr="") => points.length
-    ? stroke("M"+points.map(([a,b])=>x(a)+" "+y(b)).join("L"),colour,width,"none",attr) : "";
+    ? (note?.curves.push(points),stroke)("M"+points.map(([a,b])=>x(a)+" "+y(b)).join("L"),colour,width,"none",attr) : "";
   const dot = (a,b,colour=hot,r=5) =>
-    `<circle cx="${x(a)}" cy="${y(b)}" r="${r}" fill="${colour}" stroke="var(--paper)" stroke-width="1.5"/>`;
+    (note?.dots.push([a,b]),"")+`<circle cx="${x(a)}" cy="${y(b)}" r="${r}" fill="${colour}" stroke="var(--paper)" stroke-width="1.5"/>`;
   return {x,y,grid,curve,dot};
 }
 
@@ -3697,7 +3718,7 @@ function timeAxis([lo,hi],xlabel) {
     xtickLabel:v=>tick(round(lo>0 ? v-hi : v)) };
 }
 
-return {axes, timeAxis};
+return {plotted, axes, timeAxis};
 })();
 // labs/entropy.js
 const module19 = (() => {
@@ -8081,7 +8102,8 @@ function gammaSpace(f) {
   const rpm = rpmText(g.rpm,4);
   const notes = callout(c,13,96,"Air pipe",[port-5,y,(low[2]+high[2])/2])+callout(c,13,flat ? 128 : 126,"Displacer",[near+24,middle,body-4]);
   const spots = { hot:[hotSpot,middle,0], cold:[coldSpot,middle,0], power:along((crown+head)/2), regenerator:[(near+far)/2,middle,0],
-    source:[lamp,middle,ground+34], sink:[right,middle,-displacerBore], work:[0,4,0], rim };
+    source:[lamp,middle,ground+34], sink:[right,middle,-displacerBore], work:[0,4,0], rim,
+    torch:[left+38,middle,-displacerBore], ice:along((head+mouth)/2,-powerBore) };
   return { c, model, notes, spots, labels:[["Power piston · "+path.cold+" K",cold],["Flywheel · "+rpm,ink],["Hot end · "+path.hot+" K",hot],["Displacer lead · "+path.lead+"°",ink]],
     description:`Gamma Stirling engine. Displacer leads the power piston by ${path.lead}°. One shared flywheel at ${rpm.trim()}. Hot end ${path.hot} K, cold end ${path.cold} K` };
 }
@@ -8209,7 +8231,8 @@ function pancakeSpace(f) {
   const across = (cuts.length ? cuts : [bearing-.6,bearing+.6]).map(a => [c.pt(spot(a,chamber,0))[0],a]).sort((p,q) => p[0]-q[0]).map(([,a]) => a);
   const seen = (R,z,right) => spot(across.at(right ? -1 : 0),cuts.length ? R : chamber,z);
   const spots = { hot:seen(52,(floor+low)/2), cold:seen(66,(high+roof)/2), power:[0,middle,(head+3+xp-crown)/2], regenerator:seen(displacer-32,(low+high)/2),
-    source:seen(chamber-12,(base+floor)/2), sink:seen(chamber-12,(roof+top)/2,true), work:[0,4,0], rim };
+    source:seen(chamber-12,(base+floor)/2), sink:seen(chamber-12,(roof+top)/2,true), work:[0,4,0], rim,
+    torch:flat ? [0,middle+chamber*.7,base] : spot(bearing+.75,chamber,(base+floor)/2), ice:flat ? [0,middle-chamber*.6,top] : spot(bearing-1.3,chamber*.66,top), tilt:flat ? 38 : 7 };
   return { c, model, notes, spots, labels:[["Displacer lead · "+path.lead+"°",ink],["Flywheel · "+rpm,ink],["Hot plate · "+path.hot+" K",hot],["Cold plate · "+path.cold+" K",cold]],
     description:`Pancake Stirling engine. Hot plate ${path.hot} K below, cold plate ${path.cold} K above. Displacer leads the power piston by ${path.lead}°. Flywheel at ${rpm.trim()}` };
 }
@@ -8292,7 +8315,8 @@ function syringeSpace(f) {
     (flat ? callout(c,13,268,"Flame",[lamp-12,front+13,0],"above") : "");
   const face = travel => -rod-r+2*r*travel-plunger;
   const spots = { hot:[(closed+face(g.displacer))/2,front,0], cold:[(closed+face(g.power))/2,behind,0], regenerator:[bend,middle,0],
-    source:[lamp,front,ground+34], sink:[closed+40,behind,0], work:[0,4,0], rim };
+    source:[lamp,front,ground+34], sink:[closed+40,behind,0], work:[0,4,0], rim,
+    torch:[closed+34,front,flat ? 0 : -bore], ice:[closed+44,behind,bore] };
   return { c, model, notes, spots, labels:[["Cold syringe · "+path.cold+" K",cold],["Flywheel · "+rpm,ink],["Hot syringe · "+path.hot+" K",hot],["Hot piston lead · "+path.lead+"°",ink]],
     description:`Stirling engine made of two glass syringes. Hot syringe ${path.hot} K, cold syringe ${path.cold} K. The hot piston leads by ${path.lead}°. Flywheel at ${rpm.trim()}` };
 }
@@ -14058,8 +14082,81 @@ function explain(key, p) {
 
 return {explain};
 })();
-// labs/keep.js
+// labs/hand-tools.js
 const module116 = (() => {
+const { ink, soft, wall, paper, hot } = module17;
+
+// What a hand holds to an engine: a blowtorch to its hot wall, and dry ice to its cold
+// one. They are drawn on the page over the engine, where (x, y) is the spot they touch.
+// `level` goes from 0 to 1 as they come and go, and `time` in seconds moves them.
+const f = n => Number(n.toFixed(1));
+const noise = (i,k) => { const v = Math.sin(i*91.7+k*47.3)*24634.6345; return v-Math.floor(v); };
+const wave = (time, i) => Math.sin(time*(23+7*i)+i*2.1)*.5+Math.sin(time*(41+5*i)+i)*.5;
+
+const gradients = `<defs>
+  <radialGradient id="tool-glow"><stop offset="0" stop-color="#fff1c9" stop-opacity=".95"/><stop offset=".35" stop-color="#ffb04d" stop-opacity=".75"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient>
+  <radialGradient id="tool-fog"><stop offset="0" stop-color="var(--fog)" stop-opacity=".75"/><stop offset=".55" stop-color="var(--fog)" stop-opacity=".32"/><stop offset="1" stop-color="var(--fog)" stop-opacity="0"/></radialGradient>
+  <linearGradient id="tool-flame" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#4f8dff" stop-opacity=".95"/><stop offset=".4" stop-color="#7cc4ff" stop-opacity=".85"/><stop offset=".72" stop-color="#ffb04d" stop-opacity=".8"/><stop offset="1" stop-color="#ff6a2b" stop-opacity="0"/></linearGradient>
+</defs>`;
+
+// The torch comes in from the lower right, `tilt` degrees below level. Along its own line the nozzle is at 46 and
+// the flame reaches back to the wall at 0.
+function torch(x, y, tilt, level, time) {
+  const away = (1-level)*70, roar = level*(1+.09*wave(time,1)), long = 50*roar, high = 11*roar*(1+.12*wave(time,2));
+  const tongue = (l, h, sway) => `M46 ${f(-h*.45)}C${f(46-l*.35)} ${f(-h)} ${f(46-l*.7)} ${f(-h*.7+sway)} ${f(46-l)} ${f(sway)}C${f(46-l*.7)} ${f(h*.7+sway)} ${f(46-l*.35)} ${f(h)} 46 ${f(h*.45)}Z`;
+  const sparks = Array.from({length:7},(_,i) => {
+    const age = (time*(1.6+noise(i,1))+noise(i,2))%1, angle = Math.PI*(.62+.9*noise(i,3)), far = 10+46*age;
+    return `<circle cx="${f(far*Math.cos(angle))}" cy="${f(far*Math.sin(angle)*.8)}" r="${f(1.9*(1-age)+.3)}" fill="#ffc069" opacity="${f(level*(1-age))}"/>`;
+  }).join("");
+  return `<g class="blowtorch" transform="translate(${f(x)} ${f(y)}) rotate(${tilt})">
+    <circle r="${f(25*roar)}" fill="url(#tool-glow)" opacity="${f(.85*level)}"/>
+    <path d="${tongue(long+6,high*1.35,2*wave(time,3))}" fill="url(#tool-flame)" opacity=".7"/><path d="${tongue(long*.62,high*.62,wave(time,4))}" fill="#dff1ff" opacity="${f(.9*level)}"/>${sparks}
+    <g transform="translate(${f(away)} 0)" opacity="${f(level)}" stroke="${ink}" stroke-width="2" stroke-linejoin="round">
+      <path d="M46 -7L56 -5V5L46 7Z" fill="${soft}"/><path d="M56 -4H84V4H56Z" fill="${wall}"/>
+      <path d="M82 -8H96V8H82Z" fill="${soft}"/><rect x="96" y="-14" width="58" height="28" rx="9" fill="${hot}"/><path d="M110 -14V14M140 -14V14" fill="none" stroke-width="1.5"/>
+      <path d="M86 8L80 22H89L94 8Z" fill="${wall}"/></g></g>`;
+}
+
+// Carbon dioxide goes from solid to gas and chills the damp air to fog. Cold fog is
+// heavy, so it rolls off the block and sinks.
+function dryIce(x, y, level, time) {
+  const puffs = (from, count, wide, up) => Array.from({length:count},(_,k) => {
+    const i = from+k, age = (time*(.3+.2*noise(i,1))+noise(i,2))%1, side = noise(i,3)<.5 ? -1 : 1, reach = wide*(.25+.75*noise(i,4));
+    const px = side*(13*noise(i,5)+reach*age**.7)+4*Math.sin(time*1.7+i), py = -14*noise(i,6)-up*Math.sin(Math.PI*Math.min(1,age*1.6))*(.4+noise(i,7))+84*age**2*(.5+.7*noise(i,8));
+    return `<circle cx="${f(px)}" cy="${f(py)}" r="${f(11+33*age)}" fill="url(#tool-fog)" opacity="${(level*Math.min(1,age*7)*(1-age)**1.1).toFixed(2)}"/>`;
+  }).join("");
+  const drop = (1-level)*-34;
+  return `<g class="dry-ice" transform="translate(${f(x)} ${f(y)})">${puffs(0,20,90,12)}
+    <g transform="translate(0 ${f(drop)})" opacity="${f(Math.min(1,level*1.4))}" stroke="${ink}" stroke-width="1.6" stroke-linejoin="round">
+      <path d="M-17 -15L3 -21L19 -14L-1 -7Z" fill="#f6fbff"/><path d="M-17 -15L-1 -7V5L-17 -3Z" fill="#cfe3f0"/><path d="M19 -14L-1 -7V5L19 -2Z" fill="#b3d0e3"/>
+      <path d="M-9 -15L0 -11M3 -17L9 -13M-12 -8L-7 -5M6 -5L13 -8" fill="none" stroke="#ffffff" stroke-width="1.2"/></g>${puffs(40,26,112,20)}</g>`;
+}
+
+// How near a wall is to breaking, `share` from 0 to 1: it glows, or frost grows on it.
+function glow(x, y, share, time) {
+  return `<circle class="wall-glow" cx="${f(x)}" cy="${f(y)}" r="${f(22+30*share+2*share*wave(time,5))}" fill="url(#tool-glow)" opacity="${(.75*share).toFixed(2)}"/>`;
+}
+function frost(x, y, share) {
+  const stars = Array.from({length:Math.round(16*share)},(_,i) => {
+    const angle = 2*Math.PI*noise(i,11), far = 34*Math.sqrt(noise(i,12)), size = 2.5+3.5*noise(i,13), u = x+1.3*far*Math.cos(angle), v = y+.7*far*Math.sin(angle);
+    return [0,1,2].map(k => { const a = k*Math.PI/3+noise(i,14); return `M${f(u-size*Math.cos(a))} ${f(v-size*Math.sin(a))}L${f(u+size*Math.cos(a))} ${f(v+size*Math.sin(a))}`; }).join("");
+  }).join("");
+  return `<g class="wall-frost" fill="none" stroke-linecap="round"><path d="${stars}" stroke="${paper}" stroke-width="3" opacity=".5"/><path d="${stars}" stroke="var(--fog)" stroke-width="1.3"/></g>`;
+}
+
+function handTools({ torch:hotSpot, ice, tilt=38 }, at, { heat=0, chill=0, hotShare=0, coldShare=0, time=0 }) {
+  if (!(heat || chill || hotShare || coldShare)) return "";
+  const [x,y] = at(hotSpot), [u,v] = at(ice);
+  return `<g class="hand-tools" pointer-events="none">${gradients}${hotShare ? glow(x,y,hotShare,time) : ""}${coldShare ? frost(u,v,coldShare) : ""}
+    ${heat ? torch(x,y,tilt,heat,time) : ""}${chill ? dryIce(u,v,chill,time) : ""}</g>`;
+}
+
+return {handTools};
+})();
+// labs/keep.js
+const module117 = (() => {
+const { plotted } = module18;
+
 // Files that leave a lab and come back: tables, setups, pictures and films. All are
 // made in the page and nothing is sent anywhere.
 
@@ -14076,7 +14173,7 @@ const perKilogram = { P:"kPa", Pt:"kPa", v:"m3/kg", vHot:"m3/kg", vCold:"m3/kg",
 const numbers = list => (Array.isArray(list) || ArrayBuffer.isView(list)) && list.length>1 && Array.from(list).every(v => typeof v === "number");
 // The numbers behind a lab, whichever it is. A lab with a path gives the whole path.
 // A lab of chances gives its history, or the longest lists that it shows, side by side.
-function tableOf(demo, frame, end) {
+function tableOf(demo, frame, end, plot) {
   const { path } = frame;
   if (path?.at) {
     const names = Object.entries(path.at(0)).filter(([,v]) => typeof v === "number").map(([k]) => k);
@@ -14086,12 +14183,18 @@ function tableOf(demo, frame, end) {
       return { columns:["position",...names.map(named)], rows:points.map(t => { const at = path.at(t); return [t,...names.map(k => at[k])]; }) };
     }
   }
-  if (frame.history?.length>1) {
-    const list = Array.from(frame.history), names = typeof list[0] === "object" ? Object.keys(list.at(-1)).filter(k => list.some(row => typeof row[k] === "number")) : [];
+  // What the plot draws, where a lab of chances says so, or else its records.
+  const drawn = demo.stats && plot ? plotted(() => demo.pictures.chart(frame,plot)) : null;
+  if (drawn) return drawn;
+  const records = ["history","trace","splits","trials"].map(name => frame[name]).find(list => list?.length>1);
+  if (records) {
+    const list = Array.from(records), names = typeof list[0] === "object" ? Object.keys(list.at(-1)).filter(k => list.some(row => typeof row[k] === "number")) : [];
     return names.length ? { columns:["index",...names], rows:list.map((row,i) => [i,...names.map(k => row[k])]) } : { columns:["index","value"], rows:list.map((v,i) => [i,v]) };
   }
-  const lists = Object.entries(frame).filter(([,v]) => numbers(v)), long = Math.max(0,...lists.map(([,v]) => v.length)), kept = lists.filter(([,v]) => v.length===long);
-  if (kept.length) return { columns:["index",...kept.map(([k]) => k)], rows:Array.from({length:long},(_,i) => [i,...kept.map(([,v]) => v[i])]) };
+  // Lists of one length belong together. Take the largest such family.
+  const lists = Object.entries(frame).filter(([k,v]) => k !== "window" && numbers(v)), families = Object.values(lists.reduce((all,it) => ((all[it[1].length] ??= []).push(it),all),{}));
+  const kept = families.sort((a,b) => b.length-a.length || b[0][1].length-a[0][1].length)[0];
+  if (kept) return { columns:["index",...kept.map(([k]) => k)], rows:Array.from({length:kept[0][1].length},(_,i) => [i,...kept.map(([,v]) => v[i])]) };
   const single = Object.entries({...frame,...path,...frame.gas}).filter(([,v]) => typeof v === "number");
   return { columns:["name","value"], rows:single };
 }
@@ -14190,7 +14293,7 @@ function filming(look, paper, { longest = 120 } = {}) {
 return {csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming};
 })();
 // labs/app.js
-const module117 = (() => {
+const module118 = (() => {
 const { installWorkbench, readingRoles } = module0;
 const { outletLiquid } = module1;
 const { settingsLink } = module5;
@@ -14221,9 +14324,10 @@ const { cranked, tabletop } = module10;
 const { spatial } = module103;
 const { annotate, labelModes, labelSet, labelsAtFirst, frameOf } = module114;
 const { explain } = module115;
-const { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } = module116;
+const { handTools } = module116;
+const { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } = module117;
 const { kickArrow, brakePad } = module63;
-const { RunningMap, settingKeys, flick, kicksNeeded, limits } = module15;
+const { RunningMap, settingKeys, flick, kicksNeeded, limits, scatter } = module15;
 const { acrossKeys, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } = module71;
 
 const $ = selector => document.querySelector(selector);
@@ -15133,7 +15237,8 @@ function drawStage(f) {
   fitNotes();
   const part = f.live && kicked ? (performance.now()-kicked.at)/kickTime : 1;
   stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at)+(part<1 && spots?.rim ? kickArrow(spots.rim,at,part,kicked.rpm) : "")
-    +(f.live?.braked && spots?.rim ? brakePad(spots.rim,at,f.gas.angle,!standing(f.live)) : "");
+    +(f.live?.braked && spots?.rim ? brakePad(spots.rim,at,f.gas.angle,!standing(f.live)) : "")
+    +(f.live && spots?.torch ? handTools(spots,at,toolsNow(f.live)) : "");
 }
 
 function render() {
@@ -15244,12 +15349,17 @@ function useHands(elapsed, now) {
   if (Math.abs(hands.hot)<.5) hands.hot = 0;
   if (Math.abs(hands.cold)<.5) hands.cold = 0;
   const gone = broken?.live === live;
-  const changed = live.touch({ hot:gone ? 0 : hands.hot, cold:gone ? 0 : hands.cold, braked:holding.has("brake-on") });
+  // The torch and the ice come and go quickly, and the fog hangs about for a while.
+  tools.heat = eased(tools.heat,holding.has("flame-on"),elapsed,.12,.25);
+  tools.chill = eased(tools.chill,holding.has("ice-on"),elapsed,.25,1.6);
+  // What broke stays at the temperature at which it broke, until there is a new one.
+  if (gone) return tools.heat>0 || tools.chill>0 || brokenFor(live).seconds < 2.5;
+  const changed = live.touch({ hot:hands.hot, cold:hands.cold, braked:holding.has("brake-on") });
   hands.hot = Math.min(hands.hot,live.heat.hot+1);
   hands.cold = Math.max(hands.cold,live.heat.cold-1);
   if (changed) run.seek(live.t);
-  const [most,least] = limits[run.params.drive], side = live.engine.set.hot >= most ? "hot" : live.engine.set.cold <= least ? "cold" : null;
-  if (side && !gone) {
+  const [most,least] = breaksAt(live), side = live.engine.set.hot >= most ? "hot" : live.engine.set.cold <= least ? "cold" : null;
+  if (side) {
     broken = { live, at:now, side };
     holding.clear();
     live.stop();
@@ -15258,9 +15368,20 @@ function useHands(elapsed, now) {
     playback();
     return true;
   }
-  return changed || brokenFor(live)?.seconds < 2.5;
+  return changed || tools.heat>0 || tools.chill>0;
 }
-const hands = { live:null, hot:0, cold:0 };
+// Where the parts of this engine break. A new part draws its own.
+let strength = { live:null, at:[] };
+function breaksAt(live, fresh = false) {
+  if (fresh || strength.live !== live) strength = { live, at:limits[run.params.drive].map(kelvin => Math.round(kelvin+scatter*(2*Math.random()-1))) };
+  return strength.at;
+}
+const hands = { live:null, hot:0, cold:0 }, tools = { heat:0, chill:0 };
+const eased = (level, on, elapsed, come, go) => Math.min(1,Math.max(0,level+(on ? elapsed/come : -elapsed/go)));
+function toolsNow(live) {
+  const [most,least] = breaksAt(live), { hot, cold } = live.heat, { set } = live.engine, whole = broken?.live !== live;
+  return { ...tools, hotShare:whole && hot ? hot/(most-set.hot+hot) : 0, coldShare:whole && cold ? cold/(least-set.cold+cold) : 0, time:reduced.matches ? 0 : performance.now()/1000 };
+}
 function hold(button) {
   const { live } = run.frame;
   holding.set(button.id,{ began:performance.now() });
@@ -15294,7 +15415,9 @@ function kickWheel() {
   if (broken?.live === live) {
     // A new syringe first. The next press kicks.
     broken = null;
+    breaksAt(live,true);
     Object.assign(hands,{ hot:0, cold:0 });
+    live.touch({ hot:0, cold:0, braked:false });
     live.push();
     run.seek(live.t);
     playing = true;
@@ -15312,7 +15435,7 @@ function kickWheel() {
 const part = () => broken.side+" "+{ syringes:"syringe", pancake:"plate", gamma:broken.side === "hot" ? "end" : "cylinder" }[run.params.drive];
 let hinted = { key:"", words:"" }, unhinted = false;
 function kickWords() {
-  if (broken?.live === run.frame.live) return `The ${part()} shattered at ${limits[run.params.drive][broken.side === "hot" ? 0 : 1]} K. Fit a new one.`;
+  if (broken?.live === run.frame.live) return `The ${part()} shattered at ${broken.live.engine.set[broken.side]} K. Fit a new one.`;
   const p = run.params, key = JSON.stringify(p);
   if (hinted.key !== key) {
     const count = kicksNeeded(p,run.frame.live.ideal);
@@ -16027,7 +16150,7 @@ $("#record-video").onclick = () => {
 };
 $("#save-csv").onclick = () => {
   workbench.closeExport();
-  const f = run.frame, table = (f.live && liveTable(plot,{...f,params:run.params,map})) || tableOf(demo,f,run.end);
+  const f = run.frame, table = (f.live && liveTable(plot,{...f,params:run.params,map})) || tableOf(demo,{...f,params:run.params},run.end,plot);
   keep(fileName(demo.name+"-"+plotCode(),"csv"),() => new Blob([csvOf(table)],{type:"text/csv"}));
 };
 function setup() {

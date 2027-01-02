@@ -28,9 +28,10 @@ import { cranked, tabletop } from "../js/gamma.js";
 import { spatial } from "./spatial.js";
 import { annotate, labelModes, labelSet, labelsAtFirst, frameOf } from "./annotate.js";
 import { explain } from "./help.js";
+import { handTools } from "./hand-tools.js";
 import { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } from "./keep.js";
 import { kickArrow, brakePad } from "./running-gear.js";
-import { RunningMap, settingKeys, flick, kicksNeeded, limits } from "../js/live-engine.js";
+import { RunningMap, settingKeys, flick, kicksNeeded, limits, scatter } from "../js/live-engine.js";
 import { acrossKeys, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } from "./live-plots.js";
 
 const $ = selector => document.querySelector(selector);
@@ -940,7 +941,8 @@ function drawStage(f) {
   fitNotes();
   const part = f.live && kicked ? (performance.now()-kicked.at)/kickTime : 1;
   stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at)+(part<1 && spots?.rim ? kickArrow(spots.rim,at,part,kicked.rpm) : "")
-    +(f.live?.braked && spots?.rim ? brakePad(spots.rim,at,f.gas.angle,!standing(f.live)) : "");
+    +(f.live?.braked && spots?.rim ? brakePad(spots.rim,at,f.gas.angle,!standing(f.live)) : "")
+    +(f.live && spots?.torch ? handTools(spots,at,toolsNow(f.live)) : "");
 }
 
 function render() {
@@ -1051,12 +1053,17 @@ function useHands(elapsed, now) {
   if (Math.abs(hands.hot)<.5) hands.hot = 0;
   if (Math.abs(hands.cold)<.5) hands.cold = 0;
   const gone = broken?.live === live;
-  const changed = live.touch({ hot:gone ? 0 : hands.hot, cold:gone ? 0 : hands.cold, braked:holding.has("brake-on") });
+  // The torch and the ice come and go quickly, and the fog hangs about for a while.
+  tools.heat = eased(tools.heat,holding.has("flame-on"),elapsed,.12,.25);
+  tools.chill = eased(tools.chill,holding.has("ice-on"),elapsed,.25,1.6);
+  // What broke stays at the temperature at which it broke, until there is a new one.
+  if (gone) return tools.heat>0 || tools.chill>0 || brokenFor(live).seconds < 2.5;
+  const changed = live.touch({ hot:hands.hot, cold:hands.cold, braked:holding.has("brake-on") });
   hands.hot = Math.min(hands.hot,live.heat.hot+1);
   hands.cold = Math.max(hands.cold,live.heat.cold-1);
   if (changed) run.seek(live.t);
-  const [most,least] = limits[run.params.drive], side = live.engine.set.hot >= most ? "hot" : live.engine.set.cold <= least ? "cold" : null;
-  if (side && !gone) {
+  const [most,least] = breaksAt(live), side = live.engine.set.hot >= most ? "hot" : live.engine.set.cold <= least ? "cold" : null;
+  if (side) {
     broken = { live, at:now, side };
     holding.clear();
     live.stop();
@@ -1065,9 +1072,20 @@ function useHands(elapsed, now) {
     playback();
     return true;
   }
-  return changed || brokenFor(live)?.seconds < 2.5;
+  return changed || tools.heat>0 || tools.chill>0;
 }
-const hands = { live:null, hot:0, cold:0 };
+// Where the parts of this engine break. A new part draws its own.
+let strength = { live:null, at:[] };
+function breaksAt(live, fresh = false) {
+  if (fresh || strength.live !== live) strength = { live, at:limits[run.params.drive].map(kelvin => Math.round(kelvin+scatter*(2*Math.random()-1))) };
+  return strength.at;
+}
+const hands = { live:null, hot:0, cold:0 }, tools = { heat:0, chill:0 };
+const eased = (level, on, elapsed, come, go) => Math.min(1,Math.max(0,level+(on ? elapsed/come : -elapsed/go)));
+function toolsNow(live) {
+  const [most,least] = breaksAt(live), { hot, cold } = live.heat, { set } = live.engine, whole = broken?.live !== live;
+  return { ...tools, hotShare:whole && hot ? hot/(most-set.hot+hot) : 0, coldShare:whole && cold ? cold/(least-set.cold+cold) : 0, time:reduced.matches ? 0 : performance.now()/1000 };
+}
 function hold(button) {
   const { live } = run.frame;
   holding.set(button.id,{ began:performance.now() });
@@ -1101,7 +1119,9 @@ function kickWheel() {
   if (broken?.live === live) {
     // A new syringe first. The next press kicks.
     broken = null;
+    breaksAt(live,true);
     Object.assign(hands,{ hot:0, cold:0 });
+    live.touch({ hot:0, cold:0, braked:false });
     live.push();
     run.seek(live.t);
     playing = true;
@@ -1119,7 +1139,7 @@ function kickWheel() {
 const part = () => broken.side+" "+{ syringes:"syringe", pancake:"plate", gamma:broken.side === "hot" ? "end" : "cylinder" }[run.params.drive];
 let hinted = { key:"", words:"" }, unhinted = false;
 function kickWords() {
-  if (broken?.live === run.frame.live) return `The ${part()} shattered at ${limits[run.params.drive][broken.side === "hot" ? 0 : 1]} K. Fit a new one.`;
+  if (broken?.live === run.frame.live) return `The ${part()} shattered at ${broken.live.engine.set[broken.side]} K. Fit a new one.`;
   const p = run.params, key = JSON.stringify(p);
   if (hinted.key !== key) {
     const count = kicksNeeded(p,run.frame.live.ideal);
@@ -1834,7 +1854,7 @@ $("#record-video").onclick = () => {
 };
 $("#save-csv").onclick = () => {
   workbench.closeExport();
-  const f = run.frame, table = (f.live && liveTable(plot,{...f,params:run.params,map})) || tableOf(demo,f,run.end);
+  const f = run.frame, table = (f.live && liveTable(plot,{...f,params:run.params,map})) || tableOf(demo,{...f,params:run.params},run.end,plot);
   keep(fileName(demo.name+"-"+plotCode(),"csv"),() => new Blob([csvOf(table)],{type:"text/csv"}));
 };
 function setup() {

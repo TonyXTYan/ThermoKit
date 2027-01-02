@@ -105,8 +105,8 @@ temperature in both spaces, the regenerator and the wheel through each turn.
   half way out, heat only makes the syringes creep. So Add heat turns the crank back first.
 - **Hands.** Add heat and Remove heat move the wall temperatures themselves while they are
   held, and the walls go back with a time constant of 5 s. Brake adds a constant torque to the
-  friction. The parts break at 200 K, and at 1000 K, or 1600 K for the gamma engine, whose
-  setting goes to 1500 K. That is for fun and not a strength calculation.
+  friction. The parts break near 200 K, and near 1000 K, or 1600 K for the gamma engine, whose
+  setting goes to 1500 K. Each new part draws its own limit within 10 K of that. That is for fun and not a strength calculation.
 - **Heat transfer.** Each wall gives `h A (T_wall − T_air)`. The areas come from the
   drawing. Work per turn falls as the speed rises.
 - **Regenerator.** It has a straight profile between two ends whose temperatures

@@ -29,7 +29,7 @@ export function engineOf(p) {
 }
 
 function pathOf(engine, rows, stopped, number, ideal, kicked) {
-  const { rig, set } = engine, m = rows[0][col.hotAir]+rows[0][col.coldAir], last = rows.length-1, end = 4*last/n;
+  const { rig, set } = engine, m = rows[0][col.hotAir]+rows[0][col.coldAir], last = rows.length-1, end = stopped===null ? 4*last/n : 4*stopped/turn;
   const lag = rig.alpha ? set.lead*Math.PI/360 : 0;
   const low = Math.min(...rows.map(y => y[col.matrix])), entropy = (y,q) => {
     // Of both spaces, by the temperature of each and the one pressure.
@@ -74,6 +74,8 @@ function pathOf(engine, rows, stopped, number, ideal, kicked) {
 
 // Whether a state can be that of an engine: finite, with air in both spaces.
 // The hottest and the coldest wall, in K, that each engine stands before it breaks.
+// No two parts are the same: each breaks up to `scatter` kelvin from there.
+export const scatter = 10;
 export const limits = { gamma:[1600,200], pancake:[1000,200], syringes:[1000,200] };
 // Where the wheel stands at first: just past dead centre, in degrees. The air has a
 // short lever there, so its pressure can rise before the wheel gives way.
@@ -127,18 +129,22 @@ export class LiveEngine {
   get standing() { return this.stalled && this.t>=this.path.end; }
   // Near standstill the wheel can stand, give way and swing back. `loose` is then its
   // angle and speed with the state of the air, followed in time by `rock`.
-  #loosen(y, angle, speed=0) {
-    this.loose = { y, angle, speed, calm:0, track:[] };
+  // `from` is where the balance of this turn starts: the energy of the wheel and the angle.
+  #loosen(y, angle, from = { kinetic:y[col.kinetic], angle }) {
+    this.loose = { y, angle, speed:0, calm:0, track:[], from };
     this.#show();
   }
   // What the plots and the drawing see of it: a turn that has come this far.
   #show() {
     const { y, angle, speed } = this.loose, last = Math.max(1,Math.round(angle*n/turn));
     this.turn = { rows:Array(last+1).fill(y.slice()), path:null, stopped:false, after:y };
-    const path = this.turn.path = pathOf(this.engine,this.turn.rows,speed ? null : 0,this.number,this.reference,this.kicked), at = path.at;
-    path.end = 4*angle/turn;
+    const path = this.turn.path = pathOf(this.engine,this.turn.rows,angle,this.number,this.reference,this.kicked), at = path.at;
+    path.stopped = !speed;
     path.meanRpm = path.minRpm = path.maxRpm = Math.abs(speed)*60/turn;
     path.at = t => ({ ...at(t), rpm:path.meanRpm });
+    const { rig, set } = this.engine, { from } = this.loose, room = a => { const q = geometry(rig,set.lead,a); return q.hot+q.cold; };
+    path.budget.work = y[col.gasWork]-rig.outside*(room(angle)-room(from.angle));
+    path.budget.wheel = y[col.kinetic]-from.kinetic-this.kicked;
     this.t = path.end;
   }
   #rock(seconds) {
@@ -158,6 +164,7 @@ export class LiveEngine {
         this.marks.push([this.before,++this.number]);
         this.kicked = 0;
         for (const i of totals) y[i] = 0;
+        w.from = { kinetic:y[col.kinetic], angle:0 };
         if (w.speed>1.5*least) {
           // It has come round with some speed. From here it goes turn by turn.
           const start = y;
@@ -340,8 +347,8 @@ export class LiveEngine {
   // A flame or ice held to a wall, and a pad on the rim. The engine goes on from there.
   touch({ hot=this.heat.hot, cold=this.heat.cold, braked=this.braked }) {
     const [most,least] = limits[this.params.drive], [hotKey,coldKey] = keys[this.params.drive];
-    hot = Math.round(Math.min(most-this.params[hotKey],Math.max(0,hot)));
-    cold = Math.round(Math.max(least-this.params[coldKey],Math.min(0,cold)));
+    hot = Math.round(Math.min(most+scatter-this.params[hotKey],Math.max(0,hot)));
+    cold = Math.round(Math.max(least-scatter-this.params[coldKey],Math.min(0,cold)));
     if (hot===this.heat.hot && cold===this.heat.cold && braked===this.braked) return false;
     this.heat = { hot, cold };
     this.braked = braked;
@@ -436,7 +443,7 @@ export class LiveEngine {
         const { rows } = this.turn, y = Float64Array.from(rows.at(-1)), angle = this.path.end*turn/4;
         this.#record();
         y[col.kinetic] = 0;
-        this.#loosen(y,angle);
+        this.#loosen(y,angle,{ kinetic:rows[0][col.kinetic], angle:0 });
         return this.#rock(seconds);
       }
       this.#next();

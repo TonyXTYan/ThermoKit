@@ -21,6 +21,24 @@ test("every lab has a table to save", () => {
   }
 });
 
+test("a lab of chances saves the curves of the plot that shows", () => {
+  for (const demo of labs.filter(d => d.stats)) for (const plot of demo.plots) {
+    const run = galleryRun(demo,{},{seed:42});
+    run.advance(2);
+    const frame = {...run.frame,params:run.params};
+    const before = demo.pictures.chart(frame,plot), { columns, rows } = tableOf(demo,frame,run.end,plot);
+    assert.equal(demo.pictures.chart(frame,plot),before);
+    assert.ok(rows.length>1 && rows.every(row => row.length===columns.length),`${demo.name} ${plot}`);
+    assert.doesNotMatch(csvOf({columns,rows}),/NaN|undefined|object|</,`${demo.name} ${plot}`);
+    assert.ok(!columns.includes("window"));
+    if (demo.name==="brownian" && plot==="msd") {
+      const { trace } = run.frame, measured = rows.filter(row => trace.some(p => p.time===row[1] && p.msd===row[2]));
+      assert.ok(measured.length>=trace.length);
+    }
+    run.close?.();
+  }
+});
+
 test("a table quotes what needs it", () => {
   assert.equal(csvOf({columns:["a,b",'say "x"'],rows:[[1/3,NaN]]}),'"a,b","say ""x"""\n0.333333333,\n');
 });

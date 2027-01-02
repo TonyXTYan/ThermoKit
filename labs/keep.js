@@ -1,3 +1,5 @@
+import { plotted } from "./stat-axes.js";
+
 // Files that leave a lab and come back: tables, setups, pictures and films. All are
 // made in the page and nothing is sent anywhere.
 
@@ -14,7 +16,7 @@ const perKilogram = { P:"kPa", Pt:"kPa", v:"m3/kg", vHot:"m3/kg", vCold:"m3/kg",
 const numbers = list => (Array.isArray(list) || ArrayBuffer.isView(list)) && list.length>1 && Array.from(list).every(v => typeof v === "number");
 // The numbers behind a lab, whichever it is. A lab with a path gives the whole path.
 // A lab of chances gives its history, or the longest lists that it shows, side by side.
-export function tableOf(demo, frame, end) {
+export function tableOf(demo, frame, end, plot) {
   const { path } = frame;
   if (path?.at) {
     const names = Object.entries(path.at(0)).filter(([,v]) => typeof v === "number").map(([k]) => k);
@@ -24,12 +26,18 @@ export function tableOf(demo, frame, end) {
       return { columns:["position",...names.map(named)], rows:points.map(t => { const at = path.at(t); return [t,...names.map(k => at[k])]; }) };
     }
   }
-  if (frame.history?.length>1) {
-    const list = Array.from(frame.history), names = typeof list[0] === "object" ? Object.keys(list.at(-1)).filter(k => list.some(row => typeof row[k] === "number")) : [];
+  // What the plot draws, where a lab of chances says so, or else its records.
+  const drawn = demo.stats && plot ? plotted(() => demo.pictures.chart(frame,plot)) : null;
+  if (drawn) return drawn;
+  const records = ["history","trace","splits","trials"].map(name => frame[name]).find(list => list?.length>1);
+  if (records) {
+    const list = Array.from(records), names = typeof list[0] === "object" ? Object.keys(list.at(-1)).filter(k => list.some(row => typeof row[k] === "number")) : [];
     return names.length ? { columns:["index",...names], rows:list.map((row,i) => [i,...names.map(k => row[k])]) } : { columns:["index","value"], rows:list.map((v,i) => [i,v]) };
   }
-  const lists = Object.entries(frame).filter(([,v]) => numbers(v)), long = Math.max(0,...lists.map(([,v]) => v.length)), kept = lists.filter(([,v]) => v.length===long);
-  if (kept.length) return { columns:["index",...kept.map(([k]) => k)], rows:Array.from({length:long},(_,i) => [i,...kept.map(([,v]) => v[i])]) };
+  // Lists of one length belong together. Take the largest such family.
+  const lists = Object.entries(frame).filter(([k,v]) => k !== "window" && numbers(v)), families = Object.values(lists.reduce((all,it) => ((all[it[1].length] ??= []).push(it),all),{}));
+  const kept = families.sort((a,b) => b.length-a.length || b[0][1].length-a[0][1].length)[0];
+  if (kept) return { columns:["index",...kept.map(([k]) => k)], rows:Array.from({length:kept[0][1].length},(_,i) => [i,...kept.map(([,v]) => v[i])]) };
   const single = Object.entries({...frame,...path,...frame.gas}).filter(([,v]) => typeof v === "number");
   return { columns:["name","value"], rows:single };
 }

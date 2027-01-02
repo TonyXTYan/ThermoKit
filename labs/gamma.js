@@ -85,7 +85,8 @@ export function gammaSpace(f) {
   const rpm = rpmText(g.rpm,4);
   const notes = callout(c,13,96,"Air pipe",[port-5,y,(low[2]+high[2])/2])+callout(c,13,flat ? 128 : 126,"Displacer",[near+24,middle,body-4]);
   const spots = { hot:[hotSpot,middle,0], cold:[coldSpot,middle,0], power:along((crown+head)/2), regenerator:[(near+far)/2,middle,0],
-    source:[lamp,middle,ground+34], sink:[right,middle,-displacerBore], work:[0,4,0], rim };
+    source:[lamp,middle,ground+34], sink:[right,middle,-displacerBore], work:[0,4,0], rim,
+    torch:[left+38,middle,-displacerBore], ice:along((head+mouth)/2,-powerBore) };
   return { c, model, notes, spots, labels:[["Power piston · "+path.cold+" K",cold],["Flywheel · "+rpm,ink],["Hot end · "+path.hot+" K",hot],["Displacer lead · "+path.lead+"°",ink]],
     description:`Gamma Stirling engine. Displacer leads the power piston by ${path.lead}°. One shared flywheel at ${rpm.trim()}. Hot end ${path.hot} K, cold end ${path.cold} K` };
 }

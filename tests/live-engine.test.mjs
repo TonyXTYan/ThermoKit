@@ -1,14 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { prepare, held, revolve, atRest, resistance, rigs, rock, geometry } from "../js/engine-dynamics.js";
-import { LiveEngine, RunningMap, torques, traced, kicksNeeded, limits, parked } from "../js/live-engine.js";
+import { LiveEngine, RunningMap, torques, traced, kicksNeeded, limits, parked, scatter } from "../js/live-engine.js";
 import { timeChart, curvesOf, traces, meetings, mapPlan, acrossKeys, settingsAt, mapChart } from "../labs/live-plots.js";
 import { gammaStirling } from "../js/gamma.js";
 import { pancakeStirling } from "../js/pancake.js";
 import { syringeStirling } from "../js/syringes.js";
 import { labs } from "../labs/models.js";
-import { balance, systemSummary } from "../labs/system-ui.js";
+import { balance, systemSummary, systemMath } from "../labs/system-ui.js";
 import { Run } from "../labs/kit/run.js";
+import { handTools } from "../labs/hand-tools.js";
+import { cameraState } from "../labs/space.js";
 
 const close = (a,b,tolerance=1e-9) => assert.ok(Math.abs(a-b)<=tolerance*Math.max(1e-12,Math.abs(b)), `${a} and ${b}`);
 const ideal = { gamma:gammaStirling, pancake:pancakeStirling, syringes:syringeStirling }, drives = Object.keys(ideal);
@@ -327,8 +329,8 @@ test("heat and ice from a hand change the walls, within limits, and go again", (
     assert.ok(engine.path.meanRpm>meanRpm);
     engine.touch({hot:1e5,cold:-1e5});
     engine.run(3);
-    assert.equal(engine.path.hot,most);
-    assert.equal(engine.path.cold,least);
+    assert.equal(engine.path.hot,most+scatter);
+    assert.equal(engine.path.cold,least-scatter);
     const { hotT, coldT, P } = engine.frame().gas;
     assert.ok([hotT,coldT,P].every(v => Number.isFinite(v) && v>0));
     engine.touch({hot:0,cold:0});
@@ -336,7 +338,7 @@ test("heat and ice from a hand change the walls, within limits, and go again", (
     close(engine.path.meanRpm,meanRpm,.03);
   }
   // No setting alone gets there.
-  for (const [drive,hot,cold] of [["gamma","hot","cold"],["pancake","warm","cool"],["syringes","flame","shade"]]) assert.ok(lab.params[hot].max<limits[drive][0] && lab.params[cold].min>limits[drive][1]);
+  for (const [drive,hot,cold] of [["gamma","hot","cold"],["pancake","warm","cool"],["syringes","flame","shade"]]) assert.ok(lab.params[hot].max<limits[drive][0]-scatter && lab.params[cold].min>limits[drive][1]+scatter);
 });
 
 test("every engine bursts into pieces that end on the ground", () => {
@@ -351,6 +353,45 @@ test("every engine bursts into pieces that end on the ground", () => {
   }
 });
 
+test("near standstill the energy balances, and an engine too slow to turn stands", () => {
+  const off = b => b.work-b.friction-b.electric-b.coil-b.wheel;
+  for (const drive of drives) {
+    const { live:engine } = new Run(lab,{...lab.opens,drive}).frame;
+    assert.equal(off(engine.path.budget),0);
+    assert.equal(engine.path.budget.work,0);
+    // While heat starts it, and while it rocks to rest.
+    let most = 0, heat = 0;
+    for (;engine.loose && heat<900;heat+=3) { engine.touch({hot:heat}); engine.run(1/60); if (engine.loose) { const b = engine.path.budget; most = Math.max(most,Math.abs(off(b))/Math.max(1e-9,Math.abs(b.friction)+Math.abs(b.wheel))); } }
+    assert.ok(most<.03,`${drive} start ${most}`);
+    const slow = live(drive,{push:60,load:90,friction:300});
+    for (let i=0;i<600;++i) { slow.run(1/60); if (slow.loose) { const b = slow.path.budget; assert.ok(Math.abs(off(b))<.03*(b.friction+Math.abs(b.wheel))+1e-7,`${drive} rest ${JSON.stringify(b)}`); } }
+    for (const push of [5,10]) {
+      const run = new Run(lab,{drive,physics:"real",push});
+      assert.ok(run.frame.live.standing);
+      assert.equal(balance(lab,run.frame).switches[0][2],"stopped");
+      assert.doesNotMatch(systemSummary(lab,run.frame)+JSON.stringify(balance(lab,run.frame))+JSON.stringify(systemMath(lab,run.frame,run.params,"pv")),/NaN|Infinity/);
+      run.frame.live.run(2);
+      assert.doesNotMatch(timeChart(run.frame.live.frame()),/NaN|Infinity/);
+    }
+  }
+});
+
+test("the torch and the dry ice draw at every moment and go away again", () => {
+  const at = ([x,,z]) => [x,-z], spots = { torch:[10,0,5], ice:[40,0,30] };
+  assert.equal(handTools(spots,at,{}),"");
+  for (const level of [.01,.5,1]) for (let time=0;time<4;time+=.17) {
+    const svg = handTools(spots,at,{heat:level,chill:level,hotShare:level,coldShare:level,time});
+    for (const name of ["blowtorch","dry-ice","wall-glow","wall-frost"]) assert.ok(svg.includes(`class="${name}"`));
+    assert.doesNotMatch(svg,/NaN|undefined|Infinity| r="-/);
+  }
+  for (const drive of drives) for (const camera of [undefined,cameraState(20,10,true,true)]) {
+    let found;
+    const frame = {...live(drive).frame(),depth:true,camera,report:(points,place) => { found = [points.torch,points.ice].map(place); }};
+    lab.pictures.stage(frame);
+    for (const [x,y] of found) assert.ok(x>0 && x<510 && y>0 && y<312,`${drive} ${x} ${y}`);
+  }
+});
+
 test("time alone does not start an engine, and heat does without a kick", () => {
   for (const drive of drives) {
     const { live:engine } = new Run(lab,{...lab.opens,drive}).frame, rate = { gamma:200, pancake:120, syringes:150 }[drive], base = engine.engine.set.hot;
@@ -358,7 +399,7 @@ test("time alone does not start an engine, and heat does without a kick", () => 
     assert.ok(engine.standing && engine.idle && engine.seconds===0,`${drive} moved by itself`);
     close(engine.path.end,parked[drive]/90,1e-9);
     let heat = 0;
-    while (engine.loose && base+heat<limits[drive][0]-5) { heat += rate/60; engine.touch({hot:heat}); engine.run(1/60); }
+    while (engine.loose && base+heat<limits[drive][0]-scatter-5) { heat += rate/60; engine.touch({hot:heat}); engine.run(1/60); }
     assert.ok(!engine.loose,`${drive} did not start by ${base+heat} K`);
     // The flame goes back, and the engine keeps running at its own settings.
     for (;heat>1;heat*=.98) { engine.touch({hot:heat}); engine.run(.1); }
