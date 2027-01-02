@@ -9,7 +9,8 @@ import { links, thermometer, settling, conductance, monatomic, perMole } from ".
 const fixed = (x, digits=1) => (+x.toFixed(digits)).toFixed(digits).replace("-","−");
 const sign = (x, digits) => (x>0 && +x.toFixed(digits) ? "+" : "")+fixed(x,digits);
 /** A length of time in the unit that suits it. */
-export const spell = s => s<100 ? fixed(s)+" s" : s<7200 ? fixed(s/60)+" min" : fixed(s/3600)+" h";
+const short = x => fixed(x).replace(/\.0$/,"");
+export const spell = s => s<100 ? short(s)+" s" : s<7200 ? short(s/60)+" min" : short(s/3600)+" h";
 
 // What a visitor thinks will happen, before the link goes in.
 export const guesses = { ab:"A warms B", none:"Nothing flows", ba:"B warms A" };

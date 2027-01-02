@@ -50,11 +50,11 @@ function contents(c, side, given, f, planar) {
   const { kind } = substances[body.key], count = Math.round(body.n*perMole), colour = tone[side];
   const put = p => c.pt(planar ? [p[0],0,p[2]] : p);
   if (kind==="solid") {
-    const rows = planar ? Math.ceil(Math.sqrt(count)) : Math.ceil(Math.cbrt(count)), swing = .55/rows*Math.sqrt(body.T/1000), at = k => (k+.5)/rows*1.8-.9;
-    return `<g fill="${colour}">`+Array.from({length:count},(_,i) => {
-      const site = planar ? [at(i%rows),0,-at(Math.floor(i/rows))] : [at(i%rows),at(Math.floor(i/rows)%rows),-at(Math.floor(i/rows/rows))];
-      return dot(put(site.map((x,k) => x+swing*Math.sin(f.t*(7+.9*((i*5+k*3)%7))+i*2.4+k*1.9))),planar ? 4.4 : 3.6);
-    }).join("")+"</g>";
+    // A block of one density that stands on the floor, so more copper makes a taller one.
+    const across = planar ? 11 : 4, gap = planar ? .165 : .235, swing = .22*gap*Math.sqrt(body.T/1000), at = k => (k-(across-1)/2)*gap;
+    const sites = Array.from({length:count},(_,i) => planar ? [at(i%across),0,-.9+Math.floor(i/across)*gap] : [at(i%across),at(Math.floor(i/across)%across),-.88+Math.floor(i/across/across)*gap]);
+    return sites.map((site,i) => [put(site.map((x,k) => x+swing*Math.sin(f.t*(7+.9*((i*5+k*3)%7))+i*2.4+k*1.9))),site.reduce((sum,x,k) => sum+x*c.eye[k],0)])
+      .sort((a,b) => planar ? 0 : a[1]-b[1]).map(([[x,y]]) => `<circle cx="${x}" cy="${y}" r="${planar ? 5 : 5.6}" fill="${colour}" stroke="${paper}" stroke-width="1.2"/>`).join("");
   }
   const pace = flight(rms(body.key,body.T,f.dims),f.dims), way = hidden ? pace*f.t : f.way[side], tail = .055*pace;
   return tracks[side].slice(0,count).map((track,i) => {

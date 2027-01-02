@@ -8270,11 +8270,11 @@ function contents(c, side, given, f, planar) {
   const { kind } = substances[body.key], count = Math.round(body.n*perMole), colour = tone[side];
   const put = p => c.pt(planar ? [p[0],0,p[2]] : p);
   if (kind==="solid") {
-    const rows = planar ? Math.ceil(Math.sqrt(count)) : Math.ceil(Math.cbrt(count)), swing = .55/rows*Math.sqrt(body.T/1000), at = k => (k+.5)/rows*1.8-.9;
-    return `<g fill="${colour}">`+Array.from({length:count},(_,i) => {
-      const site = planar ? [at(i%rows),0,-at(Math.floor(i/rows))] : [at(i%rows),at(Math.floor(i/rows)%rows),-at(Math.floor(i/rows/rows))];
-      return dot(put(site.map((x,k) => x+swing*Math.sin(f.t*(7+.9*((i*5+k*3)%7))+i*2.4+k*1.9))),planar ? 4.4 : 3.6);
-    }).join("")+"</g>";
+    // A block of one density that stands on the floor, so more copper makes a taller one.
+    const across = planar ? 11 : 4, gap = planar ? .165 : .235, swing = .22*gap*Math.sqrt(body.T/1000), at = k => (k-(across-1)/2)*gap;
+    const sites = Array.from({length:count},(_,i) => planar ? [at(i%across),0,-.9+Math.floor(i/across)*gap] : [at(i%across),at(Math.floor(i/across)%across),-.88+Math.floor(i/across/across)*gap]);
+    return sites.map((site,i) => [put(site.map((x,k) => x+swing*Math.sin(f.t*(7+.9*((i*5+k*3)%7))+i*2.4+k*1.9))),site.reduce((sum,x,k) => sum+x*c.eye[k],0)])
+      .sort((a,b) => planar ? 0 : a[1]-b[1]).map(([[x,y]]) => `<circle cx="${x}" cy="${y}" r="${planar ? 5 : 5.6}" fill="${colour}" stroke="${paper}" stroke-width="1.2"/>`).join("");
   }
   const pace = flight(rms(body.key,body.T,f.dims),f.dims), way = hidden ? pace*f.t : f.way[side], tail = .055*pace;
   return tracks[side].slice(0,count).map((track,i) => {
@@ -8543,7 +8543,7 @@ function slope(f) {
   const point = (key, T) => [energy(key,T,d)/1000,entropy(key,T,d)-entropy(key,300,d)];
   const Ts = samples(120,u => 60*(1100/60)**u), keys = same ? [f.a.key] : [...new Set(sides(f).map(b => b.key))];
   noteTable(() => ({ columns:["body","Temperature (K)","Energy per mole (kJ/mol)","Entropy change (J/(mol K))"], rows:[...keys.flatMap(key => Ts.map(T => [substances[key].name,T,...point(key,T)])),...sides(f).map((b,i) => ["AB"[i],b.T,...point(b.key,b.T)])] }));
-  const { x, y, grid, curve, dot } = axes({ x:[0,wide], y:tall, xticks:ticks(0,wide,same ? 2 : 4), yticks:ticks(...tall,same ? 5 : 10), xlabel:"Energy per mole (kJ/mol)", ylabel:"Entropy, 0 at 300 K (J/(mol K))",
+  const { x, y, grid, curve, dot } = axes({ x:[0,wide], y:tall, xticks:ticks(0,wide,same ? 2 : 4), yticks:ticks(...tall,same ? 5 : 10), xlabel:"Energy per mole (kJ/mol)", ylabel:"ΔS from 300 K (J/(mol K))",
     title:"Slope = 1/T", value:`A ${(1000/f.a.T).toFixed(2)} · B ${(1000/f.b.T).toFixed(2)} mK⁻¹` });
   const inside = ([u,v]) => u<=wide && v>=tall[0] && v<=tall[1];
   const lines = keys.map(key => curve(Ts.map(T => point(key,T)).filter(inside),same ? soft : tone[sides(f).findIndex(b => b.key===key)],same ? 2.2 : 1.8));
@@ -8568,7 +8568,7 @@ function shortfall(f) {
 }
 function split(f) {
   const { T, best, of } = shortfall(f), total = f.a.U+f.b.U, now = f.b.U/total, began = (f.b.U-f.b.gained)/(total-f.a.gained-f.b.gained), low = -5;
-  const { grid, curve, dot } = axes({ x:[0,100], y:[low,0], xticks:[0,20,40,60,80,100], yticks:[-5,-4,-3,-2,-1,0], xlabel:"Share of the energy in B (%)", ylabel:"Entropy below its most (J/(mol K))",
+  const { grid, curve, dot } = axes({ x:[0,100], y:[low,0], xticks:[0,20,40,60,80,100], yticks:[-5,-4,-3,-2,-1,0], xlabel:"Share of the energy in B (%)", ylabel:"ΔS from the top (J/(mol K))",
     title:"Total entropy", value:`Most at ${T.toFixed(1)} K` });
   const part = (from, to, n) => samples(n,u => from+(to-from)*u).map(x => [x,of(x)]).filter(([,p]) => p.s>=low && p.cold>40).map(([x,p]) => [100*x,p.s]);
   const moved = Math.abs(now-began)>1e-4 && of(began).s>=low;
@@ -8725,7 +8725,8 @@ const { links, thermometer, settling, conductance, monatomic, perMole } = module
 const fixed = (x, digits=1) => (+x.toFixed(digits)).toFixed(digits).replace("-","−");
 const sign = (x, digits) => (x>0 && +x.toFixed(digits) ? "+" : "")+fixed(x,digits);
 /** A length of time in the unit that suits it. */
-const spell = s => s<100 ? fixed(s)+" s" : s<7200 ? fixed(s/60)+" min" : fixed(s/3600)+" h";
+const short = x => fixed(x).replace(/\.0$/,"");
+const spell = s => s<100 ? short(s)+" s" : s<7200 ? short(s/60)+" min" : short(s/3600)+" h";
 
 // What a visitor thinks will happen, before the link goes in.
 const guesses = { ab:"A warms B", none:"Nothing flows", ba:"B warms A" };
