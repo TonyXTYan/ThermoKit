@@ -65,7 +65,7 @@ export const temperature = define({
   // What the large buttons offer, and what each one sets.
   moves(f) {
     if (!hiddenAway(f)) return [f.joined ? ["apart","Take apart"] : ["join","Connect"]];
-    if (f.joined) return [["reveal","Show temperatures"],["again","New pair"]];
+    if (f.joined) return [["reveal","Show temperatures"]];
     const left = ["a","b"].filter(k => f[k].seen===null && !f.small);
     return left.length ? left.map(k => ["probe-"+k,"Measure "+k.toUpperCase()]) : Object.entries(guesses).map(([k,words]) => ["guess-"+k,words]);
   },

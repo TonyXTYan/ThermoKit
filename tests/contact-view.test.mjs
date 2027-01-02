@@ -45,7 +45,9 @@ test("hidden temperatures are told by nothing but the thermometer", () => {
     other.advance(2);
     assert.equal(demo.pictures.stage(frame(other)),demo.pictures.stage(frame(run)));
     assert.deepEqual(demo.moves(frame(run)).map(m => m[0]),["probe-a","probe-b"]);
-    run.set(demo.act("probe-a")); run.advance(9);
+    run.set(demo.act("probe-a")); run.advance(.5);
+    assert.doesNotMatch(contactChart(frame(run),"time"),/stroke-dasharray="6 5"/,"the plot shows where the reading will end");
+    run.advance(9);
     run.set(demo.act("probe-b")); run.advance(9);
     const moves = demo.moves(frame(run)).map(m => m[0]);
     assert.deepEqual(moves,["guess-ab","guess-none","guess-ba"]);

@@ -16,7 +16,8 @@ export const hiddenAway = f => f.params?.show==="hidden";
 // Both temperatures against time, and how they go on if nobody touches them.
 function time(f) {
   const { trace, real, small } = f, from = trace[0].real, rate = f.lapse, end = Math.max(from+clock.end*rate,real+.2*clock.end*rate), [name,unit] = unitOf(end-from);
-  const ahead = small ? [] : onward(f,end), hidden = hiddenAway(f), keys = [...(hidden ? [] : ["a","b"]),...(small ? [] : ["p"])];
+  // What comes next would give a hidden temperature away before the thermometer settles.
+  const hidden = hiddenAway(f), ahead = small || hidden ? [] : onward(f,end), keys = [...(hidden ? [] : ["a","b"]),...(small ? [] : ["p"])];
   const rows = [...trace.filter(s => s.real<=real+1e-9),{ real, a:f.a.T, b:f.b.T, p:f.probe.T }];
   const all = [...rows.flatMap(s => keys.map(k => s[k])),...ahead.flatMap(r => keys.map(k => r[["real","a","b","p"].indexOf(k)]))].filter(Number.isFinite);
   let lo = 100*Math.floor((Math.min(...all)-20)/100), hi = 100*Math.ceil((Math.max(...all)+20)/100);
