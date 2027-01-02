@@ -80,19 +80,20 @@ test("What a hand does shows at once, and is done once and only once", () => {
   assert.ok(Math.abs(run.box.energyCount().error) < 1e-6);
 });
 
-test("The brush that heats goes on in the thread from where it was", () => {
+test("The brush that heats goes on in the thread from where it was, whatever its shape", () => {
+  const shape = (stroke) => ({ 2: { shape: "rectangle", width: 6, height: 3 }, 3: { shape: "fill", width: 4 } })[stroke] ?? { width: 4 };
   const { far, turn } = pair(), run = start("quench", { W: 80, H: 72, seed: 4 }), alone = start("quench", { W: 80, H: 72, seed: 4 }), at = [{ x: 30, y: 60 }, { x: 34, y: 60 }, { x: 40, y: 58 }];
   far.take(run, []);
   let heated = null;
   for (const [place, stroke] of [...at.map((it) => [it, 1]), [{ x: 60, y: 62 }, 2], [{ x: 62, y: 62 }, 2], [{ x: 40, y: 20 }, 3], [{ x: 44, y: 20 }, 3], [null], [null]]) { // the second stroke comes so soon that nobody saw the brush up
     if ((stroke === 2 && place.x === 60) || (stroke === 3 && place.x === 40)) heated = null;
-    far.due(run.box.dt * 1.01, 1, [], place && { at: place, width: 4, ...(stroke === 3 ? { power: 3e5, air: true } : { power: 3000 }), stroke });
+    far.due(run.box.dt * 1.01, 1, [], place && { at: place, ...shape(stroke), ...(stroke === 3 ? { power: 3e5, air: true } : { power: 3000 }), stroke });
     turn(); far.news();
     brushStep(alone, place, stroke);
   }
   function brushStep(it, place, stroke) {
     heated = place && (heated ?? place);
-    stepped(it, [], () => { if (place) { blow(it.box, heated, { at: place, width: 4, power: stroke === 3 ? 3e5 : 3000, air: stroke === 3 }, it.box.dt); heated = place; } });
+    stepped(it, [], () => { if (place) { blow(it.box, heated, { at: place, ...shape(stroke), power: stroke === 3 ? 3e5 : 3000, air: stroke === 3 }, it.box.dt); heated = place; } });
   }
   same(everything(run), everything(alone));
   assert.ok(run.box.count.hand > 0 || run.box.count.heat > 0);
