@@ -72,10 +72,10 @@
 #lab .lab-tools #tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #lab .lab-tools #tools [data-ink="erase"] { grid-column: 1 / -1; grid-template-columns: auto auto; justify-content: center; align-content: center; align-items: center; gap: 8px; min-height: 36px; }
 #lab .lab-tools #tools [data-ink="erase"] i { width: 18px; height: 18px; }
-#lab .lab-tools #form { display: block; margin-top: 0; }
+#lab .lab-tools #form { display: block; margin-top: 8px; }
 #lab .lab-tools #form .which-one { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); } /* the three words say it */
-#lab .lab-tools #form .its { gap: 4px; }
-#lab .lab-tools #form .its span { min-height: 34px; padding: 2px 0; font-size: 12.5px; }
+#lab .lab-tools #form .its { gap: 3px; }
+#lab .lab-tools #form .its span { min-height: 34px; padding: 2px 0; font-size: 12px; letter-spacing: -0.01em; }
 #lab .lab-tools #palette { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 #lab .lab-tools .tools button { min-height: 52px; padding: 5px 1px 3px; font-size: 12.5px; }
 /* --- the Academic style of the page: this lab's own rows are as low as those of the shared panel, and only for a mouse or trackpad --- */
