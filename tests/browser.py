@@ -1550,6 +1550,10 @@ with sync_playwright() as playwright:
             phone.tap("#burner-panel")
         else:
             select_lab(phone, lab)
+            if lab == "stirling":
+                # The timing of the pistons is a plot of the ideal engines.
+                phone.goto(address + "#stirling?drive=gamma&physics=ideal&play=off")
+                phone.wait_for_selector(".gamma-engine")
         assert phone.is_visible("#stage") and phone.is_hidden("#chart")
         phone.tap(plot)
         assert phone.is_visible("#chart") and phone.is_hidden("#stage")
@@ -1574,6 +1578,7 @@ with sync_playwright() as playwright:
     for view in ("depth", "flat"):
         assert phone.get_attribute("#stage", "data-view") == view
         before = float(phone.input_value("#time"))
+        phone.evaluate("scrollTo(0,0)") # pressing a button further down has scrolled the page
         points = [dict(x=x, y=y) for x,y in quarter_turn(phone)]
         for step, point in enumerate(points):
             session.send("Input.dispatchTouchEvent", {
@@ -1585,6 +1590,7 @@ with sync_playwright() as playwright:
         toggle_projection(phone)
     phone.tap('#projection [value="3d"]')
     phone.tap("#rotate")
+    phone.evaluate("scrollTo(0,0)")
     bounds = phone.locator("#stage").bounding_box()
     model = phone.inner_html(".orbit-model")
     before = phone.input_value("#time")

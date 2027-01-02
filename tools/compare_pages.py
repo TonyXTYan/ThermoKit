@@ -65,7 +65,8 @@ def snapshots(browser, page_file, links, size):
         page.goto(ADDRESS + "#" + link)
         # The achievements count what an engine did since the page opened, to the millisecond.
         page.add_style_tag(content="#records { display:none !important }")
-        page.wait_for_timeout(700)
+        # The map of a running engine is worked out in a thread of its own.
+        page.wait_for_timeout(6000 if "plot=map" in link else 700)
         yield link, page.evaluate(SNAPSHOT), list(errors)
         errors.clear()
     page.close()
