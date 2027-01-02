@@ -6701,11 +6701,13 @@ const { hottest } = module47;
 const handRoom = [6, 30]; // the sizes that the piston reaches, in L or m²
 const kinds = { v: "adiabatic", t: "isochoric", f: "isobaric" }, most = 40;
 const same = (x, y) => Math.abs(x - y) < 1e-6 * y;
-const near = 0.25, warm = 25, wide = 0.5; // how close counts as there, in L, and what one tap of heat does, in K or L
+const near = 0.25, wide = 0.5; // how close counts as there, and what one tap of heat does to a free piston, in L
 
 class ByHand {
   constructor(start, goal) {
-    Object.assign(this, { start, goal, steps: [], t: 0 });
+    // One tap of heat with the piston locked. Some twenty of them go from the start to the goal.
+    const warm = Math.max(25, 5 * Math.round(Math.abs(goal.T - start.T) / 100));
+    Object.assign(this, { start, goal, warm, steps: [], t: 0 });
     this.#rebuild();
   }
   #rebuild() {
@@ -6758,7 +6760,7 @@ class ByHand {
   /** One tap of the burner (+1) or the ice (−1). It stops at the goal on its way. */
   heat(sign, free) {
     const { gas, goal } = this;
-    const key = free ? "V" : "T", by = sign * (free ? wide : warm), to = gas[key] + by;
+    const key = free ? "V" : "T", by = sign * (free ? wide : this.warm), to = gas[key] + by;
     // With the piston locked the goal counts only at its own size.
     const stop = (free || same(gas.V, goal.V)) && sign * (goal[key] - gas[key]) > 1e-9 * goal[key] && sign * (to - goal[key]) >= 0;
     const limit = free ? Math.min(handRoom[1], Math.max(handRoom[0], to)) : Math.max(10, to);
@@ -7136,7 +7138,8 @@ const { ink, soft, hot, label, round } = module8;
 // for W at the piston, and a level beside the gas shows how much U has changed. All
 // three count from the start of the path and have one scale, in units of the picture
 // per joule: the widths of the bands and the height of the level.
-const workTone = "var(--work)", storedTone = "var(--stored)";
+const workTone = "var(--work)";
+const storedTone = "var(--stored)";
 // The page has these in labs/style.css, and slides and cards take them from here.
 const energyColours = {
   dark: { work: "#b794f6", stored: "#56d0c8" },
@@ -7243,7 +7246,7 @@ function describe({ gas, kind }, words, hint) {
   return `${hint}.${kind === "isochoric" ? " The piston is locked." : ""} Since the start: ${say("Q", gas.Q, "Q is zero")}, ${say("W", gas.W, "W is zero")}, ${say("dU", gas.dU, "ΔU is zero")}.`;
 }
 
-return {workTone, energyColours, energyScale, energyText, energyWords, energyBands};
+return {workTone, storedTone, energyColours, energyScale, energyText, energyWords, energyBands};
 })();
 // labs/chamber.js
 const module55 = (() => {

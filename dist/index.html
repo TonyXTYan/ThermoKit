@@ -96,7 +96,7 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .transport { display:grid; gap:12px; align-self:center; width:min(100%,720px) }
 .buttons,#timeline,.panelhead,.balance { display:flex; align-items:center; gap:8px }
 .buttons { flex-wrap:wrap }
-.transport:has(#drive:not([hidden])) { width:min(100%,910px) }
+.transport:has(#drive:not([hidden])),.transport:has(#pace:not([hidden])) { width:min(100%,910px) }
 .transport .buttons { justify-content:center }
 #dim,#cycles,#brayton-mode,#projection,#drive,#fuels,#phases { display:flex }
 :is(#dim,#cycles,#brayton-mode,#projection,#drive,#fuels,#phases) button { min-width:42px; padding:0 10px }
@@ -533,7 +533,7 @@ main .stage.flow { position:relative; top:0 }
 }
 
 #pace:not([hidden])~#leg { width:200px; white-space:nowrap }
-/* The speed of a Stirling engine shares the line of the slider, and on a phone
+/* The playback speed shares the line of the slider, and on a phone
    that of the position below it. */
 @media(max-width:1300px) {
   #pace:not([hidden])~#leg { width:100%; text-align:center }
@@ -10160,11 +10160,13 @@ const { hottest } = module4;
 const handRoom = [6, 30]; // the sizes that the piston reaches, in L or m²
 const kinds = { v: "adiabatic", t: "isochoric", f: "isobaric" }, most = 40;
 const same = (x, y) => Math.abs(x - y) < 1e-6 * y;
-const near = 0.25, warm = 25, wide = 0.5; // how close counts as there, in L, and what one tap of heat does, in K or L
+const near = 0.25, wide = 0.5; // how close counts as there, and what one tap of heat does to a free piston, in L
 
 class ByHand {
   constructor(start, goal) {
-    Object.assign(this, { start, goal, steps: [], t: 0 });
+    // One tap of heat with the piston locked. Some twenty of them go from the start to the goal.
+    const warm = Math.max(25, 5 * Math.round(Math.abs(goal.T - start.T) / 100));
+    Object.assign(this, { start, goal, warm, steps: [], t: 0 });
     this.#rebuild();
   }
   #rebuild() {
@@ -10217,7 +10219,7 @@ class ByHand {
   /** One tap of the burner (+1) or the ice (−1). It stops at the goal on its way. */
   heat(sign, free) {
     const { gas, goal } = this;
-    const key = free ? "V" : "T", by = sign * (free ? wide : warm), to = gas[key] + by;
+    const key = free ? "V" : "T", by = sign * (free ? wide : this.warm), to = gas[key] + by;
     // With the piston locked the goal counts only at its own size.
     const stop = (free || same(gas.V, goal.V)) && sign * (goal[key] - gas[key]) > 1e-9 * goal[key] && sign * (to - goal[key]) >= 0;
     const limit = free ? Math.min(handRoom[1], Math.max(handRoom[0], to)) : Math.max(10, to);
@@ -10595,7 +10597,8 @@ const { ink, soft, hot, label, round } = module9;
 // for W at the piston, and a level beside the gas shows how much U has changed. All
 // three count from the start of the path and have one scale, in units of the picture
 // per joule: the widths of the bands and the height of the level.
-const workTone = "var(--work)", storedTone = "var(--stored)";
+const workTone = "var(--work)";
+const storedTone = "var(--stored)";
 // The page has these in labs/style.css, and slides and cards take them from here.
 const energyColours = {
   dark: { work: "#b794f6", stored: "#56d0c8" },
@@ -10702,7 +10705,7 @@ function describe({ gas, kind }, words, hint) {
   return `${hint}.${kind === "isochoric" ? " The piston is locked." : ""} Since the start: ${say("Q", gas.Q, "Q is zero")}, ${say("W", gas.W, "W is zero")}, ${say("dU", gas.dU, "ΔU is zero")}.`;
 }
 
-return {workTone, energyColours, energyScale, energyText, energyWords, energyBands};
+return {workTone, storedTone, energyColours, energyScale, energyText, energyWords, energyBands};
 })();
 // labs/chamber.js
 const module64 = (() => {
@@ -18415,10 +18418,14 @@ function guide(name, dim = 3, model = "ideal", gas = {}) {
     <p><b>Isochoric.</b> The grey handle and padlock show that ${size} is fixed. Heating raises pressure and cooling lowers it. The gas does no work, so ΔU = Q.</p>
     <p><b>Adiabatic.</b> Insulate the gas. Q = 0 and entropy stays constant along this reversible path. ${ideal ? `${flat ? "TA and PA²" : "TV<sup>2/3</sup> and PV<sup>5/3</sup>"} stay constant too.` : "Try halving the " + size + " and compare the final temperature with the ideal gas."}</p>`;
 
-  const first = `<h3>One change of state, two paths</h3>
-    <p>Start with 1 mol in 12 ${unit}. Choose pressure and ${size} ratios. Step to a corner and swap paths.</p>
+  const first = `<h3>Where the heat goes</h3>
+    <p>Heat that enters the gas stays in it or leaves as work: ΔU = Q − W. The band at the base is Q and the band at the piston is W. The level beside the gas is ΔU. All three have one scale, which the small bar names, and count from the start of the path. They turn round when heat leaves, when work is done on the gas, or when U falls. The small arrows at the base show what the heat does now.</p>
+    <h3>One change of state, many paths</h3>
+    <p>Start with 1 mol in 12 ${unit}. Choose pressure and ${size} ratios. Below 1 the gas is cooled or compressed. Step to a corner and swap paths. Dashed outlines show what the other path comes to.</p>
     <p>At fixed ${size} the gas does no work. Raising pressure first gives W = P₂(${x}₂ − ${x}₁). Expanding first gives W = P₁(${x}₂ − ${x}₁). The difference equals the area of the rectangle between the paths.</p>
-    <p>Both paths reach the same final state, so ΔU agrees. The gas needs more heat on the path where it does more work. Compare the complete paths in the table.</p>`;
+    <p>Both paths reach the same final state, so ΔU agrees. The gas needs more heat on the path where it does more work. Compare the complete paths in the table.</p>
+    <p><b>By hand</b> gives you the piston and the heat. The piston is insulated while you move it, so it changes U by work alone. Heat enters with the piston locked, or free to move at constant pressure. The circle on the plot is the final state of the other two paths. Reach it in your own way and compare ΔU. Play repeats your steps, and <b>Share this view</b> keeps them in the link.</p>
+    <p>Open <b>Energy</b> to follow Q, W and ΔU along the path, and point at the plot to read them. Every path here is slow enough for the gas to stay in equilibrium. A fast piston would do less work.</p>`;
 
   const engine = `<h3>Two reservoirs and four reversible legs</h3>
     <p>Start with 1 mol in 10 ${unit}. Set the expansion ratio on the hot isotherm. Follow an adiabat to the cold reservoir, compress isothermally, then return along the second adiabat.</p>
@@ -18438,11 +18445,11 @@ function guide(name, dim = 3, model = "ideal", gas = {}) {
     <p>Each direction of motion contributes nRT/2, so U = ${kinetic}${ideal ? "" : " − na/v"}. Heat into the gas and work by it count as positive. ΔU = Q − W, with W = ∫ P d${x}.</p>
     <p>Tap the burner to add heat or the ice to remove it. Hold to repeat. The arrows and the brief reading below the buttons show your transfer. You can remove heat while the net heat since the start is still positive. The striped layer means insulation, so Q = 0 even when the gas changes temperature.</p>
     <p>${name === "ideal-gas" ? `With the piston locked, each tap changes the temperature by up to 25 K. At constant pressure or temperature, each tap moves the piston by up to 0.5 ${unit}. The heat needed depends on the gas and the process.` : "The heat controls pause playback. Each tap moves up to 5% of a leg along the chosen path. The sign of the heat transfer determines whether you go forwards or backwards. Use the timeline to traverse insulated legs."}</p>
-    <p>${name === "ideal-gas" ? "Heat is measured from the initial state. On an isotherm, expand past 16 " + unit + " and then compress below it. The heat changes sign even though the temperature stays constant." : "The chamber shows the heat transferred so far on the current leg. The energy balance adds up all legs since the start. At the end the chamber shows the net heat for the whole path."}</p>
+    <p>${name === "ideal-gas" ? "Heat is measured from the initial state. On an isotherm, expand past 16 " + unit + " and then compress below it. The heat changes sign even though the temperature stays constant." : name === "first-law" ? "The bands, the equation and the energy balance all count from the start of the path. Only the reading called Heat on leg starts again at each corner." : "The chamber shows the heat transferred so far on the current leg. The energy balance adds up all legs since the start. At the end the chamber shows the net heat for the whole path."}</p>
     <h3>Particle colour</h3>
     <p>Temperature belongs to the whole gas. The dots share one colour even though their speeds differ. Watch the colour change on an adiabat, even with no heat transfer.</p>
-    <p>Drag the colour bar to change the gas temperature. Its ends show the temperatures you can reach at this point on the path. ${name === "ideal-gas" ? "It adjusts the final temperature with the piston locked and the initial temperature otherwise." : name === "first-law" ? "Dragging pauses playback and adjusts the initial temperature while keeping your position on the path." : "Dragging pauses playback. The label tells you which reservoir you are adjusting. On an adiabat that is the reservoir at the nearer end of the leg."}</p>
-    <p><b>Blackbody (brightened)</b> shows the visible hue of an ideal radiator at the gas temperature. The gas itself need not glow. At 300 K the visible light is far too faint to see. Brightening this tiny visible tail gives red. The peak wavelength is about 2898 µm·K divided by T, so doubling T halves the wavelength.</p>
+    <p>Drag the colour bar to change the gas temperature. Its ends show the temperatures you can reach at this point on the path. ${name === "ideal-gas" ? "It adjusts the final temperature with the piston locked and the initial temperature otherwise." : name === "first-law" ? "Dragging pauses playback and adjusts the initial temperature while keeping your position on the path. A path by hand has its own heat, so the bar is hidden there." : "Dragging pauses playback. The label tells you which reservoir you are adjusting. On an adiabat that is the reservoir at the nearer end of the leg."}</p>
+    <p><b>${name === "first-law" ? "Glow" : "Blackbody (brightened)"}</b> shows the visible hue of an ideal radiator at the gas temperature. The gas itself need not glow. At 300 K the visible light is far too faint to see. Brightening this tiny visible tail gives red. The peak wavelength is about 2898 µm·K divided by T, so doubling T halves the wavelength.</p>
     <p><b>Spectrum</b> turns on blackbody colour. The presets choose the nearest available gas temperature at this point on the path. Both gas dimensions use an ordinary 3D radiator for comparison.</p>
     <p>The Planck curve shows radiance per unit wavelength Bλ divided by its peak. The wavelength axis is logarithmic. At 5800 K the peak falls near green, yet all the visible wavelengths together look almost white. At 40,000 K the peak is in the ultraviolet and the visible mix is blue-white.</p>
     <h3>Particle speeds</h3>
@@ -20366,8 +20373,8 @@ function details({ kind, path, other, gas: state, leg }) {
     const { hand } = run.frame, names = Object.fromEntries(demo.params.route.options), [b,c] = run.frame.both;
     $("#caption").textContent = hand ? hand.there ? "You are there. ΔU is the same as on the other two paths." : `Aim for ${num(hand.goal.V)} ${unit} at ${num(hand.goal.T)} K`
       : `${run.t === run.end ? "Final state" : upper(kind)} · ${names[p.route]}`;
-    $("#legend").innerHTML = key("", hand ? "Your path" : "This path") + (plot === "energy" ? key("work","W")+key("stored","ΔU")+"Dashed: "+(hand ? names.heat.toLowerCase() : "the other path")
-      : key("alternate", hand ? "Ready-made paths" : "Other path") + key("area work", "Work so far") + (hand ? key("dot","Goal") : ""));
+    $("#legend").innerHTML = (plot === "energy" ? key("","Q")+key("work","W")+key("stored","ΔU")+"Dashed: "+(hand ? names.heat.toLowerCase() : "the other path")
+      : key("", hand ? "Your path" : "This path") + key("alternate", hand ? "Ready-made paths" : "Other path") + key("area work", "Work so far") + (hand ? key("dot","Goal") : ""));
     const rows = [["heat",b],["expand",c],...(hand ? [["hand",{ ...state, Q:state.Q }]] : [])];
     $("#compare").innerHTML = `<h2>${hand ? "Three ways to the same state" : "Complete paths"}</h2><table><thead><tr><th>Path</th><th>Q (J)</th><th>W (J)</th><th>ΔU (J)</th></tr></thead>
       <tbody>${rows.map(([name,r]) => `<tr class="${name === p.route ? "active" : ""}"><td>${names[name]}${name === "hand" && !hand.there ? " so far" : ""}</td><td>${num(r.Q)}</td><td>${num(r.W)}</td><td>${num(r.dU)}</td></tr>`).join("")}</tbody></table>
@@ -20436,7 +20443,7 @@ function playback() {
     live.disabled = following;
   }
   const start = demo === temperature ? (run.t===0 ? "Connect" : "Resume") : "Play";
-  const label = playing ? "Pause" : run.t === run.end ? "Replay" : start;
+  const label = playing ? "Pause" : run.end > 0 && run.t === run.end ? "Replay" : start;
   // Replacing the pressed SVG between pointerdown and pointerup cancels
   // the click. Keep the same target through every frame of a running lab.
   if (play.textContent !== label) play.innerHTML = icon(playing ? "pause" : "play") + label;
@@ -21104,7 +21111,7 @@ function renderLab() {
     } else {
       const complete = demo === first || demo.propulsion || demo.name === "vortex" ? "Path complete" : "Cycle complete";
       const prefix = fourStroke() ? "Stroke" : cranked(f.path.drive) ? "Quarter" : demo.propulsion || demo.name === "vortex" ? "Stage" : "Leg";
-      $("#leg").textContent = f.live ? f.live.standing ? (f.path.number === 1 && !f.path.seconds ? "At rest" : "Stopped in turn "+f.path.number) : `Turn ${f.path.number} · ${rpmText(f.gas.rpm)}` : f.hand && !run.end ? "No steps yet" : run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${demo.name === "stirling" && f.path.drive !== "pistons" ? rpmText(f.gas.rpm) : upper(f.kind)}`;
+      $("#leg").textContent = f.live ? f.live.standing ? (f.path.number === 1 && !f.path.seconds ? "At rest" : "Stopped in turn "+f.path.number) : `Turn ${f.path.number} · ${rpmText(f.gas.rpm)}` : f.hand && !run.end ? "No steps yet" : f.hand && run.t === run.end ? `${run.end} step${run.end>1 ? "s" : ""} by hand` : run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${demo.name === "stirling" && f.path.drive !== "pistons" ? rpmText(f.gas.rpm) : upper(f.kind)}`;
     }
   }
   // Preserve button focus and table text while a stroke is playing.

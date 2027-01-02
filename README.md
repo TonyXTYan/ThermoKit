@@ -33,7 +33,7 @@ also saves the selected plot and playback position.
 |---|---|---|
 | Gas laws | `#ideal-gas` | Select isochoric heating. In **Speeds**, compare 300 K with 1200 K. How far does the peak move? |
 | Temperature | `#temperature` | Start with **Equal energy**. Predict which gas warms up, then press **Connect**. What becomes equal? |
-| First law | `#first-law` | Raise the pressure before expanding, then swap the order. Compare work and the change in internal energy. |
+| First law | `#first-law` | Watch heat enter the gas, stay in it or leave as work. Swap the order of the steps, or take the piston and the burner yourself. |
 | Carnot | `#carnot` | Switch gas models at fixed reservoir temperatures and expansion ratio. Which changes, net work or efficiency? |
 | Otto & Diesel | `#engines` | Increase the flywheel inertia. What happens to the speed swing and net work? |
 | Four-stroke | `#four-stroke` | Stop at **Spark** or **Injection**. When does the pressure peak relative to 360°? |
@@ -267,7 +267,8 @@ These labs start with a **3D ideal gas**. Choose **van der Waals** or **virial**
 to see how attraction and excluded volume change the pressure. Switch to
 **2D** to confine the gas to a plane, where area takes the place of volume.
 The live equation labels each variable and substitutes the current readings.
-Follow the pressure calculation as you drag the piston or move a slider.
+In **First law** that equation is ΔU = Q − W, and the equation of state stands
+in the panel. Follow the pressure calculation as you drag the piston or move a slider.
 For either interacting gas, the molar volume `v = V/n` in 3D becomes the
 molar area `v = A/n` in 2D.
 
@@ -286,7 +287,14 @@ the other reservoir moves too. This keeps the piston stroke visible.
 Tap or hold the burner to add heat or the ice cube to remove it. The arrows
 and brief reading below the buttons show that transfer. The gauge reports
 heat from the initial state in **Gas laws** or from the start of the current
-leg during playback. The energy balance keeps the running total.
+leg during playback in **Carnot**. The energy balance keeps the running total.
+
+**First law** draws that total on the cylinder. A band for Q enters or leaves at
+the base, a band for W at the piston, and a level beside the gas shows ΔU. They
+share one scale in joules, so Q is as wide as W and the height of ΔU together.
+Dashed outlines show the other path. Choose **By hand** to drag the insulated
+piston and add heat with the piston locked or free. Can you reach the same final
+state with less heat? **Energy** plots all three amounts along the path.
 
 With the piston locked, each tap changes the temperature by up to 25 K.
 At constant pressure or temperature it changes the volume or area by up
@@ -378,7 +386,9 @@ suffices for positive pressure and stiffness. Each control uses the next
   `Tv ≥ T₀(v₀ − b)` from the entropy formula below. Here v₀ ≥ 8 and
   b ≤ 1.2. For Carnot cycles both hot corners have v ≥ 10, so use
   `8.8 R Th > 2a` for the hot setting.
-- Both First law paths have v ≥ 12 and T ≥ T₀. Use `12 RT₀ > 2a`.
+- The First law paths can cool or compress the gas, so the lab checks `RTv > 2a` along
+  all four legs and starts no colder than that allows. Steps by hand that would break
+  it do nothing.
 
 **Try a dense sample.** Set 2 mol in 8 L at 300 K on the 3D isotherm.
 Here v = 4 L/mol. Select **van der Waals** and set both sliders to zero

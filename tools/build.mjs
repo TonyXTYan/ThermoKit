@@ -15,16 +15,23 @@ const modules = new Map();
 // module gets its own scope in the standalone file, including on file:// URLs.
 function include(name) {
   if (modules.has(name)) return modules.get(name).id;
-  const exports = [];
+  const exports = [], wanted = [];
   const body = read(name)
-    .replace(/^import \{ ([\w, ]+) \} from "(.+)";$/gm, (_, names, path) =>
-      `const { ${names} } = ${include(posix.join(posix.dirname(name), path))};`)
+    .replace(/^import \{ ([\w, ]+) \} from "(.+)";$/gm, (_, names, path) => {
+      const from = posix.join(posix.dirname(name), path), id = include(from);
+      wanted.push([from, names.split(", ")]);
+      return `const { ${names} } = ${id};`;
+    })
     .replace(/^export (const|function|class) (\w+)/gm, (_, type, key) => {
       exports.push(key);
       return `${type} ${key}`;
     });
   const id = `module${modules.size}`;
-  modules.set(name, { id, code: `// ${name}\nconst ${id} = (() => {\n${body}\nreturn {${exports.join(", ")}};\n})();` });
+  // Only the first name of `export const a = …, b = …` is seen above. Say so here, not on the page.
+  for (const [from, names] of wanted) for (const key of names) {
+    if (!modules.get(from).exports.includes(key)) throw new Error(`${name} imports ${key}, which the bundle does not find in ${from}`);
+  }
+  modules.set(name, { id, exports, code: `// ${name}\nconst ${id} = (() => {\n${body}\nreturn {${exports.join(", ")}};\n})();` });
   return id;
 }
 

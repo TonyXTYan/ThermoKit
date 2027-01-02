@@ -4,7 +4,8 @@ import { ink, soft, hot, label, round } from "./space.js";
 // for W at the piston, and a level beside the gas shows how much U has changed. All
 // three count from the start of the path and have one scale, in units of the picture
 // per joule: the widths of the bands and the height of the level.
-export const workTone = "var(--work)", storedTone = "var(--stored)";
+export const workTone = "var(--work)";
+export const storedTone = "var(--stored)";
 // The page has these in labs/style.css, and slides and cards take them from here.
 export const energyColours = {
   dark: { work: "#b794f6", stored: "#56d0c8" },
