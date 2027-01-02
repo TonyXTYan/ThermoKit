@@ -137,7 +137,7 @@ const helps = {
   opening:() => "How wide the nozzles in front of the turbine are, compared with the design. Narrow ones hold back the air and bring the compressor closer to surge.",
   inertia:() => "How hard it is to change the speed of the shaft. A heavy shaft takes longer to start, and forgives more.",
   blades:() => "The temperature at which the turbine blades melt. Good alloys with cooling stand gas of about 1700 to 1900 K.",
-  begin:() => "Where a run begins: at rest, or at the speed that this fuel and load would hold.",
+  begin:() => "Where a run begins: at rest, or at the speed that this fuel and load would hold. Where they hold none, it begins at full speed.",
   ratio:p => p.mode==="run" ? "The pressure ratio at full speed. At lower speeds it is much less." : "",
   compressor:p => p.mode==="run" ? "The compressor at its best, at full speed and full flow. Away from there it does worse." : "",
   turbine:p => p.mode==="run" ? "The turbine at its best, when its blades move at half the speed of the gas that meets them." : "",

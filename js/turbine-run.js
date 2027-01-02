@@ -90,15 +90,15 @@ export class TurbineRun {
     this.#drawn = null;
     this.it = built(this.params);
     this.t = this.seconds = this.angle = 0;
-    const from = this.params.begin==="running" ? balance(this.params).findLast(b => b.steady) : null;
+    const from = this.params.begin==="running" ? balance(this.params).findLast(b => b.steady) ?? { n:1 } : null;
     this.lit = !!from;
     this.starting = this.tripped = false;
     this.melted = this.made = this.fuel = 0;
     this.surges = []; // when the flow last turned round
     const s = from && steady(this.it,from.n,this.feed,this.params.fuel,this.params.opening/100);
     this.n = from?.n ?? 0;
-    this.flow = s?.flow ?? 0;
-    this.P = s?.P ?? P0;
+    this.flow = s?.flow ?? (from ? airflow : 0); // full speed, where no speed would hold
+    this.P = s?.P ?? (from ? P0*this.it.ratio : P0);
     this.now = this.#look();
     this.blades = this.now.T;
     this.past = [];

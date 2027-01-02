@@ -10648,15 +10648,15 @@ class TurbineRun {
     this.#drawn = null;
     this.it = built(this.params);
     this.t = this.seconds = this.angle = 0;
-    const from = this.params.begin==="running" ? balance(this.params).findLast(b => b.steady) : null;
+    const from = this.params.begin==="running" ? balance(this.params).findLast(b => b.steady) ?? { n:1 } : null;
     this.lit = !!from;
     this.starting = this.tripped = false;
     this.melted = this.made = this.fuel = 0;
     this.surges = []; // when the flow last turned round
     const s = from && steady(this.it,from.n,this.feed,this.params.fuel,this.params.opening/100);
     this.n = from?.n ?? 0;
-    this.flow = s?.flow ?? 0;
-    this.P = s?.P ?? P0;
+    this.flow = s?.flow ?? (from ? airflow : 0); // full speed, where no speed would hold
+    this.P = s?.P ?? (from ? P0*this.it.ratio : P0);
     this.now = this.#look();
     this.blades = this.now.T;
     this.past = [];
@@ -10892,7 +10892,7 @@ const helps = {
   opening:() => "How wide the nozzles in front of the turbine are, compared with the design. Narrow ones hold back the air and bring the compressor closer to surge.",
   inertia:() => "How hard it is to change the speed of the shaft. A heavy shaft takes longer to start, and forgives more.",
   blades:() => "The temperature at which the turbine blades melt. Good alloys with cooling stand gas of about 1700 to 1900 K.",
-  begin:() => "Where a run begins: at rest, or at the speed that this fuel and load would hold.",
+  begin:() => "Where a run begins: at rest, or at the speed that this fuel and load would hold. Where they hold none, it begins at full speed.",
   ratio:p => p.mode==="run" ? "The pressure ratio at full speed. At lower speeds it is much less." : "",
   compressor:p => p.mode==="run" ? "The compressor at its best, at full speed and full flow. Away from there it does worse." : "",
   turbine:p => p.mode==="run" ? "The turbine at its best, when its blades move at half the speed of the gas that meets them." : "",

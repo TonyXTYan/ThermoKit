@@ -62,6 +62,9 @@ test("open vanes surge at a start, full fuel melts the blades, and a lost load t
   run.set({ load:0 }); it.run(20);
   assert.ok(it.tripped && Math.max(...it.history.map(r => r[1]))>top-.01 && Math.max(...it.history.map(r => r[1]))<top+.03);
   it.act("fuel"); assert.ok(it.lit && !it.tripped);
+  // Nozzles that are too narrow hold no speed, so a running start begins at full speed and surges.
+  const narrow = open({ begin:"running", throttle:100, load:100, opening:70 }).it;
+  close(narrow.n,1); narrow.run(4); assert.ok(narrow.surges.length>=2);
 });
 
 test("the energy of the shaft changes by what the powers leave over", () => {
