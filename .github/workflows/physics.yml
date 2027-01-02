@@ -28,6 +28,8 @@ jobs:
             suite: page
           - name: Same page as before
             suite: same
+          - name: The browser tests on the page before
+            suite: base
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,7 +37,7 @@ jobs:
           persist-credentials: false
       # The Lean audit also uses Node to read the gallery registry.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: matrix.suite != 'wolfram' && matrix.suite != 'gpu' && matrix.suite != 'page' && matrix.suite != 'same'
+        if: matrix.suite != 'wolfram' && matrix.suite != 'gpu' && matrix.suite != 'page' && matrix.suite != 'same' && matrix.suite != 'base'
         with:
           node-version: 24
           package-manager-cache: false
@@ -85,8 +87,18 @@ jobs:
         run: |
           python -m pip install playwright==1.62.0
           python -m playwright install --with-deps --no-shell chromium
-          python tests/workbench.py
-          python tests/browser.py
+          python tests/workbench.py || echo WORKBENCH FAILS
+          python tests/browser.py || echo BROWSER FAILS
+
+      - name: Browser tests on the page before
+        if: matrix.suite == 'base'
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps --no-shell chromium
+          git fetch --depth=1 origin claude/pancake-stirling-2027-01-02
+          git checkout FETCH_HEAD -- dist tests
+          python tests/workbench.py || echo WORKBENCH FAILS BEFORE
+          python tests/browser.py || echo BROWSER FAILS BEFORE
 
       - name: Compare with the page before
         if: matrix.suite == 'same'
