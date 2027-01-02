@@ -24,12 +24,15 @@ $\displaystyle EQUATION$
 def formulae(dim):
     size, factor = ("A", "") if dim == 2 else ("V", r"\frac{3}{2}")
     scale = "" if dim == 2 else "3/2 "
-    yield ("slope", rf"\frac{{1}}{{T}}=\left(\frac{{\partial S}}{{\partial U}}\right)_{{{size},N}}"
-           rf"\qquad U={factor}nRT",
-           f"1/T = (∂S/∂U) at fixed {size}, N. U = {scale}nRT")
-    yield ("equilibrium", r"\frac{\mathrm{d}S_{\rm tot}}{\mathrm{d}Q}=\frac{1}{T_B}-\frac{1}{T_A}"
-           rf"\qquad Q={factor}n_B R\,\Delta T_B",
-           f"dS total/dQ = 1/T_B − 1/T_A. Q = {scale}n_B R ΔT_B")
+    yield ("time", r"\frac{\mathrm{d}Q}{\mathrm{d}t}=G\,(T_A-T_B)\qquad G=\frac{kA}{L}",
+           "dQ/dt = G (T_A − T_B). G = k A/L")
+    yield ("micro", rf"T=\frac{{2\langle K\rangle}}{{{dim}k_{{\rm B}}}}"
+           r"\qquad\langle K\rangle=\frac{1}{2}m\langle v^2\rangle",
+           f"T = 2⟨K⟩/({dim} k_B). ⟨K⟩ = ½ m⟨v²⟩")
+    yield ("slope", rf"\frac{{1}}{{T}}=\left(\frac{{\partial S}}{{\partial U}}\right)_{{{size},N}}",
+           f"1/T = (∂S/∂U) at fixed {size}, N")
+    yield ("equilibrium", r"\frac{\mathrm{d}S_{\rm tot}}{\mathrm{d}Q}=\frac{1}{T_B}-\frac{1}{T_A}",
+           "dS total/dQ = 1/T_B − 1/T_A")
     yield ("atoms", r"\langle K\rangle=\frac{1}{2}m\langle v^2\rangle="
            rf"{factor}k_{{\rm B}}T\qquad v_{{\rm rms}}=\sqrt{{\frac{{{dim}RT}}{{M}}}}",
            f"⟨K⟩ = ½ m⟨v²⟩ = {scale}k_B T. RMS speed = √({dim}RT/M)")
