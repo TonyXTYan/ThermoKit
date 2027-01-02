@@ -32,9 +32,10 @@ const gasSettings = {
 const amount = range("Amount of gas", [0.5, 2, 0.05], 1, { unit: "mol" });
 const initial = floor => range("Initial temperature", [10, hottest, 5], 300,
   { unit: "K", limits: p => [floor(p), hottest] });
-const scale = (label, min, max, value) => range(label, [min, max, 0.05], value, { unit: "×" });
+const scale = (label, min, max, value, more) => range(label, [min, max, 0.05], value, { unit: "×", ...more });
+const byHand = p => p.route === "hand", looping = p => byHand(p) && p.goal === "loop";
 const pictures = { stage: chamber, chart };
-const clock = (end) => ({ end, pace: () => 1 / 3, step: 1, unit: "leg" });
+const clock = (end) => ({ end, pace: (_, sim) => sim.pace ?? 1 / 3, step: 1, unit: "leg" });
 
 // Position counts legs of a path. It has no physical time scale.
 function simulation(model) {
@@ -84,30 +85,37 @@ export const first = define({
   pictures: { stage: chamber, chart, energy: energyChart, card: energyCard }, clock: clock(2), box: "0 0 510 350", buttons: true,
   params: {
     route: choice("Path", [["heat", "Pressure first"], ["expand", "Volume first"], ["hand", "By hand"]], "heat"),
-    heating: choice("Piston while you heat", [["locked", "Locked"], ["free", "Free"]], "locked", { look: true, when: p => p.route === "hand" }),
-    pressure: scale("Pressure ratio", 0.25, 4, 2),
-    expansion: scale("Volume ratio", 0.5, 2.5, 2),
+    goal: choice("Goal", [["meet", "Same end"], ["loop", "Back to start"]], "meet", { when: byHand }),
+    heating: choice("Piston while you heat", [["locked", "Locked"], ["free", "Free"]], "locked", { look: true, when: byHand }),
+    load: choice("Changing the load", [["once", "All at once"], ["grains", "Grain by grain"]], "once", { look: true, when: p => byHand(p) && p.heating === "free" }),
+    walls: choice("Walls", [["tight", "Insulated"], ["leaky", "Leaky"]], "tight", { when: byHand }),
+    leak: range("Leak to the room", [1, 20, 0.5], 4, { unit: "W/K", when: p => byHand(p) && p.walls === "leaky" }),
+    pressure: scale("Pressure ratio", 0.25, 4, 2, { when: p => !looping(p) }),
+    expansion: scale("Volume ratio", 0.5, 2.5, 2, { when: p => !looping(p) }),
     startT: initial(firstFloor),
     ...gasSettings, colour,
   },
   simulate(params) {
-    const { dim, model, route, startT, pressure, expansion } = params;
+    const { dim, model, route, startT, pressure, expansion, walls, leak } = params;
     const start = state(1, startT, firstSize, Number(dim), model, params);
-    const both = paths(start, pressure, expansion), capacity = 32;
+    const loop = looping(params), both = loop ? [] : paths(start, pressure, expansion), capacity = 32;
     if (route !== "hand") {
       const i = route === "heat" ? 0 : 1;
       return simulation({ path: both[i], other: both[1 - i], both, capacity });
     }
-    const hand = new ByHand(start, both[0].states[2]);
+    const hand = new ByHand(start, loop ? start : both[0].states[2], { loop, leaky: walls === "leaky", conductance: leak });
     return {
       hand,
+      // What was done so far stays as it is when only the next moves leak.
+      set({ walls }, changed) { if (changed.some(key => key !== "walls")) return false; hand.leaky = walls === "leaky"; return true; },
+      get pace() { return hand.pace; },
       get t() { return hand.t; },
       get end() { return hand.end; },
       seek(t) { hand.seek(t); },
       advance(by) { hand.advance(by); },
       frame() {
         const { path, t } = hand, leg = Math.max(0, Math.min(path.kinds.length - 1, Math.floor(t)));
-        return { path, other: both[0], both, hand, capacity, t, leg, kind: path.kinds[leg] ?? "none", gas: hand.gas };
+        return { path, other: both[0] ?? null, both, hand, capacity, t, leg, kind: path.kinds[leg] ?? "none", gas: hand.gas };
       },
     };
   },

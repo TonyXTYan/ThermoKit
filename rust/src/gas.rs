@@ -110,6 +110,74 @@ pub fn by_hand(
     ])
 }
 
+/// One mole of an insulated van der Waals gas whose load changes all at once, so that it
+/// ends at the size `last`. Return its last temperature (K), the new load and the work that
+/// it does against it (J).
+pub fn sudden_load(
+    start: f64,
+    size: f64,
+    last: f64,
+    dim: Dimension,
+    a: f64,
+    b: f64,
+) -> Output {
+    positive(&[start, size, last])?;
+    require(
+        a.is_finite() && a >= 0.0 && b >= 0.0 && b < size.min(last),
+        "invalid interactions or excluded size",
+    )?;
+    let cv = dim.half_d() * R;
+    let by = last - size;
+    let slope = R / (last - b);
+    let held = cv + slope * by;
+    require(held > 0.0, "no load presses the gas this far at once")?;
+    let end = (cv * start - a * by / (size * last) + a / (last * last) * by) / held;
+    let load = slope * end - a / (last * last);
+    require(end > 0.0 && load > 0.0, "expected a positive temperature and load")?;
+    finite([end, load, load * by])
+}
+
+/// One mole of an ideal gas whose piston goes to the size `last` in `seconds`, by the same
+/// factor each second, while its walls conduct (W/K) to a room (K). Return its last
+/// temperature (K), the heat into the gas and the work that it does (J).
+pub fn leaky_stroke(
+    start: f64,
+    size: f64,
+    last: f64,
+    seconds: f64,
+    conductance: f64,
+    room: f64,
+    dim: Dimension,
+) -> Output {
+    positive(&[start, size, last, room])?;
+    let cv = dim.half_d() * R;
+    let pull = seconds * conductance / cv;
+    require(
+        seconds >= 0.0 && conductance >= 0.0 && pull.is_finite(),
+        "time and conductance must be zero or more",
+    )?;
+    let x = (last / size).ln() / dim.half_d() + pull;
+    let (first, second) = shrink(x);
+    let end = start * (-x).exp() + pull * room * first;
+    let heat = cv * pull * (room - start * first - pull * room * second);
+    finite([end, heat, heat - cv * (end - start)])
+}
+
+/// (1 − e^(−x))/x and (1 − that)/x, without loss near x = 0.
+fn shrink(x: f64) -> (f64, f64) {
+    if x.abs() > 0.3 {
+        let first = -(-x).exp_m1() / x;
+        return (first, (1.0 - first) / x);
+    }
+    let mut term = 0.5;
+    let mut sum = term;
+    for k in 3..20 {
+        term *= -x / f64::from(k);
+        sum += term;
+    }
+    (1.0 - x * sum, sum)
+}
+
 /// Reversible ideal gas. Return signed hot heat, cold heat and work (J).
 /// Size and dimension set the corner states, but cancel from these totals.
 pub fn carnot(

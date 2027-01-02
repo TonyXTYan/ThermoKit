@@ -34,13 +34,13 @@ near = Last[ThermoKit`LabResult[15,{300.,300.00000001,1,1,1}]];
 expected = N[3 ThermoKit`Private`gasR Log[1 + 10^-16/(4 300 (300+10^-8))]/2,40];
 check["Nearly equal temperatures", Abs[near/expected - 1] < 10^-5];
 (* Joined by a link: each rate is the flow over the heat capacity. *)
-{ta,tb,ds} = ThermoKit`LabResult[34,{a,b,na,nb,g,time,3}];
+{ta,tb,ds} = ThermoKit`LabResult[36,{a,b,na,nb,g,time,3}];
 zero["Rate of the hotter body", 3 ThermoKit`Private`gasR na D[ta,time]/2 + g (ta-tb)];
 zero["Rate of the colder body", 3 ThermoKit`Private`gasR nb D[tb,time]/2 - g (ta-tb)];
-zero["Nitrogen heat capacity", With[{r=ThermoKit`LabResult[35,{1,temp,3}]}, D[r[[1]],temp]-r[[2]]]];
-zero["Nitrogen entropy", With[{r=ThermoKit`LabResult[35,{1,temp,2}]}, temp D[r[[3]],temp]-r[[2]]]];
-check["Hot copper reaches Dulong and Petit", Abs[ThermoKit`LabResult[35,{2,1200,3}][[2]]/(3 ThermoKit`Private`gasR)-1+(343/1200)^2/20] < 10^-4];
-check["Invalid body", ThermoKit`LabResult[35,{3,300,3}] === $Failed && ThermoKit`LabResult[35,{2,300,1}] === $Failed];
+zero["Nitrogen heat capacity", With[{r=ThermoKit`LabResult[37,{1,temp,3}]}, D[r[[1]],temp]-r[[2]]]];
+zero["Nitrogen entropy", With[{r=ThermoKit`LabResult[37,{1,temp,2}]}, temp D[r[[3]],temp]-r[[2]]]];
+check["Hot copper reaches Dulong and Petit", Abs[ThermoKit`LabResult[37,{2,1200,3}][[2]]/(3 ThermoKit`Private`gasR)-1+(343/1200)^2/20] < 10^-4];
+check["Invalid body", ThermoKit`LabResult[37,{3,300,3}] === $Failed && ThermoKit`LabResult[37,{2,300,1}] === $Failed];
 zero["First law path area", With[{q=ThermoKit`LabResult[2,{n,t,v,d,p,x}]},
   q[[1]]-q[[2]]-n ThermoKit`Private`gasR t (p-1) (x-1)]];
 (* By hand: the work of the insulated piston is the integral of P, and the books balance. *)
@@ -48,6 +48,10 @@ zero["Work of an insulated piston", With[{t1=t0 ((v0-b)/(v-b))^(2/3)},
   D[ThermoKit`LabResult[33,{t0,v0,v,t2,3,a,b}][[2]],v]-
     ThermoKit`Private`gasR t1/(v-b)+a/v^2]];
 zero["First law by hand", {1,-1,-1}.ThermoKit`LabResult[33,{t0,v0,v,t2,2,a,b}]];
+zero["Load at once", With[{q=ThermoKit`LabResult[34,{t0,v0,v,3,a,b}]},
+  3/2 ThermoKit`Private`gasR (q[[1]]-t0)-a (1/v-1/v0)+q[[3]]]];
+zero["Leak without a stroke", With[{k=3/2 ThermoKit`Private`gasR},
+  ThermoKit`LabResult[35,{t0,v0,v0,k,1,tr,3}][[1]]-tr-(t0-tr)/E]];
 zero["Carnot heat pump", hot/(hot-cold) - cold/(hot-cold) - 1];
 zero["Otto rejection", 5/12 ((300 k + q/(5/12))/k-300)-q/k];
 (* For constant-pressure heating the post-burn expansion ratio is reduced
@@ -217,7 +221,7 @@ If[!ListQ[rows] || Length[rows] < 2 || First[rows] =!=
 cases = Map[decimal, Rest[rows], {2}];
 If[!FreeQ[cases,$Failed] || !And @@ (Length[#] == 11 & /@ cases),
   Print["Invalid numeric fields"]; Quit[1]];
-check["Reference coverage", Union[First /@ cases] === Range[37]];
+check["Reference coverage", Union[First /@ cases] === Range[39]];
 check["Invalid flags", ThermoKit`LabResult[8,{3/2,4}] === $Failed];
 tested = 0;
 (* Mathics counts the steps of every row against one limit, and the engines take many. *)
@@ -233,6 +237,6 @@ Do[
     And @@ MapThread[Abs[#1-#2] <= tol Max[1,Abs[#2]] &, {result,reference}]];
   tested++,
   {row,cases}];
-check["All checks completed", proofs == 80 && tested == Length[cases]];
+check["All checks completed", proofs == 82 && tested == Length[cases]];
 Print[proofs, " identities, ", tested, " reference cases, ", failures, " failures"];
 Quit[If[failures == 0, 0, 1]];

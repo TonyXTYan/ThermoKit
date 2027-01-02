@@ -1,6 +1,6 @@
 # ThermoKit in Lean
 
-The [Lake package](../lean/) contains 153 machine-checked theorems. It uses
+The [Lake package](../lean/) contains 158 machine-checked theorems. It uses
 Lean 4.36.0 and its standard library. It has no external packages or
 submodules. The experiments still run entirely offline without Lean.
 
@@ -53,7 +53,7 @@ For the heat engine $T_h>T_c>0$ and both heats denote magnitudes. The reversible
 |---|---|---:|---|
 | Gas laws | [Gas](../lean/ThermoKit/Gas.lean) | 9 | Pressure times volume or area, van der Waals form, exact virial remainder, internal energy differences, adiabatic entropy cancellation |
 | Temperature | Temperature in [Gas](../lean/ThermoKit/Gas.lean) and [Contact](../lean/ThermoKit/Contact.lean) | 16 | Equilibrium temperature and signed heat, dimensional scaling, mean kinetic energy, remaining temperature gap, stationary point and non-negative entropy slope along the transfer. In time: the rate at which the gap closes, the entropy that a link makes, the temperature shared with a thermometer, the zeroth law for a flow, what a head-on collision passes on, why heat in one hit is rarer backwards, that dry ice never cools a body below itself, and that heat to or from spins only makes entropy |
-| First law | [FirstLaw](../lean/ThermoKit/Gas.lean) | 3 | For any internal energy state function the difference in heat between the two routes is the signed area between them. Any two routes with the same ends differ as much in heat as in work. An insulated push and then heat at fixed size give ΔU = Q − W |
+| First law | [FirstLaw](../lean/ThermoKit/Gas.lean) | 8 | For any internal energy state function the difference in heat between the two routes is the signed area between them. Any two routes with the same ends differ as much in heat as in work. An insulated push and then heat at fixed size give ΔU = Q − W. Back at the first state the net heat is the net work. The last temperature when the load changes at once, and a colder gas when the same change takes two steps. The energy balance of a stroke between leaking walls, and how the gap to the room shrinks at rest |
 | Carnot | [Carnot](../lean/ThermoKit/Core.lean) | 4 | Reversible efficiency, work, reversed coefficients of performance and the two-reservoir bound |
 | Otto and Diesel | [AirStandard](../lean/ThermoKit/Pistons.lean) | 3 | Otto efficiency, Diesel heat rejection and recovery of wheel energy over one revolution |
 | Four-stroke | [FourStroke](../lean/ThermoKit/Pistons.lean) | 4 | Integrating factor cancellation, periodic residual mixing, intake work and cycle energy |
