@@ -122,13 +122,15 @@ with sync_playwright() as playwright:
     page.click("#lab .bar .play")
     page.click('[data-part="graphics"] summary')
     shots = []
-    for which in ("canvas", "card"):
+    for which in ("canvas", "card", "canvas"):
         page.locator(f'input[name="drawn"][value="{which}"]').check(force=True)
         if which == "card":
             page.wait_for_function("!document.querySelector('canvas.light')?.hidden && /GPU/.test(document.getElementById('drawn-now').textContent)", timeout=30000)
         page.mouse.move(5, 5)
         page.wait_for_timeout(500)
+        print(which, page.inner_text("#lab .clock"))
         shots.append(base64.b64encode(page.locator("#lab .stage").screenshot()).decode())
+    print("The canvas before and after the card is the same:", shots[0] == shots.pop())
     apart = page.evaluate("""async shots => {
         const [a, b] = await Promise.all(shots.map(async s => {
             const it = await createImageBitmap(await (await fetch("data:image/png;base64," + s)).blob()), c = new OffscreenCanvas(it.width, it.height).getContext("2d");
