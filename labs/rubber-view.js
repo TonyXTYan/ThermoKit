@@ -106,7 +106,7 @@ export function bandStage(f) {
   return stroke(`M46 ${hook.y-9}H130`,soft,5)+stroke(`M${hook.x} ${hook.y-8}v4`,ink,4)+ruler(f.top)
     +waves(sides,film,f.t)+loop(l,T,room,end)+`<circle cx="${hook.x}" cy="${hook.y}" r="5" fill="${ink}"/>`+grip
     +label(side,at-8,fixed(T)+" K",ink,18,"start")+label(side,at+11,Math.abs(T-room)<.05 ? "as the air" : signed(T-room)+" K",Math.abs(T-room)<.05 ? soft : T>room ? hot : cold,15,"start")+label(side,at+30,fixed(F)+" N",ink,15,"start")
-    +(f.untried && !held ? label(hook.x,round(Math.min(300,end+58)),"Pull it down",hot,14) : params.hold==="length" && params.auto==="on" ? label(hook.x+44,round(Math.min(296,Math.max(at+52,end+9))),"Drag the",hot,14,"start")+label(hook.x+44,round(Math.min(296,Math.max(at+52,end+9)))+15,"ring",hot,14,"start") : "")
+    +(f.untried && !held ? label(57,round(Math.min(300,end+58)),"Pull it down",hot,14,"start") : params.hold==="length" && params.auto==="on" ? label(hook.x+44,round(Math.min(296,Math.max(at+52,end+9))),"Drag the",hot,14,"start")+label(hook.x+44,round(Math.min(296,Math.max(at+52,end+9)))+15,"ring",hot,14,"start") : "")
     +lens(f,[206,10,292,292])
     +label(220,33,"One chain, "+band.N+" links",ink,16,"start")+label(484,33,fixed(100*f.share,0)+"% straight",soft,15,"end")
     +label(220,291,"Shapes left",soft,15,"start")+label(484,291,oneIn(f.lost),hot,17,"end");

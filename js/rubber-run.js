@@ -161,7 +161,7 @@ export function rubberRun(first,{ random }) {
         if (fridge()) { s.turn = { ...fresh(), from:s.angle, began:s.n }; s.last = null; }
       }
       if (keys.includes("rpm") || keys.includes("lag")) { s.turn = { ...fresh(), from:s.angle, began:s.n }; }
-      if (keys.includes("hold")) s.v = 0;
+      if (keys.includes("hold")) { s.v = 0; begin(); }
       if (p.pulled) s.tugged = 1;
       return true;
     },

@@ -13,7 +13,7 @@ export const gravity = 9.80665;
 const gas = k*avogadro;
 /** Natural rubber. One link is a Kuhn segment of cis-polyisoprene at 298 K (C. Svaneborg and R. Everaers,
  * arXiv:1808.03509, table 1). Heat per volume: Z. Xie et al., arXiv:1604.02686. */
-export const natural = Object.freeze({ link:.934e-9, molar:.12860, density:910, heat:1.8e6, expansion:6.6e-4 });
+export const natural = Object.freeze({ link:.934e-9, molar:.12860, density:910, heat:1.8e6, expansion:6.5e-4 });
 /** A band of a common size, laid flat: 90 mm long, 3 mm wide and 1 mm thick, with two strands. */
 export const common = Object.freeze({ length:.09, width:3e-3, thick:1e-3, strands:2 });
 export const reference = 300;

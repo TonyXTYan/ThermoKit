@@ -34,7 +34,7 @@ and below 1.07 times its length the band slackens when it is heated.
 | Mass of a link | 128.6 g/mol | The same |
 | Density | 910 kg/m³ | The same |
 | Heat capacity | 1.8 MJ/(m³ K) | Z. Xie, G. Sebald and D. Guyomar, [arXiv:1604.02686](https://arxiv.org/abs/1604.02686) |
-| Volume expansion α | 6.6 × 10⁻⁴ /K | L. A. Wood and G. M. Martin, *J. Res. NBS* **68A**, 259 (1964), between their 6.5 for raw and 6.4 for cured rubber, rounded up |
+| Volume expansion α | 6.5 × 10⁻⁴ /K | L. A. Wood and G. M. Martin, *J. Res. NBS* **68A**, 259 (1964), for raw rubber. Theirs is 6.4 × 10⁻⁴ when it is cured |
 | Size of the band | 90 × 3 × 1 mm, two strands | Chosen |
 | Heat through its surface | 10, 50 or 600 W/(m² K) | Estimates for still air, a fan and water |
 

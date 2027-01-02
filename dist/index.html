@@ -1292,7 +1292,7 @@ No code, text, graphics or other assets from that simulation are included.
 ## Temperature and statistical mechanics equations
 
 [The generator](tools/contact-equations.py) uses pdfLaTeX with amsmath and
-Poppler’s pdftocairo to typeset fifteen equations as inline SVG. The Computer
+Poppler’s pdftocairo to typeset sixteen equations as inline SVG. The Computer
 Modern Type 1 fonts by Blue Sky Research and Y&Y are copyright © 1997
 American Mathematical Society. All rights reserved. Their distribution
 terms permit electronic publication of typeset documents and use in
@@ -10209,7 +10209,7 @@ const gravity = 9.80665;
 const gas = k*avogadro;
 /** Natural rubber. One link is a Kuhn segment of cis-polyisoprene at 298 K (C. Svaneborg and R. Everaers,
  * arXiv:1808.03509, table 1). Heat per volume: Z. Xie et al., arXiv:1604.02686. */
-const natural = Object.freeze({ link:.934e-9, molar:.12860, density:910, heat:1.8e6, expansion:6.6e-4 });
+const natural = Object.freeze({ link:.934e-9, molar:.12860, density:910, heat:1.8e6, expansion:6.5e-4 });
 /** A band of a common size, laid flat: 90 mm long, 3 mm wide and 1 mm thick, with two strands. */
 const common = Object.freeze({ length:.09, width:3e-3, thick:1e-3, strands:2 });
 const reference = 300;
@@ -10578,7 +10578,7 @@ function rubberRun(first,{ random }) {
         if (fridge()) { s.turn = { ...fresh(), from:s.angle, began:s.n }; s.last = null; }
       }
       if (keys.includes("rpm") || keys.includes("lag")) { s.turn = { ...fresh(), from:s.angle, began:s.n }; }
-      if (keys.includes("hold")) s.v = 0;
+      if (keys.includes("hold")) { s.v = 0; begin(); }
       if (p.pulled) s.tugged = 1;
       return true;
     },
@@ -10726,7 +10726,7 @@ function bandStage(f) {
   return stroke(`M46 ${hook.y-9}H130`,soft,5)+stroke(`M${hook.x} ${hook.y-8}v4`,ink,4)+ruler(f.top)
     +waves(sides,film,f.t)+loop(l,T,room,end)+`<circle cx="${hook.x}" cy="${hook.y}" r="5" fill="${ink}"/>`+grip
     +label(side,at-8,fixed(T)+" K",ink,18,"start")+label(side,at+11,Math.abs(T-room)<.05 ? "as the air" : signed(T-room)+" K",Math.abs(T-room)<.05 ? soft : T>room ? hot : cold,15,"start")+label(side,at+30,fixed(F)+" N",ink,15,"start")
-    +(f.untried && !held ? label(hook.x,round(Math.min(300,end+58)),"Pull it down",hot,14) : params.hold==="length" && params.auto==="on" ? label(hook.x+44,round(Math.min(296,Math.max(at+52,end+9))),"Drag the",hot,14,"start")+label(hook.x+44,round(Math.min(296,Math.max(at+52,end+9)))+15,"ring",hot,14,"start") : "")
+    +(f.untried && !held ? label(57,round(Math.min(300,end+58)),"Pull it down",hot,14,"start") : params.hold==="length" && params.auto==="on" ? label(hook.x+44,round(Math.min(296,Math.max(at+52,end+9))),"Drag the",hot,14,"start")+label(hook.x+44,round(Math.min(296,Math.max(at+52,end+9)))+15,"ring",hot,14,"start") : "")
     +lens(f,[206,10,292,292])
     +label(220,33,"One chain, "+band.N+" links",ink,16,"start")+label(484,33,fixed(100*f.share,0)+"% straight",soft,15,"end")
     +label(220,291,"Shapes left",soft,15,"start")+label(484,291,oneIn(f.lost),hot,17,"end");
