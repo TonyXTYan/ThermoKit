@@ -179,6 +179,82 @@ def _gamma(hot, cold, lead, angle, *_):
     return R_AIR*temp/total, total, temp
 
 
+def _small_engine(hot, cold, lead, angle, recovery, alpha):
+    """Pressure (kPa) at one angle, then work (mJ) and efficiency over a turn.
+
+    Lengths are the dimensions of each drawing and volumes are in mm³, so that
+    kPa·mm³ is 10⁻³ mJ. The charge appears only as K = mR, in kPa·mm³/K.
+    """
+    with mp.workdps(70):
+        H, C, eps = (mp.mpf(x.p)/x.q for x in (hot, cold, recovery/100))
+        phase = mp.pi*mp.mpf(lead.p)/lead.q/180
+        at = mp.pi*mp.mpf(angle.p)/angle.q/180
+        def cylinder(radius, height, unit):
+            return mp.pi*mp.mpf(radius)**2*mp.mpf(height)*mp.mpf(unit)**3
+        def slider(theta, radius, rod):
+            # Distance of the wrist from its innermost point, and its rate.
+            axial = mp.sqrt(rod**2-(radius*mp.sin(theta))**2)
+            return (radius+rod-radius*mp.cos(theta)-axial,
+                    radius*mp.sin(theta)*(1+radius*mp.cos(theta)/axial))
+        if alpha:
+            tip = cylinder(3, 14, "0.5")
+            still = cylinder(15, 4, "0.5") + tip
+            bore = cylinder(15, 1, "0.5")
+            pipe = cylinder(3, 70, "0.5") + cylinder(6, 26, "0.5")*mp.mpf("0.9")
+            def volumes(theta):
+                x, dx = slider(theta+phase/2, 20, 90)
+                y, dy = slider(theta-phase/2, 20, 90)
+                return still+bore*x, still+pipe+bore*y, bore*dx, bore*dy
+        else:
+            plate, bore = cylinder(95, 1, "0.6"), cylinder(14, 1, "0.6")
+            beside = cylinder(95, 10, "0.6") - cylinder(90, 10, "0.6")
+            hole = cylinder(8, 6, "0.6")
+            def volumes(theta):
+                x, dx = slider(theta+phase, 12, 34)
+                y, dy = slider(theta, 12, 43)
+                return (plate*(3+x), plate*(3+24-x)+beside+hole+bore*(4+y),
+                        plate*dx, bore*dy-plate*dx)
+        # The integrands are smooth and periodic. Equal steps converge
+        # geometrically, which the doubled count confirms.
+        def turn(n):
+            rows = [volumes(2*mp.pi*i/n) for i in range(n)]
+            inverse = [1/(h/H+c/C) for h, c, _, _ in rows]
+            K = mp.mpf("101.325")*n/sum(inverse)
+            step = 2*mp.pi/n
+            work = K*step*sum(q*(dh+dc) for q, (_, _, dh, dc) in zip(inverse, rows))
+            heat = K*step*sum(q*dh for q, (_, _, dh, _) in zip(inverse, rows))
+            return K, work, heat
+        K, work, expansion = turn(160)
+        if max(abs(a-b) for a, b in zip((K, work, expansion), turn(320))) > mp.mpf("1e-45"):
+            raise ArithmeticError("Unresolved engine integral")
+        # The hot mass fraction turns where Vh'/Vh = Vc'/Vc.
+        def turning(theta):
+            h, c, dh, dc = volumes(theta)
+            return dh*c-dc*h
+        def fraction(theta):
+            h, c, _, _ = volumes(theta)
+            return (h/H)/(h/H+c/C)
+        n = 90
+        grid = [2*mp.pi*i/n for i in range(n+1)]
+        roots = [mp.findroot(turning, (a, b), solver="anderson", tol=mp.mpf("1e-90"))
+                 for a, b in zip(grid, grid[1:]) if turning(a)*turning(b) < 0]
+        if len(roots) != 2:
+            raise ArithmeticError("Expected one transfer each way")
+        span = abs(fraction(roots[0])-fraction(roots[1]))
+        heat = expansion + (1-eps)*mp.mpf("3.5")*K*(H-C)*span
+        h, c, _, _ = volumes(at)
+        return tuple(s.Float(mp.nstr(v, 60), 55)
+                     for v in (K/(h/H+c/C), work/1000, work/heat))
+
+
+def _pancake(hot, cold, lead, angle, recovery, *_):
+    return _small_engine(hot, cold, lead, angle, recovery, False)
+
+
+def _syringes(hot, cold, lead, angle, recovery, *_):
+    return _small_engine(hot, cold, lead, angle, recovery, True)
+
+
 def _contact(a, b, na, nb, f, dim, _):
     if not (150 <= a <= 900 and 150 <= b <= 900 and 0 <= f <= 1
             and s.Rational(1, 2) <= na <= 4 and s.Rational(1, 2) <= nb <= 4):
@@ -301,6 +377,7 @@ MODELS = {
     12: _refrigeration, 13: _vortex, 14: _gamma, 15: _contact,
     16: _solid, 17: _mixing, 18: _canonical, 19: _diffusion, 20: _magnet,
     21: _occupations, 22: _radiation, 23: _phases, 24: _lattice, 25: _feedback, 26: _bosons,
+    27: _pancake, 28: _syringes,
 }
 
 

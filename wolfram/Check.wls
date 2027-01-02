@@ -45,6 +45,13 @@ zero["Stirling regenerator", With[{u=ThermoKit`LabResult[6,{hot,cold,x,eps}]},
   D[u[[1]],eps] + ThermoKit`Private`airR 5 (hot-cold)/200]];
 zero["Gamma two-zone mass", With[{p0=r/(vh/hot+vc/cold)},
   p0 vh/(r hot)+p0 vc/(r cold)-1]];
+(* Equal rods with cranks at x+h and x-h. The total volume is even in x. *)
+zero["Alpha volume is even", With[{t=ThermoKit`Private`wrist},
+  t[x+h,r,l]+t[x-h,r,l]-t[-x+h,r,l]-t[-x-h,r,l]]];
+(* p p' form of the cycle with perfect recovery. Integrated over a turn the
+   right side vanishes, so the work is the Carnot share of the hot expansion. *)
+zero["Perfect recovery", With[{q=r/(vh[x]/hot+vc[x]/cold)},
+  q (vh'[x]+vc'[x])-(1-cold/hot) q vh'[x]+r cold D[q,x]/q]];
 zero["Brayton ideal work", (cp t k+q) (1-1/k)-cp t (k-1)-q (1-1/k)];
 Do[
   out = ThermoKit`LabResult[8,{fuel,lambda}];
@@ -150,7 +157,7 @@ If[!ListQ[rows] || Length[rows] < 2 || First[rows] =!=
 cases = Map[decimal, Rest[rows], {2}];
 If[!FreeQ[cases,$Failed] || !And @@ (Length[#] == 11 & /@ cases),
   Print["Invalid numeric fields"]; Quit[1]];
-check["Reference coverage", Union[First /@ cases] === Range[26]];
+check["Reference coverage", Union[First /@ cases] === Range[28]];
 check["Invalid flags", ThermoKit`LabResult[8,{3/2,4}] === $Failed];
 tested = 0;
 Do[
@@ -162,6 +169,6 @@ Do[
     And @@ MapThread[Abs[#1-#2] <= tol Max[1,Abs[#2]] &, {result,reference}]];
   tested++,
   {row,cases}];
-check["All checks completed", proofs == 51 && tested == Length[cases]];
+check["All checks completed", proofs == 53 && tested == Length[cases]];
 Print[proofs, " identities, ", tested, " reference cases, ", failures, " failures"];
 Quit[If[failures == 0, 0, 1]];

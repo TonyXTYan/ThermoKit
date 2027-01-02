@@ -12,12 +12,12 @@ python3 oracle/symbolic.py
 python3 oracle/models.py
 ```
 
-[Symbolic checks](../oracle/symbolic.py) simplify 135 residuals to exact
+[Symbolic checks](../oracle/symbolic.py) simplify 138 residuals to exact
 zero. They load only the list of lab names from the JavaScript registry.
 An unevaluated residual fails the check. Every registered lab must appear.
 
-[Reference calculations](../oracle/sympy_models.py) evaluate 26 selections
-of outputs across the same 25 labs. Stirling has two calculations. The
+[Reference calculations](../oracle/sympy_models.py) evaluate 28 selections
+of outputs across the same 25 labs. Stirling has four calculations. The
 [fixture checker](../oracle/models.py) compares those results with the
 [shared cases](../oracle/models.csv). Inputs are exact decimal strings.
 Closed forms use SymPy expressions, rounded to 50 significant digits.
@@ -40,7 +40,7 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 3 | Carnot | 4 | Signed hot heat, signed cold heat, work |
 | 4 | Otto and Diesel | 4 | Temperature after heat addition, work, efficiency |
 | 5 | Four-stroke | 5 | Net work, rejected energy, residual gas temperature |
-| 6 | Ideal Stirling | 7 shared with 14 | External heat input, work, efficiency |
+| 6 | Ideal Stirling | 10 shared with 14, 27 and 28 | External heat input, work, efficiency |
 | 7 | Brayton | 4 | Heat input, work, efficiency |
 | 8 | Burner | 5 | Fuel mass, water mass, heat release |
 | 9 | Ramjet | 4 | Exit Mach number, exit temperature, specific thrust |
@@ -61,6 +61,8 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 24 | Lattice gas | 10 | Conditional occupation, magnetic field h/J and bulk critical temperature kBTc/ε |
 | 25 | Information and work | 2 | Excitation, information, work in kBT |
 | 26 | Bose fluctuations | 2 | Thermal mean and variance of the ground count, fixed-energy variance |
+| 27 | Pancake Stirling | Counted in 6 | Pressure at one angle (kPa), work in a turn (mJ), efficiency |
+| 28 | Two-syringe Stirling | Counted in 6 | Pressure at one angle (kPa), work in a turn (mJ), efficiency |
 
 Model 25 computes information directly from the joint probabilities of state and
 report. Model 26 enumerates sorted orbital indices with repetition. The
@@ -142,6 +144,17 @@ regeneration limit without requiring sinusoidal volume changes.
 The numerical gamma cases check the two slider positions through their
 effect on pressure, volume and temperature at a given angle. They do
 not integrate a whole gamma cycle.
+
+The pancake and two-syringe cases do integrate a whole turn. They rebuild
+the hot and cold volumes from the dimensions of each drawing and set the
+charge so that the mean pressure is 101.325 kPa. Equal steps in angle
+integrate these smooth periodic functions at 70 decimal digits, and
+doubling the steps must change nothing at 10⁻⁴⁵. Root finding locates the
+two angles where the air turns back through the regenerator. With full
+recovery the efficiency comes out as $1-C/H$. The symbolic checks show that
+a displacer leaves the total volume alone, that the volume of two equal
+cranks is symmetrical about the angle midway between them, and that the steady
+pressure of the room does no net work in a turn.
 
 **Turbine and propulsion.** The Brayton checks cover net shaft work,
 the ideal efficiency limit and the temperature ratios inside the entropy

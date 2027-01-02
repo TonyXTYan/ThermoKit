@@ -99,5 +99,35 @@ production. It vanishes at full recovery. -/
 theorem reservoir_entropy (hot cold s loss : K) (th : hot ≠ 0) (tc : cold ≠ 0) :
     (cold*s+loss)/cold - (hot*s+loss)/hot = loss*(hot-cold)/(hot*cold) := by grind
 
+/-- A displacer with travel x moves air between the two spaces. Only the
+power piston, with travel y, changes the total. -/
+theorem displacer_total (h₀ c₀ sweep small x y : K) :
+    (h₀ + sweep*x) + (c₀ + sweep*(1-x) + small*y) = h₀ + c₀ + sweep + small*y := by grind
+
+/-- An alpha engine with equal rods has its cranks at θ+h and θ−h. The
+travel is even in the crank angle, so the total volume is even in θ. -/
+theorem alpha_even (travel : K → K) (even : ∀ x, travel (-x) = travel x) (θ h : K) :
+    travel (-θ+h) + travel (-θ-h) = travel (θ+h) + travel (θ-h) := by
+  have a : -θ+h = -(θ-h) := by grind
+  have b : -θ-h = -(θ+h) := by grind
+  rw [a, b, even, even]
+  grind
+
+/-- The steady pressure of the room takes no net work from a shaft that
+has come back to the same volume. -/
+theorem room_turn (work room v₀ v₁ : K) (period : v₁ = v₀) :
+    work - room*(v₁-v₀) = work := by grind
+
+/-- Pressure is proportional to the charge. Dividing the pressure of the room
+by the mean for a unit charge gives a charge whose mean is that of the room. -/
+theorem room_charge (room unit : K) (h : unit ≠ 0) : (room/unit)*unit = room := by grind
+
+/-- With perfect recovery, P dV less the Carnot share of P dVₕ is a multiple
+of dP/P, for any two varying volumes. Over a closed turn that integrates to zero. -/
+theorem perfect_recovery {hot cold vh vc dvh dvc p dp gas : K} (tc : cold ≠ 0)
+    (state : p*(vh/hot+vc/cold) = gas)
+    (rate : dp*(vh/hot+vc/cold) + p*(dvh/hot+dvc/cold) = 0) :
+    p*(p*(dvh+dvc) - (1-cold/hot)*(p*dvh)) = -(gas*cold*dp) := by grind
+
 end Stirling
 end ThermoKit

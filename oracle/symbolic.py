@@ -202,6 +202,19 @@ def stirling():
     check(lab, "gamma perfect regeneration",
           pressure*((vh+vc).diff(x) - (1-C/H)*vh.diff(x)) + R*C*pressure.diff(x)/pressure)
 
+    # A displacer moves air without changing the total. In an alpha engine with
+    # equal rods and cranks at x +- h, the total is the same at x and -x.
+    still, sweep, small = s.symbols("still sweep small", positive=True)
+    lift, out = (s.Function(key)(x) for key in ("lift", "out"))
+    check(lab, "displacer keeps the total", (
+        (still+sweep*lift) + (still+sweep*(1-lift)+small*out)).diff(x) - small*out.diff(x))
+    half = s.Symbol("half", real=True)
+    travel = lambda a: length+r-r*s.cos(a)-s.sqrt(length**2-r**2*s.sin(a)**2)
+    total = travel(x+half)+travel(x-half)
+    check(lab, "alpha volume is even", total-total.subs(x,-x))
+    # A steady pressure of the room on a piston does no net work in a turn.
+    check(lab, "room pressure over a turn", travel(2*s.pi+half)-travel(half))
+
     loss = (1-recovery)*cv*(H-C)
     heat = R*H*s.log(ratio) + loss
     rejected = R*C*s.log(ratio) + loss

@@ -7,6 +7,8 @@ import { engineCycle } from "../js/engine.js";
 import { fourStroke } from "../js/four-stroke.js";
 import { stirling } from "../js/stirling.js";
 import { gammaStirling } from "../js/gamma.js";
+import { pancakeStirling } from "../js/pancake.js";
+import { syringeStirling } from "../js/syringes.js";
 import { brayton, combustion } from "../js/brayton.js";
 import { ramjet } from "../js/ramjet.js";
 import { staged } from "../js/staged.js";
@@ -46,7 +48,7 @@ export const fluidCases = [
 export const models = ["ideal-gas","first-law","carnot","engines","four-stroke",
   "stirling","brayton","combustion","ramjet","staged-combustion","rankine",
   "refrigeration","vortex","stirling","temperature",
-  "entropy","mixing","boltzmann","brownian","ising","quantum","radiation","phases","lattice","feedback","bosons"];
+  "entropy","mixing","boltzmann","brownian","ising","quantum","radiation","phases","lattice","feedback","bosons","stirling","stirling"];
 
 export function fluidMatch({id,inputs}, controls) {
   if (controls.id !== id) return false;
@@ -54,7 +56,7 @@ export function fluidMatch({id,inputs}, controls) {
   return inputs.slice(0,id === 11 ? 4 : 3).every((h,i) => Math.abs(h-path.states[i].h) < 1e-9);
 }
 
-const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3];
+const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,5,5];
 
 // Zero-based columns for the flags and three-way selectors.
 const flags = {3:5, 4:0, 5:0, 7:3, 8:0};
@@ -189,6 +191,12 @@ export function javascript({id,inputs}) {
     case 26: {
       const {canonical,fixed} = bosons({N:a,theta:b,q:c});
       return [canonical.mean,canonical.variance,fixed.variance];
+    }
+    case 27:
+    case 28: {
+      const path = id === 27 ? pancakeStirling({warm:a,cool:b,lead:c,regeneration:e})
+        : syringeStirling({flame:a,shade:b,lead:c,regeneration:e});
+      return [path.at(d/90).P,1000*path.charge*path.W,path.efficiency];
     }
     default: throw new RangeError("Unknown lab calculation");
   }

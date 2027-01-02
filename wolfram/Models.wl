@@ -122,6 +122,57 @@ gammaState[hot_,cold_,lead_,angle_] := Module[{travel, vh, vc, vp, p},
   {p, vh+vc, p (vh+vc)/airR}
 ]
 
+(* Two small engines in the open. Volumes are in mm^3, so that kPa mm^3 is
+   1/1000 mJ. mr is the charge times the gas constant. It is set so that the mean
+   pressure over a turn is that of the room. Equal steps integrate a smooth
+   periodic function with an error that falls geometrically. *)
+wrist[theta_,radius_,rod_] := radius + rod - radius Cos[theta] -
+  Sqrt[rod^2-(radius Sin[theta])^2];
+wristRate[theta_,radius_,rod_] := radius Sin[theta] *
+  (1 + radius Cos[theta]/Sqrt[rod^2-(radius Sin[theta])^2]);
+barrel[radius_,height_,unit_] := Pi radius^2 height unit^3;
+pancakeSpaces[phase_][theta_] := With[{plate=barrel[95,1,3/5],bore=barrel[14,1,3/5],
+   x=wrist[theta+phase,12,34], dx=wristRate[theta+phase,12,34]},
+  {plate (3+x), plate (27-x) + barrel[95,10,3/5]-barrel[90,10,3/5] +
+    barrel[8,6,3/5] + bore (4+wrist[theta,12,43]),
+   plate dx, bore wristRate[theta,12,43]-plate dx}];
+syringeSpaces[phase_][theta_] := With[{bore=barrel[15,1,1/2],
+   still=barrel[15,4,1/2]+barrel[3,14,1/2], a=theta+phase/2, b=theta-phase/2},
+  {still + bore wrist[a,20,90], still + barrel[3,70,1/2] +
+    9/10 barrel[6,26,1/2] + bore wrist[b,20,90],
+   bore wristRate[a,20,90], bore wristRate[b,20,90]}];
+(* Air turns back where the ratio of the volumes has an extremum. *)
+ratioRate[{vh_,vc_,dvh_,dvc_}] := dvh vc - dvc vh;
+hotShare[{vh_,vc_,dvh_,dvc_},hot_,cold_] := (vh/hot)/(vh/hot+vc/cold);
+(* Halve the interval from lo to hi, where the rate has sign s at lo. *)
+halve[spaces_,s_,{lo_,hi_}] := With[{mid=(lo+hi)/2},
+  If[Sign[ratioRate[N[spaces[mid]]]] == s, {mid,hi}, {lo,mid}]];
+extremum[spaces_,lo_,hi_] := Module[{s=Sign[ratioRate[N[spaces[lo]]]], pair={lo,hi}},
+  Do[pair = halve[spaces,s,pair], {26}];
+  First[pair]
+]
+(* Mathics counts evaluation steps across a whole batch, so allow more of them. *)
+smallEngine[spaces_,hot_,cold_,angle_,recovery_] := Block[{$IterationLimit=10^7},
+  smallTurn[spaces,hot,cold,angle,recovery]]
+smallTurn[spaces_,hot_,cold_,angle_,recovery_] := Module[
+  {n=96, angles, rows, inverse, mr, work, expansion, signs, places, shares, heat, now},
+  angles = Table[N[2 Pi i/n],{i,0,n}];
+  rows = Map[N[spaces[#]]&,angles];
+  signs = Map[Sign[ratioRate[#]]&,rows];
+  places = Select[Range[n], signs[[#]] != signs[[#+1]] &];
+  If[Length[places] != 2, Return[$Failed]];
+  shares = Table[hotShare[N[spaces[extremum[spaces,angles[[i]],angles[[i+1]]]]],hot,cold],
+    {i,places}];
+  rows = Most[rows];
+  inverse = Map[1/(#[[1]]/hot+#[[2]]/cold)&,rows];
+  mr = (101325/1000) n/Total[inverse];
+  work = mr (2 Pi/n) Total[inverse (rows[[All,3]]+rows[[All,4]])];
+  expansion = mr (2 Pi/n) Total[inverse rows[[All,3]]];
+  heat = expansion + (1-recovery/100) 7/2 mr (hot-cold) Abs[shares[[1]]-shares[[2]]];
+  now = spaces[angle Degree];
+  {mr/(now[[1]]/hot+now[[2]]/cold), work/1000, work/heat}
+]
+
 (* Excitation energy excludes the common zero point. *)
 solid[n_,q_,a_] := With[{w=Binomial[n+a-1,a] Binomial[n+q-a-1,q-a]},
   {w/Binomial[2 n+q-1,q],Log[w],1/Log[(n+a)/(a+1)]}]
@@ -166,12 +217,12 @@ bosons[n_,t_,q_] := Module[{states,counts,energies,w,shell,mean,m},
   {mean,(counts-mean)^2 . w/Total[w],Total[(shell-m)^2]/Length[shell]}]
 
 LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
-  If[id < 1 || id > 26, Return[$Failed]];
+  If[id < 1 || id > 28, Return[$Failed]];
   (* The original five-argument contact model is three-dimensional. *)
   If[id == 15 && Length[input] == 5, Return[LabResult[15,Append[input,3]]]];
   If[id == 15 && Length[input] == 7 && Take[input,-2] == {0,0},
     Return[LabResult[15,Take[input,5]]]];
-  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3}[[id]]},
+  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,5,5}[[id]]},
     If[Length[input] < n || Length[input] > 7 ||
        !And @@ (TrueQ[# == 0] & /@ Drop[input,n]), Return[$Failed]]];
   {a,b,c,d,e,f,g} = PadRight[input,7];
@@ -194,6 +245,8 @@ LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
     16, solid[a,b,c], 17, mixing[a,b], 18, levels[a,b,c], 19, brownian[a,b,c,d],
     20, ising[a,b,c,d], 21, occupations[a], 22, spectrum[a,b], 23, isotherm[a,b,c],
     24, lattice[a,b,c], 25, feedback[a,b], 26, bosons[a,b,c],
+    27, smallEngine[pancakeSpaces[c Degree],a,b,d,e],
+    28, smallEngine[syringeSpaces[c Degree],a,b,d,e],
     _, $Failed]
 ]
 End[]

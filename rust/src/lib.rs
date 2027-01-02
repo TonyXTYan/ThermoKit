@@ -10,6 +10,7 @@ pub mod flow;
 pub mod gas;
 pub mod lattice;
 pub mod quantum_gr;
+pub mod small_engines;
 pub mod statistics;
 pub mod steam;
 
@@ -105,6 +106,8 @@ pub fn evaluate(id: u32, p: [f64; 7]) -> Output {
         24 => statistics::lattice(a, b, c),
         25 => statistics::feedback(a, b),
         26 => statistics::bosons(a, b, c),
+        27 => small_engines::pancake(a, b, c, d, e),
+        28 => small_engines::syringes(a, b, c, d, e),
         _ => Err("unknown model id"),
     }
 }

@@ -7,10 +7,10 @@ without changing the browser or fetching submodules.
 
 | Method | Coverage | What a pass means |
 |---|---|---|
-| [Lean](lean.md) | 100 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
-| [SymPy](sympy.md) | 135 identities and 112 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
-| [Rust and WebAssembly](rust.md) | 26 calculations across 25 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 112 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
-| [Wolfram Language](../wolfram/README.md) | 51 identities, the same 112 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
+| [Lean](lean.md) | 105 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
+| [SymPy](sympy.md) | 138 identities and 120 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
+| [Rust and WebAssembly](rust.md) | 28 calculations across 25 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 120 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
+| [Wolfram Language](../wolfram/README.md) | 53 identities, the same 120 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
 | [Heat-bath sweeps](rust.md#lattice-sweeps) | 131 grids for Ising and lattice gas | JavaScript, native Rust, scalar WebAssembly and WebAssembly SIMD128 agree exactly. |
 | [WebGL 2](../tests/lattice-gpu.py) | Two heat-bath labs | The software WebGL implementation agrees with the CPU through replay. A forced context loss exercises the CPU fallback. |
 | [Direct fluid checks](../oracle/check_fluids.py) | 1,528 water and 1,032 R134a settings | Interpolated heat, work and efficiency or COP stay within regression thresholds against direct CoolProp calculations. |
@@ -48,7 +48,7 @@ The [parameter table](rust.md#model-rows) gives units and input order.
 | [Carnot](../tests/physics.test.mjs) | 4 | 4 | Signed reservoir heats and work in both directions for ideal gas |
 | [Otto and Diesel](../tests/engine.test.mjs) | 3 | 4 | Temperature after heat addition, work and efficiency |
 | [Four-stroke](../tests/four-stroke.test.mjs) | 4 | 5 | Integrated work, net exhaust enthalpy loss and residual temperature |
-| [Stirling](../tests/gamma.test.mjs) | 5 | 7 | Ideal cycle heat, work and efficiency, plus gamma pressure, specific volume and temperature at selected crank angles |
+| [Stirling](../tests/gamma.test.mjs) | 10 | 10 | Ideal cycle heat, work and efficiency, gamma pressure, specific volume and temperature at selected crank angles, and for the [pancake](../tests/pancake.test.mjs) and [two-syringe](../tests/syringes.test.mjs) engines the pressure at an angle with the work and efficiency of a whole turn |
 | [Brayton](../tests/brayton.test.mjs) | 2 | 4 | Gas turbine heat, net work and efficiency |
 | [Burner](../tests/brayton.test.mjs) | 2 | 5 | Fuel, product water and heat for methane and hydrogen |
 | [Ramjet](../tests/ramjet.test.mjs) | 3 | 4 | Exit Mach number, temperature and matched-pressure specific thrust |
@@ -178,7 +178,7 @@ on one trajectory.
 
 The Lean proofs do not certify floating-point execution. The shared
 calculations cover selected states and totals. Flywheel trajectories,
-particle animation, full gamma-cycle integration, non-ideal process paths
+particle animation, whole turns of the gamma crank engine, non-ideal process paths
 and rendering still depend on additional JavaScript tests. A model can
 conserve energy and still be a poor fit for a real machine. None of the
 checks establish measured combustion timing or turbulent vortex separation.

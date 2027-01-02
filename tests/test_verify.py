@@ -27,10 +27,10 @@ class VerificationTest(unittest.TestCase):
 
     def test_interpreter_must_finish_all_cases_and_return_success(self):
         cases = len((verify.ROOT / "oracle/models.csv").read_text(encoding="utf-8").splitlines()) - 1
-        report = f"51 identities, {cases} reference cases, 0 failures\n"
+        report = f"53 identities, {cases} reference cases, 0 failures\n"
         with patch.object(subprocess, "run") as run, contextlib.redirect_stdout(io.StringIO()):
             for output in ("", "Syntax::sntxi: Incomplete expression\n",
-                           report.replace("51 identities", "50 identities"),
+                           report.replace("53 identities", "52 identities"),
                            report + "Verification aborted\n",
                            report.replace(f"{cases} reference", "1 reference"),
                            report.replace("0 failures", "1 failures")):
