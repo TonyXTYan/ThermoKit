@@ -1159,6 +1159,8 @@ with sync_playwright() as playwright:
         before = page.inner_text("#energy"), page.input_value("#time"), page.inner_html("#chart")
         model = stage.locator(".orbit-model")
         home = model.inner_html()
+        # Further down the page a button would be pressed, so the picture may be off the screen.
+        page.evaluate("scrollTo(0,0)")
         bounds = stage.bounding_box()
         x, y = bounds["x"]+bounds["width"]*.3, bounds["y"]+bounds["height"]*.5
         page.mouse.move(x,y)
