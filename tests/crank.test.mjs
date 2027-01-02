@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { engineCycle } from "../js/engine.js";
-import { mechanism as m, sliderCrank } from "../labs/slider-crank.js";
+import { mechanism as m, sliderCrank, timeOfAngle } from "../labs/slider-crank.js";
 import { labs } from "../labs/models.js";
+import { spatial } from "../labs/spatial.js";
+import { sideOn, cameraState } from "../labs/space.js";
 
 function picture(path, t) {
   const leg = Math.min(3, Math.floor(t));
@@ -69,4 +71,22 @@ test("the big end turns between the webs and the rod clears the skirt, barrel an
   }
   const bdc = sliderCrank(0, 6);
   assert.ok(bdc.wrist < m.axis && bdc.h > m.axis && bdc.x === 0);
+});
+
+test("a hand on the wheel turns the crank by the same angle, past the waits for heat", () => {
+  for (const cycle of ["otto", "diesel"]) {
+    const path = engineCycle({ cycle }), first = path.at(0).angle;
+    for (let turned = first; turned < first + 2 * Math.PI; turned += .1) {
+      const t = timeOfAngle(path, turned);
+      assert.ok(Math.abs(path.at(t).angle - turned) < 1e-6 && t >= 0 && t <= 4);
+      assert.ok(Math.abs(timeOfAngle(path, turned - 2 * Math.PI) - t) < 1e-6);
+    }
+  }
+  // The wheel stands where the picture says, in every view.
+  for (const camera of [sideOn, cameraState(0, 0, false), cameraState(40, 10, true)]) {
+    const path = engineCycle(), frame = { path, gas: path.at(.5), leg: 0, kind: path.kinds[0], t: .5, camera };
+    const { c, svg } = spatial({ name: "engines", title: "" }, frame), [, y, z] = c.wheel;
+    const rim = svg.match(/d="M([^"]+)"[^>]*class="wheel-handle"/)[1].split("L").map(pair => c.hit(...pair.split(" ").map(Number), 1, y));
+    for (const p of rim) assert.ok(Math.abs(Math.hypot(p[0], p[2] - z) - m.wheelRadius) < 7, String(p));
+  }
 });

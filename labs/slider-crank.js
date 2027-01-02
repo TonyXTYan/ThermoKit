@@ -10,6 +10,15 @@ export const mechanism = {
 const { radius, rod, axis, crownDepth } = mechanism;
 export const topCrown = axis - radius - rod - crownDepth;
 
+// The place on the path at which the crank is at an angle, in radians. Where the crank
+// waits for the heat, a hand that turns the wheel goes straight past.
+export function timeOfAngle(path, angle) {
+  const first = path.at(0).angle, turn = 2*Math.PI, wanted = first+((angle-first)%turn+turn)%turn;
+  let lo = 0, hi = path.kinds.length;
+  for (let i=0;i<40;i++) { const mid = (lo+hi)/2; if (path.at(mid).angle<wanted) lo = mid; else hi = mid; }
+  return hi;
+}
+
 export function sliderCrank(angle, compression) {
   const x = -radius * Math.sin(angle), h = axis + radius * Math.cos(angle);
   const wrist = h - Math.sqrt(rod ** 2 - x ** 2);
