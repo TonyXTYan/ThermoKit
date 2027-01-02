@@ -37,7 +37,7 @@ also saves the selected plot and playback position.
 | Carnot | `#carnot` | Switch gas models at fixed reservoir temperatures and expansion ratio. Which changes, net work or efficiency? |
 | Otto & Diesel | `#engines` | Increase the flywheel inertia. What happens to the speed swing and net work? |
 | Four-stroke | `#four-stroke` | Stop at **Spark** or **Injection**. When does the pressure peak relative to 360°? |
-| Stirling | `#stirling` | Turn heat recovery up to 100%. Compare the efficiency with the Carnot limit. |
+| Stirling | `#stirling` | Turn the regenerator efficiency up to 100%. Compare the efficiency with the Carnot limit. |
 | Brayton | `#brayton` | Increase the pressure ratio. How much of the turbine output drives the compressor? |
 | Brayton → Burner | `#brayton?detail=burner` | Switch between methane and hydrogen at the same air ratio. Compare water and carbon dioxide in the exhaust. |
 | Ramjet | `#ramjet` | Turn the heat down to zero. How does inlet pressure recovery affect drag? |
@@ -555,7 +555,7 @@ reaction chemistry, pressure losses, friction and heat transfer to the
 walls. Peak pressure is sampled every degree. The indicated efficiency
 uses the work at the piston before mechanical losses.
 
-### Stirling and heat recovery
+### Stirling and its regenerator
 
 **Gamma crank.** The [horizontal gamma engine](js/gamma.js) has a hot displacer
 tube and a smaller power cylinder connected to the cold end. For crank radius

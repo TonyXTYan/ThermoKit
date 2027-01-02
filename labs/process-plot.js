@@ -1,6 +1,7 @@
 // Temperature–entropy, pressure–volume and pressure–enthalpy paths are
 // drawn from the model states. An irreversible path need not satisfy δq = T ds.
 import { cranked } from "../js/gamma.js";
+import { textbook } from "../js/potentials.js";
 const plots = new WeakMap();
 const left = 84, right = 484, top = 41, base = 258;
 const round = x => Number(x.toFixed(2));
@@ -9,7 +10,7 @@ const text = (x, y, label, anchor = "middle") => `<text x="${x}" y="${y}" text-a
 
 export const fading = 2.5; // seconds
 
-function axis(values, start, end, log = false) {
+export function axis(values, start, end, log = false) {
   const first = Math.min(...values), last = Math.max(...values);
   const pad = (last - first) * .055;
   const min = first >= 0 ? Math.max(0, first - pad) : first - pad;
@@ -35,7 +36,7 @@ function axis(values, start, end, log = false) {
   return { ticks, position };
 }
 
-function arrow(points) {
+export function arrow(points) {
   // Follow the curve to its middle in screen space. A liquid pump can
   // have a temperature rise of less than one pixel on a T–s diagram.
   const lengths = [0];
@@ -50,7 +51,7 @@ function arrow(points) {
   return `<path transform="translate(${x} ${y}) rotate(${angle})" d="M-6 -6L7 0L-6 6Z" fill="currentColor"/>`;
 }
 
-function diagram(path, plot, last) {
+function diagram(path, plot, last, overlay) {
   const whole = last ? Array.from({length:73}, (_, i) => last.at(i/18)) : [];
   const ts = plot === "ts", ph = plot === "ph";
   const horizontal = ts ? s => s.s : ph ? s => s.h : s => s.v;
@@ -62,7 +63,10 @@ function diagram(path, plot, last) {
   const legs = path.kinds.map((_, i) => Array.from({ length: 97 }, (_, j) => path.at(i + j / 96)));
   // A real turn is drawn against the ideal loop, which also holds the axes still.
   const ideal = path.ideal ? Array.from({length:145}, (_, i) => path.ideal.at(i/36)) : [];
-  const all = legs.flat().concat(path.dome ?? [],ideal,path.ideal ? whole : []);
+  // The cycle of the textbook between the same walls and the same volumes.
+  const book = overlay ? textbook(path.ideal ? {...path, vMin:path.ideal.vMin, vMax:path.ideal.vMax} : path) : null;
+  const way = Array.from({length:49}, (_, i) => path.vMin+(path.vMax-path.vMin)*i/48), perfect = book ? [...way.map(v => ({ v, P:book.P(path.hot,v) })),...way.toReversed().map(v => ({ v, P:book.P(path.cold,v) }))] : [];
+  const all = legs.flat().concat(path.dome ?? [],ideal,path.ideal ? whole : [],perfect);
   const x = axis(all.map(horizontal), left, right);
   const y = axis(all.map(vertical), base, top, ph);
   const point = state => [x.position(horizontal(state)), y.position(vertical(state))];
@@ -80,6 +84,7 @@ function diagram(path, plot, last) {
     </g>
     <path d="M${left} ${top}V${base}H${right}" stroke="var(--edge)" fill="none"/>
     ${path.dome ? `<path class="saturation" d="M${path.dome.map(point).join("L")}" stroke="var(--soft)" opacity=".8" stroke-dasharray="5 4" stroke-width="2" fill="none"/>` : ""}
+    ${book ? `<path class="perfect-cycle" d="M${perfect.map(point).join("L")}Z" stroke="var(--trace-electric)" stroke-width="2" stroke-linejoin="round" fill="var(--trace-electric)" fill-opacity=".1"/>` : ""}
     ${path.ideal ? `<path class="ideal-loop" d="M${ideal.map(point).join("L")}Z" stroke="var(--soft)" opacity=".75" stroke-dasharray="3 5" stroke-width="1.8" fill="none"/>` : ""}`;
   const strokes = legs.map(leg => {
     const q = cranked(path.drive) ? leg.at(-1).v - leg[0].v : leg.at(-1).Q - leg[0].Q;
@@ -96,11 +101,12 @@ function diagram(path, plot, last) {
   return { grid, point, strokes, corners, reading, ts };
 }
 
-export function processPlot({ path, gas, leg, t, whole, trace, stood }, plot) {
+export function processPlot({ path, gas, leg, t, whole, trace, stood, overlay }, plot) {
   if (!plots.has(path)) plots.set(path, new Map());
   const cache = plots.get(path);
-  if (!cache.has(plot)) cache.set(plot, diagram(path, plot, whole));
-  const { grid, point, strokes, corners, reading, ts } = cache.get(plot);
+  const key = plot === "pv" && overlay ? "pv+" : plot;
+  if (!cache.has(key)) cache.set(key, diagram(path, plot, whole, key !== plot));
+  const { grid, point, strokes, corners, reading, ts } = cache.get(key);
   // Once the engine stands, its old curves fade and the marker stays where it stopped.
   // `stood` says for how many seconds. The picture may be drawn anew in the meantime.
   const gone = stood!==undefined, fade = gone ? `<g class="fading" opacity="${round(Math.max(0,1-stood/fading))}" style="animation-delay:${round(-stood)}s">` : "<g>";
@@ -114,8 +120,8 @@ export function processPlot({ path, gas, leg, t, whole, trace, stood }, plot) {
       // The part of each quarter that the piston has been through since the change.
       const a = Math.max(i,from), b = Math.min(i+1,to), count = Math.max(1,Math.ceil((b-a)*48));
       return b > a ? `<path class="trace" d="M${Array.from({length:count+1}, (_, j) => point(p.at(a+(b-a)*j/count))).join("L")}" fill="none" stroke="var(--${i<2 ? "accent" : "blue"})" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/>` : "";
-    })).join("") : strokes.map((svg, i) => `<g stroke-width="${i === leg && t < 4 ? 5 : 2.4}">${svg}</g>`).join("")}
-    ${trace ? "" : corners}</g>
+    })).join("") : path.loose ? "" : strokes.map((svg, i) => `<g stroke-width="${i === leg && t < 4 ? 5 : 2.4}">${svg}</g>`).join("")}
+    ${trace || path.loose ? "" : corners}</g>
     <path d="M${left} ${y}H${x}V${base}" fill="none" stroke="var(--ink)" stroke-dasharray="4 4" stroke-width="1.5" opacity=".6"/>
     <circle cx="${x}" cy="${y}" r="13" fill="var(--accent)" opacity=".15"/>
     <circle class="process-marker" cx="${x}" cy="${y}" r="6" fill="var(--accent)" stroke="var(--paper)" stroke-width="2"/>`;

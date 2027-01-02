@@ -161,7 +161,7 @@ export function torqueChart({ path, params }) {
 
 // What the map can have along its bottom.
 export const acrossKeys = { load:["Generator","Generator load (%)",0,90], friction:["Friction","Friction (% of usual)",20,300], hotFilm:["Hot heat","Heat transfer, hot side (% of usual)",25,300], coldFilm:["Cold heat","Heat transfer, cold side (% of usual)",25,300],
-  regeneration:["Recovery","Heat recovered (%)",0,100], lead:["Lead angle","Lead (°)",60,120] };
+  regeneration:["Regenerator","Regenerator efficiency (%)",0,100], lead:["Lead angle","Lead (°)",60,120] };
 const columns = 13, rows = 15;
 export function mapPlan(p, across, limits) {
   const [,,a,b] = acrossKeys[across], [lo,hi] = limits;

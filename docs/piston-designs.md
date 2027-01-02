@@ -99,6 +99,15 @@ temperature in both spaces, the regenerator and the wheel through each turn.
   can swing back. Once it comes round at more than 1.8 rad/s the lab goes by turns again. The
   leak is shut while nothing moves, as grease seals a still plunger. The sealed gamma engine has
   its crankcase at the mean pressure of its air.
+- **Energy against entropy.** `js/potentials.js` gives `U`, `H`, `F = U - TS` and `G = H - TS` of
+  the air per kilogram. The air of each space counts on its own, `sum m (u - T s)`, since the
+  two have different temperatures. Entropy is zero at 300 K and 100 kPa and energy at 0 K.
+  The bands under the plot are the heat of a turn and that heat over the wall's temperature.
+- **The textbook cycle.** `textbook()` is the cycle with all of the air at one temperature, two
+  isotherms and two steps at constant volume, between the walls and volumes of the engine.
+- **A kick from rest.** It goes on from where the wheel stands. If the air would throw the
+  wheel back there, the hand first turns it at 120 rpm to just past dead centre and flicks it
+  there. That work is the hand's, and the balance of the turn leaves it out.
 - **Starting by heat.** An engine first stands a few degrees past dead centre (`parked`). The
   lever of the air is short there, so the pressure rises before the wheel gives way, and the
   push is then enough for the first compression. From where a wheel comes to rest by itself,

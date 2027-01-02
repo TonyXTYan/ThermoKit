@@ -32,6 +32,7 @@ import { handTools } from "./hand-tools.js";
 import { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } from "./keep.js";
 import { kickArrow, brakePad, handNote } from "./running-gear.js";
 import { RunningMap, settingKeys, impulseOf, gainOf, kicksNeeded, limits, scatter } from "../js/live-engine.js";
+import { energies } from "./energy-plot.js";
 import { acrossKeys, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } from "./live-plots.js";
 
 const $ = selector => document.querySelector(selector);
@@ -69,7 +70,7 @@ const withinSeconds = value => Number.isFinite(value) && value>0 ? Math.min(3600
 const impulseText = p => { const J = impulseOf(p); return J<.1 ? `${Number((1e3*J).toPrecision(2))} mN·m·s` : `${Number(J.toPrecision(2))} N·m·s`; };
 const pushWords = p => p.push ? `${impulseText(p)}, ${Math.round(gainOf(p))} rpm` : "Off";
 let labelled = null;
-let shown = ["speed","electric"], span = "recent", seconds = 10, pointer = null, across = "load", map = null, mapKey = "", mapping = 0;
+let shown = ["speed","electric"], span = "recent", seconds = 10, pointer = null, across = "load", potential = "f", overlay = false, map = null, mapKey = "", mapping = 0;
 // The ideal engine is shown 216 times slower than it would turn, and its speeds
 // count from there. The real one keeps its own time, so 1× is as fast as life.
 const paces = {
@@ -234,6 +235,8 @@ function openLab() {
   if (Object.hasOwn(windows,options.get("span") ?? "")) span = options.get("span");
   if (options.has("seconds")) seconds = withinSeconds(Number(options.get("seconds"))) ?? seconds;
   if (Object.hasOwn(acrossKeys,options.get("across") ?? "")) across = options.get("across");
+  if (Object.hasOwn(energies,options.get("energy") ?? "")) potential = options.get("energy");
+  if (options.has("overlay")) overlay = options.get("overlay") === "on";
   if (demo.name === "lattice" && options.has("grid")) {
     run.frame.restore(options.get("grid"),Number(options.get("origin")),Number(options.get("epoch")));
   }
@@ -330,7 +333,7 @@ function present(plots, showPlot) {
   projection();
   $("#drive").hidden = demo.name !== "stirling";
   // Only a running Stirling engine has these, and syncModel() shows them for it.
-  for (const id of ["physics-choice","kicker","stop-wheel","settle","span-choice","across-choice"]) $("#"+id).hidden = true;
+  for (const id of ["physics-choice","kicker","stop-wheel","settle","span-choice","across-choice","potential-choice"]) $("#"+id).hidden = true;
   $("#wheel-view").textContent = demo.name === "stirling" ? "Speed" : "Flywheel";
   $("#phases").hidden = !demo.phases && !motor;
   document.querySelectorAll("#phases button").forEach((b, i) => {
@@ -643,7 +646,7 @@ function details({ kind, path, other, gas: state, leg }) {
       $("#caption").textContent = stopped ? "Standing still" : upper(kind) + " · " + ["0–90°","90–180°","180–270°","270–360°"][leg];
       $("#compare").innerHTML = systemSummary(demo, run.frame);
       $("#legend").innerHTML = plot === "flywheel" ? shown.map(name => `<span data-curve="${name}"><i style="border-color:var(${traces[name][2]})"></i>${traces[name][0]}<small></small></span>`).join("") : plot === "torque" ? key("","Air")+key("alternate","Friction and generator")
-        : plot === "map" ? key("area","Starts and runs: brighter is faster")+key("sample","Only keeps running")+key("stops","Stops") : key("","Expansion")+key("cold","Compression")+"Dashed: ideal";
+        : plot === "map" ? key("area","Starts and runs: brighter is faster")+key("sample","Only keeps running")+key("stops","Stops") : key("","Expansion")+key("cold","Compression")+(overlay && plot === "pv" ? key("book","Ideal cycle") : "")+"Dashed: perfect heat transfer";
       showRanges();
       $("#try p").textContent = plot === "map" ? "Tap the striped part, then press Stop and Kick. Does it start? Now run it hot, and cool it slowly into the same place."
         : plot === "torque" ? "Raise the generator load. Where do the torques meet now? Which load gives the most electricity?"
@@ -827,10 +830,10 @@ function updateValues(list, rows, widths=[]) {
 // while the engine runs, so that a press is never lost.
 function showSwitches(list, rows) {
   if (list.querySelectorAll("[data-trace]").length !== rows.length || list.children.length !== rows.length) {
-    list.innerHTML = rows.map(([key,label]) => `<div><dt><button class="switch" data-trace="${key}" style="--trace:var(${traces[key][2]})"><i></i>${label}</button></dt><dd></dd></div>`).join("");
+    list.innerHTML = rows.map(([key,label]) => `<div><dt><button class="switch" data-trace="${key}" style="--trace:var(${key === "ideal" ? "--trace-electric" : traces[key][2]})"${key === "ideal" ? ` title="The textbook cycle between the same temperatures and volumes, with this regenerator. Press to draw it on the P–v plot"` : ""}><i></i>${label}</button></dt><dd></dd></div>`).join("");
   }
   rows.forEach(([key,,value],i) => {
-    const button = list.children[i].querySelector("button"), on = String(plot === "flywheel" && shown.includes(key)), out = list.children[i].lastElementChild;
+    const button = list.children[i].querySelector("button"), on = String(key === "ideal" ? plot === "pv" && overlay : plot === "flywheel" && shown.includes(key)), out = list.children[i].lastElementChild;
     if (button.getAttribute("aria-pressed") !== on) button.setAttribute("aria-pressed",on);
     if (out.textContent !== value) out.textContent = value;
   });
@@ -838,6 +841,12 @@ function showSwitches(list, rows) {
 $(".numbers").addEventListener("click",event => {
   const trace = event.target.closest("[data-trace]")?.dataset.trace;
   if (!trace) return;
+  if (trace === "ideal") {
+    overlay = plot !== "pv" || !overlay;
+    if (plot !== "pv") $("#plot-view").click();
+    sync();
+    return render();
+  }
   // From another plot, a press goes to this one and adds the curve.
   if (plot !== "flywheel") {
     if (!shown.includes(trace)) shown = [...shown,trace];
@@ -993,6 +1002,13 @@ $("#across").onclick = event => {
   if (!button) return;
   across = button.value;
   sync();
+  render();
+};
+$("#potential").innerHTML = Object.entries(energies).map(([key,[name,letter,full]]) => `<button value="${key}" title="${full}">${name} ${letter}</button>`).join("");
+$("#potential").onclick = event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  potential = button.value;
   render();
 };
 $("#span").onclick = event => {
@@ -1163,9 +1179,9 @@ function brokenParts() {
 let hinted = { key:"", words:"" }, unhinted = false, heatUnhinted = false;
 function kickWords() {
   if (broken?.live === run.frame.live) return brokenParts().words;
-  const p = run.params, key = JSON.stringify(p);
+  const p = run.params, { live } = run.frame, angle = Math.round(live.path.end*90)*Math.PI/180, key = JSON.stringify([p,angle]);
   if (hinted.key !== key) {
-    const count = kicksNeeded(p,run.frame.live.ideal);
+    const count = kicksNeeded(p,live.ideal,angle);
     hinted = { key, count, words:count ? `Press Kick${["",""," twice, quickly"," three times, quickly"," four times, quickly"," five times, quickly"," six times, quickly"][count]}, or hold Add heat, to start the engine.`
       : "It will not keep running like this. Try more heat or less load." };
   }
@@ -1229,7 +1245,7 @@ function renderLab() {
   const { name } = units(s.dim);
   delete $("#device").dataset.transfer;
   if (!hasGas()) {
-    const mathOf = f => demo.system ? systemMath(demo, f, run.params, plot) : machineMath(f, plot === "flywheel");
+    const mathOf = f => demo.system ? systemMath(demo, {...f, potential}, run.params, plot) : machineMath(f, plot === "flywheel");
     const math = mathOf(f);
     showMath($("#equation"), math.equation);
     showMath($("#substitution"), math.substitution);
@@ -1239,12 +1255,14 @@ function renderLab() {
   wheelButton();
   if (hasGas()) drawDots();
   $("#across-choice").hidden = !f.live || plot !== "map";
+  $("#potential-choice").hidden = plot !== "potential";
+  for (const button of document.querySelectorAll("#potential button")) button.setAttribute("aria-pressed",button.value === potential);
   $("#span-choice").hidden = !f.live || plot !== "flywheel";
   for (const button of document.querySelectorAll("#span button")) button.setAttribute("aria-pressed",button.value === span);
   const field = $("#span-seconds");
   field.parentElement.classList.toggle("chosen",span === "recent");
   if (document.activeElement !== field) field.value = seconds;
-  $("#chart").innerHTML = demo.system ? demo.pictures.chart(f.live ? {...f, params:run.params, map:plot === "map" ? runningMap() : null, stood:stoodFor(f.live), span, seconds, shown, pointer} : f, plot)
+  $("#chart").innerHTML = demo.system ? demo.pictures.chart(f.live ? {...f, potential, overlay, params:run.params, map:plot === "map" ? runningMap() : null, stood:stoodFor(f.live), span, seconds, shown, pointer} : plot === "potential" ? {...f, potential} : f, plot)
     : plot === "flywheel" ? flywheelChart(f)
     : plot === "spectrum" ? spectrumChart(s)
     : plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
@@ -1259,6 +1277,7 @@ function renderLab() {
     energy: "Enthalpy and kinetic energy along a ramjet", pressure: "Static and total pressure along a ramjet",
     routing: "Propellant flow through the rocket", release: "Chemical heat release by combustion stage",
     strokes: "Displacer and power piston travel against shaft angle",
+    potential: energies[potential][2] + " of the air against its entropy, with the energy and entropy that pass from the hot to the cold side",
     torque: "Torque of the air and of the load against speed", map: "Hot side temperature against a setting, with where the engine starts, keeps running and stops",
     flywheel: "Shaft speed against " + (demo.name === "stirling" ? "shaft" : "crank") + " angle",
     outlets: "Vortex tube outlet temperatures by cold fraction", cooling: "Cooling per kilogram of supplied air",
@@ -1780,7 +1799,9 @@ function viewParams() {
     params.set("span",span);
     params.set("seconds",seconds);
     params.set("across",across);
+    if (overlay) params.set("overlay","on");
   }
+  if (plot === "potential") params.set("energy",potential);
   return params;
 }
 $("#share").onclick = () => {

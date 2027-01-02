@@ -60,6 +60,7 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .balance span { font:italic 18px var(--serif) }
 #legend i { display:inline-block; width:16px; border-top:2px solid var(--accent) }
 #legend .dot { width:9px; height:9px; border-radius:50%; border:2px solid var(--soft) }
+#legend .book { width:12px; height:10px; background:color-mix(in srgb, var(--trace-electric) 20%, transparent); border:1px solid var(--trace-electric) }
 #legend .area { width:12px; height:10px; background:color-mix(in srgb, var(--accent) 30%, transparent); border:1px solid var(--accent) }
 #legend .cold { border-color:var(--blue) }
 #legend .sample { width:13px; height:11px; background:var(--blue); opacity:.6; border:0 }
@@ -524,13 +525,13 @@ main .stage.flow { position:relative; top:0 }
 }
 
 /* What the map has along its bottom, right under it. */
-#across-choice { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:4px 10px; font-size:13px; color:var(--soft) }
-#across-choice[hidden] { display:none }
-#across { display:flex; flex-wrap:wrap; justify-content:center; gap:4px }
-#across button { min-height:28px; padding:0 9px; font-size:13px }
+#across-choice,#potential-choice { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:4px 10px; font-size:13px; color:var(--soft) }
+#across-choice[hidden],#potential-choice[hidden] { display:none }
+#across,#potential { display:flex; flex-wrap:wrap; justify-content:center; gap:4px }
+#across button,#potential button { min-height:28px; padding:0 9px; font-size:13px }
 .map-touch { cursor:grab }
 .map-touch:active { cursor:grabbing }
-@media(max-width:700px) { #across-title { display:none } #across button { padding:0 7px; font-size:12px } }
+@media(max-width:700px) { #across-title { display:none } #across button,#potential button { padding:0 7px; font-size:12px } }
 
 /* Curves against time, and the readings that switch them on. */
 :root,[data-theme="dark"] { --trace-heat:#ff7b72; --trace-friction:#b794f6; --trace-coil:#f38bc4; --trace-electric:#5fd38d; --trace-wheel:#e5cf4f; --trace-share:#56d0c8; --fog:#e3eef6 }

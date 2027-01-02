@@ -73,6 +73,7 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .balance span { font:italic 18px var(--serif) }
 #legend i { display:inline-block; width:16px; border-top:2px solid var(--accent) }
 #legend .dot { width:9px; height:9px; border-radius:50%; border:2px solid var(--soft) }
+#legend .book { width:12px; height:10px; background:color-mix(in srgb, var(--trace-electric) 20%, transparent); border:1px solid var(--trace-electric) }
 #legend .area { width:12px; height:10px; background:color-mix(in srgb, var(--accent) 30%, transparent); border:1px solid var(--accent) }
 #legend .cold { border-color:var(--blue) }
 #legend .sample { width:13px; height:11px; background:var(--blue); opacity:.6; border:0 }
@@ -537,13 +538,13 @@ main .stage.flow { position:relative; top:0 }
 }
 
 /* What the map has along its bottom, right under it. */
-#across-choice { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:4px 10px; font-size:13px; color:var(--soft) }
-#across-choice[hidden] { display:none }
-#across { display:flex; flex-wrap:wrap; justify-content:center; gap:4px }
-#across button { min-height:28px; padding:0 9px; font-size:13px }
+#across-choice,#potential-choice { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:4px 10px; font-size:13px; color:var(--soft) }
+#across-choice[hidden],#potential-choice[hidden] { display:none }
+#across,#potential { display:flex; flex-wrap:wrap; justify-content:center; gap:4px }
+#across button,#potential button { min-height:28px; padding:0 9px; font-size:13px }
 .map-touch { cursor:grab }
 .map-touch:active { cursor:grabbing }
-@media(max-width:700px) { #across-title { display:none } #across button { padding:0 7px; font-size:12px } }
+@media(max-width:700px) { #across-title { display:none } #across button,#potential button { padding:0 7px; font-size:12px } }
 
 /* Curves against time, and the readings that switch them on. */
 :root,[data-theme="dark"] { --trace-heat:#ff7b72; --trace-friction:#b794f6; --trace-coil:#f38bc4; --trace-electric:#5fd38d; --trace-wheel:#e5cf4f; --trace-share:#56d0c8; --fog:#e3eef6 }
@@ -903,6 +904,7 @@ html:has(#gallery[open]) .stage * { animation-play-state:paused }
       <button id="pressure-view" value="pressure" aria-controls="plot" hidden>Pressure</button>
       <button id="outlets-view" value="outlets" aria-controls="plot" hidden>Outlets</button>
       <button id="cooling-view" value="cooling" aria-controls="plot" hidden>Cooling</button>
+      <button id="potential-view" value="potential" aria-controls="plot" title="An energy of the air against its entropy" hidden>Energy–S</button>
       <button id="strokes-view" value="strokes" aria-controls="plot" hidden>Motion</button>
       <button id="wheel-view" value="flywheel" aria-controls="plot" hidden>Flywheel</button>
       <button id="torque-view" value="torque" aria-controls="plot" hidden>Torque</button>
@@ -958,6 +960,7 @@ html:has(#gallery[open]) .stage * { animation-play-state:paused }
       <div id="plot">
         <svg id="chart" viewBox="0 0 510 314" role="img"></svg>
         <div id="legend"></div>
+        <div id="potential-choice" hidden><div id="potential" role="group" aria-label="Which energy"></div></div>
         <div id="across-choice" hidden><span id="across-title">Along the bottom</span><div id="across" role="group" aria-labelledby="across-title"></div></div>
       </div>
     </div>
@@ -2868,8 +2871,8 @@ const { prepare, atRest, revolve, held, resistance, names, geometry, rock, least
 // engine has at first. A kick has this strength while the starting push is off.
 const flick = 60;
 const usual = { gamma:.08, pancake:4e-4, syringes:6e-4 }; // kg·m²
-const impulseOf = (p, strength = p.push || flick) => usual[p.drive]*strength*turn/60; // N·m·s
-const gainOf = (p, strength = p.push || flick) => { const [,,inertia,unit] = keys[p.drive]; return impulseOf(p,strength)/(p[inertia]*unit)*60/turn; }; // rpm
+const impulseOf = (p, strength = p.push || flick) => (usual[p.drive] ?? 0)*strength*turn/60; // N·m·s
+const gainOf = (p, strength = p.push || flick) => { if (!keys[p.drive]) return strength; const [,,inertia,unit] = keys[p.drive]; return impulseOf(p,strength)/(p[inertia]*unit)*60/turn; }; // rpm
 
 // A run of the engine, one turn after another, in the form that the lab draws.
 // Specific values are per kilogram of the charge, as in the ideal engine.
@@ -2948,6 +2951,7 @@ const limits = { gamma:[1600,200], pancake:[1000,200], syringes:[1000,200] };
 // Where the wheel stands at first: just past dead centre, in degrees. The air has a
 // short lever there, so its pressure can rise before the wheel gives way.
 const parked = { gamma:7, pancake:5, syringes:2.3 };
+const carry = 120; // rpm at which a hand turns a wheel that the air holds back
 const totals = ["time","gasWork","heatIn","heatOut","rubbed","electric","coil","leaked"].map(name => names.indexOf(name));
 // Whether two turns start alike: the air, the regenerator and the wheel.
 const same = (a,b) => a.every((v,i) => i>=totals[0] || Math.abs(v-b[i])<=1e-10*Math.abs(v));
@@ -3011,6 +3015,7 @@ class LiveEngine {
     this.turn = { rows:Array(last+1).fill(y.slice()), path:null, stopped:false, after:y };
     const path = this.turn.path = pathOf(this.engine,this.turn.rows,angle,this.number,this.reference,this.kicked), at = path.at;
     path.stopped = !speed;
+    path.loose = true; // its samples are all the state of this moment
     path.meanRpm = path.minRpm = path.maxRpm = Math.abs(speed)*60/turn;
     path.at = t => ({ ...at(t), rpm:path.meanRpm });
     const { rig, set } = this.engine, { from } = this.loose, room = a => { const q = geometry(rig,set.lead,a); return q.hot+q.cold; };
@@ -3021,7 +3026,9 @@ class LiveEngine {
   #rock(seconds) {
     const w = this.loose, { y } = w;
     for (let left=seconds;left>1e-9;) {
-      const was = y.slice(), by = rock(this.engine,y,w,Math.min(left,1/60));
+      const was = y.slice(), { hand } = w, pace = carry*turn/60;
+      if (hand) w.speed = pace;
+      const by = rock(this.engine,y,w,hand ? Math.min(left,.004,Math.max(1e-6,(hand.to-w.angle)/pace)) : Math.min(left,1/60));
       left -= by;
       if (!y.every(Number.isFinite)) { this.push(); return; }
       const power = name => (y[col[name]]-was[col[name]])/by, { heatIn, electric } = this.path.budget;
@@ -3029,6 +3036,15 @@ class LiveEngine {
       if (w.speed || was[col.kinetic]) this.past.push([this.before+y[col.time],Math.abs(w.speed)*60/turn,power("heatIn"),power("heatOut"),work,power("rubbed"),power("coil"),power("electric"),work-power("rubbed")-power("coil")-power("electric"),heatIn>0 ? Math.min(1,Math.max(0,electric/heatIn)) : 0]);
       // Time stands still with the wheel, so that a long rest leaves no gap in the plots.
       if (!w.speed && !was[col.kinetic]) { y[col.time] = was[col.time]; w.calm = Math.abs(y[col.P]/was[col.P]-1)<1e-7 ? w.calm+1 : 0; } else w.calm = 0;
+      if (hand) {
+        // The hand makes up for what the air takes, and lets go past dead centre.
+        if (w.round) hand.to -= turn;
+        const done = w.angle>=hand.to-1e-4, before = y[col.kinetic];
+        w.speed = done ? hand.rpm*turn/60 : pace;
+        y[col.kinetic] = this.engine.set.inertia*w.speed**2/2;
+        this.kicked += y[col.kinetic]-before;
+        if (done) w.hand = null;
+      }
       if (w.round) {
         w.round = false;
         this.before += y[col.time];
@@ -3036,7 +3052,7 @@ class LiveEngine {
         this.kicked = 0;
         for (const i of totals) y[i] = 0;
         w.from = { kinetic:y[col.kinetic], angle:0 };
-        if (w.speed>1.5*least) {
+        if (!hand && w.speed>1.5*least) {
           // It has come round with some speed. From here it goes turn by turn.
           const start = y;
           this.previous = this.path;
@@ -3115,8 +3131,7 @@ class LiveEngine {
     this.#mark();
   }
   // A hand turns the crank to where it stands at first, with fresh air in the engine.
-  #park() {
-    const angle = parked[this.params.drive]*turn/360;
+  #park(angle = parked[this.params.drive]*turn/360) {
     this.#loosen(atRest(this.engine.rig,this.engine.set,0,angle),angle);
   }
   // For heat to start it: the crank goes there from wherever it has come to rest.
@@ -3127,6 +3142,8 @@ class LiveEngine {
     this.#mark();
     return true;
   }
+  // Stand there, with air that has taken on the temperatures of the walls.
+  standAt(angle) { this.#leave(); this.#park(angle); this.#mark(); }
   // The turn that ends here, if the wheel has moved in it, goes into the record.
   #leave() {
     const moved = this.number>1 || this.path.seconds>0;
@@ -3137,15 +3154,25 @@ class LiveEngine {
     this.loose = null;
   }
   // A flick of the hand, by its impulse, or to gain so many revolutions a minute.
-  // A wheel that stands is first brought to the start of a turn, as for the push.
-  // Meanwhile the air and the regenerator take on the temperatures of the walls.
+  // A wheel that stands goes on from where it has come to rest.
   kick(rpm = gainOf(this.params)) {
     if (this.standing) {
-      this.#leave();
-      this.start = atRest(this.engine.rig,this.engine.set,rpm);
-      this.#compute();
-      this.#mark();
-      return;
+      if (!this.loose) this.#settleDown();
+      this.loose.calm = 0;
+      this.loose.track = [this.path.at(this.path.end)];
+      // Where the air would only throw the wheel back, a hand first turns it on to
+      // just past dead centre, against the air, and flicks it there.
+      const { angle } = this.loose, easy = parked[this.params.drive]*turn/360;
+      if (Math.abs(angle-easy)>.02 && !this.#passes(rpm)) this.loose.hand = { to:angle<easy ? easy : easy+turn, rpm:0 };
+    }
+    if (this.loose?.hand) {
+      // More kicks on the way add to the flick.
+      const { loose:w } = this, was = w.y[col.kinetic];
+      w.hand.rpm += rpm;
+      w.speed = carry*turn/60;
+      w.y[col.kinetic] = this.engine.set.inertia*w.speed**2/2;
+      this.kicked += w.y[col.kinetic]-was;
+      return this.#show();
     }
     if (this.loose) {
       const was = this.loose.y[col.kinetic];
@@ -3163,9 +3190,17 @@ class LiveEngine {
     this.t = from*4/n;
     this.#mark();
   }
+  // Whether a flick from here takes the wheel round to the start of the next turn.
+  #passes(rpm) {
+    const w = { angle:this.loose.angle, speed:rpm*turn/60 }, y = this.loose.y.slice();
+    y[col.kinetic] = this.engine.set.inertia*w.speed**2/2;
+    for (let i=0;i<90 && !w.round && w.speed>0;++i) rock(this.engine,y,w,1/30);
+    return !!w.round;
+  }
   // A hand on the wheel.
   stop() {
     if (this.loose) {
+      this.loose.hand = null;
       this.kicked -= this.loose.y[col.kinetic];
       this.loose.speed = this.loose.y[col.kinetic] = 0;
       return this.#show();
@@ -3324,6 +3359,13 @@ class LiveEngine {
   }
   // What the pad turns to heat now, in watts.
   get padPower() { return this.braked ? this.engine.set.brake*this.path.at(this.t).rpm*turn/60 : 0; }
+  // From a turn in which the wheel has stopped to a wheel that stands there.
+  #settleDown() {
+    const { rows } = this.turn, y = Float64Array.from(rows.at(-1)), angle = this.path.end*turn/4;
+    this.#record();
+    y[col.kinetic] = 0;
+    this.#loosen(y,angle,{ kinetic:rows[0][col.kinetic], angle:0 });
+  }
   #go(seconds) {
     if (this.loose) return this.#rock(seconds);
     // All of the time passes, however many turns that takes.
@@ -3339,10 +3381,7 @@ class LiveEngine {
       seconds -= left;
       if (this.stalled) {
         // The wheel has come to a stop there. Now the air may push it on or back.
-        const { rows } = this.turn, y = Float64Array.from(rows.at(-1)), angle = this.path.end*turn/4;
-        this.#record();
-        y[col.kinetic] = 0;
-        this.#loosen(y,angle,{ kinetic:rows[0][col.kinetic], angle:0 });
+        this.#settleDown();
         return this.#rock(seconds);
       }
       this.#next();
@@ -3352,6 +3391,7 @@ class LiveEngine {
   // On to the speed that it keeps, or to where it stops.
   settle(most=4000) {
     let steady = 0; // turns in a row
+    for (let i=0;i<600 && this.loose && !this.idle;++i) this.run(.1);
     for (let i=0;i<most && !this.stalled && !this.loose;++i) {
       const before = this.path.meanRpm;
       this.#next();
@@ -3384,17 +3424,21 @@ function torques(p, speeds) {
 // Where an engine runs. For each value across, cool a running engine step by step
 // until it stops: that is the coolest it runs at. Then look for the coolest wall at
 // which the push gets it going from rest. Work is cut up, so that the page stays quick.
-// How many kicks in quick succession start this engine from rest: 1 to 6, or 0 if
+// How many kicks in quick succession start this engine from rest, at the angle where it
+// stands at first or at another one: 1 to 6, or 0 if
 // none of these do. Between two kicks there is a fifth of a second.
-function kicksNeeded(p, makeIdeal) {
+function kicksNeeded(p, makeIdeal, angle) {
   const rpm = gainOf(p);
   for (const count of [1,2,3,4,5,6]) {
     const live = new LiveEngine({...p,push:0},makeIdeal);
+    if (angle!==undefined) live.standAt(angle);
     live.kick(rpm);
     for (let i=1;i<count;++i) { live.run(.2); live.kick(rpm); }
     // Long enough to tell a wheel that runs down from one that settles.
     const turns = live.number+400;
     let before = 0, same = 0;
+    // Its first turn is followed in time, until it comes round or comes to rest.
+    for (let i=0;i<100 && live.loose && !live.idle;++i) live.run(.1);
     while (!live.loose && !live.stalled && live.number<turns && same<12) {
       live.run(live.path.seconds);
       same = Math.abs(live.path.meanRpm-before)<4e-4*before ? same+1 : 0;
@@ -8783,7 +8827,7 @@ function torqueChart({ path, params }) {
 
 // What the map can have along its bottom.
 const acrossKeys = { load:["Generator","Generator load (%)",0,90], friction:["Friction","Friction (% of usual)",20,300], hotFilm:["Hot heat","Heat transfer, hot side (% of usual)",25,300], coldFilm:["Cold heat","Heat transfer, cold side (% of usual)",25,300],
-  regeneration:["Recovery","Heat recovered (%)",0,100], lead:["Lead angle","Lead (°)",60,120] };
+  regeneration:["Regenerator","Regenerator efficiency (%)",0,100], lead:["Lead angle","Lead (°)",60,120] };
 const columns = 13, rows = 15;
 function mapPlan(p, across, limits) {
   const [,,a,b] = acrossKeys[across], [lo,hi] = limits;
@@ -11176,11 +11220,41 @@ function burnerChart({ path }) {
 
 return {burner, productsChart, burnerChart};
 })();
-// labs/process-plot.js
+// js/potentials.js
 const module93 = (() => {
+// Internal energy, enthalpy, Helmholtz and Gibbs energy of the air, per kilogram.
+// kJ/kg, kPa, m³/kg. Ideal air with fixed heat capacities. Its energy is zero at 0 K and
+// its entropy is zero at 300 K and 100 kPa. F and G depend on that choice.
+const R = .287, cv = 2.5*R, cp = cv+R;
+
+// Air at two temperatures is two bodies of air at one pressure. Each has its own T s, and
+// the energies and entropies add. `path` gives the walls where the air has their temperature.
+function potentials(gas, path = {}) {
+  const spaces = gas.vHot===undefined ? [[gas.v,gas.T]] : [[gas.vHot,gas.hotT ?? path.hot],[gas.vCold,gas.coldT ?? path.cold]];
+  let mass = 0, s = 0, u = 0, h = 0, ts = 0;
+  for (const [v,T] of spaces) {
+    const m = gas.P*v/(R*T), each = cp*Math.log(T/300)-R*Math.log(gas.P/100);
+    mass += m; s += m*each; u += m*cv*T; h += m*cp*T; ts += m*T*each;
+  }
+  return { s:s/mass, u:u/mass, h:h/mass, f:(u-ts)/mass, g:(h-ts)/mass, ts:ts/mass, pv:(h-u)/mass };
+}
+
+// The cycle of the textbook: all of the air at one temperature, two isotherms and two
+// steps at constant volume. `regeneration` in percent is the share of the heat of those
+// steps that comes back.
+function textbook({ hot, cold, vMin, vMax, regeneration }) {
+  const swing = Math.log(vMax/vMin), heat = R*hot*swing+(1-regeneration/100)*cv*(hot-cold);
+  return { efficiency:R*(hot-cold)*swing/heat, P:(T,v) => R*T/v };
+}
+
+return {potentials, textbook};
+})();
+// labs/process-plot.js
+const module94 = (() => {
 // Temperature–entropy, pressure–volume and pressure–enthalpy paths are
 // drawn from the model states. An irreversible path need not satisfy δq = T ds.
 const { cranked } = module10;
+const { textbook } = module93;
 const plots = new WeakMap();
 const left = 84, right = 484, top = 41, base = 258;
 const round = x => Number(x.toFixed(2));
@@ -11230,7 +11304,7 @@ function arrow(points) {
   return `<path transform="translate(${x} ${y}) rotate(${angle})" d="M-6 -6L7 0L-6 6Z" fill="currentColor"/>`;
 }
 
-function diagram(path, plot, last) {
+function diagram(path, plot, last, overlay) {
   const whole = last ? Array.from({length:73}, (_, i) => last.at(i/18)) : [];
   const ts = plot === "ts", ph = plot === "ph";
   const horizontal = ts ? s => s.s : ph ? s => s.h : s => s.v;
@@ -11242,7 +11316,10 @@ function diagram(path, plot, last) {
   const legs = path.kinds.map((_, i) => Array.from({ length: 97 }, (_, j) => path.at(i + j / 96)));
   // A real turn is drawn against the ideal loop, which also holds the axes still.
   const ideal = path.ideal ? Array.from({length:145}, (_, i) => path.ideal.at(i/36)) : [];
-  const all = legs.flat().concat(path.dome ?? [],ideal,path.ideal ? whole : []);
+  // The cycle of the textbook between the same walls and the same volumes.
+  const book = overlay ? textbook(path.ideal ? {...path, vMin:path.ideal.vMin, vMax:path.ideal.vMax} : path) : null;
+  const way = Array.from({length:49}, (_, i) => path.vMin+(path.vMax-path.vMin)*i/48), perfect = book ? [...way.map(v => ({ v, P:book.P(path.hot,v) })),...way.toReversed().map(v => ({ v, P:book.P(path.cold,v) }))] : [];
+  const all = legs.flat().concat(path.dome ?? [],ideal,path.ideal ? whole : [],perfect);
   const x = axis(all.map(horizontal), left, right);
   const y = axis(all.map(vertical), base, top, ph);
   const point = state => [x.position(horizontal(state)), y.position(vertical(state))];
@@ -11260,6 +11337,7 @@ function diagram(path, plot, last) {
     </g>
     <path d="M${left} ${top}V${base}H${right}" stroke="var(--edge)" fill="none"/>
     ${path.dome ? `<path class="saturation" d="M${path.dome.map(point).join("L")}" stroke="var(--soft)" opacity=".8" stroke-dasharray="5 4" stroke-width="2" fill="none"/>` : ""}
+    ${book ? `<path class="perfect-cycle" d="M${perfect.map(point).join("L")}Z" stroke="var(--trace-electric)" stroke-width="2" stroke-linejoin="round" fill="var(--trace-electric)" fill-opacity=".1"/>` : ""}
     ${path.ideal ? `<path class="ideal-loop" d="M${ideal.map(point).join("L")}Z" stroke="var(--soft)" opacity=".75" stroke-dasharray="3 5" stroke-width="1.8" fill="none"/>` : ""}`;
   const strokes = legs.map(leg => {
     const q = cranked(path.drive) ? leg.at(-1).v - leg[0].v : leg.at(-1).Q - leg[0].Q;
@@ -11276,11 +11354,12 @@ function diagram(path, plot, last) {
   return { grid, point, strokes, corners, reading, ts };
 }
 
-function processPlot({ path, gas, leg, t, whole, trace, stood }, plot) {
+function processPlot({ path, gas, leg, t, whole, trace, stood, overlay }, plot) {
   if (!plots.has(path)) plots.set(path, new Map());
   const cache = plots.get(path);
-  if (!cache.has(plot)) cache.set(plot, diagram(path, plot, whole));
-  const { grid, point, strokes, corners, reading, ts } = cache.get(plot);
+  const key = plot === "pv" && overlay ? "pv+" : plot;
+  if (!cache.has(key)) cache.set(key, diagram(path, plot, whole, key !== plot));
+  const { grid, point, strokes, corners, reading, ts } = cache.get(key);
   // Once the engine stands, its old curves fade and the marker stays where it stopped.
   // `stood` says for how many seconds. The picture may be drawn anew in the meantime.
   const gone = stood!==undefined, fade = gone ? `<g class="fading" opacity="${round(Math.max(0,1-stood/fading))}" style="animation-delay:${round(-stood)}s">` : "<g>";
@@ -11294,17 +11373,97 @@ function processPlot({ path, gas, leg, t, whole, trace, stood }, plot) {
       // The part of each quarter that the piston has been through since the change.
       const a = Math.max(i,from), b = Math.min(i+1,to), count = Math.max(1,Math.ceil((b-a)*48));
       return b > a ? `<path class="trace" d="M${Array.from({length:count+1}, (_, j) => point(p.at(a+(b-a)*j/count))).join("L")}" fill="none" stroke="var(--${i<2 ? "accent" : "blue"})" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/>` : "";
-    })).join("") : strokes.map((svg, i) => `<g stroke-width="${i === leg && t < 4 ? 5 : 2.4}">${svg}</g>`).join("")}
-    ${trace ? "" : corners}</g>
+    })).join("") : path.loose ? "" : strokes.map((svg, i) => `<g stroke-width="${i === leg && t < 4 ? 5 : 2.4}">${svg}</g>`).join("")}
+    ${trace || path.loose ? "" : corners}</g>
     <path d="M${left} ${y}H${x}V${base}" fill="none" stroke="var(--ink)" stroke-dasharray="4 4" stroke-width="1.5" opacity=".6"/>
     <circle cx="${x}" cy="${y}" r="13" fill="var(--accent)" opacity=".15"/>
     <circle class="process-marker" cx="${x}" cy="${y}" r="6" fill="var(--accent)" stroke="var(--paper)" stroke-width="2"/>`;
 }
 
-return {fading, processPlot};
+return {fading, axis, arrow, processPlot};
+})();
+// labs/energy-plot.js
+const module95 = (() => {
+// An energy of the air against its entropy, and under it where energy and entropy go.
+const { axis, arrow, fading } = module94;
+const { potentials } = module93;
+const { tabletop } = module10;
+const { noteTable } = module18;
+
+const energies = { f:["Helmholtz","F","Helmholtz energy"], u:["Internal","U","Internal energy"], h:["Enthalpy","H","Enthalpy"], g:["Gibbs","G","Gibbs energy"] };
+const left = 84, right = 484, top = 36, base = 172, kept = new WeakMap();
+const ink = "var(--ink)", warm = "var(--accent)", cool = "var(--blue)", soft = "var(--soft)";
+const round = x => Number(x.toFixed(2)), minus = s => s.replace("-","−");
+const text = (x,y,value,anchor="middle",more="") => `<text x="${x}" y="${y}" text-anchor="${anchor}" ${more}>${value}</text>`;
+const seen = (path,which) => gas => { const it = potentials(gas,path); return [it.s,it[which]]; };
+
+function diagram(path, which, whole) {
+  const see = seen(path,which), legs = path.kinds.map((_,i) => Array.from({length:49},(_,j) => see(path.at(i+j/48))));
+  const around = other => other ? Array.from({length:97},(_,i) => seen(other,which)(other.at(i/24))) : [];
+  const ideal = around(path.ideal), last = around(whole && whole!==path ? whole : null), all = [...legs.flat(),...ideal,...last];
+  const x = axis(all.map(p => p[0]),left,right), y = axis(all.map(p => p[1]),base,top), point = ([s,e]) => [x.position(s),y.position(e)];
+  const grid = `<g stroke="var(--grid)" fill="none">${x.ticks.map(([px]) => `<path d="M${px} ${top}V${base}"/>`).join("")}${y.ticks.map(([py]) => `<path d="M${left} ${py}H${right}"/>`).join("")}</g>
+    <g font-size="15" fill="currentColor">${x.ticks.map(([px,n]) => text(px,base+18,n)).join("")}${y.ticks.map(([py,n]) => text(left-9,py+5,n,"end")).join("")}</g>
+    <g font-size="17" fill="${ink}">${text((left+right)/2,base+39,"Entropy S (kJ/(kg·K))")}<g transform="translate(17 ${(top+base)/2}) rotate(-90)">${text(0,0,energies[which][1]+" (kJ/kg)")}</g></g>
+    <path d="M${left} ${top}V${base}H${right}" stroke="var(--edge)" fill="none"/>
+    ${ideal.length ? `<path class="ideal-loop" d="M${ideal.map(point).join("L")}Z" stroke="${soft}" opacity=".75" stroke-dasharray="3 5" stroke-width="1.8" fill="none"/>` : ""}`;
+  // The entropy of the air rises where it takes in heat.
+  const strokes = legs.map((leg,i) => { const points = leg.map(point); return `<g color="${i<2 ? warm : cool}"><path d="M${points.join("L")}" stroke="currentColor" stroke-linejoin="round" fill="none"/>${arrow(points)}</g>`; });
+  return { grid, point, strokes, last:last.length ? `<path class="last-turn" d="M${last.map(point).join("L")}Z" fill="none" stroke="${warm}" stroke-width="2.4" opacity=".55"/>` : "" };
+}
+
+// Energy and entropy from the hot side to the cold side in this turn. Work takes energy
+// away but no entropy, so one band gets thinner and the other does not.
+function flows(path) {
+  const b = path.budget, scale = path.charge ? path.charge : 1;
+  const heat = b ? b.heatIn : scale*path.heat, out = b ? b.heatOut : scale*path.rejected, work = b ? b.work : scale*path.W;
+  return { heat, out, work, entropyIn:heat/path.hot, entropyOut:out/path.cold };
+}
+function streams(path, angle) {
+  const it = flows(path), small = tabletop(path.drive), unit = path.charge ? small ? "mJ" : "J" : "kJ/kg", times = small ? 1e3 : 1;
+  // Entropy of a joule-sized engine is best in mJ/K, and of a small one in µJ/K.
+  const some = path.charge ? 1e3*times : 1, each = path.charge ? small ? "µJ/K" : "mJ/K" : "kJ/(kg·K)", say = (x,digits) => minus(x.toFixed(digits)), digits = path.charge ? 0 : 2;
+  const a = 92, b = 418, most = Math.max(it.heat,it.out,1e-12), much = Math.max(it.entropyIn,it.entropyOut,1e-12);
+  const wide = x => round(Math.max(1.5,26*x/most)), thick = x => round(Math.max(1.5,22*x/much));
+  const band = (y,w1,w2,colour) => `<path d="M${a} ${round(y-w1/2)}C${a+150} ${round(y-w1/2)} ${b-150} ${round(y-w2/2)} ${b} ${round(y-w2/2)}V${round(y+w2/2)}C${b-150} ${round(y+w2/2)} ${a+150} ${round(y+w1/2)} ${a} ${round(y+w1/2)}Z" fill="${colour}" opacity=".3"/>
+    <path class="flow" d="M${a} ${y}H${b}" stroke="${colour}" stroke-width="2.5" stroke-dasharray="3 15" stroke-linecap="round" stroke-dashoffset="${round(-54*angle/(2*Math.PI))}" opacity=".9"/>`;
+  const side = (x,name,T,colour) => `<rect x="${x}" y="226" width="80" height="84" rx="7" fill="${colour}" fill-opacity=".16" stroke="${colour}"/>${text(x+40,263,name,"middle",`font-size="16" font-weight="600" fill="${colour}"`)}${text(x+40,284,Math.round(T)+" K","middle",`font-size="15" fill="${ink}"`)}`;
+  const halo = `font-size="15" fill="${ink}" stroke="var(--paper)" stroke-width="4" stroke-linejoin="round" paint-order="stroke"`, going = it.heat>0 || it.out>0;
+  return `<g class="flows">${side(10,"Hot",path.hot,warm)}${side(420,"Cold",path.cold,cool)}
+    ${going ? band(241,wide(it.heat),wide(it.out),warm)+band(296,thick(it.entropyIn),thick(it.entropyOut),cool) : ""}
+    ${text(100,246,`Heat ${say(times*it.heat,1)} ${unit}`,"start",halo)}${text(412,246,`${say(times*it.out,1)} ${unit}`,"end",halo)}
+    ${going ? `<path d="M225 250V262M219 257L225 264L231 257" fill="none" stroke="${warm}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>` : ""}${text(238,272,`Work ${say(times*it.work,1)} ${unit}`,"start",halo)}
+    ${text(100,301,`Entropy ${say(some*it.entropyIn,digits)} ${each}`,"start",halo)}${text(412,301,`${say(some*it.entropyOut,digits)} ${each}`,"end",halo)}</g>`;
+}
+
+function energyPlot({ path, gas, leg, t, whole, trace, stood, potential:which="f" }) {
+  noteTable(() => ({ columns:["position","S (kJ/(kg K))",...Object.values(energies).map(([,letter]) => letter+" (kJ/kg)")],
+    rows:Array.from({length:481},(_,i) => { const at = (path.end ?? 4)*i/480, it = potentials(path.at(at),path); return [at,it.s,...Object.keys(energies).map(key => it[key])]; }) }));
+  if (!kept.has(path)) kept.set(path,new Map());
+  const cache = kept.get(path);
+  if (!cache.has(which)) cache.set(which,diagram(path,which,whole));
+  const { grid, point, strokes, last } = cache.get(which), now = potentials(gas,path), [x,y] = point([now.s,now[which]]), letter = energies[which][1];
+  const gone = stood!==undefined, fade = gone ? `<g class="fading" opacity="${round(Math.max(0,1-stood/fading))}" style="animation-delay:${round(-stood)}s">` : "<g>";
+  // Which way both go at this moment.
+  let going = "";
+  if (!gone && gas.rpm!==0) {
+    const end = path.end ?? 4, a = Math.max(0,Math.min(t,end-.1)), [p,q] = [a,Math.min(end,a+.1)].map(at => point(seen(path,which)(path.at(at))));
+    const reach = d => Math.sign(d)*Math.min(52,3.2*Math.abs(d)), dx = reach(q[0]-p[0]), dy = reach(q[1]-p[1]);
+    const ray = (ex,ey,colour,name) => Math.hypot(ex,ey)<5 ? "" : `<g class="going" stroke="${colour}" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M${x} ${y}l${round(ex)} ${round(ey)}"/><path d="M${round(x+ex)} ${round(y+ey)}${ex ? `m${-7*Math.sign(ex)} -5l${7*Math.sign(ex)} 5l${-7*Math.sign(ex)} 5` : `m-5 ${-7*Math.sign(ey)}l5 ${7*Math.sign(ey)}l5 ${-7*Math.sign(ey)}`}"/></g>${text(round(x+ex+(ex ? 11*Math.sign(ex) : 11)),round(y+ey+(ex ? 5 : ey>0 ? 8 : 2)),name,"middle",`font-size="15" font-weight="600" fill="${colour}" stroke="var(--paper)" stroke-width="4" paint-order="stroke"`)}`;
+    going = ray(dx,0,cool,"S")+ray(0,dy,warm,letter);
+  }
+  return `<g fill="${ink}" font-size="18" font-weight="500">${text(12,20,`${letter} = ${minus(now[which].toFixed(1))} kJ/kg`,"start")}${text(right,20,`S = ${minus(now.s.toFixed(3))} kJ/(kg·K)`,"end")}</g>${grid}${fade}${gone ? last : ""}
+    ${trace ? trace.flatMap(({path:p,from,to}) => [0,1,2,3].map(i => {
+      const a = Math.max(i,from), b = Math.min(i+1,to), count = Math.max(1,Math.ceil((b-a)*48)), see = seen(p.at && p.hot ? p : path,which);
+      return b>a ? `<path class="trace" d="M${Array.from({length:count+1},(_,j) => point(see(p.at(a+(b-a)*j/count)))).join("L")}" fill="none" stroke="${i<2 ? warm : cool}" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/>` : "";
+    })).join("") : path.loose ? "" : strokes.map((svg,i) => `<g stroke-width="${i===leg && t<4 ? 5 : 2.4}">${svg}</g>`).join("")}</g>${going}
+    <circle cx="${x}" cy="${y}" r="13" fill="${warm}" opacity=".15"/><circle class="process-marker" cx="${x}" cy="${y}" r="6" fill="${warm}" stroke="var(--paper)" stroke-width="2"/>${streams(path,gas.angle ?? t*Math.PI/2)}`;
+}
+
+return {energies, flows, energyPlot};
 })();
 // labs/systems.js
-const module94 = (() => {
+const module96 = (() => {
 const { choice, range } = module2;
 const { fourStroke } = module55;
 const { fourStrokeStage } = module60;
@@ -11332,7 +11491,8 @@ const { rankine, refrigeration } = module85;
 const { stirlingStage } = module89;
 const { plant } = module91;
 const { burner, burnerChart, productsChart } = module92;
-const { processPlot } = module93;
+const { processPlot } = module94;
+const { energyPlot } = module95;
 
 const control = (label, min, max, step, initial, unit) => range(label, [min,max,step], initial, {unit});
 const fuel = choice("Fuel", [["methane","Methane · CH₄"],["hydrogen","Hydrogen · H₂"]], "methane");
@@ -11369,11 +11529,11 @@ const systems = [
     // below, as older links and slides expect.
     opens: { drive:"syringes", physics:"real", load:50, push:0, warm:340, hot:550 }, // slow enough to follow
     line: "Watch the regenerator store heat as the air cools, then return it on the next heating stroke.",
-    phases: ["Expand", "Cool", "Compress", "Heat"], plots: ["pv", "ts", "strokes", "flywheel", "torque", "map"],
+    phases: ["Expand", "Cool", "Compress", "Heat"], plots: ["pv", "ts", "potential", "strokes", "flywheel", "torque", "map"],
     calculate: params => ({gamma:gammaStirling, pancake:pancakeStirling, syringes:syringeStirling}[params.drive] ?? stirlingDrive)(params),
     pictures: {
       stage: frame => ({gamma:gammaStage, pancake:pancakeStage, syringes:syringeStage}[frame.path.drive] ?? stirlingStage)(frame),
-      chart: (frame, plot) => frame.live && plot === "flywheel" ? timeChart(frame) : frame.live && plot === "torque" ? torqueChart(frame)
+      chart: (frame, plot) => plot === "potential" ? energyPlot(frame) : frame.live && plot === "flywheel" ? timeChart(frame) : frame.live && plot === "torque" ? torqueChart(frame)
         : frame.map && plot === "map" ? mapChart(frame) : plot === "flywheel" ? flywheelChart(frame)
         : plot === "strokes" && cranked(frame.path.drive) ? strokeChart(frame) : processPlot(frame, plot),
     },
@@ -11391,14 +11551,14 @@ const systems = [
       hot: range("Hot reservoir", [500,1500,10], 900, { unit:"K", when: p => !tabletop(p.drive) }),
       cold: range("Cold reservoir", [250,450,5], 300, { unit:"K", when: p => !tabletop(p.drive) }),
       ratio: range("Expansion ratio", [1.2,4,.1], 2, { unit:"×", when: p => !cranked(p.drive) }),
-      regeneration: control("Heat recovered", 0, 100, 1, 80, "%"),
+      regeneration: control("Regenerator efficiency", 0, 100, 1, 80, "%"),
       load: range("Generator load", [0,90,1], 20, { unit:"%", when: runs }),
       friction: range("Friction", [20,300,5], 100, { unit:"%", when: runs }),
       hotFilm: range("Heat transfer, hot side", [25,300,5], 100, { unit:"%", when: runs }),
       coldFilm: range("Heat transfer, cold side", [25,300,5], 100, { unit:"%", when: runs }),
       push: range("Starting push", [0,300,5], 60, { unit:"rpm", when: runs }),
     },
-    prompt: "Move heat recovery from zero to 100%. How does the heat supplied change? Compare efficiency with the Carnot limit.",
+    prompt: "Move Regenerator efficiency from zero to 100%. How does the heat supplied change? Compare efficiency with the Carnot limit.",
   },
   {
     name: "brayton", tab: "Brayton", title: "Brayton gas turbine", fluid: "Ideal air",
@@ -11483,7 +11643,7 @@ const systems = [
 return {systems};
 })();
 // labs/crank.js
-const module95 = (() => {
+const module97 = (() => {
 const { mechanism, sliderCrank, runningGear, cylinder } = module59;
 const { room, rpmText } = module17;
 const { heatInput, heatWidth } = module58;
@@ -11541,7 +11701,7 @@ function crank({ path, gas, t, leg, kind, depth, light, report }) {
 return {crank};
 })();
 // labs/machine.js
-const module96 = (() => {
+const module98 = (() => {
 // The cycle is drawn slowly enough to follow. Advance in proportion to
 // shaft speed during motion, then hold dead centre to show heat transfer.
 function crankTimeline(path) {
@@ -11624,7 +11784,7 @@ const machineGuide = `<h3>A piston, a crank and a flywheel</h3>
 return {crankTimeline, cycleName, machineMath, machineSummary, machineGuide};
 })();
 // labs/chart.js
-const module97 = (() => {
+const module99 = (() => {
 const { R, entropyChange } = module3;
 const { units } = module52;
 
@@ -11753,11 +11913,11 @@ function chart(frame, ts = false) {
 return {pressureMax, pressureText, chart};
 })();
 // labs/chamber.js
-const module98 = (() => {
+const module100 = (() => {
 const { iso, isoPlane, isoRing } = module56;
 const { position, particleCount } = module51;
 const { units } = module52;
-const { pressureText } = module97;
+const { pressureText } = module99;
 
 // Orthographic projection. The depth of a circular rim is 17 units for a
 // radius of 102. The scale reads the height at the side of the piston.
@@ -11966,7 +12126,7 @@ function chamber(frame, movable) {
 return {heightFor, carnotCapacity, travelHeight, dial, scale, isoHeight, particleProjection, moveParticles, chamber};
 })();
 // labs/models.js
-const module99 = (() => {
+const module101 = (() => {
 const { cranked } = module10;
 const { LiveEngine } = module15;
 const { statistics } = module44;
@@ -11977,11 +12137,11 @@ const { engineCycle } = module45;
 const { contact } = module46;
 const { contactStage } = module50;
 const { contactChart } = module54;
-const { systems } = module94;
-const { crank } = module95;
-const { crankTimeline } = module96;
-const { chamber, carnotCapacity } = module98;
-const { chart } = module97;
+const { systems } = module96;
+const { crank } = module97;
+const { crankTimeline } = module98;
+const { chamber, carnotCapacity } = module100;
+const { chart } = module99;
 
 const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
 const model = choice("Equation of state", [
@@ -12136,7 +12296,7 @@ const labs = [gas, temperature, first, engine, machine, ...processLabs, ...stati
 return {gas, temperature, first, engine, machine, labs};
 })();
 // labs/spectrum.js
-const module100 = (() => {
+const module102 = (() => {
 const { blackbodyRGB, peakMicrons, relativeRadiance } = module34;
 const { noteTable } = module18;
 
@@ -12205,7 +12365,7 @@ function spectrumChart({ T }) {
 return {spectrumChart};
 })();
 // labs/space-engines.js
-const module101 = (() => {
+const module103 = (() => {
 const { scene, circle, samples, repeat, room, rpmText, ink, soft, paper, wall, hot, cold, label } = module17;
 const { gammaSpace } = module65;
 const { pancakeSpace } = module66;
@@ -12369,7 +12529,7 @@ function pistonSpace(f,four) {
 return {stirlingSpace, pistonSpace};
 })();
 // labs/space-flow.js
-const module102 = (() => {
+const module104 = (() => {
 const { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, add, label } = module17;
 const { jetReadings, tracer } = module82;
 const { endView, outletThermometer } = module76;
@@ -12663,12 +12823,12 @@ function vortexSpace(f) {
 return {ductSpace, plantSpace, rocketSpace, vortexSpace};
 })();
 // labs/spatial.js
-const module103 = (() => {
+const module105 = (() => {
 const { scene, circle, ink, soft, paper, wall, hot, cold, label, repeat } = module17;
-const { stirlingSpace, pistonSpace } = module101;
-const { plantSpace, rocketSpace, ductSpace, vortexSpace } = module102;
+const { stirlingSpace, pistonSpace } = module103;
+const { plantSpace, rocketSpace, ductSpace, vortexSpace } = module104;
 const { particleCount, position } = module51;
-const { heightFor, isoHeight, dial, scale } = module98;
+const { heightFor, isoHeight, dial, scale } = module100;
 const { contactSpace } = module50;
 const { units } = module52;
 
@@ -12749,20 +12909,20 @@ function spatial(demo,frame,movable=false) {
 return {spatial};
 })();
 // labs/texcast.js
-const module104 = (() => {
+const module106 = (() => {
 // TeXCast calls svg() in Node for a PDF page and mount() in the live deck.
 // Every mount has its own clock. A slide's time is the lab's path position
 // (one per leg), so reversing a transition reproduces the same picture.
-const { labs, gas, first, engine, machine } = module99;
+const { labs, gas, first, engine, machine } = module101;
 const { Run } = module47;
 const { settle } = module2;
-const { particleProjection, travelHeight } = module98;
+const { particleProjection, travelHeight } = module100;
 const { particleRGB } = module49;
 const { speedChart, correctionChart } = module53;
-const { spectrumChart } = module100;
+const { spectrumChart } = module102;
 const { flywheelChart } = module70;
 const { cameraState, projectionCamera } = module17;
-const { spatial } = module103;
+const { spatial } = module105;
 
 const off = value => ["off", "false", "0", "no", "flat"].includes(String(value));
 const start = demo => demo === gas ? 1 : demo.steady ? 2 : 0;
@@ -12927,8 +13087,8 @@ function components(themes) {
 return {components};
 })();
 // labs/thumbnails.js
-const module105 = (() => {
-const { components } = module104;
+const module107 = (() => {
+const { components } = module106;
 
 // Representative stills use the slide renderer's own short-lived runs.
 // Keep the two grid samples on the CPU and leave the live lab untouched.
@@ -12985,8 +13145,8 @@ function thumbnails(labs, cards) {
 return {frames, crop, thumbnails};
 })();
 // labs/navigation.js
-const module106 = (() => {
-const { thumbnails } = module105;
+const module108 = (() => {
+const { thumbnails } = module107;
 
 // The picker groups both Brayton views together. Each has a direct
 // link in the gallery, including the burner at its original address.
@@ -13081,7 +13241,7 @@ function navigation(experiments, writeView, openLab) {
 return {navigation};
 })();
 // labs/contact-tex.js
-const module107 = (() => {
+const module109 = (() => {
 // Generated by tools/contact-equations.py from LaTeX. See THIRD_PARTY_NOTICES.md.
 const outlines = [
   "M 2.906 -6.312 C 2.906 -6.562 2.906 -6.578 2.672 -6.578 C 2.062 -5.938 1.188 -5.938 0.875 -5.938 L 0.875 -5.641 C 1.078 -5.641 1.656 -5.641 2.172 -5.891 L 2.172 -0.781 C 2.172 -0.422 2.141 -0.312 1.25 -0.312 L 0.938 -0.312 L 0.938 0 C 1.281 -0.031 2.141 -0.031 2.531 -0.031 C 2.938 -0.031 3.797 -0.031 4.141 0 L 4.141 -0.312 L 3.828 -0.312 C 2.938 -0.312 2.906 -0.422 2.906 -0.781 Z M 2.906 -6.312 ",
@@ -13151,8 +13311,8 @@ for (const key of Object.keys(equations)) {
 return {equations};
 })();
 // labs/contact-ui.js
-const module108 = (() => {
-const { equations } = module107;
+const module110 = (() => {
+const { equations } = module109;
 const { pair, small, signedEntropy } = module48;
 
 const fixed = (x,digits=1) => (+x.toFixed(digits)).toFixed(digits).replace("-","−");
@@ -13249,8 +13409,9 @@ function contactGuide(dim) {
 return {scenarios, contactMath, contactBalance, contactSummary, prompts, contactGuide};
 })();
 // labs/system-ui.js
-const module109 = (() => {
-const { contactMath, contactBalance, contactGuide, contactSummary } = module108;
+const module111 = (() => {
+const { potentials, textbook } = module93;
+const { contactMath, contactBalance, contactGuide, contactSummary } = module110;
 const { cranked, tabletop } = module10;
 const fixed = (value, digits = 1) => Number(value.toFixed(digits)).toFixed(digits).replace("-", "−");
 const pct = n => fixed(100 * n) + "%";
@@ -13268,7 +13429,29 @@ const kPa = s => s.P.toFixed(2);
 const row = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
 const quotient = (a,b,result) => `<span>${fixed(a)} / ${fixed(b)}</span> <strong>≈ ${result}</strong>`;
 
-function systemMath(demo, { path, gas: s, t }, params, plot) {
+// The equation of a plot of the Stirling engine, with the numbers of this moment or turn.
+function stirlingMath(path, s, plot, which = "f") {
+  const small = tabletop(path.drive), joules = x => small ? fixed(1000*x)+" mJ" : fixed(x)+" J";
+  const work = path.real ? joules(path.budget.work) : path.charge ? joules(path.charge*path.W) : fixed(path.W)+" kJ/kg";
+  const temperatures = s.hotT ? [["Tₕ","Hot air",fixed(s.hotT,0),"K"],["T꜀","Cold air",fixed(s.coldT,0),"K"]] : [["T",cranked(path.drive) ? "Mean temp." : "Temperature",fixed(s.T),"K"]];
+  if (plot === "potential") {
+    const it = potentials(s,path), { u, h, f, g, ts, pv } = it, n = x => x<0 ? "("+fixed(x)+")" : fixed(x);
+    const [equation,sum,result] = { f:["<var>F</var> = <var>U</var> − <var>TS</var>",`${n(u)} − ${n(ts)}`,f], u:["<var>U</var> = <var>C<sub>v</sub>T</var>",`0.7175 × ${fixed(u/.7175)}`,u],
+      h:["<var>H</var> = <var>U</var> + <var>PV</var>",`${n(u)} + ${n(pv)}`,h], g:["<var>G</var> = <var>U</var> + <var>PV</var> − <var>TS</var>",`${n(u)} + ${n(pv)} − ${n(ts)}`,g] }[which];
+    return { equation, substitution:`<span>${sum}</span> <strong>≈ ${fixed(result)} kJ/kg</strong>`,
+      readings:[["T","Mean temp.",fixed(u/.7175),"K"],["S","Entropy",fixed(it.s,3),"kJ/(kg·K)"],["U","Internal",fixed(u),"kJ/kg"],["PV","Flow work",fixed(pv),"kJ/kg"],["TS","Bound",fixed(ts),"kJ/kg"]] };
+  }
+  if (plot === "strokes") return {
+    equation:"<var>V</var> = <var>Vₕ</var> + <var>V꜀</var>", readings:[["P","Pressure",kPa(s),"kPa"],...temperatures,["V","Volume",fixed(s.v,3),"m³/kg"]],
+    substitution:`<span>${fixed(s.vHot,3)} + ${fixed(s.vCold,3)}</span> <strong>≈ ${fixed(s.v,3)} m³/kg</strong>` };
+  const readings = [["P","Pressure",kPa(s),"kPa"],["v","Volume",fixed(s.v,3),"m³/kg"],...temperatures];
+  if (plot === "ts") return { equation:"<var>Q<sub>net</sub></var> = ∮ <var>T</var> d<var>S</var>", readings:[...readings,["Δs","Entropy",fixed(s.s,3),"kJ/(kg·K)"]],
+    substitution:`<span>∮ <var>T</var> d<var>S</var></span> <strong>≈ ${fixed(path.W)} kJ/kg a turn</strong>` };
+  return { equation:"<var>W</var> = ∮ <var>P</var> d<var>V</var>", readings:path.real ? [["n","Speed",fixed(s.rpm,0),"rpm"],...readings] : [...readings,["η","Efficiency",pct(path.efficiency),""]],
+    substitution:`<span>∮ <var>P</var> d<var>V</var></span> <strong>≈ ${work} this turn</strong>` };
+}
+
+function systemMath(demo, { path, gas: s, t, potential }, params, plot) {
   if (demo.name === "temperature") return contactMath(s,plot);
   if (demo.name === "four-stroke") {
     const signed = value => value<0 ? "("+fixed(value)+")" : fixed(value);
@@ -13293,17 +13476,25 @@ function systemMath(demo, { path, gas: s, t }, params, plot) {
       substitution: `<span>${fixed(f,2)} × ${fixed(cold)} + ${fixed(1-f,2)} × ${fixed(hot)}</span> <strong>≈ ${fixed(inlet)} K</strong>`,
     };
   }
+  if (demo.name === "stirling" && ["pv","ts","strokes","potential"].includes(plot)) return stirlingMath(path,s,plot,potential);
   if (path.real) {
     const small = tabletop(path.drive), b = path.budget, show = x => fixed((small ? 1000 : 1)*x), unit = small ? "mJ" : "J";
     const term = x => x<0 ? "("+show(x)+")" : show(x), load = b.electric+b.coil;
+    // Joules of a turn over its angle are the mean torques, and the engine keeps going
+    // while the air gives at least what friction and the generator take.
+    const angle = Math.max(1e-9,path.end*Math.PI/2), twist = x => fixed((small ? 1000 : 1)*x/angle,2);
     return {
-      equation: "<var>W</var> = <var>W<sub>friction</sub></var> + <var>W<sub>generator</sub></var> + <var>ΔK</var>",
+      equation: plot === "torque" ? "<var>τ<sub>air</sub></var> = <var>τ<sub>friction</sub></var> + <var>τ<sub>generator</sub></var> + <var>Iα</var>"
+        : plot === "map" ? "<var>W<sub>air</sub></var> ≥ <var>W<sub>friction</sub></var> + <var>W<sub>generator</sub></var>"
+        : "<var>W</var> = <var>W<sub>friction</sub></var> + <var>W<sub>generator</sub></var> + <var>ΔK</var>",
       readings: [
         ["n", "Speed", fixed(s.rpm,0), "rpm"], ["P", "Pressure", kPa(s), "kPa"],
         ["Tₕ", "Hot air", fixed(s.hotT,0), "K"], ["T꜀", "Cold air", fixed(s.coldT,0), "K"],
         ["Pₑ", "Electricity", small ? fixed(1000*electricity(path,t),2) : fixed(electricity(path,t)), small ? "mW" : "W"],
       ],
-      substitution: `<span>${show(b.work)} = ${show(b.friction)} + ${show(load)} + ${term(b.wheel)}</span> <strong>${unit} this turn</strong>`,
+      substitution: plot === "torque" ? `<span>${twist(b.work)} = ${twist(b.friction)} + ${twist(load)} + ${b.wheel<0 ? "("+twist(b.wheel)+")" : twist(b.wheel)}</span> <strong>${small ? "mN·m" : "N·m"}, mean of this turn</strong>`
+        : plot === "map" ? `<span>${show(b.work)} ${b.work>=b.friction+load ? "≥" : "&lt;"} ${show(b.friction)} + ${show(load)}</span> <strong>${unit} this turn</strong>`
+        : `<span>${show(b.work)} = ${show(b.friction)} + ${show(load)} + ${term(b.wheel)}</span> <strong>${unit} this turn</strong>`,
     };
   }
   if (demo.name === "stirling" && plot === "flywheel") {
@@ -13431,7 +13622,8 @@ function balance(demo, { path, gas: s, t }) {
       switches: [["speed","Mean speed",stands(path,t) ? "stopped" : fixed(path.stopped ? 15*path.end/path.seconds : path.meanRpm,0)+" rpm"]],
       rows: [["heatIn","Heat in",joules(b.heatIn)],["heatOut","Heat out",joules(b.heatOut)],["work","Work of the air",joules(b.work)],["friction","Lost to friction",joules(b.friction)],
         ["coil","Lost in the coil",joules(b.coil)],["electric","Electricity",joules(b.electric)],["wheel","Gained by the wheel",joules(b.wheel)],
-        ["efficiency","Efficiency",b.heatIn>0 ? fixed(100*Math.max(0,b.electric)/b.heatIn,2)+"%" : "–"]],
+        ["efficiency","Efficiency",b.heatIn>0 ? fixed(100*Math.max(0,b.electric)/b.heatIn,2)+"%" : "–"],
+        ["ideal","Ideal efficiency",pct(textbook({...path, vMin:path.ideal.vMin, vMax:path.ideal.vMax}).efficiency)]],
       note: "Press a reading to draw it against time. The wheel speeds up while the air does more work than friction and the generator take. At a steady speed it gains nothing.",
     };
   }
@@ -13569,7 +13761,10 @@ const systemGuides = {
     <p>Friction is largest where the parts hardly move, falls once they slide and then grows slowly with speed. The generator pulls harder the faster it turns. At 0% load its circuit is open. Near 100% it is almost short-circuited, and most of its power heats the coil. The most electricity comes from a load between the two.</p>
     <p>Three buttons work for as long as you hold them. <strong>Brake</strong> presses a pad on the rim. The picture shows the heat that the pad has made since you pressed it and how fast it makes it. That heat counts as friction. <strong>Add heat</strong> holds a bigger flame to the hot wall and <strong>Remove heat</strong> holds ice to the cold one. The walls return to their settings within some seconds.</p>
     <p><strong>Starting without a kick.</strong> Hold Add heat while the engine stands. Your hand first turns the crank to just past dead centre, where the air has a short lever. Its pressure rises until it beats the sticking friction. Then the wheel jumps, and if it gets over the next compression the engine runs. Press Play to let time pass while the engine stands. That gives no kick. Glass stands only so much: let go in time.</p>
-    <p><strong>Starting push</strong> is the impulse that the wheel gets when the engine starts, a torque times a time, and moving it starts the engine again. At Off the engine stands still. <strong>Kick</strong> gives an impulse at any time, which adds 60 rpm to the wheel that the engine has at first. A wheel with twice the inertia gains half of that, and <strong>Stop</strong> holds the wheel until it stands. A wheel that stands is brought to the start of a turn first. By then the air and the regenerator have the temperatures of the walls. <strong>Steady speed</strong> skips to the speed it keeps, or to where it stops. Change a setting while it runs and it goes on from there. The P–v curve then starts afresh. The piston draws it once round, and after that the whole loop shows. When the engine stops, its curves fade and the dot stays where it stopped. <strong>Time</strong> shows the speed of the wheel through every turn, over the last three turns, the last seconds or the whole run. Point at the plot to read the time, the turn and every curve there. Press any reading beside or under the picture, such as Electricity or Heat in, to draw it in the same plot. Each curve has its own scale, in its own colour, so compare shapes and timing by eye but read sizes from the scales. A dotted line marks nought for a curve that goes below it. With more than four curves the scales move to the list under the plot. Joules per turn become watts at each moment there. Efficiency is the electricity of a turn over its heat in. The marks along the top count the turns, so they crowd together as the engine speeds up. <strong>Torque</strong> shows the mean torque of the air against that of friction and the generator. Where they cross, the speed stays.</p>
+    <p><strong>Starting push</strong> is the impulse that the wheel gets when the engine starts, a torque times a time, and moving it starts the engine again. At Off the engine stands still. <strong>Kick</strong> gives an impulse at any time, which adds 60 rpm to the wheel that the engine has at first. A wheel with twice the inertia gains half of that, and <strong>Stop</strong> holds the wheel until it stands. A wheel that stands goes on from where it stopped, so it can take more or fewer kicks there. <strong>Steady speed</strong> skips to the speed it keeps, or to where it stops. Change a setting while it runs and it goes on from there. The P–v curve then starts afresh. The piston draws it once round, and after that the whole loop shows. When the engine stops, its curves fade and the dot stays where it stopped. <strong>Time</strong> shows the speed of the wheel through every turn, over the last three turns, the last seconds or the whole run. Point at the plot to read the time, the turn and every curve there. Press any reading beside or under the picture, such as Electricity or Heat in, to draw it in the same plot. Each curve has its own scale, in its own colour, so compare shapes and timing by eye but read sizes from the scales. A dotted line marks nought for a curve that goes below it. With more than four curves the scales move to the list under the plot. Joules per turn become watts at each moment there. Efficiency is the electricity of a turn over its heat in. The marks along the top count the turns, so they crowd together as the engine speeds up. <strong>Torque</strong> shows the mean torque of the air against that of friction and the generator. Where they cross, the speed stays.</p>
+    <p><strong>Energy–S</strong> draws an energy of the air against its entropy. Helmholtz energy F = U − TS comes first, because the air is sealed in: at a fixed temperature, the work it can do is the fall of F. Internal energy U, enthalpy H = U + PV and Gibbs energy G = H − TS are beside it. The arrows at the dot show which way the energy and the entropy go at this moment. Zero entropy is at 300 K and 100 kPa, and zero energy at 0 K. F and G depend on that choice. Air at two temperatures counts as two bodies of air, whose energies and entropies add.</p>
+    <p>Under it, the bands show where energy and entropy go in this turn. Heat Q from a wall at temperature T carries the entropy Q/T. Work takes energy away and no entropy. At a steady speed the cold side therefore gets less energy than the hot side gave, and at least as much entropy. The extra entropy is made where heat crosses a gap in temperature. While the engine still warms up, the air and the regenerator keep some of both.</p>
+    <p><strong>Ideal efficiency</strong> is that of the textbook cycle between the same temperatures and volumes, with the same regenerator. All of its air is at one temperature at a time. Press it to draw that cycle on the P–v plot. The dashed loop is another ideal: this engine with its own cranks and perfect heat transfer. Efficiency counts electricity, and Ideal efficiency counts all of the work.</p>
     <p><strong>Map</strong> shows where the engine runs. In the coloured part the starting push gets it going, or a kick if that is off, and brighter is faster. In the striped part a running engine keeps going, but that push does not start it. Below that it stops. The brighter the orange, the faster the engine settles, and the bar beside the map gives the rpm. Drag the dot, or tap the map, to go there: that moves the hot side and the setting along the bottom. The buttons under the map swap that setting, for example between generator and friction. Each design has its own map.</p>
     <p>The sizes are those of the drawings. Heat transfer, friction and the strength of the generator are plausible figures for such engines, not measurements. The model leaves out the pressure that it takes to drive air through the gaps, heat that leaks through the walls and the masses of the pistons and rods.</p>
     <h3>Pancake engine</h3>
@@ -13583,12 +13778,12 @@ const systemGuides = {
     <p>Flat looks straight down at the board, because from the side one syringe would hide the other.</p>
     <h3>What a regenerator does</h3>
     <p>Air has to cool on its way to the cold side and warm up again on its way back. Without a regenerator, the flame or hot plate pays for all of that warming in every turn. A regenerator is something with a large surface in the path of the air, such as wire mesh, foam or a narrow gap between metal walls. Hot air leaves heat in it on the way out. The air takes that heat back on its return. It adds no energy. It saves heat that would otherwise go to the cold side.</p>
-    <p>The marks in the drawing show it. Dark marks are the part that can recover heat, set by Heat recovered. They turn orange as they fill, while air moves to the cold side, and empty as it comes back.</p>
+    <p>The marks in the drawing show it. Dark marks are the part that can recover heat, set by Regenerator efficiency. They turn orange as they fill, while air moves to the cold side, and empty as it comes back.</p>
     <p><strong>Gamma crank:</strong> the displacer and the wall round it do the work. Air passes through the narrow gap between them. Larger engines send it through a separate packed tube.</p>
     <p><strong>Pancake:</strong> the displacer itself, often a disc of foam. Air passes its edge. The plates are close together and differ by little, so many small engines have no other regenerator.</p>
     <p><strong>Syringes:</strong> the steel wool in the tube. Its many thin wires give a large surface in a small space. Too much of it chokes the flow.</p>
     <p><strong>Ideal cams and Pistons only:</strong> the packed box in the pipe between the two cylinders. All the air goes through it during Cool and Heat, while the volume is fixed. This is the textbook case.</p>
-    <p>Move Heat recovered from 0 to 100%. In this model the net work stays the same and the heat supplied falls. At 100% the efficiency reaches the Carnot limit. Real regenerators recover less, and their packing slows the air.</p>
+    <p>Move Regenerator efficiency from 0 to 100%. In this model the net work stays the same and the heat supplied falls. At 100% the efficiency reaches the Carnot limit. Real regenerators recover less, and their packing slows the air.</p>
     <h3>Ideal cycle with cams or pistons</h3>
     <p>The specific energy balance uses 1 kg of ideal air. The air expands at the hot temperature and compresses at the cold temperature. As the air moves between chambers, the total volume stays fixed. The drawing divides that volume between the two pistons and shows a single mean gas temperature.</p>
     <h3>Shared flywheel</h3>
@@ -13618,7 +13813,7 @@ const systemGuides = {
 return {systemMath, balance, systemSummary, systemGuides};
 })();
 // labs/heat.js
-const module110 = (() => {
+const module112 = (() => {
 // Q is cumulative along a path. An action adds (+1) or removes (−1) heat
 // relative to the current state, even if the total Q has the opposite sign.
 function nextHeat(run, sign) {
@@ -13657,7 +13852,7 @@ function nextHeat(run, sign) {
 return {nextHeat};
 })();
 // labs/recording.js
-const module111 = (() => {
+const module113 = (() => {
 // Only the live gallery records. Explicit finite runs for slides, stills
 // and numerical tests use the same simulation with its ordinary clock.
 const { Run, randomFrom } = module47;
@@ -13834,7 +14029,7 @@ function galleryRun(demo,settings,{seed}={}) {
 return {galleryRun};
 })();
 // labs/equation.js
-const module112 = (() => {
+const module114 = (() => {
 const { R, virialCoefficients } = module3;
 const { units } = module52;
 
@@ -13896,7 +14091,7 @@ function coefficients(s) {
 return {equation, substitution, variables, coefficients};
 })();
 // labs/guide.js
-const module113 = (() => {
+const module115 = (() => {
 const { units } = module52;
 const { defaultInteractions } = module3;
 
@@ -13975,7 +14170,7 @@ const credits = `<h3>Physics</h3>
 return {guide, credits};
 })();
 // labs/annotate.js
-const module114 = (() => {
+const module116 = (() => {
 const { label, round, room, rpmText, ink, soft, hot, cold } = module17;
 
 // What is written on the picture of an engine. Parts is what each drawing
@@ -14123,7 +14318,7 @@ function annotate(svg, lab, frame, wanted, spots = {}, at = p => p) {
 return {labelModes, labelsAtFirst, labelSet, ledger, spaces, loopTotals, corners, frameOf, annotate};
 })();
 // labs/help.js
-const module115 = (() => {
+const module117 = (() => {
 const { settingKeys, gainOf } = module15;
 
 // What each setting of the Stirling lab does, for whoever points at it.
@@ -14155,7 +14350,7 @@ function explain(key, p) {
 return {explain};
 })();
 // labs/hand-tools.js
-const module116 = (() => {
+const module118 = (() => {
 const { ink, soft, wall, paper, hot } = module17;
 
 // What a hand holds to an engine: a blowtorch to its hot wall, and dry ice to its cold
@@ -14226,10 +14421,10 @@ function handTools({ torch:hotSpot, ice, tilt=38 }, at, { heat=0, chill=0, hotSh
 return {handTools};
 })();
 // labs/keep.js
-const module117 = (() => {
+const module119 = (() => {
 const { plotted } = module18;
 const { speedChart, correctionChart } = module53;
-const { spectrumChart } = module100;
+const { spectrumChart } = module102;
 
 // Files that leave a lab and come back: tables, setups, pictures and films. All are
 // made in the page and nothing is sent anywhere.
@@ -14368,41 +14563,42 @@ function filming(look, paper, { longest = 120 } = {}) {
 return {csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming};
 })();
 // labs/app.js
-const module118 = (() => {
+const module120 = (() => {
 const { installWorkbench, readingRoles } = module0;
 const { outletLiquid } = module1;
 const { settingsLink } = module5;
 const { latticeInput } = module6;
 const { designNote } = module7;
 const { statViews, statControls, statSync, statRender, statActions, bindInspection } = module9;
-const { navigation } = module106;
-const { systemMath, balance, systemSummary, systemGuides } = module109;
-const { nextHeat } = module110;
-const { galleryRun } = module111;
-const { machineMath, machineSummary, machineGuide, cycleName } = module96;
+const { navigation } = module108;
+const { systemMath, balance, systemSummary, systemGuides } = module111;
+const { nextHeat } = module112;
+const { galleryRun } = module113;
+const { machineMath, machineSummary, machineGuide, cycleName } = module98;
 const { flywheelChart } = module70;
 const { flightStep } = module50;
-const { scenarios, prompts } = module108;
-const { labs, gas, temperature, first, engine, machine } = module99;
-const { moveParticles, heightFor, isoHeight, travelHeight } = module98;
+const { scenarios, prompts } = module110;
+const { labs, gas, temperature, first, engine, machine } = module101;
+const { moveParticles, heightFor, isoHeight, travelHeight } = module100;
 const { particleCount, refresh, resetParticles } = module51;
 const { speedChart, correctionChart } = module53;
-const { spectrumChart } = module100;
+const { spectrumChart } = module102;
 const { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } = module4;
 const { particleRGB, temperatureScale, temperatureKey, referenceSetting } = module49;
 const { peakMicrons, blackbodyRGB } = module34;
-const { equation, substitution, variables, coefficients } = module112;
+const { equation, substitution, variables, coefficients } = module114;
 const { units } = module52;
-const { guide, credits } = module113;
+const { guide, credits } = module115;
 const { cameraState, projectionCamera, room, rpmText } = module17;
 const { cranked, tabletop } = module10;
-const { spatial } = module103;
-const { annotate, labelModes, labelSet, labelsAtFirst, frameOf } = module114;
-const { explain } = module115;
-const { handTools } = module116;
-const { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } = module117;
+const { spatial } = module105;
+const { annotate, labelModes, labelSet, labelsAtFirst, frameOf } = module116;
+const { explain } = module117;
+const { handTools } = module118;
+const { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } = module119;
 const { kickArrow, brakePad, handNote } = module63;
 const { RunningMap, settingKeys, impulseOf, gainOf, kicksNeeded, limits, scatter } = module15;
+const { energies } = module95;
 const { acrossKeys, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } = module71;
 
 const $ = selector => document.querySelector(selector);
@@ -14440,7 +14636,7 @@ const withinSeconds = value => Number.isFinite(value) && value>0 ? Math.min(3600
 const impulseText = p => { const J = impulseOf(p); return J<.1 ? `${Number((1e3*J).toPrecision(2))} mN·m·s` : `${Number(J.toPrecision(2))} N·m·s`; };
 const pushWords = p => p.push ? `${impulseText(p)}, ${Math.round(gainOf(p))} rpm` : "Off";
 let labelled = null;
-let shown = ["speed","electric"], span = "recent", seconds = 10, pointer = null, across = "load", map = null, mapKey = "", mapping = 0;
+let shown = ["speed","electric"], span = "recent", seconds = 10, pointer = null, across = "load", potential = "f", overlay = false, map = null, mapKey = "", mapping = 0;
 // The ideal engine is shown 216 times slower than it would turn, and its speeds
 // count from there. The real one keeps its own time, so 1× is as fast as life.
 const paces = {
@@ -14605,6 +14801,8 @@ function openLab() {
   if (Object.hasOwn(windows,options.get("span") ?? "")) span = options.get("span");
   if (options.has("seconds")) seconds = withinSeconds(Number(options.get("seconds"))) ?? seconds;
   if (Object.hasOwn(acrossKeys,options.get("across") ?? "")) across = options.get("across");
+  if (Object.hasOwn(energies,options.get("energy") ?? "")) potential = options.get("energy");
+  if (options.has("overlay")) overlay = options.get("overlay") === "on";
   if (demo.name === "lattice" && options.has("grid")) {
     run.frame.restore(options.get("grid"),Number(options.get("origin")),Number(options.get("epoch")));
   }
@@ -14701,7 +14899,7 @@ function present(plots, showPlot) {
   projection();
   $("#drive").hidden = demo.name !== "stirling";
   // Only a running Stirling engine has these, and syncModel() shows them for it.
-  for (const id of ["physics-choice","kicker","stop-wheel","settle","span-choice","across-choice"]) $("#"+id).hidden = true;
+  for (const id of ["physics-choice","kicker","stop-wheel","settle","span-choice","across-choice","potential-choice"]) $("#"+id).hidden = true;
   $("#wheel-view").textContent = demo.name === "stirling" ? "Speed" : "Flywheel";
   $("#phases").hidden = !demo.phases && !motor;
   document.querySelectorAll("#phases button").forEach((b, i) => {
@@ -15014,7 +15212,7 @@ function details({ kind, path, other, gas: state, leg }) {
       $("#caption").textContent = stopped ? "Standing still" : upper(kind) + " · " + ["0–90°","90–180°","180–270°","270–360°"][leg];
       $("#compare").innerHTML = systemSummary(demo, run.frame);
       $("#legend").innerHTML = plot === "flywheel" ? shown.map(name => `<span data-curve="${name}"><i style="border-color:var(${traces[name][2]})"></i>${traces[name][0]}<small></small></span>`).join("") : plot === "torque" ? key("","Air")+key("alternate","Friction and generator")
-        : plot === "map" ? key("area","Starts and runs: brighter is faster")+key("sample","Only keeps running")+key("stops","Stops") : key("","Expansion")+key("cold","Compression")+"Dashed: ideal";
+        : plot === "map" ? key("area","Starts and runs: brighter is faster")+key("sample","Only keeps running")+key("stops","Stops") : key("","Expansion")+key("cold","Compression")+(overlay && plot === "pv" ? key("book","Ideal cycle") : "")+"Dashed: perfect heat transfer";
       showRanges();
       $("#try p").textContent = plot === "map" ? "Tap the striped part, then press Stop and Kick. Does it start? Now run it hot, and cool it slowly into the same place."
         : plot === "torque" ? "Raise the generator load. Where do the torques meet now? Which load gives the most electricity?"
@@ -15198,10 +15396,10 @@ function updateValues(list, rows, widths=[]) {
 // while the engine runs, so that a press is never lost.
 function showSwitches(list, rows) {
   if (list.querySelectorAll("[data-trace]").length !== rows.length || list.children.length !== rows.length) {
-    list.innerHTML = rows.map(([key,label]) => `<div><dt><button class="switch" data-trace="${key}" style="--trace:var(${traces[key][2]})"><i></i>${label}</button></dt><dd></dd></div>`).join("");
+    list.innerHTML = rows.map(([key,label]) => `<div><dt><button class="switch" data-trace="${key}" style="--trace:var(${key === "ideal" ? "--trace-electric" : traces[key][2]})"${key === "ideal" ? ` title="The textbook cycle between the same temperatures and volumes, with this regenerator. Press to draw it on the P–v plot"` : ""}><i></i>${label}</button></dt><dd></dd></div>`).join("");
   }
   rows.forEach(([key,,value],i) => {
-    const button = list.children[i].querySelector("button"), on = String(plot === "flywheel" && shown.includes(key)), out = list.children[i].lastElementChild;
+    const button = list.children[i].querySelector("button"), on = String(key === "ideal" ? plot === "pv" && overlay : plot === "flywheel" && shown.includes(key)), out = list.children[i].lastElementChild;
     if (button.getAttribute("aria-pressed") !== on) button.setAttribute("aria-pressed",on);
     if (out.textContent !== value) out.textContent = value;
   });
@@ -15209,6 +15407,12 @@ function showSwitches(list, rows) {
 $(".numbers").addEventListener("click",event => {
   const trace = event.target.closest("[data-trace]")?.dataset.trace;
   if (!trace) return;
+  if (trace === "ideal") {
+    overlay = plot !== "pv" || !overlay;
+    if (plot !== "pv") $("#plot-view").click();
+    sync();
+    return render();
+  }
   // From another plot, a press goes to this one and adds the curve.
   if (plot !== "flywheel") {
     if (!shown.includes(trace)) shown = [...shown,trace];
@@ -15364,6 +15568,13 @@ $("#across").onclick = event => {
   if (!button) return;
   across = button.value;
   sync();
+  render();
+};
+$("#potential").innerHTML = Object.entries(energies).map(([key,[name,letter,full]]) => `<button value="${key}" title="${full}">${name} ${letter}</button>`).join("");
+$("#potential").onclick = event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  potential = button.value;
   render();
 };
 $("#span").onclick = event => {
@@ -15534,9 +15745,9 @@ function brokenParts() {
 let hinted = { key:"", words:"" }, unhinted = false, heatUnhinted = false;
 function kickWords() {
   if (broken?.live === run.frame.live) return brokenParts().words;
-  const p = run.params, key = JSON.stringify(p);
+  const p = run.params, { live } = run.frame, angle = Math.round(live.path.end*90)*Math.PI/180, key = JSON.stringify([p,angle]);
   if (hinted.key !== key) {
-    const count = kicksNeeded(p,run.frame.live.ideal);
+    const count = kicksNeeded(p,live.ideal,angle);
     hinted = { key, count, words:count ? `Press Kick${["",""," twice, quickly"," three times, quickly"," four times, quickly"," five times, quickly"," six times, quickly"][count]}, or hold Add heat, to start the engine.`
       : "It will not keep running like this. Try more heat or less load." };
   }
@@ -15600,7 +15811,7 @@ function renderLab() {
   const { name } = units(s.dim);
   delete $("#device").dataset.transfer;
   if (!hasGas()) {
-    const mathOf = f => demo.system ? systemMath(demo, f, run.params, plot) : machineMath(f, plot === "flywheel");
+    const mathOf = f => demo.system ? systemMath(demo, {...f, potential}, run.params, plot) : machineMath(f, plot === "flywheel");
     const math = mathOf(f);
     showMath($("#equation"), math.equation);
     showMath($("#substitution"), math.substitution);
@@ -15610,12 +15821,14 @@ function renderLab() {
   wheelButton();
   if (hasGas()) drawDots();
   $("#across-choice").hidden = !f.live || plot !== "map";
+  $("#potential-choice").hidden = plot !== "potential";
+  for (const button of document.querySelectorAll("#potential button")) button.setAttribute("aria-pressed",button.value === potential);
   $("#span-choice").hidden = !f.live || plot !== "flywheel";
   for (const button of document.querySelectorAll("#span button")) button.setAttribute("aria-pressed",button.value === span);
   const field = $("#span-seconds");
   field.parentElement.classList.toggle("chosen",span === "recent");
   if (document.activeElement !== field) field.value = seconds;
-  $("#chart").innerHTML = demo.system ? demo.pictures.chart(f.live ? {...f, params:run.params, map:plot === "map" ? runningMap() : null, stood:stoodFor(f.live), span, seconds, shown, pointer} : f, plot)
+  $("#chart").innerHTML = demo.system ? demo.pictures.chart(f.live ? {...f, potential, overlay, params:run.params, map:plot === "map" ? runningMap() : null, stood:stoodFor(f.live), span, seconds, shown, pointer} : plot === "potential" ? {...f, potential} : f, plot)
     : plot === "flywheel" ? flywheelChart(f)
     : plot === "spectrum" ? spectrumChart(s)
     : plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
@@ -15630,6 +15843,7 @@ function renderLab() {
     energy: "Enthalpy and kinetic energy along a ramjet", pressure: "Static and total pressure along a ramjet",
     routing: "Propellant flow through the rocket", release: "Chemical heat release by combustion stage",
     strokes: "Displacer and power piston travel against shaft angle",
+    potential: energies[potential][2] + " of the air against its entropy, with the energy and entropy that pass from the hot to the cold side",
     torque: "Torque of the air and of the load against speed", map: "Hot side temperature against a setting, with where the engine starts, keeps running and stops",
     flywheel: "Shaft speed against " + (demo.name === "stirling" ? "shaft" : "crank") + " angle",
     outlets: "Vortex tube outlet temperatures by cold fraction", cooling: "Cooling per kilogram of supplied air",
@@ -16151,7 +16365,9 @@ function viewParams() {
     params.set("span",span);
     params.set("seconds",seconds);
     params.set("across",across);
+    if (overlay) params.set("overlay","on");
   }
+  if (plot === "potential") params.set("energy",potential);
   return params;
 }
 $("#share").onclick = () => {
