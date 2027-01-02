@@ -228,11 +228,16 @@ A mixture burns as fuel + *o* O₂ → *w* H₂O + *c* CO₂ until fuel or oxyge
 
 - **Where it burns.** A square burns by itself above its ignition temperature. Next to something that hot, a flame eats its way in at the speed that
   it has in a still mixture, 2.1 m/s for hydrogen and 0.42 m/s for ethanol, unless there is less oxygen than a flame needs,
-  5 % and 10.5 %. Wood gas is taken like ethanol.
-- **What it glows.** 10, 20 and 30 % of the heat of hydrogen, ethanol and wood gas leave as light. These are round numbers. The light is what keeps a log or a pool burning.
+  5 % and 10.5 %. Methane runs at 0.40 m/s and needs 12 %. Wood gas is taken like ethanol.
+- **What it glows.** 10, 15, 20 and 30 % of the heat of hydrogen, methane, ethanol and wood gas leave as light. These are round numbers. The light is what keeps a log or a pool burning.
 - **Wood** chars at a rate $Ae^{-T_a/T}$ all through, and at its surface, where a flame heats the outer skin to about 350 °C long before
   the square behind it. The heat that arrives there and doesn't go on inwards makes gas. All of the wood turns to gas, and no charcoal is left over.
 - **Charcoal** burns as fast as oxygen gets to it through the still layer of air.
+- **Magnesium** does the same, as Mg + ½ O₂ → MgO with 601 kJ for each mole. Its vapour burns over it, so 60 % of the heat goes to the flame, and all of it once the ribbon is at 1,090 °C, where it boils.
+  The oxide leaves as white smoke. In life it also burns in steam and in carbon dioxide. Here it needs oxygen.
+- **Smoke** is a dust that goes wherever the gas goes. Each speck counts as one large molecule, so that it has its mass and heat and next to no pressure. It doesn't settle.
+
+The **Fire** tool is a gas burner with air to spare. It lets burnt gas at 1,630 °C into the squares of gas under the brush, and warms what is solid there with half the power of the brush for heat. What it brings is counted as put in by hand.
 
 Under a closed glass a real spirit flame goes out with about 15 % of oxygen left. This one only does once hot gas has burned
 what it can reach, and that takes it down to about 2 %. A flame that is stretched and cooled by its own draught is finer than the grid.
@@ -240,6 +245,32 @@ what it can reach, and that takes it down to about 2 %. A flame that is stretche
 Burning is complete, and nothing falls apart at high temperature. So the hottest flames are too hot:
 hydrogen in air that starts at 20 °C reaches about 2,900 K at constant volume, where the real products would
 have begun to split up again.
+
+## Fireworks
+
+Rockets, stars, powder and fuses are one substance in this model, which brings its own oxygen. It is defined by what comes out of it, 12 % nitrogen, 33 % carbon dioxide and 55 % smoke by mass, and by its heat, 3 MJ/kg.
+These are round numbers near those of old gunpowder. What is in it the model doesn't know, and nothing here says how to make it. A square holds only a pinch of it, and the four kinds differ in how long that burns.
+
+- **A rocket** gains $\Delta v=v_e\,\Delta m/m$ in each step from an exhaust at $v_e=450$ m/s. 1.1 % of its mass lifts it. What it gains in speed is taken from the heat of the exhaust. Then it bursts into about 40 stars, and a quarter of it
+  burns at once to light and throw them, at some 3.4 m/s. That speed is chosen for a box of this size.
+- **The colours** are those of metal salts: red for strontium, green for barium, blue for copper, yellow for sodium, and violet for red and blue together. Only the picture knows them.
+- It needs no air, but it waits while water touches it, until it has a bubble of its own. Nothing burns above 50 atm, or powder that is shut in between walls would reach hundreds. Glass bursts long before that.
+- What gets hotter than 2,500 K shines the rest away, as thick smoke does.
+
+## Taking water apart
+
+Between a plus and a minus electrode in the same water a current flows, and $2\,\mathrm{H_2O}\to2\,\mathrm{H_2}+\mathrm{O_2}$. All water in the box counts as thin lye, 1 mol of sodium hydroxide in a litre, with $\sigma=20$ S/m. Pure water would hardly conduct.
+
+The potential $\varphi$ in the water follows $\nabla^2\varphi=0$, with both electrodes at a fixed value. It is solved on the squares by over-relaxation, from where it was in the step before, until it stands still. Water that doesn't reach both of them carries nothing. That gives the resistance, whatever you have drawn between the electrodes, and
+
+```math
+I=\frac{U-1.83\,\mathrm V}{R},\qquad n(\mathrm{H_2})=\frac{Q}{2F},\qquad n(\mathrm{O_2})=\frac{Q}{4F}.
+```
+
+Of the 1.83 V the reaction itself needs 1.23. The rest is a round number for what two good electrodes take to get it going. The battery gives $UQ$. Of that $1.48\,\mathrm V\cdot Q$ is $\Delta H$ and ends up in the gases, and all else warms the water, most where the current is densest.
+The current runs on the clock of heat, and the charge counts that way too. Once it is worth two squares of hydrogen and one of oxygen, those come as bubbles at the electrodes, where the current goes in. Bubbles don't conduct. Each body of water keeps its own count of charge, and a bubble only joins the gas above it, so the two gases stay apart as long as your tubes keep them apart.
+
+Burn the two gases together, and the same 1.48 V · Q comes back.
 
 ## The heat clock
 
@@ -278,6 +309,7 @@ Moist air that is let out gets cold enough for mist, as in a cloud chamber. The 
   that takes ten times as much pressure as the climb. Put a sensor in the grounds, and watch the pressure fall from square to square. How does the coffee change from the first drops to the last, and why?
   For a pour that is all as strong, what would you do with the heat?
 - **Why ponds freeze from the top.** Wait until the ice is a few squares thick, and look at the bottom.
+- **Splitting water.** Read the current beside the voltage. How long should it take to fill a tube of 8 by 48 cm, 10 cm deep, on this heat clock? Put a wall with a small hole between the tubes, and watch the current.
 - **How long can it burn?** Rub out a hole at the bottom of the glass and one at the top. Which one matters?
 
 ## How it is checked
@@ -286,13 +318,18 @@ Moist air that is let out gets cold enough for mist, as in a cloud chamber. The 
 |---|---|---|
 | [Python with CoolProp](../oracle/joule_box.py) | Vapour pressure of water, −10 to 150 °C | 4 % |
 | | Ice from −40 °C, liquid nitrogen to 92 K, ethanol to 127 °C, dry ice at its triple point | 6, 10, 12 and 7 % |
-| | Energy of the gases from 27 to 1,900 °C, ethanol to 1,200 °C | 1 to 2 %, carbon dioxide 8 %, ethanol 5 % |
+| | Energy of the gases from 27 to 1,900 °C, ethanol and methane to 1,200 °C | 1 to 2 %, carbon dioxide 8 %, ethanol 5 %, methane 2 to 4 % |
 | | Heats of burning | Exact against the heats of formation, wood gas 0.3 % |
 | | Flame temperatures at constant volume, with nothing falling apart | 5 to 6 % too cold, since a straight line for $c(T)$ rises too far above 2,200 K |
 | [The same file with SymPy](../oracle/joule_box.py) | The formulas for heat between two squares, $T(U)$, $p_s(T)$, work without heat, gas streaming out, $ds=du/T$, how a wet front moves, and how coffee dissolves | Exact |
 | [Lean](../lean/ThermoKit/JouleBox.lean) | 11 theorems about single steps | Exact arithmetic |
 | [Tests of the model](../tests/joule-box.test.mjs) | Copper bar against the diffusion equation, latent heat, $Q/C_v$ and $Q/C_p$, boiling under a weight, still air, angle of repose, entropy | Limits in the tests |
 | [Scenes](../tests/joule-scenes.test.mjs), [their shapes](../tests/joule-sizes.test.mjs), [fire](../tests/joule-fire.test.mjs) | Energy, atoms and the range of temperatures in every scene, then with big brushes of the hottest and the coldest matter one over another | Energy to 0.05 J of some 10⁵, atoms to 10⁻⁸ kg |
+| [Chemistry](../tests/joule-chemistry.test.mjs) | Heat and products of methane, magnesium and powder, against the tables | 0.1 to 0.4 % |
+| | Hydrogen and oxygen in two tubes, against Faraday's law for the charge | 6 %, which is what is still on its way up. Two to one within 1 %, and none in the other tube |
+| | Current between two plates 36 to 120 cm apart, with squares of 1 to ¼ cm, against $\sigma A/d$ | 1 % from the first step on, 5 % once there are bubbles |
+| | Energy from the battery, against $UQ$ | 1 % |
+| | Every material over every other, with fire and a current, in three boxes | Less than 0.01 J unaccounted for |
 | [Sensors](../tests/joule-sensors.test.mjs) | Pressure against $\rho gd$ in still water | 3 Pa |
 | | $p/p_0$ against $T/T_0$ in air that is shut in | 0.3 % |
 | | Under a weighted lid, on average | 1 % |
@@ -318,7 +355,7 @@ Moist air that is let out gets cold enough for mist, as in a cloud chamber. The 
 | [Long runs](../tests/joule-long-a.test.mjs) | The four wildest scenes for ten seconds | No square hotter, colder or harder pressed than heat and work can make it |
 
 The Lean theorems say that heat between two squares never makes one pass the other and never lowers the entropy, for constant heat capacities;
-that transport keeps the mass and leaves nothing negative; that one energy has one temperature; and that atoms balance in all three fires.
+that transport keeps the mass and leaves nothing negative; that one energy has one temperature; and that atoms balance in the fires of hydrogen, ethanol and wood gas.
 They are about exact numbers and one step, not about rounding, nor about how close the grid comes to a real flow.
 No Wolfram Language is used here. The page was tried in a stand-in for a browser, and its pictures were looked at one by one.
 
@@ -447,5 +484,6 @@ headers that GitHub Pages doesn't send. So each step stays on one thread.
 - What dissolves and how fast: K. M. Moroney and others, [*Chem. Eng. Sci.* **137**, 216 (2015)](https://researchrepository.ul.ie/server/api/core/bitstreams/265842cc-fa84-4a4d-ab2e-01860768631f/content).
 - Water into dry soil: W. H. Green and G. A. Ampt, *J. Agric. Sci.* **4**, 1 (1911).
 - Flame speeds: I. Glassman and R. A. Yetter, *Combustion*, 4th ed. (2008), appendix F. Least oxygen: NFPA 69.
+- Methane, magnesium and its oxide: NIST–JANAF, as above. The Faraday constant and the 1.23 and 1.48 V of water follow from the same tables.
 
 The idea comes from falling-sand games such as The Powder Toy. No code, data or pictures were taken from them.

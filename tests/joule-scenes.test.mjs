@@ -37,7 +37,8 @@ for (const { name } of scenes.filter((it) => !it.fire)) test(`Scene ${name}: ene
       assert.ok(T > cold * 0.7, `${name}, step ${box.steps}: ${T} K at ${box.P[i]} Pa, with ${cold} K put in`);
     }
   }
-  count(box).forEach((m, k) => assert.ok(Math.abs(m - was[k]) < 1e-8, `stuff ${k}: ${m - was[k]} kg`));
+  if (!run.scene.volts) count(box).forEach((m, k) => assert.ok(Math.abs(m - was[k]) < 1e-8, // a current makes other stuff of it: joule-chemistry.test.mjs counts its atoms
+    `stuff ${k}: ${m - was[k]} kg`));
   assert.ok(Math.abs(box.energyCount().error) < 0.05, `${box.energyCount().error} J`);
 });
 

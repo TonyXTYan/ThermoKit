@@ -1,7 +1,7 @@
 // The shapes of the brush and the eraser: what they reach, that nothing is lost, and that all they do is counted.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ATM, GLASS, H2, STONE, WALL, WATER } from "../js/joule-data.js";
+import { ATM, GLASS, H2, METHANE, STONE, WALL, WATER } from "../js/joule-data.js";
 import { JouleBox } from "../js/joule-box.js";
 import { start } from "../js/joule-scenes.js";
 import { airAlong, heatAlong } from "../labs/joule-box/brush.js";
@@ -45,11 +45,11 @@ test("The eraser leaves air in place of every material, and every shape draws ev
     box.fill(0, 14, 30, 15, WALL); // what is filled above it stays there
     box.begin();
     act(run, { do: "stroke", ink, a, b, ...brush });
-    const there = inside(box).filter((i) => i < box.at(0, 14) && (box.mat[i] || box.g[H2][i] > 0));
+    const there = inside(box).filter((i) => i < box.at(0, 14) && (box.mat[i] || box.g[H2][i] > 0 || box.g[METHANE][i] > 0));
     assert.ok(there.length >= (shape === "fill" ? 420 : 40), `${ink}, ${shape}: ${there.length} squares`);
     act(run, { do: "stroke", ink: "erase", a, b, ...brush });
     if (shape !== "fill") act(run, { do: "stroke", ink: "erase", a: { x: 5, y: 5 }, b: { x: 25, y: 5 }, shape: "rectangle", width: 40, height: 30 });
-    assert.ok(inside(box).every((i) => i >= box.at(0, 14) || (!box.mat[i] && !(box.g[H2][i] > 0))), `${ink}, ${shape}: something is left`);
+    assert.ok(inside(box).every((i) => i >= box.at(0, 14) || (!box.mat[i] && !(box.g[H2][i] > 0) && !(box.g[METHANE][i] > 0))), `${ink}, ${shape}: something is left`);
     const { error } = box.energyCount();
     assert.ok(Math.abs(error) < 1e-3, `${ink}, ${shape}: ${error} J`);
   }

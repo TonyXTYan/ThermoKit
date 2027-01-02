@@ -4,7 +4,7 @@
 //   try               one line: what to do, or to look for
 //   box               options of new JouleBox, on top of the usual ones
 //   build(box, S)     S is the size of the inside in squares, { w, h }, and c, the middle column. It fits any size from LEAST to MOST
-//   taps              what keeps running in: { x, y, w, kind, T, every, total }, in squares and steps; or a function of S that gives them
+//   taps              what keeps running in: { x, y, w, kind, T, every, total, after }, in squares and steps; or a function of S that gives them
 //   group, dim        where it stands among the pictures of all scenes, and whether it is shown in a dark room, since something glows
 //   probes            squares to follow on the graph, [x, squares above the floor]; or a function of S
 //   gauges            the same for pressure sensors
@@ -13,11 +13,12 @@
 //   squares, fine     the size of the box and of its squares that suit it best, where that isn't the usual: see labs/joule-box/settings.js
 //   large             the same scene as it is drawn in a large box, of `from` cm² or more: its own build, plate, probes, gauges and until. `exact` in either
 //                     says that build gets the squares as they will be, with `fine` as its third argument, and not squares of 1 cm that are cut afterwards
+//   volts             between the electrodes
 //   until             s on the heat clock after which the plate and the heaters go off, or a function of the box, S and `fine` that says when
 //   foresee(box)      what a formula says the end will be, from the start: { words, T }, or T and `to` for a range
 
 import { JouleBox } from "./joule-box.js";
-import { WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, PLATE, DRYICE, ETHANOL, WOOD, COFFEE, SIEVE, H2, ATM, matter, energy, boilingPoint, vapourPressure } from "./joule-data.js";
+import { WALL, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, PLATE, DRYICE, ETHANOL, WOOD, COFFEE, SIEVE, ROCKET, MAGNESIUM, CATHODE, ANODE, H2, ATM, matter, energy, boilingPoint, vapourPressure } from "./joule-data.js";
 
 export const SIZE = { W: 128, H: 80 };
 /** The smallest and the largest box, in squares of 1 cm, that every scene fits in. */
@@ -84,7 +85,7 @@ const tray = (box, x0, x1, y0, y1, kind = WALL, thick = 2) => { // a pot with an
   box.fill(x0, y1, x1, y1 + thick, kind);
 };
 
-export const groups = ["Wild", "Fire", "Steam and pressure", "Heat", "Your own"];
+export const groups = ["Wild", "Fire", "Chemistry", "Steam and pressure", "Heat", "Your own"];
 export const scenes = [
   {
     name: "lava", group: "Wild", dim: true, title: "Lava meets ice", try: "Lava at 1200 °C runs into an icy sea. It freezes black, and the sea boils where they touch.",
@@ -307,6 +308,36 @@ name: "moka", group: "Steam and pressure", title: "Moka pot", try: "Warm air and
     },
     lights: ({ c }) => [{ x0: c - 6, x1: c + 6, up: 5, steps: 100 }], probes: ({ c }) => [[c, 20], [c + 14, 4]],
   },
+  {
+    name: "fireworks", group: "Chemistry", dim: true, fire: true, title: "Fireworks", try: "Each rocket burns without air, since it brings its own oxygen. Its stars come in five colours. Draw some more, and light them with Fire.",
+    box: { heatRate: 2, seed: 5 },
+    build(box, { w, h }) { box.fill(0, h - 2, w, h, STONE, C(20)); },
+    taps: ({ w, h }) => [[0.5, 330, 12], [0.28, 330, 50], [0.72, 330, 95], [0.4, 330, 150], [0.62, 330, 180], [0.16, 330, 230], [0.84, 330, 275]].map(([x, every, after]) => ({ x: Math.round(w * x), y: h - 3, w: 1, kind: ROCKET, T: C(450), every, after, total: 40 })),
+  },
+  {
+    name: "electrolysis", group: "Chemistry", title: "Splitting water", try: "The current takes water apart. Which tube fills twice as fast, and why? Then open the top of each with the Eraser, and hold Fire to the gas.",
+    box: { heatRate: 120 }, volts: 40, probes: ({ c }) => [[c, 10]],
+    build(box, { h, c }) {
+      tray(box, c - 36, c + 36, h - 38, h - 2, GLASS);
+      box.fill(c - 36, h - 28, c + 36, h - 2, WATER, C(20));
+      for (const [x, kind] of [[c - 13, CATHODE], [c + 13, ANODE]]) { // a tube over each electrode, full of water, and open at the bottom. The foot of the electrode is under glass, so that no gas comes outside
+        box.fill(x - 6, h - 58, x + 6, h - 8, GLASS, C(20));
+        box.fill(x - 4, h - 56, x + 4, h - 8, WATER, C(20));
+        box.fill(x - 1, h - 24, x + 1, h - 13, kind, C(20));
+        box.fill(x - 1, h - 13, x + 1, h - 2, GLASS, C(20));
+      }
+    },
+  },
+  {
+    name: "magnesium", group: "Chemistry", dim: true, fire: true, title: "Burning magnesium", try: "It burns white, at far over 2000 °C, and what is left of it is white smoke: magnesium oxide. Show Oxygen to see what it takes.",
+    box: { heatRate: 4 },
+    build(box, { h, c }) {
+      box.fill(c - 20, h - 4, c + 20, h, STONE, C(20));
+      box.fill(c, h - 30, c + 1, h - 4, MAGNESIUM, C(20));
+      box.fill(c, h - 31, c + 1, h - 28, MAGNESIUM, C(900));
+    },
+    probes: ({ c }) => [[c, 30], [c, 45]],
+  },
   { name: "empty", group: "Your own", title: "An empty box", try: "Build something of your own. Every square you add brings its real mass and heat.", build() {} },
 ];
 
@@ -327,6 +358,7 @@ export function start(name, { fine = 1, ...set } = {}) {
   let box = new JouleBox({ ...scene.box, ...set, W: W * cut, H: H * cut, dx: 0.01 / cut });
   scene.build(box, S, fine);
   box.platePower = typeof scene.plate === "function" ? scene.plate(S) : scene.plate ?? 0;
+  box.volts = scene.volts ?? 0;
   for (let i = 0; i < box.N; i++) if (!box.out[i]) box.settle(i);
   if (fine > cut) box = box.refined(fine); else box.begin();
   box.spent = false; // whether the heat has been turned off for good. In the box, so that a box that is put back knows it
@@ -335,7 +367,7 @@ export function start(name, { fine = 1, ...set } = {}) {
   return {
     scene, box, fine, taps, probes: given(scene.probes, S), gauges: given(scene.gauges, S), foreseen: scene.foresee?.(box) ?? null,
     step() {
-      for (const tap of taps) if (tap.left > 0 && box.steps % tap.every === 0) for (let x = tap.x; x < tap.x + tap.w && tap.left > 0; x++) within(x, tap.y, (i) => {
+      for (const tap of taps) if (tap.left > 0 && box.steps % tap.every === (tap.after ?? 0)) for (let x = tap.x; x < tap.x + tap.w && tap.left > 0; x++) within(x, tap.y, (i) => {
         if (!box.mat[i]) { box.put(i, tap.kind, tap.T, { loose: true }); tap.left -= part; }
       });
       for (const { x0, x1, up, steps } of lights) if (box.steps < steps) for (let x = x0; x < x1; x++) within(x, S.h - 1 - up, (i) => {

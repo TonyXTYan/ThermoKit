@@ -69,6 +69,31 @@ def _race(engine, hot, cold, quality, setting, *_):
     return heat, heat-waste, 1-waste/heat
 
 
+def _sudden_load(start, size, last, dim, a, b, _):
+    # One mole of an insulated van der Waals gas. The energy that the new load takes and
+    # the pressure of the gas at rest are both linear in the last T and in the load.
+    end, load = s.symbols("end load")
+    spent = dim*R_MOLAR*(end-start)/2 - a/last + a/size + load*(last-size)
+    found = s.solve([spent, R_MOLAR*end/(last-b) - a/last**2 - load], [end, load])
+    return found[end], found[load], found[load]*(last-size)
+
+
+def _leaky_stroke(start, size, last, seconds, conductance, room, dim):
+    # One mole of an ideal gas. In the share f of the time, V = size (last/size)^f and
+    # dT/df = -x T + pull room. Take the mean of T by integrating the exact solution.
+    cv, f = dim*R_MOLAR/2, s.symbols("f")
+    pull = seconds*conductance/cv
+    x = 2*s.log(last/size)/dim + pull
+    if x == 0:
+        return start, s.Integer(0), s.Integer(0)
+    level = pull*room/x
+    temp = level + (start-level)*s.exp(-x*f)
+    mean = level + (start-level)*(1-s.exp(-x))/x
+    end = temp.subs(f, 1)
+    heat = seconds*conductance*(room-mean)
+    return end, heat, heat - cv*(end-start)
+
+
 def _carnot(n, hot, cold, ratio, initial_size, reverse, dim):
     # T V^(2/d) constant on both ideal gas adiabats. Derive the heat
     # on each isotherm via its two corner volumes.
@@ -445,7 +470,7 @@ MODELS = {
     27: _discs,
     28: _pancake, 29: _syringes,
     30: _driven("gamma"), 31: _driven("pancake"), 32: _driven("syringes"),
-    33: _by_hand, 34: _race,
+    33: _by_hand, 34: _sudden_load, 35: _leaky_stroke, 36: _race,
 }
 
 
@@ -457,7 +482,7 @@ def evaluate(model_id: int, params: list[str]):
     flags = {3: 5, 4: 0, 5: 0, 7: 3, 8: 0}
     if model_id in flags and inputs[flags[model_id]] not in (0, 1):
         raise ValueError("Expected a binary flag")
-    dimensions = {1: 3, 2: 3, 3: 6, 15: 5, 27: 5, 33: 4}
+    dimensions = {1: 3, 2: 3, 3: 6, 15: 5, 27: 5, 33: 4, 34: 3, 35: 6}
     if model_id in dimensions and inputs[dimensions[model_id]] not in (2, 3):
         raise ValueError("Expected two or three dimensions")
     values = MODELS[model_id](*inputs)

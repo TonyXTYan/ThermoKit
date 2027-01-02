@@ -137,7 +137,9 @@ pressure unit is kPa or N/m, so pressure times size is always in J.
 | 31 | The same seven inputs | The same for the pancake engine |
 | 32 | The same seven inputs | The same for the two-syringe engine |
 | 33 | T, size, size after the insulated piston moved, T after heat at that size, dimension, a, b | One mole of a van der Waals gas by hand: heat in, work by the gas, change in internal energy (all J) |
-| 34 | Engine (0 Stirling, 1 Otto, 2 Diesel, 3 Brayton), hot and cold T, machine quality (%), its own setting (heat recovery in %, compression ratio or pressure ratio) | One engine of the race: heat and work (kJ/kg), efficiency |
+| 34 | T, size, size after the load changed at once, dimension, a, b | One mole of an insulated van der Waals gas: last temperature (K), new load (kPa or N/m), work (J) |
+| 35 | T, size, last size, seconds, conductance (W/K), room temperature, dimension | One mole of an ideal gas between leaking walls: last temperature (K), heat in and work by the gas (J) |
+| 36 | Engine (0 Stirling, 1 Otto, 2 Diesel, 3 Brayton), hot and cold T, machine quality (%), its own setting (heat recovery in %, compression ratio or pressure ratio) | One engine of the race: heat and work (kJ/kg), efficiency |
 
 Flags are 0 or 1. The alternative to diesel is Otto in model 4 and petrol
 in model 5. The alternative to hydrogen is methane. Routing 0, 1 and 2
@@ -189,8 +191,8 @@ of a and b are J times size per mol² and size per mol respectively.
   bisection in superheated vapour. The JavaScript and Rust implementations
   share the data source. [Native tests](../rust/tests/numerics.rs) also
   use six direct CoolProp flash examples independent of the tabulation.
-- The [checker](../tools/check-rust.mjs) runs 157 [reference cases](../oracle/models.csv)
-  across all 34 calculations in native Rust, scalar WebAssembly and the
+- The [checker](../tools/check-rust.mjs) runs 166 [reference cases](../oracle/models.csv)
+  across all 36 calculations in native Rust, scalar WebAssembly and the
   SIMD128 build. It reports each build's maximum scaled error separately.
   These cases check the numerical models. The [lattice sweeps](#lattice-sweeps)
   exercise the vectorised loop. JavaScript and scalar WebAssembly
