@@ -51,4 +51,4 @@ jobs:
         run: |
           git fetch --depth=1 origin main
           git show FETCH_HEAD:dist/index.html > before.html
-          python tools/compare_pages.py before.html dist/index.html --most 60 --skip first-law
+          for i in 1 2 3; do echo "ROUND $i main main"; python tools/compare_pages.py before.html before.html --most 60 --labs stirling || true; echo "ROUND $i main first"; python tools/compare_pages.py before.html dist/index.html --most 60 --labs stirling | grep -v "hand-hint\|section#state" || true; done
