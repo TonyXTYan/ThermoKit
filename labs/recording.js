@@ -48,12 +48,15 @@ function recorder(demo, params, seed) {
   // A change by hand starts a new future from here. Keep the readings of the past.
   function touched() {
     latest = begin = index(sim.t);
+    // A lab may start its clock again with the first thing that one does.
+    if (latest<point0 || latest===0) return restart();
     points = points.slice(0,latest-point0+1);
     checkpoints = [mark()];
   }
 
+  const cursor = x => Number.isInteger(x) && x>=0 && x<=0xffffffff;
   function load({data,state}) {
-    if (!Number.isInteger(state) || state<0 || state>0xffffffff || !sim.load(data)) return false;
+    if (!cursor(state) || !sim.load(data)) return false;
     rng.restore(state);
     return true;
   }
@@ -130,6 +133,8 @@ function recorder(demo, params, seed) {
     set(settings,keys) {
       if (!sim.set?.(settings,keys)) return false;
       if (["temp","mu","theta"].some(k => keys.includes(k))) restart();
+      // What a visitor changes while the run goes on keeps the past in sight.
+      if (demo.changes?.some(k => keys.includes(k))) touched();
       return true;
     },
     seek(t) {
@@ -145,8 +150,8 @@ function recorder(demo, params, seed) {
     write(options) {
       const kept = sim.keep?.();
       if (kept) {
-        // Nothing but the whole state brings back a gas changed by hand.
-        const whole = JSON.stringify(kept);
+        // Nothing but the whole state brings back a gas changed by hand. `next` is where chance goes on.
+        const whole = JSON.stringify({...kept,next:rng.state});
         if (whole.length<=32768) options.set("edited",whole);
         return;
       }
@@ -161,7 +166,13 @@ function recorder(demo, params, seed) {
     open(options) {
       const edited = options.get("edited");
       if (edited && edited.length<=32768 && sim.revive) {
-        try { if (sim.revive(JSON.parse(edited))) return restart(); } catch { /* Ignore malformed data. */ }
+        try {
+          const {next,...state} = JSON.parse(edited);
+          if (sim.revive(state)) {
+            if (cursor(next)) rng.restore(next);
+            return restart();
+          }
+        } catch { /* Ignore malformed data. */ }
       }
       // Bound work for arbitrary URLs. A generated link names the checkpoint
       // at most one stride before the oldest accessible sample.

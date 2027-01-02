@@ -1,5 +1,6 @@
 import ThermoKit.Core
 import ThermoKit.Gas
+import ThermoKit.Contact
 import ThermoKit.Pistons
 import ThermoKit.Propulsion
 import ThermoKit.Thermal

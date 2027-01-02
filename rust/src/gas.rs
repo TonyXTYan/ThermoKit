@@ -250,3 +250,127 @@ pub fn contact_in_dimension(
         q * (ta - tb) / (ta * tb) + ca * remainder(-q / (ca * ta)) + cb * remainder(q / (cb * tb));
     finite([a, b, ds])
 }
+
+/// The same two gases after `seconds`, joined by a link that carries `link` watts for
+/// each kelvin of difference. The difference falls exponentially.
+pub fn contact_in_time(
+    ta: f64,
+    tb: f64,
+    na: f64,
+    nb: f64,
+    link: f64,
+    seconds: f64,
+    dim: Dimension,
+) -> Output {
+    positive(&[link, na, nb])?;
+    require(seconds.is_finite() && seconds >= 0., "expected a time")?;
+    let (ca, cb) = (dim.half_d() * R * na, dim.half_d() * R * nb);
+    let fraction = -(-seconds * link * (ca + cb) / (ca * cb)).exp_m1();
+    contact_in_dimension(ta, tb, na, nb, fraction, dim)
+}
+
+/// What can be put in contact. Nitrogen turns, and has one vibration of 3352 K. Copper is
+/// Debye's solid with a temperature of 343 K, at a fixed volume.
+#[derive(Clone, Copy)]
+pub enum Body {
+    Monatomic,
+    Nitrogen,
+    Copper,
+}
+
+/// x/(eˣ − 1), which is 1 at 0.
+fn planck(x: f64) -> f64 {
+    if x < 1e-8 {
+        1. - x / 2.
+    } else {
+        x / x.exp_m1()
+    }
+}
+
+/// d/xᵈ ∫₀ˣ tᵈ/(eᵗ − 1) dt with Simpson's rule on the unit interval. The integrand is smooth,
+/// so 512 intervals leave an error far below rounding of the results for x up to 7.
+fn debye(d: i32, x: f64) -> f64 {
+    let n = 512;
+    let f = |k: i32| {
+        let u = f64::from(k) / f64::from(n);
+        u.powi(d - 1) * planck(x * u)
+    };
+    let inner: f64 = (1..n).map(|k| if k % 2 == 1 { 4. * f(k) } else { 2. * f(k) }).sum();
+    f64::from(d) * (f(0) + inner + f(n)) / (3. * f64::from(n))
+}
+
+/// Molar energy (J/mol), heat capacity and entropy above that at 300 K (both J/(mol K)).
+pub fn body(kind: Body, t: f64, dim: Dimension) -> Output {
+    require(bounded(t, 50., 1200.), "outside the range of the bodies")?;
+    let d = 2. * dim.half_d();
+    let rest = |x: f64| -(-(-x).exp_m1()).ln();
+    match kind {
+        Body::Monatomic => {
+            let c = dim.half_d() * R;
+            finite([c * t, c, c * (t / 300.).ln()])
+        }
+        Body::Nitrogen => {
+            let (c, v) = ((d - 0.5) * R, 3352.);
+            let x = v / t;
+            let vibration = |x: f64| planck(x) + rest(x);
+            finite([
+                c * t + R * t * planck(x),
+                c + R * planck(x).powi(2) * x.exp(),
+                c * (t / 300.).ln() + R * (vibration(x) - vibration(v / 300.)),
+            ])
+        }
+        Body::Copper => {
+            let whole = d as i32;
+            let entropy = |x: f64| (d + 1.) * debye(whole, x) + d * rest(x);
+            let x = 343. / t;
+            finite([
+                d * R * t * debye(whole, x),
+                d * R * ((d + 1.) * debye(whole, x) - d * planck(x)),
+                R * (entropy(x) - entropy(343. / 300.)),
+            ])
+        }
+    }
+}
+
+/// A mole of magnets with two states that are `gap` kelvins apart, at a temperature that can
+/// be negative: energy (J/mol), heat capacity and entropy (both J/(mol K)).
+pub fn magnets(gap: f64, t: f64) -> Output {
+    positive(&[gap])?;
+    require(t.is_finite() && t != 0. && (gap / t).abs() < 700., "outside the range of the magnets")?;
+    let x = gap / t;
+    let y = x.abs();
+    finite([
+        R * gap / (x.exp() + 1.),
+        R * (x / 2. / (x / 2.).cosh()).powi(2),
+        R * ((-y).exp().ln_1p() + y / (y.exp() + 1.)),
+    ])
+}
+
+/// Head-on hits between atoms of two gases at `ta` and `tb` (K), drawn from the Maxwell
+/// distribution and weighted by how fast they meet: the mean heat from A to B in one of them
+/// (zJ), and the chance that `n` of them together carry heat from B to A. The third number is the
+/// factor by which a `packet` (zJ) that goes from A to B changes the number of arrangements.
+pub fn hits(ta: f64, tb: f64, ma: f64, mb: f64, n: f64, packet: f64) -> Output {
+    positive(&[ta, tb, ma, mb])?;
+    require(bounded(n, 1., 1000.) && n.fract() == 0., "expected 1 to 1000 hits")?;
+    require(bounded(packet, 0., 100.), "outside the range of the packet")?;
+    const K: f64 = 1.380649e-2; // zJ/K
+    let share = 4. * ma * mb / (ma + mb).powi(2);
+    let (a, b) = (K * ta, K * tb);
+    let half = share * (a - b) / 2.;
+    let root = half.hypot((share * a * b).sqrt());
+    // Each hit is one throw of a coin that is as likely to show heads as heat is to go back.
+    let x = (root - half) / (2. * root);
+    let (less, more) = if x > 0.5 { (1. - x, x) } else { (x, 1. - x) };
+    let (n, throws) = (n as i32, 2 * n as i32 - 1);
+    let mut log = f64::from(n) * less.ln() + f64::from(n - 1) * more.ln();
+    for j in 1..n {
+        log += (f64::from(throws - j + 1) / f64::from(j)).ln();
+    }
+    let (mut term, mut sum) = (log.exp(), 0.);
+    for j in n..=throws {
+        sum += term;
+        term *= f64::from(throws - j) / f64::from(j + 1) * less / more;
+    }
+    finite([2. * half, if x > 0.5 { 1. - sum } else { sum }, (packet / b - packet / a).exp()])
+}

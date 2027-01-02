@@ -134,7 +134,7 @@ test("an untrusted URL can request only bounded replay work",()=>{
 });
 
 test("finite processes, cycles and static plots retain their normal clocks",()=>{
-  assert.equal(experiments.length,8);
+  assert.equal(experiments.length,9);
   for (const demo of labs.filter(d=>!experiments.includes(d))) {
     const run = newRun(demo);
     assert.equal(run.recording,undefined);
@@ -158,4 +158,49 @@ test("a link retains fractional motion right before checkpoint eviction",()=>{
     }
     run.close();
   }
+});
+
+test("a tool that misses every atom leaves no old future behind",()=>{
+  const demo = experiments.find(d=>d.name==="temperature");
+  for (let seed=1;seed<9;seed++) {
+    const run = newRun(demo,{how:"atoms",joined:"off"},{seed});
+    run.advance(3);
+    // One atom is rarely struck in so short a time.
+    run.recording.touch({tool:"torch",who:[0],dt:.001});
+    run.seek(run.t);
+    assert.equal(run.t,0);
+    assert.equal(run.recording.head,0);
+    run.advance(2);
+    const then = state(run.frame);
+    run.seek(.5); run.seek(2);
+    assert.deepEqual(state(run.frame),then);
+    run.close();
+  }
+});
+
+test("a link to a changed state goes on with the same chances",()=>{
+  const demo = experiments.find(d=>d.name==="temperature");
+  const run = newRun(demo,{mb:"magnets",joined:"on"});
+  run.advance(5);
+  run.recording.touch({pulse:1});
+  run.seek(run.t);
+  const options = new URLSearchParams();
+  run.recording.write(options);
+  assert.ok(options.has("edited"));
+  const other = galleryRun(demo,run.params,{seed:seed+1});
+  other.recording.open(new URLSearchParams(options.toString()));
+  other.seek(other.t);
+  for (let k=0;k<4;k++) {
+    assert.deepEqual(other.frame.b.spins.down,run.frame.b.spins.down);
+    run.advance(1); other.advance(1);
+  }
+  // A link from before, or a broken one, still opens.
+  for (const next of [undefined,-1,"x"]) {
+    const old = JSON.parse(options.get("edited"));
+    const again = galleryRun(demo,run.params,{seed});
+    again.recording.open(new URLSearchParams({edited:JSON.stringify({...old,next})}));
+    assert.equal(again.recording.head,5);
+    again.close();
+  }
+  run.close(); other.close();
 });

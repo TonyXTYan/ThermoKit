@@ -152,6 +152,84 @@ def thermal_contact():
     check(lab, "planar entropy gain", gain.subs(plane) - ratio*gain)
 
 
+def contact_in_time():
+    lab = "temperature"
+    Ca, Cb, G, t, a, b, T = s.symbols("Ca Cb G t a b T", positive=True)
+    # The link carries G (Ta - Tb). The difference dies away with one time constant.
+    fall = s.exp(-G*(Ca+Cb)*t/(Ca*Cb))
+    end = (Ca*a+Cb*b)/(Ca+Cb)
+    ta, tb = end + Cb*(a-b)*fall/(Ca+Cb), end - Ca*(a-b)*fall/(Ca+Cb)
+    check(lab, "heat out of A", Ca*ta.diff(t) + G*(ta-tb))
+    check(lab, "heat into B", Cb*tb.diff(t) - G*(ta-tb))
+    check(lab, "start", (ta-a).subs(t, 0)**2 + (tb-b).subs(t, 0)**2)
+    made = Ca*s.log(ta/a) + Cb*s.log(tb/b)
+    check(lab, "entropy made in time", made.diff(t) - G*(ta-tb)**2/(ta*tb))
+
+    # Nitrogen turns about two axes in space and one in the plane, and vibrates.
+    R, V, d = s.symbols("R V d", positive=True)
+    x = V/T
+    U = (d-s.Rational(1, 2))*R*T + R*V/(s.exp(x)-1)
+    S = (d-s.Rational(1, 2))*R*s.log(T) + R*(x/(s.exp(x)-1) - s.log(1-s.exp(-x)))
+    check(lab, "nitrogen heat capacity", U.diff(T) - (d-s.Rational(1, 2))*R - R*x**2*s.exp(x)/(s.exp(x)-1)**2)
+    check(lab, "nitrogen entropy", T*S.diff(T) - U.diff(T))
+    # Debye's function D has the derivative d (1/(e^y - 1) - D/y) in d dimensions.
+    D = s.Function("D")
+    y = s.symbols("y", positive=True)
+    slope = d*(1/(s.exp(y)-1) - D(y)/y)
+    U, S = d*R*D(y)/y, R*((d+1)*D(y) - d*s.log(1-s.exp(-y)))
+    heat = d*R*((d+1)*D(y) - d*y/(s.exp(y)-1))
+    def warm(f):  # d/dT at y = V/T, in units of 1/V
+        return -y**2*f.diff(y).subs(D(y).diff(y), slope)
+    check(lab, "Debye heat capacity", s.expand(warm(U) - heat))
+    check(lab, "Debye entropy", s.expand(warm(S)/y - heat))
+
+    # A head-on collision of an atom with one of another mass.
+    m, w, u, v = s.symbols("m w u v", positive=True)
+    after = ((m-w)*u + 2*w*v)/(m+w)
+    other = ((w-m)*v + 2*m*u)/(m+w)
+    check(lab, "collision momentum", m*(u-after) + w*(v-other))
+    check(lab, "collision energy", m*(u**2-after**2) + w*(v**2-other**2))
+    given = m*(u**2-after**2)/2
+    check(lab, "collision transfer", given - 4*m*w/(m+w)**2*(m*u**2/2-w*v**2/2) + 2*m*w*(m-w)*u*v/(m+w)**2)
+
+
+def temperature_by_hand_and_chance():
+    lab = "temperature"
+    # A torch or dry ice holds its temperature, so it is the partner with endless heat capacity.
+    C, M, G, t, T, tool = s.symbols("C M G t T tool", positive=True)
+    now = tool + (T-tool)*s.exp(-G*t/C)
+    check(lab, "heat from a tool", C*now.diff(t) - G*(tool-now))
+    fall, end = s.exp(-G*(C+M)*t/(C*M)), (C*T+M*tool)/(C+M)
+    check(lab, "a tool is an endless body", s.limit(end + M*(T-tool)*fall/(C+M), M, s.oo) - now)
+
+    # A packet e changes Omega of N atoms by (1 + e/U)^(3N/2), with U = 3 N k T/2.
+    e, k, N = s.symbols("e k N", positive=True)
+    check(lab, "arrangements of a large gas", s.limit((1+e/(3*N*k*T/2))**(3*N/2), N, s.oo) - s.exp(e/(k*T)))
+    # The motion in a plane, m (x^2 + y^2)/2, of a Maxwell distribution.
+    m, r, E = s.symbols("m r E", positive=True)
+    plane = m/(2*s.pi*k*T)*s.exp(-m*r**2/(2*k*T))*2*s.pi*r
+    check(lab, "energy of one atom", (plane/(m*r)).subs(r, s.sqrt(2*E/m)) - s.exp(-E/(k*T))/(k*T))
+    check(lab, "its mean", s.integrate(E*s.exp(-E/(k*T))/(k*T), (E, 0, s.oo)) - k*T)
+
+    # Heat in a head-on hit is exponential both ways, with the means p and q. Its transform is
+    # that of h r^2/2 + c r z with r^2/2 exponential and z normal.
+    a, b, z = s.symbols("a b z", positive=True)
+    h, c = z*(a-b), s.sqrt(2)*s.sqrt(z*a*b)
+    p, q = (s.sqrt(h**2+2*c**2)+h)/2, (s.sqrt(h**2+2*c**2)-h)/2
+    i = s.symbols("i")
+    check(lab, "heat of a hit", s.expand((1-i*p)*(1+i*q) - (1-i*h-i**2*c**2/2)))
+    check(lab, "backward heat", 1/q - 1/p - (1/b - 1/a))
+
+    # Magnets with two states: the entropy of arrangements gives the temperature on both sides of a half.
+    R, gap, share = s.symbols("R gap p", positive=True)
+    S = -R*(share*s.log(share) + (1-share)*s.log(1-share))
+    beta = S.diff(share)/(R*gap)
+    check(lab, "temperature of magnets", s.expand_log(beta - s.log((1-share)/share)/gap, force=True))
+    check(lab, "magnets turned over", s.expand_log(beta + beta.subs(share, 1-share), force=True))
+    U = R*gap/(s.exp(gap/T)+1)
+    check(lab, "heat capacity of magnets", U.diff(T) - (R*(gap/(2*T)/s.cosh(gap/(2*T)))**2).rewrite(s.exp))
+
+
 def reservoirs():
     # H > C > 0, positive entropy transfer ds, two fixed-temperature baths.
     H, C, ds, generated, q_in = s.symbols("H C ds Sgen Qin", positive=True)
@@ -728,6 +806,8 @@ def main():
     gas_equations()
     distributions()
     thermal_contact()
+    contact_in_time()
+    temperature_by_hand_and_chance()
     reservoirs()
     piston_engines()
     stirling()
