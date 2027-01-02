@@ -2,7 +2,7 @@
 // points down. The two projections share the same axes and target.
 const rad = Math.PI/180;
 export const isoPitch = Math.atan(1/Math.SQRT2)/rad;
-export const round = x => +x.toFixed(2);
+export const round = x => Math.round(100*x)/100; // much quicker than toFixed
 export const ink="var(--ink)";
 export const soft="var(--soft)";
 export const paper="var(--paper)";

@@ -42,15 +42,22 @@ export const splinters = (c, [x,y,z], seconds) => shards(c,seconds,"hot",{ a:[x,
 // How much light falls at a distance from the bulb, in radii of its glass: it thins out as
 // one over the square of the distance, from the surface of the glass on.
 export const spread = (light, distance) => light/Math.max(1,distance)**2;
-// Its light, over the picture at the point [x, y] of the page. `level` is its brightness,
-// so `level` to the power 2.2 is its light. Where that is more than white, the page is white.
-export function bulbLight([x,y], R, level, light, T=300) {
-  if (level<.02) return "";
-  const power = level**2.2, tone = light ? "#ffd15c" : "#ffdf9a", shine = Math.min(1,level);
-  // As far as one can see it, and then faded to nothing. Equal steps in the logarithm.
-  const far = Math.max(1.5,Math.sqrt(power/.006)), steps = 14, seen = d => Math.min(1,spread(power,d))**(1/2.2)*(1-(d/far)**2);
-  const stops = Array.from({length:steps+1},(_,i) => far**(i/steps)).map(d => `<stop offset="${(d/far).toFixed(4)}" stop-color="${spread(power,d)>4 ? "#fff" : tone}" stop-opacity="${((light && power>1 ? .7 : .9)*Math.max(0,seen(d))).toFixed(3)}"/>`).join("");
-  return `<g class="bulb-light" pointer-events="none"><defs><radialGradient id="bulb-halo">${stops}</radialGradient></defs>
-    <circle cx="${x}" cy="${y}" r="${(R*far).toFixed(1)}" fill="url(#bulb-halo)"/><circle cx="${x}" cy="${y}" r="${(R*.93).toFixed(2)}" fill="${tone}" opacity="${shine.toFixed(3)}"/>
-    <circle cx="${x}" cy="${y}" r="${(R*.55).toFixed(2)}" fill="#fff" opacity="${(shine*shine).toFixed(3)}"/>${T>500 ? `<circle cx="${x}" cy="${y}" r="${R.toFixed(2)}" fill="${padColour(T)}" opacity="${Math.min(.8,(T-500)/500).toFixed(2)}"/>` : ""}</g>`;
+// How bright each part of the light looks, by its distance ρ in radii of the glass times the
+// square root of its power. In these units the light is the same at any power, 1/ρ², so one
+// picture of it serves for all, larger or smaller. Equal steps in the logarithm.
+const far = 1/Math.sqrt(.006);
+function stops(pale) {
+  const tone = pale ? "#ffd15c" : "#ffdf9a", steps = 14, near = .4;
+  return Array.from({length:steps+1},(_,i) => near*(far/near)**(i/steps)).map(d => [d/far,d<.5 ? "#ffffff" : tone,(pale ? .7 : .9)*Math.min(1,1/d**2)**(1/2.2)*(1-(d/far)**2)]);
 }
+export const glareSize = 400; // of that picture, in pixels
+export const glareImage = pale => `radial-gradient(circle closest-side,${stops(pale).map(([at,tone,alpha]) => `${tone}${Math.round(255*alpha).toString(16).padStart(2,"0")} ${(100*at).toFixed(2)}%`).join()})`;
+export const glareReach = (R, level) => R*far*level**1.1; // the radius of all of it
+// The lit glass. `level` is its brightness, so `level` to the power 2.2 is its light.
+export function bulbLight([x,y], R, level, pale, T=300) {
+  if (level<.02) return "";
+  const shine = Math.min(1,level), tone = pale ? "#ffd15c" : "#ffdf9a", disc = (r,fill,opacity) => `<circle cx="${x}" cy="${y}" r="${(R*r).toFixed(2)}" fill="${fill}" opacity="${opacity.toFixed(3)}"/>`;
+  return `<g class="bulb-light" pointer-events="none">${disc(.93,tone,shine)}${disc(.55,"#fff",shine*shine)}${T>500 ? disc(1,padColour(T),Math.min(.8,(T-500)/500)) : ""}</g>`;
+}
+// Its glare as a part of a picture to save. The page has a layer of its own for it.
+export const glareSvg = ([x,y], R, level, pale) => level<.02 ? "" : `<defs><radialGradient id="bulb-halo">${stops(pale).map(([at,tone,alpha]) => `<stop offset="${at.toFixed(4)}" stop-color="${tone}" stop-opacity="${Math.max(0,alpha).toFixed(3)}"/>`).join("")}</radialGradient></defs><circle cx="${x}" cy="${y}" r="${glareReach(R,level).toFixed(1)}" fill="url(#bulb-halo)"/>`;

@@ -45,8 +45,15 @@ function extrema(values, valueAt) {
   return [refine(values.indexOf(Math.min(...values)),-1), refine(values.indexOf(Math.max(...values)),1)];
 }
 
+// Either reservoir can be the hot one. `swapped` says that it is the one at the power
+// cylinder. The wheel then turns the other way, and every angle counts that way.
+export const gammaLimits = { hot:[250,1500], cold:[250,1500], inertia:[.04,.2] };
+export function eitherWay(engine, { hot, cold, ...more }, limits, cycle = gammaCycle) {
+  const swapped = cold>hot;
+  return { ...cycle({ ...engine, near:swapped && !engine.alpha },{ hot:Math.max(hot,cold), cold:Math.min(hot,cold), ...more },limits), swapped };
+}
 export function gammaStirling({hot=900, cold=300, lead=90, inertia=.08, regeneration=80} = {}) {
-  return gammaCycle(horizontal,{hot,cold,lead,inertia,regeneration},{hot:[500,1500],cold:[250,450],inertia:[.04,.2]});
+  return eitherWay(horizontal,{hot,cold,lead,inertia,regeneration},gammaLimits);
 }
 
 // The cycle of any isothermal engine with these two sliders. A displacer only
@@ -54,7 +61,7 @@ export function gammaStirling({hot=900, cold=300, lead=90, inertia=.08, regenera
 // sealed, so each changes the total. Its shaft angle starts at the smallest
 // volume, halfway between the two cranks.
 export function gammaCycle(engine, {hot,cold,lead,inertia,regeneration}, limits) {
-  const { radius:r, powerRod, displacerRod, swept, powerSweep, hotDead, coldDead, powerHead, charge, rpm:rpm0, outside, alpha=false } = engine;
+  const { radius:r, powerRod, displacerRod, swept, powerSweep, hotDead, coldDead, powerHead, charge, rpm:rpm0, outside, alpha=false, near=false } = engine;
   for (const [value,lo,hi,name] of [[hot,...limits.hot,"Hot reservoir"],[cold,...limits.cold,"Cold reservoir"],
     [lead,60,120,"Crank lead"],[inertia,...limits.inertia,"Inertia"],[regeneration,0,100,"Regeneration"]]) {
     if (!Number.isFinite(value) || value<lo || value>hi) throw new RangeError(name+" out of range");
@@ -64,17 +71,18 @@ export function gammaCycle(engine, {hot,cold,lead,inertia,regeneration}, limits)
   const volumeAt = (power,displacer) => (alpha ? swept*displacer : swept)+hotDead+coldDead+powerHead+engine.duct+powerSweep*power;
   function state(theta) {
     const [power,dp] = slider(theta-lag,powerRod,r);
-    const [displacer,dd] = slider(theta+phase-lag,displacerRod,r);
-    const v = volumeAt(power,displacer), vHot = swept*displacer+hotDead, vCold = v-vHot;
+    // The space beyond the displacer, and the one that it shares with the power piston.
+    const [displacer,dd] = slider(near ? theta-phase : theta+phase-lag,displacerRod,r);
+    const v = volumeAt(power,displacer), beyond = swept*displacer+hotDead, vHot = near ? v-beyond : beyond, vCold = v-vHot;
     const P = R/(vHot/hot + vCold/cold);
     const hotMass = P*vHot/(R*hot);
     // The cold port carries the change in gas mass inside the power bore.
-    const powerMass = P*(powerSweep*power+powerHead)/(R*cold);
+    const beside = near ? hot : cold, powerMass = P*(powerSweep*power+powerHead)/(R*beside);
     const T = cold+(hot-cold)*hotMass; // mass-weighted mean
-    const dh = swept*dd, dv = powerSweep*dp+(alpha ? dh : 0);
+    const dv = powerSweep*dp+(alpha ? swept*dd : 0), dh = near ? dv-swept*dd : swept*dd;
     const flow = hot*cold*(dh*v-vHot*dv)/(cold*vHot+hot*vCold)**2;
     // That mass changes with the pressure too, so it can turn before the piston does.
-    const pressureRate = -P*P/R*(dh/hot+(dv-dh)/cold), powerFlow = (P*powerSweep*dp+(powerSweep*power+powerHead)*pressureRate)/(R*cold);
+    const pressureRate = -P*P/R*(dh/hot+(dv-dh)/cold), powerFlow = (P*powerSweep*dp+(powerSweep*power+powerHead)*pressureRate)/(R*beside);
     return {power,displacer,v,powerFlow,vHot,vCold,P,T,hotMass,powerMass,flow,u:cv*T,h:cp*T,
       workRate:P*dv, hotRate:P*dh, quality:null, phase:"Air"};
   }

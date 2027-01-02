@@ -78,6 +78,7 @@
   </fieldset>
   <button id="view-done" class="done">Done</button>
 </div>
+<div id="glare" aria-hidden="true"><i hidden></i></div>
 <div id="export-menu" class="lab-menu" popover="auto" role="group" aria-label="Export options">
   <section>
     <h2>Link</h2>
@@ -156,6 +157,7 @@
     <div class="instruments">
       <div id="device">
         <svg id="stage" viewBox="0 0 510 312" role="img" aria-label="Piston with pressure gauge and volume scale" aria-describedby="heat-description"></svg>
+        <svg id="writing" viewBox="0 0 510 312" aria-hidden="true" hidden></svg>
         <canvas id="cloud" aria-hidden="true" hidden></canvas>
         <div id="heat-controls" role="group" aria-label="Heat transfer">
           <button id="remove-heat" title="Tap or hold to remove heat">
@@ -213,7 +215,7 @@
         <svg id="chart" viewBox="0 0 510 314" role="img"></svg>
         <div id="legend"></div>
         <div id="potential-choice" hidden><div id="potential" role="group" aria-label="Which energy"></div></div>
-        <div id="across-choice" hidden><span id="across-title">Along the bottom</span><div id="across" role="group" aria-labelledby="across-title"></div></div>
+        <div id="across-choice" hidden><label>Across <select id="across"></select></label><button id="swap-axes" type="button" title="Swap the axes" aria-label="Swap the axes">⇄</button><label>Up <select id="upward"></select></label></div>
       </div>
     </div>
     <div id="substitution" role="math" aria-label="Equation with current values"></div>

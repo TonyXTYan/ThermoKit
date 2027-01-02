@@ -64,7 +64,7 @@ export const systems = [
     opens: { drive:"syringes", physics:"real", load:50, push:0, warm:340, hot:550 }, // slow enough to follow
     line: "Watch the regenerator store heat as the air cools, then return it on the next heating stroke.",
     phases: ["Expand", "Cool", "Compress", "Heat"], plots: ["pv", "ts", "potential", "strokes", "flywheel", "torque", "map"],
-    calculate: params => ({gamma:gammaStirling, pancake:pancakeStirling, syringes:syringeStirling}[params.drive] ?? stirlingDrive)(params),
+    calculate: params => ({gamma:gammaStirling, pancake:pancakeStirling, syringes:syringeStirling}[params.drive] ?? (p => stirlingDrive({ ...p, hot:Math.max(p.hot,p.cold), cold:Math.min(p.hot,p.cold) })))(params),
     pictures: {
       stage: frame => ({gamma:gammaStage, pancake:pancakeStage, syringes:syringeStage}[frame.path.drive] ?? stirlingStage)(frame),
       chart: (frame, plot) => plot === "potential" ? energyPlot(frame) : frame.live && plot === "flywheel" ? timeChart(frame) : frame.live && plot === "torque" ? torqueChart(frame)
@@ -77,13 +77,13 @@ export const systems = [
       lead: range("Displacer lead", [60,120,1], 90, { unit:"°", when: p => cranked(p.drive) }),
       inertia: range("Flywheel inertia", [.04,.20,.01], .08, { unit: "kg·m²", when: p => p.drive === "gamma" || p.drive === "wheel" }),
       disc: range("Flywheel inertia", [...pancakeLimits.inertia,.1], 4, { unit: "kg·cm²", when: p => p.drive === "pancake" }),
-      warm: range("Hot plate", [...pancakeLimits.hot,1], 360, { unit:"K", when: p => p.drive === "pancake" }),
-      cool: range("Cold plate", [...pancakeLimits.cold,1], 293, { unit:"K", when: p => p.drive === "pancake" }),
+      warm: range("Plate 1", [...pancakeLimits.hot,1], 360, { unit:"K", when: p => p.drive === "pancake" }),
+      cool: range("Plate 2", [...pancakeLimits.cold,1], 293, { unit:"K", when: p => p.drive === "pancake" }),
       lid: range("Flywheel inertia", [...syringeLimits.inertia,.1], 6, { unit: "kg·cm²", when: p => p.drive === "syringes" }),
-      flame: range("Hot syringe", [...syringeLimits.hot,5], 550, { unit:"K", when: p => p.drive === "syringes" }),
-      shade: range("Cold syringe", [...syringeLimits.cold,1], 305, { unit:"K", when: p => p.drive === "syringes" }),
-      hot: range("Hot reservoir", [500,1500,10], 900, { unit:"K", when: p => !tabletop(p.drive) }),
-      cold: range("Cold reservoir", [250,450,5], 300, { unit:"K", when: p => !tabletop(p.drive) }),
+      flame: range("Syringe 1", [...syringeLimits.hot,5], 550, { unit:"K", when: p => p.drive === "syringes" }),
+      shade: range("Syringe 2", [...syringeLimits.cold,1], 305, { unit:"K", when: p => p.drive === "syringes" }),
+      hot: range("Reservoir 1", [250,1500,10], 900, { unit:"K", when: p => !tabletop(p.drive) }),
+      cold: range("Reservoir 2", [250,1500,5], 300, { unit:"K", when: p => !tabletop(p.drive) }),
       ratio: range("Expansion ratio", [1.2,4,.1], 2, { unit:"×", when: p => !cranked(p.drive) }),
       regeneration: control("Regenerator efficiency", 0, 100, 1, 80, "%"),
       load: range("Generator load", [0,90,1], 20, { unit:"%", when: runs }),

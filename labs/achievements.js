@@ -11,7 +11,7 @@ export const feats = [
   { id:"cup", name:"Coffee break", how:"Run the pancake with its hot plate at 330 K or less.", got:s => s.steady && s.drive==="pancake" && s.hot<=330 },
   { id:"slow", name:"Slow motion", how:"Keep a steady speed below 60 rpm.", got:s => s.steady && s.mean<60 },
   { id:"fast", name:"Hold on to your hat", how:"Spin a wheel at 3000 rpm.", got:s => s.rpm>=3000 },
-  { id:"mirror", name:"Through the looking glass", how:"Run the syringes with the back one hot.", got:s => s.steady && s.swapped },
+  { id:"mirror", name:"Through the looking glass", how:"Run an engine backwards, with its second side hot.", got:s => s.steady && s.swapped },
   { id:"tug", name:"Tug of war", how:"Keep an engine turning for 5 seconds with the brake on.", got:(s,has,held) => held.brake>=5 },
   { id:"edge", name:"Living on the edge", how:"Run for 10 seconds within 25 K of breaking, and do not break.", got:(s,has,held) => held.edge>=10 },
   { id:"pad", name:"Brake failure", how:"Build an engine so fast that it cracks the brake pad.", got:s => s.cracked },

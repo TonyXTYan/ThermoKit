@@ -93,7 +93,7 @@ wolframscript -file wolfram/Check.wls
 mathics -q -f wolfram/Check.wls
 ```
 
-[Check.wls](Check.wls) evaluates 64 exact identities and compares the
+[Check.wls](Check.wls) evaluates 72 exact identities and compares the
 package's three outputs for every row of the [shared table](../oracle/models.csv).
 For example, it checks hydrogen balance for both fuels and expresses the
 shortfall from maximum vortex cooling as a non-negative square at a fixed

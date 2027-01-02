@@ -35,9 +35,14 @@ export const rigs = {
   },
 };
 
+// Either end of the displacer can be the hot one. `near` in a rig says that it is the end
+// with the power cylinder. The engine then turns the other way. Count its angle that way
+// too: both sliders are even in the angle, so all that changes is that the displacer
+// trails by the lead, and that the two spaces trade names.
+//
 // Volumes, their rates and the areas that trade heat at a shaft angle.
 export function geometry(rig, lead, theta) {
-  const phase = lead*Math.PI/180, lag = rig.alpha ? phase/2 : 0;
+  const phase = (rig.near ? -lead : lead)*Math.PI/180, lag = rig.alpha ? phase/2 : 0;
   const [p,dp] = slider(theta-lag,rig.powerRod,rig.radius), [d,dd] = slider(theta+phase-lag,rig.displacerRod,rig.radius);
   const hot = rig.hotDead+rig.swept*d, head = rig.powerHead+rig.powerSweep*p;
   const cold = (rig.alpha ? 0 : rig.swept*(1-d))+rig.coldDead+rig.duct+head;
@@ -45,6 +50,7 @@ export function geometry(rig, lead, theta) {
   // The plates of the flat chamber do all its work. Round bores have a side too.
   const hotArea = rig.flat ? end : end+side*hot;
   const coldArea = rig.flat ? end : rig.alpha ? end+2/rig.powerBore*head : end+side*rig.swept*(1-d)+Math.PI*rig.powerBore**2+2/rig.powerBore*head;
+  if (rig.near) return { hot:cold, cold:hot, dHot:rig.powerSweep*dp-rig.swept*dd, dCold:rig.swept*dd, hotArea:coldArea, coldArea:hotArea, power:p, displacer:d, dPower:rig.powerSweep*dp };
   return { hot, cold, dHot:rig.swept*dd, dCold:rig.powerSweep*dp-(rig.alpha ? 0 : rig.swept*dd), hotArea, coldArea, power:p, displacer:d, dPower:rig.powerSweep*dp };
 }
 
@@ -92,17 +98,17 @@ function rates(rig, set, theta, y, fixedSpeed, out, spin) {
   // Air leaks past the power piston, in at the cold temperature or out.
   // Grease seals it while nothing moves.
   const lost = rig.leak && spin!==0 ? set.charge/(room*rig.leak)*(P-rig.outside)/omega : 0;
-  const carried = lost*cp*(lost>0 ? Tc : cold);
+  const carried = lost*cp*(lost>0 ? rig.near ? Th : Tc : cold), fromHot = rig.near ? carried : 0;
   // First law of each space: V P′/(γ−1) + γ P V′/(γ−1) = heat + enthalpy in.
   // Both have the same P′, which gives the flow between them.
-  const k = g/(g-1), h = (Qh-k*P*q.dHot)/q.hot, c = (Qc-carried-k*P*q.dCold)/q.cold;
+  const k = g/(g-1), h = (Qh-fromHot-k*P*q.dHot)/q.hot, c = (Qc-(carried-fromHot)-k*P*q.dCold)/q.cold;
   const inward = c>h; // towards the hot space
   const intoHot = inward ? Tc+e*(warmEnd-Tc) : Th, intoCold = inward ? Tc : Th-e*(Th-coolEnd);
   const flow = (c-h)/(cp*(intoHot/q.hot+intoCold/q.cold));
   const dV = q.dHot+q.dCold;
   out[0] = (g-1)*(h+flow*cp*intoHot/q.hot);
-  out[1] = flow;
-  out[2] = -flow-lost;
+  out[1] = rig.near ? flow-lost : flow;
+  out[2] = rig.near ? -flow : -flow-lost;
   out[3] = -flow*cp*(intoHot-intoCold)/set.capacity;
   out[4] = 3*Math.abs(flow)*cp*e*(inward ? coolEnd-Tc : Th-warmEnd)/set.capacity;
   out[6] = 1/omega;
@@ -185,8 +191,9 @@ export function charge(rig, set) {
   for (let i=0;i<180;++i) { const q = geometry(rig,set.lead,i*turn/180); mean += R/(q.hot/set.hot+q.cold/set.cold)/180; }
   return room/mean;
 }
-export function prepare(drive, given) {
-  const rig = rigs[drive], set = { ...machines[drive], ...given };
+// `near` says that the space at the power piston is the hot one.
+export function prepare(drive, { near=false, ...given }) {
+  const rig = near && !rigs[drive].alpha ? { ...rigs[drive], near } : rigs[drive], set = { ...machines[drive], ...given };
   set.charge ??= charge(rig,set);
   set.capacity = 12*set.charge*cp; // of the regenerator, in J/K
   return { rig, set };
@@ -259,7 +266,8 @@ function solve(a, b) {
 // The first two turns after a push, in mJ: energy of the wheel at their end, work
 // of the air and heat in. The checks in other languages work these out again.
 export function opening(drive, given, n=720) {
-  const engine = prepare(drive,given), y = atRest(engine.rig,engine.set,given.push);
+  // With the first wall colder than the second, the engine turns the other way.
+  const { hot, cold } = given, engine = prepare(drive,{ ...given, hot:Math.max(hot,cold), cold:Math.min(hot,cold), near:cold>hot }), y = atRest(engine.rig,engine.set,given.push);
   let work = 0, heat = 0;
   for (let i=0;i<2;++i) {
     const { totals, stopped } = revolve(engine,y,{keep:false,n});

@@ -195,6 +195,10 @@ impl Engine {
         engine
     }
 
+    fn swapped(&self) -> bool {
+        self.given.hot < self.given.cold
+    }
+
     /// Distance of a wrist pin from its innermost point in metres, and its rate.
     fn wrist(&self, angle: f64, rod: f64) -> (f64, f64) {
         let (sin, cos) = angle.sin_cos();
@@ -206,7 +210,8 @@ impl Engine {
     }
 
     fn spaces(&self, theta: f64) -> Spaces {
-        let lead = self.given.lead.to_radians();
+        // With the first wall the colder one it turns the other way, and the angle counts so.
+        let lead = self.given.lead.to_radians() * if self.swapped() { -1.0 } else { 1.0 };
         let ahead = if self.drive == Drive::Syringes { lead / 2.0 } else { lead };
         let (x, dx) = self.wrist(theta + ahead, self.rods[0]);
         let (y, dy) = self.wrist(theta + ahead - lead, self.rods[1]);
@@ -268,7 +273,7 @@ impl Engine {
         let heat = film * v.hot_area * (hot - th) / omega;
         let cooling = film * v.cold_area * (tc - cold) / omega;
         let lost = self.leak * self.charge * excess / (ROOM * omega);
-        let carried = CP * lost * if branch.outwards { tc } else { cold };
+        let carried = CP * lost * if branch.outwards { tc } else { hot.min(cold) };
         // Temperatures at which the air comes to the hot space and to the cold one.
         let e = recovery / 100.0;
         let (at_hot, at_cold) = if branch.to_hot {
@@ -300,7 +305,7 @@ impl Engine {
                 d_mean - d_half,
                 excess * d_volume - drag,
                 pressure * d_volume,
-                heat,
+                if self.swapped() { -cooling } else { heat },
             ],
             flow,
             excess,
@@ -403,7 +408,7 @@ impl Engine {
 }
 
 /// The first two turns after a push. Return the energy of the wheel at their
-/// end, the work of the air and the heat from the hot wall, in mJ. An engine that
+/// end, the work of the air and the heat from the hotter wall, in mJ. An engine that
 /// stops before is an error.
 pub fn opening(drive: Drive, given: Settings) -> Output {
     let (hot, cold) = match drive {
@@ -412,8 +417,8 @@ pub fn opening(drive: Drive, given: Settings) -> Output {
         Drive::Syringes => ((400.0, 700.0), (275.0, 350.0)),
     };
     require(
-        bounded(given.hot, hot.0, hot.1)
-            && bounded(given.cold, cold.0, cold.1)
+        bounded(given.hot.max(given.cold), hot.0, hot.1)
+            && bounded(given.hot.min(given.cold), cold.0, cold.1)
             && bounded(given.lead, 60.0, 120.0)
             && bounded(given.recovery, 0.0, 100.0)
             && bounded(given.load, 0.0, 100.0)
@@ -421,6 +426,8 @@ pub fn opening(drive: Drive, given: Settings) -> Output {
             && bounded(given.film, 1.0, 1000.0),
         "outside driven engine limits",
     )?;
+    // Two syringes are the same engine from both sides, so name the hot one first.
+    require(drive != Drive::Syringes || given.hot > given.cold, "the hot syringe comes first")?;
     let engine = Engine::new(drive, given);
     let mut y = engine.start();
     let width = TAU / STEPS as f64;

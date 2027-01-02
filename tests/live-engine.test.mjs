@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { prepare, held, revolve, atRest, resistance, rigs, rock, geometry } from "../js/engine-dynamics.js";
-import { LiveEngine, RunningMap, torques, traced, kicksNeeded, limits, parked, scatter } from "../js/live-engine.js";
-import { timeChart, curvesOf, traces, meetings, mapPlan, acrossKeys, settingsAt, mapChart, torqueChart, liveTable } from "../labs/live-plots.js";
+import { mapKeyOf, LiveEngine, RunningMap, torques, traced, kicksNeeded, limits, parked, scatter } from "../js/live-engine.js";
+import { timeChart, curvesOf, traces, meetings, mapPlan, mapAxes, settingsAt, mapChart, torqueChart, liveTable } from "../labs/live-plots.js";
 import { gammaStirling } from "../js/gamma.js";
 import { pancakeStirling } from "../js/pancake.js";
 import { syringeStirling } from "../js/syringes.js";
@@ -713,31 +713,76 @@ test("a change starts a new curve, which is whole after one turn", () => {
   assert.doesNotMatch(chart(undefined),/fading/);
 });
 
+// What a point of the map stands for, as settings of the lab.
+const spotOf = (p, map, value, level) => ({ [mapKeyOf(p,map.across)]:value, [mapKeyOf(p,map.up)]:level });
 test("the map agrees with running the engine at its settings", () => {
-  for (const drive of drives) {
-    const p = settings(drive), hot = {gamma:"hot",pancake:"warm",syringes:"flame"}[drive], {min,max} = lab.params[hot];
-    for (const across of Object.keys(acrossKeys)) {
-      const plan = mapPlan(p,across,[min,max]), map = new RunningMap(p,across,[plan.values[2],plan.values[9]],plan.temperatures);
-      assert.doesNotMatch(mapChart({map,params:p}),/NaN|undefined/);
-      map.work(1e5);
-      assert.ok(map.done);
-      assert.doesNotMatch(mapChart({map,params:p}),/NaN|undefined/);
-      for (const column of map.columns) {
-        assert.ok(column.keep<=column.start);
-        const near = .02*(max-min);
-        for (const [T,runs] of [[column.start+near,true],[column.start-near,false]]) {
-          if (!(T>min && T<max)) continue;
-          const e = live(drive,{[across]:column.value,[hot]:T});
-          e.settle();
-          assert.equal(!e.stalled,runs,`${drive} ${across} ${column.value} at ${T}`);
-        }
+  const names = Object.keys(mapAxes), pairs = [["load","hotT"],["lead","hotT"],["coldT","load"],["friction","lead"],["regeneration","friction"],["hotT","coldT"],["load","hotFilm"]];
+  drives.forEach((drive,k) => pairs.forEach(([right,up],i) => {
+    if ((i+k)%2 && i) return;
+    const p = settings(drive), plan = mapPlan(p,right,up), map = Object.assign(new RunningMap(p,plan.across,[plan.values[3],plan.values[9]],plan.levels,plan.up),{ turned:plan.turned }), what = `${drive} ${right} ${up}`;
+    assert.equal(plan.turned,up==="lead");
+    assert.doesNotMatch(mapChart({map,params:p}),/NaN|undefined/);
+    map.work(1e5);
+    assert.ok(map.done);
+    assert.doesNotMatch(mapChart({map,params:p}),/NaN|undefined|Infinity/,what);
+    const { levels, sense } = map, [lo,hi] = [levels[0],levels.at(-1)], near = .025*(hi-lo);
+    for (const column of map.columns) {
+      assert.ok(sense*column.start>=sense*column.keep,what);
+      for (const [level,runs] of [[column.start+sense*near,true],[column.start-sense*near,false]]) {
+        if (!(level>lo && level<hi)) continue;
+        const spot = spotOf(p,map,column.value,level), e = live(drive,spot);
+        e.settle();
+        assert.equal(!e.stalled,runs,`${what} ${JSON.stringify(spot)}`);
       }
     }
-    const plan = mapPlan(p,"load",[min,max]), map = new RunningMap(p,"load",plan.values,plan.temperatures);
-    const found = settingsAt(map,(82+418)/2,(48+254)/2);
-    close(found.value,45);
-    close(found.temperature,(min+max)/2);
+  }));
+  for (const right of names) for (const up of names) if (right!==up) {
+    const p = settings("gamma"), plan = mapPlan(p,right,up), map = Object.assign(new RunningMap(p,plan.across,plan.values,plan.levels,plan.up),{ turned:plan.turned });
+    map.columns = map.values.map((value,i) => ({ value, speeds:map.levels.map((_,j) => 10*(i+j)), start:map.levels[6], keep:map.levels[map.sense>0 ? 4 : 8] }));
+    assert.doesNotMatch(mapChart({map,params:p}),/NaN|undefined|Infinity/,right+up);
+    const found = settingsAt(map,(82+418)/2,(48+254)/2), middle = name => { const [a,b] = mapAxes[name][3](p); return (a+b)/2; };
+    close(found.right,middle(right));
+    close(found.upward,middle(up));
     assert.equal(settingsAt(map,20,100),null);
+    assert.equal(liveTable("map",{ live:{}, path:{}, params:p, map }).rows.length,13*15);
+  }
+});
+
+test("with the sides swapped a kick goes the same way round, and the engine then turns the other", () => {
+  for (const drive of drives) {
+    const p = settings(drive,{push:0}), [hot,cold] = {gamma:["hot","cold"],pancake:["warm","cool"],syringes:["flame","shade"]}[drive], e = live(drive,{push:0,[hot]:p[cold],[cold]:p[hot]});
+    assert.ok(e.path.swapped ?? e.engine.swapped);
+    e.kick();
+    // Backwards for the model, which counts its angle in the direction in which it runs.
+    assert.ok(e.loose.speed<0,drive);
+    for (let i=0;i<120;++i) e.run(.1);
+    assert.ok(!e.loose && e.path.meanRpm>40,`${drive} ${e.path.meanRpm}`);
+    const b = e.path.budget;
+    close(b.work,b.friction+b.electric+b.coil+b.wheel,1e-6*Math.abs(b.work)+1e-12);
+    assert.ok(b.heatIn>b.electric && b.electric>0);
+    // Another kick goes against it.
+    const before = e.path.at(e.t).rpm;
+    e.kick();
+    assert.ok(Math.abs(e.loose.speed)*60/(2*Math.PI)<before);
+    // A running engine whose sides trade places slows down, stops and goes back.
+    const r = live(drive,{});
+    r.settle();
+    r.set({...r.params,[hot]:p[cold],[cold]:p[hot]},[hot,cold]);
+    assert.ok(r.loose.speed<0);
+    let turned = false;
+    for (let i=0;i<300 && !turned;++i) { r.run(.1); turned = !r.loose || r.loose.speed>0; }
+    assert.ok(turned,drive);
+  }
+});
+
+test("the same machine backwards: the space at the power piston is the hot one", () => {
+  for (const drive of ["gamma","pancake"]) {
+    const rig = rigs[drive];
+    for (const lead of [60,90,120]) for (let i=0;i<24;++i) {
+      const a = i*Math.PI/12, one = geometry(rig,lead,-a), two = geometry({...rig,near:true},lead,a), h = 1e-6, next = geometry({...rig,near:true},lead,a+h), last = geometry({...rig,near:true},lead,a-h);
+      for (const [x,y] of [[one.hot,two.cold],[one.cold,two.hot],[one.hotArea,two.coldArea],[one.coldArea,two.hotArea],[one.power,two.power],[one.displacer,two.displacer]]) assert.ok(Math.abs(x-y)<=1e-12*Math.abs(x)+1e-18);
+      assert.ok(Math.abs((next.hot-last.hot)/(2*h)-two.dHot)<1e-6*rig.swept && Math.abs((next.cold-last.cold)/(2*h)-two.dCold)<1e-6*rig.swept);
+    }
   }
 });
 

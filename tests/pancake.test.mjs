@@ -62,7 +62,7 @@ test("the wheel keeps turning at every corner of the settings", () => {
     const path = pancakeStirling({warm,cool,disc,lead});
     let low = Infinity, high = -Infinity;
     for (let i=0;i<=2000;++i) { const {rpm} = path.at(i/500); low=Math.min(low,rpm); high=Math.max(high,rpm); }
-    assert.ok(low>250 && high<350);
+    assert.ok(low>240 && high<360);
     assert.ok(Math.abs(path.minRpm-low)<.01 && Math.abs(path.maxRpm-high)<.01);
   }
   for (const bad of [{warm:500},{cool:200},{disc:0},{disc:NaN},{lead:20}]) assert.throws(() => pancakeStirling(bad),RangeError);

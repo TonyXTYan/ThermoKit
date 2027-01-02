@@ -99,7 +99,12 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 #time-blur i { position:absolute; top:calc(50% - 10px); width:20px; height:20px; border-radius:50%; background:var(--ink); mix-blend-mode:plus-lighter }
 .bright-layer { position:absolute; pointer-events:none; dynamic-range-limit:no-limit }
 .bright-layer[hidden] { display:none }
-#device:has(.bulb-light,.shards) { z-index:1 }
+#writing { position:absolute; pointer-events:none; overflow:visible; color:var(--soft); user-select:none }
+#writing[hidden] { display:none }
+#writing,#stage.still { will-change:transform } /* each is painted by itself */
+#glare { position:fixed; inset:0; z-index:2; overflow:hidden; pointer-events:none; contain:strict }
+#glare i { position:absolute; left:0; top:0; width:400px; height:400px; will-change:transform }
+#glare i[hidden] { display:none }
 #time-blur.far { filter:blur(3px) }
 #time.blurred { background:var(--track) center / 100% 3px no-repeat }
 #time.blurred::-webkit-slider-thumb { opacity:0 }
@@ -551,6 +556,9 @@ main .stage.flow { position:relative; top:0 }
 
 /* What the map has along its bottom, right under it. */
 #across-choice,#potential-choice { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:4px 10px; font-size:13px; color:var(--soft) }
+#across-choice label { display:flex; align-items:center; gap:6px }
+#across-choice select { width:auto; height:32px; font-size:13px }
+#swap-axes { min-width:36px; min-height:32px; padding:0 }
 #across-choice[hidden],#potential-choice[hidden] { display:none }
 #across,#potential { display:flex; flex-wrap:wrap; justify-content:center; gap:4px }
 #across button,#potential button { min-height:28px; padding:0 9px; font-size:13px }

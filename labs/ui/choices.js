@@ -2,6 +2,8 @@
 // pressed. Any of them together: a row of tick boxes.
 export const buttonsOf = options => options.map(([value,name,title]) =>
   `<button value="${value}"${title ? ` title="${title}"` : ""}>${name}</button>`).join("");
+// The same as a menu, for what has too many names for a row.
+export const optionsOf = options => options.map(([value,name]) => `<option value="${value}">${name}</option>`).join("");
 export function press(group, value) {
   for (const button of group.querySelectorAll("button")) button.setAttribute("aria-pressed",String(String(button.value) === String(value)));
 }
