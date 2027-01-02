@@ -2985,6 +2985,7 @@ class LiveEngine {
     this.params = params;
     this.heat = { hot:0, cold:0 }; // what hands have added to the walls, in K
     this.braked = false;
+    this.padHeat = 0; // J, since the brake went on
     this.push();
   }
   get path() { return this.turn.path; }
@@ -3038,7 +3039,7 @@ class LiveEngine {
           this.#compute();
           this.t = 0;
           this.#mark();
-          this.run(left);
+          this.#go(left);
           return;
         }
       }
@@ -3215,6 +3216,7 @@ class LiveEngine {
     cold = Math.round(Math.max(least-scatter-this.params[coldKey],Math.min(0,cold)));
     if (hot===this.heat.hot && cold===this.heat.cold && braked===this.braked) return false;
     this.heat = { hot, cold };
+    if (braked && !this.braked) this.padHeat = 0;
     this.braked = braked;
     return this.set(this.params,[]);
   }
@@ -3290,7 +3292,19 @@ class LiveEngine {
     return [{ path:this.previous, from:t, to:4 },{ path:this.path, from:0, to:this.t }];
   }
   // So many seconds of the engine's own time.
+  get turns() { return this.number-1+(this.loose ? this.loose.angle/turn : this.t/4); }
   run(seconds) {
+    const from = this.turns;
+    this.#go(seconds);
+    if (!this.braked) return;
+    // The pad has the same torque at any speed, so its heat is that times the angle.
+    let by = Math.abs(this.turns-from);
+    if (this.loose && by>.5) by = Math.abs(1-by); // it swung back over the start of a turn
+    this.padHeat += this.engine.set.brake*turn*by;
+  }
+  // What the pad turns to heat now, in watts.
+  get padPower() { return this.braked ? this.engine.set.brake*this.path.at(this.t).rpm*turn/60 : 0; }
+  #go(seconds) {
     if (this.loose) return this.#rock(seconds);
     for (let i=0;i<80;++i) {
       const now = this.path.at(this.t).seconds, left = this.path.seconds-now;
@@ -7963,15 +7977,14 @@ function stageOf(space,frame) {
 
 // A hand that flicks the wheel: an arrow along the rim, the way that it turns. It
 // grows in the first third of its time and fades in the last. `part` goes from 0 to 1.
-function kickArrow(rim, at, part, rpm) {
+function kickArrow(rim, at, part) {
   const grown = 1-(1-Math.min(1,part*3))**2, opacity = Math.min(1,(1-part)*2.5), from = -.92*Math.PI, to = from+.62*Math.PI*grown;
   const points = Array.from({length:19},(_,i) => { const a = from+(to-from)*i/18; return at([(rim+11)*Math.cos(a),0,-(rim+11)*Math.sin(a)]); });
   const [u,v] = points.at(-1), [x,y] = points.at(-3), long = Math.hypot(u-x,v-y) || 1, [p,q] = [(u-x)/long,(v-y)/long], size = 17;
   const head = [[u+p*size,v+q*size],[u-q*size*.72,v+p*size*.72],[u+q*size*.72,v-p*size*.72]].map(point => point.map(n => n.toFixed(1)).join(" ")).join("L");
-  const line = points.map(point => point.map(n => n.toFixed(1)).join(" ")).join("L"), [a,b] = points[9], [cx,cy] = at([0,0,0]), out = Math.hypot(a-cx,b-cy) || 1;
+  const line = points.map(point => point.map(n => n.toFixed(1)).join(" ")).join("L");
   return `<g class="kick" opacity="${opacity.toFixed(2)}" pointer-events="none"><path d="M${line}" fill="none" stroke="${paper}" stroke-width="15" stroke-linecap="round"/><path d="M${head}Z" fill="${hot}" stroke="${paper}" stroke-width="4" paint-order="stroke"/>
-    <path d="M${line}" fill="none" stroke="${hot}" stroke-width="9" stroke-linecap="round"/>
-    <text x="${(a+(a-cx)/out*26).toFixed(1)}" y="${(b+(b-cy)/out*16).toFixed(1)}" fill="${hot}" font-size="18" font-weight="600" text-anchor="middle" stroke="${paper}" stroke-width="4" paint-order="stroke">+${Math.round(rpm)} rpm</text></g>`;
+    <path d="M${line}" fill="none" stroke="${hot}" stroke-width="9" stroke-linecap="round"/></g>`;
 }
 
 // A pad that a hand presses on the rim, with the sparks of its rubbing.
@@ -7983,7 +7996,14 @@ function brakePad(rim, at, angle, turning) {
     <path d="M${[...arc(rim+2,from,to),...arc(rim+13,from,to).reverse()].join("L")}Z" fill="${hot}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>${sparks}</g>`;
 }
 
-return {runningGear, callout, stageOf, kickArrow, brakePad};
+// What a hand does, in numbers, where no other label is: a name and some values.
+function handNote(name, values, opacity=1) {
+  const x = 497, y = 284-19*values.length;
+  return `<g class="hand-note" opacity="${opacity.toFixed(2)}" pointer-events="none" text-anchor="end" fill="${hot}" stroke="${paper}" stroke-width="5" stroke-linejoin="round" paint-order="stroke" style="font-variant-numeric:tabular-nums">
+    <text x="${x}" y="${y}" font-size="15">${name}</text>${values.map((value,i) => `<text x="${x}" y="${y+19*(i+1)}" font-size="17" font-weight="600">${value}</text>`).join("")}</g>`;
+}
+
+return {runningGear, callout, stageOf, kickArrow, brakePad, handNote};
 })();
 // labs/shards.js
 const module64 = (() => {
@@ -13501,7 +13521,7 @@ const systemGuides = {
     <p><strong>Ideal</strong> keeps the air at the temperature of the walls and gives the wheel a load that takes exactly the work of each turn. <strong>Real</strong> has no such load. The speed follows from what happens to the engine, and it can stop.</p>
     <p>Heat flows from wall to air at hA(T<sub>wall</sub> − T), and each side has its own h. At higher speed the air has less time, so the loop shrinks. The air beside a wall is therefore cooler or hotter than the wall. The regenerator has temperatures of its own. It starts as hot and as cold as the walls, so an engine can spin up well at first and then slow down, or even stop. The power piston of Pancake and Syringes leaks a little.</p>
     <p>Friction is largest where the parts hardly move, falls once they slide and then grows slowly with speed. The generator pulls harder the faster it turns. At 0% load its circuit is open. Near 100% it is almost short-circuited, and most of its power heats the coil. The most electricity comes from a load between the two.</p>
-    <p>Three buttons work for as long as you hold them. <strong>Brake</strong> presses a pad on the rim, and its heat counts as friction. <strong>Add heat</strong> holds a bigger flame to the hot wall and <strong>Remove heat</strong> holds ice to the cold one. The walls return to their settings within some seconds.</p>
+    <p>Three buttons work for as long as you hold them. <strong>Brake</strong> presses a pad on the rim. The picture shows the heat that the pad has made since you pressed it and how fast it makes it. That heat counts as friction. <strong>Add heat</strong> holds a bigger flame to the hot wall and <strong>Remove heat</strong> holds ice to the cold one. The walls return to their settings within some seconds.</p>
     <p><strong>Starting without a kick.</strong> Hold Add heat while the engine stands. Your hand first turns the crank to just past dead centre, where the air has a short lever. Its pressure rises until it beats the sticking friction. Then the wheel jumps, and if it gets over the next compression the engine runs. Press Play to let time pass while the engine stands. That gives no kick. Glass stands only so much: let go in time.</p>
     <p><strong>Starting push</strong> is the impulse that the wheel gets when the engine starts, a torque times a time, and moving it starts the engine again. At Off the engine stands still. <strong>Kick</strong> gives an impulse at any time, which adds 60 rpm to the wheel that the engine has at first. A wheel with twice the inertia gains half of that, and <strong>Stop</strong> holds the wheel until it stands. A wheel that stands is brought to the start of a turn first. By then the air and the regenerator have the temperatures of the walls. <strong>Steady speed</strong> skips to the speed it keeps, or to where it stops. Change a setting while it runs and it goes on from there. The P–v curve then starts afresh. The piston draws it once round, and after that the whole loop shows. When the engine stops, its curves fade and the dot stays where it stopped. <strong>Time</strong> shows the speed of the wheel through every turn, over the last three turns, the last seconds or the whole run. Point at the plot to read the time, the turn and every curve there. Press any reading beside or under the picture, such as Electricity or Heat in, to draw it in the same plot. Each curve has its own scale, in its own colour, so compare shapes and timing by eye but read sizes from the scales. A dotted line marks nought for a curve that goes below it. With more than four curves the scales move to the list under the plot. Joules per turn become watts at each moment there. Efficiency is the electricity of a turn over its heat in. The marks along the top count the turns, so they crowd together as the engine speeds up. <strong>Torque</strong> shows the mean torque of the air against that of friction and the generator. Where they cross, the speed stays.</p>
     <p><strong>Map</strong> shows where the engine runs. In the coloured part the starting push gets it going, or a kick if that is off, and brighter is faster. In the striped part a running engine keeps going, but that push does not start it. Below that it stops. The brighter the orange, the faster the engine settles, and the bar beside the map gives the rpm. Drag the dot, or tap the map, to go there: that moves the hot side and the setting along the bottom. The buttons under the map swap that setting, for example between generator and friction. Each design has its own map.</p>
@@ -14332,7 +14352,7 @@ const { annotate, labelModes, labelSet, labelsAtFirst, frameOf } = module114;
 const { explain } = module115;
 const { handTools } = module116;
 const { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } = module117;
-const { kickArrow, brakePad } = module63;
+const { kickArrow, brakePad, handNote } = module63;
 const { RunningMap, settingKeys, impulseOf, gainOf, kicksNeeded, limits, scatter } = module15;
 const { acrossKeys, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } = module71;
 
@@ -14368,7 +14388,8 @@ let depth = true, camera, scene, labelling = null; // what is written on the eng
 // Where the real engine runs: what the map has along its bottom, and the map itself.
 const withinSeconds = value => Number.isFinite(value) && value>0 ? Math.min(3600,Math.max(.1,value)) : null;
 // The impulse of a hand and the speed that this wheel gets from it.
-const pushWords = p => p.push ? `${Number((1e3*impulseOf(p)).toPrecision(2))} mN·m·s, ${Math.round(gainOf(p))} rpm` : "Off";
+const impulseText = p => { const J = impulseOf(p); return J<.1 ? `${Number((1e3*J).toPrecision(2))} mN·m·s` : `${Number(J.toPrecision(2))} N·m·s`; };
+const pushWords = p => p.push ? `${impulseText(p)}, ${Math.round(gainOf(p))} rpm` : "Off";
 let labelled = null;
 let shown = ["speed","electric"], span = "recent", seconds = 10, pointer = null, across = "load", map = null, mapKey = "", mapping = 0;
 // The ideal engine is shown 216 times slower than it would turn, and its speeds
@@ -15244,8 +15265,9 @@ function drawStage(f) {
   const drawing = projected?.svg ?? demo.pictures.stage(frame,movable);
   fitNotes();
   const part = f.live && kicked ? (performance.now()-kicked.at)/kickTime : 1;
-  stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at)+(part<1 && spots?.rim ? kickArrow(spots.rim,at,part,kicked.rpm) : "")
+  stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at)+(part<1 && spots?.rim ? kickArrow(spots.rim,at,part)+(f.live.braked ? "" : handNote("Kick",[kicked.impulse,`+${Math.round(kicked.rpm)} rpm`],Math.min(1,(1-part)*2.5))) : "")
     +(f.live?.braked && spots?.rim ? brakePad(spots.rim,at,f.gas.angle,!standing(f.live)) : "")
+    +(f.live && padNote>0 && spots?.rim ? handNote("Brake heat",brakeWords(f.live),Math.min(1,padNote)) : "")
     +(f.live && spots?.torch ? handTools(spots,at,toolsNow(f.live)) : "");
 }
 
@@ -15353,15 +15375,18 @@ function useHands(elapsed, now) {
   for (const [id,it] of holding) if (it.ends && now>it.ends) holding.delete(id);
   const [warm,chill] = rates[run.params.drive], { hot, cold } = live.heat, back = Math.exp(-elapsed/5);
   // Less than a degree a picture would be lost in rounding, so keep the exact amount here.
-  if (hands.live !== live) Object.assign(hands,{ live, hot:0, cold:0 });
+  if (hands.live !== live) { Object.assign(hands,{ live, hot:0, cold:0 }); padNote = 0; }
   hands.hot = holding.has("flame-on") ? hands.hot+warm*elapsed : hands.hot*back;
   hands.cold = holding.has("ice-on") ? hands.cold-chill*elapsed : hands.cold*back;
   if (Math.abs(hands.hot)<.5) hands.hot = 0;
   if (Math.abs(hands.cold)<.5) hands.cold = 0;
   const gone = broken?.live === live ? broken.sides : {};
+  const shown = tools.heat>0 || tools.chill>0 || padNote>0; // draw once more when they end
   // The torch and the ice come and go quickly, and the fog hangs about for a while.
   tools.heat = eased(tools.heat,holding.has("flame-on"),elapsed,.12,.25);
   tools.chill = eased(tools.chill,holding.has("ice-on"),elapsed,.25,1.6);
+  // The heat of the brake stays to read for a while after it is let go.
+  padNote = live.braked ? 3 : Math.max(0,padNote-elapsed);
   // What broke stays at the temperature at which it broke, until there is a new one.
   if (gone.hot) hands.hot = hot;
   if (gone.cold) hands.cold = cold;
@@ -15381,13 +15406,18 @@ function useHands(elapsed, now) {
     playback();
     return true;
   }
-  return changed || tools.heat>0 || tools.chill>0 || falling(live);
+  return changed || shown || tools.heat>0 || tools.chill>0 || padNote>0 || falling(live);
 }
 // Where the parts of this engine break. A new part draws its own.
 let strength = { live:null, at:[] };
 function breaksAt(live, fresh = false) {
   if (fresh || strength.live !== live) strength = { live, at:limits[run.params.drive].map(kelvin => Math.round(kelvin+scatter*(2*Math.random()-1))) };
   return strength.at;
+}
+let padNote = 0; // seconds that it still shows
+function brakeWords(live) {
+  const small = tabletop(run.params.drive), times = small ? 1e3 : 1;
+  return [room((times*live.padHeat).toFixed(1),6)+(small ? " mJ" : " J"),...(live.braked ? [room((times*live.padPower).toFixed(0),4)+(small ? " mW" : " W")] : [])];
 }
 const hands = { live:null, hot:0, cold:0 }, tools = { heat:0, chill:0 };
 const eased = (level, on, elapsed, come, go) => Math.min(1,Math.max(0,level+(on ? elapsed/come : -elapsed/go)));
@@ -15437,7 +15467,7 @@ function kickWheel() {
     playback();
     return render();
   }
-  kicked = { at:performance.now(), rpm:gainOf(run.params), still:standing(live) };
+  kicked = { at:performance.now(), rpm:gainOf(run.params), impulse:impulseText(run.params), still:standing(live) };
   live.kick();
   run.seek(live.t);
   playing = true;
@@ -15467,6 +15497,8 @@ function wheelButton() {
   const still = standing(live), stood = stoodFor(live), name = broken?.live === live ? "New "+brokenParts().name : "Kick";
   if ($("#push-wheel").textContent !== name) $("#push-wheel").textContent = name;
   $("#stop-wheel").disabled = $("#settle").disabled = still;
+  const does = `Flick the wheel: ${impulseText(run.params)}, which gives this wheel ${Math.round(gainOf(run.params))} rpm`;
+  for (const button of [$("#push-wheel"),$("#kick")]) if (button && button.title !== does) button.title = does;
   // Wait a moment, so that it does not flash up between two kicks or while a slider moves.
   const show = still && !unhinted && stood > .4 && !(kicked && performance.now()-kicked.at < 700) && performance.now()-moved > 400;
   if (show) { const words = kickWords(); if (hint.firstChild.textContent !== words) hint.firstChild.textContent = words; }

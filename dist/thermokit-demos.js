@@ -779,6 +779,7 @@ class LiveEngine {
     this.params = params;
     this.heat = { hot:0, cold:0 }; // what hands have added to the walls, in K
     this.braked = false;
+    this.padHeat = 0; // J, since the brake went on
     this.push();
   }
   get path() { return this.turn.path; }
@@ -832,7 +833,7 @@ class LiveEngine {
           this.#compute();
           this.t = 0;
           this.#mark();
-          this.run(left);
+          this.#go(left);
           return;
         }
       }
@@ -1009,6 +1010,7 @@ class LiveEngine {
     cold = Math.round(Math.max(least-scatter-this.params[coldKey],Math.min(0,cold)));
     if (hot===this.heat.hot && cold===this.heat.cold && braked===this.braked) return false;
     this.heat = { hot, cold };
+    if (braked && !this.braked) this.padHeat = 0;
     this.braked = braked;
     return this.set(this.params,[]);
   }
@@ -1084,7 +1086,19 @@ class LiveEngine {
     return [{ path:this.previous, from:t, to:4 },{ path:this.path, from:0, to:this.t }];
   }
   // So many seconds of the engine's own time.
+  get turns() { return this.number-1+(this.loose ? this.loose.angle/turn : this.t/4); }
   run(seconds) {
+    const from = this.turns;
+    this.#go(seconds);
+    if (!this.braked) return;
+    // The pad has the same torque at any speed, so its heat is that times the angle.
+    let by = Math.abs(this.turns-from);
+    if (this.loose && by>.5) by = Math.abs(1-by); // it swung back over the start of a turn
+    this.padHeat += this.engine.set.brake*turn*by;
+  }
+  // What the pad turns to heat now, in watts.
+  get padPower() { return this.braked ? this.engine.set.brake*this.path.at(this.t).rpm*turn/60 : 0; }
+  #go(seconds) {
     if (this.loose) return this.#rock(seconds);
     for (let i=0;i<80;++i) {
       const now = this.path.at(this.t).seconds, left = this.path.seconds-now;
@@ -6115,15 +6129,14 @@ function stageOf(space,frame) {
 
 // A hand that flicks the wheel: an arrow along the rim, the way that it turns. It
 // grows in the first third of its time and fades in the last. `part` goes from 0 to 1.
-function kickArrow(rim, at, part, rpm) {
+function kickArrow(rim, at, part) {
   const grown = 1-(1-Math.min(1,part*3))**2, opacity = Math.min(1,(1-part)*2.5), from = -.92*Math.PI, to = from+.62*Math.PI*grown;
   const points = Array.from({length:19},(_,i) => { const a = from+(to-from)*i/18; return at([(rim+11)*Math.cos(a),0,-(rim+11)*Math.sin(a)]); });
   const [u,v] = points.at(-1), [x,y] = points.at(-3), long = Math.hypot(u-x,v-y) || 1, [p,q] = [(u-x)/long,(v-y)/long], size = 17;
   const head = [[u+p*size,v+q*size],[u-q*size*.72,v+p*size*.72],[u+q*size*.72,v-p*size*.72]].map(point => point.map(n => n.toFixed(1)).join(" ")).join("L");
-  const line = points.map(point => point.map(n => n.toFixed(1)).join(" ")).join("L"), [a,b] = points[9], [cx,cy] = at([0,0,0]), out = Math.hypot(a-cx,b-cy) || 1;
+  const line = points.map(point => point.map(n => n.toFixed(1)).join(" ")).join("L");
   return `<g class="kick" opacity="${opacity.toFixed(2)}" pointer-events="none"><path d="M${line}" fill="none" stroke="${paper}" stroke-width="15" stroke-linecap="round"/><path d="M${head}Z" fill="${hot}" stroke="${paper}" stroke-width="4" paint-order="stroke"/>
-    <path d="M${line}" fill="none" stroke="${hot}" stroke-width="9" stroke-linecap="round"/>
-    <text x="${(a+(a-cx)/out*26).toFixed(1)}" y="${(b+(b-cy)/out*16).toFixed(1)}" fill="${hot}" font-size="18" font-weight="600" text-anchor="middle" stroke="${paper}" stroke-width="4" paint-order="stroke">+${Math.round(rpm)} rpm</text></g>`;
+    <path d="M${line}" fill="none" stroke="${hot}" stroke-width="9" stroke-linecap="round"/></g>`;
 }
 
 // A pad that a hand presses on the rim, with the sparks of its rubbing.
@@ -6135,7 +6148,14 @@ function brakePad(rim, at, angle, turning) {
     <path d="M${[...arc(rim+2,from,to),...arc(rim+13,from,to).reverse()].join("L")}Z" fill="${hot}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>${sparks}</g>`;
 }
 
-return {runningGear, callout, stageOf, kickArrow, brakePad};
+// What a hand does, in numbers, where no other label is: a name and some values.
+function handNote(name, values, opacity=1) {
+  const x = 497, y = 284-19*values.length;
+  return `<g class="hand-note" opacity="${opacity.toFixed(2)}" pointer-events="none" text-anchor="end" fill="${hot}" stroke="${paper}" stroke-width="5" stroke-linejoin="round" paint-order="stroke" style="font-variant-numeric:tabular-nums">
+    <text x="${x}" y="${y}" font-size="15">${name}</text>${values.map((value,i) => `<text x="${x}" y="${y+19*(i+1)}" font-size="17" font-weight="600">${value}</text>`).join("")}</g>`;
+}
+
+return {runningGear, callout, stageOf, kickArrow, brakePad, handNote};
 })();
 // labs/shards.js
 const module57 = (() => {

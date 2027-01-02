@@ -30,7 +30,7 @@ import { annotate, labelModes, labelSet, labelsAtFirst, frameOf } from "./annota
 import { explain } from "./help.js";
 import { handTools } from "./hand-tools.js";
 import { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } from "./keep.js";
-import { kickArrow, brakePad } from "./running-gear.js";
+import { kickArrow, brakePad, handNote } from "./running-gear.js";
 import { RunningMap, settingKeys, impulseOf, gainOf, kicksNeeded, limits, scatter } from "../js/live-engine.js";
 import { acrossKeys, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } from "./live-plots.js";
 
@@ -66,7 +66,8 @@ let depth = true, camera, scene, labelling = null; // what is written on the eng
 // Where the real engine runs: what the map has along its bottom, and the map itself.
 const withinSeconds = value => Number.isFinite(value) && value>0 ? Math.min(3600,Math.max(.1,value)) : null;
 // The impulse of a hand and the speed that this wheel gets from it.
-const pushWords = p => p.push ? `${Number((1e3*impulseOf(p)).toPrecision(2))} mN·m·s, ${Math.round(gainOf(p))} rpm` : "Off";
+const impulseText = p => { const J = impulseOf(p); return J<.1 ? `${Number((1e3*J).toPrecision(2))} mN·m·s` : `${Number(J.toPrecision(2))} N·m·s`; };
+const pushWords = p => p.push ? `${impulseText(p)}, ${Math.round(gainOf(p))} rpm` : "Off";
 let labelled = null;
 let shown = ["speed","electric"], span = "recent", seconds = 10, pointer = null, across = "load", map = null, mapKey = "", mapping = 0;
 // The ideal engine is shown 216 times slower than it would turn, and its speeds
@@ -942,8 +943,9 @@ function drawStage(f) {
   const drawing = projected?.svg ?? demo.pictures.stage(frame,movable);
   fitNotes();
   const part = f.live && kicked ? (performance.now()-kicked.at)/kickTime : 1;
-  stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at)+(part<1 && spots?.rim ? kickArrow(spots.rim,at,part,kicked.rpm) : "")
+  stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at)+(part<1 && spots?.rim ? kickArrow(spots.rim,at,part)+(f.live.braked ? "" : handNote("Kick",[kicked.impulse,`+${Math.round(kicked.rpm)} rpm`],Math.min(1,(1-part)*2.5))) : "")
     +(f.live?.braked && spots?.rim ? brakePad(spots.rim,at,f.gas.angle,!standing(f.live)) : "")
+    +(f.live && padNote>0 && spots?.rim ? handNote("Brake heat",brakeWords(f.live),Math.min(1,padNote)) : "")
     +(f.live && spots?.torch ? handTools(spots,at,toolsNow(f.live)) : "");
 }
 
@@ -1051,15 +1053,18 @@ function useHands(elapsed, now) {
   for (const [id,it] of holding) if (it.ends && now>it.ends) holding.delete(id);
   const [warm,chill] = rates[run.params.drive], { hot, cold } = live.heat, back = Math.exp(-elapsed/5);
   // Less than a degree a picture would be lost in rounding, so keep the exact amount here.
-  if (hands.live !== live) Object.assign(hands,{ live, hot:0, cold:0 });
+  if (hands.live !== live) { Object.assign(hands,{ live, hot:0, cold:0 }); padNote = 0; }
   hands.hot = holding.has("flame-on") ? hands.hot+warm*elapsed : hands.hot*back;
   hands.cold = holding.has("ice-on") ? hands.cold-chill*elapsed : hands.cold*back;
   if (Math.abs(hands.hot)<.5) hands.hot = 0;
   if (Math.abs(hands.cold)<.5) hands.cold = 0;
   const gone = broken?.live === live ? broken.sides : {};
+  const shown = tools.heat>0 || tools.chill>0 || padNote>0; // draw once more when they end
   // The torch and the ice come and go quickly, and the fog hangs about for a while.
   tools.heat = eased(tools.heat,holding.has("flame-on"),elapsed,.12,.25);
   tools.chill = eased(tools.chill,holding.has("ice-on"),elapsed,.25,1.6);
+  // The heat of the brake stays to read for a while after it is let go.
+  padNote = live.braked ? 3 : Math.max(0,padNote-elapsed);
   // What broke stays at the temperature at which it broke, until there is a new one.
   if (gone.hot) hands.hot = hot;
   if (gone.cold) hands.cold = cold;
@@ -1079,13 +1084,18 @@ function useHands(elapsed, now) {
     playback();
     return true;
   }
-  return changed || tools.heat>0 || tools.chill>0 || falling(live);
+  return changed || shown || tools.heat>0 || tools.chill>0 || padNote>0 || falling(live);
 }
 // Where the parts of this engine break. A new part draws its own.
 let strength = { live:null, at:[] };
 function breaksAt(live, fresh = false) {
   if (fresh || strength.live !== live) strength = { live, at:limits[run.params.drive].map(kelvin => Math.round(kelvin+scatter*(2*Math.random()-1))) };
   return strength.at;
+}
+let padNote = 0; // seconds that it still shows
+function brakeWords(live) {
+  const small = tabletop(run.params.drive), times = small ? 1e3 : 1;
+  return [room((times*live.padHeat).toFixed(1),6)+(small ? " mJ" : " J"),...(live.braked ? [room((times*live.padPower).toFixed(0),4)+(small ? " mW" : " W")] : [])];
 }
 const hands = { live:null, hot:0, cold:0 }, tools = { heat:0, chill:0 };
 const eased = (level, on, elapsed, come, go) => Math.min(1,Math.max(0,level+(on ? elapsed/come : -elapsed/go)));
@@ -1135,7 +1145,7 @@ function kickWheel() {
     playback();
     return render();
   }
-  kicked = { at:performance.now(), rpm:gainOf(run.params), still:standing(live) };
+  kicked = { at:performance.now(), rpm:gainOf(run.params), impulse:impulseText(run.params), still:standing(live) };
   live.kick();
   run.seek(live.t);
   playing = true;
@@ -1165,6 +1175,8 @@ function wheelButton() {
   const still = standing(live), stood = stoodFor(live), name = broken?.live === live ? "New "+brokenParts().name : "Kick";
   if ($("#push-wheel").textContent !== name) $("#push-wheel").textContent = name;
   $("#stop-wheel").disabled = $("#settle").disabled = still;
+  const does = `Flick the wheel: ${impulseText(run.params)}, which gives this wheel ${Math.round(gainOf(run.params))} rpm`;
+  for (const button of [$("#push-wheel"),$("#kick")]) if (button && button.title !== does) button.title = does;
   // Wait a moment, so that it does not flash up between two kicks or while a slider moves.
   const show = still && !unhinted && stood > .4 && !(kicked && performance.now()-kicked.at < 700) && performance.now()-moved > 400;
   if (show) { const words = kickWords(); if (hint.firstChild.textContent !== words) hint.firstChild.textContent = words; }

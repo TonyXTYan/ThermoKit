@@ -401,6 +401,36 @@ test("a kick is an impulse, so a heavy wheel gains less from it", () => {
   assert.deepEqual([4,6,12].map(needs),[1,2,2]);
 });
 
+test("the brake says how much heat it has made", () => {
+  for (const drive of drives) {
+    const engine = live(drive);
+    engine.settle();
+    engine.run(.2);
+    assert.equal(engine.padHeat,0);
+    const stored = engine.engine.set.inertia*(engine.frame().gas.rpm*Math.PI/30)**2/2;
+    engine.touch({braked:true});
+    let power = 0, last = 0;
+    for (let i=0;i<3000;++i) {
+      const before = engine.padPower;
+      engine.run(1/500);
+      power += (before+engine.padPower)/2/500;
+      assert.ok(engine.padHeat>=last-1e-12);
+      last = engine.padHeat;
+    }
+    assert.ok(engine.standing && engine.padPower===0);
+    // The power adds up to the heat, which is most of what the wheel had and the air still gave.
+    close(power,engine.padHeat,.03);
+    assert.ok(engine.padHeat>.4*stored,`${drive} ${engine.padHeat} ${stored}`);
+    engine.touch({braked:false});
+    const made = engine.padHeat;
+    engine.kick(200);
+    engine.run(1);
+    assert.equal(engine.padHeat,made);
+    engine.touch({braked:true});
+    assert.equal(engine.padHeat,0);
+  }
+});
+
 test("the torch and the dry ice draw at every moment and go away again", () => {
   const at = ([x,,z]) => [x,-z], spots = { torch:[10,0,5], ice:[40,0,30] };
   assert.equal(handTools(spots,at,{}),"");

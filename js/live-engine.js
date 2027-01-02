@@ -127,6 +127,7 @@ export class LiveEngine {
     this.params = params;
     this.heat = { hot:0, cold:0 }; // what hands have added to the walls, in K
     this.braked = false;
+    this.padHeat = 0; // J, since the brake went on
     this.push();
   }
   get path() { return this.turn.path; }
@@ -180,7 +181,7 @@ export class LiveEngine {
           this.#compute();
           this.t = 0;
           this.#mark();
-          this.run(left);
+          this.#go(left);
           return;
         }
       }
@@ -357,6 +358,7 @@ export class LiveEngine {
     cold = Math.round(Math.max(least-scatter-this.params[coldKey],Math.min(0,cold)));
     if (hot===this.heat.hot && cold===this.heat.cold && braked===this.braked) return false;
     this.heat = { hot, cold };
+    if (braked && !this.braked) this.padHeat = 0;
     this.braked = braked;
     return this.set(this.params,[]);
   }
@@ -432,7 +434,19 @@ export class LiveEngine {
     return [{ path:this.previous, from:t, to:4 },{ path:this.path, from:0, to:this.t }];
   }
   // So many seconds of the engine's own time.
+  get turns() { return this.number-1+(this.loose ? this.loose.angle/turn : this.t/4); }
   run(seconds) {
+    const from = this.turns;
+    this.#go(seconds);
+    if (!this.braked) return;
+    // The pad has the same torque at any speed, so its heat is that times the angle.
+    let by = Math.abs(this.turns-from);
+    if (this.loose && by>.5) by = Math.abs(1-by); // it swung back over the start of a turn
+    this.padHeat += this.engine.set.brake*turn*by;
+  }
+  // What the pad turns to heat now, in watts.
+  get padPower() { return this.braked ? this.engine.set.brake*this.path.at(this.t).rpm*turn/60 : 0; }
+  #go(seconds) {
     if (this.loose) return this.#rock(seconds);
     for (let i=0;i<80;++i) {
       const now = this.path.at(this.t).seconds, left = this.path.seconds-now;
