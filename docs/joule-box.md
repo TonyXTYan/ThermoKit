@@ -302,7 +302,7 @@ Moist air that is let out gets cold enough for mist, as in a cloud chamber. The 
 | | Strength of the coffee, 3.6 % for squares of 1 cm, 3.8 to 3.9 % for ½ and ⅓ cm | Not a confirmed match. Measured: 3.4 % for a fine grind |
 | | Mist far from the pot, from one step to the next | At most 2 % more of the air hidden |
 | [The brushes](../tests/joule-lab.test.mjs) | Filling a shut box to 3 atm, and emptying it to 0.06 atm at three speeds, against the closed forms with the heat capacities as they are | 1 and 0.2 % |
-| [The pressure on a GPU](../tests/joule-gpu.py) | One flow from the same state as in Rust, in five scenes, on a processor that acts as a GPU | Less than 0.01 Pa apart, and no more than half a pascal left over |
+| [The pressure on a GPU](../tests/joule-gpu.py) | One flow from the same state as in Rust, in every scene, on a processor that acts as a GPU | Less than 0.01 Pa apart, and no more than half a pascal left over |
 | [What the cards say](../tests/joule-words.test.mjs) | The words for glass, sieve, coffee, wood, dry ice and the pressure brush, against the model | Limits in the tests |
 | [The two kinds of loops](../tests/joule-kernel.test.mjs) | One step in Rust against the same step in JavaScript, in every scene | The same to the last digit, apart from the pressure: 20 Pa |
 | [The box in a thread of its own](../tests/joule-thread.test.mjs) | Every scene, and changes by hand, against the same box without a thread | The same to the last digit |
