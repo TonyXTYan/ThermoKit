@@ -297,6 +297,10 @@ test("the clock runs between leaking walls until the gas is as warm as the room"
   again.open(hand.text);
   assert.equal(again.text, hand.text);
   assert.ok(again.there && Math.abs(again.gas.Q - hand.gas.Q) < 1e-3);
+  const link = new ByHand(start, start, { loop: true, leaky: true });
+  link.open("w20@1");
+  assert.equal(link.wait(1), false, "a link stays as it was made until somebody does something");
+  assert.ok(link.move(21) && link.wait(1));
   // Rewound to the middle of a stroke it goes on from there, at the time that had passed.
   again.seek(.5);
   const { gas: { T, V }, seconds } = again;

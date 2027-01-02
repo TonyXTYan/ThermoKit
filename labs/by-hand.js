@@ -118,6 +118,7 @@ export class ByHand {
       if (!passed.every(s => (s.unsettled || stable(s)) && s.T >= 1 && s.T <= Math.max(10 * hottest, 2 * this.goal.T) && s.V >= handRoom[0] && s.V <= handRoom[1])) throw new RangeError("Out of reach");
       this.t = this.end;
       this.loaded = null;
+      this.asleep = false;
       return true;
     } catch (e) {
       if (!(e instanceof RangeError)) throw e;
@@ -144,7 +145,7 @@ export class ByHand {
   }
   /** Time passes between leaking walls. Return whether anything changed. */
   wait(seconds) {
-    if (!this.leaky || this.t !== this.end) return false;
+    if (!this.leaky || this.asleep || this.t !== this.end) return false;
     const { gas, start } = this, last = this.steps.at(-1);
     this.#idle += seconds;
     // At the temperature of the room there is nothing to wait for.
@@ -201,12 +202,14 @@ export class ByHand {
     const short = x => String(Number(x.toPrecision(9)));
     return this.steps.map(([code, x, seconds]) => code + short(x) + (code === "w" ? "@" + short(seconds) : "")).join();
   }
-  /** Takes up such a text as far as it makes sense. Anyone can write a link. */
+  /** Takes up such a text as far as it makes sense. Anyone can write a link. The clock waits
+   * for the next move, so that a link shows what it was made from. */
   open(text) {
     for (const part of String(text).split(",").slice(0, most)) {
       const [, code, x, seconds] = /^(?:([vtfd])(\d+(?:\.\d+)?)|(w)(\d+(?:\.\d+)?)@(\d+(?:\.\d+)?(?:e-\d+)?))$/.exec(part)?.filter((m, i) => !i || m !== undefined) ?? [];
       if (!code || !Number.isFinite(Number(x)) || (code === "w" && !(Number(seconds) <= 1e6)) || !this.#add(code, Number(x), Number(seconds), false)) break;
     }
     this.t = this.end;
+    this.asleep = this.end > 0;
   }
 }
