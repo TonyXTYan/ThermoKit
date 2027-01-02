@@ -130,6 +130,13 @@ Use `depth=on` for isometric, `depth=flat` for the drawing or
 offsets in degrees and rotation setting, e.g.
 `#stirling?depth=3d&rotate=on&yaw=24&pitch=37`. Here `3d` is a short
 form for perspective and defaults to rotation enabled for older links.
+The **Labels** menu chooses what is written on an engine: its parts, its
+volumes, its heat and work, or nothing. Volumes are for engines with
+cylinders. Heat and work add up from the start of the turn in the piston
+engines. In Brayton, Rankine and Refrigeration they are totals for a kilogram
+that goes round the loop. The burner, jets, rocket and vortex tube have parts
+or nothing. Shared links keep the choice, as `labels=volumes`, `labels=energy`
+or `labels=off`.
 In Gas laws, First law and Carnot, **2D** and **3D** separately set
 the physical dimension of the gas.
 

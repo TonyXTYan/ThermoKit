@@ -39,12 +39,13 @@ export function runningGear(c, {flat,rim,throwRadius:r,spin,inertia,ground,hub,s
 export function callout(c,x,y,name,point,from) {
   const [u,v] = c.pt(point), side = x<255 ? 1 : -1, wide = name.length*8.6;
   const start = from ? [x+side*wide/2,from==="below" ? y+6 : y-17] : [x+side*(wide+9),y-5];
-  return `<g pointer-events="none">${label(x,y,name,soft,17,side>0 ? "start" : "end")}
+  return `<g class="note" pointer-events="none">${label(x,y,name,soft,17,side>0 ? "start" : "end")}
     <path d="M${start.join(" ")}L${u} ${v}" fill="none" stroke="${soft}" stroke-width="1.5" stroke-dasharray="3 4"/>${c.pin(point,3)}</g>`;
 }
 // The same drawing for the page, which has no camera in Flat.
 export function stageOf(space,frame) {
-  const {model,notes,labels,description} = space(frame);
+  const {c,model,notes,labels,description,spots} = space(frame);
+  frame.report?.(spots,c.pt);
   return `<g stroke-linecap="round" stroke-linejoin="round"><desc id="heat-description">${description}.</desc>${model}${notes}
     <g class="machine-labels">${labels.map(([value,tone],i) => label(i%2 ? 497 : 13,i<2 ? 22 : 304,value,tone,19,i%2 ? "end" : "start")).join("")}</g></g>`;
 }

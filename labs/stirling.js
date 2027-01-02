@@ -92,6 +92,8 @@ export function stirlingStage(frame) {
     ${cylinder(cam,yoke,coldTravel,1,toCold ? width : 0,complete ? 0 : [0,1,-1,-1][leg],driven,cool)}
     ${driven ? camDrive(frame,cam,hotTravel,coldTravel,yoke,head+piston,spacing) : ""}
 `;
+  frame.report?.({ hot:[head+9,yoke,-spacing], cold:[head+9,yoke,spacing], regenerator:[head-37,yoke,0], work:driven ? [0,0,0] :
+    [head+(leg===1 || leg===2 ? coldTravel : hotTravel)+piston/2,yoke,leg===1 || leg===2 ? spacing : -spacing] },point => cam.point(...point));
   const body = camera ? benchFrame(cam,model,[
     [head-37,yoke,spacing], [head-37,yoke,-spacing], [head-52,yoke,0],
     ...[-1,1].flatMap(side=>[[head,yoke,side*spacing,bore],
@@ -103,7 +105,7 @@ export function stirlingStage(frame) {
     ["Stored · "+stored,ink], [title+" · "+amount,colour],
   ]) : model + `    ${label(79,18,"Regenerator")}
     ${label(79,42,stored,ink,19)}
-    ${line(`M${rx-34} 51V${ry}H${rx-22}`,soft,1.5)}
+    ${line(`M${rx-34} 51V${ry}H${rx-22}`,soft,1.5,'class="note"')}
     ${label(164,66,"Cold · "+path.cold+" K",cold,19)}
     ${label(143,depth ? 305 : 286,"Hot · "+path.hot+" K",hot,19)}
     ${label(driven ? 244 : 401,driven ? 18 : 79,title,colour)}

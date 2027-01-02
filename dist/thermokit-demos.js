@@ -4964,11 +4964,12 @@ function detail(s,path) {
   </g>`;
 }
 
-function fourStrokeStage({path,gas:s,depth,light,leg}) {
+function fourStrokeStage({path,gas:s,depth,light,leg,report}) {
   // sliderCrank measures from bottom dead centre, our first stroke starts at the top.
   const mechanism = sliderCrank(s.angle+Math.PI,path.compression);
   const {roof,crown} = mechanism;
   const {rear,linkage,front} = runningGear(mechanism,fmt(s.deg+180),depth);
+  report?.({ gas:[255,(roof+crown)/2], source:[255,roof], sink:[255+55,roof-12], work:[255,230] });
   const degree = Math.round(s.deg)+"°";
   const inlet = s.inletLift>0, outlet = s.exhaustLift>0;
   const inletStatus = s.deg===0 ? "Opening" : inlet ? "Open" : "Shut";
@@ -4988,7 +4989,7 @@ function fourStrokeStage({path,gas:s,depth,light,leg}) {
       ${ignition(s,path.diesel,crown-roof)}
     </g></g>
     ${linkage}${front}
-    <g stroke="var(--edge)" stroke-width="1.5" fill="none">
+    <g class="note" stroke="var(--edge)" stroke-width="1.5" fill="none">
       <path d="M-124 40H-97L-69 ${portY(-22)}H${depth?-43:-49}M112 40H97L80 ${portY(33)}H${depth?62:71}"/>
       <path d="M-115 243H-82L-54 241M115 226H104L${depth?"93 205":"63 215"}"/>
     </g>
@@ -5135,12 +5136,13 @@ function runningGear(c, {flat,rim,throwRadius:r,spin,inertia,ground,hub,standY=-
 function callout(c,x,y,name,point,from) {
   const [u,v] = c.pt(point), side = x<255 ? 1 : -1, wide = name.length*8.6;
   const start = from ? [x+side*wide/2,from==="below" ? y+6 : y-17] : [x+side*(wide+9),y-5];
-  return `<g pointer-events="none">${label(x,y,name,soft,17,side>0 ? "start" : "end")}
+  return `<g class="note" pointer-events="none">${label(x,y,name,soft,17,side>0 ? "start" : "end")}
     <path d="M${start.join(" ")}L${u} ${v}" fill="none" stroke="${soft}" stroke-width="1.5" stroke-dasharray="3 4"/>${c.pin(point,3)}</g>`;
 }
 // The same drawing for the page, which has no camera in Flat.
 function stageOf(space,frame) {
-  const {model,notes,labels,description} = space(frame);
+  const {c,model,notes,labels,description,spots} = space(frame);
+  frame.report?.(spots,c.pt);
   return `<g stroke-linecap="round" stroke-linejoin="round"><desc id="heat-description">${description}.</desc>${model}${notes}
     <g class="machine-labels">${labels.map(([value,tone],i) => label(i%2 ? 497 : 13,i<2 ? 22 : 304,value,tone,19,i%2 ? "end" : "start")).join("")}</g></g>`;
 }
@@ -5234,7 +5236,9 @@ function gammaSpace(f) {
     [[0,middle,0],feet+burner+tubeParts+link([wrist,middle,0],Math.PI+g.angle+lead,middle,hot)],[[0,front,0],pipe+power]])}${handle}</g>`;
   const rpm = Math.round(g.rpm)+" rpm";
   const notes = callout(c,13,96,"Air pipe",[port-5,y,(low[2]+high[2])/2])+callout(c,13,flat ? 128 : 126,"Displacer",[near+24,middle,body-4]);
-  return { c, model, notes, labels:[["Power piston · "+path.cold+" K",cold],["Flywheel · "+rpm,ink],["Hot end · "+path.hot+" K",hot],["Displacer lead · "+path.lead+"°",ink]],
+  const spots = { hot:[hotSpot,middle,0], cold:[coldSpot,middle,0], power:along((crown+head)/2), regenerator:[(near+far)/2,middle,0],
+    source:[lamp,middle,ground+34], sink:[right,middle,-displacerBore], work:[0,4,0] };
+  return { c, model, notes, spots, labels:[["Power piston · "+path.cold+" K",cold],["Flywheel · "+rpm,ink],["Hot end · "+path.hot+" K",hot],["Displacer lead · "+path.lead+"°",ink]],
     description:`Gamma Stirling engine. Displacer leads the power piston by ${path.lead}°. One shared flywheel at ${rpm}. Hot end ${path.hot} K, cold end ${path.cold} K` };
 }
 // From the cold face of the displacer to its wrist pin.
@@ -5420,7 +5424,13 @@ function pancakeSpace(f) {
   const rpm = Math.round(g.rpm)+" rpm";
   const notes = flat ? callout(c,497,132,"Power piston",[0,middle+bore,head+14])+callout(c,13,176,"Displacer",spot(cuts[0],displacer-48,(low+high)/2))
     : callout(c,13,118,"Power piston",[0,middle+bore,head+14])+(cuts.length ? callout(c,497,222,"Displacer",spot(cuts[0],displacer-48,(low+high)/2)) : "");
-  return { c, model, notes, labels:[["Displacer lead · "+path.lead+"°",ink],["Flywheel · "+rpm,ink],["Hot plate · "+path.hot+" K",hot],["Cold plate · "+path.cold+" K",cold]],
+  // Point at the air where the chamber is cut open, and at its rim from behind.
+  // Notes on the left point at the cut that is further left on the page.
+  const across = (cuts.length ? cuts : [bearing-.6,bearing+.6]).map(a => [c.pt(spot(a,chamber,0))[0],a]).sort((p,q) => p[0]-q[0]).map(([,a]) => a);
+  const seen = (R,z,right) => spot(across.at(right ? -1 : 0),cuts.length ? R : chamber,z);
+  const spots = { hot:seen(52,(floor+low)/2), cold:seen(66,(high+roof)/2), power:[0,middle,(head+3+xp-crown)/2], regenerator:seen(displacer-32,(low+high)/2),
+    source:seen(chamber-12,(base+floor)/2), sink:seen(chamber-12,(roof+top)/2,true), work:[0,4,0] };
+  return { c, model, notes, spots, labels:[["Displacer lead · "+path.lead+"°",ink],["Flywheel · "+rpm,ink],["Hot plate · "+path.hot+" K",hot],["Cold plate · "+path.cold+" K",cold]],
     description:`Pancake Stirling engine. Hot plate ${path.hot} K below, cold plate ${path.cold} K above. Displacer leads the power piston by ${path.lead}°. Flywheel at ${rpm}` };
 }
 
@@ -5528,7 +5538,10 @@ function syringeSpace(f) {
   const rpm = Math.round(g.rpm)+" rpm";
   const notes = callout(c,13,flat ? 66 : 122,"Steel wool",[bend,flat ? b-26 : middle,flat ? 0 : 8],"below")+
     (flat ? callout(c,13,268,"Flame",[lamp-12,front+13,0],"above") : "");
-  return { c, model, notes, labels:[["Cold syringe · "+path.cold+" K",cold],["Flywheel · "+rpm,ink],["Hot syringe · "+path.hot+" K",hot],["Hot piston lead · "+path.lead+"°",ink]],
+  const face = travel => -rod-r+2*r*travel-plunger;
+  const spots = { hot:[(closed+face(g.displacer))/2,front,0], cold:[(closed+face(g.power))/2,behind,0], regenerator:[bend,middle,0],
+    source:[lamp,front,ground+34], sink:[closed+40,behind,0], work:[0,4,0] };
+  return { c, model, notes, spots, labels:[["Cold syringe · "+path.cold+" K",cold],["Flywheel · "+rpm,ink],["Hot syringe · "+path.hot+" K",hot],["Hot piston lead · "+path.lead+"°",ink]],
     description:`Stirling engine made of two glass syringes. Hot syringe ${path.hot} K, cold syringe ${path.cold} K. The hot piston leads by ${path.lead}°. Flywheel at ${rpm}` };
 }
 const syringeStage = frame => stageOf(syringeSpace,{...frame,camera:undefined});
@@ -7568,6 +7581,8 @@ function stirlingStage(frame) {
     ${cylinder(cam,yoke,coldTravel,1,toCold ? width : 0,complete ? 0 : [0,1,-1,-1][leg],driven,cool)}
     ${driven ? camDrive(frame,cam,hotTravel,coldTravel,yoke,head+piston,spacing) : ""}
 `;
+  frame.report?.({ hot:[head+9,yoke,-spacing], cold:[head+9,yoke,spacing], regenerator:[head-37,yoke,0], work:driven ? [0,0,0] :
+    [head+(leg===1 || leg===2 ? coldTravel : hotTravel)+piston/2,yoke,leg===1 || leg===2 ? spacing : -spacing] },point => cam.point(...point));
   const body = camera ? benchFrame(cam,model,[
     [head-37,yoke,spacing], [head-37,yoke,-spacing], [head-52,yoke,0],
     ...[-1,1].flatMap(side=>[[head,yoke,side*spacing,bore],
@@ -7579,7 +7594,7 @@ function stirlingStage(frame) {
     ["Stored · "+stored,ink], [title+" · "+amount,colour],
   ]) : model + `    ${label(79,18,"Regenerator")}
     ${label(79,42,stored,ink,19)}
-    ${line(`M${rx-34} 51V${ry}H${rx-22}`,soft,1.5)}
+    ${line(`M${rx-34} 51V${ry}H${rx-22}`,soft,1.5,'class="note"')}
     ${label(164,66,"Cold · "+path.cold+" K",cold,19)}
     ${label(143,depth ? 305 : 286,"Hot · "+path.hot+" K",hot,19)}
     ${label(driven ? 244 : 401,driven ? 18 : 79,title,colour)}
@@ -7857,7 +7872,7 @@ function unit(active, i, name, x, y, box, body, colour) {
     ${on ? `<rect class="stage-band" x="${left+2}" y="${top+2}" width="${w-4}" height="${h-4}" rx="8" fill="${colour}" opacity=".1"/>` : ""}
     ${body}
     <g font-weight="${on ? 600 : 400}">${text(x, y, name, on ? colour : ink, 19)}</g>
-    ${on ? `<path d="M${x - 14} ${y + 7}h28" stroke="${colour}" stroke-width="3" stroke-linecap="round"/>` : ""}
+    ${on ? `<path d="M${x - 14} ${y + 7}h28" class="note" stroke="${colour}" stroke-width="3" stroke-linecap="round"/>` : ""}
     <rect x="${left}" y="${top}" width="${w}" height="${h}" fill="transparent"/>
   </g>`;
 }
@@ -8416,7 +8431,7 @@ const fmt = x => Number(x.toFixed(3));
 const text = (x, y, label, colour = soft, size = 18) =>
   `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}">${label}</text>`;
 
-function crank({ path, gas, t, leg, kind, depth, light }) {
+function crank({ path, gas, t, leg, kind, depth, light, report }) {
   const degrees = fmt(gas.angle * 180 / Math.PI);
   const position = sliderCrank(gas.angle, path.compression);
   const { rear, linkage, front } = runningGear(position, degrees, depth, path.inertia);
@@ -8424,6 +8439,8 @@ function crank({ path, gas, t, leg, kind, depth, light }) {
   const r = mechanism.bore + mechanism.wall;
   const head = fmt(roof - 4 - (depth ? r/2 : 0));
   const charge = fmt((roof+crown)/2 + (depth ? mechanism.bore/2 : 0));
+  const air = (roof+crown)/2;
+  report?.({ gas:[255,air], source:[255,roof], sink:[255+mechanism.bore,air], work:[255,mechanism.axis] });
   const complete = t === 4;
   const direction = complete ? 0 : leg === 1 ? 1 : leg === 3 ? -1 : 0;
   const colour = direction > 0 ? warm : direction < 0 ? cool : soft;
@@ -8435,7 +8452,7 @@ function crank({ path, gas, t, leg, kind, depth, light }) {
   const workColour = fixed || complete ? ink : leg === 0 ? cool : warm;
   return `<g transform="translate(255 0)" text-anchor="middle">
     <desc id="heat-description">${title}, ${q}. Work ${exchange}. Flywheel at ${Math.round(gas.rpm)} rpm.</desc>
-    <g stroke="var(--edge)" stroke-width="1.5" fill="none">
+    <g class="note" stroke="var(--edge)" stroke-width="1.5" fill="none">
       <path d="M-123 54H-88L-65 ${head}H${depth ? -36 : -41}"/>
       <path d="M123 54H87L66 ${charge}H${depth ? 51 : 41}"/>
       <path d="M-115 226H-82L-53 241"/>
@@ -9137,7 +9154,7 @@ const { stroke } = module76;
 const turn=2*Math.PI;
 function callout(c,x,title,point) {
   const [u,v]=c.pt(point);
-  return `<g pointer-events="none">${label(x,22,title,soft,17)}
+  return `<g class="note" pointer-events="none">${label(x,22,title,soft,17)}
     <path d="M${x} 30L${u} ${v}" fill="none" stroke="${soft}" stroke-width="1.5" stroke-dasharray="3 4"/>
     ${c.pin(point,3)}</g>`;
 }
@@ -9204,7 +9221,8 @@ function ideal(f) {
     const arm=[[x+14,y,z],[u,y,z],[u,y,0],[u,0,0]];
     model+=line(track,col,5)+line(track,paper,2)+line(arm,paper,8)+line(arm,ink,4)+pin([u,0,0],4,col);
   }
-  return {c,model,notes:callout(c,255,"Regenerator",[-289,y,0]),labels:[["Hot · "+p.hot+" K",hot],["Cold · "+p.cold+" K",cold],
+  const spots={hot:[head+9,y,-48],cold:[head+9,y,48],regenerator:[-289,y,0],work:driven?[0,0,0]:[head+total*(leg===1||leg===2?share:1-share)+7,y,leg===1||leg===2?48:-48]};
+  return {c,model,spots,notes:callout(c,255,"Regenerator",[-289,y,0]),labels:[["Hot · "+p.hot+" K",hot],["Cold · "+p.cold+" K",cold],
     ["Stored · "+g.stored.toFixed(1)+" kJ/kg"],[driven ? Math.round(g.rpm)+" rpm" : g.T.toFixed(1)+" K"]]};
 }
 
@@ -9278,7 +9296,8 @@ function pistonSpace(f,four) {
         (sign>0?c.arrow(top,bottom,col):c.arrow(bottom,top,col));
     }
   }
-  return {c,model,labels:[],notes,description:degrees+"°. "+(g.phase??f.kind)+". "+Math.round(g.T)+" K"};
+  const spots={gas:[0,0,-(roof+crown)/2],source:[0,0,-roof],sink:four?[60,0,12-roof]:[bore,0,-(roof+crown)/2],work:[0,wheelY,-axis]};
+  return {c,model,spots,labels:[],notes,description:degrees+"°. "+(g.phase??f.kind)+". "+Math.round(g.T)+" K"};
 }
 
 return {stirlingSpace, pistonSpace};
@@ -9653,7 +9672,8 @@ function spatial(demo,frame,movable=false) {
     brayton:plantSpace, rankine:plantSpace, refrigeration:plantSpace,
     vortex:vortexSpace, "staged-combustion":rocketSpace,
   }[demo.name] ?? gasSpace;
-  const {c,model,labels,description,notes:extra=""}=render(frame,movable);
+  const {c,model,labels,description,spots,notes:extra=""}=render(frame,movable);
+  frame.report?.(spots,c.pt);
   const notes=labels.map(([value,tone],i)=>label(i%2?497:13,i<2?22:304,value,tone,19,i%2?"end":"start")).join("");
   return {c,svg:`<g class="orbit-model" stroke-linecap="round" stroke-linejoin="round">
     <desc id="heat-description">${demo.title.replaceAll("&","&amp;")}. ${description??labels.map(v=>v[0]).join(". ")}</desc>

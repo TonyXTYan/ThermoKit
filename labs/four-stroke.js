@@ -66,11 +66,12 @@ export function detail(s,path) {
   </g>`;
 }
 
-export function fourStrokeStage({path,gas:s,depth,light,leg}) {
+export function fourStrokeStage({path,gas:s,depth,light,leg,report}) {
   // sliderCrank measures from bottom dead centre, our first stroke starts at the top.
   const mechanism = sliderCrank(s.angle+Math.PI,path.compression);
   const {roof,crown} = mechanism;
   const {rear,linkage,front} = runningGear(mechanism,fmt(s.deg+180),depth);
+  report?.({ gas:[255,(roof+crown)/2], source:[255,roof], sink:[255+55,roof-12], work:[255,230] });
   const degree = Math.round(s.deg)+"°";
   const inlet = s.inletLift>0, outlet = s.exhaustLift>0;
   const inletStatus = s.deg===0 ? "Opening" : inlet ? "Open" : "Shut";
@@ -90,7 +91,7 @@ export function fourStrokeStage({path,gas:s,depth,light,leg}) {
       ${ignition(s,path.diesel,crown-roof)}
     </g></g>
     ${linkage}${front}
-    <g stroke="var(--edge)" stroke-width="1.5" fill="none">
+    <g class="note" stroke="var(--edge)" stroke-width="1.5" fill="none">
       <path d="M-124 40H-97L-69 ${portY(-22)}H${depth?-43:-49}M112 40H97L80 ${portY(33)}H${depth?62:71}"/>
       <path d="M-115 243H-82L-54 241M115 226H104L${depth?"93 205":"63 215"}"/>
     </g>

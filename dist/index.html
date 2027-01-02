@@ -103,6 +103,9 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 :is(#phases,#projection,#drive) button+button { margin-left:-1px }
 #loop { padding:0 8px }
 #pace { width:auto; flex:none; height:36px; min-height:36px; padding:0 6px; font-size:14px; background:var(--paper) }
+#label-choice { display:inline-flex; align-items:center; gap:6px; font-size:14px; color:var(--soft) }
+#label-choice[hidden] { display:none }
+#labels { width:auto; padding:0 6px; color:var(--ink) }
 #loop[aria-pressed=true] { background:var(--trough); border-color:var(--ink); color:var(--ink) }
 .machine #readings [data-symbol=T] em::before { display:none }
 .machine #compare h2:not(:first-child) { margin-top:18px }
@@ -856,6 +859,7 @@ html:has(#gallery[open]) .stage * { animation-play-state:paused }
           <button id="cycle-panel">Turbine cycle</button><button id="burner-panel">Burner</button>
         </div>
         <a id="related" hidden>Four-stroke</a>
+        <label id="label-choice" hidden>Labels <select id="labels"></select></label>
         <button id="motion"></button>
         <button id="resample" title="Restart with a different random seed" hidden>New sample</button>
         <button id="reset">Reset</button>
@@ -6642,11 +6646,12 @@ function detail(s,path) {
   </g>`;
 }
 
-function fourStrokeStage({path,gas:s,depth,light,leg}) {
+function fourStrokeStage({path,gas:s,depth,light,leg,report}) {
   // sliderCrank measures from bottom dead centre, our first stroke starts at the top.
   const mechanism = sliderCrank(s.angle+Math.PI,path.compression);
   const {roof,crown} = mechanism;
   const {rear,linkage,front} = runningGear(mechanism,fmt(s.deg+180),depth);
+  report?.({ gas:[255,(roof+crown)/2], source:[255,roof], sink:[255+55,roof-12], work:[255,230] });
   const degree = Math.round(s.deg)+"°";
   const inlet = s.inletLift>0, outlet = s.exhaustLift>0;
   const inletStatus = s.deg===0 ? "Opening" : inlet ? "Open" : "Shut";
@@ -6666,7 +6671,7 @@ function fourStrokeStage({path,gas:s,depth,light,leg}) {
       ${ignition(s,path.diesel,crown-roof)}
     </g></g>
     ${linkage}${front}
-    <g stroke="var(--edge)" stroke-width="1.5" fill="none">
+    <g class="note" stroke="var(--edge)" stroke-width="1.5" fill="none">
       <path d="M-124 40H-97L-69 ${portY(-22)}H${depth?-43:-49}M112 40H97L80 ${portY(33)}H${depth?62:71}"/>
       <path d="M-115 243H-82L-54 241M115 226H104L${depth?"93 205":"63 215"}"/>
     </g>
@@ -6813,12 +6818,13 @@ function runningGear(c, {flat,rim,throwRadius:r,spin,inertia,ground,hub,standY=-
 function callout(c,x,y,name,point,from) {
   const [u,v] = c.pt(point), side = x<255 ? 1 : -1, wide = name.length*8.6;
   const start = from ? [x+side*wide/2,from==="below" ? y+6 : y-17] : [x+side*(wide+9),y-5];
-  return `<g pointer-events="none">${label(x,y,name,soft,17,side>0 ? "start" : "end")}
+  return `<g class="note" pointer-events="none">${label(x,y,name,soft,17,side>0 ? "start" : "end")}
     <path d="M${start.join(" ")}L${u} ${v}" fill="none" stroke="${soft}" stroke-width="1.5" stroke-dasharray="3 4"/>${c.pin(point,3)}</g>`;
 }
 // The same drawing for the page, which has no camera in Flat.
 function stageOf(space,frame) {
-  const {model,notes,labels,description} = space(frame);
+  const {c,model,notes,labels,description,spots} = space(frame);
+  frame.report?.(spots,c.pt);
   return `<g stroke-linecap="round" stroke-linejoin="round"><desc id="heat-description">${description}.</desc>${model}${notes}
     <g class="machine-labels">${labels.map(([value,tone],i) => label(i%2 ? 497 : 13,i<2 ? 22 : 304,value,tone,19,i%2 ? "end" : "start")).join("")}</g></g>`;
 }
@@ -6912,7 +6918,9 @@ function gammaSpace(f) {
     [[0,middle,0],feet+burner+tubeParts+link([wrist,middle,0],Math.PI+g.angle+lead,middle,hot)],[[0,front,0],pipe+power]])}${handle}</g>`;
   const rpm = Math.round(g.rpm)+" rpm";
   const notes = callout(c,13,96,"Air pipe",[port-5,y,(low[2]+high[2])/2])+callout(c,13,flat ? 128 : 126,"Displacer",[near+24,middle,body-4]);
-  return { c, model, notes, labels:[["Power piston · "+path.cold+" K",cold],["Flywheel · "+rpm,ink],["Hot end · "+path.hot+" K",hot],["Displacer lead · "+path.lead+"°",ink]],
+  const spots = { hot:[hotSpot,middle,0], cold:[coldSpot,middle,0], power:along((crown+head)/2), regenerator:[(near+far)/2,middle,0],
+    source:[lamp,middle,ground+34], sink:[right,middle,-displacerBore], work:[0,4,0] };
+  return { c, model, notes, spots, labels:[["Power piston · "+path.cold+" K",cold],["Flywheel · "+rpm,ink],["Hot end · "+path.hot+" K",hot],["Displacer lead · "+path.lead+"°",ink]],
     description:`Gamma Stirling engine. Displacer leads the power piston by ${path.lead}°. One shared flywheel at ${rpm}. Hot end ${path.hot} K, cold end ${path.cold} K` };
 }
 // From the cold face of the displacer to its wrist pin.
@@ -7098,7 +7106,13 @@ function pancakeSpace(f) {
   const rpm = Math.round(g.rpm)+" rpm";
   const notes = flat ? callout(c,497,132,"Power piston",[0,middle+bore,head+14])+callout(c,13,176,"Displacer",spot(cuts[0],displacer-48,(low+high)/2))
     : callout(c,13,118,"Power piston",[0,middle+bore,head+14])+(cuts.length ? callout(c,497,222,"Displacer",spot(cuts[0],displacer-48,(low+high)/2)) : "");
-  return { c, model, notes, labels:[["Displacer lead · "+path.lead+"°",ink],["Flywheel · "+rpm,ink],["Hot plate · "+path.hot+" K",hot],["Cold plate · "+path.cold+" K",cold]],
+  // Point at the air where the chamber is cut open, and at its rim from behind.
+  // Notes on the left point at the cut that is further left on the page.
+  const across = (cuts.length ? cuts : [bearing-.6,bearing+.6]).map(a => [c.pt(spot(a,chamber,0))[0],a]).sort((p,q) => p[0]-q[0]).map(([,a]) => a);
+  const seen = (R,z,right) => spot(across.at(right ? -1 : 0),cuts.length ? R : chamber,z);
+  const spots = { hot:seen(52,(floor+low)/2), cold:seen(66,(high+roof)/2), power:[0,middle,(head+3+xp-crown)/2], regenerator:seen(displacer-32,(low+high)/2),
+    source:seen(chamber-12,(base+floor)/2), sink:seen(chamber-12,(roof+top)/2,true), work:[0,4,0] };
+  return { c, model, notes, spots, labels:[["Displacer lead · "+path.lead+"°",ink],["Flywheel · "+rpm,ink],["Hot plate · "+path.hot+" K",hot],["Cold plate · "+path.cold+" K",cold]],
     description:`Pancake Stirling engine. Hot plate ${path.hot} K below, cold plate ${path.cold} K above. Displacer leads the power piston by ${path.lead}°. Flywheel at ${rpm}` };
 }
 
@@ -7206,7 +7220,10 @@ function syringeSpace(f) {
   const rpm = Math.round(g.rpm)+" rpm";
   const notes = callout(c,13,flat ? 66 : 122,"Steel wool",[bend,flat ? b-26 : middle,flat ? 0 : 8],"below")+
     (flat ? callout(c,13,268,"Flame",[lamp-12,front+13,0],"above") : "");
-  return { c, model, notes, labels:[["Cold syringe · "+path.cold+" K",cold],["Flywheel · "+rpm,ink],["Hot syringe · "+path.hot+" K",hot],["Hot piston lead · "+path.lead+"°",ink]],
+  const face = travel => -rod-r+2*r*travel-plunger;
+  const spots = { hot:[(closed+face(g.displacer))/2,front,0], cold:[(closed+face(g.power))/2,behind,0], regenerator:[bend,middle,0],
+    source:[lamp,front,ground+34], sink:[closed+40,behind,0], work:[0,4,0] };
+  return { c, model, notes, spots, labels:[["Cold syringe · "+path.cold+" K",cold],["Flywheel · "+rpm,ink],["Hot syringe · "+path.hot+" K",hot],["Hot piston lead · "+path.lead+"°",ink]],
     description:`Stirling engine made of two glass syringes. Hot syringe ${path.hot} K, cold syringe ${path.cold} K. The hot piston leads by ${path.lead}°. Flywheel at ${rpm}` };
 }
 const syringeStage = frame => stageOf(syringeSpace,{...frame,camera:undefined});
@@ -9246,6 +9263,8 @@ function stirlingStage(frame) {
     ${cylinder(cam,yoke,coldTravel,1,toCold ? width : 0,complete ? 0 : [0,1,-1,-1][leg],driven,cool)}
     ${driven ? camDrive(frame,cam,hotTravel,coldTravel,yoke,head+piston,spacing) : ""}
 `;
+  frame.report?.({ hot:[head+9,yoke,-spacing], cold:[head+9,yoke,spacing], regenerator:[head-37,yoke,0], work:driven ? [0,0,0] :
+    [head+(leg===1 || leg===2 ? coldTravel : hotTravel)+piston/2,yoke,leg===1 || leg===2 ? spacing : -spacing] },point => cam.point(...point));
   const body = camera ? benchFrame(cam,model,[
     [head-37,yoke,spacing], [head-37,yoke,-spacing], [head-52,yoke,0],
     ...[-1,1].flatMap(side=>[[head,yoke,side*spacing,bore],
@@ -9257,7 +9276,7 @@ function stirlingStage(frame) {
     ["Stored · "+stored,ink], [title+" · "+amount,colour],
   ]) : model + `    ${label(79,18,"Regenerator")}
     ${label(79,42,stored,ink,19)}
-    ${line(`M${rx-34} 51V${ry}H${rx-22}`,soft,1.5)}
+    ${line(`M${rx-34} 51V${ry}H${rx-22}`,soft,1.5,'class="note"')}
     ${label(164,66,"Cold · "+path.cold+" K",cold,19)}
     ${label(143,depth ? 305 : 286,"Hot · "+path.hot+" K",hot,19)}
     ${label(driven ? 244 : 401,driven ? 18 : 79,title,colour)}
@@ -9485,7 +9504,7 @@ function unit(active, i, name, x, y, box, body, colour) {
     ${on ? `<rect class="stage-band" x="${left+2}" y="${top+2}" width="${w-4}" height="${h-4}" rx="8" fill="${colour}" opacity=".1"/>` : ""}
     ${body}
     <g font-weight="${on ? 600 : 400}">${text(x, y, name, on ? colour : ink, 19)}</g>
-    ${on ? `<path d="M${x - 14} ${y + 7}h28" stroke="${colour}" stroke-width="3" stroke-linecap="round"/>` : ""}
+    ${on ? `<path d="M${x - 14} ${y + 7}h28" class="note" stroke="${colour}" stroke-width="3" stroke-linecap="round"/>` : ""}
     <rect x="${left}" y="${top}" width="${w}" height="${h}" fill="transparent"/>
   </g>`;
 }
@@ -10044,7 +10063,7 @@ const fmt = x => Number(x.toFixed(3));
 const text = (x, y, label, colour = soft, size = 18) =>
   `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}">${label}</text>`;
 
-function crank({ path, gas, t, leg, kind, depth, light }) {
+function crank({ path, gas, t, leg, kind, depth, light, report }) {
   const degrees = fmt(gas.angle * 180 / Math.PI);
   const position = sliderCrank(gas.angle, path.compression);
   const { rear, linkage, front } = runningGear(position, degrees, depth, path.inertia);
@@ -10052,6 +10071,8 @@ function crank({ path, gas, t, leg, kind, depth, light }) {
   const r = mechanism.bore + mechanism.wall;
   const head = fmt(roof - 4 - (depth ? r/2 : 0));
   const charge = fmt((roof+crown)/2 + (depth ? mechanism.bore/2 : 0));
+  const air = (roof+crown)/2;
+  report?.({ gas:[255,air], source:[255,roof], sink:[255+mechanism.bore,air], work:[255,mechanism.axis] });
   const complete = t === 4;
   const direction = complete ? 0 : leg === 1 ? 1 : leg === 3 ? -1 : 0;
   const colour = direction > 0 ? warm : direction < 0 ? cool : soft;
@@ -10063,7 +10084,7 @@ function crank({ path, gas, t, leg, kind, depth, light }) {
   const workColour = fixed || complete ? ink : leg === 0 ? cool : warm;
   return `<g transform="translate(255 0)" text-anchor="middle">
     <desc id="heat-description">${title}, ${q}. Work ${exchange}. Flywheel at ${Math.round(gas.rpm)} rpm.</desc>
-    <g stroke="var(--edge)" stroke-width="1.5" fill="none">
+    <g class="note" stroke="var(--edge)" stroke-width="1.5" fill="none">
       <path d="M-123 54H-88L-65 ${head}H${depth ? -36 : -41}"/>
       <path d="M123 54H87L66 ${charge}H${depth ? 51 : 41}"/>
       <path d="M-115 226H-82L-53 241"/>
@@ -10765,7 +10786,7 @@ const { stroke } = module83;
 const turn=2*Math.PI;
 function callout(c,x,title,point) {
   const [u,v]=c.pt(point);
-  return `<g pointer-events="none">${label(x,22,title,soft,17)}
+  return `<g class="note" pointer-events="none">${label(x,22,title,soft,17)}
     <path d="M${x} 30L${u} ${v}" fill="none" stroke="${soft}" stroke-width="1.5" stroke-dasharray="3 4"/>
     ${c.pin(point,3)}</g>`;
 }
@@ -10832,7 +10853,8 @@ function ideal(f) {
     const arm=[[x+14,y,z],[u,y,z],[u,y,0],[u,0,0]];
     model+=line(track,col,5)+line(track,paper,2)+line(arm,paper,8)+line(arm,ink,4)+pin([u,0,0],4,col);
   }
-  return {c,model,notes:callout(c,255,"Regenerator",[-289,y,0]),labels:[["Hot · "+p.hot+" K",hot],["Cold · "+p.cold+" K",cold],
+  const spots={hot:[head+9,y,-48],cold:[head+9,y,48],regenerator:[-289,y,0],work:driven?[0,0,0]:[head+total*(leg===1||leg===2?share:1-share)+7,y,leg===1||leg===2?48:-48]};
+  return {c,model,spots,notes:callout(c,255,"Regenerator",[-289,y,0]),labels:[["Hot · "+p.hot+" K",hot],["Cold · "+p.cold+" K",cold],
     ["Stored · "+g.stored.toFixed(1)+" kJ/kg"],[driven ? Math.round(g.rpm)+" rpm" : g.T.toFixed(1)+" K"]]};
 }
 
@@ -10906,7 +10928,8 @@ function pistonSpace(f,four) {
         (sign>0?c.arrow(top,bottom,col):c.arrow(bottom,top,col));
     }
   }
-  return {c,model,labels:[],notes,description:degrees+"°. "+(g.phase??f.kind)+". "+Math.round(g.T)+" K"};
+  const spots={gas:[0,0,-(roof+crown)/2],source:[0,0,-roof],sink:four?[60,0,12-roof]:[bore,0,-(roof+crown)/2],work:[0,wheelY,-axis]};
+  return {c,model,spots,labels:[],notes,description:degrees+"°. "+(g.phase??f.kind)+". "+Math.round(g.T)+" K"};
 }
 
 return {stirlingSpace, pistonSpace};
@@ -11281,7 +11304,8 @@ function spatial(demo,frame,movable=false) {
     brayton:plantSpace, rankine:plantSpace, refrigeration:plantSpace,
     vortex:vortexSpace, "staged-combustion":rocketSpace,
   }[demo.name] ?? gasSpace;
-  const {c,model,labels,description,notes:extra=""}=render(frame,movable);
+  const {c,model,labels,description,spots,notes:extra=""}=render(frame,movable);
+  frame.report?.(spots,c.pt);
   const notes=labels.map(([value,tone],i)=>label(i%2?497:13,i<2?22:304,value,tone,19,i%2?"end":"start")).join("");
   return {c,svg:`<g class="orbit-model" stroke-linecap="round" stroke-linejoin="round">
     <desc id="heat-description">${demo.title.replaceAll("&","&amp;")}. ${description??labels.map(v=>v[0]).join(". ")}</desc>
@@ -12067,6 +12091,8 @@ const systemGuides = {
     <p>In Isometric or Perspective, select Rotate. Drag away from the wheel or focus the diagram and use the arrow keys. Drag the flywheel of a crank engine itself to turn the crank. Turn Rotate off to keep that angle. Home and Reset view restore the initial camera.</p>
     <p>Each space stays at its reservoir temperature. Both have the same pressure, so P = R / (vₕ/Tₕ + v꜀/T꜀). The volumes are per kilogram of the whole charge. The displayed temperature is a mass-weighted mean. The power piston does work ∫P dv. The heat and volume changes overlap throughout a turn.</p>
     <p>The regenerator recovers a fraction of the enthalpy carried by the air between the spaces. The chamber walls have ideal thermal contact with the reservoirs. The model neglects pressure drops, rod volume and mechanical losses.</p>
+    <h3>Labels</h3>
+    <p>The Labels menu chooses what is written on the engine. Volumes gives the air in each space at this moment. Cold space leaves out the power cylinder, which has its own figure. Heat and work adds up from the start of the turn. Heat in comes from the hot side and Heat out goes to the cold side. Heat out can be negative for a while, when the cold air expands and takes in heat. Regenerator is the heat it holds above its lowest point in the turn. At the end of a turn, Heat in equals Work done plus Heat out.</p>
     <h3>Pancake engine</h3>
     <p>A pancake engine is a gamma engine made flat, so that it runs on a small difference in temperature. A hot drink under it or ice on top is enough for a real one. The chamber is wide, so that a large area of each plate meets the air. Its displacer is a loose disc. Air slips round its edge, from one plate to the other. The small power cylinder stands on the cold plate, right under the shaft, and is open to the cold air below it.</p>
     <p>A quarter of the chamber is cut away in Isometric and Perspective. Arrows there show which way the air goes. The power cylinder is in the middle of the plate, and its rod ends on the front of the wheel’s hub. The displacer rod comes up through the plate to one side, to a second crank behind the wheel. Flat shows the engine from the side, where both rods are in sight. Some engines have the two the other way round. In <a href="https://www.steamengine.com.au/stirling/models/low-temperature-stirling-engine-by-penn-clower">Penn Clower’s</a> the displacer rod is in the middle, which keeps the disc level more easily, and the power piston is at the edge. The model gives the same numbers for both. The angle between the two cranks is the displacer lead.</p>
@@ -12469,8 +12495,127 @@ const credits = `<h3>Physics</h3>
 
 return {guide, credits};
 })();
-// labs/app.js
+// labs/annotate.js
 const module110 = (() => {
+const { label, round, ink, soft, hot, cold } = module12;
+
+// What is written on the picture of an engine. Parts is what each drawing
+// writes itself. The other modes hide that and put up to four notes in the
+// corners, in reading order. A dashed line joins a note to its point.
+const names = { parts:"Parts", volumes:"Volumes", energy:"Heat and work", off:"Off" };
+const cylinders = ["stirling","engines","four-stroke"], loops = ["brayton","rankine","refrigeration"];
+const streams = ["combustion","ramjet","staged-combustion","vortex"]; // no cylinder, and no cycle of heat and work
+const labelModes = lab => (cylinders.includes(lab) ? ["parts","volumes","energy","off"] :
+  loops.includes(lab) ? ["parts","energy","off"] : streams.includes(lab) ? ["parts","off"] : []).map(key => [key,names[key]]);
+const labelMode = (lab, wanted) => labelModes(lab).some(([key]) => key===wanted) ? wanted : "parts";
+
+const figure = (x, digits) => x.toFixed(digits).replace(/^-(?=0(\.0*)?$)/,"").replace("-","−");
+const millilitres = (name, litres, tone, point, digits=0) => [`${name} · ${figure(1000*litres,digits)} mL`,tone,point];
+
+// Heat and work of a Stirling engine since the start of the turn, in joules.
+// Specific energy in kJ/kg times the charge in grams gives joules. In the ideal
+// cycle the hot reservoir supplies the first and the last of the four legs.
+function ledger(path, gas, leg) {
+  const m = path.charge ?? 1;
+  const supplied = gas.hotHeat ?? (leg===0 ? gas.Q : path.states[1].Q+(leg===3 ? gas.Q-path.states[3].Q : 0));
+  return { heatIn:m*supplied, heatOut:m*(supplied-gas.Q), work:m*gas.W, held:m*(gas.inventory ?? gas.stored) };
+}
+// The air in each space, in litres. A gamma engine has a power cylinder beside
+// the two spaces of its displacer. In an alpha engine the cold piston does both.
+function spaces(path, gas, leg) {
+  const m = path.charge ?? 1, all = m*gas.v;
+  if (gas.vHot===undefined) {
+    const f = (gas.progress ?? leg)-leg, share = [0,f,1,1-f][leg];
+    return { hot:all*(1-share), cold:all*share, power:0, all };
+  }
+  // The air that the model counts in the power cylinder has the cold temperature.
+  const power = path.drive==="syringes" ? 0 : m*gas.powerMass*.287*path.cold/gas.P;
+  return { hot:m*gas.vHot, cold:m*gas.vCold-power, power, all };
+}
+
+function stirlingNotes({path,gas,leg}, at) {
+  const small = path.charge<.5, v = spaces(path,gas,leg), e = ledger(path,gas,leg), syringes = path.drive==="syringes";
+  const air = (name,x,tone,point) => millilitres(name,x,tone,point,small ? 1 : 0);
+  const energy = (name,x,tone,point) => [`${name} · ${small ? figure(1000*x,1)+" mJ" : figure(x,1)+" J"}`,tone,point];
+  const volumes = {
+    hot:air(syringes ? "Hot syringe" : "Hot space",v.hot,hot,at.hot), all:air("Total",v.all,ink),
+    cold:air(syringes ? "Cold syringe and tube" : "Cold space",v.cold,cold,at.cold), power:air("Power cylinder",v.power,cold,at.power),
+  };
+  const turn = {
+    in:energy("Heat in",e.heatIn,hot,at.source ?? at.hot), out:energy("Heat out",e.heatOut,cold,at.sink ?? at.cold),
+    work:energy("Work done",e.work,ink,at.work), held:energy("Regenerator",e.held,ink,at.regenerator),
+  };
+  const order = path.drive==="gamma" || path.drive==="pancake" ? ["held","work","in","out"] : ["out","work","in","held"];
+  // From the corner that is left, a line to the matrix would cross the engine.
+  if (order.at(-1)==="held") turn.held.pop();
+  const pick = (notes,order) => order.map(key => notes[key]);
+  return {
+    volumes:pick(volumes,{gamma:["power","all","hot","cold"],pancake:["cold","power","hot","all"]}[path.drive] ?? ["cold","all","hot"]),
+    energy:pick(turn,order),
+  };
+}
+
+function pistonNotes({path,gas,leg}, at) {
+  const [least,most] = path.clearance ? [path.clearance,path.full] : [path.states[2].V<path.states[1].V ? path.states[2].V : path.states[1].V,path.states[0].V];
+  const four = path.clearance!==undefined;
+  // Otto and Diesel cycles take in all their heat on the second leg. The
+  // four-stroke model loses energy when the exhaust valve opens at 540°.
+  const given = four || leg<2 ? Math.max(0,gas.Q) : path.heat;
+  const lost = four ? gas.deg<540 ? 0 : path.rejected : given-gas.Q;
+  const joules = (name,x,tone,point) => [`${name} · ${figure(x,1)} J`,tone,point];
+  return {
+    volumes:[millilitres("Cylinder",gas.V,ink,at.gas),null,millilitres("Smallest",least,soft),millilitres("Largest",most,soft)],
+    energy:[joules("Heat in",given,hot,at.source),joules(four ? "Lost in exhaust" : "Heat out",lost,cold,at.sink),null,joules("Work done",gas.W,ink,at.work)],
+  };
+}
+
+// Totals round a steady loop, per kilogram. Add up the legs of each sign.
+function loopTotals({states}) {
+  const sum = (key,sign) => states.slice(1).reduce((a,s,i) => a+Math.max(0,sign*(s[key]-states[i][key])),0);
+  return { heatIn:sum("Q",1), heatOut:sum("Q",-1), workOut:sum("W",1), workIn:sum("W",-1) };
+}
+function loopNotes({path}) {
+  const fridge = path.cycle==="refrigeration"; // takes in heat where it is cold
+  const e = loopTotals(path), each = (name,x,tone) => [`${name} · ${figure(x,1)} kJ/kg`,tone];
+  return { energy:[each("Work in",e.workIn,ink),e.workOut ? each("Work out",e.workOut,ink) : null,each("Heat in",e.heatIn,fridge ? cold : hot),each("Heat out",e.heatOut,fridge ? hot : cold)] };
+}
+
+// What goes with the writing: lines to the labels, gauges and bars. In a flat
+// plant, which names each unit in a title, the band behind a unit and its name.
+const hidden = ["text",".note",".clearance",".heat-input",".jet-readings",".outlet-temperature",".plant-unit>title~.stage-band"]
+  .map(part => ".unlabelled "+part).join()+"{display:none}";
+
+function corners(notes, at) {
+  return `<g class="corner-notes" pointer-events="none">${notes.map((note,i) => {
+    if (!note) return "";
+    const [text,tone,point] = note, right = i%2, top = i<2;
+    let line = "";
+    if (point) {
+      const [u,v] = at(point).map(round), x = right ? 430 : 80;
+      line = `<path d="M${x} ${top ? 30 : 286}L${u} ${v}" fill="none" stroke="${soft}" stroke-width="1.5" stroke-dasharray="3 4"/>
+        <circle cx="${u}" cy="${v}" r="3.5" fill="${tone}" stroke="${ink}" stroke-width="1.4"/>`;
+    }
+    return line+label(right ? 497 : 13,top ? 22 : 304,text,tone,19,right ? "end" : "start");
+  }).join("")}</g>`;
+}
+
+// `spots` are the points of this drawing and `at` takes one to the page. The
+// style goes with the picture, so that a saved SVG looks the same.
+function annotate(svg, lab, frame, wanted, spots = {}, at = p => p) {
+  const mode = labelMode(lab,wanted);
+  if (mode==="parts") return svg;
+  const bare = `<g class="unlabelled"><style>${hidden}</style>${svg}</g>`;
+  if (mode==="off") return bare;
+  const notes = lab==="stirling" ? stirlingNotes(frame,spots) : cylinders.includes(lab) ? pistonNotes(frame,spots) : loopNotes(frame);
+  // The flat plants fill the picture, so leave room for the corners.
+  const room = loops.includes(lab) && !frame.camera ? `<g transform="translate(36 22) scale(.86)">${bare}</g>` : bare;
+  return room+corners(notes[mode],at);
+}
+
+return {labelModes, labelMode, ledger, spaces, loopTotals, corners, annotate};
+})();
+// labs/app.js
+const module111 = (() => {
 const { installWorkbench, readingRoles } = module0;
 const { outletLiquid } = module1;
 const { settingsLink } = module5;
@@ -12499,6 +12644,7 @@ const { guide, credits } = module109;
 const { cameraState, projectionCamera } = module12;
 const { cranked, tabletop } = module10;
 const { spatial } = module99;
+const { annotate, labelModes, labelMode } = module110;
 
 const $ = selector => document.querySelector(selector);
 const icons = {
@@ -12528,7 +12674,7 @@ const stage = $("#stage");
 const modal = $("#details");
 const gallery = $("#gallery");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-let depth = true, camera, scene;
+let depth = true, camera, scene, labelling = "parts"; // what is written on the engines
 // Keep the camera for other labs when visiting the two fixed contact views.
 const rotating = () => !demo.stats && demo !== temperature && !!camera?.free;
 function projection() {
@@ -12670,6 +12816,7 @@ function openLab() {
     camera = depth && (perspective || free || options.has("yaw") || options.has("pitch"))
       ? cameraState(options.get("yaw"), options.get("pitch"), perspective, free) : undefined;
   }
+  if (options.has("labels")) labelling = options.get("labels");
   if (demo.name === "lattice" && options.has("grid")) {
     run.frame.restore(options.get("grid"),Number(options.get("origin")),Number(options.get("epoch")));
   }
@@ -12720,6 +12867,10 @@ function present(plots, showPlot) {
   $("main").classList.toggle("inspect", !!demo.inspect);
   $("#loop").hidden = !hasPath() || !!run.recording;
   $("#pace").hidden = demo.name !== "stirling";
+  const modes = labelModes(demo.name);
+  $("#label-choice").hidden = !modes.length;
+  $("#labels").innerHTML = modes.map(([value,name]) => `<option value="${value}">${name}</option>`).join("");
+  $("#labels").value = labelMode(demo.name,labelling);
   $("#live").hidden = $("#record-bar").hidden = !run.recording;
   $("#leg").hidden = !!run.recording;
   $("#scenarios").hidden = demo !== temperature;
@@ -13281,12 +13432,14 @@ function drawStage(f) {
   const projectedView = demo === temperature ? f.gas.dim === 3 : depth;
   const viewCamera = projectionCamera(projectedView, demo === temperature ? undefined : camera);
   stage.dataset.view = viewCamera?.perspective ? "3d" : projectedView ? "depth" : "flat";
+  let spots, at;
   const frame = { ...f, params:run.params, plot, depth:projectedView, camera:viewCamera, front: !projectedView,
-    light:stage.dataset.theme==="light", flights };
+    light:stage.dataset.theme==="light", flights, report:(points,place) => { spots = points; at = place; } };
   const movable = stage.classList.contains("free");
   const projected = frame.camera && spatial(demo,frame,movable);
   scene = projected?.c;
-  stage.innerHTML = projected?.svg ?? demo.pictures.stage(frame,movable);
+  const drawing = projected?.svg ?? demo.pictures.stage(frame,movable);
+  stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at);
 }
 
 function render() {
@@ -13471,6 +13624,10 @@ for (const button of document.querySelectorAll("#projection button")) {
     setProjection(depth && (camera || perspective) ? cameraState(camera?.yaw,camera?.pitch,perspective,camera?.free) : undefined);
   };
 }
+$("#labels").onchange = event => {
+  labelling = event.target.value;
+  render();
+};
 $("#rotate").onclick = () => setProjection(cameraState(camera?.yaw,camera?.pitch,!!camera?.perspective,!camera?.free));
 function rotate(yaw=0,pitch=0) {
   camera = cameraState(yaw,pitch,camera.perspective,true);
@@ -13747,6 +13904,7 @@ $("#share").onclick = () => {
     for (const [key,value] of Object.entries(run.frame.snapshot)) params.set(key,value);
   }
   if (!demo.stats && demo !== temperature) params.set("depth", camera?.perspective ? "3d" : depth ? "on" : "flat");
+  if (labelMode(demo.name,labelling) !== "parts") params.set("labels", labelling);
   if (!demo.stats && demo !== temperature && camera) {
     params.set("rotate",camera.free?"on":"off");
     params.set("yaw", camera.yaw);

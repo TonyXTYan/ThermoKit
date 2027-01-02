@@ -12,7 +12,7 @@ import { stroke } from "./cams.js";
 const turn=2*Math.PI;
 function callout(c,x,title,point) {
   const [u,v]=c.pt(point);
-  return `<g pointer-events="none">${label(x,22,title,soft,17)}
+  return `<g class="note" pointer-events="none">${label(x,22,title,soft,17)}
     <path d="M${x} 30L${u} ${v}" fill="none" stroke="${soft}" stroke-width="1.5" stroke-dasharray="3 4"/>
     ${c.pin(point,3)}</g>`;
 }
@@ -79,7 +79,8 @@ function ideal(f) {
     const arm=[[x+14,y,z],[u,y,z],[u,y,0],[u,0,0]];
     model+=line(track,col,5)+line(track,paper,2)+line(arm,paper,8)+line(arm,ink,4)+pin([u,0,0],4,col);
   }
-  return {c,model,notes:callout(c,255,"Regenerator",[-289,y,0]),labels:[["Hot · "+p.hot+" K",hot],["Cold · "+p.cold+" K",cold],
+  const spots={hot:[head+9,y,-48],cold:[head+9,y,48],regenerator:[-289,y,0],work:driven?[0,0,0]:[head+total*(leg===1||leg===2?share:1-share)+7,y,leg===1||leg===2?48:-48]};
+  return {c,model,spots,notes:callout(c,255,"Regenerator",[-289,y,0]),labels:[["Hot · "+p.hot+" K",hot],["Cold · "+p.cold+" K",cold],
     ["Stored · "+g.stored.toFixed(1)+" kJ/kg"],[driven ? Math.round(g.rpm)+" rpm" : g.T.toFixed(1)+" K"]]};
 }
 
@@ -153,5 +154,6 @@ export function pistonSpace(f,four) {
         (sign>0?c.arrow(top,bottom,col):c.arrow(bottom,top,col));
     }
   }
-  return {c,model,labels:[],notes,description:degrees+"°. "+(g.phase??f.kind)+". "+Math.round(g.T)+" K"};
+  const spots={gas:[0,0,-(roof+crown)/2],source:[0,0,-roof],sink:four?[60,0,12-roof]:[bore,0,-(roof+crown)/2],work:[0,wheelY,-axis]};
+  return {c,model,spots,labels:[],notes,description:degrees+"°. "+(g.phase??f.kind)+". "+Math.round(g.T)+" K"};
 }

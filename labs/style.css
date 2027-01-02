@@ -90,6 +90,9 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 :is(#phases,#projection,#drive) button+button { margin-left:-1px }
 #loop { padding:0 8px }
 #pace { width:auto; flex:none; height:36px; min-height:36px; padding:0 6px; font-size:14px; background:var(--paper) }
+#label-choice { display:inline-flex; align-items:center; gap:6px; font-size:14px; color:var(--soft) }
+#label-choice[hidden] { display:none }
+#labels { width:auto; padding:0 6px; color:var(--ink) }
 #loop[aria-pressed=true] { background:var(--trough); border-color:var(--ink); color:var(--ink) }
 .machine #readings [data-symbol=T] em::before { display:none }
 .machine #compare h2:not(:first-child) { margin-top:18px }

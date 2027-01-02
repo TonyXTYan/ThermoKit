@@ -26,6 +26,7 @@ import { guide, credits } from "./guide.js";
 import { cameraState, projectionCamera } from "./space.js";
 import { cranked, tabletop } from "../js/gamma.js";
 import { spatial } from "./spatial.js";
+import { annotate, labelModes, labelMode } from "./annotate.js";
 
 const $ = selector => document.querySelector(selector);
 const icons = {
@@ -55,7 +56,7 @@ const stage = $("#stage");
 const modal = $("#details");
 const gallery = $("#gallery");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-let depth = true, camera, scene;
+let depth = true, camera, scene, labelling = "parts"; // what is written on the engines
 // Keep the camera for other labs when visiting the two fixed contact views.
 const rotating = () => !demo.stats && demo !== temperature && !!camera?.free;
 function projection() {
@@ -197,6 +198,7 @@ function openLab() {
     camera = depth && (perspective || free || options.has("yaw") || options.has("pitch"))
       ? cameraState(options.get("yaw"), options.get("pitch"), perspective, free) : undefined;
   }
+  if (options.has("labels")) labelling = options.get("labels");
   if (demo.name === "lattice" && options.has("grid")) {
     run.frame.restore(options.get("grid"),Number(options.get("origin")),Number(options.get("epoch")));
   }
@@ -247,6 +249,10 @@ function present(plots, showPlot) {
   $("main").classList.toggle("inspect", !!demo.inspect);
   $("#loop").hidden = !hasPath() || !!run.recording;
   $("#pace").hidden = demo.name !== "stirling";
+  const modes = labelModes(demo.name);
+  $("#label-choice").hidden = !modes.length;
+  $("#labels").innerHTML = modes.map(([value,name]) => `<option value="${value}">${name}</option>`).join("");
+  $("#labels").value = labelMode(demo.name,labelling);
   $("#live").hidden = $("#record-bar").hidden = !run.recording;
   $("#leg").hidden = !!run.recording;
   $("#scenarios").hidden = demo !== temperature;
@@ -808,12 +814,14 @@ function drawStage(f) {
   const projectedView = demo === temperature ? f.gas.dim === 3 : depth;
   const viewCamera = projectionCamera(projectedView, demo === temperature ? undefined : camera);
   stage.dataset.view = viewCamera?.perspective ? "3d" : projectedView ? "depth" : "flat";
+  let spots, at;
   const frame = { ...f, params:run.params, plot, depth:projectedView, camera:viewCamera, front: !projectedView,
-    light:stage.dataset.theme==="light", flights };
+    light:stage.dataset.theme==="light", flights, report:(points,place) => { spots = points; at = place; } };
   const movable = stage.classList.contains("free");
   const projected = frame.camera && spatial(demo,frame,movable);
   scene = projected?.c;
-  stage.innerHTML = projected?.svg ?? demo.pictures.stage(frame,movable);
+  const drawing = projected?.svg ?? demo.pictures.stage(frame,movable);
+  stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at);
 }
 
 function render() {
@@ -998,6 +1006,10 @@ for (const button of document.querySelectorAll("#projection button")) {
     setProjection(depth && (camera || perspective) ? cameraState(camera?.yaw,camera?.pitch,perspective,camera?.free) : undefined);
   };
 }
+$("#labels").onchange = event => {
+  labelling = event.target.value;
+  render();
+};
 $("#rotate").onclick = () => setProjection(cameraState(camera?.yaw,camera?.pitch,!!camera?.perspective,!camera?.free));
 function rotate(yaw=0,pitch=0) {
   camera = cameraState(yaw,pitch,camera.perspective,true);
@@ -1274,6 +1286,7 @@ $("#share").onclick = () => {
     for (const [key,value] of Object.entries(run.frame.snapshot)) params.set(key,value);
   }
   if (!demo.stats && demo !== temperature) params.set("depth", camera?.perspective ? "3d" : depth ? "on" : "flat");
+  if (labelMode(demo.name,labelling) !== "parts") params.set("labels", labelling);
   if (!demo.stats && demo !== temperature && camera) {
     params.set("rotate",camera.free?"on":"off");
     params.set("yaw", camera.yaw);
