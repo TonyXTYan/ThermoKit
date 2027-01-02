@@ -39,6 +39,10 @@ panel = labPanel(document.querySelector('.demo'), {
 });
 ```
 
+A lab where people build, save and load things of their own gives `scenes: { open: all.open, preset: 'Load preset…' }`. Then **Save**, **Load** and that one button stand at the top of the panel, the name of
+the scene is a heading under them, and there are no arrows. What is left of `share`, the link and the picture, is under *Export*. The words on the two are those of `share.words`.
+`share.picture` can give another canvas to save, for a lab whose picture isn't all on one.
+
 Then `panel.size` is the size to draw at, `panel.zoom` how much smaller it is shown (divide `offsetX` by it), `panel.style` the look, `panel.speed` how fast the time should run, from 0.1 to 4.
 Call `panel.playing(true)` when the lab starts to run, `panel.clock(now, from, to)` in every frame with the time and the times that `seek` can go to (`now` alone without `seek`), `panel.called(name)` when another scene opens, and put `panel.link()` into the link to the lab. Dark or light is
 the page's own: read `document.documentElement.dataset.theme` whenever you draw.
@@ -46,7 +50,7 @@ the page's own: read `document.documentElement.dataset.theme` whenever you draw.
 ## What stays the same in every lab
 
 - **The bar under the picture**: start over, play, one step, a slider back through the last seconds, the time, the speed, and undo. It stays when the panel is hidden, and on a phone.
-- **The panel**: the lab's title, scene, tools or materials, settings of the scene, look, canvas, share and save, then readings and explanation. Something for `data-part="time"` that a lab has besides the
+- **The panel**: the lab's title, scene, tools or materials, settings of the scene, look, canvas, graphics, share and save, then readings and explanation. Something for `data-part="time"` that a lab has besides the
   bar comes after the scene.
 - **Places**: picture and panel fill the window under the bar of the page, as in the other labs of the kits. From 1200 pixels on, the tools stand on the other side of the picture, where they
   stay when the panel is hidden. Below 1000 pixels the panel is under the picture, which stays in view, but for a low window at least 600 pixels wide. The panel is on the left, and a menu

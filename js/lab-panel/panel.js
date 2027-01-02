@@ -1,7 +1,7 @@
 // The controls of a lab, in the same places in every lab that uses them, with the same names, icons and keys. What runs the time is in a bar along the lower edge of
 // the picture: start over, play, one step, how far back to go, how fast, and undo. All the rest is in the panel beside the picture, in this order:
 //
-//   the lab's title, scene, tools, settings, look, canvas, share, readings
+//   the lab's title, scene, tools, settings, look, canvas, graphics, share, readings
 //
 // On a window of 1200 pixels or more the tools stand on the other side of the picture. The panel is on the left, and a menu moves it to the right.
 //
@@ -11,7 +11,7 @@
 import { canvases, fitCanvas, LEAST, MOST, readCanvas } from './canvas.js';
 import { sharing } from './share.js';
 
-export const PARTS = ['scene', 'time', 'tools', 'settings', 'look', 'canvas', 'share', 'readings'];
+export const PARTS = ['scene', 'time', 'tools', 'settings', 'look', 'canvas', 'graphics', 'share', 'readings'];
 const icon = path => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
 export const ICONS = {
   previous: icon('<path d="M15 5l-7 7 7 7"/>'), next: icon('<path d="M9 5l7 7-7 7"/>'), play: icon('<path d="M7 5l12 7-12 7z"/>'), pause: icon('<path d="M8 5v14M16 5v14"/>'),
@@ -29,6 +29,8 @@ const make = (tag, given = {}, ...inside) => { const it = Object.assign(document
  * - `name` is the lab's own, for what the browser remembers, and `looks` are the looks to choose from, of which the first is the one it opens with.
  * - `scenes: { open, previous, next }` and `time: { play, again, step, undo, speed, seek }` are what the buttons do. `speed(times)` makes the menu for how fast, and
  *   `seek(seconds)` the slider to go back in time. Tell it where the time is with `clock` from what this returns.
+ * - `scenes: { open, preset }` is for a lab where one saves and loads things of one's own, and the scenes are only a start. `preset` has the words of the one button that
+ *   opens them all. That and the two for files of `share` then stand at the top, and the name of the scene is a heading under them.
  * - `keys` are the lab's own, by the letter: `{ g: () => {} }`.
  * - `change(what)` is called when the picture needs another look at itself: 'size' or 'look'. Read `size`, `zoom`, `style` and `speed` from what this returns.
  * - `share` makes the buttons for a link, a file and the picture. share.js says what to give.
@@ -52,8 +54,16 @@ export function labPanel(root, { name, looks, scenes = null, time = {}, keys = {
   }
 
   // --- scene and time ---
-  const title = make('button', { type: 'button', className: 'name', title: 'All scenes' });
-  if (scenes) {
+  const title = scenes?.preset ? make('h2', { className: 'called' }) : make('button', { type: 'button', className: 'name', title: 'All scenes' });
+  let first = null;
+  if (scenes?.preset) {
+    const all = make('button', { type: 'button', textContent: scenes.preset, title: 'All scenes, with pictures', onclick: scenes.open });
+    all.setAttribute('aria-haspopup', 'dialog');
+    first = make('div', { className: 'first' }, all);
+    first.setAttribute('role', 'group');
+    first.setAttribute('aria-label', 'Save and load');
+    part.scene.prepend(first, title);
+  } else if (scenes) {
     title.setAttribute('aria-haspopup', 'dialog');
     title.onclick = scenes.open;
     const step = (key, words) => { const it = make('button', { type: 'button', className: 'step', title: words, innerHTML: ICONS[key], onclick: scenes[key] }); it.setAttribute('aria-label', words); return it; };
@@ -188,7 +198,7 @@ export function labPanel(root, { name, looks, scenes = null, time = {}, keys = {
   let quiet = 0;
   /** A few words over the picture, for a moment. */
   const say = words => { news.textContent = words; news.classList.add('on'); clearTimeout(quiet); quiet = setTimeout(() => news.classList.remove('on'), 4000); };
-  if (share) sharing(part.share, stage, canvas, say, share);
+  if (share) sharing(part.share, stage, canvas, say, share, first);
 
   // --- keys ---
   // They count while the focus is in the lab, and never while somebody is typing. S and F are heard by the bar of the page.

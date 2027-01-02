@@ -17,7 +17,7 @@ class VerificationTest(unittest.TestCase):
 
     def test_browser_check_is_explicit(self):
         calls = [call.args for call in self.invoke("--skip-base", "--gpu").call_args_list]
-        self.assertEqual(calls, [(sys.executable, f"tests/{name}-gpu.py") for name in ("lattice", "mixing")])
+        self.assertEqual(calls, [(sys.executable, f"tests/{name}-gpu.py") for name in ("lattice", "mixing")] + [(sys.executable, "tests/joule-gpu.py", "--time")])
         for call in self.invoke("--all").call_args_list:
             self.assertFalse({"tests/lattice-gpu.py", "tests/mixing-gpu.py"} & set(call.args))
 

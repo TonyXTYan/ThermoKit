@@ -22,9 +22,11 @@ async function give(name, blob) {
  * - `link()`, its settings as they stand, for an address. `why()` has the words for a state that no link can hold.
  * - `save()`, the text of a file, and `open(text)`, which takes one. It throws an Error in words for the visitor, beginning with "This ", and has then changed nothing.
  * - `name()`, how the file's name begins, and `words: { save, open, opened }` on the buttons and after opening.
- * - `picture()`, which draws the canvas once more before it is saved. It may be left out.
+ * - `picture()`, which draws the canvas once more before it is saved. It may be left out. It may give another canvas to save in place of that one.
+ *
+ * With `first`, an element at the top of the panel, the two buttons for a file stand in front of what is there, and `part` has the rest.
  */
-export function sharing(part, stage, canvas, say, { link, why = () => '', save, open, name, words, picture = () => {}, most = 1e8 }) {
+export function sharing(part, stage, canvas, say, { link, why = () => '', save, open, name, words, picture = () => {}, most = 1e8 }, first = null) {
   const button = (says, title, does) => {
     const it = make('button', { type: 'button', textContent: says, title });
     let busy = false; // not `disabled`, which would take the focus away, and the keys of the lab with it
@@ -53,13 +55,14 @@ export function sharing(part, stage, canvas, say, { link, why = () => '', save, 
       say(words.opened);
     } catch (error) { say(/^This /.test(error?.message) ? error.message : 'This file can’t be opened.'); }
   };
+  const shot = async () => { const given = picture(), its = given?.toBlob ? given : canvas; return new Promise((done, not) => its.toBlob(it => it ? done(it) : not(new Error('no picture')), 'image/png')); };
   const file = make('input', { type: 'file', accept: '.json,application/json', hidden: true });
   file.onchange = () => { bring(file.files[0]); file.value = ''; };
-  part.append(make('h3', { textContent: 'Share and save' }), make('div', { className: 'ways' },
+  const keeps = button(words.save, 'A file with everything in the picture, to open again later', () => keep('json', async () => new Blob([await save()], { type: 'application/json' }))), opens = button(words.open, 'You can also drop the file on the picture', () => file.click());
+  first?.prepend(keeps, opens);
+  part.append(make('h3', { textContent: first ? 'Export' : 'Share and save' }), make('div', { className: 'ways' },
     button('Copy the link', 'An address that opens the lab as it stands', copy),
-    button('Save the picture', 'The picture as it is now', () => keep('png', async () => { picture(); return new Promise((done, not) => canvas.toBlob(it => it ? done(it) : not(new Error('no picture')), 'image/png')); })),
-    button(words.save, 'A file with everything in the picture, to open again later', () => keep('json', async () => new Blob([await save()], { type: 'application/json' }))),
-    button(words.open, 'You can also drop the file on the picture', () => file.click())), file);
+    button('Save the picture', 'The picture as it is now', () => keep('png', shot)), ...(first ? [] : [keeps, opens])), file);
 
   const carries = event => [...event.dataTransfer?.types ?? []].includes('Files');
   stage.addEventListener('dragover', event => { if (carries(event)) { event.preventDefault(); stage.classList.add('over'); } });

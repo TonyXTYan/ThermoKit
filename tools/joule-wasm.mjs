@@ -12,7 +12,7 @@ execFileSync("cargo", ["build", "--release", "--locked", "--target", "wasm32-unk
   cwd: folder, stdio: "inherit", env: { ...process.env, RUSTUP_TOOLCHAIN: TOOLCHAIN, CARGO_TARGET_DIR: target, RUSTFLAGS: `-C target-feature=+simd128 --remap-path-prefix=${folder}=joule` },
 });
 const bytes = readFileSync(resolve(target, "wasm32-unknown-unknown", "release", "joule.wasm")), module = new WebAssembly.Module(bytes);
-if (WebAssembly.Module.imports(module).some((it) => it.module !== "Math")) throw new Error("The kernel must need nothing from outside but powers.");
+if (WebAssembly.Module.imports(module).some((it) => it.module !== "Math" && !(it.module === "card" && it.name === "solve"))) throw new Error("The kernel must need nothing from outside but powers and the graphics card.");
 const text = `// Built from rust/joule by tools/joule-wasm.mjs. Don't edit this file.\nexport const wasm = "${bytes.toString("base64")}";\n`;
 if (!process.argv.includes("--check")) writeFileSync(file, text);
 else if (readFileSync(file, "utf8") !== text) throw new Error("js/joule-wasm.js isn't what rust/joule builds. Run node tools/joule-wasm.mjs");
