@@ -590,6 +590,7 @@ function change(settings) {
     run.frame.hand.open(handSteps);
     run.seek(run.end);
   }
+  if (run.frame.hand) run.frame.hand.asleep = false;
   if (demo.stats) {
     // A new preparation has its partition back in place, so wait for Play again.
     if (demo.waits && outcome==="fresh") playing = false;
@@ -1680,6 +1681,7 @@ $("#play").onclick = () => {
   const { live } = run.frame;
   if (live && broken?.live === live) return kickWheel(); // a new part first
   if (run.t === run.end && !live) run.seek(0);
+  if (run.frame.hand) run.frame.hand.asleep = false;
   playing = !playing;
   playback();
   render();
