@@ -227,7 +227,7 @@ export function javascript({id,inputs}) {
       const {Q,W,dU} = trail(state(1,a,b,e,"vdw",{a:f,b:g}),[["adiabatic",c],["isochoric",d]]);
       return [Q,W,dU];
     }
-    case 34: {
+    case 35: {
       const {thrust,kept} = engine(a,{heat:b,recovery:c});
       return [thrust,dragOf(a,d),kept];
     }

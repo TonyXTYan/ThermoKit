@@ -133,7 +133,10 @@ export class RamjetFlight {
   seek(t) { this.t = Math.min(4,Math.max(0,t)); }
   advance(by) { this.seek(this.t+by); }
   frame() {
-    const { t, now } = this, path = this.#drawn ??= passage(Math.max(.001,this.mach),now.q,Math.max(1e-6,100*now.kept)), leg = Math.min(3,Math.floor(t));
+    const { t, now } = this, leg = Math.min(3,Math.floor(t)), mach = Math.max(.001,this.mach);
+    // Air that has too little pressure left to leave stops in the duct, at the pressure outside.
+    const least = 1/((1+mach*mach/5)**3.5*heatingLoss(1+now.q/(cp*ambientT*(1+mach*mach/5))));
+    const path = this.#drawn ??= passage(mach,now.q,100*Math.max(least,now.kept));
     return { path, t, leg, kind:path.kinds[leg], gas:path.at(t), crankTime:null, going:this };
   }
 }
