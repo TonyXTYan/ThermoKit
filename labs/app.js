@@ -57,6 +57,7 @@ const modal = $("#details");
 const gallery = $("#gallery");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 let depth = true, camera, scene, labelling = "parts"; // what is written on the engines
+let speed = 1; // times the usual playback of a Stirling engine. Its real speed is 216 times
 // Keep the camera for other labs when visiting the two fixed contact views.
 const rotating = () => !demo.stats && demo !== temperature && !!camera?.free;
 function projection() {
@@ -248,11 +249,14 @@ function present(plots, showPlot) {
   $("main").classList.toggle("stats", !!demo.stats);
   $("main").classList.toggle("inspect", !!demo.inspect);
   $("#loop").hidden = !hasPath() || !!run.recording;
-  $("#pace").hidden = demo.name !== "stirling";
+  $("#pace-choice").hidden = demo.name !== "stirling";
+  showSpeed();
   const modes = labelModes(demo.name);
   $("#label-choice").hidden = !modes.length;
-  $("#labels").innerHTML = modes.map(([value,name]) => `<option value="${value}">${name}</option>`).join("");
-  $("#labels").value = labelMode(demo.name,labelling);
+  $("#labels").innerHTML = modes.map(([value,name]) => `<button value="${value}">${name}</button>`).join("");
+  showLabelling();
+  // The engines have many buttons under the picture, so theirs is with the settings.
+  (modes.length ? $("#settings") : $(".transport .buttons")).append($("#reset"));
   $("#live").hidden = $("#record-bar").hidden = !run.recording;
   $("#leg").hidden = !!run.recording;
   $("#scenarios").hidden = demo !== temperature;
@@ -1006,8 +1010,41 @@ for (const button of document.querySelectorAll("#projection button")) {
     setProjection(depth && (camera || perspective) ? cameraState(camera?.yaw,camera?.pitch,perspective,camera?.free) : undefined);
   };
 }
-$("#labels").onchange = event => {
-  labelling = event.target.value;
+function showSpeed() {
+  const own = $("#own-pace"), buttons = [...document.querySelectorAll("#pace button")];
+  for (const button of buttons) button.setAttribute("aria-pressed",Number(button.value)===speed);
+  const chosen = !buttons.some(button => Number(button.value)===speed);
+  own.parentElement.classList.toggle("chosen",chosen);
+  if (document.activeElement !== own) own.value = chosen ? speed : "";
+}
+$("#pace").onclick = event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  speed = Number(button.value);
+  showSpeed();
+};
+// Follow the typing where it makes sense, and tidy up afterwards.
+$("#own-pace").oninput = ({target}) => {
+  const value = target.valueAsNumber;
+  if (value >= .1 && value <= 216) speed = value;
+  showSpeed();
+};
+$("#own-pace").onchange = ({target}) => {
+  const value = target.valueAsNumber;
+  if (Number.isFinite(value)) speed = Math.min(216,Math.max(.1,value));
+  target.value = speed;
+  showSpeed();
+};
+$("#own-pace").onblur = showSpeed;
+function showLabelling() {
+  const mode = labelMode(demo.name,labelling);
+  for (const button of document.querySelectorAll("#labels button")) button.setAttribute("aria-pressed",button.value===mode);
+}
+$("#labels").onclick = event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  labelling = button.value;
+  showLabelling();
   render();
 };
 $("#rotate").onclick = () => setProjection(cameraState(camera?.yaw,camera?.pitch,!!camera?.perspective,!camera?.free));
@@ -1350,7 +1387,7 @@ function savePicture(picture,code) {
 }
 
 // How many times as fast as usual a Stirling engine is played.
-const paceOf = () => demo.name === "stirling" ? Number($("#pace").value) : 1;
+const paceOf = () => demo.name === "stirling" ? speed : 1;
 let last = 0, lastPath, lastLeg, lastPlot, lastPhase;
 function tick(now) {
   const elapsed = Math.min((now - last) / 1000, 0.08);

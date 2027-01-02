@@ -81,6 +81,7 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .transport { display:grid; gap:12px; align-self:center; width:min(100%,720px) }
 .buttons,#timeline,.panelhead,.balance { display:flex; align-items:center; gap:8px }
 .buttons { flex-wrap:wrap }
+.transport:has(#drive:not([hidden])) { width:min(100%,770px) }
 .transport .buttons { justify-content:center }
 #dim,#cycles,#brayton-mode,#projection,#drive,#fuels,#phases { display:flex }
 :is(#dim,#cycles,#brayton-mode,#projection,#drive,#fuels,#phases) button { min-width:42px; padding:0 10px }
@@ -102,10 +103,6 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 :is(#phases,#projection,#drive) button:not(:first-child,:last-child) { border-radius:0 }
 :is(#phases,#projection,#drive) button+button { margin-left:-1px }
 #loop { padding:0 8px }
-#pace { width:auto; flex:none; height:36px; min-height:36px; padding:0 6px; font-size:14px; background:var(--paper) }
-#label-choice { display:inline-flex; align-items:center; gap:6px; font-size:14px; color:var(--soft) }
-#label-choice[hidden] { display:none }
-#labels { width:auto; padding:0 6px; color:var(--ink) }
 #loop[aria-pressed=true] { background:var(--trough); border-color:var(--ink); color:var(--ink) }
 .machine #readings [data-symbol=T] em::before { display:none }
 .machine #compare h2:not(:first-child) { margin-top:18px }
@@ -115,6 +112,23 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 
 .column { display:grid; align-content:start; gap:18px; font-size:15px; padding:19px 22px 32px 16px }
 .column p { margin-top:7px; text-wrap:pretty }
+#settings { display:grid; gap:16px; align-content:start; min-width:0 }
+#settings>#reset { justify-self:start }
+#label-choice[hidden],#pace-choice[hidden] { display:none }
+#label-choice,#pace-choice { gap:6px }
+.control>:is(#labels,#pace) { display:flex; align-items:stretch; gap:0 }
+#labels button,#pace button { flex:1 1 auto; min-width:0; padding:0 8px; font-size:13px }
+#labels button:not(:first-child,:last-child),#pace button:not(:first-child) { border-radius:0 }
+:is(#labels,#pace) button:first-child { border-radius:var(--corner) 0 0 var(--corner) }
+#labels button:last-child { border-radius:0 var(--corner) var(--corner) 0 }
+:is(#labels,#pace) button+button { margin-left:-1px }
+#pace label { display:flex; align-items:center; gap:5px; flex:1.6 1 0; min-width:0; margin-left:-1px; padding:0 9px; border:1px solid var(--edge); border-radius:0 var(--corner) var(--corner) 0; color:var(--ink); font-size:13px }
+#pace label.chosen { box-shadow:inset 0 0 0 1px var(--ink); border-color:var(--ink) }
+#pace input { width:100%; min-width:0; height:28px; padding:0; border:0; background:none; color:inherit; font:inherit; font-size:16px; text-align:right; appearance:textfield }
+#pace input::placeholder { font-size:13px }
+#pace input::-webkit-inner-spin-button { display:none }
+#pace label:focus-within { outline:2px solid var(--ink); outline-offset:2px }
+#pace input:focus { outline:none }
 #controls { display:grid; gap:13px; align-content:start }
 .control { display:grid; gap:3px; font-size:14px; color:var(--soft) }
 .control>div,dl>div,.balance,.panelhead { display:flex; justify-content:space-between; align-items:baseline; gap:8px }
@@ -823,7 +837,6 @@ html:has(#gallery[open]) .stage * { animation-play-state:paused }
         <input type="range" min="0" step="0.001" id="time" aria-label="Position on path">
         <button id="next" aria-label="Next corner" title="Next corner"><i data-icon="next"></i></button>
         <button id="loop" hidden aria-pressed="false" aria-label="Repeat" title="Repeat"><i data-icon="repeat"></i><span>Repeat</span></button>
-        <select id="pace" hidden aria-label="Playback speed" title="Playback speed"><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="20">20×</option><option value="50">50×</option></select>
         <button id="live" hidden title="Return to the latest recorded step and resume">Go live</button>
         <span id="leg"></span>
       </div>
@@ -859,7 +872,6 @@ html:has(#gallery[open]) .stage * { animation-play-state:paused }
           <button id="cycle-panel">Turbine cycle</button><button id="burner-panel">Burner</button>
         </div>
         <a id="related" hidden>Four-stroke</a>
-        <label id="label-choice" hidden>Labels <select id="labels"></select></label>
         <button id="motion"></button>
         <button id="resample" title="Restart with a different random seed" hidden>New sample</button>
         <button id="reset">Reset</button>
@@ -867,7 +879,20 @@ html:has(#gallery[open]) .stage * { animation-play-state:paused }
     </div>
   </section>
   <section class="column" aria-label="Settings and results">
-    <div id="controls"></div>
+    <div id="settings">
+      <div id="label-choice" class="control" hidden>
+        <div><span id="label-title">Labels</span></div>
+        <div id="labels" role="group" aria-labelledby="label-title"></div>
+      </div>
+      <div id="pace-choice" class="control" hidden>
+        <div><span id="pace-title">Playback speed</span></div>
+        <div id="pace" role="group" aria-labelledby="pace-title">
+          <button value="0.5">½×</button><button value="1">1×</button><button value="2">2×</button>
+          <label><input type="number" id="own-pace" min="0.1" max="216" step="any" inputmode="decimal" autocomplete="off" placeholder="Custom" aria-label="Custom playback speed, from 0.1 to 216 times"> ×</label>
+        </div>
+      </div>
+      <div id="controls"></div>
+    </div>
     <div class="numbers">
       <dl id="internal" aria-label="Internal energy"></dl>
       <div class="balance">
@@ -12092,7 +12117,7 @@ const systemGuides = {
     <p>Each space stays at its reservoir temperature. Both have the same pressure, so P = R / (vₕ/Tₕ + v꜀/T꜀). The volumes are per kilogram of the whole charge. The displayed temperature is a mass-weighted mean. The power piston does work ∫P dv. The heat and volume changes overlap throughout a turn.</p>
     <p>The regenerator recovers a fraction of the enthalpy carried by the air between the spaces. The chamber walls have ideal thermal contact with the reservoirs. The model neglects pressure drops, rod volume and mechanical losses.</p>
     <h3>Labels</h3>
-    <p>The Labels menu chooses what is written on the engine. Volumes gives the air in each space at this moment. Cold space leaves out the power cylinder, which has its own figure. Heat and work adds up from the start of the turn. Heat in comes from the hot side and Heat out goes to the cold side. Heat out can be negative for a while, when the cold air expands and takes in heat. Regenerator is the heat it holds above its lowest point in the turn. At the end of a turn, Heat in equals Work done plus Heat out.</p>
+    <p>Labels, at the top of the settings, chooses what is written on the engine. Volumes gives the air in each space at this moment. Cold space leaves out the power cylinder, which has its own figure. Heat and work adds up from the start of the turn. Heat in comes from the hot side and Heat out goes to the cold side. Heat out can be negative for a while, when the cold air expands and takes in heat. Regenerator is the heat it holds above its lowest point in the turn. At the end of a turn, Heat in equals Work done plus Heat out.</p>
     <h3>Pancake engine</h3>
     <p>A pancake engine is a gamma engine made flat, so that it runs on a small difference in temperature. A hot drink under it or ice on top is enough for a real one. The chamber is wide, so that a large area of each plate meets the air. Its displacer is a loose disc. Air slips round its edge, from one plate to the other. The small power cylinder stands on the cold plate, right under the shaft, and is open to the cold air below it.</p>
     <p>A quarter of the chamber is cut away in Isometric and Perspective. Arrows there show which way the air goes. The power cylinder is in the middle of the plate, and its rod ends on the front of the wheel’s hub. The displacer rod comes up through the plate to one side, to a second crank behind the wheel. Flat shows the engine from the side, where both rods are in sight. Some engines have the two the other way round. In <a href="https://www.steamengine.com.au/stirling/models/low-temperature-stirling-engine-by-penn-clower">Penn Clower’s</a> the displacer rod is in the middle, which keeps the disc level more easily, and the power piston is at the edge. The model gives the same numbers for both. The angle between the two cranks is the displacer lead.</p>
@@ -12115,7 +12140,7 @@ const systemGuides = {
     <h3>Shared flywheel</h3>
     <p>In Ideal cams both pistons drive one flywheel. The orange roller follows the outer groove and the blue roller follows the inner one. These cam profiles give each ideal leg a quarter turn. Both pistons move during a transfer while the total volume stays fixed. Choose Pistons only to hide the drive.</p>
     <p>Speed plots shaft rpm against angle. The wheel stores energy according to K = ½Iω². The light reference has I = 0.04 kg·m². At a fixed shaft angle a wheel with greater inertia experiences the same change in kinetic energy with a smaller change in speed.</p>
-    <p>The example uses a 1 g charge, so 1 kJ/kg of specific work gives 1 J of shaft work. The wheel starts at 900 rpm. A constant load torque Wₙₑₜ/(2π) draws the net work over a turn. So ΔK = W − Wₙₑₜθ/(2π) with θ in radians. The model neglects back pressure, friction and follower inertia. At 1× the crank engines and Ideal cams play 216 times slower than they would turn. The menu beside Repeat plays any of the designs up to 50 times as fast as that.</p>
+    <p>The example uses a 1 g charge, so 1 kJ/kg of specific work gives 1 J of shaft work. The wheel starts at 900 rpm. A constant load torque Wₙₑₜ/(2π) draws the net work over a turn. So ΔK = W − Wₙₑₜθ/(2π) with θ in radians. The model neglects back pressure, friction and follower inertia. At 1× the crank engines and Ideal cams play 216 times slower than they would turn. Playback speed, in the settings, changes that. Type 216 in its box to see them at their real speed. A screen shows only some of the positions in such a fast turn, so the wheel can seem to stand still or to turn backwards.</p>
     <h3>Work and heat in the ideal four-step cycle</h3>
     <p>At fixed temperature w = RT ln(v₂/v₁). The net work is R(Tₕ − T꜀) ln r, where r is the expansion ratio. Air uses R = 0.287 and cᵥ = 2.5R in kJ/(kg·K).</p>
     <p>The regenerator stores a fraction ε of cᵥ(Tₕ − T꜀) while the air cools. It returns that energy during heating. Only the shortfall needs external heat. The balance includes both gas energy u and energy e stored in the regenerator. At ε = 1 the efficiency reaches 1 − T꜀/Tₕ.</p>`,
@@ -12675,6 +12700,7 @@ const modal = $("#details");
 const gallery = $("#gallery");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 let depth = true, camera, scene, labelling = "parts"; // what is written on the engines
+let speed = 1; // times the usual playback of a Stirling engine. Its real speed is 216 times
 // Keep the camera for other labs when visiting the two fixed contact views.
 const rotating = () => !demo.stats && demo !== temperature && !!camera?.free;
 function projection() {
@@ -12866,11 +12892,14 @@ function present(plots, showPlot) {
   $("main").classList.toggle("stats", !!demo.stats);
   $("main").classList.toggle("inspect", !!demo.inspect);
   $("#loop").hidden = !hasPath() || !!run.recording;
-  $("#pace").hidden = demo.name !== "stirling";
+  $("#pace-choice").hidden = demo.name !== "stirling";
+  showSpeed();
   const modes = labelModes(demo.name);
   $("#label-choice").hidden = !modes.length;
-  $("#labels").innerHTML = modes.map(([value,name]) => `<option value="${value}">${name}</option>`).join("");
-  $("#labels").value = labelMode(demo.name,labelling);
+  $("#labels").innerHTML = modes.map(([value,name]) => `<button value="${value}">${name}</button>`).join("");
+  showLabelling();
+  // The engines have many buttons under the picture, so theirs is with the settings.
+  (modes.length ? $("#settings") : $(".transport .buttons")).append($("#reset"));
   $("#live").hidden = $("#record-bar").hidden = !run.recording;
   $("#leg").hidden = !!run.recording;
   $("#scenarios").hidden = demo !== temperature;
@@ -13624,8 +13653,41 @@ for (const button of document.querySelectorAll("#projection button")) {
     setProjection(depth && (camera || perspective) ? cameraState(camera?.yaw,camera?.pitch,perspective,camera?.free) : undefined);
   };
 }
-$("#labels").onchange = event => {
-  labelling = event.target.value;
+function showSpeed() {
+  const own = $("#own-pace"), buttons = [...document.querySelectorAll("#pace button")];
+  for (const button of buttons) button.setAttribute("aria-pressed",Number(button.value)===speed);
+  const chosen = !buttons.some(button => Number(button.value)===speed);
+  own.parentElement.classList.toggle("chosen",chosen);
+  if (document.activeElement !== own) own.value = chosen ? speed : "";
+}
+$("#pace").onclick = event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  speed = Number(button.value);
+  showSpeed();
+};
+// Follow the typing where it makes sense, and tidy up afterwards.
+$("#own-pace").oninput = ({target}) => {
+  const value = target.valueAsNumber;
+  if (value >= .1 && value <= 216) speed = value;
+  showSpeed();
+};
+$("#own-pace").onchange = ({target}) => {
+  const value = target.valueAsNumber;
+  if (Number.isFinite(value)) speed = Math.min(216,Math.max(.1,value));
+  target.value = speed;
+  showSpeed();
+};
+$("#own-pace").onblur = showSpeed;
+function showLabelling() {
+  const mode = labelMode(demo.name,labelling);
+  for (const button of document.querySelectorAll("#labels button")) button.setAttribute("aria-pressed",button.value===mode);
+}
+$("#labels").onclick = event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  labelling = button.value;
+  showLabelling();
   render();
 };
 $("#rotate").onclick = () => setProjection(cameraState(camera?.yaw,camera?.pitch,!!camera?.perspective,!camera?.free));
@@ -13968,7 +14030,7 @@ function savePicture(picture,code) {
 }
 
 // How many times as fast as usual a Stirling engine is played.
-const paceOf = () => demo.name === "stirling" ? Number($("#pace").value) : 1;
+const paceOf = () => demo.name === "stirling" ? speed : 1;
 let last = 0, lastPath, lastLeg, lastPlot, lastPhase;
 function tick(now) {
   const elapsed = Math.min((now - last) / 1000, 0.08);

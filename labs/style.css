@@ -68,6 +68,7 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .transport { display:grid; gap:12px; align-self:center; width:min(100%,720px) }
 .buttons,#timeline,.panelhead,.balance { display:flex; align-items:center; gap:8px }
 .buttons { flex-wrap:wrap }
+.transport:has(#drive:not([hidden])) { width:min(100%,770px) }
 .transport .buttons { justify-content:center }
 #dim,#cycles,#brayton-mode,#projection,#drive,#fuels,#phases { display:flex }
 :is(#dim,#cycles,#brayton-mode,#projection,#drive,#fuels,#phases) button { min-width:42px; padding:0 10px }
@@ -89,10 +90,6 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 :is(#phases,#projection,#drive) button:not(:first-child,:last-child) { border-radius:0 }
 :is(#phases,#projection,#drive) button+button { margin-left:-1px }
 #loop { padding:0 8px }
-#pace { width:auto; flex:none; height:36px; min-height:36px; padding:0 6px; font-size:14px; background:var(--paper) }
-#label-choice { display:inline-flex; align-items:center; gap:6px; font-size:14px; color:var(--soft) }
-#label-choice[hidden] { display:none }
-#labels { width:auto; padding:0 6px; color:var(--ink) }
 #loop[aria-pressed=true] { background:var(--trough); border-color:var(--ink); color:var(--ink) }
 .machine #readings [data-symbol=T] em::before { display:none }
 .machine #compare h2:not(:first-child) { margin-top:18px }
@@ -102,6 +99,23 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 
 .column { display:grid; align-content:start; gap:18px; font-size:15px; padding:19px 22px 32px 16px }
 .column p { margin-top:7px; text-wrap:pretty }
+#settings { display:grid; gap:16px; align-content:start; min-width:0 }
+#settings>#reset { justify-self:start }
+#label-choice[hidden],#pace-choice[hidden] { display:none }
+#label-choice,#pace-choice { gap:6px }
+.control>:is(#labels,#pace) { display:flex; align-items:stretch; gap:0 }
+#labels button,#pace button { flex:1 1 auto; min-width:0; padding:0 8px; font-size:13px }
+#labels button:not(:first-child,:last-child),#pace button:not(:first-child) { border-radius:0 }
+:is(#labels,#pace) button:first-child { border-radius:var(--corner) 0 0 var(--corner) }
+#labels button:last-child { border-radius:0 var(--corner) var(--corner) 0 }
+:is(#labels,#pace) button+button { margin-left:-1px }
+#pace label { display:flex; align-items:center; gap:5px; flex:1.6 1 0; min-width:0; margin-left:-1px; padding:0 9px; border:1px solid var(--edge); border-radius:0 var(--corner) var(--corner) 0; color:var(--ink); font-size:13px }
+#pace label.chosen { box-shadow:inset 0 0 0 1px var(--ink); border-color:var(--ink) }
+#pace input { width:100%; min-width:0; height:28px; padding:0; border:0; background:none; color:inherit; font:inherit; font-size:16px; text-align:right; appearance:textfield }
+#pace input::placeholder { font-size:13px }
+#pace input::-webkit-inner-spin-button { display:none }
+#pace label:focus-within { outline:2px solid var(--ink); outline-offset:2px }
+#pace input:focus { outline:none }
 #controls { display:grid; gap:13px; align-content:start }
 .control { display:grid; gap:3px; font-size:14px; color:var(--soft) }
 .control>div,dl>div,.balance,.panelhead { display:flex; justify-content:space-between; align-items:baseline; gap:8px }

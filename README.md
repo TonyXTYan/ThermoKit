@@ -130,7 +130,7 @@ Use `depth=on` for isometric, `depth=flat` for the drawing or
 offsets in degrees and rotation setting, e.g.
 `#stirling?depth=3d&rotate=on&yaw=24&pitch=37`. Here `3d` is a short
 form for perspective and defaults to rotation enabled for older links.
-The **Labels** menu chooses what is written on an engine: its parts, its
+**Labels**, at the top of the settings, chooses what is written on an engine: its parts, its
 volumes, its heat and work, or nothing. Volumes are for engines with
 cylinders. Heat and work add up from the start of the turn in the piston
 engines. In Brayton, Rankine and Refrigeration they are totals for a kilogram
@@ -178,7 +178,8 @@ choose **Ideal cams** (`drive=wheel`) or **Pistons only** (`drive=pistons`).
 **Pancake** is a flat gamma engine that runs on a small difference in
 temperature. Try `#stirling?drive=pancake&warm=330` and lower the hot plate
 towards the cold one. The loop shrinks with the difference.
-The menu beside **Repeat** plays any Stirling engine up to 50 times as fast.
+**Playback speed**, in the settings, has ½×, 1× and 2×, and takes any number up
+to 216 in its box. That is the real speed of the engine.
 **Syringes** is the engine that students build from two glass syringes. Try
 `#stirling?drive=syringes&flame=650`.
 
