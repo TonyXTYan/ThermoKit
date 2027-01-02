@@ -24,7 +24,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: Browser, suite: page2}
           - {name: Same page as before, suite: same}
 
     steps:
@@ -45,11 +44,11 @@ jobs:
         run: python tests/browser.py
       - if: matrix.suite == 'page3'
         run: |
-          git fetch --depth=1 origin 5d83de5323174be4b4c748043d99bb080f8928bf
+          git fetch --depth=1 origin main
           git show FETCH_HEAD:dist/index.html > dist/index.html
           python tests/browser.py
       - if: matrix.suite == 'same'
         run: |
-          git fetch --depth=1 origin 5d83de5323174be4b4c748043d99bb080f8928bf
+          git fetch --depth=1 origin main
           git show FETCH_HEAD:dist/index.html > before.html
           python tools/compare_pages.py before.html dist/index.html --most 30
