@@ -31,7 +31,7 @@ import { explain } from "./help.js";
 import { handTools } from "./hand-tools.js";
 import { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } from "./keep.js";
 import { kickArrow, brakePad } from "./running-gear.js";
-import { RunningMap, settingKeys, flick, kicksNeeded, limits, scatter } from "../js/live-engine.js";
+import { RunningMap, settingKeys, impulseOf, gainOf, kicksNeeded, limits, scatter } from "../js/live-engine.js";
 import { acrossKeys, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } from "./live-plots.js";
 
 const $ = selector => document.querySelector(selector);
@@ -65,6 +65,8 @@ const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 let depth = true, camera, scene, labelling = null; // what is written on the engines
 // Where the real engine runs: what the map has along its bottom, and the map itself.
 const withinSeconds = value => Number.isFinite(value) && value>0 ? Math.min(3600,Math.max(.1,value)) : null;
+// The impulse of a hand and the speed that this wheel gets from it.
+const pushWords = p => p.push ? `${Number((1e3*impulseOf(p)).toPrecision(2))} mN·m·s, ${Math.round(gainOf(p))} rpm` : "Off";
 let labelled = null;
 let shown = ["speed","electric"], span = "recent", seconds = 10, pointer = null, across = "load", map = null, mapKey = "", mapping = 0;
 // The ideal engine is shown 216 times slower than it would turn, and its speeds
@@ -385,7 +387,7 @@ function controls() {
       `<select id="${key}">${p.options.map(([v, title]) => `<option value="${v}">${title}</option>`).join("")}</select>` :
       `<input id="${key}" type="range" min="${p.min}" max="${p.max}" step="${p.step}">`;
     const held = { friction:["brake-on","Brake","Hold to press a pad on the wheel"], hotFilm:["flame-on","Add heat","Hold to heat the hot side further. Careful with glass"], coldFilm:["ice-on","Remove heat","Hold to chill the cold side further. Careful with glass"] }[key];
-    const kick = key === "push" ? `<button id="kick" type="button" title="Flick the wheel, which adds 60 rpm at any time">Kick</button>`
+    const kick = key === "push" ? `<button id="kick" type="button" title="Flick the wheel. A heavy wheel gains less from it">Kick</button>`
       : held && demo.name === "stirling" ? `<button id="${held[0]}" type="button" data-hold title="${held[2]}">${held[1]}</button>` : "";
     return `<div class="control" id="${key}-control"${demo.name === "stirling" ? ` data-help="${key}"` : ""}><div><label for="${key}">${p.label}</label><output for="${key}"></output></div>${kick ? `<div class="with-button">${field}${kick}</div>` : field}</div>`;
   }).join("");
@@ -506,7 +508,7 @@ function syncControls() {
     if (key === "expansion") wrapper.querySelector("label").textContent = name + " ratio";
     if (key === "b") wrapper.querySelector("label").textContent = "Excluded " + name.toLowerCase() + " b";
     const suffix = { volume: unit, a: "J·" + unit + "/mol²", b: unit + "/mol" }[key] || spec.unit;
-    const value = key === "push" && !p.push ? "Off" : num(p[key], spec.step < 0.1 ? 2 : spec.step < 1 ? 1 : 0) + " " + suffix;
+    const value = key === "push" ? pushWords(p) : num(p[key], spec.step < 0.1 ? 2 : spec.step < 1 ? 1 : 0) + " " + suffix;
     wrapper.querySelector("output").textContent = value;
     el.setAttribute("aria-valuetext", value);
   }
@@ -1133,7 +1135,7 @@ function kickWheel() {
     playback();
     return render();
   }
-  kicked = { at:performance.now(), rpm:run.params.push || flick, still:standing(live) };
+  kicked = { at:performance.now(), rpm:gainOf(run.params), still:standing(live) };
   live.kick();
   run.seek(live.t);
   playing = true;
@@ -1152,7 +1154,7 @@ function kickWords() {
   const p = run.params, key = JSON.stringify(p);
   if (hinted.key !== key) {
     const count = kicksNeeded(p,run.frame.live.ideal);
-    hinted = { key, words:count === 1 ? "Press Kick, or hold Add heat, to start the engine." : count === 2 ? "Press Kick twice, quickly, or hold Add heat, to start the engine." : count === 3 ? "Press Kick three times, quickly, or hold Add heat, to start the engine."
+    hinted = { key, words:count ? `Press Kick${["",""," twice, quickly"," three times, quickly"," four times, quickly"," five times, quickly"," six times, quickly"][count]}, or hold Add heat, to start the engine.`
       : "It will not keep running like this. Try more heat or less load." };
   }
   return hinted.words;

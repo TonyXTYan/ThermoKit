@@ -2859,7 +2859,13 @@ const module15 = (() => {
 const { slider } = module10;
 const { prepare, atRest, revolve, held, resistance, names, geometry, rock, least } = module14;
 
-const flick = 60; // rpm that a kick adds while the starting push is off
+// A hand gives the wheel an impulse, torque times time, and not a speed: a heavy wheel
+// gains less from the same push. The strength counts in rpm of the wheel that each
+// engine has at first. A kick has this strength while the starting push is off.
+const flick = 60;
+const usual = { gamma:.08, pancake:4e-4, syringes:6e-4 }; // kg·m²
+const impulseOf = (p, strength = p.push || flick) => usual[p.drive]*strength*turn/60; // N·m·s
+const gainOf = (p, strength = p.push || flick) => { const [,,inertia,unit] = keys[p.drive]; return impulseOf(p,strength)/(p[inertia]*unit)*60/turn; }; // rpm
 
 // A run of the engine, one turn after another, in the form that the lab draws.
 // Specific values are per kilogram of the charge, as in the ideal engine.
@@ -3082,7 +3088,7 @@ class LiveEngine {
   // From rest, with the air at the temperatures of the walls. With no push it stands still.
   push() {
     this.#tune(this.params);
-    this.start = atRest(this.engine.rig,this.engine.set,this.params.push);
+    this.start = atRest(this.engine.rig,this.engine.set,gainOf(this.params,this.params.push));
     this.loose = null;
     this.number = 1;
     this.before = this.kicked = 0;
@@ -3116,10 +3122,10 @@ class LiveEngine {
     this.kicked = this.t = 0;
     this.loose = null;
   }
-  // A flick of the hand that makes the wheel faster by so many revolutions a minute.
+  // A flick of the hand, by its impulse, or to gain so many revolutions a minute.
   // A wheel that stands is first brought to the start of a turn, as for the push.
   // Meanwhile the air and the regenerator take on the temperatures of the walls.
-  kick(rpm = this.params.push || flick) {
+  kick(rpm = gainOf(this.params)) {
     if (this.standing) {
       this.#leave();
       this.start = atRest(this.engine.rig,this.engine.set,rpm);
@@ -3343,11 +3349,11 @@ function torques(p, speeds) {
 // Where an engine runs. For each value across, cool a running engine step by step
 // until it stops: that is the coolest it runs at. Then look for the coolest wall at
 // which the push gets it going from rest. Work is cut up, so that the page stays quick.
-// How many kicks in quick succession start this engine from rest: 1, 2, 3, or 0 if
+// How many kicks in quick succession start this engine from rest: 1 to 6, or 0 if
 // none of these do. Between two kicks there is a fifth of a second.
 function kicksNeeded(p, makeIdeal) {
-  const rpm = p.push || flick;
-  for (const count of [1,2,3]) {
+  const rpm = gainOf(p);
+  for (const count of [1,2,3,4,5,6]) {
     const live = new LiveEngine({...p,push:0},makeIdeal);
     live.kick(rpm);
     for (let i=1;i<count;++i) { live.run(.2); live.kick(rpm); }
@@ -3406,7 +3412,7 @@ class RunningMap {
         } else speeds.unshift(0);
       }
       let low = this.temperatures[0], high = down[0], start = Infinity;
-      const goes = T => { const e = at(T); return outcome(e,atRest(e.rig,e.set,p.push || flick))>0; };
+      const goes = T => { const e = at(T); return outcome(e,atRest(e.rig,e.set,gainOf(given)))>0; };
       if (goes(low)) start = low;
       else if (goes(high)) {
         for (let i=0;i<7;++i) { const mid = (low+high)/2; if (goes(mid)) high = mid; else low = mid; yield; }
@@ -3422,7 +3428,7 @@ class RunningMap {
   }
 }
 
-return {flick, settingKeys, engineOf, scatter, limits, parked, traced, swings, LiveEngine, torques, kicksNeeded, RunningMap};
+return {flick, impulseOf, gainOf, settingKeys, engineOf, scatter, limits, parked, traced, swings, LiveEngine, torques, kicksNeeded, RunningMap};
 })();
 // js/entropy.js
 const module16 = (() => {
@@ -13497,7 +13503,7 @@ const systemGuides = {
     <p>Friction is largest where the parts hardly move, falls once they slide and then grows slowly with speed. The generator pulls harder the faster it turns. At 0% load its circuit is open. Near 100% it is almost short-circuited, and most of its power heats the coil. The most electricity comes from a load between the two.</p>
     <p>Three buttons work for as long as you hold them. <strong>Brake</strong> presses a pad on the rim, and its heat counts as friction. <strong>Add heat</strong> holds a bigger flame to the hot wall and <strong>Remove heat</strong> holds ice to the cold one. The walls return to their settings within some seconds.</p>
     <p><strong>Starting without a kick.</strong> Hold Add heat while the engine stands. Your hand first turns the crank to just past dead centre, where the air has a short lever. Its pressure rises until it beats the sticking friction. Then the wheel jumps, and if it gets over the next compression the engine runs. Press Play to let time pass while the engine stands. That gives no kick. Glass stands only so much: let go in time.</p>
-    <p><strong>Starting push</strong> is the speed that the wheel gets when the engine starts, and moving it starts the engine again. At Off the engine stands still. <strong>Kick</strong> adds 60 rpm at any time, and <strong>Stop</strong> holds the wheel until it stands. A wheel that stands is brought to the start of a turn first. By then the air and the regenerator have the temperatures of the walls. <strong>Steady speed</strong> skips to the speed it keeps, or to where it stops. Change a setting while it runs and it goes on from there. The P–v curve then starts afresh. The piston draws it once round, and after that the whole loop shows. When the engine stops, its curves fade and the dot stays where it stopped. <strong>Time</strong> shows the speed of the wheel through every turn, over the last three turns, the last seconds or the whole run. Point at the plot to read the time, the turn and every curve there. Press any reading beside or under the picture, such as Electricity or Heat in, to draw it in the same plot. Each curve has its own scale, in its own colour, so compare shapes and timing by eye but read sizes from the scales. A dotted line marks nought for a curve that goes below it. With more than four curves the scales move to the list under the plot. Joules per turn become watts at each moment there. Efficiency is the electricity of a turn over its heat in. The marks along the top count the turns, so they crowd together as the engine speeds up. <strong>Torque</strong> shows the mean torque of the air against that of friction and the generator. Where they cross, the speed stays.</p>
+    <p><strong>Starting push</strong> is the impulse that the wheel gets when the engine starts, a torque times a time, and moving it starts the engine again. At Off the engine stands still. <strong>Kick</strong> gives an impulse at any time, which adds 60 rpm to the wheel that the engine has at first. A wheel with twice the inertia gains half of that, and <strong>Stop</strong> holds the wheel until it stands. A wheel that stands is brought to the start of a turn first. By then the air and the regenerator have the temperatures of the walls. <strong>Steady speed</strong> skips to the speed it keeps, or to where it stops. Change a setting while it runs and it goes on from there. The P–v curve then starts afresh. The piston draws it once round, and after that the whole loop shows. When the engine stops, its curves fade and the dot stays where it stopped. <strong>Time</strong> shows the speed of the wheel through every turn, over the last three turns, the last seconds or the whole run. Point at the plot to read the time, the turn and every curve there. Press any reading beside or under the picture, such as Electricity or Heat in, to draw it in the same plot. Each curve has its own scale, in its own colour, so compare shapes and timing by eye but read sizes from the scales. A dotted line marks nought for a curve that goes below it. With more than four curves the scales move to the list under the plot. Joules per turn become watts at each moment there. Efficiency is the electricity of a turn over its heat in. The marks along the top count the turns, so they crowd together as the engine speeds up. <strong>Torque</strong> shows the mean torque of the air against that of friction and the generator. Where they cross, the speed stays.</p>
     <p><strong>Map</strong> shows where the engine runs. In the coloured part the starting push gets it going, or a kick if that is off, and brighter is faster. In the striped part a running engine keeps going, but that push does not start it. Below that it stops. The brighter the orange, the faster the engine settles, and the bar beside the map gives the rpm. Drag the dot, or tap the map, to go there: that moves the hot side and the setting along the bottom. The buttons under the map swap that setting, for example between generator and friction. Each design has its own map.</p>
     <p>The sizes are those of the drawings. Heat transfer, friction and the strength of the generator are plausible figures for such engines, not measurements. The model leaves out the pressure that it takes to drive air through the gaps, heat that leaks through the walls and the masses of the pistons and rods.</p>
     <h3>Pancake engine</h3>
@@ -14052,7 +14058,7 @@ return {labelModes, labelsAtFirst, labelSet, ledger, spaces, loopTotals, corners
 })();
 // labs/help.js
 const module115 = (() => {
-const { settingKeys } = module15;
+const { settingKeys, gainOf } = module15;
 
 // What each setting of the Stirling lab does, for whoever points at it.
 const hotSide = { pancake:"the plate under the engine", syringes:"the syringe over the flame" }, coldSide = { pancake:"the plate on top", syringes:"the other syringe" };
@@ -14073,7 +14079,7 @@ const help = {
   friction: () => "How much the bearings, seals and pistons rub, compared with what this design starts with. Friction turns work into heat. It is largest when the parts hardly move, which is why an engine needs more to start than to keep running.",
   hotFilm: () => "How easily heat passes from the hot wall into the air, compared with what this design starts with. Poor transfer leaves the air cooler than the wall, so it pushes less hard. Fins, a thin gap and moving air improve it.",
   coldFilm: () => "How easily heat passes from the air into the cold wall, compared with what this design starts with. Poor transfer leaves the air warmer than the wall, so it takes more work to squeeze. Fins, a fan, water or ice improve it.",
-  push: p => `The speed that your hand gives the wheel when the engine starts from rest. Moving the slider starts it again. At Off the engine stands still and waits. <b>Kick</b> flicks the wheel at any time${p.push ? ", by this much" : ", by 60 rpm while this is Off"}. A hard push can carry an engine through its first compression when a gentle one cannot.`,
+  push: p => `The impulse that your hand gives the wheel when the engine starts from rest: a torque times the time it lasts. The same push makes a heavy wheel turn slower than a light one. Moving the slider starts the engine again. At Off it stands still and waits. <b>Kick</b> gives the wheel an impulse at any time${p.push ? ", this one" : " too"}. This wheel gains ${Math.round(gainOf(p))} rpm from it.`,
 };
 function explain(key, p) {
   const [hot,cold,inertia] = settingKeys(p.drive) ?? ["hot","cold","inertia"];
@@ -14327,7 +14333,7 @@ const { explain } = module115;
 const { handTools } = module116;
 const { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } = module117;
 const { kickArrow, brakePad } = module63;
-const { RunningMap, settingKeys, flick, kicksNeeded, limits, scatter } = module15;
+const { RunningMap, settingKeys, impulseOf, gainOf, kicksNeeded, limits, scatter } = module15;
 const { acrossKeys, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } = module71;
 
 const $ = selector => document.querySelector(selector);
@@ -14361,6 +14367,8 @@ const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 let depth = true, camera, scene, labelling = null; // what is written on the engines
 // Where the real engine runs: what the map has along its bottom, and the map itself.
 const withinSeconds = value => Number.isFinite(value) && value>0 ? Math.min(3600,Math.max(.1,value)) : null;
+// The impulse of a hand and the speed that this wheel gets from it.
+const pushWords = p => p.push ? `${Number((1e3*impulseOf(p)).toPrecision(2))} mN·m·s, ${Math.round(gainOf(p))} rpm` : "Off";
 let labelled = null;
 let shown = ["speed","electric"], span = "recent", seconds = 10, pointer = null, across = "load", map = null, mapKey = "", mapping = 0;
 // The ideal engine is shown 216 times slower than it would turn, and its speeds
@@ -14681,7 +14689,7 @@ function controls() {
       `<select id="${key}">${p.options.map(([v, title]) => `<option value="${v}">${title}</option>`).join("")}</select>` :
       `<input id="${key}" type="range" min="${p.min}" max="${p.max}" step="${p.step}">`;
     const held = { friction:["brake-on","Brake","Hold to press a pad on the wheel"], hotFilm:["flame-on","Add heat","Hold to heat the hot side further. Careful with glass"], coldFilm:["ice-on","Remove heat","Hold to chill the cold side further. Careful with glass"] }[key];
-    const kick = key === "push" ? `<button id="kick" type="button" title="Flick the wheel, which adds 60 rpm at any time">Kick</button>`
+    const kick = key === "push" ? `<button id="kick" type="button" title="Flick the wheel. A heavy wheel gains less from it">Kick</button>`
       : held && demo.name === "stirling" ? `<button id="${held[0]}" type="button" data-hold title="${held[2]}">${held[1]}</button>` : "";
     return `<div class="control" id="${key}-control"${demo.name === "stirling" ? ` data-help="${key}"` : ""}><div><label for="${key}">${p.label}</label><output for="${key}"></output></div>${kick ? `<div class="with-button">${field}${kick}</div>` : field}</div>`;
   }).join("");
@@ -14802,7 +14810,7 @@ function syncControls() {
     if (key === "expansion") wrapper.querySelector("label").textContent = name + " ratio";
     if (key === "b") wrapper.querySelector("label").textContent = "Excluded " + name.toLowerCase() + " b";
     const suffix = { volume: unit, a: "J·" + unit + "/mol²", b: unit + "/mol" }[key] || spec.unit;
-    const value = key === "push" && !p.push ? "Off" : num(p[key], spec.step < 0.1 ? 2 : spec.step < 1 ? 1 : 0) + " " + suffix;
+    const value = key === "push" ? pushWords(p) : num(p[key], spec.step < 0.1 ? 2 : spec.step < 1 ? 1 : 0) + " " + suffix;
     wrapper.querySelector("output").textContent = value;
     el.setAttribute("aria-valuetext", value);
   }
@@ -15429,7 +15437,7 @@ function kickWheel() {
     playback();
     return render();
   }
-  kicked = { at:performance.now(), rpm:run.params.push || flick, still:standing(live) };
+  kicked = { at:performance.now(), rpm:gainOf(run.params), still:standing(live) };
   live.kick();
   run.seek(live.t);
   playing = true;
@@ -15448,7 +15456,7 @@ function kickWords() {
   const p = run.params, key = JSON.stringify(p);
   if (hinted.key !== key) {
     const count = kicksNeeded(p,run.frame.live.ideal);
-    hinted = { key, words:count === 1 ? "Press Kick, or hold Add heat, to start the engine." : count === 2 ? "Press Kick twice, quickly, or hold Add heat, to start the engine." : count === 3 ? "Press Kick three times, quickly, or hold Add heat, to start the engine."
+    hinted = { key, words:count ? `Press Kick${["",""," twice, quickly"," three times, quickly"," four times, quickly"," five times, quickly"," six times, quickly"][count]}, or hold Add heat, to start the engine.`
       : "It will not keep running like this. Try more heat or less load." };
   }
   return hinted.words;

@@ -1,7 +1,13 @@
 import { slider } from "./gamma.js";
 import { prepare, atRest, revolve, held, resistance, names, geometry, rock, least } from "./engine-dynamics.js";
 
-export const flick = 60; // rpm that a kick adds while the starting push is off
+// A hand gives the wheel an impulse, torque times time, and not a speed: a heavy wheel
+// gains less from the same push. The strength counts in rpm of the wheel that each
+// engine has at first. A kick has this strength while the starting push is off.
+export const flick = 60;
+const usual = { gamma:.08, pancake:4e-4, syringes:6e-4 }; // kg·m²
+export const impulseOf = (p, strength = p.push || flick) => usual[p.drive]*strength*turn/60; // N·m·s
+export const gainOf = (p, strength = p.push || flick) => { const [,,inertia,unit] = keys[p.drive]; return impulseOf(p,strength)/(p[inertia]*unit)*60/turn; }; // rpm
 
 // A run of the engine, one turn after another, in the form that the lab draws.
 // Specific values are per kilogram of the charge, as in the ideal engine.
@@ -224,7 +230,7 @@ export class LiveEngine {
   // From rest, with the air at the temperatures of the walls. With no push it stands still.
   push() {
     this.#tune(this.params);
-    this.start = atRest(this.engine.rig,this.engine.set,this.params.push);
+    this.start = atRest(this.engine.rig,this.engine.set,gainOf(this.params,this.params.push));
     this.loose = null;
     this.number = 1;
     this.before = this.kicked = 0;
@@ -258,10 +264,10 @@ export class LiveEngine {
     this.kicked = this.t = 0;
     this.loose = null;
   }
-  // A flick of the hand that makes the wheel faster by so many revolutions a minute.
+  // A flick of the hand, by its impulse, or to gain so many revolutions a minute.
   // A wheel that stands is first brought to the start of a turn, as for the push.
   // Meanwhile the air and the regenerator take on the temperatures of the walls.
-  kick(rpm = this.params.push || flick) {
+  kick(rpm = gainOf(this.params)) {
     if (this.standing) {
       this.#leave();
       this.start = atRest(this.engine.rig,this.engine.set,rpm);
@@ -485,11 +491,11 @@ export function torques(p, speeds) {
 // Where an engine runs. For each value across, cool a running engine step by step
 // until it stops: that is the coolest it runs at. Then look for the coolest wall at
 // which the push gets it going from rest. Work is cut up, so that the page stays quick.
-// How many kicks in quick succession start this engine from rest: 1, 2, 3, or 0 if
+// How many kicks in quick succession start this engine from rest: 1 to 6, or 0 if
 // none of these do. Between two kicks there is a fifth of a second.
 export function kicksNeeded(p, makeIdeal) {
-  const rpm = p.push || flick;
-  for (const count of [1,2,3]) {
+  const rpm = gainOf(p);
+  for (const count of [1,2,3,4,5,6]) {
     const live = new LiveEngine({...p,push:0},makeIdeal);
     live.kick(rpm);
     for (let i=1;i<count;++i) { live.run(.2); live.kick(rpm); }
@@ -548,7 +554,7 @@ export class RunningMap {
         } else speeds.unshift(0);
       }
       let low = this.temperatures[0], high = down[0], start = Infinity;
-      const goes = T => { const e = at(T); return outcome(e,atRest(e.rig,e.set,p.push || flick))>0; };
+      const goes = T => { const e = at(T); return outcome(e,atRest(e.rig,e.set,gainOf(given)))>0; };
       if (goes(low)) start = low;
       else if (goes(high)) {
         for (let i=0;i<7;++i) { const mid = (low+high)/2; if (goes(mid)) high = mid; else low = mid; yield; }

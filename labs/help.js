@@ -1,4 +1,4 @@
-import { settingKeys } from "../js/live-engine.js";
+import { settingKeys, gainOf } from "../js/live-engine.js";
 
 // What each setting of the Stirling lab does, for whoever points at it.
 const hotSide = { pancake:"the plate under the engine", syringes:"the syringe over the flame" }, coldSide = { pancake:"the plate on top", syringes:"the other syringe" };
@@ -19,7 +19,7 @@ const help = {
   friction: () => "How much the bearings, seals and pistons rub, compared with what this design starts with. Friction turns work into heat. It is largest when the parts hardly move, which is why an engine needs more to start than to keep running.",
   hotFilm: () => "How easily heat passes from the hot wall into the air, compared with what this design starts with. Poor transfer leaves the air cooler than the wall, so it pushes less hard. Fins, a thin gap and moving air improve it.",
   coldFilm: () => "How easily heat passes from the air into the cold wall, compared with what this design starts with. Poor transfer leaves the air warmer than the wall, so it takes more work to squeeze. Fins, a fan, water or ice improve it.",
-  push: p => `The speed that your hand gives the wheel when the engine starts from rest. Moving the slider starts it again. At Off the engine stands still and waits. <b>Kick</b> flicks the wheel at any time${p.push ? ", by this much" : ", by 60 rpm while this is Off"}. A hard push can carry an engine through its first compression when a gentle one cannot.`,
+  push: p => `The impulse that your hand gives the wheel when the engine starts from rest: a torque times the time it lasts. The same push makes a heavy wheel turn slower than a light one. Moving the slider starts the engine again. At Off it stands still and waits. <b>Kick</b> gives the wheel an impulse at any time${p.push ? ", this one" : " too"}. This wheel gains ${Math.round(gainOf(p))} rpm from it.`,
 };
 export function explain(key, p) {
   const [hot,cold,inertia] = settingKeys(p.drive) ?? ["hot","cold","inertia"];

@@ -160,8 +160,9 @@ test("no change of settings breaks a running engine", () => {
       for (const t of [0,engine.t,4]) for (const [name,value] of Object.entries(engine.path.at(t)))
         assert.ok(typeof value!=="number" || Number.isFinite(value),`${drive} ${name} after ${key}`);
       // The air stays near the walls that heat and cool it, so the plot stays in its frame.
+      // A hard push on a light wheel expands it too fast for heat to follow, which cools it well below its wall.
       const { hotT, coldT, P } = run.frame.gas;
-      assert.ok(hotT<4000 && coldT>90 && P>5 && P<4000,`${drive} ${hotT} ${coldT} ${P} after ${key}`);
+      assert.ok(hotT<4000 && coldT>60 && P>5 && P<4000,`${drive} ${hotT} ${coldT} ${P} after ${key}`);
       assert.doesNotMatch(lab.pictures.chart(run.frame,"pv"),/NaN|undefined|Infinity/);
     }
   }
@@ -378,6 +379,26 @@ test("near standstill the energy balances, and an engine too slow to turn stands
       assert.doesNotMatch(timeChart(run.frame.live.frame()),/NaN|Infinity/);
     }
   }
+});
+
+test("a kick is an impulse, so a heavy wheel gains less from it", () => {
+  const key = { gamma:"inertia", pancake:"disc", syringes:"lid" };
+  for (const drive of drives) {
+    const gain = value => { const e = live(drive,{push:0,[key[drive]]:value}); e.kick(); return e.frame().gas.rpm; }, usual = lab.params[key[drive]].value;
+    close(gain(usual),60);
+    for (const value of [lab.params[key[drive]].min,lab.params[key[drive]].max]) {
+      close(gain(value)*value,60*usual);
+      // While it turns too, and as the starting push.
+      const e = live(drive,{push:120,[key[drive]]:value});
+      close(e.frame().gas.rpm*value,120*usual);
+      e.run(.3*e.path.seconds);
+      const before = e.frame().gas.rpm;
+      e.kick();
+      close((e.frame().gas.rpm-before)*value,120*usual,1e-2);
+    }
+  }
+  const needs = lid => { const run = new Run(lab,{...lab.opens,lid}); return kicksNeeded(run.params,run.frame.live.ideal); };
+  assert.deepEqual([4,6,12].map(needs),[1,2,2]);
 });
 
 test("the torch and the dry ice draw at every moment and go away again", () => {

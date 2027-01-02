@@ -103,7 +103,9 @@ temperature in both spaces, the regenerator and the wheel through each turn.
   lever of the air is short there, so the pressure rises before the wheel gives way, and the
   push is then enough for the first compression. From where a wheel comes to rest by itself,
   half way out, heat only makes the syringes creep. So Add heat turns the crank back first.
-- **Hands.** Add heat and Remove heat move the wall temperatures themselves while they are
+- **Hands.** A kick and the starting push give the wheel an impulse `J`, so its speed rises by
+  `J / I`. `J` is what brings the first wheel of each design to 60 rpm: 3.8 mN·m·s for the
+  syringes, 2.5 mN·m·s for the pancake and 0.50 N·m·s for the gamma engine. Add heat and Remove heat move the wall temperatures themselves while they are
   held, and the walls go back with a time constant of 5 s. Brake adds a constant torque to the
   friction. The parts break near 200 K, and near 1000 K, or 1600 K for the gamma engine, whose
   setting goes to 1500 K. Each new part draws its own limit within 10 K of that. That is for fun and not a strength calculation.
