@@ -6,12 +6,15 @@ const tick = v => String(+v.toPrecision(4)).replace("-", "−");
 // The numbers that a plot draws, in its own units: run `draw` and note every curve and
 // point that goes through these axes. Null if it draws no curve.
 let noted = null;
+// A plot without these axes says its numbers itself: `table` gives { columns, rows }.
+export const noteTable = table => { noted?.push({ curves:[], table:table() }); };
 export function plotted(draw) {
   noted = [];
   const all = noted;
   try { draw(); } finally { noted = null; }
-  const drawn = all.find(plot => plot.curves.length);
+  const drawn = all.find(plot => plot.table || plot.curves.length);
   if (!drawn) return null;
+  if (drawn.table) return drawn.table;
   const plain = label => label.replace(/<[^>]*>/g,"").replace(" · 0 = latest","");
   return { columns:["curve",plain(drawn.xlabel),plain(drawn.ylabel)], rows:[...drawn.curves.flatMap((points,i) => points.map(([x,y]) => [i+1,x,y])),...drawn.dots.map(([x,y]) => ["point",x,y])] };
 }

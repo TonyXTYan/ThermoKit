@@ -739,6 +739,8 @@ const limits = { gamma:[1600,200], pancake:[1000,200], syringes:[1000,200] };
 // short lever there, so its pressure can rise before the wheel gives way.
 const parked = { gamma:7, pancake:5, syringes:2.3 };
 const totals = ["time","gasWork","heatIn","heatOut","rubbed","electric","coil","leaked"].map(name => names.indexOf(name));
+// Whether two turns start alike: the air, the regenerator and the wheel.
+const same = (a,b) => a.every((v,i) => i>=totals[0] || Math.abs(v-b[i])<=1e-10*Math.abs(v));
 const sound = y => y.every(Number.isFinite) && y[col.P]>0 && y[col.hotAir]>0 && y[col.coldAir]>0;
 
 const traced = ["seconds","speed","heatIn","heatOut","work","friction","coil","electric","wheel","efficiency"];
@@ -859,7 +861,7 @@ class LiveEngine {
     }
     // While the wheel stands there is no turn to draw, so keep the last whole one.
     if (this.turn && !this.turn.stopped) this.whole = from ? this.previous ?? this.turn.path : this.turn.path;
-    this.turn = { rows:all, path:pathOf(this.engine,all,stopped,this.number,this.reference,this.kicked), stopped:stopped!==null, after:y };
+    this.turn = { rows:all, path:pathOf(this.engine,all,stopped,this.number,this.reference,this.kicked), stopped:stopped!==null, after:y, engine:this.engine, whole:!from && stopped===null };
   }
   #tune(params) {
     this.params = params;
@@ -977,7 +979,10 @@ class LiveEngine {
         y[col.hotAir] = y[col.P]*q.hot/(287*old.hotT);
         y[col.coldAir] = air-y[col.hotAir];
       }
+      // Another wheel takes over at the same speed. A hand brings its energy, not the air.
+      const was = y[col.kinetic];
       y[col.kinetic] = this.engine.set.inertia*speed**2/2;
+      this.kicked += y[col.kinetic]-was;
       this.loose.calm = 0;
       this.#show();
       return true;
@@ -1039,7 +1044,10 @@ class LiveEngine {
     this.start = this.turn.after;
     this.marks.push([this.before,++this.number]);
     this.kicked = 0;
-    this.#compute();
+    // At a steady speed each turn is the one before, so there is nothing to work out.
+    const { engine, whole, rows, after } = this.turn;
+    if (whole && engine===this.engine && same(rows[0],after)) this.turn = {...this.turn, path:{...this.path, number:this.number}};
+    else this.#compute();
   }
   // The speed through a turn, not only its mean: the wheel gains on the way out and
   // gives back on the way in. 24 points a turn follow that closely. Each point has the
@@ -1100,7 +1108,8 @@ class LiveEngine {
   get padPower() { return this.braked ? this.engine.set.brake*this.path.at(this.t).rpm*turn/60 : 0; }
   #go(seconds) {
     if (this.loose) return this.#rock(seconds);
-    for (let i=0;i<80;++i) {
+    // All of the time passes, however many turns that takes.
+    while (true) {
       const now = this.path.at(this.t).seconds, left = this.path.seconds-now;
       if (seconds<left) {
         let low = this.t, high = this.path.end;
@@ -1568,12 +1577,15 @@ const tick = v => String(+v.toPrecision(4)).replace("-", "−");
 // The numbers that a plot draws, in its own units: run `draw` and note every curve and
 // point that goes through these axes. Null if it draws no curve.
 let noted = null;
+// A plot without these axes says its numbers itself: `table` gives { columns, rows }.
+const noteTable = table => { noted?.push({ curves:[], table:table() }); };
 function plotted(draw) {
   noted = [];
   const all = noted;
   try { draw(); } finally { noted = null; }
-  const drawn = all.find(plot => plot.curves.length);
+  const drawn = all.find(plot => plot.table || plot.curves.length);
   if (!drawn) return null;
+  if (drawn.table) return drawn.table;
   const plain = label => label.replace(/<[^>]*>/g,"").replace(" · 0 = latest","");
   return { columns:["curve",plain(drawn.xlabel),plain(drawn.ylabel)], rows:[...drawn.curves.flatMap((points,i) => points.map(([x,y]) => [i+1,x,y])),...drawn.dots.map(([x,y]) => ["point",x,y])] };
 }
@@ -1603,7 +1615,7 @@ function timeAxis([lo,hi],xlabel) {
     xtickLabel:v=>tick(round(lo>0 ? v-hi : v)) };
 }
 
-return {plotted, axes, timeAxis};
+return {noteTable, plotted, axes, timeAxis};
 })();
 // labs/entropy.js
 const module10 = (() => {
@@ -5287,6 +5299,7 @@ const module46 = (() => {
 const { corrections } = module36;
 const { thermalScale, speeds } = module44;
 const { units } = module45;
+const { noteTable } = module9;
 
 // Radial density of d independent N(0, σ²) components, with v in m/s.
 function speedDensity(v, sigma, dim) {
@@ -5326,6 +5339,8 @@ const text = (x, y, str, anchor = "middle") => `<text x="${x}" y="${y}" text-anc
 function speedChart(gas) {
   const law = speedLaw(gas);
   const { counts, width, max, density } = histogram(speeds(gas), law.sigma);
+  // The bars at the middle of each, then the curve.
+  noteTable(() => ({ columns:["curve","Speed (m/s)","Density (s/m)","Particles"], rows:[...density.map((p,i) => ["particles",(i+.5)*width,p,counts[i]]),...ticks(140).map(t => ["law",max*t,law.density(max*t),""])] }));
   const top = 48, base = 255, left = 74, right = 484;
   const x = v => fmt(left + (right - left) * v / max);
   // Include the analytical peak even when this finite sample misses it.
@@ -5377,6 +5392,7 @@ function correctionChart(gas) {
   ];
   if (virial) rows.push(["Third virial (B₃)", third]);
   rows.push(["Net change", gas.P - ideal]);
+  noteTable(() => ({ columns:["part",`Pressure (${pUnit})`], rows:[["Ideal",ideal],...rows,["Model",gas.P]] }));
   // With a = b = 0 every bar has zero length.
   const max = Math.max(...rows.map(([, v]) => Math.abs(v))) || 1;
   const zero = 276;
@@ -5407,6 +5423,7 @@ const { ink, soft, hot, cold, paper, stroke, label, round, samples } = module8;
 const { pair, small } = module41;
 const { speedDensity } = module46;
 const { entropyAt } = module39;
+const { noteTable } = module9;
 
 const dashed = 'stroke-dasharray="6 5"';
 const curve = (points, colour, width=2.5, attr="") =>
@@ -5428,6 +5445,8 @@ function grid(xs,ys,xTitle,yTitle) {
 function slopes(s) {
   const cv = s.ca / s.na;
   const {x,y,svg} = grid([0,2,4,6,8,10,12],[-10,-5,0,5,10,15],"Energy per mole (kJ/mol)","Δs (J/(mol·K))");
+  const along = t => 300*Math.exp(-10/cv)*(1-t) + (12000/cv)*t;
+  noteTable(() => ({ columns:["point","Temperature (K)","Energy per mole (kJ/mol)","Entropy change (J/(mol K))"], rows:[...samples(144,along).map(T => ["",T]),["A",s.ta],["B",s.tb]].map(([name,T]) => [name,T,cv*T/1000,cv*Math.log(T/300)]) }));
   const point = T => [x(cv*T/1000), y(cv*Math.log(T/300))];
   function tangent(T,colour,attr) {
     const [u,v] = point(T);
@@ -5438,7 +5457,7 @@ function slopes(s) {
   }
   const [a,b] = pair(1/s.ta,1/s.tb,5);
   return heading("A   "+a+" K⁻¹","B   "+b+" K⁻¹")
-    +svg+curve(samples(144,t=>point(300*Math.exp(-10/cv)*(1-t) + (12000/cv)*t)),ink)
+    +svg+curve(samples(144,t=>point(along(t))),ink)
     +tangent(s.ta,hot,"")+tangent(s.tb,cold,dashed)
     +dot(point(s.ta),hot,8)+dot(point(s.tb),cold,5);
 }
@@ -5447,6 +5466,8 @@ function maximum({path,gas:s}) {
   const {x,y,svg} = grid([0,20,40,60,80,100],[-5,-4,-3,-2,-1,0],"Share of energy in B (%)","s − sₘₐₓ (J/(mol·K))");
   const [start,end] = path.states, total = start.ua+start.ub;
   const point = (u,ds) => [x(100*u/total), y((ds-end.ds)/(s.na+s.nb))];
+  const numbers = (name,u,ds) => [name,100*u/total,(ds-end.ds)/(s.na+s.nb)];
+  noteTable(() => ({ columns:["point","Share of energy in B (%)","s - s max (J/(mol K))"], rows:[...samples(400,t => total*(.5-.49999*Math.cos(Math.PI*t))).map(u => numbers("",u,entropyAt(path.params,u-start.ub))),numbers("start",start.ub,0),numbers("now",s.ub,s.ds),numbers("end",end.ub,end.ds)] }));
   const peak = point(end.ub,end.ds);
   // A zero-energy endpoint is singular. Clip the tails at the plot floor.
   const pts = samples(400,t=>{
@@ -5466,6 +5487,8 @@ function maximum({path,gas:s}) {
 
 function atoms(s) {
   const {x,y,svg} = grid([0,1,2,3,4,5],[0,1,2,3,4,5],"Speed (km/s)","Density (s/km)");
+  const spread = [["A",s.va],["B",s.vb]];
+  noteTable(() => ({ columns:["gas","Speed (km/s)","Density (s/km)"], rows:spread.flatMap(([name,rms]) => samples(220,f => [name,5*f,speedDensity(5*f,rms/1000/Math.sqrt(s.dim),s.dim)])) }));
   function distribution(rms,colour,attr) {
     const sigma = rms/1000/Math.sqrt(s.dim);
     const point = v => [x(v),y(speedDensity(v,sigma,s.dim))];
@@ -7365,6 +7388,8 @@ return {outletThermometer, endView, vortexStage};
 })();
 // labs/separation.js
 const module70 = (() => {
+const { noteTable } = module9;
+
 const hot = "var(--accent)", cold = "var(--blue)", ink = "var(--ink)", soft = "var(--soft)";
 const text = (x, y, label, colour = ink, size = 17, anchor = "middle") =>
   `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}" text-anchor="${anchor}">${label}</text>`;
@@ -7379,6 +7404,8 @@ const coolingTicks = [0,10,20,30,40,50];
 
 function separationChart({ path: p }, plot) {
   const energy = plot === "cooling";
+  const keys = energy ? [["cooling","Cooling per kg supplied (kJ/kg)"]] : [["hot","Hot outlet (K)"],["cold","Cold outlet (K)"]];
+  noteTable(() => ({ columns:["Cold fraction",...keys.map(([,name]) => name)], rows:Array.from({length:81},(_,i) => { const f = (10+i)/100, out = p.outlets(f); return [f,...keys.map(([key]) => out[key])]; }) }));
   const ticks = energy ? coolingTicks : temperatureTicks;
   const low = ticks[0], high = ticks.at(-1);
   const x = f => round(65 + (f - .1) * 525);
@@ -7711,6 +7738,7 @@ return {rocketNames, rocketStage};
 // labs/routing.js
 const module73 = (() => {
 const { rocketNames } = module72;
+const { noteTable } = module9;
 
 // Colours in the mass diagram track where the mass came from. They
 // do not imply intact molecules after combustion.
@@ -7722,6 +7750,7 @@ const bar = (x,y,width,height,fill) => `<rect x="${x}" y="${y}" width="${width}"
 
 function flow({ path: p, t }) {
   const a = p.upper, b = p.lower;
+  noteTable(() => ({ columns:["stream","Fuel (kg/s)","Oxygen (kg/s)","Total (kg/s)"], rows:[["Supply",p.fuel,p.oxygen,p.feed],[a.name,a.fuel,a.oxygen,a.mass],[b.name,b.fuel,b.oxygen,b.mass]] }));
   const k = 150 / p.feed;
   const middle = 64 + k * a.mass;
   const start = 76, end = 98;
@@ -9240,6 +9269,7 @@ return {plant};
 })();
 // labs/combustion.js
 const module86 = (() => {
+const { noteTable } = module9;
 const { iso, isoRing } = module49;
 const { jetShell, station, sectionPath } = module74;
 const { combustion } = module76;
@@ -9304,6 +9334,7 @@ function burner({ path, depth }) {
 
 function productsChart({ path: { burn } }) {
   const species = [["N2", "Nitrogen N₂"], ["O2", "Oxygen O₂"], ["H2O", "Water H₂O"], ["CO2", "Carbon dioxide CO₂"]];
+  noteTable(() => ({ columns:["gas","Mass per kg of air (kg)"], rows:species.map(([id,name]) => [name,burn.products[id]]) }));
   return `${text(15,26,"Exhaust per kg of air",19,"var(--ink)","start")}
     ${species.map(([id, label], i) => {
       const y = 66 + 64 * i;
@@ -9319,6 +9350,7 @@ function burnerChart({ path }) {
   const x = lambda => 74 + (lambda - 2.5) * 201;
   const y = T => 254 - (T - 800) * 198 / 1600;
   const outlet = (fuel, lambda) => states[1].T + combustion(fuel, lambda).heat / 1.0045;
+  noteTable(() => ({ columns:["fuel","Air supplied / air required","Outlet temperature (K)"], rows:[...["methane","hydrogen"].flatMap(fuel => Array.from({length:81},(_,j) => [fuel,2.5+j/40,outlet(fuel,2.5+j/40)])),["now: "+burn.fuel,burn.excess,states[2].T]] }));
   return `${text(74,27,"Outlet temperature (K)",19,"var(--ink)","start")}
     ${text(478,27,Math.round(states[2].T)+" K",20,"var(--ink)","end")}
     ${[800,1200,1600,2000,2400].map(T => `<path d="M74 ${y(T)}H476" stroke="var(--grid)"/>${text(63,y(T)+6,T,16,"currentColor","end")}`).join("")}
@@ -10296,6 +10328,7 @@ return {gas, temperature, first, engine, machine, labs};
 // labs/spectrum.js
 const module94 = (() => {
 const { blackbodyRGB, peakMicrons, relativeRadiance } = module25;
+const { noteTable } = module9;
 
 const text = (x, y, str, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${str}</text>`;
 const fmt = n => Number(n.toFixed(2));
@@ -10330,6 +10363,7 @@ function spectrumChart({ T }) {
   // Include Wien's peak exactly, even between samples on the log scale.
   const curve = Array.from({ length: 211 }, (_, i) => lo * 10 ** (span * i / 210));
   curve.splice(Math.ceil(210 * Math.log10(peak / lo) / span), 0, peak);
+  noteTable(() => ({ columns:["Wavelength (µm)","Normalised B"], rows:curve.map(w => [w,relativeRadiance(T,w)]) }));
   const points = curve.map(w => `${x(w)} ${y(relativeRadiance(T, w))}`);
   return `<defs><linearGradient id="visible-band">${visible}</linearGradient></defs>
     <g font-size="16" fill="currentColor">

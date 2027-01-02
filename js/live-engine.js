@@ -87,6 +87,8 @@ export const limits = { gamma:[1600,200], pancake:[1000,200], syringes:[1000,200
 // short lever there, so its pressure can rise before the wheel gives way.
 export const parked = { gamma:7, pancake:5, syringes:2.3 };
 const totals = ["time","gasWork","heatIn","heatOut","rubbed","electric","coil","leaked"].map(name => names.indexOf(name));
+// Whether two turns start alike: the air, the regenerator and the wheel.
+const same = (a,b) => a.every((v,i) => i>=totals[0] || Math.abs(v-b[i])<=1e-10*Math.abs(v));
 const sound = y => y.every(Number.isFinite) && y[col.P]>0 && y[col.hotAir]>0 && y[col.coldAir]>0;
 
 export const traced = ["seconds","speed","heatIn","heatOut","work","friction","coil","electric","wheel","efficiency"];
@@ -207,7 +209,7 @@ export class LiveEngine {
     }
     // While the wheel stands there is no turn to draw, so keep the last whole one.
     if (this.turn && !this.turn.stopped) this.whole = from ? this.previous ?? this.turn.path : this.turn.path;
-    this.turn = { rows:all, path:pathOf(this.engine,all,stopped,this.number,this.reference,this.kicked), stopped:stopped!==null, after:y };
+    this.turn = { rows:all, path:pathOf(this.engine,all,stopped,this.number,this.reference,this.kicked), stopped:stopped!==null, after:y, engine:this.engine, whole:!from && stopped===null };
   }
   #tune(params) {
     this.params = params;
@@ -325,7 +327,10 @@ export class LiveEngine {
         y[col.hotAir] = y[col.P]*q.hot/(287*old.hotT);
         y[col.coldAir] = air-y[col.hotAir];
       }
+      // Another wheel takes over at the same speed. A hand brings its energy, not the air.
+      const was = y[col.kinetic];
       y[col.kinetic] = this.engine.set.inertia*speed**2/2;
+      this.kicked += y[col.kinetic]-was;
       this.loose.calm = 0;
       this.#show();
       return true;
@@ -387,7 +392,10 @@ export class LiveEngine {
     this.start = this.turn.after;
     this.marks.push([this.before,++this.number]);
     this.kicked = 0;
-    this.#compute();
+    // At a steady speed each turn is the one before, so there is nothing to work out.
+    const { engine, whole, rows, after } = this.turn;
+    if (whole && engine===this.engine && same(rows[0],after)) this.turn = {...this.turn, path:{...this.path, number:this.number}};
+    else this.#compute();
   }
   // The speed through a turn, not only its mean: the wheel gains on the way out and
   // gives back on the way in. 24 points a turn follow that closely. Each point has the
@@ -448,7 +456,8 @@ export class LiveEngine {
   get padPower() { return this.braked ? this.engine.set.brake*this.path.at(this.t).rpm*turn/60 : 0; }
   #go(seconds) {
     if (this.loose) return this.#rock(seconds);
-    for (let i=0;i<80;++i) {
+    // All of the time passes, however many turns that takes.
+    while (true) {
       const now = this.path.at(this.t).seconds, left = this.path.seconds-now;
       if (seconds<left) {
         let low = this.t, high = this.path.end;

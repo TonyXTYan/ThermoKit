@@ -1,4 +1,6 @@
 import { plotted } from "./stat-axes.js";
+import { speedChart, correctionChart } from "./distributions.js";
+import { spectrumChart } from "./spectrum.js";
 
 // Files that leave a lab and come back: tables, setups, pictures and films. All are
 // made in the page and nothing is sent anywhere.
@@ -16,8 +18,12 @@ const perKilogram = { P:"kPa", Pt:"kPa", v:"m3/kg", vHot:"m3/kg", vCold:"m3/kg",
 const numbers = list => (Array.isArray(list) || ArrayBuffer.isView(list)) && list.length>1 && Array.from(list).every(v => typeof v === "number");
 // The numbers behind a lab, whichever it is. A lab with a path gives the whole path.
 // A lab of chances gives its history, or the longest lists that it shows, side by side.
+const gasCharts = { speeds:speedChart, corrections:correctionChart, spectrum:spectrumChart };
 export function tableOf(demo, frame, end, plot) {
   const { path } = frame;
+  // What the plot draws, where the plot says so. The others follow the path.
+  const drawn = plot && (gasCharts[plot] || demo.plots) ? plotted(() => gasCharts[plot] ? gasCharts[plot](frame.gas) : demo.pictures.chart(frame,plot)) : null;
+  if (drawn) return drawn;
   if (path?.at) {
     const names = Object.entries(path.at(0)).filter(([,v]) => typeof v === "number").map(([k]) => k);
     if (names.length) {
@@ -26,9 +32,6 @@ export function tableOf(demo, frame, end, plot) {
       return { columns:["position",...names.map(named)], rows:points.map(t => { const at = path.at(t); return [t,...names.map(k => at[k])]; }) };
     }
   }
-  // What the plot draws, where a lab of chances says so, or else its records.
-  const drawn = demo.stats && plot ? plotted(() => demo.pictures.chart(frame,plot)) : null;
-  if (drawn) return drawn;
   const records = ["history","trace","splits","trials"].map(name => frame[name]).find(list => list?.length>1);
   if (records) {
     const list = Array.from(records), names = typeof list[0] === "object" ? Object.keys(list.at(-1)).filter(k => list.some(row => typeof row[k] === "number")) : [];

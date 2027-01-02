@@ -39,6 +39,30 @@ test("a lab of chances saves the curves of the plot that shows", () => {
   }
 });
 
+test("a plot that does not follow the path saves its own numbers", () => {
+  const save = (name,plot,more={}) => { const demo = labs.find(d => d.name===name), run = galleryRun(demo,more,{seed:42}), it = tableOf(demo,{...run.frame,params:run.params},run.end,plot);
+    assert.ok(it.rows.every(row => row.length===it.columns.length),`${name} ${plot}`);
+    assert.doesNotMatch(csvOf(it),/NaN|undefined|object|</,`${name} ${plot}`);
+    return {...it, frame:run.frame}; };
+  const speeds = save("ideal-gas","speeds"), bars = speeds.rows.filter(row => row[0]==="particles"), law = speeds.rows.filter(row => row[0]==="law");
+  assert.ok(Math.abs(bars.reduce((sum,row) => sum+row[2]*(bars[1][1]-bars[0][1]),0)-1)<1e-9);
+  assert.ok(Math.abs(law.reduce((sum,row) => sum+row[2]*(law[1][1]-law[0][1]),0)-1)<.01);
+  const spectrum = save("ideal-gas","spectrum"), top = spectrum.rows.reduce((a,b) => b[1]>a[1] ? b : a);
+  assert.ok(Math.abs(top[0]*spectrum.frame.gas.T-2898)<2 && Math.abs(top[1]-1)<1e-6);
+  assert.equal(save("ideal-gas","corrections").rows[0][0],"Ideal");
+  for (const [plot,column] of [["slope","Entropy change (J/(mol K))"],["equilibrium","Share of energy in B (%)"],["atoms","Speed (km/s)"]]) assert.ok(save("temperature",plot).columns.includes(column));
+  const gases = save("combustion","products"), { burn } = gases.frame.path;
+  assert.equal(gases.rows.find(row => /CO/.test(row[0]))[1],burn.products.CO2);
+  const outlet = save("combustion","outlet").rows, last = outlet.at(-1);
+  assert.ok(Math.abs(last[2]-gases.frame.path.states[2].T)<1e-9);
+  const [feed,...streams] = save("staged-combustion","routing").rows;
+  for (const i of [1,2,3]) assert.ok(Math.abs(feed[i]-streams[0][i]-streams[1][i])<1e-9);
+  assert.equal(save("vortex","outlets").columns.length,3);
+  assert.equal(save("vortex","cooling").rows.length,81);
+  // The others still follow the path.
+  for (const [name,plot] of [["ideal-gas","pv"],["brayton","ts"],["ramjet","pressure"],["four-stroke","timing"],["staged-combustion","release"],["stirling","pv"]]) assert.equal(save(name,plot).columns[0],"position");
+});
+
 test("a table quotes what needs it", () => {
   assert.equal(csvOf({columns:["a,b",'say "x"'],rows:[[1/3,NaN]]}),'"a,b","say ""x"""\n0.333333333,\n');
 });

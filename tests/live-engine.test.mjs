@@ -514,6 +514,43 @@ test("the energy of a turn balances through kicks and other wheels, and its past
   }
 });
 
+test("another wheel near standstill brings its own energy, which is not the air's", () => {
+  const off = b => b.work-b.friction-b.electric-b.coil-b.wheel;
+  for (const drive of drives) {
+    const { live:engine } = new Run(lab,{...lab.opens,drive}).frame, key = { gamma:"inertia", pancake:"disc", syringes:"lid" }[drive];
+    let tried = 0;
+    for (let heat=0;engine.loose && heat<900;heat+=3) {
+      engine.touch({hot:heat});
+      engine.run(1/60);
+      if (!engine.loose?.speed || tried>3) continue;
+      const before = off(engine.path.budget), wheel = engine.path.budget.wheel, rpm = engine.path.meanRpm, was = engine.params[key];
+      engine.set({...engine.params,[key]:was===lab.params[key].max ? lab.params[key].min : lab.params[key].max},[key]);
+      assert.ok(Math.abs(off(engine.path.budget)-before)<1e-12 && Math.abs(engine.path.budget.wheel-wheel)<1e-12,drive);
+      close(engine.path.meanRpm,rpm);
+      ++tried;
+    }
+    assert.ok(tried>0,drive);
+  }
+});
+
+test("all of the time passes at any speed, in one piece or in many", () => {
+  const fast = () => { const engine = live("gamma",{hot:1500,cold:250,hotFilm:300,coldFilm:300,friction:20,load:0,regeneration:100}); engine.settle(); return engine; };
+  const one = fast(), many = fast(), start = one.seconds;
+  assert.ok(one.path.meanRpm>8000);
+  one.run(1.6);
+  for (let i=0;i<100;++i) many.run(.016);
+  close(one.seconds-start,1.6,1e-6);
+  close(many.seconds-start,1.6,1e-6);
+  assert.equal(one.number,many.number);
+  close(one.path.meanRpm,many.path.meanRpm,1e-8);
+  // A change still counts when the turns have been repeating.
+  one.run(20);
+  const before = one.path.meanRpm;
+  one.set({...one.params,load:60},["load"]);
+  one.run(3);
+  assert.ok(one.path.meanRpm<.9*before);
+});
+
 test("an engine at rest has a time plot, and one that will stop has not stopped yet", () => {
   for (const drive of drives) {
     const still = live(drive,{push:0});

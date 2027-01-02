@@ -1,3 +1,5 @@
+import { noteTable } from "./stat-axes.js";
+
 const hot = "var(--accent)", cold = "var(--blue)", ink = "var(--ink)", soft = "var(--soft)";
 const text = (x, y, label, colour = ink, size = 17, anchor = "middle") =>
   `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}" text-anchor="${anchor}">${label}</text>`;
@@ -12,6 +14,8 @@ const coolingTicks = [0,10,20,30,40,50];
 
 export function separationChart({ path: p }, plot) {
   const energy = plot === "cooling";
+  const keys = energy ? [["cooling","Cooling per kg supplied (kJ/kg)"]] : [["hot","Hot outlet (K)"],["cold","Cold outlet (K)"]];
+  noteTable(() => ({ columns:["Cold fraction",...keys.map(([,name]) => name)], rows:Array.from({length:81},(_,i) => { const f = (10+i)/100, out = p.outlets(f); return [f,...keys.map(([key]) => out[key])]; }) }));
   const ticks = energy ? coolingTicks : temperatureTicks;
   const low = ticks[0], high = ticks.at(-1);
   const x = f => round(65 + (f - .1) * 525);
