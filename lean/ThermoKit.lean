@@ -5,5 +5,6 @@ import ThermoKit.Propulsion
 import ThermoKit.Thermal
 import ThermoKit.Statistics
 import ThermoKit.Discs
+import ThermoKit.Motion
 import ThermoKit.Finite
 import ThermoKit.JouleBox

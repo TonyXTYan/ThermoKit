@@ -7,7 +7,7 @@ without changing the browser or fetching submodules.
 
 | Method | Coverage | What a pass means |
 |---|---|---|
-| [Lean](lean.md) | 106 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
+| [Lean](lean.md) | 116 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
 | [SymPy](sympy.md) | 155 identities and 120 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
 | [Rust and WebAssembly](rust.md) | 27 calculations across 25 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 120 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
 | [Wolfram Language](../wolfram/README.md) | 59 identities, the same 120 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |

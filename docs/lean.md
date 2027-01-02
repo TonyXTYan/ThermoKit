@@ -1,6 +1,6 @@
 # ThermoKit in Lean
 
-The [Lake package](../lean/) contains 106 machine-checked theorems. It uses
+The [Lake package](../lean/) contains 116 machine-checked theorems. It uses
 Lean 4.36.0 and its standard library. It has no external packages or
 submodules. The experiments still run entirely offline without Lean.
 
@@ -66,7 +66,7 @@ For the heat engine $T_h>T_c>0$ and both heats denote magnitudes. The reversible
 | Refrigeration | [Refrigeration](../lean/ThermoKit/Thermal.lean) | 3 | Isenthalpic valve balance, heating and cooling performance, compressor efficiency scaling |
 | Vortex tube | [Vortex](../lean/ThermoKit/Thermal.lean) | 3 | Enthalpy balance, outlet transfers and maximum cooling at a 50% split for a fixed temperature gap |
 | Entropy and microstates | [Entropy](../lean/ThermoKit/Statistics.lean) | 2 | Multiplicity and neighbouring energy splits |
-| Expansion and mixing | Mixing in [Statistics](../lean/ThermoKit/Statistics.lean) and [Discs](../lean/ThermoKit/Discs.lean) | 8 | Species contributions, identical-gas cancellation, momentum and energy when two discs or spheres meet, energy at the edge of a well, the pressure integrand of hard discs and spheres and its cancellation between two gases |
+| Expansion and mixing | Mixing in [Statistics](../lean/ThermoKit/Statistics.lean), [Discs](../lean/ThermoKit/Discs.lean) and [Motion](../lean/ThermoKit/Motion.lean) | 18 | Species contributions, identical-gas cancellation, momentum and energy when two discs or spheres meet, energy at the edge of a well, the pressure integrand of hard discs and spheres and its cancellation between two gases, the variance of the number on the left, contact values behind the collision rate, the walls’ limit of the mean square distance and the rates and times of returns |
 | Boltzmann distribution | [Boltzmann](../lean/ThermoKit/Statistics.lean) | 2 | Six-level normalisation and variance of a mixture |
 | Brownian motion | [Brownian](../lean/ThermoKit/Statistics.lean) | 3 | Projected mean square increment, spread after any number of steps and Stokes scaling |
 | Ising magnet | [Ising](../lean/ThermoKit/Statistics.lean) | 2 | Local spin reversal and detailed balance |

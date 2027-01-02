@@ -369,6 +369,9 @@ and predicted spread still use the original release. See the
 - M. Kac, *Bulletin of the American Mathematical Society* 53, 1002 (1947), for
   the mean time between returns.
 - Run `node --test tests/mixing-stats.test.mjs` for the statistics over time.
+  [Lean](../lean/ThermoKit/Motion.lean) proves the algebra of their formulas. The
+  distributions themselves, the exponentials in the diffusion curve and the motion
+  of the particles are not proved there.
 - Run `node --test tests/microstates.test.mjs` for enumeration, moments,
   conservation, Monte Carlo sampling, Gibbs limits, projection, units,
   Gaussian statistics and reproducible playback checks.
