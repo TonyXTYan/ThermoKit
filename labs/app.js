@@ -210,6 +210,11 @@ function openLab() {
   }
   if (hasGas() && options.get("plot") === "spectrum" && !options.has("colour")) temperatures.colour = "blackbody";
   run.set(temperatures);
+  // The settings came one by one. The engine starts with all of them.
+  if (run.frame.live) {
+    run.frame.live.push();
+    run.seek(run.frame.live.t);
+  }
   if (!demo.stats && demo !== temperature && options.has("depth")) {
     depth = options.get("depth") !== "flat";
     const perspective = ["perspective","3d"].includes(options.get("depth"));
@@ -1765,7 +1770,7 @@ function pictureOf(picture) {
   const title = [demo.title,model,picture.getAttribute("aria-label")].join(" · ")
     .replaceAll("&","&amp;").replaceAll("<","&lt;");
   const [x,y,w,least] = (copy.getAttribute("viewBox") ?? "0 0 510 314").split(" ").map(Number), h = Math.max(314,least);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="628" viewBox="${[x,y,w,h].join(" ")}" color="var(--soft)" font-family="sans-serif">
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="${Math.round(1020*h/w)}" viewBox="${[x,y,w,h].join(" ")}" color="var(--soft)" font-family="sans-serif">
     <title>${title}</title>
     <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="var(--paper)"/>${copy.innerHTML}</svg>`.replace(/var\((--[\w-]+)\)/g, (_, k) => style.getPropertyValue(k));
   return { svg, box:[x,y,w,h] };

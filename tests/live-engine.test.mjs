@@ -7,6 +7,7 @@ import { gammaStirling } from "../js/gamma.js";
 import { pancakeStirling } from "../js/pancake.js";
 import { syringeStirling } from "../js/syringes.js";
 import { labs } from "../labs/models.js";
+import { balance, systemSummary } from "../labs/system-ui.js";
 import { Run } from "../labs/kit/run.js";
 
 const close = (a,b,tolerance=1e-9) => assert.ok(Math.abs(a-b)<=tolerance*Math.max(1e-12,Math.abs(b)), `${a} and ${b}`);
@@ -343,6 +344,39 @@ test("the syringe bursts into pieces that end on the ground", () => {
   assert.doesNotMatch(draw(undefined),/shards/);
   for (const t of [0,.1,.5,9]) { assert.match(draw(t),/class="shards"/); assert.doesNotMatch(draw(t),/NaN|undefined/); }
   assert.equal(draw(8),draw(9));
+});
+
+test("the energy of a turn balances through kicks and other wheels, and its past stays", () => {
+  for (const drive of drives) {
+    const inertia = { gamma:["inertia",.16], pancake:["disc",8], syringes:["lid",12] }[drive];
+    const balanced = (engine,what) => { const b = engine.path.budget; assert.ok(Math.abs(b.work-b.friction-b.electric-b.coil-b.wheel)<2e-3*Math.max(b.heatIn,b.friction),`${drive} ${what} ${JSON.stringify(b)}`); };
+    for (const part of [0,.4]) {
+      const engine = live(drive);
+      balanced(engine,"start");
+      if (part) engine.run(part*engine.path.seconds);
+      engine.kick(60);
+      balanced(engine,`kick at ${part}`);
+      const before = engine.history.map(row => row.slice(0,2)), speed = engine.frame().gas.rpm;
+      engine.set({...engine.params,[inertia[0]]:inertia[1]},[inertia[0]]);
+      balanced(engine,`wheel at ${part}`);
+      close(engine.frame().gas.rpm,speed,1e-6);
+      engine.history.forEach((row,i) => { close(row[0],before[i][0],1e-6); close(row[1],before[i][1],1e-6); });
+    }
+  }
+});
+
+test("an engine at rest has a time plot, and one that will stop has not stopped yet", () => {
+  for (const drive of drives) {
+    const still = live(drive,{push:0});
+    for (const span of ["turns","recent","all"]) assert.doesNotMatch(timeChart({...still.frame(),span,pointer:200,shown:Object.keys(traces)}),/NaN|undefined|Infinity/);
+  }
+  const run = new Run(lab,{drive:"syringes",physics:"real",flame:400,push:60}), speed = () => balance(lab,run.frame).switches[0][2];
+  assert.ok(run.frame.path.stopped);
+  assert.match(speed(),/^\d+\.?\d* rpm$/);
+  assert.doesNotMatch(systemSummary(lab,run.frame),/has stopped/);
+  run.seek(4);
+  assert.equal(speed(),"stopped");
+  assert.match(systemSummary(lab,run.frame),/has stopped/);
 });
 
 test("the turns keep their count as the time goes on through a change", () => {

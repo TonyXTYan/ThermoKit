@@ -52,7 +52,7 @@ const first = 60, column = 46;
 export const windows = { turns:"Last 3 turns", recent:"Last seconds", all:"Whole run" };
 // The curves in view, each with its own scale and unit.
 export function curvesOf({ live, span="recent", seconds=10, shown=["speed"] }) {
-  const all = live.history, now = all.at(-1)[0], recent = span!=="all", turns = 3*live.path.seconds, long = span==="turns" ? turns : recent ? seconds : nice(Math.max(2,now*1.05)), start = recent ? Math.max(0,now-long) : 0;
+  const all = live.history, now = all.at(-1)[0], recent = span!=="all", turns = live.path.seconds>.01 ? 3*live.path.seconds : 1, long = span==="turns" ? turns : recent ? seconds : nice(Math.max(2,now*1.05)), start = recent ? Math.max(0,now-long) : 0;
   let from = all.length-1;
   while (from>0 && all[from-1][0]>=start) --from;
   const list = all.slice(from), curves = shown.map(key => {

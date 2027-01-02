@@ -8,12 +8,15 @@ const energy = path => tabletop(path.drive) ? x => fixed(1000*path.charge*x) + "
 const flowRate = m => fixed(m,2) + " kg/s";
 const power = mw => fixed(mw,2) + " MW";
 // Mean electrical power over a turn, in watts.
-const electricity = path => path.stopped ? 0 : path.budget.electric/path.seconds;
+// A turn in which the engine will stop is worked out before it has. It has stopped
+// once it is at the end of it.
+const stands = (path, t) => path.stopped && t>=path.end;
+const electricity = (path, t) => stands(path,t) ? 0 : path.budget.electric/path.seconds;
 const kPa = s => s.P.toFixed(2);
 const row = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
 const quotient = (a,b,result) => `<span>${fixed(a)} / ${fixed(b)}</span> <strong>≈ ${result}</strong>`;
 
-export function systemMath(demo, { path, gas: s }, params, plot) {
+export function systemMath(demo, { path, gas: s, t }, params, plot) {
   if (demo.name === "temperature") return contactMath(s,plot);
   if (demo.name === "four-stroke") {
     const signed = value => value<0 ? "("+fixed(value)+")" : fixed(value);
@@ -46,7 +49,7 @@ export function systemMath(demo, { path, gas: s }, params, plot) {
       readings: [
         ["n", "Speed", fixed(s.rpm,0), "rpm"], ["P", "Pressure", kPa(s), "kPa"],
         ["Tₕ", "Hot air", fixed(s.hotT,0), "K"], ["T꜀", "Cold air", fixed(s.coldT,0), "K"],
-        ["Pₑ", "Electricity", small ? fixed(1000*electricity(path),2) : fixed(electricity(path)), small ? "mW" : "W"],
+        ["Pₑ", "Electricity", small ? fixed(1000*electricity(path,t),2) : fixed(electricity(path,t)), small ? "mW" : "W"],
       ],
       substitution: `<span>${show(b.work)} = ${show(b.friction)} + ${show(load)} + ${term(b.wheel)}</span> <strong>${unit} this turn</strong>`,
     };
@@ -125,7 +128,7 @@ export function systemMath(demo, { path, gas: s }, params, plot) {
   };
 }
 
-export function balance(demo, { path, gas: s }) {
+export function balance(demo, { path, gas: s, t }) {
   if (demo.name === "temperature") return contactBalance(s);
   if (demo.name === "four-stroke") return {
     heading: "Cylinder energy", law: "ΔU = Q + Hₙₑₜ − W",
@@ -173,7 +176,7 @@ export function balance(demo, { path, gas: s }) {
     return {
       heading: "Turn "+path.number, law: "W = W<sub>f</sub> + W<sub>g</sub> + ΔK",
       // Each reading is also a switch for its curve against time.
-      switches: [["speed","Mean speed",path.stopped ? "stopped" : fixed(path.meanRpm,0)+" rpm"]],
+      switches: [["speed","Mean speed",stands(path,t) ? "stopped" : fixed(path.stopped ? 15*path.end/path.seconds : path.meanRpm,0)+" rpm"]],
       rows: [["heatIn","Heat in",joules(b.heatIn)],["heatOut","Heat out",joules(b.heatOut)],["work","Work of the air",joules(b.work)],["friction","Lost to friction",joules(b.friction)],
         ["coil","Lost in the coil",joules(b.coil)],["electric","Electricity",joules(b.electric)],["wheel","Gained by the wheel",joules(b.wheel)],
         ["efficiency","Efficiency",b.heatIn>0 ? fixed(100*Math.max(0,b.electric)/b.heatIn,2)+"%" : "–"]],
@@ -192,7 +195,7 @@ export function balance(demo, { path, gas: s }) {
   };
 }
 
-export function systemSummary(demo, { path }) {
+export function systemSummary(demo, { path, t }) {
   if (demo.name === "temperature") return contactSummary(path);
   if (demo.name === "four-stroke") {
     const fuel = path.diesel ? "Diesel" : "Petrol";
@@ -208,10 +211,10 @@ export function systemSummary(demo, { path }) {
     ${row("Entropy generated",fixed(1000 * path.entropy)+" J/(kg·K)")}</dl>
     <p>The assumed temperature gap is a fraction of the ideal expansion drop of ${fixed(path.idealDrop)} K. This sets a scale for the two outlets. Actual performance depends on the tube and valve.</p>`;
   if (path.real) {
-    const b = path.budget, power = x => tabletop(path.drive) ? fixed(1000*x,2)+" mW" : fixed(x)+" W", per = x => path.stopped ? 0 : x/path.seconds;
+    const b = path.budget, power = x => tabletop(path.drive) ? fixed(1000*x,2)+" mW" : fixed(x)+" W", per = x => stands(path,t) ? 0 : x/path.seconds;
     return `<h2>Power</h2><dl>${row("From the air",power(per(b.work)))}${row("Friction",power(per(b.friction)))}${row("Generator output",power(per(b.electric)))}
-      ${row("Heat to electricity",pct(path.stopped ? 0 : b.electric/b.heatIn))}</dl>
-      <p>${path.stopped ? "The engine has stopped. Kick it to try again, perhaps with a hotter side or less load." : `The dashed loop is the ideal one, with ${pct(path.ideal.efficiency)} efficiency. Slow heat transfer makes the real loop smaller, and more so at higher speed.`}</p>`;
+      ${row("Heat to electricity",pct(stands(path,t) ? 0 : b.electric/b.heatIn))}</dl>
+      <p>${stands(path,t) ? "The engine has stopped. Kick it to try again, perhaps with a hotter side or less load." : `The dashed loop is the ideal one, with ${pct(path.ideal.efficiency)} efficiency. Slow heat transfer makes the real loop smaller, and more so at higher speed.`}</p>`;
   }
   const { states, heat, rejected, W } = path;
   if (demo.name === "staged-combustion") {

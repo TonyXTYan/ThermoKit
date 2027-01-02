@@ -141,6 +141,12 @@ export class LiveEngine {
     const from = Math.min(n,Math.round(this.t*n/4),this.turn.rows.length-1), y = Float64Array.from(this.turn.rows[from]);
     return { from, past:this.turn.rows.slice(0,from), y };
   }
+  // Energy that a hand gives or takes at once is not the air's work. At the very start
+  // of a turn it is simply what the turn starts with.
+  #jump(from, y, was) {
+    if (from) this.kicked += y[col.kinetic]-was;
+    else this.start = Float64Array.from(y);
+  }
   #speed(y) { return Math.sqrt(Math.max(0,2*y[col.kinetic]/this.engine.set.inertia))*60/turn; }
   // From rest, with the air at the temperatures of the walls. With no push it stands still.
   push() {
@@ -174,16 +180,16 @@ export class LiveEngine {
     if (from>=n) { this.#next(); this.t = 0; return this.kick(rpm); }
     const was = y[col.kinetic], speed = this.#speed(y);
     y[col.kinetic] = set.inertia*((speed+rpm)*turn/60)**2/2;
-    this.kicked += y[col.kinetic]-was;
+    this.#jump(from,y,was);
     this.#compute(from,past,y);
     this.t = from*4/n;
     this.#mark();
   }
   // A hand on the wheel.
   stop() {
-    const { from, past, y } = this.#here();
-    this.kicked -= y[col.kinetic];
+    const { from, past, y } = this.#here(), was = y[col.kinetic];
     y[col.kinetic] = 0;
+    this.#jump(from,y,was);
     this.#compute(from,past,y);
     this.t = this.path.end;
   }
@@ -191,15 +197,23 @@ export class LiveEngine {
   // unless it is the push that is new.
   set(params, changed) {
     if (changed.includes("drive") || changed.includes("physics")) return false;
-    const { from, past, y } = this.#here(), resting = this.stalled && this.t>=this.path.end, speed = this.#speed(y);
+    const { from, y } = this.#here(), resting = this.stalled && this.t>=this.path.end, speed = this.#speed(y), { inertia } = this.engine.set;
+    let { past } = this.#here();
     this.#tune(params);
     if (changed.includes("push")) { this.push(); return true; }
     if (changed.includes("lead")) { this.#turnCranks(resting,y[col.kinetic]); this.#mark(); return true; }
     if (from>=n) return true;
     // Another wheel takes over at the same speed.
     const kinetic = resting ? 0 : this.engine.set.inertia*(speed*turn/60)**2/2;
-    this.kicked += kinetic-y[col.kinetic];
+    const was = y[col.kinetic], ratio = this.engine.set.inertia/inertia;
     y[col.kinetic] = kinetic;
+    this.#jump(from,y,was);
+    // What the turn did so far keeps its speeds, so the energies there become those
+    // of the new wheel. That moves the start of the turn's balance too.
+    if (ratio!==1 && from) {
+      this.kicked += past[0][col.kinetic]*(1-ratio);
+      past = past.map(row => { const it = Float64Array.from(row); it[col.kinetic] *= ratio; return it; });
+    }
     this.#compute(from,past,y);
     if (resting) this.t = this.path.end;
     this.#mark();

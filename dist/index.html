@@ -2958,6 +2958,12 @@ class LiveEngine {
     const from = Math.min(n,Math.round(this.t*n/4),this.turn.rows.length-1), y = Float64Array.from(this.turn.rows[from]);
     return { from, past:this.turn.rows.slice(0,from), y };
   }
+  // Energy that a hand gives or takes at once is not the air's work. At the very start
+  // of a turn it is simply what the turn starts with.
+  #jump(from, y, was) {
+    if (from) this.kicked += y[col.kinetic]-was;
+    else this.start = Float64Array.from(y);
+  }
   #speed(y) { return Math.sqrt(Math.max(0,2*y[col.kinetic]/this.engine.set.inertia))*60/turn; }
   // From rest, with the air at the temperatures of the walls. With no push it stands still.
   push() {
@@ -2991,16 +2997,16 @@ class LiveEngine {
     if (from>=n) { this.#next(); this.t = 0; return this.kick(rpm); }
     const was = y[col.kinetic], speed = this.#speed(y);
     y[col.kinetic] = set.inertia*((speed+rpm)*turn/60)**2/2;
-    this.kicked += y[col.kinetic]-was;
+    this.#jump(from,y,was);
     this.#compute(from,past,y);
     this.t = from*4/n;
     this.#mark();
   }
   // A hand on the wheel.
   stop() {
-    const { from, past, y } = this.#here();
-    this.kicked -= y[col.kinetic];
+    const { from, past, y } = this.#here(), was = y[col.kinetic];
     y[col.kinetic] = 0;
+    this.#jump(from,y,was);
     this.#compute(from,past,y);
     this.t = this.path.end;
   }
@@ -3008,15 +3014,23 @@ class LiveEngine {
   // unless it is the push that is new.
   set(params, changed) {
     if (changed.includes("drive") || changed.includes("physics")) return false;
-    const { from, past, y } = this.#here(), resting = this.stalled && this.t>=this.path.end, speed = this.#speed(y);
+    const { from, y } = this.#here(), resting = this.stalled && this.t>=this.path.end, speed = this.#speed(y), { inertia } = this.engine.set;
+    let { past } = this.#here();
     this.#tune(params);
     if (changed.includes("push")) { this.push(); return true; }
     if (changed.includes("lead")) { this.#turnCranks(resting,y[col.kinetic]); this.#mark(); return true; }
     if (from>=n) return true;
     // Another wheel takes over at the same speed.
     const kinetic = resting ? 0 : this.engine.set.inertia*(speed*turn/60)**2/2;
-    this.kicked += kinetic-y[col.kinetic];
+    const was = y[col.kinetic], ratio = this.engine.set.inertia/inertia;
     y[col.kinetic] = kinetic;
+    this.#jump(from,y,was);
+    // What the turn did so far keeps its speeds, so the energies there become those
+    // of the new wheel. That moves the start of the turn's balance too.
+    if (ratio!==1 && from) {
+      this.kicked += past[0][col.kinetic]*(1-ratio);
+      past = past.map(row => { const it = Float64Array.from(row); it[col.kinetic] *= ratio; return it; });
+    }
     this.#compute(from,past,y);
     if (resting) this.t = this.path.end;
     this.#mark();
@@ -8389,7 +8403,7 @@ const first = 60, column = 46;
 const windows = { turns:"Last 3 turns", recent:"Last seconds", all:"Whole run" };
 // The curves in view, each with its own scale and unit.
 function curvesOf({ live, span="recent", seconds=10, shown=["speed"] }) {
-  const all = live.history, now = all.at(-1)[0], recent = span!=="all", turns = 3*live.path.seconds, long = span==="turns" ? turns : recent ? seconds : nice(Math.max(2,now*1.05)), start = recent ? Math.max(0,now-long) : 0;
+  const all = live.history, now = all.at(-1)[0], recent = span!=="all", turns = live.path.seconds>.01 ? 3*live.path.seconds : 1, long = span==="turns" ? turns : recent ? seconds : nice(Math.max(2,now*1.05)), start = recent ? Math.max(0,now-long) : 0;
   let from = all.length-1;
   while (from>0 && all[from-1][0]>=start) --from;
   const list = all.slice(from), curves = shown.map(key => {
@@ -12964,12 +12978,15 @@ const energy = path => tabletop(path.drive) ? x => fixed(1000*path.charge*x) + "
 const flowRate = m => fixed(m,2) + " kg/s";
 const power = mw => fixed(mw,2) + " MW";
 // Mean electrical power over a turn, in watts.
-const electricity = path => path.stopped ? 0 : path.budget.electric/path.seconds;
+// A turn in which the engine will stop is worked out before it has. It has stopped
+// once it is at the end of it.
+const stands = (path, t) => path.stopped && t>=path.end;
+const electricity = (path, t) => stands(path,t) ? 0 : path.budget.electric/path.seconds;
 const kPa = s => s.P.toFixed(2);
 const row = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
 const quotient = (a,b,result) => `<span>${fixed(a)} / ${fixed(b)}</span> <strong>≈ ${result}</strong>`;
 
-function systemMath(demo, { path, gas: s }, params, plot) {
+function systemMath(demo, { path, gas: s, t }, params, plot) {
   if (demo.name === "temperature") return contactMath(s,plot);
   if (demo.name === "four-stroke") {
     const signed = value => value<0 ? "("+fixed(value)+")" : fixed(value);
@@ -13002,7 +13019,7 @@ function systemMath(demo, { path, gas: s }, params, plot) {
       readings: [
         ["n", "Speed", fixed(s.rpm,0), "rpm"], ["P", "Pressure", kPa(s), "kPa"],
         ["Tₕ", "Hot air", fixed(s.hotT,0), "K"], ["T꜀", "Cold air", fixed(s.coldT,0), "K"],
-        ["Pₑ", "Electricity", small ? fixed(1000*electricity(path),2) : fixed(electricity(path)), small ? "mW" : "W"],
+        ["Pₑ", "Electricity", small ? fixed(1000*electricity(path,t),2) : fixed(electricity(path,t)), small ? "mW" : "W"],
       ],
       substitution: `<span>${show(b.work)} = ${show(b.friction)} + ${show(load)} + ${term(b.wheel)}</span> <strong>${unit} this turn</strong>`,
     };
@@ -13081,7 +13098,7 @@ function systemMath(demo, { path, gas: s }, params, plot) {
   };
 }
 
-function balance(demo, { path, gas: s }) {
+function balance(demo, { path, gas: s, t }) {
   if (demo.name === "temperature") return contactBalance(s);
   if (demo.name === "four-stroke") return {
     heading: "Cylinder energy", law: "ΔU = Q + Hₙₑₜ − W",
@@ -13129,7 +13146,7 @@ function balance(demo, { path, gas: s }) {
     return {
       heading: "Turn "+path.number, law: "W = W<sub>f</sub> + W<sub>g</sub> + ΔK",
       // Each reading is also a switch for its curve against time.
-      switches: [["speed","Mean speed",path.stopped ? "stopped" : fixed(path.meanRpm,0)+" rpm"]],
+      switches: [["speed","Mean speed",stands(path,t) ? "stopped" : fixed(path.stopped ? 15*path.end/path.seconds : path.meanRpm,0)+" rpm"]],
       rows: [["heatIn","Heat in",joules(b.heatIn)],["heatOut","Heat out",joules(b.heatOut)],["work","Work of the air",joules(b.work)],["friction","Lost to friction",joules(b.friction)],
         ["coil","Lost in the coil",joules(b.coil)],["electric","Electricity",joules(b.electric)],["wheel","Gained by the wheel",joules(b.wheel)],
         ["efficiency","Efficiency",b.heatIn>0 ? fixed(100*Math.max(0,b.electric)/b.heatIn,2)+"%" : "–"]],
@@ -13148,7 +13165,7 @@ function balance(demo, { path, gas: s }) {
   };
 }
 
-function systemSummary(demo, { path }) {
+function systemSummary(demo, { path, t }) {
   if (demo.name === "temperature") return contactSummary(path);
   if (demo.name === "four-stroke") {
     const fuel = path.diesel ? "Diesel" : "Petrol";
@@ -13164,10 +13181,10 @@ function systemSummary(demo, { path }) {
     ${row("Entropy generated",fixed(1000 * path.entropy)+" J/(kg·K)")}</dl>
     <p>The assumed temperature gap is a fraction of the ideal expansion drop of ${fixed(path.idealDrop)} K. This sets a scale for the two outlets. Actual performance depends on the tube and valve.</p>`;
   if (path.real) {
-    const b = path.budget, power = x => tabletop(path.drive) ? fixed(1000*x,2)+" mW" : fixed(x)+" W", per = x => path.stopped ? 0 : x/path.seconds;
+    const b = path.budget, power = x => tabletop(path.drive) ? fixed(1000*x,2)+" mW" : fixed(x)+" W", per = x => stands(path,t) ? 0 : x/path.seconds;
     return `<h2>Power</h2><dl>${row("From the air",power(per(b.work)))}${row("Friction",power(per(b.friction)))}${row("Generator output",power(per(b.electric)))}
-      ${row("Heat to electricity",pct(path.stopped ? 0 : b.electric/b.heatIn))}</dl>
-      <p>${path.stopped ? "The engine has stopped. Kick it to try again, perhaps with a hotter side or less load." : `The dashed loop is the ideal one, with ${pct(path.ideal.efficiency)} efficiency. Slow heat transfer makes the real loop smaller, and more so at higher speed.`}</p>`;
+      ${row("Heat to electricity",pct(stands(path,t) ? 0 : b.electric/b.heatIn))}</dl>
+      <p>${stands(path,t) ? "The engine has stopped. Kick it to try again, perhaps with a hotter side or less load." : `The dashed loop is the ideal one, with ${pct(path.ideal.efficiency)} efficiency. Slow heat transfer makes the real loop smaller, and more so at higher speed.`}</p>`;
   }
   const { states, heat, rejected, W } = path;
   if (demo.name === "staged-combustion") {
@@ -14199,6 +14216,11 @@ function openLab() {
   }
   if (hasGas() && options.get("plot") === "spectrum" && !options.has("colour")) temperatures.colour = "blackbody";
   run.set(temperatures);
+  // The settings came one by one. The engine starts with all of them.
+  if (run.frame.live) {
+    run.frame.live.push();
+    run.seek(run.frame.live.t);
+  }
   if (!demo.stats && demo !== temperature && options.has("depth")) {
     depth = options.get("depth") !== "flat";
     const perspective = ["perspective","3d"].includes(options.get("depth"));
@@ -15754,7 +15776,7 @@ function pictureOf(picture) {
   const title = [demo.title,model,picture.getAttribute("aria-label")].join(" · ")
     .replaceAll("&","&amp;").replaceAll("<","&lt;");
   const [x,y,w,least] = (copy.getAttribute("viewBox") ?? "0 0 510 314").split(" ").map(Number), h = Math.max(314,least);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="628" viewBox="${[x,y,w,h].join(" ")}" color="var(--soft)" font-family="sans-serif">
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="${Math.round(1020*h/w)}" viewBox="${[x,y,w,h].join(" ")}" color="var(--soft)" font-family="sans-serif">
     <title>${title}</title>
     <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="var(--paper)"/>${copy.innerHTML}</svg>`.replace(/var\((--[\w-]+)\)/g, (_, k) => style.getPropertyValue(k));
   return { svg, box:[x,y,w,h] };
