@@ -12,7 +12,7 @@ const root = new URL("../", import.meta.url);
 const read = (name) => readFileSync(new URL(name, root), "utf8");
 export const NAME = "joule-box", TITLE = "Joule Box";
 export const LINE = "Pour lava on ice, boil a kettle dry, or build a machine of your own out of squares that hold real heat.";
-export const MODULES = ["joule-box", "joule-data", "joule-scenes", "joule-sensors", "joule-bed", "joule-file", "joule-kernel", "joule-wasm", "blackbody"];
+export const MODULES = ["joule-box", "joule-data", "joule-scenes", "joule-sensors", "joule-bed", "joule-file", "joule-kernel", "joule-card", "joule-wasm", "blackbody"];
 
 /**
  * Gives every module that the page loads the same mark, made from what they all hold, as in "./brush.js?v=1a2b3c4d5e". GitHub Pages lets a browser keep
@@ -33,7 +33,7 @@ export function write(out, { card, read: more, links }) {
   mkdirSync(join(out, "js"), { recursive: true });
   for (const it of MODULES) cpSync(new URL(`js/${it}.js`, root), join(out, "js", `${it}.js`));
   cpSync(new URL("js/lab-panel/", root), join(out, "js", "lab-panel"), { recursive: true, filter: (it) => !/(README\.md|take\.mjs|pin\.json)$/.test(it) });
-  for (const it of ["lab.js", "draw.js", "settings.js", "brush.js", "graph.js", "log.js", "pace.js", "steady.js", "worn.js", "far.js", "hands.js", "steps.js", "worker.js", "works.js"]) cpSync(new URL(`labs/joule-box/${it}`, root), join(to, it));
+  for (const it of ["lab.js", "draw.js", "settings.js", "brush.js", "graph.js", "log.js", "pace.js", "steady.js", "worn.js", "far.js", "hands.js", "steps.js", "worker.js", "works.js", "shapes.js", "choices.js", "graphics.js", "light.js", "tips.js", "words.js"]) cpSync(new URL(`labs/joule-box/${it}`, root), join(to, it));
   const v = mark([to, join(out, "js"), join(out, "js", "lab-panel")]);
   writeFileSync(join(to, "index.html"), `<!doctype html>
 <html lang="en" ${dress("ThermoKit")}>

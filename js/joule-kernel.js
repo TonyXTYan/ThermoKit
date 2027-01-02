@@ -4,6 +4,7 @@
 //                                   gases of that many kinds, or null where WebAssembly or its SIMD is missing. Then the box runs the same loops in JavaScript
 //   kernel.real(), kernel.byte()    the next of these arrays
 //   kernel.join(box)                hands over the box that has them
+//   kernel.use(card)                from here on this card (joule-card.js) solves for the pressure, or with null the kernel again
 import { wasm } from "./joule-wasm.js";
 
 let code;
@@ -24,7 +25,8 @@ const table = (matter) => matter.flatMap((it) => {
 export function kernelFor(W, H, { reals, bytes, kinds, matter }) {
   const it = compiled();
   if (!it) return null;
-  const run = new WebAssembly.Instance(it, { Math }).exports, N = W * H, wide = (n) => (n + 63) & ~63, square = wide(8 * N), one = 48; // bytes for each gas in the table that `gases` fills in
+  let card = null;
+  const run = new WebAssembly.Instance(it, { Math, card: { solve: (fresh, enough) => card?.solve(run, fresh, enough) ?? 0 } }).exports, N = W * H, wide = (n) => (n + 63) & ~63, square = wide(8 * N), one = 48; // bytes for each gas in the table that `gases` fills in
   const sizes = [square * reals, wide(N) * bytes, wide(one * kinds), wide(8 * COLUMNS * matter.length), 256, wide(run.pressure_setup(0, W, H, 0, 0, 0, 0, 0, 0)), wide(run.along_setup(0, W, H, kinds, 0)), wide(run.gas_setup(0, W, H, 0, 0, 0, 1))];
   const from = run.room(sizes.reduce((a, b) => a + b, 0));
   if (!from) return null;
@@ -57,6 +59,8 @@ export function kernelFor(W, H, { reals, bytes, kinds, matter }) {
       const rounds = run.gas_go(dt, dx, area, V, left);
       return { rounds, left: run.gas_result(0), eddies: run.gas_result(1), over: run.gas_result(2), moles: Array.from({ length: count }, (_, k) => vent(k)) };
     },
+    use(other) { card = other; run.pressure_card(other ? 1 : 0); },
+    get card() { return card; },
     settle: () => run.gas_settle(),
     conduct(t, { depth, steps, bath }, { heat, given }) { const q = run.gas_conduct(t, depth, steps & 1, bath || 0, heat, given); return { heat: q, given: run.gas_given() }; },
     /** The next pair, from square i on, whose pressures are far apart, or N. */
@@ -76,7 +80,7 @@ let bench; // one instance does for all beds, since nothing stays in it from one
 export function bedKernel(n) {
   const it = compiled();
   if (!it) return null;
-  bench ??= { run: new WebAssembly.Instance(it, { Math }).exports, from: 0, size: 0 };
+  bench ??= { run: new WebAssembly.Instance(it, { Math, card: { solve: () => 0 } }).exports, from: 0, size: 0 };
   const { run } = bench, all = bedArrays(n), sizes = all.map(([, Kind, size]) => (Kind.BYTES_PER_ELEMENT * size + 15) & ~15), size = 192 + sizes.reduce((a, b) => a + b, 0);
   if (size > bench.size) { const more = Math.max(size, 2 * bench.size); const from = run.room(more); if (!from) return null; Object.assign(bench, { from, size: more }); }
   const { from } = bench, list = new Uint32Array(run.memory.buffer, from, all.length);

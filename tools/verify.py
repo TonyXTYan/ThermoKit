@@ -71,6 +71,7 @@ def main():
     if args.gpu:
         run(sys.executable, "tests/lattice-gpu.py")
         run(sys.executable, "tests/mixing-gpu.py")
+        run(sys.executable, "tests/joule-gpu.py", "--time")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
-// Reversible, quasistatic paths of a fixed amount of monatomic gas.
+// Paths of a fixed amount of monatomic gas. All are reversible and quasistatic but
+// two: a load that changes at once, and walls that leak heat while time passes.
 // Q enters the gas and W is done by the gas. 1 kPa·L = 1 (N/m)·m² = 1 J.
 // The molar gas constant R = N_A k_B in J/(mol K), from the defining SI constants
 // https://www.bipm.org/en/measurement-units/si-defining-constants
@@ -95,11 +96,56 @@ function energyChange(start, end) {
   return a === 0 ? kinetic : kinetic + a * n ** 2 / V * ((end.V - V) / end.V);
 }
 
+// What ∂P/∂T is at this size. The thermal pressure of each model is linear in T.
+function thermalSlope(s, V) {
+  const { ideal, excluded, third } = corrections({ ...s, T: 1, V });
+  return ideal + excluded + third;
+}
+
+/** An insulated piston whose load changes all at once. The gas pushes against the new
+ * load the whole way to V, where it settles with its own pressure equal to that load.
+ * ΔU = −P ΔV and P = P(T, V) at the end are both linear in the last T. Return that T
+ * and the load. Compressed this way, no load is large enough to go below the size
+ * where the denominator vanishes: 2/5 of the first volume for an ideal gas in 3D. */
+export function suddenEnd(start, V) {
+  const { n, T, V: size, dim, model, a } = start;
+  const c = dim / 2 * n * R, pull = model === "ideal" ? 0 : a * n ** 2, by = V - size;
+  const slope = thermalSlope(start, V), held = c + slope * by;
+  if (!(held > 0)) throw new RangeError("No load presses the gas this far at once");
+  const last = (c * T - pull * by / (size * V) + pull / V ** 2 * by) / held;
+  return { T: last, load: slope * last - pull / V ** 2 };
+}
+
+// (1 − e^(−x))/x and (1 − that)/x, without loss near x = 0.
+const shrink = x => x === 0 ? 1 : -Math.expm1(-x) / x;
+function settle(x) {
+  if (Math.abs(x) > 0.3) return (1 - shrink(x)) / x;
+  let term = 0.5, sum = term;
+  for (let k = 3; k < 20; k++) sum += term *= -x / k;
+  return sum;
+}
+
+/** Walls that conduct `conductance` W/K to a room at `room` K, while the piston goes to V
+ * in `seconds`. It moves so that the entropy which expansion alone would give the gas
+ * grows evenly in time: an ideal gas grows by the same factor each second. With a
+ * constant heat capacity c, c dT/dt = −(expansion rate) T + conductance (room − T)
+ * then has an exact solution. Return the last temperature and the heat into the gas. */
+export function leakyEnd(start, V, { seconds, conductance, room }) {
+  const c = start.dim / 2 * start.n * R;
+  if (!(seconds >= 0 && conductance >= 0) || !Number.isFinite(seconds * conductance)) throw new RangeError("Time and conductance must be zero or more");
+  const pull = seconds * conductance / c, x = start.n * R * expansion(start, V) / c + pull;
+  const warm = pull * positive(room, "Room temperature");
+  const mean = start.T * shrink(x) + warm * settle(x);
+  return { T: start.T * Math.exp(-x) + warm * shrink(x), Q: c * (warm - pull * mean) };
+}
+
 // Integrate W = ∫ P dV, then use ΔU = Q − W. For an adiabat Q is zero by definition.
-function work(a, b, kind) {
+function work(a, b, kind, leg) {
   switch (kind) {
     case "isochoric": return 0;
     case "isobaric": return a.P * (b.V - a.V);
+    case "sudden": return -energyChange(a, b);
+    case "leaky": return leakyEnd(a, b.V, leg).Q - energyChange(a, b);
     case "adiabatic": return -energyChange(a, b);
     case "isothermal": return a.T * entropyChange(a, b) - energyChange(a, b);
     default: throw new RangeError("Unknown process " + kind);
@@ -107,10 +153,10 @@ function work(a, b, kind) {
 }
 
 // Accumulate from a common starting state to avoid drift in the internal energy.
-function advance(initial, from, to, kind) {
-  const W = from.W + work(from, to, kind);
+function advance(initial, from, to, kind, leg) {
+  const W = from.W + work(from, to, kind, leg);
   const dU = energyChange(initial, to);
-  const Q = kind === "adiabatic" ? from.Q : W + dU;
+  const Q = kind === "adiabatic" || kind === "sudden" ? from.Q : W + dU;
   if (!Number.isFinite(W) || !Number.isFinite(Q)) throw new RangeError("Energy transfer out of range");
   return { ...to, Q, W, dU };
 }
@@ -121,13 +167,15 @@ function atPressure(start, P, V) {
   return sameGas(start, (P - attraction) / (ideal + excluded + third), V);
 }
 
-function endpoint(start, kind, x) {
+function endpoint(start, kind, x, leg) {
   const { T, V, dim } = start;
   if (kind === "isochoric") return sameGas(start, x, V);
   positive(x, dim === 2 ? "Area" : "Volume");
   if (kind === "isobaric") return x === V ? start : atPressure(start, start.P, x);
   if (kind === "adiabatic") return sameGas(start, T * Math.exp(-2 * expansion(start, x) / dim), x);
   if (kind === "isothermal") return sameGas(start, T, x);
+  if (kind === "sudden") return sameGas(start, suddenEnd(start, x).T, x);
+  if (kind === "leaky") return sameGas(start, leakyEnd(start, x, leg).T, x);
   throw new RangeError("Unknown process " + kind);
 }
 
@@ -135,29 +183,44 @@ const origin = (s) => ({ ...sameGas(s, s.T, s.V), Q: 0, W: 0, dU: 0 });
 
 /** Take one leg to x (L in 3D, m² in 2D), or to temperature x in kelvin for an
  * isochoric leg. The returned Q, W and dU refer to this leg alone. */
-export function process(start, kind, x) {
+export function process(start, kind, x, leg) {
   const a = origin(start);
-  return advance(a, a, endpoint(a, kind, x), kind);
+  return advance(a, a, endpoint(a, kind, x, leg), kind, leg);
+}
+
+// A moment within a leg. Most legs are processes cut short.
+function within(from, to, kind, f, leg) {
+  const field = kind === "isochoric" ? "T" : "V", x = from[field] + (to[field] - from[field]) * f;
+  if (kind === "leaky") {
+    // The time that has passed when the piston is at x, or where it stands still.
+    const all = expansion(from, to.V), part = all === 0 ? f : expansion(from, x) / all;
+    const now = { ...leg, seconds: leg.seconds * part };
+    return [{ ...endpoint(from, kind, x, now), part }, now];
+  }
+  if (kind !== "sudden") return [endpoint(from, kind, x, leg), leg];
+  // Not in equilibrium: T is what the energy would give a gas at rest, and P is the load.
+  const { dim, n, T, V, a, model } = from, { load } = suddenEnd(from, to.V);
+  const pull = model === "ideal" ? 0 : a * n ** 2 * (x - V) / (V * x);
+  const state = sameGas(from, T - (load * (x - V) + pull) / (dim / 2 * n * R), x);
+  return [{ ...state, P: load, unsettled: true }, leg];
 }
 
 // Prescribe the exact corners so that a closed cycle returns to its initial state.
 // The parameter t counts legs, with linear progress in V (T at constant V).
-function route(corners, kinds) {
+function route(corners, kinds, legs = []) {
   const states = [origin(corners[0])];
   for (const [i, kind] of kinds.entries()) {
-    states.push(advance(states[0], states[i], corners[i + 1], kind));
+    states.push(advance(states[0], states[i], corners[i + 1], kind, legs[i]));
   }
   function at(t) {
     if (!Number.isFinite(t) || t < 0 || t > kinds.length) throw new RangeError("Position outside the path");
     if (Number.isInteger(t)) return states[t];
     const i = Math.floor(t);
-    const from = states[i];
-    const field = kinds[i] === "isochoric" ? "T" : "V";
-    const x = from[field] + (states[i + 1][field] - from[field]) * (t - i);
-    return advance(states[0], from, endpoint(from, kinds[i], x), kinds[i]);
+    const from = states[i], [now, leg] = within(from, states[i + 1], kinds[i], t - i, legs[i]);
+    return advance(states[0], from, now, kinds[i], leg);
   }
   const { Q, W, dU } = states[kinds.length];
-  return { states, kinds, at, Q, W, dU };
+  return { states, kinds, legs, at, Q, W, dU };
 }
 
 /** Two routes to (pFactor P, vFactor V), at fixed V first and then at
@@ -175,12 +238,12 @@ export function paths(start, pFactor, vFactor) {
   ];
 }
 
-/** Any steps one after another from a start, each [kind, x] as process() takes
+/** Any steps one after another from a start, each [kind, x, leg] as process() takes
  * them. states[i] and at(t) include cumulative Q, W and dU, as for paths(). */
 export function trail(start, steps) {
   const corners = [origin(start)];
-  for (const [kind, x] of steps) corners.push(endpoint(corners.at(-1), kind, x));
-  return route(corners, steps.map(([kind]) => kind));
+  for (const [kind, x, leg] of steps) corners.push(endpoint(corners.at(-1), kind, x, leg));
+  return route(corners, steps.map(([kind]) => kind), steps.map(([, , leg]) => leg));
 }
 
 /** Whether the pressure of this state falls as it expands at constant T. RTv > 2a is

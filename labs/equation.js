@@ -69,7 +69,7 @@ export const firstAmounts = s => inTenths(s).map((n, i) => {
 export function firstNumbers(s) {
   const tenths = inTenths(s), [u, q, w] = firstAmounts(s).map((text, i) => energy(amounts[i][0], text));
   // Each number is rounded by itself, so the last digits need not add up.
-  return `${u} ${tenths[0] === tenths[1] - tenths[2] ? "=" : "≈"} ${q} − ${w}`;
+  return `${u} <i class="sign">${tenths[0] === tenths[1] - tenths[2] ? "=" : "≈"}</i> ${q} − ${w}`;
 }
 // Everything counts from the start of the path. The heat of the current leg says that it is that.
 export function firstReadings({ gas, path, leg }) {

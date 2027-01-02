@@ -161,6 +161,26 @@ test("a path by hand can be rewound, goes on from there, and refuses what is out
   assert.deepEqual(trail(start, []).at(0), { ...start, Q: 0, W: 0, dU: 0 });
 });
 
+test("a path that goes nowhere still has an energy plot, with its zero line", () => {
+  for (const dim of ["2", "3"]) for (const startT of [300, 450, 600]) for (const route of ["heat", "expand", "hand"]) {
+    const run = new Run(first, { dim, startT, route, pressure: 1, expansion: 1 });
+    for (const pointer of [undefined, 200]) {
+      const svg = energyChart({ ...run.frame, pointer });
+      assert.doesNotMatch(svg, /NaN|Infinity|undefined/);
+      assert.match(svg, /stroke="var\(--edge\)" stroke-width="1.4"/);
+    }
+  }
+});
+
+test("the goal can be reached by hand at the far ends of the settings", () => {
+  for (const model of models) for (const [pressure, expansion, startT] of [[4, 2.5, 40000], [4, 0.5, 40000], [0.25, 0.5, 40000], [0.25, 2.5, 40000], [4, 2.5, 300]]) {
+    const { hand } = new Run(first, { route: "hand", model, a: 900, b: 1.2, startT, pressure, expansion }).frame, hotter = () => Math.sign(hand.goal.T - hand.gas.T);
+    hand.move(hand.goal.V);
+    for (let i = 0; i < 500 && !hand.there && hand.heat(hotter(), false); i++);
+    assert.ok(hand.there, [model, pressure, expansion, startT, hand.gas.T, hand.goal.T].join());
+  }
+});
+
 test("the lab shows a path by hand from its first moment", () => {
   for (const dim of ["2", "3"]) for (const model of models) {
     const run = new Run(first, { dim, model, route: "hand", startT: 500 });
@@ -183,8 +203,8 @@ test("the card has the cylinder and the plot, and neither numbers nor gauges", (
     const svg = components({ light: palette, dark: palette })["thermokit-first-law"].svg({ picture: "card", time: 1.6, theme }, box);
     assert.doesNotMatch(svg, /<text|NaN|undefined/);
     assert.match(svg, /band-heat/);
-    assert.match(svg, /band-work/);
-    assert.match(svg, /card-plot/);
+    for (const part of ["band-work", "band-stored", "card-plot"]) assert.ok(svg.includes(part), part);
+    assert.ok(svg.includes(energyColours[theme].stored));
     assert.ok(svg.includes(energyColours[theme].work));
   }
 });

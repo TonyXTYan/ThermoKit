@@ -8,7 +8,7 @@ import { act } from "./hands.js";
 export class Far {
   /** `made` is a Worker, or null where there can't be one. It counts from the moment that it has answered. */
   constructor(made) {
-    Object.assign(this, { thread: made, ready: false, run: null, turn: 0, id: 0, pending: [], latest: null, sensors: null, gun: null, room: null });
+    Object.assign(this, { thread: made, ready: false, run: null, turn: 0, id: 0, pending: [], latest: null, sensors: null, gun: null, room: null, engine: "auto", work: null, asked: null, timings: 0 });
     if (!made) return;
     made.addEventListener("message", ({ data }) => this.hear(data));
     for (const type of ["error", "messageerror"]) made.addEventListener(type, () => this.end());
@@ -16,11 +16,12 @@ export class Far {
   hear(it) {
     if (it.say === "ready") this.ready = true;
     else if (it.say === "broken") this.end();
+    else if (it.say === "timed") { const { asked } = this; if (asked?.id === it.id) { this.asked = null; asked.done(it); } }
     else if (it.turn === this.turn && this.run) this.latest = it;
     else this.back(it.squares); // about a box that the page has left
   }
   /** Without the thread the page does all of it itself. */
-  end() { this.thread?.terminate(); this.thread = null; this.ready = false; this.leave(); }
+  end() { this.asked?.done(null); this.asked = null; this.thread?.terminate(); this.thread = null; this.ready = false; this.leave(); }
   send(it, buffers = []) { this.thread.postMessage({ turn: this.turn, ...it }, buffers); }
   back(squares) { if (this.thread) this.send({ do: "room", squares }, [squares]); }
 
@@ -31,7 +32,16 @@ export class Far {
     this.leave();
     this.run = run; this.turn++; this.id = 0; this.pending = []; this.sensors = sensors; this.gun = null;
     const { rest, squares } = pack(run);
-    this.send({ do: "take", rest, squares, sensors: plain(sensors) }, [squares]);
+    this.send({ do: "take", rest, squares, sensors: plain(sensors), engine: this.engine }, [squares]);
+  }
+  /** What works out the box from here on. Another box is made for it in the thread, from this one. */
+  use(engine) { if (engine === this.engine) return; this.engine = engine; this.work = null; this.leave(); }
+  /** How long a step of this box takes on each engine: { ms: { rust, card, js }, card }, or null where there is no thread. */
+  time(run, sensors) {
+    if (!this.ready) return Promise.resolve(null);
+    this.asked?.done(null);
+    if (!this.has(run)) this.take(run, sensors);
+    return new Promise((done) => { this.asked = { id: ++this.timings, done }; this.send({ do: "time", id: this.timings }); });
   }
   /** The page's own box is the one that counts again. */
   leave() {
@@ -43,7 +53,7 @@ export class Far {
   /** What goes on between two pictures: the time, where the sensors are, and the brush that gives or takes. */
   due(seconds, most, sensors, gun) {
     if (sensors !== this.sensors) { this.sensors = sensors; this.send({ do: "sensors", sensors: plain(sensors) }); }
-    if (["at", "width", "power", "air", "stroke"].some((key) => gun?.[key] !== this.gun?.[key])) { this.gun = gun; this.send({ do: "gun", gun }); }
+    if (["at", "width", "shape", "height", "power", "air", "stroke"].some((key) => gun?.[key] !== this.gun?.[key])) { this.gun = gun; this.send({ do: "gun", gun }); }
     this.send({ do: "due", seconds, most });
   }
   /** Puts what has come from the thread into the page's box, and gives what the sensors read in each step since the last time, or null where nothing has come. */
@@ -52,6 +62,7 @@ export class Far {
     if (!it) return null;
     this.latest = null;
     unpack(this.run, it);
+    this.work = it.work ?? null;
     this.back(it.squares);
     this.pending = this.pending.filter(({ id }) => id > it.id);
     for (const { it: done } of this.pending) act(this.run, done);

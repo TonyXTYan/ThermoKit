@@ -310,6 +310,11 @@ name: "moka", group: "Steam and pressure", title: "Moka pot", try: "Warm air and
   { name: "empty", group: "Your own", title: "An empty box", try: "Build something of your own. Every square you add brings its real mass and heat.", build() {} },
 ];
 
+/** What the lab opens with, and what an unknown name leads to. The order of the scenes is only how they stand in the gallery. */
+export const OPENS = "moka";
+/** The scene of that name, or the one that the lab opens with. */
+export const sceneOf = (name) => scenes.find((it) => it.name === name) ?? scenes.find((it) => it.name === OPENS);
+
 const given = (it, S) => (typeof it === "function" ? it(S) : it) ?? [];
 
 /**
@@ -317,7 +322,7 @@ const given = (it, S) => (typeof it === "function" ? it(S) : it) ?? [];
  * across and down. Scenes are laid out in centimetres, so W, H, taps, lights, probes and gauges all stay in those.
  */
 export function start(name, { fine = 1, ...set } = {}) {
-  const usual = scenes.find((it) => it.name === name) ?? scenes[0], { W, H } = { ...SIZE, ...usual.box, ...set }, S = { w: W, h: H, c: W >> 1 };
+  const usual = sceneOf(name), { W, H } = { ...SIZE, ...usual.box, ...set }, S = { w: W, h: H, c: W >> 1 };
   const scene = usual.large && W * H >= usual.large.from ? { ...usual, ...usual.large } : usual, cut = scene.exact ? fine : 1;
   let box = new JouleBox({ ...scene.box, ...set, W: W * cut, H: H * cut, dx: 0.01 / cut });
   scene.build(box, S, fine);
