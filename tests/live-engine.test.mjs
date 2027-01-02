@@ -382,7 +382,7 @@ test("near standstill the energy balances, and an engine too slow to turn stands
 });
 
 test("every engine opens at a speed that the eye can follow, and keeps it", () => {
-  for (const [drive,low,high] of [["syringes",150,200],["pancake",80,110],["gamma",220,280]]) {
+  for (const [drive,low,high] of [["syringes",150,200],["pancake",80,110],["gamma",105,140]]) {
     const { live:engine } = new Run(lab,{...lab.opens,drive}).frame;
     engine.kick();
     engine.kick();

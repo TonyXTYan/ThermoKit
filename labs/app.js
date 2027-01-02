@@ -1373,11 +1373,12 @@ $("#resample").onclick = () => {
   run = galleryRun(demo,run.params,{seed:(run.sample+1)>>>0});
   render();
 };
+// The settings go back to their first values. The gas model or the engine stays.
 $("#reset").onclick = () => {
   run.close();
   panels.clear();
   if (!demo.stats && demo !== temperature && camera) camera = cameraState(0,0,camera.perspective,camera.free);
-  run = demo.stats ? galleryRun(demo, {}, {seed:42}) : galleryRun(run.demo, run.demo.opens ?? { dim: run.params.dim, model: run.params.model, colour: run.params.colour });
+  run = demo.stats ? galleryRun(demo, {}, {seed:42}) : galleryRun(run.demo, run.demo.opens ? { ...run.demo.opens, drive:run.params.drive, physics:run.params.physics } : { dim: run.params.dim, model: run.params.model, colour: run.params.colour });
   if (demo === gas) run.seek(1);
   newSample();
   playing = false;
