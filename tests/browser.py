@@ -93,6 +93,15 @@ def check_first_law(page, address):
         assert [q, w, u] == joules(page.text_content("#energy")), t
         said = page.text_content("#heat-description")
         assert all(f"{x:.1f} joules" in said for x in (u, q, w) if x), said
+    # The caption under the particle colour stays put while the temperatures beside it change.
+    places, numbers = set(), set()
+    for t in (0, .03, .31, .77, 1, 1.4, 1.83, 2):
+        page.fill("#time", str(t))
+        places.add(page.evaluate("""() => [...document.querySelectorAll(
+            '#thermal-labels>*,#thermal-labels span span,#colour-control output,#colour-control output span')]
+            .map(el => { const box = el.getBoundingClientRect(); return [box.left, box.right].map(x => x.toFixed(2)).join(); }).join(' ')"""))
+        numbers.add(page.inner_text("#thermal-labels"))
+    assert len(places) == 1 and len(numbers) > 4, (places, numbers)
     # Every choice is a row of buttons, and what is pointed at explains itself.
     assert page.locator("#controls select").count() == 0
     for name in ("route", "pressure", "startT", "model"):
