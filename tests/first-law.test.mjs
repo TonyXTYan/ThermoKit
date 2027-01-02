@@ -169,6 +169,7 @@ test("the lab shows a path by hand from its first moment", () => {
       for (const t of [0, run.end / 2, run.end]) {
         run.seek(t);
         for (const svg of [...Object.values(views(run.frame)), chart(run.frame), energyChart(run.frame), energyChart({ ...run.frame, pointer: 250 })]) assert.doesNotMatch(svg, /NaN|Infinity|undefined|null/);
+        assert.match(chart(run.frame), /class="goal"/, `the goal stays after ${run.end} steps`);
         firstReadings(run.frame);
       }
       run.seek(run.end);

@@ -152,6 +152,7 @@ def check_first_law(page, address):
     # Ten times as fast as usual, a path takes less than a second.
     page.goto(address + "#first-law")
     page.click('#pace [value="10"]')
+    page.click("#play")  # this page asks for less movement, so nothing plays by itself
     page.wait_for_function("document.querySelector('#time').value === '2'", timeout=3000)
     page.click('#pace [value="1"]')
     page.set_viewport_size(before)
