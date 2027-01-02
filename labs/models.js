@@ -1,3 +1,5 @@
+import { cranked } from "../js/gamma.js";
+import { LiveEngine } from "../js/live-engine.js";
 import { statistics } from "./statistics.js";
 import { choice, define, range } from "./kit/define.js";
 import { state, process, paths, carnot, defaultInteractions } from "../js/thermo.js";
@@ -154,8 +156,9 @@ export const machine = define({
 const processLabs = systems.map(spec => define({
   ...spec, system: true, clock: clock(4),
   simulate(params) {
+    if (params.physics==="real" && cranked(params.drive)) return new LiveEngine(params,spec.calculate);
     const path = spec.calculate(params);
-    return simulation({ path, crankTime: path.drive === "wheel" || path.drive === "gamma" ? crankTimeline(path) : null });
+    return simulation({ path, crankTime: path.drive === "wheel" || cranked(path.drive) ? crankTimeline(path) : null });
   },
 }));
 

@@ -37,7 +37,7 @@ also saves the selected plot and playback position.
 | Carnot | `#carnot` | Switch gas models at fixed reservoir temperatures and expansion ratio. Which changes, net work or efficiency? |
 | Otto & Diesel | `#engines` | Increase the flywheel inertia. What happens to the speed swing and net work? |
 | Four-stroke | `#four-stroke` | Stop at **Spark** or **Injection**. When does the pressure peak relative to 360°? |
-| Stirling | `#stirling` | Turn heat recovery up to 100%. Compare the efficiency with the Carnot limit. |
+| Stirling | `#stirling` | Turn the regenerator efficiency up to 100%. Compare the efficiency with the Carnot limit. |
 | Brayton | `#brayton` | Increase the pressure ratio. How much of the turbine output drives the compressor? |
 | Brayton → Burner | `#brayton?detail=burner` | Switch between methane and hydrogen at the same air ratio. Compare water and carbon dioxide in the exhaust. |
 | Ramjet | `#ramjet` | Turn the heat down to zero. How does inlet pressure recovery affect drag? |
@@ -130,6 +130,14 @@ Use `depth=on` for isometric, `depth=flat` for the drawing or
 offsets in degrees and rotation setting, e.g.
 `#stirling?depth=3d&rotate=on&yaw=24&pitch=37`. Here `3d` is a short
 form for perspective and defaults to rotation enabled for older links.
+**Labels**, at the top of the settings, chooses what is written on an engine: its parts, its
+volumes, its heat and work, any of them together, or nothing. Volumes are for engines with
+cylinders. Heat and work add up from the start of the turn in the piston
+engines. In Brayton, Rankine and Refrigeration they are totals for a kilogram
+that goes round the loop. The burner, jets, rocket and vortex tube have parts
+or nothing. Shared links keep the choice, as `labels=volumes`, `labels=parts,energy`
+or `labels=off`. Point at a setting of the Stirling lab, or tap its name, to read
+what it does.
 In Gas laws, First law and Carnot, **2D** and **3D** separately set
 the physical dimension of the gas.
 
@@ -164,11 +172,30 @@ Try `#four-stroke?cycle=diesel&advance=12&duration=45` and compare it
 with the default diesel settings. Switching fuels loads example values for
 compression, advance and burn duration.
 
-**Stirling** opens with **Gamma crank**. Drag the flywheel and watch both rods.
+**Stirling** opens with **Syringes**, as an engine that runs by itself. It stands still
+until you hold **Add heat**, or press **Kick** twice, quickly: at these settings it keeps running, but one kick is not enough.
+Choose **Gamma crank** and **Ideal**, drag the flywheel and watch both rods.
 Select **Motion** and vary the crank lead to compare the strokes. Try
-`#stirling?drive=gamma&plot=strokes&lead=90`. Select **Speed** and increase
+`#stirling?drive=gamma&physics=ideal&plot=strokes&lead=90`. Select **Speed** and increase
 the inertia to see the speed swing shrink. For the ideal four-step cycle
 choose **Ideal cams** (`drive=wheel`) or **Pistons only** (`drive=pistons`).
+**Pancake** is a flat gamma engine that runs on a small difference in
+temperature. Try `#stirling?drive=pancake&physics=ideal&warm=330` and lower the hot plate
+towards the cold one. The loop shrinks with the difference.
+The speed beside **Repeat** has ½×, 1×, 2× and 10×, and takes any number up to
+216 in its box. That is the real speed of the engine. With **Real** chosen, 1× is real time
+and the buttons go from 0.01× to 10×.
+Choose **Real** above the settings of Gamma crank, Pancake or Syringes for an
+engine that runs by itself. Heat takes time to reach the air, and friction and a
+generator hold the wheel back, so the speed follows and the engine can stop.
+**Time** draws its speed, and any reading that you press, against the time since
+the push, and counts the turns along the top. **Map** shows where it starts, where it only keeps running and where it stops.
+Hold **Brake**, **Add heat** or **Remove heat** beside the settings to press a pad on the wheel,
+heat the hot wall or chill the cold one. Enough heat starts the engine without a kick. Too
+much breaks it.
+Try `#stirling?drive=syringes&physics=real&plot=map&view=plot`.
+**Syringes** is the engine that students build from two glass syringes. Try
+`#stirling?drive=syringes&physics=ideal&flame=650`.
 
 The gamma flywheel still turns the crank when you drag its rim with
 **Rotate** enabled. Drag away from the wheel to move the camera.
@@ -283,6 +310,11 @@ See the [control audit](docs/control-audit.md) for checks and known limitations.
 Links for the planar gas include `dim=2`.
 For local copies, send the file along with the part of the link starting with `#`.
 To embed a lab from a copy you host, use a relative URL such as this one.
+
+**PNG** and **Record video** take the apparatus, the plot or both as they stand. A video
+records what you do until **Stop and save**, for two minutes at most. **Plot CSV** saves the
+numbers behind the plot. **Export JSON** saves every setting and the view, and **Import
+JSON** opens such a file again.
 
 ```html
 <iframe title="Carnot engine" width="100%" height="950"
@@ -524,7 +556,7 @@ reaction chemistry, pressure losses, friction and heat transfer to the
 walls. Peak pressure is sampled every degree. The indicated efficiency
 uses the work at the piston before mechanical losses.
 
-### Stirling and heat recovery
+### Stirling and its regenerator
 
 **Gamma crank.** The [horizontal gamma engine](js/gamma.js) has a hot displacer
 tube and a smaller power cylinder connected to the cold end. For crank radius
@@ -558,6 +590,24 @@ over one turn and adding the unrecovered heating gives
 `qᵢₙ = ∮P dvₕ + (1 − ε)cₚ(Tₕ − T꜀)(f_max − f_min)`. The plotted loop uses
 the same slider positions as the drawing. The model neglects pressure losses,
 finite rates of heat transfer and leakage.
+
+**Pancake.** The [pancake engine](js/pancake.js) uses the same equations with
+its own sizes. One drawing unit is 0.6 mm. The chamber has a radius of 95
+units and the displacer 90, with 3 units of clearance at each plate. The power
+bore has a radius of 14 and both strokes are 24. The gap round the displacer,
+the power head and the hole under it count as cold volume. The charge, about 0.21 g of
+air, is set so that the mean pressure over a turn is that of the room, as a slightly leaky piston
+would leave it. The room pushes on the back of the power piston at p₀ = 101.325 kPa, so the wheel
+gets `m(∫P dv − p₀ Δv)`, which over a whole turn is the same net work. The
+wheel starts at 300 rpm. Each space stays at the temperature of its plate. A
+real engine falls far short of that, because the air has little time to take in heat.
+
+**Syringes.** The [two-syringe engine](js/syringes.js) is an alpha engine, where
+both pistons change the volume: `v = vₕ + v꜀` with `vₕ = A + Sxₕ` and
+`v꜀ = B + Sx꜀`. The hot piston uses θ + φ/2 and the cold one θ − φ/2 for a lead φ. Pressure,
+heat and work follow from the same equations. One drawing unit is 0.5 mm. The bores have a
+radius of 15 units, both strokes are 40 and both rods 90. The tube and the steel wool
+count as cold volume. Here too the mean pressure over a turn is that of the room.
 
 **Ideal cams and Pistons only.** Ideal air expands isothermally at Tₕ and compresses isothermally at T꜀.
 Each isotherm contributes `w = RT ln(v₂/v₁)` per kilogram. The

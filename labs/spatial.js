@@ -72,7 +72,8 @@ export function spatial(demo,frame,movable=false) {
     brayton:plantSpace, rankine:plantSpace, refrigeration:plantSpace,
     vortex:vortexSpace, "staged-combustion":rocketSpace,
   }[demo.name] ?? gasSpace;
-  const {c,model,labels,description,notes:extra=""}=render(frame,movable);
+  const {c,model,labels,description,spots,notes:extra=""}=render(frame,movable);
+  frame.report?.(spots,c.pt);
   const notes=labels.map(([value,tone],i)=>label(i%2?497:13,i<2?22:304,value,tone,19,i%2?"end":"start")).join("");
   return {c,svg:`<g class="orbit-model" stroke-linecap="round" stroke-linejoin="round">
     <desc id="heat-description">${demo.title.replaceAll("&","&amp;")}. ${description??labels.map(v=>v[0]).join(". ")}</desc>

@@ -170,7 +170,7 @@ test("gamma defaults and limits apply to all five controls and the whole timelin
   const path = gammaStirling();
   assert.deepEqual(path.states, gammaStirling(defaults).states);
   assert.deepEqual(path.states, [0, 1, 2, 3, 4].map(t => path.at(t)));
-  for (const [key, low, high] of [["hot",500,1500], ["cold",250,450], ["lead",60,120],
+  for (const [key, low, high] of [["hot",250,1500], ["cold",250,1500], ["lead",60,120],
     ["regeneration",0,100], ["inertia",.04,.2]]) {
     for (const value of [low - .001, high + .001, NaN, Infinity]) {
       assert.throws(() => gammaStirling({ [key]: value }), RangeError);

@@ -2,11 +2,16 @@ import { choice, range } from "./kit/define.js";
 import { fourStroke } from "../js/four-stroke.js";
 import { fourStrokeStage } from "./four-stroke.js";
 import { fourStrokePlot } from "./four-stroke-plot.js";
-import { gammaStirling } from "../js/gamma.js";
+import { gammaStirling, cranked, tabletop } from "../js/gamma.js";
 import { gammaStage } from "./gamma.js";
+import { pancakeStirling, pancakeLimits } from "../js/pancake.js";
+import { pancakeStage } from "./pancake.js";
+import { syringeStirling, syringeLimits } from "../js/syringes.js";
+import { syringeStage } from "./syringes.js";
 import { strokeChart } from "./gamma-plot.js";
 import { stirlingDrive } from "../js/stirling.js";
 import { flywheelChart } from "./flywheel.js";
+import { timeChart, torqueChart, mapChart } from "./live-plots.js";
 import { vortex } from "../js/vortex.js";
 import { vortexStage } from "./vortex.js";
 import { separationChart } from "./separation.js";
@@ -21,6 +26,7 @@ import { stirlingStage } from "./stirling.js";
 import { plant } from "./plant.js";
 import { burner, burnerChart, productsChart } from "./combustion.js";
 import { processPlot } from "./process-plot.js";
+import { energyPlot } from "./energy-plot.js";
 
 const control = (label, min, max, step, initial, unit) => range(label, [min,max,step], initial, {unit});
 const fuel = choice("Fuel", [["methane","Methane · CH₄"],["hydrogen","Hydrogen · H₂"]], "methane");
@@ -29,6 +35,9 @@ const ratio = control("Pressure ratio", 2, 25, .5, 10, "×");
 const compressor = control("Compressor efficiency", 76, 100, 1, 85, "%");
 const turbine = control("Turbine efficiency", 80, 100, 1, 90, "%");
 const air = { fuel, excess, ratio, compressor, turbine };
+
+// The engine runs by itself, so friction, the generator and the push matter.
+const runs = p => p.physics === "real" && cranked(p.drive);
 
 export const systems = [
   {
@@ -49,24 +58,41 @@ export const systems = [
   },
   {
     name: "stirling", tab: "Stirling", title: "Stirling engine", fluid: "Ideal air",
+    // What the lab's page shows when a link asks for nothing else: an engine that two
+    // quick kicks start and one does not. A link with settings starts from the values
+    // below, as older links and slides expect.
+    opens: { drive:"syringes", physics:"real", load:50, push:0, warm:340, hot:550 }, // slow enough to follow
     line: "Watch the regenerator store heat as the air cools, then return it on the next heating stroke.",
-    phases: ["Expand", "Cool", "Compress", "Heat"], plots: ["pv", "ts", "strokes", "flywheel"],
-    calculate: params => params.drive === "gamma" ? gammaStirling(params) : stirlingDrive(params),
+    phases: ["Expand", "Cool", "Compress", "Heat"], plots: ["pv", "ts", "potential", "strokes", "flywheel", "torque", "map"],
+    calculate: params => ({gamma:gammaStirling, pancake:pancakeStirling, syringes:syringeStirling}[params.drive] ?? (p => stirlingDrive({ ...p, hot:Math.max(p.hot,p.cold), cold:Math.min(p.hot,p.cold) })))(params),
     pictures: {
-      stage: frame => frame.path.drive === "gamma" ? gammaStage(frame) : stirlingStage(frame),
-      chart: (frame, plot) => plot === "flywheel" ? flywheelChart(frame)
-        : plot === "strokes" && frame.path.drive === "gamma" ? strokeChart(frame) : processPlot(frame, plot),
+      stage: frame => ({gamma:gammaStage, pancake:pancakeStage, syringes:syringeStage}[frame.path.drive] ?? stirlingStage)(frame),
+      chart: (frame, plot) => plot === "potential" ? energyPlot(frame) : frame.live && plot === "flywheel" ? timeChart(frame) : frame.live && plot === "torque" ? torqueChart(frame)
+        : frame.map && plot === "map" ? mapChart(frame) : plot === "flywheel" ? flywheelChart(frame)
+        : plot === "strokes" && cranked(frame.path.drive) ? strokeChart(frame) : processPlot(frame, plot),
     },
     params: {
-      drive: choice("Drive", [["gamma","Gamma crank"],["wheel","Ideal cams"],["pistons","Pistons only"]], "gamma"),
-      lead: range("Displacer lead", [60,120,1], 90, { unit:"°", when: p => p.drive === "gamma" }),
-      inertia: range("Flywheel inertia", [.04,.20,.01], .08, { unit: "kg·m²", when: p => p.drive !== "pistons" }),
-      hot: control("Hot reservoir", 500, 1500, 10, 900, "K"),
-      cold: control("Cold reservoir", 250, 450, 5, 300, "K"),
-      ratio: range("Expansion ratio", [1.2,4,.1], 2, { unit:"×", when: p => p.drive !== "gamma" }),
-      regeneration: control("Heat recovered", 0, 100, 1, 80, "%"),
+      drive: choice("Drive", [["gamma","Gamma crank"],["pancake","Pancake"],["syringes","Syringes"],["wheel","Ideal cams"],["pistons","Pistons only"]], "gamma"),
+      physics: choice("Engine", [["ideal","Ideal"],["real","Real"]], "ideal", { when: p => cranked(p.drive) }),
+      lead: range("Displacer lead", [60,120,1], 90, { unit:"°", when: p => cranked(p.drive) }),
+      inertia: range("Flywheel inertia", [.04,.20,.01], .08, { unit: "kg·m²", when: p => p.drive === "gamma" || p.drive === "wheel" }),
+      disc: range("Flywheel inertia", [...pancakeLimits.inertia,.1], 4, { unit: "kg·cm²", when: p => p.drive === "pancake" }),
+      warm: range("Plate 1", [...pancakeLimits.hot,1], 360, { unit:"K", when: p => p.drive === "pancake" }),
+      cool: range("Plate 2", [...pancakeLimits.cold,1], 293, { unit:"K", when: p => p.drive === "pancake" }),
+      lid: range("Flywheel inertia", [...syringeLimits.inertia,.1], 6, { unit: "kg·cm²", when: p => p.drive === "syringes" }),
+      flame: range("Syringe 1", [...syringeLimits.hot,5], 550, { unit:"K", when: p => p.drive === "syringes" }),
+      shade: range("Syringe 2", [...syringeLimits.cold,1], 305, { unit:"K", when: p => p.drive === "syringes" }),
+      hot: range("Reservoir 1", [250,1500,10], 900, { unit:"K", when: p => !tabletop(p.drive) }),
+      cold: range("Reservoir 2", [250,1500,5], 300, { unit:"K", when: p => !tabletop(p.drive) }),
+      ratio: range("Expansion ratio", [1.2,4,.1], 2, { unit:"×", when: p => !cranked(p.drive) }),
+      regeneration: control("Regenerator efficiency", 0, 100, 1, 80, "%"),
+      load: range("Generator load", [0,90,1], 20, { unit:"%", when: runs }),
+      friction: range("Friction", [20,300,5], 100, { unit:"%", when: runs }),
+      hotFilm: range("Heat transfer, hot side", [25,300,5], 100, { unit:"%", when: runs }),
+      coldFilm: range("Heat transfer, cold side", [25,300,5], 100, { unit:"%", when: runs }),
+      push: range("Starting push", [0,300,5], 60, { unit:"rpm", when: runs }),
     },
-    prompt: "Move heat recovery from zero to 100%. How does the heat supplied change? Compare efficiency with the Carnot limit.",
+    prompt: "Move Regenerator efficiency from zero to 100%. How does the heat supplied change? Compare efficiency with the Carnot limit.",
   },
   {
     name: "brayton", tab: "Brayton", title: "Brayton gas turbine", fluid: "Ideal air",

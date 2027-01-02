@@ -8,7 +8,7 @@ const reading = {
   carnot: "Pause at the end of the hot isotherm and change its expansion ratio. The piston moves against a fixed ruler. Changing either reservoir temperature or the gas dimension can change the ruler’s range.",
   engines: cylinder + " " + rim,
   "four-stroke": cylinder + " Watch the bright part grow during combustion. With the fuel off, compression alone can still heat the gas.",
-  stirling: rim + " In the gamma drive, the flame grows with the hot reservoir temperature. The regenerator cells show how much heat can be recovered and which part is stored now.",
+  stirling: rim + " In the gamma drive, the flame grows with the hot reservoir temperature. The regenerator cells show how much heat can be recovered and which part is stored now. In the pancake drive the marks on the displacer do the same.",
   brayton: "The passage narrows as the air gets denser, assuming equal axial speed at entry and exit. The two shaft arrows compare the shares of turbine work going to the compressor and the load. " + burner,
   combustion: burner + " The colours distinguish methane and hydrogen. The model does not predict the shape of a real flame.",
   ramjet: "Thicker inlet and exhaust traces mean faster flow. The arrows reach further as exit speed rises. Flame size indicates heat added per kilogram. The nozzle flares for supersonic exhaust.",

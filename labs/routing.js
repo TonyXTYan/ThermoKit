@@ -1,4 +1,5 @@
 import { rocketNames } from "./rocket.js";
+import { noteTable } from "./stat-axes.js";
 
 // Colours in the mass diagram track where the mass came from. They
 // do not imply intact molecules after combustion.
@@ -10,6 +11,7 @@ const bar = (x,y,width,height,fill) => `<rect x="${x}" y="${y}" width="${width}"
 
 function flow({ path: p, t }) {
   const a = p.upper, b = p.lower;
+  noteTable(() => ({ columns:["stream","Fuel (kg/s)","Oxygen (kg/s)","Total (kg/s)"], rows:[["Supply",p.fuel,p.oxygen,p.feed],[a.name,a.fuel,a.oxygen,a.mass],[b.name,b.fuel,b.oxygen,b.mass]] }));
   const k = 150 / p.feed;
   const middle = 64 + k * a.mass;
   const start = 76, end = 98;

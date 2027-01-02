@@ -202,12 +202,139 @@ def stirling():
     check(lab, "gamma perfect regeneration",
           pressure*((vh+vc).diff(x) - (1-C/H)*vh.diff(x)) + R*C*pressure.diff(x)/pressure)
 
+    # A displacer moves air without changing the total. In an alpha engine with
+    # equal rods and cranks at x +- h, the total is the same at x and -x.
+    still, sweep, small = s.symbols("still sweep small", positive=True)
+    lift, out = (s.Function(key)(x) for key in ("lift", "out"))
+    check(lab, "displacer keeps the total", (
+        (still+sweep*lift) + (still+sweep*(1-lift)+small*out)).diff(x) - small*out.diff(x))
+    half = s.Symbol("half", real=True)
+    travel = lambda a: length+r-r*s.cos(a)-s.sqrt(length**2-r**2*s.sin(a)**2)
+    total = travel(x+half)+travel(x-half)
+    check(lab, "alpha volume is even", total-total.subs(x,-x))
+    # A steady pressure of the room on a piston does no net work in a turn.
+    check(lab, "room pressure over a turn", travel(2*s.pi+half)-travel(half))
+
     loss = (1-recovery)*cv*(H-C)
     heat = R*H*s.log(ratio) + loss
     rejected = R*C*s.log(ratio) + loss
     check(lab, "ideal regenerator balance", heat - rejected - R*(H-C)*s.log(ratio))
     check(lab, "ideal regenerator entropy generation",
           rejected/C - heat/H - (1-recovery)*cv*(H-C)**2/(H*C))
+
+
+def stirling_extras():
+    """What hands, the bulb and the plots of the Stirling engine add."""
+    lab = "stirling"
+    inertia, impulse, speed, k, tau = s.symbols("I J omega k tau", positive=True)
+    gain = s.integrate(impulse/tau/inertia, (s.Symbol("t"), 0, tau))
+    check(lab, "a kick is torque times time", gain - impulse/inertia)
+    check(lab, "energy of a kick", inertia*(speed+gain)**2/2 - inertia*speed**2/2
+          - impulse*speed - impulse**2/(2*inertia))
+    # A pad that cools, or a bulb that takes a steady power.
+    t, start, end = s.symbols("t T_0 T_end", positive=True)
+    warm = end+(start-end)*s.exp(-t/tau)
+    check(lab, "approach to a temperature", tau*warm.diff(t) - (end-warm))
+    check(lab, "approach starts at the temperature there", warm.subs(t, 0) - start)
+    # Ideal air per kilogram with zero entropy at T0 and P0.
+    T, P, R, cv, T0, P0, v = s.symbols("T P R c_v T_0 P_0 v", positive=True)
+    entropy = (cv+R)*s.log(T/T0) - R*s.log(P/P0)
+    gibbs = (cv+R)*T - T*entropy
+    check(lab, "entropy from the Gibbs energy", gibbs.diff(T) + entropy)
+    check(lab, "volume from the Gibbs energy", gibbs.diff(P) - R*T/P)
+    at_volume = entropy.subs(P, R*T/v)
+    free = cv*T - T*at_volume
+    check(lab, "entropy from the Helmholtz energy", free.diff(T) + at_volume)
+    check(lab, "pressure from the Helmholtz energy", free.diff(v) + R*T/v)
+    enthalpy, inner = (cv+R)*T, cv*T
+    check(lab, "temperature from the enthalpy", enthalpy.diff(T) - T*entropy.diff(T))
+    check(lab, "temperature from the internal energy", inner.diff(T) - T*at_volume.diff(T))
+    # Light through a sphere round the bulb does not depend on its radius.
+    r, power = s.symbols("r p", positive=True)
+    check(lab, "light through every sphere", 4*s.pi*r**2*(power/(4*s.pi*r**2)) - power)
+    check(lab, "glare keeps its shape", k**2*power/(k*r)**2 - power/r**2)
+    # The generator gives the most at a given speed where half of the resistance is outside.
+    share, grip = s.symbols("share grip", positive=True)
+    check(lab, "best share of the coil", (grip*share*(1-share)).diff(share).subs(share, s.Rational(1, 2)))
+    # Travel of a slider, and the same engine turned backwards.
+    x, lead, crank = s.symbols("x phi r_c", real=True, positive=True)
+    rod = s.Symbol("L", positive=True)
+    travel = lambda a: crank+rod-crank*s.cos(a)-s.sqrt(rod**2-crank**2*s.sin(a)**2)
+    check(lab, "the displacer trails when it turns backwards", travel(-x+lead) - travel(x-lead))
+    check(lab, "its rate changes sign", travel(-x+lead).diff(x) - travel(x-lead).diff(x))
+
+
+def driven_stirling():
+    """An engine that runs by itself, with rates per radian of the shaft."""
+    lab = "stirling"
+    x = s.Symbol("angle", real=True)
+    cv, R, heat_h, heat_c, leak = s.symbols("cv R Q_h Q_c leak", real=True, positive=True)
+    gamma, cp = 1+R/cv, cv+R
+    p, vh, vc = (s.Function(key, positive=True)(x) for key in ("p", "vh", "vc"))
+    rate, flow = s.symbols("rate flow", real=True)
+    arrives, leaves = s.symbols("arrives leaves", positive=True)
+    # A space at one temperature holds m cv T = P V cv/R. Its first law has the heat
+    # of the wall, the enthalpy of the air that enters and the work.
+    energy = lambda v: (p*v*cv/R).diff(x).subs(p.diff(x), rate)
+    hot_law = energy(vh) - (heat_h + cp*flow*arrives - p*vh.diff(x))
+    cold_law = energy(vc) - (heat_c - cp*flow*leaves - leak - p*vc.diff(x))
+    # The closed form of the lab, for a flow that is positive towards the hot space.
+    k = gamma/(gamma-1)
+    h = (heat_h - k*p*vh.diff(x))/vh
+    c = (heat_c - leak - k*p*vc.diff(x))/vc
+    found = (c-h)/(cp*(arrives/vh + leaves/vc))
+    common = {flow: found, rate: (gamma-1)*(h + cp*found*arrives/vh)}
+    check(lab, "shared pressure rate, hot space", hot_law.subs(common))
+    check(lab, "shared pressure rate, cold space", cold_law.subs(common))
+
+    # A share of the air passes a matrix with a straight profile. Integrate the heat
+    # equation C T' = -share m' cp dT/dx, with the heat that air brings to the end
+    # where it enters, against 1 and 2z - 1. First towards the hot end, z = 1.
+    C, share, tc, th, warm, cool, z = s.symbols("C share tc th warm cool z", positive=True)
+    m = s.Symbol("m", positive=True)
+    slope = (cool+(warm-cool)*z).diff(z)
+    d_mean, d_half = s.symbols("d_mean d_half")
+    stored = C*(d_mean + d_half*(2*z-1))
+    for name, way, at, entry, given in [
+        ("towards the hot space", 1, 0, tc-cool, tc+share*(warm-tc)-tc),
+        ("towards the cold space", -1, 1, th-warm, th-share*(th-cool)-th),
+    ]:
+        # What the air gains is what the matrix loses.
+        mean = -m*cp*given/C
+        half = 3*m*cp*share*(cool-tc if way > 0 else th-warm)/C
+        for weight, which in [(s.Integer(1), "energy"), (2*z-1, "tilt")]:
+            right = s.integrate(-way*share*m*cp*slope*weight, (z, 0, 1))
+            right += share*m*cp*entry*weight.subs(z, at)
+            left = s.integrate(stored*weight, (z, 0, 1))
+            check(lab, f"regenerator {which} {name}",
+                  (left-right).subs({d_mean: mean, d_half: half}))
+
+    # Energy of both spaces and the matrix changes by heat, work and leak only.
+    matrix = -cp*flow*(arrives-leaves)
+    check(lab, "energy of air and regenerator", (energy(vh)+energy(vc)+matrix
+          - (heat_h+heat_c-p*(vh+vc).diff(x)-leak)).subs(common))
+
+    # Without heat, leak or regenerator and with one temperature the air is adiabatic.
+    pressure = common[rate].subs({heat_h: 0, heat_c: 0, leak: 0, leaves: arrives})
+    check(lab, "adiabatic limit", pressure/p + gamma*(vh+vc).diff(x)/(vh+vc))
+    # With perfect heat transfer each space stays at the temperature of its wall. The
+    # flow is then the rate of the hot mass of the ideal engine.
+    H, K, mass = s.symbols("H K mass", positive=True)
+    ideal = mass*R/(vh/H+vc/K)
+    hot_mass = ideal*vh/(R*H)
+    inflow = hot_mass.diff(x)
+    walls = {heat_h: (ideal*vh*cv/R).diff(x) + ideal*vh.diff(x) - cp*inflow*arrives,
+             heat_c: (ideal*vc*cv/R).diff(x) + ideal*vc.diff(x) + cp*inflow*leaves, leak: 0}
+    check(lab, "isothermal limit", (found.subs(walls).subs(p, ideal)-inflow).doit())
+
+    # A magnet with coupling b turns in a circuit of coil r and load l.
+    b, r, load, omega, inertia = s.symbols("b r load omega inertia", positive=True)
+    current = b*omega/(r+load)
+    part = r/(r+load)
+    grip = b**2*omega/r # torque of a short circuit
+    check(lab, "power of the load", current**2*load - omega*grip*part*(1-part))
+    check(lab, "heat of the coil", current**2*r - omega*grip*part**2)
+    check(lab, "matched load", s.Rational(1, 4)-part*(1-part)-(part-s.Rational(1, 2))**2)
 
 
 def turbine():
@@ -541,6 +668,8 @@ def main():
     reservoirs()
     piston_engines()
     stirling()
+    stirling_extras()
+    driven_stirling()
     turbine()
     propulsion()
     real_fluids()

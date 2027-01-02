@@ -2,7 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Run } from "../labs/kit/run.js";
 import { machine } from "../labs/models.js";
-import { machineMath } from "../labs/machine.js";
+import { machineMath, crankTimeline } from "../labs/machine.js";
+import { gammaStirling } from "../js/gamma.js";
+import { pancakeStirling } from "../js/pancake.js";
+import { syringeStirling } from "../js/syringes.js";
+import { stirlingDrive } from "../js/stirling.js";
 
 for (const cycle of ["otto", "diesel"]) {
   test(cycle + " playback follows shaft speed and stretches only fixed-volume transfers", () => {
@@ -55,3 +59,20 @@ for (const cycle of ["otto", "diesel"]) {
     assert.ok(x[2] - x[1] > 200 && x[0] === x[4]);
   });
 }
+
+test("fast playback runs on into the next turn without losing time", () => {
+  for (const path of [gammaStirling(), pancakeStirling(), syringeStirling(), stirlingDrive()]) {
+    const advance = crankTimeline(path), turn = 216*[...Array(4000)].reduce((sum,_,i) =>
+      sum+(path.at((i+1)/1000).angle-path.at(i/1000).angle)*30/Math.PI/path.at((i+.5)/1000).rpm,0);
+    // Two and a half turns in one step, or in many.
+    const once = advance(.3,2.5*turn,true);
+    let t = .3;
+    for (let i=0;i<50;++i) t = advance(t,turn/20,true);
+    assert.ok(Math.abs(once-t)<.01 && once>=0 && once<4, `${path.drive} ${once} ${t}`);
+    assert.ok(Math.abs(advance(.3,turn*.999,true)-.3)<.02);
+    assert.ok(Math.abs(advance(4,turn/4,true)-advance(0,turn/4,true))<1e-9);
+    // Without Repeat it stops at the end, as before.
+    assert.equal(advance(.3,2.5*turn),4);
+    assert.equal(advance(4,1),4);
+  }
+});

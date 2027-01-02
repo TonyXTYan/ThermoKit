@@ -40,5 +40,5 @@ export function reservoirTint({hot,cold}) {
 // Use the full transfer capacity as the denominator even at zero recovery.
 export function matrixCell(path,gas,count,i) {
   const portion = f => fmt(clamp(count*f-i));
-  return { active:portion(path.regeneration/100), full:portion((gas.inventory ?? gas.stored)/path.capacity) };
+  return { active:portion(path.regeneration/100), full:portion((gas.inventory ?? gas.stored)/(path.capacity || 1)) };
 }

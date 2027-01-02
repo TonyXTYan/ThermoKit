@@ -6,7 +6,7 @@ overlap. For example, `LabResult` uses 7 for the Brayton cycle and
 
 | Calculation | Package | Function |
 |---|---|---|
-| Gallery IDs 1–26 | [Models.wl](Models.wl) | `LabResult` |
+| Gallery IDs 1–32 | [Models.wl](Models.wl) | `LabResult` |
 | Batch selectors 1–14 | [QuantumGR.wl](QuantumGR.wl) | `QGRResult` |
 | Batch selectors 15–31 | [ThermalFields.wl](ThermalFields.wl) | `ThermalFieldResult` |
 
@@ -64,6 +64,25 @@ The probabilities for complementary counts add to one. The middle row
 has probability $1/2$. Change the chemical potential to see the field
 shift and the symmetry break.
 
+Models 28 and 29 are the pancake and two-syringe Stirling engines. They
+give the pressure at one crank angle in kPa, the work of a turn in mJ and
+the efficiency. They integrate numerically, so their inputs must be numbers.
+
+```wolfram
+N[LabResult[28, {360, 293, 90, 0, 80}]]
+N[LabResult[29, {550, 305, 90, 0, 80}]]
+```
+
+Models 30 to 32 are the gamma, the pancake and the two-syringe engine when they run by
+themselves after a push. They give the energy of the wheel after two turns, the
+work of the air and the heat in, all in mJ, to about one part in 10⁵. They return `$Failed`
+if the engine stops before. Set ``ThermoKit`Private`drivenPanels`` from 12 to 24
+for a finer result. Each takes Mathics about ten seconds.
+
+```wolfram
+LabResult[30, {900, 300, 90, 80, 20, 100, 120}]
+```
+
 ## Batch checks
 
 Run either command from the repository root. The script exits with a
@@ -74,7 +93,7 @@ wolframscript -file wolfram/Check.wls
 mathics -q -f wolfram/Check.wls
 ```
 
-[Check.wls](Check.wls) evaluates 59 exact identities and compares the
+[Check.wls](Check.wls) evaluates 72 exact identities and compares the
 package's three outputs for every row of the [shared table](../oracle/models.csv).
 For example, it checks hydrogen balance for both fuels and expresses the
 shortfall from maximum vortex cooling as a non-negative square at a fixed

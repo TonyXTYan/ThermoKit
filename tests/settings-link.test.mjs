@@ -33,8 +33,10 @@ function open(url) {
 test("settings links open every lab from defaults, control limits and presets", () => {
   for (const demo of labs) {
     const run = galleryRun(demo, {}, {seed:99});
+    // A lab that opens with settings of its own needs one in the link to say otherwise.
+    const first = demo.opens ? "?"+Object.keys(demo.opens)[0]+"="+run.params[Object.keys(demo.opens)[0]] : "";
     assert.equal(settingsLink(address,run,demo).href,
-      "https://example.org/labs/Thermo%20Kit/index.html#"+demo.name);
+      "https://example.org/labs/Thermo%20Kit/index.html#"+demo.name+first);
     for (const end of ["min","max"]) {
       const settings = Object.fromEntries(Object.entries(demo.params).map(([key,spec]) => [
         key, spec.options ? spec.options.at(end==="min" ? 0 : -1)[0] : spec[end],

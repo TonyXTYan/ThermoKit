@@ -1,4 +1,5 @@
 import { blackbodyRGB, peakMicrons, relativeRadiance } from "../js/blackbody.js";
+import { noteTable } from "./stat-axes.js";
 
 const text = (x, y, str, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${str}</text>`;
 const fmt = n => Number(n.toFixed(2));
@@ -33,6 +34,7 @@ export function spectrumChart({ T }) {
   // Include Wien's peak exactly, even between samples on the log scale.
   const curve = Array.from({ length: 211 }, (_, i) => lo * 10 ** (span * i / 210));
   curve.splice(Math.ceil(210 * Math.log10(peak / lo) / span), 0, peak);
+  noteTable(() => ({ columns:["Wavelength (µm)","Normalised B"], rows:curve.map(w => [w,relativeRadiance(T,w)]) }));
   const points = curve.map(w => `${x(w)} ${y(relativeRadiance(T, w))}`);
   return `<defs><linearGradient id="visible-band">${visible}</linearGradient></defs>
     <g font-size="16" fill="currentColor">

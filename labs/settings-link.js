@@ -23,6 +23,8 @@ export function settingsLink(href, run, demo = run.demo) {
     query.set(key, params[key]);
     opened = settle(model, temperatures, opened);
   }
+  // A link without settings would open what the lab shows first.
+  if (model.opens && !query.size) { const [key] = Object.keys(model.opens); query.set(key,params[key]); }
   const url = new URL(href);
   url.search = "";
   url.hash = demo.name + (query.size ? "?" + query : "");

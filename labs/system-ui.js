@@ -1,14 +1,45 @@
+import { potentials, textbook } from "../js/potentials.js";
 import { contactMath, contactBalance, contactGuide, contactSummary } from "./contact-ui.js";
+import { cranked, tabletop } from "../js/gamma.js";
 const fixed = (value, digits = 1) => Number(value.toFixed(digits)).toFixed(digits).replace("-", "−");
 const pct = n => fixed(100 * n) + "%";
 const amount = x => fixed(x) + " kJ/kg";
+// Two engines are small, so show what its whole charge does.
+const energy = path => tabletop(path.drive) ? x => fixed(1000*path.charge*x) + " mJ" : amount;
 const flowRate = m => fixed(m,2) + " kg/s";
 const power = mw => fixed(mw,2) + " MW";
-const kPa = s => Number(s.P.toPrecision(5));
+// Mean electrical power over a turn, in watts.
+// A turn in which the engine will stop is worked out before it has. It has stopped
+// once it is at the end of it.
+const stands = (path, t) => path.stopped && t>=path.end-1e-9;
+const electricity = (path, t) => stands(path,t) ? 0 : path.budget.electric/path.seconds;
+const kPa = s => s.P.toFixed(2);
 const row = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
 const quotient = (a,b,result) => `<span>${fixed(a)} / ${fixed(b)}</span> <strong>≈ ${result}</strong>`;
 
-export function systemMath(demo, { path, gas: s }, params, plot) {
+// The equation of a plot of the Stirling engine, with the numbers of this moment or turn.
+function stirlingMath(path, s, plot, which = "f") {
+  const small = tabletop(path.drive), joules = x => small ? fixed(1000*x)+" mJ" : fixed(x)+" J";
+  const work = path.real ? joules(path.budget.work) : path.charge ? joules(path.charge*path.W) : fixed(path.W)+" kJ/kg";
+  const temperatures = s.hotT ? [["Tₕ","Hot air",fixed(s.hotT,0),"K"],["T꜀","Cold air",fixed(s.coldT,0),"K"]] : [["T",cranked(path.drive) ? "Mean temp." : "Temperature",fixed(s.T),"K"]];
+  if (plot === "potential") {
+    const it = potentials(s,path), { u, h, f, g, ts, pv } = it, n = x => x<0 ? "("+fixed(x)+")" : fixed(x);
+    const [equation,sum,result] = { f:["<var>F</var> = <var>U</var> − <var>TS</var>",`${n(u)} − ${n(ts)}`,f], u:["<var>U</var> = <var>C<sub>v</sub>T</var>",`0.7175 × ${fixed(u/.7175)}`,u],
+      h:["<var>H</var> = <var>U</var> + <var>PV</var>",`${n(u)} + ${n(pv)}`,h], g:["<var>G</var> = <var>U</var> + <var>PV</var> − <var>TS</var>",`${n(u)} + ${n(pv)} − ${n(ts)}`,g] }[which];
+    return { equation, substitution:`<span>${sum}</span> <strong>≈ ${fixed(result)} kJ/kg</strong>`,
+      readings:[["T","Mean temp.",fixed(u/.7175),"K"],["S","Entropy",fixed(it.s,3),"kJ/(kg·K)"],["U","Internal",fixed(u),"kJ/kg"],["PV","Flow work",fixed(pv),"kJ/kg"],["TS","Bound",fixed(ts),"kJ/kg"]] };
+  }
+  if (plot === "strokes") return {
+    equation:"<var>V</var> = <var>Vₕ</var> + <var>V꜀</var>", readings:[["P","Pressure",kPa(s),"kPa"],...temperatures,["V","Volume",fixed(s.v,3),"m³/kg"]],
+    substitution:`<span>${fixed(s.vHot,3)} + ${fixed(s.vCold,3)}</span> <strong>≈ ${fixed(s.v,3)} m³/kg</strong>` };
+  const readings = [["P","Pressure",kPa(s),"kPa"],["v","Volume",fixed(s.v,3),"m³/kg"],...temperatures];
+  if (plot === "ts") return { equation:"<var>Q<sub>net</sub></var> = ∮ <var>T</var> d<var>S</var>", readings:[...readings,["Δs","Entropy",fixed(s.s,3),"kJ/(kg·K)"]],
+    substitution:`<span>∮ <var>T</var> d<var>S</var></span> <strong>≈ ${fixed(path.W)} kJ/kg a turn</strong>` };
+  return { equation:"<var>W</var> = ∮ <var>P</var> d<var>V</var>", readings:path.real ? [["n","Speed",fixed(s.rpm,0),"rpm"],...readings] : [...readings,["η","Efficiency",pct(path.efficiency),""]],
+    substitution:`<span>∮ <var>P</var> d<var>V</var></span> <strong>≈ ${work} this turn</strong>` };
+}
+
+export function systemMath(demo, { path, gas: s, t, potential }, params, plot) {
   if (demo.name === "temperature") return contactMath(s,plot);
   if (demo.name === "four-stroke") {
     const signed = value => value<0 ? "("+fixed(value)+")" : fixed(value);
@@ -33,16 +64,40 @@ export function systemMath(demo, { path, gas: s }, params, plot) {
       substitution: `<span>${fixed(f,2)} × ${fixed(cold)} + ${fixed(1-f,2)} × ${fixed(hot)}</span> <strong>≈ ${fixed(inlet)} K</strong>`,
     };
   }
+  if (demo.name === "stirling" && ["pv","ts","strokes","potential"].includes(plot)) return stirlingMath(path,s,plot,potential);
+  if (path.real) {
+    const small = tabletop(path.drive), b = path.budget, show = x => fixed((small ? 1000 : 1)*x), unit = small ? "mJ" : "J";
+    const term = x => x<0 ? "("+show(x)+")" : show(x), load = b.electric+b.coil;
+    // Joules of a turn over its angle are the mean torques, and the engine keeps going
+    // while the air gives at least what friction and the generator take.
+    const angle = Math.max(1e-9,path.end*Math.PI/2), twist = x => fixed((small ? 1000 : 1)*x/angle,2);
+    return {
+      equation: plot === "torque" ? "<var>τ<sub>air</sub></var> = <var>τ<sub>friction</sub></var> + <var>τ<sub>generator</sub></var> + <var>Iα</var>"
+        : plot === "map" ? "<var>W<sub>air</sub></var> ≥ <var>W<sub>friction</sub></var> + <var>W<sub>generator</sub></var>"
+        : "<var>W</var> = <var>W<sub>friction</sub></var> + <var>W<sub>generator</sub></var> + <var>ΔK</var>",
+      readings: [
+        ["n", "Speed", fixed(s.rpm,0), "rpm"], ["P", "Pressure", kPa(s), "kPa"],
+        ["Tₕ", "Hot air", fixed(s.hotT,0), "K"], ["T꜀", "Cold air", fixed(s.coldT,0), "K"],
+        ["Pₑ", "Electricity", small ? fixed(1000*electricity(path,t),2) : fixed(electricity(path,t)), small ? "mW" : "W"],
+      ],
+      substitution: plot === "torque" ? `<span>${twist(b.work)} = ${twist(b.friction)} + ${twist(load)} + ${b.wheel<0 ? "("+twist(b.wheel)+")" : twist(b.wheel)}</span> <strong>${small ? "mN·m" : "N·m"}, mean of this turn</strong>`
+        : plot === "map" ? `<span>${show(b.work)} ${b.work>=b.friction+load ? "≥" : "&lt;"} ${show(b.friction)} + ${show(load)}</span> <strong>${unit} this turn</strong>`
+        : `<span>${show(b.work)} = ${show(b.friction)} + ${show(load)} + ${term(b.wheel)}</span> <strong>${unit} this turn</strong>`,
+    };
+  }
   if (demo.name === "stirling" && plot === "flywheel") {
-    const omega = s.rpm * Math.PI / 30;
+    const omega = s.rpm * Math.PI / 30, small = tabletop(path.drive);
+    const inertia = small ? fixed(1e4*path.inertia)+"×10⁻⁴" : fixed(path.inertia,2);
+    const joules = x => small ? fixed(1000*x)+" mJ" : fixed(x)+" J";
+    const [kinetic,kUnit] = joules(s.kinetic).split(" "), [load,lUnit] = joules(s.loadWork).split(" ");
     return {
       equation: "<var>K</var> = ½ <var>Iω²</var>",
       readings: [
         ["θ", "Shaft", fixed(s.angle * 180 / Math.PI), "°"], ["n", "Speed", fixed(s.rpm,0), "rpm"],
-        ["I", "Inertia", fixed(path.inertia,2), "kg·m²"], ["K", "Wheel energy", fixed(s.kinetic), "J"],
-        ["Wₗ", "Load", fixed(s.loadWork), "J"],
+        ["I", "Inertia", inertia, "kg·m²"], ["K", "Wheel energy", kinetic, kUnit],
+        ["Wₗ", "Load", load, lUnit],
       ],
-      substitution: `<span>½ × ${fixed(path.inertia,2)} × (${fixed(omega)} rad/s)²</span> <strong>≈ ${fixed(s.kinetic)} J</strong>`,
+      substitution: `<span>½ × ${inertia} × (${fixed(omega)} rad/s)²</span> <strong>≈ ${joules(s.kinetic)}</strong>`,
     };
   }
   const { heat, W, rejected, efficiency, burn, states } = path;
@@ -87,23 +142,24 @@ export function systemMath(demo, { path, gas: s }, params, plot) {
   const stirling = demo.name === "stirling";
   const output = heating ? rejected : heat;
   const result = cold ? fixed(output / -W,2) : pct(efficiency);
+  const small = tabletop(path.drive);
   const readings = [
     ["P", "Pressure", kPa(s), "kPa"],
-    ["T", path.drive === "gamma" ? "Mean temp." : "Temperature", fixed(s.T), "K"],
+    ["T", cranked(path.drive) ? "Mean temp." : "Temperature", fixed(s.T), "K"],
     stirling ? ["v", "Volume", fixed(s.v,3), "m³/kg"] : ["h", "Enthalpy", fixed(s.h), "kJ/kg"],
-    [path.dome ? "s" : "Δs", "Entropy", fixed(s.s,3), "kJ/(kg·K)"],
+    [path.dome ? "s" : "Δs", "Entropy", small ? fixed(1000*s.s) : fixed(s.s,3), small ? "J/(kg·K)" : "kJ/(kg·K)"],
     path.dome ? ["x", "Vapour", s.quality === null ? "—" : pct(s.quality), ""]
-      : ["w", "Work", fixed(s.W), "kJ/kg"],
+      : small ? ["W", "Work", fixed(1000*path.charge*s.W), "mJ"] : ["w", "Work", fixed(s.W), "kJ/kg"],
   ];
   return {
     readings,
     equation: cold ? `<var>COP</var> = <var>${heating ? "Qₕ" : "Q꜀"}</var> / <var>Wᵢₙ</var>`
       : "<var>η</var> = <var>Wₙₑₜ</var> / <var>Qᵢₙ</var>",
-    substitution: cold ? quotient(output, -W, result) : quotient(W, heat, result),
+    substitution: cold ? quotient(output, -W, result) : small ? quotient(1000*path.charge*W, 1000*path.charge*heat, result) : quotient(W, heat, result),
   };
 }
 
-export function balance(demo, { path, gas: s }) {
+export function balance(demo, { path, gas: s, t }) {
   if (demo.name === "temperature") return contactBalance(s);
   if (demo.name === "four-stroke") return {
     heading: "Cylinder energy", law: "ΔU = Q + Hₙₑₜ − W",
@@ -146,19 +202,32 @@ export function balance(demo, { path, gas: s }) {
       note: "Complete combustion with excess oxygen. Water leaves as vapour.",
     };
   }
-  const stirling = demo.name === "stirling";
+  if (path.real) {
+    const b = path.budget, joules = x => tabletop(path.drive) ? fixed(1000*x)+" mJ" : fixed(x)+" J";
+    return {
+      heading: "In turn "+path.number, law: "W = W<sub>f</sub> + W<sub>g</sub> + ΔK",
+      // Each reading is also a switch for its curve against time.
+      switches: [["speed","Mean speed",stands(path,t) ? "stopped" : fixed(path.stopped ? 15*path.end/path.seconds : path.meanRpm,0)+" rpm"]],
+      rows: [["heatIn","Heat in",joules(b.heatIn)],["heatOut","Heat out",joules(b.heatOut)],["work","Work of the air",joules(b.work)],["electric","Work output, electric",joules(b.electric)],["friction","Lost to friction",joules(b.friction)],
+        ["coil","Lost in the coil",joules(b.coil)],["wheel","Gained by the wheel",joules(b.wheel)],
+        ["efficiency","Efficiency",b.heatIn>0 ? fixed(100*Math.max(0,b.electric)/b.heatIn,2)+"%" : "–"],
+        ["ideal","Ideal efficiency",pct(textbook({...path, vMin:path.ideal.vMin, vMax:path.ideal.vMax}).efficiency)]],
+      note: "Press a reading to draw it against time. The wheel speeds up while the air does more work than friction and the generator take. At a steady speed it gains nothing.",
+    };
+  }
+  const stirling = demo.name === "stirling", show = energy(path);
   const delta = stirling ? s.u - path.states[0].u + s.stored : s.h - path.states[0].h;
   return {
     heading: "Energy balance", law: stirling ? "Δu + Δe = q − w" : "Δh = q − w",
-    detail: stirling ? row("In regenerator",amount(s.inventory ?? s.stored)) : row("Working fluid",path.dome ? demo.fluid + " · " + s.phase : demo.fluid),
-    rows: row("Net heat so far",amount(s.Q)) + row(stirling ? "Gas work" : "Shaft work",amount(s.W))
-      + row(stirling ? "Change in stored energy" : "Enthalpy change",amount(delta)),
+    detail: stirling ? row("In regenerator",show(s.inventory ?? s.stored)) : row("Working fluid",path.dome ? demo.fluid + " · " + s.phase : demo.fluid),
+    rows: row("Net heat so far",show(s.Q)) + row(stirling ? "Gas work" : "Shaft work",show(s.W))
+      + row(stirling ? "Change in stored energy" : "Enthalpy change",show(delta)),
     note: stirling ? "The energy includes both the gas and the regenerator."
       : "Heat in and shaft work out are positive. All values are per kilogram.",
   };
 }
 
-export function systemSummary(demo, { path }) {
+export function systemSummary(demo, { path, t }) {
   if (demo.name === "temperature") return contactSummary(path);
   if (demo.name === "four-stroke") {
     const fuel = path.diesel ? "Diesel" : "Petrol";
@@ -173,6 +242,12 @@ export function systemSummary(demo, { path }) {
     <dl>${row("Cooling per kg supplied", amount(path.cooling))}
     ${row("Entropy generated",fixed(1000 * path.entropy)+" J/(kg·K)")}</dl>
     <p>The assumed temperature gap is a fraction of the ideal expansion drop of ${fixed(path.idealDrop)} K. This sets a scale for the two outlets. Actual performance depends on the tube and valve.</p>`;
+  if (path.real) {
+    const b = path.budget, power = x => tabletop(path.drive) ? fixed(1000*x,2)+" mW" : fixed(x)+" W", per = x => stands(path,t) ? 0 : x/path.seconds;
+    return { heading:"In each second", rows:[["work","Work of the air",power(per(b.work))],["electric","Work output, electric",power(per(b.electric))],["friction","Lost to friction",power(per(b.friction))],
+      ["efficiency","Heat to electricity",pct(stands(path,t) || !(b.heatIn>0) ? 0 : b.electric/b.heatIn)]],
+      note:stands(path,t) ? "The engine has stopped. Kick it to try again, perhaps with a hotter side or less load." : `The dashed loop is this engine with perfect heat transfer, and has ${pct(path.ideal.efficiency)} efficiency. Slow heat transfer makes the real loop smaller, and more so at higher speed.` };
+  }
   const { states, heat, rejected, W } = path;
   if (demo.name === "staged-combustion") {
     const mode = path.variant === "full" ? "Each pump sends " + pct(path.split) + " of its stream to the opposite preburner."
@@ -207,14 +282,14 @@ export function systemSummary(demo, { path }) {
     note = `The turbine delivers ${amount(states[2].h-outlet.h)}. ${outlet.quality === null ? "Superheated steam leaves the turbine." : "Liquid at the outlet accounts for " + pct(1-outlet.quality) + " of the mass."}`;
   } else if (demo.name === "brayton") {
     note = `The turbine produces ${amount(path.gross)}. The compressor uses ${amount(path.drive)}, or ${pct(path.drive/path.gross)} of that output.`;
-  } else if (path.drive === "gamma") {
+  } else if (cranked(path.drive)) {
     note = `The net work is the area inside the P–v loop. At ${path.regeneration}% recovery, efficiency is ${pct(path.efficiency)}. The Carnot limit is ${pct(path.carnot)}.`;
   } else {
     note = `The regenerator recovers ${amount(path.recovered)} each cycle. At full recovery the efficiency reaches the Carnot limit of ${pct(path.carnot)}.`;
   }
-  const drive = path.drive === "wheel" || path.drive === "gamma" ? `<h2>Shared flywheel</h2>
-    <p>With 1 g of air, the flywheel turns from ${fixed(path.minRpm,0)} to ${fixed(path.maxRpm,0)} rpm against a ${fixed(path.torque,2)} N·m load. Select Speed to compare inertias.</p>` : "";
-  return `<h2>${headline}</h2><dl>${rows.map(([name,value]) => row(name,amount(value))).join("")}</dl><p>${note}</p>${drive}`;
+  const drive = path.drive === "wheel" || cranked(path.drive) ? `<h2>Shared flywheel</h2>
+    <p>With ${path.charge<.1 ? Number((1000*path.charge).toFixed(1))+" mg" : Number((path.charge ?? 1).toFixed(3))+" g"} of air, the flywheel turns from ${fixed(path.minRpm,0)} to ${fixed(path.maxRpm,0)} rpm against a ${tabletop(path.drive) ? fixed(1000*path.torque,1)+" mN·m" : fixed(path.torque,2)+" N·m"} load. Select Speed to compare inertias.</p>` : "";
+  return `<h2>${headline}</h2><dl>${rows.map(([name,value]) => row(name,energy(path)(value))).join("")}</dl><p>${note}</p>${drive}`;
 }
 
 const fuels = `<h3>Fuel and air</h3>
@@ -262,16 +337,49 @@ export const systemGuides = {
     <p>The diffuser slows air to Mach 0.2. Heat is added at constant pressure and Mach number. An ideal nozzle expands to ambient pressure. Neglecting fuel mass, thrust per unit air flow is exit speed minus flight speed. One m/s is one newton per kg/s. A negative result means drag.</p>
     <p>This air-standard model assumes constant heat capacity. It omits shocks, real inlet and burner geometry, fuel chemistry and starting. The marker follows the same air as the chart. Select Pressure or Energy to compare the bars below the engine with the chart. The diagram interpolates between stations and the playback rate is illustrative.</p>`,
   stirling: `<h3>Gamma engine</h3>
-    <p>The flame heats the left end of the long cylinder. A displacer shuttles sealed air through a regenerator to the cool end. The smaller power piston changes the total volume. Separate crankpins on one shaft keep the displacer ahead of the power piston. Drag the flywheel, then select Motion to compare their timing. The flat view separates the crank planes for clarity.</p>
-    <p>In Isometric or Perspective, select Rotate. Drag away from the wheel or focus the diagram and use the arrow keys. Drag the gamma flywheel itself to turn the crank. Turn Rotate off to keep that angle. Home and Reset view restore the initial camera.</p>
+    <p>The flame heats the left end of the long cylinder. A displacer shuttles sealed air to the cool end and back. The air slips through the gap round it. One straight pipe joins the cool end to the smaller power cylinder, and its piston changes the total volume. Both rods end on the hub of the wheel. Their separate crankpins keep the displacer ahead of the power piston. Drag the flywheel, then select Motion to compare their timing. Flat looks straight along the shaft, so each part stands where it does in the other views.</p>
+    <p>In Isometric or Perspective, select Rotate. Drag away from the wheel or focus the diagram and use the arrow keys. Drag the flywheel of a crank engine itself to turn the crank. Turn Rotate off to keep that angle. Home and Reset view restore the initial camera.</p>
     <p>Each space stays at its reservoir temperature. Both have the same pressure, so P = R / (vₕ/Tₕ + v꜀/T꜀). The volumes are per kilogram of the whole charge. The displayed temperature is a mass-weighted mean. The power piston does work ∫P dv. The heat and volume changes overlap throughout a turn.</p>
     <p>The regenerator recovers a fraction of the enthalpy carried by the air between the spaces. The chamber walls have ideal thermal contact with the reservoirs. The model neglects pressure drops, rod volume and mechanical losses.</p>
+    <h3>Labels</h3>
+    <p>Labels, at the top of the settings, chooses what is written on the engine. Volumes gives the air in each space at this moment. Cold space leaves out the power cylinder, which has its own figure. The speed of the wheel shows with both, and beside the playback controls. Heat and work adds up from the start of the turn. Heat in comes from the hot side and Heat out goes to the cold side. Heat out can be negative for a while, when the cold air expands and takes in heat. Regenerator is the heat it holds above its lowest point in the turn. At the end of a turn, Heat in equals Work done plus Heat out.</p>
+    <h3>An engine that runs by itself</h3>
+    <p><strong>Ideal</strong> keeps the air at the temperature of the walls and gives the wheel a load that takes exactly the work of each turn. <strong>Real</strong> has no such load. The speed follows from what happens to the engine, and it can stop.</p>
+    <p>Heat flows from wall to air at hA(T<sub>wall</sub> − T), and each side has its own h. At higher speed the air has less time, so the loop shrinks. The air beside a wall is therefore cooler or hotter than the wall. The regenerator has temperatures of its own. It starts as hot and as cold as the walls, so an engine can spin up well at first and then slow down, or even stop. The power piston of Pancake and Syringes leaks a little.</p>
+    <p>Friction is largest where the parts hardly move, falls once they slide and then grows slowly with speed. The generator pulls harder the faster it turns. At 0% load its circuit is open. Near 100% it is almost short-circuited, and most of its power heats the coil. The most electricity comes from a load between the two.</p>
+    <p>Three buttons work for as long as you hold them. <strong>Brake</strong> presses a pad on the rim. The picture shows the heat that the pad has made since you pressed it and how fast it makes it. That heat counts as friction. The pad warms as it rubs. Above 450 K it grips less and less, and near 1000 K it cracks. It is thin, so that a very fast wheel can do that. <strong>Add heat</strong> holds a bigger flame to the hot wall and <strong>Remove heat</strong> holds ice to the cold one. The walls return to their settings within some seconds.</p>
+    <p><strong>Starting without a kick.</strong> Hold Add heat while the engine stands. It first stands just past dead centre, where the air has a short lever. Its pressure rises until it beats the sticking friction. Then the wheel jumps, and if it gets over the next compression the engine runs. From where it stops later, heat may only push the wheel a little way, to where the air balances the room. Then kick it. Press Play to let time pass while the engine stands. That gives no kick. Glass stands only so much: let go in time.</p>
+    <p><strong>Starting push</strong> is the impulse that the wheel gets when the engine starts, a torque times a time, and moving it starts the engine again. At Off the engine stands still. <strong>Kick</strong> gives an impulse at any time, which adds 60 rpm to the wheel that the engine has at first. A wheel with twice the inertia gains half of that, and <strong>Stop</strong> holds the wheel until it stands. A wheel that stands goes on from where it stopped, so it can take more or fewer kicks there. <strong>Steady speed</strong> skips to the speed it keeps, or to where it stops. Change a setting while it runs and it goes on from there. The P–v curve then starts afresh. The piston draws it once round, and after that the whole loop shows. When the engine stops, its curves fade and the dot stays where it stopped. <strong>Time</strong> shows the speed of the wheel through every turn, over the last three turns, the last seconds or the whole run. Point at the plot to read the time, the turn and every curve there. Press any reading beside or under the picture, such as Electricity or Heat in, to draw it in the same plot. Each curve has its own scale, in its own colour, so compare shapes and timing by eye but read sizes from the scales. A dotted line marks nought for a curve that goes below it. With more than four curves the scales move to the list under the plot. Joules per turn become watts at each moment there. Efficiency is the electricity of a turn over its heat in. The marks along the top count the turns, so they crowd together as the engine speeds up. <strong>Torque</strong> shows the mean torque of the air against that of friction and the generator. Where they cross, the speed stays.</p>
+    <p><strong>Energy–S</strong> draws an energy of the air against its entropy. Under it are the heat, the work and the entropy of each turn. Friction and the coil turn a part of the work into heat again. The room takes that heat at 293 K, and its entropy rises. Helmholtz energy F = U − TS comes first, because the air is sealed in: at a fixed temperature, the work it can do is the fall of F. Internal energy U, enthalpy H = U + PV and Gibbs energy G = H − TS are beside it. The arrows at the dot show which way the energy and the entropy go at this moment. Zero entropy is at 300 K and 100 kPa, and zero energy at 0 K. F and G depend on that choice. Air at two temperatures counts as two bodies of air, whose energies and entropies add.</p>
+    <p>Under it, the bands show where energy and entropy go in this turn. Heat Q from a wall at temperature T carries the entropy Q/T. Work takes energy away and no entropy. At a steady speed the cold side therefore gets less energy than the hot side gave, and at least as much entropy. The extra entropy is made where heat crosses a gap in temperature. While the engine still warms up, the air and the regenerator keep some of both.</p>
+    <p><strong>Ideal efficiency</strong> is that of the textbook cycle between the same temperatures and volumes, with the same regenerator. All of its air is at one temperature at a time. Press it to draw that cycle on the P–v plot. The dashed loop is another ideal: this engine with its own cranks and perfect heat transfer. Efficiency counts electricity, and Ideal efficiency counts all of the work.</p>
+    <p><strong>Map</strong> shows where the engine runs. Choose any two settings for its axes. What counts as starting here is a push in the direction in which the engine turns. In the coloured part the starting push gets it going, or a kick if that is off, and brighter is faster. In the striped part a running engine keeps going, but that push does not start it. In the grey part it stops. The brighter the orange, the faster the engine settles, and the bar beside the map gives the rpm. Drag the dot, or tap the map, to go there: that moves both settings. Each design has its own map.</p>
+    <p>The sizes are those of the drawings. Heat transfer, friction and the strength of the generator are plausible figures for such engines, not measurements. The model leaves out the pressure that it takes to drive air through the gaps, heat that leaks through the walls and the masses of the pistons and rods.</p>
+    <h3>Pancake engine</h3>
+    <p>A pancake engine is a gamma engine made flat, so that it runs on a small difference in temperature. A hot drink under it or ice on top is enough for a real one. The chamber is wide, so that a large area of each plate meets the air. Its displacer is a loose disc. Air slips round its edge, from one plate to the other. The small power cylinder stands on the cold plate, right under the shaft, and is open to the cold air below it.</p>
+    <p>A quarter of the chamber is cut away in Isometric and Perspective. Arrows there show which way the air goes. The power cylinder is in the middle of the plate, and its rod ends on the front of the wheel’s hub. The displacer rod comes up through the plate to one side, to a second crank behind the wheel. Flat shows the engine from the side, where both rods are in sight. Some engines have the two the other way round. In <a href="https://www.steamengine.com.au/stirling/models/low-temperature-stirling-engine-by-penn-clower">Penn Clower’s</a> the displacer rod is in the middle, which keeps the disc level more easily, and the power piston is at the edge. The model gives the same numbers for both. The angle between the two cranks is the displacer lead.</p>
+    <p>The model is the one above with the size of this engine: about 0.21 g of air, a chamber 114 mm wide and a power piston 17 mm wide. Both strokes are 14.4 mm. The room’s air pushes on the back of the piston at 101.3 kPa. A real piston leaks a little, so the model holds just enough air to have that mean pressure over a turn. Each space stays at the temperature of its plate. In a real engine the air is far from that, since it has little time to take in heat. Expect it to do much less work than shown here and to turn more slowly under load.</p>
+    <h3>Two syringes</h3>
+    <p>This is the engine to build in class. Two glass syringes of about 10 mL lie side by side on a board. A tube joins their tips, and a plug of steel wool sits in the tube. Each plunger is joined by a rod to one flywheel, such as an old CD on a shaft. The two cranks are about a quarter-turn apart, with the hot one ahead.</p>
+    <p>It is an alpha engine. Both plungers are sealed pistons and both change the total volume, so there is no displacer. While the hot plunger is out and the cold one is in, most of the air is hot and pushes. A quarter-turn later the air has moved to the cold side, and less work is needed to squeeze it.</p>
+    <p>The model has two bores of 15 mm with strokes of 20 mm, and about 4 mg of air. It leaves out friction and leaks, which decide whether a home-made engine runs. Glass plungers slide far more easily than plastic ones with rubber seals, and plastic would melt. A glass barrel in a flame can crack, so wear eye protection and build it with a teacher.</p>
+    <p>Either side can be the hot one, in all three engines. Tune side 1 below side 2 and the two trade names, the burner moves, and the wheel turns the other way: a running engine slows down, stops and goes back. Two syringes are the same engine from both sides. In the other two the power piston is then on the hot side, which is a different engine with other numbers. A kick always goes the same way round. Against the way in which the engine wants to turn, it first winds the air up, which then throws the wheel back. A syringe near the temperature of the room or below it has a dish of water under it, and ice where it is colder still. The sliders go past the temperatures at which glass breaks here, near 1000 K and 200 K. Real lab glass softens well before that.</p>
+    <p>The <strong>light bulb</strong> gets what the generator gives. Without a load it is unplugged. More load is not always more light, because the engine slows down. Its glow thins out as one over the square of the distance. Each engine has a bulb for its size. It melts at about 85% of the most that the engine can make with every setting at its best, which is hundreds of times the usual power.</p>
+    <p>Flat looks straight down at the board, because from the side one syringe would hide the other.</p>
+    <h3>What a regenerator does</h3>
+    <p>Air has to cool on its way to the cold side and warm up again on its way back. Without a regenerator, the flame or hot plate pays for all of that warming in every turn. A regenerator is something with a large surface in the path of the air, such as wire mesh, foam or a narrow gap between metal walls. Hot air leaves heat in it on the way out. The air takes that heat back on its return. It adds no energy. It saves heat that would otherwise go to the cold side.</p>
+    <p>The marks in the drawing show it. Dark marks are the part that can recover heat, set by Regenerator efficiency. They turn orange as they fill, while air moves to the cold side, and empty as it comes back.</p>
+    <p><strong>Gamma crank:</strong> the displacer and the wall round it do the work. Air passes through the narrow gap between them. Larger engines send it through a separate packed tube.</p>
+    <p><strong>Pancake:</strong> the displacer itself, often a disc of foam. Air passes its edge. The plates are close together and differ by little, so many small engines have no other regenerator.</p>
+    <p><strong>Syringes:</strong> the steel wool in the tube. Its many thin wires give a large surface in a small space. Too much of it chokes the flow.</p>
+    <p><strong>Ideal cams and Pistons only:</strong> the packed box in the pipe between the two cylinders. All the air goes through it during Cool and Heat, while the volume is fixed. This is the textbook case.</p>
+    <p>Move Regenerator efficiency from 0 to 100%. In this model the net work stays the same and the heat supplied falls. At 100% the efficiency reaches the Carnot limit. Real regenerators recover less, and their packing slows the air.</p>
     <h3>Ideal cycle with cams or pistons</h3>
     <p>The specific energy balance uses 1 kg of ideal air. The air expands at the hot temperature and compresses at the cold temperature. As the air moves between chambers, the total volume stays fixed. The drawing divides that volume between the two pistons and shows a single mean gas temperature.</p>
     <h3>Shared flywheel</h3>
     <p>In Ideal cams both pistons drive one flywheel. The orange roller follows the outer groove and the blue roller follows the inner one. These cam profiles give each ideal leg a quarter turn. Both pistons move during a transfer while the total volume stays fixed. Choose Pistons only to hide the drive.</p>
     <p>Speed plots shaft rpm against angle. The wheel stores energy according to K = ½Iω². The light reference has I = 0.04 kg·m². At a fixed shaft angle a wheel with greater inertia experiences the same change in kinetic energy with a smaller change in speed.</p>
-    <p>The example uses a 1 g charge, so 1 kJ/kg of specific work gives 1 J of shaft work. The wheel starts at 900 rpm. A constant load torque Wₙₑₜ/(2π) draws the net work over a turn. So ΔK = W − Wₙₑₜθ/(2π) with θ in radians. The model neglects back pressure, friction and follower inertia. Playback is slowed down.</p>
+    <p>The example uses a 1 g charge, so 1 kJ/kg of specific work gives 1 J of shaft work. The wheel starts at 900 rpm. A constant load torque Wₙₑₜ/(2π) draws the net work over a turn. So ΔK = W − Wₙₑₜθ/(2π) with θ in radians. The model neglects back pressure, friction and follower inertia. At 1× the crank engines and Ideal cams play 216 times slower than they would turn. The speed beside Repeat changes that. Type 216 in its box to see them at their real speed. With Real the engine keeps its own time, so 1× is real time already and 0.01× is slow enough to follow the parts. A screen shows only some of the positions in such a fast turn, so the wheel can seem to stand still or to turn backwards.</p>
     <h3>Work and heat in the ideal four-step cycle</h3>
     <p>At fixed temperature w = RT ln(v₂/v₁). The net work is R(Tₕ − T꜀) ln r, where r is the expansion ratio. Air uses R = 0.287 and cᵥ = 2.5R in kJ/(kg·K).</p>
     <p>The regenerator stores a fraction ε of cᵥ(Tₕ − T꜀) while the air cools. It returns that energy during heating. Only the shortfall needs external heat. The balance includes both gas energy u and energy e stored in the regenerator. At ε = 1 the efficiency reaches 1 − T꜀/Tₕ.</p>`,
