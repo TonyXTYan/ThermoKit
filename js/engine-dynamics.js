@@ -75,7 +75,7 @@ export function resistance(rig, { friction, grip, load }, omega) {
 // Weigh the heat equation of the matrix, C ∂T/∂t = −ṁ cₚ ∂T/∂x + that heat, with 1
 // and with 2x − 1. The first gives C M′ and with it the exact energy. The second
 // gives C D′/3. Nothing holds the ends at the temperatures of the walls.
-const names = ["P","hotAir","coldAir","matrix","slope","kinetic","time","gasWork","heatIn","heatOut","rubbed","electric","coil","leaked"];
+export const names = ["P","hotAir","coldAir","matrix","slope","kinetic","time","gasWork","heatIn","heatOut","rubbed","electric","coil","leaked"];
 const at = Object.fromEntries(names.map((name,i) => [name,i]));
 function rates(rig, set, theta, y, fixedSpeed, out) {
   const { hot, cold, lead, recovery, film } = set, q = geometry(rig,lead,theta);
@@ -166,22 +166,30 @@ export function revolve({rig,set}, y, { speed, keep=true, n=samples } = {}) {
   return { rows, stopped, totals:Object.fromEntries(names.slice(6).map(name => [name,y[at[name]]])) };
 }
 
-// The turn that repeats when the shaft is held at a speed. Newton's method on the
+// The turn that repeats when the shaft is held at a speed. Trust it while the air
+// drives the wheel. Where the air brakes it hard, only the sign is right. Newton's method on the
 // state at the start of a turn. A sealed engine keeps its charge.
 export function held(engine, rpm, { n=120 } = {}) {
   const speed = rpm*turn/60, { rig, set } = engine, y = atRest(rig,set,rpm);
   const free = rig.leak ? [0,1,2,3,4] : [0,1,3,4], scale = [y[0],y[1],y[2],y[3],y[3]];
   const after = x => { const z = Float64Array.from(y); free.forEach((i,j) => { z[i] = x[j]*scale[i]; }); if (!rig.leak) z[2] = set.charge-z[1]; 
     const { totals } = revolve(engine,z,{speed,keep:false,n}); return { x:free.map(i => z[i]/scale[i]), totals }; };
-  for (let i=0;i<3;++i) revolve(engine,y,{speed,keep:false,n});
+  const miss = (x, end) => x.map((v,i) => end.x[i]-v), worst = m => Math.max(...m.map(Math.abs));
+  // Let it run for some turns, then jump to where the turn repeats. Where a jump
+  // does not bring it nearer, run on instead.
+  const few = 6;
+  for (let i=0;i<few;++i) revolve(engine,y,{speed,keep:false,n});
   let x = free.map(i => y[i]/scale[i]), end = after(x);
-  for (let round=0;round<12;++round) {
-    const miss = x.map((v,i) => end.x[i]-v);
-    if (Math.max(...miss.map(Math.abs))<1e-9) break;
+  for (let round=0;round<60;++round) {
+    const gap = miss(x,end), size = worst(gap);
+    if (size<1e-8) break;
     const tilt = 1e-5, columns = x.map((_,j) => { const t = after(x.map((v,i) => v+(i===j ? tilt : 0))); return t.x.map((v,i) => (v-end.x[i])/tilt-(i===j ? 1 : 0)); });
-    const move = solve(x.map((_,i) => columns.map(c => c[i])),miss.map(v => -v));
-    x = x.map((v,i) => Math.max(.2*v,v+move[i]));
-    end = after(x);
+    const move = solve(x.map((_,i) => columns.map(c => c[i])),gap.map(v => -v)), next = x.map((v,i) => v+move[i]);
+    // Too far a jump can find a turn that repeats but that the engine never comes to.
+    const near = move.every((v,i) => Math.abs(v)<.25*Math.max(.2,Math.abs(x[i])));
+    const trial = near && next[0]>0 && next[1]>0 ? after(next) : null;
+    if (trial && worst(miss(next,trial))<size) { x = next; end = trial; }
+    else for (let i=0;i<few;++i) { x = end.x; end = after(x); }
   }
   return end.totals;
 }

@@ -7,6 +7,8 @@ const amount = x => fixed(x) + " kJ/kg";
 const energy = path => tabletop(path.drive) ? x => fixed(1000*path.charge*x) + " mJ" : amount;
 const flowRate = m => fixed(m,2) + " kg/s";
 const power = mw => fixed(mw,2) + " MW";
+// Mean electrical power over a turn, in watts.
+const electricity = path => path.stopped ? 0 : path.budget.electric/path.seconds;
 const kPa = s => s.P.toFixed(2);
 const row = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
 const quotient = (a,b,result) => `<span>${fixed(a)} / ${fixed(b)}</span> <strong>≈ ${result}</strong>`;
@@ -34,6 +36,19 @@ export function systemMath(demo, { path, gas: s }, params, plot) {
         ["T꜀", "Cold", fixed(cold), "K"], ["Tᵢₙ", "Inlet", fixed(inlet), "K"], ["Tₕ", "Hot", fixed(hot), "K"],
       ],
       substitution: `<span>${fixed(f,2)} × ${fixed(cold)} + ${fixed(1-f,2)} × ${fixed(hot)}</span> <strong>≈ ${fixed(inlet)} K</strong>`,
+    };
+  }
+  if (path.real) {
+    const small = tabletop(path.drive), b = path.budget, show = x => fixed((small ? 1000 : 1)*x), unit = small ? "mJ" : "J";
+    const term = x => x<0 ? "("+show(x)+")" : show(x), load = b.electric+b.coil;
+    return {
+      equation: "<var>W</var> = <var>W<sub>friction</sub></var> + <var>W<sub>generator</sub></var> + <var>ΔK</var>",
+      readings: [
+        ["n", "Speed", fixed(s.rpm,0), "rpm"], ["P", "Pressure", kPa(s), "kPa"],
+        ["Tₕ", "Hot air", fixed(s.hotT,0), "K"], ["T꜀", "Cold air", fixed(s.coldT,0), "K"],
+        ["Pₑ", "Electricity", small ? fixed(1000*electricity(path),2) : fixed(electricity(path)), small ? "mW" : "W"],
+      ],
+      substitution: `<span>${show(b.work)} = ${show(b.friction)} + ${show(load)} + ${term(b.wheel)}</span> <strong>${unit} this turn</strong>`,
     };
   }
   if (demo.name === "stirling" && plot === "flywheel") {
@@ -153,6 +168,16 @@ export function balance(demo, { path, gas: s }) {
       note: "Complete combustion with excess oxygen. Water leaves as vapour.",
     };
   }
+  if (path.real) {
+    const b = path.budget, joules = x => tabletop(path.drive) ? fixed(1000*x)+" mJ" : fixed(x)+" J";
+    return {
+      heading: "Turn "+path.number, law: "W = W<sub>f</sub> + W<sub>g</sub> + ΔK",
+      detail: row("Mean speed",path.stopped ? "stopped" : fixed(path.meanRpm,0)+" rpm"),
+      rows: row("Heat in",joules(b.heatIn))+row("Heat out",joules(b.heatOut))+row("Work of the air",joules(b.work))+row("Lost to friction",joules(b.friction))
+        +row("Lost in the coil",joules(b.coil))+row("Electricity",joules(b.electric))+row("Gained by the wheel",joules(b.wheel)),
+      note: "The wheel speeds up while the air does more work than friction and the generator take. At a steady speed it gains nothing.",
+    };
+  }
   const stirling = demo.name === "stirling", show = energy(path);
   const delta = stirling ? s.u - path.states[0].u + s.stored : s.h - path.states[0].h;
   return {
@@ -180,6 +205,12 @@ export function systemSummary(demo, { path }) {
     <dl>${row("Cooling per kg supplied", amount(path.cooling))}
     ${row("Entropy generated",fixed(1000 * path.entropy)+" J/(kg·K)")}</dl>
     <p>The assumed temperature gap is a fraction of the ideal expansion drop of ${fixed(path.idealDrop)} K. This sets a scale for the two outlets. Actual performance depends on the tube and valve.</p>`;
+  if (path.real) {
+    const b = path.budget, power = x => tabletop(path.drive) ? fixed(1000*x,2)+" mW" : fixed(x)+" W", per = x => path.stopped ? 0 : x/path.seconds;
+    return `<h2>Power</h2><dl>${row("From the air",power(per(b.work)))}${row("Friction",power(per(b.friction)))}${row("Generator output",power(per(b.electric)))}
+      ${row("Heat to electricity",pct(path.stopped ? 0 : b.electric/b.heatIn))}</dl>
+      <p>${path.stopped ? "The engine has stopped. Press Push to try again, with a harder push, a hotter side or less load." : `The dashed loop is the ideal one, with ${pct(path.ideal.efficiency)} efficiency. Slow heat transfer makes the real loop smaller, and more so at higher speed.`}</p>`;
+  }
   const { states, heat, rejected, W } = path;
   if (demo.name === "staged-combustion") {
     const mode = path.variant === "full" ? "Each pump sends " + pct(path.split) + " of its stream to the opposite preburner."
@@ -275,6 +306,13 @@ export const systemGuides = {
     <p>The regenerator recovers a fraction of the enthalpy carried by the air between the spaces. The chamber walls have ideal thermal contact with the reservoirs. The model neglects pressure drops, rod volume and mechanical losses.</p>
     <h3>Labels</h3>
     <p>Labels, at the top of the settings, chooses what is written on the engine. Volumes gives the air in each space at this moment. Cold space leaves out the power cylinder, which has its own figure. Heat and work adds up from the start of the turn. Heat in comes from the hot side and Heat out goes to the cold side. Heat out can be negative for a while, when the cold air expands and takes in heat. Regenerator is the heat it holds above its lowest point in the turn. At the end of a turn, Heat in equals Work done plus Heat out.</p>
+    <h3>An engine that runs by itself</h3>
+    <p><strong>Ideal</strong> keeps the air at the temperature of the walls and gives the wheel a load that takes exactly the work of each turn. <strong>Real</strong> has no such load. The speed follows from what happens to the engine, and it can stop.</p>
+    <p>Heat flows from wall to air at hA(T<sub>wall</sub> − T). At higher speed the air has less time, so the loop shrinks. The air beside a wall is therefore cooler or hotter than the wall. The regenerator has temperatures of its own. It starts as hot and as cold as the walls, so an engine can spin up well at first and then slow down, or even stop. The power piston of Pancake and Syringes leaks a little.</p>
+    <p>Friction is largest where the parts hardly move, falls once they slide and then grows slowly with speed. The generator pulls harder the faster it turns. At 0% load its circuit is open. Near 100% it is almost short-circuited, and most of its power heats the coil. The most electricity comes from a load between the two.</p>
+    <p><strong>Push</strong> starts the engine from rest with the speed that you set. <strong>Steady speed</strong> skips to the speed it keeps, or to where it stops. Change a setting while it runs and it goes on from there. <strong>Speed</strong> shows the whole run. <strong>Torque</strong> shows the mean torque of the air against that of friction and the generator. Where they cross, the speed stays.</p>
+    <p><strong>Map</strong> shows where the engine runs. In the coloured part a push starts it, and brighter is faster. In the striped part a running engine keeps going, but the push does not start it. Below that it stops. Tap the map to go there. Press one of the buttons beside it for another setting along the bottom. Each design has its own map.</p>
+    <p>The sizes are those of the drawings. Heat transfer, friction and the strength of the generator are plausible figures for such engines, not measurements. The model leaves out the pressure that it takes to drive air through the gaps, heat that leaks through the walls and the masses of the pistons and rods.</p>
     <h3>Pancake engine</h3>
     <p>A pancake engine is a gamma engine made flat, so that it runs on a small difference in temperature. A hot drink under it or ice on top is enough for a real one. The chamber is wide, so that a large area of each plate meets the air. Its displacer is a loose disc. Air slips round its edge, from one plate to the other. The small power cylinder stands on the cold plate, right under the shaft, and is open to the cold air below it.</p>
     <p>A quarter of the chamber is cut away in Isometric and Perspective. Arrows there show which way the air goes. The power cylinder is in the middle of the plate, and its rod ends on the front of the wheel’s hub. The displacer rod comes up through the plate to one side, to a second crank behind the wheel. Flat shows the engine from the side, where both rods are in sight. Some engines have the two the other way round. In <a href="https://www.steamengine.com.au/stirling/models/low-temperature-stirling-engine-by-penn-clower">Penn Clower’s</a> the displacer rod is in the middle, which keeps the disc level more easily, and the power piston is at the edge. The model gives the same numbers for both. The angle between the two cranks is the displacer lead.</p>

@@ -27,6 +27,8 @@ import { cameraState, projectionCamera } from "./space.js";
 import { cranked, tabletop } from "../js/gamma.js";
 import { spatial } from "./spatial.js";
 import { annotate, labelModes, labelMode } from "./annotate.js";
+import { RunningMap, settingKeys } from "../js/live-engine.js";
+import { acrossKeys, mapPlan, settingsAt } from "./live-plots.js";
 
 const $ = selector => document.querySelector(selector);
 const icons = {
@@ -57,6 +59,8 @@ const modal = $("#details");
 const gallery = $("#gallery");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 let depth = true, camera, scene, labelling = "parts"; // what is written on the engines
+// Where the real engine runs: what the map has along its bottom, and the map itself.
+let across = "load", map = null, mapKey = "", mapping = 0;
 let speed = 1; // times the usual playback of a Stirling engine. Its real speed is 216 times
 // Keep the camera for other labs when visiting the two fixed contact views.
 const rotating = () => !demo.stats && demo !== temperature && !!camera?.free;
@@ -344,7 +348,7 @@ $("#burner-panel").onclick = () => braytonPanel(burner);
 function controls() {
   if (demo.stats) { statControls(demo,change); return sync(); }
   $("#controls").innerHTML = Object.entries(demo.params).map(([key, p]) => {
-    if (key === "dim" || key === "cycle" || key === "drive") return "";
+    if (key === "dim" || key === "cycle" || key === "drive" || key === "physics") return "";
     if (!demo.stats && !demo.system && temperatureKeys.includes(key)) return `<div class="control" id="${key}-control">
       <div><label for="${key}">${p.label}</label><span class="kelvin"><input id="${key}" type="number" inputmode="numeric" step="${p.step}" aria-label="${p.label} in kelvin"> K</span></div>
       <input id="${key}-slider" type="range" data-temperature="${key}" min="0" max="${travel}" aria-label="${p.label}">
@@ -431,18 +435,24 @@ function syncControls() {
     $("#line").textContent = p.drive === "syringes" ? "Two glass syringes, a tube with steel wool in it and a wheel. Heat one syringe and the air turns the crank." : p.drive === "pancake" ? "A hot drink can run this one. The wide displacer moves the air between the plates, and the small piston turns the wheel." : gamma ? "Both rods turn one flywheel. Drag it to compare the displacer and the power piston." : demo.line;
     $("#wheel-view").hidden = p.drive === "pistons";
     $("#switch").hidden = gamma;
-    $("#strokes-view").hidden = !gamma;
+    const real = !!run.frame.live;
+    $("#strokes-view").hidden = !gamma || real;
+    $("#torque-view").hidden = $("#map-view").hidden = $("#push-wheel").hidden = $("#settle").hidden = !real;
+    $("#loop").hidden = real;
+    $("#physics-choice").hidden = !gamma;
+    for (const button of document.querySelectorAll("#physics button")) button.setAttribute("aria-pressed",button.value === p.physics);
+    for (const button of document.querySelectorAll("#across button")) button.setAttribute("aria-pressed",button.value === across);
     document.querySelectorAll("#phases button").forEach((b,i) => {
       b.textContent = gamma ? (90*i)+"°–"+(90*i+90)+"°" : demo.phases[i];
     });
-    if ((p.drive === "pistons" && plot === "flywheel") || (gamma && plot === "ts") || (!gamma && plot === "strokes")) {
+    if ((p.drive === "pistons" && plot === "flywheel") || (gamma && plot === "ts") || ((!gamma || real) && plot === "strokes") || (!real && ["torque","map"].includes(plot))) {
       plot = "pv";
       view(false);
     }
   }
   const { name, unit } = units(run.frame.gas.dim);
   for (const [key, spec] of Object.entries(demo.params)) {
-    if (key === "dim" || key === "cycle" || key === "drive") continue;
+    if (key === "dim" || key === "cycle" || key === "drive" || key === "physics") continue;
     const el = $("#" + key);
     const wrapper = el.closest(".control");
     wrapper.hidden = spec.when && !spec.when(p);
@@ -588,6 +598,18 @@ function details({ kind, path, other, gas: state, leg }) {
       highlightPhase(leg);
       $("#compare").innerHTML = systemSummary(demo, run.frame);
       $("#try p").textContent = demo.prompt;
+      return;
+    }
+    if (path.real) {
+      const { live } = run.frame, stopped = live.stalled && run.t >= path.end;
+      $("#caption").textContent = stopped ? "Stopped. Push it to try again" : upper(kind) + " · " + ["0–90°","90–180°","180–270°","270–360°"][leg];
+      $("#compare").innerHTML = systemSummary(demo, run.frame);
+      $("#legend").innerHTML = plot === "flywheel" ? "The engine’s own time, not that of the playback" : plot === "torque" ? key("","Air")+key("alternate","Friction and generator")
+        : plot === "map" ? key("area","Starts and runs")+key("sample","Only keeps running")+key("stops","Stops") : key("","Expansion")+key("cold","Compression")+"Dashed: ideal";
+      $("#try p").textContent = plot === "map" ? "Tap the striped part, then press Push. Does it start? Now run it hot, and cool it slowly into the same place."
+        : plot === "torque" ? "Raise the generator load. Where do the torques meet now? Which load gives the most electricity?"
+        : "Press Steady speed. Then lower the hot side a little at a time until the engine stops. How hot must it be to start again?";
+      highlightPhase(leg);
       return;
     }
     if (cranked(path.drive)) {
@@ -833,6 +855,68 @@ function render() {
   readingRoles();
 }
 
+// The map takes some tenths of a second, a little at a time between pictures.
+function runningMap() {
+  const p = run.params, plan = mapPlan(p,across,(({min,max}) => [min,max])(demo.params[settingKeys(p.drive)[0]]));
+  if (plan.key !== mapKey) {
+    mapKey = plan.key;
+    map = new RunningMap(p,across,plan.values,plan.temperatures);
+  }
+  if (!map.done && !mapping) mapping = setTimeout(() => {
+    mapping = 0;
+    if (plot !== "map" || !run.frame.live) return;
+    map.work(24);
+    if (!playing) render();
+    else if (!map.done) runningMap();
+  });
+  return map;
+}
+function showMapPoint(event) {
+  if (plot !== "map" || !run.frame.live || !map) return false;
+  const box = $("#chart").getScreenCTM().inverse(), at = new DOMPoint(event.clientX,event.clientY).matrixTransform(box), found = settingsAt(map,at.x,at.y);
+  if (!found) return false;
+  const near = (key,v) => { const {min,step} = demo.params[key]; return Number((min+Math.round((v-min)/step)*step).toFixed(4)); }, hot = settingKeys(run.params.drive)[0];
+  change({ [hot]:near(hot,found.temperature), [across]:near(across,found.value) });
+  return true;
+}
+let exploring = false;
+$("#chart").addEventListener("pointerdown",event => {
+  exploring = showMapPoint(event);
+  if (exploring) $("#chart").setPointerCapture(event.pointerId);
+});
+$("#chart").addEventListener("pointermove",event => { if (exploring) showMapPoint(event); });
+for (const name of ["pointerup","pointercancel"]) $("#chart").addEventListener(name,() => { exploring = false; });
+$("#across").innerHTML = Object.entries(acrossKeys).map(([key,[name]]) => `<button value="${key}">${name}</button>`).join("");
+$("#across").onclick = event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  across = button.value;
+  sync();
+  render();
+};
+$("#physics").onclick = event => {
+  const button = event.target.closest("button");
+  if (!button || button.value === run.params.physics) return;
+  change({ physics:button.value });
+  if (run.frame.live) { playing = !reduced.matches; playback(); }
+};
+function pushWheel() {
+  run.frame.live.push();
+  run.seek(0);
+  playing = true;
+  playback();
+  render();
+}
+$("#push-wheel").onclick = pushWheel;
+$("#settle").onclick = () => {
+  const { live } = run.frame;
+  live.settle();
+  run.seek(live.t);
+  if (live.stalled) playing = false;
+  playback();
+  render();
+};
+
 function renderLab() {
   if (demo.stats) {
     delete $("#device").dataset.transfer;
@@ -861,7 +945,8 @@ function renderLab() {
   } else renderGas(s);
   drawStage(f);
   if (hasGas()) drawDots();
-  $("#chart").innerHTML = demo.system ? demo.pictures.chart(f, plot)
+  $("#across-choice").hidden = !f.live || plot !== "map";
+  $("#chart").innerHTML = demo.system ? demo.pictures.chart(f.live ? {...f, params:run.params, map:plot === "map" ? runningMap() : null} : f, plot)
     : plot === "flywheel" ? flywheelChart(f)
     : plot === "spectrum" ? spectrumChart(s)
     : plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
@@ -875,6 +960,7 @@ function renderLab() {
     energy: "Enthalpy and kinetic energy along a ramjet", pressure: "Static and total pressure along a ramjet",
     routing: "Propellant flow through the rocket", release: "Chemical heat release by combustion stage",
     strokes: "Displacer and power piston travel against shaft angle",
+    torque: "Torque of the air and of the load against speed", map: "Hot side temperature against a setting, with where the engine starts, keeps running and stops",
     flywheel: "Shaft speed against " + (demo.name === "stirling" ? "shaft" : "crank") + " angle",
     outlets: "Vortex tube outlet temperatures by cold fraction", cooling: "Cooling per kilogram of supplied air",
     speeds: "Particle speeds and " + (s.dim === 2 ? "Rayleigh" : "Maxwell–Boltzmann") + " density",
@@ -910,7 +996,7 @@ function renderLab() {
     } else {
       const complete = demo === first || demo.propulsion || demo.name === "vortex" ? "Path complete" : "Cycle complete";
       const prefix = fourStroke() ? "Stroke" : cranked(f.path.drive) ? "Quarter" : demo.propulsion || demo.name === "vortex" ? "Stage" : "Leg";
-      $("#leg").textContent = run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${upper(f.kind)}`;
+      $("#leg").textContent = f.live ? f.live.stalled && run.t >= f.path.end ? "Stopped in turn "+f.path.number : `Turn ${f.path.number} · ${Math.round(f.gas.rpm)} rpm` : run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${upper(f.kind)}`;
     }
   }
   // Preserve button focus and table text while a stroke is playing.
@@ -1070,7 +1156,9 @@ for (const button of document.querySelectorAll("#drive button")) {
 $("#loop").onclick = () => { loop = !loop; playback(); };
 $("#motion").onclick = () => { motion = !motion; playback(); };
 $("#play").onclick = () => {
-  if (run.t === run.end) run.seek(0);
+  const { live } = run.frame;
+  if (live?.stalled && run.t >= live.path.end) return pushWheel();
+  if (run.t === run.end && !live) run.seek(0);
   playing = !playing;
   playback();
   render();
@@ -1409,10 +1497,15 @@ function tick(now) {
       if (playing && hasPath() && !brush.holding(run)) {
         const previous = run.t;
         const passed = elapsed * paceOf();
-        if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, passed, loop && demo.name === "stirling"));
+        const { live } = run.frame;
+        if (live) {
+          live.run(passed/216);
+          run.seek(live.t);
+          if (live.stalled && live.t >= live.path.end) playing = false;
+        } else if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, passed, loop && demo.name === "stirling"));
         else if (loop && demo.name === "stirling") run.seek((run.t + run.pace * passed) % run.end);
         else run.advance(run.pace * passed);
-        if (run.t >= run.end) {
+        if (run.t >= run.end && !live) {
           if (loop) run.seek(0);
           else playing = false;
         }

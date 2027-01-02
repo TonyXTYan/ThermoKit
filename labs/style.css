@@ -63,6 +63,7 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 #legend .area { width:12px; height:10px; background:color-mix(in srgb, var(--accent) 30%, transparent); border:1px solid var(--accent) }
 #legend .cold { border-color:var(--blue) }
 #legend .sample { width:13px; height:11px; background:var(--blue); opacity:.6; border:0 }
+#legend .stops { width:13px; height:11px; background:var(--trough); border:1px solid var(--edge) }
 #legend .grey { border-color:var(--soft) }
 #legend .alternate { border-top:2px dashed var(--blue) }
 .transport { display:grid; gap:12px; align-self:center; width:min(100%,720px) }
@@ -101,17 +102,18 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .column p { margin-top:7px; text-wrap:pretty }
 #settings { display:grid; gap:16px; align-content:start; min-width:0 }
 #settings>#reset { justify-self:start }
-#label-choice[hidden],#pace[hidden] { display:none }
-#label-choice { gap:6px }
-.control>#labels,#pace:not([hidden]) { display:flex; align-items:stretch; gap:0 }
+#settings>[hidden],#pace[hidden] { display:none }
+#label-choice,#physics-choice,#across-choice { gap:6px }
+.control>.choices,#pace:not([hidden]) { display:flex; align-items:stretch; gap:0 }
 #pace { flex:0 0 226px; height:36px }
 #pace button { flex:0 0 36px; padding:0; min-height:36px }
-#labels button { flex:1 1 auto; padding:0 8px }
-:is(#labels,#pace) button { min-width:0; font-size:13px }
-#labels button:not(:first-child,:last-child),#pace button:not(:first-child) { border-radius:0 }
-:is(#labels,#pace) button:first-child { border-radius:var(--corner) 0 0 var(--corner) }
-#labels button:last-child { border-radius:0 var(--corner) var(--corner) 0 }
-:is(#labels,#pace) button+button { margin-left:-1px }
+.choices button { flex:1 1 auto; padding:0 8px }
+#across button { padding:0 4px }
+:is(.choices,#pace) button { min-width:0; font-size:13px }
+.choices button:not(:first-child,:last-child),#pace button:not(:first-child) { border-radius:0 }
+:is(.choices,#pace) button:first-child { border-radius:var(--corner) 0 0 var(--corner) }
+.choices button:last-child { border-radius:0 var(--corner) var(--corner) 0 }
+:is(.choices,#pace) button+button { margin-left:-1px }
 #pace label { display:flex; align-items:center; gap:5px; flex:1 1 0; min-width:0; margin-left:-1px; padding:0 6px; border:1px solid var(--edge); border-radius:0 var(--corner) var(--corner) 0; color:var(--ink); font-size:13px }
 #pace label.chosen { box-shadow:inset 0 0 0 1px var(--ink); border-color:var(--ink) }
 #pace input { width:100%; min-width:0; min-height:0; height:28px; padding:0; border:0; background:none; color:inherit; font:inherit; font-size:16px; text-align:right; appearance:textfield }
@@ -327,6 +329,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 }
 
 #stage.rotating { touch-action:none; cursor:grab }
+#chart:has(.map-touch) { touch-action:none }
 #stage.rotating:active { cursor:grabbing }
 #orbit-tools { display:flex; align-items:center; gap:16px; font-size:13px; color:var(--soft) }
 #recenter { min-height:24px; background:none; border:0; padding:0 4px; font-size:inherit; color:var(--ink); text-decoration:underline; text-underline-offset:3px }
@@ -356,7 +359,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   #drive button { font-size:12px }
   .transport .buttons:has(#drive:not([hidden])) .camera-controls { width:100%; justify-content:center }
   .stage { gap:5px }
-  .show-plot .camera-controls { display:none }
+  .show-plot .camera-controls>:is(#projection,#rotate) { display:none }
 }
 @media(max-width:370px) {
   #projection button,#rotate,#drive button { padding-inline:4px; font-size:12px }

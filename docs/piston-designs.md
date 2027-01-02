@@ -86,6 +86,40 @@ middle keeps it level. A rod to one side has to be stiff, or the disc tilts.
 The volumes and so the calculation are the same for both. Seen along the shaft
 the cylinder hides the displacer rod, so Flat shows the engine from the side.
 
+### Will it run?
+
+In the ideal engine a load takes exactly the work of each turn, so every engine
+runs at every setting. **Real** replaces that with what stops real engines. The
+[model](../js/engine-dynamics.js) follows the pressure, the air and its
+temperature in both spaces, the regenerator and the wheel through each turn.
+
+- **Heat transfer.** Each wall gives `h A (T_wall − T_air)`. The areas come from the
+  drawing. Work per turn falls as the speed rises.
+- **Regenerator.** It has a straight profile between two ends whose temperatures
+  the air sets. Nothing holds them at those of the walls, so it cannot supply heat
+  of its own.
+- **Friction.** `T_f (0.7 + 0.3 n/n₀ + 1.5 exp(−n/0.15 n₀))`, for a rated speed n₀.
+  It is three times as large at rest as when the parts slide.
+- **Generator.** With `s = r/(r + R_load)`, its torque is proportional to `s n`, and
+  `1 − s` of its power reaches the load.
+- **Wheel.** `dK/dθ` is the torque of the air, less the other two.
+
+| Design | h (W/m²K) | Friction T_f | Short-circuit torque at n₀ | n₀ |
+|---|---:|---:|---:|---:|
+| Gamma crank | 120 | 0.5 N·m | 6 N·m | 900 rpm |
+| Pancake | 10 | 1 mN·m | 4 mN·m | 200 rpm |
+| Syringes | 60 | 3.5 mN·m | 20 mN·m | 400 rpm |
+
+These four columns are plausible figures, not measurements of an engine. They
+set where each engine runs, so read the map for how the limits move and not for
+the exact temperature at which yours will start. With them, and a push to
+60 rpm at 20% load, the syringes need about 540 K on the hot side to start and
+keep running down to about 490 K. A harder push closes most of that gap. The
+pancake starts near 318 K above a plate at 293 K.
+
+The model leaves out the pressure drop in the gaps, heat that leaks along the
+walls, and the masses of the pistons and rods.
+
 ### Two syringes, an alpha engine to build
 
 **Syringes** is the engine that many students make. Two glass syringes lie side

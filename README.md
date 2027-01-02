@@ -180,6 +180,11 @@ temperature. Try `#stirling?drive=pancake&warm=330` and lower the hot plate
 towards the cold one. The loop shrinks with the difference.
 The speed beside **Repeat** has ½×, 1×, 2× and 10×, and takes any number up to
 216 in its box. That is the real speed of the engine.
+Choose **Real** above the settings of Gamma crank, Pancake or Syringes for an
+engine that runs by itself. Heat takes time to reach the air, and friction and a
+generator hold the wheel back, so the speed follows and the engine can stop.
+**Map** shows where it starts, where it only keeps running and where it stops.
+Try `#stirling?drive=syringes&physics=real&plot=map&view=plot`.
 **Syringes** is the engine that students build from two glass syringes. Try
 `#stirling?drive=syringes&flame=650`.
 

@@ -1,0 +1,222 @@
+import { slider } from "./gamma.js";
+import { prepare, atRest, revolve, held, resistance, names, geometry } from "./engine-dynamics.js";
+
+// A run of the engine, one turn after another, in the form that the lab draws.
+// Specific values are per kilogram of the charge, as in the ideal engine.
+const R = .287, cv = 2.5*R, cp = cv+R, turn = 2*Math.PI, n = 360;
+const col = Object.fromEntries(names.map((name,i) => [name,i]));
+
+// The settings of the lab, in the units of the model. Heat transfer and friction
+// are in percent of what the design starts with.
+const keys = { gamma:["hot","cold","inertia",1], pancake:["warm","cool","disc",1e-4], syringes:["flame","shade","lid",1e-4] };
+export const settingKeys = drive => keys[drive];
+export function engineOf(p) {
+  const [hot,cold,inertia,unit] = keys[p.drive];
+  const engine = prepare(p.drive,{ hot:p[hot], cold:p[cold], inertia:p[inertia]*unit, lead:p.lead, recovery:p.regeneration, load:p.load });
+  engine.set.film *= p.film/100;
+  engine.set.friction *= p.friction/100;
+  return engine;
+}
+
+function pathOf(engine, rows, stopped, number, ideal) {
+  const { rig, set } = engine, m = rows[0][col.hotAir]+rows[0][col.coldAir], last = rows.length-1, end = 4*last/n;
+  const lag = rig.alpha ? set.lead*Math.PI/360 : 0;
+  const low = Math.min(...rows.map(y => y[col.matrix])), entropy = (y,q) => {
+    // Of both spaces, by the temperature of each and the one pressure.
+    const part = (air,V) => air/m*(cp*Math.log(y[col.P]*V/(air*287)/300)-R*Math.log(y[col.P]/1e5));
+    return part(y[col.hotAir],q.hot)+part(y[col.coldAir],q.cold);
+  };
+  const s0 = entropy(rows[0],geometry(rig,set.lead,0));
+  const row = t => {
+    const x = Math.min(t*n/4,last), i = Math.min(last-1,Math.floor(x)), f = x-i;
+    return rows[i].map((v,j) => v+f*(rows[i+1][j]-v));
+  };
+  const inner = (y,q) => cv*y[col.P]*(q.hot+q.cold)/(287*m); // u = c_v T̄ in kJ/kg
+  const u0 = inner(rows[0],geometry(rig,set.lead,0));
+  function at(t) {
+    if (!Number.isFinite(t) || t<0 || t>4) throw new RangeError("Position outside the cycle");
+    const y = row(t), angle = Math.min(t,end)*turn/4, q = geometry(rig,set.lead,angle), P = y[col.P];
+    const v = (q.hot+q.cold)/m, x = Math.min(last-1,Math.floor(Math.min(t*n/4,last)));
+    const per = 1/(1e3*m), W = y[col.gasWork]*per, hotHeat = y[col.heatIn]*per, coldHeat = -(y[col.heatOut]+y[col.leaked])*per;
+    const power = slider(angle-lag,rig.powerRod,rig.radius)[0];
+    const headroom = rig.powerHead+rig.powerSweep*power, coldest = P*q.cold/(287*y[col.coldAir]);
+    return { P:P/1e3, v, T:P*(q.hot+q.cold)/(287*m), hotT:P*q.hot/(287*y[col.hotAir]), coldT:coldest,
+      vHot:q.hot/m, vCold:q.cold/m, hotMass:y[col.hotAir]/m, powerMass:P/1e3*headroom/m/(R*set.cold), power, displacer:q.displacer,
+      flow:(rows[x+1][col.hotAir]-rows[x][col.hotAir])/m*n/turn, powerFlow:q.dPower/m, u:inner(y,q), h:inner(y,q)*cp/cv, s:entropy(y,q)-s0,
+      W, hotHeat, coldHeat, Q:hotHeat+coldHeat, stored:set.capacity*(y[col.matrix]-rows[0][col.matrix])*per, inventory:set.capacity*(y[col.matrix]-low)*per,
+      angle, kinetic:y[col.kinetic], rpm:stopped!==null && t>=end ? 0 : Math.sqrt(2*y[col.kinetic]/set.inertia)*60/turn, loadWork:y[col.rubbed]+y[col.electric]+y[col.coil],
+      seconds:y[col.time], quality:null, phase:"Air" };
+  }
+  const e = rows[last], per = 1/(1e3*m), speeds = rows.map(y => Math.sqrt(2*y[col.kinetic]/set.inertia)*60/turn);
+  // The room behind the piston gets back what it gives over a whole turn, but not
+  // over a part of one.
+  const volume = a => { const q = geometry(rig,set.lead,a); return q.hot+q.cold; };
+  const seconds = e[col.time], work = e[col.gasWork]-rig.outside*(volume(end*turn/4)-volume(0));
+  return { cycle:"stirling", real:true, drive:engine.drive, number, stopped:stopped!==null, end, ideal, charge:1e3*m, hot:set.hot, cold:set.cold, lead:set.lead, inertia:set.inertia,
+    regeneration:set.recovery, light:set.inertia, at, states:[0,1,2,3,4].map(at), kinds:["expansion","expansion","compression","compression"],
+    minRpm:Math.min(...speeds), maxRpm:Math.max(...speeds), meanRpm:stopped!==null ? 0 : 60/seconds, seconds, capacity:Math.max(1e-9,set.capacity*(Math.max(...rows.map(y => y[col.matrix]))-low)*per),
+    vMin:ideal.vMin, vMax:ideal.vMax, W:e[col.gasWork]*per, Q:e[col.gasWork]*per, heat:e[col.heatIn]*per, rejected:e[col.heatOut]*per, efficiency:e[col.gasWork]/e[col.heatIn], carnot:1-set.cold/set.hot,
+    // In joules, of this turn.
+    budget:{ work, friction:e[col.rubbed], electric:e[col.electric], coil:e[col.coil], wheel:e[col.kinetic]-rows[0][col.kinetic], heatIn:e[col.heatIn], heatOut:e[col.heatOut] } };
+}
+
+// The engine with a memory. `params` are those of the lab and `ideal(params)` gives
+// the ideal cycle that its loop is drawn against.
+export class LiveEngine {
+  constructor(params, ideal) {
+    this.ideal = ideal;
+    this.t = 0;
+    this.end = 4;
+    this.params = params;
+    this.push();
+  }
+  get path() { return this.turn.path; }
+  get stalled() { return this.turn.stopped!==null; }
+  get seconds() { return this.before+this.path.at(this.t).seconds; }
+  #compute() {
+    const y = Float64Array.from(this.start), { rows, stopped } = revolve(this.engine,y);
+    if (rows.length===1) rows.push(Float64Array.from(rows[0]));
+    this.turn = { path:pathOf(this.engine,rows,stopped,this.number,this.reference), stopped, after:y };
+  }
+  #tune(params) {
+    this.params = params;
+    const charge = this.engine?.set.charge;
+    this.engine = engineOf(params);
+    this.engine.drive = params.drive;
+    this.reference = this.ideal(params);
+    return charge;
+  }
+  // From rest, with the hand at the wheel and the air at the temperatures of the walls.
+  push() {
+    this.#tune(this.params);
+    this.start = atRest(this.engine.rig,this.engine.set,this.params.push);
+    this.number = 1;
+    this.before = 0;
+    this.t = 0;
+    this.history = [[0,this.params.push]];
+    this.#compute();
+  }
+  // New settings act on the engine as it runs, from the start of this turn.
+  set(params, changed) {
+    if (changed.includes("drive") || changed.includes("physics")) return false;
+    this.#tune(params);
+    this.#compute();
+    return true;
+  }
+  #next() {
+    this.before += this.path.seconds;
+    this.history.push([this.before,this.path.meanRpm]);
+    // Keep the whole run in a few hundred points.
+    if (this.history.length>600) this.history = this.history.filter((_,i) => i%2===0 || i===this.history.length-1);
+    this.start = this.turn.after;
+    ++this.number;
+    this.#compute();
+  }
+  // So many seconds of the engine's own time.
+  run(seconds) {
+    for (let i=0;i<80;++i) {
+      const now = this.path.at(this.t).seconds, left = this.path.seconds-now;
+      if (seconds<left) {
+        let low = this.t, high = this.path.end;
+        const goal = now+seconds;
+        for (let j=0;j<24;++j) { const mid = (low+high)/2; if (this.path.at(mid).seconds<goal) low = mid; else high = mid; }
+        this.t = (low+high)/2;
+        return;
+      }
+      if (this.stalled) { this.t = this.path.end; return; }
+      seconds -= left;
+      this.#next();
+      this.t = 0;
+    }
+  }
+  // On to the speed that it keeps, or to where it stops.
+  settle(most=4000) {
+    let steady = 0; // turns in a row
+    for (let i=0;i<most && !this.stalled;++i) {
+      const before = this.path.meanRpm;
+      this.#next();
+      steady = Math.abs(this.path.meanRpm-before)<4e-6*before ? steady+1 : 0;
+      if (steady>12) break;
+    }
+    this.t = this.stalled ? this.path.end : 0;
+  }
+  seek(t) { this.t = Math.min(t,this.path.end); }
+  advance(by) { this.seek(this.t+by); }
+  frame() {
+    const leg = Math.min(3,Math.floor(this.t));
+    return { path:this.path, gas:this.path.at(this.t), t:this.t, leg, kind:this.path.kinds[leg], live:this };
+  }
+}
+
+// Torque of the air at a few steady speeds, for the plot of the balance.
+export function torques(p, speeds) {
+  const engine = engineOf(p);
+  // Once the air brakes the wheel it does so at every higher speed too.
+  let braking = false;
+  return speeds.map(rpm => { const drag = resistance(engine.rig,engine.set,rpm*turn/60);
+    const air = braking ? 0 : held(engine,rpm,{n:90}).gasWork/turn;
+    braking ||= air<0;
+    return { rpm, air:Math.max(0,air), friction:drag.friction, generator:drag.electric+drag.coil }; });
+}
+
+// Where an engine runs. For each value across, cool a running engine step by step
+// until it stops: that is the coolest it runs at. Then look for the coolest wall at
+// which the push gets it going from rest. Work is cut up, so that the page stays quick.
+function outcome(engine, y, turns=800) {
+  // At its peak the speed stands still for a moment too, so look back a few turns.
+  const back = 12, past = [];
+  for (let i=0;i<turns;++i) {
+    const { totals, stopped } = revolve(engine,y,{keep:false,n:90});
+    if (stopped!==null) return 0;
+    const now = 60/totals.time;
+    if (i>=back && Math.abs(now-past[i-back])<8e-4*now && Math.abs(now-past[i-back/2])<4e-4*now) return now;
+    past.push(now);
+  }
+  return past.at(-1);
+}
+export class RunningMap {
+  constructor(p, across, values, temperatures) {
+    Object.assign(this,{ across, values, temperatures, columns:[] });
+    this.job = this.#work(p);
+  }
+  get done() { return this.columns.length===this.values.length; }
+  get share() { return this.columns.length/this.values.length; }
+  *#work(p) {
+    const [hot] = keys[p.drive], down = this.temperatures.toReversed();
+    for (const value of this.values) {
+      const given = { ...p, [this.across]:value }, speeds = [], at = T => engineOf({...given,[hot]:T});
+      let engine = at(down[0]), y = atRest(engine.rig,engine.set,engine.rig.rated), keep = Infinity, dead = false;
+      for (const T of down) {
+        if (!dead) {
+          // The air that has leaked stays out. Only the wall changes.
+          engine.set.hot = T;
+          const before = Float64Array.from(y), rpm = outcome(engine,y);
+          speeds.unshift(rpm);
+          if (rpm) keep = T;
+          else {
+            dead = true;
+            for (let i=0,low=T;i<5 && keep<Infinity;++i) {
+              const mid = (low+keep)/2, z = Float64Array.from(before);
+              engine.set.hot = mid;
+              if (outcome(engine,z)) { keep = mid; before.set(z); } else low = mid;
+            }
+          }
+          yield;
+        } else speeds.unshift(0);
+      }
+      let low = this.temperatures[0], high = down[0], start = Infinity;
+      const goes = T => { const e = at(T); return outcome(e,atRest(e.rig,e.set,p.push))>0; };
+      if (goes(low)) start = low;
+      else if (goes(high)) {
+        for (let i=0;i<7;++i) { const mid = (low+high)/2; if (goes(mid)) high = mid; else low = mid; yield; }
+        start = high;
+      }
+      this.columns.push({ value, speeds, keep:Math.min(keep,start), start });
+      yield;
+    }
+  }
+  work(milliseconds) {
+    const until = performance.now()+milliseconds;
+    while (!this.done && performance.now()<until) this.job.next();
+  }
+}

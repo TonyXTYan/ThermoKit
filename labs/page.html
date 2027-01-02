@@ -100,6 +100,8 @@
       <button id="cooling-view" value="cooling" aria-controls="plot" hidden>Cooling</button>
       <button id="strokes-view" value="strokes" aria-controls="plot" hidden>Motion</button>
       <button id="wheel-view" value="flywheel" aria-controls="plot" hidden>Flywheel</button>
+      <button id="torque-view" value="torque" aria-controls="plot" hidden>Torque</button>
+      <button id="map-view" value="map" aria-controls="plot" title="Where the engine runs, and where it stops" hidden>Map</button>
       <button id="speed-view" value="speeds" aria-controls="plot">Speeds</button>
       <button id="spectrum-view" value="spectrum" aria-controls="plot">Spectrum</button>
       <button id="correction-view" value="corrections" aria-controls="plot" aria-label="Pressure corrections"><span>Corrections</span><span>ΔP</span></button>
@@ -194,6 +196,7 @@
             <button value="flat">Flat</button><button value="iso">Isometric</button><button value="3d" title="Perspective projection">Perspective</button>
           </div>
           <button id="rotate" aria-pressed="false" title="Drag to rotate the view">Rotate</button>
+          <button id="push-wheel" hidden title="Start again from rest with a push">Push</button><button id="settle" hidden title="Go on to the speed that the engine keeps">Steady speed</button>
         </div>
         <div id="drive" role="group" aria-label="Stirling mechanism" hidden>
           <button value="gamma">Gamma crank</button><button value="pancake">Pancake</button><button value="syringes">Syringes</button><button value="wheel">Ideal cams</button><button value="pistons">Pistons only</button>
@@ -210,9 +213,19 @@
   </section>
   <section class="column" aria-label="Settings and results">
     <div id="settings">
+      <div id="physics-choice" class="control" hidden>
+        <div><span id="physics-title">Engine</span></div>
+        <div id="physics" class="choices" role="group" aria-labelledby="physics-title">
+          <button value="ideal" title="Air at the temperature of the walls, and a load that takes all the work">Ideal</button><button value="real" title="Slow heat transfer, friction and a generator. The speed follows, and the engine can stop">Real</button>
+        </div>
+      </div>
+      <div id="across-choice" class="control" hidden>
+        <div><span id="across-title">Along the bottom of the map</span></div>
+        <div id="across" class="choices" role="group" aria-labelledby="across-title"></div>
+      </div>
       <div id="label-choice" class="control" hidden>
         <div><span id="label-title">Labels</span></div>
-        <div id="labels" role="group" aria-labelledby="label-title"></div>
+        <div id="labels" class="choices" role="group" aria-labelledby="label-title"></div>
       </div>
       <div id="controls"></div>
     </div>
