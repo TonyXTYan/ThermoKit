@@ -16,7 +16,7 @@ with sync_playwright() as pw:
     def shot(n,full=False,pg=None): (pg or p).screenshot(path=out/(n+".jpg"),full_page=full,type="jpeg",quality=55)
     say=lambda n:print(n,"|",p.inner_text("#caption"),"|",p.inner_text("#leg"),"|",p.inner_text("#substitution").replace("\n"," "),file=log)
     def pull(dy,steps,wait):
-        pb=p.locator("#piston .handle").bounding_box(); x,y=pb["x"]+pb["width"]/2,pb["y"]+20
+        pb=p.evaluate("(()=>{const b=document.querySelector('#piston .handle').getBoundingClientRect();return {x:b.x,y:b.y,width:b.width}})()"); x,y=pb["x"]+pb["width"]/2,pb["y"]+20
         p.mouse.move(x,y); p.mouse.down()
         for i in range(1,steps+1): p.mouse.move(x,y-dy*i/steps); p.wait_for_timeout(wait)
         p.mouse.up()
