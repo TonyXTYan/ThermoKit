@@ -133,7 +133,7 @@ export function current(box, hot) {
   if (!poles.length) { box.phi = box.due = null; return; }
   const phi = box.phi ??= new Float64Array(N), due = box.due ??= new Float64Array(N);
   if (!(volts > CELL.least)) return;
-  const end = new Float64Array(matter.length), ways = [1, -1, W, -W], seen = new Uint8Array(N), faces = { minus: [], plus: [] };
+  const end = new Float64Array(matter.length), ways = [1, -1, W, -W], seen = new Uint8Array(N), place = new Int32Array(N), faces = { minus: [], plus: [] };
   matter.forEach((it, k) => { end[k] = (it?.pole ?? 0) / 2; });
   const water = (i) => mat[i] === WATER && wet[i] && !(box.Vg[i] > 0);
   for (let i = W; i < N - W; i++) if (!seen[i] && water(i)) body(i);
@@ -141,19 +141,33 @@ export function current(box, hot) {
   /** One body of water, from square `first` on. If it doesn't reach both electrodes it carries nothing. */
   function body(first) {
     const cells = [first];
-    let both = 0, fresh = 0;
+    let both = 0, fresh = 0, long = 1; // how many squares it is from there to the farthest one, through the water
     seen[first] = 1;
-    for (let n = 0; n < cells.length; n++) for (const way of ways) {
-      const j = cells[n] + way, e = end[mat[j]];
-      if (e) both |= e > 0 ? 1 : 2; else if (j >= W && j < N - W && !seen[j] && water(j)) { seen[j] = 1; cells.push(j); }
+    for (let n = 0, edge = 1; n < cells.length; n++) {
+      if (n === edge) { long++; edge = cells.length; }
+      for (const way of ways) {
+        const j = cells[n] + way, e = end[mat[j]];
+        if (e) both |= e > 0 ? 1 : 2; else if (j >= W && j < N - W && !seen[j] && water(j)) { seen[j] = 1; cells.push(j); }
+      }
     }
     if (both !== 3) { for (const i of cells) phi[i] = 0; return; }
     for (const i of cells) if (phi[i] === 0) fresh++;
-    for (let n = fresh > 0.2 * cells.length ? 300 : 6; n > 0; n--) for (const i of cells) {
-      let sum = 0, all = 0;
-      for (let c = 0; c < 4; c++) { const j = i + ways[c], e = end[mat[j]]; if (e) { all += 2; sum += 2 * e; } else if (mat[j] === WATER && water(j)) { all += 1; sum += phi[j]; } }
-      if (all) phi[i] += 1.75 * (sum / all - phi[i]);
+    // Until no square changes by more than a thousandth of a step between two squares. What a bubble leaves behind goes in a few rounds. A new field takes the factor that is best for its length.
+    const best = 2 / (1 + Math.sin(Math.PI / (long + 1))), mild = fresh > 0.2 * cells.length ? 0 : 30, sure = 1e-3 / long;
+    // The neighbours of each square once, and not in every round. The one past the last stands for what isn't water.
+    const size = cells.length, near = new Int32Array(4 * size).fill(size), from = new Float64Array(size), parts = new Float64Array(size), u = new Float64Array(size + 1);
+    cells.forEach((i, n) => { place[i] = n; u[n] = phi[i]; });
+    for (let n = 0; n < size; n++) for (let c = 0; c < 4; c++) { const j = cells[n] + ways[c], e = end[mat[j]]; if (e) { parts[n] += 2; from[n] += 2 * e; } else if (mat[j] === WATER && water(j)) { parts[n]++; near[4 * n + c] = place[j]; } }
+    for (let turn = 0, most = 1; turn < 4 || (most > sure && turn < 60 + 20 * long); turn++) {
+      const factor = turn < mild ? 1.75 : best;
+      most = 0;
+      for (let n = 0, k = 0; n < size; n++, k += 4) {
+        const by = (from[n] + u[near[k]] + u[near[k + 1]] + u[near[k + 2]] + u[near[k + 3]]) / parts[n] - u[n];
+        u[n] += factor * by;
+        if (by > most) most = by; else if (-by > most) most = -by;
+      }
     }
+    cells.forEach((i, n) => { phi[i] = u[n]; });
     const warm = [], ins = [];
     let minus = 0, plus = 0, whole = 0, waits = 0;
     for (const i of cells) {

@@ -1735,7 +1735,7 @@ export class JouleBox {
       }
       if (this.faces) seethe(this, label[queue[0]], { where: () => (place() ? to[next][1] : -1), press: (a) => level + weight(a) * ((a / W) | 0) });
       from.sort((a, b) => b[0] - a[0]);
-      const wide = to.length;
+      const wide = to.length, cell = this.faces?.minus.some(([i]) => label[i] === label[queue[0]]);
       let a = 0, b = 0, done = 0;
       while (a < from.length && b < to.length && done < turns) {
         const [push, i1, j1, floats] = from[a], [, i2, , lift] = to[b];
@@ -1753,7 +1753,7 @@ export class JouleBox {
         }
         if (mat[i2] || !(Vg[i2] > 0) || i2 === j1 || !(label[i2] >= 0)) { b++; continue; }
         const w = weight(i1), small = out[j1] ? N : sizes[label[j1]], tight = sizes[label[i2]];
-        if (tight < 1.5 && this.poles.length && label[this.#over(i2)] !== label[j1]) { b++; continue; } // over a cell a bubble closes only at the surface above it, or its gas would get into the other tube
+        if (tight < 1.5 && cell && label[this.#over(i2)] !== label[j1]) { b++; continue; } // in water with a current a bubble closes only at the surface above it, or its gas would get into the other tube
         // The gas behind spreads, and the gas in front is squeezed. It has to be able to push that far, or small bubbles would overshoot.
         if (floats) {
           if (push - to[b][0] < 0.6 * w || mat[j1]) { a++; continue; }

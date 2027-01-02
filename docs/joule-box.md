@@ -261,7 +261,7 @@ These are round numbers near those of old gunpowder. What is in it the model doe
 
 Between a plus and a minus electrode in the same water a current flows, and $2\,\mathrm{H_2O}\to2\,\mathrm{H_2}+\mathrm{O_2}$. All water in the box counts as thin lye, 1 mol of sodium hydroxide in a litre, with $\sigma=20$ S/m. Pure water would hardly conduct.
 
-The potential $\varphi$ in the water follows $\nabla^2\varphi=0$, with both electrodes at a fixed value. It is solved on the squares by over-relaxation, a little in every step from where it was. Water that doesn't reach both of them carries nothing. That gives the resistance, whatever you have drawn between the electrodes, and
+The potential $\varphi$ in the water follows $\nabla^2\varphi=0$, with both electrodes at a fixed value. It is solved on the squares by over-relaxation, from where it was in the step before, until it stands still. Water that doesn't reach both of them carries nothing. That gives the resistance, whatever you have drawn between the electrodes, and
 
 ```math
 I=\frac{U-1.83\,\mathrm V}{R},\qquad n(\mathrm{H_2})=\frac{Q}{2F},\qquad n(\mathrm{O_2})=\frac{Q}{4F}.
@@ -327,7 +327,7 @@ Moist air that is let out gets cold enough for mist, as in a cloud chamber. The 
 | [Scenes](../tests/joule-scenes.test.mjs), [their shapes](../tests/joule-sizes.test.mjs), [fire](../tests/joule-fire.test.mjs) | Energy, atoms and the range of temperatures in every scene, then with big brushes of the hottest and the coldest matter one over another | Energy to 0.05 J of some 10⁵, atoms to 10⁻⁸ kg |
 | [Chemistry](../tests/joule-chemistry.test.mjs) | Heat and products of methane, magnesium and powder, against the tables | 0.1 to 0.4 % |
 | | Hydrogen and oxygen in two tubes, against Faraday's law for the charge | 6 %, which is what is still on its way up. Two to one within 1 %, and none in the other tube |
-| | Current between two long plates, against $\sigma A/d$ | 5 % |
+| | Current between two plates 36 to 120 cm apart, with squares of 1 to ¼ cm, against $\sigma A/d$ | 1 % from the first step on, 5 % once there are bubbles |
 | | Energy from the battery, against $UQ$ | 1 % |
 | | Every material over every other, with fire and a current, in three boxes | Less than 0.01 J unaccounted for |
 | [Sensors](../tests/joule-sensors.test.mjs) | Pressure against $\rho gd$ in still water | 3 Pa |

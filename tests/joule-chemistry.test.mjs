@@ -185,11 +185,27 @@ test("The page reads the same current as the worker that works it out", () => {
   assert.equal(to.box.amps, from.box.amps);
 });
 
-test("The resistance between two long plates is that of the water between them", () => {
-  const box = new JouleBox({ W: 44, H: 24, heatRate: 1 });
-  box.fill(0, 0, 44, 24, WALL); box.fill(2, 2, 42, 22, WATER, C(20)); box.fill(2, 2, 4, 22, CATHODE, C(20)); box.fill(40, 2, 42, 22, ANODE, C(20));
-  box.volts = 1.83 + 1; box.begin(); run(box, 60);
-  near(box.amps, CELL.sigma * 0.2 * 0.1 / 0.36, 0.05, "A for a volt"); // 20 cm high, 10 cm deep, 36 cm apart
+for (const [long, fine] of [[36, 1], [120, 1], [120, 2], [60, 4]]) test(`The resistance between two plates ${long} cm apart is that of the water between them from the first step on, with ${fine * fine} squares to a cm²`, () => {
+  const box = new JouleBox({ W: (long + 8) * fine, H: 24 * fine, dx: 0.01 / fine, heatRate: 1 }), fill = (x0, y0, x1, y1, ...its) => box.fill(x0 * fine, y0 * fine, x1 * fine, y1 * fine, ...its);
+  fill(0, 0, long + 8, 24, WALL); fill(2, 2, long + 6, 22, WATER, C(20)); fill(2, 2, 4, 22, CATHODE, C(20)); fill(long + 4, 2, long + 6, 22, ANODE, C(20));
+  box.volts = 1.83 + 1; box.begin(); box.step();
+  const right = CELL.sigma * 0.2 * 0.1 / (long / 100); // 20 cm high and 10 cm deep
+  near(box.amps, right, 0.01, "A for a volt at once");
+  run(box, 20);
+  near(box.amps, right, 0.05, "A for a volt later, with the first bubbles");
+});
+
+test("An electrode out of the water changes nothing for a bubble under a shelf", () => {
+  const left = [false, true].map((pole) => {
+    const box = new JouleBox({ W: 40, H: 30 });
+    box.fill(0, 0, 1, 30, WALL); box.fill(39, 0, 40, 30, WALL); box.fill(0, 29, 40, 30, WALL); box.fill(1, 10, 39, 29, WATER, C(20)); box.fill(12, 18, 26, 20, GLASS, C(20)); box.fill(19, 20, 20, 21, 0);
+    if (pole) box.fill(5, 2, 7, 4, CATHODE, C(20));
+    box.begin(); run(box, 8);
+    let n = 0;
+    for (let y = 20; y < 29; y++) for (let x = 1; x < 39; x++) if (!box.mat[box.at(x, y)]) n++;
+    return n;
+  });
+  assert.equal(left[0], left[1]);
 });
 
 test("The gases from the cell burn back to water, with the heat that the battery put in them", () => {
