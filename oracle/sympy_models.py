@@ -441,6 +441,34 @@ def _bosons(n, theta, q, *_):
     return *canonical, fixed[1]
 
 
+def _rubber(links, stretch, temp, expansion, *_):
+    # The eight-chain network of Arruda and Boyce with the free energy of a freely jointed
+    # chain. One free energy gives the pull, the entropy and the energy by its derivatives.
+    if not (links >= 4 and stretch >= 1 and temp > 0 and expansion >= 0):
+        raise ValueError("Invalid rubber band settings")
+    length, area, reference = s.Rational("0.09"), s.Rational("6e-6"), 300
+    heat = s.Rational("1.8e6")*length*area
+    chains = s.Rational(910)*length*area/(links*s.Rational("0.1286"))*R_MOLAR/2
+    slope = expansion/30000
+    l, t, y = s.symbols("l t y", positive=True)
+    e = l/(1+slope*(t-reference))
+    share = s.sqrt((e**2+2/e)/(3*links))
+    with mp.workdps(70):
+        def tug(x):
+            x = mp.mpf(str(s.N(x, 70)))
+            return s.Float(str(mp.findroot(lambda v: mp.coth(v)-1/v-x, x*(3-x**2)/(1-x**2))), 70)
+        # A band that is shorter than it is at rest hangs slack.
+        here = {l: max(stretch, 1+slope*(temp-reference)), t: temp}
+        pulled, rest = tug(share.subs(here)), tug(1/s.sqrt(links))
+    lost = lambda x, v: links*(x*v-s.log(s.sinh(v)/v))
+    w = s.N(lost(share.subs(here), pulled)-lost(1/s.sqrt(links), rest), 60)
+    # The slope of the free energy of a chain along its length is the pull on it.
+    along = lambda z: (chains*t*links*pulled*s.diff(share, z)).subs(here)
+    entropy = heat*s.log(temp/reference)-chains*w-along(t)
+    free = heat*temp*(1-s.log(temp/reference))+chains*temp*w
+    return along(l)/length, 1000*entropy, free+temp*entropy-heat*reference
+
+
 MODELS = {
     1: _gas, 2: _paths, 3: _carnot, 4: _engine, 5: _four_stroke, 6: _stirling,
     7: _brayton, 8: _combustion, 9: _ramjet, 10: _staged, 11: _rankine,
@@ -450,7 +478,7 @@ MODELS = {
     27: _discs,
     28: _pancake, 29: _syringes,
     30: _driven("gamma"), 31: _driven("pancake"), 32: _driven("syringes"),
-    33: _by_hand, 34: _sudden_load, 35: _leaky_stroke,
+    33: _by_hand, 34: _sudden_load, 35: _leaky_stroke, 36: _rubber,
 }
 
 

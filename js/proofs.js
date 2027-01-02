@@ -4,6 +4,7 @@
 const kit = "8147a926106cb1f310cbef637a4bd9d0f12a1c1c";
 const finite = "c440f9ecea642a027a2a0fc9f9bbb0b07c780f8a";
 const stat = "59797c1f292a12566f84f9a18bdd12f1c62e5444";
+const rubber = "5aa33126fc367f3c25510ad660f0a6b9d8a1cc28";
 const discs = "07e3cd328d3d5575d251f7809c199419fec078a9";
 const motion = "058f9baff22fd8cbd9da79a5ad867dbf5dbeab1a";
 const library = "PhyslibStatisticalMechanics";
@@ -139,6 +140,15 @@ export const equations = Object.freeze([
   entry("feedback","swap",tex`W_{\mathrm{out}}=\Delta(p-e)`,
     "Swap on every excited report. Thermal excitation probability p, symmetric bit error e. The lab disables the swap when e ≥ p.",
     local("Finite",18,"Feedback.swap_work",finite)),
+  entry("rubber","heat",tex`W=-T\,\Delta S`,
+    "A slow stretch at one temperature of chains whose energy does not depend on their shape. W is the work done on the band.",
+    local("Rubber",22,"Rubber.stretch_heat",rubber)),
+  entry("rubber","gaussian",tex`\frac{w(m)-w(l)}{m-l}=\frac{l+m}{2}-\frac{1}{lm}`,
+    "Gaussian network, w = (λ² + 2/λ − 3)/2, at two different non-zero stretches l and m. As they meet it is the pull over νkT.",
+    local("Rubber",36,"Rubber.gaussian_slope",rubber)),
+  entry("rubber","fridge",tex`Q_c(T_h-T_c)\le T_c W`,
+    "Whole turns, so that the bands end as they began. Box at Tc and room at Th stay at one temperature, both positive.",
+    local("Rubber",44,"Rubber.fridge_bound",rubber)),
   entry("bosons","shell",tex`P(n_0=n\mid E)=\Omega(E,n)/\Omega(E)`,
     "Nonempty energy shell with the same nonzero Gibbs weight for each configuration.",
     local("Finite",35,"Bosons.shell_conditioning",finite)),

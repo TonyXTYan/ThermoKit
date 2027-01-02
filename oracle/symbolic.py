@@ -723,6 +723,41 @@ def finite_ensembles():
     check("bosons", "two-boson variance", variance.subs(z,1)-s.Rational(1,4))
 
 
+def rubber_band():
+    lab = "rubber"
+    l, m, t, t0, c, n, a, k = s.symbols("l m t t0 c n a k", positive=True)
+    # One free energy with a strain energy w of two terms and the ordinary expansion g.
+    A, B = s.symbols("A B", positive=True)
+    w = lambda x: A*x**2+B/x
+    g = 1+a*(t-t0)
+    free = c*t*(1-s.log(t/t0))+n*t*w(l/g)
+    slope = (2*A*m-B/m**2).subs(m, l/g)
+    entropy = -s.diff(free, t)
+    check(lab, "entropy with expansion", entropy-(c*s.log(t/t0)-n*w(l/g)+n*t*slope*l*a/g**2))
+    check(lab, "energy with expansion", free+t*entropy-(c*t+n*t**2*slope*l*a/g**2))
+    check(lab, "energy of ideal chains", s.diff((free-t*s.diff(free, t)).subs(a, 0), l))
+    # The Gaussian network, and where warming at a fixed length leaves its pull as it is.
+    soft = lambda x: (x**2+2/x-3)/2
+    pull = s.diff(t*soft(l/g), l)
+    check(lab, "Gaussian pull", pull.subs(a, 0)-t*(l-1/l**2))
+    check(lab, "inversion", s.diff(pull, t).subs(t, t0)-((l-1/l**2)-a*t0*(2*l+1/l**2)))
+    # A freely jointed chain under the pull y kT/b: the mean length, and the free energy at it.
+    y, x = s.symbols("y x", positive=True)
+    each = s.integrate(s.exp(y*x), (x, -1, 1))/2
+    mean = s.diff(s.log(each), y)
+    check(lab, "Langevin", (mean-(s.coth(y)-1/y)).rewrite(s.exp))
+    check(lab, "pull on a chain", s.diff(y*mean-s.log(each), y)-y*s.diff(mean, y))
+    # Cube corners move to l, 1/sqrt(l), 1/sqrt(l). The chain runs along the diagonal.
+    check(lab, "eight chains", s.Matrix([l, 1/s.sqrt(l), 1/s.sqrt(l)]).dot(
+        s.Matrix([l, 1/s.sqrt(l), 1/s.sqrt(l)]))/3-(l**2+2/l)/3)
+    end = t*s.exp(n*(w(m)-w(l))/c)
+    check(lab, "quick stretch", s.expand_log(c*s.log(end/t), force=True)-n*(w(m)-w(l)))
+    # In whole turns the fridge only moves heat. Reversible turns give the Carnot limit.
+    hot, cold, q = s.symbols("hot cold q", positive=True)
+    work = s.solve(s.Eq((q+k)/hot, q/cold), k)[0]
+    check(lab, "fridge limit", q/work-cold/(hot-cold))
+
+
 def main():
     counts.clear()
     gas_equations()
@@ -741,6 +776,7 @@ def main():
     statistical_mechanics()
     finite_lattice()
     finite_ensembles()
+    rubber_band()
 
     # Consult the JavaScript registry for names only. A new or renamed lab
     # must have an explicit independent derivation before this can pass.

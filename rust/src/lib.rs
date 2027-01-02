@@ -11,6 +11,7 @@ pub mod flow;
 pub mod gas;
 pub mod lattice;
 pub mod quantum_gr;
+pub mod rubber;
 pub mod small_engines;
 pub mod statistics;
 pub mod steam;
@@ -130,6 +131,7 @@ pub fn evaluate(id: u32, p: [f64; 7]) -> Output {
         33 => gas::by_hand(a, b, c, d, dim(e)?, f, g),
         34 => gas::sudden_load(a, b, c, dim(d)?, e, f),
         35 => gas::leaky_stroke(a, b, c, d, e, f, dim(g)?),
+        36 => rubber::band(a, b, c, d),
         _ => Err("unknown model id"),
     }
 }

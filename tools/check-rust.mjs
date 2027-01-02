@@ -103,6 +103,7 @@ for (let i=0;i<60;i++) crossCheck(24,between(.15,1.2),between(-3,-1),i%5);
 for (let n=1;n<=12;n++) {
   crossCheck(25,between(.1,5),between(0,.5));
   crossCheck(26,n,between(.2,8),n+1);
+  crossCheck(36,8*n,between(1,2.5),between(250,380),n%3 ? between(1,8) : 0);
 }
 // Engines that run by themselves. Both must agree on which ones stop. An output
 // that passes near zero is compared with the heat and work of the same run.

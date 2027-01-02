@@ -46,6 +46,7 @@ batch selector 3 is Q3, a partial trace of a quantum state.
 | [Counting states, mixing and diffusion](microstates.md) | Connect a random trajectory to a macroscopic prediction. |
 | [Energy levels and radiation](stat-distributions.md) | Compare Boltzmann populations, feedback, Bose fluctuations and thermal light. |
 | [Collective behaviour](matter.md) · [Lattice gas](lattice.md) | Compare spin ordering, continuum coexistence and a fluid on a grid. |
+| [Rubber band](rubber.md) | Pull a band and watch one of its chains, or cool a box with a wheel of bands. |
 | [Joule Box](joule-box.md) | Pour, melt, boil and burn matter on a grid where every square holds real mass and energy. |
 | [Playback and recording](recording.md) | Rewind a continuous experiment or return to the live state. |
 

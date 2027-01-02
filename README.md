@@ -56,6 +56,7 @@ also saves the selected plot and playback position.
 | Bose fluctuations | `#bosons` | Press **Shake**. Why do the bosons get home together while the strangers don't? |
 | Blackbody radiation | `#radiation` | Drag the wavelength probe from infrared to ultraviolet. Where does the classical prediction fail? |
 | Liquid and vapour | `#phases` | Drag the piston across the plateau. Compare the volume and mole fractions. |
+| Rubber band | `#rubber` | Pull the ring quickly and read the temperature. Wait, then let go. Why does it cool? Then try the **Fridge**. |
 
 The [Joule Box](https://tonyxtyan.github.io/ThermoKit/lab/joule-box/) has a page of its own and is not in the offline file.
 It is a box of squares that hold real mass and energy: pour lava on ice, burst a sealed pot, or build something yourself.
@@ -81,7 +82,7 @@ largest multiplicity, yet a small system often visits other splits.
   the bath. Paint on the grid to prepare a droplet or a bubble. Each edit
   starts a new density trace and **Share this view** preserves the edited grid.
 
-Seven experiments run continuously unless motion is reduced. **Play** starts
+Eight experiments run continuously unless motion is reduced. **Play** starts
 or resumes the run. Drag the slider to pause and rewind. **Play** retraces
 the recorded steps before continuing. **Go live** skips to the newest step
 and resumes immediately. Enter a position in the number field to jump within
@@ -92,6 +93,7 @@ the recording or simulate up to one window ahead.
 | Entropy | 60,000 attempted transfers |
 | Mixing | 6 box crossings in increments of 0.02 |
 | Brownian | 6 seconds in increments of 20 ms |
+| Rubber band | 120 seconds in increments of 0.1 s, at 1 to 20 times real time |
 | Ising and Lattice gas | 600 sweeps |
 | Boltzmann | 1,000 batches including the first |
 | Quantum | 2,000 batches including the first |
@@ -110,7 +112,7 @@ storage, parameter changes and the checks for reproducibility.
 
 **Blackbody** and **Phases** show equilibrium states. Drag on the wavelength
 ruler, piston or graph to change the state directly. **Feedback** and **Bosons**
-recalculate exact finite distributions when you change a setting. All eleven experiments use
+recalculate exact finite distributions when you change a setting. All twelve experiments use
 planar views. On narrow screens switch between the apparatus and plots above it.
 
 ### Gas and engine views
@@ -873,7 +875,7 @@ the source. `assets-only.lock` names the commit of it that `tools/site.mjs` take
 After changing a source file, run `node tools/build.mjs` to rebuild the gallery
 and slides. Commit both generated files with their sources.
 
-Temperature and the eleven Stats labs use [LaTeX equations](tools/contact-equations.py)
+Temperature and the twelve Stats labs use [LaTeX equations](tools/contact-equations.py)
 embedded as SVG. To regenerate the [Temperature](labs/contact-tex.js) and [Stats](labs/stat-tex.js) modules
 after editing those formulae, run `python3 tools/contact-equations.py`
 with pdfLaTeX, standalone, amsmath and Poppler’s pdftocairo installed,
@@ -899,7 +901,7 @@ The standalone labs and Node.js tests read the bundled data directly.
 
 ## Physics verification
 
-All 25 labs have [Lean proofs](docs/lean.md), [SymPy derivations](docs/sympy.md),
+All 26 labs have [Lean proofs](docs/lean.md), [SymPy derivations](docs/sympy.md),
 [native Rust and WebAssembly calculations](docs/rust.md) and
 [Wolfram Language examples](wolfram/README.md). The self-contained gallery
 uses JavaScript. In **Lattice gas** and **Ising → Heat bath**, Auto tries

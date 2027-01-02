@@ -410,6 +410,24 @@ byHand[start_,size_,last_,end_,dim_,a_,b_] := Module[{cv,middle,apart},
   cv = dim gasR/2; apart = a (1/size-1/last);
   middle = start ((size-b)/(last-b))^(2/dim);
   {cv (end-middle), cv (start-middle)-apart, cv (end-start)+apart}];
+(* A band of natural rubber as an eight-chain network of n links in a chain, with its length
+   over that at rest at 300 K and its volume expansion in 10^-4/K. The root y of
+   Coth[y]-1/y == x is found numerically. Pull in N, entropy in mJ/K and energy in J. *)
+chainPull[x_] := Nest[# - (Coth[#]-1/#-x)/(1/#^2-1/Sinh[#]^2) &, N[x (3-x^2)/(1-x^2)], 12]
+chainLoss[x_,n_] := With[{y=chainPull[x]}, n (x y+Log[y/Sinh[y]])]
+rubber[n_,stretch_,t_,expansion_] := Module[{volume=54/10^8,heat,chains,rate,g,e,x,bias,swell},
+  heat = 18 10^5 volume;
+  chains = 910 volume gasR/(2 n 1286/10^4);
+  rate = expansion/30000;
+  g = 1+rate (t-300);
+  e = Max[1,stretch/g];
+  x = Sqrt[(e^2+2/e)/(3 n)];
+  If[!TrueQ[N[x] < 1], Return[$Failed]];
+  bias = chainPull[x] (e-1/e^2)/(3 x);
+  swell = chains t bias e rate/g;
+  {chains t bias/(g 9/100),
+   1000 (heat Log[t/300]-chains (chainLoss[x,n]-chainLoss[1/Sqrt[n],n])+swell),
+   heat (t-300)+t swell}];
 (* The same gas, insulated, whose load changes at once so that it ends at the size last.
    Its last temperature in K, the new load and the work against it in J. *)
 suddenLoad[start_,size_,last_,dim_,a_,b_] := Module[{cv,slope,end,load},
@@ -428,12 +446,12 @@ leakyStroke[start_,size_,last_,seconds_,conductance_,room_,dim_] := Module[{cv,p
   heat = seconds conductance (room-level-(start-level) (1-Exp[-x])/x);
   {end, heat, heat-cv (end-start)}];
 LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
-  If[id < 1 || id > 35, Return[$Failed]];
+  If[id < 1 || id > 36, Return[$Failed]];
   (* The original five-argument contact model is three-dimensional. *)
   If[id == 15 && Length[input] == 5, Return[LabResult[15,Append[input,3]]]];
   If[id == 15 && Length[input] == 7 && Take[input,-2] == {0,0},
     Return[LabResult[15,Take[input,5]]]];
-  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,6,7}[[id]]},
+  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,6,7,4}[[id]]},
     If[Length[input] < n || Length[input] > 7 ||
        !And @@ (TrueQ[# == 0] & /@ Drop[input,n]), Return[$Failed]]];
   {a,b,c,d,e,f,g} = PadRight[input,7];
@@ -464,7 +482,7 @@ LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
     30|31|32, drivenEngine[id-29,{a,b,c,d,e,f,g}],
     33, byHand[a,b,c,d,e,f,g],
     34, suddenLoad[a,b,c,d,e,f],
-    35, leakyStroke[a,b,c,d,e,f,g],
+    35, leakyStroke[a,b,c,d,e,f,g], 36, rubber[a,b,c,d],
     _, $Failed]
 ]
 End[]

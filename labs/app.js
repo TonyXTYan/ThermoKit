@@ -97,7 +97,7 @@ const paces = {
   path: { now:1, choices:[.5,1,2,10], names:["½×","1×","2×","10×"], least:.1, most:50, says:x => x===1 ? "Three seconds for each leg" : `${x} times as fast, ${Number((3/x).toPrecision(2))} seconds for each leg` },
 };
 // The speed of the open lab, or nothing where it has none to choose.
-const timing = () => demo.name === "stirling" ? paces[run.frame.live ? "real" : "ideal"] : demo === first ? paces[run.frame.hand?.leaky ? "leaky" : "path"] : null;
+const timing = () => demo.name === "stirling" ? paces[run.frame.live ? "real" : "ideal"] : demo === first ? paces[run.frame.hand?.leaky ? "leaky" : "path"] : demo.speeds ?? null;
 // What a lab has to say about its settings, for whoever points at them.
 const helps = { stirling:explain, "first-law":explainFirst };
 // Keep the camera for other labs when visiting the two fixed contact views.
@@ -320,6 +320,7 @@ function present(plots, showPlot) {
   $("main").classList.toggle("contact", demo === temperature);
   $("main").classList.toggle("stats", !!demo.stats);
   $("main").classList.toggle("inspect", !!demo.inspect);
+  $("main").classList.toggle("grabs", !!demo.grabs);
   $("#loop").hidden = !hasPath() || !!run.recording;
   showSpeed();
   const modes = labelModes(demo.name);
@@ -604,6 +605,11 @@ function change(settings) {
   if (demo.stats) {
     // A new preparation has its partition back in place, so wait for Play again.
     if (demo.waits && outcome==="fresh") playing = false;
+    // A hand that pulls does it in time, so the clock runs from then on.
+    if (demo.live && !playing && outcome!=="look") {
+      if (reduced.matches) run.advance(demo.clock.step*5);
+      else playing = true;
+    }
     if (demo.solid) projection();
     if (demo.name==="lattice" && settings.start && outcome!=="fresh") run.reset();
     if (demo.keepTime && outcome==="fresh" && t<=demo.clock.end) run.seek(t);
@@ -1490,7 +1496,7 @@ function renderLab() {
     statRender(run,plot,showMath,updateValues,solid() ? projectionCamera(depth,camera) : undefined);
     if (run.recording) fillTrack(time);
     if (demo.name==="lattice") brush.drawCursor(run);
-    if (demo.moves) statActions(demo.moves(run.frame),move);
+    if (demo.moves) statActions(demo.moves({...run.frame,params:run.params}),move);
     if (demo.params.compute) {
       const field = $("#stat-compute-label");
       const status = demo.computed ? demo.computed(run.frame,drawnBy()) : run.frame.backend ? "Last sweep · "+run.frame.backend
@@ -1655,7 +1661,7 @@ $("#controls").onkeydown = event => {
   event.preventDefault();
   adjustTemperature(key, run.params[key] + step);
 };
-for (const svg of [stage,$("#chart")]) bindInspection(svg, () => ({demo,plot,params:run.params}),change);
+for (const svg of [stage,$("#chart")]) bindInspection(svg, () => ({demo,plot,params:run.params,frame:run.frame}),change);
 touch = touchInput(stage,()=>({run,frame:()=>demo.touches({...run.frame,params:run.params,camera:solid() ? projectionCamera(depth,camera) : undefined})}),render,()=>{ if (demo) projection(); });
 const brush = latticeInput(stage,$("#chart"),()=>({run,plot}),change,render);
 // A move of a game, or a shake, which is a fresh sample that plays at once.
@@ -1665,6 +1671,8 @@ function move(key) {
     $("#resample").click();
     return;
   }
+  const settings = demo.does?.(key,run.params);
+  if (settings) return change(settings);
   run.frame.act(key);
   run.seek(run.t);
   render();

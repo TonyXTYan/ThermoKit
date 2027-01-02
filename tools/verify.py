@@ -22,7 +22,7 @@ def wolfram(interpreter):
     print(result.stdout, end="", flush=True)
     result.check_returncode()
     cases = len((ROOT / "oracle/models.csv").read_text(encoding="utf-8").splitlines()) - 1
-    expected = f"78 identities, {cases} reference cases, 0 failures"
+    expected = f"81 identities, {cases} reference cases, 0 failures"
     if result.stdout.rstrip().splitlines()[-1:] != [expected]:
         raise SystemExit("Missing or incomplete Wolfram Language verification report")
 

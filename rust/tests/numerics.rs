@@ -11,7 +11,7 @@ fn near(x: f64, expected: f64, tol: f64) {
 
 #[test]
 fn checked_reference_triples() {
-    let mut seen = [false; 35];
+    let mut seen = [false; 36];
     for (i, line) in include_str!("../../oracle/models.csv")
         .lines()
         .enumerate()
@@ -33,11 +33,11 @@ fn checked_reference_triples() {
 
 #[test]
 fn invalid_values_and_fractional_selectors_are_rejected() {
-    for id in 1..=35 {
+    for id in 1..=36 {
         assert!(evaluate(id, [f64::NAN; 7]).is_err());
         assert!(evaluate(id, [f64::INFINITY; 7]).is_err());
     }
-    for id in [0, 36, u32::MAX] {
+    for id in [0, 37, u32::MAX] {
         assert!(evaluate(id, [0.0; 7]).is_err());
     }
     for (id, p) in [
@@ -90,6 +90,9 @@ fn invalid_values_and_fractional_selectors_are_rejected() {
         (34, [300., 12., 1., 3., 900., 1.2, 0.]),
         (35, [300., 12., 24., -1., 4., 300., 3.]),
         (35, [300., 12., 24., 1., 4., 0., 3.]),
+        (36, [3., 1.5, 300., 0., 0., 0., 0.]),
+        (36, [25., 0.9, 300., 0., 0., 0., 0.]),
+        (36, [25., 9., 300., 0., 0., 0., 0.]),
         // These stop within two turns.
         (30, [1200., 450., 120., 100., 0., 10., 120.]),
         (31, [400., 265., 90., 100., 50., 10., 10.]),

@@ -1,6 +1,6 @@
 # Continuous playback and rolling history
 
-The seven [sampled Stats labs](../README.md#statistical-mechanics) have no
+The eight [sampled Stats labs](../README.md#statistical-mechanics) have no
 physical stopping time. They continue the same trajectory when the oldest
 visible sample expires. A full recording holds both endpoints of its
 retained interval. A 600-sweep recording therefore has 601 positions.

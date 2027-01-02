@@ -7,4 +7,5 @@ import ThermoKit.Statistics
 import ThermoKit.Discs
 import ThermoKit.Motion
 import ThermoKit.Finite
+import ThermoKit.Rubber
 import ThermoKit.JouleBox

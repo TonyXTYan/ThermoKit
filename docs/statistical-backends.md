@@ -156,7 +156,7 @@ console.log(equationsFor("ising").find(e => e.key === "response"));
 JS
 ```
 
-[The catalogue](../js/proofs.js) covers selected equations in all 25 labs.
+[The catalogue](../js/proofs.js) covers selected equations in all 26 labs.
 Each immutable record has a stable `lab` and `key` pair, LaTeX without
 delimiters, assumptions and an array of proofs. Each proof has a qualified
 Lean theorem name, revision, source path, line and pinned GitHub `url`.

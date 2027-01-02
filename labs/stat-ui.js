@@ -172,20 +172,32 @@ export function bindInspection(svg, current, change) {
   function update(e) {
     if (drag?.id!==e.pointerId || drag.demo!==current().demo) return;
     const {key,at} = drag;
-    const {step} = drag.demo.params[key];
-    const value = +(Math.round(at(point(e).x)/step)*step).toFixed(2);
+    const {step} = drag.demo.params[key], {x,y} = point(e);
+    const value = +(Math.round(at(x,y)/step)*step).toFixed(2);
     change({[key]:value});
   }
   svg.addEventListener("pointerdown", event => {
-    const {demo,plot,params} = current();
-    if (!demo.stats || !demo.inspect || !event.isPrimary || event.button!==0) return;
+    const {demo,plot,params,frame} = current();
+    if (!demo.stats || !(demo.inspect || demo.grabs) || !event.isPrimary || event.button!==0) return;
     const {x,y} = point(event);
-    const mapping = demo.inspect(svg.id,plot,x,y,params);
+    const mapping = demo.grabs ? demo.grabs(svg.id,plot,x,y,params,frame) : demo.inspect(svg.id,plot,x,y,params);
     if (!mapping) return;
     drag = {...mapping,id:event.pointerId,demo};
     svg.setPointerCapture(drag.id);
     update(event);
   });
   svg.addEventListener("pointermove",update);
-  svg.addEventListener("lostpointercapture",()=>{drag=undefined;});
+  svg.addEventListener("lostpointercapture",()=>{
+    // A hand that lets go can change a setting too.
+    const {done,demo} = drag ?? {};
+    drag = undefined;
+    if (done && demo===current().demo) change(done);
+  });
+  // Show where there is something to take hold of.
+  svg.addEventListener("pointermove",event => {
+    const {demo,plot,params,frame} = current();
+    if (!demo.grabs) return svg.style.removeProperty("cursor");
+    const {x,y} = point(event);
+    svg.style.cursor = drag ? "grabbing" : demo.grabs(svg.id,plot,x,y,params,frame) ? "grab" : "";
+  });
 }

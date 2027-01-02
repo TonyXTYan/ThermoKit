@@ -51,7 +51,7 @@ No code, text, graphics or other assets from that simulation are included.
 ## Temperature and statistical mechanics equations
 
 [The generator](tools/contact-equations.py) uses pdfLaTeX with amsmath and
-Poppler’s pdftocairo to typeset fifteen equations as inline SVG. The Computer
+Poppler’s pdftocairo to typeset sixteen equations as inline SVG. The Computer
 Modern Type 1 fonts by Blue Sky Research and Y&Y are copyright © 1997
 American Mathematical Society. All rights reserved. Their distribution
 terms permit electronic publication of typeset documents and use in
