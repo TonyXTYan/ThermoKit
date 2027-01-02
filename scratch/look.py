@@ -27,7 +27,7 @@ with sync_playwright() as pw:
     shot("l1",True)
     go("first-law?route=hand&goal=loop&steps=t1200,v24,t500,v12,t300"); say("loop"); shot("l2",True)
     go("first-law?route=hand&goal=loop&steps=t500,v24,t300,v12,t300&theme=light&plot=energy"); shot("l3")
-    go("first-law?route=hand&heating=free"); shot("w0"); p.click("#lighter"); p.wait_for_timeout(250); shot("w1"); say("falling"); p.wait_for_timeout(700); say("once"); shot("w2",True)
+    go("first-law?route=hand&heating=free"); shot("w0"); p.click("#lighter"); p.wait_for_timeout(350); shot("w1"); say("falling"); p.wait_for_timeout(1200); say("once"); shot("w2",True)
     p.click("#previous"); p.click('#load [value="grains"]'); p.wait_for_timeout(100); p.click("#lighter"); p.wait_for_timeout(1200); shot("w3"); p.wait_for_timeout(2500); say("grains"); shot("w4")
     print("disabled",p.is_disabled("#lighter"),p.is_disabled("#heavier"),file=log); p.click("#heavier"); p.wait_for_timeout(3600); say("heavier")
     go("first-law?route=hand&heating=free&theme=light&depth=3d&steps=d19.2"); shot("w5"); p.click('#projection [value="flat"]'); shot("w6")
@@ -36,10 +36,11 @@ with sync_playwright() as pw:
     p.click("#play"); p.wait_for_timeout(800); say("replay"); p.click("#play"); p.click("#stage") if False else None
     p.focus("#stage"); [p.keyboard.press("ArrowUp") for _ in range(4)]; p.wait_for_timeout(200); say("keys")
     go("first-law?route=hand&walls=leaky&theme=light&steps=w24@12"); shot("k4",True)
+    go("first-law?route=hand&walls=leaky&model=vdw&dim=2&steps=w8@3"); shot("k5"); go("first-law?route=hand&goal=loop&steps=v24,t900,v12,t300&plot=pv"); shot("l4"); go("ideal-gas"); shot("gas")
     for name in ["goal","heating","load","walls","leak"]:
         loc=p.locator(f'[data-help="{name}"]')
         if loc.count() and loc.is_visible(): loc.hover(); p.wait_for_timeout(600); print("tip",name,p.is_visible("#tip"),file=log)
-    q=new(b,390,844,True); q.goto(A+"#first-law?route=hand&walls=leaky&heating=free"); q.wait_for_timeout(400); q.tap("#lighter"); q.wait_for_timeout(1200); shot("p1",True,q); print("phone",q.evaluate("document.body.scrollWidth"),file=log)
+    q=new(b,390,844,True); q.goto(A+"#first-law?route=hand&walls=leaky&heating=free"); q.wait_for_timeout(400); q.tap("#lighter"); q.wait_for_timeout(1200); shot("p1",False,q); q.goto("about:blank"); q.goto(A+"#first-law?route=hand&goal=loop&steps=t1200,v24,t500,v12,t300&view=plot&theme=light"); q.wait_for_timeout(500); shot("p2",False,q); print("phone",q.evaluate("document.body.scrollWidth"),file=log)
     b.close()
 log.close(); print(open(out/"log.txt").read())
 
