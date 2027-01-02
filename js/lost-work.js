@@ -11,7 +11,8 @@ const able = (T, T0, s) => cp*(T-T0)-T0*s;
 
 function gasTurbine({ states:[a,b,c,d], heat, W }) {
   const T0 = a.T, made = (x,y) => T0*(y.s-x.s);
-  return { T0, unit:"kJ/kg", given:["Fuel",heat], got:["Work",W],
+  // A turbine that slows down, or surges, lives on the shaft.
+  return { T0, unit:"kJ/kg", given:W<0 ? [heat>0 ? "Fuel and shaft" : "Shaft",heat-W] : ["Fuel",heat], got:["Work",Math.max(0,W)],
     parts:[part("Compressor",made(a,b)),part("Burner",made(b,c)),part("Turbine",made(c,d)),part("Exhaust",able(d.T,T0,d.s-a.s))] };
 }
 function jet({ states:[flight,,slow,burnt,exit], heat, thrust }) {

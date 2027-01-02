@@ -10,11 +10,11 @@ says what it wants.
 |---|---|---|
 | `choices.js` | A row of buttons where one is pressed, and tick boxes for things that go together | Dimensions, projection, cycle, engine, fuel, physics, plot choices, labels, every choice in the statistics labs |
 | `settings.js` | The rows of the settings panel: slider, number with a wide slider, menu, buttons | Every lab |
-| `help.js` | An explanation beside a setting or a reading while the pointer or keyboard is on it, or after a tap on its name | Stirling, First law, Ramjet |
-| `hint.js` | A bubble that says what to press first, and stays away once closed | Stirling, First law, Ramjet |
-| `actions.js` | What hands can do to a machine that runs by itself: buttons to hold or press, and a hint over the first | Ramjet |
+| `help.js` | An explanation beside a setting or a reading while the pointer or keyboard is on it, or after a tap on its name | Stirling, First law, Ramjet, Brayton |
+| `hint.js` | A bubble that says what to press first, and stays away once closed | Stirling, First law, Ramjet, Brayton |
+| `actions.js` | What hands can do to a machine that runs by itself: buttons to hold or press, and a hint over the first | Ramjet, Brayton |
 | `hold.js` | Buttons that work while they are held: once more and more, or on and off | Add and remove heat in the gas labs, torch, ice and brake in Stirling |
-| `pace.js` | Playback speed: a few presets and a box for any other | Stirling, First law, Ramjet |
+| `pace.js` | Playback speed: a few presets and a box for any other | Stirling, First law, Ramjet, Brayton |
 | `readings.js` | Numbers that change without moving the page, readings that switch a curve on, equations, marks of a legend | Every lab |
 | `news.js` | A line that says what became of a file, with one button | Every lab |
 | `icons.js` | The line icons | Every lab |
@@ -37,13 +37,14 @@ playback speed. Another lab gets the same with:
 ## A machine that runs by itself
 
 A lab whose machine keeps its own time says so in two lines of its definition, and the
-page does the rest. Ramjet is the first.
+page does the rest. Ramjet and Brayton do.
 
 - `run(params)` returns the machine for the settings that make it run, and nothing for
   the others. It has `run(seconds, shown)`, `act(name, on)`, `set`, `seek`, `idle`, `t`
   and `frame()`, and the frame carries it as `going`.
 - `running` holds what the page shows for it: `plots`, `titles`, `legends`, `pace`,
   `acts`, `captionOf`, `statusOf`, `hintOf`, `math`, `balanceRows`, `summary` and `table`.
+- [run-plot.js](../labs/run-plot.js) draws the axes, the curves and the plot over time.
 
 ## What the other labs still need
 

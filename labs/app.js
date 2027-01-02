@@ -41,6 +41,7 @@ import { timeOfAngle } from "./slider-crank.js";
 import { annotate, labelModes, labelSet, labelsAtFirst, frameOf } from "./annotate.js";
 import { explain } from "./help.js";
 import { explainRamjet } from "./ramjet-flight.js";
+import { explainTurbine } from "./turbine-run.js";
 import { actionBar } from "./ui/actions.js";
 import { icon, fillIcons } from "./ui/icons.js";
 import { buttonsOf, optionsOf, press, onPick, ticksOf, setTicks, onTick } from "./ui/choices.js";
@@ -102,7 +103,7 @@ const paces = {
 // The speed of the open lab, or nothing where it has none to choose.
 const timing = () => demo.name === "stirling" ? paces[run.frame.live ? "real" : "ideal"] : demo === first ? paces[run.frame.hand?.leaky ? "leaky" : "path"] : run.frame.going ? demo.running.pace : demo.paces ? demo.paces[demo.paces.of(run.params)] : null;
 // What a lab has to say about its settings, for whoever points at them.
-const helps = { stirling:explain, "first-law":explainFirst, temperature:explainHeat, race:explainRace, ramjet:explainRamjet };
+const helps = { stirling:explain, "first-law":explainFirst, temperature:explainHeat, race:explainRace, ramjet:explainRamjet, brayton:explainTurbine };
 // A box of particles can be turned at once with a mouse. On a touch screen
 // that waits for Rotate, so that a swipe still scrolls the page.
 const mouse = window.matchMedia("(pointer: fine)");
@@ -218,7 +219,7 @@ function openLab() {
   demo = labs.find(d => d.name === name) || gas;
   const given = new URLSearchParams(query), options = demo.opening?.(given) ?? given;
   const detail = demo === burner || (demo === brayton && options.get("detail") === "burner");
-  if (detail) demo = brayton;
+  if (detail) { demo = brayton; options.delete("mode"); } // the close-up of the burner is a steady one
   panels.clear();
   run?.close();
   const seed = demo.stats ? (options.has("seed") ? Number(options.get("seed")) >>> 0 : 42) : null;
@@ -243,6 +244,7 @@ function openLab() {
     run.frame.live.push();
     run.seek(run.frame.live.t);
   }
+  if (run.frame.going) { run.frame.going.restart(); run.seek(0); }
   if (turnable() && options.has("depth")) {
     depth = options.get("depth") !== "flat";
     const perspective = ["perspective","3d"].includes(options.get("depth"));
@@ -514,6 +516,7 @@ function syncControls() {
     const going = !!run.frame.going, { plots } = demo.running;
     for (const button of document.querySelectorAll(".views [value]")) if (plots.includes(button.value)) button.hidden = !going;
     $("#loop").hidden = going;
+    if (run.demo === brayton) $("#brayton-mode").hidden = going; // the close-up of the burner is a steady one
     if (!going && plots.includes(plot)) { plot = demo.plots[0]; view($(".stage").classList.contains("show-plot")); }
     showSpeed();
   }
@@ -651,6 +654,8 @@ function details(frame) {
   $("#legend").innerHTML = energyKeys(demo.name,frame.path,plot,key);
   if (plot !== "ts") $("#try p").textContent = plot === "lost" ? lostQuestion[demo.name] : energyQuestion(potential,frame.path.dome);
 }
+// The keys under the plots of a machine that runs by itself.
+const runningKeys = () => Object.fromEntries(Object.entries(demo.running?.legends ?? {}).map(([name,keys]) => [name,keys.map(([type,label]) => key(type,label)).join("")]));
 function describe({ kind, path, other, gas: state, leg }) {
   const { params: p } = run;
   const { name, unit, symbol } = units(state.dim);
@@ -690,7 +695,7 @@ function describe({ kind, path, other, gas: state, leg }) {
         : ["Air enters at flight speed", "Air slows and pressure rises", path.heat ? "Heat added" : "Burner off", "Gas accelerates"];
       $("#caption").textContent = run.frame.going ? demo.running.captionOf(run.frame.going) : run.t === run.end ? "Exhaust leaves the nozzle" : action[leg];
       $("#legend").innerHTML = {
-        ...Object.fromEntries(Object.entries(demo.running?.legends ?? {}).map(([name,keys]) => [name,keys.map(([type,label]) => key(type,label)).join("")])),
+        ...runningKeys(),
         routing: key("", "From fuel") + key("cold", "From oxygen") + key("dot", "Stage"),
         release: key("cold", "Preburn") + key("", "Main chamber"),
         energy: "The two bands add to stagnation enthalpy",
@@ -699,6 +704,14 @@ function describe({ kind, path, other, gas: state, leg }) {
       highlightPhase(leg);
       $("#compare").innerHTML = systemSummary(demo, run.frame);
       $("#try p").textContent = run.frame.going ? demo.running.prompt : demo.prompt;
+      return;
+    }
+    if (run.frame.going) {
+      $("#caption").textContent = demo.running.captionOf(run.frame.going);
+      $("#legend").innerHTML = runningKeys()[plot] ?? key("","Heat in")+key("cold","Heat out")+key("dot","State now");
+      $("#compare").innerHTML = systemSummary(demo, run.frame);
+      $("#try p").textContent = demo.running.prompt;
+      highlightPhase(leg);
       return;
     }
     if (path.real) {

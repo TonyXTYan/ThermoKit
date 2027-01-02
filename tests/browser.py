@@ -1627,7 +1627,7 @@ with sync_playwright() as playwright:
 
     # The combustor inherits the compressor settings and preserves turbine efficiency.
     select_lab(page, "brayton")
-    page.select_option("#fuel", "hydrogen")
+    page.click('#fuel [value="hydrogen"]')
     page.fill("#excess", "3.5")
     page.fill("#ratio", "15")
     page.fill("#turbine", "83")
@@ -1646,7 +1646,7 @@ with sync_playwright() as playwright:
     page.click("#cycle-panel")
     assert page.input_value("#time") == "2.5" and page.get_attribute("#plot-view","aria-pressed") == "true"
     page.wait_for_selector(".gas-turbine")
-    assert page.input_value("#fuel") == "hydrogen" and page.input_value("#excess") == "4"
+    assert page.get_attribute('#fuel [value="hydrogen"]',"aria-pressed") == "true" and page.input_value("#excess") == "4"
     assert page.input_value("#turbine") == "83"
 
     page.click("#burner-panel")
@@ -1670,6 +1670,17 @@ with sync_playwright() as playwright:
     assert page.is_visible(".burner-core") and page.get_attribute("#stage", "data-view") == "flat"
     toggle_projection(page)
 
+    # A gas turbine starts from rest, and keeps its plots to itself.
+    page.goto(address + "#brayton?play=off&mode=run")
+    page.wait_for_selector("#actions button", state="attached")
+    assert page.is_visible("#power-view") and page.is_hidden("#brayton-mode")
+    assert page.locator("#chart .turbine-history").count() == 1 and "At rest" in page.inner_text("#leg")
+    page.click("#flowmap-view")
+    assert page.locator("#chart .compressor-map").count() == 1
+    page.click("#power-view")
+    assert page.locator("#chart .turbine-power").count() == 1
+    page.get_by_role("button", name="One loop").click()
+    assert page.is_hidden("#power-view") and page.is_visible("#brayton-mode")
     # A ramjet that flies has its own plots and buttons, and gives them back.
     page.goto(address + "#ramjet?play=off&mode=fly")
     page.wait_for_selector("#actions [value=boost], #actions button", state="attached")
@@ -1886,7 +1897,7 @@ with sync_playwright() as playwright:
             phone.wait_for_selector("#outlet-view[aria-pressed=true]")
             phone.tap("#cycle-panel")
             assert phone.get_attribute("#plot-view","aria-pressed") == "true"
-            assert phone.is_visible("#chart") and phone.input_value("#fuel") == "hydrogen"
+            assert phone.is_visible("#chart") and phone.get_attribute('#fuel [value="hydrogen"]',"aria-pressed") == "true"
     phone.tap("#chamber-view")
     phone.tap('#drive [value="pistons"]')
     assert phone.is_hidden(".flywheel") and phone.is_hidden("#inertia")

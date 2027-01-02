@@ -86,8 +86,8 @@ function checkSystemFrame(run) {
     assert.ok(math.substitution.includes(path.feed.toFixed(2) + " kg/s"));
     assert.ok(summary.includes(path.total.toFixed(2) + " MW"));
   } else if (run.frame.going) {
-    // A ramjet in flight has its own account. See ramjet-flight.test.mjs.
-    assert.equal(info.heading, "Fuel into motion");
+    // A machine that runs by itself has its own account. See ramjet-flight.test.mjs and turbine-run.test.mjs.
+    assert.equal(info.heading, demo.name === "ramjet" ? "Fuel into motion" : "Fuel into power");
   } else if (demo.name === "ramjet") {
     const inlet = path.states[0];
     assert.ok(Math.abs(gas.h - inlet.h + gas.ke - inlet.ke - gas.Q) < 1e-8, label);

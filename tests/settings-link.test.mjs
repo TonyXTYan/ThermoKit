@@ -30,6 +30,9 @@ function open(url) {
   return result;
 }
 
+// The close-up of the burner opens the whole turbine, which has settings of its own too.
+const own = (params, demo) => demo.name==="combustion" ? Object.fromEntries(Object.entries(params).filter(([key]) => key in demo.params)) : params;
+
 test("settings links open every lab from defaults, control limits and presets", () => {
   for (const demo of labs) {
     const run = galleryRun(demo, {}, {seed:99});
@@ -43,7 +46,7 @@ test("settings links open every lab from defaults, control limits and presets", 
       ]));
       run.set(settings);
       const url = settingsLink(address,run,demo);
-      assert.deepEqual(open(url),run.params,url.hash);
+      assert.deepEqual(own(open(url),demo),run.params,url.hash);
       for (const key of new URLSearchParams(url.hash.split("?")[1]).keys()) {
         assert.ok(Object.hasOwn(demo.params,key),url.hash);
       }
@@ -51,7 +54,7 @@ test("settings links open every lab from defaults, control limits and presets", 
     for (const [,preset] of demo.presets ?? []) {
       run.set(preset);
       const url = settingsLink(address,run,demo);
-      assert.deepEqual(open(url),run.params,url.hash);
+      assert.deepEqual(own(open(url),demo),run.params,url.hash);
     }
     run.close();
   }

@@ -18,6 +18,8 @@ import { ramjet } from "../js/ramjet.js";
 import { rocketChart } from "./routing.js";
 import { ramjetChart } from "./ramjet.js";
 import { RamjetFlight } from "../js/ramjet-flight.js";
+import { TurbineRun } from "../js/turbine-run.js";
+import { turbineRunning, turbineCharts } from "./turbine-run.js";
 import { ramjetFlight } from "./ramjet-flight.js";
 import { brayton } from "../js/brayton.js";
 import { rankine, refrigeration } from "../js/fluids.js";
@@ -29,7 +31,7 @@ import { processPlot } from "./process-plot.js";
 import { energyPlot } from "./energy-plot.js";
 
 const control = (label, min, max, step, initial, unit) => range(label, [min,max,step], initial, {unit});
-const flies = p => p.mode==="fly", standing = p => !flies(p);
+const flies = p => p.mode==="fly", standing = p => !flies(p), spins = p => p.mode==="run";
 const fuel = choice("Fuel", [["methane","Methane · CH₄"],["hydrogen","Hydrogen · H₂"]], "methane");
 const excess = control("Air ratio λ", 2.5, 4.5, .05, 3.2, "×");
 const ratio = control("Pressure ratio", 2, 25, .5, 10, "×");
@@ -117,7 +119,19 @@ export const systems = [
     name: "brayton", tab: "Brayton", title: "Brayton gas turbine", fluid: "Ideal air",
     line: "Follow air through the turbine cycle. Switch to Burner to see how the fuel and air ratio set the turbine inlet temperature.",
     phases: ["Compress", "Burn", "Expand", "Exhaust"], plots: ["ts", "pv", "potential", "lost"],
-    calculate: brayton, pictures: { chart: processPlot }, params: air,
+    calculate: brayton, pictures: { chart: (frame, plot) => frame.going && turbineCharts[plot] ? turbineCharts[plot](frame) : processPlot(frame,plot) },
+    params: { mode: choice("Machine", [["loop","One loop"],["run","Run"]], "loop"),
+      throttle: range("Fuel valve", [0,120,1], 30, { unit:"%", when:spins }),
+      load: range("Generator load", [0,120,1], 10, { unit:"%", when:spins }),
+      vane: choice("Guide vanes", [["auto","Follow the speed"],["open","Stay open"]], "auto", { when:spins }),
+      guard: choice("Fuel limiter", [["on","On"],["off","Off"]], "on", { when:spins }),
+      opening: range("Turbine nozzle area", [60,140,1], 100, { unit:"%", when:spins }),
+      inertia: range("Shaft inertia", [5,60,1], 20, { unit:"kg·m²", when:spins }),
+      blades: range("Blade limit", [1300,2200,25], 1700, { unit:"K", when:spins }),
+      begin: choice("Begins", [["rest","At rest"],["running","Running"]], "rest", { when:spins }),
+      ...air, excess: { ...excess, when: p => !spins(p) },
+    },
+    buttons: true, run: p => spins(p) && new TurbineRun(p), running: turbineRunning,
     prompt: "Raise the pressure ratio. Watch the compressor outlet narrow. How much of the turbine’s work now drives the compressor?",
   },
   {

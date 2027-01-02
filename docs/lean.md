@@ -1,6 +1,6 @@
 # ThermoKit in Lean
 
-The [Lake package](../lean/) contains 162 machine-checked theorems. It uses
+The [Lake package](../lean/) contains 163 machine-checked theorems. It uses
 Lean 4.36.0 and its standard library. It has no external packages or
 submodules. The experiments still run entirely offline without Lean.
 
@@ -59,7 +59,7 @@ For the heat engine $T_h>T_c>0$ and both heats denote magnitudes. The reversible
 | Same heat, every engine | [Race](../lean/ThermoKit/Thermal.lean) | 2 | Entropy made as the distance between the work and the Carnot limit, and the limit as the point where compression alone reaches the hot temperature |
 | Four-stroke | [FourStroke](../lean/ThermoKit/Pistons.lean) | 4 | Integrating factor cancellation, periodic residual mixing, intake work and cycle energy |
 | Stirling | [Stirling](../lean/ThermoKit/Pistons.lean) | 28 | The energy of a kick, the approach of a pad or a bulb to a temperature in any steps, the rates of enthalpy, Helmholtz and Gibbs energy, where the heat of a turn goes and the entropy that friction makes, the scale of the glare, and the engine turned backwards. Rod length, gamma mass and temperature, storage inventory, ideal work and entropy production, total volume with a displacer or with two equal cranks, charge and work against the room, and the Carnot share of the hot expansion with perfect recovery. For an engine that runs by itself, the flow and its direction from one pressure rate, the energy of air and regenerator, the steady wheel and the generator's largest share |
-| Brayton | [Brayton](../lean/ThermoKit/Propulsion.lean) | 3 | Net shaft work, ideal efficiency and lost work |
+| Brayton | [Brayton](../lean/ThermoKit/Propulsion.lean) | 4 | Net shaft work, ideal efficiency, lost work and the best flow of a running compressor |
 | Burner | [Burner](../lean/ThermoKit/Propulsion.lean) | 2 | Complete combustion of a generic hydrocarbon or hydrogen with excess air, product mass per kg of air |
 | Ramjet | [Ramjet](../lean/ThermoKit/Propulsion.lean) | 5 | Stagnation energy, heat transfer, the pressure that heating costs, the exhaust speed of level flight and equal squared speeds in a matched lossless cold engine |
 | Staged combustion | [Rocket](../lean/ThermoKit/Propulsion.lean) | 2 | Mass conservation and main chamber power for all three model routing choices |

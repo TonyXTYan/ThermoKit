@@ -1,5 +1,6 @@
 import { scene, circle, ink, soft, paper, wall, hot, cold, round } from "./space.js";
 import { solid, smooth, callouts } from "./solid.js";
+import { vanes, airflow } from "../js/turbine-run.js";
 import { jetReadings, tracer, glowOf } from "./ramjet.js";
 import { forces } from "./ramjet-flight.js";
 import { burnerSignals, throatRadius } from "./plant-response.js";
@@ -81,34 +82,42 @@ function circleAt(o,n,r) {
 
 // A gas turbine in one line: the compressor, burners round the shaft, the turbine and the
 // shaft to the load. Its casing is cut open along its side.
+// What a gas turbine that runs by itself shows: its flame, its flows and its hot blades.
+function turning(it) {
+  const flame = Math.min(1,it.now.feed/it.it.feed), flow = Math.min(1.4,Math.abs(it.flow)/airflow), moving = flow>.01;
+  return { flame, fuelWidth:flame ? 1.5+3*flame : 0, intake:moving ? 1.5+3.5*flow : 0, exhaust:moving ? 1.5+3.5*flow : 0, load:Math.min(1,it.now.load/it.it.net),
+    vanes:it.it.open ? 1 : vanes(it.it,Math.max(.05,it.n)), glow:Math.round(10*Math.max(0,Math.min(1,(it.blades-850)/Math.max(200,it.params.blades-850))))/10 };
+}
 export function turbineSpace(f) {
-  const {path:p,gas:g,t,leg} = f, [a,b,h,d] = p.states, active = t===4 ? 4 : leg, c = scene(f.camera,[10,0,0],820,-24), jet = burnerSignals(p), fuel = p.burn.fuel==="hydrogen" ? cold : hot;
+  const {path:p,gas:g,t,leg,going:it} = f, [a,b,h,d] = it ? it.reach : p.states, active = t===4 ? 4 : leg, c = scene(f.camera,[10,0,0],820,-24), jet = it ? turning(it) : burnerSignals(p), fuel = p.burn.fuel==="hydrogen" ? cold : hot;
   c.fit([...circle([-190,0,0],0,66),...circle([150,0,0],0,70),[276,0,0],[-236,0,0],[196,0,96]],488,216,255,162);
-  const s = solid(c), { q, p:near } = s.frame(0), at = (x,r) => [x,q[1]*r,q[2]*r], spin = t*6.5;
+  const s = solid(c), { q, p:near } = s.frame(0), at = (x,r) => [x,q[1]*r,q[2]*r], spin = it ? 5*it.angle : t*6.5;
   const hub = 17, small = throatRadius(56,a,b), late = throatRadius(58,h,d); // the passage follows the volume of the gas
   const tone = i => i===active ? [i===0 || i===3 ? cold : hot,.3] : null, cut = [-50,112];
   const part = (profile,i,o={}) => s.lathe({ at:[0,0,0], axis:0, outer:profile.map(([x,r]) => [x,r+6]), inner:profile, cut, tint:tone(i), ends:[i===0,i===3], ...o });
   const compressor = part(smooth([[-190,58],[-176,56],[-66,small+2],[-52,small+2]],5),0), burner = part(smooth([[-52,small+2],[-30,56],[40,56],[56,late+2]],5),1), turbine = part(smooth([[56,late+2],[126,60],[142,60]],5),2);
   const tail = part(smooth([[142,60],[172,56],[196,52]],4),3);
-  const row = (list,from,to,tip,still) => list.map(x => ({ s:x, root:hub, tip:tip[0]+(tip[1]-tip[0])*(x-from)/(to-from)-2, count:still ? 11 : 13, chord:still ? 6 : 8, twist:still ? -.5 : .75, still }));
+  const row = (list,from,to,tip,still,more) => list.map(x => ({ s:x, root:hub, tip:tip[0]+(tip[1]-tip[0])*(x-from)/(to-from)-2, count:still ? 11 : 13, chord:still ? 6 : 8, twist:still ? -.5 : .75, still, ...more }));
   const line = (x0,x1,n) => Array.from({length:n},(_,i) => x0+(x1-x0)*i/(n-1));
   const shaft = s.rotor({ at:[0,0,0], axis:0, angle:spin, blade:wall, body:soft,
-    rows:[...row(line(-176,-66,6),-176,-66,[56,small+2]),...row(line(68,126,4),56,126,[late+2,60])],
+    rows:[...(it ? [{ s:-187, root:hub, tip:56, count:13, chord:7, twist:-.25-1.1*(1-jet.vanes), still:true }] : []),...row(line(-176,-66,6),-176,-66,[56,small+2]),...row(line(68,126,4),56,126,it?.melted ? [hub+(late-hub)*.4,hub+12] : [late+2,60],false,it && { tint:[hot,.75*jet.glow] })],
     hub:[[-206,0],[-190,hub-3],...line(-170,-60,6).map(x => [x,hub]),[-40,8],[44,8],[60,hub],[78,hub],[96,hub],[116,hub],[142,hub],[166,7],[236,7],[240,7]] });
   // The burners stand round the shaft. Those on the open side are left out.
   const cans = [0,1,2,3,4,5].map(i => i*60+30).map(v => { const w = v*Math.PI/180, o = [0,1,2].map(k => 33*(Math.cos(w)*near[k]+Math.sin(w)*q[k])); return { v, o, deep:Math.cos(w) }; });
   const can = ({o}) => s.turned({ at:o, axis:0, outer:[[-34,0],[-30,9],[30,10],[38,6],[38,0]], tint:tone(1), width:1.1 });
   const shown = { o:at(0,33) }, lit = (side) => { const o = at(0,side*35), body = s.lathe({ at:o, axis:0, outer:[[-34,7],[-28,13],[28,13],[38,8]], inner:[[-34,4],[-28,11],[28,11],[38,6]], cut:[-70,110], width:1.1 });
-    return body.back+s.flame({ at:[-26,o[1],o[2]], axis:0, reach:22+34*jet.flame, r:5+6*jet.flame, t, tone:fuel })+body.front; };
-  const wide = 2.4, flows = side => c.flow([[-232,40],[-190,40],[-66,hub+(small-hub)*.55],[-46,small*.8],[-34,35]].map(([x,r]) => at(x,side*r)),cold,t,jet.intake)+c.arrow(at(-232,side*40),at(-198,side*40),cold)
+    return body.back+(it && !jet.flame ? "" : s.flame({ at:[-26,o[1],o[2]], axis:0, reach:22+34*jet.flame, r:5+6*jet.flame, t, tone:fuel }))+body.front; };
+  const way = it?.flow<0 ? list => list.toReversed() : list => list;
+  const wide = 2.4, flows = side => c.flow(way([[-232,40],[-190,40],[-66,hub+(small-hub)*.55],[-46,small*.8],[-34,35]].map(([x,r]) => at(x,side*r))),cold,t,jet.intake)+c.arrow(...way([at(-232,side*40),at(-198,side*40)]),cold)
     +c.flow([[38,35],[58,hub+(late-hub)*.6],[130,42],[196,40]].map(([x,r]) => at(x,side*r)),hot,t,jet.exhaust);
   const out = c.flow([[180,0,36],[204,0,44],[214,0,92]],hot,t,active===3 ? 7 : wide)+c.arrow([204,0,44],[214,0,92],hot,9);
   const duct = s.pipe([[-18,...at(0,92).slice(1)],[-30,...at(0,58).slice(1)],[-30,...at(0,44).slice(1)]],{ tone:fuel, width:6+jet.fuelWidth*.6, t, flow:jet.fuelWidth, corner:8 });
-  const work = c.line([[240,0,0],[272,0,0]],ink,3)+c.arrow([240,0,0],[274,0,0],ink,6+10*p.W/p.gross), drive = c.arrow([20,0,0],[-22,0,0],"var(--paper)",5+8*p.drive/p.gross);
-  const model = `<g class="gas-turbine">${[compressor,burner,turbine,tail].map(x => x.back).join("")}${cans.filter(x => x.deep<-.2).map(can).join("")}${flows(-1)}${shaft}${drive}${lit(-1)}${lit(1)}${flows(1)}${[tail,turbine,burner,compressor].map(x => x.front).join("")}${duct}${out}${work}${s.reach(0,0,[-190,64],[-52,small+8])}${s.reach(1,0,[-52,62],[56,62])}${s.reach(2,0,[56,late+8],[142,66])}${s.reach(3,0,[142,66],[200,58])}</g>`;
+  const work = it ? s.turned({ at:[0,0,0], axis:0, outer:[[236,0],[236,24],[242,28],[272,28],[278,24],[278,0]], tint:jet.load>.02 ? [cold,.15+.4*jet.load] : null }) : c.line([[240,0,0],[272,0,0]],ink,3)+c.arrow([240,0,0],[274,0,0],ink,6+10*p.W/p.gross), drive = it && !(it.now.gives>1e3) ? "" : c.arrow([20,0,0],[-22,0,0],"var(--paper)",5+8*Math.min(1,p.drive/Math.max(1e-9,p.gross)));
+  const starter = it ? s.turned({ at:[0,0,0], axis:0, outer:[[-240,0],[-240,11],[-236,14],[-212,14],[-206,9],[-206,0]], tint:it.starting ? [hot,.7] : null }) : "";
+  const model = `<g class="gas-turbine">${starter}${[compressor,burner,turbine,tail].map(x => x.back).join("")}${cans.filter(x => x.deep<-.2).map(can).join("")}${flows(-1)}${shaft}${drive}${lit(-1)}${lit(1)}${flows(1)}${[tail,turbine,burner,compressor].map(x => x.front).join("")}${duct}${out}${work}${s.reach(0,0,[-190,64],[-52,small+8])}${s.reach(1,0,[-52,62],[56,62])}${s.reach(2,0,[56,late+8],[142,66])}${s.reach(3,0,[142,66],[200,58])}</g>`;
   const colour = i => i===active ? (i===0 ? cold : hot) : ink;
   const notes = callouts(c,[{ name:"Compressor", point:at(-128,(62+small)/2+5), leg:0, tone:colour(0), row:"top" },{ name:"Combustor · "+p.burn.symbol, point:at(-10,62), leg:1, tone:i(1), row:"top" },{ name:"Turbine", point:at(104,61), leg:2, tone:colour(2), row:"top" },{ name:"Exhaust", point:[210,0,70], leg:3, tone:colour(3), row:"top" },
-    { name:Math.round(g.T)+" K", point:[0,0,0], row:"bottom", lead:false, size:20 },{ name:"Shaft", point:[172,0,-5], tone:soft, row:"bottom" },{ name:"Work", point:[256,0,0], row:"bottom" },{ name:Math.round(g.P)+" kPa", point:[-120,0,0], row:"bottom", lead:false }],{active});
+    { name:Math.round(g.T)+" K", point:[0,0,0], row:"bottom", lead:false, size:20 },{ name:"Shaft", point:[172,0,-5], tone:soft, row:"bottom" },{ name:it ? "Generator" : "Work", point:[256,0,0], row:"bottom" },...(it ? [{ name:"Starter", point:[-224,0,0], tone:it.starting ? hot : soft, row:"bottom" }] : []),{ name:Math.round(g.P)+" kPa", point:[-120,0,0], row:"bottom", lead:false }],{active});
   function i(k) { return k===active ? hot : fuel; }
   return { c, model, notes, labels:[], description:`Gas turbine. Compressor, ${p.burn.symbol} burner and turbine on one shaft. ${Math.round(g.T)} K, ${Math.round(g.P)} kPa` };
 }

@@ -702,6 +702,10 @@ and follower inertia. Playback slows the motion for inspection.
 
 ### Brayton gas turbine and combustion
 
+**Run** lets the shaft go. Start it with the starter, light the flame, and give it fuel and load.
+Too little air for the pressure and the compressor surges. Too much fuel and the blades melt. See
+[how it runs](docs/propulsion-designs.md#a-gas-turbine-that-runs).
+
 For each kilogram of dry inlet air, the burner mixes methane or hydrogen
 with oxygen and nitrogen in an O₂ to N₂ mole ratio of 1 to 3.76. The air
 ratio λ is the air supplied divided by the amount required for complete

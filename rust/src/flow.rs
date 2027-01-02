@@ -48,6 +48,46 @@ pub fn brayton(ratio: f64, compressor: f64, turbine: f64, fuel: Fuel, excess: f6
     finite([heat, work, work / heat])
 }
 
+/// A running gas turbine at a share of its full speed, with open guide vanes. Flow in
+/// kg/s (10 by design), efficiencies in %, gas in K. Return the pressure ratio that the
+/// compressor makes, the power it takes and the power of the turbine, in MW. The head
+/// follows Moore and Greitzer (1986).
+pub fn shaft(
+    speed: f64,
+    flow: f64,
+    ratio: f64,
+    compressor: f64,
+    turbine: f64,
+    hot: f64,
+) -> Output {
+    require(
+        bounded(speed, 0.1, 1.3)
+            && bounded(flow, 0.1, 15.0)
+            && bounded(ratio, 2.0, 25.0)
+            && bounded(compressor, 76.0, 100.0)
+            && bounded(turbine, 80.0, 100.0)
+            && bounded(hot, 300.0, 3500.0),
+        "outside running turbine limits",
+    )?;
+    let share = flow / 10.0 / speed;
+    require(share <= 1.4, "more air than the compressor can press")?;
+    let u = share / 0.4 - 1.0;
+    let head = 0.7 + 0.192 * (1.0 + 1.5 * u - 0.5 * u * u * u);
+    let full = ratio.powf(AIR_R / AIR_CP) - 1.0;
+    let rise = 1.0 + speed * speed * head * full;
+    require(rise > 1.0, "the compressor makes no pressure")?;
+    let squeeze = AIR_CP * 300.0 * full / (compressor / 100.0);
+    let takes = squeeze * speed * speed * (1.0 + 0.9 * (1.0 - share));
+    let drop = 1.0 - 1.0 / rise;
+    let pace = speed / (hot * drop / (1500.0 * (1.0 - 1.0 / (1.0 + full)))).sqrt();
+    let gives = AIR_CP * hot * drop * turbine / 100.0 * pace * (2.0 - pace);
+    finite([
+        rise.powf(AIR_CP / AIR_R),
+        flow * takes / 1000.0,
+        flow * gives / 1000.0,
+    ])
+}
+
 /// Matched ramjet nozzle, negligible fuel mass. The burner keeps Mach 0.2, so
 /// heating costs total pressure. Heat in kJ/kg air, pressure
 /// recovery in %. Return exit Mach, exit static T (K), specific thrust (m/s).

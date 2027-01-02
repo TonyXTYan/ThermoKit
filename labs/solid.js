@@ -141,14 +141,14 @@ export function solid(c) {
     const { u, p, q } = frame(axis), list = [], facing = dot(c.eye,u);
     // The blades keep their own angle when the camera turns.
     const fixed = Math.atan2(dot(q,reference(u)),dot(p,reference(u))), way = dot(cross(p,q),u)>0 ? 1 : -1;
-    for (const { s, root, tip, count=12, chord=7, twist=.5, still=false } of rows) for (let i=0;i<count;i++) {
+    for (const { s, root, tip, count=12, chord=7, twist=.5, still=false, tint } of rows) for (let i=0;i<count;i++) {
       const a = fixed+way*((still ? 0 : angle)+(i/count+(s*.013)%1)*turn), lean = twist*way;
       const spot = (x,r,b) => sum([1,o],[s+x,u],[r*Math.cos(b),p],[r*Math.sin(b),q]);
       const half = chord/2, k = r => lean*chord*.5/Math.max(r,1e-6);
       const pts = [spot(-half,root,a-k(root)*.5),spot(half,root,a+k(root)*.5),spot(half*.7,tip,a+k(tip)*.9),spot(-half*.7,tip,a-k(tip)*.9)];
       const n = unit(cross(sum([1,pts[1]],[-1,pts[0]]),sum([1,pts[3]],[-1,pts[0]]))), face = dot(n,c.eye)>0 ? n : n.map(x => -x);
       const d = path(pts);
-      list.push([Math.cos(a)*(root+tip)/2*Math.hypot(...sum([1,c.eye],[-facing,u]))+s*facing,`<path d="${d}" fill="${blade}" stroke="${tone}" stroke-width=".9"/>${over(d,toneOf(lit(face)))}`]);
+      list.push([Math.cos(a)*(root+tip)/2*Math.hypot(...sum([1,c.eye],[-facing,u]))+s*facing,`<path d="${d}" fill="${blade}" stroke="${tone}" stroke-width=".9"/>${over(d,toneOf(lit(face)))}${tint?.[1] ? `<path d="${d}" fill="${tint[0]}" fill-opacity="${round(tint[1])}"/>` : ""}`]);
     }
     // The hub is cut at each row, so that a row further along can hide it.
     if (hub) hub.slice(1).forEach(([s,r],i) => { const [a,R] = hub[i]; list.push([(a+s)/2*facing,turned({ at:o, axis, outer:[...(i ? [] : [[a,0]]),[a,R],[s,r],...(i===hub.length-2 ? [[s,0]] : [])], body, tone, width:1.1 })]); });

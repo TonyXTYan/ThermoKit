@@ -10,12 +10,45 @@ models. The linked engineering examples illustrate other modelling choices.
 In OpenMDAO’s [pyCycle turboshaft][pycycle], one turbine drives the compressor
 and another delivers output power. The lab combines the expansion
 into one turbine and subtracts the compressor demand. It uses fixed component
-efficiencies and constant heat capacity, so it cannot predict shaft speeds.
+efficiencies and constant heat capacity. **Run** gives the shaft a speed of its own.
 
 **Trace the work.** At pressure ratio 10 the turbine produces about 670 kJ
 per kilogram of inlet air. The compressor takes 330 kJ, leaving 340 kJ for
 the external load. Raise the pressure ratio and compare
 the new turbine output with the compressor demand.
+
+## A gas turbine that runs
+
+**Run** gives the shaft an inertia: `J ω dω/dt = P_turbine − P_compressor − P_load`, with 1% of
+the turbine's power at full speed for friction. [The model](../js/turbine-run.js) is built for
+10 kg/s of air, 10 000 rpm and gas of 1500 K. At that point it is the one loop of the lab.
+
+- **Compressor.** Its head against its flow is the cubic of Moore and Greitzer (1986), and the
+  work of its blades falls in a straight line. The two touch at the design point. The head peaks
+  at 80% of that flow. With less air the flow breaks down.
+- **Surge.** Air in the flow path has momentum and the burner holds 1 m³, as in Greitzer's
+  model (1976). Past the peak the air turns back and forth a few times a second.
+- **Guide vanes.** They narrow the inlet while the shaft is slow. Open ones let in more than the
+  hot turbine can swallow at low speed, so the machine surges when you start it.
+- **Turbine.** It swallows `ṁ ∝ √(P² − P₀²)/√T`, the ellipse of Stodola. Its blades do best at
+  half the speed of the gas, as in an impulse stage.
+- **Fuel.** The limiter gives at most 1.1 times the fuel that the pressure stands for. Without it
+  you can melt the blades in seconds. They follow the gas with a delay of 4 s.
+- **Hot gas.** Air keeps one specific heat, and the flame burns no more fuel than the air has
+  oxygen for. Real gas takes more heat above about 2000 K, so the peaks during a surge read
+  too high.
+- **Trip.** At 120% speed the fuel is cut.
+
+Heat stored in the metal, leaks, cooling air and the mass of the fuel are left out. The map is
+typical and belongs to no real machine.
+
+**Try it.** Hold Starter until 20%, press Light flame, and hold Starter again until half speed.
+Then raise the fuel and the load in turns. Take the load off at full fuel, and the trip cuts in.
+
+- F. K. Moore and E. M. Greitzer, [A theory of post-stall transients in axial compression
+  systems](https://ntrs.nasa.gov/citations/19860037350), 1986
+- E. M. Greitzer, [Surge and rotating stall in axial flow
+  compressors](https://asmedigitalcollection.asme.org/gasturbinespower/article-abstract/98/2/190/405538/Surge-and-Rotating-Stall-in-Axial-Flow-Compressors), 1976
 
 ## Brayton burner
 

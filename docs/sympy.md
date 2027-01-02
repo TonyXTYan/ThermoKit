@@ -12,11 +12,11 @@ python3 oracle/symbolic.py
 python3 oracle/models.py
 ```
 
-[Symbolic checks](../oracle/symbolic.py) simplify 230 residuals to exact
+[Symbolic checks](../oracle/symbolic.py) simplify 232 residuals to exact
 zero. They load only the list of lab names from the JavaScript registry.
 An unevaluated residual fails the check. Every registered lab must appear.
 
-[Reference calculations](../oracle/sympy_models.py) evaluate 41 selections
+[Reference calculations](../oracle/sympy_models.py) evaluate 42 selections
 of outputs across the same 26 labs. Stirling has seven calculations, temperature has three, and mixing and the first law have two. The
 [fixture checker](../oracle/models.py) compares those results with the
 [shared cases](../oracle/models.csv). Inputs are exact decimal strings.
@@ -42,7 +42,7 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 4 | Otto and Diesel | 5 | Temperature after heat addition, work, efficiency |
 | 5 | Four-stroke | 5 | Net work, rejected energy, residual gas temperature |
 | 6 | Ideal Stirling | 37 shared with 14 and 28 to 32 | External heat input, work, efficiency |
-| 7 | Brayton | 5 | Heat input, work, efficiency |
+| 7 | Brayton | 7 shared with 42 | Heat input, work, efficiency |
 | 8 | Burner | 5 | Fuel mass, water mass, heat release |
 | 9 | Ramjet | 7 shared with 41 | Exit Mach number, exit temperature, specific thrust |
 | 10 | Staged combustion | 6 | Mass flow through turbines, preburner and main chamber heat release rates |
@@ -77,6 +77,7 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 39 | Head-on hits | Counted in 15 | Mean heat (zJ), chance of backward heat and the factor for a packet of energy, from integrals over both Maxwell distributions |
 | 40 | Same heat, every engine | 6 | Heat and work of a kilogram of air (kJ/kg) and efficiency of one engine of the race |
 | 41 | Ramjet in flight | Counted in 9 | Thrust, drag and the share of the total pressure that the inlet keeps, with a nozzle that suits the flow |
+| 42 | Running gas turbine | Counted in 7 | Pressure ratio of the compressor at any speed and flow, and the powers of compressor and turbine |
 
 Model 25 computes information directly from the joint probabilities of state and
 report. Model 26 enumerates sorted orbital indices with repetition. The

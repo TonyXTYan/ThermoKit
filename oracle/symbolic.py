@@ -458,6 +458,12 @@ def turbine():
     check("brayton", "compressor entropy factor",
           t2/(k*T) - 1 - (1-compressor)*(k-1)/(compressor*k))
     check("brayton", "turbine entropy factor", t4/(t3/k) - 1 - (1-turbine_eta)*(k-1))
+    # A running compressor. Its head touches the straight line of its work at u = 3/2.
+    u, rise, pace = s.symbols("u rise pace", positive=True)
+    head = 1 - 25*rise/16 + rise*(1 + 3*u/2 - u**3/2)
+    check("brayton", "compressor against its line of work",
+          1 + 15*rise/8*(s.Rational(3, 2)-u) - head - rise/2*(u-s.Rational(3, 2))**2*(u+3))
+    check("brayton", "blades at half the speed of the gas", (pace*(2-pace)).diff(pace).subs(pace, 1))
 
     lam, carbon, hydrogen, nitrogen, oxygen = s.symbols("lambda C H N O", positive=True)
     # Independent atom labels make equality here a polynomial balance of
