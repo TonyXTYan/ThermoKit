@@ -661,7 +661,7 @@ function describe({ kind, path, other, gas: state, leg }) {
       $("#caption").textContent = raceCaption(path,run.t);
       $("#legend").innerHTML = plot === "split" ? key("","Work")+key("grey","Lost to entropy")+key("cold","Waste of a perfect engine") : key("",upper(p.pick))+key("grey","The others")+key("boundary","Carnot limit");
       $("#compare").innerHTML = systemSummary(demo,run.frame);
-      $("#try p").textContent = racePrompts[plot] ?? demo.prompt;
+      $("#try p").textContent = demo.name === "race" ? racePrompts(run.params)[plot] ?? demo.prompt : demo.prompt;
       highlightPhase(leg);
       return;
     }
@@ -1822,10 +1822,11 @@ const help = hoverHelp($('[aria-label="Settings and results"]'),$("#tip"),name =
 let unitTap;
 stage.onpointerup = event => {
   if (unitTap?.id !== event.pointerId) return;
-  const { lab, leg, x, y, connect } = unitTap;
+  const { lab, leg, pick, x, y, connect } = unitTap;
   unitTap = null;
   if (lab === demo && !drag?.valve && Math.hypot(event.clientX - x, event.clientY - y) < 12) {
-    if (!connect) seek(leg + 0.5);
+    if (pick) change({ pick });
+    else if (!connect) seek(leg + 0.5);
     else if (!playing && run.t===0) $("#play").click();
   }
 };
@@ -1853,8 +1854,8 @@ stage.onpointerdown = event => {
     return;
   }
   if (rotating() && event.isPrimary && event.button === 0 && !onPiston(event.target) && !event.target.closest(".valve-handle")) {
-    const area = event.target.closest(".plant-unit");
-    if (area) unitTap = { id:event.pointerId, lab:demo, leg:+area.dataset.leg,
+    const area = event.target.closest(".plant-unit, [data-entrant]");
+    if (area) unitTap = { id:event.pointerId, lab:demo, leg:+area.dataset.leg, pick:area.dataset.entrant,
       x:event.clientX, y:event.clientY };
     stage.setPointerCapture(event.pointerId);
     drag = { camera:camera ?? cameraState(0,0,false), x:event.clientX, y:event.clientY, id:event.pointerId };

@@ -1209,6 +1209,11 @@ with sync_playwright() as playwright:
     assert page.is_visible("#squeeze") and page.locator("#stage .race-lane.picked[data-entrant=diesel]").count() == 1
     page.fill("#hot", "700")
     assert "Stalled" in page.inner_text("#compare")
+    page.click("#rotate")
+    lane = page.locator("#stage [data-entrant=otto]").bounding_box()
+    page.mouse.click(lane["x"] + lane["width"]/2, lane["y"] + lane["height"]/3)
+    assert page.locator("#stage .race-lane.picked[data-entrant=otto]").count() == 1
+    page.click("#rotate")
     for plot in ("sweep", "size", "split"):
         page.click(f"#{plot}-view")
         assert page.is_visible("#chart .race-plot")
