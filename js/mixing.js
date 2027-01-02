@@ -1,6 +1,6 @@
 import { flight } from "./flight.js";
 import { discs, diameter, excess, filled } from "./discs.js";
-import { collect, speedH, diffusivity } from "./mixing-stats.js";
+import { collect, speedH, diffusivity, farthest } from "./mixing-stats.js";
 
 // Thermodynamic entropy difference in kB, ideal gas in an insulated rigid
 // container. For two filled chambers equal density makes x both the volume
@@ -93,7 +93,7 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
   const looks = count<=100 ? 8 : 1;
   const home = ([la,lb]) => mode==="same" ? la+lb===na : la===na && lb===0;
   // Displacements are measured across the box, where the gas is even from the start.
-  let across = gas.places(0).v, from = 0;
+  let across = gas.places(0).v, from = 0, limit = 1/24;
   function displacement(t) {
     const {v} = gas.places(t);
     let sum = 0;
@@ -107,9 +107,10 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
     trace.push(now);
   }
   function anew(t) {
-    stats.restart(t);
+    stats.restart(t,home(t===0 ? [na,0] : gas.left(t,x)));
     // A link to a gas changed by hand has these places too, so keep them short.
     across = gas.places(t).v.map(v=>Math.round(v*1e6)/1e6);
+    limit = farthest(across);
     from = t;
     freeH = undefined;
   }
@@ -187,7 +188,7 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
       // Without the places that displacements are measured from, count anew.
       if (Array.isArray(places) && places.length===count && places.every(v=>Number.isFinite(v) && v>=0 && v<=1)) {
         stats.load(data.stats,data.t);
-        if (stats.since===data.stats?.since) { across = Float64Array.from(places); from = stats.since; }
+        if (stats.since===data.stats?.since) { across = Float64Array.from(places); from = stats.since; limit = farthest(across); }
       }
       trace.length = 0;
       trace.push(measure(data.t));
@@ -212,7 +213,7 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
       // where they are needed, which for a large free gas is never.
       return {mode,dims,x,count,na,nb,ds,start,...(interacting && gas.places(t)),engine:gas.engine,
         diameter:interacting ? diameter(count,dims,fill) : 0,warming:interacting ? gas.warming : warming,touched,added,
-        extra:interacting ? volumeGain(mode,count,x,fill,dims) : 0,fill,...(interacting && {squares:gas.squares()}),stats:{...stats.frame(),looked:looks>1},trace:[...trace],...measure(t)};
+        extra:interacting ? volumeGain(mode,count,x,fill,dims) : 0,fill,...(interacting && {squares:gas.squares()}),stats:{...stats.frame(),limit,looked:looks>1},trace:[...trace],...measure(t)};
     },
   };
 }

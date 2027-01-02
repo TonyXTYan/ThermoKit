@@ -290,7 +290,8 @@ in box widths, $k_BT=m=1$ at the start and $n$ is the number density.
 - **Diffusion** follows the mean squared displacement up and down, across the
   direction of mixing. It is $t^2$ at first. The curve takes
   $2D[t-D(1-e^{-t/D})]$ with Enskog's $D=1/(2nd\,g\sqrt\pi)$ or
-  $3/(8nd^2g\sqrt\pi)$, folds it between the walls and ends at $1/24$. This is
+  $3/(8nd^2g\sqrt\pi)$, folds it between the walls and ends at $1/24$. After a change by
+  hand the limit follows from the places $v_i$ then, as $\tfrac14[\tfrac1{12}+\overline{(v_i-\frac12)^2}]$. This is
   exact for points and approximate with collisions.
 - **Return** is the mean time between returns to the numbers at the start.
   For points it is one over the rate of crossing back:

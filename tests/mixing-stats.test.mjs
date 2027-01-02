@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { expansion, squares } from "../js/mixing.js";
+import { expansion, places, squares } from "../js/mixing.js";
 import * as stats from "../js/mixing-stats.js";
 import { mixing } from "../labs/mixing.js";
 import { statistics } from "../labs/mixing-plots.js";
@@ -199,4 +199,28 @@ test("heat added by hand shortens the expected time between returns", () => {
     }
     near(returns/watched,expected,.15);
   }
+});
+
+test("the walls' limit follows the particles to where they were put", () => {
+  close(stats.farthest(Array.from({length:1000},(_,i)=>(i+.5)/1000)),1/24,1e-6);
+  const settings = {mode:"same",left:50,count:20000};
+  for (const [v,limit] of [[undefined,1/24],[0,1/12],[.5,1/48]]) {
+    const sim = expansion(settings,{random:randomFrom(3)});
+    sim.advance(1);
+    if (v!==undefined) {
+      const {u} = places(sim.frame()), who = Array.from(u,(_,i)=>i);
+      sim.touch({who,to:{u,v:who.map(()=>v)}});
+    }
+    near(sim.frame().stats.limit,limit,1e-4);
+    sim.advance(4); sim.advance(2);
+    near(sim.frame().stats.spread.at(-1)[1],limit,.03);
+  }
+});
+
+test("a gas that was carried away from home counts its way back as a return", () => {
+  const sim = expansion({mode:"vacuum",left:50,count:4},{random:randomFrom(2)}), who = [0,1,2,3];
+  const put = u => sim.touch({who,to:{u:who.map(()=>u),v:who.map(()=>.5)}});
+  sim.advance(1);
+  put(.9); assert.equal(sim.save().stats.home,false);
+  put(.1); assert.equal(sim.save().stats.home,true);
 });

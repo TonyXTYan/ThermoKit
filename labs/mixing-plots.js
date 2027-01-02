@@ -147,21 +147,21 @@ const tens = v => v===0 ? "1" : v<0 ? String(+(10**v).toFixed(6)) : String(10**v
 const diffusion = {
   label:"Diffusion",
   chart(f) {
-    const {count,dims,stats:{spread}} = f, usable = !f.touched && !(even(f) && !solid(f)), D = solid(f) ? diffusivity(count,f.diameter,f.fill,dims):Infinity;
+    const {count,dims,stats:{spread,limit}} = f, usable = !f.touched && !(even(f) && !solid(f)), D = solid(f) ? diffusivity(count,f.diameter,f.fill,dims):Infinity;
     const clip = v => Math.log10(Math.max(1.0001e-4,v)), x = [Math.log10(.02),Math.log10(6)], y = [-4,-1];
     const frame = axes({x,y,xticks:[.03,.1,.3,1,3].map(Math.log10),yticks:[-4,-3,-2,-1],xtickLabel:v=>figures(10**v,1),ytickLabel:tens,
       xlabel:"Time (box crossings)",ylabel:"Mean square distance",title:"Distance from the start",value:spread.length ? "Now "+figures(spread.at(-1)[1]):"Play to begin"});
     const line = (g,colour,attr,hi=x[1]) => frame.curve(samples(x[0],hi,120,v=>clip(g(10**v))),colour,2.2,attr);
-    const edge = Math.log10(1/24), reached = Math.log10(Math.sqrt(.1));
+    const edge = Math.log10(limit), reached = Math.log10(Math.sqrt(.1));
     return frame.grid+frame.curve([[x[0],edge],[x[1],edge]],soft,2,dashed)+(f.touched ? "":line(t=>t*t,cold,dashed,reached))
       +(usable && !attracted(f) ? line(t=>between(wander(t,D)),ink):"")
       +spread.filter(([t,v])=>t>=.0199 && v>1e-4).map(([t,v])=>frame.dot(Math.min(x[1],Math.log10(t)),Math.min(y[1],Math.log10(v)),hot,5)).join("");
   },
   info(f) {
-    const {count,dims,stats:{spread}} = f, D = solid(f) ? Math.sqrt(heat(f))*diffusivity(count,f.diameter,f.fill,dims):0;
-    return {rows:[["Mean square distance",spread.length ? figures(spread.at(-1)[1]):"–"],["Limit set by the walls",figures(1/24)],...(solid(f) && !attracted(f) ? [["Diffusion coefficient expected",figures(D)]]:[])],
-      legend:[["This gas",hot],["Straight flight",cold],...(f.touched || attracted(f) || even(f) && !solid(f) ? []:[["Expected",ink]]),["Walls",soft]],
-      note:"How far the particles have gone up or down, squared and averaged, in box lengths. That is across the direction of mixing, where the gas is even from the start. It grows as t² while they fly straight"
+    const {count,dims,stats:{spread,limit}} = f, D = solid(f) ? Math.sqrt(heat(f))*diffusivity(count,f.diameter,f.fill,dims):0;
+    return {rows:[["Mean square distance",spread.length ? figures(spread.at(-1)[1]):"–"],["Limit set by the walls",figures(limit)],...(solid(f) && !attracted(f) ? [["Diffusion coefficient expected",figures(D)]]:[])],
+      legend:[["This gas",hot],...(f.touched ? []:[["Straight flight",cold]]),...(f.touched || attracted(f) || even(f) && !solid(f) ? []:[["Expected",ink]]),["Walls",soft]],
+      note:"How far the particles have gone up or down, squared and averaged, in box lengths. "+(f.touched ? "The limit set by the walls is for the places where they were at your last change. ":"That is across the direction of mixing, where the gas is even from the start. ")+"It grows as t² while they fly straight"
         +(solid(f) ? ", and as t once collisions turn them many times: that is diffusion. Use many particles to see both slopes. The walls end the growth. The curve joins Enskog's diffusion coefficient to straight flight, and is approximate."
           :". Without collisions it goes on until the walls end the growth. Turn on collisions with many particles and the slope changes to t, which is diffusion.")
         +(solid(f) && f.mode==="vacuum" ? " A gas that expands into a vacuum starts crowded, so it lags behind the curve at first.":"")};

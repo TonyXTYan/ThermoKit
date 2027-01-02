@@ -71,6 +71,9 @@ export function between(free,L=.5) {
   return L*L*(1/6-16/Math.PI**4*sum);
 }
 
+/** What the mean squared displacement comes to between those walls, from these places between 0 and 1. An even start gives L²/6. */
+export const farthest = (places,L=.5) => L*L*(1/12+places.reduce((s,v)=>s+(v-.5)**2,0)/places.length);
+
 /** log10 of the mean time between returns to the numbers on each side at the start, in crossing times, for points.
  * It is one over the rate at which the last particle crosses back. `flux` is half the mean speed along the box. */
 export function logReturn(mode,count,x,flux=1/Math.sqrt(2*Math.PI)) {
@@ -92,8 +95,8 @@ export function collect({count,x,rate,wait}) {
   const lo = Math.max(0,Math.floor(count*x-4.5*sigma)), many = Math.ceil((Math.min(count,Math.ceil(count*x+4.5*sigma))-lo+1)/width);
   let since, counts, samples, returns, watched, home, spread;
   const whole = n => Number.isSafeInteger(n) && n>=0;
-  const restart = t => {
-    since = t; counts = Array(many).fill(0); samples = returns = watched = 0; home = true; spread = [];
+  const restart = (t,at=true) => {
+    since = t; counts = Array(many).fill(0); samples = returns = watched = 0; home = at; spread = [];
   };
   restart(0);
   return {
