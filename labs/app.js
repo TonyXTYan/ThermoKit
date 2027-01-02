@@ -249,7 +249,7 @@ function present(plots, showPlot) {
   $("main").classList.toggle("stats", !!demo.stats);
   $("main").classList.toggle("inspect", !!demo.inspect);
   $("#loop").hidden = !hasPath() || !!run.recording;
-  $("#pace-choice").hidden = demo.name !== "stirling";
+  $("#pace").hidden = demo.name !== "stirling";
   showSpeed();
   const modes = labelModes(demo.name);
   $("#label-choice").hidden = !modes.length;

@@ -178,8 +178,8 @@ choose **Ideal cams** (`drive=wheel`) or **Pistons only** (`drive=pistons`).
 **Pancake** is a flat gamma engine that runs on a small difference in
 temperature. Try `#stirling?drive=pancake&warm=330` and lower the hot plate
 towards the cold one. The loop shrinks with the difference.
-**Playback speed**, in the settings, has ½×, 1× and 2×, and takes any number up
-to 216 in its box. That is the real speed of the engine.
+The speed beside **Repeat** has ½×, 1× and 2×, and takes any number up to 216
+in its box. That is the real speed of the engine.
 **Syringes** is the engine that students build from two glass syringes. Try
 `#stirling?drive=syringes&flame=650`.
 
