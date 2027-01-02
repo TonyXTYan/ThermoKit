@@ -10,13 +10,15 @@ import { fullness } from "../../js/joule-bed.js";
 import { read as unpack, write as pack } from "../../js/joule-file.js";
 import { LARGEST, POWERS, RUSHES, blow } from "./brush.js";
 import { Far } from "./far.js";
+import { choices } from "./choices.js";
 import { chart, label, marker } from "./graph.js";
 import { GLOWS, graphics } from "./graphics.js";
-import { INKS, act } from "./hands.js";
+import { INKS, act, already } from "./hands.js";
 import { WHY, lightFor } from "./light.js";
 import { Log, table } from "./log.js";
 import { Pace } from "./pace.js";
 import { dressing, halo, halves, paint, swatch } from "./draw.js";
+import { SHAPES, edge, region } from "./shapes.js";
 import { Steady } from "./steady.js";
 import { readings, stepped } from "./steps.js";
 import { tips } from "./tips.js";
@@ -31,18 +33,18 @@ const canvas = $("box"), ctx = canvas.getContext("2d"), graphs = { t: $("graph")
 const RATES = [1, 3, 10, 15, 20, 30, 60, 120, 240];
 const K = 273.15;
 
-const TOOLS = [["heat", "Heat", "#ff7a45"], ["cool", "Cool", "#58b7f0"], ["blow", "Pressure +", "#ffc46b"], ["suck", "Pressure −", "#9d8cf0"], ["t", "Thermo­meter", "#ff9b5c"], ["p", "Pressure sensor", "#5cc8f2"]];
+const TOOLS = [["heat", "Heat", "#ff7a45"], ["cool", "Cool", "#58b7f0"], ["blow", "Pressure +", "#ffc46b"], ["suck", "Pressure −", "#9d8cf0"], ["t", "Thermo­meter", "#ff9b5c"], ["p", "Pressure sensor", "#5cc8f2"], ["erase", "Eraser", "#f2a0b0"]];
 
 const asked = new URLSearchParams(location.search);
 let { name } = sceneOf(asked.get("scene"));
 /** What was chosen by hand in place of the scene's own. It holds until another scene comes. */
 let set = settings(asked, sceneOf(name));
-let look = "", ink = "heat", playing = true, run, sensors = [], logs = null, pointer = null, drawing = false, changed = false, past = [];
+let look = "", ink = "heat", form = "circle", playing = true, run, sensors = [], logs = null, pointer = null, drawing = false, changed = false, past = [];
 let panel, shape = "", place = { z: 1, x: 0, y: 0 }, picture, pixels, glowing, glowPixels, soft, backdrop = null, owed = 0, before = 0;
 /** The brushes that give or take as long as they are down, and which way. How strong each kind is, as a place in its list. */
 const GIVES = { heat: ["heat", 1], cool: ["heat", -1], blow: ["air", 1], suck: ["air", -1] }, STRENGTHS = { heat: POWERS, air: RUSHES }, strength = { heat: 2, air: 3 };
-/** How wide the brush is, in centimetres: one width for matter, one for heat and cold, and one for air. */
-const size = { matter: 4, heat: 4, air: 8 }, gives = () => Object.hasOwn(GIVES, ink), which = () => (gives() ? GIVES[ink][0] : "matter");
+/** How wide the brush is, in centimetres: one width for matter, one for heat and cold, and one for air. A rectangle is as high as `tall` says. */
+const size = { matter: 4, heat: 4, air: 8 }, tall = { matter: 2, heat: 2, air: 4 }, gives = () => Object.hasOwn(GIVES, ink), which = () => (gives() ? GIVES[ink][0] : "matter");
 const pace = new Pace();
 /** The box works in a thread of its own while it plays, where the browser has them. Otherwise, and until that thread is there, the page does the steps itself. */
 const far = new Far(thread());
@@ -193,7 +195,8 @@ function lagging() {
 function tell() {
   const { box } = run;
   clock();
-  $("size-now").textContent = `${size[which()]} cm`;
+  $("size-now").textContent = form === "fill" ? "all of it" : `${size[which()]} cm`;
+  $("tall-now").textContent = `${tall[which()]} cm`;
   if (gives()) { const it = STRENGTHS[which()][strength[which()]]; $("power-now").textContent = which() === "air" ? `${it / ATM} atm/s` : it < 1000 ? `${it} W` : `${it / 1000} kW`; }
   $("plate-now").textContent = Math.abs(box.platePower) < 500 && $("plate").max < 500 ? `${minus(String(box.platePower))} W` : `${minus(String(box.platePower / 1000))} kW`;
   $("load-now").textContent = `${((box.lids[0]?.load ?? 0) / ATM).toFixed(2)} atm`;
@@ -211,12 +214,12 @@ function square(e) {
   const r = canvas.getBoundingClientRect();
   return { x: ((e.clientX - r.left) / panel.zoom - place.x) / place.z, y: ((e.clientY - r.top) / panel.zoom - place.y) / place.z };
 }
-/** The brush, in squares. */
-const brushWidth = () => size[which()] * run.fine;
-function stroke(a, b) { hand({ do: "stroke", ink, a, b, width: brushWidth() }); changed = true; }
+/** The brush, in squares (shapes.js). */
+const brush = () => ({ shape: form, width: size[which()] * run.fine, height: (form === "rectangle" ? tall : size)[which()] * run.fine });
+function stroke(a, b) { hand({ do: "stroke", ink, a, b, ...brush() }); changed = true; }
 /** The brush that gives or takes heat or air, from where it last was to where it is. While the box stands still, each move of the hand gives a sixtieth of a second of it. */
-let heated = null, strokes = 0;
-const gun = () => (drawing && pointer && gives() ? { at: pointer, width: brushWidth(), power: GIVES[ink][1] * STRENGTHS[which()][strength[which()]], air: which() === "air", stroke: strokes } : null);
+let heated = null, strokes = 0, veil = null;
+const gun = () => (drawing && pointer && gives() ? { at: pointer, ...brush(), power: GIVES[ink][1] * STRENGTHS[which()][strength[which()]], air: which() === "air", stroke: strokes } : null);
 function blast(dt) {
   const it = gun();
   if (!it) return;
@@ -227,6 +230,8 @@ function blast(dt) {
 /** The brush goes down at a place, moves with or without drawing, and comes up. A finger, a mouse and the keys all do it through these, and only what put it down lifts it: `drawing` is "hand" or "keys". */
 function down(at, by) {
   if (drawing) return;
+  const gone = ink === "erase" && nearest(at, reach());
+  if (gone) { pointer = at; take(gone.id); say("Taken away. Undo brings it back."); return; }
   drawing = by;
   pointer = heated = at;
   strokes++;
@@ -236,7 +241,7 @@ function down(at, by) {
   if (!playing) read();
 }
 function along(to) {
-  if (drawing) { if (KINDS[ink]) { pointer = to; carry(); } else if (!gives()) stroke(pointer, to); }
+  if (drawing) { if (KINDS[ink]) { pointer = to; carry(); } else if (!gives() && form !== "fill") stroke(pointer, to); } // one press fills once
   pointer = to;
   if (!playing) { blast(1 / 60); draw(); read(); }
 }
@@ -258,7 +263,7 @@ canvas.addEventListener("keydown", (e) => {
   if (e.key !== "Enter" && !ARROWS[e.key]) return;
   e.preventDefault();
   const { w, h } = run.box, at = pointer ?? { x: (w >> 1) + 0.5, y: (h >> 1) + 0.5 };
-  if (e.key === "Enter") { down(at, "keys"); return; }
+  if (e.key === "Enter") { if (!e.repeat) down(at, "keys"); return; }
   const [x, y] = ARROWS[e.key].map((n) => n * (e.shiftKey ? 4 : 1)), inside = (n, most) => Math.max(0.5, Math.min(most - 0.5, n));
   along({ x: inside(at.x + x, w), y: inside(at.y + y, h) });
 });
@@ -421,11 +426,31 @@ function draw(whole = false) {
     const taken = marks.map(([, , x, y]) => ({ left: x - 9 * e, top: y - 9 * e, w: 18 * e, h: 18 * e }));
     for (const [it, n, x, y] of marks) taken.push(label(ctx, brief(it), n, x, y, e, light(), taken));
   }
-  for (const [it, n, x, y] of marks) marker(ctx, it.kind, n, x, y, e, light(), it.id === held?.id);
-  if (pointer && !KINDS[ink]) {
-    ctx.beginPath(); ctx.arc(left + pointer.x * q, top + pointer.y * q, Math.max(brushWidth() / 2, 0.5) * q, 0, 7);
-    ctx.lineWidth = d; ctx.strokeStyle = it.ink; ctx.stroke();
+  const aimed = ink === "erase" && pointer && !drawing ? nearest(pointer, reach()) : null; // what a press would take away
+  if (pointer && form === "fill" && !KINDS[ink] && !aimed && !(drawing && !gives())) reached({ left, top, wide, high, ink: it.ink });
+  for (const [it, n, x, y] of marks) marker(ctx, it.kind, n, x, y, e, light(), it.id === held?.id || it.id === aimed?.id);
+  if (pointer && !KINDS[ink] && !aimed && form !== "fill") {
+    const { width, height } = brush();
+    ctx.lineWidth = d; ctx.strokeStyle = it.ink;
+    ctx.beginPath();
+    if (form === "rectangle") ctx.rect(left + edge(pointer.x, width) * q, top + edge(pointer.y, height) * q, width * q, height * q);
+    else ctx.arc(left + pointer.x * q, top + pointer.y * q, Math.max(width / 2, 0.5) * q, 0, 7);
+    ctx.stroke();
   }
+}
+/** All that the brush would fill, a little paler or darker in the picture, or nothing where a press would change nothing. */
+function reached({ left, top, wide, high, ink: colour }) {
+  const { box } = run, found = region(box, pointer, !gives());
+  if (!found.length || (!gives() && already(box, ink, found[0]))) return;
+  const { ctx: c, canvas: sheet } = veil?.canvas.width === box.w && veil.canvas.height === box.h ? veil : (veil = new Sheet(box.w, box.h)), px = c.createImageData(box.w, box.h);
+  c.fillStyle = colour; c.fillRect(0, 0, 1, 1);
+  const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
+  for (const i of found) px.data.set([r, g, b, 44], 4 * ((Math.floor(i / box.W) - 1) * box.w + i % box.W - 1));
+  c.putImageData(px, 0, 0);
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(sheet, left, top, wide, high);
+  ctx.restore();
 }
 /** A picture of a scene for the window with all of them. */
 function still(sheet, { id }) {
@@ -460,7 +485,7 @@ function plot() {
 let last = 0;
 function read(force = true) {
   const { box } = run, now = performance.now();
-  const tip = $("here"), near = pointer && (held ? sensors.find((it) => it.id === held.id) : KINDS[ink] && nearest(pointer, reach()));
+  const tip = $("here"), near = pointer && (held ? sensors.find((it) => it.id === held.id) : (KINDS[ink] || (ink === "erase" && !drawing)) && nearest(pointer, reach()));
   if (pointer && !(drawing && !gives() && !KINDS[ink])) {
     const x = Math.max(0, Math.min(box.w - 1, Math.floor(pointer.x))), y = Math.max(0, Math.min(box.h - 1, Math.floor(pointer.y))), words = near ? `<b>${KINDS[near.kind].words} ${sensors.filter((it) => it.kind === near.kind).indexOf(near) + 1}</b>${reading(near)}` : describe(box.at(x, y));
     tip.hidden = !words;
@@ -635,22 +660,31 @@ const visit = (next) => { const was = past.length; open(next, fresh(set), true);
 const swatches = (rows, kind) => rows.map(([id, words, colour]) => `<button type="button" data-ink="${id}" data-tip="${kind}:${id}"><i style="background:${colour}"></i>${words}</button>`).join("");
 $("tools").innerHTML = swatches(TOOLS, "tool");
 $("palette").innerHTML = swatches(INKS.map(([id, words, kind, , melted]) => [id, words, { lava: "#ff7b2e", hotiron: "#e8502a", embers: "#e8502a", hydrogen: "#5c8fe0", wall: "var(--edge)" }[id] ?? (kind ? swatch(kind, !!melted && kind === WATER) : "transparent")]), "ink");
-for (const it of [$("tools"), $("palette")]) it.addEventListener("click", (e) => { const to = e.target.closest("[data-ink]"); if (to) { ink = to.dataset.ink; mark(); tell(); draw(); } });
+for (const it of [$("tools"), $("palette")]) it.addEventListener("click", (e) => { const to = e.target.closest("[data-ink]"); if (to) pick(to.dataset.ink); });
+function pick(next) { ink = next; mark(); tell(); draw(); }
 function mark() { for (const it of document.querySelectorAll("[data-ink]")) it.setAttribute("aria-pressed", String(it.dataset.ink === ink));
   $("size").max = LARGEST[which()]; $("size").value = size[which()]; // in this order, or the old limit would cut it off
+  $("tall").max = LARGEST[which()]; $("tall").value = tall[which()];
   $("about").textContent = inkLine(ink);
   $("for-power").hidden = !gives();
   if (gives()) $("power").value = strength[which()];
 }
-for (const kind of ["t", "p"]) $(`add-${kind}`).addEventListener("click", () => { // beside the last one, so that new ones don't hide each other
-  const last = sensors.filter((it) => it.kind === kind).at(-1), { w, h } = run.box;
-  if (add(kind, last ? { x: last.x + 6 * run.fine < w ? last.x + 6 * run.fine + 0.5 : 4.5 * run.fine, y: last.y } : { x: (w >> 1) + 0.5, y: h - 10.5 * run.fine }) !== null) { point(); draw(); read(); }
-});
+for (const kind of ["t", "p"]) $(`add-${kind}`).addEventListener("click", () => { pick(kind); say("Press in the box to put it there."); });
 $("labels").addEventListener("change", (e) => { set = settled(set, { labels: e.target.value || undefined }); draw(); });
 $("view").addEventListener("change", (e) => { look = e.target.value; draw(); });
 $("squares").addEventListener("change", (e) => { open(name, settled(set, { squares: e.target.value })); say("Started over. Undo brings the old one back."); });
 $("fine").addEventListener("change", (e) => { const fine = Number(e.target.value); open(name, settled(set, { fine, sensors: rescaled(set.sensors, fine / run.fine) })); say("Started over. Undo brings the old one back."); });
 $("refit").addEventListener("click", () => open());
+choices($("form"), { name: "form", label: "Shape", options: SHAPES, value: form, change: (to) => {
+  form = to;
+  const two = to === "rectangle";
+  $("for-tall").hidden = !two;
+  $("spans").classList.toggle("two", two);
+  $("size").disabled = to === "fill";
+  document.querySelector('label[for="size"]').textContent = two ? "Width" : "Brush";
+  tell(); draw();
+} });
+$("tall").addEventListener("input", (e) => { tall[which()] = Number(e.target.value); tell(); draw(); });
 $("size").addEventListener("input", (e) => { size[which()] = Number(e.target.value); tell(); draw(); });
 $("power").addEventListener("input", (e) => { strength[which()] = Number(e.target.value); tell(); });
 $("rate").addEventListener("input", (e) => { hand({ do: "rate", to: RATES[Number(e.target.value)] }); choose({ heat: run.box.heatRate }); tell(); });

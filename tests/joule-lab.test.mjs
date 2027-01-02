@@ -52,7 +52,7 @@ test("Undo and links keep the settings that belong to the box", () => {
 
 test("No function of the page is hidden by a number of the same name", () => { // nothing here runs the page, and one such name stopped it as soon as the pointer came over the box
   const code = readFileSync(new URL("../labs/joule-box/lab.js", import.meta.url), "utf8"), names = [...code.matchAll(/^(?:const (\w+) = \([^)]*\) =>|(?:async )?function (\w+))/gm)].map((it) => it[1] ?? it[2]);
-  assert.ok(names.includes("draw") && names.includes("brushWidth"));
+  assert.ok(names.includes("draw") && names.includes("brush"));
   const inside = code.split("\n").filter((line) => /^\s/.test(line)).flatMap((line) => [...line.matchAll(/\b(?:const|let) ([^;]*)/g)].flatMap(([, all]) => [...all.matchAll(/(?:^|, )(\w+)(?= =|,|$)/g)].map((it) => it[1])));
   assert.deepEqual(names.filter((it) => inside.includes(it)), []);
 });

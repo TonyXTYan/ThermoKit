@@ -13,7 +13,7 @@ const read = (name) => readFileSync(new URL(`../labs/joule-box/${name}`, import.
 const TOOLS = [...read("lab.js").matchAll(/\["(\w+)", "([^"]+)", "#\w+"\]/g)].map(([, id, words]) => [id, words]);
 
 test("Every tool and material explains itself in a sentence or two", () => {
-  assert.equal(TOOLS.length, 6);
+  assert.equal(TOOLS.length, 7);
   assert.deepEqual(Object.keys(TOOL_WORDS).sort(), TOOLS.map(([id]) => id).sort());
   assert.deepEqual(Object.keys(INK_WORDS).sort(), INKS.map(([id]) => id).sort());
   for (const [kind, all] of [["tool", TOOLS], ["ink", INKS]]) for (const [id, words] of all) {
@@ -27,9 +27,9 @@ test("Every tool and material explains itself in a sentence or two", () => {
   assert.equal(explain("ink:toString"), undefined);
 });
 test("Every setting on the page has words, and no words are for a setting that isn't there", () => {
-  const page = read("page.html") + read("graphics.js"), panel = readFileSync(new URL("../js/lab-panel/panel.js", import.meta.url), "utf8");
+  const page = read("page.html") + read("graphics.js") + read("lab.js"), panel = readFileSync(new URL("../js/lab-panel/panel.js", import.meta.url), "utf8");
   const labels = [...page.matchAll(/<label for="\w+">([^<]+)<\/label>/g), ...page.matchAll(/label: "([^"]+)"/g), ...panel.matchAll(/= menu\('\w+', '(\w+)'/g)].map(([, it]) => it);
-  assert.ok(labels.length >= 18, labels.join());
+  assert.ok(labels.length >= 20, labels.join());
   assert.deepEqual([...new Set(labels)].sort(), Object.keys(SETTING_WORDS).sort());
 });
 

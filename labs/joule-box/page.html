@@ -1,6 +1,6 @@
 <section class="demo lab-bench" id="lab" data-ready="no">
   <div class="stage">
-    <canvas id="box" tabindex="0" role="img" aria-label="A box of squares with the scene in it. Draw in it with the chosen material: the arrow keys move the brush, and Enter holds it down. With a sensor as the tool, Enter puts one there or picks up the one that is there, and Delete takes it away."></canvas>
+    <canvas id="box" tabindex="0" role="img" aria-label="A box of squares with the scene in it. Draw in it with the chosen material: the arrow keys move the brush, and Enter holds it down. With a sensor as the tool, Enter puts one there or picks up the one that is there, and Delete takes it away. The eraser takes it away too."></canvas>
     <output id="here" aria-live="off" hidden></output>
     <p id="slow" hidden></p>
     <output id="meter" aria-live="off" hidden></output>
@@ -9,7 +9,11 @@
     <div data-part="scene"><p id="try"></p></div>
     <div data-part="tools">
       <div class="tools" id="tools" role="toolbar" aria-label="Tools"></div>
-      <div class="control"><label for="size">Brush</label><output id="size-now"></output><input id="size" type="range" min="1" max="12" step="1" value="4"></div>
+      <div id="form" data-tip="setting:Shape"></div>
+      <div class="spans" id="spans">
+        <div class="control"><label for="size">Brush</label><output id="size-now"></output><input id="size" type="range" min="1" max="12" step="1" value="4"></div>
+        <div class="control" id="for-tall" hidden><label for="tall">Height</label><output id="tall-now"></output><input id="tall" type="range" min="1" max="12" step="1" value="4"></div>
+      </div>
       <div class="control" id="for-power"><label for="power">Strength</label><output id="power-now"></output><input id="power" type="range" min="0" max="5" step="1" value="2"></div>
       <div class="tools" id="palette" role="toolbar" aria-label="Draw with"></div>
       <p id="about" role="status"></p>
@@ -49,11 +53,11 @@
       </details>
     </div>
     <div data-part="readings">
-      <h3>Thermometers <button type="button" id="add-t" title="Another thermometer in the box">Add one</button></h3>
+      <h3>Thermometers <button type="button" id="add-t" data-ink="t" title="Picks the thermometer. Press in the box to put it there">Add one</button></h3>
       <canvas id="graph" role="img" aria-label="Temperature against time for each thermometer"></canvas>
       <ul id="list-t" class="sensors"></ul>
       <p id="foreseen"></p>
-      <h3>Pressure sensors <button type="button" id="add-p" title="Another pressure sensor in the box">Add one</button></h3>
+      <h3>Pressure sensors <button type="button" id="add-p" data-ink="p" title="Picks the pressure sensor. Press in the box to put it there">Add one</button></h3>
       <canvas id="graph-p" role="img" aria-label="Pressure against time for each pressure sensor"></canvas>
       <ul id="list-p" class="sensors"></ul>
       <button type="button" id="log" title="All readings since the start, as a file with commas between the columns">Save the log as a table</button>
