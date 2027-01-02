@@ -180,7 +180,7 @@ export function balance(demo, { path, gas: s, t }) {
     detail: row("Through turbines", pct(path.through / path.feed)),
     rows: row("Turbine exhaust",flowRate(path.through)) + row("Direct to chamber",flowRate(path.direct))
       + row("Out of nozzle",flowRate(path.feed)),
-    note: "All turbine exhaust enters the main chamber. Dashed lines are shafts that drive the pumps.",
+    note: "All turbine exhaust enters the main chamber. The turbines drive the pumps through their shafts.",
   };
   if (demo.name === "ramjet") {
     const initial = path.states[0];

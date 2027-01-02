@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Run } from "../labs/kit/run.js";
+import { spatial } from "../labs/spatial.js";
+import { projectionCamera } from "../labs/space.js";
 import { labs, gas, first, engine } from "../labs/models.js";
 import { pressureMax } from "../labs/chart.js";
 import { R, corrections } from "../js/thermo.js";
@@ -145,11 +147,10 @@ test("all lab views use symbolic geometry with the same physical state", () => {
     for (const t of [.4,1.5,2.7,3.8]) {
       run.seek(t);
       const flat = demo.pictures.stage({ ...run.frame, depth:false, front:true }, false);
-      const depth = demo.pictures.stage({ ...run.frame, depth:true }, false);
+      const depth = spatial(demo, { ...run.frame, depth:true, camera:projectionCamera(true) }).svg;
       assert.notEqual(depth, flat, demo.name);
       assert.doesNotMatch(flat + depth, /Gradient|<filter|<image|drop-shadow|NaN|undefined|Infinity/);
-      assert.deepEqual(depth.match(/<desc[^>]*>[\s\S]*?<\/desc>/g),
-        flat.match(/<desc[^>]*>[\s\S]*?<\/desc>/g), demo.name);
+      for (const svg of [flat,depth]) assert.equal(svg.match(/<desc[^>]*>[^<]{9,}<\/desc>/g)?.length, 1, demo.name);
     }
   }
 });

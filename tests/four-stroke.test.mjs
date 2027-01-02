@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fourStroke } from "../js/four-stroke.js";
 import { sliderCrank } from "../labs/slider-crank.js";
-import { fourStrokeStage } from "../labs/four-stroke.js";
+import { labs } from "../labs/models.js";
 import { fourStrokePlot } from "../labs/four-stroke-plot.js";
 
 const close = (a,b,tol=1e-8) => assert.ok(Math.abs(a-b)<tol,a+" versus "+b);
@@ -85,8 +85,8 @@ test("spark and delayed diesel ignition follow the chosen advance on the stage a
     close(p.at((p.start+p.duration/2)/180).Q,p.heat/2);
     close(p.at(p.finish/180).Q,p.heat);
     assert.ok(p.at(p.start/180).burning && !p.at(p.finish/180).burning);
-    const frame={path:p, gas:start, depth:true};
-    const svg=fourStrokeStage(frame);
+    const frame={path:p, gas:start};
+    const svg=labs.find(d => d.name==="four-stroke").pictures.stage({...frame,t,leg:1});
     assert.match(svg, /class="ignition"/);
     assert.ok(svg.includes(cycle==="petrol" ? 'class="spark-plug"' : 'class="injector"'));
     assert.ok(fourStrokePlot(frame,"timing").includes("at "+(360-advance)+"°"));

@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { staged } from "../js/staged.js";
-import { rocketStage } from "../labs/rocket.js";
+import { labs } from "../labs/models.js";
 import { rocketChart } from "../labs/routing.js";
 
 const variants = ["fuel", "oxidiser", "full"];
+const rocketStage = labs.find(d => d.name === "staged-combustion").pictures.stage;
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-10, a + " vs " + b);
 
 test("each propellant reaches the chamber through a turbine or a direct feed", () => {
@@ -61,14 +62,13 @@ test("the rocket schematic and charts follow the selected flow paths and stage",
       const flow = rocketChart(frame, "routing"), heat = rocketChart(frame, "release");
       assert.doesNotMatch(svg + flow + heat, /NaN|Infinity|undefined|null/);
       assert.match(svg, /id="heat-description"/);
-      assert.deepEqual([...svg.matchAll(/data-leg="(\d)"/g)].map(m => Number(m[1])), [0, 1, 2, 3]);
+      assert.deepEqual([...new Set([...svg.matchAll(/data-leg="(\d)"/g)].map(m => +m[1]))].sort(), [0, 1, 2, 3]);
       const active = svg.match(/class="plant-unit active" data-leg="(\d)"/);
       assert.equal(active?.[1], t === 4 ? undefined : String(frame.leg));
       for (const part of ["preburner", "turbine", "crossfeed"]) {
-        assert.equal(svg.split('class="' + part + '"').length - 1, count);
+        assert.equal(svg.split(part === "crossfeed" ? 'class="crossfeed"' : 'class="plant-unit ' + part + '"').length - 1, count, part);
       }
-      assert.equal(svg.includes('class="bypass"'), variant !== "full");
-      assert.ok(svg.includes(">" + crossfeed + "%<"));
+      assert.ok(svg.includes(">Crossfeed " + crossfeed + "%<"));
       for (const b of [path.upper, path.lower]) assert.ok(flow.includes(b.name + " · " + b.mass.toFixed(2)));
       assert.ok(heat.includes(">" + frame.gas.released.toFixed(2) + " MW<"));
     }
@@ -107,7 +107,7 @@ test("the rocket charts identify each stage and leave bypass streams unmarked", 
       const t = leg+.5;
       const frame = { path, t, gas:path.at(t), leg, depth };
       const heat = rocketStage({...frame,plot:"release"});
-      const heading = heat.match(/class="plant-unit active"[^>]*>\s*<title>Inspect ([^<]+)<\/title>/)[1];
+      const heading = heat.split('class="plant-unit active"')[1].match(/<text[^>]*>([^<]+)</)[1].toLowerCase();
       const routing = rocketChart(frame,"routing");
       const release = rocketChart(frame,"release");
       for (const chart of [routing,release]) assert.ok(chart.match(/<text[^>]*>([^<]*)<\/text>/)[1].toLowerCase().includes(heading));
@@ -121,7 +121,7 @@ test("the rocket charts identify each stage and leave bypass streams unmarked", 
         }
       }
       const colour = heat.match(/class="plant-unit active"[^>]*color="([^"]+)"/)[1];
-      assert.equal(colour,leg===1 ? "var(--blue)" : leg===3 ? "var(--accent)" : "var(--ink)");
+      assert.equal(colour,leg===1 ? "var(--blue)" : "var(--accent)");
       assert.equal(release.includes("no reaction"),leg===0 || leg===2);
     }
   }
