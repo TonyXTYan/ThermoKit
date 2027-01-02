@@ -24,8 +24,8 @@ function backdrop(path) {
     </g>
     <path d="M${left} ${top}V${base}H${right}" fill="none" stroke="var(--edge)"/>
     <g fill="none" stroke-width="3" stroke-linejoin="round">
-      <path class="displacer-travel" d="M${curve("displacer")}" stroke="var(--accent)"><title>Hot displacer</title></path>
-      <path class="power-travel" d="M${curve("power")}" stroke="var(--blue)" stroke-dasharray="9 5"><title>Cold power piston</title></path>
+      <path class="displacer-travel" d="M${curve("displacer")}" stroke="var(--accent)"><title>${path.drive==="syringes" ? "Hot piston" : "Hot displacer"}</title></path>
+      <path class="power-travel" d="M${curve("power")}" stroke="var(--blue)" stroke-dasharray="9 5"><title>${path.drive==="syringes" ? "Cold piston" : "Cold power piston"}</title></path>
     </g>`;
 }
 
@@ -37,7 +37,7 @@ export function strokeChart({ path, gas }) {
   // The diamond's tips remain visible when the two markers coincide.
   return `${phase}<g fill="var(--ink)" font-size="19" font-weight="500">
       ${text(18, 25, `Shaft ${Math.round(gas.angle * 180 / Math.PI)}°`, "start")}
-      ${text(right, 25, `Displacer lead ${path.lead}°`, "end")}
+      ${text(right, 25, `${path.drive==="syringes" ? "Hot piston" : "Displacer"} lead ${path.lead}°`, "end")}
     </g>${plots.get(path)}
     <path d="M${X} ${top}V${base}" stroke="var(--soft)" stroke-dasharray="5 4" stroke-width="1.6"/>
     <g stroke="var(--paper)" stroke-width="2" stroke-linejoin="round">

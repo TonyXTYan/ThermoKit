@@ -12,7 +12,9 @@ export function runningGear(c, {flat,rim,throwRadius:r,spin,inertia,ground,hub,s
   const rod = (a,b,tone) => line([a,b],paper,9*k)+line([a,b],ink,6.4*k)+line([a,b],tone,2.6*k);
   const inner = innerRadius(rim,inertia);
   const band = y => line([...circle([0,y,0],1,rim),...circle([0,y,0],1,inner)],ink,1.4,soft,'class="wheel-rim" fill-rule="evenodd"');
-  const wheel = `<g class="flywheel">${flat ? "" : `<g class="rim-depth">${[-9,-6,-3].map(y => band(y).replace("wheel-rim","wheel-side")).join("")}</g>`}
+  // Seen edge on, the wheel is a solid strip. The index still passes along it.
+  const strip = Math.abs(c.eye[1])<.05 ? tube([0,-9,0],[0,0,0],1,rim,rim,ink,soft,1)+(a => line([[...a.slice(0,1),-9,a[2]],a],hot,5*k))(at(spin,rim)) : "";
+  const wheel = strip ? `<g class="flywheel">${strip}${tube([0,-2,0],[0,4,0],1,hub,hub,ink,wall,1)}</g>` : `<g class="flywheel">${flat ? "" : `<g class="rim-depth">${[-9,-6,-3].map(y => band(y).replace("wheel-rim","wheel-side")).join("")}</g>`}
     ${repeat(6,i => line([[0,0,0],at(spin+i*turn/6,inner+1)],ink,6*k)+line([[0,0,0],at(spin+i*turn/6,inner+1)],wall,3.6*k))}${band(0)}
     ${line([at(spin-.1,inner),at(spin-.1,rim),at(spin+.1,rim),at(spin+.1,inner)],"none",0,hot)}
     ${tube([0,-2,0],[0,4,0],1,hub,hub,ink,wall,1)}${ring([0,4,0],1,hub,ink,1.6,wall)}</g>`;
@@ -33,10 +35,12 @@ export function runningGear(c, {flat,rim,throwRadius:r,spin,inertia,ground,hub,s
 }
 
 // A name beside the picture with a line to its part.
-export function callout(c,x,y,name,point) {
-  const [u,v] = c.pt(point), side = x<255 ? 1 : -1;
+// The line starts beside the name, or under or over it where `from` says so.
+export function callout(c,x,y,name,point,from) {
+  const [u,v] = c.pt(point), side = x<255 ? 1 : -1, wide = name.length*8.6;
+  const start = from ? [x+side*wide/2,from==="below" ? y+6 : y-17] : [x+side*(wide+9),y-5];
   return `<g pointer-events="none">${label(x,y,name,soft,17,side>0 ? "start" : "end")}
-    <path d="M${x+side*(name.length*8.6+9)} ${y-5}L${u} ${v}" fill="none" stroke="${soft}" stroke-width="1.5" stroke-dasharray="3 4"/>${c.pin(point,3)}</g>`;
+    <path d="M${start.join(" ")}L${u} ${v}" fill="none" stroke="${soft}" stroke-width="1.5" stroke-dasharray="3 4"/>${c.pin(point,3)}</g>`;
 }
 // The same drawing for the page, which has no camera in Flat.
 export function stageOf(space,frame) {

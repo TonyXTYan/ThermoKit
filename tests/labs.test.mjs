@@ -36,8 +36,8 @@ function checkCycle({ demo, frame, params }, math, info, summary, label) {
   } else {
     assert.ok(demo.phases[leg], label);
     assert.ok(Math.abs(Number(math.readings[1][2]) - T) < .05001, label);
-    // The pancake engine shows what its whole charge does, in mJ.
-    const shown = x => path.drive === "pancake" ? (1000 * path.charge * Math.abs(x)).toFixed(1) + " mJ" : Math.abs(x).toFixed(1) + " kJ/kg";
+    // The two small engines show what their whole charge does, in mJ.
+    const shown = x => path.charge < 1 ? (1000 * path.charge * Math.abs(x)).toFixed(1) + " mJ" : Math.abs(x).toFixed(1) + " kJ/kg";
     assert.ok(info.rows.includes(shown(delta)), label);
     const result = demo.name === "refrigeration"
       ? ((params.task === "heating" ? path.rejected : path.heat) / -path.W).toFixed(2)

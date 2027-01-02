@@ -2,10 +2,12 @@ import { choice, range } from "./kit/define.js";
 import { fourStroke } from "../js/four-stroke.js";
 import { fourStrokeStage } from "./four-stroke.js";
 import { fourStrokePlot } from "./four-stroke-plot.js";
-import { gammaStirling, cranked } from "../js/gamma.js";
+import { gammaStirling, cranked, tabletop } from "../js/gamma.js";
 import { gammaStage } from "./gamma.js";
 import { pancakeStirling, pancakeLimits } from "../js/pancake.js";
 import { pancakeStage } from "./pancake.js";
+import { syringeStirling, syringeLimits } from "../js/syringes.js";
+import { syringeStage } from "./syringes.js";
 import { strokeChart } from "./gamma-plot.js";
 import { stirlingDrive } from "../js/stirling.js";
 import { flywheelChart } from "./flywheel.js";
@@ -53,21 +55,24 @@ export const systems = [
     name: "stirling", tab: "Stirling", title: "Stirling engine", fluid: "Ideal air",
     line: "Watch the regenerator store heat as the air cools, then return it on the next heating stroke.",
     phases: ["Expand", "Cool", "Compress", "Heat"], plots: ["pv", "ts", "strokes", "flywheel"],
-    calculate: params => params.drive === "pancake" ? pancakeStirling(params) : params.drive === "gamma" ? gammaStirling(params) : stirlingDrive(params),
+    calculate: params => ({gamma:gammaStirling, pancake:pancakeStirling, syringes:syringeStirling}[params.drive] ?? stirlingDrive)(params),
     pictures: {
-      stage: frame => frame.path.drive === "pancake" ? pancakeStage(frame) : frame.path.drive === "gamma" ? gammaStage(frame) : stirlingStage(frame),
+      stage: frame => ({gamma:gammaStage, pancake:pancakeStage, syringes:syringeStage}[frame.path.drive] ?? stirlingStage)(frame),
       chart: (frame, plot) => plot === "flywheel" ? flywheelChart(frame)
         : plot === "strokes" && cranked(frame.path.drive) ? strokeChart(frame) : processPlot(frame, plot),
     },
     params: {
-      drive: choice("Drive", [["gamma","Gamma crank"],["pancake","Pancake"],["wheel","Ideal cams"],["pistons","Pistons only"]], "gamma"),
+      drive: choice("Drive", [["gamma","Gamma crank"],["pancake","Pancake"],["syringes","Syringes"],["wheel","Ideal cams"],["pistons","Pistons only"]], "gamma"),
       lead: range("Displacer lead", [60,120,1], 90, { unit:"°", when: p => cranked(p.drive) }),
       inertia: range("Flywheel inertia", [.04,.20,.01], .08, { unit: "kg·m²", when: p => p.drive === "gamma" || p.drive === "wheel" }),
       disc: range("Flywheel inertia", [...pancakeLimits.inertia,.1], 4, { unit: "kg·cm²", when: p => p.drive === "pancake" }),
       warm: range("Hot plate", [...pancakeLimits.hot,1], 360, { unit:"K", when: p => p.drive === "pancake" }),
       cool: range("Cold plate", [...pancakeLimits.cold,1], 293, { unit:"K", when: p => p.drive === "pancake" }),
-      hot: range("Hot reservoir", [500,1500,10], 900, { unit:"K", when: p => p.drive !== "pancake" }),
-      cold: range("Cold reservoir", [250,450,5], 300, { unit:"K", when: p => p.drive !== "pancake" }),
+      lid: range("Flywheel inertia", [...syringeLimits.inertia,.1], 6, { unit: "kg·cm²", when: p => p.drive === "syringes" }),
+      flame: range("Hot syringe", [...syringeLimits.hot,5], 550, { unit:"K", when: p => p.drive === "syringes" }),
+      shade: range("Cold syringe", [...syringeLimits.cold,1], 305, { unit:"K", when: p => p.drive === "syringes" }),
+      hot: range("Hot reservoir", [500,1500,10], 900, { unit:"K", when: p => !tabletop(p.drive) }),
+      cold: range("Cold reservoir", [250,450,5], 300, { unit:"K", when: p => !tabletop(p.drive) }),
       ratio: range("Expansion ratio", [1.2,4,.1], 2, { unit:"×", when: p => !cranked(p.drive) }),
       regeneration: control("Heat recovered", 0, 100, 1, 80, "%"),
     },

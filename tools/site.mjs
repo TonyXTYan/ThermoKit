@@ -29,7 +29,7 @@ export const FILES = {
   "ideal-gas": ["js/thermo.js"], "first-law": ["js/thermo.js"], carnot: ["js/thermo.js"],
   temperature: ["labs/temperature.js", "js/contact.js", "labs/contact.js", "labs/contact-plot.js"],
   engines: ["js/engine.js", "labs/crank.js", "labs/machine.js"], "four-stroke": ["js/four-stroke.js", "labs/four-stroke.js", "labs/four-stroke-plot.js"],
-  stirling: ["js/stirling.js", "labs/stirling.js", "js/gamma.js", "labs/gamma.js", "labs/gamma-plot.js", "js/pancake.js", "labs/pancake.js"],
+  stirling: ["js/stirling.js", "labs/stirling.js", "js/gamma.js", "labs/gamma.js", "labs/gamma-plot.js", "js/pancake.js", "labs/pancake.js", "js/open-engine.js", "js/syringes.js", "labs/syringes.js", "labs/running-gear.js"],
   brayton: ["js/brayton.js", "labs/plant.js"], rankine: ["js/fluids.js", "labs/plant.js"], refrigeration: ["js/fluids.js", "labs/plant.js"],
   combustion: ["labs/combustion.js"], ramjet: ["js/ramjet.js", "labs/ramjet.js"], "staged-combustion": ["js/staged.js", "labs/rocket.js", "labs/rocket-section.js", "labs/routing.js"],
   vortex: ["js/vortex.js", "labs/vortex.js", "labs/separation.js"], quantum: ["js/quantum.js", "js/quantum-modes.js", "labs/quantum.js"],

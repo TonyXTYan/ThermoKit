@@ -171,6 +171,8 @@ choose **Ideal cams** (`drive=wheel`) or **Pistons only** (`drive=pistons`).
 **Pancake** is a flat gamma engine that runs on a small difference in
 temperature. Try `#stirling?drive=pancake&warm=330` and lower the hot plate
 towards the cold one. The loop shrinks with the difference.
+**Syringes** is the engine that students build from two glass syringes. Try
+`#stirling?drive=syringes&flame=650`.
 
 The gamma flywheel still turns the crank when you drag its rim with
 **Rotate** enabled. Drag away from the wheel to move the camera.
@@ -571,6 +573,13 @@ would leave it. The room pushes on the back of the power piston at p₀ = 101.32
 gets `m(∫P dv − p₀ Δv)`, which over a whole turn is the same net work. The
 wheel starts at 300 rpm. Each space stays at the temperature of its plate. A
 real engine falls far short of that, because the air has little time to take in heat.
+
+**Syringes.** The [two-syringe engine](js/syringes.js) is an alpha engine, where
+both pistons change the volume: `v = vₕ + v꜀` with `vₕ = A + Sxₕ` and
+`v꜀ = B + Sx꜀`. The hot piston uses θ + φ/2 and the cold one θ − φ/2 for a lead φ. Pressure,
+heat and work follow from the same equations. One drawing unit is 0.5 mm. The bores have a
+radius of 15 units, both strokes are 40 and both rods 90. The tube and the steel wool
+count as cold volume. Here too the mean pressure over a turn is that of the room.
 
 **Ideal cams and Pistons only.** Ideal air expands isothermally at Tₕ and compresses isothermally at T꜀.
 Each isotherm contributes `w = RT ln(v₂/v₁)` per kilogram. The

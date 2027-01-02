@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { pancakeStirling, pancake, pancakeLimits } from "../js/pancake.js";
-import { pancakeSpace, pancakeStage } from "../labs/pancake.js";
+import { pancakeSpace, pancakeStage, plateAt } from "../labs/pancake.js";
 import { cameraState } from "../labs/space.js";
 
 const close = (a,b,tolerance=1e-9) => assert.ok(Math.abs(a-b)<=tolerance*Math.max(1,Math.abs(b)), `${a} and ${b}`);
@@ -77,8 +77,10 @@ test("one drawing serves every view, and both rods end on the crank", () => {
       for (const camera of views) {
         const {model,notes,c} = pancakeSpace({...frame,camera});
         assert.doesNotMatch(model+notes,/NaN|undefined|Infinity/);
-        for (const part of ["pancake-chamber","regenerator","power-cylinder","transfer-duct","flywheel","wheel-handle"]) assert.ok(model.includes(part),part);
-        assert.equal(c.hit(...c.pt([20,0,-15]),1,0)?.every((x,j) => Math.abs(x-[20,0,-15][j])<.05) ?? true,true);
+        for (const part of ["pancake-chamber","regenerator","power-cylinder","transfer-duct","flywheel"]) assert.ok(model.includes(part),part);
+        // Flat sees the wheel edge on, so there is nothing to turn.
+        assert.equal(model.includes("wheel-handle"),!!camera);
+        if (camera) assert.equal(c.hit(...c.pt([20,0,-15]),1,0)?.every((x,j) => Math.abs(x-[20,0,-15][j])<.05) ?? true,true);
       }
       // The wrist, the pin and the shaft make a triangle with the real rod lengths.
       const a = Math.PI/2+gas.angle, d = a+lead*Math.PI/180, {radius:r,powerRod:L,displacerRod:D} = pancake;
@@ -89,4 +91,15 @@ test("one drawing serves every view, and both rods end on the crank", () => {
       assert.match(pancakeStage(frame),/Pancake Stirling engine/);
     }
   }
+});
+
+test("the displacer rod is in the middle of the plate and the power cylinder near its edge", () => {
+  const path = pancakeStirling(), {c,model} = pancakeSpace({path,gas:path.at(1)});
+  // In Flat the plate spans the picture. Find the centre line of the cylinder on it.
+  const plate = [[0,plateAt.middle-pancake.chamber,pancake.top],[0,plateAt.middle+pancake.chamber,pancake.top]].map(c.pt);
+  const [left,right] = plate.map(p => p[0]), at = y => (c.pt([0,y,0])[0]-left)/(right-left);
+  close(at(plateAt.middle),.5,1e-3);
+  assert.ok(at(plateAt.front)>.8 && at(plateAt.front+pancake.bore)<1);
+  assert.ok(plateAt.middle<plateAt.standY && plateAt.standY<0 && plateAt.front-pancake.bore>4);
+  assert.doesNotMatch(model,/NaN/);
 });

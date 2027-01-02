@@ -18,8 +18,10 @@ const horizontal = { drive:"gamma", radius, powerRod, displacerRod, swept, power
   hotDead:swept*hotGap/(2*radius), coldDead:swept*coldGap/(2*radius),
   powerHead:powerSweep*powerGap/(2*radius), duct:powerSweep*duct/(2*radius),
   charge:1, rpm:900, outside:0, light:.04 };
-// Both gamma drives have two sliders on one crankshaft.
-export const cranked = drive => drive === "gamma" || drive === "pancake";
+// Three drives have two sliders on one crankshaft. Two of them are small
+// engines that run in the open, with the air of the room behind the pistons.
+export const tabletop = drive => drive === "pancake" || drive === "syringes";
+export const cranked = drive => drive === "gamma" || tabletop(drive);
 
 function slider(theta, length, r) {
   // Positive travel is towards the wheel. x = pin x minus the
@@ -47,25 +49,29 @@ export function gammaStirling({hot=900, cold=300, lead=90, inertia=.08, regenera
   return gammaCycle(horizontal,{hot,cold,lead,inertia,regeneration},{hot:[500,1500],cold:[250,450],inertia:[.04,.2]});
 }
 
-// The cycle of any isothermal gamma engine with these two sliders.
+// The cycle of any isothermal engine with these two sliders. A displacer only
+// moves air from one space to the other. In an alpha engine both pistons are
+// sealed, so each changes the total. Its shaft angle starts at the smallest
+// volume, halfway between the two cranks.
 export function gammaCycle(engine, {hot,cold,lead,inertia,regeneration}, limits) {
-  const { radius:r, powerRod, displacerRod, swept, powerSweep, hotDead, coldDead, powerHead, charge, rpm:rpm0, outside } = engine;
+  const { radius:r, powerRod, displacerRod, swept, powerSweep, hotDead, coldDead, powerHead, charge, rpm:rpm0, outside, alpha=false } = engine;
   for (const [value,lo,hi,name] of [[hot,...limits.hot,"Hot reservoir"],[cold,...limits.cold,"Cold reservoir"],
     [lead,60,120,"Crank lead"],[inertia,...limits.inertia,"Inertia"],[regeneration,0,100,"Regeneration"]]) {
     if (!Number.isFinite(value) || value<lo || value>hi) throw new RangeError(name+" out of range");
   }
   const phase = lead*turn/360, epsilon = regeneration/100;
-  const vMin = swept+hotDead+coldDead+powerHead+engine.duct;
+  const lag = alpha ? phase/2 : 0;
+  const volumeAt = (power,displacer) => (alpha ? swept*displacer : swept)+hotDead+coldDead+powerHead+engine.duct+powerSweep*power;
   function state(theta) {
-    const [power,dp] = slider(theta,powerRod,r);
-    const [displacer,dd] = slider(theta+phase,displacerRod,r);
-    const v = vMin+powerSweep*power, vHot = swept*displacer+hotDead, vCold = v-vHot;
+    const [power,dp] = slider(theta-lag,powerRod,r);
+    const [displacer,dd] = slider(theta+phase-lag,displacerRod,r);
+    const v = volumeAt(power,displacer), vHot = swept*displacer+hotDead, vCold = v-vHot;
     const P = R/(vHot/hot + vCold/cold);
     const hotMass = P*vHot/(R*hot);
     // The cold port carries the change in gas mass inside the power bore.
     const powerMass = P*(powerSweep*power+powerHead)/(R*cold);
     const T = cold+(hot-cold)*hotMass; // mass-weighted mean
-    const dv = powerSweep*dp, dh = swept*dd;
+    const dh = swept*dd, dv = powerSweep*dp+(alpha ? dh : 0);
     const flow = hot*cold*(dh*v-vHot*dv)/(cold*vHot+hot*vCold)**2;
     return {power,displacer,v,powerFlow:powerSweep*dp,vHot,vCold,P,T,hotMass,powerMass,flow,u:cv*T,h:cp*T,
       workRate:P*dv, hotRate:P*dh, quality:null, phase:"Air"};
@@ -136,6 +142,6 @@ export function gammaCycle(engine, {hot,cold,lead,inertia,regeneration}, limits)
   }
   return { cycle:"stirling", drive:engine.drive, light:engine.light, charge, hot, cold, lead, inertia, regeneration, torque, at,
     states:[0,1,2,3,4].map(at), kinds:["expansion","expansion","compression","compression"],
-    minRpm,maxRpm, vMin, vMax:vMin+powerSweep, capacity:transfer*(high-low),
+    minRpm,maxRpm, vMin:first.v, vMax:state(Math.PI).v, capacity:transfer*(high-low),
     W, Q:W, heat, rejected:heat-W, efficiency:W/heat, carnot };
 }

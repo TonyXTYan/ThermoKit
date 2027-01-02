@@ -24,7 +24,7 @@ import { equation, substitution, variables, coefficients } from "./equation.js";
 import { units } from "./units.js";
 import { guide, credits } from "./guide.js";
 import { cameraState, projectionCamera } from "./space.js";
-import { cranked } from "../js/gamma.js";
+import { cranked, tabletop } from "../js/gamma.js";
 import { spatial } from "./spatial.js";
 
 const $ = selector => document.querySelector(selector);
@@ -416,7 +416,8 @@ function syncControls() {
     for (const choice of document.querySelectorAll("#drive button")) {
       choice.setAttribute("aria-pressed",choice.value === p.drive);
     }
-    $("#line").textContent = p.drive === "pancake" ? "A hot drink can run this one. The wide displacer moves the air between the plates, and the small piston turns the wheel." : gamma ? "Both rods turn one flywheel. Drag it to compare the displacer and the power piston." : demo.line;
+    $("#lead-control label").textContent = p.drive === "syringes" ? "Hot piston lead" : "Displacer lead";
+    $("#line").textContent = p.drive === "syringes" ? "Two glass syringes, a tube with steel wool in it and a wheel. Heat one syringe and the air turns the crank." : p.drive === "pancake" ? "A hot drink can run this one. The wide displacer moves the air between the plates, and the small piston turns the wheel." : gamma ? "Both rods turn one flywheel. Drag it to compare the displacer and the power piston." : demo.line;
     $("#wheel-view").hidden = p.drive === "pistons";
     $("#switch").hidden = gamma;
     $("#strokes-view").hidden = !gamma;
@@ -524,8 +525,9 @@ const stat = (name, symbol, value, unit) => `<div><dt>${name} <em>${symbol}</em>
 const joules = value => `${num(value)} J`;
 const key = (type, label) => `<span><i class="${type}"></i>${label}</span>`;
 const wheelKey = p => {
-  const small = p.drive === "pancake", light = "Light wheel · " + (small ? "2 kg·cm²" : "0.04 kg·m²");
-  return (small ? p.disc === 2 : p.inertia === 0.04) ? key("", light) : key("", "Selected wheel") + key("alternate", light);
+  const small = tabletop(p.drive), least = p.drive === "syringes" ? demo.params.lid.min : demo.params.disc?.min;
+  const light = "Light wheel · " + (small ? least+" kg·cm²" : "0.04 kg·m²");
+  return (small ? (p.drive === "syringes" ? p.lid : p.disc) === least : p.inertia === 0.04) ? key("", light) : key("", "Selected wheel") + key("alternate", light);
 };
 function details({ kind, path, other, gas: state, leg }) {
   const { params: p } = run;
@@ -581,9 +583,9 @@ function details({ kind, path, other, gas: state, leg }) {
       $("#caption").textContent = run.t === run.end ? "Revolution complete" : upper(kind) + " · " + ["0–90°","90–180°","180–270°","270–360°"][leg];
       $("#compare").innerHTML = systemSummary(demo, run.frame);
       $("#legend").innerHTML = plot === "flywheel" ? wheelKey(p) : plot === "strokes" ?
-        key("", "Displacer") + key("alternate", "Power piston") : key("","Expansion") + key("cold","Compression");
+        (p.drive === "syringes" ? key("", "Hot piston") + key("alternate", "Cold piston") : key("", "Displacer") + key("alternate", "Power piston")) : key("","Expansion") + key("cold","Compression");
       $("#try p").textContent = plot === "flywheel" ? "Increase the inertia. Does it change the work per turn or the speed variation?"
-        : "Change the displacer lead. Compare the timing in Motion with the area of the P–v loop.";
+        : "Change the "+(p.drive === "syringes" ? "hot piston" : "displacer")+" lead. Compare the timing in Motion with the area of the P–v loop.";
       highlightPhase(leg);
       return;
     }

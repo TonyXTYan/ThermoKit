@@ -1,10 +1,10 @@
 import { contactMath, contactBalance, contactGuide, contactSummary } from "./contact-ui.js";
-import { cranked } from "../js/gamma.js";
+import { cranked, tabletop } from "../js/gamma.js";
 const fixed = (value, digits = 1) => Number(value.toFixed(digits)).toFixed(digits).replace("-", "−");
 const pct = n => fixed(100 * n) + "%";
 const amount = x => fixed(x) + " kJ/kg";
-// The pancake engine is small, so show what its whole charge does.
-const energy = path => path.drive === "pancake" ? x => fixed(1000*path.charge*x) + " mJ" : amount;
+// Two engines are small, so show what its whole charge does.
+const energy = path => tabletop(path.drive) ? x => fixed(1000*path.charge*x) + " mJ" : amount;
 const flowRate = m => fixed(m,2) + " kg/s";
 const power = mw => fixed(mw,2) + " MW";
 const kPa = s => s.P.toFixed(2);
@@ -37,7 +37,7 @@ export function systemMath(demo, { path, gas: s }, params, plot) {
     };
   }
   if (demo.name === "stirling" && plot === "flywheel") {
-    const omega = s.rpm * Math.PI / 30, small = path.drive === "pancake";
+    const omega = s.rpm * Math.PI / 30, small = tabletop(path.drive);
     const inertia = small ? fixed(1e4*path.inertia)+"×10⁻⁴" : fixed(path.inertia,2);
     const joules = x => small ? fixed(1000*x)+" mJ" : fixed(x)+" J";
     const [kinetic,kUnit] = joules(s.kinetic).split(" "), [load,lUnit] = joules(s.loadWork).split(" ");
@@ -93,7 +93,7 @@ export function systemMath(demo, { path, gas: s }, params, plot) {
   const stirling = demo.name === "stirling";
   const output = heating ? rejected : heat;
   const result = cold ? fixed(output / -W,2) : pct(efficiency);
-  const small = path.drive === "pancake";
+  const small = tabletop(path.drive);
   const readings = [
     ["P", "Pressure", kPa(s), "kPa"],
     ["T", cranked(path.drive) ? "Mean temp." : "Temperature", fixed(s.T), "K"],
@@ -220,7 +220,7 @@ export function systemSummary(demo, { path }) {
     note = `The regenerator recovers ${amount(path.recovered)} each cycle. At full recovery the efficiency reaches the Carnot limit of ${pct(path.carnot)}.`;
   }
   const drive = path.drive === "wheel" || cranked(path.drive) ? `<h2>Shared flywheel</h2>
-    <p>With ${Number((path.charge ?? 1).toFixed(3))} g of air, the flywheel turns from ${fixed(path.minRpm,0)} to ${fixed(path.maxRpm,0)} rpm against a ${path.drive === "pancake" ? fixed(1000*path.torque,1)+" mN·m" : fixed(path.torque,2)+" N·m"} load. Select Speed to compare inertias.</p>` : "";
+    <p>With ${path.charge<.1 ? Number((1000*path.charge).toFixed(1))+" mg" : Number((path.charge ?? 1).toFixed(3))+" g"} of air, the flywheel turns from ${fixed(path.minRpm,0)} to ${fixed(path.maxRpm,0)} rpm against a ${tabletop(path.drive) ? fixed(1000*path.torque,1)+" mN·m" : fixed(path.torque,2)+" N·m"} load. Select Speed to compare inertias.</p>` : "";
   return `<h2>${headline}</h2><dl>${rows.map(([name,value]) => row(name,energy(path)(value))).join("")}</dl><p>${note}</p>${drive}`;
 }
 
@@ -275,13 +275,19 @@ export const systemGuides = {
     <p>The regenerator recovers a fraction of the enthalpy carried by the air between the spaces. The chamber walls have ideal thermal contact with the reservoirs. The model neglects pressure drops, rod volume and mechanical losses.</p>
     <h3>Pancake engine</h3>
     <p>A pancake engine is a gamma engine made flat, so that it runs on a small difference in temperature. A hot drink under it or ice on top is enough for a real one. The chamber is wide, so that a large area of each plate meets the air. Its displacer is a loose disc. Air slips round its edge, from one plate to the other. The small power cylinder stands on the cold plate, right under the shaft, and is open to the cold air below it.</p>
-    <p>A quarter of the chamber is cut away in Isometric and Perspective. Arrows there show which way the air goes. The power rod ends on the front of the wheel’s hub. The displacer rod comes up through the middle of the cold plate to a second crank, behind the wheel. The angle between the two cranks is the displacer lead.</p>
+    <p>A quarter of the chamber is cut away in Isometric and Perspective. Arrows there show which way the air goes. The power rod ends on the front of the wheel’s hub. The displacer rod comes up through the middle of the cold plate to a second crank, behind the wheel. The power cylinder is near the edge. Seen from the front it lines up with the middle, so Flat shows the engine from the side. The angle between the two cranks is the displacer lead.</p>
     <p>The model is the one above with the size of this engine: about 0.21 g of air, a chamber 114 mm wide and a power piston 17 mm wide. Both strokes are 14.4 mm. The room’s air pushes on the back of the piston at 101.3 kPa. A real piston leaks a little, so the model holds just enough air to have that mean pressure over a turn. Each space stays at the temperature of its plate. In a real engine the air is far from that, since it has little time to take in heat. Expect it to do much less work than shown here and to turn more slowly under load.</p>
+    <h3>Two syringes</h3>
+    <p>This is the engine to build in class. Two glass syringes of about 10 mL lie side by side on a board. A tube joins their tips, and a plug of steel wool sits in the tube. Each plunger is joined by a rod to one flywheel, such as an old CD on a shaft. The two cranks are about a quarter-turn apart, with the hot one ahead.</p>
+    <p>It is an alpha engine. Both plungers are sealed pistons and both change the total volume, so there is no displacer. While the hot plunger is out and the cold one is in, most of the air is hot and pushes. A quarter-turn later the air has moved to the cold side, and less work is needed to squeeze it.</p>
+    <p>The model has two bores of 15 mm with strokes of 20 mm, and about 4 mg of air. The hot range stops at 700 K, below the point where ordinary lab glass softens. It leaves out friction and leaks, which decide whether a home-made engine runs. Glass plungers slide far more easily than plastic ones with rubber seals, and plastic would melt. A glass barrel in a flame can crack, so wear eye protection and build it with a teacher.</p>
+    <p>Flat looks straight down at the board, because from the side one syringe would hide the other.</p>
     <h3>What a regenerator does</h3>
     <p>Air has to cool on its way to the cold side and warm up again on its way back. Without a regenerator, the flame or hot plate pays for all of that warming in every turn. A regenerator is something with a large surface in the path of the air, such as wire mesh, foam or a narrow gap between metal walls. Hot air leaves heat in it on the way out. The air takes that heat back on its return. It adds no energy. It saves heat that would otherwise go to the cold side.</p>
     <p>The marks in the drawing show it. Dark marks are the part that can recover heat, set by Heat recovered. They turn orange as they fill, while air moves to the cold side, and empty as it comes back.</p>
     <p><strong>Gamma crank:</strong> the displacer and the wall round it do the work. Air passes through the narrow gap between them. Larger engines send it through a separate packed tube.</p>
     <p><strong>Pancake:</strong> the displacer itself, often a disc of foam. Air passes its edge. The plates are close together and differ by little, so many small engines have no other regenerator.</p>
+    <p><strong>Syringes:</strong> the steel wool in the tube. Its many thin wires give a large surface in a small space. Too much of it chokes the flow.</p>
     <p><strong>Ideal cams and Pistons only:</strong> the packed box in the pipe between the two cylinders. All the air goes through it during Cool and Heat, while the volume is fixed. This is the textbook case.</p>
     <p>Move Heat recovered from 0 to 100%. In this model the net work stays the same and the heat supplied falls. At 100% the efficiency reaches the Carnot limit. Real regenerators recover less, and their packing slows the air.</p>
     <h3>Ideal cycle with cams or pistons</h3>

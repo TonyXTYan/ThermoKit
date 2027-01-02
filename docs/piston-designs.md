@@ -75,12 +75,28 @@ the pressure law above holds here too. The displacer sweeps about 46 times the
 volume of the power piston. The expansion ratio is therefore close to 1,
 which suits a small difference in temperature.
 
-[Animated Engines][ltd] describes the usual arrangement. The power cylinder is
-mounted on the top plate, on the other side of the flywheel from the displacer
-rod, and its rod goes to a crank on that side. The drawing follows it. The
-power cylinder is right under the shaft in front of the wheel, and the
-displacer rod rises through the middle of the plate behind it. Flat looks
-straight along the shaft, so the parts line up as in Isometric and Perspective.
+Where is the power cylinder? [Penn Clower's build notes][clower] put the
+displacer rod "in the middle of the top plate" and the power piston "at the
+outside edge", with the flywheel between them on one shaft. [Romanelli's
+figure][romanelli] shows the same engine from two sides, and [Animated
+Engines][ltd] calls it the most common arrangement. Seen along the shaft the
+cylinder lines up with the middle and hides the displacer rod, so it is easy to
+think that it stands there. Flat therefore shows the engine from the side.
+
+### Two syringes, an alpha engine to build
+
+**Syringes** is the engine that many students make. Two glass syringes lie side
+by side, a tube with steel wool in it joins their tips, and both plungers turn
+one flywheel. Both pistons are sealed, which makes it an alpha engine.
+
+The [calculation](../js/syringes.js) uses the same pressure law. With hot and
+cold travel xₕ and x꜀ the two volumes are Vₕ = Vₕ₀ + Sxₕ and V꜀ = V꜀₀ + Sx꜀,
+where S is the volume that each plunger sweeps. The hot crank is ahead by the lead φ.
+Measured from the smallest volume, the cranks are at θ + φ/2 and θ − φ/2. The
+equal rods make the total volume the same at θ and −θ, so it is smallest at 0°
+and largest at 180°. The air in the tube and the steel wool counts as cold.
+
+Flat looks down at the board. From the side one syringe would hide the other.
 
 ## Carnot and the reversible limit
 
@@ -179,6 +195,8 @@ ThermoKit uses its own diagrams and calculations.
 [chaos]: https://github.com/Cambridge-Hands-On-Science/Experiments/blob/86d0cee0a1fdd5dac68ec9d8f43e0262f6b6fc9b/Experiments/Engineering/Engines.md
 [beta]: https://github.com/chenshuo-aiden-wang/Stirling_Flywheel_Analysis/blob/7c394ad9283969d470fd4269057fae054694c0c9/project_folder/Project01_StirlingEngine_description.pdf
 [ideal]: https://github.com/mtsn-lab/me40/blob/558d1216a7922c5a2f353de24a097a6d486fd7a4/scripts/stirlingCycleAir.ipynb
+[clower]: https://www.steamengine.com.au/stirling/models/low-temperature-stirling-engine-by-penn-clower
+[romanelli]: https://arxiv.org/html/2003.07157v1
 [ltd]: https://animatedengines.com/ltdstirling.html
 [otto]: https://github.com/mtsn-lab/me40/blob/558d1216a7922c5a2f353de24a097a6d486fd7a4/scripts/ottoCycle.ipynb
 [diesel]: https://github.com/mtsn-lab/me40/blob/558d1216a7922c5a2f353de24a097a6d486fd7a4/scripts/dieselCycle.ipynb

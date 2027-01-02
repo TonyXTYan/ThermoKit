@@ -1,6 +1,7 @@
 import { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, label } from "./space.js";
 import { gammaSpace } from "./gamma.js";
 import { pancakeSpace } from "./pancake.js";
+import { syringeSpace } from "./syringes.js";
 import { sliderCrank, mechanism, topCrown } from "./slider-crank.js";
 import { innerRadius } from "./rim.js";
 import { chargeTint, heatInput, heatWidth, matrixCell, reservoirTint } from "./piston-response.js";
@@ -84,7 +85,7 @@ function ideal(f) {
 
 export function stirlingSpace(frame) {
   const {drive}=frame.path;
-  return drive==="pancake" ? pancakeSpace(frame) : drive==="gamma" ? gammaSpace(frame) : ideal(frame);
+  return drive==="syringes" ? syringeSpace(frame) : drive==="pancake" ? pancakeSpace(frame) : drive==="gamma" ? gammaSpace(frame) : ideal(frame);
 }
 
 export function pistonSpace(f,four) {
