@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { potentials, textbook } from "../js/potentials.js";
 import { stirling } from "../js/stirling.js";
 import { energies, energyPlot, flows } from "../labs/energy-plot.js";
-import { processPlot } from "../labs/process-plot.js";
+import { processPlot, axis } from "../labs/process-plot.js";
 import { systemMath, balance } from "../labs/system-ui.js";
 import { labs } from "../labs/models.js";
 import { Run } from "../labs/kit/run.js";
@@ -68,5 +68,16 @@ test("at a steady speed work is the heat that is missing, and entropy only grows
     assert.ok(it.entropyOut>it.entropyIn,drive);
     // Nothing beats the walls.
     assert.ok(parseFloat(row[2])<=100*(1-live.path.cold/live.path.hot)+.1 && parseFloat(row[2])>100*it.work/it.heat);
+  }
+});
+
+test("a constant energy has an axis, and the plot is small", () => {
+  for (const values of [[287-6e-14,287+6e-14],[0,0],[-5,-5],[1e-12,2e-12]]) for (const log of [false,true]) {
+    const { ticks, position } = axis(values,84,484,log);
+    assert.ok(ticks.length<30 && values.every(v => Number.isFinite(position(v)) && position(v)>=84 && position(v)<=484),String(values));
+  }
+  for (const T of [150,400,1100]) for (const potential of Object.keys(energies)) for (const physics of ["ideal","real"]) {
+    const run = new Run(lab,{...lab.opens,physics,flame:T,shade:T});
+    for (const plot of ["potential","pv"]) { const svg = lab.pictures.chart({...run.frame,potential,overlay:true,params:run.params},plot); assert.ok(svg.length<1e5 && !/NaN|Infinity/.test(svg),`${T} ${potential} ${physics} ${plot}`); }
   }
 });

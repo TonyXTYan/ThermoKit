@@ -417,7 +417,7 @@ export class LiveEngine {
   // the angle counts the other way, so a wheel that turned on goes backwards for the model.
   #mirror({ y, angle, speed }, { hotT, coldT }) {
     const it = Float64Array.from(y), turned = (turn-angle)%turn, air = y[col.hotAir]+y[col.coldAir], q = geometry(this.engine.rig,this.engine.set.lead,turned);
-    if (!this.loose) this.#record();
+    if (!this.loose) this.#record(Math.min(this.turn.rows.length-1,Math.round(this.t*n/4)));
     this.before += y[col.time];
     for (const i of totals) it[i] = 0;
     it[col.P] = 287*air/(q.hot/coldT+q.cold/hotT);
@@ -498,8 +498,8 @@ export class LiveEngine {
     point(last);
     return out;
   }
-  #record() {
-    this.past.push(...this.#through(this.turn.rows.length-1));
+  #record(last = this.turn.rows.length-1) {
+    this.past.push(...this.#through(last));
     // After very many turns keep only the ends of every swing in the older half,
     // so that each stays as wide as it was.
     if (this.past.length>80000) this.past = [...thinned(this.past.slice(0,40000),1000),...this.past.slice(40000)];

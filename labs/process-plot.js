@@ -11,7 +11,10 @@ const text = (x, y, label, anchor = "middle") => `<text x="${x}" y="${y}" text-a
 export const fading = 2.5; // seconds
 
 export function axis(values, start, end, log = false) {
-  const first = Math.min(...values), last = Math.max(...values);
+  let first = Math.min(...values), last = Math.max(...values);
+  // What is constant but for rounding still needs an axis with some length.
+  const least = Math.max(1e-9,1e-3*Math.abs(first),1e-3*Math.abs(last));
+  if (last - first < least) [first, last] = [(first + last - least) / 2, (first + last + least) / 2];
   const pad = (last - first) * .055;
   const min = first >= 0 ? Math.max(0, first - pad) : first - pad;
   const max = last + pad;

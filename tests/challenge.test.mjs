@@ -65,3 +65,18 @@ test("every reading says what it is", () => {
   const order = rows.rows.map(([key]) => key);
   assert.equal(order.indexOf("electric"),order.indexOf("work")+1);
 });
+
+test("a swap within a turn records what has been, and time only goes on", () => {
+  for (const at of [.4,1.2,3.1]) {
+    const { live } = new Run(lab,{...lab.opens,push:200}).frame;
+    live.seek(at);
+    const now = live.seconds;
+    live.set({...live.params,shade:600},["shade"]);
+    for (let i=0;i<30;++i) {
+      const { history } = live;
+      assert.ok(history.every(([s],k) => !k || s>=history[k-1][0]-1e-12),`${at} ${i}`);
+      if (!i) assert.ok(Math.abs(history.at(-1)[0]-now)<1e-3*now+1e-4,`${history.at(-1)[0]} ${now}`);
+      live.run(.02);
+    }
+  }
+});
