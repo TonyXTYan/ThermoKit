@@ -56,6 +56,13 @@ export function temperatureScale(run, light) {
     gradient: `linear-gradient(to right, ${points.join(", ")})` };
 }
 
+// The gas temperature at both ends of that control, at any time on the path.
+export function temperatureEnds(run) {
+  const key = temperatureKey(run), { min, max } = temperatureRange(run, key);
+  const ends = [min, max].map(value => run.demo.simulate({ ...run.params, ...temperatureChange(run.params, key, value) }));
+  return t => ends.map(end => { end.seek(t); return end.frame().gas.T; });
+}
+
 // Find the nearest available setting for a reference colour. The gas temperature
 // increases with the linked control even between reservoir contacts.
 export function referenceSetting(run, target) {

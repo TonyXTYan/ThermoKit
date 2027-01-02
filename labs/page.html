@@ -185,6 +185,7 @@
               </g>
             </svg>Add heat
           </button>
+          <span id="hand-hint" class="hint" role="status" hidden><span></span><button type="button" aria-label="Hide this hint">×</button></span>
         </div>
         <div id="phases" role="group" aria-label="Inspect a process" hidden>
           <button>Compress</button><button>Heat</button><button>Expand</button><button>Cool</button>
@@ -304,6 +305,11 @@
       </div>
       <dl id="energy" aria-label="Energy balance"></dl>
       <p>Heat in and work done by the gas are positive.</p>
+      <section id="state" aria-label="State of the gas" data-help="reading:state" hidden>
+        <h2>State of the gas</h2>
+        <div id="state-law" role="math"></div>
+        <dl></dl>
+      </section>
     </div>
     <div id="compare"></div>
     <section id="records" aria-label="Achievements" hidden>

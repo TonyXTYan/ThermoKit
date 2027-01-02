@@ -83,7 +83,7 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .transport { display:grid; gap:12px; align-self:center; width:min(100%,720px) }
 .buttons,#timeline,.panelhead,.balance { display:flex; align-items:center; gap:8px }
 .buttons { flex-wrap:wrap }
-.transport:has(#drive:not([hidden])) { width:min(100%,910px) }
+.transport:has(#drive:not([hidden])),.transport:has(#pace:not([hidden])) { width:min(100%,910px) }
 .transport .buttons { justify-content:center }
 #dim,#cycles,#brayton-mode,#projection,#drive,#fuels,#phases { display:flex }
 :is(#dim,#cycles,#brayton-mode,#projection,#drive,#fuels,#phases) button { min-width:42px; padding:0 10px }
@@ -212,7 +212,10 @@ dd { text-align:right }
 #thermal-key::-moz-range-thumb {
   box-sizing:border-box; background:var(--particle); border:3px solid var(--ink); box-shadow:0 0 0 1px var(--paper)
 }
-#thermal-labels { margin-top:-5px; white-space:nowrap }
+/* The caption keeps the middle, whatever the two numbers beside it do. */
+#thermal-labels { display:grid; grid-template-columns:1fr auto 1fr; margin-top:-5px; white-space:nowrap }
+#thermal-labels>:last-child { text-align:right }
+#thermal-labels span span,#colour-control output span { display:inline-block; text-align:right; font-variant-numeric:tabular-nums }
 dd span { transition:color .55s }
 dd span.changing { color:var(--accent); transition:none }
 @media(prefers-reduced-motion:reduce) { dd span { transition:none } }
@@ -520,7 +523,7 @@ main .stage.flow { position:relative; top:0 }
 }
 
 #pace:not([hidden])~#leg { width:200px; white-space:nowrap }
-/* The speed of a Stirling engine shares the line of the slider, and on a phone
+/* The playback speed shares the line of the slider, and on a phone
    that of the position below it. */
 @media(max-width:1300px) {
   #pace:not([hidden])~#leg { width:100%; text-align:center }
@@ -633,3 +636,24 @@ dl>div:has(.switch) { position:relative }
 #records li.done b { color:var(--ink) }
 #records li span { grid-column:2 }
 #records button { min-height:30px; padding:0 12px; font-size:13px }
+
+/* The first law: one colour each for work and for the energy that stays. Slides and
+   cards take the same ones from labs/energy-bands.js. */
+:root,[data-theme="dark"] { --work:#b794f6; --stored:#56d0c8 }
+[data-theme="light"] { --work:#7446c4; --stored:#00806b }
+.of-Q { color:var(--accent) }
+.of-W { color:var(--work) }
+.of-dU { color:var(--stored) }
+#equation .of-dU,#equation .of-Q,#equation .of-W { font-size:1.15em }
+#substitution span[class^=of-],.molar .digits { display:inline-block; text-align:right; font-variant-numeric:tabular-nums }
+#substitution .sign { width:1em; font-style:normal; text-align:center }
+.molar .digits { min-width:4.5ch }
+#legend .work { border-color:var(--work) }
+#legend .stored { border-color:var(--stored) }
+#legend .area.work { background:color-mix(in srgb, var(--work) 30%, transparent) }
+#state { margin-top:16px; padding-top:14px; border-top:1px solid var(--line) }
+#state h2 { font-size:18px }
+#state-law { margin:10px 0; font-family:var(--serif); font-size:20px; line-height:1.18; text-align:center; display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:6px 14px }
+#state-law .molar { font-size:15px; color:var(--soft) }
+#state dd span { display:inline-block; text-align:right }
+#heat-controls:has(#hand-hint) { position:relative }

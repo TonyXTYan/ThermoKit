@@ -1,4 +1,4 @@
-import { R } from "../js/thermo.js";
+import { R, state, paths, stable } from "../js/thermo.js";
 
 export const hottest = 40000;
 export const temperatureKeys = ["startT", "finalT", "hot", "cold"];
@@ -14,7 +14,35 @@ export function gasFloor(p, fixed = p.kind === "isochoric") {
   return floorAbove((fixed ? 2 : 5) * attraction(p) * p.amount / (16 * R));
 }
 
-export const firstFloor = p => floorAbove(2 * attraction(p) / (12 * R));
+// Both first-law paths may also cool or compress the gas, so look along all four
+// legs for the lowest start that keeps every state stable. Hotter is always safer.
+export const firstSize = 12;
+const floors = new Map();
+export function firstFloor(p) {
+  const least = floorAbove(2 * attraction(p) / (firstSize * R));
+  if (!attraction(p)) return least;
+  const key = [p.dim, p.model, p.a, p.b, p.pressure, p.expansion].join();
+  if (floors.has(key)) return floors.get(key);
+  const fits = T => {
+    try {
+      const start = state(1, T, firstSize, Number(p.dim ?? 3), p.model, p);
+      return stable(start) && paths(start, p.pressure ?? 1, p.expansion ?? 1)
+        .every(path => Array.from({ length: 33 }, (_, i) => path.at(i / 16)).every(stable));
+    } catch (e) {
+      if (e instanceof RangeError) return false;
+      throw e;
+    }
+  };
+  let lo = least / 5 - 1, hi = hottest / 5;
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (fits(5 * mid)) hi = mid;
+    else lo = mid;
+  }
+  if (floors.size > 500) floors.clear();
+  floors.set(key, 5 * hi);
+  return 5 * hi;
+}
 // Along a Carnot adiabat Tv ≥ Th (10 − b) with b ≤ 1.2. Limit the
 // temperature ratio to six so the piston stroke remains visible.
 export const hotFloor = p => Math.max(15, floorAbove(2 * attraction(p) / (8.8 * R)));

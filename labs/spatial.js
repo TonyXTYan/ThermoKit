@@ -2,10 +2,11 @@ import { scene, circle, ink, soft, paper, wall, hot, cold, label, repeat } from 
 import { stirlingSpace, pistonSpace } from "./space-engines.js";
 import { rocketSpace } from "./rocket-space.js";
 import { steamSpace, coldSpace } from "./plant-space.js";
-import { plantSpace, ductSpace, vortexSpace } from "./space-flow.js";
+import { vortexSpace } from "./vortex-space.js";
 import { particleCount, position } from "./particles.js";
-import { heightFor, isoHeight, dial, scale } from "./chamber.js";
 import { ramjetSpace, burnerSpace, turbineSpace } from "./jet-space.js";
+import { heightFor, isoHeight, dial, scale, ownDial, ownPort, gasHeat } from "./chamber.js";
+import { energyBands } from "./energy-bands.js";
 import { contactSpace } from "./contact.js";
 import { units } from "./units.js";
 
@@ -16,7 +17,7 @@ function gasSpace(f,movable) {
   const {line,tube,pt}=c;
   const rim=z=>planar?[[-72,0,z],[72,0,z]]:circle([0,0,z],2,72);
   const h=volume=>-isoHeight(heightFor(volume,capacity));
-  const top=h(g.V), floor=h(0), locked=kind==="isochoric";
+  const top=h(g.V), floor=h(0), locked=kind==="isochoric" && !movable;
   c.fit([...rim(floor),...rim(-60),[-24,0,0],[24,0,0]],206,250,246,146);
   const box=planar?line([[-72,0,-60],...rim(floor),[72,0,-60]],soft,2,"var(--well)",'fill-opacity=".8"'):
     tube([0,0,floor],[0,0,-60],2,72,72,soft,"var(--well)",.72);
@@ -31,7 +32,7 @@ function gasSpace(f,movable) {
       label(u,v+6,"↕",ink,21)):""}
     ${movable&&!locked?`<rect x="${u-48}" y="${v-32}" width="96" height="64" fill="transparent"/>`:""}
     </g></g>`;
-  const q=path.states[leg+1].Q-path.states[leg].Q;
+  const q=(path.states[leg+1] ?? g).Q-path.states[leg].Q;
   const complete=f.t===path.kinds.length && path.kinds.length>1;
   const mode=complete?"complete":kind==="adiabatic"?"insulated":q>0?"in":q<0?"out":"none";
   const radius=Math.min(2.9,Math.max(.65,c.zoom()*(top-floor)/3));
@@ -46,11 +47,24 @@ function gasSpace(f,movable) {
   const mark=read(heightFor(g.V,capacity));
   const arrow=(dir,x)=>`<path class="flow-${dir}" d="M${x} 298v-18m-6 6l6 -6 6 6M${x+25} 298v-18m-6 6l6 -6 6 6" fill="none" stroke="${dir==="in"?hot:cold}" stroke-width="3" ${dir==="out"?'transform="translate(0 578) scale(1 -1)"':""}/>`;
   const tone=mode==="in"?hot:mode==="out"?cold:ink;
+  c.volumeY=value=>pt([0,0,h(value)+44])[1];
+  c.particle=(i,distance,traversals)=>{
+    const {x,y,z}=position(i,g.dim,distance,traversals);
+    const point=pt([.7*x,.7*z,floor+(top-floor)*y]);
+    return {transform:"translate("+point.join(" ")+")",opacity:.85};
+  };
+  const shelf=`<path d="M${edge.join(" ")}L358 ${mark}" fill="none" stroke="${hot}" stroke-width="1.5" stroke-dasharray="3 4"/>
+    ${scale(capacity,g.V,mark,unit,read,358)}`;
+  if (f.both) {
+    const gauges=!f.labels || f.labels.includes("gauges");
+    return {c,labels:[],own:true,model:`${gauges ? dial(g.P,pUnit,ownPort(pt([0,0,floor])[0]),ownDial) : ""}
+      <g class="gas-space" fill="var(--well)">${box}</g>${particles}${handle}
+      ${gauges ? shelf+gasHeat(g.T) : ""}${energyBands(f,{lid:pt([0,0,top+8]),reach:66,labels:f.labels})}`};
+  }
   const model=`<g data-heat="${mode}">
     ${dial(g.P,pUnit,"M126 158H"+pt([0,0,floor])[0])}
     <g class="gas-space" fill="var(--well)">${box}</g>${particles}${handle}
-    <path d="M${edge.join(" ")}L358 ${mark}" fill="none" stroke="${hot}" stroke-width="1.5" stroke-dasharray="3 4"/>
-    ${scale(capacity,g.V,mark,unit,read,358)}
+    ${shelf}
     <g text-anchor="middle" font-size="19" fill="${tone}">
       ${label(78,33,g.T.toFixed(1)+" K")}
       <text class="direction" x="78" y="63">${name}</text>
@@ -59,12 +73,6 @@ function gasSpace(f,movable) {
     </g>
     ${complete || mode==="insulated" ? "" : arrow("in",234)+arrow("out",234)}
   </g>`;
-  c.volumeY=value=>pt([0,0,h(value)+44])[1];
-  c.particle=(i,distance,traversals)=>{
-    const {x,y,z}=position(i,g.dim,distance,traversals);
-    const point=pt([.7*x,.7*z,floor+(top-floor)*y]);
-    return {transform:"translate("+point.join(" ")+")",opacity:.85};
-  };
   return {c,model,labels:[],description:(locked?"Piston locked. ":"")+name+" · "+heat+" J"};
 }
 
@@ -75,10 +83,10 @@ export function spatial(demo,frame,movable=false) {
     brayton:turbineSpace, rankine:steamSpace, refrigeration:coldSpace,
     vortex:vortexSpace, "staged-combustion":rocketSpace,
   }[demo.name] ?? gasSpace;
-  const {c,model,labels,description,spots,notes:extra=""}=render(frame,movable);
+  const {c,model,labels,description,spots,notes:extra="",own}=render(frame,movable);
   frame.report?.(spots,c.pt);
   const notes=labels.map(([value,tone],i)=>label(i%2?497:13,i<2?22:304,value,tone,19,i%2?"end":"start")).join("");
   return {c,svg:`<g class="orbit-model" stroke-linecap="round" stroke-linejoin="round">
-    <desc id="heat-description">${demo.title.replaceAll("&","&amp;")}. ${description??labels.map(v=>v[0]).join(". ")}</desc>
+    ${own ? "" : `<desc id="heat-description">${demo.title.replaceAll("&","&amp;")}. ${description??labels.map(v=>v[0]).join(". ")}</desc>`}
     ${model}${extra}${notes}</g>`};
 }

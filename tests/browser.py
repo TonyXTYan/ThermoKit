@@ -1,4 +1,5 @@
 """Optional browser checks. Supply only dist/index.html to a network-isolated Chromium."""
+import re
 import shutil
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -66,6 +67,104 @@ def export_action(page, selector, mobile=False):
 def toggle_projection(page):
     mode = "iso" if page.get_attribute("#stage", "data-view") == "flat" else "flat"
     page.click(f'#projection [value="{mode}"]')
+
+
+def check_first_law(page, address):
+    """ΔU = Q − W on the cylinder, in the equation and in the panel, and a path by hand."""
+    def joules(text):
+        return [float(n.replace("−", "-")) for n in re.findall(r"(−?[0-9.]+) J", text)]
+
+    before = page.viewport_size
+    page.set_viewport_size({"width": 1366, "height": 768})
+    page.goto(address + "#first-law?t=2")
+    page.wait_for_selector(".energy-bands")
+    assert page.text_content("#equation") == "ΔU = Q − W"
+    assert page.text_content("#substitution") == "11224.5 J = 16213.2 J − 4988.7 J"
+    assert "nRT" in page.text_content("#state-law")
+    assert page.locator("#time").bounding_box()["width"] > 120, "the slider keeps its room beside the speeds"
+    for view in ("flat", "iso", "3d"):
+        page.click(f'#projection [value="{view}"]')
+        for band in (".band-heat", ".band-work", ".band-stored"):
+            assert page.is_visible("#stage " + band), (view, band)
+    page.click('#projection [value="iso"]')
+    for t in ("0.5", "1", "1.4", "2"):
+        page.fill("#time", t)
+        u, q, w = joules(page.text_content("#substitution"))
+        assert [q, w, u] == joules(page.text_content("#energy")), t
+        said = page.text_content("#heat-description")
+        assert all(f"{x:.1f} joules" in said for x in (u, q, w) if x), said
+    # The caption under the particle colour and the large numbers stay put while the values change.
+    places, numbers = set(), set()
+    for t in (0, .03, .31, .77, 1, 1.4, 1.83, 2):
+        page.fill("#time", str(t))
+        places.add(page.evaluate("""() => [...document.querySelectorAll(
+            '#thermal-labels>*,#thermal-labels span span,#colour-control output,#colour-control output span,#substitution>*,#state-law>*')]
+            .map(el => { const box = el.getBoundingClientRect(); return [box.left, box.right].map(x => x.toFixed(2)).join(); }).join(' ')"""))
+        numbers.add(page.inner_text("#thermal-labels"))
+    assert len(places) == 1 and len(numbers) > 4, (places, numbers)
+    # Every choice is a row of buttons, and what is pointed at explains itself.
+    assert page.locator("#controls select").count() == 0
+    for name in ("route", "pressure", "startT", "model"):
+        # Scrolling to a setting hides the explanation of the last one.
+        page.locator(f'[data-help="{name}"]').scroll_into_view_if_needed()
+        page.mouse.move(5, 400)
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        page.hover(f'[data-help="{name}"]')
+        page.wait_for_selector("#tip", state="visible")
+    page.mouse.move(5, 400)
+    page.click('#labels input[value="other"]')
+    assert page.locator("#stage .other-path").count() == 0
+    page.click('#labels input[value="other"]')
+    page.click("#energy-view")
+    box = page.locator("#chart").bounding_box()
+    page.mouse.move(box["x"] + box["width"]*.5, box["y"] + box["height"]*.5)
+    assert page.is_visible("#chart .cursor")
+    with page.expect_download() as event:
+        export_action(page, "#save-csv")
+    assert "dU" in event.value.path().read_text(encoding="utf-8").splitlines()[0]
+
+    # Insulated piston, then heat with the piston locked, up to the goal.
+    page.click('#route [value="hand"]')
+    page.click("#plot-view")
+    assert page.is_visible("#hand-hint") and page.is_visible("#chart .goal") and page.is_disabled("#play")
+    grip = page.locator("#piston circle").bounding_box()
+    x, y = grip["x"] + grip["width"]/2, grip["y"] + grip["height"]/2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y - 15, steps=4)
+    page.mouse.move(x, y - 400, steps=4)
+    page.mouse.up()
+    u, q, w = joules(page.text_content("#substitution"))
+    assert q == 0 and w > 0 and u == -w and page.is_hidden("#hand-hint")
+    page.click("#add-heat")
+    assert joules(page.text_content("#substitution"))[1] > 0 and "Added" in page.inner_text("#transfer")
+    size = page.inner_text("#state dl")
+    page.focus("#stage")
+    page.keyboard.press("ArrowDown")
+    assert page.inner_text("#state dl") != size, "the arrow keys move the piston"
+    page.click('#heating [value="free"]')
+    page.click("#remove-heat")
+    assert page.get_attribute("#time", "max") == "4"
+    export_action(page, "#share")
+    link = page.input_value("article input")
+    page.keyboard.press("Escape")
+    balance = page.inner_text("#energy")
+    page.click("#reset")
+    assert page.is_disabled("#play")
+    page.goto(link)
+    page.wait_for_selector("#chart .goal")
+    assert page.inner_text("#energy") == balance
+    page.goto(address + "#first-law?route=hand&steps=v24,t1200")
+    page.wait_for_selector("#chart .goal")
+    assert "You are there" in page.inner_text("#caption")
+    assert joules(page.text_content("#substitution"))[0] == 11224.5
+    # Ten times as fast as usual, a path takes less than a second.
+    page.goto(address + "#first-law")
+    page.click('#pace [value="10"]')
+    page.click("#play")  # this page asks for less movement, so nothing plays by itself
+    page.wait_for_function("document.querySelector('#time').value === '2'", timeout=3000)
+    page.click('#pace [value="1"]')
+    page.set_viewport_size(before)
 
 
 def check_apparatus(page):
@@ -644,7 +743,7 @@ with sync_playwright() as playwright:
     page.click("#next")
     page.click("#next")
     a = page.inner_text("#energy")
-    page.select_option("#route", "expand")
+    page.click('#route [value="expand"]')
     assert page.input_value("#time") == "2" and page.inner_text("#energy") != a
     page.click("#previous")
     page.click("#play")
@@ -717,6 +816,7 @@ with sync_playwright() as playwright:
     page.wait_for_selector("html.embed")
     assert not page.is_visible("header")
 
+    check_first_law(page, address)
     page.goto(address + "#first-law?dim=2&t=2")
     page.wait_for_selector('#dim button[value="2"][aria-pressed="true"]')
     assert "Area ratio" in page.inner_text("#controls")
@@ -798,7 +898,7 @@ with sync_playwright() as playwright:
     page.set_viewport_size({"width": 1280, "height": 820})
     page.goto(address + "#ideal-gas?model=virial&amount=2&volume=8&plot=corrections")
     page.wait_for_selector("#kind")
-    assert "v = V/n ≈ 4 L/mol" in page.text_content("#equation")
+    assert "v = V/n ≈ 4.00 L/mol" in page.text_content("#equation")
     assert "B₂ divided by (v)" in page.get_attribute("#equation", "aria-label")
     assert "900 J·L/mol²" in page.inner_text("#a-control")
     assert "0.80 L/mol" in page.inner_text("#b-control")
@@ -820,7 +920,7 @@ with sync_playwright() as playwright:
     assert page.is_hidden("#coefficients")
     assert "divided by (4 − 0.37)" in page.get_attribute("#substitution", "aria-label")
     page.click('#dim button[value="2"]')
-    assert "v = A/n ≈ 4 m²/mol" in page.text_content("#equation")
+    assert "v = A/n ≈ 4.00 m²/mol" in page.text_content("#equation")
     assert "600 J·m²/mol²" in page.inner_text("#a-control")
     assert "Excluded area b" in page.inner_text("#b-control")
     assert "N/m" in page.inner_text("#substitution")
@@ -869,7 +969,7 @@ with sync_playwright() as playwright:
     page.keyboard.press("Escape")
     select_lab(page, "first-law")
     page.wait_for_selector("#route")
-    assert page.input_value("#colour") == "blackbody"
+    assert page.get_attribute('#colour [value="blackbody"]', "aria-pressed") == "true"
     page.fill("#startT", "1200")
     page.fill("#time", "2")
     assert "visible" in page.inner_text("#blackbody-key")

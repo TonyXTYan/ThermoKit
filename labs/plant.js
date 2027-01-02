@@ -1,4 +1,3 @@
-import { isoPlant } from "./plant-depth.js";
 import { burnerSignals, heatSignal, outletDial, throatRadius } from "./plant-response.js";
 
 // Schematics of steady flow. The four legs follow a fluid element. Arrows
@@ -190,7 +189,7 @@ function circuit(active, t, gas, path, task) {
   </g>`;
 }
 
-export function plant({ path, gas, t, leg, params, depth = false }) {
+export function plant({ path, gas, t, leg, params }) {
   const cycle = path.cycle, active = t === 4 ? 4 : leg;
   const names = {
     brayton: ["Air compressor", "Combustor", "Gas turbine", "Exhaust"],
@@ -203,7 +202,6 @@ export function plant({ path, gas, t, leg, params, depth = false }) {
   const label = active === 4 ? "Cycle complete" : names[cycle][active] + ". " + exchanges[active];
   return `<g class="plant" data-cycle="${cycle}" text-anchor="middle">
     <desc id="heat-description">${label}. ${gas.T.toFixed(1)} K, ${Number(gas.P.toPrecision(4))} kPa.</desc>
-    ${depth ? isoPlant({ cycle, active, t, gas, burn: path.burn, path, task:params?.task }, { unit, arrow, pipe, text, flame })
-      : cycle === "brayton" ? brayton(active, t, gas, path) : circuit(active, t, gas, path, params?.task)}
+    ${cycle === "brayton" ? brayton(active, t, gas, path) : circuit(active, t, gas, path, params?.task)}
   </g>`;
 }

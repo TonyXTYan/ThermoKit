@@ -5,7 +5,7 @@ import { syringeSpace } from "./syringes.js";
 import { mechanism } from "./slider-crank.js";
 import { pistonModel } from "./piston-space.js";
 import { innerRadius } from "./rim.js";
-import { heatInput, matrixCell, reservoirTint } from "./piston-response.js";
+import { heatInput, heatWidth, matrixCell, reservoirTint } from "./piston-response.js";
 import { camPosition } from "../js/stirling.js";
 import { detail } from "./four-stroke.js";
 import { stroke } from "./cams.js";

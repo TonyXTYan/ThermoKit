@@ -175,6 +175,18 @@ export function paths(start, pFactor, vFactor) {
   ];
 }
 
+/** Any steps one after another from a start, each [kind, x] as process() takes
+ * them. states[i] and at(t) include cumulative Q, W and dU, as for paths(). */
+export function trail(start, steps) {
+  const corners = [origin(start)];
+  for (const [kind, x] of steps) corners.push(endpoint(corners.at(-1), kind, x));
+  return route(corners, steps.map(([kind]) => kind));
+}
+
+/** Whether the pressure of this state falls as it expands at constant T. RTv > 2a is
+ * enough for both interacting gases, whatever b is. An ideal gas always passes. */
+export const stable = ({ n, T, V, a }) => R * T * V > 2 * a * n;
+
 // Find the point on the cold isotherm with the same entropy as hot.
 // For the virial polynomial the expansion integral is strictly increasing
 // and exceeds ln(V/Vhot), so the ideal gas provides an upper bound.

@@ -13,7 +13,7 @@ const moles = n => n.toFixed(2);
 export function equation(s) {
   const { symbol, unit } = units(s.dim);
   if (s.model === "ideal") return `<var>P${symbol}</var> = <var>nRT</var>`;
-  const v = `<span class="molar"><var>v</var> = <var>${symbol}</var>/<var>n</var> ≈ ${rounded(s.V / s.n)} ${unit}/mol</span>`;
+  const v = `<span class="molar"><var>v</var> = <var>${symbol}</var>/<var>n</var> ≈ <span class="digits">${hundredths(s.V / s.n)}</span> ${unit}/mol</span>`;
   const rhs = s.model === "vdw"
     ? `${fraction("<var>RT</var>", "<var>v</var> − <var>b</var>")} − ${fraction("<var>a</var>", "<var>v</var>²")}`
     : `${fraction("<var>RT</var>", "<var>v</var>")} (1 + ${fraction("<var>B₂</var>", "<var>v</var>")} + ${fraction("<var>B₃</var>", "<var>v</var>²")})`;
@@ -53,5 +53,31 @@ export function coefficients(s) {
   return [
     ["B₂", "b − a/(RT)", rounded(B2), units(s.dim).unit + "/mol"],
     ["B₃", "b²", rounded(B3), s.dim === 2 ? "m⁴/mol²" : "L²/mol²"],
+  ];
+}
+
+// The first law with its three amounts in the colours that they have on the cylinder.
+const amounts = [["dU", "ΔU"], ["Q", "Q"], ["W", "W"]];
+const energy = (key, text) => `<span class="of-${key}">${text}</span>`;
+export const firstLaw = () => { const [u, q, w] = amounts.map(([key, name]) => energy(key, `<var>${name}</var>`)); return `${u} = ${q} − ${w}`; };
+const inTenths = s => amounts.map(([key]) => Math.round(10 * s[key]));
+// The three amounts as they stand in the line of numbers.
+export const firstAmounts = s => inTenths(s).map((n, i) => {
+  const size = (Math.abs(n) / 10).toFixed(1);
+  return n < 0 ? (i === 2 ? `(−${size} J)` : `−${size} J`) : `${size} J`;
+});
+export function firstNumbers(s) {
+  const tenths = inTenths(s), [u, q, w] = firstAmounts(s).map((text, i) => energy(amounts[i][0], text));
+  // Each number is rounded by itself, so the last digits need not add up.
+  return `${u} <i class="sign">${tenths[0] === tenths[1] - tenths[2] ? "=" : "≈"}</i> ${q} − ${w}`;
+}
+// Everything counts from the start of the path. The heat of the current leg says that it is that.
+export function firstReadings({ gas, path, leg }) {
+  const value = x => (Math.round(10 * x) / 10 + 0).toFixed(1).replace("-", "−");
+  return [
+    ["ΔU", "Energy gained", value(gas.dU), "J"],
+    ["Q", "Heat in", value(gas.Q), "J"],
+    ["W", "Work by the gas", value(gas.W), "J"],
+    ["Q<sub>leg</sub>", `Heat on leg ${leg + 1}`, value(gas.Q - path.states[Math.min(leg, path.states.length - 1)].Q), "J"],
   ];
 }

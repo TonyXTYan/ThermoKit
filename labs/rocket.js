@@ -1,4 +1,3 @@
-import { rocketSection } from "./rocket-section.js";
 import { rocketSignals } from "./flow-signals.js";
 
 // Schematic flow paths. Colours follow the fuel and oxidiser, then the
@@ -80,7 +79,7 @@ export function rocketNames(variant) {
   return ["Pumps",full ? "Preburners" : "Preburner",full ? "Turbines" : "Turbine","Main chamber"];
 }
 
-export function rocketStage({ path, leg, t, depth, plot = "routing" }) {
+export function rocketStage({ path, leg, t, plot = "routing" }) {
   const { variant, split } = path;
   const signals = rocketSignals(path);
   const pipe = (d, colour, width, ...arrow) => flow(d, t, colour, width, ...arrow);
@@ -140,7 +139,6 @@ export function rocketStage({ path, leg, t, depth, plot = "routing" }) {
     <desc id="heat-description">${rich} staged combustion.
       ${fraction}% of ${crossed}.
       All turbine gas enters the main chamber.</desc>
-    ${depth ? rocketSection({full,left,right,t,frac:fraction,pipe,row,text,fuel,oxidiser,preburn,signals}) : `
     ${left ? shaft(110,-1) : ""}${right ? shaft(400,1) : ""}
     ${full ? "" : `<path d="M110 34H400" stroke="${soft}" stroke-width="3" stroke-dasharray="8 4"/>`}
     ${feed(110,fuel,left)}${feed(400,oxidiser,right)}
@@ -153,6 +151,6 @@ export function rocketStage({ path, leg, t, depth, plot = "routing" }) {
       ${pump(110,t,fuel)}${pump(400,t,oxidiser)}`)}
     ${row(1,255,122,`${left ? preburner(110,t,preburn,signals.fuel.flame) : ""}${right ? preburner(400,t,oxidiser,signals.oxygen.flame) : ""}`)}
     ${row(2,255,175,`${left ? turbine(110,t) : ""}${right ? turbine(400,t) : ""}`)}
-    ${row(3,108,243,chamber(t,signals))}`}
+    ${row(3,108,243,chamber(t,signals))}
   </g>`;
 }

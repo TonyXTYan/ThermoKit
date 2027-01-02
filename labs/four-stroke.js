@@ -1,4 +1,4 @@
-import { sliderCrank, runningGear, cylinder, sectionPlane } from "./slider-crank.js";
+import { sliderCrank, runningGear, cylinder } from "./slider-crank.js";
 import { heatInput } from "./piston-response.js";
 
 const ink = "var(--ink)", soft = "var(--soft)", hot = "var(--accent)", cold = "var(--blue)";
@@ -66,11 +66,11 @@ export function detail(s,path) {
   </g>`;
 }
 
-export function fourStrokeStage({path,gas:s,depth,light,leg,report}) {
+export function fourStrokeStage({path,gas:s,light,leg,report}) {
   // sliderCrank measures from bottom dead centre, our first stroke starts at the top.
   const mechanism = sliderCrank(s.angle+Math.PI,path.compression);
   const {roof,crown} = mechanism;
-  const {rear,linkage,front} = runningGear(mechanism,fmt(s.deg+180),depth);
+  const {rear,linkage,front} = runningGear(mechanism,fmt(s.deg+180));
   report?.({ gas:[255,(roof+crown)/2], source:[255,roof], sink:[255+55,roof-12], work:[255,230] });
   const degree = Math.round(s.deg)+"°";
   const inlet = s.inletLift>0, outlet = s.exhaustLift>0;
@@ -81,19 +81,19 @@ export function fourStrokeStage({path,gas:s,depth,light,leg,report}) {
   const control = path.diesel ? "Injector" : "Spark plug";
   const live = s.spark || s.injecting;
   const event = !path.heat ? "Fuel off" : s.spark ? "Spark" : s.injecting ? "Spray" : path.trigger+"°";
-  const portY = k => fmt(roof-12+(depth ? k : 0));
+  const portY = fmt(roof-12);
   return `<g class="four-stroke" transform="translate(255 0)" text-anchor="middle">
     <desc id="heat-description">${fuel} engine at ${degree}. ${s.phase}. Inlet ${inletStatus.toLowerCase()}, exhaust ${outletStatus.toLowerCase()}. ${control} ${event}.</desc>
     ${rear}
-    ${cylinder(mechanism,s.T,null,s.burning?hot:soft,depth,light)}
-    <g class="valve-head" transform="${sectionPlane(depth)}"><g transform="translate(0 ${fmt(roof)})">
+    ${cylinder(mechanism,s.T,null,s.burning?hot:soft,light)}
+    <g class="valve-head"><g transform="translate(0 ${fmt(roof)})">
       ${valve(s,true)}${valve(s,false)}
       ${ignition(s,path.diesel,crown-roof)}
     </g></g>
     ${linkage}${front}
     <g class="note" stroke="var(--edge)" stroke-width="1.5" fill="none">
-      <path d="M-124 40H-97L-69 ${portY(-22)}H${depth?-43:-49}M112 40H97L80 ${portY(33)}H${depth?62:71}"/>
-      <path d="M-115 243H-82L-54 241M115 226H104L${depth?"93 205":"63 215"}"/>
+      <path d="M-124 40H-97L-69 ${portY}H-49M112 40H97L80 ${portY}H71"/>
+      <path d="M-115 243H-82L-54 241M115 226H104L63 215"/>
     </g>
     ${text(-177,34,"Inlet valve",inlet?cold:soft)}
     ${text(-177,60,inlet?fresh:inletStatus,inlet?cold:ink,21)}

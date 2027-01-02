@@ -1,6 +1,6 @@
 // Numbers that change while a lab runs. Their places in the page stay, so that nothing
 // jumps and a press is never lost.
-export const readingRow = (name, symbol, value, unit) => `<div><dt>${name} <em>${symbol}</em></dt><dd>${value} ${unit}</dd></div>`;
+export const readingRow = (name, symbol, value, unit, help = "") => `<div${help ? ` data-help="${help}"` : ""}><dt>${name} <em>${symbol}</em></dt><dd>${value} ${unit}</dd></div>`;
 // One entry of a legend. `type` is a class of its mark.
 export const legendKey = (type, label) => `<span><i class="${type}"></i>${label}</span>`;
 

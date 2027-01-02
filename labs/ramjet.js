@@ -1,5 +1,3 @@
-import { iso } from "./iso.js";
-import { jetShell, inletSpike, station, sectionPath } from "./jet-shell.js";
 import { jetSignals } from "./flow-signals.js";
 
 // Streak weights compare flight and exit speed in the engine frame.
@@ -58,55 +56,6 @@ function shade(profile, active, edges, tone, draw) {
 
 const zoneColour = (i, path) => i < 2 || !path.heat ? cool : hot;
 
-function section(path, t, active) {
-  const mach = path.states[4].mach;
-  const jet = jetSignals(path), end = 296 + jet.reach;
-  const colour = zoneColour(3,path);
-  const radius = 22 + 4*Math.max(0,mach-1);
-  const throat = mach > 1 ? [[249,22]] : [];
-  const profile = [[0,26],[98,42],[196,42],...throat,[296,radius]];
-  const edges = [-43,0,98,196,296];
-  const inlet = [[-43,10],[0,10],[53,22],[98,27],[147,27]];
-  const outlet = [[147,27],[196,27],...(mach > 1 ? [[249,10]] : []),[296,.49*radius],[end,.49*radius]];
-  const flow = [-1,1].map(k => {
-    const track = points => sectionPath(points.map(([s,r]) => [s,k*r]));
-    return `<g fill="none" stroke-linecap="round" stroke-linejoin="round">
-      ${streak(track(inlet),cool,90*t,jet.intake)}
-      ${streak(track(outlet),colour,90*t,jet.exhaust)}
-      <path d="${track([[-30,6],[-23,10],[-30,14]])}" stroke="${cool}" stroke-width="3"/>
-      <path d="${track([[end-8,.49*radius-4],[end,.49*radius],[end-8,.49*radius+4]])}" stroke="${colour}" stroke-width="3"/>
-    </g>`;
-  }).join("");
-  const core = `${shade([[-43,18],...profile], active, edges, zoneColour(active,path), sectionPath)}
-    ${flow}${inletSpike()}
-    <path d="${sectionPath([[119,-13],[107,0],[119,13]])}" stroke="${ink}" stroke-width="4" fill="none"/>
-    <g transform="translate(${iso(...station(114)).join(" ")}) rotate(-30) scale(.72 .63) translate(-221 0)">
-      ${flame(t,path.heat)}
-    </g>
-    <path d="${sectionPath([[215,0],[end,0],[end-9,-5]])}" stroke="${colour}" stroke-width="3" fill="none"/>
-    <path d="${sectionPath([[end,0],[end-9,5]])}" stroke="${colour}" stroke-width="3"/>
-    ${tracer(t,path,edges,249,inlet.concat(outlet.slice(1)),(s,r) => iso(...station(s,r)))}`;
-  // Hit areas share the oblique section boundaries. A vertical strip would
-  // put the two sides of a single component in different stages.
-  const limits = [[-54,20],[0,34],[98,48],[196,48],[345,33]];
-  const targets = [[44,151,74,197],[121,98,125,143],[226,46,206,89],[395,166,343,120]];
-  return `<g transform="translate(106 214)" data-nozzle="${throat.length ? "divergent" : "convergent"}">
-    ${jetShell(profile,core)}
-  </g>` + targets.map(([x,y,u,v],i) => {
-    const on = i === active, tone = on ? zoneColour(i,path) : ink;
-    const [a,r] = limits[i], [b,R] = limits[i+1];
-    const leader = `M${x} ${y+(i===3?-22:10)}L${u} ${v}`;
-    return `<g class="plant-unit${on ? " active" : ""}" data-leg="${i}" style="cursor:pointer">
-      <title>Inspect ${names[i].toLowerCase()}</title>
-      <path d="${leader}" fill="none" stroke="${on ? tone : soft}" stroke-width="1.5"/>
-      <path d="${leader}" stroke="transparent" stroke-linecap="round" stroke-width="32"/>
-      <g font-weight="${on ? 600 : 400}">${text(x,y,names[i],tone,20)}</g>
-      <rect x="${x-42}" y="${y-26}" width="84" height="42" fill="transparent"/>
-      <path transform="translate(106 214)" d="${sectionPath([[a,-r],[b,-R],[b,R],[a,r]])}Z" fill="transparent"/>
-    </g>`;
-  }).join("");
-}
-
 function flat(path,t,active) {
   const exhaust = path.states[4], colour = zoneColour(3,path);
   const jet = jetSignals(path), end = fmt(450 + jet.reach);
@@ -161,11 +110,11 @@ function readings(gas, pressure, y) {
   return text(14,y,first+unit,hot,19,"start") + text(494,y,second+unit,cool,19,"end");
 }
 
-export function ramjetStage({path, gas, t, leg, depth, plot = "energy"}) {
+export function ramjetStage({path, gas, t, leg, plot = "energy"}) {
   const active = t === 4 ? 4 : leg;
   return `<g class="plant ramjet" data-cycle="ramjet" data-plot="${plot}">
     <desc id="heat-description">${names[active] ?? "Exhaust"}. ${gas.T.toFixed(1)} K, ${Number(gas.P.toPrecision(4))} kPa, ${gas.speed.toFixed(1)} m/s.</desc>
-    ${depth ? section(path,t,active) : flat(path,t,active)}
+    ${flat(path,t,active)}
     ${jetReadings(path,gas,plot)}
   </g>`;
 }

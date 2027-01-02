@@ -7,14 +7,13 @@ const fmt = x => Number(x.toFixed(3));
 const text = (x, y, label, colour = soft, size = 18) =>
   `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}">${label}</text>`;
 
-export function crank({ path, gas, t, leg, kind, depth, light, report }) {
+export function crank({ path, gas, t, leg, kind, light, report }) {
   const degrees = fmt(gas.angle * 180 / Math.PI);
   const position = sliderCrank(gas.angle, path.compression);
-  const { rear, linkage, front } = runningGear(position, degrees, depth, path.inertia);
+  const { rear, linkage, front } = runningGear(position, degrees, path.inertia);
   const { roof, crown } = position;
-  const r = mechanism.bore + mechanism.wall;
-  const head = fmt(roof - 4 - (depth ? r/2 : 0));
-  const charge = fmt((roof+crown)/2 + (depth ? mechanism.bore/2 : 0));
+  const head = fmt(roof - 4);
+  const charge = fmt((roof+crown)/2);
   const air = (roof+crown)/2;
   report?.({ gas:[255,air], source:[255,roof], sink:[255+mechanism.bore,air], work:[255,mechanism.axis] });
   const complete = t === 4;
@@ -29,13 +28,13 @@ export function crank({ path, gas, t, leg, kind, depth, light, report }) {
   return `<g transform="translate(255 0)" text-anchor="middle">
     <desc id="heat-description">${title}, ${q}. Work ${exchange}. Flywheel at ${Math.round(gas.rpm)} rpm.</desc>
     <g class="note" stroke="var(--edge)" stroke-width="1.5" fill="none">
-      <path d="M-123 54H-88L-65 ${head}H${depth ? -36 : -41}"/>
-      <path d="M123 54H87L66 ${charge}H${depth ? 51 : 41}"/>
+      <path d="M-123 54H-88L-65 ${head}H-41"/>
+      <path d="M123 54H87L66 ${charge}H41"/>
       <path d="M-115 226H-82L-53 241"/>
-      <path d="M115 226H104L${depth ? '93 205' : '63 215'}"/>
+      <path d="M115 226H104L63 215"/>
     </g>
     ${rear}
-    ${cylinder(position, gas.T, direction, colour, depth, light, heatWidth(path,leg))}
+    ${cylinder(position, gas.T, direction, colour, light, heatWidth(path,leg))}
     ${linkage}
     ${front}
     ${text(-177, 47, title, colour)}
