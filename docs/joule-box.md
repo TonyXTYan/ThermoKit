@@ -181,8 +181,8 @@ Left out: grounds don't swell or shift, one rate stands for fines and coarse gra
 
 ## Sensors
 
-A box can have six thermometers and six pressure sensors. Choose one of the two as the tool and press where it should go, or on one that is there to
-move it. Drop it outside the box to take it away. The list under each graph has a button for that too. With the keys, the arrows move the brush,
+A box can have six thermometers and six pressure sensors. Choose one of the two as the tool, beside the picture or with **Add one** over its graph, and press where it should go, or on one that is there to
+move it. Drop it outside the box to take it away, or press on it with the eraser. The list under each graph has a button for that too. With the keys, the arrows move the brush,
 Enter puts a sensor down or picks it up, and Delete takes it away. Undo brings sensors back and leaves the box as it is. A link carries them.
 A line starts when its sensor does, and has a gap wherever there is nothing to read.
 
@@ -249,6 +249,12 @@ convection carries less heat than it should against conduction, and steam would 
 Because of the second one the heat clock slows down while much vapour forms, to as little as a sixth. The page shows the clock as it is.
 At 1× everything is to scale. **Same heat, two boxes** runs like that.
 
+**Circle**, **Rectangle** and **Fill** choose what the brush reaches, for every material, the eraser, heat and air. A rectangle has a height beside its width. Fill takes everything of one kind that hangs together
+with the square under the pointer, side by side and not corner to corner, so a slanting wall one square thick holds. Gas is one kind whatever is in it. A frozen and a molten part are two kinds for a material, and one body for heat.
+A round or rectangular brush pours a liquid into gas alone. Fill puts it in place of what was meant, solid or not. Before you press, the picture shows what the brush will reach.
+
+The **Eraser** leaves air at 20 °C behind. On a sensor it takes that away and nothing else. What the eraser and the materials take out of the box or bring in is counted as put in by hand, and Undo brings it back.
+
 **Heat** and **Cool** give or take 300 W to 100 kW, on the clock of heat, shared out over all solid and liquid squares under a brush of 1 to 40 cm. So a wider brush warms more and each square less. The energy count has all of it.
 However strong it is, no square changes by more than about 50 K in one step, and the brush leaves alone what is above 2600 K or below 60 K.
 
@@ -302,6 +308,7 @@ Moist air that is let out gets cold enough for mist, as in a cloud chamber. The 
 | | Strength of the coffee, 3.6 % for squares of 1 cm, 3.8 to 3.9 % for ½ and ⅓ cm | Not a confirmed match. Measured: 3.4 % for a fine grind |
 | | Mist far from the pot, from one step to the next | At most 2 % more of the air hidden |
 | [The brushes](../tests/joule-lab.test.mjs) | Filling a shut box to 3 atm, and emptying it to 0.06 atm at three speeds, against the closed forms with the heat capacities as they are | 1 and 0.2 % |
+| [Shapes and the eraser](../tests/joule-brushes.test.mjs) | Every material with every shape and then the eraser, heat and air for a whole body, and scenes that run on after a fill | Less than 0.001 J unaccounted for, and nothing left over |
 | [The pressure on a GPU](../tests/joule-gpu.py) | One flow from the same state as in Rust, in every scene, on a processor that acts as a GPU | Less than 0.01 Pa apart, and no more than half a pascal left over |
 | [What the cards say](../tests/joule-words.test.mjs) | The words for glass, sieve, coffee, wood, dry ice and the pressure brush, against the model | Limits in the tests |
 | [The two kinds of loops](../tests/joule-kernel.test.mjs) | One step in Rust against the same step in JavaScript, in every scene | The same to the last digit, apart from the pressure: 20 Pa |
