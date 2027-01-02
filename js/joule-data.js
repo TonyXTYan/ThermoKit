@@ -6,10 +6,11 @@
 //
 // Sources
 //   gas      a, b fitted to the ideal-gas heat capacities of CoolProp 7.2.0 (oracle/joule_box.py), 300–2200 K. Largest error in u(T) − u(300 K):
-//            N₂ 1.0 %, O₂ 2.3 %, H₂O 1.3 %, CO₂ 8.7 %, H₂ 1.2 %, ethanol 6.8 % (300–1500 K)
+//            N₂ 1.0 %, O₂ 2.3 %, H₂O 1.3 %, CO₂ 8.7 %, H₂ 1.2 %, ethanol 6.8 % (300–1500 K). Methane to the heat capacities of the NIST Chemistry WebBook: 2.2 % (350–1550 K)
 //   hf, S°   NIST–JANAF Thermochemical Tables, 4th ed. (Chase 1998), at 298.15 K and 1 bar; ethanol: NIST Chemistry WebBook
 //   boiling  CoolProp 7.2.0 (IAPWS-95 for water); dry ice: NIST Chemistry WebBook, 25.2 kJ/mol at 194.7 K
 //   metals   CRC Handbook of Chemistry and Physics; Fe and SiO₂ heat contents: NIST–JANAF
+//   Mg, MgO  NIST–JANAF; platinum: CRC Handbook. Methane: NIST–JANAF
 //   stone    Robertson, Thermal Properties of Rocks, USGS Open-File Report 88-441 (1988): basalt, with one melting point in place of its range
 //   wood     dry pine as cellulose, C₆H₁₀O₅, 16.1 MJ/kg with steam as a product; heat of pyrolysis 0.54 MJ/kg, Milosavljevic, Oja & Suuberg (1996)
 
@@ -28,7 +29,7 @@ const gas = (name, words, M, a, b, hf, S, more = {}) => {
   return { name, words, M, r, a, b, e, z, hf, ...more };
 };
 
-export const N2 = 0, O2 = 1, STEAM = 2, CO2 = 3, H2 = 4, SPIRIT = 5, WOODGAS = 6;
+export const N2 = 0, O2 = 1, STEAM = 2, CO2 = 3, H2 = 4, SPIRIT = 5, WOODGAS = 6, METHANE = 7, MAGNESIA = 8, SMOKE = 9;
 export const gases = [
   gas("N2", "Nitrogen", 0.02801348, 680.0, 0.1771, 0, 191.609),
   gas("O2", "Oxygen", 0.0319988, 615.5, 0.1928, 0, 205.147),
@@ -38,20 +39,34 @@ export const gases = [
   gas("C2H6O", "Ethanol vapour", 0.04606844, 627.2, 2.3691, -234000, 281.6, { fuel: true, ignites: 636 }),
   // The first product of heated cellulose is levoglucosan, which has cellulose's own formula. It stands for all of the smoke that burns.
   gas("C6H10O5", "Wood gas", 0.1621406, 900, 1.1, -963000 + 538 * 162.1406, 480, { fuel: true, ignites: 700 }),
+  gas("CH4", "Methane", 0.0160425, 800, 3.1, -74873, 186.251, { fuel: true, ignites: 810 }),
+  // Smoke is a solid as dust, so fine that it goes wherever the gas goes. Each speck counts as one large molecule, here of 100 units of magnesium oxide, or of
+  // 25 of the potassium salts that fireworks leave. So it weighs and holds heat as it should, and adds next to nothing to the pressure.
+  gas("MgO", "Magnesia smoke", 4.03044, 1020, 0.19, -60124000, 2900, { dust: true }),
+  gas("salts", "Smoke", 4, 900, 0.3, 0, 4200, { dust: true }),
 ];
 
 /**
  * What burns with how much oxygen, in moles: fuel + o O₂ → w H₂O + c CO₂. `glow` is the part of the heat that the flame radiates, which
  * is what keeps a pool or a log burning. Round numbers: hydrogen hardly glows, and soot in wood smoke does.
  * `speed` is how fast a flame runs into a still mixture with just enough air, in m/s: hydrogen 2.1 and ethanol 0.42 (Glassman & Yetter,
- * Combustion, 4th ed., 2008, appendix F); wood gas is taken like ethanol.
- * `least` is the share of oxygen, by molecules, below which no flame spreads: 5 % for hydrogen and 10.5 % for ethanol (NFPA 69).
+ * Combustion, 4th ed., 2008, appendix F); methane 0.40; wood gas is taken like ethanol.
+ * `least` is the share of oxygen, by molecules, below which no flame spreads: 5 % for hydrogen, 10.5 % for ethanol and 12 % for methane (NFPA 69).
  */
 export const fires = [
   { fuel: H2, o: 0.5, w: 1, c: 0, glow: 0.1, speed: 2.1, least: 0.05 },
   { fuel: SPIRIT, o: 3, w: 3, c: 2, glow: 0.2, speed: 0.42, least: 0.105 },
   { fuel: WOODGAS, o: 6, w: 5, c: 6, glow: 0.3, speed: 0.42, least: 0.105 },
+  { fuel: METHANE, o: 2, w: 2, c: 1, glow: 0.15, speed: 0.4, least: 0.12 },
 ];
+
+/**
+ * What fireworks are made of, as one substance that brings its own oxygen. It is defined by what comes out of it, in parts of its mass, and by its heat at constant volume in
+ * J/kg, which are round numbers near those of old gunpowder. What is in it, and how it is made, this model doesn't know.
+ */
+export const BANG = { gives: { [N2]: 0.12, [CO2]: 0.33, [SMOKE]: 0.55 }, heat: 3e6, ignites: 570 };
+/** The five colours of the stars, for the picture. Which one a star has goes by its `grain`. */
+export const HUES = 5, WHITE = 6;
 
 /** Dry air by mole: 21 % oxygen and 79 % nitrogen, with argon counted as nitrogen. */
 export const AIR = (() => {
@@ -90,7 +105,8 @@ function volatile(it) {
 const phase = (rho, a, b, k, more) => ({ rho, a, b, k, ...more });
 
 export const NONE = 0, WALL = 1, WATER = 2, SAND = 3, STONE = 4, COPPER = 5, IRON = 6, LEAD = 7, GLASS = 8,
-  NITROGEN = 9, DRYICE = 10, ETHANOL = 11, WOOD = 12, COAL = 13, PLATE = 14, SHARDS = 15, LID = 16, COFFEE = 17, SIEVE = 18;
+  NITROGEN = 9, DRYICE = 10, ETHANOL = 11, WOOD = 12, COAL = 13, PLATE = 14, SHARDS = 15, LID = 16, COFFEE = 17, SIEVE = 18,
+  POWDER = 19, FUSE = 20, STAR = 21, ROCKET = 22, MAGNESIUM = 23, CATHODE = 24, ANODE = 25;
 
 const list = [
   null,
@@ -121,7 +137,7 @@ const list = [
   // Pyrolysis is a rate and not a vapour pressure: `chars` is in 1/s, A·exp(−Ta/T).
   plain({ name: "wood", words: "Wood", fixed: true, skin: 623, form: -963000 / 0.1621406, gas: WOODGAS, chars: { A: 3e9, Ta: 15500 }, S: 1150,
     solid: phase(500, 700, 2.5, 0.14, { rise: 1, run: 1 }) }),
-  plain({ name: "coal", words: "Charcoal", burns: true, pack: 0.55, ignites: 700, S: 478,
+  plain({ name: "coal", words: "Charcoal", burns: { M: 0.0120107, o: 1, gas: CO2, keeps: 0.8 }, pack: 0.55, ignites: 700, S: 478,
     solid: phase(900, 520, 0.9, 0.1, { rise: 2, run: 3 }) }),
   plain({ name: "plate", words: "Hot plate", fixed: true, S: 700, solid: phase(3000, 900, 0, 30) }),
   plain({ name: "shards", words: "Broken glass", pack: 0.5, Tm: 1000, L: 0, S: 700,
@@ -135,6 +151,17 @@ const list = [
   plain({ name: "coffee", words: "Ground coffee", pack: 0.3, porous: { K: 4e-13, hold: 0.48, suction: 1000 }, soluble: { part: 0.3, most: 212, tau: 42 }, S: 1000,
     solid: phase(1337, 1600, 0, 0.1, { rise: 1, run: 1 }) }),
   plain({ name: "sieve", words: "Metal sieve", fixed: true, pack: 0.5, porous: { K: 1e-11, hold: 0.02, suction: 0 }, S: 489, solid: phase(7874, 349, 0.336, 20, { rise: 1, run: 1 }) }),
+  // A square holds a pinch of firework matter in a lot of air. `bang` is how many seconds it takes to burn, and the part of its heat that it shines away.
+  plain({ name: "powder", words: "Powder", pack: 0.06, bang: { tau: 0.08, glow: 0.25 }, S: 1000, solid: phase(1700, 900, 0.3, 0.1, { rise: 2, run: 3 }) }),
+  plain({ name: "fuse", words: "Fuse", fixed: true, pack: 0.03, bang: { tau: 0.12, glow: 0.25 }, S: 1000, solid: phase(1700, 900, 0.3, 0.1, { rise: 1, run: 1 }) }),
+  plain({ name: "star", words: "Star", pack: 0.06, bang: { tau: 0.32, glow: 0.4 }, S: 1000, solid: phase(1700, 900, 0.3, 0.1, { rise: 2, run: 3 }) }),
+  plain({ name: "rocket", words: "Rocket", fixed: true, pack: 0.24, bang: { rocket: true, glow: 0.25 }, S: 1000, solid: phase(1700, 900, 0.3, 0.1, { rise: 1, run: 1 }) }),
+  // Ribbon, loosely wound, so that it conducts far worse than a block of it, at a round number. Its vapour burns over it, so most of the heat goes to the flame,
+  // and the ribbon gets no hotter than where it boils. It doesn't melt here.
+  plain({ name: "magnesium", words: "Magnesium", fixed: true, pack: 0.1, burns: { M: 0.024305, o: 0.5, gas: MAGNESIA, units: 100, keeps: 0.4, boils: 1363 }, ignites: 750, S: 1344,
+    solid: phase(1738, 880, 0.48, 3, { rise: 1, run: 1 }) }),
+  plain({ name: "cathode", words: "Electrode −", fixed: true, pole: -1, S: 213, solid: phase(21450, 125, 0.025, 71.6, { rise: 1, run: 1 }) }),
+  plain({ name: "anode", words: "Electrode +", fixed: true, pole: 1, S: 213, solid: phase(21450, 125, 0.025, 71.6, { rise: 1, run: 1 }) }),
 ];
 
 // Where energy counts from. Nothing measurable depends on it, as long as each chemical element has one zero. Here liquid water, oxygen,
@@ -145,7 +172,9 @@ const list = [
   zero[N2] = u(gases[N2]); zero[O2] = u(gases[O2]); zero[CO2] = u(gases[CO2]); zero[STEAM] = u(list[WATER].liquid);
   const mix = (o, w, c) => w * M(STEAM) * zero[STEAM] + c * M(CO2) * zero[CO2] - o * M(O2) * zero[O2]; // per mole of what burns so
   for (const { fuel, o, w, c } of fires) zero[fuel] = mix(o, w, c) / M(fuel);
-  for (const it of list) for (const p of [it?.solid, it?.liquid]) if (p && !it.inert) p.e -= it.gas !== undefined ? zero[it.gas] : it.burns ? mix(1, 0, 1) / 0.0120107 : 0;
+  zero[MAGNESIA] = u(gases[MAGNESIA]); zero[SMOKE] = u(gases[SMOKE]); // solids that don't burn
+  const burnt = ({ M: own, o, gas, units = 1 }) => (M(gas) / units * zero[gas] - o * M(O2) * zero[O2]) / own; // per kg of a solid that burns to that gas or dust
+  for (const it of list) for (const p of [it?.solid, it?.liquid]) if (p && !it.inert) p.e -= it.gas !== undefined ? zero[it.gas] : it.burns ? burnt(it.burns) : it.bang ? -BANG.heat : 0;
   gases.forEach((it, k) => { it.e -= zero[k]; });
 }
 export const matter = list;
