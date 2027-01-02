@@ -7864,6 +7864,8 @@ function atoms(gases, dims, random) {
     /** To this many steps from the start. `each` is called after every step. */
     run(to, each) { while (steps<to) { one(); each?.(steps); } },
     get steps() { return steps; },
+    /** The steps count from here on. */
+    zero() { steps = 0; },
     /** The mean kinetic energy of the atoms of a gas as a temperature, in kelvin. */
     temperature(side) { const [from,to] = of[side]; return kelvin*2*kinetic(from,to)/(dims*(to-from)); },
     /** Everything that is conserved while nobody touches it, in k_B times 300 K. */
@@ -8058,6 +8060,14 @@ function heatFlow(params, { random }) {
   }
   // How it goes on if nobody touches it, worked out once for each change by hand.
   let future = null;
+  // Nothing happens before a visitor does something, so the clock starts with that.
+  function begin(sim) {
+    if (s.joined || s.probe!=="off" || s.changed || !(sim.t>0)) return;
+    if (small) { box.zero(); s.changed = true; }
+    Object.assign(s,{ real:0, q:0 });
+    sim.t = tick = 0;
+    trace = [sample()];
+  }
   return {
     t:0, end:Infinity,
     advance(by) {
@@ -8080,10 +8090,11 @@ function heatFlow(params, { random }) {
       if (changed.includes("show") && next.show==="shown") Object.assign(next,{ ta:T0[0], tb:T0[1] });
       else if (changed.includes("show")) return false;
       if (changed.some(k => !["joined","link","probe","show"].includes(k))) return false;
+      if (next.joined==="on" || next.probe!=="off") begin(this);
       s.joined = next.joined==="on";
       s.link = next.link;
       s.probe = next.probe;
-      if (s.joined && s.since===null) s.since = s.real;
+      if (s.joined && s.since===null && s.real>0) s.since = s.real;
       if (box) box.join(s.joined);
       future = null;
       look();
@@ -8092,6 +8103,7 @@ function heatFlow(params, { random }) {
     },
     /** Heat or cool a body by hand, by so many J. Returns whether that did anything. */
     touch({ side, by }) {
+      begin(this);
       const key = keys[side], low = Math.min(s.U[side],n[side]*energy(key,coldest,dims)), high = Math.max(s.U[side],n[side]*energy(key,hottest,dims));
       let got;
       if (small) got = box.heat(side,by/unit[side],coldest,hottest)*unit[side];
@@ -8485,7 +8497,7 @@ function time(f) {
   const all = [...rows.flatMap(s => keys.map(k => s[k])),...ahead.flatMap(r => keys.map(k => r[["real","a","b","p"].indexOf(k)]))].filter(Number.isFinite);
   let lo = 100*Math.floor((Math.min(...all)-20)/100), hi = 100*Math.ceil((Math.max(...all)+20)/100);
   if (hi-lo<300) hi = lo+300;
-  const step = nice((end-from)/unit/5), value = hidden ? "Hidden until measured" : f.eq ? `All meet at ${f.eq.toFixed(1)} K` : "Apart";
+  const step = nice((end-from)/unit/5), value = hidden ? "Hidden until measured" : f.eq ? `${f.probe.at==="off" ? "Both" : "All three"} meet at ${f.eq.toFixed(1)} K` : "Apart";
   const { x, y, grid, curve, dot } = axes({ x:[from/unit,end/unit], y:[lo,hi], xticks:ticks(from/unit,end/unit,step), yticks:ticks(lo,hi,nice((hi-lo)/4)),
     xlabel:small ? "Time (box crossings of helium)" : `Time (${name})`, ylabel:"Temperature (K)", title:"Temperature", value:small && f.eq ? `Energy balance ${f.eq.toFixed(0)} K` : value });
   const colour = { a:hot, b:cold, p:ink }, wide = { a:3, b:3, p:1.8 }, drawn = [...keys].reverse();

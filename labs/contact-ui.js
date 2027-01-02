@@ -56,7 +56,7 @@ export function heatInfo(f, plot) {
     ...(tiny ? [] : [["Into the thermometer",hide ? q : sign(f.taken,0)+" J"]]),
     ["By your hand",sign(hand,0)+" J"],
   ];
-  const model = tiny ? `${params.dim}D atoms that collide, ${perMole} for each mole. With so few, both temperatures keep wandering by several per cent, and only their averages over a long time agree. ${Math.abs(hand)>0 ? "" : "The equation gives the average flow from one gas to a wall."}`
+  const model = tiny ? `${params.dim}D atoms that collide, ${perMole} for each mole. With so few, both temperatures keep wandering by a tenth or so, and only their averages over a long time agree. ${Math.abs(hand)>0 ? "" : "The equation gives the average flow from one gas to a wall."}`
     : `Each body has one temperature throughout, and nothing is lost to the room. Energies count from absolute zero. ${[a,b].some(s => s.key==="copper") ? "Copper keeps its volume here, so its heat capacity is a few per cent below the one in tables. " : ""}${f.probe.at!=="off" ? `The thermometer holds ${thermometer.C} J/K, so it changes what it measures a little.` : ""}`;
   return {
     variables, substitution, rows, caption:caption(f), legend:legends(f,plot), note:model.trim(),

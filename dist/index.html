@@ -678,6 +678,22 @@ dl>div:has(.switch) { position:relative }
 #state dd span { display:inline-block; text-align:right }
 #heat-controls:has(#hand-hint) { position:relative }
 
+/* The Temperature lab: one large button, then the ready-made pairs, then time. What is
+   going on stands under the picture, also while it can be turned. */
+.contact #stat-actions button { flex:0 0 auto; min-width:128px }
+.contact #stat-actions button:not(:only-child) { background:var(--paper); color:var(--ink); border-color:var(--edge); min-width:0 }
+.contact #stat-actions button:not(:only-child):hover { border-color:var(--ink) }
+.contact #caption { min-height:20px; text-align:center }
+.contact #orbit-tools { position:absolute; right:0; top:-4px }
+.contact #orbit-tools span { display:none }
+.contact .first .hint { left:0; transform:none }
+.contact .first .hint::after { left:64px }
+@media(min-width:1000px) {
+  .contact.stats .transport:has(#stat-actions:not([hidden])) { grid-template-columns:auto minmax(0,1fr); width:min(100%,800px) }
+  .contact.stats .transport:has(#stat-actions:not([hidden])) .buttons { grid-column:1/-1; grid-row:auto }
+  .contact #stat-presets { justify-content:end; align-items:center }
+}
+
 /* Provisional Physics Kits page styles. Keep the renderer's palette in
    theme.css, including the colours used by TeXCast and exported SVGs. */
 :root { --side:clamp(336px,29vw,432px); --page-gutter:clamp(16px,2.6vw,46px);
@@ -11450,6 +11466,8 @@ function atoms(gases, dims, random) {
     /** To this many steps from the start. `each` is called after every step. */
     run(to, each) { while (steps<to) { one(); each?.(steps); } },
     get steps() { return steps; },
+    /** The steps count from here on. */
+    zero() { steps = 0; },
     /** The mean kinetic energy of the atoms of a gas as a temperature, in kelvin. */
     temperature(side) { const [from,to] = of[side]; return kelvin*2*kinetic(from,to)/(dims*(to-from)); },
     /** Everything that is conserved while nobody touches it, in k_B times 300 K. */
@@ -11644,6 +11662,14 @@ function heatFlow(params, { random }) {
   }
   // How it goes on if nobody touches it, worked out once for each change by hand.
   let future = null;
+  // Nothing happens before a visitor does something, so the clock starts with that.
+  function begin(sim) {
+    if (s.joined || s.probe!=="off" || s.changed || !(sim.t>0)) return;
+    if (small) { box.zero(); s.changed = true; }
+    Object.assign(s,{ real:0, q:0 });
+    sim.t = tick = 0;
+    trace = [sample()];
+  }
   return {
     t:0, end:Infinity,
     advance(by) {
@@ -11666,10 +11692,11 @@ function heatFlow(params, { random }) {
       if (changed.includes("show") && next.show==="shown") Object.assign(next,{ ta:T0[0], tb:T0[1] });
       else if (changed.includes("show")) return false;
       if (changed.some(k => !["joined","link","probe","show"].includes(k))) return false;
+      if (next.joined==="on" || next.probe!=="off") begin(this);
       s.joined = next.joined==="on";
       s.link = next.link;
       s.probe = next.probe;
-      if (s.joined && s.since===null) s.since = s.real;
+      if (s.joined && s.since===null && s.real>0) s.since = s.real;
       if (box) box.join(s.joined);
       future = null;
       look();
@@ -11678,6 +11705,7 @@ function heatFlow(params, { random }) {
     },
     /** Heat or cool a body by hand, by so many J. Returns whether that did anything. */
     touch({ side, by }) {
+      begin(this);
       const key = keys[side], low = Math.min(s.U[side],n[side]*energy(key,coldest,dims)), high = Math.max(s.U[side],n[side]*energy(key,hottest,dims));
       let got;
       if (small) got = box.heat(side,by/unit[side],coldest,hottest)*unit[side];
@@ -12071,7 +12099,7 @@ function time(f) {
   const all = [...rows.flatMap(s => keys.map(k => s[k])),...ahead.flatMap(r => keys.map(k => r[["real","a","b","p"].indexOf(k)]))].filter(Number.isFinite);
   let lo = 100*Math.floor((Math.min(...all)-20)/100), hi = 100*Math.ceil((Math.max(...all)+20)/100);
   if (hi-lo<300) hi = lo+300;
-  const step = nice((end-from)/unit/5), value = hidden ? "Hidden until measured" : f.eq ? `All meet at ${f.eq.toFixed(1)} K` : "Apart";
+  const step = nice((end-from)/unit/5), value = hidden ? "Hidden until measured" : f.eq ? `${f.probe.at==="off" ? "Both" : "All three"} meet at ${f.eq.toFixed(1)} K` : "Apart";
   const { x, y, grid, curve, dot } = axes({ x:[from/unit,end/unit], y:[lo,hi], xticks:ticks(from/unit,end/unit,step), yticks:ticks(lo,hi,nice((hi-lo)/4)),
     xlabel:small ? "Time (box crossings of helium)" : `Time (${name})`, ylabel:"Temperature (K)", title:"Temperature", value:small && f.eq ? `Energy balance ${f.eq.toFixed(0)} K` : value });
   const colour = { a:hot, b:cold, p:ink }, wide = { a:3, b:3, p:1.8 }, drawn = [...keys].reverse();
@@ -18921,6 +18949,8 @@ function recorder(demo, params, seed) {
   // A change by hand starts a new future from here. Keep the readings of the past.
   function touched() {
     latest = begin = index(sim.t);
+    // A lab may start its clock again with the first thing that one does.
+    if (latest<point0 || latest===0) return restart();
     points = points.slice(0,latest-point0+1);
     checkpoints = [mark()];
   }
@@ -20501,7 +20531,7 @@ function projection() {
   $("#rotate").setAttribute("aria-pressed", free);
   $("#orbit-tools").hidden = !free;
   const showOutlet = demo.name === "rankine" || demo.name === "refrigeration";
-  $("#caption").hidden = free && !showOutlet;
+  $("#caption").hidden = free && !showOutlet && !demo.helps;
   stage.classList.toggle("rotating",free);
   stage.setAttribute("aria-describedby", ["heat-description", showOutlet && "caption", free && "orbit-tools"].filter(Boolean).join(" "));
   if (free || touch?.tool || demo.name === "lattice" || run.frame.hand) stage.setAttribute("tabindex", "0");

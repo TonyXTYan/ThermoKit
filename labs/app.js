@@ -108,7 +108,7 @@ function projection() {
   $("#rotate").setAttribute("aria-pressed", free);
   $("#orbit-tools").hidden = !free;
   const showOutlet = demo.name === "rankine" || demo.name === "refrigeration";
-  $("#caption").hidden = free && !showOutlet;
+  $("#caption").hidden = free && !showOutlet && !demo.helps;
   stage.classList.toggle("rotating",free);
   stage.setAttribute("aria-describedby", ["heat-description", showOutlet && "caption", free && "orbit-tools"].filter(Boolean).join(" "));
   if (free || touch?.tool || demo.name === "lattice" || run.frame.hand) stage.setAttribute("tabindex", "0");

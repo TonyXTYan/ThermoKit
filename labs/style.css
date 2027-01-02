@@ -664,3 +664,19 @@ dl>div:has(.switch) { position:relative }
 #state-law .molar { font-size:15px; color:var(--soft) }
 #state dd span { display:inline-block; text-align:right }
 #heat-controls:has(#hand-hint) { position:relative }
+
+/* The Temperature lab: one large button, then the ready-made pairs, then time. What is
+   going on stands under the picture, also while it can be turned. */
+.contact #stat-actions button { flex:0 0 auto; min-width:128px }
+.contact #stat-actions button:not(:only-child) { background:var(--paper); color:var(--ink); border-color:var(--edge); min-width:0 }
+.contact #stat-actions button:not(:only-child):hover { border-color:var(--ink) }
+.contact #caption { min-height:20px; text-align:center }
+.contact #orbit-tools { position:absolute; right:0; top:-4px }
+.contact #orbit-tools span { display:none }
+.contact .first .hint { left:0; transform:none }
+.contact .first .hint::after { left:64px }
+@media(min-width:1000px) {
+  .contact.stats .transport:has(#stat-actions:not([hidden])) { grid-template-columns:auto minmax(0,1fr); width:min(100%,800px) }
+  .contact.stats .transport:has(#stat-actions:not([hidden])) .buttons { grid-column:1/-1; grid-row:auto }
+  .contact #stat-presets { justify-content:end; align-items:center }
+}

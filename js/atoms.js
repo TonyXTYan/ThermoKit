@@ -121,6 +121,8 @@ export function atoms(gases, dims, random) {
     /** To this many steps from the start. `each` is called after every step. */
     run(to, each) { while (steps<to) { one(); each?.(steps); } },
     get steps() { return steps; },
+    /** The steps count from here on. */
+    zero() { steps = 0; },
     /** The mean kinetic energy of the atoms of a gas as a temperature, in kelvin. */
     temperature(side) { const [from,to] = of[side]; return kelvin*2*kinetic(from,to)/(dims*(to-from)); },
     /** Everything that is conserved while nobody touches it, in k_B times 300 K. */

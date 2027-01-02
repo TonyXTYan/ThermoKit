@@ -48,6 +48,8 @@ function recorder(demo, params, seed) {
   // A change by hand starts a new future from here. Keep the readings of the past.
   function touched() {
     latest = begin = index(sim.t);
+    // A lab may start its clock again with the first thing that one does.
+    if (latest<point0 || latest===0) return restart();
     points = points.slice(0,latest-point0+1);
     checkpoints = [mark()];
   }

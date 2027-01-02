@@ -144,6 +144,14 @@ export function heatFlow(params, { random }) {
   }
   // How it goes on if nobody touches it, worked out once for each change by hand.
   let future = null;
+  // Nothing happens before a visitor does something, so the clock starts with that.
+  function begin(sim) {
+    if (s.joined || s.probe!=="off" || s.changed || !(sim.t>0)) return;
+    if (small) { box.zero(); s.changed = true; }
+    Object.assign(s,{ real:0, q:0 });
+    sim.t = tick = 0;
+    trace = [sample()];
+  }
   return {
     t:0, end:Infinity,
     advance(by) {
@@ -166,10 +174,11 @@ export function heatFlow(params, { random }) {
       if (changed.includes("show") && next.show==="shown") Object.assign(next,{ ta:T0[0], tb:T0[1] });
       else if (changed.includes("show")) return false;
       if (changed.some(k => !["joined","link","probe","show"].includes(k))) return false;
+      if (next.joined==="on" || next.probe!=="off") begin(this);
       s.joined = next.joined==="on";
       s.link = next.link;
       s.probe = next.probe;
-      if (s.joined && s.since===null) s.since = s.real;
+      if (s.joined && s.since===null && s.real>0) s.since = s.real;
       if (box) box.join(s.joined);
       future = null;
       look();
@@ -178,6 +187,7 @@ export function heatFlow(params, { random }) {
     },
     /** Heat or cool a body by hand, by so many J. Returns whether that did anything. */
     touch({ side, by }) {
+      begin(this);
       const key = keys[side], low = Math.min(s.U[side],n[side]*energy(key,coldest,dims)), high = Math.max(s.U[side],n[side]*energy(key,hottest,dims));
       let got;
       if (small) got = box.heat(side,by/unit[side],coldest,hottest)*unit[side];
