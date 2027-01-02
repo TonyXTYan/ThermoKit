@@ -6,6 +6,7 @@ const finite = "c440f9ecea642a027a2a0fc9f9bbb0b07c780f8a";
 const stat = "59797c1f292a12566f84f9a18bdd12f1c62e5444";
 const discs = "07e3cd328d3d5575d251f7809c199419fec078a9";
 const motion = "058f9baff22fd8cbd9da79a5ad867dbf5dbeab1a";
+const flight = "db07f5e943c8988e00b9f1b31f6baea8dafdac81";
 const race = "e3fcd6cf70dc83a34e1180ebe4d47762db90d576";
 const library = "PhyslibStatisticalMechanics";
 const repository = "physlib_StatisticalMechanics";
@@ -80,7 +81,7 @@ export const equations = Object.freeze([
     local("Propulsion",60,"Ramjet.heat_balance")),
   entry("staged-combustion","flow",tex`\dot m_1+\dot m_2=\dot m_f+\dot m_o`,
     "Two complementary feed branches without storage or bleed. Each propellant is split once.",
-    local("Propulsion",96,"Rocket.mass_balance")),
+    local("Propulsion",96,"Rocket.mass_balance",flight)),
   entry("rankine","balance",tex`(h_3-h_2)-(h_4-h_1)=(h_3-h_4)-(h_2-h_1)`,
     "One circulating mass flow. Boiler and condenser heats balance turbine work less pump work.",
     local("Thermal",50,"Rankine.cycle_energy")),
