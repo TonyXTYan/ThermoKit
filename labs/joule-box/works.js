@@ -8,7 +8,7 @@
 //   { do: "take", turn, rest, squares, sensors, engine }   from here on this box is the one that counts, in the state that pack() gave. `turn` comes back with all that is sent about it
 //   { do: "due", seconds, most }                    the clock on the wall went on. More than `most` seconds are never owed, or a slow computer would never catch up
 //   { do: "hand", id, act }                         something done by hand (hands.js)
-//   { do: "gun", gun }                              the brush that gives or takes: { at, width, shape, height, power, air, stroke }, or null once it is up. `power` is heat in W on the falling clock, or with `air` pressure in Pa/s.
+//   { do: "gun", gun }                              the brush that gives or takes: { at, width, shape, height, power, air, fire, stroke }, or null once it is up. `power` is heat in W on the falling clock, or with `air` pressure in Pa/s.
 //                                                   Another number for `stroke` says that it came up in between
 //   { do: "sensors", sensors }
 //   { do: "room", squares }                         a buffer that the page has read, to be filled again
