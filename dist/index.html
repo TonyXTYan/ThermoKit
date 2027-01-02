@@ -10298,7 +10298,8 @@ function chart(frame, ts = false) {
   const { path: route, other, gas, locus, limits, t, hand, both } = frame;
   const a = route.states[0];
   const { name, unit, pressure, pUnit } = units(a.dim);
-  const cycle = route.kinds.length === 4;
+  // A path by hand can have four steps too, and it does not close.
+  const cycle = !hand && route.kinds.length === 4;
   // The air-standard engine has five degrees of freedom. The other
   // experiments use a monatomic gas in two or three dimensions.
   const entropy = route.cycle ? s => Math.max(0, a.n * R *
