@@ -53,6 +53,9 @@
 .lab-bench .which .step { display: grid; flex: none; place-items: center; width: 44px; padding: 0; }
 .lab-bench .which .name { flex: 1; min-width: 0; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
 .lab-bench .which .name::after { content: " ▾"; }
+.lab-bench .first { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr); gap: 6px; }
+.lab-bench .first button { padding-inline: 4px; font-weight: 600; line-height: 1.2; }
+.lab-bench .panel .called { margin-top: 14px; }
 .lab-bench .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .lab-bench .tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 6px; }
 .lab-bench .tools button { display: grid; justify-items: center; gap: 2px; padding: 6px 2px 4px; font-size: 13px; line-height: 1.2; }
@@ -139,6 +142,8 @@
   [data-look="academic"] .lab-bench :is(.panel, .lab-tools) :is(button, select, input:not([type="range"])) { min-height: 28px; font-size: 14px; }
   [data-look="academic"] .lab-bench :is(.panel, .lab-tools) button { padding-block: 2px; }
   [data-look="academic"] .lab-bench .which .step { width: 30px; }
+  [data-look="academic"] .lab-bench .first { gap: 4px; }
+  [data-look="academic"] .lab-bench .panel .called { margin-top: 8px; }
   [data-look="academic"] .lab-bench .row { gap: 6px; }
   [data-look="academic"] .lab-bench .tools { gap: 4px; }
   [data-look="academic"] .lab-bench .tools button { gap: 0; padding: 3px 2px 2px; font-size: 13px; }

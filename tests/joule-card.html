@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Joule Box on a graphics card</title>
+<pre id="said"></pre>
+<script type="module">
+  import { check, time } from "./joule-card.mjs";
+  const said = document.getElementById("said"), tell = (words) => { said.textContent += `${words}\n`; };
+  try { await check(tell); if (location.search.includes("time")) await time(tell); tell("DONE"); } catch (error) { tell(`FAILED: ${error.message}`); }
+</script>
+</html>
