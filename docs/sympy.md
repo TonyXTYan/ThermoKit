@@ -12,7 +12,7 @@ python3 oracle/symbolic.py
 python3 oracle/models.py
 ```
 
-[Symbolic checks](../oracle/symbolic.py) simplify 188 residuals to exact
+[Symbolic checks](../oracle/symbolic.py) simplify 193 residuals to exact
 zero. They load only the list of lab names from the JavaScript registry.
 An unevaluated residual fails the check. Every registered lab must appear.
 
@@ -37,7 +37,7 @@ divided by 100. Each row has seven input slots padded with zeros.
 | ID | Model | Exact checks | Three reference outputs in order |
 |---|---|---|---|
 | 1 | Gas laws | 21 | Pressure, internal energy, compressibility factor |
-| 2 | First law | 11 shared with 33 | Heat on each of the two ideal-gas routes, final change in internal energy |
+| 2 | First law | 16 shared with 33 to 35 | Heat on each of the two ideal-gas routes, final change in internal energy |
 | 3 | Carnot | 4 | Signed hot heat, signed cold heat, work |
 | 4 | Otto and Diesel | 4 | Temperature after heat addition, work, efficiency |
 | 5 | Four-stroke | 5 | Net work, rejected energy, residual gas temperature |
@@ -69,6 +69,8 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 31 | Pancake Stirling that runs by itself | Counted in 6 | The same |
 | 32 | Two-syringe Stirling that runs by itself | Counted in 6 | The same |
 | 33 | First law by hand | Counted in 2 | Heat, work and change in internal energy of a van der Waals gas whose insulated piston moves before heat enters at fixed size |
+| 34 | First law, load at once | Counted in 2 | Last temperature, new load and work of an insulated van der Waals gas whose load changes at once |
+| 35 | First law, leaking walls | Counted in 2 | Last temperature, heat and work of an ideal gas whose piston moves while its walls conduct to a room |
 
 Model 25 computes information directly from the joint probabilities of state and
 report. Model 26 enumerates sorted orbital indices with repetition. The

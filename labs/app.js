@@ -1786,7 +1786,7 @@ let drag;
 const yAt = event => new DOMPoint(event.clientX, event.clientY).matrixTransform(stage.getScreenCTM().inverse()).y;
 // A press leaves the focus here, and only the keyboard needs to see where it is.
 stage.addEventListener("pointerdown",() => stage.classList.add("pressed"),true);
-window.addEventListener("keydown",() => stage.classList.remove("pressed"),true);
+window.addEventListener("keydown",() => { if (stage.classList.contains("pressed")) stage.classList.remove("pressed"); },true);
 const onPiston = target => stage.classList.contains("free") && target.closest("#piston");
 // Reserve piston, wheel and valve drags. Scrolling can start anywhere else on
 // the SVG, and a fast drag won't consume the next tap on the model switch.
