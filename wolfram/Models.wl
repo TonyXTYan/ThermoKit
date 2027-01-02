@@ -450,12 +450,12 @@ byHand[start_,size_,last_,end_,dim_,a_,b_] := Module[{cv,middle,apart},
   middle = start ((size-b)/(last-b))^(2/dim);
   {cv (end-middle), cv (start-middle)-apart, cv (end-start)+apart}];
 LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
-  If[id < 1 || id > 35, Return[$Failed]];
+  If[id < 1 || id > 37, Return[$Failed]];
   (* The original five-argument contact model is three-dimensional. *)
   If[id == 15 && Length[input] == 5, Return[LabResult[15,Append[input,3]]]];
   If[id == 15 && Length[input] == 7 && Take[input,-2] == {0,0},
     Return[LabResult[15,Take[input,5]]]];
-  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,7,3}[[id]]},
+  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,7,3,2,6}[[id]]},
     If[Length[input] < n || Length[input] > 7 ||
        !And @@ (TrueQ[# == 0] & /@ Drop[input,n]), Return[$Failed]]];
   {a,b,c,d,e,f,g} = PadRight[input,7];
