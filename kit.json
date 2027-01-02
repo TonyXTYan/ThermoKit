@@ -34,7 +34,7 @@
   "refrigeration": {"title": "Vapour compression", "area": "Engines", "level": "second course", "tags": ["educational"], "related": ["rankine", "vortex", "stirling"]},
   "vortex": {"title": "Ranque–Hilsch vortex tube", "area": "Engines", "level": "second course", "tags": ["educational", "sandbox"], "related": ["refrigeration"]},
   "entropy": {"title": "Entropy and microstates", "area": "Statistical mechanics", "level": "first course", "tags": ["educational"], "related": ["boltzmann", "mixing", "temperature"]},
-  "mixing": {"title": "Free expansion and mixing", "area": "Gases and heat", "level": "first course", "tags": ["educational"], "related": ["entropy", "first-law", "temperature"]},
+  "mixing": {"title": "Free expansion and mixing", "area": "Gases and heat", "level": "first course", "tags": ["educational"], "related": ["entropy", "brownian", "boltzmann", "first-law", "temperature"]},
   "boltzmann": {"title": "Boltzmann distribution", "area": "Statistical mechanics", "level": "first course", "tags": ["educational"], "related": ["entropy", "quantum", "radiation"]},
   "brownian": {"title": "Brownian motion", "area": "Statistical mechanics", "level": "first course", "tags": ["educational"], "related": ["temperature", "ising"]},
   "ising": {"title": "Ising magnet", "area": "Statistical mechanics", "level": "second course", "tags": ["educational", "sandbox"], "related": ["lattice", "phases", "boltzmann"]},
