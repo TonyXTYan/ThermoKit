@@ -1,5 +1,6 @@
 import { potentials, textbook } from "../js/potentials.js";
 import { cranked, tabletop } from "../js/gamma.js";
+import { knock } from "../js/knock.js";
 const fixed = (value, digits = 1) => Number(value.toFixed(digits)).toFixed(digits).replace("-", "−");
 const pct = n => fixed(100 * n) + "%";
 const amount = x => fixed(x) + " kJ/kg";
@@ -224,6 +225,8 @@ export function balance(demo, { path, gas: s, t }) {
   };
 }
 
+// The sum reaches one where the last of the charge lights by itself. See js/knock.js.
+const knocks = path => { const { sum, at } = knock(path); return at===null ? `None · ${Math.round(100*sum)}% of the way` : `Yes, at ${Math.round(at)}°`; };
 export function systemSummary(demo, { path, t }) {
   if (demo.name === "four-stroke") {
     const fuel = path.diesel ? "Diesel" : "Petrol";
@@ -231,8 +234,8 @@ export function systemSummary(demo, { path, t }) {
     return `<h2>${fuel} · two turns</h2><dl>
       ${path.heat ? row(action, path.trigger+"°") + row("Heat release",path.start+"–"+path.finish+"°") : row("Fuel","Off")}
       ${row("Peak pressure",fixed(path.peak.P/100)+" bar at "+Math.round(path.peak.deg)+"°")}
-      ${row("Net work",fixed(path.W)+" J")}${path.heat ? row("Indicated efficiency",pct(path.W/path.heat)) : ""}
-      </dl><p>${path.heat ? "The model prescribes the burn rate. Valve losses, friction and heat loss to the walls are omitted." : "With the fuel off, expansion returns the compression work. Both valves open to the same pressure."}</p>`;
+      ${row("Net work",fixed(path.W)+" J")}${path.heat ? row("Indicated efficiency",pct(path.W/path.heat)) : ""}${path.heat && !path.diesel ? row("Knock",knocks(path)) : ""}
+      </dl><p>${path.heat ? "The model prescribes the burn rate. Valve losses, friction and heat loss to the walls are omitted."+(path.diesel ? "" : " Knock is an estimate for 98 octane petrol at 3000 rpm.") : "With the fuel off, expansion returns the compression work. Both valves open to the same pressure."}</p>`;
   }
   if (demo.name === "vortex") return `<h2>Cooling from compressed air</h2>
     <dl>${row("Cooling per kg supplied", amount(path.cooling))}

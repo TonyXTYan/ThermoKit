@@ -13,13 +13,13 @@ function axis(max, count) {
   return { ticks, max: ticks.at(-1) };
 }
 
-function pressureAxis({ path, locus, limits, hand, both }) {
+function pressureAxis({ path, locus, limits, hand, both, kept }) {
   // Dragging the piston should not rescale the diagram. For an isochore,
   // the temperature controls span several decades, so fit the actual stroke.
   const moving = locus && path.kinds[0] !== "isochoric";
   // By hand there is no telling how far the path goes, but its goal is known.
   const states = moving ? limits.map(locus) : hand ? [...path.states, ...both[0].states] : path.states;
-  return axis(Math.max(...states.map(s => s.P)) * 1.04, 6);
+  return axis(Math.max(...states.map(s => s.P), ...(kept?.states ?? []).map(s => s.P)) * 1.04, 6);
 }
 
 export const pressureMax = frame => pressureAxis(frame).max;
@@ -27,7 +27,8 @@ export const pressureText = p => p < 1 ? p.toPrecision(2) : p.toFixed(p < 10 ? 2
 
 // Keep a small reservoir difference visible. Moving the T origin leaves
 // the signed area of a closed T–S loop unchanged because ∮ dS = 0.
-function temperatureAxis({ states }) {
+function temperatureAxis({ states }, kept) {
+  if (kept) states = states.concat(kept.states);
   const hot = Math.max(...states.map(s => s.T));
   const cold = Math.min(...states.map(s => s.T));
   const gap = hot - cold;
@@ -41,7 +42,7 @@ function temperatureAxis({ states }) {
 
 // The same function draws the live diagram and the exported vector image.
 export function chart(frame, ts = false) {
-  const { path: route, other, gas, locus, limits, t, hand, both } = frame;
+  const { path: route, other, gas, locus, limits, t, hand, both, kept } = frame;
   const a = route.states[0];
   const { name, unit, pressure, pUnit } = units(a.dim);
   // A path by hand can have four steps too, and it does not close.
@@ -52,9 +53,12 @@ export function chart(frame, ts = false) {
     (Math.log(s.T / a.T) / (route.gamma - 1) + Math.log(s.V / a.V))) : s => entropyChange(a, s);
   const u = ts ? entropy : route.cycle ? s => 1000 * s.V : s => s.V;
   const v = ts ? s => s.T : s => s.P;
-  const bound = locus ? 36 : Math.max(...route.states.map(u), ...(hand ? both[0].states.map(u) : []));
+  const ghost = kept ? kept.kinds.flatMap((_, i) => sample(kept.at, i, i + 1)) : [];
+  // A gas with another equation of state has its own start for the entropy.
+  const since = ts && !route.cycle ? s => entropyChange(kept.states[0], s) : u;
+  const bound = locus ? 36 : Math.max(...route.states.map(u), ...ghost.map(since), ...(hand ? both[0].states.map(u) : []));
   const horizontal = axis(bound * 1.06, 7);
-  const vertical = ts ? temperatureAxis(route) : pressureAxis(frame);
+  const vertical = ts ? temperatureAxis(route, kept) : pressureAxis(frame);
   const left = vertical.max >= 10000 ? 91 : 74, right = 489, top = 17, base = 262;
   const x = w => left + (right - left) * w / horizontal.max;
   const bottom = vertical.ticks[0];
@@ -102,6 +106,7 @@ export function chart(frame, ts = false) {
       for (const path of hand ? both : [other]) picture += curve(path.states, "var(--blue)", 'stroke-width="2" stroke-dasharray="6 5"');
       if (hand) picture += `<g class="goal"><circle cx="${x(hand.goal.V)}" cy="${y(hand.goal.P)}" r="11" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="${hand.there ? "none" : "5 4"}"/></g>`;
     }
+    if (kept) picture += `<g class="kept-curve">${path(ghost.map(s => [x(since(s)).toFixed(2), y(v(s)).toFixed(2)]), 'fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-dasharray="8 6" opacity=".6"')}</g>`;
     for (const [i, leg] of legs.entries()) {
       const colour = cycle && route.kinds[i] === "adiabatic" ? "var(--soft)"
         : cycle && (route.cycle ? i === 3 : leg[0].T < a.T) ? "var(--blue)" : ink;
