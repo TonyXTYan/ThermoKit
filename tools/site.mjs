@@ -138,7 +138,7 @@ export const picture = (components, name, theme) => trimmed(components[`thermoki
 /** Of what a lab draws, the part that a card shows, without the words. The clips are made with it too, by thumbs/record.mjs on the branch assets-only. */
 export function trimmed(svg, name) {
   if (!svg.startsWith("<svg") || /\b(NaN|Infinity|undefined)\b/.test(svg)) throw new Error(`no picture of ${name}`);
-  const bare = without(svg, (tag, more) => ["title", "desc", "text"].includes(tag) || /class="[^"]*\b(stage-band|jet-readings)\b/.test(more));
+  const bare = without(svg, (tag, more) => ["title", "desc", "text"].includes(tag) || /class="[^"]*\b(note|stage-band|jet-readings)\b/.test(more));
   const [x, y, w, h] = crop[name]?.split(" ") ?? [];
   return (!w ? bare : bare // the picture is wider than what is cut out, and nothing beside that may show
     .replace(/viewBox="[^"]*"/, `viewBox="${crop[name]}"`)
