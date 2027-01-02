@@ -56,7 +56,7 @@ at the first settings, and [the tests](../tests/goals.test.mjs) find settings th
 The petrol goals ask for no knock: the last of the charge must not light by itself before the
 flame gets there. [`js/knock.js`](../js/knock.js) adds up time over ignition delay along the
 pressure of the cycle, as J. C. Livengood and P. C. Wu did (*Symp. Combust.* **5**, 347, 1955).
-The delay is that of A. W. Douglas and P. Eyzat (SAE 780080, 1978), for 98 octane at 3000 rpm
+The delay is that of A. M. Douaud and P. Eyzat (SAE 780080, 1978), for 98 octane at 3000 rpm
 and a charge with γ = 1.33. It is an estimate beside the cycle and changes nothing in it.
 
 ## What is left out
