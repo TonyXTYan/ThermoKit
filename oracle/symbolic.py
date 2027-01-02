@@ -401,6 +401,40 @@ def turbine():
           s.Rational("393.51") + 2*s.Rational("241.826") - s.Rational("74.87") - s.Rational("802.292"))
 
 
+def lost_work():
+    """What comes out and T0 times the entropy made in each step are what goes in."""
+    T0, cold, warm = s.symbols("T0 cold warm", positive=True)
+    h1, h2, h3, h4, s1, s2, s3, s4 = s.symbols("h1:5 s1:5", real=True)
+    steps = T0*(s2-s1) + T0*(s3-s2) + T0*(s4-s3)
+    thrown = (h4-h1) - T0*(s4-s1)
+    for lab in ("brayton", "rankine"):
+        check(lab, "lost work", (h3-h4)-(h2-h1) + steps + thrown - (h3-h2))
+    # A valve keeps h, and the evaporator boils at one temperature.
+    valve = {h4: h3, s4: s1-(h1-h3)/cold}
+    fridge = ((h1-h4)*(T0/cold-1) + T0*(s2-s1) + (h2-h3)-T0*(s2-s3) + T0*(s4-s3) - (h2-h1))
+    check("refrigeration", "lost work of a refrigerator", fridge.subs(valve))
+    pump = ((h2-h3)*(1-cold/warm) + cold*(s2-s1) + cold*((h2-h3)/warm-(s2-s3)) + cold*(s4-s3) - (h2-h1))
+    check("refrigeration", "lost work of a heat pump", pump.subs(valve))
+
+    # A jet that leaves at u9 from air at u0, in m/s with h in kJ/kg.
+    u0, u9, h0, h9, s0, s9, slow = s.symbols("u0 u9 h0 h9 s0 s9 slow", real=True)
+    heat = h9-h0 + (u9**2-u0**2)/2000
+    check("ramjet", "lost work", u0*(u9-u0)/1000 + T0*(slow-s0) + T0*(s9-slow)
+          + (u9-u0)**2/2000 + h9-h0-T0*(s9-s0) - heat)
+
+    # Air at T could still do cp(T - T0) - T0 s. The tube mixes no energy away.
+    cp, f, inlet, outlet, hot = s.symbols("cp f inlet outlet hot", positive=True)
+    si, sc, sh = s.symbols("si sc sh", real=True)
+    worth = lambda T, entropy: cp*(T-T0) - T0*entropy
+    balance = {hot: (inlet-f*outlet)/(1-f)}
+    check("vortex", "lost work", (f*worth(outlet, sc) + (1-f)*worth(hot, sh)
+          + T0*(f*sc+(1-f)*sh-si) - worth(inlet, si)).subs(balance))
+
+    cv, t4, Q = s.symbols("cv t4 Q", positive=True)
+    made = T0*cv*s.log(t4/T0)
+    check("engines", "lost work", (Q-cv*(t4-T0)) + made + (cv*(t4-T0)-made) - Q)
+
+
 def propulsion():
     R, T, M, Q, p = s.symbols("R T M Q p", positive=True)
     cp = 7*R/2
@@ -701,6 +735,7 @@ def main():
     driven_stirling()
     turbine()
     propulsion()
+    lost_work()
     real_fluids()
     vortex()
     statistical_mechanics()

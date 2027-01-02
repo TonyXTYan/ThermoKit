@@ -6,9 +6,9 @@
  "use": "Try it in {labs} that run in your browser. One file holds all but the Joule Box, and works offline.",
  "docs": "https://github.com/TonyXTYan/ThermoKit/tree/main/docs",
  "checks": [
-  {"n": 146, "what": "theorems proved in Lean", "of": "some for every lab", "at": "blob/main/docs/lean.md"},
-  {"n": 193, "what": "identities checked in SymPy", "at": "blob/main/docs/sympy.md"},
-  {"n": 76, "what": "identities in the Wolfram Language, run with Mathics", "at": "blob/main/docs/verification.md"}
+  {"n": 148, "what": "theorems proved in Lean", "of": "some for every lab", "at": "blob/main/docs/lean.md"},
+  {"n": 200, "what": "identities checked in SymPy", "at": "blob/main/docs/sympy.md"},
+  {"n": 78, "what": "identities in the Wolfram Language, run with Mathics", "at": "blob/main/docs/verification.md"}
  ],
  "featured": ["ideal-gas", "stirling", "lattice", "entropy"],
  "pictures": {"*": "thumbs/*"},

@@ -109,4 +109,16 @@ theorem maximum [LE K] [LT K] [Std.IsLinearOrder K] [Std.LawfulOrderLT K] [Order
   grind
 
 end Vortex
+
+namespace Refrigeration
+
+/-- A refrigerator whose valve keeps h and whose evaporator boils at the temperature Tc.
+The work that its cold is worth, and T₀ times the entropy made in the compressor, the
+condenser and the valve, are the work that it takes. -/
+theorem lost_work (T₀ Tc h₁ h₂ h₃ h₄ s₁ s₂ s₃ s₄ : K) (hc : Tc ≠ 0)
+    (valve : h₄ = h₃) (boiling : Tc*(s₁-s₄) = h₁-h₄) :
+    (h₁-h₄)*(T₀/Tc-1) + T₀*(s₂-s₁) + ((h₂-h₃) - T₀*(s₂-s₃)) + T₀*(s₄-s₃) =
+      h₂-h₁ := by grind
+
+end Refrigeration
 end ThermoKit
