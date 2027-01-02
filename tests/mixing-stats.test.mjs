@@ -257,3 +257,20 @@ test("the binomial curve is smooth and passes through its values at whole number
     assert.ok(Math.max(...turn)<.2,count+" turns by "+Math.max(...turn));
   }
 });
+
+test("heating one of two gases in unequal volumes is told apart in the time between returns", () => {
+  for (const [left,who] of [[20,[0]],[20,[1,2,3,4]],[80,[0,1,2,3]]]) {
+    let returns = 0, expected = 0;
+    const settings = {mode:"distinct",left,count:5,launch:"equal"}, seeds = 60;
+    const {params} = galleryRun(mixing,settings,{seed:1});
+    for (let seed=0;seed<seeds;seed++) {
+      const sim = expansion(settings,{random:randomFrom(seed)});
+      sim.touch({who,by:4});
+      const row = mixing.info({...sim.frame(),params},"recurrence").rows.find(([k])=>k==="Expected for points")[1];
+      expected += 1/parseFloat(row)/seeds;
+      while (sim.t<200-1e-9) sim.advance(Math.min(5,200-sim.t));
+      returns += sim.frame().stats.returns;
+    }
+    near(returns/seeds/200,expected,.06);
+  }
+});

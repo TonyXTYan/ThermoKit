@@ -1799,9 +1799,12 @@ function lasting(log) {
 }
 // Half the mean speed along the box sets how often particles cross back. Collisions
 // share out any heat added by hand, and points keep the speeds that they were given.
+// At equal density each of two gases has N crossings to offer, N_A/x = N_B/(1−x), so
+// their own means count equally, however many particles each has.
 function expected(f) {
+  const own = solid(f) || !f.touched ? [] : kinds(f).map(([,,from,to])=>{ let sum = 0; for (let i=from;i<to;i++) sum += Math.abs(f.start.du[i]); return sum/(to-from); });
   const thermal = Math.sqrt(heat(f)/(2*Math.PI));
-  const flux = solid(f) ? thermal : f.touched ? f.start.du.reduce((s,v)=>s+Math.abs(v),0)/f.count/2 : even(f) ? evenFlux(f.dims) : thermal;
+  const flux = solid(f) ? thermal : f.touched ? own.reduce((a,b)=>a+b)/own.length/2 : even(f) ? evenFlux(f.dims) : thermal;
   return n => logReturn(f.mode,n,f.x,flux);
 }
 const recurrence = {
