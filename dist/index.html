@@ -555,6 +555,14 @@ dl>div:has(.switch) { position:relative }
 .switch[aria-pressed=true] { background:none; color:var(--ink) }
 .switch[aria-pressed=true] i { background:var(--trace); border-color:var(--trace) }
 #legend small { font-size:12px; color:var(--soft); white-space:nowrap }
+#span label { display:flex; align-items:center; gap:4px; flex:1 1 0; margin-left:-1px; padding:0 8px; border:1px solid var(--edge); border-radius:0 var(--corner) var(--corner) 0; font-size:13px }
+#span label.chosen { background:var(--ink); border-color:var(--ink); color:var(--paper) }
+#span button:last-of-type { border-radius:0 }
+#span input { width:100%; min-width:0; min-height:0; height:26px; padding:0; border:0; border-bottom:1px dotted currentColor; background:none; color:inherit; font:inherit; font-size:16px; text-align:center; appearance:textfield }
+#span input::-webkit-inner-spin-button { display:none }
+#span label:focus-within { outline:2px solid var(--ink); outline-offset:2px }
+#span input:focus { outline:none }
+#chart:has(.turn-axis) { cursor:crosshair; touch-action:pan-y }
 
 /* Provisional Physics Kits page styles. Keep the renderer's palette in
    theme.css, including the colours used by TeXCast and exported SVGs. */
@@ -996,7 +1004,7 @@ html:has(#gallery[open]) .stage * { animation-play-state:paused }
       </div>
       <div id="span-choice" class="control" data-help="span" hidden>
         <div><span id="span-title">Time shown</span></div>
-        <div id="span" class="choices" role="group" aria-labelledby="span-title"><button value="turns">Last 3 turns</button><button value="recent">Last 10 s</button><button value="all">Whole run</button></div>
+        <div id="span" class="choices" role="group" aria-labelledby="span-title"><button value="turns">Last 3 turns</button><button value="all">Whole run</button><label>Last <input type="number" id="span-seconds" value="10" min="0.1" max="3600" step="any" inputmode="decimal" autocomplete="off" aria-label="Seconds shown"> s</label></div>
       </div>
       <div id="label-choice" class="control" data-help="labels" hidden>
         <div><span id="label-title">Labels</span></div>
@@ -2378,7 +2386,9 @@ function gammaCycle(engine, {hot,cold,lead,inertia,regeneration}, limits) {
     const T = cold+(hot-cold)*hotMass; // mass-weighted mean
     const dh = swept*dd, dv = powerSweep*dp+(alpha ? dh : 0);
     const flow = hot*cold*(dh*v-vHot*dv)/(cold*vHot+hot*vCold)**2;
-    return {power,displacer,v,powerFlow:powerSweep*dp,vHot,vCold,P,T,hotMass,powerMass,flow,u:cv*T,h:cp*T,
+    // That mass changes with the pressure too, so it can turn before the piston does.
+    const pressureRate = -P*P/R*(dh/hot+(dv-dh)/cold), powerFlow = (P*powerSweep*dp+(powerSweep*power+powerHead)*pressureRate)/(R*cold);
+    return {power,displacer,v,powerFlow,vHot,vCold,P,T,hotMass,powerMass,flow,u:cv*T,h:cp*T,
       workRate:P*dv, hotRate:P*dh, quality:null, phase:"Air"};
   }
   // Composite Simpson quadrature of P dv and P dvHot. Cache the prefix
@@ -2829,9 +2839,11 @@ function pathOf(engine, rows, stopped, number, ideal, kicked) {
     const per = 1/(1e3*m), W = y[col.gasWork]*per, hotHeat = y[col.heatIn]*per, coldHeat = -(y[col.heatOut]+y[col.leaked])*per;
     const power = slider(angle-lag,rig.powerRod,rig.radius)[0];
     const headroom = rig.powerHead+rig.powerSweep*power, coldest = P*q.cold/(287*y[col.coldAir]);
+    // The air of the cold side in the power bore. It turns before the piston does.
+    const inBore = i => { const g = geometry(rig,set.lead,i*turn/n), part = rig.powerHead+rig.powerSweep*slider(i*turn/n-lag,rig.powerRod,rig.radius)[0]; return rows[i][col.coldAir]*part/g.cold; };
     return { P:P/1e3, v, T:P*(q.hot+q.cold)/(287*m), hotT:P*q.hot/(287*y[col.hotAir]), coldT:coldest,
       vHot:q.hot/m, vCold:q.cold/m, hotMass:y[col.hotAir]/m, powerMass:P/1e3*headroom/m/(R*set.cold), power, displacer:q.displacer,
-      flow:(rows[x+1][col.hotAir]-rows[x][col.hotAir])/m*n/turn, powerFlow:q.dPower/m, u:inner(y,q), h:inner(y,q)*cp/cv, s:entropy(y,q)-s0,
+      flow:(rows[x+1][col.hotAir]-rows[x][col.hotAir])/m*n/turn, powerFlow:(inBore(x+1)-inBore(x))/m*n/turn, u:inner(y,q), h:inner(y,q)*cp/cv, s:entropy(y,q)-s0,
       W, hotHeat, coldHeat, Q:hotHeat+coldHeat, stored:set.capacity*(y[col.matrix]-rows[0][col.matrix])*per, inventory:set.capacity*(y[col.matrix]-low)*per,
       angle, kinetic:y[col.kinetic], rpm:stopped!==null && t>=end ? 0 : Math.sqrt(2*y[col.kinetic]/set.inertia)*60/turn, loadWork:y[col.rubbed]+y[col.electric]+y[col.coil],
       seconds:y[col.time], quality:null, phase:"Air" };
@@ -8270,7 +8282,7 @@ function scaleOf(low, high) {
   const first = Math.floor(low/step+1e-9);
   return Array.from({length:parts+1},(_,i) => Number(((first+i)*step).toPrecision(6)));
 }
-const signed = v => v<0 ? "−"+-v : String(v);
+const signed = v => String(v).replace("-","−");
 // Which turns get a number: every one, or every 2nd, 5th, 10th and so on, so that they have room.
 function turnMarks(marks, start, now, x, left) {
   const seen = marks.filter(([s]) => s>=start && s<=now), gaps = seen.slice(1).map(([s],i) => x(s)-x(seen[i][0])).sort((a,b) => a-b);
@@ -8287,10 +8299,10 @@ function turnMarks(marks, start, now, x, left) {
   return `<g class="turn-axis" font-size="14" fill="currentColor">${text(left-10,45,"Turn","end")}${ticks}</g>`;
 }
 const first = 60, column = 46;
-const windows = { turns:"Last 3 turns", recent:"Last 10 s", all:"Whole run" };
+const windows = { turns:"Last 3 turns", recent:"Last seconds", all:"Whole run" };
 // The curves in view, each with its own scale and unit.
-function curvesOf({ live, span="recent", shown=["speed"] }) {
-  const all = live.history, now = all.at(-1)[0], recent = span!=="all", turns = 3*live.path.seconds, long = span==="turns" ? turns : recent ? 10 : nice(Math.max(2,now*1.05)), start = recent ? Math.max(0,now-long) : 0;
+function curvesOf({ live, span="recent", seconds=10, shown=["speed"] }) {
+  const all = live.history, now = all.at(-1)[0], recent = span!=="all", turns = 3*live.path.seconds, long = span==="turns" ? turns : recent ? seconds : nice(Math.max(2,now*1.05)), start = recent ? Math.max(0,now-long) : 0;
   let from = all.length-1;
   while (from>0 && all[from-1][0]>=start) --from;
   const list = all.slice(from), curves = shown.map(key => {
@@ -8305,13 +8317,35 @@ function curvesOf({ live, span="recent", shown=["speed"] }) {
     const milli = unit==="W" && Math.max(high,-low)<1, times = milli ? 1e3 : unit==="%" ? 100 : 1;
     return { key, name, unit:milli ? "mW" : unit, colour:`var(${colour})`, points, times, ys:scaleOf(low*times,high*times) };
   });
-  return { curves, now, start, long, recent };
+  return { curves, now, start, long, recent, list };
 }
 // With this many curves there is no room for all their scales, so the list under the plot has them.
 const mostScales = 4;
 const rangeOf = ({ ys, unit }) => `${signed(ys[0])} to ${signed(ys.at(-1))} ${unit}`;
+// The values at one moment: a line down the plot, a dot on each curve, and a list.
+function valuesAt(list, time) {
+  let low = 0, high = list.length-1;
+  while (high-low>1) { const mid = (low+high)>>1; if (list[mid][0]<=time) low = mid; else high = mid; }
+  const a = list[low], b = list[high], part = b[0]>a[0] ? Math.min(1,Math.max(0,(time-a[0])/(b[0]-a[0]))) : 1;
+  return a.map((v,i) => v+part*(b[i]-v));
+}
+function cursor({ live, pointer }, curves, list, x, a, b, start, long, now) {
+  if (pointer==null || pointer<a-6 || pointer>b+6) return "";
+  const time = Math.min(now,Math.max(list[0][0],start+long*(pointer-a)/(b-a))), values = valuesAt(list,time), at = x(time);
+  const turn = live.marks.findLast(([s]) => s<=time+1e-9)?.[1] ?? 1, rows = curves.map(({ key, name, unit, colour, times, ys }) => {
+    const value = values[traced.indexOf(key)]*times, places = Math.min(4,Math.max(0,2-Math.floor(Math.log10(ys[1]-ys[0]))));
+    return { name, colour, words:`${signed(Number(value.toFixed(places))===0 ? 0 : value.toFixed(places))} ${unit}`, y:round(base-(base-first)*(value-ys[0])/(ys.at(-1)-ys[0])) };
+  });
+  const wide = 226, tall = 26+17*rows.length, left = at<(a+b)/2 ? Math.min(at+12,508-wide) : Math.max(2,at-12-wide), up = first+4;
+  const decimals = Math.min(4,Math.max(2,2-Math.floor(Math.log10(long/10))));
+  return `<g class="cursor" pointer-events="none"><path d="M${at} ${first}V${base}" stroke="var(--ink)" stroke-width="1.2"/>
+    ${rows.map(r => `<circle cx="${at}" cy="${r.y}" r="5" fill="${r.colour}" stroke="var(--paper)" stroke-width="2"/>`).join("")}
+    <rect x="${round(left)}" y="${up}" width="${wide}" height="${tall}" rx="5" fill="var(--paper)" fill-opacity=".92" stroke="var(--edge)"/>
+    <g font-size="14" fill="var(--ink)" style="font-variant-numeric:tabular-nums">${text(round(left+9),up+17,`${time.toFixed(decimals)} s`,"start",'font-weight="600"')}${text(round(left+wide-9),up+17,`Turn ${turn}`,"end")}
+      ${rows.map((r,i) => text(round(left+9),up+34+17*i,r.name,"start",`fill="${r.colour}"`)+text(round(left+wide-9),up+34+17*i,r.words,"end")).join("")}</g></g>`;
+}
 function timeChart(frame) {
-  const { live, gas } = frame, { curves, now, start, long, recent } = curvesOf(frame), one = curves.length===1, scaled = curves.length<=mostScales ? curves : [];
+  const { live, gas } = frame, { curves, now, start, long, recent, list } = curvesOf(frame), one = curves.length===1, scaled = curves.length<=mostScales ? curves : [];
   // The scales stand left and right in turn, from the plot outwards.
   const count = side => scaled.filter((_,i) => i%2===side).length, a = one ? left : 14+column*Math.max(1,count(0)), b = one ? edge : 496-column*count(1);
   const x = v => round(a+(b-a)*(v-start)/long), line = i => round(base-(base-first)*i/parts), apart = recent ? nice(long/5) : long/5;
@@ -8320,18 +8354,20 @@ function timeChart(frame) {
     const out = Math.floor(i/2)*column, at = i%2 ? b+8+out : a-8-out, anchor = i%2 ? "start" : "end";
     return `<g class="scale-${key}" font-size="${one ? 17 : 15}" fill="${one ? "currentColor" : colour}">${ys.map((v,k) => text(at,line(k)+5,signed(v),anchor)).join("")}${one ? "" : text(i%2 ? at+6 : at-6,base+20,unit,anchor)}</g>`;
   };
+  // The more curves, the finer and fainter each, so that those below still show.
+  const more = curves.length-1, weight = round(Math.max(1,2.2-.15*more)), strength = round(Math.max(.55,1-.06*more));
   const drawn = curves.map(({ key, ys, points, colour, times }) => {
     const y = v => round(base-(base-first)*(v*times-ys[0])/(ys.at(-1)-ys[0]));
     // Each scale has nought at its own height. A curve that goes below it shows where.
     return `${ys[0]<0 && ys.at(-1)>0 ? `<path class="nought" d="M${a} ${y(0)}H${b}" stroke="${colour}" stroke-width="1.2" stroke-dasharray="2 5" opacity=".8"/>` : ""}
-      <path class="trace-${key}" d="M${points.map(p => x(p[0])+" "+y(p[1])).join("L")}" fill="none" stroke="${colour}" stroke-width="${curves.length>2 ? 1.7 : 2}" stroke-linejoin="round"/><circle cx="${x(now)}" cy="${y(points.at(-1)[1])}" r="4.5" fill="${colour}" stroke="var(--paper)" stroke-width="1.5"/>`;
+      <path class="trace-${key}" d="M${points.map(p => x(p[0])+" "+y(p[1])).join("L")}" fill="none" stroke="${colour}" stroke-width="${weight}" opacity="${strength}" stroke-linejoin="round"/><circle cx="${x(now)}" cy="${y(points.at(-1)[1])}" r="4.5" fill="${colour}" stroke="var(--paper)" stroke-width="1.5"/>`;
   }).join("");
   return `${head(`${room(now.toFixed(1),5)} s after the push`,live.stalled && live.t>=live.path.end ? "Stopped" : rpmText(gas.rpm))}
     ${turnMarks(live.marks,start,now,x,a)}
     ${xs.map(v => `<path d="M${x(v)} ${first}V${base}" stroke="var(--grid)"/>`).join("")}${Array.from({length:parts+1},(_,i) => `<path d="M${a} ${line(i)}H${b}" stroke="var(--grid)"/>`).join("")}
     <path d="M${a} ${first}V${base}H${b}" fill="none" stroke="var(--edge)"/>${scaled.map(axis).join("")}
     ${one ? `<g transform="translate(18 157) rotate(-90)" font-size="18" fill="var(--ink)">${text(0,0,`${curves[0].name} (${curves[0].unit})`)}</g>` : ""}${drawn}
-    <g font-size="${one ? 17 : 15}" fill="currentColor">${xs.map(v => text(x(v),base+20,Number(v.toPrecision(6)))).join("")}</g>${text((a+b)/2,303,"Time of the engine (s)","middle",'font-size="18" fill="var(--ink)"')}`;
+    <g font-size="${one ? 17 : 15}" fill="currentColor">${xs.map(v => text(x(v),base+20,Number(v.toPrecision(6)))).join("")}</g>${text((a+b)/2,303,"Time of the engine (s)","middle",'font-size="18" fill="var(--ink)"')}${cursor(frame,curves,list,x,a,b,start,long,now)}`;
 }
 
 // The same settings give the same curves, so work them out once.
@@ -13141,7 +13177,7 @@ const systemGuides = {
     <p><strong>Ideal</strong> keeps the air at the temperature of the walls and gives the wheel a load that takes exactly the work of each turn. <strong>Real</strong> has no such load. The speed follows from what happens to the engine, and it can stop.</p>
     <p>Heat flows from wall to air at hA(T<sub>wall</sub> − T), and each side has its own h. At higher speed the air has less time, so the loop shrinks. The air beside a wall is therefore cooler or hotter than the wall. The regenerator has temperatures of its own. It starts as hot and as cold as the walls, so an engine can spin up well at first and then slow down, or even stop. The power piston of Pancake and Syringes leaks a little.</p>
     <p>Friction is largest where the parts hardly move, falls once they slide and then grows slowly with speed. The generator pulls harder the faster it turns. At 0% load its circuit is open. Near 100% it is almost short-circuited, and most of its power heats the coil. The most electricity comes from a load between the two.</p>
-    <p><strong>Starting push</strong> is the speed that the wheel gets when the engine starts, and moving it starts the engine again. At Off the engine stands still. <strong>Kick</strong> adds 60 rpm at any time, and <strong>Stop</strong> holds the wheel until it stands. A wheel that stands is brought to the start of a turn first. By then the air and the regenerator have the temperatures of the walls. <strong>Steady speed</strong> skips to the speed it keeps, or to where it stops. Change a setting while it runs and it goes on from there. The P–v curve then starts afresh. The piston draws it once round, and after that the whole loop shows. When the engine stops, its curves fade and the dot stays where it stopped. <strong>Time</strong> shows the speed of the wheel through every turn, over the last 10 seconds or the whole run. Press any reading beside or under the picture, such as Electricity or Heat in, to draw it in the same plot. Each curve has its own scale, in its own colour, so compare shapes and timing by eye but read sizes from the scales. A dotted line marks nought for a curve that goes below it. With more than four curves the scales move to the list under the plot. Joules per turn become watts at each moment there. Efficiency is the electricity of a turn over its heat in. The marks along the top count the turns, so they crowd together as the engine speeds up. <strong>Torque</strong> shows the mean torque of the air against that of friction and the generator. Where they cross, the speed stays.</p>
+    <p><strong>Starting push</strong> is the speed that the wheel gets when the engine starts, and moving it starts the engine again. At Off the engine stands still. <strong>Kick</strong> adds 60 rpm at any time, and <strong>Stop</strong> holds the wheel until it stands. A wheel that stands is brought to the start of a turn first. By then the air and the regenerator have the temperatures of the walls. <strong>Steady speed</strong> skips to the speed it keeps, or to where it stops. Change a setting while it runs and it goes on from there. The P–v curve then starts afresh. The piston draws it once round, and after that the whole loop shows. When the engine stops, its curves fade and the dot stays where it stopped. <strong>Time</strong> shows the speed of the wheel through every turn, over the last three turns, the last seconds or the whole run. Point at the plot to read the time, the turn and every curve there. Press any reading beside or under the picture, such as Electricity or Heat in, to draw it in the same plot. Each curve has its own scale, in its own colour, so compare shapes and timing by eye but read sizes from the scales. A dotted line marks nought for a curve that goes below it. With more than four curves the scales move to the list under the plot. Joules per turn become watts at each moment there. Efficiency is the electricity of a turn over its heat in. The marks along the top count the turns, so they crowd together as the engine speeds up. <strong>Torque</strong> shows the mean torque of the air against that of friction and the generator. Where they cross, the speed stays.</p>
     <p><strong>Map</strong> shows where the engine runs. In the coloured part the starting push gets it going, or a kick if that is off, and brighter is faster. In the striped part a running engine keeps going, but that push does not start it. Below that it stops. The brighter the orange, the faster the engine settles, and the bar beside the map gives the rpm. Drag the dot, or tap the map, to go there: that moves the hot side and the setting along the bottom. The buttons under the map swap that setting, for example between generator and friction. Each design has its own map.</p>
     <p>The sizes are those of the drawings. Heat transfer, friction and the strength of the generator are plausible figures for such engines, not measurements. The model leaves out the pressure that it takes to drive air through the gaps, heat that leaks through the walls and the masses of the pistons and rods.</p>
     <h3>Pancake engine</h3>
@@ -13701,7 +13737,7 @@ const hotSide = { pancake:"the plate under the engine", syringes:"the syringe ov
 const real = p => p.physics === "real";
 const help = {
   physics: () => "<b>Ideal</b> air has the temperature of its wall at every moment, and a load takes exactly the work of each turn, so the engine always runs. <b>Real</b> gives heat too little time, adds friction and a generator, and lets the speed follow. The engine can then stop.",
-  span: () => "How much of the run the plot shows. The <b>last 3 turns</b> let you compare the curves within a turn. The <b>last 10 s</b> fill the height, so you can see the wheel speed up and slow down within each turn. The <b>whole run</b> starts at the push. On a long run those swings merge into a band.",
+  span: () => "How much of the run the plot shows. The <b>last 3 turns</b> let you compare the curves within a turn. Type how many of the <b>last seconds</b> to show. They fill the height, so you can see the wheel speed up and slow down within each turn. The <b>whole run</b> starts at the push. On a long run those swings merge into a band.",
   labels: () => "What is written on the engine. Tick any of them together. <b>Parts</b> names the pieces, <b>Volumes</b> gives the air in each space now, and <b>Heat and work</b> adds up from the start of the turn.",
   lead: p => p.drive === "syringes" ? "How far the hot piston is ahead of the cold one, as an angle of the shaft. Near 90° most of the air is hot while it expands and cold while it is squeezed, which is where the work comes from."
     : "How far the displacer is ahead of the power piston, as an angle of the shaft. Near 90° the air is hot while the piston moves out and cold while it moves in, which is where the work comes from.",
@@ -13922,7 +13958,8 @@ const gallery = $("#gallery");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 let depth = true, camera, scene, labelling = "parts"; // what is written on the engines
 // Where the real engine runs: what the map has along its bottom, and the map itself.
-let shown = ["speed","electric"], span = "recent", across = "load", map = null, mapKey = "", mapping = 0;
+const withinSeconds = value => Number.isFinite(value) && value>0 ? Math.min(3600,Math.max(.1,value)) : null;
+let shown = ["speed","electric"], span = "recent", seconds = 10, pointer = null, across = "load", map = null, mapKey = "", mapping = 0;
 // The ideal engine is shown 216 times slower than it would turn, and its speeds
 // count from there. The real one keeps its own time, so 1× is as fast as life.
 const paces = {
@@ -14077,6 +14114,7 @@ function openLab() {
   const curves = Object.keys(traces).filter(key => options.get("curves")?.split(",").includes(key));
   if (curves.length) shown = curves;
   if (Object.hasOwn(windows,options.get("span") ?? "")) span = options.get("span");
+  if (options.has("seconds")) seconds = withinSeconds(Number(options.get("seconds"))) ?? seconds;
   if (Object.hasOwn(acrossKeys,options.get("across") ?? "")) across = options.get("across");
   if (demo.name === "lattice" && options.has("grid")) {
     run.frame.restore(options.get("grid"),Number(options.get("origin")),Number(options.get("epoch")));
@@ -14690,7 +14728,7 @@ $(".numbers").addEventListener("click",event => {
 function showRanges() {
   const f = run.frame;
   if (!f.live || plot !== "flywheel") return;
-  const ranges = shown.length>mostScales ? curvesOf({...f,span,shown}).curves : [];
+  const ranges = shown.length>mostScales ? curvesOf({...f,span,seconds,shown}).curves : [];
   for (const item of document.querySelectorAll("#legend [data-curve] small")) {
     const curve = ranges.find(c => c.key === item.parentElement.dataset.curve), words = curve ? " "+rangeOf(curve) : "";
     if (item.textContent !== words) item.textContent = words;
@@ -14837,6 +14875,28 @@ $("#span").onclick = event => {
   span = button.value;
   render();
 };
+// Follow the typing where it makes sense. To point at the field is to choose it.
+$("#span-seconds").onfocus = $("#span-seconds").oninput = ({target}) => {
+  span = "recent";
+  seconds = withinSeconds(target.valueAsNumber) ?? seconds;
+  render();
+};
+$("#span-seconds").onblur = () => render();
+// Point at the plot against time to read every curve at that moment. A finger leaves it there.
+function pointAt(event) {
+  if (plot !== "flywheel" || !run.frame.live) return;
+  pointer = new DOMPoint(event.clientX,event.clientY).matrixTransform($("#chart").getScreenCTM().inverse()).x;
+  if (!playing) render();
+}
+function pointAway() {
+  if (pointer === null) return;
+  pointer = null;
+  if (!playing) render();
+}
+$("#chart").addEventListener("pointermove",pointAt);
+$("#chart").addEventListener("pointerdown",pointAt);
+$("#chart").addEventListener("pointerleave",event => { if (event.pointerType === "mouse") pointAway(); });
+document.addEventListener("pointerdown",event => { if (!$("#chart").contains(event.target)) pointAway(); });
 $("#physics").onclick = event => {
   const button = event.target.closest("button");
   if (!button || button.value === run.params.physics) return;
@@ -14924,7 +14984,10 @@ function renderLab() {
   $("#across-choice").hidden = !f.live || plot !== "map";
   $("#span-choice").hidden = !f.live || plot !== "flywheel";
   for (const button of document.querySelectorAll("#span button")) button.setAttribute("aria-pressed",button.value === span);
-  $("#chart").innerHTML = demo.system ? demo.pictures.chart(f.live ? {...f, params:run.params, map:plot === "map" ? runningMap() : null, stood:stoodFor(f.live), span, shown} : f, plot)
+  const field = $("#span-seconds");
+  field.parentElement.classList.toggle("chosen",span === "recent");
+  if (document.activeElement !== field) field.value = seconds;
+  $("#chart").innerHTML = demo.system ? demo.pictures.chart(f.live ? {...f, params:run.params, map:plot === "map" ? runningMap() : null, stood:stoodFor(f.live), span, seconds, shown, pointer} : f, plot)
     : plot === "flywheel" ? flywheelChart(f)
     : plot === "spectrum" ? spectrumChart(s)
     : plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
@@ -15455,6 +15518,7 @@ function viewParams() {
     params.delete("t");
     params.set("curves",shown.join(","));
     params.set("span",span);
+    params.set("seconds",seconds);
     params.set("across",across);
   }
   return params;

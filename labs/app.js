@@ -63,7 +63,8 @@ const gallery = $("#gallery");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 let depth = true, camera, scene, labelling = "parts"; // what is written on the engines
 // Where the real engine runs: what the map has along its bottom, and the map itself.
-let shown = ["speed","electric"], span = "recent", across = "load", map = null, mapKey = "", mapping = 0;
+const withinSeconds = value => Number.isFinite(value) && value>0 ? Math.min(3600,Math.max(.1,value)) : null;
+let shown = ["speed","electric"], span = "recent", seconds = 10, pointer = null, across = "load", map = null, mapKey = "", mapping = 0;
 // The ideal engine is shown 216 times slower than it would turn, and its speeds
 // count from there. The real one keeps its own time, so 1× is as fast as life.
 const paces = {
@@ -218,6 +219,7 @@ function openLab() {
   const curves = Object.keys(traces).filter(key => options.get("curves")?.split(",").includes(key));
   if (curves.length) shown = curves;
   if (Object.hasOwn(windows,options.get("span") ?? "")) span = options.get("span");
+  if (options.has("seconds")) seconds = withinSeconds(Number(options.get("seconds"))) ?? seconds;
   if (Object.hasOwn(acrossKeys,options.get("across") ?? "")) across = options.get("across");
   if (demo.name === "lattice" && options.has("grid")) {
     run.frame.restore(options.get("grid"),Number(options.get("origin")),Number(options.get("epoch")));
@@ -831,7 +833,7 @@ $(".numbers").addEventListener("click",event => {
 function showRanges() {
   const f = run.frame;
   if (!f.live || plot !== "flywheel") return;
-  const ranges = shown.length>mostScales ? curvesOf({...f,span,shown}).curves : [];
+  const ranges = shown.length>mostScales ? curvesOf({...f,span,seconds,shown}).curves : [];
   for (const item of document.querySelectorAll("#legend [data-curve] small")) {
     const curve = ranges.find(c => c.key === item.parentElement.dataset.curve), words = curve ? " "+rangeOf(curve) : "";
     if (item.textContent !== words) item.textContent = words;
@@ -978,6 +980,28 @@ $("#span").onclick = event => {
   span = button.value;
   render();
 };
+// Follow the typing where it makes sense. To point at the field is to choose it.
+$("#span-seconds").onfocus = $("#span-seconds").oninput = ({target}) => {
+  span = "recent";
+  seconds = withinSeconds(target.valueAsNumber) ?? seconds;
+  render();
+};
+$("#span-seconds").onblur = () => render();
+// Point at the plot against time to read every curve at that moment. A finger leaves it there.
+function pointAt(event) {
+  if (plot !== "flywheel" || !run.frame.live) return;
+  pointer = new DOMPoint(event.clientX,event.clientY).matrixTransform($("#chart").getScreenCTM().inverse()).x;
+  if (!playing) render();
+}
+function pointAway() {
+  if (pointer === null) return;
+  pointer = null;
+  if (!playing) render();
+}
+$("#chart").addEventListener("pointermove",pointAt);
+$("#chart").addEventListener("pointerdown",pointAt);
+$("#chart").addEventListener("pointerleave",event => { if (event.pointerType === "mouse") pointAway(); });
+document.addEventListener("pointerdown",event => { if (!$("#chart").contains(event.target)) pointAway(); });
 $("#physics").onclick = event => {
   const button = event.target.closest("button");
   if (!button || button.value === run.params.physics) return;
@@ -1065,7 +1089,10 @@ function renderLab() {
   $("#across-choice").hidden = !f.live || plot !== "map";
   $("#span-choice").hidden = !f.live || plot !== "flywheel";
   for (const button of document.querySelectorAll("#span button")) button.setAttribute("aria-pressed",button.value === span);
-  $("#chart").innerHTML = demo.system ? demo.pictures.chart(f.live ? {...f, params:run.params, map:plot === "map" ? runningMap() : null, stood:stoodFor(f.live), span, shown} : f, plot)
+  const field = $("#span-seconds");
+  field.parentElement.classList.toggle("chosen",span === "recent");
+  if (document.activeElement !== field) field.value = seconds;
+  $("#chart").innerHTML = demo.system ? demo.pictures.chart(f.live ? {...f, params:run.params, map:plot === "map" ? runningMap() : null, stood:stoodFor(f.live), span, seconds, shown, pointer} : f, plot)
     : plot === "flywheel" ? flywheelChart(f)
     : plot === "spectrum" ? spectrumChart(s)
     : plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
@@ -1596,6 +1623,7 @@ function viewParams() {
     params.delete("t");
     params.set("curves",shown.join(","));
     params.set("span",span);
+    params.set("seconds",seconds);
     params.set("across",across);
   }
   return params;

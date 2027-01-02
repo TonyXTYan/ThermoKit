@@ -73,7 +73,9 @@ export function gammaCycle(engine, {hot,cold,lead,inertia,regeneration}, limits)
     const T = cold+(hot-cold)*hotMass; // mass-weighted mean
     const dh = swept*dd, dv = powerSweep*dp+(alpha ? dh : 0);
     const flow = hot*cold*(dh*v-vHot*dv)/(cold*vHot+hot*vCold)**2;
-    return {power,displacer,v,powerFlow:powerSweep*dp,vHot,vCold,P,T,hotMass,powerMass,flow,u:cv*T,h:cp*T,
+    // That mass changes with the pressure too, so it can turn before the piston does.
+    const pressureRate = -P*P/R*(dh/hot+(dv-dh)/cold), powerFlow = (P*powerSweep*dp+(powerSweep*power+powerHead)*pressureRate)/(R*cold);
+    return {power,displacer,v,powerFlow,vHot,vCold,P,T,hotMass,powerMass,flow,u:cv*T,h:cp*T,
       workRate:P*dv, hotRate:P*dh, quality:null, phase:"Air"};
   }
   // Composite Simpson quadrature of P dv and P dvHot. Cache the prefix

@@ -50,13 +50,13 @@ test("one straight pipe joins the cold end to the head of the power cylinder", (
   }
 });
 
-test("the arrow in the pipe follows the piston, and the mass in the power cylinder follows the gas", () => {
+test("the arrow in the pipe follows the mass of air in the power cylinder", () => {
   const path = gammaStirling();
   for (let i=0; i<80; ++i) {
     const g = path.at(i/20), v = (path.vMax-path.vMin)*(g.power+linkage.powerGap/(2*linkage.radius));
     near(g.powerMass,v*g.P/(.287*path.cold),1e-12);
-    const step = path.at(Math.min(4,i/20+.001)).power-g.power;
-    if (Math.abs(step)>1e-5) assert.equal(g.powerFlow>0,step>0);
+    const step = path.at(Math.min(4,i/20+.001)).powerMass-g.powerMass;
+    if (Math.abs(step)>1e-6) assert.equal(g.powerFlow>0,step>0);
   }
   // Flat has no camera, and a slide may ask for depth alone.
   for (const depth of [false,true]) assert.match(gammaStage({path,gas:path.at(1),depth}),/Air pipe/);

@@ -234,6 +234,45 @@ test("each curve against time has its own scale", () => {
   }
 });
 
+test("the plot against time reads every curve where it is pointed at", () => {
+  const engine = live("syringes"), all = Object.keys(traces);
+  engine.settle();
+  const frame = {...engine.frame(),span:"recent",seconds:4,shown:["speed"]}, last = engine.history.at(-1);
+  assert.doesNotMatch(timeChart(frame),/class="cursor"/);
+  assert.doesNotMatch(timeChart({...frame,pointer:20}),/class="cursor"/);
+  // At the right edge it is now, and between two points it lies between them.
+  assert.match(timeChart({...frame,pointer:484}),new RegExp(`${last[0].toFixed(3)} s`));
+  const svg = timeChart({...frame,pointer:283}), time = Number(svg.match(/>([\d.]+) s<\/text>[^]*?Turn (\d+)/)[1]), said = Number(svg.match(/([\d.]+) rpm<\/text>\s*<\/g><\/g>/)[1]);
+  close(time,last[0]-2,1e-3);
+  const i = engine.history.findIndex(row => row[0]>time), near = [engine.history[i-1][1],engine.history[i][1]];
+  assert.ok(said>=Math.min(...near)-.6 && said<=Math.max(...near)+.6,`${said} ${near}`);
+  const many = timeChart({...frame,shown:all,pointer:200});
+  assert.doesNotMatch(many,/NaN|undefined|Infinity/);
+  for (const key of all) assert.ok(many.includes(`>${traces[key][0]}</text>`));
+  // More curves are finer and fainter.
+  const look = svg => { const [,w,o] = svg.match(/trace-speed"[^>]*stroke-width="([\d.]+)" opacity="([\d.]+)"/); return [Number(w),Number(o)]; };
+  const looks = [1,3,9].map(count => look(timeChart({...frame,shown:all.slice(0,count)})));
+  assert.ok(looks.every(([w,o],k) => !k || (w<looks[k-1][0] && o<looks[k-1][1])) && looks[2][0]>=1 && looks[2][1]>=.5);
+  close(curvesOf(frame).long,4);
+});
+
+test("the power cylinder's arrow follows the air in it", () => {
+  for (const physics of ["real","ideal"]) for (const drive of ["gamma","pancake"]) {
+    const engine = live(drive);
+    engine.settle();
+    const path = physics==="real" ? engine.path : ideal[drive]();
+    let early = 0;
+    for (let i=1;i<160;++i) {
+      const t = i/40, g = path.at(t), before = g.powerMass-path.at(t-.024).powerMass, after = path.at(Math.min(4,t+.024)).powerMass-g.powerMass, change = before+after;
+      // Not where it turns round.
+      if (before*after>0) assert.equal(g.powerFlow>0,change>0,`${physics} ${drive} ${t}`);
+      // Near the end of the way out the air leaves while the piston still moves out.
+      if (t<2 && change<0) ++early;
+    }
+    assert.ok(early>0,`${physics} ${drive}`);
+  }
+});
+
 test("the turns keep their count as the time goes on through a change", () => {
   const engine = live("pancake");
   engine.run(4);

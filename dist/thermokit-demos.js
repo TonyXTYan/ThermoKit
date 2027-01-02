@@ -201,7 +201,9 @@ function gammaCycle(engine, {hot,cold,lead,inertia,regeneration}, limits) {
     const T = cold+(hot-cold)*hotMass; // mass-weighted mean
     const dh = swept*dd, dv = powerSweep*dp+(alpha ? dh : 0);
     const flow = hot*cold*(dh*v-vHot*dv)/(cold*vHot+hot*vCold)**2;
-    return {power,displacer,v,powerFlow:powerSweep*dp,vHot,vCold,P,T,hotMass,powerMass,flow,u:cv*T,h:cp*T,
+    // That mass changes with the pressure too, so it can turn before the piston does.
+    const pressureRate = -P*P/R*(dh/hot+(dv-dh)/cold), powerFlow = (P*powerSweep*dp+(powerSweep*power+powerHead)*pressureRate)/(R*cold);
+    return {power,displacer,v,powerFlow,vHot,vCold,P,T,hotMass,powerMass,flow,u:cv*T,h:cp*T,
       workRate:P*dv, hotRate:P*dh, quality:null, phase:"Air"};
   }
   // Composite Simpson quadrature of P dv and P dvHot. Cache the prefix
@@ -652,9 +654,11 @@ function pathOf(engine, rows, stopped, number, ideal, kicked) {
     const per = 1/(1e3*m), W = y[col.gasWork]*per, hotHeat = y[col.heatIn]*per, coldHeat = -(y[col.heatOut]+y[col.leaked])*per;
     const power = slider(angle-lag,rig.powerRod,rig.radius)[0];
     const headroom = rig.powerHead+rig.powerSweep*power, coldest = P*q.cold/(287*y[col.coldAir]);
+    // The air of the cold side in the power bore. It turns before the piston does.
+    const inBore = i => { const g = geometry(rig,set.lead,i*turn/n), part = rig.powerHead+rig.powerSweep*slider(i*turn/n-lag,rig.powerRod,rig.radius)[0]; return rows[i][col.coldAir]*part/g.cold; };
     return { P:P/1e3, v, T:P*(q.hot+q.cold)/(287*m), hotT:P*q.hot/(287*y[col.hotAir]), coldT:coldest,
       vHot:q.hot/m, vCold:q.cold/m, hotMass:y[col.hotAir]/m, powerMass:P/1e3*headroom/m/(R*set.cold), power, displacer:q.displacer,
-      flow:(rows[x+1][col.hotAir]-rows[x][col.hotAir])/m*n/turn, powerFlow:q.dPower/m, u:inner(y,q), h:inner(y,q)*cp/cv, s:entropy(y,q)-s0,
+      flow:(rows[x+1][col.hotAir]-rows[x][col.hotAir])/m*n/turn, powerFlow:(inBore(x+1)-inBore(x))/m*n/turn, u:inner(y,q), h:inner(y,q)*cp/cv, s:entropy(y,q)-s0,
       W, hotHeat, coldHeat, Q:hotHeat+coldHeat, stored:set.capacity*(y[col.matrix]-rows[0][col.matrix])*per, inventory:set.capacity*(y[col.matrix]-low)*per,
       angle, kinetic:y[col.kinetic], rpm:stopped!==null && t>=end ? 0 : Math.sqrt(2*y[col.kinetic]/set.inertia)*60/turn, loadWork:y[col.rubbed]+y[col.electric]+y[col.coil],
       seconds:y[col.time], quality:null, phase:"Air" };
@@ -6451,7 +6455,7 @@ function scaleOf(low, high) {
   const first = Math.floor(low/step+1e-9);
   return Array.from({length:parts+1},(_,i) => Number(((first+i)*step).toPrecision(6)));
 }
-const signed = v => v<0 ? "−"+-v : String(v);
+const signed = v => String(v).replace("-","−");
 // Which turns get a number: every one, or every 2nd, 5th, 10th and so on, so that they have room.
 function turnMarks(marks, start, now, x, left) {
   const seen = marks.filter(([s]) => s>=start && s<=now), gaps = seen.slice(1).map(([s],i) => x(s)-x(seen[i][0])).sort((a,b) => a-b);
@@ -6468,10 +6472,10 @@ function turnMarks(marks, start, now, x, left) {
   return `<g class="turn-axis" font-size="14" fill="currentColor">${text(left-10,45,"Turn","end")}${ticks}</g>`;
 }
 const first = 60, column = 46;
-const windows = { turns:"Last 3 turns", recent:"Last 10 s", all:"Whole run" };
+const windows = { turns:"Last 3 turns", recent:"Last seconds", all:"Whole run" };
 // The curves in view, each with its own scale and unit.
-function curvesOf({ live, span="recent", shown=["speed"] }) {
-  const all = live.history, now = all.at(-1)[0], recent = span!=="all", turns = 3*live.path.seconds, long = span==="turns" ? turns : recent ? 10 : nice(Math.max(2,now*1.05)), start = recent ? Math.max(0,now-long) : 0;
+function curvesOf({ live, span="recent", seconds=10, shown=["speed"] }) {
+  const all = live.history, now = all.at(-1)[0], recent = span!=="all", turns = 3*live.path.seconds, long = span==="turns" ? turns : recent ? seconds : nice(Math.max(2,now*1.05)), start = recent ? Math.max(0,now-long) : 0;
   let from = all.length-1;
   while (from>0 && all[from-1][0]>=start) --from;
   const list = all.slice(from), curves = shown.map(key => {
@@ -6486,13 +6490,35 @@ function curvesOf({ live, span="recent", shown=["speed"] }) {
     const milli = unit==="W" && Math.max(high,-low)<1, times = milli ? 1e3 : unit==="%" ? 100 : 1;
     return { key, name, unit:milli ? "mW" : unit, colour:`var(${colour})`, points, times, ys:scaleOf(low*times,high*times) };
   });
-  return { curves, now, start, long, recent };
+  return { curves, now, start, long, recent, list };
 }
 // With this many curves there is no room for all their scales, so the list under the plot has them.
 const mostScales = 4;
 const rangeOf = ({ ys, unit }) => `${signed(ys[0])} to ${signed(ys.at(-1))} ${unit}`;
+// The values at one moment: a line down the plot, a dot on each curve, and a list.
+function valuesAt(list, time) {
+  let low = 0, high = list.length-1;
+  while (high-low>1) { const mid = (low+high)>>1; if (list[mid][0]<=time) low = mid; else high = mid; }
+  const a = list[low], b = list[high], part = b[0]>a[0] ? Math.min(1,Math.max(0,(time-a[0])/(b[0]-a[0]))) : 1;
+  return a.map((v,i) => v+part*(b[i]-v));
+}
+function cursor({ live, pointer }, curves, list, x, a, b, start, long, now) {
+  if (pointer==null || pointer<a-6 || pointer>b+6) return "";
+  const time = Math.min(now,Math.max(list[0][0],start+long*(pointer-a)/(b-a))), values = valuesAt(list,time), at = x(time);
+  const turn = live.marks.findLast(([s]) => s<=time+1e-9)?.[1] ?? 1, rows = curves.map(({ key, name, unit, colour, times, ys }) => {
+    const value = values[traced.indexOf(key)]*times, places = Math.min(4,Math.max(0,2-Math.floor(Math.log10(ys[1]-ys[0]))));
+    return { name, colour, words:`${signed(Number(value.toFixed(places))===0 ? 0 : value.toFixed(places))} ${unit}`, y:round(base-(base-first)*(value-ys[0])/(ys.at(-1)-ys[0])) };
+  });
+  const wide = 226, tall = 26+17*rows.length, left = at<(a+b)/2 ? Math.min(at+12,508-wide) : Math.max(2,at-12-wide), up = first+4;
+  const decimals = Math.min(4,Math.max(2,2-Math.floor(Math.log10(long/10))));
+  return `<g class="cursor" pointer-events="none"><path d="M${at} ${first}V${base}" stroke="var(--ink)" stroke-width="1.2"/>
+    ${rows.map(r => `<circle cx="${at}" cy="${r.y}" r="5" fill="${r.colour}" stroke="var(--paper)" stroke-width="2"/>`).join("")}
+    <rect x="${round(left)}" y="${up}" width="${wide}" height="${tall}" rx="5" fill="var(--paper)" fill-opacity=".92" stroke="var(--edge)"/>
+    <g font-size="14" fill="var(--ink)" style="font-variant-numeric:tabular-nums">${text(round(left+9),up+17,`${time.toFixed(decimals)} s`,"start",'font-weight="600"')}${text(round(left+wide-9),up+17,`Turn ${turn}`,"end")}
+      ${rows.map((r,i) => text(round(left+9),up+34+17*i,r.name,"start",`fill="${r.colour}"`)+text(round(left+wide-9),up+34+17*i,r.words,"end")).join("")}</g></g>`;
+}
 function timeChart(frame) {
-  const { live, gas } = frame, { curves, now, start, long, recent } = curvesOf(frame), one = curves.length===1, scaled = curves.length<=mostScales ? curves : [];
+  const { live, gas } = frame, { curves, now, start, long, recent, list } = curvesOf(frame), one = curves.length===1, scaled = curves.length<=mostScales ? curves : [];
   // The scales stand left and right in turn, from the plot outwards.
   const count = side => scaled.filter((_,i) => i%2===side).length, a = one ? left : 14+column*Math.max(1,count(0)), b = one ? edge : 496-column*count(1);
   const x = v => round(a+(b-a)*(v-start)/long), line = i => round(base-(base-first)*i/parts), apart = recent ? nice(long/5) : long/5;
@@ -6501,18 +6527,20 @@ function timeChart(frame) {
     const out = Math.floor(i/2)*column, at = i%2 ? b+8+out : a-8-out, anchor = i%2 ? "start" : "end";
     return `<g class="scale-${key}" font-size="${one ? 17 : 15}" fill="${one ? "currentColor" : colour}">${ys.map((v,k) => text(at,line(k)+5,signed(v),anchor)).join("")}${one ? "" : text(i%2 ? at+6 : at-6,base+20,unit,anchor)}</g>`;
   };
+  // The more curves, the finer and fainter each, so that those below still show.
+  const more = curves.length-1, weight = round(Math.max(1,2.2-.15*more)), strength = round(Math.max(.55,1-.06*more));
   const drawn = curves.map(({ key, ys, points, colour, times }) => {
     const y = v => round(base-(base-first)*(v*times-ys[0])/(ys.at(-1)-ys[0]));
     // Each scale has nought at its own height. A curve that goes below it shows where.
     return `${ys[0]<0 && ys.at(-1)>0 ? `<path class="nought" d="M${a} ${y(0)}H${b}" stroke="${colour}" stroke-width="1.2" stroke-dasharray="2 5" opacity=".8"/>` : ""}
-      <path class="trace-${key}" d="M${points.map(p => x(p[0])+" "+y(p[1])).join("L")}" fill="none" stroke="${colour}" stroke-width="${curves.length>2 ? 1.7 : 2}" stroke-linejoin="round"/><circle cx="${x(now)}" cy="${y(points.at(-1)[1])}" r="4.5" fill="${colour}" stroke="var(--paper)" stroke-width="1.5"/>`;
+      <path class="trace-${key}" d="M${points.map(p => x(p[0])+" "+y(p[1])).join("L")}" fill="none" stroke="${colour}" stroke-width="${weight}" opacity="${strength}" stroke-linejoin="round"/><circle cx="${x(now)}" cy="${y(points.at(-1)[1])}" r="4.5" fill="${colour}" stroke="var(--paper)" stroke-width="1.5"/>`;
   }).join("");
   return `${head(`${room(now.toFixed(1),5)} s after the push`,live.stalled && live.t>=live.path.end ? "Stopped" : rpmText(gas.rpm))}
     ${turnMarks(live.marks,start,now,x,a)}
     ${xs.map(v => `<path d="M${x(v)} ${first}V${base}" stroke="var(--grid)"/>`).join("")}${Array.from({length:parts+1},(_,i) => `<path d="M${a} ${line(i)}H${b}" stroke="var(--grid)"/>`).join("")}
     <path d="M${a} ${first}V${base}H${b}" fill="none" stroke="var(--edge)"/>${scaled.map(axis).join("")}
     ${one ? `<g transform="translate(18 157) rotate(-90)" font-size="18" fill="var(--ink)">${text(0,0,`${curves[0].name} (${curves[0].unit})`)}</g>` : ""}${drawn}
-    <g font-size="${one ? 17 : 15}" fill="currentColor">${xs.map(v => text(x(v),base+20,Number(v.toPrecision(6)))).join("")}</g>${text((a+b)/2,303,"Time of the engine (s)","middle",'font-size="18" fill="var(--ink)"')}`;
+    <g font-size="${one ? 17 : 15}" fill="currentColor">${xs.map(v => text(x(v),base+20,Number(v.toPrecision(6)))).join("")}</g>${text((a+b)/2,303,"Time of the engine (s)","middle",'font-size="18" fill="var(--ink)"')}${cursor(frame,curves,list,x,a,b,start,long,now)}`;
 }
 
 // The same settings give the same curves, so work them out once.
