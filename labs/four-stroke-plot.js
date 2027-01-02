@@ -7,11 +7,13 @@ const text = (x,y,s,anchor="middle") => `<text x="${x}" y="${y}" text-anchor="${
 const round = v => Number(v.toFixed(2));
 const cache = new WeakMap();
 
-function axes(path, timing) {
+function axes(path, timing, kept) {
   const samples = Array.from({length:721}, (_,i) => path.at(i/180));
   samples.splice(540,0,path.at(3-1e-9));
   const bottom = timing ? 185 : axis;
-  const peak = Math.max(...samples.map(s => s.P))/100;
+  const ghost = kept ? Array.from({length:721}, (_,i) => kept.at(i/180)) : [];
+  if (kept) ghost.splice(540,0,kept.at(3-1e-9));
+  const peak = Math.max(...samples.concat(ghost).map(s => s.P))/100;
   const step = [1,2,5,10,20,25,40,50,100].find(n => 4*n>=peak*1.03);
   const X = deg => round(left+(right-left)*deg/720);
   const x = s => timing ? X(s.deg) : round(left+(right-left)*s.V/path.full);
@@ -43,14 +45,14 @@ function axes(path, timing) {
       ${timing ? text(left-8,240,"Lift","end")+text(X(255),237,"Inlet")+text(X(462),237,"Exhaust") : ""}
     </g>${band}
     <path d="M${left} ${top}V${bottom}H${right}M${left} ${axis}H${right}" stroke="var(--edge)" fill="none"/>
-    <g fill="none" stroke-width="3" stroke-linejoin="round">${curves}</g>`;
-  return {svg,x,y,liftY};
+    <g fill="none" stroke-width="3" stroke-linejoin="round">${kept ? `<path class="kept-curve" d="M${ghost.slice(timing ? 0 : 180,timing ? 722 : 542).map(s => x(s)+" "+y(s.P)).join("L")}${timing ? "" : "Z"}" stroke="${ink}" stroke-width="2.2" stroke-dasharray="8 6" opacity=".6"/>` : ""}${curves}</g>`;
+  return {svg,x,y,liftY,kept};
 }
 
-export function fourStrokePlot({path,gas},plot) {
+export function fourStrokePlot({path,gas,kept},plot) {
   const timing = plot!=="pv";
   if (!cache.has(path)) cache.set(path,{});
-  const {svg,x,y,liftY} = cache.get(path)[plot] ??= axes(path,timing);
+  const held = cache.get(path), {svg,x,y,liftY} = held[plot]?.kept===kept && held[plot] || (held[plot] = axes(path,timing,kept));
   const X = x(gas), Y = y(gas.P);
   const label = path.diesel ? "Injection" : "Spark";
   return `<g class="four-stroke-plot">
