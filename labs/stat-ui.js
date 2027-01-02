@@ -1,4 +1,5 @@
 import { equations } from "./stat-tex.js";
+import { cloud } from "./cloud.js";
 
 const $ = selector => document.querySelector(selector);
 
@@ -40,12 +41,31 @@ export function statControls(demo,change) {
       return `<div class="control"><span id="${id}-label">${spec.label}</span>
         <div class="stat-options" id="${id}" role="group" aria-labelledby="${id}-label">${buttons}</div></div>`;
     }
+    const hint = spec.hint ? `<small id="${id}-hint"></small>` : "";
+    // A range over many powers of ten: an exact number, and a slider on a log scale.
+    if (spec.log) return `<div class="control"><div><label for="${id}">${spec.label}</label><span class="kelvin"><input id="${id}" type="number" inputmode="numeric" step="${spec.step}"></span></div>
+      <input id="${id}-slider" type="range" min="0" max="1000" aria-label="${spec.label}, log scale">${hint}</div>`;
     return `<div class="control"><div><label for="${id}">${spec.label}</label><output for="${id}"></output></div>
-      <input id="${id}" type="range" data-stat="${key}" min="${spec.min}" max="${spec.max}" step="${spec.step}"></div>`;
+      <input id="${id}" type="range" data-stat="${key}" min="${spec.min}" max="${spec.max}" step="${spec.step}">${hint}</div>`;
   }).join("");
+  for (const [key,spec] of Object.entries(demo.params)) if (spec.log) bindLog(key,spec,change);
   for (const button of controls.querySelectorAll("button")) {
     button.onclick = () => change({[button.parentNode.id.slice(5)]:button.value});
   }
+}
+
+const bounds = (spec,params) => spec.limits?.(params) ?? [spec.min,spec.max];
+function bindLog(key,spec,change) {
+  const field = $("#stat-"+key), slider = $("#stat-"+key+"-slider");
+  field.onchange = () => {
+    if (field.value && Number.isFinite(field.valueAsNumber)) change({[key]:field.valueAsNumber});
+    field.value = field.dataset.now;
+  };
+  field.onkeydown = event => { if (event.key==="Enter") field.blur(); };
+  slider.oninput = () => {
+    const lo = +field.min, hi = +field.max, v = lo*(hi/lo)**(slider.value/1000);
+    change({[key]:+v.toPrecision(2)});
+  };
 }
 
 export function statSync({demo,params}) {
@@ -60,11 +80,20 @@ export function statSync({demo,params}) {
         b.disabled = disabled;
       }
     } else {
-      const [lo,hi] = spec.limits?.(params) ?? [spec.min,spec.max];
+      const [lo,hi] = bounds(spec,params);
       field.min = lo;
       field.max = hi;
       field.value = params[k];
       field.disabled = disabled;
+      if (spec.hint) $("#stat-"+k+"-hint").textContent = spec.hint(params);
+      if (spec.log) {
+        field.dataset.now = params[k];
+        const slider = $("#stat-"+k+"-slider"), place = 1000*Math.log(params[k]/lo)/Math.log(hi/lo);
+        // Leave the thumb where the hand holds it while the value rounds.
+        if (document.activeElement!==slider || Math.abs(slider.value-place)>25) slider.value = place;
+        slider.setAttribute("aria-valuetext",params[k]);
+        continue;
+      }
       const value = [spec.text(params[k],params),spec.unit].filter(Boolean).join(" ");
       field.setAttribute("aria-valuetext",value);
       wrapper.querySelector("output").textContent = value;
@@ -89,13 +118,14 @@ export function statActions(list,act) {
   if (focused && !row.contains(document.activeElement)) row.firstElementChild?.focus();
 }
 
-export function statRender(run,plot,showMath,updateValues) {
+export function statRender(run,plot,showMath,updateValues,camera) {
   const {demo} = run;
-  const frame = {...run.frame,params:run.params,plot,light:$("#stage").dataset.theme==="light"};
+  const frame = {...run.frame,params:run.params,plot,light:$("#stage").dataset.theme==="light",canvas:!!demo.pictures.cloud,camera};
   const info = demo.info(frame,plot);
   const stage = $("#stage"), chart = $("#chart");
   stage.innerHTML = demo.pictures.stage(frame);
-  stage.dataset.view = "flat";
+  stage.dataset.view = camera ? (camera.perspective ? "3d" : "depth") : "flat";
+  cloud(stage,demo.pictures.cloud?.(frame));
   stage.setAttribute("aria-label",info.description);
   stage.removeAttribute("aria-describedby");
   chart.innerHTML = demo.pictures.chart(frame,plot);

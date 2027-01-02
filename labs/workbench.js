@@ -4,6 +4,7 @@ const choices = {
   layout:["workbench","plain"], theme:["dark","light","system","contrast"],
   canvas:["match","dark","light"], panel:["auto","left","right","hidden"],
   dock:["auto","left","right"], largeText:["0","1"],
+  rate:["auto","30","60","full"], meter:["0","1"],
 };
 const storageKey = "thermokit.view";
 const $ = selector => document.querySelector(selector);
@@ -81,15 +82,16 @@ export function installWorkbench(redraw, freshLink) {
   const closeView = menu("view"), closeExport = menu("export");
   const device = matchMedia("(prefers-color-scheme: light)");
   let state = saved(), embedded = false;
-  function write(params) {
+  // How fast to draw belongs to the device, so links leave it out.
+  function write(params, link=true) {
     for (const [key,value] of Object.entries(state)) {
-      if (key==="dock" && state.panel!=="hidden") params.delete(key);
+      if (link && (key==="rate" || key==="meter") || key==="dock" && state.panel!=="hidden") params.delete(key);
       else params.set(key,value);
     }
     return params;
   }
   function apply() {
-    const {layout,theme,canvas,panel,largeText} = state;
+    const {layout,theme,canvas,panel,largeText,rate,meter} = state;
     root.dataset.look = layout==="plain" ? "academic" : "modern"; // tools/pages/academic.css has what that changes, and nothing moves
     root.dataset.theme = theme==="light" || (theme==="system" && device.matches) ? "light" : "dark";
     root.dataset.contrast = String(theme==="contrast");
@@ -101,6 +103,10 @@ export function installWorkbench(redraw, freshLink) {
     for (const input of view.querySelectorAll('input[type=radio]')) input.checked = input.value===state[input.name];
     $("#canvas-mode").value = canvas;
     $("#large-text").checked = largeText==="1";
+    root.dataset.rate = rate;
+    $("#frame-rate").value = rate;
+    $("#show-meter").checked = meter==="1";
+    $("#meter").hidden = meter!=="1";
     for (const svg of [$("#stage"),$("#chart")]) {
       svg.dataset.theme = canvas==="match" ? root.dataset.theme : canvas;
       svg.dataset.contrast = String(canvas==="match" && theme==="contrast");
@@ -124,7 +130,7 @@ export function installWorkbench(redraw, freshLink) {
     const url = new URL(location.href);
     url.hash = (lab || "ideal-gas")+"?"+write(new URLSearchParams(query));
     try { history.replaceState(history.state,"",url); } catch { /* Sandboxed local files. */ }
-    try { localStorage.setItem(storageKey,write(new URLSearchParams()).toString()); } catch { /* Private browsing. */ }
+    try { localStorage.setItem(storageKey,write(new URLSearchParams(),false).toString()); } catch { /* Private browsing. */ }
     if (key==="theme" || key==="canvas") redraw();
   }
   device.addEventListener("change",() => { if (state.theme==="system") { apply(); redraw(); } });

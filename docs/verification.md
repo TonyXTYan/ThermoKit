@@ -2,17 +2,18 @@
 
 The 25 labs of the offline page have JavaScript implementation tests, Lean theorems, SymPy
 derivations, Rust calculations and Wolfram Language examples. The offline
-page runs JavaScript. You can check the models in the other languages
+page runs JavaScript, with Rust for the Joule Box and the particles of Mixing. You can check the models in the other languages
 without changing the browser or fetching submodules.
 
 | Method | Coverage | What a pass means |
 |---|---|---|
-| [Lean](lean.md) | 113 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
-| [SymPy](sympy.md) | 150 identities and 129 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
-| [Rust and WebAssembly](rust.md) | 31 calculations across 25 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 129 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
-| [Wolfram Language](../wolfram/README.md) | 56 identities, the same 129 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
+| [Lean](lean.md) | 129 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
+| [SymPy](sympy.md) | 170 identities and 137 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
+| [Rust and WebAssembly](rust.md) | 32 calculations across 25 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 137 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
+| [Wolfram Language](../wolfram/README.md) | 64 identities, the same 137 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
 | [Heat-bath sweeps](rust.md#lattice-sweeps) | 131 grids for Ising and lattice gas | JavaScript, native Rust, scalar WebAssembly and WebAssembly SIMD128 agree exactly. |
 | [WebGL 2](../tests/lattice-gpu.py) | Two heat-bath labs | The software WebGL implementation agrees with the CPU through replay. A forced context loss exercises the CPU fallback. |
+| [Particles of the mixing lab](microstates.md#computation) | Free flight, discs and spheres | Rust and JavaScript agree exactly on every place, velocity and count tried. WebGL 2 draws the same picture but for a few particles at the edge of a pixel. |
 | [Direct fluid checks](../oracle/check_fluids.py) | 1,528 water and 1,032 R134a settings | Interpolated heat, work and efficiency or COP stay within regression thresholds against direct CoolProp calculations. |
 
 The [Joule Box](joule-box.md#how-it-is-checked) has a page of its own and other checks: 130 JavaScript tests,
@@ -24,7 +25,7 @@ benchmarks, sampling diagnostics, phase and quantum calculations and a
 catalogue of equations with links to Lean proofs. The [per-lab inventory](#per-lab-inventory)
 counts the gallery checks separately.
 
-Two verifiers cover 31 headless calculations. Each checks SymPy, Rust and
+Two verifiers cover 32 headless calculations. Each checks SymPy, Rust and
 SIMD by default. Lean, Wolfram Language and WebGPU are optional. These results
 are excluded from the lab counts below.
 
@@ -57,7 +58,7 @@ The [parameter table](rust.md#model-rows) gives units and input order.
 | [Refrigeration](../tests/fluids.test.mjs) | 3 | 3 | Evaporator heat, signed net work and cooling COP from corner enthalpies |
 | [Vortex tube](../tests/vortex.test.mjs) | 3 | 5 | Outlet temperatures and cooling per kilogram supplied for an assumed separation |
 | [Entropy and microstates](../tests/microstates.test.mjs) | 2 | 3 | Split probability, combined entropy in kB, forward kBT/ε for A |
-| [Expansion and mixing](../tests/microstates.test.mjs) | 2 | 4 | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases |
+| [Expansion and mixing](../tests/microstates.test.mjs) | 8 | 24 | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases. For [collisions and attraction](../tests/discs.test.mjs), the entropy that disc volume adds, the second virial coefficient and the energy of the bonds. [Rust and JavaScript](../tests/motion.test.mjs) follow the particles and agree exactly. The [statistics over time](../tests/mixing-stats.test.mjs) agree with the binomial and Maxwell–Boltzmann distributions, with the rate at which points return and, within a few per cent, with kinetic theory for collisions and diffusion |
 | [Boltzmann distribution](../tests/stat-distributions.test.mjs) | 2 | 3 | Partition function, mean level index, heat capacity in kB |
 | [Brownian motion](../tests/microstates.test.mjs) | 3 | 3 | Diffusivity (µm²/s), planar mean squared distance (µm²), RMS distance (µm) |
 | [Ising magnet](../tests/matter.test.mjs) | 2 | 3 | Flip cost in J units, Metropolis acceptance, bulk zero-field order |
@@ -103,7 +104,7 @@ python3 tools/verify.py --all --wolfram mathics --gpu
 
 The [GitHub Actions workflow](../.github/workflows/physics.yml) runs the gallery
 checks and Python regression tests. Run the two batch verifiers separately
-for the 31 headless calculations. The workflow uses Python
+for the 32 headless calculations. The workflow uses Python
 3.12, Node.js 24, SymPy 1.14.0, mpmath 1.3.0, CoolProp 7.2.0, Lean 4.36.0
 with Lake and Rust 1.85.1 with the `wasm32-unknown-unknown` target. The
 WebGL job installs Playwright 1.62.0 and its matching Chromium. The
@@ -141,12 +142,12 @@ four-stroke integral allows `2e-9` on that scale in JavaScript and `2e-8`
 in the Wolfram Language check because their quadrature differs.
 [The engines that run by themselves](#engines-that-run-by-themselves) allow
 `1e-6` in JavaScript and `5e-6` in the Wolfram Language. Rust uses
-the default tolerance for every row. Additional sweeps compare 1,344 control combinations
+the default tolerance for every row. Additional sweeps compare 1,404 control combinations
 and 1,992 fluid settings between JavaScript and WebAssembly.
 
 ### Engines that run by themselves
 
-Calculations 29 to 31 follow a gamma, a pancake and a two-syringe Stirling engine
+Calculations 30 to 32 follow a gamma, a pancake and a two-syringe Stirling engine
 for two turns after a push. Heat takes time to pass, air leaks past the piston
 of the two open engines, and friction and a generator hold the wheel back. Each
 language integrates the equations in its own way.

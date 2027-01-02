@@ -107,12 +107,13 @@ pub fn evaluate(id: u32, p: [f64; 7]) -> Output {
         24 => statistics::lattice(a, b, c),
         25 => statistics::feedback(a, b),
         26 => statistics::bosons(a, b, c),
-        27 => small_engines::pancake(a, b, c, d, e),
-        28 => small_engines::syringes(a, b, c, d, e),
-        29..=31 => {
+        27 => statistics::discs(a, b, c, d, e, dim(f)?),
+        28 => small_engines::pancake(a, b, c, d, e),
+        29 => small_engines::syringes(a, b, c, d, e),
+        30..=32 => {
             let drive = match id {
-                29 => driven_engine::Drive::Gamma,
-                30 => driven_engine::Drive::Pancake,
+                30 => driven_engine::Drive::Gamma,
+                31 => driven_engine::Drive::Pancake,
                 _ => driven_engine::Drive::Syringes,
             };
             let given = driven_engine::Settings {

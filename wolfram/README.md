@@ -6,7 +6,7 @@ overlap. For example, `LabResult` uses 7 for the Brayton cycle and
 
 | Calculation | Package | Function |
 |---|---|---|
-| Gallery IDs 1–31 | [Models.wl](Models.wl) | `LabResult` |
+| Gallery IDs 1–32 | [Models.wl](Models.wl) | `LabResult` |
 | Batch selectors 1–14 | [QuantumGR.wl](QuantumGR.wl) | `QGRResult` |
 | Batch selectors 15–31 | [ThermalFields.wl](ThermalFields.wl) | `ThermalFieldResult` |
 
@@ -64,23 +64,23 @@ The probabilities for complementary counts add to one. The middle row
 has probability $1/2$. Change the chemical potential to see the field
 shift and the symmetry break.
 
-Models 27 and 28 are the pancake and two-syringe Stirling engines. They
+Models 28 and 29 are the pancake and two-syringe Stirling engines. They
 give the pressure at one crank angle in kPa, the work of a turn in mJ and
 the efficiency. They integrate numerically, so their inputs must be numbers.
 
 ```wolfram
-N[LabResult[27, {360, 293, 90, 0, 80}]]
-N[LabResult[28, {550, 305, 90, 0, 80}]]
+N[LabResult[28, {360, 293, 90, 0, 80}]]
+N[LabResult[29, {550, 305, 90, 0, 80}]]
 ```
 
-Models 29 to 31 are the gamma, the pancake and the two-syringe engine when they run by
+Models 30 to 32 are the gamma, the pancake and the two-syringe engine when they run by
 themselves after a push. They give the energy of the wheel after two turns, the
 work of the air and the heat in, all in mJ, to about one part in 10⁵. They return `$Failed`
 if the engine stops before. Set ``ThermoKit`Private`drivenPanels`` from 12 to 24
 for a finer result. Each takes Mathics about ten seconds.
 
 ```wolfram
-LabResult[29, {900, 300, 90, 80, 20, 100, 120}]
+LabResult[30, {900, 300, 90, 80, 20, 100, 120}]
 ```
 
 ## Batch checks
@@ -93,7 +93,7 @@ wolframscript -file wolfram/Check.wls
 mathics -q -f wolfram/Check.wls
 ```
 
-[Check.wls](Check.wls) evaluates 56 exact identities and compares the
+[Check.wls](Check.wls) evaluates 64 exact identities and compares the
 package's three outputs for every row of the [shared table](../oracle/models.csv).
 For example, it checks hydrogen balance for both fuels and expresses the
 shortfall from maximum vortex cooling as a non-negative square at a fixed
@@ -117,7 +117,8 @@ precision still limits the accuracy of the result.
 
 The statistical mechanics checks include fluctuations in the energy
 shared by two Einstein solids, the curvature of the mixing entropy
-deficit, the six-level heat capacity and the variance of planar squared
+deficit, the pressure, second virial coefficient and bond energy of
+discs and spheres with a square well, the six-level heat capacity and the variance of planar squared
 displacement. They compare forward and reverse Metropolis probabilities
 for one spin flip and differentiate the three orbital population laws.
 The radiation check integrates the Planck series to recover the emitted

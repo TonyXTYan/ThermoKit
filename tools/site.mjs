@@ -34,6 +34,7 @@ export const FILES = {
   combustion: ["labs/combustion.js"], ramjet: ["js/ramjet.js", "labs/ramjet.js"], "staged-combustion": ["js/staged.js", "labs/rocket.js", "labs/rocket-section.js", "labs/routing.js"],
   vortex: ["js/vortex.js", "labs/vortex.js", "labs/separation.js"], quantum: ["js/quantum.js", "js/quantum-modes.js", "labs/quantum.js"],
   ...Object.fromEntries(["entropy", "mixing", "boltzmann", "brownian", "ising", "lattice", "radiation", "phases"].map((name) => [name, [`js/${name}.js`, `labs/${name}.js`]])),
+  mixing: ["js/mixing.js", "js/mixing-stats.js", "js/discs.js", "js/flight.js", "js/motion.js", "js/motion-wasm.js", "js/touch.js", "labs/mixing.js", "labs/mixing-plots.js", "labs/box.js", "labs/brush.js", "labs/cloud.js", "labs/cloud-gl.js"],
   [joule.NAME]: ["js/joule-box.js", "js/joule-data.js", "js/joule-scenes.js", "js/joule-sensors.js", "js/joule-bed.js", "js/joule-file.js", "js/joule-kernel.js", "labs/joule-box/log.js", "labs/joule-box/pace.js", "labs/joule-box/steady.js", "labs/joule-box/worn.js", "labs/joule-box/far.js", "labs/joule-box/hands.js", "labs/joule-box/steps.js", "labs/joule-box/worker.js", "labs/joule-box/works.js", "labs/joule-box/graph.js", "labs/joule-box/lab.js", "labs/joule-box/draw.js", "labs/joule-box/settings.js", "labs/joule-box/brush.js", "labs/joule-box/page.html"],
   feedback: ["js/feedback.js", "js/demon.js", "labs/feedback.js"], bosons: ["js/bosons.js", "js/crowd.js", "labs/bosons.js"],
 };

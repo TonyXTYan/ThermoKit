@@ -94,6 +94,21 @@ zero["Mixing curvature", D[-x Log[x]-(1-x) Log[1-x],{x,2}]+1/(x (1-x))];
 (* One species has fraction y in the left volume fraction x. *)
 deficit = y Log[y/x] + (1-y) Log[(1-y)/(1-x)];
 zero["Deficit near uniform density", (D[deficit,{y,2}] /. y->x)-1/(x (1-x))];
+(* Discs of diameter 1. The gain has slope -n (Z-1)/eta in the final density
+   and the Mayer function gives the second virial coefficient. *)
+{gain,virial,bond} = ThermoKit`LabResult[27,{n,x,eta,w,reach,2}];
+discSlope[u_] := ((1+u^2/8)/(1-u)^2-1)/u;
+zero["Disc pressure", D[gain,eta]-n (discSlope[eta/x]/x-discSlope[eta])];
+zero["Square-well virial", virial+Pi (Integrate[-r,{r,0,1}]+(Exp[w]-1) Integrate[r,{r,1,reach}])];
+zero["Dilute discs", Limit[discSlope[u],u->0]-4/Pi (virial /. w->0)];
+zero["Square-well energy", 4 eta/Pi w D[virial,w]-bond];
+check["Overfilled disc chamber", ThermoKit`LabResult[27,{80,1/5,1/5,0,3/2,2}] === $Failed];
+{gain,virial,bond} = ThermoKit`LabResult[27,{n,x,eta,w,reach,3}];
+sphereSlope[u_] := ((1+u+u^2-u^3)/(1-u)^3-1)/u;
+zero["Sphere pressure", D[gain,eta]-n (sphereSlope[eta/x]/x-sphereSlope[eta])];
+zero["Square-well virial in space", virial+2 Pi (Integrate[-r^2,{r,0,1}]+(Exp[w]-1) Integrate[r^2,{r,1,reach}])];
+zero["Dilute spheres", Limit[sphereSlope[u],u->0]-6/Pi (virial /. w->0)];
+zero["Square-well energy in space", 6 eta/Pi w D[virial,w]-bond];
 zero["Two-level energy variance", z D[z/(1+z),z]-z/(1+z)^2];
 levels = ThermoKit`LabResult[18,{t,gap,g}];
 zero["Six-level heat capacity", gap D[levels[[2]],t]-levels[[3]]];
@@ -170,20 +185,20 @@ If[!ListQ[rows] || Length[rows] < 2 || First[rows] =!=
 cases = Map[decimal, Rest[rows], {2}];
 If[!FreeQ[cases,$Failed] || !And @@ (Length[#] == 11 & /@ cases),
   Print["Invalid numeric fields"]; Quit[1]];
-check["Reference coverage", Union[First /@ cases] === Range[31]];
+check["Reference coverage", Union[First /@ cases] === Range[32]];
 check["Invalid flags", ThermoKit`LabResult[8,{3/2,4}] === $Failed];
 tested = 0;
 Do[
   id = row[[1]];
   result = N[ThermoKit`LabResult[id, row[[2;;8]]]];
   reference = N[row[[9;;11]]];
-  (* Models 29 to 31 take about twelve steps of order 8 in a turn. Their largest
+  (* Models 30 to 32 take about twelve steps of order 8 in a turn. Their largest
      error is 2.4*^-6. *)
-  tol = Which[id == 5, 2*^-8, id >= 29, 5*^-6, True, 2*^-11];
+  tol = Which[id == 5, 2*^-8, id >= 30, 5*^-6, True, 2*^-11];
   check[{id,row[[2;;8]],result,reference}, Length[result] == 3 &&
     And @@ MapThread[Abs[#1-#2] <= tol Max[1,Abs[#2]] &, {result,reference}]];
   tested++,
   {row,cases}];
-check["All checks completed", proofs == 56 && tested == Length[cases]];
+check["All checks completed", proofs == 64 && tested == Length[cases]];
 Print[proofs, " identities, ", tested, " reference cases, ", failures, " failures"];
 Quit[If[failures == 0, 0, 1]];

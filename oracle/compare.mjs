@@ -18,7 +18,8 @@ import { vortex } from "../js/vortex.js";
 import { contact } from "../js/contact.js";
 
 import { einstein } from "../js/entropy.js";
-import { mixingEntropy } from "../js/mixing.js";
+import { mixingEntropy, volumeGain } from "../js/mixing.js";
+import { secondVirial, bondEnergy } from "../js/discs.js";
 import { boltzmann } from "../js/boltzmann.js";
 import { diffusion } from "../js/brownian.js";
 import { flipCost, acceptance, spontaneous } from "../js/ising.js";
@@ -49,7 +50,7 @@ export const fluidCases = [
 export const models = ["ideal-gas","first-law","carnot","engines","four-stroke",
   "stirling","brayton","combustion","ramjet","staged-combustion","rankine",
   "refrigeration","vortex","stirling","temperature",
-  "entropy","mixing","boltzmann","brownian","ising","quantum","radiation","phases","lattice","feedback","bosons","stirling","stirling",
+  "entropy","mixing","boltzmann","brownian","ising","quantum","radiation","phases","lattice","feedback","bosons","mixing","stirling","stirling",
   "stirling","stirling","stirling"];
 
 export function fluidMatch({id,inputs}, controls) {
@@ -58,19 +59,19 @@ export function fluidMatch({id,inputs}, controls) {
   return inputs.slice(0,id === 11 ? 4 : 3).every((h,i) => Math.abs(h-path.states[i].h) < 1e-9);
 }
 
-const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,5,5,7,7,7];
+const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7];
 
 // Relative error allowed in the JavaScript results. Calculation 5 is a finite
 // Simpson sum. The engines that run by themselves take fixed Runge–Kutta steps
 // across the angles where the air turns back. The rates have a kink there, which
 // costs about 1e-6 at 720 steps a turn and 2e-7 at the 2880 used here.
-export const tolerance = id => id === 5 ? 2e-9 : id >= 29 ? 1e-6 : 2e-11;
+export const tolerance = id => id === 5 ? 2e-9 : id >= 30 ? 1e-6 : 2e-11;
 const driven = [["gamma",.08],["pancake",4e-4],["syringes",6e-4]]; // inertia in kg m²
 
 // Zero-based columns for the flags and three-way selectors.
 const flags = {3:5, 4:0, 5:0, 7:3, 8:0};
 const choices = {1:4, 10:0};
-const dimensions = {1:3, 2:3, 3:6, 15:5};
+const dimensions = {1:3, 2:3, 3:6, 15:5, 27:5};
 
 export function references(csv = readFileSync(new URL("models.csv", import.meta.url),"utf8")) {
   const [header,...rows] = csv.trim().split(/\r?\n/);
@@ -201,16 +202,17 @@ export function javascript({id,inputs}) {
       const {canonical,fixed} = bosons({N:a,theta:b,q:c});
       return [canonical.mean,canonical.variance,fixed.variance];
     }
-    case 27:
-    case 28: {
-      const path = id === 27 ? pancakeStirling({warm:a,cool:b,lead:c,regeneration:e})
+    case 27: return [volumeGain("vacuum",a,b,c,f),secondVirial(d,e,f),bondEnergy(c,d,e,f)];
+    case 28:
+    case 29: {
+      const path = id === 28 ? pancakeStirling({warm:a,cool:b,lead:c,regeneration:e})
         : syringeStirling({flame:a,shade:b,lead:c,regeneration:e});
       return [path.at(d/90).P,1000*path.charge*path.W,path.efficiency];
     }
-    case 29:
     case 30:
-    case 31: {
-      const [drive,inertia] = driven[id-29];
+    case 31:
+    case 32: {
+      const [drive,inertia] = driven[id-30];
       return opening(drive,{hot:a,cold:b,lead:c,recovery:d,load:e,push:f,film:g,inertia},2880);
     }
     default: throw new RangeError("Unknown lab calculation");

@@ -433,6 +433,57 @@ def statistical_mechanics():
     check("mixing", "zero deficit slope at uniform density", deficit.diff(y).subs(y,x))
     check("mixing", "deficit curvature at uniform density",
           deficit.diff(y,2).subs(y,x) - 1/(x*(1-x)))
+    # Hard discs with a square well. Lengths in diameters, w is the depth in kB T
+    # and e the area fraction, so the number density is 4e/pi.
+    e,w,r,l = s.symbols("e w r l", positive=True)
+    free = s.Rational(9,8)*e/(1-e)-s.Rational(7,8)*s.log(1-e)
+    pressure = (1+e**2/8)/(1-e)**2
+    check("mixing", "disc free energy gives the pressure", e*free.diff(e)-(pressure-1))
+    virial = s.pi/2*(1-(l**2-1)*(s.exp(w)-1))
+    mayer = s.integrate(-r,(r,0,1))+s.integrate((s.exp(w)-1)*r,(r,1,l))
+    check("mixing", "second virial coefficient of a square well", -s.pi*mayer-virial)
+    check("mixing", "dilute hard discs", s.limit(free/e,e,0)-4/s.pi*virial.subs(w,0))
+    bond = -2*e*(l**2-1)*w*s.exp(w)
+    check("mixing", "bond energy from the virial", 4*e/s.pi*w*virial.diff(w)-bond)
+    # Two gases of equal discs share one density before and after.
+    check("mixing", "disc volume cancels between equal densities",
+          (h-free)+x*free+(1-x)*free-h)
+    # Spheres: Carnahan-Starling, and the same well in space. n d^3 = 6e/pi.
+    free = e*(4-3*e)/(1-e)**2
+    pressure = (1+e+e**2-e**3)/(1-e)**3
+    check("mixing", "sphere free energy gives the pressure", e*free.diff(e)-(pressure-1))
+    virial = 2*s.pi/3*(1-(l**3-1)*(s.exp(w)-1))
+    mayer = s.integrate(-r**2,(r,0,1))+s.integrate((s.exp(w)-1)*r**2,(r,1,l))
+    check("mixing", "second virial coefficient in space", -2*s.pi*mayer-virial)
+    check("mixing", "dilute hard spheres", s.limit(free/e,e,0)-6/s.pi*virial.subs(w,0))
+    check("mixing", "bond energy in space", 6*e/s.pi*w*virial.diff(w)+4*e*(l**3-1)*w*s.exp(w))
+    # Statistics over time. Contact values follow from the pressures: Z = 1+2eg, 1+4eg.
+    check("mixing", "contact value of discs",
+          1+2*e*(1-7*e/16)/(1-e)**2-(1+e**2/8)/(1-e)**2)
+    check("mixing", "contact value of spheres", 1+4*e*(1-e/2)/(1-e)**3-pressure)
+    v,T,D,t,c = s.symbols("v T D t c", positive=True)
+    plane = v*s.exp(-v**2/(2*T))/T
+    space = s.sqrt(2/s.pi)*v**2*s.exp(-v**2/(2*T))/T**s.Rational(3,2)
+    check("mixing", "mean speed in the plane", s.integrate(v*plane,(v,0,s.oo))-s.sqrt(s.pi*T/2))
+    check("mixing", "mean speed in space", s.integrate(v*space,(v,0,s.oo))-s.sqrt(8*T/s.pi))
+    # Half the mean speed along one axis, for thermal and for equal speeds.
+    check("mixing", "thermal flux",
+          s.integrate(v*s.exp(-v**2/2)/s.sqrt(2*s.pi),(v,0,s.oo))-1/s.sqrt(2*s.pi))
+    check("mixing", "flux of equal speeds in the plane",
+          s.integrate(s.sqrt(2)*s.cos(c),(c,-s.pi/2,s.pi/2))/(2*s.pi)-s.sqrt(2)/s.pi)
+    # Straight flight that turns into diffusion with a memory of D.
+    path = 2*D*(t-D*(1-s.exp(-t/D)))
+    check("mixing", "displacement obeys Langevin", path.diff(t,2)+path.diff(t)/D-2)
+    check("mixing", "displacement starts straight", s.limit(path/t**2,t,0)-1)
+    # An even start between two walls, one apart: a cosine series.
+    k = s.symbols("k", integer=True, positive=True)
+    overlap = s.integrate(v*s.cos((2*k-1)*s.pi*v),(v,0,1))
+    check("mixing", "displacement between walls", overlap+2/((2*k-1)**2*s.pi**2))
+    check("mixing", "walls leave a sixth", s.Rational(1,6)
+          -16/s.pi**4*s.summation(1/(2*k-1)**4,(k,1,s.oo)))
+    # The last of n particles to cross back. Each side leaves at the same rate.
+    n = s.symbols("n", positive=True)
+    check("mixing", "both gases leave at one rate", (n*x)/x-(n*(1-x))/(1-x))
 
     # z = exp(-gap/kT). The log derivative generates energy cumulants.
     z,g = s.symbols("z g", positive=True)

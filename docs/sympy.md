@@ -12,12 +12,12 @@ python3 oracle/symbolic.py
 python3 oracle/models.py
 ```
 
-[Symbolic checks](../oracle/symbolic.py) simplify 150 residuals to exact
+[Symbolic checks](../oracle/symbolic.py) simplify 170 residuals to exact
 zero. They load only the list of lab names from the JavaScript registry.
 An unevaluated residual fails the check. Every registered lab must appear.
 
-[Reference calculations](../oracle/sympy_models.py) evaluate 31 selections
-of outputs across the same 25 labs. Stirling has seven calculations. The
+[Reference calculations](../oracle/sympy_models.py) evaluate 32 selections
+of outputs across the same 25 labs. Stirling has seven calculations and mixing has two. The
 [fixture checker](../oracle/models.py) compares those results with the
 [shared cases](../oracle/models.csv). Inputs are exact decimal strings.
 Closed forms use SymPy expressions, rounded to 50 significant digits.
@@ -41,7 +41,7 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 3 | Carnot | 4 | Signed hot heat, signed cold heat, work |
 | 4 | Otto and Diesel | 4 | Temperature after heat addition, work, efficiency |
 | 5 | Four-stroke | 5 | Net work, rejected energy, residual gas temperature |
-| 6 | Ideal Stirling | 22 shared with 14 and 27 to 31 | External heat input, work, efficiency |
+| 6 | Ideal Stirling | 22 shared with 14 and 28 to 32 | External heat input, work, efficiency |
 | 7 | Brayton | 4 | Heat input, work, efficiency |
 | 8 | Burner | 5 | Fuel mass, water mass, heat release |
 | 9 | Ramjet | 4 | Exit Mach number, exit temperature, specific thrust |
@@ -52,7 +52,7 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 14 | Gamma Stirling | Counted in 6 | Instantaneous pressure, specific volume, mass-weighted temperature |
 | 15 | Temperature | 10 | Current temperatures of A and B, total entropy change (J/K) in 2D and 3D |
 | 16 | Entropy and microstates | 3 | Split probability, combined entropy in kB, forward kBT/ε for A |
-| 17 | Expansion and mixing | 4 | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases |
+| 17 | Expansion and mixing | 24 shared with 27 | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases |
 | 18 | Boltzmann distribution | 3 | Partition function, mean level index, heat capacity in kB |
 | 19 | Brownian motion | 3 | Diffusivity (µm²/s), planar mean squared distance (µm²), RMS distance (µm) |
 | 20 | Ising magnet | 3 | Flip cost in J units, Metropolis acceptance, bulk zero-field order |
@@ -62,11 +62,12 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 24 | Lattice gas | 10 | Conditional occupation, magnetic field h/J and bulk critical temperature kBTc/ε |
 | 25 | Information and work | 2 | Excitation, information, work in kBT |
 | 26 | Bose fluctuations | 2 | Thermal mean and variance of the ground count, fixed-energy variance |
-| 27 | Pancake Stirling | Counted in 6 | Pressure at one angle (kPa), work in a turn (mJ), efficiency |
-| 28 | Two-syringe Stirling | Counted in 6 | Pressure at one angle (kPa), work in a turn (mJ), efficiency |
-| 29 | Gamma Stirling that runs by itself | Counted in 6 | Energy of the wheel after two turns, work of the air, heat in (all mJ) |
-| 30 | Pancake Stirling that runs by itself | Counted in 6 | The same |
-| 31 | Two-syringe Stirling that runs by itself | Counted in 6 | The same |
+| 27 | Discs and spheres in the mixing lab | Counted in 17 | Entropy added by disc volume in kB, second virial coefficient over squared or cubed diameter, bond energy per particle in kBT |
+| 28 | Pancake Stirling | Counted in 6 | Pressure at one angle (kPa), work in a turn (mJ), efficiency |
+| 29 | Two-syringe Stirling | Counted in 6 | Pressure at one angle (kPa), work in a turn (mJ), efficiency |
+| 30 | Gamma Stirling that runs by itself | Counted in 6 | Energy of the wheel after two turns, work of the air, heat in (all mJ) |
+| 31 | Pancake Stirling that runs by itself | Counted in 6 | The same |
+| 32 | Two-syringe Stirling that runs by itself | Counted in 6 | The same |
 
 Model 25 computes information directly from the joint probabilities of state and
 report. Model 26 enumerates sorted orbital indices with repetition. The
@@ -229,6 +230,16 @@ is $y\ln(y/x)+(1-y)\ln[(1-y)/(1-x)]$. For $0<x,y<1$ its slope in $y$
 vanishes at $y=x$, with curvature $1/[x(1-x)]$. For a diffusing tracer
 observed in two dimensions, integrating the radial Gaussian gives
 $\langle r^2\rangle=4Dt$ and $\mathrm{Var}(r^2)=(4Dt)^2$ at time $t>0$.
+
+**Hard discs and a square well.** For discs at area fraction $\eta$ the
+checks differentiate $f=\tfrac98\eta/(1-\eta)-\tfrac78\ln(1-\eta)$ to recover
+$(Z-1)/\eta$ with $Z=(1+\eta^2/8)/(1-\eta)^2$. They integrate the Mayer
+function of the well over the plane for $B_2$, compare $f/\eta$ at zero density
+with $nB_2/\eta$, and differentiate $B_2$ for the bond energy. Disc volume cancels when
+two gases mix at one density. The reference values come from separate
+integrals of the pressure and the Mayer function. For spheres the same checks use $f=\eta(4-3\eta)/(1-\eta)^2$ and
+$Z=(1+\eta+\eta^2-\eta^3)/(1-\eta)^3$. $Z$ itself is an accurate
+approximation in both, and the bond energy is the leading term at low density.
 
 **Level and orbital populations.** The canonical six-level calculation
 uses the probability of each individual state in the Gibbs entropy.

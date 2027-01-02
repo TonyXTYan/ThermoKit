@@ -6,9 +6,9 @@
  "use": "Try it in {labs} that run in your browser. One file holds all but the Joule Box, and works offline.",
  "docs": "https://github.com/TonyXTYan/ThermoKit/tree/main/docs",
  "checks": [
-  {"n": 113, "what": "theorems proved in Lean", "of": "some for every lab", "at": "blob/main/docs/lean.md"},
-  {"n": 150, "what": "identities checked in SymPy", "at": "blob/main/docs/sympy.md"},
-  {"n": 56, "what": "identities in the Wolfram Language, run with Mathics", "at": "blob/main/docs/verification.md"}
+  {"n": 129, "what": "theorems proved in Lean", "of": "some for every lab", "at": "blob/main/docs/lean.md"},
+  {"n": 170, "what": "identities checked in SymPy", "at": "blob/main/docs/sympy.md"},
+  {"n": 64, "what": "identities in the Wolfram Language, run with Mathics", "at": "blob/main/docs/verification.md"}
  ],
  "featured": ["ideal-gas", "stirling", "lattice", "entropy"],
  "pictures": {"*": "thumbs/*"},
@@ -34,7 +34,7 @@
   "refrigeration": {"title": "Vapour compression", "area": "Engines", "level": "second course", "tags": ["educational"], "related": ["rankine", "vortex", "stirling"]},
   "vortex": {"title": "Ranque–Hilsch vortex tube", "area": "Engines", "level": "second course", "tags": ["educational", "sandbox"], "related": ["refrigeration"]},
   "entropy": {"title": "Entropy and microstates", "area": "Statistical mechanics", "level": "first course", "tags": ["educational"], "related": ["boltzmann", "mixing", "temperature"]},
-  "mixing": {"title": "Free expansion and mixing", "area": "Gases and heat", "level": "first course", "tags": ["educational"], "related": ["entropy", "first-law", "temperature"]},
+  "mixing": {"title": "Free expansion and mixing", "area": "Gases and heat", "level": "first course", "tags": ["educational"], "related": ["entropy", "brownian", "boltzmann", "first-law", "temperature"]},
   "boltzmann": {"title": "Boltzmann distribution", "area": "Statistical mechanics", "level": "first course", "tags": ["educational"], "related": ["entropy", "quantum", "radiation"]},
   "brownian": {"title": "Brownian motion", "area": "Statistical mechanics", "level": "first course", "tags": ["educational"], "related": ["temperature", "ising"]},
   "ising": {"title": "Ising magnet", "area": "Statistical mechanics", "level": "second course", "tags": ["educational", "sandbox"], "related": ["lattice", "phases", "boltzmann"]},

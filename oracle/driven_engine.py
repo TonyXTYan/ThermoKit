@@ -1,4 +1,4 @@
-"""Reference for the Stirling engines that run by themselves, IDs 29 to 31.
+"""Reference for the Stirling engines that run by themselves, IDs 30 to 32.
 
 The equations are set up here from the first law of each space, in internal
 energies, and not in pressure as in js/engine-dynamics.js. SI units. The shaft

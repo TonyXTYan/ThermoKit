@@ -1,4 +1,4 @@
-// Run after the release builds. No Rust or WASM dependency in the labs, apart from the Joule Box, which has the same loops in JavaScript too.
+// Run after the release builds. No Rust or WASM dependency in the labs, apart from the Joule Box and Mixing, which have the same loops in JavaScript too.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -90,6 +90,7 @@ for (let i=0;i<60;i++) {
   const sites = 2+i, split = Math.floor(between(0,2*sites+1));
   crossCheck(16,sites,2*sites,split);
   crossCheck(17,80,between(.2,.8));
+  crossCheck(27,10+i,between(.2,.8),between(.01,.15),between(0,1),between(1,2),2+i%2);
   crossCheck(18,between(50,1000),between(100,500),1+i%9);
   crossCheck(19,between(250,350),between(.2,1.2),between(.5,3),between(0,10));
   crossCheck(20,between(.5,4),i%2 ? -1 : 1,2*(i%5-2),between(-.5,.5));
@@ -107,7 +108,7 @@ for (let n=1;n<=12;n++) {
 // that passes near zero is compared with the heat and work of the same run.
 let stopped = 0, runs = 0;
 for (let i=0;i<60;i++) {
-  const id = 29+i%3, [hot,cold,film] = [[[500,1500],[250,450],[30,360]],[[305,400],[265,300],[2.5,30]],[[400,700],[275,350],[15,180]]][i%3];
+  const id = 30+i%3, [hot,cold,film] = [[[500,1500],[250,450],[30,360]],[[305,400],[265,300],[2.5,30]],[[400,700],[275,350],[15,180]]][i%3];
   const inputs = [between(...hot),between(...cold),between(60,120),between(0,100),between(0,100),between(20,300),between(...film)];
   const result = [0,1,2].map(j => thermo_eval(id,j,...inputs));
   let expected;
@@ -176,4 +177,4 @@ for (const wasm of [scalar,simd]) {
 console.log(grids+" grids agree exactly across JavaScript, native Rust, WASM scalar and SIMD128");
 
 // The Joule Box's kernel is in the repo as built, since the labs need no build. Here it is built again and has to come out the same.
-execFileSync(process.execPath,[fileURLToPath(new URL("joule-wasm.mjs",import.meta.url)),"--check"],{stdio:"inherit"});
+for (const name of ["joule-wasm.mjs","motion-wasm.mjs"]) execFileSync(process.execPath,[fileURLToPath(new URL(name,import.meta.url)),"--check"],{stdio:"inherit"});
