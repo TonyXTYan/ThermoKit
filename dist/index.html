@@ -684,6 +684,8 @@ dl>div:has(.switch) { position:relative }
 .contact #stat-actions button:not(:only-child) { background:var(--paper); color:var(--ink); border-color:var(--edge); min-width:0 }
 .contact #stat-actions button:not(:only-child):hover { border-color:var(--ink) }
 .contact #caption { min-height:20px; text-align:center }
+/* A subscript must not make its line taller, or the pictures shrink with it. */
+.contact #substitution sub { line-height:0 }
 .contact #orbit-tools span { display:none }
 .contact .first .hint { left:0; transform:none }
 .contact .first .hint::after { left:64px }
@@ -691,6 +693,9 @@ dl>div:has(.switch) { position:relative }
   .contact.stats .transport:has(#stat-actions:not([hidden])) { grid-template-columns:auto minmax(0,1fr); width:min(100%,800px) }
   .contact.stats .transport:has(#stat-actions:not([hidden])) .buttons { grid-column:1/-1; grid-row:auto }
   .contact #stat-presets { justify-content:end; align-items:center }
+  /* Beside the button there is room, and the hint covers nothing. */
+  .contact .first:has(#stat-actions button:only-child) .hint { left:calc(100% + 12px); bottom:auto; top:50%; transform:translateY(-50%); max-width:clamp(225px,21vw,320px) }
+  .contact .first:has(#stat-actions button:only-child) .hint::after { top:50%; left:-7px; margin:-7px 0 0; border:7px solid transparent; border-right-color:var(--accent); border-left:0 }
 }
 
 /* Provisional Physics Kits page styles. Keep the renderer's palette in
