@@ -1,4 +1,4 @@
-import { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, label } from "./space.js";
+import { scene, circle, samples, repeat, room, rpmText, ink, soft, paper, wall, hot, cold, label } from "./space.js";
 import { gammaSpace } from "./gamma.js";
 import { pancakeSpace } from "./pancake.js";
 import { syringeSpace } from "./syringes.js";
@@ -81,7 +81,7 @@ function ideal(f) {
   }
   const spots={hot:[head+9,y,-48],cold:[head+9,y,48],regenerator:[-289,y,0],work:driven?[0,0,0]:[head+total*(leg===1||leg===2?share:1-share)+7,y,leg===1||leg===2?48:-48]};
   return {c,model,spots,notes:callout(c,255,"Regenerator",[-289,y,0]),labels:[["Hot · "+p.hot+" K",hot],["Cold · "+p.cold+" K",cold],
-    ["Stored · "+g.stored.toFixed(1)+" kJ/kg"],[driven ? Math.round(g.rpm)+" rpm" : g.T.toFixed(1)+" K"]]};
+    ["Stored · "+g.stored.toFixed(1)+" kJ/kg"],[driven ? rpmText(g.rpm) : g.T.toFixed(1)+" K"]]};
 }
 
 export function stirlingSpace(frame) {
@@ -130,9 +130,9 @@ export function pistonSpace(f,four) {
   }
   // Fixed side columns keep the readouts outside the swept volume.
   const pair=(x,y,key,value,tone=ink)=>label(x,y,key,soft,18)+label(x,y+26,value,tone,21);
-  const degrees=Math.round(four?g.deg:a*360/turn);
-  let notes=pair(72,236,"Crank",degrees+"°")+pair(436,236,"Flywheel",
-    four ? g.deg<360?"Turn 1":"Turn 2" : Math.round(g.rpm)+" rpm");
+  const degrees=Math.round(four?g.deg:a*360/turn), crankAngle=room(degrees,3)+"°";
+  let notes=pair(72,236,"Crank",crankAngle)+pair(436,236,"Flywheel",
+    four ? g.deg<360?"Turn 1":"Turn 2" : rpmText(g.rpm));
   if (four) {
     const event=!path.heat?"Fuel off":g.spark?"Spark":g.injecting?"Spray":path.trigger+"°";
     notes+=pair(72,34,"Inlet valve",g.deg===0?"Opening":g.inletLift?"Open":"Shut",g.inletLift?cold:ink)+

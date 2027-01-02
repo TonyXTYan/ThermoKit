@@ -64,6 +64,8 @@ export function resistance(rig, { friction, grip, load }, omega) {
   return { friction:friction*(.7+.3*u+sticking*Math.exp(-u/sliding)), electric:grip*u*s*(1-s), coil:grip*u*s*s };
 }
 
+export const least = 1.2; // rad/s. A wheel slower than this stops
+
 // State: pressure, air in the hot space, air in the cold space, temperature of
 // the middle of the regenerator and half the difference between its ends, energy
 // of the wheel, and totals of this turn.
@@ -80,7 +82,7 @@ const at = Object.fromEntries(names.map((name,i) => [name,i]));
 function rates(rig, set, theta, y, fixedSpeed, out) {
   const { hot, cold, lead, recovery, film } = set, q = geometry(rig,lead,theta);
   const P = y[0], mh = y[1], mc = y[2], warmEnd = y[3]+y[4], coolEnd = y[3]-y[4];
-  const omega = fixedSpeed ?? Math.sqrt(Math.max(2*y[5]/set.inertia,1e-6));
+  const omega = fixedSpeed ?? Math.sqrt(Math.max(2*y[5]/set.inertia,least*least)); // it stops below that
   const Th = P*q.hot/(mh*R), Tc = P*q.cold/(mc*R), e = recovery/100;
   const Qh = film*q.hotArea*(hot-Th)/omega, Qc = film*q.coldArea*(cold-Tc)/omega;
   // Air leaks past the power piston, in at the cold temperature or out.
@@ -153,7 +155,6 @@ export function prepare(drive, given) {
 
 // One turn from a state, which moves on. Returns the samples, and where the wheel
 // stopped if it did: once it has less than `least` of speed left.
-const least = 1.2; // rad/s
 // `from` takes it on from a part of a turn, whose totals then count too.
 export function revolve({rig,set}, y, { speed, keep=true, n=samples, from=0 } = {}) {
   if (!from) for (let i=6;i<size;++i) y[i] = 0;
@@ -161,9 +162,17 @@ export function revolve({rig,set}, y, { speed, keep=true, n=samples, from=0 } = 
   let stopped = null;
   if (speed===undefined && y[5]<set.inertia*least*least/2) return { rows, stopped:from*width, totals:null };
   for (let i=from;i<n;++i) {
+    const before = speed===undefined ? Float64Array.from(y) : null;
     step(rig,set,i*width,y,width,speed);
+    if (speed===undefined && !(y[5]>=set.inertia*least*least/2)) {
+      // It has not the energy for this step, so it stands at the last one.
+      y.set(before);
+      y[5] = 0;
+      if (rows) rows[rows.length-1] = Float64Array.from(y);
+      stopped = i*width;
+      break;
+    }
     rows?.push(Float64Array.from(y));
-    if (speed===undefined && y[5]<set.inertia*least*least/2) { stopped = (i+1)*width; break; }
   }
   return { rows, stopped, totals:Object.fromEntries(names.slice(6).map(name => [name,y[at[name]]])) };
 }

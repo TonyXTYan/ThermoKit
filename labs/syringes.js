@@ -1,4 +1,4 @@
-import { scene, circle, isoPitch, repeat, ink, soft, paper, wall, hot, cold } from "./space.js";
+import { scene, rpmText, circle, isoPitch, repeat, ink, soft, paper, wall, hot, cold } from "./space.js";
 import { syringes, syringeLimits } from "../js/syringes.js";
 import { runningGear, callout, stageOf } from "./running-gear.js";
 import { matrixCell } from "./piston-response.js";
@@ -64,13 +64,13 @@ export function syringeSpace(f) {
   const base = `<g class="board">${sides}${plank(edge,paper)}<path d="M${edge.map(p => c.pt(p).join(" ")).join("L")}Z" fill="${soft}" opacity=".13"/></g>`;
   const model = `<g class="gamma-engine syringe-engine">${base}${c.order([[[0,behind,0],coldOne.link],[[0,back,0],disc],[[0,standY,0],stand],[[0,0,0],wheel],
     [[0,front,0],hotOne.link],[[open,behind,0],coldOne.body],[[open,front,0],burner+hotOne.body],[[bend,middle,0],hose]])}${flat ? "" : handle}</g>`;
-  const rpm = Math.round(g.rpm)+" rpm";
+  const rpm = rpmText(g.rpm,3);
   const notes = callout(c,13,flat ? 66 : 122,"Steel wool",[bend,flat ? b-26 : middle,flat ? 0 : 8],"below")+
     (flat ? callout(c,13,268,"Flame",[lamp-12,front+13,0],"above") : "");
   const face = travel => -rod-r+2*r*travel-plunger;
   const spots = { hot:[(closed+face(g.displacer))/2,front,0], cold:[(closed+face(g.power))/2,behind,0], regenerator:[bend,middle,0],
     source:[lamp,front,ground+34], sink:[closed+40,behind,0], work:[0,4,0] };
   return { c, model, notes, spots, labels:[["Cold syringe · "+path.cold+" K",cold],["Flywheel · "+rpm,ink],["Hot syringe · "+path.hot+" K",hot],["Hot piston lead · "+path.lead+"°",ink]],
-    description:`Stirling engine made of two glass syringes. Hot syringe ${path.hot} K, cold syringe ${path.cold} K. The hot piston leads by ${path.lead}°. Flywheel at ${rpm}` };
+    description:`Stirling engine made of two glass syringes. Hot syringe ${path.hot} K, cold syringe ${path.cold} K. The hot piston leads by ${path.lead}°. Flywheel at ${rpm.trim()}` };
 }
 export const syringeStage = frame => stageOf(syringeSpace,{...frame,camera:undefined});

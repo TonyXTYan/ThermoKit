@@ -1,6 +1,7 @@
 import { benchFrame } from "./orbit.js";
 import { camDrive, stroke } from "./cams.js";
 import { stirlingBench } from "./bench.js";
+import { room, rpmText } from "./space.js";
 import { heatWidth, matrixCell, reservoirTint } from "./piston-response.js";
 
 // Equal bores stacked on one bench. The volume transfer moves the crowns
@@ -81,8 +82,8 @@ export function stirlingStage(frame) {
   const title = complete ? "Net heat" : fromHot ? "Heat in" : toCold ? "Heat out" : "External heat";
   const colour = fromHot ? hot : toCold ? cold : ink;
   const heat = complete ? path.Q : Math.abs(gas.Q - path.states[leg].Q);
-  const stored = gas.stored.toFixed(1) + " kJ/kg";
-  const amount = heat.toFixed(1) + " kJ/kg";
+  const stored = room(gas.stored.toFixed(1),5) + " kJ/kg";
+  const amount = room(heat.toFixed(1),5) + " kJ/kg";
   const hotTravel = total * (1 - coldShare), coldTravel = total * coldShare;
   const cam = stirlingBench(depth,depth ? 392 : 371,depth ? 110 : 164,camera);
   const yoke = depth ? 14 : 0;
@@ -111,8 +112,8 @@ export function stirlingStage(frame) {
     ${label(driven ? 244 : 401,driven ? 18 : 79,title,colour)}
     ${label(driven ? 244 : 401,driven ? 42 : 104,amount,colour,20)}
     ${driven ? `
-      ${label(275,271,"Shaft · "+Math.round(gas.angle*180/Math.PI)+"°")}
-      ${label(275,297,Math.round(gas.rpm)+" rpm",ink,21)}
+      ${label(275,271,"Shaft · "+room(Math.round(gas.angle*180/Math.PI),3)+"°")}
+      ${label(275,297,rpmText(gas.rpm),ink,21)}
       ${label(420,271,"Wheel energy")}
       ${label(420,297,gas.kinetic.toFixed(1)+" J",ink,21)}
     ` : `
@@ -121,7 +122,7 @@ export function stirlingStage(frame) {
     `}
 `;
   return `<g text-anchor="middle" stroke-linecap="round" stroke-linejoin="round">
-    <desc id="heat-description">Air at ${gas.T.toFixed(1)} K. Regenerator stores ${stored}. ${title} ${amount}.${driven ? " Shared flywheel at "+Math.round(gas.rpm)+" rpm." : ""}</desc>
+    <desc id="heat-description">Air at ${gas.T.toFixed(1)} K. Regenerator stores ${stored.trim()}. ${title} ${amount.trim()}.${driven ? " Shared flywheel at "+Math.round(gas.rpm)+" rpm." : ""}</desc>
     ${body}
   </g>`;
 }

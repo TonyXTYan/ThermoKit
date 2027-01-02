@@ -1,4 +1,5 @@
 import { torques, settingKeys } from "../js/live-engine.js";
+import { rpmText, room } from "./space.js";
 
 // Plots of the engine that runs by itself: its speed since the push, the torques
 // that decide the speed, and the settings at which it runs at all.
@@ -22,7 +23,7 @@ export function speedHistory({ live, gas }) {
   const now = live.seconds, points = [...live.history,[now,live.stalled && live.t>=live.path.end ? 0 : gas.rpm]];
   const long = nice(Math.max(2,now*1.05)), high = nice(1.12*Math.max(...points.map(p => p[1])));
   const x = v => round(left+(right-left)*v/long), y = v => round(base-(base-top)*v/high);
-  return `${head(`${now.toFixed(1)} s after the push`,live.stalled && live.t>=live.path.end ? "Stopped" : `${Math.round(gas.rpm)} rpm`)}
+  return `${head(`${room(now.toFixed(1),5)} s after the push`,live.stalled && live.t>=live.path.end ? "Stopped" : rpmText(gas.rpm))}
     ${axes(ticks(long),ticks(high),x,y,"Time of the engine (s)","Speed (rpm)")}
     <path class="speed-history" d="M${points.map(p => x(p[0])+" "+y(p[1])).join("L")}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round"/>
     ${dot(x(now),y(points.at(-1)[1]))}`;
@@ -58,7 +59,7 @@ export function torqueChart({ path, params }) {
   const far = list.at(-1).rpm, high = nice(1.1*scale*Math.max(...list.map(s => Math.max(s.air,s.friction+s.generator))));
   const x = v => round(left+(right-left)*Math.min(v,far)/far), y = v => round(base-(base-top)*Math.max(0,Math.min(1,v/high)));
   const line = f => list.map(s => x(s.rpm)+" "+y(scale*f(s))).join("L"), meet = meetings(list), rest = meet.findLast(m => m.steady);
-  return `${head(rest ? `Balance at ${Math.round(rest.rpm)} rpm` : "No balance, so it stops",`Now ${Math.round(now)} rpm`)}
+  return `${head(rest ? `Balance at ${Math.round(rest.rpm)} rpm` : "No balance, so it stops",`Now ${rpmText(now)}`)}
     ${axes(ticks(far),ticks(high),x,y,"Speed (rpm)",`Mean torque (${unit})`)}
     <g fill="none" stroke-width="3" stroke-linejoin="round"><path class="air-torque" d="M${line(s => s.air)}" stroke="var(--accent)"/>
       <path class="drag-torque" d="M${line(s => s.friction+s.generator)}" stroke="var(--blue)" stroke-dasharray="9 5"/>

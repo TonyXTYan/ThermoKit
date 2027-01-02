@@ -1,4 +1,4 @@
-import { scene, circle, cameraState, isoPitch, repeat, ink, soft, wall, hot, cold } from "./space.js";
+import { scene, rpmText, circle, cameraState, isoPitch, repeat, ink, soft, wall, hot, cold } from "./space.js";
 import { linkage } from "../js/gamma.js";
 import { runningGear, callout, stageOf } from "./running-gear.js";
 import { matrixCell, reservoirTint } from "./piston-response.js";
@@ -81,12 +81,12 @@ export function gammaSpace(f) {
     ${line([[-22,-22,ground],[22,-22,ground]],soft,4*k)}</g>`;
   const model = `<g class="gamma-engine">${base}${c.order([[[0,-22,0],stand],[[0,-4,0],post],[[0,0,0],wheel],
     [[0,middle,0],feet+burner+tubeParts+link([wrist,middle,0],Math.PI+g.angle+lead,middle,hot)],[[0,front,0],pipe+power]])}${handle}</g>`;
-  const rpm = Math.round(g.rpm)+" rpm";
+  const rpm = rpmText(g.rpm,4);
   const notes = callout(c,13,96,"Air pipe",[port-5,y,(low[2]+high[2])/2])+callout(c,13,flat ? 128 : 126,"Displacer",[near+24,middle,body-4]);
   const spots = { hot:[hotSpot,middle,0], cold:[coldSpot,middle,0], power:along((crown+head)/2), regenerator:[(near+far)/2,middle,0],
     source:[lamp,middle,ground+34], sink:[right,middle,-displacerBore], work:[0,4,0] };
   return { c, model, notes, spots, labels:[["Power piston · "+path.cold+" K",cold],["Flywheel · "+rpm,ink],["Hot end · "+path.hot+" K",hot],["Displacer lead · "+path.lead+"°",ink]],
-    description:`Gamma Stirling engine. Displacer leads the power piston by ${path.lead}°. One shared flywheel at ${rpm}. Hot end ${path.hot} K, cold end ${path.cold} K` };
+    description:`Gamma Stirling engine. Displacer leads the power piston by ${path.lead}°. One shared flywheel at ${rpm.trim()}. Hot end ${path.hot} K, cold end ${path.cold} K` };
 }
 // From the cold face of the displacer to its wrist pin.
 const displacerRodEnd = -displacerRod-r-(left+hotGap+length);

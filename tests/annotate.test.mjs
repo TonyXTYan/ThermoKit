@@ -49,7 +49,7 @@ test("the piston engines balance over their cycle", () => {
   for (const [name,lost] of [["engines","Heat out"],["four-stroke","Lost in exhaust"]]) {
     const demo = labs.find(d => d.name===name), run = new Run(demo);
     run.seek(4);
-    const svg = draw(demo,run,"energy"), read = title => Number(svg.match(new RegExp(title+" · (−?[\\d.]+) J"))[1].replace("−","-"));
+    const svg = draw(demo,run,"energy"), read = title => Number(svg.match(new RegExp(title+" · \u2007*(−?[\\d.]+) J"))[1].replace("−","-"));
     close(read("Heat in"),read("Work done")+read(lost),1e-3);
   }
 });

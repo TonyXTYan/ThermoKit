@@ -1,4 +1,5 @@
 import { mechanism, sliderCrank, runningGear, cylinder } from "./slider-crank.js";
+import { room, rpmText } from "./space.js";
 import { heatInput, heatWidth } from "./piston-response.js";
 
 const ink = "var(--ink)", soft = "var(--soft)", warm = "var(--accent)", cool = "var(--blue)";
@@ -45,8 +46,8 @@ export function crank({ path, gas, t, leg, kind, depth, light, report }) {
     ${text(177, 132, complete ? "Net work" : "Piston work")}
     ${text(177, 159, exchange, workColour, 20)}
     ${text(177, 218, "Flywheel")}
-    ${text(177, 246, Math.round(gas.rpm) + " rpm", ink, 22)}
+    ${text(177, 246, rpmText(gas.rpm), ink, 22)}
     ${text(-177, 218, "Crank")}
-    ${text(-177, 246, Math.round(degrees) + "°", ink, 22)}
+    ${text(-177, 246, room(Math.round(degrees),3) + "°", ink, 22)}
   </g>`;
 }

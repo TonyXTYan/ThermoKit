@@ -80,6 +80,7 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .contact #play { flex-basis:100px }
 #previous,#next { padding:0; flex:0 0 36px }
 #time { flex:1 }
+#stage text,#chart text,#leg { font-variant-numeric:tabular-nums }
 #leg { width:186px; font-size:14px; text-align:right; color:var(--soft) }
 .views { align-self:center; display:flex; justify-content:center; max-width:100%; gap:2px;
   background:var(--well); border:1px solid var(--line); border-radius:calc(var(--corner) + 3px); padding:3px }
@@ -504,4 +505,16 @@ main .stage.flow { position:relative; top:0 }
 @media(max-width:370px) {
   #pace { flex-basis:196px }
   .transport #pace button { padding:0 3px; font-size:12px }
+}
+
+/* Lines of labels above and below the picture, which keeps its size. */
+.stage.noted { height:auto; min-height:calc(100svh - var(--head)); gap:8px }
+.stage.noted .instruments { flex:none; grid-template-rows:auto }
+.stage.noted :is(.law,#device) { gap:4px }
+@media(max-width:999px) { .stage.noted { min-height:var(--view) } }
+/* The Stirling lab has more buttons than others, so its picture needs its own height. */
+@media(min-width:701px) and (max-width:999px) {
+  .stage:has(#drive:not([hidden])) { height:auto; min-height:var(--view) }
+  .stage:has(#drive:not([hidden])) .instruments { flex:none; grid-template-rows:auto }
+  .stage:has(#drive:not([hidden])) :is(#stage,#chart) { height:250px; flex:none }
 }

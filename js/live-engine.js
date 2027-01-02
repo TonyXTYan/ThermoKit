@@ -62,6 +62,9 @@ function pathOf(engine, rows, stopped, number, ideal, kicked) {
     budget:{ work, friction:e[col.rubbed], electric:e[col.electric], coil:e[col.coil], wheel:e[col.kinetic]-rows[0][col.kinetic]-kicked, heatIn:e[col.heatIn], heatOut:e[col.heatOut] } };
 }
 
+// Whether a state can be that of an engine: finite, with air in both spaces.
+const sound = y => y.every(Number.isFinite) && y[col.P]>0 && y[col.hotAir]>0 && y[col.coldAir]>0;
+
 // The engine with a memory. `params` are those of the lab and `ideal(params)` gives
 // the ideal cycle that its loop is drawn against.
 export class LiveEngine {
@@ -79,6 +82,15 @@ export class LiveEngine {
   #compute(from = 0, past = [], y = Float64Array.from(this.start)) {
     const { rows, stopped } = revolve(this.engine,y,{from}), all = [...past,...rows];
     if (all.length===1) all.push(Float64Array.from(all[0]));
+    // Never go on from numbers that make no sense. Start again from rest instead.
+    if (!sound(all.at(-1)) && !this.mending) {
+      this.mending = true;
+      this.push();
+      this.mending = false;
+      return;
+    }
+    // While the wheel stands there is no turn to draw, so keep the last whole one.
+    if (this.turn && !this.turn.stopped) this.whole = from ? this.previous ?? this.turn.path : this.turn.path;
     this.turn = { rows:all, path:pathOf(this.engine,all,stopped,this.number,this.reference,this.kicked), stopped:stopped!==null, after:y };
   }
   #tune(params) {
@@ -92,16 +104,18 @@ export class LiveEngine {
     const from = Math.min(n,Math.round(this.t*n/4),this.turn.rows.length-1), y = Float64Array.from(this.turn.rows[from]);
     return { from, past:this.turn.rows.slice(0,from), y };
   }
-  #speed(y) { return Math.sqrt(2*y[col.kinetic]/this.engine.set.inertia)*60/turn; }
+  #speed(y) { return Math.sqrt(Math.max(0,2*y[col.kinetic]/this.engine.set.inertia))*60/turn; }
   // From rest, with the air at the temperatures of the walls. With no push it stands still.
   push() {
     this.#tune(this.params);
     this.start = atRest(this.engine.rig,this.engine.set,this.params.push);
     this.number = 1;
     this.before = this.kicked = 0;
+    this.whole = this.previous = null;
     this.t = 0;
     this.history = [[0,this.params.push]];
     this.#compute();
+    this.#mark();
   }
   // A flick of the hand that makes the wheel faster by so many revolutions a minute.
   // A wheel that stands is first brought to the start of a turn, as for the push.
@@ -115,6 +129,7 @@ export class LiveEngine {
       this.history.push([this.before,0],[this.before,rpm]);
       this.start = atRest(this.engine.rig,this.engine.set,rpm);
       this.#compute();
+      this.#mark();
       return;
     }
     const { from, past, y } = this.#here(), { set } = this.engine;
@@ -125,6 +140,7 @@ export class LiveEngine {
     this.kicked += y[col.kinetic]-was;
     this.#compute(from,past,y);
     this.t = from*4/n;
+    this.#mark();
   }
   // A hand on the wheel.
   stop() {
@@ -142,6 +158,7 @@ export class LiveEngine {
     const { from, past, y } = this.#here(), resting = this.stalled && this.t>=this.path.end, speed = this.#speed(y);
     this.#tune(params);
     if (changed.includes("push")) { this.push(); return true; }
+    if (changed.includes("lead")) { this.#turnCranks(resting,y[col.kinetic]); this.#mark(); return true; }
     if (from>=n) return true;
     // Another wheel takes over at the same speed.
     const kinetic = resting ? 0 : this.engine.set.inertia*(speed*turn/60)**2/2;
@@ -149,9 +166,32 @@ export class LiveEngine {
     y[col.kinetic] = kinetic;
     this.#compute(from,past,y);
     if (resting) this.t = this.path.end;
+    this.#mark();
     return true;
   }
+  // Another lead moves the pistons at once. The air keeps its temperatures and spreads
+  // out between the two spaces at one pressure, and the turn is worked out again from
+  // its start, since its earlier part belongs to the old lead.
+  #turnCranks(resting, kinetic) {
+    const { rig, set } = this.engine;
+    if (resting) {
+      this.start = atRest(rig,set,0);
+      this.t = this.kicked = 0;
+      this.#compute();
+      return;
+    }
+    const y = Float64Array.from(this.start), old = this.turn.path, air = y[col.hotAir]+y[col.coldAir], q = geometry(rig,set.lead,0), first = old.at(0);
+    y[col.P] = 287*air/(q.hot/first.hotT+q.cold/first.coldT);
+    y[col.hotAir] = y[col.P]*q.hot/(287*first.hotT);
+    y[col.coldAir] = air-y[col.hotAir];
+    y[col.kinetic] = kinetic;
+    this.start = y;
+    this.kicked = 0;
+    this.#compute();
+    this.t = Math.min(this.t,this.path.end);
+  }
   #next() {
+    this.previous = this.path;
     this.before += this.path.seconds;
     this.history.push([this.before,this.path.meanRpm]);
     // Keep the whole run in a few hundred points.
@@ -160,6 +200,14 @@ export class LiveEngine {
     ++this.number;
     this.kicked = 0;
     this.#compute();
+  }
+  // A change starts a new curve. The piston draws it until it has been round once.
+  #mark() { this.changed = { number:this.number, t:this.t }; }
+  trace() {
+    const { number, t } = this.changed, turns = this.number-number;
+    if (this.stalled ? turns>1 : turns>1 || (turns===1 && this.t>=t)) return null;
+    if (!turns) return [{ path:this.path, from:Math.min(t,this.t), to:this.t }];
+    return [{ path:this.previous, from:t, to:4 },{ path:this.path, from:0, to:this.t }];
   }
   // So many seconds of the engine's own time.
   run(seconds) {
@@ -187,13 +235,14 @@ export class LiveEngine {
       steady = Math.abs(this.path.meanRpm-before)<4e-6*before ? steady+1 : 0;
       if (steady>12) break;
     }
+    this.changed = { number:-1, t:0 };
     this.t = this.stalled ? this.path.end : 0;
   }
   seek(t) { this.t = Math.min(t,this.path.end); }
   advance(by) { this.seek(this.t+by); }
   frame() {
     const leg = Math.min(3,Math.floor(this.t));
-    return { path:this.path, gas:this.path.at(this.t), t:this.t, leg, kind:this.path.kinds[leg], live:this };
+    return { path:this.path, gas:this.path.at(this.t), t:this.t, leg, kind:this.path.kinds[leg], live:this, whole:this.stalled ? this.whole : null, trace:this.trace() };
   }
 }
 

@@ -1,4 +1,5 @@
 import { stageBand } from "./focus.js";
+import { room, rpmText } from "./space.js";
 import { tabletop } from "../js/gamma.js";
 const reference = path => path.light ?? 0.04; // kg m²
 const left = 82, right = 484, top = 48, base = 254;
@@ -57,7 +58,7 @@ export function flywheelChart({ path, gas, leg, t }) {
   const X = x(gas.angle), Y = y(gas.rpm), other = y(compare(gas.rpm));
   const angle = Math.round(gas.angle * 180 / Math.PI);
   return `${phase}<g fill="var(--ink)" font-size="19" font-weight="500">
-    ${text(18, 25, `${angle}° · ${Math.round(gas.rpm)} rpm`, "start")}
+    ${text(18, 25, `${room(angle,3)}° · ${rpmText(gas.rpm)}`, "start")}
     ${text(right, 25, `Swing ${Math.round(path.maxRpm - path.minRpm)} rpm`, "end")}
     </g>${svg}
     <path d="M${X} ${top}V${base}" stroke="var(--accent)" stroke-dasharray="5 4" stroke-width="1.6"/>

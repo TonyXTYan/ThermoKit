@@ -1,4 +1,4 @@
-import { label, round, ink, soft, hot, cold } from "./space.js";
+import { label, round, room, rpmText, ink, soft, hot, cold } from "./space.js";
 
 // What is written on the picture of an engine. Parts is what each drawing
 // writes itself. The other modes hide that and put up to four notes in the
@@ -16,7 +16,7 @@ export function labelSet(lab, wanted = "parts") {
 }
 
 const figure = (x, digits) => x.toFixed(digits).replace(/^-(?=0(\.0*)?$)/,"").replace("-","−");
-const millilitres = (name, litres, tone, point, digits=0) => [`${name} · ${figure(1000*litres,digits)} mL`,tone,point];
+const millilitres = (name, litres, tone, point, digits=0) => [`${name} · ${room(figure(1000*litres,digits),digits ? 5 : 4)} mL`,tone,point];
 
 // Heat and work of a Stirling engine since the start of the turn, in joules.
 // Specific energy in kJ/kg times the charge in grams gives joules. In the ideal
@@ -42,7 +42,7 @@ export function spaces(path, gas, leg) {
 function stirlingNotes({path,gas,leg}, at) {
   const small = path.charge<.5, v = spaces(path,gas,leg), e = ledger(path,gas,leg), syringes = path.drive==="syringes";
   const air = (name,x,tone,point) => millilitres(name,x,tone,point,small ? 1 : 0);
-  const energy = (name,x,tone,point) => [`${name} · ${small ? figure(1000*x,1)+" mJ" : figure(x,1)+" J"}`,tone,point];
+  const energy = (name,x,tone,point) => [`${name} · ${small ? room(figure(1000*x,1),6)+" mJ" : room(figure(x,1),6)+" J"}`,tone,point];
   const volumes = {
     hot:air(syringes ? "Hot syringe" : "Hot space",v.hot,hot,at.hot), all:air("Total",v.all,ink),
     cold:air(syringes ? "Cold syringe and tube" : "Cold space",v.cold,cold,at.cold), power:air("Power cylinder",v.power,cold,at.power),
@@ -65,12 +65,12 @@ function pistonNotes({path,gas,leg}, at) {
   const [least,most] = path.clearance ? [path.clearance,path.full] : [path.states[2].V<path.states[1].V ? path.states[2].V : path.states[1].V,path.states[0].V];
   const four = path.clearance!==undefined;
   // The four-stroke model has no wheel to speed up, only the angle of its crank.
-  const shaft = [four ? Math.round(gas.deg)+"°" : Math.round(gas.rpm)+" rpm",ink,at.work,true];
+  const shaft = [four ? Math.round(gas.deg)+"°" : rpmText(gas.rpm),ink,at.work,true];
   // Otto and Diesel cycles take in all their heat on the second leg. The
   // four-stroke model loses energy when the exhaust valve opens at 540°.
   const given = four || leg<2 ? Math.max(0,gas.Q) : path.heat;
   const lost = four ? gas.deg<540 ? 0 : path.rejected : given-gas.Q;
-  const joules = (name,x,tone,point) => [`${name} · ${figure(x,1)} J`,tone,point];
+  const joules = (name,x,tone,point) => [`${name} · ${room(figure(x,1),6)} J`,tone,point];
   return {
     volumes:[millilitres("Cylinder",gas.V,ink,at.gas),shaft,millilitres("Smallest",least,soft),millilitres("Largest",most,soft)],
     energy:[joules("Heat in",given,hot,at.source),joules(four ? "Lost in exhaust" : "Heat out",lost,cold,at.sink),shaft,joules("Work done",gas.W,ink,at.work)],
@@ -95,29 +95,29 @@ const hidden = ["text",".note",".clearance",".heat-input",".jet-readings",".outl
 
 // The middle of the room between two lower corners, by the lengths of their texts.
 const middle = (a, b) => round((13+8.9*(a?.[0].length ?? 0)+497-8.9*(b?.[0].length ?? 0))/2);
-const gap = 28; // from one line of notes to the next
+const gap = 25; // from one line of notes to the next
 // `speed` goes between the lower corners, whichever notes are chosen. `ring` counts
 // outwards from the picture, for notes that stand outside what is there already.
-export function corners(notes, at, { speed="", ring=0, wide=0, size=19, lines=true } = {}) {
+export function corners(notes, at, { speed="", ring=0, lines=true } = {}) {
   const high = 22-gap*ring, low = 304+gap*ring;
-  return `<g class="corner-notes" pointer-events="none">${speed && label(wide ? 255 : middle(notes[2],notes[3]),304,speed,ink,16)}${notes.map((note,i) => {
+  return `<g class="corner-notes" pointer-events="none">${speed && label(middle(notes[2],notes[3]),304,speed,ink,16)}${notes.map((note,i) => {
     if (!note) return "";
     const [text,tone,point] = note, right = i%2, top = i<2;
     let line = "";
     if (point && lines) {
-      const [u,v] = at(point).map(round), x = right ? 430+wide/2 : 80-wide/2;
+      const [u,v] = at(point).map(round), x = right ? 430 : 80;
       line = `<path d="M${x} ${top ? high+8 : low-18}L${u} ${v}" fill="none" stroke="${soft}" stroke-width="1.5" stroke-dasharray="3 4"/>
         <circle cx="${u}" cy="${v}" r="3.5" fill="${tone}" stroke="${ink}" stroke-width="1.4"/>`;
     }
-    return line+label(right ? 497+wide : 13-wide,top ? high : low,text,tone,size,right ? "end" : "start");
+    return line+label(right ? 497 : 13,top ? high : low,text,tone,19,right ? "end" : "start");
   }).join("")}</g>`;
 }
 
-// How far the picture has to step back for the notes around it. The box keeps its
-// shape, and points of the drawing keep their coordinates.
+// Notes beyond the first kind go in lines above and below the picture. The box only
+// grows taller, so the picture keeps its size.
 export function frameOf(lab, wanted) {
-  const set = labelSet(lab,wanted), rings = Math.max(0,set.length-1), pad = rings ? gap*rings+4 : 0, wide = Math.round(pad*510/312);
-  return { rings, pad, wide, box:`${-wide} ${-pad} ${510+2*wide} ${312+2*pad}` };
+  const rings = Math.max(0,labelSet(lab,wanted).length-1), pad = rings ? gap*rings+2 : 0;
+  return { rings, box:`0 ${-pad} 510 ${312+2*pad}` };
 }
 
 // `spots` are the points of this drawing and `at` takes one to the page. The
@@ -129,13 +129,13 @@ export function annotate(svg, lab, frame, wanted, spots = {}, at = p => p) {
   if (!more.length) return bare;
   const notes = lab==="stirling" ? stirlingNotes(frame,spots) : cylinders.includes(lab) ? pistonNotes(frame,spots) : loopNotes(frame);
   // The flat plants fill the picture, so leave room for the corners.
-  const room = !parts && loops.includes(lab) && !frame.camera ? `<g transform="translate(36 22) scale(.86)">${bare}</g>` : bare;
+  const shrunk = !parts && loops.includes(lab) && !frame.camera ? `<g transform="translate(36 22) scale(.86)">${bare}</g>` : bare;
   // With the parts shown, the crank has its label already.
   if (parts && cylinders.includes(lab) && lab!=="stirling") for (const key of more) notes[key] = notes[key].map(note => note?.[3] ? null : note);
-  const { wide, rings } = frameOf(lab,wanted), turning = lab==="stirling" && frame.path.drive!=="pistons";
-  return room+more.map((key,i) => corners(notes[key],at,{
+  const turning = lab==="stirling" && frame.path.drive!=="pistons";
+  return shrunk+more.map((key,i) => corners(notes[key],at,{
     // The names of the parts have the speed of the wheel already.
-    speed:!i && !parts && turning ? Math.round(frame.gas.rpm)+" rpm" : "",
-    ring:parts ? i+1 : i, wide, size:rings ? 19+2*rings : 19, lines:!i,
+    speed:!i && !parts && turning ? rpmText(frame.gas.rpm) : "",
+    ring:parts ? i+1 : i, lines:!i,
   })).join("");
 }

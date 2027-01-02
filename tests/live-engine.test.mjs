@@ -141,6 +141,44 @@ test("the wheel stands without a push, and a kick or a hand changes its speed", 
   }
 });
 
+test("no change of settings breaks a running engine", () => {
+  let seed = 7;
+  const random = () => (seed = (Math.imul(seed,1664525)+1013904223)>>>0)/2**32;
+  for (const drive of drives) {
+    const params = { drive, physics:"real" }, run = new Run(lab,params), fits = key => !["drive","physics"].includes(key) && lab.params[key].when?.(run.params)!==false;
+    const keys = Object.keys(lab.params).filter(fits);
+    for (let i=0;i<700;++i) {
+      const key = i%4 ? keys[Math.floor(random()*keys.length)] : "lead", { min, max } = lab.params[key];
+      run.set({[key]:random()<.3 ? (random()<.5 ? min : max) : min+random()*(max-min)});
+      const engine = run.frame.live, next = random();
+      if (next<.15) engine.kick(); else if (next<.2) engine.stop(); else engine.run(.3*random());
+      run.seek(engine.t);
+      for (const t of [0,engine.t,4]) for (const [name,value] of Object.entries(engine.path.at(t)))
+        assert.ok(typeof value!=="number" || Number.isFinite(value),`${drive} ${name} after ${key}`);
+      // The air stays near the walls that heat and cool it, so the plot stays in its frame.
+      const { hotT, coldT, P } = run.frame.gas;
+      assert.ok(hotT<4000 && coldT>90 && P>5 && P<4000,`${drive} ${hotT} ${coldT} ${P} after ${key}`);
+      assert.doesNotMatch(lab.pictures.chart(run.frame,"pv"),/NaN|undefined|Infinity/);
+    }
+  }
+});
+
+test("a change starts a new curve, which is whole after one turn", () => {
+  const engine = live("pancake");
+  engine.settle();
+  assert.equal(engine.trace(),null);
+  engine.run(.4*engine.path.seconds);
+  engine.set({...engine.params,lead:70},["lead"]);
+  const t = engine.t;
+  assert.deepEqual(engine.trace().map(part => [part.from,part.to]),[[t,t]]);
+  engine.run(.9*engine.path.seconds);
+  assert.equal(engine.trace().length,2);
+  engine.run(.2*engine.path.seconds);
+  assert.equal(engine.trace(),null);
+  engine.stop();
+  assert.ok(engine.frame().whole);
+});
+
 test("the map agrees with running the engine at its settings", () => {
   for (const drive of drives) {
     const p = settings(drive), hot = {gamma:"hot",pancake:"warm",syringes:"flame"}[drive], {min,max} = lab.params[hot];

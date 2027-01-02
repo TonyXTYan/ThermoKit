@@ -23,7 +23,7 @@ import { peakMicrons, blackbodyRGB } from "../js/blackbody.js";
 import { equation, substitution, variables, coefficients } from "./equation.js";
 import { units } from "./units.js";
 import { guide, credits } from "./guide.js";
-import { cameraState, projectionCamera } from "./space.js";
+import { cameraState, projectionCamera, room, rpmText } from "./space.js";
 import { cranked, tabletop } from "../js/gamma.js";
 import { spatial } from "./spatial.js";
 import { annotate, labelModes, labelSet, frameOf } from "./annotate.js";
@@ -115,7 +115,8 @@ const headHeight = () => header.offsetHeight || [...header.children].reduce((sum
 function fitStage() {
   const stacked = window.matchMedia("(max-width:999px)").matches;
   const height = apparatus.offsetHeight;
-  apparatus.classList.toggle("flow", stacked && innerHeight - height - headHeight() < 200);
+  // With many labels it can be taller than the window. Then it scrolls with the page.
+  apparatus.classList.toggle("flow", stacked ? innerHeight - height - headHeight() < 200 : apparatus.classList.contains("noted") && height > innerHeight - headHeight() + 1);
   const sticky = stacked && getComputedStyle(apparatus).position === "sticky";
   root.style.setProperty("--pinned", (sticky ? height : 0) + "px");
 }
@@ -126,6 +127,7 @@ const heads = new ResizeObserver(()=>{
 });
 for (const it of [header,...header.children,$(".intro")]) heads.observe(it);
 window.addEventListener("resize",fitStage);
+window.addEventListener("resize",() => { if (run) render(); });
 function view(showPlot) {
   $(".stage").classList.toggle("show-plot", showPlot);
   $(".stage").classList.toggle("speeds", plot === "speeds");
@@ -614,7 +616,7 @@ function details({ kind, path, other, gas: state, leg }) {
       $("#caption").textContent = stopped ? "Standing still. Kick the wheel to start it" : upper(kind) + " · " + ["0–90°","90–180°","180–270°","270–360°"][leg];
       $("#compare").innerHTML = systemSummary(demo, run.frame);
       $("#legend").innerHTML = plot === "flywheel" ? "The engine’s own time" : plot === "torque" ? key("","Air")+key("alternate","Friction and generator")
-        : plot === "map" ? key("area","Starts and runs")+key("sample","Only keeps running")+key("stops","Stops") : key("","Expansion")+key("cold","Compression")+"Dashed: ideal";
+        : plot === "map" ? key("area","Starts and runs")+key("sample","Only keeps running")+key("stops","Stops") : key("","Expansion")+key("cold","Compression")+(stopped ? "Faint: its last whole turn. Dashed: ideal" : "Dashed: ideal");
       $("#try p").textContent = plot === "map" ? "Tap the striped part, then press Stop and Kick. Does it start? Now run it hot, and cool it slowly into the same place."
         : plot === "torque" ? "Raise the generator load. Where do the torques meet now? Which load gives the most electricity?"
         : "Press Steady speed. Then lower the hot side a little at a time until the engine stops. How hot must it be to start again?";
@@ -845,6 +847,29 @@ function renderGas(s) {
   if (s.model === "virial") updateValues($("#coefficients"), coefficients(s));
 }
 
+// More than one kind of label needs lines above and below the picture. Measure the
+// picture without them, then give it just so much more height, so that it stays as
+// large as it was. Where the window is too short for that, the page scrolls.
+let fitted = "";
+function fitNotes(again = false) {
+  const { rings, box } = labelModes(demo.name).length ? frameOf(demo.name,labelling) : { rings:0, box:"0 0 510 312" };
+  const key = box+innerWidth+"x"+innerHeight+demo.name+$(".stage").className.replace(/ (flow|noted)/g,"");
+  if (key === fitted && !again) return;
+  fitted = key;
+  // The rest of the page may still be filling up, so measure once more after it.
+  if (!again && rings) setTimeout(() => fitNotes(true),150);
+  stage.style.height = stage.style.flex = "";
+  apparatus.classList.remove("noted","flow");
+  stage.setAttribute("viewBox","0 0 510 312");
+  if (!rings) return;
+  const scale = stage.getScreenCTM()?.a;
+  stage.setAttribute("viewBox",box);
+  if (!scale) return;
+  stage.style.height = scale*Number(box.split(" ")[3])+"px";
+  stage.style.flex = "none";
+  apparatus.classList.add("noted");
+  fitStage();
+}
 function drawStage(f) {
   const projectedView = demo === temperature ? f.gas.dim === 3 : depth;
   const viewCamera = projectionCamera(projectedView, demo === temperature ? undefined : camera);
@@ -856,11 +881,7 @@ function drawStage(f) {
   const projected = frame.camera && spatial(demo,frame,movable);
   scene = projected?.c;
   const drawing = projected?.svg ?? demo.pictures.stage(frame,movable);
-  if (labelModes(demo.name).length || stage.dataset.room) {
-    const { box, rings } = frameOf(demo.name,labelling);
-    stage.dataset.room = rings || "";
-    if (stage.getAttribute("viewBox") !== box) stage.setAttribute("viewBox",box);
-  }
+  fitNotes();
   stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at);
 }
 
@@ -1032,7 +1053,7 @@ function renderLab() {
     } else {
       const complete = demo === first || demo.propulsion || demo.name === "vortex" ? "Path complete" : "Cycle complete";
       const prefix = fourStroke() ? "Stroke" : cranked(f.path.drive) ? "Quarter" : demo.propulsion || demo.name === "vortex" ? "Stage" : "Leg";
-      $("#leg").textContent = f.live ? f.live.stalled && run.t >= f.path.end ? (f.path.number === 1 && f.path.end < .1 ? "At rest" : "Stopped in turn "+f.path.number) : `Turn ${f.path.number} · ${Math.round(f.gas.rpm)} rpm` : run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${demo.name === "stirling" && f.path.drive !== "pistons" ? Math.round(f.gas.rpm)+" rpm" : upper(f.kind)}`;
+      $("#leg").textContent = f.live ? f.live.stalled && run.t >= f.path.end ? (f.path.number === 1 && f.path.end < .1 ? "At rest" : "Stopped in turn "+f.path.number) : `Turn ${f.path.number} · ${rpmText(f.gas.rpm)}` : run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${demo.name === "stirling" && f.path.drive !== "pistons" ? rpmText(f.gas.rpm) : upper(f.kind)}`;
     }
   }
   // Preserve button focus and table text while a stroke is playing.

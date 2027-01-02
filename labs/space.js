@@ -11,6 +11,10 @@ export const hot="var(--accent)";
 export const cold="var(--blue)";
 export const repeat = (n,draw)=>Array.from({length:n},(_,i)=>draw(i)).join("");
 export const samples = (n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n));
+// A number that keeps its room while it changes: figure spaces, as wide as a digit
+// of a font with equal digits, stand where it has none.
+export const room = (value, places) => String(value).padStart(places,"\u2007");
+export const rpmText = (rpm, places=4) => room(Math.round(rpm),places)+" rpm";
 export const label = (x,y,value,colour=ink,size=19,anchor="middle") =>
   `<text x="${x}" y="${y}" fill="${colour}" font-size="${size}" text-anchor="${anchor}">${value}</text>`;
 export const stroke = (d,colour,width=2,fill="none",attr="") =>
