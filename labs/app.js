@@ -27,6 +27,7 @@ import { cameraState, projectionCamera, room, rpmText } from "./space.js";
 import { cranked, tabletop } from "../js/gamma.js";
 import { cloudImage, drawnBy } from "./cloud.js";
 import { frameMeter } from "./meter.js";
+import { blurred, moments } from "./blur.js";
 import { touchInput } from "./brush.js";
 import { spatial } from "./spatial.js";
 import { annotate, labelModes, labelSet, labelsAtFirst, frameOf } from "./annotate.js";
@@ -966,6 +967,20 @@ function fitNotes(again = false) {
   apparatus.classList.add("noted");
   fitStage();
 }
+const spatialOrFlat = (frame, movable) => (frame.camera && spatial(demo,frame,movable)?.svg) ?? demo.pictures.stage(frame,movable);
+// How far the engine went since the last picture, in quarter turns, and how many moments
+// this device can draw in time.
+let gone = 0, samples = 10;
+function blur(f, picture, drawing) {
+  const { blur:wanted } = root.dataset;
+  if (wanted === "off" || !playing || !gone || demo.name !== "stirling" || !cranked(f.path.drive)) return drawing;
+  const began = performance.now(), { end = 4, number = 2 } = f.path;
+  // Before the first turn there is nothing, and a turn that ends early has no more of it.
+  const list = moments(f.t,gone,samples).map(at => at<0 ? number > 1 ? at+4 : 0 : at).filter(at => at <= end);
+  const out = blurred(drawing,list.map(picture)), took = performance.now()-began;
+  samples = Math.max(4,Math.min(12,samples+(took > 14 ? -1 : took < 7 ? 1 : 0)));
+  return out;
+}
 function drawStage(f) {
   const projectedView = demo === temperature ? f.gas.dim === 3 : depth;
   const viewCamera = projectionCamera(projectedView, demo === temperature ? undefined : camera);
@@ -977,7 +992,7 @@ function drawStage(f) {
   const movable = stage.classList.contains("free");
   const projected = frame.camera && spatial(demo,frame,movable);
   scene = projected?.c;
-  const drawing = projected?.svg ?? demo.pictures.stage(frame,movable);
+  const drawing = blur(f,at => spatialOrFlat({ ...frame, gas:frame.path.at(at), t:at, report:null },movable),projected?.svg ?? demo.pictures.stage(frame,movable));
   fitNotes();
   const part = f.live && kicked ? (performance.now()-kicked.at)/kickTime : 1;
   stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at)+(part<1 && spots?.rim ? kickArrow(spots.rim,at,part,spots.backwards)+(f.live.braked ? "" : handNote("Kick",[kicked.impulse,`+${Math.round(kicked.rpm)} rpm`],Math.min(1,(1-part)*2.5))) : "")
@@ -2096,7 +2111,7 @@ function tick(now) {
       if (touched && !playing) render();
       if (playing && hasPath() && !brush.holding(run) && !touch.holding(run)) {
         const previous = run.t;
-        const passed = elapsed * paceOf();
+        const passed = elapsed * paceOf(), open = root.dataset.blur === "long" ? Math.max(1,.1/elapsed) : 1;
         const { live } = run.frame;
         if (live) {
           // An engine at rest whose air has settled has nothing new to show.
@@ -2104,9 +2119,12 @@ function tick(now) {
           if (resting) live.coolPad(passed);
           if (!resting && (!kicked?.still || now-kicked.at > landing)) live.run(passed);
           run.seek(live.t);
+          // A wheel that is followed in time has one state, so it has no blur.
+          gone = live.loose ? 0 : live.path.at(live.t).rpm/15*passed*open;
         } else if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, passed, loop && demo.name === "stirling"));
         else if (loop && demo.name === "stirling") run.seek((run.t + run.pace * passed) % run.end);
         else run.advance(run.pace * passed);
+        if (!live) gone = ((run.t-previous+4) % 4)*open;
         moved = performance.now();
         if (run.t >= run.end && !live) {
           if (loop) run.seek(0);

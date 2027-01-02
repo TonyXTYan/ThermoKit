@@ -885,8 +885,15 @@ html:has(#gallery[open]) .stage * { animation-play-state:paused }
         <option value="full">Every screen refresh</option>
       </select>
     </label>
+    <label class="canvas-choice">Motion blur
+      <select id="motion-blur" name="blur" aria-label="Motion blur of the running Stirling engine">
+        <option value="off">Off</option>
+        <option value="short">Short exposure</option>
+        <option value="long">Long exposure</option>
+      </select>
+    </label>
     <label><input type="checkbox" id="show-meter" name="meter"> Show frame rate and timings</label>
-    <p>Auto follows the screen in Mixing and draws the other labs 30 times a second.</p>
+    <p>Auto follows the screen in Mixing and for a running Stirling engine, and draws the other labs 30 times a second. Motion blur is for the Stirling engines, and shows best at high speed.</p>
   </fieldset>
   <button id="view-done" class="done">Done</button>
 </div>
@@ -1274,7 +1281,7 @@ const choices = {
   layout:["workbench","plain"], theme:["dark","light","system","contrast"],
   canvas:["match","dark","light"], panel:["auto","left","right","hidden"],
   dock:["auto","left","right"], largeText:["0","1"],
-  rate:["auto","30","60","full"], meter:["0","1"],
+  rate:["auto","30","60","full"], meter:["0","1"], blur:["off","short","long"],
 };
 const storageKey = "thermokit.view";
 const $ = selector => document.querySelector(selector);
@@ -1355,13 +1362,13 @@ function installWorkbench(redraw, freshLink) {
   // How fast to draw belongs to the device, so links leave it out.
   function write(params, link=true) {
     for (const [key,value] of Object.entries(state)) {
-      if (link && (key==="rate" || key==="meter") || key==="dock" && state.panel!=="hidden") params.delete(key);
+      if (link && ["rate","meter","blur"].includes(key) || key==="dock" && state.panel!=="hidden") params.delete(key);
       else params.set(key,value);
     }
     return params;
   }
   function apply() {
-    const {layout,theme,canvas,panel,largeText,rate,meter} = state;
+    const {layout,theme,canvas,panel,largeText,rate,meter,blur} = state;
     root.dataset.look = layout==="plain" ? "academic" : "modern"; // tools/pages/academic.css has what that changes, and nothing moves
     root.dataset.theme = theme==="light" || (theme==="system" && device.matches) ? "light" : "dark";
     root.dataset.contrast = String(theme==="contrast");
@@ -1375,6 +1382,8 @@ function installWorkbench(redraw, freshLink) {
     $("#large-text").checked = largeText==="1";
     root.dataset.rate = rate;
     $("#frame-rate").value = rate;
+    root.dataset.blur = blur;
+    $("#motion-blur").value = blur;
     $("#show-meter").checked = meter==="1";
     $("#meter").hidden = meter!=="1";
     for (const svg of [$("#stage"),$("#chart")]) {
@@ -16180,8 +16189,55 @@ function frameMeter(element) {
 
 return {frameMeter};
 })();
-// labs/brush.js
+// labs/blur.js
 const module127 = (() => {
+// Motion blur, as a camera makes it: the mean of what the engine looks like at several
+// moments while the shutter is open. Each picture is the same drawing at another moment.
+// Parts that look the same in all of them are drawn once.
+
+// The elements at the top level of some SVG.
+function pieces(svg) {
+  const tags = /<(\/?)[a-zA-Z][^>]*?(\/?)>/g, out = [];
+  let depth = 0, start = 0;
+  for (let tag;(tag = tags.exec(svg));) {
+    if (!depth && !tag[1]) start = tag.index;
+    depth += tag[1] ? -1 : tag[2] ? 0 : 1;
+    if (!depth) out.push(svg.slice(start,tags.lastIndex));
+  }
+  return out;
+}
+// The moving engine within its picture: what comes before, its own tag, its parts and the rest.
+function engineIn(svg) {
+  const at = svg.indexOf('<g class="gamma-engine');
+  if (at<0) return null;
+  const whole = pieces(svg.slice(at))[0], open = whole.slice(0,whole.indexOf(">")+1);
+  return { before:svg.slice(0,at), open, parts:pieces(whole.slice(open.length,-4)), after:svg.slice(at+whole.length) };
+}
+// Adding light makes an exact mean, also of glass that one can see through.
+const mean = list => `<g style="isolation:isolate">${list.map((svg,i) => `<g opacity="${(1/list.length).toFixed(4)}" style="mix-blend-mode:plus-lighter"${i ? ' pointer-events="none"' : ""}>${svg}</g>`).join("")}</g>`;
+// `now` is the picture to keep, with its labels. `then` are those of the other moments.
+function blurred(now, then) {
+  const first = engineIn(now), others = then.map(engineIn);
+  if (!first || !others.length || others.some(it => it?.parts.length!==first.parts.length)) return now;
+  return first.before+first.open+first.parts.map((part,i) => {
+    const all = [part,...others.map(it => it.parts[i])];
+    return all.every(it => it===part) ? part : mean(all);
+  }).join("")+"</g>"+first.after;
+}
+
+// Positions in the turn, from 0 to 4, at which to look, besides `t` itself. `by` is how far
+// the engine goes while the shutter is open. Beyond a turn all of it is in the picture, at
+// fixed places, so that the blur stands still.
+function moments(t, by, most = 10) {
+  if (by>=4) return Array.from({length:most},(_,i) => 4*(i+.5)/most);
+  const count = Math.min(most,Math.ceil(by/.07)); // about 6 degrees apart
+  return count<2 ? [] : Array.from({length:count-1},(_,i) => t-by*(i+1)/count);
+}
+
+return {pieces, blurred, moments};
+})();
+// labs/brush.js
+const module128 = (() => {
 // Heat, cool or move particles by hand. Distances are in the units of the diagram.
 const { places } = module17;
 const { see } = module14;
@@ -16288,7 +16344,7 @@ function touchInput(stage,current,redraw,changed) {
 return {under, step, touchInput};
 })();
 // labs/annotate.js
-const module128 = (() => {
+const module129 = (() => {
 const { label, round, room, rpmText, ink, soft, hot, cold } = module9;
 
 // What is written on the picture of an engine. Parts is what each drawing
@@ -16436,7 +16492,7 @@ function annotate(svg, lab, frame, wanted, spots = {}, at = p => p) {
 return {labelModes, labelsAtFirst, labelSet, ledger, spaces, loopTotals, corners, frameOf, annotate};
 })();
 // labs/help.js
-const module129 = (() => {
+const module130 = (() => {
 const { settingKeys, rolesOf, gainOf } = module26;
 
 // What each setting of the Stirling lab does, for whoever points at it.
@@ -16488,7 +16544,7 @@ function explainSetting(key, p) {
 return {explain};
 })();
 // labs/hand-tools.js
-const module130 = (() => {
+const module131 = (() => {
 const { ink, soft, wall, paper, hot } = module9;
 
 // What a hand holds to an engine: a blowtorch to its hot wall, and dry ice to its cold
@@ -16559,7 +16615,7 @@ function handTools({ torch:hotSpot, ice, tilt=38 }, at, { heat=0, chill=0, hotSh
 return {handTools};
 })();
 // labs/keep.js
-const module131 = (() => {
+const module132 = (() => {
 const { plotted } = module28;
 const { speedChart, correctionChart } = module63;
 const { spectrumChart } = module112;
@@ -16701,7 +16757,7 @@ function filming(look, paper, { longest = 120 } = {}) {
 return {csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming};
 })();
 // labs/challenge.js
-const module132 = (() => {
+const module133 = (() => {
 // A game with the real Stirling engine: the highest efficiency that it keeps at a
 // steady speed before the time is up, without breaking it.
 const roundTime = 90; // seconds
@@ -16746,10 +16802,10 @@ class Challenge {
 return {roundTime, given, stars, steadyEfficiency, Challenge};
 })();
 // labs/achievements.js
-const module133 = (() => {
+const module134 = (() => {
 // What a player has done with the real Stirling engines. The page remembers it on this
 // device and sends it nowhere.
-const { roundTime } = module132;
+const { roundTime } = module133;
 
 const drives = ["syringes","pancake","gamma"];
 // `got` looks at the engine now. A secret one does not say how until it is found.
@@ -16804,7 +16860,7 @@ class Records {
 return {feats, Records};
 })();
 // labs/app.js
-const module134 = (() => {
+const module135 = (() => {
 const { installWorkbench, readingRoles } = module0;
 const { outletLiquid } = module1;
 const { settingsLink } = module5;
@@ -16834,15 +16890,16 @@ const { cameraState, projectionCamera, room, rpmText } = module9;
 const { cranked, tabletop } = module21;
 const { cloudImage, drawnBy } = module19;
 const { frameMeter } = module126;
-const { touchInput } = module127;
+const { blurred, moments } = module127;
+const { touchInput } = module128;
 const { spatial } = module115;
-const { annotate, labelModes, labelSet, labelsAtFirst, frameOf } = module128;
-const { explain } = module129;
-const { handTools } = module130;
-const { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } = module131;
+const { annotate, labelModes, labelSet, labelsAtFirst, frameOf } = module129;
+const { explain } = module130;
+const { handTools } = module131;
+const { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } = module132;
 const { kickArrow, brakePad, padPieces, handNote } = module73;
-const { Challenge, given, roundTime, steadyEfficiency } = module132;
-const { Records, feats } = module133;
+const { Challenge, given, roundTime, steadyEfficiency } = module133;
+const { Records, feats } = module134;
 const { RunningMap, rolesOf, impulseOf, gainOf, kicksNeeded, limits, parked, scatter } = module26;
 const { energies } = module105;
 const { acrossKeys, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } = module81;
@@ -17773,6 +17830,20 @@ function fitNotes(again = false) {
   apparatus.classList.add("noted");
   fitStage();
 }
+const spatialOrFlat = (frame, movable) => (frame.camera && spatial(demo,frame,movable)?.svg) ?? demo.pictures.stage(frame,movable);
+// How far the engine went since the last picture, in quarter turns, and how many moments
+// this device can draw in time.
+let gone = 0, samples = 10;
+function blur(f, picture, drawing) {
+  const { blur:wanted } = root.dataset;
+  if (wanted === "off" || !playing || !gone || demo.name !== "stirling" || !cranked(f.path.drive)) return drawing;
+  const began = performance.now(), { end = 4, number = 2 } = f.path;
+  // Before the first turn there is nothing, and a turn that ends early has no more of it.
+  const list = moments(f.t,gone,samples).map(at => at<0 ? number > 1 ? at+4 : 0 : at).filter(at => at <= end);
+  const out = blurred(drawing,list.map(picture)), took = performance.now()-began;
+  samples = Math.max(4,Math.min(12,samples+(took > 14 ? -1 : took < 7 ? 1 : 0)));
+  return out;
+}
 function drawStage(f) {
   const projectedView = demo === temperature ? f.gas.dim === 3 : depth;
   const viewCamera = projectionCamera(projectedView, demo === temperature ? undefined : camera);
@@ -17784,7 +17855,7 @@ function drawStage(f) {
   const movable = stage.classList.contains("free");
   const projected = frame.camera && spatial(demo,frame,movable);
   scene = projected?.c;
-  const drawing = projected?.svg ?? demo.pictures.stage(frame,movable);
+  const drawing = blur(f,at => spatialOrFlat({ ...frame, gas:frame.path.at(at), t:at, report:null },movable),projected?.svg ?? demo.pictures.stage(frame,movable));
   fitNotes();
   const part = f.live && kicked ? (performance.now()-kicked.at)/kickTime : 1;
   stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at)+(part<1 && spots?.rim ? kickArrow(spots.rim,at,part,spots.backwards)+(f.live.braked ? "" : handNote("Kick",[kicked.impulse,`+${Math.round(kicked.rpm)} rpm`],Math.min(1,(1-part)*2.5))) : "")
@@ -18903,7 +18974,7 @@ function tick(now) {
       if (touched && !playing) render();
       if (playing && hasPath() && !brush.holding(run) && !touch.holding(run)) {
         const previous = run.t;
-        const passed = elapsed * paceOf();
+        const passed = elapsed * paceOf(), open = root.dataset.blur === "long" ? Math.max(1,.1/elapsed) : 1;
         const { live } = run.frame;
         if (live) {
           // An engine at rest whose air has settled has nothing new to show.
@@ -18911,9 +18982,12 @@ function tick(now) {
           if (resting) live.coolPad(passed);
           if (!resting && (!kicked?.still || now-kicked.at > landing)) live.run(passed);
           run.seek(live.t);
+          // A wheel that is followed in time has one state, so it has no blur.
+          gone = live.loose ? 0 : live.path.at(live.t).rpm/15*passed*open;
         } else if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, passed, loop && demo.name === "stirling"));
         else if (loop && demo.name === "stirling") run.seek((run.t + run.pace * passed) % run.end);
         else run.advance(run.pace * passed);
+        if (!live) gone = ((run.t-previous+4) % 4)*open;
         moved = performance.now();
         if (run.t >= run.end && !live) {
           if (loop) run.seek(0);

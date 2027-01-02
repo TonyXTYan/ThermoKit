@@ -64,8 +64,15 @@
         <option value="full">Every screen refresh</option>
       </select>
     </label>
+    <label class="canvas-choice">Motion blur
+      <select id="motion-blur" name="blur" aria-label="Motion blur of the running Stirling engine">
+        <option value="off">Off</option>
+        <option value="short">Short exposure</option>
+        <option value="long">Long exposure</option>
+      </select>
+    </label>
     <label><input type="checkbox" id="show-meter" name="meter"> Show frame rate and timings</label>
-    <p>Auto follows the screen in Mixing and draws the other labs 30 times a second.</p>
+    <p>Auto follows the screen in Mixing and for a running Stirling engine, and draws the other labs 30 times a second. Motion blur is for the Stirling engines, and shows best at high speed.</p>
   </fieldset>
   <button id="view-done" class="done">Done</button>
 </div>
