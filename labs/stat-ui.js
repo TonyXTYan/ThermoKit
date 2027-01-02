@@ -95,7 +95,7 @@ export function statSync({demo,params}) {
     }
   }
   for (const [i,button] of [...$("#stat-presets").children].entries()) {
-    const match = Object.entries(demo.presets[i][1]).every(([k,v])=>params[k]===v);
+    const match = (demo.presetAlso?.show ?? params.show)===params.show && Object.entries(demo.presets[i][1]).every(([k,v])=>params[k]===v);
     button.setAttribute("aria-pressed",match);
   }
 }

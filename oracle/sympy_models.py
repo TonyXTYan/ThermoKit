@@ -295,6 +295,48 @@ def _contact(a, b, na, nb, f, dim, _):
     return temps[A], temps[B], ds
 
 
+def _contact_in_time(a, b, na, nb, link, t, dim):
+    if link <= 0 or t < 0:
+        raise ValueError("Outside heat flow limits")
+    # Solve the two linear rate equations for the temperatures.
+    ca, cb = dim*na*R_MOLAR/2, dim*nb*R_MOLAR/2
+    rates = s.Matrix([[-link/ca, link/ca], [link/cb, -link/cb]])
+    decay = s.simplify(rates.trace())
+    # One eigenvalue is zero, so exp(Mt) = 1 + M (exp(-rate t) - 1)/(-rate).
+    now = (s.eye(2) + rates*(s.exp(decay*t) - 1)/decay)*s.Matrix([a, b])
+    return now[0], now[1], ca*s.log(now[0]/a) + cb*s.log(now[1]/b)
+
+
+def _body(kind, temp, dim, *_):
+    """Molar energy, heat capacity and entropy above 300 K at a fixed volume."""
+    if kind not in (0, 1, 2) or not 50 <= temp <= 1200:
+        raise ValueError("Outside the range of the bodies")
+    T = s.symbols("T", positive=True)
+    if kind < 2:
+        energy = dim*R_MOLAR*T/2
+        if kind == 1:  # turning, and one vibration of 3352 K
+            energy = (2*dim-1)*R_MOLAR*T/2 + R_MOLAR*3352/(s.exp(3352/T)-1)
+        heat = energy.diff(T)
+        with mp.workdps(60):
+            gain = mp.quad(s.lambdify(T, heat/T, "mpmath"), mp.linspace(300, mp.mpf(temp.p)/temp.q, 9))
+        return energy.subs(T, temp), heat.subs(T, temp), s.Float(mp.nstr(gain, 50), 50)
+    # Debye: dim modes for each atom, with a density that grows as the (dim-1)th power up to
+    # 343 K. Integrate the energy, heat capacity and entropy of the single modes.
+    with mp.workdps(60):
+        d, Td, R = int(dim), mp.mpf(343), mp.mpf(R_MOLAR.p)/R_MOLAR.q
+
+        def over(mode, at):
+            return d*R*d*mp.quad(lambda u: u**(d-1)*mode(u*Td/at), mp.linspace(0, 1, 5))
+
+        def entropy(at):
+            return over(lambda x: x/mp.expm1(x) - mp.log(-mp.expm1(-x)) if x else mp.mpf(0), at)
+
+        at = mp.mpf(temp.p)/temp.q
+        energy = at*over(lambda x: x/mp.expm1(x) if x else mp.mpf(1), at)
+        heat = over(lambda x: (x/mp.expm1(x))**2*mp.exp(x) if x else mp.mpf(1), at)
+        return tuple(s.Float(mp.nstr(v, 50), 50) for v in (energy, heat, entropy(at)-entropy(mp.mpf(300))))
+
+
 # Statistical mechanics references. Only observables are shared between
 # implementations. Sampling algorithms have separate distribution tests.
 KB = s.Rational("1.380649e-23")
@@ -425,7 +467,7 @@ MODELS = {
     27: _discs,
     28: _pancake, 29: _syringes,
     30: _driven("gamma"), 31: _driven("pancake"), 32: _driven("syringes"),
-    33: _by_hand,
+    33: _by_hand, 34: _contact_in_time, 35: _body,
 }
 
 
@@ -437,7 +479,7 @@ def evaluate(model_id: int, params: list[str]):
     flags = {3: 5, 4: 0, 5: 0, 7: 3, 8: 0}
     if model_id in flags and inputs[flags[model_id]] not in (0, 1):
         raise ValueError("Expected a binary flag")
-    dimensions = {1: 3, 2: 3, 3: 6, 15: 5, 27: 5, 33: 4}
+    dimensions = {1: 3, 2: 3, 3: 6, 15: 5, 27: 5, 33: 4, 34: 6, 35: 2}
     if model_id in dimensions and inputs[dimensions[model_id]] not in (2, 3):
         raise ValueError("Expected two or three dimensions")
     values = MODELS[model_id](*inputs)

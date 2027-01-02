@@ -412,7 +412,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   #drive button { font-size:12px }
   .transport .buttons:has(#drive:not([hidden])) .camera-controls { width:100%; justify-content:center }
   .stage { gap:5px }
-  .show-plot .camera-controls>:is(#projection,#rotate) { display:none }
+  main:not(.contact) .show-plot .camera-controls>:is(#projection,#rotate) { display:none }
 }
 @media(max-width:370px) {
   #projection button,#rotate,#drive button { padding-inline:4px; font-size:12px }
@@ -684,7 +684,6 @@ dl>div:has(.switch) { position:relative }
 .contact #stat-actions button:not(:only-child) { background:var(--paper); color:var(--ink); border-color:var(--edge); min-width:0 }
 .contact #stat-actions button:not(:only-child):hover { border-color:var(--ink) }
 .contact #caption { min-height:20px; text-align:center }
-.contact #orbit-tools { position:absolute; right:0; top:-4px }
 .contact #orbit-tools span { display:none }
 .contact .first .hint { left:0; transform:none }
 .contact .first .hint::after { left:64px }
@@ -5608,7 +5607,7 @@ function statSync({demo,params}) {
     }
   }
   for (const [i,button] of [...$("#stat-presets").children].entries()) {
-    const match = Object.entries(demo.presets[i][1]).every(([k,v])=>params[k]===v);
+    const match = (demo.presetAlso?.show ?? params.show)===params.show && Object.entries(demo.presets[i][1]).every(([k,v])=>params[k]===v);
     button.setAttribute("aria-pressed",match);
   }
 }
@@ -11472,6 +11471,8 @@ function atoms(gases, dims, random) {
     temperature(side) { const [from,to] = of[side]; return kelvin*2*kinetic(from,to)/(dims*(to-from)); },
     /** Everything that is conserved while nobody touches it, in k_B times 300 K. */
     get energy() { return kinetic(0,n)+(joined ? kinetic(n,all) : 0)+potential; },
+    /** The temperature at which everything that moves has its share of the energy. An atom of the wall has two shares, for its speed and for its springs. */
+    get level() { return kelvin*2*this.energy/(dims*(n+(joined ? 2*w : 0))); },
     get joined() { return joined; },
     /** Let go of the atoms of the wall, or hold them. They start with the energy that the two gases will share. */
     join(on) {
@@ -11778,10 +11779,10 @@ function heatFlow(params, { random }) {
       // The bodies that touch settle at one temperature. What stands alone stays as it is.
       const list = [{ key:keys[0], n:n[0], U:s.U[0] },{ key:keys[1], n:n[1], U:s.U[1] }];
       const at = small || s.probe==="off" ? undefined : reading;
-      const eq = s.joined ? common(list,dims,at) : undefined;
+      const eq = !s.joined ? undefined : small ? box.level : common(list,dims,at);
       return { t:this.t, real:s.real, lapse:lapse(), dims, small, a, b, joined:s.joined, link:s.link, G, q:s.q, taken:s.taken, made:s.made, changed:s.changed, since:s.since,
         flow:small ? undefined : G && flow(G,a.T,b.T), eq, still:s.joined && !small && Math.abs(a.T-b.T)<.05, probe:{ at:small ? "off" : s.probe, T:reading }, way:[...s.way], mark:[...s.mark], Us:[...s.U], trace:[...trace],
-        ...(small && { places:box.places(), count:box.count, wall:true, energy:box.energy }), };
+        ...(small && { places:box.places(), count:box.count, total:box.energy*unit[0] }), };
     },
   };
 }
@@ -11956,7 +11957,7 @@ function simulated(f) {
   const words = [0,1].map(side => { const { name, T } = named(f,side), x = side ? 365 : 145;
     return label(x,19,name,tone[side],20)+label(x,45,T,ink,24)+(hands[side] ? `<g transform="translate(${x-centres[side]} 30)">${tools(side,hands[side])}</g>` : ""); }).join("");
   return faces+`<g class="link" style="cursor:pointer"><title>${f.joined ? "Hold the wall still" : "Let go of the wall"}</title><rect x="235" y="52" width="40" height="206" fill="transparent"/></g>`
-    + `<g pointer-events="none">${atoms}</g>`+words+label(255,293,f.joined ? "The wall passes on energy" : "The wall is held still",soft,18);
+    + `<g pointer-events="none">${atoms}</g>`+words+label(255,293,f.joined ? "Wall free to move" : "Wall held still",soft,18);
 }
 
 function describe(f) {
@@ -12122,10 +12123,10 @@ function time(f) {
   if (hi-lo<300) hi = lo+300;
   const step = nice((end-from)/unit/5), value = hidden ? "Hidden until measured" : f.eq ? `${f.probe.at==="off" ? "Both" : "All three"} meet at ${f.eq.toFixed(1)} K` : "Apart";
   const { x, y, grid, curve, dot } = axes({ x:[from/unit,end/unit], y:[lo,hi], xticks:ticks(from/unit,end/unit,step), yticks:ticks(lo,hi,nice((hi-lo)/4)),
-    xlabel:small ? "Time (box crossings of helium)" : `Time (${name})`, ylabel:"Temperature (K)", title:"Temperature", value:small && f.eq ? `Energy balance ${f.eq.toFixed(0)} K` : value });
+    xlabel:small ? "Time (box crossings of helium)" : `Time (${name})`, ylabel:"Temperature (K)", title:"Temperature", value:small && f.eq && !hidden ? `Shared out: ${f.eq.toFixed(0)} K` : value });
   const colour = { a:hot, b:cold, p:ink }, wide = { a:3, b:3, p:1.8 }, drawn = [...keys].reverse();
   const since = f.since!==null && f.since>from ? stroke(`M${x(f.since/unit)} 40V258`,soft,1.3,"none",'stroke-dasharray="3 4"')+label(x(f.since/unit)+5,54,"joined",soft,14,"start") : "";
-  const goal = small && f.eq ? stroke(`M79 ${y(f.eq)}H489`,soft,1.3,"none",dashed) : "";
+  const goal = small && f.eq && !hidden ? stroke(`M79 ${y(f.eq)}H489`,soft,1.3,"none",dashed) : "";
   return grid+since+goal
     + drawn.map(k => curve(ahead.map(r => [r[0]/unit,r[["real","a","b","p"].indexOf(k)]]),colour[k],1.7,dashed+' opacity=".7"')).join("")
     + drawn.map(k => curve(rows.map(s => [s.real/unit,s[k]]),colour[k],wide[k])).join("")
@@ -12348,10 +12349,10 @@ function heatInfo(f, plot) {
   const { a, b, small:tiny, joined, params } = f, hide = hiddenAway(f), d = f.dims, q = "?";
   const [ta,tb] = hide ? [q,q] : pair(a.T,b.T), flowing = joined && !tiny;
   const Cs = [a,b].map(s => s.n*capacity(s.key,s.T,d)), G = conductance(f.link), tau = settling(G,...Cs), exact = monatomic(params) && f.probe.at==="off";
-  const made = tiny ? a.dS+b.dS : f.made, drift = f.hands?.some(Boolean);
+  const rest = tiny ? f.total-a.U-b.U : 0;
   const variables = [["T<sub>A</sub>",whole(substances[a.key].name),hide ? q : ta+" K"],["T<sub>B</sub>",substances[b.key].name,hide ? q : tb+" K"],
-    tiny ? ["U","Together",fixed((a.U+b.U)/1000,2)+" kJ"] : ["P","A → B",hide ? q : joined ? fixed(f.flow,Math.abs(f.flow)<10 ? 2 : 0)+" J/s" : "0 J/s"],
-    ["Q","A → B so far",hide ? q : fixed(f.q/1000,2)+" kJ"],["ΔS",tiny ? "Both" : "Made",hide ? q : small(made,2)+" J/K"]];
+    tiny ? ["E","Everything",hide ? q : fixed(f.total/1000,2)+" kJ"] : ["P","A → B",hide ? q : joined ? fixed(f.flow,Math.abs(f.flow)<10 ? 2 : 0)+" J/s" : "0 J/s"],
+    ["Q",tiny ? "Out of A" : "A → B so far",hide ? q : fixed(f.q/1000,2)+" kJ"],tiny ? ["U","In the wall",hide ? q : fixed(rest/1000,2)+" kJ"] : ["ΔS","Made",hide ? q : small(f.made,2)+" J/K"]];
   const [sa,sb] = pair(1000/a.T,1000/b.T,2), ke = T => fixed(d/2*1.380649e-2*T,2);
   const substitution = hide ? "<span>Hidden until measured</span><strong>? K</strong>" : {
     time:tiny ? "<span>Difference now</span><strong>"+fixed(Math.abs(a.T-b.T))+" K</strong>" : `<span>Difference ${fixed(Math.abs(a.T-b.T))} K</span><strong>${exact ? "falls" : "falls by about"} 63% in ${spell(tau)}</strong>`.replace("falls 63%","falls by 63%"),
@@ -12362,12 +12363,12 @@ function heatInfo(f, plot) {
   const kilo = (s, name) => [name,hide ? q : `${fixed(s.U/1000,2)} kJ (${sign(s.gained/1000,2)})`];
   const hand = a.hand+b.hand, rows = [
     kilo(a,"Energy of A"), kilo(b,"Energy of B"),
-    ["Entropy change of A",hide ? q : sign(a.dS,3)+" J/K"], ["Entropy change of B",hide ? q : sign(b.dS,3)+" J/K"],
+    ...(tiny ? [["In the wall and in collisions",hide ? q : fixed(rest/1000,2)+" kJ"]] : [["Entropy change of A",hide ? q : sign(a.dS,3)+" J/K"],["Entropy change of B",hide ? q : sign(b.dS,3)+" J/K"]]),
     ...(tiny ? [] : [["Both will meet at",hide ? q : f.eq ? fixed(f.eq)+" K" : "Not joined"]]),
     ...(tiny ? [] : [["Into the thermometer",hide ? q : sign(f.taken,0)+" J"]]),
     ["By your hand",sign(hand,0)+" J"],
   ];
-  const model = tiny ? `${params.dim}D atoms that collide, ${perMole} for each mole. With so few, both temperatures keep wandering by a tenth or so, and only their averages over a long time agree. ${Math.abs(hand)>0 ? "" : "The equation gives the average flow from one gas to a wall."}`
+  const model = tiny ? `${params.dim}D atoms that collide, ${perMole} for each mole. With so few, both temperatures keep wandering by a tenth or so, and only their averages over a long time agree. The wall holds energy too, and starts with its fair share.`
     : `Each body has one temperature throughout, and nothing is lost to the room. Energies count from absolute zero. ${[a,b].some(s => s.key==="copper") ? "Copper keeps its volume here, so its heat capacity is a few per cent below the one in tables. " : ""}${f.probe.at!=="off" ? `The thermometer holds ${thermometer.C} J/K, so it changes what it measures a little.` : ""}`;
   return {
     variables, substitution, rows, caption:caption(f), legend:legends(f,plot), note:model.trim(),
@@ -20808,6 +20809,8 @@ function present(plots, showPlot) {
   $(".balance span").textContent = "ΔU = Q − W";
   $(".numbers p").textContent = "Heat in and work done by the gas are positive.";
   $("#related").hidden = !motor;
+  // With buttons to hold under the picture, the way back stands with the other buttons for the view.
+  (demo.holds ? $("#rotate") : $("#brush-ring")).after($("#orbit-tools"));
   view(showPlot);
   time.min = 0;
   time.max = run.recording ? 0 : run.end;

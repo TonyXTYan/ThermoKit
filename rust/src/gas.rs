@@ -182,3 +182,84 @@ pub fn contact_in_dimension(
         q * (ta - tb) / (ta * tb) + ca * remainder(-q / (ca * ta)) + cb * remainder(q / (cb * tb));
     finite([a, b, ds])
 }
+
+/// The same two gases after `seconds`, joined by a link that carries `link` watts for
+/// each kelvin of difference. The difference falls exponentially.
+pub fn contact_in_time(
+    ta: f64,
+    tb: f64,
+    na: f64,
+    nb: f64,
+    link: f64,
+    seconds: f64,
+    dim: Dimension,
+) -> Output {
+    positive(&[link, na, nb])?;
+    require(seconds.is_finite() && seconds >= 0., "expected a time")?;
+    let (ca, cb) = (dim.half_d() * R * na, dim.half_d() * R * nb);
+    let fraction = -(-seconds * link * (ca + cb) / (ca * cb)).exp_m1();
+    contact_in_dimension(ta, tb, na, nb, fraction, dim)
+}
+
+/// What can be put in contact. Nitrogen turns, and has one vibration of 3352 K. Copper is
+/// Debye's solid with a temperature of 343 K, at a fixed volume.
+#[derive(Clone, Copy)]
+pub enum Body {
+    Monatomic,
+    Nitrogen,
+    Copper,
+}
+
+/// x/(eˣ − 1), which is 1 at 0.
+fn planck(x: f64) -> f64 {
+    if x < 1e-8 {
+        1. - x / 2.
+    } else {
+        x / x.exp_m1()
+    }
+}
+
+/// d/xᵈ ∫₀ˣ tᵈ/(eᵗ − 1) dt with Simpson's rule on the unit interval. The integrand is smooth,
+/// so 512 intervals leave an error far below rounding of the results for x up to 7.
+fn debye(d: i32, x: f64) -> f64 {
+    let n = 512;
+    let f = |k: i32| {
+        let u = f64::from(k) / f64::from(n);
+        u.powi(d - 1) * planck(x * u)
+    };
+    let inner: f64 = (1..n).map(|k| if k % 2 == 1 { 4. * f(k) } else { 2. * f(k) }).sum();
+    f64::from(d) * (f(0) + inner + f(n)) / (3. * f64::from(n))
+}
+
+/// Molar energy (J/mol), heat capacity and entropy above that at 300 K (both J/(mol K)).
+pub fn body(kind: Body, t: f64, dim: Dimension) -> Output {
+    require(bounded(t, 50., 1200.), "outside the range of the bodies")?;
+    let d = 2. * dim.half_d();
+    let rest = |x: f64| -(-(-x).exp_m1()).ln();
+    match kind {
+        Body::Monatomic => {
+            let c = dim.half_d() * R;
+            finite([c * t, c, c * (t / 300.).ln()])
+        }
+        Body::Nitrogen => {
+            let (c, v) = ((d - 0.5) * R, 3352.);
+            let x = v / t;
+            let vibration = |x: f64| planck(x) + rest(x);
+            finite([
+                c * t + R * t * planck(x),
+                c + R * planck(x).powi(2) * x.exp(),
+                c * (t / 300.).ln() + R * (vibration(x) - vibration(v / 300.)),
+            ])
+        }
+        Body::Copper => {
+            let whole = d as i32;
+            let entropy = |x: f64| (d + 1.) * debye(whole, x) + d * rest(x);
+            let x = 343. / t;
+            finite([
+                d * R * t * debye(whole, x),
+                d * R * ((d + 1.) * debye(whole, x) - d * planck(x)),
+                R * (entropy(x) - entropy(343. / 300.)),
+            ])
+        }
+    }
+}

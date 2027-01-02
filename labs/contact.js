@@ -141,7 +141,7 @@ function simulated(f) {
   const words = [0,1].map(side => { const { name, T } = named(f,side), x = side ? 365 : 145;
     return label(x,19,name,tone[side],20)+label(x,45,T,ink,24)+(hands[side] ? `<g transform="translate(${x-centres[side]} 30)">${tools(side,hands[side])}</g>` : ""); }).join("");
   return faces+`<g class="link" style="cursor:pointer"><title>${f.joined ? "Hold the wall still" : "Let go of the wall"}</title><rect x="235" y="52" width="40" height="206" fill="transparent"/></g>`
-    + `<g pointer-events="none">${atoms}</g>`+words+label(255,293,f.joined ? "The wall passes on energy" : "The wall is held still",soft,18);
+    + `<g pointer-events="none">${atoms}</g>`+words+label(255,293,f.joined ? "Wall free to move" : "Wall held still",soft,18);
 }
 
 export function describe(f) {

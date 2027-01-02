@@ -363,6 +363,8 @@ function present(plots, showPlot) {
   $(".balance span").textContent = "ΔU = Q − W";
   $(".numbers p").textContent = "Heat in and work done by the gas are positive.";
   $("#related").hidden = !motor;
+  // With buttons to hold under the picture, the way back stands with the other buttons for the view.
+  (demo.holds ? $("#rotate") : $("#brush-ring")).after($("#orbit-tools"));
   view(showPlot);
   time.min = 0;
   time.max = run.recording ? 0 : run.end;

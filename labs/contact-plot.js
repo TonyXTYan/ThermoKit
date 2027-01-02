@@ -23,10 +23,10 @@ function time(f) {
   if (hi-lo<300) hi = lo+300;
   const step = nice((end-from)/unit/5), value = hidden ? "Hidden until measured" : f.eq ? `${f.probe.at==="off" ? "Both" : "All three"} meet at ${f.eq.toFixed(1)} K` : "Apart";
   const { x, y, grid, curve, dot } = axes({ x:[from/unit,end/unit], y:[lo,hi], xticks:ticks(from/unit,end/unit,step), yticks:ticks(lo,hi,nice((hi-lo)/4)),
-    xlabel:small ? "Time (box crossings of helium)" : `Time (${name})`, ylabel:"Temperature (K)", title:"Temperature", value:small && f.eq ? `Energy balance ${f.eq.toFixed(0)} K` : value });
+    xlabel:small ? "Time (box crossings of helium)" : `Time (${name})`, ylabel:"Temperature (K)", title:"Temperature", value:small && f.eq && !hidden ? `Shared out: ${f.eq.toFixed(0)} K` : value });
   const colour = { a:hot, b:cold, p:ink }, wide = { a:3, b:3, p:1.8 }, drawn = [...keys].reverse();
   const since = f.since!==null && f.since>from ? stroke(`M${x(f.since/unit)} 40V258`,soft,1.3,"none",'stroke-dasharray="3 4"')+label(x(f.since/unit)+5,54,"joined",soft,14,"start") : "";
-  const goal = small && f.eq ? stroke(`M79 ${y(f.eq)}H489`,soft,1.3,"none",dashed) : "";
+  const goal = small && f.eq && !hidden ? stroke(`M79 ${y(f.eq)}H489`,soft,1.3,"none",dashed) : "";
   return grid+since+goal
     + drawn.map(k => curve(ahead.map(r => [r[0]/unit,r[["real","a","b","p"].indexOf(k)]]),colour[k],1.7,dashed+' opacity=".7"')).join("")
     + drawn.map(k => curve(rows.map(s => [s.real/unit,s[k]]),colour[k],wide[k])).join("")

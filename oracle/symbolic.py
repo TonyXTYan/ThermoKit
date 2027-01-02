@@ -133,6 +133,47 @@ def thermal_contact():
     check(lab, "planar entropy gain", gain.subs(plane) - ratio*gain)
 
 
+def contact_in_time():
+    lab = "temperature"
+    Ca, Cb, G, t, a, b, T = s.symbols("Ca Cb G t a b T", positive=True)
+    # The link carries G (Ta - Tb). The difference dies away with one time constant.
+    fall = s.exp(-G*(Ca+Cb)*t/(Ca*Cb))
+    end = (Ca*a+Cb*b)/(Ca+Cb)
+    ta, tb = end + Cb*(a-b)*fall/(Ca+Cb), end - Ca*(a-b)*fall/(Ca+Cb)
+    check(lab, "heat out of A", Ca*ta.diff(t) + G*(ta-tb))
+    check(lab, "heat into B", Cb*tb.diff(t) - G*(ta-tb))
+    check(lab, "start", (ta-a).subs(t, 0)**2 + (tb-b).subs(t, 0)**2)
+    made = Ca*s.log(ta/a) + Cb*s.log(tb/b)
+    check(lab, "entropy made in time", made.diff(t) - G*(ta-tb)**2/(ta*tb))
+
+    # Nitrogen turns about two axes in space and one in the plane, and vibrates.
+    R, V, d = s.symbols("R V d", positive=True)
+    x = V/T
+    U = (d-s.Rational(1, 2))*R*T + R*V/(s.exp(x)-1)
+    S = (d-s.Rational(1, 2))*R*s.log(T) + R*(x/(s.exp(x)-1) - s.log(1-s.exp(-x)))
+    check(lab, "nitrogen heat capacity", U.diff(T) - (d-s.Rational(1, 2))*R - R*x**2*s.exp(x)/(s.exp(x)-1)**2)
+    check(lab, "nitrogen entropy", T*S.diff(T) - U.diff(T))
+    # Debye's function D has the derivative d (1/(e^y - 1) - D/y) in d dimensions.
+    D = s.Function("D")
+    y = s.symbols("y", positive=True)
+    slope = d*(1/(s.exp(y)-1) - D(y)/y)
+    U, S = d*R*D(y)/y, R*((d+1)*D(y) - d*s.log(1-s.exp(-y)))
+    heat = d*R*((d+1)*D(y) - d*y/(s.exp(y)-1))
+    def warm(f):  # d/dT at y = V/T, in units of 1/V
+        return -y**2*f.diff(y).subs(D(y).diff(y), slope)
+    check(lab, "Debye heat capacity", s.expand(warm(U) - heat))
+    check(lab, "Debye entropy", s.expand(warm(S)/y - heat))
+
+    # A head-on collision of an atom with one of another mass.
+    m, w, u, v = s.symbols("m w u v", positive=True)
+    after = ((m-w)*u + 2*w*v)/(m+w)
+    other = ((w-m)*v + 2*m*u)/(m+w)
+    check(lab, "collision momentum", m*(u-after) + w*(v-other))
+    check(lab, "collision energy", m*(u**2-after**2) + w*(v**2-other**2))
+    given = m*(u**2-after**2)/2
+    check(lab, "collision transfer", given - 4*m*w/(m+w)**2*(m*u**2/2-w*v**2/2) + 2*m*w*(m-w)*u*v/(m+w)**2)
+
+
 def reservoirs():
     # H > C > 0, positive entropy transfer ds, two fixed-temperature baths.
     H, C, ds, generated, q_in = s.symbols("H C ds Sgen Qin", positive=True)
@@ -675,6 +716,7 @@ def main():
     gas_equations()
     distributions()
     thermal_contact()
+    contact_in_time()
     reservoirs()
     piston_engines()
     stirling()

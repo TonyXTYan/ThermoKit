@@ -260,10 +260,10 @@ export function heatFlow(params, { random }) {
       // The bodies that touch settle at one temperature. What stands alone stays as it is.
       const list = [{ key:keys[0], n:n[0], U:s.U[0] },{ key:keys[1], n:n[1], U:s.U[1] }];
       const at = small || s.probe==="off" ? undefined : reading;
-      const eq = s.joined ? common(list,dims,at) : undefined;
+      const eq = !s.joined ? undefined : small ? box.level : common(list,dims,at);
       return { t:this.t, real:s.real, lapse:lapse(), dims, small, a, b, joined:s.joined, link:s.link, G, q:s.q, taken:s.taken, made:s.made, changed:s.changed, since:s.since,
         flow:small ? undefined : G && flow(G,a.T,b.T), eq, still:s.joined && !small && Math.abs(a.T-b.T)<.05, probe:{ at:small ? "off" : s.probe, T:reading }, way:[...s.way], mark:[...s.mark], Us:[...s.U], trace:[...trace],
-        ...(small && { places:box.places(), count:box.count, wall:true, energy:box.energy }), };
+        ...(small && { places:box.places(), count:box.count, total:box.energy*unit[0] }), };
     },
   };
 }

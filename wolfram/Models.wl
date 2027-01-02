@@ -31,6 +31,29 @@ contact[ta_, tb_, na_, nb_, f_, dim_] := Module[{row = {ta,tb,na,nb,f,dim}, eq, 
   {a, b, dim gasR (na Log[a/ta] + nb Log[b/tb])/2}
 ]
 
+(* The same gases after a time, joined by a link of g watts per kelvin. *)
+contactInTime[ta_, tb_, na_, nb_, g_, time_, dim_] := Module[{ca,cb},
+  If[!MemberQ[{2,3}, dim], Return[$Failed]];
+  {ca,cb} = dim gasR {na,nb}/2;
+  contact[ta,tb,na,nb,1-Exp[-time g (ca+cb)/(ca cb)],dim]]
+
+(* Molar energy, heat capacity and entropy above that at 300 K, at a fixed volume: 0 for a
+   monatomic gas, 1 for nitrogen with one vibration of 3352 K and 2 for copper, which is
+   Debye's solid of 343 K. The sums are Debye's integral term by term. *)
+debyeIntegral[d_, x_] := Module[{last = Ceiling[90/x]},
+  d! Zeta[d+1] + x^d Log[1-Exp[-x]] -
+    Sum[Exp[-k x] Sum[d!/(d-j)! x^(d-j)/k^(j+1), {j,1,d}], {k,1,last}]]
+body[kind_, t_, d_] := Module[{x, c, y, debye, s},
+  If[!MemberQ[{0,1,2}, kind] || !MemberQ[{2,3}, d] || TrueQ[t < 50 || t > 1200], Return[$Failed]];
+  If[kind == 0, Return[d gasR {t, 1, Log[t/300]}/2]];
+  If[kind == 1,
+    c = d-1/2; x = 3352/t; s[y_] := y/(Exp[y]-1) - Log[1-Exp[-y]];
+    Return[gasR {c t + 3352/(Exp[x]-1), c + x^2 Exp[x]/(Exp[x]-1)^2, c Log[t/300] + s[x]-s[3352/300]}]];
+  debye[y_] := d debyeIntegral[d,y]/y^d;
+  s[y_] := (d+1) debye[y] - d Log[1-Exp[-y]];
+  x = N[Rationalize[343/t,0],60];
+  N[gasR {d t debye[x], d ((d+1) debye[x] - d x/(Exp[x]-1)), s[x]-s[N[343/300,60]]},40]]
+
 routes[n_, t_, dim_, pr_, vr_] := Module[{pv, du},
   pv = n gasR t;
   du = dim pv (pr vr-1)/2;
@@ -411,12 +434,12 @@ byHand[start_,size_,last_,end_,dim_,a_,b_] := Module[{cv,middle,apart},
   middle = start ((size-b)/(last-b))^(2/dim);
   {cv (end-middle), cv (start-middle)-apart, cv (end-start)+apart}];
 LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
-  If[id < 1 || id > 33, Return[$Failed]];
+  If[id < 1 || id > 35, Return[$Failed]];
   (* The original five-argument contact model is three-dimensional. *)
   If[id == 15 && Length[input] == 5, Return[LabResult[15,Append[input,3]]]];
   If[id == 15 && Length[input] == 7 && Take[input,-2] == {0,0},
     Return[LabResult[15,Take[input,5]]]];
-  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7}[[id]]},
+  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,7,3}[[id]]},
     If[Length[input] < n || Length[input] > 7 ||
        !And @@ (TrueQ[# == 0] & /@ Drop[input,n]), Return[$Failed]]];
   {a,b,c,d,e,f,g} = PadRight[input,7];
@@ -446,6 +469,7 @@ LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
     29, smallEngine[syringeSpaces[N[c Degree]],a,b,d,e],
     30|31|32, drivenEngine[id-29,{a,b,c,d,e,f,g}],
     33, byHand[a,b,c,d,e,f,g],
+    34, contactInTime[a,b,c,d,e,f,g], 35, body[a,b,c],
     _, $Failed]
 ]
 End[]

@@ -127,6 +127,8 @@ export function atoms(gases, dims, random) {
     temperature(side) { const [from,to] = of[side]; return kelvin*2*kinetic(from,to)/(dims*(to-from)); },
     /** Everything that is conserved while nobody touches it, in k_B times 300 K. */
     get energy() { return kinetic(0,n)+(joined ? kinetic(n,all) : 0)+potential; },
+    /** The temperature at which everything that moves has its share of the energy. An atom of the wall has two shares, for its speed and for its springs. */
+    get level() { return kelvin*2*this.energy/(dims*(n+(joined ? 2*w : 0))); },
     get joined() { return joined; },
     /** Let go of the atoms of the wall, or hold them. They start with the energy that the two gases will share. */
     join(on) {

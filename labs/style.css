@@ -399,7 +399,7 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   #drive button { font-size:12px }
   .transport .buttons:has(#drive:not([hidden])) .camera-controls { width:100%; justify-content:center }
   .stage { gap:5px }
-  .show-plot .camera-controls>:is(#projection,#rotate) { display:none }
+  main:not(.contact) .show-plot .camera-controls>:is(#projection,#rotate) { display:none }
 }
 @media(max-width:370px) {
   #projection button,#rotate,#drive button { padding-inline:4px; font-size:12px }
@@ -671,7 +671,6 @@ dl>div:has(.switch) { position:relative }
 .contact #stat-actions button:not(:only-child) { background:var(--paper); color:var(--ink); border-color:var(--edge); min-width:0 }
 .contact #stat-actions button:not(:only-child):hover { border-color:var(--ink) }
 .contact #caption { min-height:20px; text-align:center }
-.contact #orbit-tools { position:absolute; right:0; top:-4px }
 .contact #orbit-tools span { display:none }
 .contact .first .hint { left:0; transform:none }
 .contact .first .hint::after { left:64px }

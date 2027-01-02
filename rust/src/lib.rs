@@ -128,6 +128,16 @@ pub fn evaluate(id: u32, p: [f64; 7]) -> Output {
             driven_engine::opening(drive, given)
         }
         33 => gas::by_hand(a, b, c, d, dim(e)?, f, g),
+        34 => gas::contact_in_time(a, b, c, d, e, f, dim(g)?),
+        35 => {
+            let body = match a {
+                0.0 => gas::Body::Monatomic,
+                1.0 => gas::Body::Nitrogen,
+                2.0 => gas::Body::Copper,
+                _ => return Err("unknown body"),
+            };
+            gas::body(body, b, dim(c)?)
+        }
         _ => Err("unknown model id"),
     }
 }
