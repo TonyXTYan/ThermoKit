@@ -195,7 +195,8 @@ def check_temperature(page, address, phone=False):
         seen.add(spins_down())
     assert min(seen) > 40 and len(seen) > 1, seen
     press("#stat-actions button")
-    page.wait_for_function("Number(document.querySelector('#time').value)>1")
+    joined = float(page.input_value("#time"))
+    page.wait_for_function("from => Number(document.querySelector('#time').value)>from+1", arg=joined)
     press("#play")
     assert float(re.search(r"([0-9.]+) K", page.inner_text("#readings")).group(1)) > 602
     press("#stat-presets button:first-child")
