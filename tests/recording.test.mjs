@@ -177,3 +177,30 @@ test("a tool that misses every atom leaves no old future behind",()=>{
     run.close();
   }
 });
+
+test("a link to a changed state goes on with the same chances",()=>{
+  const demo = experiments.find(d=>d.name==="temperature");
+  const run = newRun(demo,{mb:"magnets",joined:"on"});
+  run.advance(5);
+  run.recording.touch({pulse:1});
+  run.seek(run.t);
+  const options = new URLSearchParams();
+  run.recording.write(options);
+  assert.ok(options.has("edited"));
+  const other = galleryRun(demo,run.params,{seed:seed+1});
+  other.recording.open(new URLSearchParams(options.toString()));
+  other.seek(other.t);
+  for (let k=0;k<4;k++) {
+    assert.deepEqual(other.frame.b.spins.down,run.frame.b.spins.down);
+    run.advance(1); other.advance(1);
+  }
+  // A link from before, or a broken one, still opens.
+  for (const next of [undefined,-1,"x"]) {
+    const old = JSON.parse(options.get("edited"));
+    const again = galleryRun(demo,run.params,{seed});
+    again.recording.open(new URLSearchParams({edited:JSON.stringify({...old,next})}));
+    assert.equal(again.recording.head,5);
+    again.close();
+  }
+  run.close(); other.close();
+});

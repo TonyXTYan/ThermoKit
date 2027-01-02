@@ -54,8 +54,9 @@ function recorder(demo, params, seed) {
     checkpoints = [mark()];
   }
 
+  const cursor = x => Number.isInteger(x) && x>=0 && x<=0xffffffff;
   function load({data,state}) {
-    if (!Number.isInteger(state) || state<0 || state>0xffffffff || !sim.load(data)) return false;
+    if (!cursor(state) || !sim.load(data)) return false;
     rng.restore(state);
     return true;
   }
@@ -149,8 +150,8 @@ function recorder(demo, params, seed) {
     write(options) {
       const kept = sim.keep?.();
       if (kept) {
-        // Nothing but the whole state brings back a gas changed by hand.
-        const whole = JSON.stringify(kept);
+        // Nothing but the whole state brings back a gas changed by hand. `next` is where chance goes on.
+        const whole = JSON.stringify({...kept,next:rng.state});
         if (whole.length<=32768) options.set("edited",whole);
         return;
       }
@@ -165,7 +166,13 @@ function recorder(demo, params, seed) {
     open(options) {
       const edited = options.get("edited");
       if (edited && edited.length<=32768 && sim.revive) {
-        try { if (sim.revive(JSON.parse(edited))) return restart(); } catch { /* Ignore malformed data. */ }
+        try {
+          const {next,...state} = JSON.parse(edited);
+          if (sim.revive(state)) {
+            if (cursor(next)) rng.restore(next);
+            return restart();
+          }
+        } catch { /* Ignore malformed data. */ }
       }
       // Bound work for arbitrary URLs. A generated link names the checkpoint
       // at most one stride before the oldest accessible sample.

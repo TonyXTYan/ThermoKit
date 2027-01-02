@@ -270,3 +270,11 @@ test("the energies of the moving atoms, their changes and the heat out of A add 
     near(f.q,f.a.hand-f.a.gained,1e-6);
   }
 });
+
+test("amounts between whole atoms leave no energy in a wall that is held", () => {
+  for (const [na,nb] of [[.55,2],[1.01,.777],[3.987,2.02]]) for (const dim of ["2","3"]) {
+    const f = sim({ how:"atoms", joined:"off", na, nb, dim }).frame();
+    near(f.total,f.a.U+f.b.U,1e-9*f.total);
+    near(f.a.n,na,1/60); near(f.b.n,nb,1/60);
+  }
+});

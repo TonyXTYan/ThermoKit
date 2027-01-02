@@ -12037,14 +12037,16 @@ const micro = p => p.how==="atoms" && monatomic(p);
 const flight = (v, dims) => v/Math.sqrt(dims)/540;
 
 function heatFlow(params, { random }) {
-  const dims = +params.dim, small = micro(params), keys = [params.ma,params.mb], n = [params.na,params.nb];
+  const dims = +params.dim, small = micro(params), keys = [params.ma,params.mb];
+  // Simulated atoms are whole ones, so that both gases and the wall count energy in one unit.
+  const n = [params.na,params.nb].map(n => small ? Math.max(1,Math.round(perMole*n))/perMole : n);
   // Two temperatures that nobody knows yet. One pair in three is equal.
   const pick = () => 200+10*Math.floor(66*random());
   let T0 = [params.ta,params.tb];
   if (params.show==="hidden") { const a = pick(), b = pick(); T0 = [a,random()<1/3 ? a : b]; }
   const box = small && atoms(keys.map((key,i) => ({ mass:substances[key].mass/substances.helium.mass, count:Math.round(perMole*n[i]), T:T0[i] })),dims,random);
-  // The energy unit of the atoms in J for each body, which has more moles than atoms here.
-  const unit = small && n.map((n,i) => n*R*kelvin/box.count[i]);
+  // The energy unit of the atoms in J, which stand for many more.
+  const unit = R*kelvin/perMole;
   const first = T0.map((T,i) => n[i]*energy(keys[i],T,dims)), spins = keys.some(isSpins);
   const s = { U:[...first], Ut:thermometer.C*thermometer.start, q:0, taken:0, made:0, hand:[0,0], gone:0, pulsed:0, real:0, way:[0,0],
     joined:params.joined==="on", link:params.link, probe:params.probe, seen:[null,null], since:null, met:null, changed:false };
@@ -12201,7 +12203,7 @@ function heatFlow(params, { random }) {
         for (let k=0;k<one.down.length;k++) { one.down[k] ^= 1; one.at[k] = this.t; }
       } else {
         const { T:Tt, G, after } = tools[tool];
-        if (small) box.strike(who,Tt,1-Math.exp(-dt/after),hottest).forEach((e,i) => { got[i] = e*unit[i]; });
+        if (small) box.strike(who,Tt,1-Math.exp(-dt/after),hottest).forEach((e,i) => { got[i] = e*unit; });
         else {
           const key = keys[side], now = T[side];
           if (isSpins(key)) {
@@ -12291,7 +12293,7 @@ function heatFlow(params, { random }) {
       const eq = !s.joined ? undefined : small ? box.level : common(list,dims,at);
       return { t:this.t, real:s.real, lapse:lapse(), dims, small, a, b, joined:s.joined, link:s.link, G, q:small ? s.hand[0]-a.gained : s.q, met:s.met ?? { a:1/T0[0], b:1/T0[1], even:T0[0]===T0[1] }, taken:s.taken, made:s.made, changed:s.changed, since:s.since,
         spins, gone:s.gone, pulsed:s.pulsed, flow:small ? undefined : G && flowOf(G,a.T,b.T,spins), eq, still:s.joined && !small && (spins ? Math.abs(1/a.T-1/b.T)<5e-7 : Math.abs(a.T-b.T)<.05), probe:{ at:small ? "off" : s.probe, T:reading }, way:[...s.way], mark:[...s.mark], Us:[...s.U], trace:[...trace],
-        ...(small && { places:box.places(), count:box.count, total:box.energy*unit[0], lone:{ ...lone, ones } }), };
+        ...(small && { places:box.places(), count:box.count, total:box.energy*unit, lone:{ ...lone, ones } }), };
     },
   };
 }
@@ -19354,8 +19356,9 @@ function recorder(demo, params, seed) {
     checkpoints = [mark()];
   }
 
+  const cursor = x => Number.isInteger(x) && x>=0 && x<=0xffffffff;
   function load({data,state}) {
-    if (!Number.isInteger(state) || state<0 || state>0xffffffff || !sim.load(data)) return false;
+    if (!cursor(state) || !sim.load(data)) return false;
     rng.restore(state);
     return true;
   }
@@ -19449,8 +19452,8 @@ function recorder(demo, params, seed) {
     write(options) {
       const kept = sim.keep?.();
       if (kept) {
-        // Nothing but the whole state brings back a gas changed by hand.
-        const whole = JSON.stringify(kept);
+        // Nothing but the whole state brings back a gas changed by hand. `next` is where chance goes on.
+        const whole = JSON.stringify({...kept,next:rng.state});
         if (whole.length<=32768) options.set("edited",whole);
         return;
       }
@@ -19465,7 +19468,13 @@ function recorder(demo, params, seed) {
     open(options) {
       const edited = options.get("edited");
       if (edited && edited.length<=32768 && sim.revive) {
-        try { if (sim.revive(JSON.parse(edited))) return restart(); } catch { /* Ignore malformed data. */ }
+        try {
+          const {next,...state} = JSON.parse(edited);
+          if (sim.revive(state)) {
+            if (cursor(next)) rng.restore(next);
+            return restart();
+          }
+        } catch { /* Ignore malformed data. */ }
       }
       // Bound work for arbitrary URLs. A generated link names the checkpoint
       // at most one stride before the oldest accessible sample.
