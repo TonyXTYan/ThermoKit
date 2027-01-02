@@ -69,6 +69,7 @@ export function statSync({demo,params},plot) {
   for (const [k,spec] of Object.entries(demo.params)) {
     const field = $("#stat-"+k);
     const wrapper = field.closest(".control");
+    // `when` may also ask which plot is open.
     wrapper.hidden = !!spec.when && !spec.when(params,plot);
     const disabled = !!spec.off?.(params);
     if (spec.options) {
