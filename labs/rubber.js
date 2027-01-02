@@ -103,7 +103,7 @@ export const rubber = define({
   speeds:{ now:1, choices:[.25,1,5,20], names:["¼×","1×","5×","20×"], least:.05, most:30, says:x=>x===1 ? "Real time, but for the links" : x<1 ? `${+(1/x).toPrecision(2)} times slower than real time` : `${x} times faster than real time` },
   clock:{ end:120, step:.1, smooth:true, pace:()=>1, unit:"s" },
   simulate:rubberRun,
-  plots:["pull","links","time","entropy"], plotLabels:["Pull","Links","Temperature","Entropy"], stageLabel:"Band",
+  plots:["pull","links","time","entropy"], plotLabels:["Force","Links","Temperature","Entropy"], stageLabel:"Band",
   pictures:{ stage:f=>fridge(f.params) ? fridgeStage(ready(f)) : bandStage(ready(f)), chart:(f,key)=>({ links:linksPlot, time:timePlot, entropy:entropyPlot })[key]?.(f) ?? pullPlot(f) },
   grabs(surface,plot,x,y,p,frame) {
     if (!single(p)) return null;
@@ -129,7 +129,7 @@ export const rubber = define({
       substitution:fixed(band.nk/band.volume*T/1e3,0)+" kPa × "+fixed(1e6*band.area)+" mm² × "+fixed(y/(3*share),2)+" × "+fixed(l-1/(l*l),2)+" ≈ "+fixed(F)+" N",
       rows, caption:doing,
       legend:plot==="links" ? [["Theory",hot],["This chain",cold],["At rest",soft]] : plot==="time" ? on ? [["Box",cold],["Outlined band",hot],["Room",soft]] : [["Band",hot],["Air",soft]]
-        : plot==="entropy" ? [[on ? "Last turn" : "Last minute",ink],["Room",hot],...(on ? [["Box",cold]] : []),["Fixed length",soft]] : [["Now",hot],[T<320 ? "At 380 K" : "At 260 K",T<320 ? hot : cold],["Springs for chains",soft]],
+        : plot==="entropy" ? [[on ? "Last turn" : "Last minute",ink],["Room",hot],...(on ? [["Box",cold]] : []),["Fixed length",soft]] : [["Now",hot],[T<320 ? "At 380 K, dotted" : "At 260 K, dotted",T<320 ? hot : cold],["Springs for chains, dashed",soft]],
       note:{ pull:"The warmer the band, the harder it pulls at one length. The dashed grey curve is for chains that never run out, a fair guess up to about "+fixed(.45*Math.sqrt(3*band.N))+" times. The shaded area is the work of a slow pull.",
         links:"Every direction is as likely as any other, but the ends are held apart. That alone tilts the links. Heat makes them wander faster and changes nothing in this plot.",
         time:on ? "The outlined band warms while it is stretched and cools while it shortens. The box follows slowly." : "A quick pull leaves no time for heat to get out. Then the band comes back to the temperature of the air.",

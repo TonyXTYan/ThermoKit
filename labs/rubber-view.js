@@ -100,7 +100,7 @@ export function bandStage(f) {
   const film = f.film*band.around*Math.sqrt(l)*(T-room), middle = (hook.y+end)/2, reach = Math.min(40,(end-hook.y)/2-8);
   const sides = [-1,1].flatMap(way=>[-.8,0,.8].map(u=>[hook.x+way*13,middle+u*Math.max(4,reach),way]));
   const arrow = 10+2.1*Math.sqrt(F*12), from = end+(held ? 9 : 0);
-  const grip = held ? (params.hold==="weight" ? weight(end,params.load) : "")+`<circle class="grip" cx="${hook.x}" cy="${round(end+(params.hold==="weight" ? 0 : 5))}" r="8" fill="var(--paper)" stroke="${ink}" stroke-width="3"/>`
+  const grip = held ? (params.hold==="weight" ? weight(end,params.load) : "")+`<circle class="grip" role="img" aria-label="Ring to pull" cx="${hook.x}" cy="${round(end+(params.hold==="weight" ? 0 : 5))}" r="8" fill="var(--paper)" stroke="${ink}" stroke-width="3"/>`
     +(params.hold==="length" && F>.05 ? stroke(`M${hook.x} ${round(from+5)}v${round(Math.min(arrow,300-from-5))}m-6 -8l6 8l6 -8`,ink,2.6) : "") : weight(end,params.load);
   const side = hook.x+44, at = Math.max(70,Math.min(250,middle));
   return stroke(`M46 ${hook.y-9}H130`,soft,5)+stroke(`M${hook.x} ${hook.y-8}v4`,ink,4)+ruler(f.top)
@@ -108,7 +108,7 @@ export function bandStage(f) {
     +label(side,at-8,fixed(T)+" K",ink,18,"start")+label(side,at+11,Math.abs(T-room)<.05 ? "as the air" : fixed(Math.abs(T-room))+(T>room ? " K more" : " K less"),Math.abs(T-room)<.05 ? soft : T>room ? hot : cold,15,"start")+label(side,at+30,fixed(F)+" N",ink,15,"start")
     +(f.untried && !held ? label(hook.x,round(Math.min(300,end+58)),"Pull it down",hot,14) : params.hold==="length" && params.auto==="on" ? label(hook.x+44,round(Math.min(296,Math.max(at+52,end+9))),"Drag the",hot,14,"start")+label(hook.x+44,round(Math.min(296,Math.max(at+52,end+9)))+15,"ring",hot,14,"start") : "")
     +lens(f,[206,10,292,292])
-    +label(220,33,"One chain, "+band.N+" links",ink,16,"start")+label(484,33,fixed(100*f.share,0)+"% of its length",soft,15,"end")
+    +label(220,33,"One chain, "+band.N+" links",ink,16,"start")+label(484,33,fixed(100*f.share,0)+"% straight",soft,15,"end")
     +label(220,291,"Shapes left",soft,15,"start")+label(484,291,oneIn(f.lost),hot,17,"end");
 }
 

@@ -10381,16 +10381,15 @@ class Chain {
     for (let i=0;i<n;i++) at.push(at[i].map((v,k)=>v+u[3*i+k]));
     return at;
   }
-  save() { return { u:Array.from(this.u,v=>+v.toFixed(7)), seen:Array.from(this.seen,v=>+v.toFixed(7)), due:this.due, share:this.share }; }
+  save() { return { u:[...this.u], seen:[...this.seen], due:this.due, share:this.share }; }
   load(data) {
     const fine = (list,n) => Array.isArray(list) && list.length===n && list.every(v=>Number.isFinite(v) && Math.abs(v)<=1.001);
     if (!data || !fine(data.u,3*this.n) || !fine(data.seen,bins) || !(data.due>=0 && data.due<1) || !(data.share>0 && data.share<1)) return false;
-    for (let i=0;i<data.u.length;i+=3) if (!(Math.hypot(data.u[i],data.u[i+1],data.u[i+2])>.99)) return false;
+    for (let i=0;i<data.u.length;i+=3) if (!(Math.hypot(data.u[i],data.u[i+1],data.u[i+2])>.999999)) return false;
     this.u.set(data.u);
-    for (let i=0;i<data.u.length;i+=3) { const m = Math.hypot(data.u[i],data.u[i+1],data.u[i+2]); for (let k=0;k<3;k++) this.u[i+k] /= m; }
     this.seen.set(data.seen);
     this.due = data.due;
-    this.hold(data.share);
+    this.share = data.share;
     return true;
   }
 }
@@ -10710,7 +10709,7 @@ function bandStage(f) {
   const film = f.film*band.around*Math.sqrt(l)*(T-room), middle = (hook.y+end)/2, reach = Math.min(40,(end-hook.y)/2-8);
   const sides = [-1,1].flatMap(way=>[-.8,0,.8].map(u=>[hook.x+way*13,middle+u*Math.max(4,reach),way]));
   const arrow = 10+2.1*Math.sqrt(F*12), from = end+(held ? 9 : 0);
-  const grip = held ? (params.hold==="weight" ? weight(end,params.load) : "")+`<circle class="grip" cx="${hook.x}" cy="${round(end+(params.hold==="weight" ? 0 : 5))}" r="8" fill="var(--paper)" stroke="${ink}" stroke-width="3"/>`
+  const grip = held ? (params.hold==="weight" ? weight(end,params.load) : "")+`<circle class="grip" role="img" aria-label="Ring to pull" cx="${hook.x}" cy="${round(end+(params.hold==="weight" ? 0 : 5))}" r="8" fill="var(--paper)" stroke="${ink}" stroke-width="3"/>`
     +(params.hold==="length" && F>.05 ? stroke(`M${hook.x} ${round(from+5)}v${round(Math.min(arrow,300-from-5))}m-6 -8l6 8l6 -8`,ink,2.6) : "") : weight(end,params.load);
   const side = hook.x+44, at = Math.max(70,Math.min(250,middle));
   return stroke(`M46 ${hook.y-9}H130`,soft,5)+stroke(`M${hook.x} ${hook.y-8}v4`,ink,4)+ruler(f.top)
@@ -10718,7 +10717,7 @@ function bandStage(f) {
     +label(side,at-8,fixed(T)+" K",ink,18,"start")+label(side,at+11,Math.abs(T-room)<.05 ? "as the air" : fixed(Math.abs(T-room))+(T>room ? " K more" : " K less"),Math.abs(T-room)<.05 ? soft : T>room ? hot : cold,15,"start")+label(side,at+30,fixed(F)+" N",ink,15,"start")
     +(f.untried && !held ? label(hook.x,round(Math.min(300,end+58)),"Pull it down",hot,14) : params.hold==="length" && params.auto==="on" ? label(hook.x+44,round(Math.min(296,Math.max(at+52,end+9))),"Drag the",hot,14,"start")+label(hook.x+44,round(Math.min(296,Math.max(at+52,end+9)))+15,"ring",hot,14,"start") : "")
     +lens(f,[206,10,292,292])
-    +label(220,33,"One chain, "+band.N+" links",ink,16,"start")+label(484,33,fixed(100*f.share,0)+"% of its length",soft,15,"end")
+    +label(220,33,"One chain, "+band.N+" links",ink,16,"start")+label(484,33,fixed(100*f.share,0)+"% straight",soft,15,"end")
     +label(220,291,"Shapes left",soft,15,"start")+label(484,291,oneIn(f.lost),hot,17,"end");
 }
 
@@ -10859,7 +10858,7 @@ const rubber = define({
   speeds:{ now:1, choices:[.25,1,5,20], names:["¼×","1×","5×","20×"], least:.05, most:30, says:x=>x===1 ? "Real time, but for the links" : x<1 ? `${+(1/x).toPrecision(2)} times slower than real time` : `${x} times faster than real time` },
   clock:{ end:120, step:.1, smooth:true, pace:()=>1, unit:"s" },
   simulate:rubberRun,
-  plots:["pull","links","time","entropy"], plotLabels:["Pull","Links","Temperature","Entropy"], stageLabel:"Band",
+  plots:["pull","links","time","entropy"], plotLabels:["Force","Links","Temperature","Entropy"], stageLabel:"Band",
   pictures:{ stage:f=>fridge(f.params) ? fridgeStage(ready(f)) : bandStage(ready(f)), chart:(f,key)=>({ links:linksPlot, time:timePlot, entropy:entropyPlot })[key]?.(f) ?? pullPlot(f) },
   grabs(surface,plot,x,y,p,frame) {
     if (!single(p)) return null;
@@ -10885,7 +10884,7 @@ const rubber = define({
       substitution:fixed(band.nk/band.volume*T/1e3,0)+" kPa × "+fixed(1e6*band.area)+" mm² × "+fixed(y/(3*share),2)+" × "+fixed(l-1/(l*l),2)+" ≈ "+fixed(F)+" N",
       rows, caption:doing,
       legend:plot==="links" ? [["Theory",hot],["This chain",cold],["At rest",soft]] : plot==="time" ? on ? [["Box",cold],["Outlined band",hot],["Room",soft]] : [["Band",hot],["Air",soft]]
-        : plot==="entropy" ? [[on ? "Last turn" : "Last minute",ink],["Room",hot],...(on ? [["Box",cold]] : []),["Fixed length",soft]] : [["Now",hot],[T<320 ? "At 380 K" : "At 260 K",T<320 ? hot : cold],["Springs for chains",soft]],
+        : plot==="entropy" ? [[on ? "Last turn" : "Last minute",ink],["Room",hot],...(on ? [["Box",cold]] : []),["Fixed length",soft]] : [["Now",hot],[T<320 ? "At 380 K, dotted" : "At 260 K, dotted",T<320 ? hot : cold],["Springs for chains, dashed",soft]],
       note:{ pull:"The warmer the band, the harder it pulls at one length. The dashed grey curve is for chains that never run out, a fair guess up to about "+fixed(.45*Math.sqrt(3*band.N))+" times. The shaded area is the work of a slow pull.",
         links:"Every direction is as likely as any other, but the ends are held apart. That alone tilts the links. Heat makes them wander faster and changes nothing in this plot.",
         time:on ? "The outlined band warms while it is stretched and cools while it shortens. The box follows slowly." : "A quick pull leaves no time for heat to get out. Then the band comes back to the temperature of the air.",
