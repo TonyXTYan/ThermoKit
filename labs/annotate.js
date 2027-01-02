@@ -53,12 +53,12 @@ function stirlingNotes({path,gas,leg}, at) {
     in:energy("Heat in",e.heatIn,hot,at.source ?? at.hot), out:energy("Heat out",e.heatOut,cold,at.sink ?? at.cold),
     work:energy("Work done",e.work,ink,at.work), held:energy("Regenerator",e.held,ink,at.regenerator),
   };
-  const order = path.drive==="gamma" || path.drive==="pancake" ? ["held","work","in","out"] : ["out","work","in","held"];
+  const order = path.drive==="gamma" || path.drive==="pancake" ? ["held","work","in","out"] : path.swapped ? ["in","work","out","held"] : ["out","work","in","held"];
   // From the corner that is left, a line to the matrix would cross the engine.
   if (order.at(-1)==="held") turn.held.pop();
   const pick = (notes,order) => order.map(key => notes[key]);
   return {
-    volumes:pick(volumes,{gamma:["power","all","hot","cold"],pancake:["cold","power","hot","all"]}[path.drive] ?? ["cold","all","hot"]),
+    volumes:pick(volumes,{gamma:["power","all","hot","cold"],pancake:["cold","power","hot","all"]}[path.drive] ?? (path.swapped ? ["hot","all","cold"] : ["cold","all","hot"])),
     energy:pick(turn,order),
   };
 }

@@ -30,8 +30,10 @@ import { annotate, labelModes, labelSet, labelsAtFirst, frameOf } from "./annota
 import { explain } from "./help.js";
 import { handTools } from "./hand-tools.js";
 import { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } from "./keep.js";
-import { kickArrow, brakePad, handNote } from "./running-gear.js";
-import { RunningMap, settingKeys, impulseOf, gainOf, kicksNeeded, limits, scatter } from "../js/live-engine.js";
+import { kickArrow, brakePad, padPieces, handNote } from "./running-gear.js";
+import { Challenge, given, roundTime, steadyEfficiency } from "./challenge.js";
+import { Records, feats } from "./achievements.js";
+import { RunningMap, rolesOf, impulseOf, gainOf, kicksNeeded, limits, parked, scatter } from "../js/live-engine.js";
 import { energies } from "./energy-plot.js";
 import { acrossKeys, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } from "./live-plots.js";
 
@@ -333,7 +335,7 @@ function present(plots, showPlot) {
   projection();
   $("#drive").hidden = demo.name !== "stirling";
   // Only a running Stirling engine has these, and syncModel() shows them for it.
-  for (const id of ["physics-choice","kicker","stop-wheel","settle","span-choice","across-choice","potential-choice"]) $("#"+id).hidden = true;
+  for (const id of ["physics-choice","kicker","stop-wheel","settle","span-choice","across-choice","potential-choice","challenge","records"]) $("#"+id).hidden = true;
   $("#wheel-view").textContent = demo.name === "stirling" ? "Speed" : "Flywheel";
   $("#phases").hidden = !demo.phases && !motor;
   document.querySelectorAll("#phases button").forEach((b, i) => {
@@ -470,6 +472,11 @@ function syncControls() {
       choice.setAttribute("aria-pressed",choice.value === p.drive);
     }
     $("#lead-control label").textContent = p.drive === "syringes" ? "Hot piston lead" : "Displacer lead";
+    const swapped = run.frame.path.swapped;
+    $("#flame-control label").textContent = swapped ? "Front syringe, now cold" : "Hot syringe";
+    $("#shade-control label").textContent = swapped ? "Back syringe, now hot" : "Cold syringe";
+    for (const key of given) { const on = !!game && !game.over; $("#"+key).disabled = on; $("#"+key+"-control").classList.toggle("given",on); }
+    $("#challenge").hidden = $("#records").hidden = !run.frame.live;
     $("#line").textContent = p.drive === "syringes" ? "Two glass syringes, a tube with steel wool in it and a wheel. Heat one syringe and the air turns the crank." : p.drive === "pancake" ? "A hot drink can run this one. The wide displacer moves the air between the plates, and the small piston turns the wheel." : gamma ? "Both rods turn one flywheel. Drag it to compare the displacer and the power piston." : demo.line;
     $("#wheel-view").hidden = p.drive === "pistons";
     $("#wheel-view").textContent = run.frame.live ? "Time" : "Speed";
@@ -644,7 +651,12 @@ function details({ kind, path, other, gas: state, leg }) {
     if (path.real) {
       const { live } = run.frame, stopped = live.standing;
       $("#caption").textContent = stopped ? "Standing still" : upper(kind) + " · " + ["0–90°","90–180°","180–270°","270–360°"][leg];
-      $("#compare").innerHTML = systemSummary(demo, run.frame);
+      const info = systemSummary(demo, run.frame);
+      if (!$("#powers")) $("#compare").innerHTML = '<h2></h2><dl id="powers"></dl><p></p>';
+      const [title,,note] = $("#compare").children;
+      if (title.textContent !== info.heading) title.textContent = info.heading;
+      if (note.textContent !== info.note) note.textContent = info.note;
+      showSwitches($("#powers"),info.rows,"power");
       $("#legend").innerHTML = plot === "flywheel" ? shown.map(name => `<span data-curve="${name}"><i style="border-color:var(${traces[name][2]})"></i>${traces[name][0]}<small></small></span>`).join("") : plot === "torque" ? key("","Air")+key("alternate","Friction and generator")
         : plot === "map" ? key("area","Starts and runs: brighter is faster")+key("sample","Only keeps running")+key("stops","Stops") : key("","Expansion")+key("cold","Compression")+(overlay && plot === "pv" ? key("book","Ideal cycle") : "")+"Dashed: perfect heat transfer";
       showRanges();
@@ -828,9 +840,9 @@ function updateValues(list, rows, widths=[]) {
 
 // Readings that draw their own curve against time. The buttons stay the same ones
 // while the engine runs, so that a press is never lost.
-function showSwitches(list, rows) {
+function showSwitches(list, rows, kind = "turn") {
   if (list.querySelectorAll("[data-trace]").length !== rows.length || list.children.length !== rows.length) {
-    list.innerHTML = rows.map(([key,label]) => `<div><dt><button class="switch" data-trace="${key}" style="--trace:var(${key === "ideal" ? "--trace-electric" : traces[key][2]})"${key === "ideal" ? ` title="The textbook cycle between the same temperatures and volumes, with this regenerator. Press to draw it on the P–v plot"` : ""}><i></i>${label}</button></dt><dd></dd></div>`).join("");
+    list.innerHTML = rows.map(([key,label]) => `<div data-help="${kind}:${key}"><dt><button class="switch" data-trace="${key}" style="--trace:var(${key === "ideal" ? "--trace-electric" : traces[key][2]})"><i></i>${label}</button></dt><dd></dd></div>`).join("");
   }
   rows.forEach(([key,,value],i) => {
     const button = list.children[i].querySelector("button"), on = String(key === "ideal" ? plot === "pv" && overlay : plot === "flywheel" && shown.includes(key)), out = list.children[i].lastElementChild;
@@ -838,7 +850,7 @@ function showSwitches(list, rows) {
     if (out.textContent !== value) out.textContent = value;
   });
 }
-$(".numbers").addEventListener("click",event => {
+for (const list of [$(".numbers"),$("#compare")]) list.addEventListener("click",event => {
   const trace = event.target.closest("[data-trace]")?.dataset.trace;
   if (!trace) return;
   if (trace === "ideal") {
@@ -946,7 +958,8 @@ function drawStage(f) {
   const viewCamera = projectionCamera(projectedView, demo === temperature ? undefined : camera);
   stage.dataset.view = viewCamera?.perspective ? "3d" : projectedView ? "depth" : "flat";
   let spots, at;
-  const frame = { ...f, params:run.params, plot, broken:f.live ? brokenFor(f.live) : undefined, depth:projectedView, camera:viewCamera, front: !projectedView,
+  // What broke keeps the temperature at which it did, wherever its slider goes.
+  const frame = { ...f, path:f.live && broken?.live === f.live ? { ...f.path, ...broken.kelvin } : f.path, params:run.params, plot, broken:f.live ? brokenFor(f.live) : undefined, depth:projectedView, camera:viewCamera, front: !projectedView,
     light:stage.dataset.theme==="light", flights, report:(points,place) => { spots = points; at = place; } };
   const movable = stage.classList.contains("free");
   const projected = frame.camera && spatial(demo,frame,movable);
@@ -954,9 +967,10 @@ function drawStage(f) {
   const drawing = projected?.svg ?? demo.pictures.stage(frame,movable);
   fitNotes();
   const part = f.live && kicked ? (performance.now()-kicked.at)/kickTime : 1;
-  stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at)+(part<1 && spots?.rim ? kickArrow(spots.rim,at,part)+(f.live.braked ? "" : handNote("Kick",[kicked.impulse,`+${Math.round(kicked.rpm)} rpm`],Math.min(1,(1-part)*2.5))) : "")
-    +(f.live?.braked && spots?.rim ? brakePad(spots.rim,at,f.gas.angle,!standing(f.live)) : "")
-    +(f.live && padNote>0 && spots?.rim ? handNote("Brake heat",brakeWords(f.live),Math.min(1,padNote)) : "")
+  stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at)+(part<1 && spots?.rim ? kickArrow(spots.rim,at,part,spots.backwards)+(f.live.braked ? "" : handNote("Kick",[kicked.impulse,`+${Math.round(kicked.rpm)} rpm`],Math.min(1,(1-part)*2.5))) : "")
+    +(f.live?.braked && spots?.rim ? brakePad(spots.rim,at,(spots.backwards ? -1 : 1)*f.gas.angle,!standing(f.live),f.live.pad.T) : "")
+    +(f.live?.pad.cracked && spots?.rim && !reduced.matches ? padPieces(spots.rim,at,(performance.now()-crackedAt)/1000) : "")
+    +(f.live && padNote>0 && spots?.rim ? handNote(f.live.pad.cracked ? "The brake pad cracked" : "Brake heat",brakeWords(f.live),Math.min(1,padNote)) : "")
     +(f.live && spots?.torch ? handTools(spots,at,toolsNow(f.live)) : "");
 }
 
@@ -965,9 +979,11 @@ function render() {
   readingRoles();
 }
 
+// The hot side of the map: its slider, or for a syringe the part where glass holds.
+const mapRange = p => { const [hot,cold] = rolesOf(p), { min, max } = demo.params[hot]; return p.drive === "syringes" ? [Math.max(400,Math.min(900,p[cold])),980] : [min,max]; };
 // The map takes some tenths of a second, a little at a time between pictures.
 function runningMap() {
-  const p = run.params, plan = mapPlan(p,across,(({min,max}) => [min,max])(demo.params[settingKeys(p.drive)[0]]));
+  const p = run.params, plan = mapPlan(p,across,mapRange(p));
   if (plan.key !== mapKey) {
     mapKey = plan.key;
     map = new RunningMap(p,across,plan.values,plan.temperatures);
@@ -985,7 +1001,7 @@ function showMapPoint(event) {
   if (plot !== "map" || !run.frame.live || !map) return false;
   const box = $("#chart").getScreenCTM().inverse(), at = new DOMPoint(event.clientX,event.clientY).matrixTransform(box), found = settingsAt(map,at.x,at.y);
   if (!found) return false;
-  const near = (key,v) => { const {min,step} = demo.params[key]; return Number((min+Math.round((v-min)/step)*step).toFixed(4)); }, hot = settingKeys(run.params.drive)[0];
+  const near = (key,v) => { const {min,step} = demo.params[key]; return Number((min+Math.round((v-min)/step)*step).toFixed(4)); }, hot = rolesOf(run.params)[0];
   change({ [hot]:near(hot,found.temperature), [across]:near(across,found.value) });
   return true;
 }
@@ -1062,6 +1078,68 @@ let kicked = null;
 // counts as a quarter of a second. The walls go back to their settings afterwards.
 const holding = new Map(), rates = { gamma:[200,60], pancake:[120,50], syringes:[150,60] }; // K a second
 let broken = null;
+// A round of the challenge.
+let game = null, crackedFor = null, flicked = false;
+const box = $("#challenge");
+function showGame() {
+  const on = !!game && !game.over, [head,words,numbers] = box.children, [,clock,button] = head.children, put = (at,value) => { if (at.textContent !== value) at.textContent = value; };
+  box.classList.toggle("on",on);
+  put(clock,on ? Math.ceil(game.left)+" s" : "");
+  put(button,on ? "Give up" : game ? "Try again" : "Start");
+  put(words,game ? game.words : `Reach the highest efficiency that the engine keeps, in ${roundTime} seconds. Do not break it. Temperatures, load, lead and wheel are yours to set.`);
+  numbers.hidden = !game;
+  const percent = x => x === null ? "–" : (100*x).toFixed(2)+"%";
+  put(numbers.children[0].lastElementChild,percent(game?.now ?? null));
+  put(numbers.children[1].lastElementChild,percent(game?.score ?? null));
+}
+function endGame() { game = null; showGame(); }
+function playGame(now) {
+  if (!game || game.over) return;
+  const { live } = run.frame;
+  if (!live || demo.name !== "stirling" || run.params.drive !== game.drive) { endGame(); return sync(); }
+  game.update(now,live.recent,broken?.live === live);
+  showGame();
+  if (game.over) sync();
+}
+box.querySelector("button").onclick = () => {
+  if (game && !game.over) endGame();
+  else {
+    $("#reset").click();
+    game = new Challenge(run.params.drive,performance.now());
+    playing = true;
+    playback();
+    showGame();
+  }
+  sync();
+  render();
+};
+showGame();
+// What has been done so far, for as long as this browser keeps it.
+const store = "thermokit-stirling-records";
+const records = new Records((() => { try { return localStorage.getItem(store) ?? ""; } catch { return ""; } })());
+let noted = 0;
+function keepRecords(elapsed, now) {
+  const { live } = run.frame;
+  if (!live) return;
+  if (live.idle) flicked = false;
+  const { path } = live, { set } = live.engine, [most,least] = limits[run.params.drive], efficiency = steadyEfficiency(live.recent), steady = efficiency !== null && !standing(live) && !live.braked;
+  const fresh = records.update({ drive:run.params.drive, swapped:!!path.swapped, rpm:run.frame.gas.rpm, mean:path.meanRpm, steady, efficiency, power:path.budget.electric/path.seconds, flicked:flicked || !!run.params.push,
+    braked:live.braked, hot:set.hot, cold:set.cold, edge:set.hot >= most-25 || set.cold <= least+25, cracked:!!live.pad.cracked, broken:broken?.live === live ? Object.keys(broken.sides) : [], stars:game?.over === "time" ? game.stars : 0 },elapsed);
+  if (fresh.length) tell(`★ ${fresh.map(({name}) => name).join(" · ")}`);
+  if (fresh.length || now-noted > 1000) { noted = now; showRecords(); }
+}
+function showRecords() {
+  const { text } = records, box = $("#records");
+  if (box.dataset.shown === text) return;
+  box.dataset.shown = text;
+  try { localStorage.setItem(store,text); } catch { /* Private browsing. */ }
+  box.querySelector("span").textContent = `${records.count} of ${feats.length}`;
+  box.querySelector("dl").innerHTML = records.rows.map(([name,value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join("");
+  box.querySelector("ul").innerHTML = feats.map(({id,name,how,secret}) => { const done = records.done[id]; return `<li class="${done ? "done" : ""}"><b>${done || !secret ? name : "???"}</b><span>${done || !secret ? how : "A secret. Play on."}</span></li>`; }).join("");
+  box.querySelector("button").hidden = !records.count && !Object.keys(records.best).length;
+}
+$("#records button").onclick = () => { Object.assign(records,new Records()); showRecords(); };
+showRecords();
 // Seconds since each side of this engine broke, if any did.
 const brokenFor = live => broken?.live === live ? Object.fromEntries(Object.entries(broken.sides).map(([side,at]) => [side,reduced.matches ? 9 : (performance.now()-at)/1000])) : undefined;
 const falling = live => Object.values(brokenFor(live) ?? {}).some(seconds => seconds<2.5);
@@ -1082,6 +1160,7 @@ function useHands(elapsed, now) {
   tools.heat = eased(tools.heat,holding.has("flame-on"),elapsed,.12,.25);
   tools.chill = eased(tools.chill,holding.has("ice-on"),elapsed,.25,1.6);
   // The heat of the brake stays to read for a while after it is let go.
+  if (live.pad.cracked && crackedFor !== live.pad) { crackedFor = live.pad; crackedAt = now; padNote = 4; holding.delete("brake-on"); }
   padNote = live.braked ? 3 : Math.max(0,padNote-elapsed);
   // What broke stays at the temperature at which it broke, until there is a new one.
   if (gone.hot) hands.hot = hot;
@@ -1093,8 +1172,9 @@ function useHands(elapsed, now) {
   const [most,least] = breaksAt(live), side = !gone.hot && live.engine.set.hot >= most ? "hot" : !gone.cold && live.engine.set.cold <= least ? "cold" : null;
   if (side) {
     // The other side can still break after it.
-    if (broken?.live !== live) broken = { live, sides:{} };
+    if (broken?.live !== live) broken = { live, sides:{}, kelvin:{} };
     broken.sides[side] = now;
+    broken.kelvin[side] = side === "hot" ? Math.min(most,live.engine.set.hot) : Math.max(least,live.engine.set.cold);
     holding.delete(side === "hot" ? "flame-on" : "ice-on");
     live.stop();
     run.seek(live.t);
@@ -1110,10 +1190,11 @@ function breaksAt(live, fresh = false) {
   if (fresh || strength.live !== live) strength = { live, at:limits[run.params.drive].map(kelvin => Math.round(kelvin+scatter*(2*Math.random()-1))) };
   return strength.at;
 }
-let padNote = 0; // seconds that it still shows
+let crackedAt = 0, padNote = 0; // seconds that it still shows
 function brakeWords(live) {
   const small = tabletop(run.params.drive), times = small ? 1e3 : 1;
-  return [room((times*live.padHeat).toFixed(1),6)+(small ? " mJ" : " J"),...(live.braked ? [room((times*live.padPower).toFixed(0),4)+(small ? " mW" : " W")] : [])];
+  if (live.pad.cracked) return ["at "+Math.round(live.pad.cracked)+" K"];
+  return [room((times*live.padHeat).toFixed(1),6)+(small ? " mJ" : " J"),...(live.braked ? [room((times*live.padPower).toFixed(0),4)+(small ? " mW" : " W")] : []),room(live.pad.T.toFixed(0),4)+" K"];
 }
 const hands = { live:null, hot:0, cold:0 }, tools = { heat:0, chill:0 };
 const eased = (level, on, elapsed, come, go) => Math.min(1,Math.max(0,level+(on ? elapsed/come : -elapsed/go)));
@@ -1125,8 +1206,7 @@ function hold(button) {
   const { live } = run.frame;
   holding.set(button.id,{ began:performance.now() });
   if (!live || broken?.live === live) return;
-  // To start an engine with heat, turn its crank to just past dead centre first.
-  if (button.id === "flame-on" && live.ready()) run.seek(live.t);
+  if (button.id === "brake-on" && live.pad.cracked) { holding.delete(button.id); live.newPad(); wheelButton(); return render(); }
   playing = true;
   playback();
 }
@@ -1157,6 +1237,11 @@ function kickWheel() {
     breaksAt(live,true);
     Object.assign(hands,{ hot:0, cold:0 });
     live.touch({ hot:0, cold:0, braked:false });
+    // A wall that its slider alone would break again goes back to where it was at first.
+    const [hot,cold] = rolesOf(run.params), [most,least] = limits[run.params.drive], first = key => demo.opens[key] ?? demo.params[key].value, back = {};
+    if (run.params[hot] >= most-scatter) back[hot] = first(hot);
+    if (run.params[cold] <= least+scatter) back[cold] = first(cold);
+    if (Object.keys(back).length) { run.set(back); sync(); }
     live.push();
     run.seek(live.t);
     playing = true;
@@ -1165,6 +1250,7 @@ function kickWheel() {
   }
   kicked = { at:performance.now(), rpm:gainOf(run.params), impulse:impulseText(run.params), still:standing(live) };
   live.kick();
+  flicked = true;
   run.seek(live.t);
   playing = true;
   playback();
@@ -1173,7 +1259,7 @@ function kickWheel() {
 // What to do with an engine that stands: how many kicks it takes, if any will do.
 const partNames = { syringes:["syringe","syringe","syringes"], pancake:["plate","plate","plates"], gamma:["end","cylinder","cylinders"] };
 function brokenParts() {
-  const sides = ["hot","cold"].filter(side => broken.sides[side]), [hot,cold,both] = partNames[run.params.drive], { set } = broken.live.engine, name = sides.length>1 ? both : sides[0] === "hot" ? hot : cold;
+  const sides = ["hot","cold"].filter(side => broken.sides[side]), [hot,cold,both] = partNames[run.params.drive], set = broken.kelvin, name = sides.length>1 ? both : sides[0] === "hot" ? hot : cold;
   return { name, words:sides.length>1 ? `Both ${both} shattered, at ${set.hot} K and ${set.cold} K. Fit new ones.` : `The ${sides[0]} ${name} shattered at ${set[sides[0]]} K. Fit a new one, or break the other too.` };
 }
 let hinted = { key:"", words:"" }, unhinted = false, heatUnhinted = false;
@@ -1182,7 +1268,8 @@ function kickWords() {
   const p = run.params, { live } = run.frame, angle = Math.round(live.path.end*90)*Math.PI/180, key = JSON.stringify([p,angle]);
   if (hinted.key !== key) {
     const count = kicksNeeded(p,live.ideal,angle);
-    hinted = { key, count, words:count ? `Press Kick${["",""," twice, quickly"," three times, quickly"," four times, quickly"," five times, quickly"," six times, quickly"][count]}, or hold Add heat, to start the engine.`
+    const parkedNow = Math.abs(live.path.end*90-parked[p.drive])<1;
+    hinted = { key, count, words:count ? `Press Kick${["",""," twice, quickly"," three times, quickly"," four times, quickly"," five times, quickly"," six times, quickly"][count]}${parkedNow ? ", or hold Add heat," : ""} to start the engine.`
       : "It will not keep running like this. Try more heat or less load." };
   }
   return hinted.words;
@@ -1193,6 +1280,8 @@ function wheelButton() {
   const still = standing(live), stood = stoodFor(live), name = broken?.live === live ? "New "+brokenParts().name : "Kick";
   if ($("#push-wheel").textContent !== name) $("#push-wheel").textContent = name;
   $("#stop-wheel").disabled = $("#settle").disabled = still;
+  const pad = live.pad.cracked ? "New pad" : "Brake";
+  if ($("#brake-on") && $("#brake-on").textContent !== pad) $("#brake-on").textContent = pad;
   const does = `Flick the wheel: ${impulseText(run.params)}, which gives this wheel ${Math.round(gainOf(run.params))} rpm`;
   for (const button of [$("#push-wheel"),$("#kick")]) if (button && button.title !== does) button.title = does;
   // Wait a moment, so that it does not flash up between two kicks or while a slider moves.
@@ -1620,7 +1709,7 @@ function showTip(control) {
   tip.style.left = x+"px";
   tip.style.top = Math.max(edge,Math.min(innerHeight-h-edge,y))+"px";
 }
-const settings = $("#settings"), controlAt = event => event.target.closest?.("[data-help]");
+const settings = $('[aria-label="Settings and results"]'), controlAt = event => event.target.closest?.("[data-help]");
 settings.addEventListener("pointerover",event => {
   // A button to hold shows what it does in the picture, so leave that in sight.
   if (event.target.closest("[data-hold],#kick")) return hideTip();
@@ -1634,7 +1723,7 @@ settings.addEventListener("focusin",event => { if (event.target.matches(":focus-
 settings.addEventListener("focusout",hideTip);
 settings.addEventListener("click",event => {
   // The name of a setting, which on a touch screen has nothing else to do.
-  const control = event.target.closest(".control>div:first-child>:is(label,span)") && controlAt(event);
+  const control = event.target.closest(".control>div:first-child>:is(label,span),[data-help]>dd") && controlAt(event);
   if (control) setTimeout(() => showTip(control));
 });
 addEventListener("keydown",event => { if (event.key === "Escape") hideTip(); });
@@ -1967,6 +2056,8 @@ function tick(now) {
         changed = refresh(run.frame.gas, distance, traversals, elapsed);
       }
       const touched = useHands(elapsed,now);
+      playGame(now);
+      keepRecords(elapsed,now);
       let resting = false;
       if (touched && !playing) render();
       if (playing && hasPath() && !brush.holding(run)) {
@@ -1976,6 +2067,7 @@ function tick(now) {
         if (live) {
           // An engine at rest whose air has settled has nothing new to show.
           resting = live.idle && !touched;
+          if (resting) live.coolPad(passed);
           if (!resting && (!kicked?.still || now-kicked.at > landing)) live.run(passed);
           run.seek(live.t);
         } else if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, passed, loop && demo.name === "stirling"));

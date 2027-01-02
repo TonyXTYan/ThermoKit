@@ -574,3 +574,28 @@ dl>div:has(.switch) { position:relative }
   .camera-controls:has(#kicker:not([hidden])) #projection button { padding-inline:9px; font-size:13px }
 }
 [data-large-text=true] .with-button button { flex-basis:132px }
+
+/* A round of the challenge stays in sight while the settings scroll. */
+#challenge { padding:10px 12px; margin-bottom:16px; border:1px solid var(--line); border-radius:8px; background:var(--paper) }
+#challenge.on { position:sticky; top:0; z-index:4; border-color:var(--accent) }
+#challenge>div { display:flex; align-items:center; gap:10px }
+#challenge h2 { margin:0; font-size:15px }
+#challenge [role=timer] { margin-left:auto; font-variant-numeric:tabular-nums; font-weight:600 }
+#challenge button { min-height:30px; padding:0 12px; font-size:13px }
+#challenge p { margin:6px 0 0; font-size:13px; line-height:1.4; color:var(--soft) }
+#challenge dl { display:flex; gap:20px; margin:6px 0 0 }
+#challenge dl[hidden] { display:none }
+#challenge dl>div { display:flex; gap:8px; padding:0; border:0 }
+.control.given { opacity:.45 }
+
+#records { margin-top:22px }
+#records>div { display:flex; align-items:baseline; justify-content:space-between }
+#records>div span { color:var(--soft); font-size:14px }
+#records ul { list-style:none; margin:10px 0; padding:0; display:grid; gap:8px }
+#records li { display:grid; grid-template-columns:20px 1fr; font-size:13px; line-height:1.35; color:var(--soft) }
+#records li::before { content:"☆"; grid-row:span 2 }
+#records li.done::before { content:"★"; color:var(--accent) }
+#records li b { font-weight:600 }
+#records li.done b { color:var(--ink) }
+#records li span { grid-column:2 }
+#records button { min-height:30px; padding:0 12px; font-size:13px }

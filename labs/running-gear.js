@@ -52,9 +52,9 @@ export function stageOf(space,frame) {
 
 // A hand that flicks the wheel: an arrow along the rim, the way that it turns. It
 // grows in the first third of its time and fades in the last. `part` goes from 0 to 1.
-export function kickArrow(rim, at, part) {
+export function kickArrow(rim, at, part, backwards=false) {
   const grown = 1-(1-Math.min(1,part*3))**2, opacity = Math.min(1,(1-part)*2.5), from = -.92*Math.PI, to = from+.62*Math.PI*grown;
-  const points = Array.from({length:19},(_,i) => { const a = from+(to-from)*i/18; return at([(rim+11)*Math.cos(a),0,-(rim+11)*Math.sin(a)]); });
+  const points = Array.from({length:19},(_,i) => { const along = from+(to-from)*i/18, a = backwards ? -Math.PI-along : along; return at([(rim+11)*Math.cos(a),0,-(rim+11)*Math.sin(a)]); });
   const [u,v] = points.at(-1), [x,y] = points.at(-3), long = Math.hypot(u-x,v-y) || 1, [p,q] = [(u-x)/long,(v-y)/long], size = 17;
   const head = [[u+p*size,v+q*size],[u-q*size*.72,v+p*size*.72],[u+q*size*.72,v-p*size*.72]].map(point => point.map(n => n.toFixed(1)).join(" ")).join("L");
   const line = points.map(point => point.map(n => n.toFixed(1)).join(" ")).join("L");
@@ -63,12 +63,24 @@ export function kickArrow(rim, at, part) {
 }
 
 // A pad that a hand presses on the rim, with the sparks of its rubbing.
-export function brakePad(rim, at, angle, turning) {
+// The colour of a pad: grey, then red, then white-hot.
+export function padColour(T) {
+  const stops = [[300,[138,134,128]],[600,[122,70,60]],[800,[205,58,32]],[920,[255,140,46]],[1000,[255,228,150]]], i = Math.max(1,stops.findIndex(([k]) => k>=T)), [[a,p],[b,q]] = T>=1000 ? [stops[4],stops[4]] : [stops[i-1],stops[i]], f = a===b ? 0 : Math.max(0,(T-a)/(b-a));
+  return `rgb(${p.map((v,k) => Math.round(v+f*(q[k]-v))).join()})`;
+}
+// A cracked pad falls off in pieces, `seconds` after it broke.
+export function padPieces(rim, at, seconds) {
+  const fade = Math.max(0,Math.min(1,(2.6-seconds)/.8));
+  return fade ? `<g class="pad-pieces" opacity="${fade.toFixed(2)}" pointer-events="none">${Array.from({length:9},(_,i) => {
+    const a = 1.15+.7*i/8, [x,y] = at([(rim+8)*Math.cos(a),0,(rim+8)*Math.sin(a)]), side = (i-4)*16+9*Math.sin(i*7), u = x+side*seconds, v = Math.min(300,y-(50+12*(i%3))*seconds+190*seconds**2), s = 4+i%3;
+    return `<path transform="translate(${u.toFixed(1)} ${v.toFixed(1)}) rotate(${Math.round(seconds*(160+50*i))})" d="M${-s} ${-s}L${s} ${-s/2}L${s/2} ${s}L${-s} ${s/2}Z" fill="${padColour(1000-180*seconds)}" stroke="${ink}" stroke-width="1"/>`; }).join("")}</g>` : "";
+}
+export function brakePad(rim, at, angle, turning, T=300) {
   const arc = (R,from,to) => Array.from({length:9},(_,i) => { const a = from+(to-from)*i/8; return at([R*Math.cos(a),0,R*Math.sin(a)]).map(n => n.toFixed(1)).join(" "); });
   const from = 1.15, to = 1.85, mid = (from+to)/2, [x,y] = at([(rim+30)*Math.cos(mid),0,(rim+30)*Math.sin(mid)]), [u,v] = at([(rim+13)*Math.cos(mid),0,(rim+13)*Math.sin(mid)]);
   const sparks = turning ? [0,1,2,3,4].map(i => { const a = from-.08-.11*((i*.37+angle*1.7)%1), R = rim+3+9*((i*.61+angle*2.3)%1), [p,q] = at([R*Math.cos(a),0,R*Math.sin(a)]); return `<circle cx="${p.toFixed(1)}" cy="${q.toFixed(1)}" r="1.8" fill="${hot}"/>`; }).join("") : "";
   return `<g class="brake-pad" pointer-events="none"><path d="M${x.toFixed(1)} ${y.toFixed(1)}L${u.toFixed(1)} ${v.toFixed(1)}" stroke="${ink}" stroke-width="7" stroke-linecap="round"/>
-    <path d="M${[...arc(rim+2,from,to),...arc(rim+13,from,to).reverse()].join("L")}Z" fill="${hot}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>${sparks}</g>`;
+    <path d="M${[...arc(rim+2,from,to),...arc(rim+13,from,to).reverse()].join("L")}Z" fill="${padColour(T)}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>${sparks}</g>`;
 }
 
 // What a hand does, in numbers, where no other label is: a name and some values.

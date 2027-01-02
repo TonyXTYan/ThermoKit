@@ -103,6 +103,16 @@ temperature in both spaces, the regenerator and the wheel through each turn.
   the air per kilogram. The air of each space counts on its own, `sum m (u - T s)`, since the
   two have different temperatures. Entropy is zero at 300 K and 100 kPa and energy at 0 K.
   The bands under the plot are the heat of a turn and that heat over the wall's temperature.
+- **Either syringe can be hot.** With the one behind hotter, the same engine turns the other way.
+  The model swaps the two and counts the angle backwards (`swapped`), and the drawing mirrors it.
+  A wheel that turns on through the swap is followed in time until it has turned round.
+- **The brake pad.** It takes up all of the brake's heat and holds 0.028 J/K on the syringes,
+  0.007 J/K on the pancake and 5.7 J/K on the gamma engine. Its grip falls from 450 K to 35% at
+  1000 K, where it cracks, within 10 K. It cools with a time constant of 15 s. These are chosen
+  for the game: a few times the energy of a hot engine's wheel cracks it.
+- **The challenge.** `labs/challenge.js` counts electricity over heat in the last 24 turns, and only
+  while the heat that goes in comes out within 4% and the wheel keeps its energy within 5% of the
+  work. So heat or speed from before does not count.
 - **The textbook cycle.** `textbook()` is the cycle with all of the air at one temperature, two
   isotherms and two steps at constant volume, between the walls and volumes of the engine.
 - **A kick from rest.** It goes on from where the wheel stands. If the air would throw the
@@ -111,7 +121,8 @@ temperature in both spaces, the regenerator and the wheel through each turn.
 - **Starting by heat.** An engine first stands a few degrees past dead centre (`parked`). The
   lever of the air is short there, so the pressure rises before the wheel gives way, and the
   push is then enough for the first compression. From where a wheel comes to rest by itself,
-  half way out, heat only makes the syringes creep. So Add heat turns the crank back first.
+  half way out, heat only makes the syringes creep to a new balance. Add heat leaves the wheel
+  where it is, so a kick has to start them there.
 - **Hands.** A kick and the starting push give the wheel an impulse `J`, so its speed rises by
   `J / I`. `J` is what brings the first wheel of each design to 60 rpm: 3.8 mN·m·s for the
   syringes, 2.5 mN·m·s for the pancake and 0.50 N·m·s for the gamma engine. Add heat and Remove heat move the wall temperatures themselves while they are

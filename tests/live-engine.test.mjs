@@ -160,7 +160,7 @@ test("no change of settings breaks a running engine", () => {
       // The air stays near the walls that heat and cool it, so the plot stays in its frame.
       // A hard push on a light wheel expands it too fast for heat to follow, which cools it well below its wall.
       const { hotT, coldT, P } = run.frame.gas;
-      assert.ok(hotT<4000 && coldT>60 && P>5 && P<4000,`${drive} ${hotT} ${coldT} ${P} after ${key}`);
+      assert.ok(hotT<4000 && coldT>.25*engine.engine.set.cold && P>3 && P<4000,`${drive} ${hotT} ${coldT} ${P} after ${key}`);
       assert.doesNotMatch(lab.pictures.chart(run.frame,"pv"),/NaN|undefined|Infinity/);
     }
   }
@@ -337,7 +337,12 @@ test("heat and ice from a hand change the walls, within limits, and go again", (
     close(engine.path.meanRpm,meanRpm,.03);
   }
   // No setting alone gets there.
-  for (const [drive,hot,cold] of [["gamma","hot","cold"],["pancake","warm","cool"],["syringes","flame","shade"]]) assert.ok(lab.params[hot].max<limits[drive][0]-scatter && lab.params[cold].min>limits[drive][1]+scatter);
+  for (const [drive,hot,cold] of [["gamma","hot","cold"],["pancake","warm","cool"],["syringes","flame","shade"]]) {
+    // The sliders of the glass go past that, the others do not.
+    const glass = drive==="syringes";
+    assert.equal(lab.params[hot].max<limits[drive][0]-scatter,!glass);
+    assert.equal(lab.params[cold].min>limits[drive][1]+scatter,!glass);
+  }
 });
 
 test("every engine bursts into pieces that end on the ground", () => {
@@ -372,7 +377,7 @@ test("near standstill the energy balances, and an engine too slow to turn stands
       const run = new Run(lab,{drive,physics:"real",push});
       assert.ok(run.frame.live.standing);
       assert.equal(balance(lab,run.frame).switches[0][2],"stopped");
-      assert.doesNotMatch(systemSummary(lab,run.frame)+JSON.stringify(balance(lab,run.frame))+JSON.stringify(systemMath(lab,run.frame,run.params,"pv")),/NaN|Infinity/);
+      assert.doesNotMatch(JSON.stringify(systemSummary(lab,run.frame))+JSON.stringify(balance(lab,run.frame))+JSON.stringify(systemMath(lab,run.frame,run.params,"pv")),/NaN|Infinity/);
       run.frame.live.run(2);
       assert.doesNotMatch(timeChart(run.frame.live.frame()),/NaN|Infinity/);
     }
@@ -537,8 +542,11 @@ test("near standstill the wheel is followed in time as in angle, and it can swin
   assert.ok(engine.standing && engine.idle);
   const { air } = (() => { const { y, angle } = engine.loose, q = geometry(engine.engine.rig,engine.engine.set.lead,angle); return { air:(y[0]-engine.engine.rig.outside)*(q.dHot+q.dCold) }; })();
   assert.ok(Math.abs(air)<=resistance(engine.engine.rig,engine.engine.set,0).friction*1.001);
-  assert.ok(engine.ready() && !engine.ready());
-  close(engine.loose.angle,parked.syringes*Math.PI/180,1e-9);
+  // Heat pushes the wheel from where it stands. It does not jump.
+  const from = engine.loose.angle;
+  engine.touch({hot:1});
+  engine.run(1/60);
+  assert.ok(Math.abs(engine.loose.angle-from)<.02);
 });
 
 test("the energy of a turn in which the engine stalls balances too", () => {
@@ -630,10 +638,10 @@ test("an engine at rest has a time plot, and one that will stop has not stopped 
   const run = new Run(lab,{drive:"syringes",physics:"real",flame:400,push:60}), speed = () => balance(lab,run.frame).switches[0][2];
   assert.ok(run.frame.path.stopped);
   assert.match(speed(),/^\d+\.?\d* rpm$/);
-  assert.doesNotMatch(systemSummary(lab,run.frame),/has stopped/);
+  assert.doesNotMatch(JSON.stringify(systemSummary(lab,run.frame)),/has stopped/);
   run.seek(4);
   assert.equal(speed(),"stopped");
-  assert.match(systemSummary(lab,run.frame),/has stopped/);
+  assert.match(JSON.stringify(systemSummary(lab,run.frame)),/has stopped/);
 });
 
 test("the turns keep their count as the time goes on through a change", () => {

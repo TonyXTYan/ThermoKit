@@ -588,6 +588,31 @@ dl>div:has(.switch) { position:relative }
 }
 [data-large-text=true] .with-button button { flex-basis:132px }
 
+/* A round of the challenge stays in sight while the settings scroll. */
+#challenge { padding:10px 12px; margin-bottom:16px; border:1px solid var(--line); border-radius:8px; background:var(--paper) }
+#challenge.on { position:sticky; top:0; z-index:4; border-color:var(--accent) }
+#challenge>div { display:flex; align-items:center; gap:10px }
+#challenge h2 { margin:0; font-size:15px }
+#challenge [role=timer] { margin-left:auto; font-variant-numeric:tabular-nums; font-weight:600 }
+#challenge button { min-height:30px; padding:0 12px; font-size:13px }
+#challenge p { margin:6px 0 0; font-size:13px; line-height:1.4; color:var(--soft) }
+#challenge dl { display:flex; gap:20px; margin:6px 0 0 }
+#challenge dl[hidden] { display:none }
+#challenge dl>div { display:flex; gap:8px; padding:0; border:0 }
+.control.given { opacity:.45 }
+
+#records { margin-top:22px }
+#records>div { display:flex; align-items:baseline; justify-content:space-between }
+#records>div span { color:var(--soft); font-size:14px }
+#records ul { list-style:none; margin:10px 0; padding:0; display:grid; gap:8px }
+#records li { display:grid; grid-template-columns:20px 1fr; font-size:13px; line-height:1.35; color:var(--soft) }
+#records li::before { content:"☆"; grid-row:span 2 }
+#records li.done::before { content:"★"; color:var(--accent) }
+#records li b { font-weight:600 }
+#records li.done b { color:var(--ink) }
+#records li span { grid-column:2 }
+#records button { min-height:30px; padding:0 12px; font-size:13px }
+
 /* Provisional Physics Kits page styles. Keep the renderer's palette in
    theme.css, including the colours used by TeXCast and exported SVGs. */
 :root { --side:clamp(336px,29vw,432px); --page-gutter:clamp(16px,2.6vw,46px);
@@ -1022,6 +1047,11 @@ html:has(#gallery[open]) .stage * { animation-play-state:paused }
   </section>
   <section class="column" aria-label="Settings and results">
     <div id="settings">
+      <section id="challenge" aria-label="Challenge" hidden>
+        <div><h2>Challenge</h2><span role="timer"></span><button type="button"></button></div>
+        <p></p>
+        <dl hidden><div><dt>Steady now</dt><dd></dd></div><div><dt>Best</dt><dd></dd></div></dl>
+      </section>
       <div id="physics-choice" class="control" data-help="physics" hidden>
         <div><span id="physics-title">Engine</span></div>
         <div id="physics" class="choices" role="group" aria-labelledby="physics-title">
@@ -1047,6 +1077,12 @@ html:has(#gallery[open]) .stage * { animation-play-state:paused }
       <p>Heat in and work done by the gas are positive.</p>
     </div>
     <div id="compare"></div>
+    <section id="records" aria-label="Achievements" hidden>
+      <div><h2>Achievements</h2><span></span></div>
+      <dl></dl>
+      <ul></ul>
+      <button type="button">Clear these</button>
+    </section>
     <div class="under">
       <div id="try"><h2>Try it</h2><p></p><a href="#engines" hidden>Explore a crank and flywheel in Piston engines</a></div>
       <button id="credits">Physics, references and credits</button>
@@ -2577,10 +2613,14 @@ const syringeVolumes = {
   powerHead: size(wool,woolLength)*pores, duct: size(tube,tubeLength),
 };
 // Temperatures of the two syringes in kelvin, and the wheel in kg·cm².
-const syringeLimits = { hot: [400,700], cold: [275,350], inertia: [4,12] };
+const syringeLimits = { hot: [150,1100], cold: [150,1100], inertia: [4,12] };
+// `flame` is the syringe in front and `shade` the one behind. The engine is the same from
+// both sides. When the one behind is hotter they swap roles, and the wheel turns the other
+// way: `swapped` says so, and every angle of the model then counts backwards.
 function syringeStirling({ flame=550, shade=305, lead=90, lid=6, regeneration=80 } = {}) {
-  return openEngine({ drive:"syringes", alpha:true, radius, powerRod:rod, displacerRod:rod, rpm:400 }, syringeVolumes,
-    { hot:flame, cold:shade, lead, inertia:lid, regeneration }, syringeLimits);
+  const swapped = shade>flame;
+  return { ...openEngine({ drive:"syringes", alpha:true, radius, powerRod:rod, displacerRod:rod, rpm:400 }, syringeVolumes,
+    { hot:Math.max(flame,shade), cold:Math.min(flame,shade), lead, inertia:lid, regeneration }, syringeLimits), swapped };
 }
 
 return {syringes, syringeVolumes, syringeLimits, syringeStirling};
@@ -2883,8 +2923,11 @@ const col = Object.fromEntries(names.map((name,i) => [name,i]));
 // are in percent of what the design starts with.
 const keys = { gamma:["hot","cold","inertia",1], pancake:["warm","cool","disc",1e-4], syringes:["flame","shade","lid",1e-4] };
 const settingKeys = drive => keys[drive];
+// The hot wall, the cold wall, the inertia and its unit. Either syringe can be the hot one.
+const isSwapped = p => p.drive==="syringes" && p.shade>p.flame;
+const rolesOf = p => { const [hot,cold,...more] = keys[p.drive]; return isSwapped(p) ? [cold,hot,...more] : keys[p.drive]; };
 function engineOf(p) {
-  const [hot,cold,inertia,unit] = keys[p.drive];
+  const [hot,cold,inertia,unit] = rolesOf(p);
   const engine = prepare(p.drive,{ hot:p[hot], cold:p[cold], inertia:p[inertia]*unit, lead:p.lead, recovery:p.regeneration, load:p.load });
   engine.set.hotFilm = engine.set.film*p.hotFilm/100;
   engine.set.coldFilm = engine.set.film*p.coldFilm/100;
@@ -2935,7 +2978,7 @@ function pathOf(engine, rows, stopped, number, ideal, kicked) {
   // over a part of one.
   const volume = a => { const q = geometry(rig,set.lead,a); return q.hot+q.cold; };
   const seconds = e[col.time], work = e[col.gasWork]-rig.outside*(volume(end*turn/4)-volume(0));
-  return { cycle:"stirling", real:true, drive:engine.drive, number, stopped:stopped!==null, end, ideal, charge:1e3*m, hot:set.hot, cold:set.cold, lead:set.lead, inertia:set.inertia,
+  return { cycle:"stirling", real:true, drive:engine.drive, swapped:engine.swapped, number, stopped:stopped!==null, end, ideal, charge:1e3*m, hot:set.hot, cold:set.cold, lead:set.lead, inertia:set.inertia,
     regeneration:set.recovery, light:set.inertia, at, states:[0,1,2,3,4].map(at), kinds:["expansion","expansion","compression","compression"],
     minRpm:Math.min(...speeds), maxRpm:Math.max(...speeds), meanRpm:stopped!==null ? 0 : 60/seconds, seconds, capacity:Math.max(1e-9,set.capacity*(Math.max(...rows.map(y => y[col.matrix]))-low)*per),
     vMin:ideal.vMin, vMax:ideal.vMax, W:e[col.gasWork]*per, Q:e[col.gasWork]*per, heat:e[col.heatIn]*per, rejected:e[col.heatOut]*per, efficiency:e[col.gasWork]/e[col.heatIn], carnot:1-set.cold/set.hot,
@@ -2951,6 +2994,11 @@ const limits = { gamma:[1600,200], pancake:[1000,200], syringes:[1000,200] };
 // Where the wheel stands at first: just past dead centre, in degrees. The air has a
 // short lever there, so its pressure can rise before the wheel gives way.
 const parked = { gamma:7, pancake:5, syringes:2.3 };
+// The brake pad: a thin one, which warms by so many joules a kelvin. It grips less as it
+// gets hot, cools within some tens of seconds, and cracks near `padLimit`.
+const padLimit = 1000;
+const ambient = 295, padCapacity = { gamma:5.7, pancake:.007, syringes:.028 };
+const padGrip = T => Math.max(.35,Math.min(1,1-.65*(T-450)/550));
 const carry = 120; // rpm at which a hand turns a wheel that the air holds back
 const totals = ["time","gasWork","heatIn","heatOut","rubbed","electric","coil","leaked"].map(name => names.indexOf(name));
 // Whether two turns start alike: the air, the regenerator and the wheel.
@@ -2996,6 +3044,7 @@ class LiveEngine {
     this.heat = { hot:0, cold:0 }; // what hands have added to the walls, in K
     this.braked = false;
     this.padHeat = 0; // J, since the brake went on
+    this.newPad();
     this.push();
   }
   get path() { return this.turn.path; }
@@ -3050,6 +3099,7 @@ class LiveEngine {
         this.before += y[col.time];
         this.marks.push([this.before,++this.number]);
         this.kicked = 0;
+        this.recent = [];
         for (const i of totals) y[i] = 0;
         w.from = { kinetic:y[col.kinetic], angle:0 };
         if (!hand && w.speed>1.5*least) {
@@ -3093,6 +3143,8 @@ class LiveEngine {
     this.params = params;
     this.engine = engineOf(params);
     this.engine.drive = params.drive;
+    this.engine.swapped = isSwapped(params);
+    this.engine.set.brake *= this.gripped = padGrip(this.pad.T);
     Object.assign(this.engine.set,{ hot:this.engine.set.hot+this.heat.hot, cold:this.engine.set.cold+this.heat.cold, braked:this.braked });
     this.reference = this.ideal(params);
   }
@@ -3126,6 +3178,7 @@ class LiveEngine {
     this.t = 0;
     this.past = [];
     this.marks = [[0,1]]; // when each turn began
+    this.recent = []; // the budgets of the last whole turns
     if (this.params.push) this.#compute();
     else this.#park();
     this.#mark();
@@ -3133,14 +3186,6 @@ class LiveEngine {
   // A hand turns the crank to where it stands at first, with fresh air in the engine.
   #park(angle = parked[this.params.drive]*turn/360) {
     this.#loosen(atRest(this.engine.rig,this.engine.set,0,angle),angle);
-  }
-  // For heat to start it: the crank goes there from wherever it has come to rest.
-  ready() {
-    if (!this.standing || (this.loose && Math.abs(this.loose.angle-parked[this.params.drive]*turn/360)<1e-9)) return false;
-    this.#leave();
-    this.#park();
-    this.#mark();
-    return true;
   }
   // Stand there, with air that has taken on the temperatures of the walls.
   standAt(angle) { this.#leave(); this.#park(angle); this.#mark(); }
@@ -3217,7 +3262,9 @@ class LiveEngine {
     if (changed.includes("drive") || changed.includes("physics")) return false;
     const { from, y } = this.#here(), resting = this.standing, speed = this.#speed(y), { inertia } = this.engine.set;
     let { past } = this.#here();
+    const before = this.engine.swapped, here = this.loose ?? { y, angle:this.t*turn/4, speed:resting ? 0 : speed*turn/60 }, temperatures = this.path.at(this.t);
     this.#tune(params);
+    if (before!==this.engine.swapped) { this.#mirror(here,temperatures); return true; }
     if (changed.includes("push")) { this.push(); return true; }
     if (this.loose) {
       const { y, angle, speed } = this.loose;
@@ -3258,14 +3305,35 @@ class LiveEngine {
     this.#mark();
     return true;
   }
+  // The other syringe is the hot one now. Nothing moves, but the two spaces swap names and
+  // the angle counts the other way, so a wheel that turned on goes backwards for the model.
+  #mirror({ y, angle, speed }, { hotT, coldT }) {
+    const it = Float64Array.from(y), turned = (turn-angle)%turn, air = y[col.hotAir]+y[col.coldAir], q = geometry(this.engine.rig,this.engine.set.lead,turned);
+    if (!this.loose) this.#record();
+    this.before += y[col.time];
+    for (const i of totals) it[i] = 0;
+    it[col.P] = 287*air/(q.hot/coldT+q.cold/hotT);
+    it[col.hotAir] = it[col.P]*q.hot/(287*coldT);
+    it[col.coldAir] = air-it[col.hotAir];
+    it[col.slope] = -y[col.slope];
+    it[col.kinetic] = this.engine.set.inertia*speed**2/2;
+    this.marks.push([this.before,++this.number]);
+    this.kicked = 0;
+    this.recent = [];
+    this.#loosen(it,turned);
+    this.loose.speed = -speed;
+    this.#show();
+    this.#mark();
+  }
   // Another lead moves the pistons at once. The air keeps its temperatures and spreads
   // out between the two spaces at one pressure, and the turn is worked out again from
   // its start, since its earlier part belongs to the old lead.
   // A flame or ice held to a wall, and a pad on the rim. The engine goes on from there.
   touch({ hot=this.heat.hot, cold=this.heat.cold, braked=this.braked }) {
-    const [most,least] = limits[this.params.drive], [hotKey,coldKey] = keys[this.params.drive];
-    hot = Math.round(Math.min(most+scatter-this.params[hotKey],Math.max(0,hot)));
-    cold = Math.round(Math.max(least-scatter-this.params[coldKey],Math.min(0,cold)));
+    if (this.pad.cracked) braked = false;
+    const [most,least] = limits[this.params.drive], [hotKey,coldKey] = rolesOf(this.params);
+    hot = Math.round(Math.min(Math.max(0,most+scatter-this.params[hotKey]),Math.max(0,hot)));
+    cold = Math.round(Math.max(Math.min(0,least-scatter-this.params[coldKey]),Math.min(0,cold)));
     if (hot===this.heat.hot && cold===this.heat.cold && braked===this.braked) return false;
     this.heat = { hot, cold };
     if (braked && !this.braked) this.padHeat = 0;
@@ -3292,6 +3360,7 @@ class LiveEngine {
   }
   #next() {
     this.previous = this.path;
+    this.recent = [...this.recent.slice(-23),this.path.budget];
     this.#record();
     this.before += this.path.seconds;
     this.start = this.turn.after;
@@ -3349,13 +3418,30 @@ class LiveEngine {
   // So many seconds of the engine's own time.
   get turns() { return this.number-1+(this.loose ? this.loose.angle/turn : this.t/4); }
   run(seconds) {
+    // With the brake on, in short steps, since its grip changes as it warms.
+    for (;this.braked && seconds>1e-9;) {
+      const by = Math.min(seconds,.04);
+      this.#rub(by);
+      this.coolPad(by);
+      seconds -= by;
+      if (this.pad.T>=this.pad.limit) { this.pad.cracked = this.pad.T; this.braked = false; this.set(this.params,[]); }
+      else if (Math.abs(padGrip(this.pad.T)-this.gripped)>.01) this.set(this.params,[]);
+    }
+    if (!(seconds>1e-9)) return;
+    this.#go(seconds);
+    this.coolPad(seconds);
+  }
+  newPad() { this.pad = { T:ambient, limit:padLimit+scatter*(2*Math.random()-1), cracked:0 }; }
+  coolPad(seconds) { this.pad.T = ambient+(this.pad.T-ambient)*Math.exp(-seconds/15); }
+  #rub(seconds) {
     const from = this.turns;
     this.#go(seconds);
-    if (!this.braked) return;
     // The pad has the same torque at any speed, so its heat is that times the angle.
     let by = Math.abs(this.turns-from);
     if (this.loose && by>.5) by = Math.abs(1-by); // it swung back over the start of a turn
-    this.padHeat += this.engine.set.brake*turn*by;
+    const heat = this.engine.set.brake*turn*by;
+    this.padHeat += heat;
+    this.pad.T += heat/padCapacity[this.params.drive];
   }
   // What the pad turns to heat now, in watts.
   get padPower() { return this.braked ? this.engine.set.brake*this.path.at(this.t).rpm*turn/60 : 0; }
@@ -3468,9 +3554,9 @@ class RunningMap {
   get done() { return this.columns.length===this.values.length; }
   get share() { return this.columns.length/this.values.length; }
   *#work(p) {
-    const [hot] = keys[p.drive], down = this.temperatures.toReversed();
+    const [hot,cold] = rolesOf(p), down = this.temperatures.toReversed();
     for (const value of this.values) {
-      const given = { ...p, [this.across]:value }, speeds = [], at = T => engineOf({...given,[hot]:T});
+      const given = { ...p, [this.across]:value }, speeds = [], at = T => engineOf({...given,[hot]:Math.max(T,p[cold])});
       let engine = at(down[0]), y = atRest(engine.rig,engine.set,engine.rig.rated), keep = Infinity, dead = false;
       for (const T of down) {
         if (!dead) {
@@ -3507,7 +3593,7 @@ class RunningMap {
   }
 }
 
-return {flick, impulseOf, gainOf, settingKeys, engineOf, scatter, limits, parked, traced, swings, LiveEngine, torques, kicksNeeded, RunningMap};
+return {flick, impulseOf, gainOf, settingKeys, isSwapped, rolesOf, engineOf, scatter, limits, parked, padLimit, padGrip, traced, swings, LiveEngine, torques, kicksNeeded, RunningMap};
 })();
 // js/entropy.js
 const module16 = (() => {
@@ -7635,7 +7721,7 @@ function reservoirTint({hot,cold}) {
 // Use the full transfer capacity as the denominator even at zero recovery.
 function matrixCell(path,gas,count,i) {
   const portion = f => fmt(clamp(count*f-i));
-  return { active:portion(path.regeneration/100), full:portion((gas.inventory ?? gas.stored)/path.capacity) };
+  return { active:portion(path.regeneration/100), full:portion((gas.inventory ?? gas.stored)/(path.capacity || 1)) };
 }
 
 return {chargeTint, heatWidth, heatInput, reservoirTint, matrixCell};
@@ -8056,9 +8142,9 @@ function stageOf(space,frame) {
 
 // A hand that flicks the wheel: an arrow along the rim, the way that it turns. It
 // grows in the first third of its time and fades in the last. `part` goes from 0 to 1.
-function kickArrow(rim, at, part) {
+function kickArrow(rim, at, part, backwards=false) {
   const grown = 1-(1-Math.min(1,part*3))**2, opacity = Math.min(1,(1-part)*2.5), from = -.92*Math.PI, to = from+.62*Math.PI*grown;
-  const points = Array.from({length:19},(_,i) => { const a = from+(to-from)*i/18; return at([(rim+11)*Math.cos(a),0,-(rim+11)*Math.sin(a)]); });
+  const points = Array.from({length:19},(_,i) => { const along = from+(to-from)*i/18, a = backwards ? -Math.PI-along : along; return at([(rim+11)*Math.cos(a),0,-(rim+11)*Math.sin(a)]); });
   const [u,v] = points.at(-1), [x,y] = points.at(-3), long = Math.hypot(u-x,v-y) || 1, [p,q] = [(u-x)/long,(v-y)/long], size = 17;
   const head = [[u+p*size,v+q*size],[u-q*size*.72,v+p*size*.72],[u+q*size*.72,v-p*size*.72]].map(point => point.map(n => n.toFixed(1)).join(" ")).join("L");
   const line = points.map(point => point.map(n => n.toFixed(1)).join(" ")).join("L");
@@ -8067,12 +8153,24 @@ function kickArrow(rim, at, part) {
 }
 
 // A pad that a hand presses on the rim, with the sparks of its rubbing.
-function brakePad(rim, at, angle, turning) {
+// The colour of a pad: grey, then red, then white-hot.
+function padColour(T) {
+  const stops = [[300,[138,134,128]],[600,[122,70,60]],[800,[205,58,32]],[920,[255,140,46]],[1000,[255,228,150]]], i = Math.max(1,stops.findIndex(([k]) => k>=T)), [[a,p],[b,q]] = T>=1000 ? [stops[4],stops[4]] : [stops[i-1],stops[i]], f = a===b ? 0 : Math.max(0,(T-a)/(b-a));
+  return `rgb(${p.map((v,k) => Math.round(v+f*(q[k]-v))).join()})`;
+}
+// A cracked pad falls off in pieces, `seconds` after it broke.
+function padPieces(rim, at, seconds) {
+  const fade = Math.max(0,Math.min(1,(2.6-seconds)/.8));
+  return fade ? `<g class="pad-pieces" opacity="${fade.toFixed(2)}" pointer-events="none">${Array.from({length:9},(_,i) => {
+    const a = 1.15+.7*i/8, [x,y] = at([(rim+8)*Math.cos(a),0,(rim+8)*Math.sin(a)]), side = (i-4)*16+9*Math.sin(i*7), u = x+side*seconds, v = Math.min(300,y-(50+12*(i%3))*seconds+190*seconds**2), s = 4+i%3;
+    return `<path transform="translate(${u.toFixed(1)} ${v.toFixed(1)}) rotate(${Math.round(seconds*(160+50*i))})" d="M${-s} ${-s}L${s} ${-s/2}L${s/2} ${s}L${-s} ${s/2}Z" fill="${padColour(1000-180*seconds)}" stroke="${ink}" stroke-width="1"/>`; }).join("")}</g>` : "";
+}
+function brakePad(rim, at, angle, turning, T=300) {
   const arc = (R,from,to) => Array.from({length:9},(_,i) => { const a = from+(to-from)*i/8; return at([R*Math.cos(a),0,R*Math.sin(a)]).map(n => n.toFixed(1)).join(" "); });
   const from = 1.15, to = 1.85, mid = (from+to)/2, [x,y] = at([(rim+30)*Math.cos(mid),0,(rim+30)*Math.sin(mid)]), [u,v] = at([(rim+13)*Math.cos(mid),0,(rim+13)*Math.sin(mid)]);
   const sparks = turning ? [0,1,2,3,4].map(i => { const a = from-.08-.11*((i*.37+angle*1.7)%1), R = rim+3+9*((i*.61+angle*2.3)%1), [p,q] = at([R*Math.cos(a),0,R*Math.sin(a)]); return `<circle cx="${p.toFixed(1)}" cy="${q.toFixed(1)}" r="1.8" fill="${hot}"/>`; }).join("") : "";
   return `<g class="brake-pad" pointer-events="none"><path d="M${x.toFixed(1)} ${y.toFixed(1)}L${u.toFixed(1)} ${v.toFixed(1)}" stroke="${ink}" stroke-width="7" stroke-linecap="round"/>
-    <path d="M${[...arc(rim+2,from,to),...arc(rim+13,from,to).reverse()].join("L")}Z" fill="${hot}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>${sparks}</g>`;
+    <path d="M${[...arc(rim+2,from,to),...arc(rim+13,from,to).reverse()].join("L")}Z" fill="${padColour(T)}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>${sparks}</g>`;
 }
 
 // What a hand does, in numbers, where no other label is: a name and some values.
@@ -8082,7 +8180,7 @@ function handNote(name, values, opacity=1) {
     <text x="${x}" y="${y}" font-size="15">${name}</text>${values.map((value,i) => `<text x="${x}" y="${y+19*(i+1)}" font-size="17" font-weight="600">${value}</text>`).join("")}</g>`;
 }
 
-return {runningGear, callout, stageOf, kickArrow, brakePad, handNote};
+return {runningGear, callout, stageOf, kickArrow, padColour, padPieces, brakePad, handNote};
 })();
 // labs/shards.js
 const module64 = (() => {
@@ -8349,7 +8447,7 @@ return {plateAt, pancakeSpace, pancakeStage};
 // labs/syringes.js
 const module67 = (() => {
 const { scene, rpmText, circle, isoPitch, repeat, ink, soft, paper, wall, hot, cold } = module17;
-const { syringes, syringeLimits } = module13;
+const { syringes } = module13;
 const { runningGear, callout, stageOf } = module63;
 const { matrixCell } = module58;
 const { shards } = module64;
@@ -8363,14 +8461,17 @@ const closed = -rod-r-plunger-gap, open = closed+length; // the two ends of a ba
 const bend = closed-tip-16, middle = (front+behind)/2, lamp = closed+12;
 const board = [[bend-14,54],[74,54],[74,-58],[bend-14,-58]];
 const bounds = [...board.map(([x,y]) => [x,y,ground]),...circle([0,0,0],1,rim),[lamp,front,ground]];
-const share = (x,[lo,hi]) => Math.min(.85,.2+.45*(x-lo)/(hi-lo));
+const share = (x,[lo,hi]) => Math.max(.2,Math.min(.85,.2+.45*(x-lo)/(hi-lo)));
+const dish = [closed+42,18];
 
 function syringeSpace(f) {
   const {path,gas:g} = f, flat = !f.camera;
   const c = scene(f.camera ?? {yaw:0,pitch:90-isoPitch,perspective:false},[-90,0,-20],700,flat ? 0 : -24);
   c.fit(bounds,476,228,255,159);
   const {line,tube,barrel,pin} = c, k = c.zoom();
-  const spin = g.angle, half = path.lead*Math.PI/360;
+  // The syringe in front and the one behind, whichever is hot. See `swapped` in js/syringes.js.
+  const { swapped } = path, spin = (swapped ? -1 : 1)*g.angle, names = swapped ? ["cold","hot"] : ["hot","cold"], tones = { hot, cold };
+  const half = path.lead*Math.PI/360;
   const {wheel,stand,link,disc,handle} = runningGear(c,{flat:false,rim,throwRadius:r,spin,inertia:path.inertia*1e4/60,ground,hub:27,standY,back});
   const bar = (pts,width=7) => line(pts,ink,width*k)+line(pts,wall,(width-3)*k);
 
@@ -8389,40 +8490,51 @@ function syringeSpace(f) {
       </g>`;
     return {body, link:link([wrist,y,0],Math.PI+angle,y,tone,from)};
   }
-  const warm = share(path.hot,syringeLimits.hot), cool = share(625-path.cold,syringeLimits.cold);
-  const hotOne = syringe(front,g.displacer,spin+half,hot,warm,4,f.broken?.hot!==undefined), coldOne = syringe(behind,g.power,spin-half,cold,cool,back,f.broken?.cold!==undefined);
+  const alpha = { hot:share(path.hot,[400,700]), cold:share(625-path.cold,[275,350]) }, travel = { hot:g.displacer, cold:g.power }, kelvin = { hot:path.hot, cold:path.cold };
+  const [hotOne,coldOne] = [[front,spin+half,4],[behind,spin-half,back]].map(([y,angle,from],i) => syringe(y,travel[names[i]],angle,tones[names[i]],alpha[names[i]],from,f.broken?.[names[i]]!==undefined));
 
   // The tube runs from tip to tip, with the steel wool in its middle.
   const way = [[closed-tip+3,front,0],[bend,front,0],[bend,behind,0],[closed-tip+3,behind,0]];
-  const toHot = g.flow>0, [a,b] = [middle-13,middle+13];
+  const toHot = g.flow>0!==!!swapped, [a,b] = [middle-13,middle+13];
   const arm = (y,sign) => [[bend,y-sign*9,0],[bend,y+sign*3,0]];
   const ends = sign => sign>0 ? arm : (y,s) => arm(y,s).reverse();
   const arrows = [(b+front)/2+1,(a+behind)/2-1].map(y => c.arrow(...ends(toHot ? 1 : -1)(y,1),ink,6)).join("");
   const wool = `<g class="regenerator">${tube([bend,a,0],[bend,b,0],1,8,8,ink,wall,1)}${repeat(6,i => {
-    const {active,full} = matrixCell(path,g,6,i), y = b-3-i*4, pts = [[bend-6,y,5],[bend+6,y,5]];
+    const {active,full} = matrixCell(path,g,6,i), y = swapped ? a+3+i*4 : b-3-i*4, pts = [[bend-6,y,5],[bend+6,y,5]];
     return line(pts,soft,2.6*k,"none",`opacity="${active}"`)+line(pts,hot,2.6*k,"none",`opacity="${full}"`);
   })}</g>`;
   const hose = `<g class="transfer-duct">${line(way,ink,9*k)}${line(way,wall,6*k)}
-    ${line(way,ink,1.8,"none",`opacity=".7" stroke-dasharray="2 7" stroke-dashoffset="${(-Math.round(g.hotMass*240))}"`)}${wool}${arrows}</g>`;
+    ${line(way,ink,1.8,"none",`opacity=".7" stroke-dasharray="2 7" stroke-dashoffset="${((swapped ? 1 : -1)*Math.round(g.hotMass*240))}"`)}${wool}${arrows}</g>`;
 
-  const size = Math.min(1.9,.75+.6*(path.hot-syringeLimits.hot[0])/300);
-  const burner = `<g class="spirit-lamp">${tube([lamp,front,ground],[lamp,front,ground+17],2,18,13,ink,wall,1)}
-    ${line([[lamp,front,ground+17],[lamp,front,ground+23]],ink,4*k)}
-    <g class="flame">${line([[-7,0],[-4,11],[0,24],[5,10],[7,0],[-7,0]].map(([x,z]) => [lamp+x,front,ground+23+z*size]),hot,2,hot)}</g></g>`;
+  const lampAt = (y,T) => { const size = Math.max(.5,Math.min(2,.75+.6*(T-400)/300)); return `<g class="spirit-lamp">${tube([lamp,y,ground],[lamp,y,ground+17],2,18,13,ink,wall,1)}
+    ${line([[lamp,y,ground+17],[lamp,y,ground+23]],ink,4*k)}
+    <g class="flame">${line([[-7,0],[-4,11],[0,24],[5,10],[7,0],[-7,0]].map(([x,z]) => [lamp+x,y,ground+23+z*size]),hot,2,hot)}</g></g>`; };
+  // A flame under a syringe that is warmer than the room, and a dish under one that is not:
+  // cool water, or ice where it is colder still.
+  function source(y,T) {
+    if (T>330) return lampAt(y,T);
+    const ice = T<285, x = dish[0], R = dish[1], top = ground+11;
+    return `<g class="cooling">${tube([x,y,ground],[x,y,top],2,R,R,ink,cold,ice ? .2 : .34)}
+      ${ice ? [[-9,-4],[1,5],[8,-6],[-2,-9],[-8,6]].map(([u,v]) => line([[x+u-4,y+v-3,top],[x+u+4,y+v-3,top],[x+u+4,y+v-3,top+7],[x+u-4,y+v-3,top+7],[x+u-4,y+v-3,top]],ink,1.3,"#dff1fb")).join("")
+        : [-5,3].map(v => line([[x-10,y+v,top],[x-4,y+v+2,top],[x+3,y+v-1,top],[x+10,y+v+1,top]],ink,1.3)).join("")}</g>`;
+  }
+  const sources = names.map((name,i) => source(i ? behind : front,kelvin[name]));
   const edge = board.map(([x,y]) => [x,y,ground]), under = board.map(([x,y]) => [x,y,ground-7]);
   const plank = (pts,fill) => line([...pts,pts[0]],soft,1.6,fill);
   const sides = flat ? "" : edge.map((p,i) => plank([p,edge[(i+1)%4],under[(i+1)%4],under[i]],wall)).join("");
   const base = `<g class="board">${sides}${plank(edge,paper)}<path d="M${edge.map(p => c.pt(p).join(" ")).join("L")}Z" fill="${soft}" opacity=".13"/></g>`;
   const model = `<g class="gamma-engine syringe-engine">${base}${c.order([[[0,behind,0],coldOne.link],[[0,back,0],disc],[[0,standY,0],stand],[[0,0,0],wheel],
-    [[0,front,0],hotOne.link],[[open,behind,0],coldOne.body],[[open,front,0],burner+hotOne.body],[[bend,middle,0],hose]])}${flat ? "" : handle}${Object.entries(f.broken ?? {}).map(([side,seconds]) => { const y = side==="hot" ? front : behind; return shards(c,seconds,side,{ a:[closed,y,0], b:[open,y,0], radius:bore, ground }); }).join("")}</g>`;
+    [[0,front,0],hotOne.link],[[open,behind,0],sources[1]+coldOne.body],[[open,front,0],sources[0]+hotOne.body],[[bend,middle,0],hose]])}${flat ? "" : handle}${Object.entries(f.broken ?? {}).map(([side,seconds]) => { const y = side===names[0] ? front : behind; return shards(c,seconds,side,{ a:[closed,y,0], b:[open,y,0], radius:bore, ground }); }).join("")}</g>`;
   const rpm = rpmText(g.rpm,3);
   const notes = callout(c,13,flat ? 66 : 122,"Steel wool",[bend,flat ? b-26 : middle,flat ? 0 : 8],"below")+
-    (flat ? callout(c,13,268,"Flame",[lamp-12,front+13,0],"above") : "");
+    (flat && kelvin[names[0]]>330 ? callout(c,13,268,"Flame",[lamp-12,front+13,0],"above") : "");
   const face = travel => -rod-r+2*r*travel-plunger;
-  const spots = { hot:[(closed+face(g.displacer))/2,front,0], cold:[(closed+face(g.power))/2,behind,0], regenerator:[bend,middle,0],
-    source:[lamp,front,ground+34], sink:[closed+40,behind,0], work:[0,4,0], rim,
-    torch:[closed+34,front,flat ? 0 : -bore], ice:[closed+44,behind,bore] };
-  return { c, model, notes, spots, labels:[["Cold syringe · "+path.cold+" K",cold],["Flywheel · "+rpm,ink],["Hot syringe · "+path.hot+" K",hot],["Hot piston lead · "+path.lead+"°",ink]],
+  const place = name => { const first = name===names[0]; return [(closed+face(travel[name]))/2,first ? front : behind,0]; }, depthOf = name => name===names[0] ? front : behind;
+  const spots = { hot:place("hot"), cold:place("cold"), regenerator:[bend,middle,0],
+    source:[lamp,depthOf("hot"),ground+34], sink:[closed+40,depthOf("cold"),0], work:[0,4,0], rim, backwards:!!swapped,
+    torch:[closed+34,depthOf("hot"),flat ? 0 : -bore], ice:[closed+44,depthOf("cold"),bore] };
+  const title = name => [(name==="hot" ? "Hot" : "Cold")+" syringe · "+kelvin[name]+" K",tones[name]];
+  return { c, model, notes, spots, labels:[title(names[1]),["Flywheel · "+rpm,ink],title(names[0]),["Hot piston lead · "+path.lead+"°",ink]],
     description:`Stirling engine made of two glass syringes. Hot syringe ${path.hot} K, cold syringe ${path.cold} K. The hot piston leads by ${path.lead}°. Flywheel at ${rpm.trim()}` };
 }
 const syringeStage = frame => stageOf(syringeSpace,{...frame,camera:undefined});
@@ -8664,7 +8776,7 @@ return {flywheelChart};
 })();
 // labs/live-plots.js
 const module71 = (() => {
-const { torques, settingKeys, swings, traced } = module15;
+const { torques, rolesOf, swings, traced } = module15;
 const { rpmText, room } = module17;
 
 // Plots of the engine that runs by itself: its speed since the push, the torques
@@ -8687,7 +8799,7 @@ const dot = (x, y) => `<circle cx="${x}" cy="${y}" r="13" fill="var(--accent)" o
 
 // What the plot against time can show. Each has its own colour and scale.
 const traces = { speed:["Speed","rpm","--accent"], heatIn:["Heat in","W","--trace-heat"], heatOut:["Heat out","W","--blue"], work:["Work of the air","W","--ink"],
-  friction:["Lost to friction","W","--trace-friction"], coil:["Lost in the coil","W","--trace-coil"], electric:["Electricity","W","--trace-electric"],
+  friction:["Lost to friction","W","--trace-friction"], coil:["Lost in the coil","W","--trace-coil"], electric:["Work output, electric","W","--trace-electric"],
   wheel:["Gained by the wheel","W","--trace-wheel"], efficiency:["Efficiency","%","--trace-share"] };
 // Four equal steps of a plain size that hold the whole range. Every curve has its own
 // four, so that all of them share the same lines across the plot.
@@ -8832,7 +8944,7 @@ const columns = 13, rows = 15;
 function mapPlan(p, across, limits) {
   const [,,a,b] = acrossKeys[across], [lo,hi] = limits;
   return { values:Array.from({length:columns},(_,i) => a+(b-a)*i/(columns-1)), temperatures:Array.from({length:rows},(_,i) => lo+(hi-lo)*i/(rows-1)),
-    key:signature(p,[across,settingKeys(p.drive)[0]])+across };
+    key:signature(p,[across,rolesOf(p)[0]])+rolesOf(p)[0]+lo+across };
 }
 const place = (map) => {
   const [a,b] = [map.values[0],map.values.at(-1)], [lo,hi] = [map.temperatures[0],map.temperatures.at(-1)];
@@ -8846,7 +8958,7 @@ function settingsAt(map, px, py) {
   return { value:hold(at.value(px),map.values), temperature:hold(at.temperature(py),map.temperatures) };
 }
 function mapChart({ map, params }) {
-  const { x, y } = place(map), { columns:list, temperatures } = map, hot = params[settingKeys(params.drive)[0]], here = params[map.across];
+  const { x, y } = place(map), { columns:list, temperatures } = map, hot = params[rolesOf(params)[0]], here = params[map.across];
   const wide = (mapEdge-left)/(map.values.length-1), tall = (base-top)/(temperatures.length-1), ceiling = temperatures.at(-1);
   // The colour says how fast: from faint at rest to full at the top of the bar.
   const speeds = ticks(nice(Math.max(1,...list.flatMap(c => c.speeds))/4)*4), fastest = speeds.at(-1), shade = rpm => round(.1+.85*rpm/fastest);
@@ -13617,11 +13729,11 @@ function balance(demo, { path, gas: s, t }) {
   if (path.real) {
     const b = path.budget, joules = x => tabletop(path.drive) ? fixed(1000*x)+" mJ" : fixed(x)+" J";
     return {
-      heading: "Turn "+path.number, law: "W = W<sub>f</sub> + W<sub>g</sub> + ΔK",
+      heading: "In turn "+path.number, law: "W = W<sub>f</sub> + W<sub>g</sub> + ΔK",
       // Each reading is also a switch for its curve against time.
       switches: [["speed","Mean speed",stands(path,t) ? "stopped" : fixed(path.stopped ? 15*path.end/path.seconds : path.meanRpm,0)+" rpm"]],
-      rows: [["heatIn","Heat in",joules(b.heatIn)],["heatOut","Heat out",joules(b.heatOut)],["work","Work of the air",joules(b.work)],["friction","Lost to friction",joules(b.friction)],
-        ["coil","Lost in the coil",joules(b.coil)],["electric","Electricity",joules(b.electric)],["wheel","Gained by the wheel",joules(b.wheel)],
+      rows: [["heatIn","Heat in",joules(b.heatIn)],["heatOut","Heat out",joules(b.heatOut)],["work","Work of the air",joules(b.work)],["electric","Work output, electric",joules(b.electric)],["friction","Lost to friction",joules(b.friction)],
+        ["coil","Lost in the coil",joules(b.coil)],["wheel","Gained by the wheel",joules(b.wheel)],
         ["efficiency","Efficiency",b.heatIn>0 ? fixed(100*Math.max(0,b.electric)/b.heatIn,2)+"%" : "–"],
         ["ideal","Ideal efficiency",pct(textbook({...path, vMin:path.ideal.vMin, vMax:path.ideal.vMax}).efficiency)]],
       note: "Press a reading to draw it against time. The wheel speeds up while the air does more work than friction and the generator take. At a steady speed it gains nothing.",
@@ -13656,9 +13768,9 @@ function systemSummary(demo, { path, t }) {
     <p>The assumed temperature gap is a fraction of the ideal expansion drop of ${fixed(path.idealDrop)} K. This sets a scale for the two outlets. Actual performance depends on the tube and valve.</p>`;
   if (path.real) {
     const b = path.budget, power = x => tabletop(path.drive) ? fixed(1000*x,2)+" mW" : fixed(x)+" W", per = x => stands(path,t) ? 0 : x/path.seconds;
-    return `<h2>Power</h2><dl>${row("From the air",power(per(b.work)))}${row("Friction",power(per(b.friction)))}${row("Generator output",power(per(b.electric)))}
-      ${row("Heat to electricity",pct(stands(path,t) ? 0 : b.electric/b.heatIn))}</dl>
-      <p>${stands(path,t) ? "The engine has stopped. Kick it to try again, perhaps with a hotter side or less load." : `The dashed loop is the ideal one, with ${pct(path.ideal.efficiency)} efficiency. Slow heat transfer makes the real loop smaller, and more so at higher speed.`}</p>`;
+    return { heading:"In each second", rows:[["work","Work of the air",power(per(b.work))],["electric","Work output, electric",power(per(b.electric))],["friction","Lost to friction",power(per(b.friction))],
+      ["efficiency","Heat to electricity",pct(stands(path,t) || !(b.heatIn>0) ? 0 : b.electric/b.heatIn)]],
+      note:stands(path,t) ? "The engine has stopped. Kick it to try again, perhaps with a hotter side or less load." : `The dashed loop is this engine with perfect heat transfer, and has ${pct(path.ideal.efficiency)} efficiency. Slow heat transfer makes the real loop smaller, and more so at higher speed.` };
   }
   const { states, heat, rejected, W } = path;
   if (demo.name === "staged-combustion") {
@@ -13759,8 +13871,8 @@ const systemGuides = {
     <p><strong>Ideal</strong> keeps the air at the temperature of the walls and gives the wheel a load that takes exactly the work of each turn. <strong>Real</strong> has no such load. The speed follows from what happens to the engine, and it can stop.</p>
     <p>Heat flows from wall to air at hA(T<sub>wall</sub> − T), and each side has its own h. At higher speed the air has less time, so the loop shrinks. The air beside a wall is therefore cooler or hotter than the wall. The regenerator has temperatures of its own. It starts as hot and as cold as the walls, so an engine can spin up well at first and then slow down, or even stop. The power piston of Pancake and Syringes leaks a little.</p>
     <p>Friction is largest where the parts hardly move, falls once they slide and then grows slowly with speed. The generator pulls harder the faster it turns. At 0% load its circuit is open. Near 100% it is almost short-circuited, and most of its power heats the coil. The most electricity comes from a load between the two.</p>
-    <p>Three buttons work for as long as you hold them. <strong>Brake</strong> presses a pad on the rim. The picture shows the heat that the pad has made since you pressed it and how fast it makes it. That heat counts as friction. <strong>Add heat</strong> holds a bigger flame to the hot wall and <strong>Remove heat</strong> holds ice to the cold one. The walls return to their settings within some seconds.</p>
-    <p><strong>Starting without a kick.</strong> Hold Add heat while the engine stands. Your hand first turns the crank to just past dead centre, where the air has a short lever. Its pressure rises until it beats the sticking friction. Then the wheel jumps, and if it gets over the next compression the engine runs. Press Play to let time pass while the engine stands. That gives no kick. Glass stands only so much: let go in time.</p>
+    <p>Three buttons work for as long as you hold them. <strong>Brake</strong> presses a pad on the rim. The picture shows the heat that the pad has made since you pressed it and how fast it makes it. That heat counts as friction. The pad warms as it rubs. Above 450 K it grips less and less, and near 1000 K it cracks. It is thin, so that a very fast wheel can do that. <strong>Add heat</strong> holds a bigger flame to the hot wall and <strong>Remove heat</strong> holds ice to the cold one. The walls return to their settings within some seconds.</p>
+    <p><strong>Starting without a kick.</strong> Hold Add heat while the engine stands. It first stands just past dead centre, where the air has a short lever. Its pressure rises until it beats the sticking friction. Then the wheel jumps, and if it gets over the next compression the engine runs. From where it stops later, heat may only push the wheel a little way, to where the air balances the room. Then kick it. Press Play to let time pass while the engine stands. That gives no kick. Glass stands only so much: let go in time.</p>
     <p><strong>Starting push</strong> is the impulse that the wheel gets when the engine starts, a torque times a time, and moving it starts the engine again. At Off the engine stands still. <strong>Kick</strong> gives an impulse at any time, which adds 60 rpm to the wheel that the engine has at first. A wheel with twice the inertia gains half of that, and <strong>Stop</strong> holds the wheel until it stands. A wheel that stands goes on from where it stopped, so it can take more or fewer kicks there. <strong>Steady speed</strong> skips to the speed it keeps, or to where it stops. Change a setting while it runs and it goes on from there. The P–v curve then starts afresh. The piston draws it once round, and after that the whole loop shows. When the engine stops, its curves fade and the dot stays where it stopped. <strong>Time</strong> shows the speed of the wheel through every turn, over the last three turns, the last seconds or the whole run. Point at the plot to read the time, the turn and every curve there. Press any reading beside or under the picture, such as Electricity or Heat in, to draw it in the same plot. Each curve has its own scale, in its own colour, so compare shapes and timing by eye but read sizes from the scales. A dotted line marks nought for a curve that goes below it. With more than four curves the scales move to the list under the plot. Joules per turn become watts at each moment there. Efficiency is the electricity of a turn over its heat in. The marks along the top count the turns, so they crowd together as the engine speeds up. <strong>Torque</strong> shows the mean torque of the air against that of friction and the generator. Where they cross, the speed stays.</p>
     <p><strong>Energy–S</strong> draws an energy of the air against its entropy. Helmholtz energy F = U − TS comes first, because the air is sealed in: at a fixed temperature, the work it can do is the fall of F. Internal energy U, enthalpy H = U + PV and Gibbs energy G = H − TS are beside it. The arrows at the dot show which way the energy and the entropy go at this moment. Zero entropy is at 300 K and 100 kPa, and zero energy at 0 K. F and G depend on that choice. Air at two temperatures counts as two bodies of air, whose energies and entropies add.</p>
     <p>Under it, the bands show where energy and entropy go in this turn. Heat Q from a wall at temperature T carries the entropy Q/T. Work takes energy away and no entropy. At a steady speed the cold side therefore gets less energy than the hot side gave, and at least as much entropy. The extra entropy is made where heat crosses a gap in temperature. While the engine still warms up, the air and the regenerator keep some of both.</p>
@@ -13774,7 +13886,8 @@ const systemGuides = {
     <h3>Two syringes</h3>
     <p>This is the engine to build in class. Two glass syringes of about 10 mL lie side by side on a board. A tube joins their tips, and a plug of steel wool sits in the tube. Each plunger is joined by a rod to one flywheel, such as an old CD on a shaft. The two cranks are about a quarter-turn apart, with the hot one ahead.</p>
     <p>It is an alpha engine. Both plungers are sealed pistons and both change the total volume, so there is no displacer. While the hot plunger is out and the cold one is in, most of the air is hot and pushes. A quarter-turn later the air has moved to the cold side, and less work is needed to squeeze it.</p>
-    <p>The model has two bores of 15 mm with strokes of 20 mm, and about 4 mg of air. The hot range stops at 700 K, below the point where ordinary lab glass softens. It leaves out friction and leaks, which decide whether a home-made engine runs. Glass plungers slide far more easily than plastic ones with rubber seals, and plastic would melt. A glass barrel in a flame can crack, so wear eye protection and build it with a teacher.</p>
+    <p>The model has two bores of 15 mm with strokes of 20 mm, and about 4 mg of air. It leaves out friction and leaks, which decide whether a home-made engine runs. Glass plungers slide far more easily than plastic ones with rubber seals, and plastic would melt. A glass barrel in a flame can crack, so wear eye protection and build it with a teacher.</p>
+    <p>Either syringe can be the hot one. The engine is the same from both sides, so when the one behind is hotter the wheel turns the other way, and the burner moves to it. A syringe near the temperature of the room or below it has a dish of water under it, and ice where it is colder still. The sliders go past the temperatures at which glass breaks here, near 1000 K and 200 K. Real lab glass softens well before that.</p>
     <p>Flat looks straight down at the board, because from the side one syringe would hide the other.</p>
     <h3>What a regenerator does</h3>
     <p>Air has to cool on its way to the cold side and warm up again on its way back. Without a regenerator, the flame or hot plate pays for all of that warming in every turn. A regenerator is something with a large surface in the path of the air, such as wire mesh, foam or a narrow gap between metal walls. Hot air leaves heat in it on the way out. The air takes that heat back on its return. It adds no energy. It saves heat that would otherwise go to the cold side.</p>
@@ -14226,12 +14339,12 @@ function stirlingNotes({path,gas,leg}, at) {
     in:energy("Heat in",e.heatIn,hot,at.source ?? at.hot), out:energy("Heat out",e.heatOut,cold,at.sink ?? at.cold),
     work:energy("Work done",e.work,ink,at.work), held:energy("Regenerator",e.held,ink,at.regenerator),
   };
-  const order = path.drive==="gamma" || path.drive==="pancake" ? ["held","work","in","out"] : ["out","work","in","held"];
+  const order = path.drive==="gamma" || path.drive==="pancake" ? ["held","work","in","out"] : path.swapped ? ["in","work","out","held"] : ["out","work","in","held"];
   // From the corner that is left, a line to the matrix would cross the engine.
   if (order.at(-1)==="held") turn.held.pop();
   const pick = (notes,order) => order.map(key => notes[key]);
   return {
-    volumes:pick(volumes,{gamma:["power","all","hot","cold"],pancake:["cold","power","hot","all"]}[path.drive] ?? ["cold","all","hot"]),
+    volumes:pick(volumes,{gamma:["power","all","hot","cold"],pancake:["cold","power","hot","all"]}[path.drive] ?? (path.swapped ? ["hot","all","cold"] : ["cold","all","hot"])),
     energy:pick(turn,order),
   };
 }
@@ -14319,7 +14432,7 @@ return {labelModes, labelsAtFirst, labelSet, ledger, spaces, loopTotals, corners
 })();
 // labs/help.js
 const module117 = (() => {
-const { settingKeys, gainOf } = module15;
+const { settingKeys, rolesOf, gainOf } = module15;
 
 // What each setting of the Stirling lab does, for whoever points at it.
 const hotSide = { pancake:"the plate under the engine", syringes:"the syringe over the flame" }, coldSide = { pancake:"the plate on top", syringes:"the other syringe" };
@@ -14342,8 +14455,28 @@ const help = {
   coldFilm: () => "How easily heat passes from the air into the cold wall, compared with what this design starts with. Poor transfer leaves the air warmer than the wall, so it takes more work to squeeze. Fins, a fan, water or ice improve it.",
   push: p => `The impulse that your hand gives the wheel when the engine starts from rest: a torque times the time it lasts. The same push makes a heavy wheel turn slower than a light one. Moving the slider starts the engine again. At Off it stands still and waits. <b>Kick</b> gives the wheel an impulse at any time${p.push ? ", this one" : " too"}. This wheel gains ${Math.round(gainOf(p))} rpm from it.`,
 };
+const readings = {
+  speed:"Turns in a minute, as the mean of this turn. The wheel gains speed while the air pushes and loses it while the air is squeezed.",
+  heatIn:"Heat from the hot wall into the air, in this turn. It is what you pay for.",
+  heatOut:"Heat from the air into the cold wall, in this turn. An engine always has to give some away, because its air must come back to where it began.",
+  work:"∮ P dV of this turn: the work of the air on the pistons, and the area of the loop on the P–v plot. Friction and the generator take it from the wheel.",
+  electric:"The part of the work that leaves the engine as electricity. A heavier load takes more from the wheel, but past half load most of it heats the coil.",
+  friction:"Work that rubbing turns into heat, with the brake counted in. It is largest where the parts hardly move, and grows slowly with speed.",
+  coil:"Work that heats the wire of the generator and not your lamp. It grows with the load.",
+  wheel:"The change in the energy of the wheel over this turn. At a steady speed it is nothing, and then the work is all shared out below.",
+  efficiency:"Work output over Heat in. Friction, the coil and slow heat transfer keep it far below the ideal.",
+  ideal:"The efficiency of the textbook cycle between the same temperatures and volumes, with this regenerator. With a perfect regenerator it is 1 − T꜀/Tₕ, which nothing can beat. Press it to draw that cycle on the P–v plot.",
+};
+const power = { work:"The work of the air in each second: work in a turn times turns in a second. A faster engine can give more power from less work a turn.", friction:"How fast rubbing turns work into heat.", electric:"How fast the engine gives electricity. Find the load that makes it largest: it is not the one with the best efficiency.", efficiency:"The share of the heat that comes out as electricity." };
+const press = " <i>Press it to draw it against time, or to take it off.</i>";
 function explain(key, p) {
-  const [hot,cold,inertia] = settingKeys(p.drive) ?? ["hot","cold","inertia"];
+  const [kind,name] = key.split(":");
+  if (kind==="turn") return readings[name]+(name==="ideal" ? "" : press);
+  if (kind==="power") return power[name]+press;
+  return explainSetting(key,p);
+}
+function explainSetting(key, p) {
+  const [hot,cold,inertia] = (settingKeys(p.drive) && rolesOf(p)) ?? ["hot","cold","inertia"];
   return help[{[hot]:"hot",[cold]:"cold",[inertia]:"inertia"}[key] ?? key]?.(p) ?? "";
 }
 
@@ -14562,8 +14695,111 @@ function filming(look, paper, { longest = 120 } = {}) {
 
 return {csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming};
 })();
-// labs/app.js
+// labs/challenge.js
 const module120 = (() => {
+// A game with the real Stirling engine: the highest efficiency that it keeps at a
+// steady speed before the time is up, without breaking it.
+const roundTime = 90; // seconds
+// What is given. The rest is for the player to set.
+const given = ["regeneration","friction","hotFilm","coldFilm","push"];
+// Efficiencies that earn one, two and three stars, in percent.
+const stars = { syringes:[8,12,15], pancake:[.42,.5,.58], gamma:[6,9,11] };
+
+// Electricity over heat in the last turns, or null while the engine is not steady. A
+// wall that has just cooled gives little heat for a while, and a fast wheel has work in
+// store. Neither counts: what goes in must come out within those turns.
+function steadyEfficiency(turns) {
+  if (turns.length<12) return null;
+  const sum = key => turns.reduce((all,turn) => all+turn[key],0), heat = sum("heatIn"), work = sum("work"), made = sum("electric");
+  if (!(heat>0 && work>0) || Math.abs(heat-sum("heatOut")-work)>.04*heat || Math.abs(sum("wheel"))>.05*work) return null;
+  return made/heat;
+}
+
+class Challenge {
+  constructor(drive, now) { Object.assign(this,{ drive, began:now, best:0, now:null, left:roundTime, over:"" }); }
+  // `turns` are the budgets of the last turns. Returns whether anything is new to show.
+  update(now, turns, broken) {
+    if (this.over) return;
+    this.left = Math.max(0,roundTime-(now-this.began)/1000);
+    if (broken) { this.over = "broken"; this.now = null; return; }
+    this.now = steadyEfficiency(turns);
+    if (this.now!==null) this.best = Math.max(this.best,this.now);
+    if (!this.left) this.over = "time";
+  }
+  // A broken engine scores nothing.
+  get score() { return this.over==="broken" ? 0 : this.best; }
+  get stars() { return stars[this.drive].filter(level => 100*this.score>=level).length; }
+  get next() { return stars[this.drive].find(level => 100*this.score<level); }
+  get words() {
+    const percent = x => (100*x).toFixed(2)+"%", medal = "★".repeat(this.stars)+"☆".repeat(3-this.stars);
+    if (this.over==="broken") return "It broke, so this round scores nothing. Hot pays, but not that hot.";
+    if (this.over) return `${medal} You kept ${percent(this.best)}. ${this.next ? `The next star is at ${this.next}%.` : "That is every star."}`;
+    return `${medal} ${this.now===null ? "Wait for a steady speed." : "Steady. This counts."}`;
+  }
+}
+
+return {roundTime, given, stars, steadyEfficiency, Challenge};
+})();
+// labs/achievements.js
+const module121 = (() => {
+// What a player has done with the real Stirling engines. The page remembers it on this
+// device and sends it nowhere.
+const { roundTime } = module120;
+
+const drives = ["syringes","pancake","gamma"];
+// `got` looks at the engine now. A secret one does not say how until it is found.
+const feats = [
+  { id:"runs", name:"It runs", how:"Get an engine to a steady speed.", got:s => s.steady },
+  { id:"heat", name:"Look, no hands", how:"Start an engine with heat alone, without a kick.", got:s => s.steady && !s.flicked },
+  { id:"set", name:"Full set", how:"Run all three engines.", got:(s,has) => drives.every(drive => has.ran[drive]) },
+  { id:"cup", name:"Coffee break", how:"Run the pancake with its hot plate at 330 K or less.", got:s => s.steady && s.drive==="pancake" && s.hot<=330 },
+  { id:"slow", name:"Slow motion", how:"Keep a steady speed below 60 rpm.", got:s => s.steady && s.mean<60 },
+  { id:"fast", name:"Hold on to your hat", how:"Spin a wheel at 3000 rpm.", got:s => s.rpm>=3000 },
+  { id:"mirror", name:"Through the looking glass", how:"Run the syringes with the back one hot.", got:s => s.steady && s.swapped },
+  { id:"tug", name:"Tug of war", how:"Keep an engine turning for 5 seconds with the brake on.", got:(s,has,held) => held.brake>=5 },
+  { id:"edge", name:"Living on the edge", how:"Run for 10 seconds within 25 K of breaking, and do not break.", got:(s,has,held) => held.edge>=10 },
+  { id:"pad", name:"Brake failure", how:"Build an engine so fast that it cracks the brake pad.", got:s => s.cracked },
+  { id:"hot", name:"Too hot to handle", how:"Break the hot side.", got:s => s.broken.includes("hot") },
+  { id:"cold", name:"Cold snap", how:"Break the cold side.", got:s => s.broken.includes("cold") },
+  { id:"both", name:"Butterfingers", how:"Break both sides of one engine.", got:s => s.broken.length>1 },
+  { id:"stars", name:"Star engineer", how:`Earn three stars in the ${roundTime} second challenge.`, got:s => s.stars>=3 },
+  { id:"equal", name:"Nice try", how:"Kick an engine with both sides at one temperature. No difference, no work.", secret:true, got:s => s.flicked && s.hot-s.cold<1 },
+  { id:"ice", name:"Runs on ice", how:"Keep an engine going with its hot side no warmer than a cool room, 295 K.", secret:true, got:s => s.steady && s.hot<=295 },
+];
+const best = { rpm:["Fastest wheel",x => Math.round(x)+" rpm"], efficiency:["Highest efficiency",x => (100*x).toFixed(2)+"%"], power:["Most electric power",x => x<.1 ? (1e3*x).toFixed(1)+" mW" : x<1000 ? x.toFixed(1)+" W" : (x/1e3).toFixed(2)+" kW"] };
+const engines = { syringes:"Syringes", pancake:"Pancake", gamma:"Gamma crank" };
+
+class Records {
+  constructor(text = "") {
+    Object.assign(this,{ best:{}, ran:{}, done:{}, held:{ brake:0, edge:0 } });
+    // Anything can be in the store of a browser, so take only what makes sense.
+    let was = null;
+    try { was = JSON.parse(text); } catch { /* Nothing yet. */ }
+    for (const key of Object.keys(best)) { const it = was?.best?.[key]; if (Number.isFinite(it?.value) && it.value>0 && Object.hasOwn(engines,it.drive)) this.best[key] = { value:it.value, drive:it.drive }; }
+    for (const drive of drives) if (was?.ran?.[drive]===true) this.ran[drive] = true;
+    for (const { id } of feats) if (was?.done?.[id]===true) this.done[id] = true;
+  }
+  get text() { return JSON.stringify({ best:this.best, ran:this.ran, done:this.done }); }
+  get count() { return Object.keys(this.done).length; }
+  // `s` is the engine now and `by` the seconds since the last look. Returns the new feats.
+  update(s, by) {
+    const turning = s.rpm>20 && !s.broken.length;
+    this.held.brake = s.braked && turning ? this.held.brake+by : 0;
+    this.held.edge = s.edge && turning ? this.held.edge+by : 0;
+    const top = (key,value) => { if (value>0 && value>(this.best[key]?.value ?? 0)) this.best[key] = { value, drive:s.drive }; };
+    top("rpm",s.rpm);
+    if (s.steady) { top("efficiency",s.efficiency); top("power",s.power); this.ran[s.drive] = true; }
+    const fresh = feats.filter(feat => !this.done[feat.id] && feat.got(s,this,this.held));
+    for (const { id } of fresh) this.done[id] = true;
+    return fresh;
+  }
+  get rows() { return Object.entries(best).map(([key,[name,say]]) => [name,this.best[key] ? `${say(this.best[key].value)} · ${engines[this.best[key].drive]}` : "–"]); }
+}
+
+return {feats, Records};
+})();
+// labs/app.js
+const module122 = (() => {
 const { installWorkbench, readingRoles } = module0;
 const { outletLiquid } = module1;
 const { settingsLink } = module5;
@@ -14596,8 +14832,10 @@ const { annotate, labelModes, labelSet, labelsAtFirst, frameOf } = module116;
 const { explain } = module117;
 const { handTools } = module118;
 const { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } = module119;
-const { kickArrow, brakePad, handNote } = module63;
-const { RunningMap, settingKeys, impulseOf, gainOf, kicksNeeded, limits, scatter } = module15;
+const { kickArrow, brakePad, padPieces, handNote } = module63;
+const { Challenge, given, roundTime, steadyEfficiency } = module120;
+const { Records, feats } = module121;
+const { RunningMap, rolesOf, impulseOf, gainOf, kicksNeeded, limits, parked, scatter } = module15;
 const { energies } = module95;
 const { acrossKeys, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } = module71;
 
@@ -14899,7 +15137,7 @@ function present(plots, showPlot) {
   projection();
   $("#drive").hidden = demo.name !== "stirling";
   // Only a running Stirling engine has these, and syncModel() shows them for it.
-  for (const id of ["physics-choice","kicker","stop-wheel","settle","span-choice","across-choice","potential-choice"]) $("#"+id).hidden = true;
+  for (const id of ["physics-choice","kicker","stop-wheel","settle","span-choice","across-choice","potential-choice","challenge","records"]) $("#"+id).hidden = true;
   $("#wheel-view").textContent = demo.name === "stirling" ? "Speed" : "Flywheel";
   $("#phases").hidden = !demo.phases && !motor;
   document.querySelectorAll("#phases button").forEach((b, i) => {
@@ -15036,6 +15274,11 @@ function syncControls() {
       choice.setAttribute("aria-pressed",choice.value === p.drive);
     }
     $("#lead-control label").textContent = p.drive === "syringes" ? "Hot piston lead" : "Displacer lead";
+    const swapped = run.frame.path.swapped;
+    $("#flame-control label").textContent = swapped ? "Front syringe, now cold" : "Hot syringe";
+    $("#shade-control label").textContent = swapped ? "Back syringe, now hot" : "Cold syringe";
+    for (const key of given) { const on = !!game && !game.over; $("#"+key).disabled = on; $("#"+key+"-control").classList.toggle("given",on); }
+    $("#challenge").hidden = $("#records").hidden = !run.frame.live;
     $("#line").textContent = p.drive === "syringes" ? "Two glass syringes, a tube with steel wool in it and a wheel. Heat one syringe and the air turns the crank." : p.drive === "pancake" ? "A hot drink can run this one. The wide displacer moves the air between the plates, and the small piston turns the wheel." : gamma ? "Both rods turn one flywheel. Drag it to compare the displacer and the power piston." : demo.line;
     $("#wheel-view").hidden = p.drive === "pistons";
     $("#wheel-view").textContent = run.frame.live ? "Time" : "Speed";
@@ -15210,7 +15453,12 @@ function details({ kind, path, other, gas: state, leg }) {
     if (path.real) {
       const { live } = run.frame, stopped = live.standing;
       $("#caption").textContent = stopped ? "Standing still" : upper(kind) + " · " + ["0–90°","90–180°","180–270°","270–360°"][leg];
-      $("#compare").innerHTML = systemSummary(demo, run.frame);
+      const info = systemSummary(demo, run.frame);
+      if (!$("#powers")) $("#compare").innerHTML = '<h2></h2><dl id="powers"></dl><p></p>';
+      const [title,,note] = $("#compare").children;
+      if (title.textContent !== info.heading) title.textContent = info.heading;
+      if (note.textContent !== info.note) note.textContent = info.note;
+      showSwitches($("#powers"),info.rows,"power");
       $("#legend").innerHTML = plot === "flywheel" ? shown.map(name => `<span data-curve="${name}"><i style="border-color:var(${traces[name][2]})"></i>${traces[name][0]}<small></small></span>`).join("") : plot === "torque" ? key("","Air")+key("alternate","Friction and generator")
         : plot === "map" ? key("area","Starts and runs: brighter is faster")+key("sample","Only keeps running")+key("stops","Stops") : key("","Expansion")+key("cold","Compression")+(overlay && plot === "pv" ? key("book","Ideal cycle") : "")+"Dashed: perfect heat transfer";
       showRanges();
@@ -15394,9 +15642,9 @@ function updateValues(list, rows, widths=[]) {
 
 // Readings that draw their own curve against time. The buttons stay the same ones
 // while the engine runs, so that a press is never lost.
-function showSwitches(list, rows) {
+function showSwitches(list, rows, kind = "turn") {
   if (list.querySelectorAll("[data-trace]").length !== rows.length || list.children.length !== rows.length) {
-    list.innerHTML = rows.map(([key,label]) => `<div><dt><button class="switch" data-trace="${key}" style="--trace:var(${key === "ideal" ? "--trace-electric" : traces[key][2]})"${key === "ideal" ? ` title="The textbook cycle between the same temperatures and volumes, with this regenerator. Press to draw it on the P–v plot"` : ""}><i></i>${label}</button></dt><dd></dd></div>`).join("");
+    list.innerHTML = rows.map(([key,label]) => `<div data-help="${kind}:${key}"><dt><button class="switch" data-trace="${key}" style="--trace:var(${key === "ideal" ? "--trace-electric" : traces[key][2]})"><i></i>${label}</button></dt><dd></dd></div>`).join("");
   }
   rows.forEach(([key,,value],i) => {
     const button = list.children[i].querySelector("button"), on = String(key === "ideal" ? plot === "pv" && overlay : plot === "flywheel" && shown.includes(key)), out = list.children[i].lastElementChild;
@@ -15404,7 +15652,7 @@ function showSwitches(list, rows) {
     if (out.textContent !== value) out.textContent = value;
   });
 }
-$(".numbers").addEventListener("click",event => {
+for (const list of [$(".numbers"),$("#compare")]) list.addEventListener("click",event => {
   const trace = event.target.closest("[data-trace]")?.dataset.trace;
   if (!trace) return;
   if (trace === "ideal") {
@@ -15512,7 +15760,8 @@ function drawStage(f) {
   const viewCamera = projectionCamera(projectedView, demo === temperature ? undefined : camera);
   stage.dataset.view = viewCamera?.perspective ? "3d" : projectedView ? "depth" : "flat";
   let spots, at;
-  const frame = { ...f, params:run.params, plot, broken:f.live ? brokenFor(f.live) : undefined, depth:projectedView, camera:viewCamera, front: !projectedView,
+  // What broke keeps the temperature at which it did, wherever its slider goes.
+  const frame = { ...f, path:f.live && broken?.live === f.live ? { ...f.path, ...broken.kelvin } : f.path, params:run.params, plot, broken:f.live ? brokenFor(f.live) : undefined, depth:projectedView, camera:viewCamera, front: !projectedView,
     light:stage.dataset.theme==="light", flights, report:(points,place) => { spots = points; at = place; } };
   const movable = stage.classList.contains("free");
   const projected = frame.camera && spatial(demo,frame,movable);
@@ -15520,9 +15769,10 @@ function drawStage(f) {
   const drawing = projected?.svg ?? demo.pictures.stage(frame,movable);
   fitNotes();
   const part = f.live && kicked ? (performance.now()-kicked.at)/kickTime : 1;
-  stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at)+(part<1 && spots?.rim ? kickArrow(spots.rim,at,part)+(f.live.braked ? "" : handNote("Kick",[kicked.impulse,`+${Math.round(kicked.rpm)} rpm`],Math.min(1,(1-part)*2.5))) : "")
-    +(f.live?.braked && spots?.rim ? brakePad(spots.rim,at,f.gas.angle,!standing(f.live)) : "")
-    +(f.live && padNote>0 && spots?.rim ? handNote("Brake heat",brakeWords(f.live),Math.min(1,padNote)) : "")
+  stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at)+(part<1 && spots?.rim ? kickArrow(spots.rim,at,part,spots.backwards)+(f.live.braked ? "" : handNote("Kick",[kicked.impulse,`+${Math.round(kicked.rpm)} rpm`],Math.min(1,(1-part)*2.5))) : "")
+    +(f.live?.braked && spots?.rim ? brakePad(spots.rim,at,(spots.backwards ? -1 : 1)*f.gas.angle,!standing(f.live),f.live.pad.T) : "")
+    +(f.live?.pad.cracked && spots?.rim && !reduced.matches ? padPieces(spots.rim,at,(performance.now()-crackedAt)/1000) : "")
+    +(f.live && padNote>0 && spots?.rim ? handNote(f.live.pad.cracked ? "The brake pad cracked" : "Brake heat",brakeWords(f.live),Math.min(1,padNote)) : "")
     +(f.live && spots?.torch ? handTools(spots,at,toolsNow(f.live)) : "");
 }
 
@@ -15531,9 +15781,11 @@ function render() {
   readingRoles();
 }
 
+// The hot side of the map: its slider, or for a syringe the part where glass holds.
+const mapRange = p => { const [hot,cold] = rolesOf(p), { min, max } = demo.params[hot]; return p.drive === "syringes" ? [Math.max(400,Math.min(900,p[cold])),980] : [min,max]; };
 // The map takes some tenths of a second, a little at a time between pictures.
 function runningMap() {
-  const p = run.params, plan = mapPlan(p,across,(({min,max}) => [min,max])(demo.params[settingKeys(p.drive)[0]]));
+  const p = run.params, plan = mapPlan(p,across,mapRange(p));
   if (plan.key !== mapKey) {
     mapKey = plan.key;
     map = new RunningMap(p,across,plan.values,plan.temperatures);
@@ -15551,7 +15803,7 @@ function showMapPoint(event) {
   if (plot !== "map" || !run.frame.live || !map) return false;
   const box = $("#chart").getScreenCTM().inverse(), at = new DOMPoint(event.clientX,event.clientY).matrixTransform(box), found = settingsAt(map,at.x,at.y);
   if (!found) return false;
-  const near = (key,v) => { const {min,step} = demo.params[key]; return Number((min+Math.round((v-min)/step)*step).toFixed(4)); }, hot = settingKeys(run.params.drive)[0];
+  const near = (key,v) => { const {min,step} = demo.params[key]; return Number((min+Math.round((v-min)/step)*step).toFixed(4)); }, hot = rolesOf(run.params)[0];
   change({ [hot]:near(hot,found.temperature), [across]:near(across,found.value) });
   return true;
 }
@@ -15628,6 +15880,68 @@ let kicked = null;
 // counts as a quarter of a second. The walls go back to their settings afterwards.
 const holding = new Map(), rates = { gamma:[200,60], pancake:[120,50], syringes:[150,60] }; // K a second
 let broken = null;
+// A round of the challenge.
+let game = null, crackedFor = null, flicked = false;
+const box = $("#challenge");
+function showGame() {
+  const on = !!game && !game.over, [head,words,numbers] = box.children, [,clock,button] = head.children, put = (at,value) => { if (at.textContent !== value) at.textContent = value; };
+  box.classList.toggle("on",on);
+  put(clock,on ? Math.ceil(game.left)+" s" : "");
+  put(button,on ? "Give up" : game ? "Try again" : "Start");
+  put(words,game ? game.words : `Reach the highest efficiency that the engine keeps, in ${roundTime} seconds. Do not break it. Temperatures, load, lead and wheel are yours to set.`);
+  numbers.hidden = !game;
+  const percent = x => x === null ? "–" : (100*x).toFixed(2)+"%";
+  put(numbers.children[0].lastElementChild,percent(game?.now ?? null));
+  put(numbers.children[1].lastElementChild,percent(game?.score ?? null));
+}
+function endGame() { game = null; showGame(); }
+function playGame(now) {
+  if (!game || game.over) return;
+  const { live } = run.frame;
+  if (!live || demo.name !== "stirling" || run.params.drive !== game.drive) { endGame(); return sync(); }
+  game.update(now,live.recent,broken?.live === live);
+  showGame();
+  if (game.over) sync();
+}
+box.querySelector("button").onclick = () => {
+  if (game && !game.over) endGame();
+  else {
+    $("#reset").click();
+    game = new Challenge(run.params.drive,performance.now());
+    playing = true;
+    playback();
+    showGame();
+  }
+  sync();
+  render();
+};
+showGame();
+// What has been done so far, for as long as this browser keeps it.
+const store = "thermokit-stirling-records";
+const records = new Records((() => { try { return localStorage.getItem(store) ?? ""; } catch { return ""; } })());
+let noted = 0;
+function keepRecords(elapsed, now) {
+  const { live } = run.frame;
+  if (!live) return;
+  if (live.idle) flicked = false;
+  const { path } = live, { set } = live.engine, [most,least] = limits[run.params.drive], efficiency = steadyEfficiency(live.recent), steady = efficiency !== null && !standing(live) && !live.braked;
+  const fresh = records.update({ drive:run.params.drive, swapped:!!path.swapped, rpm:run.frame.gas.rpm, mean:path.meanRpm, steady, efficiency, power:path.budget.electric/path.seconds, flicked:flicked || !!run.params.push,
+    braked:live.braked, hot:set.hot, cold:set.cold, edge:set.hot >= most-25 || set.cold <= least+25, cracked:!!live.pad.cracked, broken:broken?.live === live ? Object.keys(broken.sides) : [], stars:game?.over === "time" ? game.stars : 0 },elapsed);
+  if (fresh.length) tell(`★ ${fresh.map(({name}) => name).join(" · ")}`);
+  if (fresh.length || now-noted > 1000) { noted = now; showRecords(); }
+}
+function showRecords() {
+  const { text } = records, box = $("#records");
+  if (box.dataset.shown === text) return;
+  box.dataset.shown = text;
+  try { localStorage.setItem(store,text); } catch { /* Private browsing. */ }
+  box.querySelector("span").textContent = `${records.count} of ${feats.length}`;
+  box.querySelector("dl").innerHTML = records.rows.map(([name,value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join("");
+  box.querySelector("ul").innerHTML = feats.map(({id,name,how,secret}) => { const done = records.done[id]; return `<li class="${done ? "done" : ""}"><b>${done || !secret ? name : "???"}</b><span>${done || !secret ? how : "A secret. Play on."}</span></li>`; }).join("");
+  box.querySelector("button").hidden = !records.count && !Object.keys(records.best).length;
+}
+$("#records button").onclick = () => { Object.assign(records,new Records()); showRecords(); };
+showRecords();
 // Seconds since each side of this engine broke, if any did.
 const brokenFor = live => broken?.live === live ? Object.fromEntries(Object.entries(broken.sides).map(([side,at]) => [side,reduced.matches ? 9 : (performance.now()-at)/1000])) : undefined;
 const falling = live => Object.values(brokenFor(live) ?? {}).some(seconds => seconds<2.5);
@@ -15648,6 +15962,7 @@ function useHands(elapsed, now) {
   tools.heat = eased(tools.heat,holding.has("flame-on"),elapsed,.12,.25);
   tools.chill = eased(tools.chill,holding.has("ice-on"),elapsed,.25,1.6);
   // The heat of the brake stays to read for a while after it is let go.
+  if (live.pad.cracked && crackedFor !== live.pad) { crackedFor = live.pad; crackedAt = now; padNote = 4; holding.delete("brake-on"); }
   padNote = live.braked ? 3 : Math.max(0,padNote-elapsed);
   // What broke stays at the temperature at which it broke, until there is a new one.
   if (gone.hot) hands.hot = hot;
@@ -15659,8 +15974,9 @@ function useHands(elapsed, now) {
   const [most,least] = breaksAt(live), side = !gone.hot && live.engine.set.hot >= most ? "hot" : !gone.cold && live.engine.set.cold <= least ? "cold" : null;
   if (side) {
     // The other side can still break after it.
-    if (broken?.live !== live) broken = { live, sides:{} };
+    if (broken?.live !== live) broken = { live, sides:{}, kelvin:{} };
     broken.sides[side] = now;
+    broken.kelvin[side] = side === "hot" ? Math.min(most,live.engine.set.hot) : Math.max(least,live.engine.set.cold);
     holding.delete(side === "hot" ? "flame-on" : "ice-on");
     live.stop();
     run.seek(live.t);
@@ -15676,10 +15992,11 @@ function breaksAt(live, fresh = false) {
   if (fresh || strength.live !== live) strength = { live, at:limits[run.params.drive].map(kelvin => Math.round(kelvin+scatter*(2*Math.random()-1))) };
   return strength.at;
 }
-let padNote = 0; // seconds that it still shows
+let crackedAt = 0, padNote = 0; // seconds that it still shows
 function brakeWords(live) {
   const small = tabletop(run.params.drive), times = small ? 1e3 : 1;
-  return [room((times*live.padHeat).toFixed(1),6)+(small ? " mJ" : " J"),...(live.braked ? [room((times*live.padPower).toFixed(0),4)+(small ? " mW" : " W")] : [])];
+  if (live.pad.cracked) return ["at "+Math.round(live.pad.cracked)+" K"];
+  return [room((times*live.padHeat).toFixed(1),6)+(small ? " mJ" : " J"),...(live.braked ? [room((times*live.padPower).toFixed(0),4)+(small ? " mW" : " W")] : []),room(live.pad.T.toFixed(0),4)+" K"];
 }
 const hands = { live:null, hot:0, cold:0 }, tools = { heat:0, chill:0 };
 const eased = (level, on, elapsed, come, go) => Math.min(1,Math.max(0,level+(on ? elapsed/come : -elapsed/go)));
@@ -15691,8 +16008,7 @@ function hold(button) {
   const { live } = run.frame;
   holding.set(button.id,{ began:performance.now() });
   if (!live || broken?.live === live) return;
-  // To start an engine with heat, turn its crank to just past dead centre first.
-  if (button.id === "flame-on" && live.ready()) run.seek(live.t);
+  if (button.id === "brake-on" && live.pad.cracked) { holding.delete(button.id); live.newPad(); wheelButton(); return render(); }
   playing = true;
   playback();
 }
@@ -15723,6 +16039,11 @@ function kickWheel() {
     breaksAt(live,true);
     Object.assign(hands,{ hot:0, cold:0 });
     live.touch({ hot:0, cold:0, braked:false });
+    // A wall that its slider alone would break again goes back to where it was at first.
+    const [hot,cold] = rolesOf(run.params), [most,least] = limits[run.params.drive], first = key => demo.opens[key] ?? demo.params[key].value, back = {};
+    if (run.params[hot] >= most-scatter) back[hot] = first(hot);
+    if (run.params[cold] <= least+scatter) back[cold] = first(cold);
+    if (Object.keys(back).length) { run.set(back); sync(); }
     live.push();
     run.seek(live.t);
     playing = true;
@@ -15731,6 +16052,7 @@ function kickWheel() {
   }
   kicked = { at:performance.now(), rpm:gainOf(run.params), impulse:impulseText(run.params), still:standing(live) };
   live.kick();
+  flicked = true;
   run.seek(live.t);
   playing = true;
   playback();
@@ -15739,7 +16061,7 @@ function kickWheel() {
 // What to do with an engine that stands: how many kicks it takes, if any will do.
 const partNames = { syringes:["syringe","syringe","syringes"], pancake:["plate","plate","plates"], gamma:["end","cylinder","cylinders"] };
 function brokenParts() {
-  const sides = ["hot","cold"].filter(side => broken.sides[side]), [hot,cold,both] = partNames[run.params.drive], { set } = broken.live.engine, name = sides.length>1 ? both : sides[0] === "hot" ? hot : cold;
+  const sides = ["hot","cold"].filter(side => broken.sides[side]), [hot,cold,both] = partNames[run.params.drive], set = broken.kelvin, name = sides.length>1 ? both : sides[0] === "hot" ? hot : cold;
   return { name, words:sides.length>1 ? `Both ${both} shattered, at ${set.hot} K and ${set.cold} K. Fit new ones.` : `The ${sides[0]} ${name} shattered at ${set[sides[0]]} K. Fit a new one, or break the other too.` };
 }
 let hinted = { key:"", words:"" }, unhinted = false, heatUnhinted = false;
@@ -15748,7 +16070,8 @@ function kickWords() {
   const p = run.params, { live } = run.frame, angle = Math.round(live.path.end*90)*Math.PI/180, key = JSON.stringify([p,angle]);
   if (hinted.key !== key) {
     const count = kicksNeeded(p,live.ideal,angle);
-    hinted = { key, count, words:count ? `Press Kick${["",""," twice, quickly"," three times, quickly"," four times, quickly"," five times, quickly"," six times, quickly"][count]}, or hold Add heat, to start the engine.`
+    const parkedNow = Math.abs(live.path.end*90-parked[p.drive])<1;
+    hinted = { key, count, words:count ? `Press Kick${["",""," twice, quickly"," three times, quickly"," four times, quickly"," five times, quickly"," six times, quickly"][count]}${parkedNow ? ", or hold Add heat," : ""} to start the engine.`
       : "It will not keep running like this. Try more heat or less load." };
   }
   return hinted.words;
@@ -15759,6 +16082,8 @@ function wheelButton() {
   const still = standing(live), stood = stoodFor(live), name = broken?.live === live ? "New "+brokenParts().name : "Kick";
   if ($("#push-wheel").textContent !== name) $("#push-wheel").textContent = name;
   $("#stop-wheel").disabled = $("#settle").disabled = still;
+  const pad = live.pad.cracked ? "New pad" : "Brake";
+  if ($("#brake-on") && $("#brake-on").textContent !== pad) $("#brake-on").textContent = pad;
   const does = `Flick the wheel: ${impulseText(run.params)}, which gives this wheel ${Math.round(gainOf(run.params))} rpm`;
   for (const button of [$("#push-wheel"),$("#kick")]) if (button && button.title !== does) button.title = does;
   // Wait a moment, so that it does not flash up between two kicks or while a slider moves.
@@ -16186,7 +16511,7 @@ function showTip(control) {
   tip.style.left = x+"px";
   tip.style.top = Math.max(edge,Math.min(innerHeight-h-edge,y))+"px";
 }
-const settings = $("#settings"), controlAt = event => event.target.closest?.("[data-help]");
+const settings = $('[aria-label="Settings and results"]'), controlAt = event => event.target.closest?.("[data-help]");
 settings.addEventListener("pointerover",event => {
   // A button to hold shows what it does in the picture, so leave that in sight.
   if (event.target.closest("[data-hold],#kick")) return hideTip();
@@ -16200,7 +16525,7 @@ settings.addEventListener("focusin",event => { if (event.target.matches(":focus-
 settings.addEventListener("focusout",hideTip);
 settings.addEventListener("click",event => {
   // The name of a setting, which on a touch screen has nothing else to do.
-  const control = event.target.closest(".control>div:first-child>:is(label,span)") && controlAt(event);
+  const control = event.target.closest(".control>div:first-child>:is(label,span),[data-help]>dd") && controlAt(event);
   if (control) setTimeout(() => showTip(control));
 });
 addEventListener("keydown",event => { if (event.key === "Escape") hideTip(); });
@@ -16533,6 +16858,8 @@ function tick(now) {
         changed = refresh(run.frame.gas, distance, traversals, elapsed);
       }
       const touched = useHands(elapsed,now);
+      playGame(now);
+      keepRecords(elapsed,now);
       let resting = false;
       if (touched && !playing) render();
       if (playing && hasPath() && !brush.holding(run)) {
@@ -16542,6 +16869,7 @@ function tick(now) {
         if (live) {
           // An engine at rest whose air has settled has nothing new to show.
           resting = live.idle && !touched;
+          if (resting) live.coolPad(passed);
           if (!resting && (!kicked?.still || now-kicked.at > landing)) live.run(passed);
           run.seek(live.t);
         } else if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, passed, loop && demo.name === "stirling"));

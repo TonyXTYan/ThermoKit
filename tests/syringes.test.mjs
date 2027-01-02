@@ -64,7 +64,7 @@ test("the wheel keeps turning at every corner of the settings", () => {
     assert.ok(low>300 && high<500);
     assert.ok(Math.abs(path.minRpm-low)<.02 && Math.abs(path.maxRpm-high)<.02);
   }
-  for (const bad of [{flame:900},{shade:200},{lid:0},{lid:NaN},{lead:20}]) assert.throws(() => syringeStirling(bad),RangeError);
+  for (const bad of [{flame:1200},{shade:100},{lid:0},{lid:NaN},{lead:20}]) assert.throws(() => syringeStirling(bad),RangeError);
 });
 
 test("the drawing keeps both pistons in their barrels and both rods on the crank in every view", () => {
@@ -89,4 +89,11 @@ test("the drawing keeps both pistons in their barrels and both rods on the crank
       assert.match(syringeStage(frame),/two glass syringes/);
     }
   }
+});
+
+test("the engine is the same with the other syringe hot, and turns the other way", () => {
+  const one = syringeStirling({flame:600,shade:300}), other = syringeStirling({flame:300,shade:600});
+  assert.ok(!one.swapped && other.swapped);
+  for (const key of ["W","heat","efficiency","minRpm","maxRpm"]) assert.equal(one[key],other[key]);
+  for (const T of [150,400,1100]) { const same = syringeStirling({flame:T,shade:T}); assert.ok(Math.abs(same.W)<1e-9 && Number.isFinite(same.minRpm)); }
 });

@@ -17,8 +17,12 @@ export const syringeVolumes = {
   powerHead: size(wool,woolLength)*pores, duct: size(tube,tubeLength),
 };
 // Temperatures of the two syringes in kelvin, and the wheel in kg·cm².
-export const syringeLimits = { hot: [400,700], cold: [275,350], inertia: [4,12] };
+export const syringeLimits = { hot: [150,1100], cold: [150,1100], inertia: [4,12] };
+// `flame` is the syringe in front and `shade` the one behind. The engine is the same from
+// both sides. When the one behind is hotter they swap roles, and the wheel turns the other
+// way: `swapped` says so, and every angle of the model then counts backwards.
 export function syringeStirling({ flame=550, shade=305, lead=90, lid=6, regeneration=80 } = {}) {
-  return openEngine({ drive:"syringes", alpha:true, radius, powerRod:rod, displacerRod:rod, rpm:400 }, syringeVolumes,
-    { hot:flame, cold:shade, lead, inertia:lid, regeneration }, syringeLimits);
+  const swapped = shade>flame;
+  return { ...openEngine({ drive:"syringes", alpha:true, radius, powerRod:rod, displacerRod:rod, rpm:400 }, syringeVolumes,
+    { hot:Math.max(flame,shade), cold:Math.min(flame,shade), lead, inertia:lid, regeneration }, syringeLimits), swapped };
 }

@@ -1,4 +1,4 @@
-import { torques, settingKeys, swings, traced } from "../js/live-engine.js";
+import { torques, rolesOf, swings, traced } from "../js/live-engine.js";
 import { rpmText, room } from "./space.js";
 
 // Plots of the engine that runs by itself: its speed since the push, the torques
@@ -21,7 +21,7 @@ const dot = (x, y) => `<circle cx="${x}" cy="${y}" r="13" fill="var(--accent)" o
 
 // What the plot against time can show. Each has its own colour and scale.
 export const traces = { speed:["Speed","rpm","--accent"], heatIn:["Heat in","W","--trace-heat"], heatOut:["Heat out","W","--blue"], work:["Work of the air","W","--ink"],
-  friction:["Lost to friction","W","--trace-friction"], coil:["Lost in the coil","W","--trace-coil"], electric:["Electricity","W","--trace-electric"],
+  friction:["Lost to friction","W","--trace-friction"], coil:["Lost in the coil","W","--trace-coil"], electric:["Work output, electric","W","--trace-electric"],
   wheel:["Gained by the wheel","W","--trace-wheel"], efficiency:["Efficiency","%","--trace-share"] };
 // Four equal steps of a plain size that hold the whole range. Every curve has its own
 // four, so that all of them share the same lines across the plot.
@@ -166,7 +166,7 @@ const columns = 13, rows = 15;
 export function mapPlan(p, across, limits) {
   const [,,a,b] = acrossKeys[across], [lo,hi] = limits;
   return { values:Array.from({length:columns},(_,i) => a+(b-a)*i/(columns-1)), temperatures:Array.from({length:rows},(_,i) => lo+(hi-lo)*i/(rows-1)),
-    key:signature(p,[across,settingKeys(p.drive)[0]])+across };
+    key:signature(p,[across,rolesOf(p)[0]])+rolesOf(p)[0]+lo+across };
 }
 const place = (map) => {
   const [a,b] = [map.values[0],map.values.at(-1)], [lo,hi] = [map.temperatures[0],map.temperatures.at(-1)];
@@ -180,7 +180,7 @@ export function settingsAt(map, px, py) {
   return { value:hold(at.value(px),map.values), temperature:hold(at.temperature(py),map.temperatures) };
 }
 export function mapChart({ map, params }) {
-  const { x, y } = place(map), { columns:list, temperatures } = map, hot = params[settingKeys(params.drive)[0]], here = params[map.across];
+  const { x, y } = place(map), { columns:list, temperatures } = map, hot = params[rolesOf(params)[0]], here = params[map.across];
   const wide = (mapEdge-left)/(map.values.length-1), tall = (base-top)/(temperatures.length-1), ceiling = temperatures.at(-1);
   // The colour says how fast: from faint at rest to full at the top of the bar.
   const speeds = ticks(nice(Math.max(1,...list.flatMap(c => c.speeds))/4)*4), fastest = speeds.at(-1), shade = rpm => round(.1+.85*rpm/fastest);

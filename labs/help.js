@@ -1,4 +1,4 @@
-import { settingKeys, gainOf } from "../js/live-engine.js";
+import { settingKeys, rolesOf, gainOf } from "../js/live-engine.js";
 
 // What each setting of the Stirling lab does, for whoever points at it.
 const hotSide = { pancake:"the plate under the engine", syringes:"the syringe over the flame" }, coldSide = { pancake:"the plate on top", syringes:"the other syringe" };
@@ -21,7 +21,27 @@ const help = {
   coldFilm: () => "How easily heat passes from the air into the cold wall, compared with what this design starts with. Poor transfer leaves the air warmer than the wall, so it takes more work to squeeze. Fins, a fan, water or ice improve it.",
   push: p => `The impulse that your hand gives the wheel when the engine starts from rest: a torque times the time it lasts. The same push makes a heavy wheel turn slower than a light one. Moving the slider starts the engine again. At Off it stands still and waits. <b>Kick</b> gives the wheel an impulse at any time${p.push ? ", this one" : " too"}. This wheel gains ${Math.round(gainOf(p))} rpm from it.`,
 };
+const readings = {
+  speed:"Turns in a minute, as the mean of this turn. The wheel gains speed while the air pushes and loses it while the air is squeezed.",
+  heatIn:"Heat from the hot wall into the air, in this turn. It is what you pay for.",
+  heatOut:"Heat from the air into the cold wall, in this turn. An engine always has to give some away, because its air must come back to where it began.",
+  work:"∮ P dV of this turn: the work of the air on the pistons, and the area of the loop on the P–v plot. Friction and the generator take it from the wheel.",
+  electric:"The part of the work that leaves the engine as electricity. A heavier load takes more from the wheel, but past half load most of it heats the coil.",
+  friction:"Work that rubbing turns into heat, with the brake counted in. It is largest where the parts hardly move, and grows slowly with speed.",
+  coil:"Work that heats the wire of the generator and not your lamp. It grows with the load.",
+  wheel:"The change in the energy of the wheel over this turn. At a steady speed it is nothing, and then the work is all shared out below.",
+  efficiency:"Work output over Heat in. Friction, the coil and slow heat transfer keep it far below the ideal.",
+  ideal:"The efficiency of the textbook cycle between the same temperatures and volumes, with this regenerator. With a perfect regenerator it is 1 − T꜀/Tₕ, which nothing can beat. Press it to draw that cycle on the P–v plot.",
+};
+const power = { work:"The work of the air in each second: work in a turn times turns in a second. A faster engine can give more power from less work a turn.", friction:"How fast rubbing turns work into heat.", electric:"How fast the engine gives electricity. Find the load that makes it largest: it is not the one with the best efficiency.", efficiency:"The share of the heat that comes out as electricity." };
+const press = " <i>Press it to draw it against time, or to take it off.</i>";
 export function explain(key, p) {
-  const [hot,cold,inertia] = settingKeys(p.drive) ?? ["hot","cold","inertia"];
+  const [kind,name] = key.split(":");
+  if (kind==="turn") return readings[name]+(name==="ideal" ? "" : press);
+  if (kind==="power") return power[name]+press;
+  return explainSetting(key,p);
+}
+function explainSetting(key, p) {
+  const [hot,cold,inertia] = (settingKeys(p.drive) && rolesOf(p)) ?? ["hot","cold","inertia"];
   return help[{[hot]:"hot",[cold]:"cold",[inertia]:"inertia"}[key] ?? key]?.(p) ?? "";
 }
