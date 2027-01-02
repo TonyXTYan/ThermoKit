@@ -1549,6 +1549,17 @@ with sync_playwright() as playwright:
     assert page.is_visible(".burner-core") and page.get_attribute("#stage", "data-view") == "flat"
     toggle_projection(page)
 
+    # A gas turbine starts from rest, and keeps its plots to itself.
+    page.goto(address + "#brayton?play=off&mode=run")
+    page.wait_for_selector("#actions button", state="attached")
+    assert page.is_visible("#power-view") and page.is_hidden("#brayton-mode")
+    assert page.locator("#chart .turbine-history").count() == 1 and "At rest" in page.inner_text("#leg")
+    page.click("#flowmap-view")
+    assert page.locator("#chart .compressor-map").count() == 1
+    page.click("#power-view")
+    assert page.locator("#chart .turbine-power").count() == 1
+    page.get_by_role("button", name="One loop").click()
+    assert page.is_hidden("#power-view") and page.is_visible("#brayton-mode")
     # A ramjet that flies has its own plots and buttons, and gives them back.
     page.goto(address + "#ramjet?play=off&mode=fly")
     page.wait_for_selector("#actions [value=boost], #actions button", state="attached")

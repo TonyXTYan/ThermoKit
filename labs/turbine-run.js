@@ -5,7 +5,7 @@ import { ink, soft, hot, cool, grid, left, edge, fmt, text, nice, line, dot, rin
 // A gas turbine that runs by itself: what hands can do to it, its readings and its plots.
 const fixed = (n, digits = 1) => n.toFixed(digits).replace("-","−");
 const percent = (n, digits = 1) => fixed(100*n,digits)+"%";
-const MW = W => room(fixed(W/1e6,2),5);
+const MW = W => room(fixed(Math.abs(W)<5e3 ? 0 : W/1e6,2),5);
 const clock = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,"0")}`;
 
 const limits = new Map(), once = (map, key, make, most = 120) => { if (!map.has(key)) { if (map.size>most) map.clear(); map.set(key,make()); } return map.get(key); };
@@ -40,7 +40,7 @@ const taken = it => it.now.load+frictionOf(it.it,it.n);
 function math(it) {
   const { gives, takes } = it.now, other = taken(it);
   return {
-    equation:"<var>Jω</var> d<var>ω</var>/d<var>t</var> = <var>P</var><sub>T</sub> − <var>P</var><sub>C</sub> − <var>P</var><sub>L</sub>",
+    equation:"<span><var>Jω</var> d<var>ω</var>/d<var>t</var></span> = <span><var>P</var><sub>T</sub></span> − <span><var>P</var><sub>C</sub></span> − <span><var>P</var><sub>L</sub></span>",
     readings:[["N","Speed",room(fixed(100*it.n,1),5),"%"],["T₃","Hot gas",room(Math.round(it.now.T),4),"K"],["P<sub>T</sub>","Turbine",MW(gives),"MW"],["P<sub>C</sub>","Compressor",MW(takes),"MW"],["P<sub>L</sub>","Load",MW(other),"MW"]],
     substitution:`<span>${MW(gives)} − ${MW(takes)} − ${MW(other)}</span> <strong>= ${MW(gives-takes-other)} MW</strong>`,
   };

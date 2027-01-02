@@ -38,7 +38,7 @@ const row = (key, name, value) => `<div data-help="reading:${key}"><dt>${name}</
 function math(it) {
   const pull = it.now.thrust+it.boost, kN = n => room(fixed(n/1000,1),5);
   return {
-    equation: "<var>m</var> d<var>u</var>/d<var>t</var> = <var>F</var> − <var>D</var>",
+    equation: "<span><var>m</var> d<var>u</var>/d<var>t</var></span> = <var>F</var> − <var>D</var>",
     readings: [["M","Mach",room(two(it.mach),4),""],["F","Thrust",kN(pull),"kN"],["D","Drag",kN(it.drag),"kN"],["u","Speed",room(Math.round(it.speed),4),"m/s"],["a","Gain",room(fixed(it.acceleration,1),6),"m/s²"]],
     substitution: `<span>${kN(pull)} − ${kN(it.drag)}</span> <strong>= ${room(fixed((pull-it.drag)/1000,1),5)} kN</strong>`,
   };

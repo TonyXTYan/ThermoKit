@@ -161,6 +161,22 @@ def _ramjet(mach, heat, recovery, *_):
     return exit_speed/s.sqrt(1000*GAMMA*R_AIR*temp), temp, exit_speed-speed
 
 
+def _shaft(speed, flow, ratio, compressor, turbine, hot, *_):
+    # A running gas turbine at a share of its speed, with open guide vanes. The head of
+    # the compressor is a cubic in the flow, and its work a straight line, as in Moore and
+    # Greitzer (1986). The turbine is best with blades at half the speed of the gas.
+    share = flow/(10*speed)
+    u = share/s.Rational(2, 5) - 1
+    head = s.Rational(7, 10) + s.Rational(24, 125)*(1 + 3*u/2 - u**3/2)
+    full = ratio**(R_AIR/CP_AIR) - 1
+    rise = 1 + speed**2*head*full
+    squeeze = 300*CP_AIR*full/(compressor/100)*speed**2*(1 + s.Rational(9, 10)*(1-share))
+    drop = 1 - 1/rise
+    pace = speed/s.sqrt(hot*drop/(1500*(1 - 1/(1+full))))
+    work = CP_AIR*hot*drop*turbine/100*pace*(2-pace)
+    return rise**(CP_AIR/R_AIR), flow*squeeze/1000, flow*work/1000
+
+
 def _flight(mach, heat, recovery, drag, *_):
     # A ramjet with an inlet of 0.1 m^2 in air of 300 K and 100 kPa, whose nozzle
     # suits the flow. The shocks follow MIL-E-5008B above Mach 1.
@@ -461,7 +477,7 @@ MODELS = {
     28: _pancake, 29: _syringes,
     30: _driven("gamma"), 31: _driven("pancake"), 32: _driven("syringes"),
     33: _by_hand, 34: _race,
-    35: _flight,
+    35: _flight, 36: _shaft,
 }
 
 

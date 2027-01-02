@@ -121,5 +121,13 @@ theorem lost_work (T₀ h₁ h₂ h₃ h₄ s₁ s₂ s₃ s₄ : K) :
     ((h₃-h₄)-(h₂-h₁)) + T₀*(s₂-s₁) + T₀*(s₃-s₂) + T₀*(s₄-s₃) +
       ((h₄-h₁) - T₀*(s₄-s₁)) = h₃-h₂ := by grind
 
+/-- The head of a running compressor against its flow, `ψ₀ + H(1 + 3u/2 - u³/2)`, is 1 at
+the design point `u = 3/2`. The work of its blades falls in a straight line that touches
+it there. What the line lies above the head is `H(u - 3/2)²(u + 3)/2`, so no other flow
+(u > -3) does better. -/
+theorem compressor_best [IsCharP K 0] (u H ψ₀ : K) (design : ψ₀ + H*(25/16) = 1) :
+    (1 + (15/8)*H*(3/2 - u)) - (ψ₀ + H*(1 + (3/2)*u - u^3/2)) =
+      H/2*(u - 3/2)^2*(u + 3) := by grind
+
 end Brayton
 end ThermoKit

@@ -10212,7 +10212,7 @@ const row = (key, name, value) => `<div data-help="reading:${key}"><dt>${name}</
 function math(it) {
   const pull = it.now.thrust+it.boost, kN = n => room(fixed(n/1000,1),5);
   return {
-    equation: "<var>m</var> d<var>u</var>/d<var>t</var> = <var>F</var> − <var>D</var>",
+    equation: "<span><var>m</var> d<var>u</var>/d<var>t</var></span> = <var>F</var> − <var>D</var>",
     readings: [["M","Mach",room(two(it.mach),4),""],["F","Thrust",kN(pull),"kN"],["D","Drag",kN(it.drag),"kN"],["u","Speed",room(Math.round(it.speed),4),"m/s"],["a","Gain",room(fixed(it.acceleration,1),6),"m/s²"]],
     substitution: `<span>${kN(pull)} − ${kN(it.drag)}</span> <strong>= ${room(fixed((pull-it.drag)/1000,1),5)} kN</strong>`,
   };
@@ -10760,7 +10760,7 @@ const { ink, soft, hot, cool, grid, left, edge, fmt, text, nice, line, dot, ring
 // A gas turbine that runs by itself: what hands can do to it, its readings and its plots.
 const fixed = (n, digits = 1) => n.toFixed(digits).replace("-","−");
 const percent = (n, digits = 1) => fixed(100*n,digits)+"%";
-const MW = W => room(fixed(W/1e6,2),5);
+const MW = W => room(fixed(Math.abs(W)<5e3 ? 0 : W/1e6,2),5);
 const clock = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,"0")}`;
 
 const limits = new Map(), once = (map, key, make, most = 120) => { if (!map.has(key)) { if (map.size>most) map.clear(); map.set(key,make()); } return map.get(key); };
@@ -10795,7 +10795,7 @@ const taken = it => it.now.load+frictionOf(it.it,it.n);
 function math(it) {
   const { gives, takes } = it.now, other = taken(it);
   return {
-    equation:"<var>Jω</var> d<var>ω</var>/d<var>t</var> = <var>P</var><sub>T</sub> − <var>P</var><sub>C</sub> − <var>P</var><sub>L</sub>",
+    equation:"<span><var>Jω</var> d<var>ω</var>/d<var>t</var></span> = <span><var>P</var><sub>T</sub></span> − <span><var>P</var><sub>C</sub></span> − <span><var>P</var><sub>L</sub></span>",
     readings:[["N","Speed",room(fixed(100*it.n,1),5),"%"],["T₃","Hot gas",room(Math.round(it.now.T),4),"K"],["P<sub>T</sub>","Turbine",MW(gives),"MW"],["P<sub>C</sub>","Compressor",MW(takes),"MW"],["P<sub>L</sub>","Load",MW(other),"MW"]],
     substitution:`<span>${MW(gives)} − ${MW(takes)} − ${MW(other)}</span> <strong>= ${MW(gives-takes-other)} MW</strong>`,
   };
@@ -12284,7 +12284,7 @@ const systems = [
     line: "Follow air through the turbine cycle. Switch to Burner to see how the fuel and air ratio set the turbine inlet temperature.",
     phases: ["Compress", "Burn", "Expand", "Exhaust"], plots: ["ts", "pv", "potential", "lost"],
     calculate: brayton, pictures: { chart: (frame, plot) => frame.going && turbineCharts[plot] ? turbineCharts[plot](frame) : processPlot(frame,plot) },
-    params: { mode: choice("Machine", [["loop","One loop"],["run","Run"]], "loop"), ...air, excess: { ...excess, when: p => !spins(p) },
+    params: { mode: choice("Machine", [["loop","One loop"],["run","Run"]], "loop"),
       throttle: range("Fuel valve", [0,120,1], 30, { unit:"%", when:spins }),
       load: range("Generator load", [0,120,1], 10, { unit:"%", when:spins }),
       vane: choice("Guide vanes", [["auto","Follow the speed"],["open","Stay open"]], "auto", { when:spins }),
@@ -12293,6 +12293,7 @@ const systems = [
       inertia: range("Shaft inertia", [5,60,1], 20, { unit:"kg·m²", when:spins }),
       blades: range("Blade limit", [1300,2200,25], 1700, { unit:"K", when:spins }),
       begin: choice("Begins", [["rest","At rest"],["running","Running"]], "rest", { when:spins }),
+      ...air, excess: { ...excess, when: p => !spins(p) },
     },
     buttons: true, run: p => spins(p) && new TurbineRun(p), running: turbineRunning,
     prompt: "Raise the pressure ratio. Watch the compressor outlet narrow. How much of the turbine’s work now drives the compressor?",

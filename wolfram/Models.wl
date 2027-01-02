@@ -97,6 +97,20 @@ jet[mach_,heat_,recovery_] := Module[{total, temp, exit, speed},
   {exit,temp,speed}
 ]
 
+(* A running gas turbine at a share of its speed, with open guide vanes: the pressure ratio
+   that the compressor makes, and the powers of compressor and turbine in MW. *)
+shaft[speed_,flow_,ratio_,compressor_,turbine_,hot_] := Module[{share,u,head,full,rise,takes,drop,pace},
+  share = flow/(10 speed);
+  u = 5 share/2-1;
+  head = 7/10+24/125 (1+3 u/2-u^3/2);
+  full = N[ratio,40]^(2/7)-1;
+  rise = 1+speed^2 head full;
+  takes = 300 cp full/(compressor/100) speed^2 (1+9/10 (1-share));
+  drop = 1-1/rise;
+  pace = speed/Sqrt[hot drop/(1500 (1-1/(1+full)))];
+  {rise^(7/2), flow takes/1000, flow cp hot drop turbine/100 pace (2-pace)/1000}
+]
+
 (* A ramjet in flight: an inlet of 1/10 m^2 in air of 300 K and 100 kPa, with a nozzle
    that suits the flow. The shocks follow MIL-E-5008B above Mach 1. Thrust and drag in N,
    and the share of the total pressure that the inlet keeps. *)
@@ -447,7 +461,7 @@ LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
   If[id == 15 && Length[input] == 5, Return[LabResult[15,Append[input,3]]]];
   If[id == 15 && Length[input] == 7 && Take[input,-2] == {0,0},
     Return[LabResult[15,Take[input,5]]]];
-  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,5,4}[[id]]},
+  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,5,4,6}[[id]]},
     If[Length[input] < n || Length[input] > 7 ||
        !And @@ (TrueQ[# == 0] & /@ Drop[input,n]), Return[$Failed]]];
   {a,b,c,d,e,f,g} = PadRight[input,7];
@@ -478,6 +492,7 @@ LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
     30|31|32, drivenEngine[id-29,{a,b,c,d,e,f,g}],
     33, byHand[a,b,c,d,e,f,g], 34, If[MemberQ[{0,1,2,3},a], raceEngine[a,b,c,d,e], $Failed],
     35, flight[a,b,c,d],
+    36, shaft[a,b,c,d,e,f],
     _, $Failed]
 ]
 End[]
