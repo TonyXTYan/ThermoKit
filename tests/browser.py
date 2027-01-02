@@ -94,6 +94,10 @@ def check_first_law(page, address):
     # Every choice is a row of buttons, and what is pointed at explains itself.
     assert page.locator("#controls select").count() == 0
     for name in ("route", "pressure", "startT", "model"):
+        # Scrolling to a setting hides the explanation of the last one.
+        page.locator(f'[data-help="{name}"]').scroll_into_view_if_needed()
+        page.mouse.move(5, 400)
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
         page.hover(f'[data-help="{name}"]')
         page.wait_for_selector("#tip", state="visible")
     page.mouse.move(5, 400)
