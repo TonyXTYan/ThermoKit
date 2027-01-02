@@ -1656,6 +1656,7 @@ with sync_playwright() as playwright:
     for view in ("depth", "flat"):
         assert phone.get_attribute("#stage", "data-view") == view
         before = float(phone.input_value("#time"))
+        phone.evaluate("scrollTo(0,0)") # pressing a button further down has scrolled the page
         points = [dict(x=x, y=y) for x,y in quarter_turn(phone)]
         for step, point in enumerate(points):
             session.send("Input.dispatchTouchEvent", {
@@ -1667,6 +1668,7 @@ with sync_playwright() as playwright:
         toggle_projection(phone)
     phone.tap('#projection [value="3d"]')
     phone.tap("#rotate")
+    phone.evaluate("scrollTo(0,0)")
     bounds = phone.locator("#stage").bounding_box()
     model = phone.inner_html(".orbit-model")
     before = phone.input_value("#time")
