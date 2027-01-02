@@ -1,5 +1,6 @@
 import { flight } from "./flight.js";
 import { discs, diameter, excess, filled } from "./discs.js";
+import { collect, speedH, diffusivity } from "./mixing-stats.js";
 
 // Thermodynamic entropy difference in kB, ideal gas in an insulated rigid
 // container. For two filled chambers equal density makes x both the volume
@@ -33,15 +34,16 @@ const engine = compute => compute==="js" ? "js" : "rust";
 // Initial Cartesian velocities are independent unit normal variates.
 // With `collide` on, the particles are hard discs and `attract` is the depth of
 // a well around each, in units of kB times the initial temperature.
-export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2",compute="auto"},{random}) {
-  const rate = 50, intervals = 6*rate;
+export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2",launch="thermal",compute="auto"},{random}) {
+  // A jump of more than 50 crossings leaves out the statistics of all but its end.
+  const rate = 50, intervals = 6*rate, long = 50*rate;
   const tick = t => Math.floor(t*rate+Math.max(1e-8,Number.EPSILON*t*rate));
   const x = Math.round(count*left/100)/count;
   const na = mode==="vacuum" ? count : Math.round(x*count), nb = count-na;
   const ds = mixingEntropy(mode,count,x);
   const interacting = collide==="on", dims = +dim, fill = fillOf(size,dims);
   let start, gas;
-  if (interacting) gas = discs({count,na,cut:x,well:attract,dims,fill},random,engine(compute));
+  if (interacting) gas = discs({count,na,cut:x,well:attract,dims,fill,equal:launch==="equal"},random,engine(compute));
   else {
     const [u0,v0,du,dv,w0,dw] = Array.from({length:2*dims},()=>new Float64Array(count));
     for (let i=0;i<count;i++) {
@@ -54,6 +56,12 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
         w0[i] = random();
         dw[i] = 2*Math.sqrt(-2*Math.log1p(-random()))*Math.cos(2*Math.PI*random());
       }
+    }
+    // All equally fast, each in the direction that it has.
+    if (launch==="equal") for (let i=0;i<count;i++) {
+      const f = Math.sqrt(dims/(du[i]**2+dv[i]**2/4+(dw ? dw[i]**2/4 : 0)));
+      du[i] *= f; dv[i] *= f;
+      if (dw) dw[i] *= f;
     }
     start = w0 ? {u0,v0,du,dv,w0,dw} : {u0,v0,du,dv};
     gas = flight(start,na,engine(compute));
@@ -74,12 +82,42 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
     for (let i=0;i<count;i++) e += start.du[i]**2+start.dv[i]**2/4+(start.dw ? start.dw[i]**2/4 : 0);
     return e/2;
   }
+  // The speeds of free particles only change by hand.
+  let freeH;
+  const unevenness = () => interacting ? speedH(gas.squares(),dims) : freeH ??= speedH(squares({start}),dims);
+  // Statistics over time. They begin once the gas has had time to spread, which
+  // takes longest where many collisions leave only diffusion.
+  const wait = interacting ? Math.max(2,Math.ceil(3/(Math.PI**2*diffusivity(count,diameter(count,dims,fill),fill,dims)))) : 2;
+  const stats = collect({count,x,rate,wait});
+  // A few particles return to one side often, and briefly. Look more often for that.
+  const looks = count<=100 ? 8 : 1;
+  const home = ([la,lb]) => mode==="same" ? la+lb===na : la===na && lb===0;
+  // Displacements are measured across the box, where the gas is even from the start.
+  let across = gas.places(0).v, from = 0;
+  function displacement(t) {
+    const {v} = gas.places(t);
+    let sum = 0;
+    for (let i=0;i<count;i++) sum += (v[i]-across[i])**2;
+    return sum/4/count;
+  }
+  function observe(n) {
+    const t = n/rate, now = measure(t);
+    stats.count(n,t,now.la+now.lb);
+    if (stats.since===from && stats.due(n)) stats.displaced(t,displacement(t));
+    trace.push(now);
+  }
+  function anew(t) {
+    stats.restart(t);
+    across = gas.places(t).v;
+    from = t;
+    freeH = undefined;
+  }
   let last;
   function measure(t) {
     if (last?.t===t) return last;
     const [la,lb] = t===0 ? [na,0] : gas.left(t,x);
     const gap = mode==="same" ? deficit(la+lb,count-la-lb) : deficit(la,na-la)+deficit(lb,nb-lb);
-    return last = {t,la,lb,change:t===0 ? 0 : ds-gap};
+    return last = {t,la,lb,change:t===0 ? 0 : ds-gap,h:unevenness(),hits:interacting ? gas.hits : 0};
   }
   const trace = [measure(0)];
   return {
@@ -88,17 +126,20 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
       const t = this.t+by, end = tick(t);
       if (!(by>0 && Number.isSafeInteger(end))) return;
       // The initial velocities give the exact positions at any time.
-      for (let n=Math.max(tick(this.t)+1,end-intervals);n<=end;n++) {
-        gas.run?.(n/rate);
-        trace.push(measure(n/rate));
+      const fine = t => Math.floor(t*rate*looks+Math.max(1e-7,Number.EPSILON*t*rate*looks));
+      for (let k=Math.max(fine(this.t)+1,(end-long)*looks),stop=fine(t);k<=stop;k++) {
+        const at = k/(rate*looks);
+        gas.run?.(at);
+        if (looks>1) stats.look(home(gas.left(at,x)),1/(rate*looks));
+        if (k%looks===0) observe(k/looks);
       }
       if (trace.length>intervals+1) trace.splice(0,trace.length-intervals-1);
       this.t = Math.abs(t-end/rate)<1e-10 ? end/rate : t;
       gas.run?.(this.t);
     },
     set(next,keys) {
-      if (keys.some(k=>k!=="compute")) return false;
-      gas.use(engine(next.compute),this.t);
+      if (keys.some(k=>k!=="compute" && k!=="pace")) return false;
+      if (keys.includes("compute")) gas.use(engine(next.compute),this.t);
       return true;
     },
     /** Change the gas by hand now. `who` lists particles, and `by` or `to` says what happens to them. */
@@ -111,6 +152,7 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
       energy0 ??= before;
       if (!who.length || !gas.touch({who,by,to},t)) return false;
       const after = energy();
+      anew(t);
       touched = true;
       added += after-before;
       if (!interacting) warming = after/energy0-1;
@@ -120,7 +162,7 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
     /** A gas changed by hand cannot be had from its seed. This is all of it, and `revive` takes it back. */
     keep() {
       if (!touched) return;
-      return {t:this.t,added,...(interacting ? gas.save() : {energy0,start:Object.values(start).filter(ArrayBuffer.isView).map(a=>Array.from(a))})};
+      return {t:this.t,added,stats:stats.save(),...(interacting ? gas.save() : {energy0,start:Object.values(start).filter(ArrayBuffer.isView).map(a=>Array.from(a))})};
     },
     revive(data) {
       if (!Number.isFinite(data?.t) || data.t<0 || data.t>1e9 || !Number.isFinite(data.added)) return false;
@@ -139,16 +181,19 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
       touched = true;
       last = undefined;
       this.t = data.t;
+      anew(data.t);
+      stats.load(data.stats,data.t);
       trace.length = 0;
       trace.push(measure(data.t));
       return true;
     },
     save() {
-      return {t:this.t,...gas.save?.()};
+      return {t:this.t,...gas.save?.(),stats:stats.save()};
     },
     load(data) {
       if (!Number.isFinite(data?.t) || data.t<0 || !Number.isSafeInteger(tick(data.t))) return false;
       if (interacting && !gas.load(data,data.t)) return false;
+      stats.load(data.stats,data.t);
       last = undefined;
       this.t = data.t;
       trace.length = 0;
@@ -161,7 +206,7 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
       // where they are needed, which for a large free gas is never.
       return {mode,dims,x,count,na,nb,ds,start,...(interacting && gas.places(t)),engine:gas.engine,
         diameter:interacting ? diameter(count,dims,fill) : 0,warming:interacting ? gas.warming : warming,touched,added,
-        extra:interacting ? volumeGain(mode,count,x,fill,dims) : 0,fill,trace:[...trace],...measure(t)};
+        extra:interacting ? volumeGain(mode,count,x,fill,dims) : 0,fill,...(interacting && {squares:gas.squares()}),stats:{...stats.frame(),looked:looks>1},trace:[...trace],...measure(t)};
     },
   };
 }
@@ -170,3 +215,14 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
 export function places(f) {
   return f.u ? {u:f.u,v:f.v,w:f.w} : flight(f.start,f.na).places(f.t);
 }
+
+/** The square of the speed of every particle of a frame. Free ones are worked out once for each change by hand. */
+export function squares({start,squares:given}) {
+  if (given) return given;
+  const kept = known.get(start);
+  if (kept && kept.edit===start.edit) return kept.all;
+  const {du,dv,dw,edit} = start, all = Float64Array.from(du,(v,i)=>v*v+dv[i]**2/4+(dw ? dw[i]**2/4 : 0));
+  known.set(start,{edit,all});
+  return all;
+}
+const known = new WeakMap();

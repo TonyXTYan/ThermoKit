@@ -12,7 +12,7 @@ python3 oracle/symbolic.py
 python3 oracle/models.py
 ```
 
-[Symbolic checks](../oracle/symbolic.py) simplify 144 residuals to exact
+[Symbolic checks](../oracle/symbolic.py) simplify 155 residuals to exact
 zero. They load only the list of lab names from the JavaScript registry.
 An unevaluated residual fails the check. Every registered lab must appear.
 
@@ -51,7 +51,7 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 14 | Gamma Stirling | Counted in 6 | Instantaneous pressure, specific volume, mass-weighted temperature |
 | 15 | Temperature | 10 | Current temperatures of A and B, total entropy change (J/K) in 2D and 3D |
 | 16 | Entropy and microstates | 3 | Split probability, combined entropy in kB, forward kBT/ε for A |
-| 17 | Expansion and mixing | 13 shared with 27 | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases |
+| 17 | Expansion and mixing | 24 shared with 27 | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases |
 | 18 | Boltzmann distribution | 3 | Partition function, mean level index, heat capacity in kB |
 | 19 | Brownian motion | 3 | Diffusivity (µm²/s), planar mean squared distance (µm²), RMS distance (µm) |
 | 20 | Ising magnet | 3 | Flip cost in J units, Metropolis acceptance, bulk zero-field order |

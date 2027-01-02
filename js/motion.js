@@ -31,6 +31,12 @@ export function rustDiscs({count,na,cut,well,d,dims,cells},start) {
     settle:run.discs_settle,
     run:run.discs_run,
     kinetic:run.discs_kinetic,
+    hits:() => run.discs_hits()>>>0,
+    squares() {
+      const m = memory(), v2 = new Float64Array(count);
+      for (let i=0,k=0;i<count;i++,k+=7) v2[i] = m[k+2]*m[k+2]+m[k+3]*m[k+3]+m[k+6]*m[k+6];
+      return v2;
+    },
     left:run.discs_left,
     places(t) {
       const from = run.discs_places(t);

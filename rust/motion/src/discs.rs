@@ -27,6 +27,8 @@ pub struct Discs {
     na: usize,
     walls: Option<f64>,
     gap: f64,
+    /// Meetings of two hard cores since the partition opened or a state was loaded.
+    pub hits: u32,
     well: bool,
     d2: f64,
     r2: f64,
@@ -71,6 +73,7 @@ impl Discs {
             count,
             na,
             walls: Some(cut),
+            hits: 0,
             gap: if na > 0 && na < count { d / 2. } else { 0. },
             well: well > 0.,
             d2: d * d,
@@ -340,7 +343,11 @@ impl Discs {
             } else if v > 0. && v * v > self.jump {
                 self.part(i, j);
                 after = (v * v - self.jump).sqrt();
+            } else if v < 0. {
+                self.hits = self.hits.wrapping_add(1);
             }
+        } else {
+            self.hits = self.hits.wrapping_add(1);
         }
         let half = (after - v) / 2.;
         self.state[j][2] += half * dx;
@@ -506,6 +513,7 @@ impl Discs {
         if self.well {
             self.bind();
         }
+        self.hits = 0;
         self.plan(0.);
     }
 
@@ -554,6 +562,7 @@ impl Discs {
         }
         self.walls = None;
         self.stamp.fill(0);
+        self.hits = 0;
         self.plan(t);
         true
     }

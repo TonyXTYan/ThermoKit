@@ -51,6 +51,11 @@ pub extern "C" fn discs_run(end: f64) {
 pub extern "C" fn discs_kinetic() -> f64 {
     discs().kinetic()
 }
+/// Meetings of two hard cores since time 0 or the last load.
+#[no_mangle]
+pub extern "C" fn discs_hits() -> u32 {
+    discs().hits
+}
 /// Write u, v and in three dimensions w at time t after each other.
 #[no_mangle]
 pub extern "C" fn discs_places(t: f64) -> *const f64 {

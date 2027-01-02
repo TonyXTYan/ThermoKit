@@ -2,6 +2,8 @@ import { define, range, choice } from "./kit/define.js";
 import { expansion, mixingEntropy, places, largest, fillOf } from "../js/mixing.js";
 import { diameter } from "../js/discs.js";
 import { axes, timeAxis } from "./stat-axes.js";
+import { statistics } from "./mixing-plots.js";
+import { meetings } from "../js/discs.js";
 import { symbol, most } from "./cloud.js";
 import { lensFor, solidBox } from "./box.js";
 import { ink, soft, hot, cold, label, stroke, round } from "./space.js";
@@ -17,6 +19,12 @@ const warmth = v => (v<-.0005 ? "−":v>.0005 ? "+":"")+Math.abs(100*v).toFixed(
 // Following each collision takes far longer than free flight.
 // Larger ones collide more often.
 const ceiling = p => p.collide!=="on" ? 1e6 : p.attract>0 ? 1000 : +(10000/Math.max(1,Math.min(p.size,largest(p)))).toPrecision(2);
+// How far the clock can be speeded up, in powers of two, before this is more than a browser can follow.
+function fastest(p) {
+  const fill = fillOf(Math.min(p.size,largest(p)),+p.dim), d = diameter(p.count,+p.dim,fill);
+  const work = p.collide==="on" ? p.count*(10+meetings(p.count,d,+p.dim))*(p.attract>0 ? 8 : 1)/2e6 : p.count/2e6;
+  return Math.max(0,Math.min(6,Math.floor(-Math.log2(work))));
+}
 const percent = v => +(100*v).toPrecision(2)+"%";
 
 function stage(frame) {
@@ -104,8 +112,8 @@ export const mixing = define({
   params:{
     mode:choice("Preparation",modes,"distinct"),
     left:range("Initial left volume",[20,80,5],50,{unit:"%",whole:true}),
-    count:range("Particles",[10,1e6,1],80,{whole:true,log:true,limits:p=>[10,ceiling(p)],
-      hint:p=>"10 to "+whole(ceiling(p))+(p.collide==="on" ? " with collisions":"")}),
+    count:range("Particles",[4,1e6,1],80,{whole:true,log:true,limits:p=>[4,ceiling(p)],
+      hint:p=>"4 to "+whole(ceiling(p))+(p.collide==="on" ? " with collisions":"")}),
     dim:choice("Space",[["2","2D"],["3","3D"]],"2"),
     collide:choice("Particle collisions",[["off","Off · points"],["on","On · solid"]],"off"),
     size:range("Particle size",[.2,2.8,.05],1,{text:v=>v.toFixed(2)+"×",off:p=>p.collide!=="on",limits:p=>[.2,largest(p)],
@@ -114,6 +122,9 @@ export const mixing = define({
     // A well holds more neighbours in three dimensions, so a shallower one already binds.
     attract:range("Attraction",[0,1,.1],0,{text:v=>v ? v.toFixed(1)+" kT":"Off",off:p=>p.collide!=="on",limits:p=>[0,p.dim==="3" ? .5 : 1],
       hint:p=>p.collide==="on" ? "Depth of the well around each "+(p.dim==="3" ? "sphere":"disc"):"Needs collisions, or points would clump together"}),
+    launch:choice("Starting speeds",[["thermal","Thermal"],["equal","All equal"]],"thermal"),
+    pace:range("Playback speed",[0,6,1],0,{whole:true,text:v=>2**v+"×",limits:p=>[0,fastest(p)],
+      hint:p=>fastest(p) ? "Up to "+2**fastest(p)+"× for this gas":"Fewer particles can run faster"}),
     compute:choice("Computation",[["auto","Auto"],["js","JavaScript"],["rust","Rust"],["gpu","WebGL 2"]],"auto"),
   },
   // The closed box is half of the comparison, so wait for Play.
@@ -121,12 +132,13 @@ export const mixing = define({
   solid:params=>params.dim==="3",
   touches:sized,
   computed:(frame,drawn)=>"Computation · "+frame.engine+" moves"+(drawn ? ", "+drawn+" draws":""),
-  clock:{end:duration,step:.02,pace:()=>.36,unit:"crossings"},
+  clock:{end:duration,step:.02,pace:p=>.36*2**p.pace,unit:"crossings"},
   simulate:expansion,
-  plots:["entropy","occupancy"],plotLabels:["Entropy","Occupancy"],stageLabel:"Box",
-  pictures:{stage:f=>stage(sized(f)),cloud:sized,chart:(f,key)=>key==="occupancy" ? occupancy(f):limit(f)},
+  plots:["entropy","occupancy",...Object.keys(statistics)],plotLabels:["Entropy","Occupancy",...Object.values(statistics).map(s=>s.label)],stageLabel:"Box",
+  pictures:{stage:f=>stage(sized(f)),cloud:sized,chart:(f,key)=>key==="occupancy" ? occupancy(f):statistics[key]?.chart(f) ?? limit(f)},
   resultTitle:"From partition to equilibrium",
-  info({mode,count,x,na,nb,la,lb,ds,change,t,diameter,warming,extra,touched,added,params},plot) {
+  info(frame,plot) {
+    const {mode,count,x,na,nb,la,lb,ds,change,t,diameter,warming,extra,touched,added,params} = frame, own = statistics[plot]?.info(frame);
     const body = params.dim==="3" ? "sphere":"disc", interacting = diameter>0, attracted = interacting && params.attract>0;
     const distinct = mode==="distinct", vacuum = mode==="vacuum";
     const rows = distinct ? [["Gas A on left",whole(la)+" / "+whole(na)],["Gas B on left",whole(lb)+" / "+whole(nb)]]
@@ -135,14 +147,14 @@ export const mixing = define({
     return {
       variables:[["N","Total",whole(count)],["x","Left volume",amount(x)],["L","On left",whole(la+lb)],["R","On right",whole(count-la-lb)]],
       substitution:"ΔS/kB = "+formula+(mode==="same" ? "":" ≈ "+hundredths(ds)),
-      rows:[...rows,["Measured ΔS (two regions)",signed(change)+" kB"],[interacting ? "Equilibrium ΔS (ideal)":"Equilibrium ΔS",hundredths(ds)+" kB"],
+      rows:[...own?.rows ?? [],...rows,["Measured ΔS (two regions)",signed(change)+" kB"],[interacting ? "Equilibrium ΔS (ideal)":"Equilibrium ΔS",hundredths(ds)+" kB"],
         ...(extra && !attracted ? [["Added by "+body+" volume",signed(extra)+" kB"]]:[]),
         touched ? ["Energy added by hand",signed(added)+" kT"]:["Heat and work","0 J"],
         ["Temperature change",interacting || touched ? warmth(warming):"0 K"]],
       caption:t ? "Dashed line marks the old partition":"Play to remove the partition",
-      legend:plot==="occupancy" ? [[distinct ? "Gas A":"Gas",hot],...(distinct ? [["Gas B",cold]]:[]),["Uniform",soft]]
-        : [["Vacuum",hot],["Two gases",cold],["Same gas",soft],["This gas now",ink]],
-      note:(touched ? "You have changed this gas by hand. The equilibrium value is for the gas before that. ":"")+(interacting ? "The equation and the two-region estimate are for an ideal gas. "+
+      legend:own?.legend ?? (plot==="occupancy" ? [[distinct ? "Gas A":"Gas",hot],...(distinct ? [["Gas B",cold]]:[]),["Uniform",soft]]
+        : [["Vacuum",hot],["Two gases",cold],["Same gas",soft],["This gas now",ink]]),
+      note:own ? (touched ? "You have changed this gas by hand, and counting starts again from there. ":"")+own.note : (touched ? "You have changed this gas by hand. The equilibrium value is for the gas before that. ":"")+(interacting ? "The equation and the two-region estimate are for an ideal gas. "+
         (distinct ? body[0].toUpperCase()+body.slice(1)+"s of one size gain the same by mixing.":mode==="same" ? "One gas at one density gains nothing, with or without collisions.":
           "As the "+body+"s spread out, each one blocks a smaller share of the space.")+
         (attracted ? " Attraction turns motion into bonds and back, so the temperature moves."+(vacuum ? " Free expansion breaks bonds and cools the gas. The entropy rows leave out both effects.":""):"")
@@ -154,7 +166,7 @@ export const mixing = define({
     };
   },
   presets:[["Left 20%",{left:20}],["Half",{left:50}],["Left 80%",{left:80}]],
-  tryIt:"Set the left volume to half. Compare two different gases with one gas next to a vacuum. Why are the equilibrium gains equal? Now choose Same gas. Then open Occupancy, pick Move and push a crowd to one side. What happens when you let go?",
+  tryIt:"Set the left volume to half. Compare two different gases with one gas next to a vacuum. Why are the equilibrium gains equal? Now choose Same gas. Then open Occupancy, pick Move and push a crowd to one side. What happens when you let go? For the arrow of time, open Return and choose Vacuum with 8 particles at 64× playback.",
   guide:`<h2>Gibbs paradox</h2><p>Think of equal-temperature ideal gases with equal molecular mass. If both chambers are filled they start at equal pressure and number density. Left volume fraction x then equals the fraction of all particles initially on the left. At fixed temperature each distinct species gains NᵢkB ln(V/Vᵢ) when it spreads from Vᵢ into the full volume V.</p>
     <p>In a vacuum experiment only the left gas expands. With identical gases the one species has occupied the entire box from the start. Assigning colours according to origin would predict a spurious mixing entropy. The bulk formula neglects finite-size corrections from initially fixed counts.</p>
     <h3>Following the particles</h3><p>The box has unit width and half that height. In 3D it is also half as deep. Point particles have independent Gaussian velocity components and bounce elastically. A crossing is the time to travel one width at the root-mean-square speed along one axis. By default the particles do not interact, and their individual speeds stay constant.</p>
@@ -164,6 +176,8 @@ export const mixing = define({
     <h3>By hand</h3><p>Heat and Cool make the particles under the brush faster or slower for as long as you press. Move carries them, and time stands still until you let go. Solid particles cannot pass into each other, and a closed partition cannot be crossed. The energy that you add is counted in units of kB times the temperature at the start, written kT. Free particles keep the speed that you give them. With collisions they share it, and the whole gas warms. Pushing a crowd to one side lowers the two-region estimate, and it recovers as the gas spreads again.</p>
     <p>Above 500 particles the box is drawn as a fine cloud. When the particles outnumber the pixels, brightness shows their density.</p>
     <p>The dashed line still divides the measured regions. Estimate their entropy by summing −n ln[n/(Nᵢ f)] over each species and region, where n is the local count, f is its volume fraction and Nᵢ the species total. Empty terms vanish. Subtract the initial value. This coarse estimate in units of kB is largest when every species is spread evenly, where it equals the equilibrium gain. Chance unevenness can only lower it, by about ½ kB per species on average once mixed, whatever the number of particles. Same gas starts exactly even, so its estimate can only be zero or negative. Fine-grained dynamics remain reversible.</p>
+    <h3>Statistics over time</h3><p>Fluctuations counts the particles on the left again and again. Speeds and H-theorem show what collisions do to the speeds: choose All equal under Starting speeds and compare collisions on and off. Collisions gives the mean free path, and Diffusion how far particles get from where they began. Playback speed runs the clock faster.</p>
+    <p>Return is about Poincaré's objection to Boltzmann. Nothing stops the gas from going back to one side, and a few particles do so within minutes. Each further particle multiplies the wait, so for any real gas it exceeds the age of the universe. The return here is of the numbers on each side. Getting every place and speed back takes far longer still.</p>
     <p>Reference · D. V. Schroeder, <i>An Introduction to Thermal Physics</i>, chapter 2, mixing ideal gases.</p>`,
   tex:String.raw`\Delta S_{\rm eq}= k_{\rm B}\sum_i N_i\ln\frac{V}{V_i}`,
   formula:"Equilibrium entropy gain equals kB times the sum over species of Ni ln(V/Vi).",

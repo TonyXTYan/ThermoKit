@@ -46,7 +46,7 @@ also saves the selected plot and playback position.
 | Refrigeration | `#refrigeration` | Switch from cooling to heating. Where does the extra heat come from? |
 | Vortex tube | `#vortex` | Reduce the cold fraction. Compare **Outlets** and **Cooling**. Does colder air always mean more cooling? |
 | Entropy and microstates | `#entropy` | Choose **Tiny** and step away from an equal split. What happens to the entropy? |
-| Expansion and mixing | `#mixing` | Compare **Two gases** with **Same gas**. What happens to the bulk entropy gain? Turn on collisions and attraction, then expand into **Vacuum**. |
+| Expansion and mixing | `#mixing` | Compare **Two gases** with **Same gas**. What happens to the bulk entropy gain? Turn on collisions and attraction, then expand into **Vacuum**. Open **Return** with a few particles: how long until they all come back? |
 | Boltzmann distribution | `#boltzmann` | Select **Triplet**. Why is the first excited level more populated than the ground level? |
 | Brownian motion | `#brownian` | Pause at 3 s. Double the bead radius and compare the mean squared distances. |
 | Ising magnet | `#ising` | Start with all spins up. Compare **Cold** and **Hot** after 50 sweeps. |

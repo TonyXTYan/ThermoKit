@@ -100,7 +100,7 @@ one side by hand bring it down again, and an arrow stands for a value below zero
 
 ### Number of particles
 
-Type any whole number from 10 to 1,000,000 or use the slider, which has a
+Type any whole number from 4 to 1,000,000 or use the slider, which has a
 logarithmic scale. Up to 500 particles each have a symbol. Above that the
 symbols shrink so that together they cover a fixed part of the box, and the
 live page draws them on a canvas. Once they are finer than a pixel, each pixel
@@ -263,6 +263,50 @@ a real graphics card. `node tools/bench-mixing.mjs` repeats the first and last
 tables, and `python3 tests/mixing-gpu.py --bench --hardware` times the pictures
 on a card.
 
+### Statistics over time
+
+Six more plots compare the gas with statistical mechanics. They collect from the
+start, or from the last change by hand, and going back in time undoes what was
+collected since. **Playback speed** runs the clock up to 64 times faster, as far
+as the size of the gas allows, and changes nothing else. **Starting speeds ·
+All equal** gives every particle the same speed in its own direction. Lengths are
+in box widths, $k_BT=m=1$ at the start and $n$ is the number density.
+
+- **Fluctuations** counts the particles on the left every 0.1 crossings, once
+  the gas has had time to spread. Independent particles follow the binomial
+  distribution with a spread of $\sqrt{Nx(1-x)}$. Solid ones vary a little less.
+- **Speeds** compares the speeds now with the Maxwell–Boltzmann distribution at
+  the temperature that the gas has.
+- **H-theorem** shows Boltzmann's $H$ per particle above its equilibrium value
+  in two parts. For places it is the entropy still missing on **Entropy**, per
+  particle. For speeds it is $\sum_i p_i\ln(p_i/q_i)$ over 20 classes that a gas
+  in equilibrium fills equally. With equal speeds it starts at $\ln20$. Chance
+  leaves about $9/N$. Without collisions only the places even out.
+- **Collisions** gives the rate for one particle, with Enskog's result
+  $2\sqrt{\pi}\,n d\,g$ in 2D and $4\sqrt{\pi}\,n d^2 g$ in 3D for hard particles.
+  The contact value $g$ is $(1-7\eta/16)/(1-\eta)^2$ or $(1-\eta/2)/(1-\eta)^3$.
+  Near a wall some directions have no partner, which takes off a share $6d/\pi$
+  or $5d/2$ to first order. The mean free path is the mean speed over the rate.
+- **Diffusion** follows the mean squared displacement up and down, across the
+  direction of mixing. It is $t^2$ at first. The curve takes
+  $2D[t-D(1-e^{-t/D})]$ with Enskog's $D=1/(2nd\,g\sqrt\pi)$ or
+  $3/(8nd^2g\sqrt\pi)$, folds it between the walls and ends at $1/24$. This is
+  exact for points and approximate with collisions.
+- **Return** is the mean time between returns to the numbers at the start.
+  For points it is one over the rate of crossing back:
+
+$$
+\tau_{\mathrm{vacuum}}=\frac{\sqrt{2\pi}}{N x^{N-1}},\qquad
+\tau_{\mathrm{two\ gases}}=\frac{\sqrt{2\pi}}{2N x^{xN}(1-x)^{(1-x)N}},\qquad
+\tau_{\mathrm{same}}=\frac{\sqrt{2\pi}}{2N P(xN)},
+$$
+
+with the binomial chance $P$. Eight points in half a box return every 40
+crossings. Eighty need $10^{22}$. The lab watches for returns 400 times a crossing,
+up to 100 particles. The time in nitrogen is for a box of 10 cm at 300 K, where
+a crossing takes 0.34 ms. These are returns of the numbers on each side. A return
+of every place and speed, as in Poincaré's theorem, takes far longer.
+
 ## Brownian motion · `#brownian`
 
 At fixed temperature and viscosity, double the bead radius from 0.5 to
@@ -314,6 +358,11 @@ and predicted spread still use the original release. See the
   rate, the equation of state, cooling and exact replay of interacting gases.
 - Run `node --test tests/motion.test.mjs` to compare Rust with JavaScript, and
   `python3 tests/mixing-gpu.py` to compare WebGL 2 with both.
+- S. Chapman and T. G. Cowling, *The Mathematical Theory of Non-uniform Gases*,
+  chapter 16, for the collision rate and diffusion of dense gases.
+- M. Kac, *Bulletin of the American Mathematical Society* 53, 1002 (1947), for
+  the mean time between returns.
+- Run `node --test tests/mixing-stats.test.mjs` for the statistics over time.
 - Run `node --test tests/microstates.test.mjs` for enumeration, moments,
   conservation, Monte Carlo sampling, Gibbs limits, projection, units,
   Gaussian statistics and reproducible playback checks.

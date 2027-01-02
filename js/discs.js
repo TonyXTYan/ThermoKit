@@ -30,6 +30,8 @@ export const secondVirial = (well,range=reach,dims=2) => (dims===3 ? 2/3 : 1/2)*
 // Mean potential energy per disc in kB T to second virial order, at area fraction
 // eta and a well of depth `well` in kB T.
 export const bondEnergy = (eta,well,range=reach,dims=2) => -(dims===3 ? 4 : 2)*eta*(range**dims-1)*well*Math.exp(well);
+/** How much more often discs meet than at low density, from the same equations of state. */
+export const contact = (eta,dims=2) => dims===3 ? (1-eta/2)/(1-eta)**3 : (1-7*eta/16)/(1-eta)**2;
 /** Collisions of one disc in a crossing time at low density. */
 export const meetings = (count,d,dims=2) => dims===3 ? 4*Math.sqrt(Math.PI)*count/(height*height)*d*d : 2*Math.sqrt(Math.PI)*count/height*d;
 
@@ -91,21 +93,34 @@ export function discs(settings,random,engine="js") {
   const all = {...settings,dims,d,cells:grid(count,well>0 ? reach*d : d,dims,na===count ? cut : 1)}, columns = dims===3 ? 7 : 5;
   const start = place(all,random);
   let gas = engine==="rust" && rustDiscs(all,start) || jsDiscs(all,start);
-  const energy0 = gas.kinetic();
+  let energy0 = gas.kinetic(), past = 0;
   // Let each side settle behind its wall, for some ten collisions a disc. Bonds
   // release energy, so bring the temperature back to where it began each time.
   const rest = 10/meetings(count,d,dims)*(na===count ? cut : 1);
   gas.settle(rest,well>0 ? 4 : 1);
+  // Every disc as fast as every other, in the direction that it has.
+  if (settings.equal) {
+    const saved = gas.save(), [,,vx,vy,,,vz] = saved.state;
+    for (let i=0;i<count;i++) {
+      const f = Math.sqrt(dims/(vx[i]*vx[i]+vy[i]*vy[i]+(vz ? vz[i]*vz[i] : 0)));
+      vx[i] *= f; vy[i] *= f;
+      if (vz) vz[i] *= f;
+    }
+    gas.load(saved,0);
+    energy0 = gas.kinetic();
+  }
 
   return {
     d,
     get engine() { return gas.engine; },
     get warming() { return gas.kinetic()/energy0-1; },
     get energy() { return dims/2*gas.kinetic()-well*gas.save().pairs.length/2/count; },
+    get hits() { return past+gas.hits(); },
+    squares:() => gas.squares(),
     run:t => gas.run(t),
     left:(t,x) => [gas.left(t,x,0,na),gas.left(t,x,na,count)],
     places:t => gas.places(t),
-    save:() => gas.save(),
+    save:() => ({...gas.save(),hits:past+gas.hits()}),
     /** Change the particles in `who` by hand at time t: their speeds by the factor `by`, or their places to `to`, from 0 to 1. */
     touch({who,by,to},t) {
       const {state,pairs} = gas.save(), [x,y,vx,vy,since,z,vz] = state;
@@ -132,16 +147,19 @@ export function discs(settings,random,engine="js") {
           }
         }
       }
+      past += gas.hits();
       return gas.load({state,pairs:bonds},t);
     },
     /** Carry on with the other engine from where this one is, at time t. */
     use(name,t) {
       if (gas.engine===(name==="rust" ? "Rust" : "JavaScript")) return;
       const other = name==="rust" ? rustDiscs(all,[]) : jsDiscs(all,[]);
-      if (other?.load(gas.save(),t)) gas = other;
+      const so = past+gas.hits();
+      if (other?.load(gas.save(),t)) { gas = other; past = so; }
     },
     load(data,t) {
-      const {state,pairs} = data ?? {};
+      const {state,pairs,hits=0} = data ?? {};
+      if (!Number.isSafeInteger(hits) || hits<0) return false;
       if (!Array.isArray(state) || state.length!==columns || !Array.isArray(pairs) || pairs.length%2 || pairs.length>count*most) return false;
       if (!state.every(a=>Array.isArray(a) && a.length===count && a.every(Number.isFinite))) return false;
       if (!state[0].every(v=>v>-1e-6 && v<1+1e-6) || !state[1].every(v=>v>-1e-6 && v<height+1e-6)
@@ -153,7 +171,9 @@ export function discs(settings,random,engine="js") {
         const [i,j] = [pairs[k],pairs[k+1]];
         if (!Number.isInteger(i) || !Number.isInteger(j) || i<0 || i>=j || j>=count || ++bonds[i]>most || ++bonds[j]>most) return false;
       }
-      return gas.load(data,t);
+      if (!gas.load(data,t)) return false;
+      past = hits;
+      return true;
     },
   };
 }
@@ -166,7 +186,7 @@ function jsDiscs({count,na,cut,well,d,dims,cells},start) {
   const column = new Int32Array(count), row = new Int32Array(count), layer = new Int32Array(count);
   const head = new Int32Array(nx*ny*nz), next = new Int32Array(count), prev = new Int32Array(count);
   const bonds = new Set(), gap = wall({count,na,d});
-  let walls = cut;
+  let walls = cut, hits = 0;
   // Nothing acts through the partition while it is closed.
   const apart = (i,j) => walls!==null && (i<na)!==(j<na);
 
@@ -281,7 +301,8 @@ function jsDiscs({count,na,cut,well,d,dims,cells},start) {
       if (!bonds.has(k)) { bonds.add(k); after = -Math.sqrt(v*v+jump); }
       // Within the well, a pair is at the core or at the outer edge.
       else if (v>0 && v*v>jump) { bonds.delete(k); after = Math.sqrt(v*v-jump); }
-    }
+      else if (v<0) hits++;
+    } else hits++;
     const half = (after-v)/2;
     vx[j] += half*dx; vy[j] += half*dy; vx[i] -= half*dx; vy[i] -= half*dy;
     vz[j] += half*dz; vz[i] -= half*dz;
@@ -337,6 +358,10 @@ function jsDiscs({count,na,cut,well,d,dims,cells},start) {
   return {
     engine:"JavaScript",
     run, kinetic:() => kinetic(),
+    /** Meetings of two hard cores since time 0 or the last load. */
+    hits:() => hits,
+    /** The square of every speed. */
+    squares:() => Float64Array.from(vx,(v,i)=>v*v+vy[i]*vy[i]+vz[i]*vz[i]),
     settle(rest,rounds) {
       if (well>0) bind();
       const sides = [[0,na],[na,count]].filter(([a,b])=>b>a), begin = sides.map(s=>kinetic(...s));
@@ -357,6 +382,7 @@ function jsDiscs({count,na,cut,well,d,dims,cells},start) {
       // Lift it. Pairs across it that are in reach now attract each other.
       walls = null;
       if (well>0) bind();
+      hits = 0;
       plan(0);
     },
     left(t,cut,from,to) {
@@ -381,6 +407,7 @@ function jsDiscs({count,na,cut,well,d,dims,cells},start) {
       for (let k=0;k<pairs.length;k+=2) bonds.add(key(pairs[k],pairs[k+1]));
       walls = null;
       stamp.fill(0);
+      hits = 0;
       plan(t);
       return true;
     },

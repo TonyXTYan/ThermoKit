@@ -292,6 +292,18 @@ def check_statistics(browser, mobile=False):
             page.goto("about:blank")
             page.goto(address+"#mixing?seed=43&play=on")
             page.wait_for_function("Number(document.querySelector('#time').value)>0")
+            # Each statistic has a plot, and a few particles come back to one side.
+            page.goto("about:blank")
+            page.goto(address+"#mixing?seed=43&count=5&mode=vacuum&pace=6&play=on")
+            page.wait_for_function("Number(document.querySelector('#time').value)>60")
+            for key in ["fluctuations", "maxwell", "boltzmann", "collisions", "diffusion", "recurrence"]:
+                activate(f'.stat-plot[value="{key}"]')
+                assert page.get_attribute(f'.stat-plot[value="{key}"]', "aria-pressed") == "true"
+                assert page.locator("#chart path").count() > 3
+            assert int(page.locator("#energy dd").first.inner_text().split(" ")[0]) > 0
+            activate('.stat-plot[value="entropy"]')
+            if mobile:
+                activate("#chamber-view")
             # A new preparation is paused with its partition in place.
             activate('#stat-mode button[value="same"]')
             assert page.inner_text("#play") == "Play" and page.input_value("#time") == "0"
