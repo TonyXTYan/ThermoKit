@@ -305,6 +305,11 @@ Links for the planar gas include `dim=2`.
 For local copies, send the file along with the part of the link starting with `#`.
 To embed a lab from a copy you host, use a relative URL such as this one.
 
+**PNG** and **Record video** take the apparatus, the plot or both as they stand. A video
+records what you do until **Stop and save**, for two minutes at most. **Plot CSV** saves the
+numbers behind the plot. **Export JSON** saves every setting and the view, and **Import
+JSON** opens such a file again.
+
 ```html
 <iframe title="Carnot engine" width="100%" height="950"
   src="dist/index.html#carnot?hot=600&amp;cold=300&amp;plot=ts&amp;embed=1"></iframe>

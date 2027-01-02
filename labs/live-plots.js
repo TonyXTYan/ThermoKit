@@ -19,16 +19,22 @@ function axes(xs, ys, x, y, across, up, right = edge) {
 const head = (a, b, right = edge) => `<g fill="var(--ink)" font-size="19" font-weight="500">${text(18,25,a,"start")}${text(right,25,b,"end")}</g>`;
 const dot = (x, y) => `<circle cx="${x}" cy="${y}" r="13" fill="var(--accent)" opacity=".17"/><circle class="live-marker" cx="${x}" cy="${y}" r="6" fill="var(--accent)" stroke="var(--paper)" stroke-width="2"/>`;
 
-// What the plot against time can show. A strip holds the curves that share a unit.
+// What the plot against time can show. Each has its own colour and scale.
 export const traces = { speed:["Speed","rpm","--accent"], heatIn:["Heat in","W","--trace-heat"], heatOut:["Heat out","W","--blue"], work:["Work of the air","W","--ink"],
   friction:["Lost to friction","W","--trace-friction"], coil:["Lost in the coil","W","--trace-coil"], electric:["Electricity","W","--trace-electric"],
   wheel:["Gained by the wheel","W","--trace-wheel"], efficiency:["Efficiency","%","--trace-share"] };
-const even = (low, high, count) => {
-  const step = nice((high-low)/count), a = Math.floor(low/step+1e-9), b = Math.ceil(high/step-1e-9);
-  return Array.from({length:b-a+1},(_,i) => Number(((a+i)*step).toPrecision(6)));
-};
+// Four equal steps of a plain size that hold the whole range. Every curve has its own
+// four, so that all of them share the same lines across the plot.
+const parts = 4;
+function scaleOf(low, high) {
+  let step = nice((high-low)/parts);
+  while (step*(Math.floor(low/step+1e-9)+parts)<high*(1-1e-9)) step = nice(step*1.01);
+  const first = Math.floor(low/step+1e-9);
+  return Array.from({length:parts+1},(_,i) => Number(((first+i)*step).toPrecision(6)));
+}
+const signed = v => v<0 ? "−"+-v : String(v);
 // Which turns get a number: every one, or every 2nd, 5th, 10th and so on, so that they have room.
-function turnMarks(marks, start, now, x) {
+function turnMarks(marks, start, now, x, left) {
   const seen = marks.filter(([s]) => s>=start && s<=now), gaps = seen.slice(1).map(([s],i) => x(s)-x(seen[i][0])).sort((a,b) => a-b);
   const gap = gaps[gaps.length>>1] || 99, every = least => { for (let p=1;;p*=10) for (const k of [1,2,5]) if (p*k*gap>=least) return p*k; };
   const fine = every(5), coarse = every(44);
@@ -42,35 +48,52 @@ function turnMarks(marks, start, now, x) {
   }
   return `<g class="turn-axis" font-size="14" fill="currentColor">${text(left-10,45,"Turn","end")}${ticks}</g>`;
 }
-const first = 60, between = 13;
-export function timeChart({ live, gas, path, span="recent", shown=["speed"] }) {
-  const all = live.history, now = all.at(-1)[0], recent = span==="recent", long = recent ? 10 : nice(Math.max(2,now*1.05)), start = recent ? Math.max(0,now-long) : 0;
+const first = 60, column = 46;
+export const windows = { turns:"Last 3 turns", recent:"Last 10 s", all:"Whole run" };
+// The curves in view, each with its own scale and unit.
+export function curvesOf({ live, span="recent", shown=["speed"] }) {
+  const all = live.history, now = all.at(-1)[0], recent = span!=="all", turns = 3*live.path.seconds, long = span==="turns" ? turns : recent ? 10 : nice(Math.max(2,now*1.05)), start = recent ? Math.max(0,now-long) : 0;
   let from = all.length-1;
   while (from>0 && all[from-1][0]>=start) --from;
-  const list = all.slice(from), x = v => round(left+(edge-left)*(v-start)/long);
-  const apart = long/5, xs = recent ? Array.from({length:6},(_,i) => apart*(Math.ceil(start/apart)+i)).filter(v => v<=start+long+1e-9) : ticks(long);
-  const units = ["rpm","W","%"].filter(unit => shown.some(key => traces[key][1]===unit)), tall = (base-first-between*(units.length-1))/Math.max(1,units.length), little = small(path);
-  const strips = units.map((unit,i) => {
-    const up = first+i*(tall+between), down = up+tall, scale = unit==="%" ? 100 : unit==="W" && little ? 1e3 : 1;
+  const list = all.slice(from), curves = shown.map(key => {
+    const k = traced.indexOf(key), [name,unit,colour] = traces[key];
     // Two points for each step of the picture at most, which are the ends of the swing there.
-    const curves = shown.filter(key => traces[key][1]===unit).map(key => { const k = traced.indexOf(key); return { key, points:swings(list.map(row => [row[0],row[k]*scale]),edge-left) }; });
-    const values = curves.flatMap(c => c.points.map(p => p[1]));
+    const points = swings(list.map(row => [row[0],row[k]]),edge-left), values = points.map(p => p[1]);
     let low = Math.min(...values), high = Math.max(...values);
     // The last seconds of the speed fill the height, so that the swing within a turn
     // shows. Everything else has nought in it.
-    if (unit==="rpm" && recent) { const wide = Math.max(high-low,.12*high,5), middle = (low+high)/2; low = Math.max(0,middle-wide/2); high = low+wide; }
-    else { low = Math.min(0,low); high = Math.max(high,low+(unit==="%" ? .1 : 1e-3*scale),0); }
-    const ys = even(low,high,units.length>1 ? 3 : 4), y = v => round(down-tall*(v-ys[0])/(ys.at(-1)-ys[0]));
-    const name = unit==="W" && little ? "mW" : unit;
-    return `<g font-size="${units.length>1 ? 15 : 17}" fill="currentColor">${xs.map(v => `<path d="M${x(v)} ${round(up)}V${round(down)}" stroke="var(--grid)"/>`).join("")}
-      ${ys.map(v => `<path d="M${left} ${y(v)}H${edge}" stroke="var(--${v===0 && ys[0]<0 ? "edge" : "grid"})"/>${text(left-8,y(v)+5,v<0 ? "−"+-v : v,"end")}`).join("")}</g>
-      <g transform="translate(18 ${round((up+down)/2)}) rotate(-90)" font-size="${units.length>1 ? 16 : 18}" fill="var(--ink)">${text(0,0,units.length>1 ? name : `${{rpm:"Speed",W:"Power","%":"Efficiency"}[unit]} (${name})`)}</g>
-      <path d="M${left} ${round(up)}V${round(down)}H${edge}" fill="none" stroke="var(--edge)"/>
-      ${curves.map(({key,points}) => `<path class="trace-${key}" d="M${points.map(p => x(p[0])+" "+y(p[1])).join("L")}" fill="none" stroke="var(${traces[key][2]})" stroke-width="${curves.length>2 ? 1.7 : 2}" stroke-linejoin="round"/><circle cx="${x(now)}" cy="${y(points.at(-1)[1])}" r="4.5" fill="var(${traces[key][2]})" stroke="var(--paper)" stroke-width="1.5"/>`).join("")}`;
+    if (key==="speed" && recent) { const wide = Math.max(high-low,.12*high,5), middle = (low+high)/2; low = Math.max(0,middle-wide/2); high = low+wide; }
+    else { low = Math.min(0,low); high = Math.max(high,low+1e-3,0); }
+    const milli = unit==="W" && Math.max(high,-low)<1, times = milli ? 1e3 : unit==="%" ? 100 : 1;
+    return { key, name, unit:milli ? "mW" : unit, colour:`var(${colour})`, points, times, ys:scaleOf(low*times,high*times) };
+  });
+  return { curves, now, start, long, recent };
+}
+// With this many curves there is no room for all their scales, so the list under the plot has them.
+export const mostScales = 4;
+export const rangeOf = ({ ys, unit }) => `${signed(ys[0])} to ${signed(ys.at(-1))} ${unit}`;
+export function timeChart(frame) {
+  const { live, gas } = frame, { curves, now, start, long, recent } = curvesOf(frame), one = curves.length===1, scaled = curves.length<=mostScales ? curves : [];
+  // The scales stand left and right in turn, from the plot outwards.
+  const count = side => scaled.filter((_,i) => i%2===side).length, a = one ? left : 14+column*Math.max(1,count(0)), b = one ? edge : 496-column*count(1);
+  const x = v => round(a+(b-a)*(v-start)/long), line = i => round(base-(base-first)*i/parts), apart = recent ? nice(long/5) : long/5;
+  const xs = recent ? Array.from({length:6},(_,i) => apart*(Math.ceil(start/apart)+i)).filter(v => v<=start+long+1e-9) : ticks(long);
+  const axis = ({ ys, unit, colour, key },i) => {
+    const out = Math.floor(i/2)*column, at = i%2 ? b+8+out : a-8-out, anchor = i%2 ? "start" : "end";
+    return `<g class="scale-${key}" font-size="${one ? 17 : 15}" fill="${one ? "currentColor" : colour}">${ys.map((v,k) => text(at,line(k)+5,signed(v),anchor)).join("")}${one ? "" : text(i%2 ? at+6 : at-6,base+20,unit,anchor)}</g>`;
+  };
+  const drawn = curves.map(({ key, ys, points, colour, times }) => {
+    const y = v => round(base-(base-first)*(v*times-ys[0])/(ys.at(-1)-ys[0]));
+    // Each scale has nought at its own height. A curve that goes below it shows where.
+    return `${ys[0]<0 && ys.at(-1)>0 ? `<path class="nought" d="M${a} ${y(0)}H${b}" stroke="${colour}" stroke-width="1.2" stroke-dasharray="2 5" opacity=".8"/>` : ""}
+      <path class="trace-${key}" d="M${points.map(p => x(p[0])+" "+y(p[1])).join("L")}" fill="none" stroke="${colour}" stroke-width="${curves.length>2 ? 1.7 : 2}" stroke-linejoin="round"/><circle cx="${x(now)}" cy="${y(points.at(-1)[1])}" r="4.5" fill="${colour}" stroke="var(--paper)" stroke-width="1.5"/>`;
   }).join("");
   return `${head(`${room(now.toFixed(1),5)} s after the push`,live.stalled && live.t>=live.path.end ? "Stopped" : rpmText(gas.rpm))}
-    ${turnMarks(live.marks,start,now,x)}${strips}
-    <g font-size="17" fill="currentColor">${xs.map(v => text(x(v),base+20,Number(v.toPrecision(6)))).join("")}</g>${text((left+edge)/2,303,"Time of the engine (s)","middle",'font-size="18" fill="var(--ink)"')}`;
+    ${turnMarks(live.marks,start,now,x,a)}
+    ${xs.map(v => `<path d="M${x(v)} ${first}V${base}" stroke="var(--grid)"/>`).join("")}${Array.from({length:parts+1},(_,i) => `<path d="M${a} ${line(i)}H${b}" stroke="var(--grid)"/>`).join("")}
+    <path d="M${a} ${first}V${base}H${b}" fill="none" stroke="var(--edge)"/>${scaled.map(axis).join("")}
+    ${one ? `<g transform="translate(18 157) rotate(-90)" font-size="18" fill="var(--ink)">${text(0,0,`${curves[0].name} (${curves[0].unit})`)}</g>` : ""}${drawn}
+    <g font-size="${one ? 17 : 15}" fill="currentColor">${xs.map(v => text(x(v),base+20,Number(v.toPrecision(6)))).join("")}</g>${text((a+b)/2,303,"Time of the engine (s)","middle",'font-size="18" fill="var(--ink)"')}`;
 }
 
 // The same settings give the same curves, so work them out once.
@@ -163,4 +186,20 @@ export function mapChart({ map, params }) {
     <g class="speed-key" font-size="15" fill="currentColor"><rect x="${mapEdge+18}" y="${top}" width="14" height="${base-top}" fill="url(#map-speed)" stroke="var(--edge)"/>
       ${text(mapEdge+18,top-7,"rpm","start")}${speeds.map(rpm => text(mapEdge+37,round(base-(base-top)*rpm/fastest)+5,rpm,"start")).join("")}</g>
     <rect class="map-touch" x="${left}" y="${top}" width="${mapEdge-left}" height="${base-top}" fill="transparent"/>`;
+}
+
+// The numbers behind each plot of an engine that runs by itself, all of them: the whole
+// run against time, or every cell of the map.
+export function liveTable(plot, { live, path, params, map }) {
+  if (plot==="flywheel") {
+    const unit = { rpm:"rpm", W:"W", "%":"1" };
+    let turn = 0;
+    return { columns:["time (s)","turn",...traced.slice(1).map(key => `${traces[key][0]} (${unit[traces[key][1]]})`)],
+      rows:live.history.map(([s,...rest]) => { while (live.marks[turn+1]?.[0]<=s) ++turn; return [s,live.marks[turn][1],...rest]; }) };
+  }
+  if (plot==="torque") return { columns:["speed (rpm)","air (N m)","friction (N m)","generator (N m)"],
+    rows:curve(params,{gamma:900,pancake:200,syringes:400}[path.drive]).map(s => [s.rpm,s.air,s.friction,s.generator]) };
+  if (plot==="map" && map) return { columns:[acrossKeys[map.across][1].replace("Lead (°)","Lead (deg)"),"hot side (K)","settled speed (rpm)","starts","keeps running"],
+    rows:map.columns.flatMap(c => map.temperatures.map((T,i) => [c.value,T,c.speeds[i],T>=c.start ? 1 : 0,T>=c.keep ? 1 : 0])) };
+  return null;
 }

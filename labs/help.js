@@ -5,7 +5,7 @@ const hotSide = { pancake:"the plate under the engine", syringes:"the syringe ov
 const real = p => p.physics === "real";
 const help = {
   physics: () => "<b>Ideal</b> air has the temperature of its wall at every moment, and a load takes exactly the work of each turn, so the engine always runs. <b>Real</b> gives heat too little time, adds friction and a generator, and lets the speed follow. The engine can then stop.",
-  span: () => "How much of the run the plot shows. The <b>last 10 s</b> fill the height, so you can see the wheel speed up and slow down within each turn. The <b>whole run</b> starts at the push. On a long run those swings merge into a band.",
+  span: () => "How much of the run the plot shows. The <b>last 3 turns</b> let you compare the curves within a turn. The <b>last 10 s</b> fill the height, so you can see the wheel speed up and slow down within each turn. The <b>whole run</b> starts at the push. On a long run those swings merge into a band.",
   labels: () => "What is written on the engine. Tick any of them together. <b>Parts</b> names the pieces, <b>Volumes</b> gives the air in each space now, and <b>Heat and work</b> adds up from the start of the turn.",
   lead: p => p.drive === "syringes" ? "How far the hot piston is ahead of the cold one, as an angle of the shaft. Near 90° most of the air is hot while it expands and cold while it is squeezed, which is where the work comes from."
     : "How far the displacer is ahead of the power piston, as an angle of the shaft. Near 90° the air is hot while the piston moves out and cold while it moves in, which is where the work comes from.",

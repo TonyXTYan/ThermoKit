@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { prepare, held, revolve, atRest, resistance, rigs } from "../js/engine-dynamics.js";
 import { LiveEngine, RunningMap, torques, traced } from "../js/live-engine.js";
-import { timeChart, traces, meetings, mapPlan, acrossKeys, settingsAt, mapChart } from "../labs/live-plots.js";
+import { timeChart, curvesOf, traces, meetings, mapPlan, acrossKeys, settingsAt, mapChart } from "../labs/live-plots.js";
 import { gammaStirling } from "../js/gamma.js";
 import { pancakeStirling } from "../js/pancake.js";
 import { syringeStirling } from "../js/syringes.js";
@@ -210,6 +210,27 @@ test("the powers against time add up to the joules of the turn", () => {
     const svg = timeChart({...engine.frame(),shown:Object.keys(traces)});
     assert.doesNotMatch(svg,/NaN|undefined|Infinity/);
     for (const name of Object.keys(traces)) assert.match(svg,new RegExp(`trace-${name}"`));
+  }
+});
+
+test("each curve against time has its own scale", () => {
+  for (const drive of drives) for (const span of ["turns","recent","all"]) {
+    const engine = live(drive);
+    engine.settle();
+    const all = Object.keys(traces), frame = {...engine.frame(),span};
+    for (const { key, points, ys, times } of curvesOf({...frame,shown:all}).curves) {
+      const values = points.map(p => p[1]*times), low = Math.min(...values), high = Math.max(...values);
+      assert.equal(ys.length,5);
+      assert.ok(ys[0]<=low+1e-9 && ys.at(-1)>=high*(1-1e-6),`${drive} ${key} ${ys} ${low} ${high}`);
+      // Even a small one fills a good part of the height, next to a large one.
+      assert.ok(Math.max(high,0)-Math.min(low,key==="speed" && span!=="all" ? low : 0)>(key==="speed" ? .05 : .33)*(ys.at(-1)-ys[0]),`${drive} ${span} ${key} ${ys} ${low} ${high}`);
+    }
+    for (let count=1;count<=all.length;++count) {
+      const svg = timeChart({...frame,shown:all.slice(0,count)});
+      assert.equal((svg.match(/class="scale-/g) ?? []).length,count<=4 ? count : 0);
+      assert.equal((svg.match(/class="trace-/g)).length,count);
+      assert.doesNotMatch(svg,/NaN|undefined|Infinity/);
+    }
   }
 });
 

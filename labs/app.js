@@ -28,9 +28,10 @@ import { cranked, tabletop } from "../js/gamma.js";
 import { spatial } from "./spatial.js";
 import { annotate, labelModes, labelSet, frameOf } from "./annotate.js";
 import { explain } from "./help.js";
+import { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } from "./keep.js";
 import { kickArrow } from "./running-gear.js";
 import { RunningMap, settingKeys, flick } from "../js/live-engine.js";
-import { acrossKeys, mapPlan, settingsAt, traces } from "./live-plots.js";
+import { acrossKeys, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } from "./live-plots.js";
 
 const $ = selector => document.querySelector(selector);
 const icons = {
@@ -214,6 +215,10 @@ function openLab() {
       ? cameraState(options.get("yaw"), options.get("pitch"), perspective, free) : undefined;
   }
   if (options.has("labels")) labelling = options.get("labels");
+  const curves = Object.keys(traces).filter(key => options.get("curves")?.split(",").includes(key));
+  if (curves.length) shown = curves;
+  if (Object.hasOwn(windows,options.get("span") ?? "")) span = options.get("span");
+  if (Object.hasOwn(acrossKeys,options.get("across") ?? "")) across = options.get("across");
   if (demo.name === "lattice" && options.has("grid")) {
     run.frame.restore(options.get("grid"),Number(options.get("origin")),Number(options.get("epoch")));
   }
@@ -617,8 +622,9 @@ function details({ kind, path, other, gas: state, leg }) {
       const { live } = run.frame, stopped = live.stalled && run.t >= path.end;
       $("#caption").textContent = stopped ? "Standing still. Kick the wheel to start it" : upper(kind) + " · " + ["0–90°","90–180°","180–270°","270–360°"][leg];
       $("#compare").innerHTML = systemSummary(demo, run.frame);
-      $("#legend").innerHTML = plot === "flywheel" ? shown.map(name => `<span><i style="border-color:var(${traces[name][2]})"></i>${traces[name][0]}</span>`).join("") : plot === "torque" ? key("","Air")+key("alternate","Friction and generator")
+      $("#legend").innerHTML = plot === "flywheel" ? shown.map(name => `<span data-curve="${name}"><i style="border-color:var(${traces[name][2]})"></i>${traces[name][0]}<small></small></span>`).join("") : plot === "torque" ? key("","Air")+key("alternate","Friction and generator")
         : plot === "map" ? key("area","Starts and runs: brighter is faster")+key("sample","Only keeps running")+key("stops","Stops") : key("","Expansion")+key("cold","Compression")+"Dashed: ideal";
+      showRanges();
       $("#try p").textContent = plot === "map" ? "Tap the striped part, then press Stop and Kick. Does it start? Now run it hot, and cool it slowly into the same place."
         : plot === "torque" ? "Raise the generator load. Where do the torques meet now? Which load gives the most electricity?"
         : "Press Steady speed. Then lower the hot side a little at a time until the engine stops. How hot must it be to start again?";
@@ -821,6 +827,16 @@ $(".numbers").addEventListener("click",event => {
   shown = Object.keys(traces).filter(key => shown.includes(key));
   render();
 });
+// With more curves than the plot has room for scales, each says its range in the list under it.
+function showRanges() {
+  const f = run.frame;
+  if (!f.live || plot !== "flywheel") return;
+  const ranges = shown.length>mostScales ? curvesOf({...f,span,shown}).curves : [];
+  for (const item of document.querySelectorAll("#legend [data-curve] small")) {
+    const curve = ranges.find(c => c.key === item.parentElement.dataset.curve), words = curve ? " "+rangeOf(curve) : "";
+    if (item.textContent !== words) item.textContent = words;
+  }
+}
 const displayedMath = new WeakMap();
 function showMath(element, markup) {
   if (displayedMath.get(element) === markup) return;
@@ -1054,6 +1070,7 @@ function renderLab() {
     : plot === "spectrum" ? spectrumChart(s)
     : plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
     : demo.pictures.chart(f, plot === "ts");
+  showRanges();
   const title = { slope:"Molar entropy change against molar energy with inverse temperature tangents",
     equilibrium:"Total entropy relative to its maximum per mole against the fraction of energy in argon",
     atoms:(s.dim===2 ? "Rayleigh" : "Maxwell") + " speed distributions of helium and argon with root mean square speeds",
@@ -1550,9 +1567,8 @@ $("#credits").onclick = () => {
 $("#close").onclick = () => modal.close();
 modal.onclick = event => { if (event.target === modal) modal.close(); };
 const plotCode = () => plot === "pv" && run.params.dim === "2" ? "pa" : plot;
-$("#share").onclick = () => {
-  const url = new URL(location.href);
-  workbench.closeExport();
+// What a link and a file of this view hold.
+function viewParams() {
   const params = new URLSearchParams({ ...run.params, t: run.t,
     plot: plotCode(), view: $(".stage").classList.contains("show-plot") ? "plot" : "chamber", motion: motion ? "on" : "off" });
   workbench.write(params);
@@ -1575,6 +1591,18 @@ $("#share").onclick = () => {
     params.set("yaw", camera.yaw);
     params.set("pitch", camera.pitch);
   }
+  if (run.frame.live) {
+    // The engine starts its run again, so it has no position to keep.
+    params.delete("t");
+    params.set("curves",shown.join(","));
+    params.set("span",span);
+    params.set("across",across);
+  }
+  return params;
+}
+$("#share").onclick = () => {
+  const url = new URL(location.href), params = viewParams();
+  workbench.closeExport();
   url.hash = `${run.demo.name}?${params}`;
   show("Share this experiment", `<p>${url.protocol === "file:" ? "This file link works on this computer. To share offline, send the HTML file and the part of the link starting with #." : "The link opens this experiment with the same settings and position."}</p>
     ${plot === "speeds" ? "<p>The particle sample restarts. Use Plot SVG to keep this exact histogram.</p>" : ""}
@@ -1595,8 +1623,7 @@ $("#share").onclick = () => {
 
 $("#save").onclick = () => savePicture($("#chart"),plotCode());
 $("#save-stage").onclick = () => savePicture(stage,"apparatus");
-function savePicture(picture,code) {
-  workbench.closeExport();
+function pictureOf(picture) {
   // Save the displayed frame, including the current angle, particle
   // locations, heat arrows and palette. Strip invisible drag targets.
   const style = getComputedStyle(picture);
@@ -1625,13 +1652,95 @@ function savePicture(picture,code) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="628" viewBox="${[x,y,w,h].join(" ")}" color="var(--soft)" font-family="sans-serif">
     <title>${title}</title>
     <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="var(--paper)"/>${copy.innerHTML}</svg>`.replace(/var\((--[\w-]+)\)/g, (_, k) => style.getPropertyValue(k));
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-  const substance = demo.stats ? "statistics" : run.params.cycle || (demo.system && demo !== temperature ? demo.fluid.toLowerCase().replaceAll(" ", "-") : run.params.dim + "d");
-  a.download = `${demo.name}-${substance}-${code}.svg`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  return { svg, box:[x,y,w,h] };
 }
+const substance = () => demo.stats ? "statistics" : run.params.cycle || (demo.system && demo !== temperature ? demo.fluid.toLowerCase().replaceAll(" ", "-") : run.params.dim + "d");
+function savePicture(picture,code) {
+  workbench.closeExport();
+  keep(`${demo.name}-${substance()}-${code}.svg`,() => new Blob([pictureOf(picture).svg],{type:"image/svg+xml"}));
+}
+// A line at the foot of the page says what became of a file, with one button at most.
+let quiet = 0;
+function tell(words, button, press) {
+  clearTimeout(quiet);
+  const box = $("#keep-news"), it = box.querySelector("button");
+  box.hidden = !words;
+  box.querySelector("span").textContent = words;
+  it.hidden = !button;
+  it.textContent = button ?? "";
+  it.onclick = press ?? null;
+  if (words && !filmed) quiet = setTimeout(() => { box.hidden = true; },button ? 12000 : 4000);
+}
+async function keep(name, make) {
+  try { tell(await give(name,await make()) === false ? "Nothing was saved." : "Saved "+name); }
+  catch { tell("That could not be saved."); }
+}
+const picked = () => {
+  // The curves of an engine that has stopped fade on the page alone, so draw them again.
+  if (filmed && run.frame.live && standing(run.frame.live)) render();
+  return ({ both:[stage,$("#chart")], stage:[stage], chart:[$("#chart")] })[$("#keep-what").value].map(pictureOf);
+};
+const paperOf = () => getComputedStyle(stage).getPropertyValue("--paper").trim() || "#000";
+$("#save-png").onclick = () => {
+  workbench.closeExport();
+  keep(fileName(demo.name,"png"),async () => {
+    const list = picked(), canvas = canvasFor(list,4);
+    await paint(canvas,list,paperOf());
+    return pngOf(canvas);
+  });
+};
+let filmed = null;
+$("#record-video").onclick = () => {
+  workbench.closeExport();
+  if (filmed) return;
+  const name = demo.name;
+  try { filmed = filming(picked,paperOf); } catch (error) { return tell(error.message); }
+  const show = () => tell(`Recording · ${Math.floor(filmed.seconds)} s`,"Stop and save",() => filmed?.stop()), clock = setInterval(show,500);
+  show();
+  const finish = () => { clearInterval(clock); filmed = null; };
+  filmed.done.then(({blob,ending}) => { finish(); return keep(fileName(name,ending),() => blob); },() => { finish(); tell("The video could not be recorded."); });
+};
+$("#save-csv").onclick = () => {
+  workbench.closeExport();
+  const f = run.frame, table = (f.live && liveTable(plot,{...f,params:run.params,map})) || tableOf(demo,f,run.end);
+  keep(fileName(demo.name+"-"+plotCode(),"csv"),() => new Blob([csvOf(table)],{type:"text/csv"}));
+};
+function setup() {
+  const view = Object.fromEntries(viewParams());
+  for (const key of Object.keys(run.params)) delete view[key];
+  return setupText(run.demo.name,run.params,view);
+}
+$("#save-json").onclick = () => {
+  workbench.closeExport();
+  keep(fileName(demo.name,"json"),() => new Blob([setup()],{type:"application/json"}));
+};
+// Opens as its link would, so every value goes through the same checks.
+function openSetup(text) {
+  const link = "#"+setupLink(text,labs.map(d => d.name));
+  try { history.pushState(null,"",link); } catch { location.hash = link; }
+  openLab();
+}
+async function openFile(file) {
+  if (!file) return;
+  const was = setup();
+  try {
+    openSetup(file.size>1e5 ? "" : await file.text());
+    tell("Opened "+file.name,"Go back",() => { openSetup(was); tell("Back to what was here."); });
+  } catch (error) { tell(/^This /.test(error.message) ? error.message : "This file cannot be opened."); }
+}
+$("#open-json").onclick = () => $("#json-file").click();
+$("#json-file").onchange = ({target}) => {
+  workbench.closeExport();
+  openFile(target.files[0]);
+  target.value = "";
+};
+const carries = event => [...(event.dataTransfer?.types ?? [])].includes("Files");
+apparatus.addEventListener("dragover",event => { if (carries(event)) event.preventDefault(); });
+apparatus.addEventListener("drop",event => {
+  if (!carries(event)) return;
+  event.preventDefault();
+  openFile(event.dataTransfer.files[0]);
+});
 
 // How many times as fast as usual a Stirling engine is played.
 const paceOf = () => demo.name === "stirling" ? timing().now : 1;

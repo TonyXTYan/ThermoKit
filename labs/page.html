@@ -58,23 +58,46 @@
 </div>
 <div id="export-menu" class="lab-menu" popover="auto" role="group" aria-label="Export options">
   <section>
-    <h2>Share settings</h2>
-    <p>Start a fresh run with these settings.</p>
-    <button id="share-settings"><i data-icon="share"></i>Copy lab URL</button>
+    <h2>Link</h2>
+    <p>Lab URL starts a fresh run. Share keeps the view and position.</p>
+    <div class="buttons">
+      <button id="share-settings"><i data-icon="share"></i>Copy lab URL</button>
+      <button id="share"><i data-icon="share"></i>Share this view</button>
+    </div>
     <input id="settings-url" type="text" aria-label="Settings link" readonly hidden>
     <p id="copy-status" role="status"></p>
   </section>
   <section>
-    <h2>Current view</h2>
-    <p>Keep the selected view and playback position.</p>
-    <button id="share"><i data-icon="share"></i>Share this view</button>
+    <h2>Picture and video</h2>
     <div class="buttons">
       <button id="save-stage"><i data-icon="download"></i>Apparatus SVG</button>
       <button id="save"><i data-icon="download"></i>Plot SVG</button>
     </div>
+    <label class="keep-what">PNG and video show
+      <select id="keep-what">
+        <option value="both">Both</option>
+        <option value="stage">Apparatus</option>
+        <option value="chart">Plot</option>
+      </select>
+    </label>
+    <div class="buttons">
+      <button id="save-png"><i data-icon="download"></i>PNG</button>
+      <button id="record-video"><i data-icon="download"></i>Record video</button>
+    </div>
+  </section>
+  <section>
+    <h2>Data and settings</h2>
+    <div class="buttons">
+      <button id="save-csv"><i data-icon="download"></i>Plot CSV</button>
+      <button id="save-json"><i data-icon="download"></i>Export JSON</button>
+      <button id="open-json"><i data-icon="share"></i>Import JSON</button>
+    </div>
+    <p>JSON holds every setting and the view. You can also drop the file on the apparatus.</p>
+    <input id="json-file" type="file" accept=".json,application/json" aria-label="Setup file" hidden>
   </section>
   <button id="export-done" class="done">Done</button>
 </div>
+<div id="keep-news" hidden><span role="status"></span><button></button></div>
 <main>
   <section class="stage" aria-label="Experiment">
     <div class="law">
@@ -222,7 +245,7 @@
       </div>
       <div id="span-choice" class="control" data-help="span" hidden>
         <div><span id="span-title">Time shown</span></div>
-        <div id="span" class="choices" role="group" aria-labelledby="span-title"><button value="recent">Last 10 s</button><button value="all">Whole run</button></div>
+        <div id="span" class="choices" role="group" aria-labelledby="span-title"><button value="turns">Last 3 turns</button><button value="recent">Last 10 s</button><button value="all">Whole run</button></div>
       </div>
       <div id="label-choice" class="control" data-help="labels" hidden>
         <div><span id="label-title">Labels</span></div>
