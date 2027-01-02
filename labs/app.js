@@ -41,6 +41,7 @@ import { timeOfAngle } from "./slider-crank.js";
 import { annotate, labelModes, labelSet, labelsAtFirst, frameOf } from "./annotate.js";
 import { explain } from "./help.js";
 import { explainRamjet } from "./ramjet-flight.js";
+import { explainTurbine } from "./turbine-run.js";
 import { actionBar } from "./ui/actions.js";
 import { icon, fillIcons } from "./ui/icons.js";
 import { buttonsOf, optionsOf, press, onPick, ticksOf, setTicks, onTick } from "./ui/choices.js";
@@ -101,7 +102,7 @@ const paces = {
 // The speed of the open lab, or nothing where it has none to choose.
 const timing = () => demo.name === "stirling" ? paces[run.frame.live ? "real" : "ideal"] : demo === first ? paces.path : run.frame.going ? demo.running.pace : null;
 // What a lab has to say about its settings, for whoever points at them.
-const helps = { stirling:explain, "first-law":explainFirst, race:explainRace, ramjet:explainRamjet };
+const helps = { stirling:explain, "first-law":explainFirst, race:explainRace, ramjet:explainRamjet, brayton:explainTurbine };
 // Keep the camera for other labs when visiting the two fixed contact views.
 // A box of particles can be turned at once with a mouse. On a touch screen
 // that waits for Rotate, so that a swipe still scrolls the page.

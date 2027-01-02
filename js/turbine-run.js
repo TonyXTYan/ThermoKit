@@ -20,11 +20,11 @@ export const headOf = phi => { const u = phi/.4-1; return still+rise*(1+1.5*u-.5
 export const workOf = phi => 1+slope*(1-Math.max(-.2,Math.min(1.9,phi)));
 
 // The machine as it was built: what it does at full speed with its fuel valve at 100%.
-export function built({ ratio = 10, compressor = 85, turbine = 90, fuel = "methane", vane = "auto" } = {}) {
+export function built({ ratio = 10, compressor = 85, turbine = 90, fuel = "methane", vane = "auto", guard = "on" } = {}) {
   const head = cp*T0*(ratio**k-1), squeeze = head/(compressor/100), T2 = T0+squeeze/cp;
   const drop = 1-ratio**-k, gross = cp*hottest*drop*turbine/100, lhv = combustion(fuel,3).lhv*1000;
   const swallow = airflow*Math.sqrt(hottest)/(P0*Math.sqrt(ratio*ratio-1)); // the ellipse of Stodola
-  return { ratio, head, open:vane==="open", squeeze, drop, gross, turbine:turbine/100, lhv, swallow, T2,
+  return { ratio, head, open:vane==="open", limited:guard==="on", squeeze, drop, gross, turbine:turbine/100, lhv, swallow, T2,
     feed:airflow*cp*(hottest-T2)/lhv, net:airflow*(gross-squeeze), friction:frictionShare*airflow*gross };
 }
 const slow = .04; // below this the blades do next to nothing
@@ -46,16 +46,18 @@ export function given(it, n, P, T) {
   const drop = 1-(P0/Math.max(P,P0))**k, pace = drop>1e-9 ? n/Math.sqrt(T*drop/(hottest*it.drop)) : 0;
   return { work:cp*T*drop*it.turbine*Math.max(-.5,2*pace-pace*pace), push:drop>1e-9 ? cp*T*drop*it.turbine*(2-pace)*pace/Math.max(1e-6,n) : 0, pace };
 }
+// A limiter on the valve gives less fuel while the air is hardly pressed, as real engines do.
+const metered = (it, feed, P) => it.limited ? Math.min(feed,1.1*it.feed*P/(P0*it.ratio)) : feed;
 // The flame can use no more fuel than the air has oxygen for.
 const flameHeat = (it, feed, flow, fuel) => { const air = Math.max(.02*airflow,flow); return Math.min(feed*it.lhv/air,combustion(fuel,1).heat*1000); };
 
 // The steady flow at a held speed, or null where the compressor would surge.
 export function steady(it, n, feed, fuel, opening = 1) {
-  const spare = flow => { const P = pressed(it,n,flow), T = T0+(squeezed(it,n,flow)+flameHeat(it,feed,flow,fuel))/cp; return swallowed(it,P,T,opening)-flow; };
+  const spare = flow => { const P = pressed(it,n,flow), T = T0+(squeezed(it,n,flow)+flameHeat(it,metered(it,feed,P),flow,fuel))/cp; return swallowed(it,P,T,opening)-flow; };
   let lo = surgeFlow(it,n), hi = lo*1.9/peakFlow;
   if (!(n>0) || spare(lo)<0) return null;
   for (let i=0;i<50;++i) { const mid = (lo+hi)/2; if (spare(mid)>0) lo = mid; else hi = mid; }
-  const flow = (lo+hi)/2, P = pressed(it,n,flow), c = squeezed(it,n,flow), heat = flameHeat(it,feed,flow,fuel), T = T0+(c+heat)/cp;
+  const flow = (lo+hi)/2, P = pressed(it,n,flow), c = squeezed(it,n,flow), heat = flameHeat(it,metered(it,feed,P),flow,fuel), T = T0+(c+heat)/cp;
   return { n, flow, P, T, heat, takes:flow*c, gives:flow*given(it,n,P,T).work };
 }
 export const loadOf = (it, n, load) => load/100*it.net*n*n; // a generator that feeds heaters
@@ -104,11 +106,11 @@ export class TurbineRun {
   // Nothing turns and nothing burns.
   get idle() { return this.n<1e-4 && !this.starting && !this.feed && Math.abs(this.blades-T0)<1; }
   #look(n = this.n, flow = this.flow, P = this.P) {
-    const { it, params } = this, c = squeezed(it,n,flow), heat = flameHeat(it,this.feed,flow,params.fuel), T = T0+(c+heat)/cp;
+    const { it, params } = this, c = squeezed(it,n,flow), feed = metered(it,this.feed,P), heat = flameHeat(it,feed,flow,params.fuel), T = T0+(c+heat)/cp;
     const out = swallowed(it,P,T,params.opening/100), g = given(it,n,P,T), wheel = this.melted ? .25 : 1;
     const spin = Math.max(n,1e-3)*designSpin, takes = Math.abs(flow)*c, gives = wheel*out*g.work;
     const torque = wheel*out*g.push/designSpin-takes/spin-(frictionOf(it,n)+loadOf(it,n,params.load))/spin+(this.starting && n<starterEnds ? starterTorque : 0);
-    return { c, heat, T, out, takes, gives, work:g.work, torque, load:loadOf(it,n,params.load), pressure:pressed(it,n,flow) };
+    return { c, heat, feed, T, out, takes, gives, work:g.work, torque, load:loadOf(it,n,params.load), pressure:pressed(it,n,flow) };
   }
   #rates(n, flow, P) {
     const s = this.#look(Math.max(0,n),flow,P);
@@ -127,7 +129,7 @@ export class TurbineRun {
       this.angle = (this.angle+this.n*dt)%1e6;
       this.now = this.#look();
       this.made += dt*this.now.load;
-      this.fuel += dt*this.feed;
+      this.fuel += dt*this.now.feed;
       this.blades += (this.now.T-this.blades)*(1-Math.exp(-dt/bladeTime));
       this.seconds += dt;
       if (flow>0 && this.flow<=0 && n>.15) this.surges = [...this.surges.slice(-9),this.seconds];
