@@ -27,7 +27,7 @@ import { cameraState, projectionCamera, room, rpmText } from "./space.js";
 import { cranked, tabletop } from "../js/gamma.js";
 import { cloudImage, drawnBy } from "./cloud.js";
 import { frameMeter } from "./meter.js";
-import { Album, blurred, moments, places } from "./blur.js";
+import { Album, blurred, moments, places, quarters, track } from "./blur.js";
 import { touchInput } from "./brush.js";
 import { spatial } from "./spatial.js";
 import { annotate, labelModes, labelSet, labelsAtFirst, frameOf } from "./annotate.js";
@@ -971,13 +971,35 @@ const spatialOrFlat = (frame, movable) => (frame.camera && spatial(demo,frame,mo
 // How far the engine went since the last picture, in quarter turns.
 let gone = 0;
 const album = new Album();
-function blur(f, picture, drawing) {
-  if (root.dataset.blur === "off" || !playing || !gone || demo.name !== "stirling" || !cranked(f.path.drive)) return drawing;
+// The positions in the turn that the engine has while the shutter is open, as marks on the
+// wheel. None of them when the picture is to be sharp.
+function exposure(f) {
+  if (root.dataset.blur === "off" || !playing || !gone || demo.name !== "stirling" || !cranked(f.path.drive)) return [];
   const { end = 4, number = 2 } = f.path;
   // Before the first turn there is nothing, and a turn that ends early has no more of it.
   const list = moments(f.t,gone).filter(at => at >= 0 || number > 1).map(at => (at+places) % places).filter(at => 4*at/places <= end);
-  const { camera:eye } = picture.frame, key = JSON.stringify([run.params,f.live?.heat,eye && [eye.yaw,eye.pitch,eye.perspective],Object.keys(f.live ? broken?.sides ?? {} : {})]);
-  return blurred(drawing,album.take(key,list,picture));
+  return list.length > 1 ? list : [];
+}
+const during = f => exposure(f).map(at => 4*at/places);
+function blur(f, picture, drawn) {
+  const list = exposure(f);
+  if (!list.length) return drawn;
+  const { camera:eye } = picture.frame, key = JSON.stringify([run.params,f.live?.heat,eye && [eye.yaw,eye.pitch,eye.perspective],Object.keys(f.live ? broken?.sides ?? {} : {}),labelling,stage.dataset.theme]);
+  return blurred(drawn,album.take(key,list,picture));
+}
+// The quarters under the picture and the slider, as they look over the same time.
+function blurControls(f) {
+  const list = during(f), on = list.length > 0, spot = $("#time-blur"), share = on ? quarters(list) : [];
+  document.querySelectorAll("#phases button").forEach((button,i) => {
+    if (on) { button.dataset.lit = share[i] > .5 ? "most" : "some"; button.style.setProperty("--lit",Math.round(100*share[i])+"%"); }
+    else if (button.dataset.lit) { delete button.dataset.lit; button.style.removeProperty("--lit"); }
+  });
+  time.classList.toggle("blurred",on);
+  spot.hidden = !on;
+  if (!on) return;
+  time.style.setProperty("--track",track(list));
+  spot.classList.toggle("far",list.length > 12);
+  spot.innerHTML = list.map(t => `<i style="left:${(25*t).toFixed(2)}%;opacity:${(1/list.length).toFixed(4)}"></i>`).join("");
 }
 function drawStage(f) {
   const projectedView = demo === temperature ? f.gas.dim === 3 : depth;
@@ -990,12 +1012,16 @@ function drawStage(f) {
   const movable = stage.classList.contains("free");
   const projected = frame.camera && spatial(demo,frame,movable);
   scene = projected?.c;
-  const moment = at => spatialOrFlat({ ...frame, gas:frame.path.at(at), t:at, report:null },movable);
+  const moment = t => {
+    let points, place;
+    const then = { ...frame, gas:frame.path.at(t), t, leg:Math.min(3,Math.floor(t)), report:(p,to) => { points = p; place = to; } };
+    return annotate(spatialOrFlat(then,movable),demo.name,then,labelling,points,place);
+  };
   moment.frame = frame;
-  const drawing = blur(f,moment,projected?.svg ?? demo.pictures.stage(frame,movable));
+  const drawn = projected?.svg ?? demo.pictures.stage(frame,movable);
   fitNotes();
   const part = f.live && kicked ? (performance.now()-kicked.at)/kickTime : 1;
-  stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at)+(part<1 && spots?.rim ? kickArrow(spots.rim,at,part,spots.backwards)+(f.live.braked ? "" : handNote("Kick",[kicked.impulse,`+${Math.round(kicked.rpm)} rpm`],Math.min(1,(1-part)*2.5))) : "")
+  stage.innerHTML = blur(f,moment,annotate(drawn,demo.name,frame,labelling,spots,at))+(part<1 && spots?.rim ? kickArrow(spots.rim,at,part,spots.backwards)+(f.live.braked ? "" : handNote("Kick",[kicked.impulse,`+${Math.round(kicked.rpm)} rpm`],Math.min(1,(1-part)*2.5))) : "")
     +(f.live?.braked && spots?.rim ? brakePad(spots.rim,at,(spots.backwards ? -1 : 1)*f.gas.angle,!standing(f.live),f.live.pad.T) : "")
     +(f.live?.pad.cracked && spots?.rim && !reduced.matches ? padPieces(spots.rim,at,(performance.now()-crackedAt)/1000) : "")
     +(f.live && padNote>0 && spots?.rim ? handNote(f.live.pad.cracked ? "The brake pad cracked" : "Brake heat",brakeWords(f.live),Math.min(1,padNote)) : "")
@@ -1379,7 +1405,7 @@ function renderLab() {
   const field = $("#span-seconds");
   field.parentElement.classList.toggle("chosen",span === "recent");
   if (document.activeElement !== field) field.value = seconds;
-  $("#chart").innerHTML = demo.system ? demo.pictures.chart(f.live ? {...f, potential, overlay, params:run.params, map:plot === "map" ? runningMap() : null, stood:stoodFor(f.live), span, seconds, shown, pointer} : plot === "potential" ? {...f, potential} : f, plot)
+  $("#chart").innerHTML = demo.system ? demo.pictures.chart(f.live ? {...f, during:during(f), potential, overlay, params:run.params, map:plot === "map" ? runningMap() : null, stood:stoodFor(f.live), span, seconds, shown, pointer} : plot === "potential" ? {...f, during:during(f), potential} : demo.name === "stirling" ? {...f, during:during(f)} : f, plot)
     : plot === "flywheel" ? flywheelChart(f)
     : plot === "spectrum" ? spectrumChart(s)
     : plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
@@ -1426,6 +1452,7 @@ function renderLab() {
   if (hasPath()) {
     time.value = run.t;
     fillTrack(time);
+    blurControls(f);
     $("#previous").disabled = run.t === 0 || noTransfer();
     $("#next").disabled = run.t === run.end || noTransfer();
     if (demo === temperature) {

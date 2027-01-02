@@ -2,6 +2,7 @@
 // drawn from the model states. An irreversible path need not satisfy δq = T ds.
 import { cranked } from "../js/gamma.js";
 import { textbook } from "../js/potentials.js";
+import { smear, quarters } from "./blur.js";
 const plots = new WeakMap();
 const left = 84, right = 484, top = 41, base = 258;
 const round = x => Number(x.toFixed(2));
@@ -104,7 +105,7 @@ function diagram(path, plot, last, overlay) {
   return { grid, point, strokes, corners, reading, ts };
 }
 
-export function processPlot({ path, gas, leg, t, whole, trace, stood, overlay }, plot) {
+export function processPlot({ path, gas, leg, t, whole, trace, stood, overlay, during }, plot) {
   if (!plots.has(path)) plots.set(path, new Map());
   const cache = plots.get(path);
   const key = plot === "pv" && overlay ? "pv+" : plot;
@@ -114,7 +115,14 @@ export function processPlot({ path, gas, leg, t, whole, trace, stood, overlay },
   // `stood` says for how many seconds. The picture may be drawn anew in the meantime.
   const gone = stood!==undefined, fade = gone ? `<g class="fading" opacity="${round(Math.max(0,1-stood/fading))}" style="animation-delay:${round(-stood)}s">` : "<g>";
   const last = whole && whole !== path ? `<path class="last-turn" d="M${Array.from({length:145}, (_, i) => point(whole.at(i/36))).join("L")}Z" fill="none" stroke="var(--accent)" stroke-width="2.4" opacity=".55"/>` : "";
-  const [x, y] = point(gas);
+  const marker = state => {
+    const [x, y] = point(state);
+    // Over a long exposure the lines to the axes would only make a texture.
+    return `${during?.length > 12 ? "" : `<path d="M${left} ${y}H${x}V${base}" fill="none" stroke="var(--ink)" stroke-dasharray="4 4" stroke-width="1.5" opacity=".6"/>`}
+    <circle cx="${x}" cy="${y}" r="13" fill="var(--accent)" opacity=".15"/>
+    <circle class="process-marker" cx="${x}" cy="${y}" r="6" fill="var(--accent)" stroke="var(--paper)" stroke-width="2"/>`;
+  };
+  const share = during?.length ? quarters(during) : [0,1,2,3].map(i => Number(i === leg && t < 4));
   const measure = ts ? `${cranked(path.drive) ? "T̄" : "T"} = ${fmt(gas.T)} K` : `P = ${fmt(gas.P, 5)} kPa`;
   return `<g fill="var(--ink)" font-size="18" font-weight="500">
       ${text(12, 23, measure, "start")}${text(right, 23, reading(gas), "end")}
@@ -123,9 +131,7 @@ export function processPlot({ path, gas, leg, t, whole, trace, stood, overlay },
       // The part of each quarter that the piston has been through since the change.
       const a = Math.max(i,from), b = Math.min(i+1,to), count = Math.max(1,Math.ceil((b-a)*48));
       return b > a ? `<path class="trace" d="M${Array.from({length:count+1}, (_, j) => point(p.at(a+(b-a)*j/count))).join("L")}" fill="none" stroke="var(--${i<2 ? "accent" : "blue"})" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/>` : "";
-    })).join("") : path.loose ? "" : strokes.map((svg, i) => `<g stroke-width="${i === leg && t < 4 ? 5 : 2.4}">${svg}</g>`).join("")}
+    })).join("") : path.loose ? "" : strokes.map((svg, i) => `<g stroke-width="${round(2.4+2.6*(share[i] ?? Number(i === leg)))}">${svg}</g>`).join("")}
     ${trace || path.loose ? "" : corners}</g>
-    <path d="M${left} ${y}H${x}V${base}" fill="none" stroke="var(--ink)" stroke-dasharray="4 4" stroke-width="1.5" opacity=".6"/>
-    <circle cx="${x}" cy="${y}" r="13" fill="var(--accent)" opacity=".15"/>
-    <circle class="process-marker" cx="${x}" cy="${y}" r="6" fill="var(--accent)" stroke="var(--paper)" stroke-width="2"/>`;
+    ${smear(at => marker(at === t ? gas : path.at(at)),t,during)}`;
 }

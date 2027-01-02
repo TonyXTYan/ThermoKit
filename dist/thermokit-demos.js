@@ -8407,8 +8407,103 @@ const syringeStage = frame => stageOf(syringeSpace,{...frame,camera:undefined});
 
 return {syringeSpace, syringeStage};
 })();
-// labs/gamma-plot.js
+// labs/blur.js
 const module71 = (() => {
+// Motion blur, as a camera makes it: the mean of what the engine looks like at many
+// moments while the shutter is open. Each picture is the same drawing at another angle
+// of the wheel. What looks the same in all of them is drawn once.
+
+// The elements at the top level of some SVG.
+function pieces(svg) {
+  const tags = /<(\/?)[a-zA-Z][^>]*?(\/?)>/g, out = [];
+  let depth = 0, start = 0;
+  for (let tag;(tag = tags.exec(svg));) {
+    if (!depth && !tag[1]) start = tag.index;
+    depth += tag[1] ? -1 : tag[2] ? 0 : 1;
+    if (!depth) out.push(svg.slice(start,tags.lastIndex));
+  }
+  return out;
+}
+// The same as a tree: [its svg, its opening tag, what is in it], with nothing in it for a shape.
+const tree = svg => {
+  const open = svg.slice(0,svg.indexOf(">")+1);
+  return open.startsWith("<g") && !open.endsWith("/>") ? [svg,open,pieces(svg.slice(open.length,-4)).map(tree)] : [svg,"",null];
+};
+const drawing = svg => tree(`<g>${svg}</g>`);
+// Adding light makes an exact mean, also of glass that one can see through. A screen has
+// only 256 steps of each colour, which would tint a sum of many faint layers. So take
+// the mean of a few at a time, and then the mean of those.
+const layers = list => `<g style="isolation:isolate">${list.map(([svg,share]) => `<g opacity="${share.toFixed(4)}" style="mix-blend-mode:plus-lighter">${svg}</g>`).join("")}</g>`;
+function mean(list) {
+  const few = 7, groups = [];
+  for (let i=0;i<list.length;i+=few) { const some = list.slice(i,i+few); groups.push([layers(some.map(svg => [svg,1/some.length])),some.length/list.length]); }
+  return `<g class="blurred" pointer-events="none">${groups.length>1 ? layers(groups) : groups[0][0]}</g>`;
+}
+// Writing stays sharp, as it is now. Shapes that move and follow each other are averaged
+// together, since they cover each other.
+const written = svg => /^<(text|desc|title|style)/.test(svg);
+function blend(now, all) {
+  const [[svg,open,inside]] = all, alike = it => it?.[1]===open && it[2]?.length===inside?.length;
+  if (written(now[0])) return now[0];
+  if (all.every(it => it[0]===svg)) return svg;
+  if (!inside || !alike(now) || !all.every(alike)) return now[0].includes("<text") ? now[0] : mean(all.map(it => it[0]));
+  let out = open, moving = [], words = "";
+  const flush = () => { if (moving.length) out += mean(all.map((_,k) => moving.map(each => each[k][0]).join(""))); out += words; moving = []; words = ""; };
+  inside.forEach((_,i) => {
+    const own = now[2][i], each = all.map(it => it[2][i]), first = each[0];
+    const group = first[2] && [own,...each].every(it => it[1]===first[1] && it[2]?.length===first[2].length);
+    if (written(own[0])) words += own[0];
+    else if (group || each.every(it => it[0]===first[0])) { flush(); out += blend(own,each); } else moving.push(each);
+  });
+  flush();
+  return out+"</g>";
+}
+// `now` is the picture to keep, with its writing. `then` are the drawings of the moments.
+const blurred = (now, then) => then.length>1 ? blend(drawing(now),then) : now;
+// The same for a small part of a plot: `draw` makes it at a moment.
+const smear = (draw, now, during = []) => blurred(draw(now),during.length>1 ? during.map(t => drawing(draw(t))) : []);
+// How much of the time the engine is in each quarter of its turn. A whole turn has as
+// much of each, though its moments do not divide by four.
+const isWhole = during => during.length===whole && during[1]>during[0] && during[whole-1]>3.8;
+const quarters = during => [0,1,2,3].map(i => isWhole(during) ? .25 : during.filter(t => Math.min(3,Math.floor(t))===i).length/during.length);
+// The line of a slider, filled up to where its thumb is: the mean of that.
+function track(during, steps = 16) {
+  const filled = x => during.filter(t => t/4>=x).length/during.length;
+  return `linear-gradient(to right,${Array.from({length:steps+1},(_,i) => `color-mix(in srgb,var(--soft) ${Math.round(100*filled(i/steps))}%,var(--line))`).join()})`;
+}
+
+// Moments are at fixed angles, so that their drawings can be used again. The number of
+// those of a whole turn has no factor in common with the six spokes: together they fill
+// the gaps evenly.
+const places = 148, whole = 37;
+// Which of them to look at, when the engine is at `t`, from 0 to 4, and goes on by `by`
+// while the shutter is open.
+function moments(t, by) {
+  if (by>=4) return Array.from({length:whole},(_,i) => i*places/whole);
+  const last = Math.round(t*places/4), count = Math.round(by*places/4), step = Math.max(1,Math.ceil(count/whole));
+  return count<1 ? [] : Array.from({length:Math.floor(count/step)+1},(_,i) => last-i*step);
+}
+// The drawings by angle, for as long as `key` is the same. `draw` makes one. It is asked
+// for only as many at a time as there is time for.
+class Album {
+  #key = null; #kept = new Map();
+  take(key, list, draw, budget = 9) {
+    if (key!==this.#key) { this.#key = key; this.#kept.clear(); }
+    const until = performance.now()+budget, out = [];
+    for (const place of list) {
+      if (!this.#kept.has(place) && (out.length<2 || performance.now()<until)) this.#kept.set(place,drawing(draw(4*place/places)));
+      const it = this.#kept.get(place);
+      if (it) out.push(it);
+    }
+    return out;
+  }
+}
+
+return {pieces, drawing, blurred, smear, quarters, track, places, moments, Album};
+})();
+// labs/gamma-plot.js
+const module72 = (() => {
+const { smear } = module71;
 const { stageBand } = module64;
 const left = 82, right = 484, top = 48, base = 254;
 const round = n => Number(n.toFixed(2));
@@ -8440,27 +8535,28 @@ function backdrop(path) {
     </g>`;
 }
 
-function strokeChart({ path, gas }) {
+function strokeChart({ path, gas:now, t, during }) {
   if (!plots.has(path)) plots.set(path, backdrop(path));
-  const leg = path.states.findIndex(s=>s.angle>gas.angle);
-  const phase = leg>0 ? stageBand(x(path.states[leg-1].angle),x(path.states[leg].angle),top,base) : "";
-  const X = x(gas.angle);
+  const band = at => {
+    const gas = at===t ? now : path.at(at), leg = path.states.findIndex(s=>s.angle>gas.angle);
+    return leg>0 ? stageBand(x(path.states[leg-1].angle),x(path.states[leg].angle),top,base) : "";
+  };
   // The diamond's tips remain visible when the two markers coincide.
-  return `${phase}<g fill="var(--ink)" font-size="19" font-weight="500">
-      ${text(18, 25, `Shaft ${Math.round(gas.angle * 180 / Math.PI)}°`, "start")}
+  return `${smear(band,t,during)}<g fill="var(--ink)" font-size="19" font-weight="500">
+      ${text(18, 25, `Shaft ${Math.round(now.angle * 180 / Math.PI)}°`, "start")}
       ${text(right, 25, `${path.drive==="syringes" ? "Hot piston" : "Displacer"} lead ${path.lead}°`, "end")}
     </g>${plots.get(path)}
-    <path d="M${X} ${top}V${base}" stroke="var(--soft)" stroke-dasharray="5 4" stroke-width="1.6"/>
+    ${smear(at => { const gas = at===t ? now : path.at(at), X = x(gas.angle); return `<path d="M${X} ${top}V${base}" stroke="var(--soft)" stroke-dasharray="5 4" stroke-width="1.6"/>
     <g stroke="var(--paper)" stroke-width="2" stroke-linejoin="round">
       <path class="power-marker" transform="translate(${X} ${y(gas.power)})" d="M0 -11L11 0L0 11L-11 0Z" fill="var(--blue)"/>
       <circle class="displacer-marker" cx="${X}" cy="${y(gas.displacer)}" r="6" fill="var(--accent)"/>
-    </g>`;
+    </g>`; },t,during)}`;
 }
 
 return {strokeChart};
 })();
 // js/stirling.js
-const module72 = (() => {
+const module73 = (() => {
 // Closed Stirling cycle, per kg of ideal diatomic air. Pressure in kPa,
 // v in m³/kg and specific energies in kJ/kg. Five active degrees of freedom.
 const R = 0.287;
@@ -8568,7 +8664,8 @@ function stirlingDrive(params = {}) {
 return {stirling, camPosition, stirlingDrive};
 })();
 // labs/flywheel.js
-const module73 = (() => {
+const module74 = (() => {
+const { smear } = module71;
 const { stageBand } = module64;
 const { room, rpmText } = module8;
 const { tabletop } = module0;
@@ -8622,26 +8719,32 @@ function backdrop(path) {
   return { svg, y, compare };
 }
 
-function flywheelChart({ path, gas, leg, t }) {
+function flywheelChart({ path, gas, leg, t, during }) {
   if (!plots.has(path)) plots.set(path, backdrop(path));
   const { svg, y, compare } = plots.get(path);
-  const phase = leg!=null && t!==4 ? stageBand(x(path.states[leg].angle),x(path.states[leg+1].angle),top,base) : "";
-  const X = x(gas.angle), Y = y(gas.rpm), other = y(compare(gas.rpm));
-  const angle = Math.round(gas.angle * 180 / Math.PI);
-  return `${phase}<g fill="var(--ink)" font-size="19" font-weight="500">
-    ${text(18, 25, `${room(angle,3)}° · ${rpmText(gas.rpm)}`, "start")}
-    ${text(right, 25, `Swing ${Math.round(path.maxRpm - path.minRpm)} rpm`, "end")}
-    </g>${svg}
-    <path d="M${X} ${top}V${base}" stroke="var(--accent)" stroke-dasharray="5 4" stroke-width="1.6"/>
+  const band = at => {
+    const i = at===t ? leg : Math.min(path.kinds.length-1,Math.floor(at));
+    return i!=null && at!==4 ? stageBand(x(path.states[i].angle),x(path.states[i+1].angle),top,base) : "";
+  };
+  const marker = at => {
+    const then = at===t ? gas : path.at(at), X = x(then.angle), Y = y(then.rpm), other = y(compare(then.rpm));
+    return `<path d="M${X} ${top}V${base}" stroke="var(--accent)" stroke-dasharray="5 4" stroke-width="1.6"/>
     ${Math.abs(other - Y) < 14 ? "" : `<circle cx="${X}" cy="${other}" r="4.5" fill="var(--paper)" stroke="var(--blue)" stroke-width="2.5"/>`}
     <circle cx="${X}" cy="${Y}" r="13" fill="var(--accent)" opacity=".17"/>
     <circle class="wheel-marker" cx="${X}" cy="${Y}" r="6" fill="var(--accent)" stroke="var(--paper)" stroke-width="2"/>`;
+  };
+  const angle = Math.round(gas.angle * 180 / Math.PI);
+  return `${smear(band,t,during)}<g fill="var(--ink)" font-size="19" font-weight="500">
+    ${text(18, 25, `${room(angle,3)}° · ${rpmText(gas.rpm)}`, "start")}
+    ${text(right, 25, `Swing ${Math.round(path.maxRpm - path.minRpm)} rpm`, "end")}
+    </g>${svg}
+    ${smear(marker,t,during)}`;
 }
 
 return {flywheelChart};
 })();
 // labs/live-plots.js
-const module74 = (() => {
+const module75 = (() => {
 const { torques, rolesOf, swings, traced } = module5;
 const { rpmText, room } = module8;
 
@@ -8877,7 +8980,7 @@ function liveTable(plot, { live, path, params, map }) {
 return {traces, windows, curvesOf, mostScales, rangeOf, timeChart, meetings, torqueChart, acrossKeys, mapPlan, settingsAt, mapChart, liveTable};
 })();
 // js/vortex.js
-const module75 = (() => {
+const module76 = (() => {
 // Steady adiabatic separator. All readings are stagnation quantities
 // in the supply and outlet reservoirs. One kg of dry ideal air enters.
 // The split is a phenomenological input, not a vortex-flow prediction.
@@ -8914,7 +9017,7 @@ function vortex({ inlet = 300, pressure = 6, split = 50, separation = 50 } = {})
 return {vortex};
 })();
 // js/ramjet.js
-const module76 = (() => {
+const module77 = (() => {
 // Air-standard ramjet, evaluated in the engine frame per kilogram of air.
 // T in K, P in kPa, speed in m/s, h and kinetic energy in kJ/kg.
 // A subscript t denotes the state obtained by stopping the air isentropically.
@@ -8969,7 +9072,7 @@ function ramjet({ mach = 2, heat = 800, recovery = 95 } = {}) {
 return {ramjet};
 })();
 // js/staged.js
-const module77 = (() => {
+const module78 = (() => {
 // Mass routing in a closed staged-combustion cycle. Use rounded formula
 // masses (g/mol) for CH₄ + 2 O₂ → CO₂ + 2 H₂O. One equivalent weighs 80 g.
 // The ideal heat ledger burns just the matched amounts at each stage.
@@ -9017,9 +9120,9 @@ function staged({ variant = "full", crossfeed = 10, feed = 5 } = {}) {
 return {staged};
 })();
 // labs/flow-signals.js
-const module78 = (() => {
-const { ramjet } = module76;
-const { staged } = module77;
+const module79 = (() => {
+const { ramjet } = module77;
+const { staged } = module78;
 
 // Fixed scales across slider settings and views. Take the upper limits
 // from the models at their control extremes. Stroke minima keep the
@@ -9054,9 +9157,9 @@ const outletWidth = fraction => round(2 + 5*fraction);
 return {jetSignals, rocketSignals, outletWidth};
 })();
 // labs/vortex.js
-const module79 = (() => {
+const module80 = (() => {
 const { iso } = module59;
-const { outletWidth } = module78;
+const { outletWidth } = module79;
 // Counterflow Ranque–Hilsch tube. The two helices rotate in the same
 // sense but advance in opposite axial directions. Their pitch, speed
 // and the cone travel illustrate how the streams move.
@@ -9271,7 +9374,7 @@ function vortexStage({ path, t, leg, depth = false }) {
 return {outletThermometer, endView, vortexStage};
 })();
 // labs/separation.js
-const module80 = (() => {
+const module81 = (() => {
 const { noteTable } = module9;
 
 const hot = "var(--accent)", cold = "var(--blue)", ink = "var(--ink)", soft = "var(--soft)";
@@ -9323,7 +9426,7 @@ function separationChart({ path: p }, plot) {
 return {separationChart};
 })();
 // labs/rocket-section.js
-const module81 = (() => {
+const module82 = (() => {
 const { isoPath, isoPlane, isoPoint, isoRing } = module59;
 
 // The two vertical turbopump assemblies sit on opposite sides of the
@@ -9457,9 +9560,9 @@ function rocketSection({full,left,right,t,frac,pipe,row,text,fuel,oxidiser,prebu
 return {rocketSection};
 })();
 // labs/rocket.js
-const module82 = (() => {
-const { rocketSection } = module81;
-const { rocketSignals } = module78;
+const module83 = (() => {
+const { rocketSection } = module82;
+const { rocketSignals } = module79;
 
 // Schematic flow paths. Colours follow the fuel and oxidiser, then the
 // dominant reactant in each rich stream. Motion illustrates direction only.
@@ -9620,8 +9723,8 @@ function rocketStage({ path, leg, t, depth, plot = "routing" }) {
 return {rocketNames, rocketStage};
 })();
 // labs/routing.js
-const module83 = (() => {
-const { rocketNames } = module82;
+const module84 = (() => {
+const { rocketNames } = module83;
 const { noteTable } = module9;
 
 // Colours in the mass diagram track where the mass came from. They
@@ -9706,7 +9809,7 @@ function rocketChart(frame,plot) {
 return {rocketChart};
 })();
 // labs/jet-shell.js
-const module84 = (() => {
+const module85 = (() => {
 const { isoPath, isoRing } = module59;
 
 // Air moves along −y. The section plane passes through the centreline
@@ -9752,10 +9855,10 @@ function inletSpike() {
 return {station, sectionPath, jetShell, inletSpike};
 })();
 // labs/ramjet.js
-const module85 = (() => {
+const module86 = (() => {
 const { iso } = module59;
-const { jetShell, inletSpike, station, sectionPath } = module84;
-const { jetSignals } = module78;
+const { jetShell, inletSpike, station, sectionPath } = module85;
+const { jetSignals } = module79;
 
 // Streak weights compare flight and exit speed in the engine frame.
 // The position marker follows the fluid element used in both charts.
@@ -9992,7 +10095,7 @@ function ramjetChart({ path, gas, t }, plot) {
 return {tracer, ramjetStage, jetReadings, ramjetChart};
 })();
 // js/brayton.js
-const module86 = (() => {
+const module87 = (() => {
 // Combustion and the open gas turbine share a basis of 1 kg of dry inlet
 // air, represented as O₂ + 3.76 N₂. Molar masses in kg/kmol.
 // Standard formation enthalpies in kJ/mol from the NIST Chemistry WebBook
@@ -10062,7 +10165,7 @@ function brayton({ ratio = 10, compressor = 85, turbine = 90,
 return {combustion, brayton};
 })();
 // js/fluid-data.js
-const module87 = (() => {
+const module88 = (() => {
 // Computed by oracle/fluids.py with CoolProp 7.2.0. See THIRD_PARTY_NOTICES.md.
 const water = {
   start: 30, step: 5, over: [5.0,10.0,20.0,30.0,40.0,50.0,60.0,80.0,100.0,120.0,140.0,160.0,180.0,200.0],
@@ -10265,8 +10368,8 @@ const r134a = {
 return {water, r134a};
 })();
 // js/fluids.js
-const module88 = (() => {
-const { water, r134a } = module87;
+const module89 = (() => {
+const { water, r134a } = module88;
 
 // Fixed-mass basis of 1 kg through steady-flow components. T in kelvin,
 // P in kPa, v in m³/kg, h, Q, W in kJ/kg and s in kJ/(kg K).
@@ -10438,7 +10541,7 @@ function refrigeration({ evaporator = -10, condenser = 40, compressor = 80 } = {
 return {rankine, refrigeration};
 })();
 // labs/orbit.js
-const module89 = (() => {
+const module90 = (() => {
 // Orthographic orbit about the Stirling bench. Measure yaw from the
 // positive shaft axis towards the cylinders' x axis. Keep the camera
 // above the bench, facing the exposed cams, clear of edge-on views.
@@ -10482,8 +10585,8 @@ function benchFrame(cam, model, discs, labels) {
 return {orbit, axes, benchFrame};
 })();
 // labs/cams.js
-const module90 = (() => {
-const { camPosition } = module72;
+const module91 = (() => {
+const { camPosition } = module73;
 const { wheelFace } = module60;
 
 const ink = "var(--ink)", paper = "var(--paper)";
@@ -10546,8 +10649,8 @@ function camDrive({ gas, path, depth }, cam, hotTravel, coldTravel, yoke, rodSta
 return {stroke, camDrive};
 })();
 // labs/bench.js
-const module91 = (() => {
-const { axes } = module89;
+const module92 = (() => {
+const { axes } = module90;
 const { iso } = module59;
 
 const fmt = n => Number(n.toFixed(2));
@@ -10588,10 +10691,10 @@ function stirlingBench(depth, ox, oy, camera) {
 return {stirlingBench};
 })();
 // labs/stirling.js
-const module92 = (() => {
-const { benchFrame } = module89;
-const { camDrive, stroke } = module90;
-const { stirlingBench } = module91;
+const module93 = (() => {
+const { benchFrame } = module90;
+const { camDrive, stroke } = module91;
+const { stirlingBench } = module92;
 const { room, rpmText } = module8;
 const { heatWidth, matrixCell, reservoirTint } = module61;
 
@@ -10721,7 +10824,7 @@ function stirlingStage(frame) {
 return {stirlingStage};
 })();
 // labs/plant-response.js
-const module93 = (() => {
+const module94 = (() => {
 // The cycle fixes specific volumes, not absolute dimensions or RPM.
 // Draw equivalent annuli at equal axial speed. Hold the wide end and hub
 // fixed for each machine. Compress steam's very large area range visually.
@@ -10771,9 +10874,9 @@ function outletDial(path, x, y) {
 return {throatRadius, burnerSignals, heatSignal, outletLiquid, outletDial};
 })();
 // labs/plant-depth.js
-const module94 = (() => {
+const module95 = (() => {
 const { iso, isoPath, isoPlane, isoPoint, isoRing } = module59;
-const { burnerSignals, heatSignal, outletDial, throatRadius } = module93;
+const { burnerSignals, heatSignal, outletDial, throatRadius } = module94;
 
 // World-space x and y are the two horizontal pipe runs. The z axis is
 // vertical. Text and hit areas stay in screen coordinates.
@@ -10938,9 +11041,9 @@ function isoPlant(frame, drawing) {
 return {isoPlant};
 })();
 // labs/plant.js
-const module95 = (() => {
-const { isoPlant } = module94;
-const { burnerSignals, heatSignal, outletDial, throatRadius } = module93;
+const module96 = (() => {
+const { isoPlant } = module95;
+const { burnerSignals, heatSignal, outletDial, throatRadius } = module94;
 
 // Schematics of steady flow. The four legs follow a fluid element. Arrows
 // show flow direction, while rotor speed and flame size are illustrative.
@@ -11152,12 +11255,12 @@ function plant({ path, gas, t, leg, params, depth = false }) {
 return {plant};
 })();
 // labs/combustion.js
-const module96 = (() => {
+const module97 = (() => {
 const { noteTable } = module9;
 const { iso, isoRing } = module59;
-const { jetShell, station, sectionPath } = module84;
-const { combustion } = module86;
-const { burnerSignals } = module93;
+const { jetShell, station, sectionPath } = module85;
+const { combustion } = module87;
+const { burnerSignals } = module94;
 
 const text = (x, y, label, size = 18, fill = "var(--ink)", anchor = "middle") =>
   `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" text-anchor="${anchor}">${label}</text>`;
@@ -11251,7 +11354,7 @@ function burnerChart({ path }) {
 return {burner, productsChart, burnerChart};
 })();
 // js/potentials.js
-const module97 = (() => {
+const module98 = (() => {
 // Internal energy, enthalpy, Helmholtz and Gibbs energy of the air, per kilogram.
 // kJ/kg, kPa, m³/kg. Ideal air with fixed heat capacities. Its energy is zero at 0 K and
 // its entropy is zero at 300 K and 100 kPa. F and G depend on that choice.
@@ -11280,11 +11383,12 @@ function textbook({ hot, cold, vMin, vMax, regeneration }) {
 return {potentials, textbook};
 })();
 // labs/process-plot.js
-const module98 = (() => {
+const module99 = (() => {
 // Temperature–entropy, pressure–volume and pressure–enthalpy paths are
 // drawn from the model states. An irreversible path need not satisfy δq = T ds.
 const { cranked } = module0;
-const { textbook } = module97;
+const { textbook } = module98;
+const { smear, quarters } = module71;
 const plots = new WeakMap();
 const left = 84, right = 484, top = 41, base = 258;
 const round = x => Number(x.toFixed(2));
@@ -11387,7 +11491,7 @@ function diagram(path, plot, last, overlay) {
   return { grid, point, strokes, corners, reading, ts };
 }
 
-function processPlot({ path, gas, leg, t, whole, trace, stood, overlay }, plot) {
+function processPlot({ path, gas, leg, t, whole, trace, stood, overlay, during }, plot) {
   if (!plots.has(path)) plots.set(path, new Map());
   const cache = plots.get(path);
   const key = plot === "pv" && overlay ? "pv+" : plot;
@@ -11397,7 +11501,14 @@ function processPlot({ path, gas, leg, t, whole, trace, stood, overlay }, plot) 
   // `stood` says for how many seconds. The picture may be drawn anew in the meantime.
   const gone = stood!==undefined, fade = gone ? `<g class="fading" opacity="${round(Math.max(0,1-stood/fading))}" style="animation-delay:${round(-stood)}s">` : "<g>";
   const last = whole && whole !== path ? `<path class="last-turn" d="M${Array.from({length:145}, (_, i) => point(whole.at(i/36))).join("L")}Z" fill="none" stroke="var(--accent)" stroke-width="2.4" opacity=".55"/>` : "";
-  const [x, y] = point(gas);
+  const marker = state => {
+    const [x, y] = point(state);
+    // Over a long exposure the lines to the axes would only make a texture.
+    return `${during?.length > 12 ? "" : `<path d="M${left} ${y}H${x}V${base}" fill="none" stroke="var(--ink)" stroke-dasharray="4 4" stroke-width="1.5" opacity=".6"/>`}
+    <circle cx="${x}" cy="${y}" r="13" fill="var(--accent)" opacity=".15"/>
+    <circle class="process-marker" cx="${x}" cy="${y}" r="6" fill="var(--accent)" stroke="var(--paper)" stroke-width="2"/>`;
+  };
+  const share = during?.length ? quarters(during) : [0,1,2,3].map(i => Number(i === leg && t < 4));
   const measure = ts ? `${cranked(path.drive) ? "T̄" : "T"} = ${fmt(gas.T)} K` : `P = ${fmt(gas.P, 5)} kPa`;
   return `<g fill="var(--ink)" font-size="18" font-weight="500">
       ${text(12, 23, measure, "start")}${text(right, 23, reading(gas), "end")}
@@ -11406,22 +11517,21 @@ function processPlot({ path, gas, leg, t, whole, trace, stood, overlay }, plot) 
       // The part of each quarter that the piston has been through since the change.
       const a = Math.max(i,from), b = Math.min(i+1,to), count = Math.max(1,Math.ceil((b-a)*48));
       return b > a ? `<path class="trace" d="M${Array.from({length:count+1}, (_, j) => point(p.at(a+(b-a)*j/count))).join("L")}" fill="none" stroke="var(--${i<2 ? "accent" : "blue"})" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/>` : "";
-    })).join("") : path.loose ? "" : strokes.map((svg, i) => `<g stroke-width="${i === leg && t < 4 ? 5 : 2.4}">${svg}</g>`).join("")}
+    })).join("") : path.loose ? "" : strokes.map((svg, i) => `<g stroke-width="${round(2.4+2.6*(share[i] ?? Number(i === leg)))}">${svg}</g>`).join("")}
     ${trace || path.loose ? "" : corners}</g>
-    <path d="M${left} ${y}H${x}V${base}" fill="none" stroke="var(--ink)" stroke-dasharray="4 4" stroke-width="1.5" opacity=".6"/>
-    <circle cx="${x}" cy="${y}" r="13" fill="var(--accent)" opacity=".15"/>
-    <circle class="process-marker" cx="${x}" cy="${y}" r="6" fill="var(--accent)" stroke="var(--paper)" stroke-width="2"/>`;
+    ${smear(at => marker(at === t ? gas : path.at(at)),t,during)}`;
 }
 
 return {fading, axis, arrow, processPlot};
 })();
 // labs/energy-plot.js
-const module99 = (() => {
+const module100 = (() => {
 // An energy of the air against its entropy, and under it where energy and entropy go.
-const { axis, arrow, fading } = module98;
-const { potentials } = module97;
+const { axis, arrow, fading } = module99;
+const { potentials } = module98;
 const { tabletop } = module0;
 const { noteTable } = module9;
+const { smear, quarters } = module71;
 
 const energies = { f:["Helmholtz","F","Helmholtz energy"], u:["Internal","U","Internal energy"], h:["Enthalpy","H","Enthalpy"], g:["Gibbs","G","Gibbs energy"] };
 const left = 84, right = 484, top = 36, base = 172, kept = new WeakMap();
@@ -11469,7 +11579,7 @@ function streams(path, angle) {
     ${text(100,301,`Entropy ${say(some*it.entropyIn,digits)} ${each}`,"start",halo)}${text(412,301,`${say(some*it.entropyOut,digits)} ${each}`,"end",halo)}</g>`;
 }
 
-function energyPlot({ path, gas, leg, t, whole, trace, stood, potential:which="f" }) {
+function energyPlot({ path, gas, leg, t, whole, trace, stood, during, potential:which="f" }) {
   noteTable(() => ({ columns:["position","S (kJ/(kg K))",...Object.values(energies).map(([,letter]) => letter+" (kJ/kg)")],
     rows:Array.from({length:481},(_,i) => { const at = (path.end ?? 4)*i/480, it = potentials(path.at(at),path); return [at,it.s,...Object.keys(energies).map(key => it[key])]; }) }));
   if (!kept.has(path)) kept.set(path,new Map());
@@ -11479,24 +11589,30 @@ function energyPlot({ path, gas, leg, t, whole, trace, stood, potential:which="f
   const gone = stood!==undefined, fade = gone ? `<g class="fading" opacity="${round(Math.max(0,1-stood/fading))}" style="animation-delay:${round(-stood)}s">` : "<g>";
   // Which way both go at this moment.
   let going = "";
-  if (!gone && gas.rpm!==0) {
+  // In a long exposure they point everywhere, so leave them out.
+  if (!gone && gas.rpm!==0 && !(during?.length>12)) {
     const end = path.end ?? 4, a = Math.max(0,Math.min(t,end-.1)), [p,q] = [a,Math.min(end,a+.1)].map(at => point(seen(path,which)(path.at(at))));
     const reach = d => Math.sign(d)*Math.min(52,3.2*Math.abs(d)), dx = reach(q[0]-p[0]), dy = reach(q[1]-p[1]);
     const ray = (ex,ey,colour,name) => Math.hypot(ex,ey)<5 ? "" : `<g class="going" stroke="${colour}" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M${x} ${y}l${round(ex)} ${round(ey)}"/><path d="M${round(x+ex)} ${round(y+ey)}${ex ? `m${-7*Math.sign(ex)} -5l${7*Math.sign(ex)} 5l${-7*Math.sign(ex)} 5` : `m-5 ${-7*Math.sign(ey)}l5 ${7*Math.sign(ey)}l5 ${-7*Math.sign(ey)}`}"/></g>${text(round(x+ex+(ex ? 11*Math.sign(ex) : 11)),round(y+ey+(ex ? 5 : ey>0 ? 8 : 2)),name,"middle",`font-size="15" font-weight="600" fill="${colour}" stroke="var(--paper)" stroke-width="4" paint-order="stroke"`)}`;
     going = ray(dx,0,cool,"S")+ray(0,dy,warm,letter);
   }
+  const share = during?.length ? quarters(during) : [0,1,2,3].map(i => Number(i===leg && t<4));
+  const moving = at => {
+    const then = at===t ? gas : path.at(at), it = potentials(then,path), [x,y] = point([it.s,it[which]]);
+    return `<circle cx="${x}" cy="${y}" r="13" fill="${warm}" opacity=".15"/><circle class="process-marker" cx="${x}" cy="${y}" r="6" fill="${warm}" stroke="var(--paper)" stroke-width="2"/>${streams(path,then.angle ?? at*Math.PI/2)}`;
+  };
   return `<g fill="${ink}" font-size="18" font-weight="500">${text(12,20,`${letter} = ${minus(now[which].toFixed(1))} kJ/kg`,"start")}${text(right,20,`S = ${minus(now.s.toFixed(3))} kJ/(kg·K)`,"end")}</g>${grid}${fade}${gone ? last : ""}
     ${trace ? trace.flatMap(({path:p,from,to}) => [0,1,2,3].map(i => {
       const a = Math.max(i,from), b = Math.min(i+1,to), count = Math.max(1,Math.ceil((b-a)*48)), see = seen(p.at && p.hot ? p : path,which);
       return b>a ? `<path class="trace" d="M${Array.from({length:count+1},(_,j) => point(see(p.at(a+(b-a)*j/count)))).join("L")}" fill="none" stroke="${i<2 ? warm : cool}" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/>` : "";
-    })).join("") : path.loose ? "" : strokes.map((svg,i) => `<g stroke-width="${i===leg && t<4 ? 5 : 2.4}">${svg}</g>`).join("")}</g>${going}
-    <circle cx="${x}" cy="${y}" r="13" fill="${warm}" opacity=".15"/><circle class="process-marker" cx="${x}" cy="${y}" r="6" fill="${warm}" stroke="var(--paper)" stroke-width="2"/>${streams(path,gas.angle ?? t*Math.PI/2)}`;
+    })).join("") : path.loose ? "" : strokes.map((svg,i) => `<g stroke-width="${round(2.4+2.6*(share[i] ?? Number(i===leg)))}">${svg}</g>`).join("")}</g>${going}
+    ${smear(moving,t,during)}`;
 }
 
 return {energies, flows, energyPlot};
 })();
 // labs/systems.js
-const module100 = (() => {
+const module101 = (() => {
 const { choice, range } = module6;
 const { fourStroke } = module58;
 const { fourStrokeStage } = module63;
@@ -11507,25 +11623,25 @@ const { pancakeStirling, pancakeLimits } = module2;
 const { pancakeStage } = module69;
 const { syringeStirling, syringeLimits } = module3;
 const { syringeStage } = module70;
-const { strokeChart } = module71;
-const { stirlingDrive } = module72;
-const { flywheelChart } = module73;
-const { timeChart, torqueChart, mapChart } = module74;
-const { vortex } = module75;
-const { vortexStage } = module79;
-const { separationChart } = module80;
-const { staged } = module77;
-const { ramjet } = module76;
-const { rocketStage } = module82;
-const { rocketChart } = module83;
-const { ramjetStage, ramjetChart } = module85;
-const { brayton } = module86;
-const { rankine, refrigeration } = module88;
-const { stirlingStage } = module92;
-const { plant } = module95;
-const { burner, burnerChart, productsChart } = module96;
-const { processPlot } = module98;
-const { energyPlot } = module99;
+const { strokeChart } = module72;
+const { stirlingDrive } = module73;
+const { flywheelChart } = module74;
+const { timeChart, torqueChart, mapChart } = module75;
+const { vortex } = module76;
+const { vortexStage } = module80;
+const { separationChart } = module81;
+const { staged } = module78;
+const { ramjet } = module77;
+const { rocketStage } = module83;
+const { rocketChart } = module84;
+const { ramjetStage, ramjetChart } = module86;
+const { brayton } = module87;
+const { rankine, refrigeration } = module89;
+const { stirlingStage } = module93;
+const { plant } = module96;
+const { burner, burnerChart, productsChart } = module97;
+const { processPlot } = module99;
+const { energyPlot } = module100;
 
 const control = (label, min, max, step, initial, unit) => range(label, [min,max,step], initial, {unit});
 const fuel = choice("Fuel", [["methane","Methane · CH₄"],["hydrogen","Hydrogen · H₂"]], "methane");
@@ -11676,7 +11792,7 @@ const systems = [
 return {systems};
 })();
 // labs/crank.js
-const module101 = (() => {
+const module102 = (() => {
 const { mechanism, sliderCrank, runningGear, cylinder } = module62;
 const { room, rpmText } = module8;
 const { heatInput, heatWidth } = module61;
@@ -11734,7 +11850,7 @@ function crank({ path, gas, t, leg, kind, depth, light, report }) {
 return {crank};
 })();
 // labs/machine.js
-const module102 = (() => {
+const module103 = (() => {
 // The cycle is drawn slowly enough to follow. Advance in proportion to
 // shaft speed during motion, then hold dead centre to show heat transfer.
 function crankTimeline(path) {
@@ -11817,7 +11933,7 @@ const machineGuide = `<h3>A piston, a crank and a flywheel</h3>
 return {crankTimeline, cycleName, machineMath, machineSummary, machineGuide};
 })();
 // labs/chart.js
-const module103 = (() => {
+const module104 = (() => {
 const { R, entropyChange } = module46;
 const { units } = module55;
 
@@ -11946,11 +12062,11 @@ function chart(frame, ts = false) {
 return {pressureMax, pressureText, chart};
 })();
 // labs/chamber.js
-const module104 = (() => {
+const module105 = (() => {
 const { iso, isoPlane, isoRing } = module59;
 const { position, particleCount } = module54;
 const { units } = module55;
-const { pressureText } = module103;
+const { pressureText } = module104;
 
 // Orthographic projection. The depth of a circular rim is 17 units for a
 // radius of 102. The scale reads the height at the side of the piston.
@@ -12159,7 +12275,7 @@ function chamber(frame, movable) {
 return {heightFor, carnotCapacity, travelHeight, dial, scale, isoHeight, particleProjection, moveParticles, chamber};
 })();
 // labs/models.js
-const module105 = (() => {
+const module106 = (() => {
 const { cranked } = module0;
 const { LiveEngine } = module5;
 const { statistics } = module45;
@@ -12170,11 +12286,11 @@ const { engineCycle } = module48;
 const { contact } = module49;
 const { contactStage } = module53;
 const { contactChart } = module57;
-const { systems } = module100;
-const { crank } = module101;
-const { crankTimeline } = module102;
-const { chamber, carnotCapacity } = module104;
-const { chart } = module103;
+const { systems } = module101;
+const { crank } = module102;
+const { crankTimeline } = module103;
+const { chamber, carnotCapacity } = module105;
+const { chart } = module104;
 
 const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
 const model = choice("Equation of state", [
@@ -12329,7 +12445,7 @@ const labs = [gas, temperature, first, engine, machine, ...processLabs, ...stati
 return {gas, temperature, first, engine, machine, labs};
 })();
 // labs/spectrum.js
-const module106 = (() => {
+const module107 = (() => {
 const { blackbodyRGB, peakMicrons, relativeRadiance } = module35;
 const { noteTable } = module9;
 
@@ -12398,7 +12514,7 @@ function spectrumChart({ T }) {
 return {spectrumChart};
 })();
 // labs/space-engines.js
-const module107 = (() => {
+const module108 = (() => {
 const { scene, circle, samples, repeat, room, rpmText, ink, soft, paper, wall, hot, cold, label } = module8;
 const { gammaSpace } = module68;
 const { pancakeSpace } = module69;
@@ -12406,9 +12522,9 @@ const { syringeSpace } = module70;
 const { sliderCrank, mechanism, topCrown } = module62;
 const { innerRadius } = module60;
 const { chargeTint, heatInput, heatWidth, matrixCell, reservoirTint } = module61;
-const { camPosition } = module72;
+const { camPosition } = module73;
 const { detail } = module63;
-const { stroke } = module90;
+const { stroke } = module91;
 
 const turn=2*Math.PI;
 function callout(c,x,title,point) {
@@ -12562,13 +12678,13 @@ function pistonSpace(f,four) {
 return {stirlingSpace, pistonSpace};
 })();
 // labs/space-flow.js
-const module108 = (() => {
+const module109 = (() => {
 const { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, add, label } = module8;
-const { jetReadings, tracer } = module85;
-const { endView, outletThermometer } = module79;
-const { station } = module84;
-const { burnerSignals, heatSignal, outletDial, throatRadius } = module93;
-const { jetSignals, rocketSignals, outletWidth } = module78;
+const { jetReadings, tracer } = module86;
+const { endView, outletThermometer } = module80;
+const { station } = module85;
+const { burnerSignals, heatSignal, outletDial, throatRadius } = module94;
+const { jetSignals, rocketSignals, outletWidth } = module79;
 
 // Use the projected positions, including when the camera is behind
 // the apparatus. The text stays horizontal and outside the moving parts.
@@ -12856,12 +12972,12 @@ function vortexSpace(f) {
 return {ductSpace, plantSpace, rocketSpace, vortexSpace};
 })();
 // labs/spatial.js
-const module109 = (() => {
+const module110 = (() => {
 const { scene, circle, ink, soft, paper, wall, hot, cold, label, repeat } = module8;
-const { stirlingSpace, pistonSpace } = module107;
-const { plantSpace, rocketSpace, ductSpace, vortexSpace } = module108;
+const { stirlingSpace, pistonSpace } = module108;
+const { plantSpace, rocketSpace, ductSpace, vortexSpace } = module109;
 const { particleCount, position } = module54;
-const { heightFor, isoHeight, dial, scale } = module104;
+const { heightFor, isoHeight, dial, scale } = module105;
 const { contactSpace } = module53;
 const { units } = module55;
 
@@ -12942,20 +13058,20 @@ function spatial(demo,frame,movable=false) {
 return {spatial};
 })();
 // labs/texcast.js
-const module110 = (() => {
+const module111 = (() => {
 // TeXCast calls svg() in Node for a PDF page and mount() in the live deck.
 // Every mount has its own clock. A slide's time is the lab's path position
 // (one per leg), so reversing a transition reproduces the same picture.
-const { labs, gas, first, engine, machine } = module105;
+const { labs, gas, first, engine, machine } = module106;
 const { Run } = module50;
 const { settle } = module6;
-const { particleProjection, travelHeight } = module104;
+const { particleProjection, travelHeight } = module105;
 const { particleRGB } = module52;
 const { speedChart, correctionChart } = module56;
-const { spectrumChart } = module106;
-const { flywheelChart } = module73;
+const { spectrumChart } = module107;
+const { flywheelChart } = module74;
 const { cameraState, projectionCamera } = module8;
-const { spatial } = module109;
+const { spatial } = module110;
 
 const off = value => ["off", "false", "0", "no", "flat"].includes(String(value));
 const start = demo => demo === gas ? 1 : demo.steady ? 2 : 0;
@@ -13119,7 +13235,7 @@ function components(themes) {
 
 return {components};
 })();
-const components = module110.components({"light":{"ink":"#1b1a21","text":"#35333f","soft":"#5d5a6b","line":"#d4d2dc","paper":"#ffffff","strong":"#000000","edge":"#8b8798","mid":"#a5a1b2","well":"#f3f2f6","panel":"#f3f2f6","code":"#eceaf1","trough":"#d4d2dc","accent":"#ae531b","blue":"#166b9b","grid":"#d4d2dc"},"dark":{"ink":"#f1eff6","text":"#cfccd9","soft":"#a9a6b6","line":"#34323f","paper":"#000000","strong":"#ffffff","edge":"#5d5a6b","mid":"#6d6a7b","well":"#0d0c11","panel":"#131219","code":"#1b1a23","trough":"#2b2935","accent":"#ed9c65","blue":"#67c5ed","grid":"#34323f"}});
+const components = module111.components({"light":{"ink":"#1b1a21","text":"#35333f","soft":"#5d5a6b","line":"#d4d2dc","paper":"#ffffff","strong":"#000000","edge":"#8b8798","mid":"#a5a1b2","well":"#f3f2f6","panel":"#f3f2f6","code":"#eceaf1","trough":"#d4d2dc","accent":"#ae531b","blue":"#166b9b","grid":"#d4d2dc"},"dark":{"ink":"#f1eff6","text":"#cfccd9","soft":"#a9a6b6","line":"#34323f","paper":"#000000","strong":"#ffffff","edge":"#5d5a6b","mid":"#6d6a7b","well":"#0d0c11","panel":"#131219","code":"#1b1a23","trough":"#2b2935","accent":"#ed9c65","blue":"#67c5ed","grid":"#34323f"}});
 function register(deck = globalThis.TeXCast) {
   for (const [name, spec] of Object.entries(components)) deck.component(name, spec);
 }

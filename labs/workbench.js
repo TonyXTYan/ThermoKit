@@ -4,7 +4,7 @@ const choices = {
   layout:["workbench","plain"], theme:["dark","light","system","contrast"],
   canvas:["match","dark","light"], panel:["auto","left","right","hidden"],
   dock:["auto","left","right"], largeText:["0","1"],
-  rate:["auto","30","60","full"], meter:["0","1"], blur:["off","short","long"],
+  rate:["auto","30","60","full"], meter:["0","1"], blur:["short","long","off"],
 };
 const storageKey = "thermokit.view";
 const $ = selector => document.querySelector(selector);

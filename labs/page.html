@@ -66,9 +66,9 @@
     </label>
     <label class="canvas-choice">Motion blur
       <select id="motion-blur" name="blur" aria-label="Motion blur of the running Stirling engine">
-        <option value="off">Off</option>
         <option value="short">Short exposure</option>
         <option value="long">Long exposure</option>
+        <option value="off">Off</option>
       </select>
     </label>
     <label><input type="checkbox" id="show-meter" name="meter"> Show frame rate and timings</label>
@@ -221,7 +221,7 @@
       <div id="timeline">
         <button id="play"></button>
         <button id="previous" aria-label="Previous corner" title="Previous corner"><i data-icon="previous"></i></button>
-        <input type="range" min="0" step="0.001" id="time" aria-label="Position on path">
+        <span class="slide"><input type="range" min="0" step="0.001" id="time" aria-label="Position on path"><span id="time-blur" aria-hidden="true" hidden></span></span>
         <button id="next" aria-label="Next corner" title="Next corner"><i data-icon="next"></i></button>
         <button id="loop" hidden aria-pressed="false" aria-label="Repeat" title="Repeat"><i data-icon="repeat"></i><span>Repeat</span></button>
         <div id="pace" role="group" aria-label="Playback speed" hidden>

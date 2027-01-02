@@ -1,3 +1,4 @@
+import { smear } from "./blur.js";
 import { stageBand } from "./focus.js";
 const left = 82, right = 484, top = 48, base = 254;
 const round = n => Number(n.toFixed(2));
@@ -29,19 +30,20 @@ function backdrop(path) {
     </g>`;
 }
 
-export function strokeChart({ path, gas }) {
+export function strokeChart({ path, gas:now, t, during }) {
   if (!plots.has(path)) plots.set(path, backdrop(path));
-  const leg = path.states.findIndex(s=>s.angle>gas.angle);
-  const phase = leg>0 ? stageBand(x(path.states[leg-1].angle),x(path.states[leg].angle),top,base) : "";
-  const X = x(gas.angle);
+  const band = at => {
+    const gas = at===t ? now : path.at(at), leg = path.states.findIndex(s=>s.angle>gas.angle);
+    return leg>0 ? stageBand(x(path.states[leg-1].angle),x(path.states[leg].angle),top,base) : "";
+  };
   // The diamond's tips remain visible when the two markers coincide.
-  return `${phase}<g fill="var(--ink)" font-size="19" font-weight="500">
-      ${text(18, 25, `Shaft ${Math.round(gas.angle * 180 / Math.PI)}°`, "start")}
+  return `${smear(band,t,during)}<g fill="var(--ink)" font-size="19" font-weight="500">
+      ${text(18, 25, `Shaft ${Math.round(now.angle * 180 / Math.PI)}°`, "start")}
       ${text(right, 25, `${path.drive==="syringes" ? "Hot piston" : "Displacer"} lead ${path.lead}°`, "end")}
     </g>${plots.get(path)}
-    <path d="M${X} ${top}V${base}" stroke="var(--soft)" stroke-dasharray="5 4" stroke-width="1.6"/>
+    ${smear(at => { const gas = at===t ? now : path.at(at), X = x(gas.angle); return `<path d="M${X} ${top}V${base}" stroke="var(--soft)" stroke-dasharray="5 4" stroke-width="1.6"/>
     <g stroke="var(--paper)" stroke-width="2" stroke-linejoin="round">
       <path class="power-marker" transform="translate(${X} ${y(gas.power)})" d="M0 -11L11 0L0 11L-11 0Z" fill="var(--blue)"/>
       <circle class="displacer-marker" cx="${X}" cy="${y(gas.displacer)}" r="6" fill="var(--accent)"/>
-    </g>`;
+    </g>`; },t,during)}`;
 }

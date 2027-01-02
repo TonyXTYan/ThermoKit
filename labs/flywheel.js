@@ -1,3 +1,4 @@
+import { smear } from "./blur.js";
 import { stageBand } from "./focus.js";
 import { room, rpmText } from "./space.js";
 import { tabletop } from "../js/gamma.js";
@@ -51,18 +52,24 @@ function backdrop(path) {
   return { svg, y, compare };
 }
 
-export function flywheelChart({ path, gas, leg, t }) {
+export function flywheelChart({ path, gas, leg, t, during }) {
   if (!plots.has(path)) plots.set(path, backdrop(path));
   const { svg, y, compare } = plots.get(path);
-  const phase = leg!=null && t!==4 ? stageBand(x(path.states[leg].angle),x(path.states[leg+1].angle),top,base) : "";
-  const X = x(gas.angle), Y = y(gas.rpm), other = y(compare(gas.rpm));
-  const angle = Math.round(gas.angle * 180 / Math.PI);
-  return `${phase}<g fill="var(--ink)" font-size="19" font-weight="500">
-    ${text(18, 25, `${room(angle,3)}° · ${rpmText(gas.rpm)}`, "start")}
-    ${text(right, 25, `Swing ${Math.round(path.maxRpm - path.minRpm)} rpm`, "end")}
-    </g>${svg}
-    <path d="M${X} ${top}V${base}" stroke="var(--accent)" stroke-dasharray="5 4" stroke-width="1.6"/>
+  const band = at => {
+    const i = at===t ? leg : Math.min(path.kinds.length-1,Math.floor(at));
+    return i!=null && at!==4 ? stageBand(x(path.states[i].angle),x(path.states[i+1].angle),top,base) : "";
+  };
+  const marker = at => {
+    const then = at===t ? gas : path.at(at), X = x(then.angle), Y = y(then.rpm), other = y(compare(then.rpm));
+    return `<path d="M${X} ${top}V${base}" stroke="var(--accent)" stroke-dasharray="5 4" stroke-width="1.6"/>
     ${Math.abs(other - Y) < 14 ? "" : `<circle cx="${X}" cy="${other}" r="4.5" fill="var(--paper)" stroke="var(--blue)" stroke-width="2.5"/>`}
     <circle cx="${X}" cy="${Y}" r="13" fill="var(--accent)" opacity=".17"/>
     <circle class="wheel-marker" cx="${X}" cy="${Y}" r="6" fill="var(--accent)" stroke="var(--paper)" stroke-width="2"/>`;
+  };
+  const angle = Math.round(gas.angle * 180 / Math.PI);
+  return `${smear(band,t,during)}<g fill="var(--ink)" font-size="19" font-weight="500">
+    ${text(18, 25, `${room(angle,3)}° · ${rpmText(gas.rpm)}`, "start")}
+    ${text(right, 25, `Swing ${Math.round(path.maxRpm - path.minRpm)} rpm`, "end")}
+    </g>${svg}
+    ${smear(marker,t,during)}`;
 }

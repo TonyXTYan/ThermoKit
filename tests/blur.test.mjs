@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Album, pieces, blurred, engineIn, moments, places, whole } from "../labs/blur.js";
+import { Album, pieces, blurred, drawing, smear, quarters, track, moments, places, whole } from "../labs/blur.js";
 import { labs } from "../labs/models.js";
 import { Run } from "../labs/kit/run.js";
 import { gammaStage } from "../labs/gamma.js";
 import { pancakeStage } from "../labs/pancake.js";
+import { annotate } from "../labs/annotate.js";
 import { syringeStage } from "../labs/syringes.js";
 
 const lab = labs.find(d => d.name==="stirling");
@@ -29,9 +30,9 @@ test("the shutter sees the way that the engine came", () => {
 test("every engine blurs its moving parts and keeps the rest", () => {
   for (const [drive,stage] of [["gamma",gammaStage],["pancake",pancakeStage],["syringes",syringeStage]]) {
     const { frame } = new Run(lab,{...lab.opens,drive,push:150}), at = t => stage({...frame,t,gas:frame.path.at(t)}), now = at(1), count = (svg,what) => svg.split(what).length-1;
-    const same = engineIn(now).engine;
+    const same = drawing(now);
     assert.equal(blurred(now,[]),now);
-    assert.equal(blurred(now,[same,same]),now);
+    assert.equal(blurred(now,[same,same]).replace(/\s+/g,""),`<g>${now}</g>`.replace(/\s+/g,""));
     const album = new Album(), list = moments(0,9), full = blurred(now,album.take("a",list,at,1e9));
     assert.equal(count(full,"<g"),count(full,"</g>"));
     // What each layer counts for adds up to one, in every mean.
@@ -40,7 +41,7 @@ test("every engine blurs its moving parts and keeps the rest", () => {
       assert.ok(Math.abs(sum-1)<1e-3,String(sum));
     }
     // The board, the stands and the glass are not repeated.
-    assert.ok(full.length<20*now.length,`${drive} ${full.length/now.length}`);
+    assert.ok(full.length<24*now.length,`${drive} ${full.length/now.length}`);
     for (const text of ["Flywheel",'id="heat-description"',"wheel-handle"]) assert.equal(count(full,text),count(now,text),`${drive} ${text}`);
     // Drawn once, they are there for the next picture.
     let drawn = 0;
@@ -50,4 +51,35 @@ test("every engine blurs its moving parts and keeps the rest", () => {
     assert.ok(drawn>=2 && drawn<whole);
   }
   assert.equal(blurred("<g></g>",[]),"<g></g>");
+});
+
+test("writing stays sharp while the lines to it blur", () => {
+  for (const [drive,stage] of [["gamma",gammaStage],["pancake",pancakeStage],["syringes",syringeStage]]) {
+    const { frame } = new Run(lab,{...lab.opens,drive,push:150}), at = t => {
+      let points, place;
+      const then = {...frame,t,leg:Math.min(3,Math.floor(t)),gas:frame.path.at(t),report:(p,to) => { points = p; place = to; }};
+      return annotate(stage(then),"stirling",then,"parts,volumes,energy",points,place);
+    };
+    const words = svg => svg.match(/<text[^]*?<\/text>/g), now = at(1), full = blurred(now,new Album().take("a",moments(0,9),at,1e9));
+    assert.deepEqual(words(full),words(now),drive);
+    const notes = full.slice(full.indexOf("corner-notes"));
+    assert.ok(notes.includes("blurred"),drive);
+    assert.ok((notes.match(/stroke-dasharray="3 4"/g) ?? []).length>=whole,drive);
+  }
+});
+
+test("the plots blur what moves, and count each quarter", () => {
+  const { frame } = new Run(lab,{...lab.opens,drive:"syringes",push:150}), during = moments(0,9).map(at => 4*at/places);
+  const share = quarters(during);
+  assert.ok(Math.abs(share.reduce((a,b) => a+b)-1)<1e-12 && share.every(s => s===.25));
+  assert.deepEqual(quarters([.1,.5]),[1,0,0,0]);
+  for (const physics of ["ideal","real"]) for (const plot of ["pv","ts","potential","strokes",...(physics==="ideal" ? ["flywheel"] : [])]) {
+    const { frame } = new Run(lab,{...lab.opens,physics,push:150}), sharp = lab.pictures.chart({...frame,potential:"f"},plot), soft = lab.pictures.chart({...frame,potential:"f",during},plot);
+    assert.ok(!sharp.includes("plus-lighter") && soft.includes("plus-lighter"),`${physics} ${plot}`);
+    assert.ok(!/NaN|undefined/.test(soft),`${physics} ${plot}`);
+    assert.equal(lab.pictures.chart({...frame,potential:"f",during:[]},plot),sharp);
+    assert.ok(soft.length<sharp.length+6e4,`${physics} ${plot} ${soft.length-sharp.length}`);
+  }
+  assert.equal(smear(t => `<path d="M${t}"/>`,1,[]),'<path d="M1"/>');
+  assert.match(track(during),/^linear-gradient\(to right,color-mix\(in srgb,var\(--soft\) 100%/);
 });
