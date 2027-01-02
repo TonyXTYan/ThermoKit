@@ -266,6 +266,8 @@ function openLab() {
   if (Object.hasOwn(energies,options.get("energy") ?? "")) potential = options.get("energy");
   const held = options.has("keep") && keptFrom(options.get("keep"),run.demo);
   if (held) try { const other = galleryRun(run.demo,held); if (other.params.dim === run.params.dim) keptRuns.set(detail ? burner.name : demo.name,{ params:other.params, path:other.frame.path }); } catch (e) { if (!(e instanceof RangeError)) throw e; }
+  // What was kept here before may have been in the other number of dimensions.
+  if (keptRuns.has(demo.name) && keptRuns.get(demo.name).params.dim !== run.params.dim) keptRuns.delete(demo.name);
   if (options.has("overlay")) overlay = options.get("overlay") === "on";
   if (demo.name === "lattice" && options.has("grid")) {
     run.frame.restore(options.get("grid"),Number(options.get("origin")),Number(options.get("epoch")));
@@ -1441,6 +1443,7 @@ $("#keep-curve").onclick = () => {
 };
 
 function renderLab() {
+  showKept();
   if (demo.stats) {
     $("#state").hidden = true;
     delete $("#device").dataset.transfer;
@@ -1476,7 +1479,6 @@ function renderLab() {
   if (hasGas()) drawDots();
   $("#across-choice").hidden = !f.live || plot !== "map";
   $("#potential-choice").hidden = plot !== "potential";
-  showKept();
   press($("#potential"),potential);
   $("#span-choice").hidden = !f.live || plot !== "flywheel";
   press($("#span"),span);

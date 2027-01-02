@@ -2,7 +2,7 @@
 // the others that the goals ask about.
 import { knock } from "../js/knock.js";
 
-const pct = x => (100*x).toFixed(1).replace("-","−")+"%", num = (x,digits = 1) => x.toFixed(digits).replace("-","−"), known = new WeakMap();
+const pct = x => (100*x).toFixed(1).replace("-","−")+"%", num = (x,digits = 1) => x.toFixed(digits).replace("-","−"), known = {};
 const rules = {
   carnot:(path,p) => { const reverse = p.mode!=="engine", cop = p.mode==="fridge" ? path.copCooling : path.copHeating;
     return { ...(reverse ? { name:"COP", value:cop, text:num(cop,2) } : { name:"Efficiency", value:path.efficiency, text:pct(path.efficiency) }), mode:p.mode, hot:p.hot, cold:p.cold }; },
@@ -16,8 +16,9 @@ const rules = {
   refrigeration:(path,p) => { const warm = p.task==="heating", cop = path.cop+(warm ? 1 : 0); return { name:warm ? "Heating COP" : "Cooling COP", value:cop, text:num(cop,2), warm, evaporator:p.evaporator, condenser:p.condenser }; },
   vortex:path => ({ name:"Cooling", value:path.cooling, text:num(path.cooling)+" kJ/kg", cold:path.cold, hot:path.hot, cooling:path.cooling }),
 };
-export const hasOutcome = lab => Object.hasOwn(rules,lab);
 export function comesTo(lab, path, params) {
-  if (!known.has(path)) known.set(path,rules[lab](path,params));
-  return known.get(path);
+  // The turbine and its burner share a path, and come to different things.
+  const seen = known[lab] ??= new WeakMap();
+  if (!seen.has(path)) seen.set(path,rules[lab](path,params));
+  return seen.get(path);
 }
