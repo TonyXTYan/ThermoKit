@@ -79,6 +79,8 @@ with sync_playwright() as playwright:
     need(inks.count() == 37, "There are 37 tools and materials")
     page.mouse.move(700, 400)
     for n in range(37):
+        inks.nth(n).scroll_into_view_if_needed() # before the pointer comes: a card goes when its column scrolls
+        page.evaluate("() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
         inks.nth(n).hover()
         page.wait_for_function("name => !document.getElementById('tip').hidden && document.querySelector('#tip b').textContent === name", arg=inks.nth(n).inner_text().replace("\n", " ").strip(), timeout=3000)
         card, button = page.locator("#tip").bounding_box(), inks.nth(n).bounding_box()
