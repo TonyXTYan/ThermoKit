@@ -10230,9 +10230,9 @@ function historyChart({ going:it, span, seconds }) {
   const along = steps(from,from+long,5).filter(s => s<=from+long);
   return `<g class="flight-history">${head(`Mach ${two(it.mach)}`,`${room(now.toFixed(1),5)} s`)}
     <g stroke="${grid}">${along.map(s => `<path d="M${fmt(x(s))} 46V158M${fmt(x(s))} 184V264"/>`).join("")}${steps(0,mostM,4).map(M => `<path d="M${left} ${fmt(y(M))}H${edge}"/>`).join("")}${[0,.5,1].map(k => `<path d="M${left} ${264-80*k}H${edge}"/>`).join("")}</g>
-    <g font-size="15" fill="currentColor">${steps(0,mostM,4).map(M => text(left-8,y(M)+5,M,"end")).join("")}${[0,.5,1].map(k => text(left-8,264-80*k+5,Number((mostF*k/1000).toPrecision(3)),"end")).join("")}${along.map(s => text(x(s),281,s)).join("")}</g>
-    <g font-size="16" fill="${ink}"><g transform="translate(17 102) rotate(-90)">${text(0,0,"Mach")}</g><g transform="translate(17 224) rotate(-90)">${text(0,0,"kN")}</g>${text((left+edge)/2,304,"Time of flight (s)")}</g>
-    ${list.map(b => `<path class="${b.steady ? "top-speed" : "least-speed"}" d="M${left} ${fmt(y(b.mach))}H${edge}" stroke="${b.steady ? ink : soft}" stroke-width="1.6" stroke-dasharray="${b.steady ? "9 4" : "3 5"}"/>${text(edge-4,y(b.mach)+(b.steady && y(b.mach)>62 ? -5 : 15),b.steady ? "Settles here" : "Needs more than this","end",`font-size="14" fill="${soft}"`)}`).join("")}
+    <g font-size="15" fill="currentColor">${steps(0,mostM,4).map(M => text(left-8,y(M)+5,M,"end")).join("")}${[0,.5,1].map(k => text(left-8,264-80*k+5,Number((mostF*k/1000).toPrecision(3)),"end")).join("")}${along.map(s => text(x(s),285,s)).join("")}</g>
+    <g font-size="16" fill="${ink}"><g transform="translate(17 102) rotate(-90)">${text(0,0,"Mach")}</g><g transform="translate(17 224) rotate(-90)">${text(0,0,"kN")}</g>${text((left+edge)/2,308,"Time of flight (s)")}</g>
+    ${list.map(b => `<path class="${b.steady ? "top-speed" : "least-speed"}" d="M${left} ${fmt(y(b.mach))}H${edge}" stroke="${b.steady ? ink : soft}" stroke-width="1.6" stroke-dasharray="${b.steady ? "9 4" : "3 5"}"/>${text(edge-4,y(b.mach)+(y(b.mach)>62 ? -6 : 15),b.steady ? "Settles here" : "Needs more than this","end",`font-size="14" fill="${soft}"`)}`).join("")}
     ${line(seen.map(r => [x(r[0]),y(r[1])]),hot,"speed-line")}${dot(x(now),y(last[1]),hot)}
     ${line(seen.map(r => [x(r[0]),v(r[3])]),cool,"drag-line",'stroke-dasharray="7 4"')}${line(seen.map(r => [x(r[0]),v(r[2])]),hot,"thrust-line")}${dot(x(now),v(last[3]),cool)}${dot(x(now),v(last[2]),hot)}</g>`;
 }
