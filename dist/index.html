@@ -16287,7 +16287,10 @@ function solid(c) {
   const pick = (leg, body) => `<g class="plant-unit" data-leg="${leg}" style="cursor:pointer">${body}</g>`;
   // The same for a stretch of a long body, which shows nothing itself.
   const reach = (leg, axis, ...ends) => pick(leg,`<path d="M${hull(ends.flatMap(([s,r]) => samples(16,f => { const { u, p, q } = frame(axis), a = f*turn; return c.pt(sum([s,u],[r*Math.cos(a),p],[r*Math.sin(a),q])); }))).map(p => p.map(Math.round).join(" ")).join("L")}Z" fill="transparent"/>`);
-  return { plate, pick, reach, lathe, turned, rod, rotor, pipe, flame, box, path, frame, rounded };
+  // The same over a whole part, between two corners. Put it over the picture, so that a
+  // gap between two pieces of the part can be pressed too.
+  const cover = (leg, a, b, name="") => `<g class="plant-unit ${name}" data-leg="${leg}" style="cursor:pointer"><path d="M${hull([0,1,2,3,4,5,6,7].map(i => c.pt([0,1,2].map(k => (i>>k&1 ? b : a)[k])))).map(p => p.map(Math.round).join(" ")).join("L")}Z" fill="transparent"/></g>`;
+  return { plate, pick, cover, reach, lathe, turned, rod, rotor, pipe, flame, box, path, frame, rounded };
 }
 
 // Names beside the picture, each with a line to its part. They keep to the two rows
@@ -16547,8 +16550,8 @@ const { rocketNames } = module99;
 const tower = 118, head = -52;
 function rocketSpace(f) {
   const {t,path:p,plot} = f, active = t===4 ? 4 : f.leg, signals = rocketSignals(p), full = p.variant==="full", fraction = Math.round(p.split*100);
-  const c = scene(f.camera,[0,0,-110],760,0), {main,plume} = signals;
-  c.fit([...[-1,1].flatMap(k => [[k*182,0,10],[k*182,0,-170],[k*tower,0,26]]),...circle([0,0,-236],2,50),[0,0,-262],[0,-24,34]],384,240,274,158);
+  const c = scene(f.camera,[0,0,-110],760,0), {main,plume} = signals, beside = p.variant==="oxidiser" ? 1 : -1; // whose parts have names
+  c.fit([...[-1,1].flatMap(k => [[k*182,0,10],[k*182,0,-170],[k*tower,0,26]]),...circle([0,0,-236],2,50),[0,0,-262],[0,-24,34]],384,240,c.right[0]*beside>0 ? 236 : 274,158);
   const s = solid(c), spin = 7*t, cut = [-58,58];
   const tint = (i,tone) => active===i ? [tone,.3] : null, around = [];
   const shell = (at,outer,inner,i,tone,more={}) => s.lathe({ at, axis:2, outer, inner, cut, tint:tint(i,tone), ...more });
@@ -16574,11 +16577,11 @@ function rocketSpace(f) {
       const turbine = shell([x,0,0],smooth([[-90,26],[-58,21],[-46,13]],5),smooth([[-90,22],[-58,17],[-46,9]],5),2,tone);
       const size = stream.flame, flame = s.flame({ at:[x,0,-5], axis:[0,0,-1], reach:16+26*size, r:7+12*size, t, tone:plot==="release" ? cold : tone });
       gas = c.flow([[x-sign*12,0,-38],[x-sign*12,0,-84]],tone,t,stream.outlet);
-      upper = { back:`<g class="preburner">${preburner.back}${flame}</g><g class="turbine">${turbine.back}</g>`, front:`<g>${turbine.front}${preburner.front}</g>` };
+      upper = { back:preburner.back+flame+turbine.back, front:turbine.front+preburner.front };
     }
     const from = burn ? [[x-sign*22,0,-82],[x-sign*56,0,-82]] : [[out,0,-60],[out,0,4],[x-sign*56,0,4]];
     const delivery = pipe([...from,[x-sign*56,0,head+20],[sign*13,0,head+20],[sign*13,0,head-2]],stream.outlet,{ corner:13 });
-    around.push([[x,0,0],upper.back+s.pick(0,pump)+gas+casing.front+upper.front],[[out,2,0],feed],[[x/2,1,0],burn ? delivery : `<g class="bypass">${delivery}</g>`]);
+    around.push([[x,0,0],upper.back+pump+gas+casing.front+upper.front],[[out,2,0],feed],[[x/2,1,0],burn ? delivery : `<g class="bypass">${delivery}</g>`]);
   }
   if (!full) around.push([[0,-30,-112],`<g class="pump-drive">${s.pipe([[-tower,0,-100],[-tower,-34,-100],[tower,-34,-100],[tower,0,-100]],{ tone:soft, width:6, flow:0, corner:6, body:wall, fill:0 })}</g>`]);
   // The main chamber and its nozzle.
@@ -16586,9 +16589,9 @@ function rocketSpace(f) {
   const chamber = shell([0,0,0],skin,bore,3,hot), dome = s.turned({ at:[0,0,0], axis:2, outer:smooth([[-62,31],[-57,31],[-50,24],[-46,0]],4), tint:tint(3,hot), width:1.4 });
   const fire = s.flame({ at:[0,0,-64], axis:[0,0,-1], reach:34+44*main, r:12+12*main, t, tone:hot, tail:.2 });
   const jet = `<g class="rocket-plume">${[[1,.5],[.72,1]].map(([w,o]) => { const wave = 2*Math.sin(t*10*Math.PI), pts = [[-142,7],[-172,16*w],[-205,30*w],[-236,38*w],[-244-26*plume-wave,24*w*plume]]; const q = s.frame(2).q, side = k => pts.map(([z,r]) => [k*r*q[0],k*r*q[1],z]); return `<path d="${s.path([...side(1),[0,0,-250-40*plume-wave],...side(-1).reverse()])}" fill="${hot}" fill-opacity="${o*.8}"/>`; }).join("")}</g>`;
-  around.push([[0,0,0],s.pick(3,`<g class="main-chamber">${chamber.back}${jet}${fire}${chamber.front}${dome}</g>`)]);
-  const model = `<g class="plant rocket">${c.order(around)}</g>`;
-  const side = burns(-1) ? -1 : 1, names = rocketNames(p.variant), colour = (i,tone=hot) => active===i ? tone : ink, column = c.pt([side*tower,0,0])[0]<255 ? "left" : "right", outer = column==="left" ? -18 : 18;
+  around.push([[0,0,0],`<g class="main-chamber">${chamber.back}${jet}${fire}${chamber.front}${dome}</g>`]);
+  const model = `<g class="plant rocket">${c.order(around)}${s.cover(3,[-34,-34,-240],[34,34,-48])}${[-1,1].map(k => { const x = k*tower, box = (leg,lo,hi,name) => s.cover(leg,[x-26,-26,lo],[x+26,26,hi],name); return box(0,-150,-104)+(burns(k) ? box(2,-90,-46,"turbine")+box(1,-44,2,"preburner") : ""); }).join("")}</g>`;
+  const side = beside, names = rocketNames(p.variant), colour = (i,tone=hot) => active===i ? tone : ink, column = c.pt([side*tower,0,0])[0]<255 ? "left" : "right", outer = column==="left" ? -18 : 18;
   const [dx] = [c.pt([side*tower+20,0,-70])[0]-c.pt([side*tower,0,-70])[0]>0 ? outer : -outer];
   const notes = callouts(c,[{ name:"Fuel", value:p.fuel.toFixed(2)+" kg/s", point:[-tower,0,-176], tone:hot, row:"bottom" },{ name:"Nozzle", point:[0,30,-214], row:"bottom" },{ name:names[3], point:[18,0,-100], leg:3, tone:colour(3), row:"bottom" },{ name:"Oxygen", value:p.oxygen.toFixed(2)+" kg/s", point:[tower,0,-176], tone:cold, row:"bottom" },
     { name:"Crossfeed "+fraction+"%", point:[0,full || side<0 ? 22 : -26,full || side<0 ? 14 : 30], tone:soft, row:"top" },
@@ -16658,10 +16661,10 @@ function steamSpace(f) {
     [[-10,0,C.z],s.pipe([[C.x[0]+3,0,C.z-12],[-14,0,C.z-12],[-26,0,-66]],{ tone:cold, width:9, t, flow:3 })],
     [[-62,-2,-40],s.pipe([[-44,0,-48],[-44,0,-22],[-62,0,-22],[-62,0,B.z-8],[B.x[1]+2,0,B.z-8]],{ tone:cold, width:9, t, flow:3 })],
   ];
-  const parts = [[[-131,0,-20],s.pick(1,boiler)],[[60,0,z],s.pick(2,turbine)],[[56,0,C.z],s.pick(3,condenser)],[[94,1,-6],duct],[P,s.pick(0,pump)],...pipes];
+  const parts = [[[-131,0,-20],boiler],[[60,0,z],turbine],[[56,0,C.z],condenser],[[94,1,-6],duct],[P,pump],...pipes];
   const [u,v] = c.pt([120,0,-8]), colour = i => i===active ? tone(i) : ink, quality = g.quality>0 && g.quality<1 ? (100*g.quality).toFixed(1)+"% vapour" : g.phase;
   const arrows = c.line([[178,0,z],[200,0,z]],ink,3)+c.arrow([178,0,z],[204,0,z],ink,8);
-  const model = `<g class="steam-plant">${slab(s,-196,196,-58,58)}${c.order(parts)}${arrows}${outletDial(p,u,v)}</g>`;
+  const model = `<g class="steam-plant">${slab(s,-196,196,-58,58)}${c.order(parts)}${arrows}${outletDial(p,u,v)}${s.cover(1,[-184,-30,floor],[-78,30,46])}${s.cover(3,[0,-26,floor],[114,26,-26])}${s.cover(2,[8,-40,-8],[178,40,78])}${s.cover(0,[-62,-20,floor],[-22,20,-42])}</g>`;
   const notes = callouts(c,[{ name:"Boiler", point:[-150,0,46], leg:1, tone:colour(1), row:"top" },{ name:g.T.toFixed(1)+" K", value:Number(g.P.toPrecision(4))+" kPa", point:[-50,0,90], row:"top", lead:false },{ name:"Turbine", point:[58,0,70], leg:2, tone:colour(2), row:"top" },{ name:"Work out", point:[192,0,z], tone:soft, row:"top" },
     { name:"Heat in", point:[-131,20,-70], tone:hot, row:"bottom" },{ name:"Pump", point:[-42,8,-74], leg:0, tone:colour(0), row:"bottom" },{ name:"Condenser", point:[50,10,-70], leg:3, tone:colour(3), row:"bottom" },{ name:"Heat out", point:[168,0,C.z-12], tone:cold, row:"bottom" }],{active});
   return { c, model, notes, labels:[], description:`Steam plant. ${quality}, ${g.T.toFixed(1)} K, ${Number(g.P.toPrecision(4))} kPa. Boiler, turbine with generator, condenser and pump` };
@@ -16702,9 +16705,9 @@ function coldSpace(f) {
     [[60,14,70],pipe([[M[1],12,-34],[M[1]+14,12,-34],[M[1]+14,12,78],[20,0,78]],hot,9)],
     [[-50,0,78],pipe([[-20,0,78],[-56,0,78],[-56,-18,30],[X[1]-3,-18,30]],cold,9)],
   ];
-  const parts = [[[-130,0,-20],s.pick(3,box)],[[-4,0,-60],s.pick(0,compressor)],[[130,0,0],s.pick(1,condenser)],[V,s.pick(2,valve)],...pipes];
+  const parts = [[[-130,0,-20],box],[[-4,0,-60],compressor],[[130,0,0],condenser],[V,valve],...pipes];
   const [u,v] = c.pt([-62,0,62]), colour = i => i===active ? tone(i) : ink, quality = g.quality>0 && g.quality<1 ? (100*g.quality).toFixed(1)+"% vapour" : g.phase;
-  const model = `<g class="cold-loop">${slab(s,-194,196,-56,56)}${c.order(parts)}${heatOut}${outletDial(p,u,v)}</g>`;
+  const model = `<g class="cold-loop">${slab(s,-194,196,-56,56)}${c.order(parts)}${heatOut}${outletDial(p,u,v)}${s.cover(3,[X[0],Y[0],Z[0]],[X[1],Y[1],Z[1]])}${s.cover(1,[M[0]-4,-10,floor],[M[1]+6,14,62])}${s.cover(0,[-36,-30,floor],[28,30,-26])}${s.cover(2,[-22,-12,64],[22,12,106])}</g>`;
   const notes = callouts(c,[{ name:"Evaporator", point:[-140,-18,30], leg:3, tone:colour(3), row:"top" },{ name:"Valve", point:[0,0,104], leg:2, tone:colour(2), row:"top" },{ name:"Heat out", point:[129,0,92], tone:hot, row:"top", lead:false },{ name:"Condenser", point:[170,0,58], leg:1, tone:colour(1), row:"top" },
     { name:"Heat in", point:[-158,4,-52], tone:cold, row:"bottom" },{ name:"Compressor", point:[-4,26,floor+18], leg:0, tone:colour(0), row:"bottom" },{ name:g.T.toFixed(1)+" K", value:Number(g.P.toPrecision(4))+" kPa", point:[130,30,floor], row:"bottom", lead:false }],{active});
   return { c, model, notes, labels:[], description:`${heating ? "Heat pump" : "Refrigerator"}. ${quality}, ${g.T.toFixed(1)} K, ${Number(g.P.toPrecision(4))} kPa. Compressor, condenser, valve and evaporator` };

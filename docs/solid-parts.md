@@ -17,7 +17,7 @@ are no gradients, filters or pictures, so a view also works as a file and in pri
 | `pipe` | A pipe with rounded corners, and what flows in it |
 | `flame` | A flame or a jet on an axis |
 | `box`, `plate` | A box, and a flat shape with a thickness |
-| `pick`, `reach` | A part of the picture that can be pressed to go to its stage |
+| `pick`, `cover`, `reach` | A part of the picture that can be pressed to go to its stage |
 
 `callouts` puts the names round the picture, each with a line to its part. They make
 room for each other, and change places when two lines would cross.

@@ -211,7 +211,10 @@ export function solid(c) {
   const pick = (leg, body) => `<g class="plant-unit" data-leg="${leg}" style="cursor:pointer">${body}</g>`;
   // The same for a stretch of a long body, which shows nothing itself.
   const reach = (leg, axis, ...ends) => pick(leg,`<path d="M${hull(ends.flatMap(([s,r]) => samples(16,f => { const { u, p, q } = frame(axis), a = f*turn; return c.pt(sum([s,u],[r*Math.cos(a),p],[r*Math.sin(a),q])); }))).map(p => p.map(Math.round).join(" ")).join("L")}Z" fill="transparent"/>`);
-  return { plate, pick, reach, lathe, turned, rod, rotor, pipe, flame, box, path, frame, rounded };
+  // The same over a whole part, between two corners. Put it over the picture, so that a
+  // gap between two pieces of the part can be pressed too.
+  const cover = (leg, a, b, name="") => `<g class="plant-unit ${name}" data-leg="${leg}" style="cursor:pointer"><path d="M${hull([0,1,2,3,4,5,6,7].map(i => c.pt([0,1,2].map(k => (i>>k&1 ? b : a)[k])))).map(p => p.map(Math.round).join(" ")).join("L")}Z" fill="transparent"/></g>`;
+  return { plate, pick, cover, reach, lathe, turned, rod, rotor, pipe, flame, box, path, frame, rounded };
 }
 
 // Names beside the picture, each with a line to its part. They keep to the two rows

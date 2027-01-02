@@ -55,10 +55,10 @@ export function steamSpace(f) {
     [[-10,0,C.z],s.pipe([[C.x[0]+3,0,C.z-12],[-14,0,C.z-12],[-26,0,-66]],{ tone:cold, width:9, t, flow:3 })],
     [[-62,-2,-40],s.pipe([[-44,0,-48],[-44,0,-22],[-62,0,-22],[-62,0,B.z-8],[B.x[1]+2,0,B.z-8]],{ tone:cold, width:9, t, flow:3 })],
   ];
-  const parts = [[[-131,0,-20],s.pick(1,boiler)],[[60,0,z],s.pick(2,turbine)],[[56,0,C.z],s.pick(3,condenser)],[[94,1,-6],duct],[P,s.pick(0,pump)],...pipes];
+  const parts = [[[-131,0,-20],boiler],[[60,0,z],turbine],[[56,0,C.z],condenser],[[94,1,-6],duct],[P,pump],...pipes];
   const [u,v] = c.pt([120,0,-8]), colour = i => i===active ? tone(i) : ink, quality = g.quality>0 && g.quality<1 ? (100*g.quality).toFixed(1)+"% vapour" : g.phase;
   const arrows = c.line([[178,0,z],[200,0,z]],ink,3)+c.arrow([178,0,z],[204,0,z],ink,8);
-  const model = `<g class="steam-plant">${slab(s,-196,196,-58,58)}${c.order(parts)}${arrows}${outletDial(p,u,v)}</g>`;
+  const model = `<g class="steam-plant">${slab(s,-196,196,-58,58)}${c.order(parts)}${arrows}${outletDial(p,u,v)}${s.cover(1,[-184,-30,floor],[-78,30,46])}${s.cover(3,[0,-26,floor],[114,26,-26])}${s.cover(2,[8,-40,-8],[178,40,78])}${s.cover(0,[-62,-20,floor],[-22,20,-42])}</g>`;
   const notes = callouts(c,[{ name:"Boiler", point:[-150,0,46], leg:1, tone:colour(1), row:"top" },{ name:g.T.toFixed(1)+" K", value:Number(g.P.toPrecision(4))+" kPa", point:[-50,0,90], row:"top", lead:false },{ name:"Turbine", point:[58,0,70], leg:2, tone:colour(2), row:"top" },{ name:"Work out", point:[192,0,z], tone:soft, row:"top" },
     { name:"Heat in", point:[-131,20,-70], tone:hot, row:"bottom" },{ name:"Pump", point:[-42,8,-74], leg:0, tone:colour(0), row:"bottom" },{ name:"Condenser", point:[50,10,-70], leg:3, tone:colour(3), row:"bottom" },{ name:"Heat out", point:[168,0,C.z-12], tone:cold, row:"bottom" }],{active});
   return { c, model, notes, labels:[], description:`Steam plant. ${quality}, ${g.T.toFixed(1)} K, ${Number(g.P.toPrecision(4))} kPa. Boiler, turbine with generator, condenser and pump` };
@@ -99,9 +99,9 @@ export function coldSpace(f) {
     [[60,14,70],pipe([[M[1],12,-34],[M[1]+14,12,-34],[M[1]+14,12,78],[20,0,78]],hot,9)],
     [[-50,0,78],pipe([[-20,0,78],[-56,0,78],[-56,-18,30],[X[1]-3,-18,30]],cold,9)],
   ];
-  const parts = [[[-130,0,-20],s.pick(3,box)],[[-4,0,-60],s.pick(0,compressor)],[[130,0,0],s.pick(1,condenser)],[V,s.pick(2,valve)],...pipes];
+  const parts = [[[-130,0,-20],box],[[-4,0,-60],compressor],[[130,0,0],condenser],[V,valve],...pipes];
   const [u,v] = c.pt([-62,0,62]), colour = i => i===active ? tone(i) : ink, quality = g.quality>0 && g.quality<1 ? (100*g.quality).toFixed(1)+"% vapour" : g.phase;
-  const model = `<g class="cold-loop">${slab(s,-194,196,-56,56)}${c.order(parts)}${heatOut}${outletDial(p,u,v)}</g>`;
+  const model = `<g class="cold-loop">${slab(s,-194,196,-56,56)}${c.order(parts)}${heatOut}${outletDial(p,u,v)}${s.cover(3,[X[0],Y[0],Z[0]],[X[1],Y[1],Z[1]])}${s.cover(1,[M[0]-4,-10,floor],[M[1]+6,14,62])}${s.cover(0,[-36,-30,floor],[28,30,-26])}${s.cover(2,[-22,-12,64],[22,12,106])}</g>`;
   const notes = callouts(c,[{ name:"Evaporator", point:[-140,-18,30], leg:3, tone:colour(3), row:"top" },{ name:"Valve", point:[0,0,104], leg:2, tone:colour(2), row:"top" },{ name:"Heat out", point:[129,0,92], tone:hot, row:"top", lead:false },{ name:"Condenser", point:[170,0,58], leg:1, tone:colour(1), row:"top" },
     { name:"Heat in", point:[-158,4,-52], tone:cold, row:"bottom" },{ name:"Compressor", point:[-4,26,floor+18], leg:0, tone:colour(0), row:"bottom" },{ name:g.T.toFixed(1)+" K", value:Number(g.P.toPrecision(4))+" kPa", point:[130,30,floor], row:"bottom", lead:false }],{active});
   return { c, model, notes, labels:[], description:`${heating ? "Heat pump" : "Refrigerator"}. ${quality}, ${g.T.toFixed(1)} K, ${Number(g.P.toPrecision(4))} kPa. Compressor, condenser, valve and evaporator` };
