@@ -83,7 +83,7 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 .transport { display:grid; gap:12px; align-self:center; width:min(100%,720px) }
 .buttons,#timeline,.panelhead,.balance { display:flex; align-items:center; gap:8px }
 .buttons { flex-wrap:wrap }
-.transport:has(#drive:not([hidden])) { width:min(100%,910px) }
+.transport:has(#drive:not([hidden])),.transport:has(#pace:not([hidden])) { width:min(100%,910px) }
 .transport .buttons { justify-content:center }
 #dim,#cycles,#brayton-mode,#projection,#drive,#fuels,#phases { display:flex }
 :is(#dim,#cycles,#brayton-mode,#projection,#drive,#fuels,#phases) button { min-width:42px; padding:0 10px }
@@ -520,7 +520,7 @@ main .stage.flow { position:relative; top:0 }
 }
 
 #pace:not([hidden])~#leg { width:200px; white-space:nowrap }
-/* The speed of a Stirling engine shares the line of the slider, and on a phone
+/* The playback speed shares the line of the slider, and on a phone
    that of the position below it. */
 @media(max-width:1300px) {
   #pace:not([hidden])~#leg { width:100%; text-align:center }
