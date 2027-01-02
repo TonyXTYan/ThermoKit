@@ -1,6 +1,6 @@
-// Motion blur, as a camera makes it: the mean of what the engine looks like at several
-// moments while the shutter is open. Each picture is the same drawing at another moment.
-// Parts that look the same in all of them are drawn once.
+// Motion blur, as a camera makes it: the mean of what the engine looks like at many
+// moments while the shutter is open. Each picture is the same drawing at another angle
+// of the wheel. What looks the same in all of them is drawn once.
 
 // The elements at the top level of some SVG.
 export function pieces(svg) {
@@ -13,30 +13,70 @@ export function pieces(svg) {
   }
   return out;
 }
-// The moving engine within its picture: what comes before, its own tag, its parts and the rest.
-function engineIn(svg) {
+// The same as a tree: [its svg, its opening tag, what is in it], with nothing in it for a shape.
+const tree = svg => {
+  const open = svg.slice(0,svg.indexOf(">")+1);
+  return open.startsWith("<g") && !open.endsWith("/>") ? [svg,open,pieces(svg.slice(open.length,-4)).map(tree)] : [svg,"",null];
+};
+// The moving engine within its picture: what comes before it, itself and the rest.
+export function engineIn(svg) {
   const at = svg.indexOf('<g class="gamma-engine');
   if (at<0) return null;
-  const whole = pieces(svg.slice(at))[0], open = whole.slice(0,whole.indexOf(">")+1);
-  return { before:svg.slice(0,at), open, parts:pieces(whole.slice(open.length,-4)), after:svg.slice(at+whole.length) };
+  const whole = pieces(svg.slice(at))[0];
+  return { before:svg.slice(0,at), engine:tree(whole), after:svg.slice(at+whole.length) };
 }
-// Adding light makes an exact mean, also of glass that one can see through.
-const mean = list => `<g style="isolation:isolate">${list.map((svg,i) => `<g opacity="${(1/list.length).toFixed(4)}" style="mix-blend-mode:plus-lighter"${i ? ' pointer-events="none"' : ""}>${svg}</g>`).join("")}</g>`;
-// `now` is the picture to keep, with its labels. `then` are those of the other moments.
+// Adding light makes an exact mean, also of glass that one can see through. A screen has
+// only 256 steps of each colour, which would tint a sum of many faint layers. So take
+// the mean of a few at a time, and then the mean of those.
+const layers = list => `<g style="isolation:isolate">${list.map(([svg,share]) => `<g opacity="${share.toFixed(4)}" style="mix-blend-mode:plus-lighter">${svg}</g>`).join("")}</g>`;
+function mean(list) {
+  const few = 7, groups = [];
+  for (let i=0;i<list.length;i+=few) { const some = list.slice(i,i+few); groups.push([layers(some.map(svg => [svg,1/some.length])),some.length/list.length]); }
+  return `<g class="blurred" pointer-events="none">${groups.length>1 ? layers(groups) : groups[0][0]}</g>`;
+}
+// Shapes that move and follow each other are averaged together, since they cover each other.
+function blend(all) {
+  const [[svg,open,inside]] = all;
+  if (all.every(it => it[0]===svg)) return svg;
+  if (!inside || all.some(it => it[1]!==open || it[2]?.length!==inside.length)) return mean(all.map(it => it[0]));
+  let out = open, moving = [];
+  const flush = () => { if (moving.length) out += mean(all.map((_,k) => moving.map(each => each[k][0]).join(""))); moving = []; };
+  inside.forEach((_,i) => {
+    const each = all.map(it => it[2][i]), group = each[0][2] && each.every(it => it[1]===each[0][1] && it[2]?.length===each[0][2].length);
+    if (each.every(it => it[0]===each[0][0]) || group) { flush(); out += blend(each); } else moving.push(each);
+  });
+  flush();
+  return out+"</g>";
+}
+// `now` is the picture to keep, with its labels. `then` are the engines of the moments.
 export function blurred(now, then) {
-  const first = engineIn(now), others = then.map(engineIn);
-  if (!first || !others.length || others.some(it => it?.parts.length!==first.parts.length)) return now;
-  return first.before+first.open+first.parts.map((part,i) => {
-    const all = [part,...others.map(it => it.parts[i])];
-    return all.every(it => it===part) ? part : mean(all);
-  }).join("")+"</g>"+first.after;
+  const own = engineIn(now);
+  return own && then.length>1 ? own.before+blend(then)+own.after : now;
 }
 
-// Positions in the turn, from 0 to 4, at which to look, besides `t` itself. `by` is how far
-// the engine goes while the shutter is open. Beyond a turn all of it is in the picture, at
-// fixed places, so that the blur stands still.
-export function moments(t, by, most = 10) {
-  if (by>=4) return Array.from({length:most},(_,i) => 4*(i+.5)/most);
-  const count = Math.min(most,Math.ceil(by/.07)); // about 6 degrees apart
-  return count<2 ? [] : Array.from({length:count-1},(_,i) => t-by*(i+1)/count);
+// Moments are at fixed angles, so that their drawings can be used again. The number of
+// those of a whole turn has no factor in common with the six spokes: together they fill
+// the gaps evenly.
+export const places = 148, whole = 37;
+// Which of them to look at, when the engine is at `t`, from 0 to 4, and goes on by `by`
+// while the shutter is open.
+export function moments(t, by) {
+  if (by>=4) return Array.from({length:whole},(_,i) => i*places/whole);
+  const last = Math.round(t*places/4), count = Math.round(by*places/4), step = Math.max(1,Math.ceil(count/whole));
+  return count<1 ? [] : Array.from({length:Math.floor(count/step)+1},(_,i) => last-i*step);
+}
+// The drawings by angle, for as long as `key` is the same. `draw` makes one. It is asked
+// for only as many at a time as there is time for.
+export class Album {
+  #key = null; #kept = new Map();
+  take(key, list, draw, budget = 9) {
+    if (key!==this.#key) { this.#key = key; this.#kept.clear(); }
+    const until = performance.now()+budget, out = [];
+    for (const place of list) {
+      if (!this.#kept.has(place) && (out.length<2 || performance.now()<until)) this.#kept.set(place,engineIn(draw(4*place/places))?.engine);
+      const it = this.#kept.get(place);
+      if (it) out.push(it);
+    }
+    return out;
+  }
 }

@@ -27,7 +27,7 @@ import { cameraState, projectionCamera, room, rpmText } from "./space.js";
 import { cranked, tabletop } from "../js/gamma.js";
 import { cloudImage, drawnBy } from "./cloud.js";
 import { frameMeter } from "./meter.js";
-import { blurred, moments } from "./blur.js";
+import { Album, blurred, moments, places } from "./blur.js";
 import { touchInput } from "./brush.js";
 import { spatial } from "./spatial.js";
 import { annotate, labelModes, labelSet, labelsAtFirst, frameOf } from "./annotate.js";
@@ -968,18 +968,16 @@ function fitNotes(again = false) {
   fitStage();
 }
 const spatialOrFlat = (frame, movable) => (frame.camera && spatial(demo,frame,movable)?.svg) ?? demo.pictures.stage(frame,movable);
-// How far the engine went since the last picture, in quarter turns, and how many moments
-// this device can draw in time.
-let gone = 0, samples = 10;
+// How far the engine went since the last picture, in quarter turns.
+let gone = 0;
+const album = new Album();
 function blur(f, picture, drawing) {
-  const { blur:wanted } = root.dataset;
-  if (wanted === "off" || !playing || !gone || demo.name !== "stirling" || !cranked(f.path.drive)) return drawing;
-  const began = performance.now(), { end = 4, number = 2 } = f.path;
+  if (root.dataset.blur === "off" || !playing || !gone || demo.name !== "stirling" || !cranked(f.path.drive)) return drawing;
+  const { end = 4, number = 2 } = f.path;
   // Before the first turn there is nothing, and a turn that ends early has no more of it.
-  const list = moments(f.t,gone,samples).map(at => at<0 ? number > 1 ? at+4 : 0 : at).filter(at => at <= end);
-  const out = blurred(drawing,list.map(picture)), took = performance.now()-began;
-  samples = Math.max(4,Math.min(12,samples+(took > 14 ? -1 : took < 7 ? 1 : 0)));
-  return out;
+  const list = moments(f.t,gone).filter(at => at >= 0 || number > 1).map(at => (at+places) % places).filter(at => 4*at/places <= end);
+  const { camera:eye } = picture.frame, key = JSON.stringify([run.params,f.live?.heat,eye && [eye.yaw,eye.pitch,eye.perspective],Object.keys(f.live ? broken?.sides ?? {} : {})]);
+  return blurred(drawing,album.take(key,list,picture));
 }
 function drawStage(f) {
   const projectedView = demo === temperature ? f.gas.dim === 3 : depth;
@@ -992,7 +990,9 @@ function drawStage(f) {
   const movable = stage.classList.contains("free");
   const projected = frame.camera && spatial(demo,frame,movable);
   scene = projected?.c;
-  const drawing = blur(f,at => spatialOrFlat({ ...frame, gas:frame.path.at(at), t:at, report:null },movable),projected?.svg ?? demo.pictures.stage(frame,movable));
+  const moment = at => spatialOrFlat({ ...frame, gas:frame.path.at(at), t:at, report:null },movable);
+  moment.frame = frame;
+  const drawing = blur(f,moment,projected?.svg ?? demo.pictures.stage(frame,movable));
   fitNotes();
   const part = f.live && kicked ? (performance.now()-kicked.at)/kickTime : 1;
   stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at)+(part<1 && spots?.rim ? kickArrow(spots.rim,at,part,spots.backwards)+(f.live.braked ? "" : handNote("Kick",[kicked.impulse,`+${Math.round(kicked.rpm)} rpm`],Math.min(1,(1-part)*2.5))) : "")
