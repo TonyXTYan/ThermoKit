@@ -17,16 +17,20 @@ export const INKS = [
 ];
 const ERASER = ["erase", "Eraser", 0, 20];
 
+const inkOf = (ink) => (ink === "erase" ? ERASER : INKS.find(([id]) => id === ink));
+/** Whether a square holds just what the ink would put there, so that nothing is done to it. */
+export function already(box, ink, i) {
+  const [, , kind, , melted] = inkOf(ink);
+  return kind ? box.mat[i] === kind && box.wet[i] > 0 === !!melted : ink === "erase" && !box.mat[i] && !box.g[H2][i];
+}
 /** Puts the ink into these squares. What is poured goes into gas alone, unless it was `meant` for just these squares. */
 function dab(box, ink, squares, meant = false) {
-  const it = ink === "erase" ? ERASER : INKS.find(([id]) => id === ink);
+  const it = inkOf(ink);
   if (!it) return;
   const [, , kind, t, melted] = it;
   for (const i of squares) {
     if (ink === "hydrogen") { if (!box.mat[i]) box.gas(i, { [H2]: 1 }); continue; }
-    if (kind && box.mat[i] === kind && (box.wet[i] > 0) === !!melted) continue;
-    if (!kind && !box.mat[i] && !box.g[H2][i]) continue;
-    if (melted && box.mat[i] && !meant) continue;
+    if (already(box, ink, i) || (melted && box.mat[i] && !meant)) continue;
     box.put(i, kind, t + K);
   }
 }

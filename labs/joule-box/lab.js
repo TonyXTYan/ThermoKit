@@ -13,7 +13,7 @@ import { Far } from "./far.js";
 import { choices } from "./choices.js";
 import { chart, label, marker } from "./graph.js";
 import { GLOWS, graphics } from "./graphics.js";
-import { INKS, act } from "./hands.js";
+import { INKS, act, already } from "./hands.js";
 import { WHY, lightFor } from "./light.js";
 import { Log, table } from "./log.js";
 import { Pace } from "./pace.js";
@@ -427,25 +427,25 @@ function draw(whole = false) {
     for (const [it, n, x, y] of marks) taken.push(label(ctx, brief(it), n, x, y, e, light(), taken));
   }
   const aimed = ink === "erase" && pointer && !drawing ? nearest(pointer, reach()) : null; // what a press would take away
+  if (pointer && form === "fill" && !KINDS[ink] && !aimed && !(drawing && !gives())) reached({ left, top, wide, high, ink: it.ink });
   for (const [it, n, x, y] of marks) marker(ctx, it.kind, n, x, y, e, light(), it.id === held?.id || it.id === aimed?.id);
-  if (pointer && !KINDS[ink] && !aimed) {
+  if (pointer && !KINDS[ink] && !aimed && form !== "fill") {
     const { width, height } = brush();
     ctx.lineWidth = d; ctx.strokeStyle = it.ink;
     ctx.beginPath();
-    if (form === "fill") reached({ left, top, wide, high, ink: it.ink });
-    else if (form === "rectangle") ctx.rect(left + edge(pointer.x, width) * q, top + edge(pointer.y, height) * q, width * q, height * q);
+    if (form === "rectangle") ctx.rect(left + edge(pointer.x, width) * q, top + edge(pointer.y, height) * q, width * q, height * q);
     else ctx.arc(left + pointer.x * q, top + pointer.y * q, Math.max(width / 2, 0.5) * q, 0, 7);
     ctx.stroke();
   }
 }
-/** All that the brush would fill, paler or darker in the picture. */
+/** All that the brush would fill, a little paler or darker in the picture, or nothing where a press would change nothing. */
 function reached({ left, top, wide, high, ink: colour }) {
   const { box } = run, squares = region(box, pointer, !gives());
-  if (!squares.length) return;
+  if (!squares.length || (!gives() && already(box, ink, squares[0]))) return;
   const { ctx: c, canvas: sheet } = veil?.canvas.width === box.w && veil.canvas.height === box.h ? veil : (veil = new Sheet(box.w, box.h)), px = c.createImageData(box.w, box.h);
   c.fillStyle = colour; c.fillRect(0, 0, 1, 1);
   const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
-  for (const i of squares) px.data.set([r, g, b, 76], 4 * ((Math.floor(i / box.W) - 1) * box.w + i % box.W - 1));
+  for (const i of squares) px.data.set([r, g, b, 44], 4 * ((Math.floor(i / box.W) - 1) * box.w + i % box.W - 1));
   c.putImageData(px, 0, 0);
   ctx.save();
   ctx.imageSmoothingEnabled = false;
