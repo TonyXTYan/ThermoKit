@@ -97,3 +97,13 @@ test("the engine is the same with the other syringe hot, and turns the other way
   for (const key of ["W","heat","efficiency","minRpm","maxRpm"]) assert.equal(one[key],other[key]);
   for (const T of [150,400,1100]) { const same = syringeStirling({flame:T,shade:T}); assert.ok(Math.abs(same.W)<1e-9 && Number.isFinite(same.minRpm)); }
 });
+
+test("the parts of a syringe are drawn from the far end to the near one",()=>{
+  const path = syringeStirling(), frame = {path,gas:path.at(1),t:1};
+  for (const [yaw,names] of [[-25,["thumb-plate","flange","glass","nozzle"]],[25,["nozzle","glass","flange","thumb-plate"]]]) {
+    const {model,c} = syringeSpace({...frame,camera:{yaw,pitch:20}});
+    const expected = c.eye[0]>0 ? ["nozzle","glass","flange","thumb-plate"] : ["thumb-plate","flange","glass","nozzle"];
+    assert.deepEqual(names,expected,"each yaw shows its own end");
+    for (const one of model.split('class="syringe"').slice(1)) assert.deepEqual(one.match(/class="(nozzle|glass|flange|thumb-plate)"/g).slice(0,4).map(it=>it.slice(7,-1)),expected);
+  }
+});
