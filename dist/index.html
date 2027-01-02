@@ -14498,7 +14498,7 @@ function sweep({ path, kept }) {
   noteTable(() => ({ columns:["Hot side (K)","Carnot (%)",...Object.values(engineNames).map(name => name+" (%)")], rows:temperatures.map(hot => [hot,100*(1-at.cold/hot),...Object.keys(engineNames).map(id => 100*entrant(id,{ ...at, hot }).efficiency)]) }));
   const curves = path.entrants.map(it => ({ it, on:it.id===at.pick, points:curve(it.id,at) })).sort((a,b) => a.on-b.on);
   return `${svg}${line(temperatures.map(hot => [x(hot),y(100*(1-at.cold/hot))]),ink,2,dashes)}${text(x(640),y(100*(1-at.cold/760))-10,"Carnot limit",ink,15,"start")}
-    ${kept ? `<g class="kept-curve">${line(curve(at.pick,kept.settings),ink,1.8,'stroke-dasharray="3 4"')}</g>` : ""}
+    ${kept ? `<g class="kept-curve">${line(curve(kept.settings.pick,kept.settings),ink,1.8,'stroke-dasharray="3 4"')}</g>` : ""}
     ${curves.map(({ on, points }) => line(points,on ? warm : soft,on ? 3.2 : 1.8)).join("")}${line([[x(path.hot),46],[x(path.hot),258]],ink,1.2,'stroke-dasharray="2 4"')}
     ${path.entrants.filter(it => it.runs).map(it => dot(x(path.hot),y(100*it.efficiency),it.id===at.pick)).join("")}
     ${ends(curves.filter(c => c.points.length).map(({ it, on, points }) => ({ name:engineNames[it.id], on, y:points.at(-1)[1]-9 })),480)}
@@ -14510,12 +14510,15 @@ const left = { diesel:-4, otto:12 };
 const dials = { stirling:["regenerator",0,100], otto:["compression",4,20], diesel:["squeeze",12,24], brayton:["pressure",2,40], rankine:["boiler",160,300] };
 function size({ path, kept }) {
   const at = path.settings, most = 1500, { x, y, svg } = axes([0,most],[0,300,600,900,1200,1500],[0,90],[0,15,30,45,60,75,90],"Work from each kilogram of air or steam (kJ)","Efficiency (%)");
-  const place = it => [x(Math.min(most,it.w)),y(100*it.efficiency)], run = (id,settings) => { const [key,a,b] = dials[id]; return Array.from({ length:61 },(_,i) => entrant(id,{ ...settings, [key]:a+(b-a)*i/60 })).filter(it => it.runs).map(place); };
-  noteTable(() => ({ columns:["engine","Work per kilogram (kJ)","Efficiency (%)","Air or steam for 1000 J of heat (g)"], rows:path.entrants.map(it => [engineNames[it.id],it.runs ? it.w : 0,100*it.efficiency,it.runs ? it.mass : ""]) }));
+  const place = it => [x(Math.min(most,it.w)),y(100*it.efficiency)], run = (id,settings) => { const [key,a,b] = dials[id]; return Array.from({ length:61 },(_,i) => a+(b-a)*i/60).map(own => [own,entrant(id,{ ...settings, [key]:own })]).filter(([,it]) => it.runs); }, trace = (...args) => run(...args).map(([,it]) => place(it));
+  // Every curve, and the engines as they are set now.
+  const rowOf = (id, own, it, now) => [engineNames[id],own,it.runs ? it.w : 0,100*it.efficiency,it.runs ? it.mass : "",now];
+  noteTable(() => ({ columns:["Engine","Its own setting","Work per kilogram (kJ)","Efficiency (%)","Air or steam for 1000 J of heat (g)","Set now"],
+    rows:path.entrants.flatMap(it => [rowOf(it.id,at[dials[it.id][0]],it,1),...run(it.id,at).map(([own,step]) => rowOf(it.id,own,step,0))]) }));
   const names = path.entrants.filter(it => it.runs).map(it => { const [u,v] = place(it), on = it.id===at.pick; return dot(u,v,on)+text(left[it.id] ? u-10 : u+10,v+(left[it.id] ?? -8),engineNames[it.id],on ? warm : soft,14,left[it.id] ? "end" : "start",`font-weight="${on ? 650 : 400}" stroke="var(--paper)" stroke-width="4" paint-order="stroke"`); }).join("");
   const mine = path.entrants.find(it => it.id===at.pick);
   return `${svg}${line([[62,y(100*path.limit)],[482,y(100*path.limit)]],ink,2,dashes)}${text(480,y(100*path.limit)-8,"Carnot limit",ink,15,"end")}
-    ${kept ? `<g class="kept-curve">${line(run(at.pick,kept.settings),ink,1.8,'stroke-dasharray="3 4"')}</g>` : ""}${path.entrants.map(it => line(run(it.id,at),it.id===at.pick ? warm : soft,it.id===at.pick ? 3.2 : 1.6)).join("")}${names}
+    ${kept ? `<g class="kept-curve">${line(trace(kept.settings.pick,kept.settings),ink,1.8,'stroke-dasharray="3 4"')}</g>` : ""}${path.entrants.map(it => line(trace(it.id,at),it.id===at.pick ? warm : soft,it.id===at.pick ? 3.2 : 1.6)).join("")}${names}
     ${text(62,30,mine.runs ? `${engineNames[at.pick]}: ${mine.mass<100 ? mine.mass.toFixed(2) : mine.mass.toFixed(0)} g for 1000 J of heat` : `${engineNames[at.pick]} has stalled`,ink,17,"start",'font-weight="600"')}`;
 }
 const racePlot = (frame, plot) => `<g class="race-plot">${({ split, sweep, size }[plot] ?? split)(frame)}</g>`;
@@ -17816,10 +17819,11 @@ function raceSummary(path) {
   return `<h2>The race</h2><table><thead><tr><th>Engine</th><th>Efficiency</th><th>Of the limit</th><th>Gas</th></tr></thead><tbody>${order.map(it => `<tr class="${it.id===path.settings.pick ? "active" : ""}"><td>${engineNames[it.id]}</td><td>${it.runs ? pct(it.efficiency) : "Stalled"}</td><td>${Math.round(100*it.efficiency/path.limit)}%</td><td>${grams(it)}</td></tr>`).join("")}</tbody></table>
     <p>${path.entrants.find(it => it.id==="rankine").top<path.hot-1 ? `The steam gets no hotter than ${fixed(path.entrants.find(it => it.id==="rankine").top,0)} K here, as far as this lab's steam tables go. Real boilers stop near 900 K, because of their steel.` : "The steam gets as hot as the hot side."}</p>`;
 }
-const racePrompts = {
-  sweep:"Otto and Brayton stay level, because only how hard they squeeze counts. Which engines gain from a hotter flame, and which one loses?",
+const racePrompts = ({ quality }) => ({
+  sweep:quality===100 ? "Otto and Brayton stay level, because only how hard they squeeze counts. Which engines gain from a hotter flame, and which one loses?"
+    : "With losses a hotter flame helps Otto and Brayton too: each kilogram takes more heat, while the loss from squeezing it stays the same. At 100% machine quality they stay level.",
   size:"Follow one curve. Close to the limit, each kilogram does less work, so the engine has to be larger. Where would you build it?",
-};
+});
 const raceCaption = (path, t) => { const names = path.entrants.filter(it => it.work>path.best.work-.5).map(it => engineNames[it.id]).join(" and ");
   return t<1 ? "1000 J of heat for each engine" : t<2 ? "The weights rise at the same rate" : t<3 ? `${names} wins · the waste heat leaves` : "The gaps are work that was lost"; };
 
@@ -20595,7 +20599,7 @@ function describe({ kind, path, other, gas: state, leg }) {
       $("#caption").textContent = raceCaption(path,run.t);
       $("#legend").innerHTML = plot === "split" ? key("","Work")+key("grey","Lost to entropy")+key("cold","Waste of a perfect engine") : key("",upper(p.pick))+key("grey","The others")+key("boundary","Carnot limit");
       $("#compare").innerHTML = systemSummary(demo,run.frame);
-      $("#try p").textContent = racePrompts[plot] ?? demo.prompt;
+      $("#try p").textContent = demo.name === "race" ? racePrompts(run.params)[plot] ?? demo.prompt : demo.prompt;
       highlightPhase(leg);
       return;
     }
@@ -21777,10 +21781,11 @@ const help = hoverHelp($('[aria-label="Settings and results"]'),$("#tip"),name =
 let unitTap;
 stage.onpointerup = event => {
   if (unitTap?.id !== event.pointerId) return;
-  const { lab, leg, x, y, connect } = unitTap;
+  const { lab, leg, pick, x, y, connect } = unitTap;
   unitTap = null;
   if (lab === demo && !drag?.valve && Math.hypot(event.clientX - x, event.clientY - y) < 12) {
-    if (!connect) seek(leg + 0.5);
+    if (pick) change({ pick });
+    else if (!connect) seek(leg + 0.5);
     else if (!playing && run.t===0) $("#play").click();
   }
 };
@@ -21808,8 +21813,8 @@ stage.onpointerdown = event => {
     return;
   }
   if (rotating() && event.isPrimary && event.button === 0 && !onPiston(event.target) && !event.target.closest(".valve-handle")) {
-    const area = event.target.closest(".plant-unit");
-    if (area) unitTap = { id:event.pointerId, lab:demo, leg:+area.dataset.leg,
+    const area = event.target.closest(".plant-unit, [data-entrant]");
+    if (area) unitTap = { id:event.pointerId, lab:demo, leg:+area.dataset.leg, pick:area.dataset.entrant,
       x:event.clientX, y:event.clientY };
     stage.setPointerCapture(event.pointerId);
     drag = { camera:camera ?? cameraState(0,0,false), x:event.clientX, y:event.clientY, id:event.pointerId };

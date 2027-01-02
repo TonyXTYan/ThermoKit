@@ -6,6 +6,8 @@ import { brayton } from "../js/brayton.js";
 import { rankine } from "../js/fluids.js";
 import { labs } from "../labs/models.js";
 import { Run } from "../labs/kit/run.js";
+import { tableOf } from "../labs/keep.js";
+import { racePrompts } from "../labs/race-ui.js";
 
 const close = (a, b, tol = 1e-9) => assert.ok(Math.abs(a-b)<=tol*Math.max(1,Math.abs(b)),`${a} is not ${b}`);
 let seed = 7;
@@ -71,4 +73,18 @@ test("the picture and the plots hold at any setting, and each engine can be pres
     assert.equal(stage.match(/data-entrant=/g).length,5);
     for (const svg of [stage,...lab.plots.map(plot => lab.pictures.chart(frame,plot))]) assert.doesNotMatch(svg,/NaN|Infinity|undefined|null/);
   }
+});
+
+test("a kept run keeps its own engine, and the size plot saves its whole curves", () => {
+  const lab = labs.find(({ name }) => name==="race"), otto = new Run(lab,{ pick:"otto" }), brayton = new Run(lab,{ pick:"brayton" });
+  const own = (svg) => svg.match(/<g class="kept-curve">(.*?)<\/g>/s)[1];
+  for (const plot of ["sweep","size"]) {
+    const kept = otto.frame.path, now = lab.pictures.chart({ ...brayton.frame, kept, params:brayton.params },plot), then = lab.pictures.chart({ ...otto.frame, kept, params:otto.params },plot);
+    assert.equal(own(now),own(then));
+  }
+  const { columns, rows } = tableOf(lab,{ ...otto.frame, params:otto.params },4,"size");
+  assert.ok(rows.length>200 && rows.every(row => row.length===columns.length));
+  assert.equal(rows.filter(row => row.at(-1)===1).length,5);
+  for (const [name,setting,work,efficiency] of rows.filter(([name]) => name==="Otto")) { const it = entrant("otto",{ compression:setting }); close(work,it.w); close(efficiency,100*it.efficiency); }
+  assert.notEqual(racePrompts({ quality:100 }).sweep,racePrompts({ quality:85 }).sweep);
 });

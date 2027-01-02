@@ -22,10 +22,11 @@ export function raceSummary(path) {
   return `<h2>The race</h2><table><thead><tr><th>Engine</th><th>Efficiency</th><th>Of the limit</th><th>Gas</th></tr></thead><tbody>${order.map(it => `<tr class="${it.id===path.settings.pick ? "active" : ""}"><td>${engineNames[it.id]}</td><td>${it.runs ? pct(it.efficiency) : "Stalled"}</td><td>${Math.round(100*it.efficiency/path.limit)}%</td><td>${grams(it)}</td></tr>`).join("")}</tbody></table>
     <p>${path.entrants.find(it => it.id==="rankine").top<path.hot-1 ? `The steam gets no hotter than ${fixed(path.entrants.find(it => it.id==="rankine").top,0)} K here, as far as this lab's steam tables go. Real boilers stop near 900 K, because of their steel.` : "The steam gets as hot as the hot side."}</p>`;
 }
-export const racePrompts = {
-  sweep:"Otto and Brayton stay level, because only how hard they squeeze counts. Which engines gain from a hotter flame, and which one loses?",
+export const racePrompts = ({ quality }) => ({
+  sweep:quality===100 ? "Otto and Brayton stay level, because only how hard they squeeze counts. Which engines gain from a hotter flame, and which one loses?"
+    : "With losses a hotter flame helps Otto and Brayton too: each kilogram takes more heat, while the loss from squeezing it stays the same. At 100% machine quality they stay level.",
   size:"Follow one curve. Close to the limit, each kilogram does less work, so the engine has to be larger. Where would you build it?",
-};
+});
 export const raceCaption = (path, t) => { const names = path.entrants.filter(it => it.work>path.best.work-.5).map(it => engineNames[it.id]).join(" and ");
   return t<1 ? "1000 J of heat for each engine" : t<2 ? "The weights rise at the same rate" : t<3 ? `${names} wins · the waste heat leaves` : "The gaps are work that was lost"; };
 
