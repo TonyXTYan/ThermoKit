@@ -5,6 +5,11 @@ permissions:
   contents: read
 jobs:
   look:
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [scratch/jitter.py, tests/browser.py, tests/workbench.py]
+    name: ${{ matrix.script }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -14,4 +19,4 @@ jobs:
       - run: |
           python -m pip install playwright==1.62.0
           python -m playwright install --with-deps --no-shell chromium
-      - run: python tests/browser.py
+      - run: python ${{ matrix.script }}
