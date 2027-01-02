@@ -659,6 +659,7 @@ dl>div:has(.switch) { position:relative }
 .of-dU { color:var(--stored) }
 #equation .of-dU,#equation .of-Q,#equation .of-W { font-size:1.15em }
 #substitution span[class^=of-],.molar .digits { display:inline-block; text-align:right; font-variant-numeric:tabular-nums }
+#substitution .sign { width:1em; font-style:normal; text-align:center }
 .molar .digits { min-width:4.5ch }
 #legend .work { border-color:var(--work) }
 #legend .stored { border-color:var(--stored) }
@@ -18360,7 +18361,7 @@ const firstAmounts = s => inTenths(s).map((n, i) => {
 function firstNumbers(s) {
   const tenths = inTenths(s), [u, q, w] = firstAmounts(s).map((text, i) => energy(amounts[i][0], text));
   // Each number is rounded by itself, so the last digits need not add up.
-  return `${u} ${tenths[0] === tenths[1] - tenths[2] ? "=" : "≈"} ${q} − ${w}`;
+  return `${u} <i class="sign">${tenths[0] === tenths[1] - tenths[2] ? "=" : "≈"}</i> ${q} − ${w}`;
 }
 // Everything counts from the start of the path. The heat of the current leg says that it is that.
 function firstReadings({ gas, path, leg }) {
