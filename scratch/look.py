@@ -14,40 +14,32 @@ with sync_playwright() as pw:
     p=new(b,1440,900)
     def go(h): p.goto("about:blank"); p.goto(A+"#"+h); p.wait_for_timeout(500)
     def shot(n,full=False,pg=None): (pg or p).screenshot(path=out/(n+".jpg"),full_page=full,type="jpeg",quality=55)
-    go("first-law?t=1.6"); shot("d1",True)
-    go("first-law?t=2&plot=energy&theme=light&depth=3d"); 
-    box=p.locator("#chart").bounding_box(); p.mouse.move(box["x"]+box["width"]*.5,box["y"]+box["height"]*.5); p.wait_for_timeout(200); shot("d2")
-    go("first-law?route=hand"); shot("h0")
-    # drag the piston up
-    for depth in ("iso","flat","3d"):
-        p.click(f'#projection [value="{depth}"]'); p.wait_for_timeout(200)
+    say=lambda n:print(n,"|",p.inner_text("#caption"),"|",p.inner_text("#leg"),"|",p.inner_text("#substitution").replace("\n"," "),file=log)
+    def pull(dy,steps,wait):
         pb=p.locator("#piston .handle").bounding_box(); x,y=pb["x"]+pb["width"]/2,pb["y"]+20
-        before=p.inner_text("#substitution")
-        p.mouse.move(x,y); p.mouse.down(); p.mouse.move(x,y-30,steps=5); p.mouse.up(); p.wait_for_timeout(100)
-        print(depth,before,"->",p.inner_text("#substitution"),file=log)
-    p.click('#projection [value="iso"]')
-    for i in range(4): p.click("#add-heat")
-    p.wait_for_timeout(100); print("heat",p.inner_text("#substitution"),p.inner_text("#caption"),p.inner_text("#leg"),file=log); shot("h1",True)
-    p.click('#heating [value="free"]'); p.click("#add-heat"); print("free",p.inner_text("#caption"),p.inner_text("#leg"),file=log)
-    p.click("#play"); p.wait_for_timeout(600); print("play",p.input_value("#time"),p.get_attribute("#time","max"),file=log); p.click("#play"); 
-    p.click("#export") if p.locator("#export").count() else None
-    p.keyboard.press("Escape")
-    go("first-law?route=hand&steps=v24,t1200&theme=light"); shot("h2")
-    for name in ["route","heating","pressure","expansion","startT","model","colour","labels"]:
+        p.mouse.move(x,y); p.mouse.down()
+        for i in range(1,steps+1): p.mouse.move(x,y-dy*i/steps); p.wait_for_timeout(wait)
+        p.mouse.up()
+    go("first-law?route=hand&goal=loop"); shot("l0",True)
+    for i in range(12): p.click("#add-heat")
+    say("heated"); pull(70,6,20); say("out")
+    for i in range(6): p.click("#remove-heat")
+    shot("l1",True)
+    go("first-law?route=hand&goal=loop&steps=t1200,v24,t500,v12,t300"); say("loop"); shot("l2",True)
+    go("first-law?route=hand&goal=loop&steps=t500,v24,t300,v12,t300&theme=light&plot=energy"); shot("l3")
+    go("first-law?route=hand&heating=free"); shot("w0"); p.click("#lighter"); p.wait_for_timeout(250); shot("w1"); say("falling"); p.wait_for_timeout(700); say("once"); shot("w2",True)
+    p.click("#previous"); p.click('#load [value="grains"]'); p.wait_for_timeout(100); p.click("#lighter"); p.wait_for_timeout(1200); shot("w3"); p.wait_for_timeout(2500); say("grains"); shot("w4")
+    print("disabled",p.is_disabled("#lighter"),p.is_disabled("#heavier"),file=log); p.click("#heavier"); p.wait_for_timeout(3600); say("heavier")
+    go("first-law?route=hand&heating=free&theme=light&depth=3d&steps=d19.2"); shot("w5"); p.click('#projection [value="flat"]'); shot("w6")
+    go("first-law?route=hand&walls=leaky"); shot("k0"); pull(75,5,15); say("quick"); shot("k1",True); p.wait_for_timeout(1500); say("wait"); p.wait_for_timeout(4000); say("later"); shot("k2")
+    pull(-70,40,150); say("slow back"); shot("k3"); p.wait_for_timeout(2500); print("link",p.evaluate("location.hash"),file=log)
+    p.click("#play"); p.wait_for_timeout(800); say("replay"); p.click("#play"); p.click("#stage") if False else None
+    p.focus("#stage"); [p.keyboard.press("ArrowUp") for _ in range(4)]; p.wait_for_timeout(200); say("keys")
+    go("first-law?route=hand&walls=leaky&theme=light&steps=w24@12"); shot("k4",True)
+    for name in ["goal","heating","load","walls","leak"]:
         loc=p.locator(f'[data-help="{name}"]')
-        if loc.count() and loc.is_visible():
-            loc.scroll_into_view_if_needed(); loc.hover(); p.wait_for_timeout(700); print("tip",name,p.is_visible("#tip"),p.inner_text("#tip")[:60] if p.is_visible("#tip") else "",file=log)
-    shot("tip")
-    go("first-law?t=1.5&model=vdw&pressure=.5&expansion=.6"); shot("d3",True)
-    go("first-law?play=on"); 
-    p.click('#pace [value="10"]'); p.wait_for_timeout(1200); print("pace end",p.input_value("#time"),p.inner_text("#play"),file=log)
-    go("carnot?t=1.5"); shot("carnot"); go("ideal-gas"); shot("gas")
-    p.click("#lab-picker") if False else None
-    p.evaluate("document.querySelector('#gallery-open, #open-gallery, [aria-controls=gallery]')?.click()"); p.wait_for_timeout(800); shot("gallery")
-    q=new(b,390,844,True)
-    q.goto(A+"#first-law?t=1.6"); q.wait_for_timeout(500); shot("p1",True,q)
-    q.goto("about:blank"); q.goto(A+"#first-law?route=hand&theme=light"); q.wait_for_timeout(500); q.tap("#add-heat"); q.wait_for_timeout(200); shot("p2",False,q)
-    print("phone width",q.evaluate("document.body.scrollWidth"),file=log)
+        if loc.count() and loc.is_visible(): loc.hover(); p.wait_for_timeout(600); print("tip",name,p.is_visible("#tip"),file=log)
+    q=new(b,390,844,True); q.goto(A+"#first-law?route=hand&walls=leaky&heating=free"); q.wait_for_timeout(400); q.tap("#lighter"); q.wait_for_timeout(1200); shot("p1",True,q); print("phone",q.evaluate("document.body.scrollWidth"),file=log)
     b.close()
 log.close(); print(open(out/"log.txt").read())
 
