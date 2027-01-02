@@ -108,7 +108,8 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
   }
   function anew(t) {
     stats.restart(t);
-    across = gas.places(t).v;
+    // A link to a gas changed by hand has these places too, so keep them short.
+    across = gas.places(t).v.map(v=>Math.round(v*1e6)/1e6);
     from = t;
     freeH = undefined;
   }
@@ -162,7 +163,7 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
     /** A gas changed by hand cannot be had from its seed. This is all of it, and `revive` takes it back. */
     keep() {
       if (!touched) return;
-      return {t:this.t,added,stats:stats.save(),...(interacting ? gas.save() : {energy0,start:Object.values(start).filter(ArrayBuffer.isView).map(a=>Array.from(a))})};
+      return {t:this.t,added,stats:stats.save(),across:Array.from(across),...(interacting ? gas.save() : {energy0,start:Object.values(start).filter(ArrayBuffer.isView).map(a=>Array.from(a))})};
     },
     revive(data) {
       if (!Number.isFinite(data?.t) || data.t<0 || data.t>1e9 || !Number.isFinite(data.added)) return false;
@@ -182,7 +183,12 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
       last = undefined;
       this.t = data.t;
       anew(data.t);
-      stats.load(data.stats,data.t);
+      const {across:places} = data;
+      // Without the places that displacements are measured from, count anew.
+      if (Array.isArray(places) && places.length===count && places.every(v=>Number.isFinite(v) && v>=0 && v<=1)) {
+        stats.load(data.stats,data.t);
+        if (stats.since===data.stats?.since) { across = Float64Array.from(places); from = stats.since; }
+      }
       trace.length = 0;
       trace.push(measure(data.t));
       return true;

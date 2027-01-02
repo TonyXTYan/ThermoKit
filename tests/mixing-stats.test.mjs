@@ -153,3 +153,50 @@ test("every plot draws for every kind of gas, before, during and after", () => {
     }
   }
 });
+
+test("a shared gas changed by hand goes on collecting as the original does", () => {
+  for (const given of [{count:20},{count:20,dim:"3",collide:"on"}]) {
+    const run = galleryRun(mixing,given,{seed:3});
+    run.seek(1);
+    run.recording.touch({who:[0,1,2],by:1.5});
+    run.seek(1.1);
+    const options = new URLSearchParams({t:1.1});
+    run.recording.write(options);
+    const shared = galleryRun(mixing,given,{seed:3});
+    shared.recording.open(options);
+    for (const t of [1.5,2.1,4]) {
+      run.seek(t); shared.seek(t);
+      assert.deepEqual(shared.frame.stats,run.frame.stats);
+    }
+    assert.ok(run.frame.stats.spread.length>12);
+    // Without valid places the statistics begin at the link.
+    const data = JSON.parse(options.get("edited")), other = galleryRun(mixing,given,{seed:3});
+    other.recording.open(new URLSearchParams({edited:JSON.stringify({...data,across:[2]}),t:1.1}));
+    close(other.frame.stats.since,1.1);
+    other.seek(2.1);
+    assert.ok(other.frame.stats.spread.length>5);
+  }
+});
+
+test("heat added by hand shortens the expected time between returns", () => {
+  const told = f => +mixing.info(f,"recurrence").rows.find(([k])=>k==="Expected for points")[1].split(" ")[0];
+  for (const given of [{launch:"equal"},{launch:"thermal"},{launch:"thermal",collide:"on",size:.2}]) {
+    let returns = 0, watched = 0, expected = 0;
+    const settings = {mode:"vacuum",left:50,count:8,...given}, seeds = 40;
+    for (let seed=0;seed<seeds;seed++) {
+      const run = galleryRun(mixing,settings,{seed}), sim = expansion(settings,{random:randomFrom(seed)});
+      const before = told({...run.frame,params:run.params});
+      sim.touch({who:[0,1,2,3,4,5,6,7],by:2});
+      const after = told({...sim.frame(),params:run.params});
+      if (given.collide) {
+        const energy = f => squares(f).reduce((a,b)=>a+b,0);
+        near(after,before*Math.sqrt(energy(run.frame)/energy(sim.frame())),.01);
+      }
+      while (sim.t<200-1e-9) sim.advance(Math.min(5,200-sim.t));
+      const {stats:s} = sim.frame();
+      returns += s.returns; watched += s.watched;
+      expected += 1/after/seeds;
+    }
+    near(returns/watched,expected,.15);
+  }
+});

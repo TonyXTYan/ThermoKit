@@ -3191,7 +3191,8 @@ function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2",launc
   }
   function anew(t) {
     stats.restart(t);
-    across = gas.places(t).v;
+    // A link to a gas changed by hand has these places too, so keep them short.
+    across = gas.places(t).v.map(v=>Math.round(v*1e6)/1e6);
     from = t;
     freeH = undefined;
   }
@@ -3245,7 +3246,7 @@ function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2",launc
     /** A gas changed by hand cannot be had from its seed. This is all of it, and `revive` takes it back. */
     keep() {
       if (!touched) return;
-      return {t:this.t,added,stats:stats.save(),...(interacting ? gas.save() : {energy0,start:Object.values(start).filter(ArrayBuffer.isView).map(a=>Array.from(a))})};
+      return {t:this.t,added,stats:stats.save(),across:Array.from(across),...(interacting ? gas.save() : {energy0,start:Object.values(start).filter(ArrayBuffer.isView).map(a=>Array.from(a))})};
     },
     revive(data) {
       if (!Number.isFinite(data?.t) || data.t<0 || data.t>1e9 || !Number.isFinite(data.added)) return false;
@@ -3265,7 +3266,12 @@ function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2",launc
       last = undefined;
       this.t = data.t;
       anew(data.t);
-      stats.load(data.stats,data.t);
+      const {across:places} = data;
+      // Without the places that displacements are measured from, count anew.
+      if (Array.isArray(places) && places.length===count && places.every(v=>Number.isFinite(v) && v>=0 && v<=1)) {
+        stats.load(data.stats,data.t);
+        if (stats.since===data.stats?.since) { across = Float64Array.from(places); from = stats.since; }
+      }
       trace.length = 0;
       trace.push(measure(data.t));
       return true;
@@ -4093,7 +4099,9 @@ function round(lo,hi) {
   return list;
 }
 const solid = f => f.diameter>0, attracted = f => solid(f) && f.params.attract>0;
-const heat = f => f.touched || solid(f) ? 1+f.warming : 1;
+const temperatureOf = (all,dims) => all.reduce((a,b)=>a+b,0)/all.length/dims;
+// The temperature that this gas has now. Points at the start are a sample at 1.
+const heat = f => f.touched || solid(f) ? temperatureOf(squares(f),f.dims) : 1;
 const even = f => f.params.launch==="equal";
 
 // Counts on the left over time, against independent particles.
@@ -4128,7 +4136,6 @@ function spreadOf({stats:{counts,samples:taken,lo,width}}) {
   return Math.sqrt(counts.reduce((s,c,i)=>s+c*(at(i)-mean)**2,0)/taken);
 }
 
-const temperatureOf = (all,dims) => all.reduce((a,b)=>a+b,0)/all.length/dims;
 const speeds = {
   label:"Speeds",
   chart(f) {
@@ -4227,7 +4234,7 @@ const diffusion = {
       +spread.filter(([t,v])=>t>=.0199 && v>1e-4).map(([t,v])=>frame.dot(Math.min(x[1],Math.log10(t)),Math.min(y[1],Math.log10(v)),hot,5)).join("");
   },
   info(f) {
-    const {count,dims,stats:{spread}} = f, D = solid(f) ? diffusivity(count,f.diameter,f.fill,dims):0;
+    const {count,dims,stats:{spread}} = f, D = solid(f) ? Math.sqrt(heat(f))*diffusivity(count,f.diameter,f.fill,dims):0;
     return {rows:[["Mean square distance",spread.length ? figures(spread.at(-1)[1]):"–"],["Limit set by the walls",figures(1/24)],...(solid(f) && !attracted(f) ? [["Diffusion coefficient expected",figures(D)]]:[])],
       legend:[["This gas",hot],["Straight flight",cold],...(f.touched || attracted(f) || even(f) && !solid(f) ? []:[["Expected",ink]]),["Walls",soft]],
       note:"How far the particles have gone up or down, squared and averaged, in box lengths. That is across the direction of mixing, where the gas is even from the start. It grows as t² while they fly straight"
@@ -4247,23 +4254,29 @@ function lasting(log) {
   const v = 10**s;
   return v<1e-3 ? figures(v*1e6,2)+" µs" : v<1 ? figures(v*1e3,2)+" ms" : v<3600 ? figures(v,2)+" s" : v<86400 ? figures(v/3600,2)+" hours" : v<year ? figures(v/86400,2)+" days" : whole(+(v/year).toPrecision(2))+" years";
 }
-const expected = (f,n=f.count) => logReturn(f.mode,n,f.x,even(f) && !solid(f) ? evenFlux(f.dims) : undefined);
+// Half the mean speed along the box sets how often particles cross back. Collisions
+// share out any heat added by hand, and points keep the speeds that they were given.
+function expected(f) {
+  const thermal = Math.sqrt(heat(f)/(2*Math.PI));
+  const flux = solid(f) ? thermal : f.touched ? f.start.du.reduce((s,v)=>s+Math.abs(v),0)/f.count/2 : even(f) ? evenFlux(f.dims) : thermal;
+  return n => logReturn(f.mode,n,f.x,flux);
+}
 const recurrence = {
   label:"Return",
   chart(f) {
-    const {count,stats:{returns,watched}} = f, end = count<=20 ? 20 : count<=40 ? 40 : above(1.05*count), log = expected(f);
-    const high = Math.max(expected(f,end),1), low = Math.min(-1,Math.floor(expected(f,4))), step = Math.max(1,above((high-low)/5)), yticks = [];
+    const {count,stats:{returns,watched}} = f, end = count<=20 ? 20 : count<=40 ? 40 : above(1.05*count), law = expected(f), log = law(count);
+    const high = Math.max(law(end),1), low = Math.min(-1,Math.floor(law(4))), step = Math.max(1,above((high-low)/5)), yticks = [];
     for (let v=Math.ceil(low/step)*step;v<=high*1.02+step;v+=step) yticks.push(v);
     const y = [low,yticks.at(-1)];
     const frame = axes({x:[0,end],y,yticks,xlabel:"Number of particles",ylabel:"log₁₀ of the time",title:"Time between returns",value:"Expected "+power(log)+" crossings",
       xtickLabel:v=>v>=1e5 ? v/1e6+"M" : v>=1e3 ? +(v/1e3).toPrecision(3)+"k" : String(Math.round(v)),ytickLabel:v=>v>=1e5 ? v/1e3+"k" : String(v).replace("-","−")});
     const place = frame.x(count), seen = returns ? Math.log10(watched/returns) : undefined;
-    return frame.grid+frame.curve(samples(4,end,160,n=>expected(f,n)),ink,2.4)
+    return frame.grid+frame.curve(samples(4,end,160,law),ink,2.4)
       +`<circle class="target" cx="${place}" cy="${frame.y(log)}" r="9" fill="none" stroke="${ink}" stroke-width="2"/>`
       +(seen===undefined ? "":frame.dot(count,Math.max(y[0],seen),hot,5.5));
   },
   info(f) {
-    const {count,mode,stats:{returns,watched,looked}} = f, log = expected(f);
+    const {count,mode,stats:{returns,watched,looked}} = f, log = expected(f)(count);
     return {rows:[["Returns seen",looked ? whole(returns)+" in "+figures(watched)+" crossings":"Only watched up to 100 particles"],["Mean time between them",returns ? figures(watched/returns)+" crossings":"–"],
         ["Expected for points",power(log)+" crossings"],["In 10 cm of nitrogen",lasting(log)]],
       legend:[["This gas",hot],["Expected",ink]],
