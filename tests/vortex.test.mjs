@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { vortex } from "../js/vortex.js";
-import { vortexStage } from "../labs/vortex.js";
+import { labs } from "../labs/models.js";
 import { separationChart } from "../labs/separation.js";
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + " vs " + b);
@@ -78,12 +78,12 @@ test("the vortex view keeps four selectable regions, split and temperatures", ()
     const path = vortex({ split, inlet: 360, pressure: 10, separation: 100 });
     for (const t of [0,.5,1.5,2.5,3.5,4]) {
       const leg = Math.min(Math.floor(t),3);
-      const svg = vortexStage({ path, t, leg });
+      const svg = labs.find(d => d.name === "vortex").pictures.stage({ path, t, leg, gas: path.at(t) });
       checkSvg(svg);
       assert.equal(path.at(t).phase, phases[Math.floor(t)]);
       assert.match(svg, /id="heat-description"/);
-      assert.deepEqual([...svg.matchAll(/data-leg="(\d)"/g)].map(m => +m[1]), [0,1,2,3]);
-      assert.equal(svg.match(/plant-unit active" data-leg="(\d)"/)?.[1], t === 4 ? undefined : String(leg));
+      assert.deepEqual([...new Set([...svg.matchAll(/data-leg="(\d)"/g)].map(m => +m[1]))].sort(), [0,1,2,3]);
+      assert.deepEqual([...new Set([...svg.matchAll(/plant-unit active" data-leg="(\d)"/g)].map(m => +m[1]))], t === 4 ? [] : [leg]);
       for (const T of [path.inlet,path.hot,path.cold]) assert.ok(svg.includes(T.toFixed(1) + " K"));
       assert.ok(svg.includes("Cold · " + split + "%") && svg.includes("Hot · " + (100-split) + "%"));
     }

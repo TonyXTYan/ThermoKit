@@ -1,4 +1,4 @@
-import { scene, circle, ink, soft, paper, wall, hot, cold, label, repeat } from "./space.js";
+import { scene, sideOn, circle, ink, soft, paper, wall, hot, cold, label, repeat } from "./space.js";
 import { stirlingSpace, pistonSpace } from "./space-engines.js";
 import { rocketSpace } from "./rocket-space.js";
 import { steamSpace, coldSpace } from "./plant-space.js";
@@ -90,3 +90,5 @@ export function spatial(demo,frame,movable=false) {
     ${own ? "" : `<desc id="heat-description">${demo.title.replaceAll("&","&amp;")}. ${frame.t<4 && demo.phases?.[frame.leg] ? demo.phases[frame.leg]+". " : ""}${description??labels.map(v=>v[0]).join(". ")}</desc>`}
     ${model}${extra}${notes}</g>`};
 }
+// The same from the side, as the picture of a lab without a camera.
+export const sideView = demo => (frame, movable=false) => spatial(demo,{...frame,camera:frame.camera ?? sideOn},movable).svg;

@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { ramjet } from "../js/ramjet.js";
 import { staged } from "../js/staged.js";
 import { vortex } from "../js/vortex.js";
-import { ramjetStage } from "../labs/ramjet.js";
-import { rocketStage } from "../labs/rocket.js";
-import { vortexStage } from "../labs/vortex.js";
+import { labs } from "../labs/models.js";
 import { cameraState } from "../labs/space.js";
+import { jetSignals } from "../labs/flow-signals.js";
 import { spatial } from "../labs/spatial.js";
 
+const [ramjetStage,rocketStage,vortexStage] = ["ramjet","staged-combustion","vortex"].map(name => labs.find(d => d.name===name).pictures.stage);
 // Freeze the same instant in the flat view and both camera projections.
 function views(path, draw) {
   const frame = {path, t:1.5, leg:1, gas:path.at(1.5)};
@@ -36,9 +36,11 @@ test("ramjet streaks compare flight and exit speeds even before the burner is se
     assert.ok(weights(heated[i]).at(-1)>inlet);
     assert.ok(weights(fast[i])[0]>inlet && weights(fast[i]).at(-1)<=6);
   });
-  const end = svg => +svg.match(/M364 0H([.\d]+)/)[1];
-  assert.ok(end(drag[0])<end(matched[0]) && end(matched[0])<end(heated[0]));
-  assert.ok(end(fast[0])<510);
+  // The arrows of the exhaust reach further for a faster one, and stay in the picture.
+  const reach = (mach,heat,recovery) => jetSignals(ramjet({mach,heat,recovery})).reach;
+  assert.ok(reach(2,0,80)<reach(2,0,100) && reach(2,0,100)<reach(2,1200,100));
+  const tips = [...fast[0].matchAll(/transform="translate\(([.\d]+) [.\d]+\)/g)].map(m => +m[1]);
+  assert.ok(tips.length>=4 && tips.every(x => x<510));
 });
 
 test("rocket stroke weights account for each branch before and after mixing", () => {

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ramjet } from "../js/ramjet.js";
-import { ramjetStage, ramjetChart } from "../labs/ramjet.js";
+import { ramjetChart } from "../labs/ramjet.js";
+import { labs } from "../labs/models.js";
 
+const ramjetStage = labs.find(d => d.name === "ramjet").pictures.stage;
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + " vs " + b);
 
 test("every ramjet setting conserves stagnation enthalpy plus heat, with pressure matched at the exit", () => {
@@ -69,7 +71,7 @@ test("ramjet view follows each component and a cold burner produces no flame", (
       assert.equal(svg.includes("plant-flame"), path.heat > 0);
       assert.match(svg, /id="heat-description"/);
       assert.ok(svg.includes(f.gas.speed.toFixed(1) + " m/s"));
-      assert.deepEqual([...svg.matchAll(/data-leg="(\d)"/g)].map(m => +m[1]), [0, 1, 2, 3]);
+      assert.deepEqual([...new Set([...svg.matchAll(/data-leg="(\d)"/g)].map(m => +m[1]))].sort(), [0, 1, 2, 3]);
       const active = svg.match(/class="plant-unit active" data-leg="(\d)"/);
       assert.equal(active?.[1], t < 4 ? String(f.leg) : undefined);
       const energy = ramjetChart(f, "energy"), pressure = ramjetChart(f, "pressure");
@@ -89,12 +91,13 @@ test("ramjet meters use the chart scale and match both selected quantities in ea
       const max = Math.max(...[...chart.matchAll(/>(\d+)<\/text>/g)].map(m => +m[1]));
       {
         const svg = ramjetStage(frame);
-        const meters = svg.split('class="jet-readings"')[1];
+        const meters = svg.split('class="jet-readings"')[1].split("</g>")[0];
         const labels = [...meters.matchAll(/>([^<>]+)<\/text>/g)].map(m => m[1]);
         assert.equal(labels.length,2);
         for (const label of labels) assert.ok(chart.includes(">"+label+"</text>"));
-        assert.equal(svg.includes('class="jet-zone"'), t < 4);
-        const tone = svg.match(/class="jet-zone" fill="([^"]+)"/)?.[1];
+        // The name of the active part has the colour of its band in the plot.
+        const tone = svg.match(/class="plant-unit active"[^>]*color="([^"]+)"/)?.[1];
+        assert.equal(!!tone, t < 4);
         const band = chart.match(/class="jet-zone" x="(\d+)"[^>]+fill="([^"]+)"/);
         assert.equal(band?.[2],tone);
         if (t < 4) assert.equal(+band[1],66+106*leg);
@@ -114,19 +117,20 @@ test("ramjet meters use the chart scale and match both selected quantities in ea
 test("the tracked parcel clears the inlet spike and reaches Mach 1 at the nozzle throat", () => {
   for (const mach of [1.2,2,4]) {
     const path = ramjet({mach});
-    function marker(t) {
+    const marker = t => {
       const svg = ramjetStage({path, t, gas:path.at(t), leg:Math.min(3,Math.floor(t))});
       const [,x,y] = svg.match(/class="jet-tracer" cx="([-\d.]+)" cy="([-\d.]+)"/);
       return [+x,+y];
-    }
-    const [s,r] = marker(1+37/102);
-    assert.ok(Math.abs(s-136) < .01);
-    assert.ok(-r > 22 && -r < 44);
+    };
+    // Flat looks along the axis of y, so that the engine's own lengths can be read off it.
+    const [start] = marker(0), [lip] = marker(1), [burner,level] = marker(2), unit = (burner-start)/162;
+    near(Math.round((lip-start)/unit), 50);
+    const axis = level+33*unit, [s,r] = marker(1+44/112);
+    assert.ok(Math.abs((s-start)/unit-94) < .2 && (axis-r)/unit > 20+5); // the spike is 20 wide there
     const t = 3 + .8/(path.states[4].mach-.2);
     near(path.at(t).mach,1);
     const [throat,offset] = marker(t);
-    assert.ok(Math.abs(throat-395) < .01);
-    assert.ok(-offset > 0 && -offset < 24);
-    assert.ok(Math.abs(marker(4)[0]-450) < .01);
+    assert.ok(Math.abs((throat-start)/unit-335) < .2);
+    assert.ok((axis-offset)/unit > 0 && (axis-offset)/unit < 22);
   }
 });

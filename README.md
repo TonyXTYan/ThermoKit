@@ -125,7 +125,7 @@ and flow paths, including at the starting angle. On the vortex tube, turn
 the valve end away from you and watch the near and far labels swap.
 The cold fraction slider works even when the tube hides the valve.
 
-Use `depth=on` for isometric, `depth=flat` for the drawing or
+Use `depth=on` for isometric, `depth=flat` for the view from the side or
 `depth=perspective` for a pinhole camera. Shared links include the angle
 offsets in degrees and rotation setting, e.g.
 `#stirling?depth=3d&rotate=on&yaw=24&pitch=37`. Here `3d` is a short

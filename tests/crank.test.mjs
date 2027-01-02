@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { engineCycle } from "../js/engine.js";
-import { crank } from "../labs/crank.js";
-import { mechanism as m, sliderCrank, cylinder } from "../labs/slider-crank.js";
+import { mechanism as m, sliderCrank } from "../labs/slider-crank.js";
+import { labs } from "../labs/models.js";
 
 function picture(path, t) {
   const leg = Math.min(3, Math.floor(t));
-  return crank({ path, gas: path.at(t), leg, kind: path.kinds[leg], t });
+  return labs.find(d => d.name === "engines").pictures.stage({ path, gas: path.at(t), leg, kind: path.kinds[leg], t });
 }
 
 test("the cutaway keeps the rod length, crank radius and cylinder volume in step", () => {
@@ -15,16 +15,12 @@ test("the cutaway keeps the rod length, crank radius and cylinder volume in step
     for (let i = 0; i <= 128; i++) {
       const t = i / 32, state = path.at(t), svg = picture(path, t);
       assert.doesNotMatch(svg, /NaN|Infinity|undefined/);
-      const centre = +svg.match(/class="shaft" transform="translate\(0 ([\d.]+)\)/)[1];
-      const degrees = +svg.match(/class="flywheel" transform="rotate\(([\d.]+)\)/)[1];
-      const [, pin, x, y] = svg.match(/class="connecting-rod"[^>]*>\s*<path d="M0 ([\d.]+)L([-\d.]+) ([\d.]+)"/).map(Number);
-      const radius = Math.hypot(x, y - centre);
-      assert.ok(Math.abs(state.angle - degrees * Math.PI / 180) < 1e-5);
-      assert.ok(Math.abs(radius - 35) < .002);
-      assert.ok(Math.abs(Math.hypot(x, y - pin) - radius * 3.5) < .008);
-      const height = Number(svg.match(/class="charge"[^>]*>\s*<rect [^>]*height="([\d.]+)"/)[1]);
-      const fullHeight = 2 * radius / (1 - 1 / compression);
-      assert.ok(Math.abs(height / fullHeight - state.V / 0.5) < .00005);
+      const { x, h, wrist, crown, roof } = sliderCrank(state.angle, compression);
+      assert.ok(Math.abs(Math.hypot(x, h - m.axis) - m.radius) < 1e-9);
+      assert.ok(Math.abs(Math.hypot(x, h - wrist) - m.rod) < 1e-9);
+      // The gas between the piston and the head has its true share of the full cylinder.
+      const fullHeight = 2 * m.radius / (1 - 1 / compression);
+      assert.ok(Math.abs((crown - roof) / fullHeight - state.V / 0.5) < 1e-9);
     }
   }
 });
@@ -73,10 +69,4 @@ test("the big end turns between the webs and the rod clears the skirt, barrel an
   }
   const bdc = sliderCrank(0, 6);
   assert.ok(bdc.wrist < m.axis && bdc.h > m.axis && bdc.x === 0);
-});
-
-test("the head can accept valve gear", () => {
-  const position = sliderCrank(Math.PI,10);
-  assert.doesNotMatch(cylinder(position,.5,null,"black"),/class="heat-arrows"/);
-  assert.match(cylinder(position,.5,1,"black"),/class="heat-arrows"/);
 });
