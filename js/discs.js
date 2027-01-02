@@ -13,10 +13,10 @@ import { rustDiscs } from "./motion.js";
 // operations with one correct rounding, in the same order, so their results are
 // identical. Change them together. In two dimensions z and its velocity stay 0.
 
-export const filled = .05;   // the fraction of the box that the discs or spheres fill
+export const filled = .05;   // the usual fraction of the box that the discs or spheres fill
 export const reach = 1.5;    // the width of the well in disc diameters
 const height = .5;
-export const diameter = (count,dims=2) => dims===3 ? Math.cbrt(6*filled*height*height/(Math.PI*count)) : Math.sqrt(4*filled*height/(Math.PI*count));
+export const diameter = (count,dims=2,fill=filled) => dims===3 ? Math.cbrt(6*fill*height*height/(Math.PI*count)) : Math.sqrt(4*fill*height/(Math.PI*count));
 
 // Free energy of hard discs above the ideal gas, per disc in kB T. It integrates
 // Z = (1+η²/8)/(1−η)² (Henderson, Mol. Phys. 30, 971, 1975) from zero density.
@@ -42,10 +42,12 @@ function grid(count,least,dims,share=1) {
 }
 function* near(at,n) { for (let k=Math.max(0,at-1);k<=Math.min(n-1,at+1);k++) yield k; }
 
-// Place the discs at random without overlap, each on its own side.
+// Place the discs at random without overlap, each on its own side. A crowded start
+// can leave no room for the last ones, and then the whole of it is drawn again.
 function place({count,na,cut,d,dims},random) {
   const [x,y,vx,vy,,z,vz] = Array.from({length:7},()=>new Float64Array(count));
-  const [nx,ny,nz] = grid(count,d,dims), cells = Array.from({length:nx*ny*nz},()=>[]), d2 = d*d;
+  const [nx,ny,nz] = grid(count,d,dims), d2 = d*d;
+  let cells = Array.from({length:nx*ny*nz},()=>[]), tries = 0;
   const free = (i,column,row,layer) => {
     for (const l of near(layer,nz)) for (const r of near(row,ny)) for (const c of near(column,nx)) {
       for (const j of cells[(l*ny+r)*nx+c]) if ((x[i]-x[j])**2+(y[i]-y[j])**2+(z[i]-z[j])**2<d2) return false;
@@ -61,7 +63,14 @@ function place({count,na,cut,d,dims},random) {
       y[i] = random()*height;
       if (dims===3) z[i] = random()*height;
       const column = clampCell(x[i],nx), row = clampCell(y[i]/height,ny), layer = clampCell(z[i]/height,nz);
-      if (!free(i,column,row,layer)) continue;
+      if (!free(i,column,row,layer)) {
+        if (++tries<5000) continue;
+        cells = cells.map(()=>[]);
+        i = -1;
+        tries = 0;
+        break;
+      }
+      tries = 0;
       cells[(layer*ny+row)*nx+column].push(i);
       break;
     }
@@ -71,7 +80,7 @@ function place({count,na,cut,d,dims},random) {
 
 /** u runs along the box from 0 to 1, v down it and w into it. `cut` confines the first `na` discs to its left and the others to its right until time 0. */
 export function discs(settings,random,engine="js") {
-  const {count,na,cut,well,dims=2} = settings, d = diameter(count,dims);
+  const {count,na,cut,well,dims=2,fill=filled} = settings, d = diameter(count,dims,fill);
   const all = {...settings,dims,d,cells:grid(count,well>0 ? reach*d : d,dims,na===count ? cut : 1)}, columns = dims===3 ? 7 : 5;
   const start = place(all,random);
   let gas = engine==="rust" && rustDiscs(all,start) || jsDiscs(all,start);

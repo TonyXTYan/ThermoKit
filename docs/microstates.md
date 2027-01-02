@@ -106,7 +106,7 @@ preparation puts the partition back and waits for **Play**.
 ### Collisions and attraction
 
 Both are off by default. **On · solid** makes the particles hard discs of
-diameter $d$ that cover $\eta=0.05$ of the box at any $N$, drawn to scale.
+diameter $d$ that usually cover $\eta=0.05$ of the box, drawn to scale.
 Their centres reflect from the walls. **Attraction** adds a square well of
 depth $\varepsilon$, from 0 to 1 in units of $k_B$ times the initial
 temperature, between $d$ and $\lambda d$ with $\lambda=1.5$. The second virial
@@ -134,17 +134,28 @@ the partition for about ten collisions a disc before $t=0$.
 
 Collisions slow the mixing. At fixed $\eta$ the mean free path falls as
 $1/\sqrt N$, so many small discs mix by diffusion. Every collision is followed,
-which limits the number to 10,000 discs, or 1,000 with attraction. Attraction
+which limits the number to 10,000 discs of the usual size, or 1,000 with attraction. Attraction
 between points without volume is not offered, because nothing would stop them
 from collapsing together. A link to an interacting gas beyond the first window
 needs a checkpoint of every disc. Where that is too long for a link, the link
 opens at the end of the first window instead.
 
+### Particle size
+
+With collisions on, **Particle size** multiplies the collision radius by 0.20 to
+2.80. At 1.00 the particles fill 5% of the box at any $N$. The filled fraction
+$\eta$ grows with the square of the size in 2D and with its cube in 3D, and the
+line below the slider gives both. The crowded side starts at no more than 40%
+in 2D or 30% in 3D, so the slider stops sooner for **Vacuum**, and sooner still
+for a small left volume. Larger particles collide more often, so their number
+stops below 10,000. The picture is always to scale. Points have no size: their
+symbols only shrink as their number grows.
+
 ### Three dimensions
 
 **3D** gives the box a depth of half its length, and a third velocity component
 to every particle. The ideal gain is the same, since it depends on the volumes
-alone. With collisions on, spheres fill 5% of the box:
+alone. With collisions on, spheres usually fill 5% of the box:
 
 | | Discs, 2D | Spheres, 3D |
 |---|---|---|

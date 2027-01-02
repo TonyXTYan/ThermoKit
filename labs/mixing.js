@@ -1,5 +1,6 @@
 import { define, range, choice } from "./kit/define.js";
-import { expansion, mixingEntropy, places } from "../js/mixing.js";
+import { expansion, mixingEntropy, places, largest, fillOf } from "../js/mixing.js";
+import { diameter } from "../js/discs.js";
 import { axes, timeAxis } from "./stat-axes.js";
 import { symbol, most } from "./cloud.js";
 import { lensFor, solidBox } from "./box.js";
@@ -14,7 +15,9 @@ const hundredths = v => v.toLocaleString("en-GB",{minimumFractionDigits:2,maximu
 const signed = v => (v<-.005 ? "−":v>.005 ? "+":"")+hundredths(Math.abs(v));
 const warmth = v => (v<-.0005 ? "−":v>.0005 ? "+":"")+Math.abs(100*v).toFixed(1)+"%";
 // Following each collision takes far longer than free flight.
-const ceiling = p => p.collide!=="on" ? 1e6 : p.attract>0 ? 1000 : 10000;
+// Larger ones collide more often.
+const ceiling = p => p.collide!=="on" ? 1e6 : p.attract>0 ? 1000 : +(10000/Math.max(1,Math.min(p.size,largest(p)))).toPrecision(2);
+const percent = v => +(100*v).toPrecision(2)+"%";
 
 function stage(frame) {
   const {t,x,start,radius,mode,na,nb,la,lb,count,canvas,lens} = frame;
@@ -97,6 +100,9 @@ export const mixing = define({
       hint:p=>"10 to "+whole(ceiling(p))+(p.collide==="on" ? " with collisions":"")}),
     dim:choice("Space",[["2","2D"],["3","3D"]],"2"),
     collide:choice("Particle collisions",[["off","Off · points"],["on","On · solid"]],"off"),
+    size:range("Particle size",[.2,2.8,.05],1,{text:v=>v.toFixed(2)+"×",off:p=>p.collide!=="on",limits:p=>[.2,largest(p)],
+      hint:p=>p.collide==="on" ? "Collision radius "+percent(diameter(p.count,+p.dim,fillOf(p.size,+p.dim))/2)+" of the box length, filling "+percent(fillOf(p.size,+p.dim))+" of the box"
+        :"Needs collisions. Points have no size"}),
     // A well holds more neighbours in three dimensions, so a shallower one already binds.
     attract:range("Attraction",[0,1,.1],0,{text:v=>v ? v.toFixed(1)+" kT":"Off",off:p=>p.collide!=="on",limits:p=>[0,p.dim==="3" ? .5 : 1],
       hint:p=>p.collide==="on" ? "Depth of the well around each "+(p.dim==="3" ? "sphere":"disc"):"Needs collisions, or points would clump together"}),
@@ -142,7 +148,7 @@ export const mixing = define({
   guide:`<h2>Gibbs paradox</h2><p>Think of equal-temperature ideal gases with equal molecular mass. If both chambers are filled they start at equal pressure and number density. Left volume fraction x then equals the fraction of all particles initially on the left. At fixed temperature each distinct species gains NᵢkB ln(V/Vᵢ) when it spreads from Vᵢ into the full volume V.</p>
     <p>In a vacuum experiment only the left gas expands. With identical gases the one species has occupied the entire box from the start. Assigning colours according to origin would predict a spurious mixing entropy. The bulk formula neglects finite-size corrections from initially fixed counts.</p>
     <h3>Following the particles</h3><p>The box has unit width and half that height. In 3D it is also half as deep. Point particles have independent Gaussian velocity components and bounce elastically. A crossing is the time to travel one width at the root-mean-square speed along one axis. By default the particles do not interact, and their individual speeds stay constant.</p>
-    <h3>Collisions and attraction</h3><p>With collisions on, the particles are hard discs, or spheres in 3D, that together fill 5% of the box, and they are drawn to scale. Their volume plays the part of b in the van der Waals equation. In free expansion it adds to the entropy gain, since they leave each other more room. Energy is conserved, and without attraction the temperature cannot change.</p>
+    <h3>Collisions and attraction</h3><p>With collisions on, the particles are hard discs, or spheres in 3D, drawn to scale. At the usual size they fill 5% of the box together. Particle size changes their radius, up to what still finds room on the crowded side at the start. Their volume plays the part of b in the van der Waals equation. In free expansion it adds to the entropy gain, since they leave each other more room. Energy is conserved, and without attraction the temperature cannot change.</p>
     <p>Attraction adds a square well out to 1.5 diameters, with a depth in units of kB times the initial temperature. It plays the part of a. Spreading out breaks bonds, which takes energy from the motion, so a free expansion now cools the gas. Each side settles behind the partition before the clock starts. Collisions also slow the mixing, and more so for many small particles.</p>
     <p>The entropy of an ideal gas depends only on the volume ratio, so 2D and 3D have the same gain. The corrections for volume and attraction differ. In 3D turn the box by dragging it, or with the arrow keys.</p>
     <p>Above 500 particles the box is drawn as a fine cloud. When the particles outnumber the pixels, brightness shows their density.</p>

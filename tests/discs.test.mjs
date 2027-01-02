@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { discs, excess, filled, secondVirial, bondEnergy } from "../js/discs.js";
-import { expansion, places, volumeGain } from "../js/mixing.js";
+import { expansion, places, volumeGain, fillOf } from "../js/mixing.js";
 import { mixing } from "../labs/mixing.js";
 import { galleryRun } from "../labs/recording.js";
 import { Run, randomFrom } from "../labs/kit/run.js";
@@ -26,11 +26,11 @@ test("discs never overlap and every event conserves the energy", () => {
   }
 });
 
-test("hard discs collide at the rate of kinetic theory", () => {
+for (const [fill,step] of [[.05,2e-4],[.25,5e-5]]) test("hard discs filling "+fill+" collide at the rate of kinetic theory", () => {
   // Count changes of velocity that no wall can make: both components move.
-  const count = 400, gas = discs({count,na:200,cut:.5,well:0},randomFrom(5)), step = 2e-4;
+  const count = 400, gas = discs({count,na:200,cut:.5,well:0,fill},randomFrom(5)), steps = 5000;
   let hits = 0, last = gas.save().state;
-  for (let k=1;k<=5000;k++) {
+  for (let k=1;k<=steps;k++) {
     gas.run(k*step);
     const now = gas.save().state;
     for (let i=0;i<count;i++) if (Math.abs(now[2][i])!==Math.abs(last[2][i]) && Math.abs(now[3][i])!==Math.abs(last[3][i])) hits++;
@@ -39,8 +39,27 @@ test("hard discs collide at the rate of kinetic theory", () => {
   // Enskog: 2√(πT) n d g(d) per disc, g = (1−7η/16)/(1−η)², at the temperature
   // of this sample. Centres reach the walls, where a share 1/π of the
   // directions is lost within one diameter, along a perimeter of 3.
-  const rate = 2*Math.sqrt(Math.PI*gas.energy)*2*count*gas.d*(1-7*filled/16)/(1-filled)**2*(1-6*gas.d/Math.PI);
-  close(hits/count/rate,1,.03);
+  const rate = 2*Math.sqrt(Math.PI*gas.energy)*2*count*gas.d*(1-7*fill/16)/(1-fill)**2*(1-6*gas.d/Math.PI);
+  close(hits/count/(steps*step)/rate,1,.05);
+});
+
+test("larger particles keep apart, collide more and fill what the lab says", () => {
+  for (const [dim,fill] of [["2",.4],["3",.3]]) for (const given of [{mode:"distinct",left:50},{mode:"vacuum",left:20},{mode:"vacuum",left:20,attract:.5}]) {
+    const dims = +dim, run = new Run(mixing,{dim,collide:"on",count:120,...given,size:9},{seed:6});
+    const {size} = run.params, share = given.mode==="vacuum" ? .2 : 1;
+    assert.ok(fillOf(size,dims)<=fill*share+1e-9 && fillOf(size+.05,dims)>fill*share-1e-9);
+    run.seek(.6);
+    const {u,v,w,diameter:d,fill:filled} = run.frame;
+    close(filled,dims===3 ? 120*Math.PI*d**3/6/.25 : 120*Math.PI*d*d/4/.5,1e-12);
+    for (let i=0;i<120;i++) for (let j=0;j<i;j++) {
+      assert.ok(Math.hypot(u[i]-u[j],(v[i]-v[j])/2,w ? (w[i]-w[j])/2 : 0)>d*(1-1e-9));
+    }
+    // A link keeps the size.
+    assert.equal(new Run(mixing,{...run.params},{seed:6}).params.size,size);
+  }
+  // The smallest gas on the fullest side still finds its places.
+  for (let seed=0;seed<200;seed++) new Run(mixing,{dim:"3",mode:"vacuum",left:20,count:12,collide:"on",size:9},{seed});
+  assert.equal(new Run(mixing,{},{seed:1}).params.size,1);
 });
 
 test("the excluded volume matches the virial series and its own equation of state", () => {

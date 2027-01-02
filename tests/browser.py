@@ -301,6 +301,13 @@ def check_statistics(browser, mobile=False):
             activate('#stat-collide button[value="on"]')
             page.fill("#stat-attract","0.5")
             assert page.input_value("#stat-count") == "1000" and "Rust moves" in page.inner_text("#stat-compute-label")
+            radius = lambda: float(page.locator("#stage circle").first.get_attribute("r"))
+            page.fill("#stat-count","100")
+            page.press("#stat-count","Enter")
+            usual = radius()
+            page.fill("#stat-size","2")
+            assert abs(radius()/usual-2) < .02 and "filling 20%" in page.inner_text("#stat-size-hint")
+            page.fill("#stat-size","1")
             activate('#stat-dim button[value="3"]')
             assert page.is_visible("#projection") and page.input_value("#stat-attract") == "0.5"
             page.fill("#stat-count","200")

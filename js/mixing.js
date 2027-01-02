@@ -16,6 +16,15 @@ export function mixingEntropy(mode,n,x) {
 // Two gases of equal discs at equal density gain nothing extra by mixing.
 export const volumeGain = (mode,n,x,eta=filled,dims=2) => mode==="vacuum" ? n*(excess(eta/x,dims)-excess(eta,dims)) : 0;
 
+// The fraction of the box that particles fill at `size` times the usual radius,
+// and the largest such size. The crowded side starts no fuller than 40% in two
+// dimensions or 30% in three, where discs placed at random still find room.
+export const fillOf = (size,dims) => filled*size**dims;
+export function largest({mode,left,count,dim}) {
+  const share = mode==="vacuum" ? Math.round(count*left/100)/count : 1;
+  return Math.floor(((dim==="3" ? .3 : .4)*share/filled)**(1/dim)*20+1e-9)/20;
+}
+
 // Rust moves the particles unless JavaScript is asked for. Both give the same bits.
 const engine = compute => compute==="js" ? "js" : "rust";
 
@@ -24,15 +33,15 @@ const engine = compute => compute==="js" ? "js" : "rust";
 // Initial Cartesian velocities are independent unit normal variates.
 // With `collide` on, the particles are hard discs and `attract` is the depth of
 // a well around each, in units of kB times the initial temperature.
-export function expansion({mode,count,left,collide="off",attract=0,dim="2",compute="auto"},{random}) {
+export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2",compute="auto"},{random}) {
   const rate = 50, intervals = 6*rate;
   const tick = t => Math.floor(t*rate+Math.max(1e-8,Number.EPSILON*t*rate));
   const x = Math.round(count*left/100)/count;
   const na = mode==="vacuum" ? count : Math.round(x*count), nb = count-na;
   const ds = mixingEntropy(mode,count,x);
-  const interacting = collide==="on", dims = +dim;
+  const interacting = collide==="on", dims = +dim, fill = fillOf(size,dims);
   let start, gas;
-  if (interacting) gas = discs({count,na,cut:x,well:attract,dims},random,engine(compute));
+  if (interacting) gas = discs({count,na,cut:x,well:attract,dims,fill},random,engine(compute));
   else {
     const [u0,v0,du,dv,w0,dw] = Array.from({length:2*dims},()=>new Float64Array(count));
     for (let i=0;i<count;i++) {
@@ -100,8 +109,8 @@ export function expansion({mode,count,left,collide="off",attract=0,dim="2",compu
       // The first na particles began on the left. Places are worked out only
       // where they are needed, which for a large free gas is never.
       return {mode,dims,x,count,na,nb,ds,start,...(interacting && gas.places(t)),engine:gas.engine,
-        diameter:interacting ? diameter(count,dims) : 0,warming:interacting ? gas.warming : 0,
-        extra:interacting ? volumeGain(mode,count,x,filled,dims) : 0,trace:[...trace],...measure(t)};
+        diameter:interacting ? diameter(count,dims,fill) : 0,warming:interacting ? gas.warming : 0,
+        extra:interacting ? volumeGain(mode,count,x,fill,dims) : 0,fill,trace:[...trace],...measure(t)};
     },
   };
 }

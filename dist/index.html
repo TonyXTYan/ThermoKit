@@ -2455,10 +2455,10 @@ const { rustDiscs } = module12;
 // operations with one correct rounding, in the same order, so their results are
 // identical. Change them together. In two dimensions z and its velocity stay 0.
 
-const filled = .05;   // the fraction of the box that the discs or spheres fill
+const filled = .05;   // the usual fraction of the box that the discs or spheres fill
 const reach = 1.5;    // the width of the well in disc diameters
 const height = .5;
-const diameter = (count,dims=2) => dims===3 ? Math.cbrt(6*filled*height*height/(Math.PI*count)) : Math.sqrt(4*filled*height/(Math.PI*count));
+const diameter = (count,dims=2,fill=filled) => dims===3 ? Math.cbrt(6*fill*height*height/(Math.PI*count)) : Math.sqrt(4*fill*height/(Math.PI*count));
 
 // Free energy of hard discs above the ideal gas, per disc in kB T. It integrates
 // Z = (1+η²/8)/(1−η)² (Henderson, Mol. Phys. 30, 971, 1975) from zero density.
@@ -2484,10 +2484,12 @@ function grid(count,least,dims,share=1) {
 }
 function* near(at,n) { for (let k=Math.max(0,at-1);k<=Math.min(n-1,at+1);k++) yield k; }
 
-// Place the discs at random without overlap, each on its own side.
+// Place the discs at random without overlap, each on its own side. A crowded start
+// can leave no room for the last ones, and then the whole of it is drawn again.
 function place({count,na,cut,d,dims},random) {
   const [x,y,vx,vy,,z,vz] = Array.from({length:7},()=>new Float64Array(count));
-  const [nx,ny,nz] = grid(count,d,dims), cells = Array.from({length:nx*ny*nz},()=>[]), d2 = d*d;
+  const [nx,ny,nz] = grid(count,d,dims), d2 = d*d;
+  let cells = Array.from({length:nx*ny*nz},()=>[]), tries = 0;
   const free = (i,column,row,layer) => {
     for (const l of near(layer,nz)) for (const r of near(row,ny)) for (const c of near(column,nx)) {
       for (const j of cells[(l*ny+r)*nx+c]) if ((x[i]-x[j])**2+(y[i]-y[j])**2+(z[i]-z[j])**2<d2) return false;
@@ -2503,7 +2505,14 @@ function place({count,na,cut,d,dims},random) {
       y[i] = random()*height;
       if (dims===3) z[i] = random()*height;
       const column = clampCell(x[i],nx), row = clampCell(y[i]/height,ny), layer = clampCell(z[i]/height,nz);
-      if (!free(i,column,row,layer)) continue;
+      if (!free(i,column,row,layer)) {
+        if (++tries<5000) continue;
+        cells = cells.map(()=>[]);
+        i = -1;
+        tries = 0;
+        break;
+      }
+      tries = 0;
       cells[(layer*ny+row)*nx+column].push(i);
       break;
     }
@@ -2513,7 +2522,7 @@ function place({count,na,cut,d,dims},random) {
 
 /** u runs along the box from 0 to 1, v down it and w into it. `cut` confines the first `na` discs to its left and the others to its right until time 0. */
 function discs(settings,random,engine="js") {
-  const {count,na,cut,well,dims=2} = settings, d = diameter(count,dims);
+  const {count,na,cut,well,dims=2,fill=filled} = settings, d = diameter(count,dims,fill);
   const all = {...settings,dims,d,cells:grid(count,well>0 ? reach*d : d,dims,na===count ? cut : 1)}, columns = dims===3 ? 7 : 5;
   const start = place(all,random);
   let gas = engine==="rust" && rustDiscs(all,start) || jsDiscs(all,start);
@@ -2799,6 +2808,15 @@ function mixingEntropy(mode,n,x) {
 // Two gases of equal discs at equal density gain nothing extra by mixing.
 const volumeGain = (mode,n,x,eta=filled,dims=2) => mode==="vacuum" ? n*(excess(eta/x,dims)-excess(eta,dims)) : 0;
 
+// The fraction of the box that particles fill at `size` times the usual radius,
+// and the largest such size. The crowded side starts no fuller than 40% in two
+// dimensions or 30% in three, where discs placed at random still find room.
+const fillOf = (size,dims) => filled*size**dims;
+function largest({mode,left,count,dim}) {
+  const share = mode==="vacuum" ? Math.round(count*left/100)/count : 1;
+  return Math.floor(((dim==="3" ? .3 : .4)*share/filled)**(1/dim)*20+1e-9)/20;
+}
+
 // Rust moves the particles unless JavaScript is asked for. Both give the same bits.
 const engine = compute => compute==="js" ? "js" : "rust";
 
@@ -2807,15 +2825,15 @@ const engine = compute => compute==="js" ? "js" : "rust";
 // Initial Cartesian velocities are independent unit normal variates.
 // With `collide` on, the particles are hard discs and `attract` is the depth of
 // a well around each, in units of kB times the initial temperature.
-function expansion({mode,count,left,collide="off",attract=0,dim="2",compute="auto"},{random}) {
+function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2",compute="auto"},{random}) {
   const rate = 50, intervals = 6*rate;
   const tick = t => Math.floor(t*rate+Math.max(1e-8,Number.EPSILON*t*rate));
   const x = Math.round(count*left/100)/count;
   const na = mode==="vacuum" ? count : Math.round(x*count), nb = count-na;
   const ds = mixingEntropy(mode,count,x);
-  const interacting = collide==="on", dims = +dim;
+  const interacting = collide==="on", dims = +dim, fill = fillOf(size,dims);
   let start, gas;
-  if (interacting) gas = discs({count,na,cut:x,well:attract,dims},random,engine(compute));
+  if (interacting) gas = discs({count,na,cut:x,well:attract,dims,fill},random,engine(compute));
   else {
     const [u0,v0,du,dv,w0,dw] = Array.from({length:2*dims},()=>new Float64Array(count));
     for (let i=0;i<count;i++) {
@@ -2883,8 +2901,8 @@ function expansion({mode,count,left,collide="off",attract=0,dim="2",compute="aut
       // The first na particles began on the left. Places are worked out only
       // where they are needed, which for a large free gas is never.
       return {mode,dims,x,count,na,nb,ds,start,...(interacting && gas.places(t)),engine:gas.engine,
-        diameter:interacting ? diameter(count,dims) : 0,warming:interacting ? gas.warming : 0,
-        extra:interacting ? volumeGain(mode,count,x,filled,dims) : 0,trace:[...trace],...measure(t)};
+        diameter:interacting ? diameter(count,dims,fill) : 0,warming:interacting ? gas.warming : 0,
+        extra:interacting ? volumeGain(mode,count,x,fill,dims) : 0,fill,trace:[...trace],...measure(t)};
     },
   };
 }
@@ -2894,7 +2912,7 @@ function places(f) {
   return f.u ? {u:f.u,v:f.v,w:f.w} : flight(f.start,f.na).places(f.t);
 }
 
-return {mixingEntropy, volumeGain, expansion, places};
+return {mixingEntropy, volumeGain, fillOf, largest, expansion, places};
 })();
 // labs/box.js
 const module16 = (() => {
@@ -3651,7 +3669,8 @@ return {entropy};
 // labs/mixing.js
 const module22 = (() => {
 const { define, range, choice } = module2;
-const { expansion, mixingEntropy, places } = module15;
+const { expansion, mixingEntropy, places, largest, fillOf } = module15;
+const { diameter } = module14;
 const { axes, timeAxis } = module20;
 const { symbol, most } = module17;
 const { lensFor, solidBox } = module16;
@@ -3666,7 +3685,9 @@ const hundredths = v => v.toLocaleString("en-GB",{minimumFractionDigits:2,maximu
 const signed = v => (v<-.005 ? "−":v>.005 ? "+":"")+hundredths(Math.abs(v));
 const warmth = v => (v<-.0005 ? "−":v>.0005 ? "+":"")+Math.abs(100*v).toFixed(1)+"%";
 // Following each collision takes far longer than free flight.
-const ceiling = p => p.collide!=="on" ? 1e6 : p.attract>0 ? 1000 : 10000;
+// Larger ones collide more often.
+const ceiling = p => p.collide!=="on" ? 1e6 : p.attract>0 ? 1000 : +(10000/Math.max(1,Math.min(p.size,largest(p)))).toPrecision(2);
+const percent = v => +(100*v).toPrecision(2)+"%";
 
 function stage(frame) {
   const {t,x,start,radius,mode,na,nb,la,lb,count,canvas,lens} = frame;
@@ -3749,6 +3770,9 @@ const mixing = define({
       hint:p=>"10 to "+whole(ceiling(p))+(p.collide==="on" ? " with collisions":"")}),
     dim:choice("Space",[["2","2D"],["3","3D"]],"2"),
     collide:choice("Particle collisions",[["off","Off · points"],["on","On · solid"]],"off"),
+    size:range("Particle size",[.2,2.8,.05],1,{text:v=>v.toFixed(2)+"×",off:p=>p.collide!=="on",limits:p=>[.2,largest(p)],
+      hint:p=>p.collide==="on" ? "Collision radius "+percent(diameter(p.count,+p.dim,fillOf(p.size,+p.dim))/2)+" of the box length, filling "+percent(fillOf(p.size,+p.dim))+" of the box"
+        :"Needs collisions. Points have no size"}),
     // A well holds more neighbours in three dimensions, so a shallower one already binds.
     attract:range("Attraction",[0,1,.1],0,{text:v=>v ? v.toFixed(1)+" kT":"Off",off:p=>p.collide!=="on",limits:p=>[0,p.dim==="3" ? .5 : 1],
       hint:p=>p.collide==="on" ? "Depth of the well around each "+(p.dim==="3" ? "sphere":"disc"):"Needs collisions, or points would clump together"}),
@@ -3794,7 +3818,7 @@ const mixing = define({
   guide:`<h2>Gibbs paradox</h2><p>Think of equal-temperature ideal gases with equal molecular mass. If both chambers are filled they start at equal pressure and number density. Left volume fraction x then equals the fraction of all particles initially on the left. At fixed temperature each distinct species gains NᵢkB ln(V/Vᵢ) when it spreads from Vᵢ into the full volume V.</p>
     <p>In a vacuum experiment only the left gas expands. With identical gases the one species has occupied the entire box from the start. Assigning colours according to origin would predict a spurious mixing entropy. The bulk formula neglects finite-size corrections from initially fixed counts.</p>
     <h3>Following the particles</h3><p>The box has unit width and half that height. In 3D it is also half as deep. Point particles have independent Gaussian velocity components and bounce elastically. A crossing is the time to travel one width at the root-mean-square speed along one axis. By default the particles do not interact, and their individual speeds stay constant.</p>
-    <h3>Collisions and attraction</h3><p>With collisions on, the particles are hard discs, or spheres in 3D, that together fill 5% of the box, and they are drawn to scale. Their volume plays the part of b in the van der Waals equation. In free expansion it adds to the entropy gain, since they leave each other more room. Energy is conserved, and without attraction the temperature cannot change.</p>
+    <h3>Collisions and attraction</h3><p>With collisions on, the particles are hard discs, or spheres in 3D, drawn to scale. At the usual size they fill 5% of the box together. Particle size changes their radius, up to what still finds room on the crowded side at the start. Their volume plays the part of b in the van der Waals equation. In free expansion it adds to the entropy gain, since they leave each other more room. Energy is conserved, and without attraction the temperature cannot change.</p>
     <p>Attraction adds a square well out to 1.5 diameters, with a depth in units of kB times the initial temperature. It plays the part of a. Spreading out breaks bonds, which takes energy from the motion, so a free expansion now cools the gas. Each side settles behind the partition before the clock starts. Collisions also slow the mixing, and more so for many small particles.</p>
     <p>The entropy of an ideal gas depends only on the volume ratio, so 2D and 3D have the same gain. The corrections for volume and attraction differ. In 3D turn the box by dragging it, or with the arrow keys.</p>
     <p>Above 500 particles the box is drawn as a fine cloud. When the particles outnumber the pixels, brightness shows their density.</p>
