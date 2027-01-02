@@ -55,7 +55,8 @@ function balanceRows(it) {
 }
 function summary(it) {
   const settles = balanceOf(it.params).findLast(b => b.steady), p = it.params, full = steady(it.it,1,p.throttle/100*it.it.feed,p.fuel,p.opening/100);
-  const words = settles ? `With this fuel and load it settles at ${percent(settles.n,0)} speed.${settles.n>=top ? " That is above the trip." : ""}`
+  const low = settles && balanceOf(p).findLast(b => !b.steady && b.n<settles.n);
+  const words = settles ? `With this fuel and load it settles at ${percent(settles.n,0)} speed.${low ? ` Below ${percent(low.n,0)} it slows down until it stops.` : ""}${settles.n>=top ? " That is above the trip." : ""}`
     : !full ? "With this fuel the compressor surges at full speed." : full.gives>full.takes+frictionOf(it.it,1)+loadOf(it.it,1,p.load) ? "This fuel gives more than the load takes at any speed, so it ends at the trip." : "This fuel can't keep the shaft turning with this load.";
   return `<h2>A speed to hold</h2><dl>${row("flow","Air flow",`${fixed(it.flow,1)} kg/s`)}${row("pressure","Pressure ratio",fixed(it.P/1e5,2))}${row("rpm","Shaft",`${Math.round(it.rpm).toLocaleString("en-GB").replace(/,/g," ")} rpm`)}</dl><p>${words}</p>`;
 }
@@ -64,8 +65,8 @@ function summary(it) {
 function historyChart({ going:it, span, seconds }) {
   const settles = balanceOf(it.params).findLast(b => b.steady), rows = it.history.map(([s,n,T,blades]) => [s,100*n,T,Math.min(T,2600),blades]);
   return timeChart({ name:"turbine-history", title:`${percent(it.n)} speed`, rows, span, seconds, along:"Time (s)",
-    upper:{ name:"Speed (%)", least:100, whole:20, marks:[{ at:100*top, words:"Trip", firm:false, name:"trip-speed" },...(settles && settles.n<top ? [{ at:100*settles.n, words:"Settles here", firm:true, name:"top-speed" }] : [])], lines:[{ of:1, tone:hot, name:"speed-line" }] },
-    lower:{ name:"K", least:1600, marks:[{ at:it.params.blades, words:"Blades melt", firm:false, name:"melts" }], lines:[{ of:3, tone:hot, name:"gas-line" },{ of:4, tone:cool, name:"blade-line", dashed:true }] } });
+    upper:{ name:"Speed (%)", least:100, whole:20, marks:[{ at:100*top, words:"Trip", first:true, firm:false, name:"trip-speed" },...(settles && settles.n<top ? [{ at:100*settles.n, words:"Settles here", below:true, firm:true, name:"top-speed" }] : [])], lines:[{ of:1, tone:hot, name:"speed-line" }] },
+    lower:{ name:"K", least:1600, marks:[{ at:it.params.blades, words:"Blades melt", first:true, firm:false, name:"melts" }], lines:[{ of:3, tone:hot, name:"gas-line" },{ of:4, tone:cool, name:"blade-line", dashed:true }] } });
 }
 
 // The compressor map: pressure against flow at each speed. The running point leaves a trail,
@@ -79,7 +80,7 @@ function mapOf(p) {
 }
 function compressorChart({ going:it }) {
   const { speeds, edge:limit } = mapOf(it.params), wide = 14, high = nice(1.02*Math.max(...speeds.flatMap(s => s.points.map(p => p[1])))-1)+1;
-  const x = m => left+(edge-left)*Math.max(-.15,Math.min(wide,m)+.6)/(wide+.6), y = r => 254-208*Math.max(-.05,Math.min(1.03,(r-1)/(high-1))), on = ([m,r]) => [x(m),y(r)];
+  const x = m => left+(edge-left)*Math.max(-1,Math.min(wide,m)+2)/(wide+2), y = r => 254-208*Math.max(-.05,Math.min(1.03,(r-1)/(high-1))), on = ([m,r]) => [x(m),y(r)];
   const now = it.seconds, trail = it.history.filter(r => r[0]>now-4).map(r => on([r[5],r[6]])), margin = marginOf(it);
   return `<g class="compressor-map"><defs><clipPath id="map-area"><path d="M${left} 42H${edge}V258H${left}Z"/></clipPath></defs>${head(it.surging ? "Surging" : margin===null ? "At rest" : `${percent(margin,0)} from surge`,`${fixed(it.flow,1)} kg/s`)}
     <g stroke="${grid}">${steps(0,wide,7).map(m => `<path d="M${fmt(x(m))} 46V254"/>`).join("")}${steps(1,high,4).map(r => `<path d="M${left} ${fmt(y(r))}H${edge}"/>`).join("")}</g>

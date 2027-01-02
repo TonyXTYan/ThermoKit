@@ -71,7 +71,7 @@ function diagram(path, plot, last, overlay, kept) {
   const book = overlay ? textbook(path.ideal ? {...path, vMin:path.ideal.vMin, vMax:path.ideal.vMax} : path) : null;
   const way = Array.from({length:49}, (_, i) => path.vMin+(path.vMax-path.vMin)*i/48), perfect = book ? [...way.map(v => ({ v, P:book.P(path.hot,v) })),...way.toReversed().map(v => ({ v, P:book.P(path.cold,v) }))] : [];
   const ghost = kept ? Array.from({length:kept.kinds.length*64+1}, (_, i) => kept.at(i/64)) : [];
-  const all = legs.flat().concat(path.dome ?? [],ideal,path.ideal ? whole : [],perfect,ghost);
+  const all = legs.flat().concat(path.dome ?? [],ideal,path.ideal ? whole : [],perfect,ghost,path.reach ?? []);
   const x = axis(all.map(horizontal), left, right);
   const y = axis(all.map(vertical), base, top, ph);
   const point = state => [x.position(horizontal(state)), y.position(vertical(state))];

@@ -81,6 +81,7 @@ export function balance(params) {
 export const columns = ["seconds","speed","gas","blades","power","flow","ratio"];
 export class TurbineRun {
   #drawn = null;
+  #full = null;
   constructor(params) { this.end = 4; this.params = params; this.restart(); }
   restart() {
     this.#drawn = null;
@@ -103,6 +104,11 @@ export class TurbineRun {
   get feed() { return this.lit && !this.melted && !this.tripped ? this.params.throttle/100*this.it.feed : 0; }
   get rpm() { return this.n*designSpin*30/Math.PI; }
   get surging() { return this.surges.length>0 && this.seconds-this.surges.at(-1)<1.2; }
+  // The corners of the loop at full speed.
+  get reach() {
+    const { it, params } = this, T4 = hottest-it.gross/cp;
+    return this.#full ??= loop({ T2:it.T2, T3:Math.max(hottest,params.blades), T4, ratio:it.ratio, fuel:params.fuel, compressor:params.compressor, turbine:params.turbine }).states;
+  }
   // Nothing turns and nothing burns.
   get idle() { return this.n<1e-4 && !this.starting && !this.feed && Math.abs(this.blades-T0)<1; }
   #look(n = this.n, flow = this.flow, P = this.P) {
@@ -162,6 +168,7 @@ export class TurbineRun {
     this.#drawn = null;
     if (changed.includes("begin")) { this.restart(); return true; }
     this.it = built(params);
+    this.#full = null;
     this.now = this.#look();
     return true;
   }
@@ -172,9 +179,11 @@ export class TurbineRun {
     const { t, now, params } = this, leg = Math.min(3,Math.floor(t));
     this.#drawn ??= (() => {
       const T2 = T0+Math.max(0,now.c)/cp, most = (T2/T0)**(1/k), ratio = Math.max(1,Math.min(most,this.P/P0));
-      const T4 = Math.max(T0*(ratio>1 ? .5 : 1),now.T-Math.max(0,now.work)/cp);
+      const T4 = Math.max(now.T*ratio**-k,now.T-Math.max(0,now.work)/cp);
       return loop({ T2, T3:now.T, T4, ratio, fuel:params.fuel, compressor:params.compressor, turbine:params.turbine });
     })();
+    // The plots keep the axes of the machine at full speed, so that nothing jumps.
+    this.#drawn.reach ??= this.reach;
     return { path:this.#drawn, t, leg, kind:this.#drawn.kinds[leg], gas:this.#drawn.at(t), crankTime:null, going:this };
   }
 }
