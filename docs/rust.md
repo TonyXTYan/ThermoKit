@@ -144,6 +144,7 @@ pressure unit is kPa or N/m, so pressure times size is always in J.
 | 38 | Gap (K), T (K, can be negative) | A mole of a two-state paramagnet: energy (J/mol), heat capacity and entropy (J/(mol K)) |
 | 39 | TA, TB (K), masses of an atom of A and B, number of hits, packet (zJ) | Mean heat from A to B in a head-on hit (zJ), the chance that so many together carry heat from B to A, and the factor by which a packet from A to B changes the number of arrangements |
 | 40 | Engine (0 Stirling, 1 Otto, 2 Diesel, 3 Brayton), hot and cold T, machine quality (%), its own setting (heat recovery in %, compression ratio or pressure ratio) | One engine of the race: heat and work (kJ/kg), efficiency |
+| 41 | Flight Mach number, heat (kJ/kg of air), inlet recovery without shocks (%), drag area over inlet area | A ramjet in level flight: thrust (N), drag (N), share of the total pressure after the inlet |
 
 Flags are 0 or 1. The alternative to diesel is Otto in model 4 and petrol
 in model 5. The alternative to hydrogen is methane. Routing 0, 1 and 2
@@ -195,8 +196,8 @@ of a and b are J times size per mol² and size per mol respectively.
   bisection in superheated vapour. The JavaScript and Rust implementations
   share the data source. [Native tests](../rust/tests/numerics.rs) also
   use six direct CoolProp flash examples independent of the tabulation.
-- The [checker](../tools/check-rust.mjs) runs 193 [reference cases](../oracle/models.csv)
-  across all 40 calculations in native Rust, scalar WebAssembly and the
+- The [checker](../tools/check-rust.mjs) runs 197 [reference cases](../oracle/models.csv)
+  across all 41 calculations in native Rust, scalar WebAssembly and the
   SIMD128 build. It reports each build's maximum scaled error separately.
   These cases check the numerical models. The [lattice sweeps](#lattice-sweeps)
   exercise the vectorised loop. JavaScript and scalar WebAssembly

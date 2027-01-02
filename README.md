@@ -738,12 +738,19 @@ The definition of stagnation enthalpy gives `cₚTₜ = cₚT + k`. Substituting
 `Pₜ/P = (Tₜ/T)^(7/2)`.
 
 The diffuser retains the chosen fraction of total pressure and slows air
-to an illustrative Mach 0.2. The burner adds heat at fixed pressure and
-Mach number. An isentropic nozzle returns the air to ambient pressure.
+to an illustrative Mach 0.2. The burner adds heat at that
+Mach number. The air speeds up as it gets hotter, so its pressure falls:
+`dP = −ρu du` gives `Pₜ ∝ Tₜ^(−γM²/2)`, a loss of 2.6% at the first settings.
+An isentropic nozzle returns the air to ambient pressure.
 With fuel mass neglected and pressures matched,
 [specific thrust](https://www.grc.nasa.gov/www/k-12/airplane/ramth.html)
 is the exit speed minus the flight speed. Turning off the burner recovers
 zero thrust at perfect pressure recovery and drag for a lossy inlet.
+
+**Fly** gives the engine a mass and a drag. Too slow, and drag wins. Above that speed it
+gains speed until thrust equals drag again. Hold **Booster** or **Air brake**, cut the
+flame, or turn up the heat until the burner wall gives way. See
+[how it flies](docs/propulsion-designs.md#a-ramjet-that-flies).
 The model omits shock structure, real duct geometry and starting.
 
 ### Staged-combustion rocket

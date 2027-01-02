@@ -178,10 +178,25 @@ def _ramjet(mach, heat, recovery, *_):
     # recover exit Mach from the velocity and the local speed of sound.
     speed = mach*s.sqrt(1000*GAMMA*R_AIR*300)
     h0 = 300*CP_AIR + speed**2/2000
-    pressure_ratio = (h0/(300*CP_AIR))**(CP_AIR/R_AIR) * recovery/100
+    # Heating at Mach 0.2 costs total pressure, as Pt ~ Tt^(-gamma M^2/2).
+    heating = ((h0+heat)/h0)**(-GAMMA*s.Rational(1, 25)/2)
+    pressure_ratio = (h0/(300*CP_AIR))**(CP_AIR/R_AIR) * recovery/100 * heating
     temp = (h0+heat)/CP_AIR * pressure_ratio**(-R_AIR/CP_AIR)
     exit_speed = s.sqrt(2000*(h0+heat-CP_AIR*temp))
     return exit_speed/s.sqrt(1000*GAMMA*R_AIR*temp), temp, exit_speed-speed
+
+
+def _flight(mach, heat, recovery, drag, *_):
+    # A ramjet with an inlet of 0.1 m^2 in air of 300 K and 100 kPa, whose nozzle
+    # suits the flow. The shocks follow MIL-E-5008B above Mach 1.
+    shock = 1 - s.Rational(3, 40)*(mach-1)**s.Rational(27, 20) if mach > 1 else 1
+    kept = recovery/100*shock
+    speed = mach*s.sqrt(1000*GAMMA*R_AIR*300)
+    h0 = 300*CP_AIR + speed**2/2000
+    pressure_ratio = (h0/(300*CP_AIR))**(CP_AIR/R_AIR)*kept*((h0+heat)/h0)**(-GAMMA/50)
+    exit_speed = s.sqrt(2000*(h0+heat)*(1 - pressure_ratio**(-R_AIR/CP_AIR)))
+    flow = 100/(R_AIR*300)*speed/10
+    return flow*(exit_speed-speed), flow*speed*drag/2, kept
 
 
 def _staged(variant, crossfeed, feed, *_):
@@ -552,6 +567,7 @@ MODELS = {
     36: _contact_in_time, 37: _body,
     38: _spins, 39: _hits,
     40: _race,
+    41: _flight,
 }
 
 

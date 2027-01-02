@@ -1670,6 +1670,20 @@ with sync_playwright() as playwright:
     assert page.is_visible(".burner-core") and page.get_attribute("#stage", "data-view") == "flat"
     toggle_projection(page)
 
+    # A ramjet that flies has its own plots and buttons, and gives them back.
+    page.goto(address + "#ramjet?play=off&mode=fly")
+    page.wait_for_selector("#actions [value=boost], #actions button", state="attached")
+    assert page.is_visible("#history-view") and page.locator("#chart .flight-history").count() == 1
+    page.click("#forces-view")
+    assert page.locator("#chart .flight-forces").count() == 1
+    page.click("#envelope-view")
+    assert page.locator("#chart .flight-map").count() == 1
+    page.click("#lost-view")
+    assert page.is_visible("#chart")
+    page.goto(address + "#ramjet?play=off")
+    page.wait_for_selector("#stage .ramjet", state="attached")
+    assert page.is_hidden("#history-view")
+
     # The burner, air-breathing ramjet and staged rocket are different experiments.
     select_lab(page, "ramjet")
     assert page.is_visible(".ramjet") and page.is_visible(".ramjet-chart")

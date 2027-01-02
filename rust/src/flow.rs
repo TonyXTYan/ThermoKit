@@ -48,7 +48,8 @@ pub fn brayton(ratio: f64, compressor: f64, turbine: f64, fuel: Fuel, excess: f6
     finite([heat, work, work / heat])
 }
 
-/// Matched ramjet nozzle, negligible fuel mass. Heat in kJ/kg air, pressure
+/// Matched ramjet nozzle, negligible fuel mass. The burner keeps Mach 0.2, so
+/// heating costs total pressure. Heat in kJ/kg air, pressure
 /// recovery in %. Return exit Mach, exit static T (K), specific thrust (m/s).
 pub fn ramjet(mach: f64, heat: f64, recovery: f64) -> Output {
     require(
@@ -56,9 +57,11 @@ pub fn ramjet(mach: f64, heat: f64, recovery: f64) -> Output {
         "outside ramjet limits",
     )?;
     let tau = 1.0 + mach * mach / 5.0;
-    // The pressure recovery multiplies Pt/P, so its power R/cp multiplies Tt/T.
-    let exit_tau = tau * (recovery / 100.0).powf(AIR_R / AIR_CP);
-    let m_exit = if recovery == 100.0 {
+    // At a fixed Mach number M, dP = -rho u du gives Pt ~ Tt^(-gamma M^2/2).
+    let heated = (1.0 + heat / (AIR_CP * 300.0 * tau)).powf(-1.4 * 0.2 * 0.2 / 2.0);
+    // What is left of Pt multiplies Pt/P, so its power R/cp multiplies Tt/T.
+    let exit_tau = tau * (recovery / 100.0 * heated).powf(AIR_R / AIR_CP);
+    let m_exit = if recovery == 100.0 && heat == 0.0 {
         mach
     } else {
         (5.0 * (exit_tau - 1.0)).sqrt()
@@ -66,6 +69,34 @@ pub fn ramjet(mach: f64, heat: f64, recovery: f64) -> Output {
     let t_exit = 300.0 * (tau / exit_tau) + heat / (AIR_CP * exit_tau);
     let sound = |t: f64| (1000.0 * 1.4 * AIR_R * t).sqrt();
     finite([m_exit, t_exit, m_exit * sound(t_exit) - mach * sound(300.0)])
+}
+
+/// A ramjet that flies level in air of 300 K and 100 kPa, with an inlet of 0.1 m² and
+/// a nozzle that suits the flow. Heat in kJ/kg air, pressure recovery in % without the
+/// shocks, drag area over inlet area. Return thrust (N), drag (N) and the share of the
+/// total pressure that the inlet keeps. The shocks follow MIL-E-5008B above Mach 1.
+pub fn ramjet_flight(mach: f64, heat: f64, recovery: f64, drag: f64) -> Output {
+    require(
+        bounded(mach, 0.3, 5.0)
+            && bounded(heat, 0.0, 1200.0)
+            && bounded(recovery, 80.0, 100.0)
+            && bounded(drag, 0.0, 3.0),
+        "outside ramjet flight limits",
+    )?;
+    let shock = if mach > 1.0 {
+        1.0 - 0.075 * (mach - 1.0).powf(1.35)
+    } else {
+        1.0
+    };
+    let kept = recovery / 100.0 * shock;
+    let tau = 1.0 + mach * mach / 5.0;
+    let rise = 1.0 + heat / (AIR_CP * 300.0 * tau);
+    let exit_tau = tau * (kept * rise.powf(-0.028)).powf(AIR_R / AIR_CP);
+    require(exit_tau > 1.0, "too slow for the air to leave")?;
+    let exit = (2000.0 * AIR_CP * 300.0 * tau * rise * (1.0 - 1.0 / exit_tau)).sqrt();
+    let speed = mach * (1400.0 * AIR_R * 300.0).sqrt();
+    let air = 100.0 / (AIR_R * 300.0) * speed * 0.1;
+    finite([air * (exit - speed), air * speed * drag / 2.0, kept])
 }
 
 #[derive(Clone, Copy)]

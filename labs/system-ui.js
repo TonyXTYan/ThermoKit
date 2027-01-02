@@ -40,7 +40,8 @@ function stirlingMath(path, s, plot, which = "f") {
     substitution:`<span>∮ <var>P</var> d<var>V</var></span> <strong>≈ ${work} this turn</strong>` };
 }
 
-export function systemMath(demo, { path, gas: s, t, potential }, params, plot) {
+export function systemMath(demo, { path, gas: s, t, potential, going }, params, plot) {
+  if (going) return demo.running.math(going);
   if (demo.name === "race") return raceMath({ path });
   if (demo.name === "four-stroke") {
     const signed = value => value<0 ? "("+fixed(value)+")" : fixed(value);
@@ -160,7 +161,8 @@ export function systemMath(demo, { path, gas: s, t, potential }, params, plot) {
   };
 }
 
-export function balance(demo, { path, gas: s, t }) {
+export function balance(demo, { path, gas: s, t, going }) {
+  if (going) return demo.running.balanceRows(going);
   if (demo.name === "race") return raceBalance({ path },row);
   if (demo.name === "four-stroke") return {
     heading: "Cylinder energy", law: "ΔU = Q + Hₙₑₜ − W",
@@ -230,7 +232,8 @@ export function balance(demo, { path, gas: s, t }) {
 
 // The sum reaches one where the last of the charge lights by itself. See js/knock.js.
 const knocks = path => { const { sum, at } = knock(path); return at===null ? `None · ${Math.round(100*sum)}% of the way` : `Yes, at ${Math.round(at)}°`; };
-export function systemSummary(demo, { path, t }) {
+export function systemSummary(demo, { path, t, going }) {
+  if (going) return demo.running.summary(going);
   if (demo.name === "race") return raceSummary(path);
   if (demo.name === "four-stroke") {
     const fuel = path.diesel ? "Diesel" : "Petrol";
@@ -337,7 +340,7 @@ export const systemGuides = {
     <p>Follow a kilogram of air in the engine frame. Enthalpy h = cₚT and kinetic energy k = u²/2000 are in kJ/kg when u is in m/s. The change in their sum equals heat added. The blue band shows kinetic energy above the orange enthalpy band.</p>
     <h3>Static and total pressure</h3>
     <p>Air enters at 300 K and 100 kPa. With γ = 1.4 and cₚ = 1.0045 kJ/(kg·K), the total temperature ratio Tₜ/T = 1 + M²/5 and the total pressure ratio Pₜ/P = (Tₜ/T)<sup>3.5</sup>. Recovery is the fraction of inlet total pressure retained after diffusion. Static pressure rises as the air slows even if total pressure falls.</p>
-    <p>The diffuser slows air to Mach 0.2. Heat is added at constant pressure and Mach number. An ideal nozzle expands to ambient pressure. Neglecting fuel mass, thrust per unit air flow is exit speed minus flight speed. One m/s is one newton per kg/s. A negative result means drag.</p>
+    <p>The diffuser slows air to Mach 0.2. Heat is added at that Mach number. The hotter air moves faster, and that takes a little pressure: Pₜ falls as Tₜ<sup>−γM²/2</sup>. An ideal nozzle expands to ambient pressure. Neglecting fuel mass, thrust per unit air flow is exit speed minus flight speed. One m/s is one newton per kg/s. A negative result means drag.</p>
     <p>This air-standard model assumes constant heat capacity. It omits shocks, real inlet and burner geometry, fuel chemistry and starting. The marker follows the same air as the chart. Select Pressure or Energy to compare the bars below the engine with the chart. The diagram interpolates between stations and the playback rate is illustrative.</p>`,
   stirling: `<h3>Gamma engine</h3>
     <p>The flame heats the left end of the long cylinder. A displacer shuttles sealed air to the cool end and back. The air slips through the gap round it. One straight pipe joins the cool end to the smaller power cylinder, and its piston changes the total volume. Both rods end on the hub of the wheel. Their separate crankpins keep the displacer ahead of the power piston. Drag the flywheel, then select Motion to compare their timing. Flat looks straight along the shaft, so each part stands where it does in the other views.</p>

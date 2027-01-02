@@ -1,3 +1,5 @@
+import { flightCharts } from "./ramjet-flight.js";
+
 const ink = "var(--ink)", soft = "var(--soft)", line = "var(--line)";
 const paper = "var(--paper)", metal = "var(--trough)";
 const hot = "var(--accent)", cool = "var(--blue)";
@@ -57,7 +59,7 @@ const x = t => left + t * (right - left) / 4;
 function scale(path, pressure) {
   const s = path.states[pressure ? 0 : 3];
   const limit = pressure ? s.Pt : s.h + s.ke;
-  const step = [25, 50, 100, 200, 250, 400, 500, 1000, 2000, 2500, 4000].find(n => limit / n <= 6);
+  const step = [25, 50, 100, 200, 250, 400, 500, 1000, 2000, 2500, 4000, 5000, 10000].find(n => limit / n <= 6);
   return Array.from({ length: Math.ceil(limit / step) + 1 }, (_, i) => i * step);
 }
 
@@ -81,7 +83,12 @@ function diagram(path, pressure) {
   return { backdrop, lowY: s => y(lower(s)), highY: s => y(upper(s)) };
 }
 
-export function ramjetChart({ path, gas, t }, plot) {
+// How brightly the burner wall glows, from 0 to 1.
+export const glowOf = it => it.burnt ? 1 : Math.max(0,Math.min(1,(it.liner-1000)/(it.params.liner-1000)));
+
+export function ramjetChart(frame, plot) {
+  const { path, gas, t, going } = frame;
+  if (going && flightCharts[plot]) return flightCharts[plot](frame);
   const pressure = plot === "pressure";
   if (!diagrams.has(path)) diagrams.set(path, {});
   const cache = diagrams.get(path);

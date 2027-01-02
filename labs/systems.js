@@ -17,6 +17,8 @@ import { staged } from "../js/staged.js";
 import { ramjet } from "../js/ramjet.js";
 import { rocketChart } from "./routing.js";
 import { ramjetChart } from "./ramjet.js";
+import { RamjetFlight } from "../js/ramjet-flight.js";
+import { ramjetFlight } from "./ramjet-flight.js";
 import { brayton } from "../js/brayton.js";
 import { rankine, refrigeration } from "../js/fluids.js";
 import { race, engineNames } from "../js/race.js";
@@ -27,6 +29,7 @@ import { processPlot } from "./process-plot.js";
 import { energyPlot } from "./energy-plot.js";
 
 const control = (label, min, max, step, initial, unit) => range(label, [min,max,step], initial, {unit});
+const flies = p => p.mode==="fly", standing = p => !flies(p);
 const fuel = choice("Fuel", [["methane","Methane · CH₄"],["hydrogen","Hydrogen · H₂"]], "methane");
 const excess = control("Air ratio λ", 2.5, 4.5, .05, 3.2, "×");
 const ratio = control("Pressure ratio", 2, 25, .5, 10, "×");
@@ -131,10 +134,18 @@ export const systems = [
     phases: ["Flight", "Diffuser", "Burner", "Nozzle"], plots: ["energy", "pressure", "ts", "potential", "lost"],
     calculate: ramjet, pictures: { chart: ramjetChart },
     params: {
-      mach: control("Flight Mach number", 1, 4, .1, 2, ""),
+      mode: choice("Engine", [["parcel","One parcel"],["fly","Fly"]], "parcel"),
+      mach: range("Flight Mach number", [1,4,.1], 2, { unit:"", when:standing }),
       heat: control("Burner heat", 0, 1200, 25, 800, "kJ/kg"),
       recovery: control("Inlet pressure recovery", 80, 100, 1, 95, "%"),
+      release: range("Release Mach number", [.2,4,.05], .7, { unit:"", when:flies }),
+      drag: range("Drag area / inlet area", [.1,1.5,.05], .7, { unit:"", when:flies }),
+      mass: range("Mass", [100,1000,25], 250, { unit:"kg", when:flies }),
+      nozzle: choice("Nozzle throat", [["adjusts","Adjusts"],["fixed","Fixed"]], "adjusts", { when:flies }),
+      throat: range("Throat area / inlet area", [.3,1.5,.05], .8, { unit:"", when:p => flies(p) && p.nozzle==="fixed" }),
+      liner: range("Burner wall limit", [1400,2600,50], 2200, { unit:"K", when:flies }),
     },
+    buttons: true, run: p => flies(p) && new RamjetFlight(p), running: ramjetFlight,
     prompt: "Turn off the burner. Raise pressure recovery to 100%. What happens to the difference between flight and exhaust speeds?",
   },
   {

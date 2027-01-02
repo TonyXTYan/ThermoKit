@@ -105,6 +105,7 @@ Do[
     out[[1]] If[fuel == 1, 1, 4032/16043]],
   {fuel,0,1}];
 zero["Ramjet stagnation enthalpy", 7 r t (m^2/5)/2 - 1400 r t m^2/2000];
+zero["Ramjet at a constant speed", rho u a (u (1+k/2)-u) - rho u^2 k a/2];
 Do[
   out = ThermoKit`LabResult[10,{variant,split,feed}];
   zero["Rocket total heat", out[[2]]+out[[3]]-feed 802292/80000],
@@ -221,7 +222,7 @@ If[!ListQ[rows] || Length[rows] < 2 || First[rows] =!=
 cases = Map[decimal, Rest[rows], {2}];
 If[!FreeQ[cases,$Failed] || !And @@ (Length[#] == 11 & /@ cases),
   Print["Invalid numeric fields"]; Quit[1]];
-check["Reference coverage", Union[First /@ cases] === Range[40]];
+check["Reference coverage", Union[First /@ cases] === Range[41]];
 check["Invalid flags", ThermoKit`LabResult[8,{3/2,4}] === $Failed];
 tested = 0;
 (* Mathics counts the steps of every row against one limit, and the engines take many. *)
@@ -237,6 +238,6 @@ Do[
     And @@ MapThread[Abs[#1-#2] <= tol Max[1,Abs[#2]] &, {result,reference}]];
   tested++,
   {row,cases}];
-check["All checks completed", proofs == 82 && tested == Length[cases]];
+check["All checks completed", proofs == 83 && tested == Length[cases]];
 Print[proofs, " identities, ", tested, " reference cases, ", failures, " failures"];
 Quit[If[failures == 0, 0, 1]];

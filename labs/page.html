@@ -147,6 +147,9 @@
       <button id="size-view" value="size" aria-controls="plot" title="Efficiency against work from each kilogram" hidden>Size</button>
       <button id="potential-view" value="potential" aria-controls="plot" title="An energy of the gas or fluid against its entropy" hidden>Energy–S</button>
       <button id="lost-view" value="lost" aria-controls="plot" title="Where the machine makes entropy, and the work that costs" hidden>Lost work</button>
+      <button id="history-view" value="history" aria-controls="plot" title="Speed and forces against time" hidden>Time</button>
+      <button id="forces-view" value="forces" aria-controls="plot" title="Thrust and drag at every speed" hidden>Forces</button>
+      <button id="envelope-view" value="envelope" aria-controls="plot" title="Where the engine gains speed" hidden>Map</button>
       <button id="strokes-view" value="strokes" aria-controls="plot" hidden>Motion</button>
       <button id="wheel-view" value="flywheel" aria-controls="plot" hidden>Flywheel</button>
       <button id="torque-view" value="torque" aria-controls="plot" hidden>Torque</button>
@@ -266,6 +269,7 @@
           <button id="rotate" aria-pressed="false" title="Drag to rotate the view">Rotate</button>
           <i class="line-end" aria-hidden="true"></i><span id="kicker" hidden><button id="push-wheel" title="Flick the wheel">Kick</button><span id="kick-hint" class="hint" role="status" hidden><span></span><button type="button" aria-label="Hide this hint">×</button></span></span><button id="stop-wheel" hidden title="Hold the wheel until it stands still">Stop</button><button id="settle" hidden title="Go on to the speed that the engine keeps">Steady speed</button>
         </div>
+        <div id="actions" role="group" aria-label="What to do with the engine" hidden></div>
         <div id="drive" role="group" aria-label="Stirling mechanism" hidden>
           <button value="gamma">Gamma crank</button><button value="pancake">Pancake</button><button value="syringes">Syringes</button><button value="wheel">Ideal cams</button><button value="pistons">Pistons only</button>
         </div>

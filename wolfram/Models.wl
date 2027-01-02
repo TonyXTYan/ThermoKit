@@ -127,11 +127,27 @@ turbine[ratio_, compressor_, efficiency_, hydrogen_, excess_] :=
 ]
 
 jet[mach_,heat_,recovery_] := Module[{total, temp, exit, speed},
-  total = (1+mach^2/5) recovery^(2/7)/100^(2/7);
+  (* Heating at Mach 1/5 costs total pressure, as Pt ~ Tt^(-7/250). *)
+  (* The base goes in as a number, because an exact one overflows in Mathics. *)
+  total = (1+mach^2/5) recovery^(2/7)/100^(2/7) N[1+heat/(300 cp (1+mach^2/5)),40]^(-1/125);
   temp = (300 (1+mach^2/5)+heat/cp)/total;
   exit = Sqrt[5 (total-1)];
   speed = Sqrt[1400 airR] (exit Sqrt[temp] - mach Sqrt[300]);
   {exit,temp,speed}
+]
+
+(* A ramjet in flight: an inlet of 1/10 m^2 in air of 300 K and 100 kPa, with a nozzle
+   that suits the flow. The shocks follow MIL-E-5008B above Mach 1. Thrust and drag in N,
+   and the share of the total pressure that the inlet keeps. *)
+flight[mach_,heat_,recovery_,drag_] := Module[{kept,tau,ratio,hot,exit,u,flow},
+  kept = recovery/100 If[TrueQ[mach > 1], 1-3/40 N[mach-1,40]^(27/20), 1];
+  tau = N[1+mach^2/5,40];
+  ratio = tau kept^(2/7) (1+heat/(300 cp tau))^(-1/125);
+  hot = 300 tau+heat/cp;
+  exit = Sqrt[2000 cp hot (1-1/ratio)];
+  u = mach Sqrt[420000 airR];
+  flow = 100/(300 airR) u/10;
+  {flow (exit-u), flow u drag/2, kept}
 ]
 
 rocket[variant_,crossfeed_,feed_] := Module[{split,through,pre,total},
@@ -482,12 +498,12 @@ leakyStroke[start_,size_,last_,seconds_,conductance_,room_,dim_] := Module[{cv,p
   heat = seconds conductance (room-level-(start-level) (1-Exp[-x])/x);
   {end, heat, heat-cv (end-start)}];
 LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
-  If[id < 1 || id > 40, Return[$Failed]];
+  If[id < 1 || id > 41, Return[$Failed]];
   (* The original five-argument contact model is three-dimensional. *)
   If[id == 15 && Length[input] == 5, Return[LabResult[15,Append[input,3]]]];
   If[id == 15 && Length[input] == 7 && Take[input,-2] == {0,0},
     Return[LabResult[15,Take[input,5]]]];
-  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,6,7,7,3,2,6,5}[[id]]},
+  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,6,7,7,3,2,6,5,4}[[id]]},
     If[Length[input] < n || Length[input] > 7 ||
        !And @@ (TrueQ[# == 0] & /@ Drop[input,n]), Return[$Failed]]];
   {a,b,c,d,e,f,g} = PadRight[input,7];
@@ -522,6 +538,7 @@ LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
     36, contactInTime[a,b,c,d,e,f,g], 37, body[a,b,c],
     38, magnets[a,b], 39, hits[a,b,c,d,e,f],
     40, If[MemberQ[{0,1,2,3},a], raceEngine[a,b,c,d,e], $Failed],
+    41, flight[a,b,c,d],
     _, $Failed]
 ]
 End[]
