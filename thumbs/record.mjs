@@ -31,7 +31,7 @@ function again(name, { pace, end, hold = 0, time = frames[name].time, more = {} 
 const round = (name, seconds = 6) => ({ seconds, at: (s) => ({ ...frames[name], time: (frames[name].time + 4 * s / seconds) % 4 }) });
 /** The same for a machine whose flywheel turns unevenly: the lab works out how far it gets in each moment. */
 function turning(name, seconds = 5) {
-  const run = new Run(labs.find((lab) => lab.name === name), {}, { seed: 42 }), times = [frames[name].time];
+  const { time, ...params } = frames[name], run = new Run(labs.find((lab) => lab.name === name), params, { seed: 42 }), times = [time];
   for (let gone = 0; gone < 4;) {
     run.seek(times.at(-1));
     const next = run.frame.crankTime(run.t, 1 / 200) % 4;
