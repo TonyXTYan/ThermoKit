@@ -52,15 +52,6 @@ theorem no_transfer [IsCharP K 0] {m w k₁ k₂ cross : K} (first : m ≠ 0) (s
   subst average
   constructor <;> intro h <;> grind
 
-/-- Heat in a head-on hit is exponential both ways, with the means p forward and q back. Their
-difference is the mean heat and their product follows from the spread. Then a heat Q is less likely
-backwards than forwards by the exponential of Q times this difference in 1/kT. -/
-theorem backward_heat {a b s p q : K} (hot : a ≠ 0) (cold : b ≠ 0) (first : p ≠ 0) (second : q ≠ 0)
-    (mean : p-q = s*(a-b)) (spread : p*q = s*(a*b)) : 1/q - 1/p = 1/b - 1/a := by grind
-
-/-- A tool at the temperature t brings a body at a closer by a part f of the difference. -/
-theorem tool_gap {a t f : K} : (a+(t-a)*f) - t = (1-f)*(a-t) := by grind
-
 variable [LE K] [LT K] [Std.IsLinearOrder K] [Std.LawfulOrderLT K] [OrderedRing K]
 
 /-- Heat that flows through a link with conductance g takes entropy from one body and
@@ -73,6 +64,25 @@ theorem entropy_made {ta tb g : K} (left : 0 < ta) (right : 0 < tb) (link : 0 < 
   have same : 2*g*(2*g)*(ta-tb)/(2*g+2*g) = g*(ta-tb) := by grind
   rw [same] at slope
   exact slope
+
+end Temperature
+end ThermoKit
+
+/-! ## Heat by hand, single hits and magnets -/
+namespace ThermoKit
+variable {K : Type} [Field K]
+namespace Temperature
+
+/-- Heat in a head-on hit is exponential both ways, with the means p forward and q back. Their
+difference is the mean heat and their product follows from the spread. Then a heat Q is less likely
+backwards than forwards by the exponential of Q times this difference in 1/kT. -/
+theorem backward_heat {a b s p q : K} (hot : a ≠ 0) (cold : b ≠ 0) (part : s ≠ 0) (first : p ≠ 0) (second : q ≠ 0)
+    (mean : p-q = s*(a-b)) (spread : p*q = s*(a*b)) : 1/q - 1/p = 1/b - 1/a := by grind
+
+/-- A tool at the temperature t brings a body at a closer by a part f of the difference. -/
+theorem tool_gap {a t f : K} : (a+(t-a)*f) - t = (1-f)*(a-t) := by grind
+
+variable [LE K] [LT K] [Std.IsLinearOrder K] [Std.LawfulOrderLT K] [OrderedRing K]
 
 /-- However long it is held, dry ice at t never cools a body below t. -/
 theorem tool_limit {a t f : K} (above : t ≤ a) (part : f ≤ 1) : t ≤ a+(t-a)*f := by

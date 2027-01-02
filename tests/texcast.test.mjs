@@ -183,7 +183,7 @@ test("each projected lab keeps its apparatus and readings when the camera change
         }
       }
       if (["brayton","rankine","refrigeration"].includes(name)) {
-        assert.equal(other.match(/class="stage-band"/g)?.length, 1, name);
+        assert.equal(other.match(/class="plant-unit active"/g)?.length, 1, name);
       }
     }
   }
@@ -203,10 +203,11 @@ test("flow keys follow their components when viewed from behind", () => {
   const deck=player();
   for(const [name,keys] of Object.entries({
     brayton:["Compressor","Turbine"],
-    combustion:["Inlet ·","Outlet ·"],
-    "staged-combustion":["Fuel ·","Oxygen ·"],
-    rankine:["Pump","Boiler","Condenser","Turbine"],
-    refrigeration:["Compressor","Condenser","Evaporator","Valve"],
+    combustion:["Inlet","Outlet"],
+    "staged-combustion":["Fuel","Oxygen"],
+    // The names stand in one row over the machine and one under it.
+    rankine:["Boiler","Turbine","Work out"],
+    refrigeration:["Evaporator","Valve","Condenser"],
   })) {
     for (const depth of ["on","3d"]) {
       for (const yaw of [0,180]) {
