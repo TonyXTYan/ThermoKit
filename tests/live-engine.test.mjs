@@ -514,6 +514,23 @@ test("the energy of a turn balances through kicks and other wheels, and its past
   }
 });
 
+test("a kick or a wheel that is undone by moving back leaves no energy behind", () => {
+  const key = { gamma:"inertia", pancake:"disc", syringes:"lid" };
+  const acts = drive => ({ kick:e => e.kick(60), stop:e => e.stop(), wheel:e => e.set({...e.params,[key[drive]]:lab.params[key[drive]].max},[key[drive]]) });
+  for (const drive of drives) for (const first of ["kick","wheel"]) for (const second of ["load","kick","wheel","stop"]) for (const back of [0,.4,1.2]) {
+    const e = live(drive,{push:120}), what = `${drive} ${first}, back to ${back}, ${second}`;
+    e.seek(.2);
+    acts(drive).kick(e);
+    e.seek(1.2);
+    acts(drive)[first](e);
+    e.seek(back);
+    if (second==="load") e.set({...e.params,load:30},["load"]);
+    else acts(drive)[second](e);
+    const b = e.path.budget;
+    assert.ok(Math.abs(b.work-b.friction-b.electric-b.coil-b.wheel)<=2e-3*Math.max(b.heatIn,b.friction,Math.abs(b.wheel)),`${what} ${JSON.stringify(b)}`);
+  }
+});
+
 test("another wheel near standstill brings its own energy, which is not the air's", () => {
   const off = b => b.work-b.friction-b.electric-b.coil-b.wheel;
   for (const drive of drives) {

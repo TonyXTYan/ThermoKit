@@ -3083,10 +3083,17 @@ class LiveEngine {
   }
   // Energy that a hand gives or takes at once is not the air's work. At the very start
   // of a turn it is simply what the turn starts with.
+  // The turn goes on from sample `from`. What hands did later in it, before the position
+  // was moved back, never happens then, so the list ends here.
   #jump(from, y, was) {
-    if (from) this.kicked += y[col.kinetic]-was;
+    const { given } = this;
+    this.given = Array.from({length:from+1},(_,i) => given[Math.min(i,given.length-1)]);
+    if (from) this.given[from] += y[col.kinetic]-was;
     else this.start = Float64Array.from(y);
   }
+  // The energy that hands gave the wheel in this turn: in all, and up to each sample.
+  get kicked() { return this.given.at(-1); }
+  set kicked(energy) { this.given = [energy]; }
   #speed(y) { return Math.sqrt(Math.max(0,2*y[col.kinetic]/this.engine.set.inertia))*60/turn; }
   // From rest, with the air at the temperatures of the walls. With no push it stands still.
   push() {
@@ -3203,7 +3210,8 @@ class LiveEngine {
     // What the turn did so far keeps its speeds, so the energies there become those
     // of the new wheel. That moves the start of the turn's balance too.
     if (ratio!==1 && from) {
-      this.kicked += past[0][col.kinetic]*(1-ratio);
+      const first = past[0][col.kinetic];
+      this.given = this.given.map((v,i) => v+(i<from ? (ratio-1)*(past[i][col.kinetic]-first) : (1-ratio)*first));
       past = past.map(row => { const it = Float64Array.from(row); it[col.kinetic] *= ratio; return it; });
     }
     this.#compute(from,past,y);
