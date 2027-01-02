@@ -2,7 +2,7 @@
 //
 //   bang(box, dt)            what has caught fire among `box.bangs` burns on. Rockets climb, and burst into stars
 //   light(box, i)            sets fire to a square of firework matter
-//   current(box, hot)        the current through the water between `box.poles` at `box.volts`, its heat, and the charge that has come, in `box.charge`
+//   current(box, hot)        the current through the water between `box.poles` at `box.volts`, its heat, and the charge that has come, in `box.due`
 //   seethe(box, id, its)     turns that charge into bubbles of hydrogen and oxygen in the body of water `id`. `plumb` calls it, since it knows where water can go
 //
 // A box that has none of this pays nothing for it.
@@ -123,55 +123,60 @@ export const FARADAY = 96485.33212;
  */
 export const CELL = { sigma: 20, least: 1.83, even: 1.481 };
 
-/** The potential in the water, from −½ at the minus to ½ at the plus electrode, by over-relaxation from where it was. Gives the current for each volt, in S, and where it goes in. */
+/**
+ * The potential in the water, from −½ at the minus to ½ at the plus electrode, by over-relaxation from where it was. Gives the current for each volt, in S, and where it goes in.
+ * The charge that has come waits in `box.due`, in the water at the minus electrode, until it is enough for bubbles. So each body of water has its own.
+ */
 export function current(box, hot) {
   const { N, W, mat, wet, poles, volts } = box;
   box.faces = null; box.amps = 0;
-  if (!poles.length) { box.phi = null; return; }
-  const phi = box.phi ??= new Float64Array(N);
+  if (!poles.length) { box.phi = box.due = null; return; }
+  const phi = box.phi ??= new Float64Array(N), due = box.due ??= new Float64Array(N);
   if (!(volts > CELL.least)) return;
-  const end = new Float64Array(matter.length);
+  const end = new Float64Array(matter.length), ways = [1, -1, W, -W], seen = new Uint8Array(N), faces = { minus: [], plus: [] };
   matter.forEach((it, k) => { end[k] = (it?.pole ?? 0) / 2; });
   const water = (i) => mat[i] === WATER && wet[i] && !(box.Vg[i] > 0);
-  const ways = [1, -1, W, -W], cells = [], seen = new Uint8Array(N);
-  let fresh = 0;
-  for (let i = W; i < N - W; i++) { // each body of water for itself. One that doesn't reach both electrodes carries nothing
-    if (seen[i] || !water(i)) continue;
-    const its = [i];
-    let minus = false, plus = false;
-    seen[i] = 1;
-    for (let n = 0; n < its.length; n++) for (const way of ways) {
-      const j = its[n] + way, e = end[mat[j]];
-      if (e) { if (e > 0) plus = true; else minus = true; } else if (j >= W && j < N - W && !seen[j] && water(j)) { seen[j] = 1; its.push(j); }
+  for (let i = W; i < N - W; i++) if (!seen[i] && water(i)) body(i);
+  if (box.amps > 0) box.faces = faces;
+  /** One body of water, from square `first` on. If it doesn't reach both electrodes it carries nothing. */
+  function body(first) {
+    const cells = [first];
+    let both = 0, fresh = 0;
+    seen[first] = 1;
+    for (let n = 0; n < cells.length; n++) for (const way of ways) {
+      const j = cells[n] + way, e = end[mat[j]];
+      if (e) both |= e > 0 ? 1 : 2; else if (j >= W && j < N - W && !seen[j] && water(j)) { seen[j] = 1; cells.push(j); }
     }
-    for (const a of its) { if (!(minus && plus)) phi[a] = 0; else { cells.push(a); if (phi[a] === 0) fresh++; } }
-  }
-  if (!cells.length) return;
-  for (let n = fresh > 0.2 * cells.length ? 300 : 6; n > 0; n--) for (const i of cells) {
-    let sum = 0, all = 0;
-    for (let c = 0; c < 4; c++) { const j = i + ways[c]; if (end[mat[j]]) { all += 2; sum += 2 * end[mat[j]]; } else if (mat[j] === WATER && water(j)) { all += 1; sum += phi[j]; } }
-    if (all) phi[i] += 1.75 * (sum / all - phi[i]);
-  }
-  const faces = { minus: [], plus: [] }, warm = [];
-  let minus = 0, plus = 0, whole = 0;
-  for (const i of cells) {
-    let here = 0;
-    for (let c = 0; c < 4; c++) {
-      const j = i + ways[c], e = end[mat[j]];
-      if (e) {
-        const q = 2 * (e - phi[i]), side = e > 0 ? "plus" : "minus", much = Math.max(0, e > 0 ? q : -q);
-        faces[side].push([i, much]); if (e > 0) plus += much; else minus += much;
-        here += q * (e - phi[i]);
-      } else if (mat[j] === WATER && water(j)) here += (phi[j] - phi[i]) ** 2 / 2;
+    if (both !== 3) { for (const i of cells) phi[i] = 0; return; }
+    for (const i of cells) if (phi[i] === 0) fresh++;
+    for (let n = fresh > 0.2 * cells.length ? 300 : 6; n > 0; n--) for (const i of cells) {
+      let sum = 0, all = 0;
+      for (let c = 0; c < 4; c++) { const j = i + ways[c], e = end[mat[j]]; if (e) { all += 2; sum += 2 * e; } else if (mat[j] === WATER && water(j)) { all += 1; sum += phi[j]; } }
+      if (all) phi[i] += 1.75 * (sum / all - phi[i]);
     }
-    warm.push(here); whole += here;
+    const warm = [], ins = [];
+    let minus = 0, plus = 0, whole = 0, waits = 0;
+    for (const i of cells) {
+      let here = 0;
+      for (let c = 0; c < 4; c++) {
+        const j = i + ways[c], e = end[mat[j]];
+        if (e) {
+          const q = 2 * (e - phi[i]), much = Math.max(0, e > 0 ? q : -q);
+          if (e > 0) { faces.plus.push([i, much]); plus += much; } else { ins.push([i, much]); minus += much; }
+          here += q * (e - phi[i]);
+        } else if (mat[j] === WATER && water(j)) here += (phi[j] - phi[i]) ** 2 / 2;
+      }
+      warm.push(here); whole += here;
+      waits += due[i]; due[i] = 0;
+    }
+    const amps = CELL.sigma * box.depth * Math.min(minus, plus) * (volts - CELL.least), flows = amps > 1e-9 && whole > 0;
+    if (flows) waits += amps * hot;
+    for (const it of ins) { due[it[0]] += minus > 0 ? waits * it[1] / minus : waits / ins.length; faces.minus.push(it); }
+    if (!flows) return;
+    box.amps += amps;
+    const q = amps * (volts - CELL.even) * hot / whole; // the rest of volts × amps is in the gas, and is counted when that comes
+    cells.forEach((i, n) => { if (warm[n] > 0) box.warm(i, Math.min(q * warm[n], 20 * box.cap[i])); });
   }
-  const amps = CELL.sigma * box.depth * Math.min(minus, plus) * (volts - CELL.least);
-  if (!(amps > 1e-9) || !(whole > 0)) return;
-  box.faces = faces; box.amps = amps;
-  box.charge += amps * hot;
-  const q = amps * (volts - CELL.even) * hot / whole; // the rest of volts × amps is in the gas, and is counted when that comes
-  cells.forEach((i, n) => { if (warm[n] > 0) box.warm(i, Math.min(q * warm[n], 20 * box.cap[i])); });
 }
 
 /** One of the faces, by how much current goes through it. It has to be in this body of water, and not taken yet. */
@@ -194,16 +199,22 @@ function take(box, x, k, mass, T, push) {
 /** As many bubbles as the charge is worth, two squares of hydrogen to one of oxygen. `where()` gives a square of gas that the water can go to, and `press(a)` the pressure in the water at a. */
 export function seethe(box, id, { where, press }) {
   const { V, W, mat, wet, Vg, m, U, T, out } = box, { faces } = box;
-  if (!faces?.minus.some(([a]) => box.label[a] === id) || !faces.plus.some(([a]) => box.label[a] === id)) return;
+  const its = [...new Set(faces?.minus.filter(([a]) => box.label[a] === id).map(([a]) => a))], ready = (i) => box.label[i] === id && wet[i] && m[i] > 0.5 * 1000 * V;
+  if (!its.length || !faces.plus.some(([a]) => box.label[a] === id)) return;
   for (let n = 0; n < 6; n++) {
     const one = (a) => press(a) * V / (R * T[a]), need = 2 * FARADAY * 2 * box.p0 * V / (R * 293);
-    if (box.charge < 1.2 * need) return;
-    const taken = new Set(), a = choose(box, faces.minus, id, taken), b = choose(box, faces.minus, id, taken), c = choose(box, faces.plus, id, taken);
+    let charge = 0;
+    for (const a of its) charge += box.due[a];
+    if (charge < 1.2 * need) return;
+    const taken = new Set(), a = choose(box, faces.minus, id, taken), c = choose(box, faces.plus, id, taken);
+    let b = choose(box, faces.minus, id, taken);
+    if (b < 0) b = [a - W, a - 1, a + 1, a + W].find((i) => ready(i) && !taken.has(i)) ?? -1; // an electrode with a single face has its second bubble beside the first
     if (a < 0 || b < 0 || c < 0) return;
-    const up = (i) => { let x = i; while (!out[x] && (wet[x] || matter[mat[x]]?.pole)) x -= W; return !mat[x] && Vg[x] > 0 && !out[x] ? x : box.nearest(i); }; // a gas that can't make a bubble comes out above, or as near as it can
+    // A gas that can't make a bubble of its own joins one that touches it, or else what is straight above. Only if there is neither it comes out as near as it can.
+    const gas = (x) => !mat[x] && Vg[x] > 0 && !out[x], up = (i) => { const by = [i - W, i - 1, i + 1, i + W].find(gas); if (by !== undefined) return by; let x = i; while (!out[x] && (wet[x] || matter[mat[x]]?.pole)) x -= W; return gas(x) ? x : box.nearest(i); };
     const moles = [one(a), one(b)], all = moles[0] + moles[1];
-    if (!(all > 0) || 2 * FARADAY * all > box.charge || [a, b, c].some((i) => up(i) < 0)) return;
-    box.charge -= 2 * FARADAY * all;
+    if (!(all > 0) || 2 * FARADAY * all > charge || [a, b, c].some((i) => up(i) < 0)) return;
+    for (const i of its) box.due[i] *= 1 - 2 * FARADAY * all / charge;
     let oxygen = 0;
     const warmth = T[c];
     for (const [i, mol] of [[a, moles[0]], [b, moles[1]]]) {

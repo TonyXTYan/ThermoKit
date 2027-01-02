@@ -18,11 +18,11 @@ const FORMAT = "joule-box", VERSION = 1;
 // What the next step needs, or the picture. The rest is worked out anew in every step.
 const REAL = ["U", "T", "m", "fog", "Vg", "P", "phat", "vx", "vy", "ux", "uy", "kx", "ky", "cap", "bend", "X", "wx", "wy", "pore", "brew", "left", "lit", "flame", "stretch"];
 const WHOLE = ["stamp"], BYTE = ["mat", "wet", "loose", "vit", "out", "dir", "grain"];
-const COUNTS = ["t", "steps", "seed", "pace", "heatTime", "vapour", "brisk", "platePower", "heatRate", "touched", "lost", "burstAt", "start", "volts", "charge"], LATER = { volts: 0, charge: 0 }; // what files from before it was there don't have
-const POSITIVE = new Set(["T", "m", "fog", "Vg", "P", "phat", "cap", "X", "wx", "wy", "pore", "brew", "left"]);
+const COUNTS = ["t", "steps", "seed", "pace", "heatTime", "vapour", "brisk", "platePower", "heatRate", "touched", "lost", "burstAt", "start", "volts"], LATER = { volts: 0 }; // what files from before it was there don't have
+const POSITIVE = new Set(["T", "m", "fog", "Vg", "P", "phat", "cap", "X", "wx", "wy", "pore", "brew", "left", "due"]);
 
 /** Every array with something in it that the next step needs, in a fixed order. */
-const blocks = (box, kinds) => [...REAL.map((key) => box[key]), ...(box.phi ? [box.phi] : []), ...kinds.map((k) => box.g[k]), ...WHOLE.map((key) => box[key]), ...BYTE.map((key) => box[key])];
+const blocks = (box, kinds) => [...REAL.map((key) => box[key]), ...(box.phi ? [box.phi, box.due] : []), ...kinds.map((k) => box.g[k]), ...WHOLE.map((key) => box[key]), ...BYTE.map((key) => box[key])];
 const through = async (bytes, stream, most = Infinity) => {
   const reader = new Blob([bytes]).stream().pipeThrough(stream).getReader(), parts = [];
   let size = 0;
@@ -84,8 +84,8 @@ export function unpack(run, { rest: it, squares }) {
     pools: it.pools.map(([region, g, E, mh, at]) => [region, { g: Float64Array.from(g), E, mh, at }]) });
   box.sizes = it.sizes; box.amps = it.amps ?? 0; // which the page shows, and the next step works out anew
 }
-/** The potential in the water of a cell is there only where there are electrodes. */
-function potential(box, { cell }) { if (cell === true) box.phi ??= new Float64Array(box.N); else box.phi = null; }
+/** The potential in the water of a cell, and the charge that waits there, are there only where there are electrodes. */
+function potential(box, { cell }) { if (cell === true) { box.phi ??= new Float64Array(box.N); box.due ??= new Float64Array(box.N); } else box.phi = box.due = null; }
 /** Everything but the squares, once it is known to be right. */
 function settle(run, { counts, energy, kinds, vented, spent, open, bath }, { taps, foreseen, pieces, lids, pools }) {
   const { box } = run;
@@ -125,14 +125,14 @@ export async function read(text) {
   // Into arrays of its own first: a file that turns out to be wrong halfway leaves nothing behind.
   let at = 0;
   const got = to.map((a, n) => { const part = sorted(all.subarray(at, at + a.byteLength), a.BYTES_PER_ELEMENT, true); at += a.byteLength; return new old[n](part.buffer); });
-  const named = Object.fromEntries([...REAL, ...(box.phi ? ["phi"] : []), ...kinds.map((k) => k), ...WHOLE, ...BYTE].map((key, n) => [key, got[n]]));
-  for (const key of [...REAL, ...(box.phi ? ["phi"] : []), ...kinds]) { const low = POSITIVE.has(key) || typeof key === "number" ? -1e-9 : -1e15; for (const v of named[key]) if (!(v >= low && v <= 1e15)) wrong(damaged); }
+  const named = Object.fromEntries([...REAL, ...(box.phi ? ["phi", "due"] : []), ...kinds.map((k) => k), ...WHOLE, ...BYTE].map((key, n) => [key, got[n]]));
+  for (const key of [...REAL, ...(box.phi ? ["phi", "due"] : []), ...kinds]) { const low = POSITIVE.has(key) || typeof key === "number" ? -1e-9 : -1e15; for (const v of named[key]) if (!(v >= low && v <= 1e15)) wrong(damaged); }
   for (let i = 0; i < N; i++) {
     const { mat, out, wet, loose, vit, dir, T, m, Vg, X } = named, kind = mat[i];
     if ((out[i] ? 1 : 0) !== edge[i] || out[i] > 2 || (kind && !matter[kind] && kind !== WALL) || wet[i] > 1 || loose[i] > 1 || vit[i] > 1 || dir[i] > 1 || dir[i] < -1 || T[i] > 1e5 || m[i] > 3e4 * box.V || Vg[i] > 3 * box.V || X[i] > 1) wrong(damaged);
   }
   const counts = Object.fromEntries(COUNTS.map((key) => [key, number(it.counts?.[key] ?? LATER[key])]));
-  whole(counts.steps, 0, 1e12); whole(counts.touched, 0, 1e12); whole(counts.seed, 1, 2 ** 32 - 1); number(counts.heatRate, 1, 1e5); number(counts.pace, 1, 1e5); number(counts.heatTime, 0); number(counts.burstAt, 0); number(counts.platePower, -1e5, 1e5); number(counts.volts, 0, 1000); number(counts.charge, 0);
+  whole(counts.steps, 0, 1e12); whole(counts.touched, 0, 1e12); whole(counts.seed, 1, 2 ** 32 - 1); number(counts.heatRate, 1, 1e5); number(counts.pace, 1, 1e5); number(counts.heatTime, 0); number(counts.burstAt, 0); number(counts.platePower, -1e5, 1e5); number(counts.volts, 0, 1000);
   const energy = Object.fromEntries(Object.keys(box.count).map((key) => [key, number(it.energy?.[key])])), vented = padded(list(it.vented, box.g.length).map((n) => number(n)), box.g.length);
   const index = (i) => (whole(i, 0, N - 1), edge[i] ? wrong(damaged) : i);
   const pieces = list(it.pieces, N).map(({ its, v, way }) => ({ its: new Set(list(its, N).map(index)), v: number(v), way: number(way) }));

@@ -268,7 +268,7 @@ I=\frac{U-1.83\,\mathrm V}{R},\qquad n(\mathrm{H_2})=\frac{Q}{2F},\qquad n(\math
 ```
 
 Of the 1.83 V the reaction itself needs 1.23. The rest is a round number for what two good electrodes take to get it going. The battery gives $UQ$. Of that $1.48\,\mathrm V\cdot Q$ is $\Delta H$ and ends up in the gases, and all else warms the water, most where the current is densest.
-The current runs on the clock of heat, and the charge counts that way too. Once it is worth two squares of hydrogen and one of oxygen, those come as bubbles at the electrodes, where the current goes in. Bubbles don't conduct.
+The current runs on the clock of heat, and the charge counts that way too. Once it is worth two squares of hydrogen and one of oxygen, those come as bubbles at the electrodes, where the current goes in. Bubbles don't conduct. Each body of water keeps its own count of charge, and a bubble only joins the gas above it, so the two gases stay apart as long as your tubes keep them apart.
 
 Burn the two gases together, and the same 1.48 V · Q comes back.
 
@@ -326,7 +326,7 @@ Moist air that is let out gets cold enough for mist, as in a cloud chamber. The 
 | [Tests of the model](../tests/joule-box.test.mjs) | Copper bar against the diffusion equation, latent heat, $Q/C_v$ and $Q/C_p$, boiling under a weight, still air, angle of repose, entropy | Limits in the tests |
 | [Scenes](../tests/joule-scenes.test.mjs), [their shapes](../tests/joule-sizes.test.mjs), [fire](../tests/joule-fire.test.mjs) | Energy, atoms and the range of temperatures in every scene, then with big brushes of the hottest and the coldest matter one over another | Energy to 0.05 J of some 10⁵, atoms to 10⁻⁸ kg |
 | [Chemistry](../tests/joule-chemistry.test.mjs) | Heat and products of methane, magnesium and powder, against the tables | 0.1 to 0.4 % |
-| | Hydrogen and oxygen in two tubes, against Faraday's law for the charge | 6 %, which is what is still on its way up |
+| | Hydrogen and oxygen in two tubes, against Faraday's law for the charge | 6 %, which is what is still on its way up. Two to one within 1 %, and none in the other tube |
 | | Current between two long plates, against $\sigma A/d$ | 5 % |
 | | Energy from the battery, against $UQ$ | 1 % |
 | | Every material over every other, with fire and a current, in three boxes | Less than 0.01 J unaccounted for |

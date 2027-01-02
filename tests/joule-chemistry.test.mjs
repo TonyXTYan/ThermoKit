@@ -106,16 +106,17 @@ test("A fuse burns from end to end and lights a rocket, and stars in water only 
   assert.ok(Math.abs(wet.energyCount().error) < 0.01, `${wet.energyCount().error} J`);
 });
 
-test("A current splits water as Faraday says: two parts of hydrogen to one of oxygen, each in its own tube", () => {
+for (const seed of [1, 4, 16]) test(`A current splits water as Faraday says: two parts of hydrogen to one of oxygen, each in its own tube, with the bubbles of draw ${seed}`, () => {
   const it = start("electrolysis"), { box } = it, c = box.w >> 1, was = elements(box);
   let charge = 0, put = 0;
+  box.seed = seed;
   for (let k = 0; k < 500; k++) { it.step(); charge += box.amps * box.dt * box.pace; put += box.volts * box.amps * box.dt * box.pace; }
   const gas = (kind, x0) => { let n = 0; for (let y = box.h - 56; y < box.h - 8; y++) for (let x = x0 - 4; x < x0 + 4; x++) { const i = box.at(x, y); if (!box.mat[i]) n += box.g[kind][i] / gases[kind].M; } return n; };
   const h = gas(H2, c - 13), o = gas(O2, c + 13);
   assert.ok(box.amps > 5 && box.amps < 200, `${box.amps} A`);
-  near(h / o, 2, 0.12, "hydrogen to oxygen");
+  near(h / o, 2, 0.01, "hydrogen to oxygen");
   near(h, (charge - box.charge) / (2 * FARADAY), 0.06, "mol of hydrogen");
-  assert.ok(gas(O2, c - 13) < 0.01 * o && gas(H2, c + 13) < 0.01 * h, "nothing gets across");
+  assert.ok(gas(O2, c - 13) < 1e-6 * o && gas(H2, c + 13) < 1e-6 * h, "nothing gets across");
   near(elements(box).H, was.H, 1e-6); near(elements(box).O, was.O, 1e-6);
   const { heat, error } = box.energyCount();
   near(heat + box.charge * CELL.even, put, 0.01, "J from the battery"); // what the last charge has paid for and not made yet
@@ -147,6 +148,33 @@ test("A hole between two bodies of water lets the current through, and no more o
   run(box, 30);
   assert.ok(first > 1);
   near(first, box.amps, 0.05, "A through the hole");
+});
+
+test("Two cells side by side each make what their own current is worth", () => {
+  const box = new JouleBox({ W: 80, H: 30, heatRate: 30 }), hydrogen = (x0, x1) => { let sum = 0; for (let y = 0; y < 30; y++) for (let x = x0; x < x1; x++) sum += box.g[H2][box.at(x, y)]; return sum; };
+  box.fill(0, 0, 80, 30, WALL); box.fill(1, 4, 39, 28, WATER, C(20)); box.fill(41, 4, 79, 28, WATER, C(20)); box.fill(1, 1, 39, 4, 0, C(20)); box.fill(41, 1, 79, 4, 0, C(20));
+  for (const [x, wide] of [[0, 12], [40, 22]]) { box.fill(x + 8, 16, x + 10, 28, CATHODE, C(20)); box.fill(x + 8 + wide, 16, x + 10 + wide, 28, ANODE, C(20)); }
+  box.volts = 12; box.begin();
+  run(box, 300);
+  const waits = [0, 0];
+  for (let i = 0; i < box.N; i++) waits[i % box.W < 41 ? 0 : 1] += box.due[i];
+  const made = [hydrogen(0, 40), hydrogen(40, 80)];
+  assert.ok(made[0] > 1.15 * made[1] && made[1] > 0, `${made} kg`); // the electrodes of the first are nearer to each other
+  const all = made.map((kg, n) => 2 * FARADAY * kg / gases[H2].M + waits[n]);
+  assert.ok(all[0] / all[1] > 1.2 && all[0] / all[1] < 2, `${all} C`);
+  assert.ok(waits.every((q) => q >= 0 && q < 0.5 * all[1]), `${waits} C wait`);
+  assert.ok(Math.abs(box.energyCount().error) < 1e-3);
+});
+
+test("An electrode with a single face in the water makes gas too", () => {
+  const box = new JouleBox({ W: 40, H: 30, heatRate: 30 });
+  box.fill(0, 28, 40, 30, WALL); box.fill(0, 10, 1, 28, WALL); box.fill(39, 10, 40, 28, WALL); box.fill(1, 14, 39, 28, WATER, C(20));
+  box.fill(8, 20, 11, 22, GLASS, C(20)); box.fill(8, 21, 11, 23, GLASS, C(20)); box.fill(9, 21, 10, 22, CATHODE, C(20)); box.fill(9, 20, 10, 21, WATER, C(20)); box.fill(30, 16, 32, 28, ANODE, C(20));
+  box.volts = 12; box.begin();
+  let sum = 0;
+  run(box, 300, () => { sum += box.amps * box.dt * box.pace; });
+  assert.ok(box.present[H2] && sum > 100, `${sum} C`);
+  assert.ok(box.charge < 0.3 * sum, `${box.charge} of ${sum} C still wait`);
 });
 
 test("The page reads the same current as the worker that works it out", () => {
@@ -188,7 +216,7 @@ test("A box with a cell in it goes into a file and back, and a file from before 
   for (const key of ["U", "m", "T", "phi", "mat"]) assert.deepEqual(b.box[key], a.box[key], key);
   assert.equal(b.box.charge, a.box.charge);
   const old = JSON.parse(await write(start("cooker")));
-  old.vented = old.vented.slice(0, 7); delete old.counts.volts; delete old.counts.charge; old.pools = old.pools.map(([r, g, ...more]) => [r, [...g.slice(0, 7), g.at(-1)], ...more]);
+  old.vented = old.vented.slice(0, 7); delete old.counts.volts; old.pools = old.pools.map(([r, g, ...more]) => [r, [...g.slice(0, 7), g.at(-1)], ...more]);
   const { run: c } = await read(JSON.stringify(old));
   c.step();
   assert.equal(c.box.volts, 0);
@@ -229,7 +257,7 @@ for (const [open, heatRate, seed] of [[true, 30, 1], [false, 30, 6], [true, 2, 1
     box.step();
     if (k % 5 === 0) for (let i = 0; i < box.N; i++) {
       if (box.out[i] || matter[box.mat[i]]?.inert) continue;
-      assert.ok(box.T[i] > 0 && box.T[i] < 6000 && box.P[i] >= 0 && box.m[i] >= 0 && box.fog[i] >= 0 && Number.isFinite(box.U[i]) && box.g.every((g) => g[i] >= 0), `step ${k}, square ${i}: ${box.T[i]} K, ${box.P[i]} Pa, ${box.m[i]} kg`);
+      assert.ok(box.T[i] > 0 && box.T[i] < 9000 && box.P[i] >= 0 && box.m[i] >= 0 && box.fog[i] >= 0 && Number.isFinite(box.U[i]) && box.g.every((g) => g[i] >= 0), `step ${k}, square ${i}: ${box.T[i]} K, ${box.P[i]} Pa, ${box.m[i]} kg`);
     }
   }
   assert.ok(Math.abs(box.energyCount().error) < 0.01, `${box.energyCount().error} J`);

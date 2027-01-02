@@ -88,7 +88,7 @@ export class JouleBox {
     this.poles = [];
     this.hue = new Uint8Array(N);     // the colour of a flame: from 1 as a star left it, WHITE over magnesium, or 0 for an ordinary one. Only for the picture
     this.volts = 0;                   // between the electrodes
-    this.charge = 0;                  // C that has come and isn't gas yet
+    this.due = null;                  // C that has come and isn't gas yet, in each square of water at the minus electrode
     this.amps = 0;
     this.phi = null;                  // the potential in the water, for each volt, while there are electrodes
     this.faces = null;
@@ -1004,6 +1004,8 @@ export class JouleBox {
   // For joule-chemistry.js, which works on a box from outside.
   with(k) { this.#with(k); }
   specific(i) { return this.#specific(i); }
+  /** C that has come from the battery and isn't gas yet. */
+  get charge() { return this.due?.reduce((sum, q) => sum + q, 0) ?? 0; }
   nearest(i) { return this.#nearest(i); }
   fall(i, j) { return this.#fall(i, j); }
   shine(i, q) { if (q > 0) this.#shine(i, q); }
@@ -1731,7 +1733,7 @@ export class JouleBox {
           break;
         }
       }
-      if (this.faces && this.charge > 0) seethe(this, label[queue[0]], { where: () => (place() ? to[next][1] : -1), press: (a) => level + weight(a) * ((a / W) | 0) });
+      if (this.faces) seethe(this, label[queue[0]], { where: () => (place() ? to[next][1] : -1), press: (a) => level + weight(a) * ((a / W) | 0) });
       from.sort((a, b) => b[0] - a[0]);
       const wide = to.length;
       let a = 0, b = 0, done = 0;
@@ -1751,6 +1753,7 @@ export class JouleBox {
         }
         if (mat[i2] || !(Vg[i2] > 0) || i2 === j1 || !(label[i2] >= 0)) { b++; continue; }
         const w = weight(i1), small = out[j1] ? N : sizes[label[j1]], tight = sizes[label[i2]];
+        if (tight < 1.5 && this.poles.length && label[this.#over(i2)] !== label[j1]) { b++; continue; } // over a cell a bubble closes only at the surface above it, or its gas would get into the other tube
         // The gas behind spreads, and the gas in front is squeezed. It has to be able to push that far, or small bubbles would overshoot.
         if (floats) {
           if (push - to[b][0] < 0.6 * w || mat[j1]) { a++; continue; }
@@ -1784,6 +1787,8 @@ export class JouleBox {
       }
     }
   }
+  /** What is straight above a square of gas, past the liquid there. */
+  #over(i) { let x = i - this.W; while (!this.out[x] && (this.wet[x] || matter[this.mat[x]]?.pole)) x -= this.W; return x; }
   #touches(i) {
     const { Vg, W } = this;
     return Vg[i - 1] > 0 || Vg[i + 1] > 0 || Vg[i - W] > 0 || Vg[i + W] > 0;
