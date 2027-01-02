@@ -1,6 +1,7 @@
 # Joule Box
 
-Open the [Joule Box](https://tonyxtyan.github.io/ThermoKit/lab/joule-box/) and choose **Sealed pot**.
+Open the [Joule Box](https://tonyxtyan.github.io/ThermoKit/lab/joule-box/). It starts with a moka pot on the heat, and the first coffee comes after about 14 seconds
+of the box. Then choose **Sealed pot**.
 Nothing can get out of the glass, so its water passes 100 °C without boiling. The page says beforehand
 at what temperature the glass should give way. Then draw something of your own.
 

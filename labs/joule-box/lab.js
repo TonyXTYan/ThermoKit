@@ -3,7 +3,7 @@ import { gallery } from "../../js/lab-panel/gallery.js";
 import { looks as shared } from "../../js/lab-panel/looks.js";
 import { labPanel } from "../../js/lab-panel/panel.js";
 import { named } from "../../js/lab-panel/share.js";
-import { fitBox, groups, scenes, start } from "../../js/joule-scenes.js";
+import { fitBox, groups, sceneOf, scenes, start } from "../../js/joule-scenes.js";
 import { matter, gases, WALL, WATER, PLATE, ATM } from "../../js/joule-data.js";
 import { KINDS, MOST, place as put, pressureAt, rescaled, sensorsOf, written } from "../../js/joule-sensors.js";
 import { fullness } from "../../js/joule-bed.js";
@@ -29,9 +29,9 @@ const K = 273.15;
 const TOOLS = [["heat", "Heat", "#ff7a45"], ["cool", "Cool", "#58b7f0"], ["blow", "Pressure +", "#ffc46b"], ["suck", "Pressure −", "#9d8cf0"], ["t", "Thermo­meter", "#ff9b5c"], ["p", "Pressure sensor", "#5cc8f2"]];
 
 const asked = new URLSearchParams(location.search);
-let name = scenes.some((it) => it.name === asked.get("scene")) ? asked.get("scene") : scenes[0].name;
+let { name } = sceneOf(asked.get("scene"));
 /** What was chosen by hand in place of the scene's own. It holds until another scene comes. */
-let set = settings(asked, scenes.find((it) => it.name === name));
+let set = settings(asked, sceneOf(name));
 let look = "", ink = "heat", playing = true, run, sensors = [], logs = null, pointer = null, drawing = false, changed = false, past = [];
 let panel, shape = "", place = { z: 1, x: 0, y: 0 }, picture, pixels, glowing, glowPixels, soft, backdrop = null, owed = 0, before = 0;
 /** The brushes that give or take as long as they are down, and which way. How strong each kind is, as a place in its list. */
@@ -98,7 +98,7 @@ function open(next = name, to = set, anew = false) {
   changed = false;
   shown();
 }
-const known = () => scenes.find((it) => it.name === name);
+const known = () => sceneOf(name);
 /** Each sensor has a number of its own on the graphs, which nothing else gets once it is gone. `kinds` has all that there ever were. */
 const kinds = new Map();
 const numbered = (it) => { const id = kinds.size + 1; kinds.set(id, it.kind); return { ...it, id }; };
