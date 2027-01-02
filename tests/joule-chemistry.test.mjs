@@ -5,7 +5,7 @@ import { JouleBox } from "../js/joule-box.js";
 import { CELL, FARADAY, FLIGHT } from "../js/joule-chemistry.js";
 import { ANODE, ATM, BANG, CATHODE, CO2, FUSE, GLASS, H2, MAGNESIA, MAGNESIUM, METHANE, N2, O2, POWDER, ROCKET, SMOKE, STAR, STEAM, STONE, T_REF, WALL, WATER, WOOD, WOODGAS, energy, fires, gases, matter } from "../js/joule-data.js";
 import { start } from "../js/joule-scenes.js";
-import { read, write } from "../js/joule-file.js";
+import { pack, read, unpack, write } from "../js/joule-file.js";
 import { flameAlong } from "../labs/joule-box/brush.js";
 import { INKS, act } from "../labs/joule-box/hands.js";
 
@@ -133,7 +133,28 @@ test("No current without two electrodes in the same water, or below the voltage 
   };
   assert.ok(made(12, [CATHODE, ANODE]).amps > 1);
   assert.ok(made(12, [CATHODE, ANODE]).present[H2]);
-  for (const box of [made(1.5, [CATHODE, ANODE]), made(12, [CATHODE, CATHODE]), made(12, [CATHODE]), made(12, [CATHODE, ANODE], false)]) { assert.ok(box.amps < 0.05, `${box.amps} A`); assert.ok(!box.present[H2]); }
+  for (const box of [made(1.5, [CATHODE, ANODE]), made(12, [CATHODE, CATHODE]), made(12, [CATHODE]), made(12, [CATHODE, ANODE], false)]) { assert.ok(box.amps < 0.05, `${box.amps} A`); assert.ok(!box.present[H2]); assert.equal(box.charge, 0, "not for a moment"); assert.ok(Math.abs(box.count.heat) < 1e-9, `${box.count.heat} J`); }
+});
+
+test("A hole between two bodies of water lets the current through, and no more of it at first than later", () => {
+  const box = new JouleBox({ W: 40, H: 30, heatRate: 1 });
+  box.fill(0, 0, 40, 30, WALL); box.fill(1, 4, 39, 28, WATER, C(20)); box.fill(19, 4, 21, 28, WALL);
+  box.fill(8, 16, 10, 28, CATHODE, C(20)); box.fill(30, 16, 32, 28, ANODE, C(20));
+  box.volts = 12; box.begin(); run(box, 20);
+  assert.equal(box.amps, 0);
+  box.fill(19, 20, 21, 24, WATER, C(20)); box.step();
+  const first = box.amps;
+  run(box, 30);
+  assert.ok(first > 1);
+  near(first, box.amps, 0.05, "A through the hole");
+});
+
+test("The page reads the same current as the worker that works it out", () => {
+  const from = start("electrolysis", {}), to = start("electrolysis", {});
+  for (let k = 0; k < 10; k++) from.step();
+  unpack(to, pack(from));
+  assert.ok(from.box.amps > 1);
+  assert.equal(to.box.amps, from.box.amps);
 });
 
 test("The resistance between two long plates is that of the water between them", () => {

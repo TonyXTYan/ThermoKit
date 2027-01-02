@@ -72,7 +72,7 @@ export function pack(run, room = null) {
   const { box } = run, its = more(box, box.kinds), size = its.reduce((sum, a) => sum + a.byteLength, 0), squares = room?.byteLength === size ? room : new ArrayBuffer(size);
   let at = 0;
   for (const a of its) { new a.constructor(squares, at, a.length).set(a); at += a.byteLength; }
-  return { rest: { ...rest(run), sizes: box.sizes ? [...box.sizes] : undefined }, squares };
+  return { rest: { ...rest(run), amps: box.amps, sizes: box.sizes ? [...box.sizes] : undefined }, squares };
 }
 export function unpack(run, { rest: it, squares }) {
   const { box } = run;
@@ -82,7 +82,7 @@ export function unpack(run, { rest: it, squares }) {
   settle(run, it, { taps: it.taps, foreseen: run.foreseen && it.foreseen ? { ...run.foreseen, T: it.foreseen[0], ...(run.foreseen.to ? { to: it.foreseen[1] } : {}) } : run.foreseen,
     pieces: it.pieces.map(({ its, v, way }) => ({ its: new Set(its), v, way })), lids: it.lids.map((lid) => { const A = (lid.x1 - lid.x0) * box.area; return { ...lid, A, M: lid.load * A / G }; }),
     pools: it.pools.map(([region, g, E, mh, at]) => [region, { g: Float64Array.from(g), E, mh, at }]) });
-  box.sizes = it.sizes;
+  box.sizes = it.sizes; box.amps = it.amps ?? 0; // which the page shows, and the next step works out anew
 }
 /** The potential in the water of a cell is there only where there are electrodes. */
 function potential(box, { cell }) { if (cell === true) box.phi ??= new Float64Array(box.N); else box.phi = null; }

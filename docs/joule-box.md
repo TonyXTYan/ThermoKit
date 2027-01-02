@@ -261,7 +261,7 @@ These are round numbers near those of old gunpowder. What is in it the model doe
 
 Between a plus and a minus electrode in the same water a current flows, and $2\,\mathrm{H_2O}\to2\,\mathrm{H_2}+\mathrm{O_2}$. All water in the box counts as thin lye, 1 mol of sodium hydroxide in a litre, with $\sigma=20$ S/m. Pure water would hardly conduct.
 
-The potential $\varphi$ in the water follows $\nabla^2\varphi=0$, with both electrodes at a fixed value. It is solved on the squares by over-relaxation, a little in every step from where it was. That gives the resistance, whatever you have drawn between the electrodes, and
+The potential $\varphi$ in the water follows $\nabla^2\varphi=0$, with both electrodes at a fixed value. It is solved on the squares by over-relaxation, a little in every step from where it was. Water that doesn't reach both of them carries nothing. That gives the resistance, whatever you have drawn between the electrodes, and
 
 ```math
 I=\frac{U-1.83\,\mathrm V}{R},\qquad n(\mathrm{H_2})=\frac{Q}{2F},\qquad n(\mathrm{O_2})=\frac{Q}{4F}.

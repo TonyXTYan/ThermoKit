@@ -128,14 +128,26 @@ export function current(box, hot) {
   const { N, W, mat, wet, poles, volts } = box;
   box.faces = null; box.amps = 0;
   if (!poles.length) { box.phi = null; return; }
-  const fresh = !box.phi, phi = box.phi ??= new Float64Array(N);
+  const phi = box.phi ??= new Float64Array(N);
   if (!(volts > CELL.least)) return;
-  const cells = [], end = new Float64Array(matter.length);
+  const end = new Float64Array(matter.length);
   matter.forEach((it, k) => { end[k] = (it?.pole ?? 0) / 2; });
   const water = (i) => mat[i] === WATER && wet[i] && !(box.Vg[i] > 0);
-  for (let i = W; i < N - W; i++) if (water(i)) cells.push(i);
-  const ways = [1, -1, W, -W];
-  for (let n = fresh ? 300 : 6; n > 0; n--) for (const i of cells) {
+  const ways = [1, -1, W, -W], cells = [], seen = new Uint8Array(N);
+  let fresh = 0;
+  for (let i = W; i < N - W; i++) { // each body of water for itself. One that doesn't reach both electrodes carries nothing
+    if (seen[i] || !water(i)) continue;
+    const its = [i];
+    let minus = false, plus = false;
+    seen[i] = 1;
+    for (let n = 0; n < its.length; n++) for (const way of ways) {
+      const j = its[n] + way, e = end[mat[j]];
+      if (e) { if (e > 0) plus = true; else minus = true; } else if (j >= W && j < N - W && !seen[j] && water(j)) { seen[j] = 1; its.push(j); }
+    }
+    for (const a of its) { if (!(minus && plus)) phi[a] = 0; else { cells.push(a); if (phi[a] === 0) fresh++; } }
+  }
+  if (!cells.length) return;
+  for (let n = fresh > 0.2 * cells.length ? 300 : 6; n > 0; n--) for (const i of cells) {
     let sum = 0, all = 0;
     for (let c = 0; c < 4; c++) { const j = i + ways[c]; if (end[mat[j]]) { all += 2; sum += 2 * end[mat[j]]; } else if (mat[j] === WATER && water(j)) { all += 1; sum += phi[j]; } }
     if (all) phi[i] += 1.75 * (sum / all - phi[i]);
