@@ -1201,6 +1201,9 @@ with sync_playwright() as playwright:
     # A kept curve stays while a setting changes, and goes when it is let go.
     page.goto(address + "#engines?plot=pv&play=off&t=1.4")
     page.wait_for_selector("#keep-curve")
+    # The settings that were tried above may have reached a goal.
+    if page.is_visible("#goals button"):
+        page.click("#goals button")
     assert page.locator("#goals li").count() == 3 and not page.locator("#goals li.done").count()
     page.click("#keep-curve")
     page.fill("#compression", "18")
