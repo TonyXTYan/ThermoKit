@@ -109,24 +109,39 @@ function lab(name, theme) {
   } };
 }
 
-/** The Joule Box: lava runs into an icy sea, in real time. It is drawn as its page draws it, without a brush and sensors. */
+/** The Joule Box: the large moka pot brews, in real time, with squares of half a centimetre, 3 pixels wide. It is drawn as its page draws it, without a brush and sensors.
+ *  The clip starts near the end, with the upper pot about half full, and after the last picture goes back to when the coffee starts to come. A step takes about a tenth of a second,
+ *  so one run does for both themes. */
+const brewed = (() => {
+  let all = null;
+  const from = 12, still = 19.5, end = 21;
+  return () => all ??= (() => {
+    const run = start("moka", { W: 160, H: 100, fine: 2, seed: 1 }), pictures = new Map(), n = (t) => Math.round(t * FPS), { box } = run;
+    for (let k = n(from); k <= n(end); k++) {
+      while (box.t < k / FPS - 1e-9) run.step();
+      const its = {};
+      for (const theme of ["dark", "light"]) {
+        const px = new Uint8ClampedArray(4 * box.w * box.h), hot = paint(box, px, "matter", dressing(looks.plain[theme]), theme === "light"), glow = hot ? new Uint8ClampedArray(px.length) : null;
+        if (hot) halo(box, glow);
+        its[theme] = { px, glow };
+      }
+      pictures.set(k, its);
+    }
+    return { w: box.w, h: box.h, at: (t) => pictures.get(Math.min(n(end), Math.max(n(from), n(t)))), from, still, end };
+  })();
+})();
 function jouleBox(theme) {
-  const make = () => start("lava", { W: 128, H: 80, seed: 1 }), light = theme === "light", look = looks.plain[theme], first = 4, cut = 3.4;
-  let run = make(), fresh = false;
-  const on = (t) => { while (run.box.t < t - 1e-9) run.step(); };
-  return { seconds: cut + first, cut, next(s) {
-    if (s >= cut && !fresh) { run = make(); fresh = true; }
-    on(s < cut ? first + s : s - cut);
-    const { w, h } = run.box, sheet = createCanvas(WIDTH, HEIGHT), c = sheet.getContext("2d"), small = createCanvas(w, h), s2 = small.getContext("2d"), px = s2.createImageData(w, h);
+  const { w, h, at, from, still, end } = brewed(), light = theme === "light", look = looks.plain[theme], cut = end - still;
+  return { seconds: end - from, cut, next(s) {
+    const { px, glow } = at(s < cut ? still + s : from + s - cut)[theme];
+    const sheet = createCanvas(WIDTH, HEIGHT), c = sheet.getContext("2d"), small = createCanvas(w, h), s2 = small.getContext("2d"), put = (its) => { const data = s2.createImageData(w, h); data.data.set(its); s2.putImageData(data, 0, 0); };
     c.fillStyle = look.paper; c.fillRect(0, 0, WIDTH, HEIGHT);
-    look.skin?.paper(c, look, { width: WIDTH, height: HEIGHT, left: 0, low: 0, cell: 0.1, scale: 100 * WIDTH / w, grid: true });
-    const hot = paint(run.box, px.data, "matter", dressing(look), light);
-    s2.putImageData(px, 0, 0);
+    look.skin?.paper(c, look, { width: WIDTH, height: HEIGHT, left: 0, low: 0, cell: 0.1, scale: 100 * WIDTH / 160, grid: true });
+    put(px);
     c.imageSmoothingEnabled = false;
     c.drawImage(small, 0, 0, WIDTH, HEIGHT);
-    if (hot) { // the soft glow round what is hot
-      halo(run.box, px.data);
-      s2.putImageData(px, 0, 0);
+    if (glow) { // the soft glow round what is hot
+      put(glow);
       c.imageSmoothingEnabled = true;
       c.globalCompositeOperation = "lighter";
       let last = small, [wide, high] = [w, h];
