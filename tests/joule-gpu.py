@@ -43,7 +43,7 @@ with sync_playwright() as playwright:
         executable_path=str(chromium) if chromium.is_file() else shutil.which("chromium"),
         args=["--enable-unsafe-webgpu"] + ([] if args.hardware else ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-webgpu-adapter=swiftshader"]))
     page = browser.new_page()
-    page.route("**/*", serve)
+    page.route("**/*", lambda route: serve(route))
     page.goto("http://localhost/tests/joule-card.html" + ("?time" if args.time else ""))
     page.wait_for_function("/^(DONE|FAILED)/m.test(document.getElementById('said').textContent)", timeout=600000)
     said = page.inner_text("#said")

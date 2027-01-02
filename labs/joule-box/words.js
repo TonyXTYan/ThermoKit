@@ -59,7 +59,7 @@ export const SETTING_WORDS = {
   HDR: ["Draws lava, embers and flames brighter than white, as they are in life. It takes a screen with room above white, and a browser that lets a page use it."],
   Highlights: ["How much brighter than white the hottest things may be. The screen may stop sooner."],
   Glow: ["How far light spreads round what is hot. It is only how the picture looks: the box works out the heat that shines."],
-  Frames: ["How often the picture is drawn. Follow the screen for the smoothest one, or take fewer to leave more time for the box."],
+  Frames: ["How many pictures there are in a second. Screen follows your screen, up to 120 and more. Fewer leave more time for the box."],
   Readout: ["Shows how many pictures there are in a second, how long a step takes, and what does the work."],
 };
 

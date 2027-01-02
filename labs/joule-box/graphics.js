@@ -40,7 +40,7 @@ export function graphics(part, { change, time, acted = () => false }) {
   const drawn = row("drawn", { label: "Drawing", tip: "setting:Drawing", options: [["auto", "Auto"], ["card", "GPU"], ["canvas", "Canvas"]] });
   const hdr = choices($("for-hdr"), { name: "hdr", label: "HDR", tip: "setting:HDR", value: on() ? "on" : "off", options: [["on", "On"], ["off", "Off"]] });
   row("glow", { label: "Glow", tip: "setting:Glow", options: [["off", "Off"], ["soft", "Soft"], ["strong", "Strong"]] });
-  row("frames", { label: "Frames", tip: "setting:Frames", options: [["screen", "Follow the screen"], ["60", "60"], ["30", "30"]] });
+  row("frames", { label: "Frames", tip: "setting:Frames", options: [["screen", "Screen"], ["60", "60"], ["30", "30"]] });
   row("readout", { label: "Readout", tip: "setting:Readout", options: [["off", "Off"], ["on", "On"]] });
   addEventListener("physics-kits-hdr", () => { hdr.value = on() ? "on" : "off"; shown(); change("hdr"); });
   const high = $("high");

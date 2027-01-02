@@ -18,6 +18,7 @@ export function choices(root, { name, label, options, value, change = () => {}, 
     inputs.set(key, input);
     row.append(make("label", {}, input, make("span", { textContent: words })));
   }
+  row.style.setProperty("--across", options.length === 4 ? 2 : options.length); // all equally wide
   root.append(legend, row);
   return {
     get value() { return [...inputs].find(([, it]) => it.checked)?.[0]; },
