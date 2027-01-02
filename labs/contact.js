@@ -1,7 +1,6 @@
 import { randomFrom } from "./kit/run.js";
 import { scene, projectionCamera, isoPitch, ink, soft, paper, hot, cold, label, stroke, round } from "./space.js";
-import { substances, rms, energy } from "../js/bodies.js";
-import { R } from "../js/thermo.js";
+import { substances, rms } from "../js/bodies.js";
 import { links, perMole, flight } from "../js/heat-flow.js";
 import { wallAtoms } from "../js/atoms.js";
 import { measuring } from "./contact-plot.js";
@@ -21,9 +20,8 @@ const tracks = [43, 89].map(seed => {
   return Array.from({length:120}, () => [0,1,2].map(() => [2*random(),normal()]));
 });
 const bounce = x => 1 - Math.abs(x - 4*Math.floor(x/4) - 2);
+const swing = .3; // seconds that a spin takes to swing round
 const minus = text => text.replace("-","−");
-// Which of the magnets turn first. The order is fixed, so that they turn one by one.
-const turning = (() => { const random = randomFrom(7); return Array.from({length:120},(_,i) => [random(),i]).sort((a,b) => a[0]-b[0]).map(([,i]) => i); })();
 
 // A cell about its own centre. In 2D every path lies in the xz plane.
 function chamber(c, centre, side, planar, perspective) {
@@ -63,13 +61,13 @@ function contents(c, side, given, f, planar) {
       .sort((a,b) => planar ? 0 : a[1]-b[1]).map(([[x,y]]) => `<circle cx="${x}" cy="${y}" r="${planar ? 5 : 5.6}" fill="${colour}" stroke="${paper}" stroke-width="1.2"/>`).join("");
   }
   if (kind==="spins") {
-    // Magnets that point along the field are faint. Those that were turned against it hold the energy.
-    const U = hidden ? body.n*energy(body.key,400) : body.U, share = U/(body.n*R*substances[body.key].gap), list = turning.filter(i => i<count), turned = new Set(list.slice(0,Math.round(share*count)));
-    const across = planar ? 11 : 5, gap = planar ? .165 : .39, at = k => (k-(across-1)/2)*gap, long = planar ? .062 : .13;
+    // Spins that point up, along the field, are faint. Those that point down hold the energy. One that flips swings round.
+    const across = planar ? 11 : 5, gap = planar ? .165 : .39, at = k => (k-(across-1)/2)*gap, long = planar ? .062 : .13, { down, at:since } = body.spins;
     return Array.from({length:count},(_,i) => {
-      const site = planar ? [at(i%across),0,-.88+Math.floor(i/across)*gap] : [at(i%across),at(Math.floor(i/across)%across),-.8+Math.floor(i/across/across)*gap], down = turned.has(i);
-      const [x,y] = put([site[0],site[1],site[2]+(down ? long : -long)]), [u,v] = put([site[0],site[1],site[2]+(down ? -long : long)]), way = down ? 1 : -1;
-      return stroke(`M${x} ${y}L${u} ${v}m-3 ${-3.4*way}l3 ${3.4*way} 3 ${-3.4*way}`,colour,down ? 2.4 : 1.6,"none",down ? "" : 'opacity=".45"');
+      const site = planar ? [at(i%across),0,-.88+Math.floor(i/across)*gap] : [at(i%across),at(Math.floor(i/across)%across),-.8+Math.floor(i/across/across)*gap];
+      const gone = since[i]<0 ? 1 : Math.min(1,Math.max(0,(f.t-since[i])/swing)), turn = down[i] ? gone : 1-gone, angle = Math.PI*turn*turn*(3-2*turn), u = long*Math.sin(angle), v = long*Math.cos(angle);
+      const [x,y] = put([site[0]-u,site[1],site[2]-v]), [p,q] = put([site[0]+u,site[1],site[2]+v]), size = Math.hypot(p-x,q-y) || 1, a = 4.4*(p-x)/size, b = 4.4*(q-y)/size, w = .7;
+      return stroke(`M${x} ${y}L${p} ${q}M${round(p-a+w*b)} ${round(q-b-w*a)}L${p} ${q} ${round(p-a-w*b)} ${round(q-b+w*a)}`,colour,round(1.6+.8*turn),"none",turn>=1 ? "" : `opacity="${(.45+.55*turn).toFixed(2)}"`);
     }).join("");
   }
   const pace = flight(rms(body.key,body.T,f.dims),f.dims), way = hidden ? pace*f.t : f.way[side], tail = .055*pace;
@@ -121,7 +119,7 @@ function cells(f) {
   const sides = [0,1].map(side => {
     const c = scene(projection,[0,0,0],7), box = chamber(c,centres[side],side,planar,projection.perspective), { body, name, T, under } = named(f,side);
     return { edge:box.edge, svg:'<g class="contact-cell">'+box.svg+`<g fill="${tone[side]}">${contents(c,side,body,f,planar)}</g>`
-      + label(centres[side],19,name,tone[side],20)+label(centres[side],46,T,ink,25)+label(centres[side],262,under,soft,18)+"</g>" };
+      + label(centres[side],19,name,tone[side],20)+label(centres[side],46,T,ink,25)+label(centres[side],262,under,soft,18)+(body.spins && f.params?.show!=="hidden" ? label(centres[side],285,`${body.spins.down.reduce((a,b) => a+b,0)} of ${body.spins.down.length} spins down`,tone[side],16) : "")+"</g>" };
   });
   const { at, T } = f.probe, held = f.held, [x,y] = held ?? probeAt[at];
   const reading = T.toFixed(1)+" K", words = held ? "" : at==="off" ? label(277,284,reading,ink,18,"start") : label(centres[at==="a" ? 0 : 1],289,"Thermometer "+reading,ink,19);

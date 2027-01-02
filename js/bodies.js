@@ -1,21 +1,23 @@
-// What can be put in thermal contact: two noble gases, nitrogen, a block of copper and magnets.
+// What can be put in thermal contact: two noble gases, nitrogen, a block of copper and a paramagnet.
 // Each has a fixed volume (an area in 2D) and amount. Everything is per mole, in J and K.
 import { R } from "./thermo.js";
 
 // Molar masses in g/mol (NIST Chemistry WebBook). Nitrogen's vibration is its fundamental,
 // 2329.9 cm⁻¹. Copper's Debye temperature is the one that fits its heat capacity near 0 K (Kittel).
-// The magnets are made up. Each points along a field or against it, and to turn against it takes
-// `gap` times k_B. Once more than half have turned, more energy means fewer arrangements, and the
+// The paramagnet is made up of spins with two states that do not notice each other. Each points up along a
+// field or down against it, and down takes `gap` times k_B more. Once more than half have turned, more energy means fewer arrangements, and the
 // temperature is negative. In order of heat, temperatures go 100 K, 1000 K, ∞, −1000 K, −100 K.
 export const substances = {
   helium:{ name:"Helium", mass:4.002602, kind:"atoms" },
   argon:{ name:"Argon", mass:39.948, kind:"atoms" },
   nitrogen:{ name:"Nitrogen", mass:28.0134, kind:"pairs", vibration:3352 },
   copper:{ name:"Copper", mass:63.546, kind:"solid", debye:343 },
-  magnets:{ name:"Magnets", mass:NaN, kind:"spins", gap:900 },
+  magnets:{ name:"Spins", mass:NaN, kind:"spins", gap:900 },
 };
 export const isGas = key => ["atoms","pairs"].includes(substances[key].kind);
 export const isSpins = key => substances[key].kind === "spins";
+/** The share of the spins that point down at T. Above infinity, which is below zero, it is more than half. */
+export const down = (key, T) => 1/(Math.exp(substances[key].gap/T)+1);
 
 // Gauss–Legendre points on [0, 1], by Newton's method on the Legendre polynomial.
 const order = 24;

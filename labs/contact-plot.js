@@ -29,7 +29,7 @@ function time(f) {
   const all = [...rows.flatMap(s => keys.map(k => s[k])),...ahead.flatMap(r => keys.map(k => r[["real","a","b","p"].indexOf(k)]))].filter(Number.isFinite);
   let lo = 100*Math.floor((Math.min(...all)-20)/100), hi = 100*Math.ceil((Math.max(...all)+20)/100);
   if (hi-lo<300) hi = lo+300;
-  // The temperature of magnets can pass through infinity. Height is −1000/T there, in which hotter is always higher.
+  // The temperature of spins can pass through infinity. Height is −1000/T there, in which hotter is always higher.
   const spins = sides(f).some(b => isSpins(b.key)), up = T => spins ? -1000/T : T, marks = [100,150,200,300,600,Infinity,-600,-300,-200,-150,-100,-50];
   if (spins) {
     const ups = all.map(up), below = Math.min(...ups), above = Math.max(...ups);
@@ -101,7 +101,7 @@ function speeds(f) {
     const v = rms(b.key,b.T,d)/1000, sigma = v/Math.sqrt(d), density = u => speedDensity(u,sigma,d), seen = b.speeds, all = seen?.reduce((s,n) => s+n,0), wide = seen && 5/seen.length;
     const bars = all ? Array.from(seen,(n,k) => { const h = Math.min(tall,n/all/wide); return n ? `<rect x="${x(k*wide)}" y="${y(h)}" width="${410/seen.length}" height="${258-y(h)}" fill="${tone[i]}" opacity=".28"/>` : ""; }).join("") : "";
     return bars+curve(samples(200,u => [5*u,density(5*u)]),tone[i],2.8,i ? dashed : "")+stroke(`M${x(v)} 258V${y(density(v))}`,tone[i],1.4,"none",dashed)+dot(v,density(v),tone[i]);
-  }).join("")+(gases.length<2 ? label(300,80,sides(f).some(b => isSpins(b.key)) ? "Magnets turn, but stay in place" : "The atoms of copper stay in place",soft,16) : "");
+  }).join("")+(gases.length<2 ? label(300,80,sides(f).some(b => isSpins(b.key)) ? "Spins flip, but stay in place" : "The atoms of copper stay in place",soft,16) : "");
 }
 
 const veiled = () => axes({ x:[0,1], y:[0,1], xticks:[], yticks:[], xlabel:"", ylabel:"", title:"Hidden", value:"" }).grid+label(284,140,"This plot would give the temperatures away.",ink,17)+label(284,166,"Measure both first, then show them.",soft,16);

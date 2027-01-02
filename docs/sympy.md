@@ -71,7 +71,7 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 33 | First law by hand | Counted in 2 | Heat, work and change in internal energy of a van der Waals gas whose insulated piston moves before heat enters at fixed size |
 | 34 | Temperature in time | Counted in 15 | Temperatures of A and B after a time and the entropy made (J/K), for a link of given conductance |
 | 35 | Bodies in contact | Counted in 15 | Energy (J/mol), heat capacity and entropy above 300 K (J/(mol K)) of a monatomic gas, nitrogen or copper |
-| 36 | Magnets with two states | Counted in 15 | Energy (J/mol), heat capacity and entropy (J/(mol K)) from the partition function, above and below zero |
+| 36 | Two-state paramagnet | Counted in 15 | Energy (J/mol), heat capacity and entropy (J/(mol K)) from the partition function, above and below zero |
 | 37 | Head-on hits | Counted in 15 | Mean heat (zJ), chance of backward heat and the factor for a packet of energy, from integrals over both Maxwell distributions |
 
 Model 25 computes information directly from the joint probabilities of state and
@@ -114,7 +114,7 @@ limit of two bodies in contact when the heat capacity of one has no end. A packe
 multiplies the arrangements of a large gas by $(1+\varepsilon/U)^{3N/2}$, which tends to
 $e^{\varepsilon/k_{\mathrm B}T}$. The motion of one atom in a plane has an exponential energy with the mean
 $k_{\mathrm B}T$. The heat of a head-on hit is exponential both ways, with means $p$ and $q$ that satisfy
-$1/q-1/p=1/k_{\mathrm B}T_B-1/k_{\mathrm B}T_A$. For magnets, $1/T=\partial S/\partial U$ changes its sign when a share
+$1/q-1/p=1/k_{\mathrm B}T_B-1/k_{\mathrm B}T_A$. For spins, $1/T=\partial S/\partial U$ changes its sign when a share
 $p$ of turned ones becomes $1-p$.
 
 **Temperature.** Each rigid cell holds a fixed amount of monatomic

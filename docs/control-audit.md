@@ -74,6 +74,8 @@ button response without inspecting the system clipboard.
   one of them to a body does not scroll the page. From the keyboard the keys A and B do the
   same, and Esc puts the tool down. In a time-lapse they work at the pace of the hand.
 * The settings of **Packet**, **One atom** and **Backwards** show only with their plot.
+* Each spin swings round when it flips. With hidden temperatures the spins flip as at 400 K, and
+  their count is not shown.
 * Nearly equal temperatures show enough digits to tell them apart. The checks use 900 K
   and 895 K.
 

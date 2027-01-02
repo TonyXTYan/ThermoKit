@@ -7678,24 +7678,26 @@ return {engineCycle};
 })();
 // js/bodies.js
 const module59 = (() => {
-// What can be put in thermal contact: two noble gases, nitrogen, a block of copper and magnets.
+// What can be put in thermal contact: two noble gases, nitrogen, a block of copper and a paramagnet.
 // Each has a fixed volume (an area in 2D) and amount. Everything is per mole, in J and K.
 const { R } = module46;
 
 // Molar masses in g/mol (NIST Chemistry WebBook). Nitrogen's vibration is its fundamental,
 // 2329.9 cm⁻¹. Copper's Debye temperature is the one that fits its heat capacity near 0 K (Kittel).
-// The magnets are made up. Each points along a field or against it, and to turn against it takes
-// `gap` times k_B. Once more than half have turned, more energy means fewer arrangements, and the
+// The paramagnet is made up of spins with two states that do not notice each other. Each points up along a
+// field or down against it, and down takes `gap` times k_B more. Once more than half have turned, more energy means fewer arrangements, and the
 // temperature is negative. In order of heat, temperatures go 100 K, 1000 K, ∞, −1000 K, −100 K.
 const substances = {
   helium:{ name:"Helium", mass:4.002602, kind:"atoms" },
   argon:{ name:"Argon", mass:39.948, kind:"atoms" },
   nitrogen:{ name:"Nitrogen", mass:28.0134, kind:"pairs", vibration:3352 },
   copper:{ name:"Copper", mass:63.546, kind:"solid", debye:343 },
-  magnets:{ name:"Magnets", mass:NaN, kind:"spins", gap:900 },
+  magnets:{ name:"Spins", mass:NaN, kind:"spins", gap:900 },
 };
 const isGas = key => ["atoms","pairs"].includes(substances[key].kind);
 const isSpins = key => substances[key].kind === "spins";
+/** The share of the spins that point down at T. Above infinity, which is below zero, it is more than half. */
+const down = (key, T) => 1/(Math.exp(substances[key].gap/T)+1);
 
 // Gauss–Legendre points on [0, 1], by Newton's method on the Legendre polynomial.
 const order = 24;
@@ -7758,7 +7760,7 @@ function temperatureOf(key, u, d = 3, near = 300) {
 /** Root mean square speed in m/s of the atoms or molecules of a gas as a whole. */
 const rms = (key, T, d = 3) => Math.sqrt(d*R*T/(substances[key].mass/1000));
 
-return {substances, isGas, isSpins, debye, energy, capacity, entropy, temperatureOf, rms};
+return {substances, isGas, isSpins, down, debye, energy, capacity, entropy, temperatureOf, rms};
 })();
 // js/atoms.js
 const module60 = (() => {
@@ -8000,7 +8002,7 @@ const module62 = (() => {
 // Two bodies, a link between them and a thermometer. Each body is at one temperature
 // throughout, and nothing is lost to the room. Energies are in J and times in s.
 const { R } = module46;
-const { substances, energy, capacity, entropy, temperatureOf, rms, isGas, isSpins } = module59;
+const { substances, energy, capacity, entropy, temperatureOf, rms, isGas, isSpins, down } = module59;
 const { atoms, kelvin, wallAtoms } = module60;
 const { boltzmann } = module61;
 
@@ -8017,7 +8019,7 @@ const links = {
 const conductance = link => links[link].k*shape;
 /** A thermometer with a heat capacity of 0.5 J/K that takes about a second to settle. */
 const thermometer = { C:.5, G:.5, start:300 };
-const hottest = 1000; // how far a flame is let to heat anything but magnets
+const hottest = 1000; // how far a flame is let to heat anything but spins
 /** What a hand can hold to a body. The heat is `G` times the difference between its own temperature and that
  *  of the body, so dry ice never cools anything below its own 194.7 K (NIST Chemistry WebBook). Both G are
  *  chosen for a lively picture. 0.8 W/K makes the torch one of 1.5 kW on a body at 300 K. With moving atoms,
@@ -8027,16 +8029,17 @@ const tools = {
   ice:{ name:"Dry ice", T:194.7, G:3, after:.8 },
 };
 const sublimation = 572.6; // J that turn a gram of dry ice into gas: 25.2 kJ/mol over 44.01 g/mol
+const flips = 1; // how often in a second a spin forgets which way it was
 const perMole = 30; // atoms that stand for a mole
 
 /** Heat in W from a body at Ta to one at Tb. */
 const flow = (G, Ta, Tb) => G*(Ta-Tb);
-// Temperatures of magnets go through infinity to negative ones, so there the flow is in proportion to the
+// Temperatures of spins go through infinity to negative ones, so there the flow is in proportion to the
 // difference in 1/T. Around 300 K that is the same law.
 const even = 300;
 const flowOf = (G, Ta, Tb, spins) => spins ? G*even*even*(1/Tb-1/Ta) : flow(G,Ta,Tb);
 const makingOf = (G, Ta, Tb, spins) => spins ? flowOf(G,Ta,Tb,true)*(1/Tb-1/Ta) : making(G,Ta,Tb);
-/** What −dU/d(1/T) is for a mole of magnets, in J K. It has a limit where the temperature is infinite. */
+/** What −dU/d(1/T) is for a mole of spins, in J K. It has a limit where the temperature is infinite. */
 const bulk = (key, T, d) => { const { gap } = substances[key]; return gap ? R*(gap/2/Math.cosh(gap/2/T))**2 : capacity(key,T,d)*T*T; };
 /** Entropy that this flow makes, in W/K. It is never negative. */
 const making = (G, Ta, Tb) => G*(Ta-Tb)**2/(Ta*Tb);
@@ -8128,6 +8131,23 @@ function heatFlow(params, { random }) {
   const lone = { wide:2, bins:40, kept:40 };
   const ones = small && [0,box.count[0],box.count[0]+box.count[1]+Math.floor(wallAtoms(dims)/2+(dims===3 ? 3 : 0))].map(i => ({ i, seen:new Float64Array(lone.bins), sum:0, all:0 }));
   if (small && s.joined) box.join(true);
+  // Some of the spins, one by one. At a steady rate each forgets what it was, and is then down with the chance that
+  // the temperature gives (the heat-bath rule), so they flip more the hotter it is. `at` is when a spin last flipped.
+  // With hidden temperatures they do as at 400 K, or their number would tell.
+  let hidden = params.show==="hidden";
+  const often = (key, T) => down(key,hidden ? 400 : T);
+  const drawn = i => { const p = often(keys[i],T0[i]); return { down:Uint8Array.from({ length:Math.round(perMole*n[i]) },() => random()<p), at:new Float64Array(Math.round(perMole*n[i])).fill(-1) }; };
+  const some = keys.map((key,i) => isSpins(key) ? drawn(i) : null);
+  function flip(t) {
+    for (const [i,one] of some.entries()) if (one) {
+      const p = often(keys[i],T[i]), forgets = -Math.expm1(-flips*grid);
+      for (let k=0;k<one.down.length;k++) {
+        if (random()>=forgets) continue;
+        const next = random()<p ? 1 : 0;
+        if (next!==one.down[k]) { one.down[k] = next; one.at[k] = t+random()*grid; }
+      }
+    }
+  }
 
   function read(i) { return small ? mean[i] : T[i]; }
   // The thermometer has settled once it is within half a kelvin of what it touches.
@@ -8197,6 +8217,7 @@ function heatFlow(params, { random }) {
     if (small) { box.zero(); s.changed = true; }
     Object.assign(s,{ real:0, q:0 });
     sim.t = tick = 0;
+    for (const one of some) one?.at.fill(-1);
     note(0);
     trace = [sample()];
   }
@@ -8210,6 +8231,7 @@ function heatFlow(params, { random }) {
         tick++;
         trace.push(sample());
         hold(next);
+        flip(next);
       }
       go(end);
       if (trace.length>span/grid+1) trace.splice(0,trace.length-span/grid-1);
@@ -8222,6 +8244,7 @@ function heatFlow(params, { random }) {
       else if (changed.includes("show")) return false;
       if (changed.some(k => !["joined","link","probe","show"].includes(k))) return false;
       if (next.joined==="on" || next.probe!=="off") begin(this);
+      hidden = next.show==="hidden";
       s.joined = next.joined==="on";
       s.link = next.link;
       s.probe = next.probe;
@@ -8233,7 +8256,7 @@ function heatFlow(params, { random }) {
       return true;
     },
     /** Hold a tool to a body for `dt` seconds on the screen, or to the atoms `who` if they are simulated.
-     *  `pulse` turns the magnets of a side over instead. Returns whether that did anything. */
+     *  `pulse` flips all spins of a side instead. Returns whether that did anything. */
     touch({ tool, side, who, dt, pulse }) {
       if (pulse!==undefined ? !isSpins(keys[pulse]) : small ? !who?.length : !(side===0 || side===1)) return false;
       begin(this);
@@ -8241,6 +8264,8 @@ function heatFlow(params, { random }) {
       if (pulse!==undefined) {
         got[pulse] = n[pulse]*R*substances[keys[pulse]].gap-2*s.U[pulse];
         s.pulsed += got[pulse];
+        const one = some[pulse];
+        for (let k=0;k<one.down.length;k++) { one.down[k] ^= 1; one.at[k] = this.t; }
       } else {
         const { T:Tt, G, after } = tools[tool];
         if (small) box.strike(who,Tt,1-Math.exp(-dt/after),hottest).forEach((e,i) => { got[i] = e*unit[i]; });
@@ -8287,7 +8312,8 @@ function heatFlow(params, { random }) {
     },
     save(short) {
       if (small) return { t:this.t, s:copy(s), T:[...T], mean:[...mean], box:box.save(short), ...(!short && { speeds:speeds.map(a => Array.from(a)), ones:ones.map(({ seen, sum, all }) => ({ seen:Array.from(seen), sum, all })) }) };
-      return { t:this.t, from:base.t, s:{ ...copy(base.s), changed:s.changed }, T:[...base.T] };
+      return { t:this.t, from:base.t, s:{ ...copy(base.s), changed:s.changed }, T:[...base.T],
+        ...(spins && { some:some.map(one => one && one.down.join("")), ...(!short && { at:some.map(one => one && Array.from(one.at)) }) }) };
     },
     load(data) {
       const d = data?.s, pair = a => Array.isArray(a) && a.length===2 && a.every(Number.isFinite);
@@ -8304,6 +8330,11 @@ function heatFlow(params, { random }) {
         if (data.speeds) speeds = data.speeds.map(a => Float64Array.from(a));
         data.ones?.forEach(({ seen, sum, all },k) => Object.assign(ones[k],{ seen:Float64Array.from(seen), sum, all }));
       }
+      for (const [i,one] of some.entries()) if (one) {
+        const text = data.some?.[i], at = data.at?.[i];
+        if (typeof text==="string" && text.length===one.down.length && /^[01]*$/.test(text)) one.down.set([...text].map(Number));
+        if (Array.isArray(at) && at.length===one.at.length && at.every(Number.isFinite)) one.at.set(at); else one.at.fill(-1);
+      }
       T = data.T.map((T,i) => isSpins(keys[i]) ? temperatureOf(keys[i],s.U[i]/n[i]) : T);
       for (const i of [0,1]) bodies[i].T = T[i];
       T = [warm(0),warm(1)];
@@ -8317,7 +8348,7 @@ function heatFlow(params, { random }) {
     frame() {
       const side = i => {
         const now = read(i), key = keys[i], d = s.U[i]-first[i];
-        return { key, n:n[i], T:now, U:small ? n[i]*energy(key,now,dims) : s.U[i], gained:d, dS:n[i]*(entropy(key,now,dims)-entropy(key,T0[i],dims)), start:T0[i], seen:s.seen[i], hand:s.hand[i], ...(small && { speeds:speeds[i] }) };
+        return { key, n:n[i], T:now, U:small ? n[i]*energy(key,now,dims) : s.U[i], gained:d, dS:n[i]*(entropy(key,now,dims)-entropy(key,T0[i],dims)), start:T0[i], seen:s.seen[i], hand:s.hand[i], ...(small && { speeds:speeds[i] }), ...(some[i] && { spins:{ down:Uint8Array.from(some[i].down), at:Float64Array.from(some[i].at) } }) };
       };
       const a = side(0), b = side(1), G = s.joined ? conductance(s.link) : 0, reading = s.Ut/thermometer.C;
       // The bodies that touch settle at one temperature. What stands alone stays as it is.
@@ -8354,7 +8385,7 @@ function onward(f, until) {
   return [now,...rows.filter(([t]) => t>f.real && t<=until)];
 }
 
-return {links, conductance, thermometer, hottest, tools, sublimation, perMole, flow, flowOf, making, settling, difference, common, clock, monatomic, micro, flight, heatFlow, onward};
+return {links, conductance, thermometer, hottest, tools, sublimation, flips, perMole, flow, flowOf, making, settling, difference, common, clock, monatomic, micro, flight, heatFlow, onward};
 })();
 // labs/distributions.js
 const module63 = (() => {
@@ -8500,7 +8531,7 @@ function signedEntropy(change,total) {
   return (change>0 ? "+" : "") + small(change,digits) + " J/K";
 }
 
-/** A temperature as text. That of magnets passes through infinity to negative values. */
+/** A temperature as text. That of spins passes through infinity to negative values. */
 const kelvins = (T, digits=1) => (Math.abs(T)>=1e5 ? "∞" : Math.abs(T)>=1e4 ? T.toFixed(0) : T.toFixed(digits)).replace("-","−");
 
 return {pair, small, signedEntropy, kelvins};
@@ -8651,7 +8682,7 @@ function time(f) {
   const all = [...rows.flatMap(s => keys.map(k => s[k])),...ahead.flatMap(r => keys.map(k => r[["real","a","b","p"].indexOf(k)]))].filter(Number.isFinite);
   let lo = 100*Math.floor((Math.min(...all)-20)/100), hi = 100*Math.ceil((Math.max(...all)+20)/100);
   if (hi-lo<300) hi = lo+300;
-  // The temperature of magnets can pass through infinity. Height is −1000/T there, in which hotter is always higher.
+  // The temperature of spins can pass through infinity. Height is −1000/T there, in which hotter is always higher.
   const spins = sides(f).some(b => isSpins(b.key)), up = T => spins ? -1000/T : T, marks = [100,150,200,300,600,Infinity,-600,-300,-200,-150,-100,-50];
   if (spins) {
     const ups = all.map(up), below = Math.min(...ups), above = Math.max(...ups);
@@ -8723,7 +8754,7 @@ function speeds(f) {
     const v = rms(b.key,b.T,d)/1000, sigma = v/Math.sqrt(d), density = u => speedDensity(u,sigma,d), seen = b.speeds, all = seen?.reduce((s,n) => s+n,0), wide = seen && 5/seen.length;
     const bars = all ? Array.from(seen,(n,k) => { const h = Math.min(tall,n/all/wide); return n ? `<rect x="${x(k*wide)}" y="${y(h)}" width="${410/seen.length}" height="${258-y(h)}" fill="${tone[i]}" opacity=".28"/>` : ""; }).join("") : "";
     return bars+curve(samples(200,u => [5*u,density(5*u)]),tone[i],2.8,i ? dashed : "")+stroke(`M${x(v)} 258V${y(density(v))}`,tone[i],1.4,"none",dashed)+dot(v,density(v),tone[i]);
-  }).join("")+(gases.length<2 ? label(300,80,sides(f).some(b => isSpins(b.key)) ? "Magnets turn, but stay in place" : "The atoms of copper stay in place",soft,16) : "");
+  }).join("")+(gases.length<2 ? label(300,80,sides(f).some(b => isSpins(b.key)) ? "Spins flip, but stay in place" : "The atoms of copper stay in place",soft,16) : "");
 }
 
 const veiled = () => axes({ x:[0,1], y:[0,1], xticks:[], yticks:[], xlabel:"", ylabel:"", title:"Hidden", value:"" }).grid+label(284,140,"This plot would give the temperatures away.",ink,17)+label(284,166,"Measure both first, then show them.",soft,16);
@@ -8825,8 +8856,7 @@ return {handTools, carried};
 const module68 = (() => {
 const { randomFrom } = module52;
 const { scene, projectionCamera, isoPitch, ink, soft, paper, hot, cold, label, stroke, round } = module8;
-const { substances, rms, energy } = module59;
-const { R } = module46;
+const { substances, rms } = module59;
 const { links, perMole, flight } = module62;
 const { wallAtoms } = module60;
 const { measuring } = module66;
@@ -8846,9 +8876,8 @@ const tracks = [43, 89].map(seed => {
   return Array.from({length:120}, () => [0,1,2].map(() => [2*random(),normal()]));
 });
 const bounce = x => 1 - Math.abs(x - 4*Math.floor(x/4) - 2);
+const swing = .3; // seconds that a spin takes to swing round
 const minus = text => text.replace("-","−");
-// Which of the magnets turn first. The order is fixed, so that they turn one by one.
-const turning = (() => { const random = randomFrom(7); return Array.from({length:120},(_,i) => [random(),i]).sort((a,b) => a[0]-b[0]).map(([,i]) => i); })();
 
 // A cell about its own centre. In 2D every path lies in the xz plane.
 function chamber(c, centre, side, planar, perspective) {
@@ -8888,13 +8917,13 @@ function contents(c, side, given, f, planar) {
       .sort((a,b) => planar ? 0 : a[1]-b[1]).map(([[x,y]]) => `<circle cx="${x}" cy="${y}" r="${planar ? 5 : 5.6}" fill="${colour}" stroke="${paper}" stroke-width="1.2"/>`).join("");
   }
   if (kind==="spins") {
-    // Magnets that point along the field are faint. Those that were turned against it hold the energy.
-    const U = hidden ? body.n*energy(body.key,400) : body.U, share = U/(body.n*R*substances[body.key].gap), list = turning.filter(i => i<count), turned = new Set(list.slice(0,Math.round(share*count)));
-    const across = planar ? 11 : 5, gap = planar ? .165 : .39, at = k => (k-(across-1)/2)*gap, long = planar ? .062 : .13;
+    // Spins that point up, along the field, are faint. Those that point down hold the energy. One that flips swings round.
+    const across = planar ? 11 : 5, gap = planar ? .165 : .39, at = k => (k-(across-1)/2)*gap, long = planar ? .062 : .13, { down, at:since } = body.spins;
     return Array.from({length:count},(_,i) => {
-      const site = planar ? [at(i%across),0,-.88+Math.floor(i/across)*gap] : [at(i%across),at(Math.floor(i/across)%across),-.8+Math.floor(i/across/across)*gap], down = turned.has(i);
-      const [x,y] = put([site[0],site[1],site[2]+(down ? long : -long)]), [u,v] = put([site[0],site[1],site[2]+(down ? -long : long)]), way = down ? 1 : -1;
-      return stroke(`M${x} ${y}L${u} ${v}m-3 ${-3.4*way}l3 ${3.4*way} 3 ${-3.4*way}`,colour,down ? 2.4 : 1.6,"none",down ? "" : 'opacity=".45"');
+      const site = planar ? [at(i%across),0,-.88+Math.floor(i/across)*gap] : [at(i%across),at(Math.floor(i/across)%across),-.8+Math.floor(i/across/across)*gap];
+      const gone = since[i]<0 ? 1 : Math.min(1,Math.max(0,(f.t-since[i])/swing)), turn = down[i] ? gone : 1-gone, angle = Math.PI*turn*turn*(3-2*turn), u = long*Math.sin(angle), v = long*Math.cos(angle);
+      const [x,y] = put([site[0]-u,site[1],site[2]-v]), [p,q] = put([site[0]+u,site[1],site[2]+v]), size = Math.hypot(p-x,q-y) || 1, a = 4.4*(p-x)/size, b = 4.4*(q-y)/size, w = .7;
+      return stroke(`M${x} ${y}L${p} ${q}M${round(p-a+w*b)} ${round(q-b-w*a)}L${p} ${q} ${round(p-a-w*b)} ${round(q-b+w*a)}`,colour,round(1.6+.8*turn),"none",turn>=1 ? "" : `opacity="${(.45+.55*turn).toFixed(2)}"`);
     }).join("");
   }
   const pace = flight(rms(body.key,body.T,f.dims),f.dims), way = hidden ? pace*f.t : f.way[side], tail = .055*pace;
@@ -8946,7 +8975,7 @@ function cells(f) {
   const sides = [0,1].map(side => {
     const c = scene(projection,[0,0,0],7), box = chamber(c,centres[side],side,planar,projection.perspective), { body, name, T, under } = named(f,side);
     return { edge:box.edge, svg:'<g class="contact-cell">'+box.svg+`<g fill="${tone[side]}">${contents(c,side,body,f,planar)}</g>`
-      + label(centres[side],19,name,tone[side],20)+label(centres[side],46,T,ink,25)+label(centres[side],262,under,soft,18)+"</g>" };
+      + label(centres[side],19,name,tone[side],20)+label(centres[side],46,T,ink,25)+label(centres[side],262,under,soft,18)+(body.spins && f.params?.show!=="hidden" ? label(centres[side],285,`${body.spins.down.reduce((a,b) => a+b,0)} of ${body.spins.down.length} spins down`,tone[side],16) : "")+"</g>" };
   });
   const { at, T } = f.probe, held = f.held, [x,y] = held ?? probeAt[at];
   const reading = T.toFixed(1)+" K", words = held ? "" : at==="off" ? label(277,284,reading,ink,18,"start") : label(centres[at==="a" ? 0 : 1],289,"Thermometer "+reading,ink,19);
@@ -9244,7 +9273,7 @@ function heatInfo(f, plot) {
     ...(f.pulsed ? [["Work of the pulses",sign(f.pulsed/1000,2)+" kJ"]] : []),
   ];
   const model = tiny ? `${params.dim}D atoms that collide, ${perMole} for each mole. With so few, both temperatures keep wandering by a tenth or so, and only their averages over a long time agree. The wall holds energy too, and starts with its fair share.`
-    : `Each body has one temperature throughout, and nothing is lost to the room. Energies count from absolute zero. ${[a,b].some(s => s.key==="copper") ? "Copper keeps its volume here, so its heat capacity is a few per cent below the one in tables. " : ""}${spins ? `The magnets are made up. Each takes ${(substances.magnets.gap*boltzmann).toFixed(1)} zJ to turn. ` : ""}${f.probe.at!=="off" ? `The thermometer holds ${thermometer.C} J/K, so it changes what it measures a little.` : ""}`;
+    : `Each body has one temperature throughout, and nothing is lost to the room. Energies count from absolute zero. ${[a,b].some(s => s.key==="copper") ? "Copper keeps its volume here, so its heat capacity is a few per cent below the one in tables. " : ""}${spins ? `The spins are a two-state paramagnet with a made-up gap of ${(substances.magnets.gap*boltzmann).toFixed(1)} zJ. The picture follows ${perMole} of them for each mole, so their number wanders about the average. ` : ""}${f.probe.at!=="off" ? `The thermometer holds ${thermometer.C} J/K, so it changes what it measures a little.` : ""}`;
   return {
     variables, substitution, rows, caption:caption(f), legend:legends(f,plot), note:model.trim(),
     equation:equations[(tiny && plot==="time" ? "micro" : spins && plot==="time" ? "magnets" : plot)+d], description:describe(f),
@@ -9255,7 +9284,7 @@ const materials = {
   helium:"Single atoms. They only fly about, so their heat capacity never changes.",
   argon:"Single atoms, ten times as heavy as helium. One mole holds as much energy as a mole of helium at the same temperature.",
   nitrogen:"Pairs of atoms that also tumble, and vibrate when hot. At the same temperature a mole holds more energy than helium does.",
-  magnets:"A crystal of made-up tiny magnets. Each points along a field, or against it at a cost in energy. Once more than half have turned, more energy means fewer arrangements, and the temperature is negative.",
+  magnets:"A two-state paramagnet: spins in a field that do not notice each other. Each points up, or down at a cost in energy, and heat makes them flip. Once more than half point down, more energy means fewer arrangements, and the temperature is negative.",
   copper:"A solid block. Its atoms stay in place and swing, which takes about twice the energy of a gas of single atoms.",
 };
 const heatHelp = {
@@ -9269,8 +9298,8 @@ const heatHelp = {
   hits:() => "How many hits between an atom of A and one of B are added up. One hit often carries energy the wrong way. Many together almost never do.",
   torch:() => `Pick up a blowtorch, then press and hold it on A or B. Its flame is at ${tools.torch.T} K here. From the keyboard, hold A or B. Esc puts it down.`,
   ice:() => `Pick up dry ice, then press and hold it on A or B. It is at ${tools.ice.T} K and turns into gas as it takes heat, so it cools nothing below that. From the keyboard, hold A or B. Esc puts it down.`,
-  "pulse-a":() => "A radio pulse turns every magnet of A around. A cold crystal then has most of its magnets against the field. This is work, not heat.",
-  "pulse-b":() => "A radio pulse turns every magnet of B around. A cold crystal then has most of its magnets against the field. This is work, not heat.",
+  "pulse-a":() => "A radio pulse flips every spin of A. If A was cold, most of them then point down, against the field. This is work, not heat.",
+  "pulse-b":() => "A radio pulse flips every spin of B. If B was cold, most of them then point down, against the field. This is work, not heat.",
   ma:p => materials[p.ma], mb:p => materials[p.mb],
   ta:() => "The temperature of A at the start. Moving it prepares both bodies again.", tb:() => "The temperature of B at the start. Moving it prepares both bodies again.",
   na:() => "How much of A there is. Twice as much takes twice the heat to warm by one kelvin.", nb:() => "How much of B there is. Twice as much takes twice the heat to warm by one kelvin.",
@@ -9300,8 +9329,8 @@ const heatGuide = d => `<h3>What is temperature?</h3>
   <h3>Heat that runs backwards</h3>${equations["back"+d]}
   <p>Take an atom of A and one of B at random and let them meet head on. Helium at 600 K gives energy to argon at 300 K in only 60% of such hits. In the other 40% the hotter gas gains. Add up ten hits and 19% still go backwards, for a hundred 0.22%, and for a thousand about 1 in 10¹⁹. A mole has some 10²³ atoms. The formula compares a heat Q with the same heat the other way, and holds for single hits as well as for their sums.</p>
   <h3>Hotter than infinity</h3>${equations["magnets"+d]}
-  <p>Each magnet has two states, and p is the share in the higher one. Put energy in and the temperature rises until half of them have turned, where it is infinite. No torch gets past that, because heat would have to come from something hotter. A radio pulse does: it turns every magnet around, so a share p becomes 1 − p. Now more energy means fewer arrangements. The slope of the entropy is negative, and so is the temperature. Such a body gives energy to everything that has a positive temperature, even to a gas at 1000 K. In order of heat, temperatures go 100 K, 1000 K, ∞, −1000 K, −100 K. Purcell and Pound reached such temperatures in 1951 with the nuclei of a crystal, by reversing the field faster than they could follow.</p>
-  <p>The magnets here are made up, with Θ = ${substances.magnets.gap} K. With them in contact, the flow follows the difference in 1/T with T₀ = 300 K. Between 300 K and a little more this is the usual law.</p>
+  <p>The spins are a two-state paramagnet. Each points up along a field or down against it, without noticing the others, and p is the share that points down. They keep flipping, as each trades energy with the rest of the crystal, whose total stays the same. The temperature fixes how long a spin spends down compared with up: e<sup>−Θ/T</sup> times as long. Put energy in and the temperature rises until half of them point down, where it is infinite. No torch gets past that, because heat would have to come from something hotter. A radio pulse does: it flips every spin, so a share p becomes 1 − p. Now more energy means fewer arrangements. The slope of the entropy is negative, and so is the temperature. Such a body gives energy to everything that has a positive temperature, even to a gas at 1000 K. In order of heat, temperatures go 100 K, 1000 K, ∞, −1000 K, −100 K. Purcell and Pound reached such temperatures in 1951 with the nuclei of a crystal, by reversing the field faster than they could follow.</p>
+  <p>The gap here is made up, with Θ = ${substances.magnets.gap} K. The picture follows ${perMole} spins for each mole. About once a second each forgets which way it pointed, and is then down with the chance p = 1/(e<sup>Θ/T</sup> + 1). That pace is chosen so that you can watch. Temperature alone does not say how fast spins flip. The energy and the temperature are those of the whole mole, which does not wander. With them in contact, the flow follows the difference in 1/T with T₀ = 300 K. Between 300 K and a little more this is the usual law.</p>
   <h3>Moving atoms</h3>${equations["micro"+d]}
   <p>Here no law for heat is put in. Both gases are made of atoms that bounce off each other and off a wall of atoms on springs. When you connect them, the wall is free to move and passes on energy with every hit. In a head-on collision the energy that changes hands is, on average, proportional to the difference in mean energy per atom, not in total energy. So both gases drift to the same mean energy per atom, which is the same temperature. With ${perMole} atoms for each mole the temperatures keep fluctuating. The atoms are larger than real ones and the wall is thin, so the rate is not that of a real gas.</p>
   <h3>What is left out</h3>
@@ -9395,7 +9424,7 @@ const { isSpins } = module59;
 const { tools } = module62;
 
 const law = p => !micro(p), known = p => p.show==="shown", never = () => false;
-const materials = [["helium","Helium"],["argon","Argon"],["nitrogen","Nitrogen"],["copper","Copper"],["magnets","Magnets"]];
+const materials = [["helium","Helium"],["argon","Argon"],["nitrogen","Nitrogen"],["copper","Copper"],["magnets","Spins"]];
 const kelvin = (label, value) => range(label,[150,900,5],value,{ unit:"K", when:known });
 const amount = (label, value) => range(label,[.5,4,.1],value,{ unit:"mol" });
 const gases = { ma:"helium", mb:"argon" };
@@ -9471,16 +9500,16 @@ const temperature = define({
   },
   act:(key, p) => ({ atoms:{ how:"atoms", ...(p && !monatomic(p) && gases) }, join:{ joined:"on" }, apart:{ joined:"off", guess:"no" }, reveal:{ show:"shown" } })[key]
     ?? (key.startsWith("probe-") ? { probe:key.slice(6) } : key.startsWith("guess-") ? { joined:"on", guess:key.slice(6) } : null),
-  // Tools to hold to a body, and a pulse that turns magnets over.
+  // Tools to hold to a body, and a pulse that flips all spins.
   hold:{ tools:Object.entries(tools).map(([key,{ name }]) => [key,name]), at:under, spots,
-    more:p => [p.ma,p.mb].flatMap((key,side) => isSpins(key) && known(p) ? [["pulse-"+"ab"[side],`Flip ${"AB"[side]}’s magnets`,{ pulse:side }]] : []) },
+    more:p => [p.ma,p.mb].flatMap((key,side) => isSpins(key) && known(p) ? [["pulse-"+"ab"[side],`Flip ${"AB"[side]}’s spins`,{ pulse:side }]] : []) },
   // A press in the picture: the link opens and closes, and the thermometer, there while the temperatures are hidden, can be carried.
   grab:{ ".probe":(x,y) => ({ probe:bodyAt(x,y) }), ".link":p => ({ joined:p.joined==="on" ? "off" : "on", guess:"no" }) },
   hint:f => f.joined || f.changed || f.params.show==="hidden" ? "" : "Press Connect to let heat flow.",
   // New bodies are apart and not yet measured.
   fresh:p => p.show==="hidden" ? { joined:"off", guess:"no", probe:"off" } : { joined:"off", guess:"no" },
   again:p => p.show==="hidden" ? "New pair" : micro(p) ? "New sample" : "Start again",
-  presets:[["Equal energy",pairs.energy],["Equal temperature",pairs.same],["Hotter argon",pairs.argon],["Tiny magnets",pairs.magnets]],
+  presets:[["Equal energy",pairs.energy],["Equal temperature",pairs.same],["Hotter argon",pairs.argon],["Spins",pairs.magnets]],
   presetAlso:{ joined:"off", guess:"no", show:"shown", probe:"off" },
   opening,
   // On a slide the bodies are joined, and `time` is the part of the heat unless it says how they are joined.
@@ -9489,7 +9518,7 @@ const temperature = define({
     const p = { ...Object.fromEntries(["dim","na","nb"].map(k => [k,+(params[k] ?? temperature.params[k].value)])) };
     return { params:{ ...params, joined:"on" }, time:time===null ? null : wait(p,Math.min(1,Math.max(0,time))) };
   },
-  tryIt:"Choose Equal energy and say which gas will warm up. Then set the temperatures to Hidden and find out with the thermometer. Then press Tiny magnets, flip them, and connect: which body is hotter now?",
+  tryIt:"Choose Equal energy and say which gas will warm up. Then set the temperatures to Hidden and find out with the thermometer. Then press Spins, flip them all, and connect: which body is hotter now?",
   credit:'<p>See heat pass from atom to atom under <b>Moving atoms</b>. Related labs: <a href="#mixing">Mixing</a> for entropy without heat, <a href="#first-law">First law</a> for heat and work, and <a href="#entropy">Entropy</a> for counting states.</p>',
   get guide() { return heatGuide(3); },
   guideFor:p => heatGuide(+p.dim),

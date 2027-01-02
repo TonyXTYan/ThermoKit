@@ -233,10 +233,12 @@ and watch the dashed curves start again from there.
   3 W/K, and 572.6 J turn a gram of it into gas. So it cools nothing below 194.7 K, and warms
   what is colder. The two conductances are chosen, not measured. With moving atoms only those
   under the tip are touched. From the keyboard, hold A or B. Esc puts the tool down.
-* **Magnets.** A made-up crystal of magnets that point along a field or, for 12.4 zJ more,
-  against it. Heat can turn half of them at most, at an infinite temperature. A radio pulse
-  flips them all. Then more energy means fewer arrangements, the temperature is negative,
-  and the crystal heats even the hottest gas.
+* **Spins.** A two-state paramagnet. Each spin points up along a field or, for a made-up gap of
+  12.4 zJ, down against it, and flips live. The picture follows 30 for each mole. Each forgets
+  its state about once a second and is then down with the chance $1/(e^{\Theta/T}+1)$, where
+  $\Theta=900$ K. Only the share comes from the temperature. The pace is chosen. Heat can turn half
+  of them at most, at an infinite temperature. A radio pulse flips them all. Then more energy
+  means fewer arrangements, the temperature is negative, and the spins heat even the hottest gas.
 * **Moving atoms.** For helium and argon the lab can leave out the law of heat flow. Both
   gases are then atoms that bounce off each other and off a wall of atoms on springs, and
   the heat flow comes out of the collisions.
@@ -284,7 +286,7 @@ the room. Nitrogen turns and has one vibration of 3352 K. Copper follows Debye's
 343 K, which gives 23.4 J/(mol K) at 298 K. Tables list about 24.4 at constant pressure.
 The heat stored in the link is left out, and its conductivity is taken as constant.
 
-With magnets in contact the flow is $G\,T_0^2(1/T_B-1/T_A)$ with $T_0=300$ K, which also holds where a
+With spins in contact the flow is $G\,T_0^2(1/T_B-1/T_A)$ with $T_0=300$ K, which also holds where a
 temperature is infinite or negative. The [chances](js/chances.js) are exact: [tests](tests/chances.test.mjs)
 compare them with random collisions and with counts of arrangements.
 

@@ -183,10 +183,17 @@ def check_temperature(page, address, phone=False):
     press("#close")
     press("#reset")
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
-    # Magnets that are turned over are hotter than anything.
+    # Spins that are all flipped are hotter than anything.
     press("#stat-presets button:last-child")
     press("#tool-pulse-b")
     assert "−300.0 K" in page.text_content("#stage")
+    def spins_down():
+        return int(re.search(r"(\d+) of 60 spins down", page.text_content("#stage")).group(1))
+    seen = {spins_down()}
+    for _ in range(12):
+        page.wait_for_timeout(150)
+        seen.add(spins_down())
+    assert min(seen) > 40 and len(seen) > 1, seen
     press("#stat-actions button")
     page.wait_for_function("Number(document.querySelector('#time').value)>1")
     press("#play")

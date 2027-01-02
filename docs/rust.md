@@ -139,7 +139,7 @@ pressure unit is kPa or N/m, so pressure times size is always in J.
 | 33 | T, size, size after the insulated piston moved, T after heat at that size, dimension, a, b | One mole of a van der Waals gas by hand: heat in, work by the gas, change in internal energy (all J) |
 | 34 | TA, TB (K), nA, nB (mol), conductance (W/K), time (s), dimension | Two monatomic gases after that time in contact: both temperatures (K) and the entropy made (J/K) |
 | 35 | Body (0 monatomic, 1 nitrogen, 2 copper), T (K), dimension | Energy (J/mol), heat capacity (J/(mol K)) and entropy above that at 300 K (J/(mol K)), at a fixed volume |
-| 36 | Gap (K), T (K, can be negative) | A mole of magnets with two states: energy (J/mol), heat capacity and entropy (J/(mol K)) |
+| 36 | Gap (K), T (K, can be negative) | A mole of a two-state paramagnet: energy (J/mol), heat capacity and entropy (J/(mol K)) |
 | 37 | TA, TB (K), masses of an atom of A and B, number of hits, packet (zJ) | Mean heat from A to B in a head-on hit (zJ), the chance that so many together carry heat from B to A, and the factor by which a packet from A to B changes the number of arrangements |
 
 Flags are 0 or 1. The alternative to diesel is Otto in model 4 and petrol

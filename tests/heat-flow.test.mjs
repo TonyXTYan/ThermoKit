@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { R } from "../js/thermo.js";
-import { substances, energy, capacity, entropy, temperatureOf, debye, rms } from "../js/bodies.js";
-import { heatFlow, conductance, settling, difference, common, making, thermometer, links, onward, tools } from "../js/heat-flow.js";
+import { substances, energy, capacity, entropy, temperatureOf, debye, rms, down } from "../js/bodies.js";
+import { heatFlow, conductance, settling, difference, common, making, thermometer, links, onward, tools, flips } from "../js/heat-flow.js";
 import { atoms, wallAtoms } from "../js/atoms.js";
 import { contact } from "../js/contact.js";
 import { randomFrom } from "../labs/kit/run.js";
@@ -171,6 +171,42 @@ test("magnets that were turned over are hotter than anything, and entropy still 
   // Magnets on both sides can meet below zero.
   const list = [1,2].map(n => ({ key:"magnets", n, U:n*energy("magnets",-400) }));
   near(common(list,3),-400,1e-3);
+});
+
+test("spins that flip one by one are down as often as the temperature says", () => {
+  for (const T of [150,300,900,-300]) {
+    const s = sim({ ma:"magnets", mb:"argon", ta:Math.abs(T), na:4, joined:"off" }), p = down("magnets",T), N = 120, grid = .1;
+    if (T<0) s.touch({ pulse:0 });
+    s.advance(1);
+    let sum = 0, up = 0, fell = 0, last = s.frame().a.spins.down;
+    const ticks = 6000;
+    for (let k=0;k<ticks;k++) {
+      s.advance(grid);
+      const now = s.frame().a.spins.down;
+      for (let i=0;i<N;i++) { sum += now[i]; if (now[i]>last[i]) fell++; if (now[i]<last[i]) up++; }
+      last = now;
+    }
+    // Each remembers for about 1/flips seconds, so this many are independent.
+    const free = N*ticks*grid*flips/2;
+    near(sum/N/ticks,p,5*Math.sqrt(p*(1-p)/free),`${T} K`);
+    // As many go down as come up, and how many is the pace times both chances.
+    const expect = N*ticks*-Math.expm1(-flips*grid)*p*(1-p);
+    assert.ok(Math.abs(up-fell)<=N); near(up,expect,6*Math.sqrt(expect)+N,`${T} K`);
+    near(s.frame().a.T,T,1e-9);
+  }
+});
+
+test("spins do the same however time is cut, and a pulse flips every one", () => {
+  const run = (...cuts) => { const s = sim({ mb:"magnets", tb:600 }); s.advance(.35); s.touch({ pulse:1 }); for (const by of cuts) s.advance(by); return s; };
+  const one = run(2), other = run(.01,.3,.05,.64,1);
+  assert.deepEqual(one.frame().b.spins,other.frame().b.spins);
+  const before = one.frame().b.spins.down;
+  one.touch({ pulse:1 });
+  assert.ok(one.frame().b.spins.down.every((v,i) => v===1-before[i]));
+  // A kept run opens with the same spins.
+  const again = sim({ mb:"magnets", tb:600 },9);
+  assert.ok(again.revive(JSON.parse(JSON.stringify(one.keep()))));
+  assert.deepEqual(again.frame().b.spins.down,one.frame().b.spins.down);
 });
 
 test("the clock starts with the first thing that one does", () => {

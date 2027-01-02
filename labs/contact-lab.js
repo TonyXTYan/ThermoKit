@@ -8,7 +8,7 @@ import { isSpins } from "../js/bodies.js";
 import { tools } from "../js/heat-flow.js";
 
 const law = p => !micro(p), known = p => p.show==="shown", never = () => false;
-const materials = [["helium","Helium"],["argon","Argon"],["nitrogen","Nitrogen"],["copper","Copper"],["magnets","Magnets"]];
+const materials = [["helium","Helium"],["argon","Argon"],["nitrogen","Nitrogen"],["copper","Copper"],["magnets","Spins"]];
 const kelvin = (label, value) => range(label,[150,900,5],value,{ unit:"K", when:known });
 const amount = (label, value) => range(label,[.5,4,.1],value,{ unit:"mol" });
 const gases = { ma:"helium", mb:"argon" };
@@ -84,16 +84,16 @@ export const temperature = define({
   },
   act:(key, p) => ({ atoms:{ how:"atoms", ...(p && !monatomic(p) && gases) }, join:{ joined:"on" }, apart:{ joined:"off", guess:"no" }, reveal:{ show:"shown" } })[key]
     ?? (key.startsWith("probe-") ? { probe:key.slice(6) } : key.startsWith("guess-") ? { joined:"on", guess:key.slice(6) } : null),
-  // Tools to hold to a body, and a pulse that turns magnets over.
+  // Tools to hold to a body, and a pulse that flips all spins.
   hold:{ tools:Object.entries(tools).map(([key,{ name }]) => [key,name]), at:under, spots,
-    more:p => [p.ma,p.mb].flatMap((key,side) => isSpins(key) && known(p) ? [["pulse-"+"ab"[side],`Flip ${"AB"[side]}’s magnets`,{ pulse:side }]] : []) },
+    more:p => [p.ma,p.mb].flatMap((key,side) => isSpins(key) && known(p) ? [["pulse-"+"ab"[side],`Flip ${"AB"[side]}’s spins`,{ pulse:side }]] : []) },
   // A press in the picture: the link opens and closes, and the thermometer, there while the temperatures are hidden, can be carried.
   grab:{ ".probe":(x,y) => ({ probe:bodyAt(x,y) }), ".link":p => ({ joined:p.joined==="on" ? "off" : "on", guess:"no" }) },
   hint:f => f.joined || f.changed || f.params.show==="hidden" ? "" : "Press Connect to let heat flow.",
   // New bodies are apart and not yet measured.
   fresh:p => p.show==="hidden" ? { joined:"off", guess:"no", probe:"off" } : { joined:"off", guess:"no" },
   again:p => p.show==="hidden" ? "New pair" : micro(p) ? "New sample" : "Start again",
-  presets:[["Equal energy",pairs.energy],["Equal temperature",pairs.same],["Hotter argon",pairs.argon],["Tiny magnets",pairs.magnets]],
+  presets:[["Equal energy",pairs.energy],["Equal temperature",pairs.same],["Hotter argon",pairs.argon],["Spins",pairs.magnets]],
   presetAlso:{ joined:"off", guess:"no", show:"shown", probe:"off" },
   opening,
   // On a slide the bodies are joined, and `time` is the part of the heat unless it says how they are joined.
@@ -102,7 +102,7 @@ export const temperature = define({
     const p = { ...Object.fromEntries(["dim","na","nb"].map(k => [k,+(params[k] ?? temperature.params[k].value)])) };
     return { params:{ ...params, joined:"on" }, time:time===null ? null : wait(p,Math.min(1,Math.max(0,time))) };
   },
-  tryIt:"Choose Equal energy and say which gas will warm up. Then set the temperatures to Hidden and find out with the thermometer. Then press Tiny magnets, flip them, and connect: which body is hotter now?",
+  tryIt:"Choose Equal energy and say which gas will warm up. Then set the temperatures to Hidden and find out with the thermometer. Then press Spins, flip them all, and connect: which body is hotter now?",
   credit:'<p>See heat pass from atom to atom under <b>Moving atoms</b>. Related labs: <a href="#mixing">Mixing</a> for entropy without heat, <a href="#first-law">First law</a> for heat and work, and <a href="#entropy">Entropy</a> for counting states.</p>',
   get guide() { return heatGuide(3); },
   guideFor:p => heatGuide(+p.dim),
