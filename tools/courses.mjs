@@ -4,7 +4,7 @@ export const COURSES = {
   // Gases, engines and the statistics of many particles.
   course_thermo: [
     "temperature", "ideal-gas", "joule-box", "first-law", // temperature, heat and work
-    "entropy", "mixing", // counting states
+    "entropy", "mixing", "rubber", // counting states
     "carnot", "engines", "stirling", "rankine", "refrigeration", // engines and refrigerators
     "phases", // free energy and phase change
     "boltzmann", "quantum", "bosons", "radiation", // Boltzmann factors, quantum statistics and thermal light

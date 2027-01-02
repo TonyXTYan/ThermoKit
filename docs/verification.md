@@ -1,16 +1,16 @@
 # What ThermoKit checks
 
-The 25 labs of the offline page have JavaScript implementation tests, Lean theorems, SymPy
+The 26 labs of the offline page have JavaScript implementation tests, Lean theorems, SymPy
 derivations, Rust calculations and Wolfram Language examples. The offline
 page runs JavaScript, with Rust for the Joule Box and the particles of Mixing. You can check the models in the other languages
 without changing the browser or fetching submodules.
 
 | Method | Coverage | What a pass means |
 |---|---|---|
-| [Lean](lean.md) | 143 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
-| [SymPy](sympy.md) | 195 identities and 145 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
-| [Rust and WebAssembly](rust.md) | 33 calculations across 25 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 145 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
-| [Wolfram Language](../wolfram/README.md) | 76 identities, the same 145 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
+| [Lean](lean.md) | 147 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
+| [SymPy](sympy.md) | 205 identities and 153 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
+| [Rust and WebAssembly](rust.md) | 34 calculations across 26 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 153 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
+| [Wolfram Language](../wolfram/README.md) | 79 identities, the same 153 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
 | [Heat-bath sweeps](rust.md#lattice-sweeps) | 131 grids for Ising and lattice gas | JavaScript, native Rust, scalar WebAssembly and WebAssembly SIMD128 agree exactly. |
 | [WebGL 2](../tests/lattice-gpu.py) | Two heat-bath labs | The software WebGL implementation agrees with the CPU through replay. A forced context loss exercises the CPU fallback. |
 | [Particles of the mixing lab](microstates.md#computation) | Free flight, discs and spheres | Rust and JavaScript agree exactly on every place, velocity and count tried. WebGL 2 draws the same picture but for a few particles at the edge of a pixel. |
@@ -68,6 +68,7 @@ The [parameter table](rust.md#model-rows) gives units and input order.
 | [Quantum statistics](../tests/stat-distributions.test.mjs) | 3 | 6 | Bose–Einstein, Maxwell–Boltzmann and Fermi–Dirac mean occupancies |
 | [Blackbody radiation](../tests/stat-distributions.test.mjs) | 2 | 3 | Planck and Rayleigh–Jeans radiance in W/(m² sr µm), emitted flux (W/m²) |
 | [Liquid and vapour](../tests/matter.test.mjs) | 4 | 6 | Raw reduced pressures at a and b, integral of reduced pressure from a to b |
+| [Rubber band](../tests/rubber.test.mjs) | 4 | 10 | Pull (N), entropy (mJ/K) and internal energy (J) of a band at a length and temperature, with or without ordinary expansion |
 
 ## Reproduce the checks
 

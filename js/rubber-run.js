@@ -2,7 +2,7 @@
 // that cools a box. Time is in seconds and real, but for the links of the chain, which are
 // far too fast to see. Every step is a stretch that lets no heat through, which is
 // reversible, and then a flow of heat, which is not.
-import { band, balance, energy, entropy, gravity, isentrope, pull, reach, reference, shapeEntropy, share, inner } from "./rubber.js";
+import { band, balance, energy, entropy, gravity, isentrope, pull, reach, reference, shapeEntropy, share, inner, warmth } from "./rubber.js";
 import { Chain } from "./chain.js";
 
 const tick = .01, every = 10, window = 120;
@@ -82,8 +82,8 @@ export function rubberRun(first,{ random }) {
         const to = isentrope(b,before,s.T,s.l);
         work += energy(b,s.l,to)-energy(b,before,s.T);
         const rub = drag*Math.abs(s.v*(s.l-before)*L);
-        s.T = to+rub/b.heat;
-        lost += rub;
+        s.T = to+rub/warmth(b,s.l,to);
+        lost += energy(b,s.l,s.T)-energy(b,s.l,to);
       }
     } else {
       const aim = p.hold==="weight" ? Math.min(p.pulled,top) : p.auto==="on" ? shown(s.n*tick,top) : Math.min(p.stretch,top), gap = aim-s.l;

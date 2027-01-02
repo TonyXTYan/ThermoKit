@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 bundle = Path(__file__).resolve().parents[1] / "dist" / "index.html"
 address = "http://localhost/thermokit/"
 errors = []
-statistics = ("entropy", "mixing", "boltzmann", "brownian", "ising", "lattice", "quantum", "radiation", "phases", "feedback", "bosons")
+statistics = ("entropy", "mixing", "boltzmann", "brownian", "ising", "lattice", "quantum", "radiation", "phases", "feedback", "bosons", "rubber")
 
 
 def serve(route):
@@ -386,6 +386,16 @@ def check_statistics(browser, mobile=False):
             activate("#stat-actions button")
             page.wait_for_function("Number(document.querySelector('#time').value)>0")
             activate("#play")
+        elif name == "rubber":
+            # The ring follows the pointer, and that starts the clock. The fridge has a wheel.
+            activate('#stat-auto button[value="off"]')
+            page.fill("#stat-stretch", "5")
+            page.press("#stat-stretch", "Enter")
+            page.wait_for_function("document.querySelector('#stage').getAttribute('aria-label').includes('45.0 centimetres')")
+            activate("#stat-presets button:last-child")
+            assert "wheel with twelve rubber bands" in page.get_attribute("#stage", "aria-label")
+            assert page.is_visible("#stat-rpm") and page.is_hidden("#stat-stretch")
+            activate("#stat-presets button:first-child")
         elif name == "mixing":
             # The partition stays in place until Play, unless a link asks otherwise.
             page.goto("about:blank")

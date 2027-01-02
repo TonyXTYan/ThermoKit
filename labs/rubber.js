@@ -63,7 +63,7 @@ const lastTurn = ({ history, angle }) => history.filter(p=>Math.abs(p.angle-angl
 function entropyPlot(f) {
   const { band, params, history, room, T, l, S, top } = f, mJ = 1000;
   const wheelNow = fridge(params), track = [...(wheelNow ? lastTurn(f) : history.slice(-600)),{ T, S }];
-  const ends = wheelNow ? [params.low,params.high] : [1,Math.max(4,...history.slice(-600).map(p=>p.l),l)];
+  const ends = wheelNow ? [params.low,params.high] : [1,Math.min(top,Math.max(4,...history.slice(-600).map(p=>p.l),l))];
   const Ts = [...track.map(p=>p.T),room,...(wheelNow ? [f.box] : [])], [lo,hi] = around(Ts,...span(Ts,room));
   const xs = around([...track.map(p=>mJ*p.S),mJ*entropy(band,ends[0],room),mJ*entropy(band,ends[1],room)],...(Ts.some(v=>Math.abs(v-room)>12) ? [40,40] : [4,8]));
   const { x, y, grid, curve, dot } = axes({ x:xs, y:[lo,hi], xticks:even(xs), yticks:even([lo,hi]), xlabel:"Entropy of one band (mJ/K)", ylabel:"Temperature (K)", title:wheelNow ? "One turn of a band" : "Temperature and entropy", value:fixed(mJ*S,2)+" mJ/K" });
@@ -86,6 +86,7 @@ export const rubber = define({
   params:{
     scene:choice("Show",[["band","One band"],["fridge","Fridge"]],"band"),
     hold:choice("What pulls it",[["length","A hand"],["weight","A weight"]],"length",{when:single}),
+    links:range("Links in each chain",[12,100,1],25,{whole:true,hint:p=>"Fewer links are more chains, and each runs out sooner: at "+fixed(Math.sqrt(3*p.links))+" times"}),
     stretch:range("Length",[1,13.5,.05],1.5,{when:byLength,limits:p=>[1,most(p.links)],text:v=>fixed(v,2)+" times, "+fixed(cm(v))+" cm",brings:()=>({auto:"off"})}),
     load:range("Weight",[0,3000,50],600,{when:p=>single(p) && p.hold==="weight",unit:"g",whole:true}),
     auto:choice("Whose hand",[["on","The lab’s"],["off","Yours"]],"on",{when:byLength}),
@@ -97,7 +98,6 @@ export const rubber = define({
     lag:range("Box turned by",[-90,90,5],0,{when:fridge,text:v=>fixed(v,0)+"°"}),
     room:range("Air around it",[260,380,1],300,{unit:"K",whole:true}),
     air:choice("Heat passes through",[["none","Nothing"],["still","Still air"],["fan","A fan"],["water","Water"]],"fan"),
-    links:range("Links in each chain",[12,100,1],25,{whole:true,hint:p=>"Fewer links are more chains, and each runs out sooner: at "+fixed(Math.sqrt(3*p.links))+" times"}),
     expands:choice("Ordinary expansion too",[["off","Off"],["on","On"]],"off"),
   },
   speeds:{ now:1, choices:[.25,1,5,20], names:["¼×","1×","5×","20×"], least:.05, most:30, says:x=>x===1 ? "Real time, but for the links" : x<1 ? `${+(1/x).toPrecision(2)} times slower than real time` : `${x} times faster than real time` },

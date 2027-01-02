@@ -81,8 +81,8 @@ export function entropy(b,l,T) {
 }
 /** Its internal energy in J, from 0 at rest at 300 K. Without ordinary expansion stretching doesn't change it. */
 export const energy = (b,l,T) => b.heat*(T-reference)+(b.a ? b.nk*T*T*strainSlope(inner(b,l,T),b.N)*inner(b,l,T)*b.a/grown(b,T) : 0);
-// How fast the energy rises with temperature at one length.
-const warmth = (b,l,T) => { if (!b.a) return b.heat; const d = .01; return (energy(b,l,T+d)-energy(b,l,T-d))/(2*d); };
+/** The heat that warms it by a kelvin at one length, in J/K. */
+export const warmth = (b,l,T) => { if (!b.a) return b.heat; const d = .01; return (energy(b,l,T+d)-energy(b,l,T-d))/(2*d); };
 
 /** The temperature after a stretch from l to m that lets no heat through. */
 export function isentrope(b,l,T,m) {

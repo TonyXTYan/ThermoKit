@@ -10277,7 +10277,7 @@ function entropy(b,l,T) {
 }
 /** Its internal energy in J, from 0 at rest at 300 K. Without ordinary expansion stretching doesn't change it. */
 const energy = (b,l,T) => b.heat*(T-reference)+(b.a ? b.nk*T*T*strainSlope(inner(b,l,T),b.N)*inner(b,l,T)*b.a/grown(b,T) : 0);
-// How fast the energy rises with temperature at one length.
+/** The heat that warms it by a kelvin at one length, in J/K. */
 const warmth = (b,l,T) => { if (!b.a) return b.heat; const d = .01; return (energy(b,l,T+d)-energy(b,l,T-d))/(2*d); };
 
 /** The temperature after a stretch from l to m that lets no heat through. */
@@ -10308,7 +10308,7 @@ function inversion(b,T=reference) {
   return (lo+hi)/2;
 }
 
-return {gravity, natural, common, reference, langevin, inverseLangevin, shapesLost, chainStretch, share, strain, strainSlope, springSlope, reach, band, inner, pull, shapeEntropy, entropy, energy, isentrope, balance, inversion};
+return {gravity, natural, common, reference, langevin, inverseLangevin, shapesLost, chainStretch, share, strain, strainSlope, springSlope, reach, band, inner, pull, shapeEntropy, entropy, energy, warmth, isentrope, balance, inversion};
 })();
 // js/chain.js
 const module57 = (() => {
@@ -10419,7 +10419,7 @@ const module58 = (() => {
 // that cools a box. Time is in seconds and real, but for the links of the chain, which are
 // far too fast to see. Every step is a stretch that lets no heat through, which is
 // reversible, and then a flow of heat, which is not.
-const { band, balance, energy, entropy, gravity, isentrope, pull, reach, reference, shapeEntropy, share, inner } = module56;
+const { band, balance, energy, entropy, gravity, isentrope, pull, reach, reference, shapeEntropy, share, inner, warmth } = module56;
 const { Chain } = module57;
 
 const tick = .01, every = 10, window = 120;
@@ -10499,8 +10499,8 @@ function rubberRun(first,{ random }) {
         const to = isentrope(b,before,s.T,s.l);
         work += energy(b,s.l,to)-energy(b,before,s.T);
         const rub = drag*Math.abs(s.v*(s.l-before)*L);
-        s.T = to+rub/b.heat;
-        lost += rub;
+        s.T = to+rub/warmth(b,s.l,to);
+        lost += energy(b,s.l,s.T)-energy(b,s.l,to);
       }
     } else {
       const aim = p.hold==="weight" ? Math.min(p.pulled,top) : p.auto==="on" ? shown(s.n*tick,top) : Math.min(p.stretch,top), gap = aim-s.l;
@@ -10829,7 +10829,7 @@ const lastTurn = ({ history, angle }) => history.filter(p=>Math.abs(p.angle-angl
 function entropyPlot(f) {
   const { band, params, history, room, T, l, S, top } = f, mJ = 1000;
   const wheelNow = fridge(params), track = [...(wheelNow ? lastTurn(f) : history.slice(-600)),{ T, S }];
-  const ends = wheelNow ? [params.low,params.high] : [1,Math.max(4,...history.slice(-600).map(p=>p.l),l)];
+  const ends = wheelNow ? [params.low,params.high] : [1,Math.min(top,Math.max(4,...history.slice(-600).map(p=>p.l),l))];
   const Ts = [...track.map(p=>p.T),room,...(wheelNow ? [f.box] : [])], [lo,hi] = around(Ts,...span(Ts,room));
   const xs = around([...track.map(p=>mJ*p.S),mJ*entropy(band,ends[0],room),mJ*entropy(band,ends[1],room)],...(Ts.some(v=>Math.abs(v-room)>12) ? [40,40] : [4,8]));
   const { x, y, grid, curve, dot } = axes({ x:xs, y:[lo,hi], xticks:even(xs), yticks:even([lo,hi]), xlabel:"Entropy of one band (mJ/K)", ylabel:"Temperature (K)", title:wheelNow ? "One turn of a band" : "Temperature and entropy", value:fixed(mJ*S,2)+" mJ/K" });
@@ -10852,6 +10852,7 @@ const rubber = define({
   params:{
     scene:choice("Show",[["band","One band"],["fridge","Fridge"]],"band"),
     hold:choice("What pulls it",[["length","A hand"],["weight","A weight"]],"length",{when:single}),
+    links:range("Links in each chain",[12,100,1],25,{whole:true,hint:p=>"Fewer links are more chains, and each runs out sooner: at "+fixed(Math.sqrt(3*p.links))+" times"}),
     stretch:range("Length",[1,13.5,.05],1.5,{when:byLength,limits:p=>[1,most(p.links)],text:v=>fixed(v,2)+" times, "+fixed(cm(v))+" cm",brings:()=>({auto:"off"})}),
     load:range("Weight",[0,3000,50],600,{when:p=>single(p) && p.hold==="weight",unit:"g",whole:true}),
     auto:choice("Whose hand",[["on","The lab’s"],["off","Yours"]],"on",{when:byLength}),
@@ -10863,7 +10864,6 @@ const rubber = define({
     lag:range("Box turned by",[-90,90,5],0,{when:fridge,text:v=>fixed(v,0)+"°"}),
     room:range("Air around it",[260,380,1],300,{unit:"K",whole:true}),
     air:choice("Heat passes through",[["none","Nothing"],["still","Still air"],["fan","A fan"],["water","Water"]],"fan"),
-    links:range("Links in each chain",[12,100,1],25,{whole:true,hint:p=>"Fewer links are more chains, and each runs out sooner: at "+fixed(Math.sqrt(3*p.links))+" times"}),
     expands:choice("Ordinary expansion too",[["off","Off"],["on","On"]],"off"),
   },
   speeds:{ now:1, choices:[.25,1,5,20], names:["¼×","1×","5×","20×"], least:.05, most:30, says:x=>x===1 ? "Real time, but for the links" : x<1 ? `${+(1/x).toPrecision(2)} times slower than real time` : `${x} times faster than real time` },

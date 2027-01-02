@@ -12,12 +12,12 @@ python3 oracle/symbolic.py
 python3 oracle/models.py
 ```
 
-[Symbolic checks](../oracle/symbolic.py) simplify 195 residuals to exact
+[Symbolic checks](../oracle/symbolic.py) simplify 205 residuals to exact
 zero. They load only the list of lab names from the JavaScript registry.
 An unevaluated residual fails the check. Every registered lab must appear.
 
-[Reference calculations](../oracle/sympy_models.py) evaluate 32 selections
-of outputs across the same 25 labs. Stirling has seven calculations and mixing has two. The
+[Reference calculations](../oracle/sympy_models.py) evaluate 34 selections
+of outputs across the same 26 labs. Stirling has seven calculations and mixing has two. The
 [fixture checker](../oracle/models.py) compares those results with the
 [shared cases](../oracle/models.csv). Inputs are exact decimal strings.
 Closed forms use SymPy expressions, rounded to 50 significant digits.
@@ -69,6 +69,7 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 31 | Pancake Stirling that runs by itself | Counted in 6 | The same |
 | 32 | Two-syringe Stirling that runs by itself | Counted in 6 | The same |
 | 33 | First law by hand | Counted in 2 | Heat, work and change in internal energy of a van der Waals gas whose insulated piston moves before heat enters at fixed size |
+| 34 | Rubber band | 10 | Pull (N), entropy (mJ/K) and internal energy (J) of an eight-chain network, both from 0 at rest at 300 K |
 
 Model 25 computes information directly from the joint probabilities of state and
 report. Model 26 enumerates sorted orbital indices with repetition. The
