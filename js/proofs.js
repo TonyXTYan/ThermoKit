@@ -6,6 +6,7 @@ const finite = "c440f9ecea642a027a2a0fc9f9bbb0b07c780f8a";
 const stat = "59797c1f292a12566f84f9a18bdd12f1c62e5444";
 const discs = "07e3cd328d3d5575d251f7809c199419fec078a9";
 const motion = "058f9baff22fd8cbd9da79a5ad867dbf5dbeab1a";
+const race = "e3fcd6cf70dc83a34e1180ebe4d47762db90d576";
 const library = "PhyslibStatisticalMechanics";
 const repository = "physlib_StatisticalMechanics";
 
@@ -88,7 +89,7 @@ export const equations = Object.freeze([
     local("Thermal",70,"Refrigeration.cop")),
   entry("race","limit",tex`W=Q\left(1-\frac{T_c}{T_h}\right)-T_cS_{made}`,
     "Any engine between two fixed temperatures. The entropy it makes is what the cold side gains less what the hot side gives.",
-    local("Thermal",129,"Race.missed_work")),
+    local("Thermal",129,"Race.missed_work",race)),
   entry("vortex","balance",tex`f c_p T_c+(1-f)c_p T_h=c_p T_{in}`,
     "Steady adiabatic flow, no shaft work, common heat capacity, stagnation temperatures and cold mass fraction f.",
     local("Thermal",87,"Vortex.separation")),
