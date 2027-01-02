@@ -120,7 +120,7 @@ export const rubber = define({
     const y = inverseLangevin(share), total = c.dS+c.room;
     const cop = last && last.W>1e-9 ? last.cold/last.W : null, limit = room-f.box>.05 ? f.box/(room-f.box) : null;
     const rows = on ? [["Temperature of the box",fixed(f.box,2)+" K"],["Heat from the box for each joule of work",cop===null ? "–" : fixed(cop)+" J"],["Carnot’s limit, from this box to this room",limit===null ? "No limit yet" : fixed(limit,0)+" J"],
-        ["Work since "+fixed(c.since,0)+" s",J(c.W)],["Heat taken from the box",J(c.cold)],["Entropy made, all told",mJK(total)]]
+        ["Work in "+fixed(c.since,0)+" s",J(c.W)],["Heat taken from the box",J(c.cold)],["Entropy made, all told",mJK(total)]]
       : [["Work on the band",J(c.W)],["Heat into the band",J(c.Q)],["Energy it gained",J(c.dU)],["Entropy of the band",mJK(c.dS)],["Entropy of the room",mJK(c.room)],["Entropy made",mJK(total)]];
     const warm = T-room, doing = on ? p.rpm===0 ? "The wheel stands still, and the box warms up again" : f.box<room-.05 ? "The box is "+fixed(room-f.box)+" K colder than the room" : f.box>room+.05 ? "Turned this way it pumps heat into the box" : "Bands let go inside the box, and cool it"
       : f.slack ? "The band has gone slack" : Math.abs(warm)<.1 ? "As warm as the air, and its chains "+fixed(100*share,0)+"% straight" : warm>0 ? "Warmer than the air, so heat leaves it" : "Colder than the air, so heat enters it";

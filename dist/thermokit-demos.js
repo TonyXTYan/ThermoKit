@@ -6884,7 +6884,7 @@ function bandStage(f) {
   const side = hook.x+44, at = Math.max(70,Math.min(250,middle));
   return stroke(`M46 ${hook.y-9}H130`,soft,5)+stroke(`M${hook.x} ${hook.y-8}v4`,ink,4)+ruler(f.top)
     +waves(sides,film,f.t)+loop(l,T,room,end)+`<circle cx="${hook.x}" cy="${hook.y}" r="5" fill="${ink}"/>`+grip
-    +label(side,at-8,fixed(T)+" K",ink,18,"start")+label(side,at+11,Math.abs(T-room)<.05 ? "as the air" : fixed(Math.abs(T-room))+(T>room ? " K more" : " K less"),Math.abs(T-room)<.05 ? soft : T>room ? hot : cold,15,"start")+label(side,at+30,fixed(F)+" N",ink,15,"start")
+    +label(side,at-8,fixed(T)+" K",ink,18,"start")+label(side,at+11,Math.abs(T-room)<.05 ? "as the air" : signed(T-room)+" K",Math.abs(T-room)<.05 ? soft : T>room ? hot : cold,15,"start")+label(side,at+30,fixed(F)+" N",ink,15,"start")
     +(f.untried && !held ? label(hook.x,round(Math.min(300,end+58)),"Pull it down",hot,14) : params.hold==="length" && params.auto==="on" ? label(hook.x+44,round(Math.min(296,Math.max(at+52,end+9))),"Drag the",hot,14,"start")+label(hook.x+44,round(Math.min(296,Math.max(at+52,end+9)))+15,"ring",hot,14,"start") : "")
     +lens(f,[206,10,292,292])
     +label(220,33,"One chain, "+band.N+" links",ink,16,"start")+label(484,33,fixed(100*f.share,0)+"% straight",soft,15,"end")
@@ -7045,7 +7045,7 @@ const rubber = define({
     const y = inverseLangevin(share), total = c.dS+c.room;
     const cop = last && last.W>1e-9 ? last.cold/last.W : null, limit = room-f.box>.05 ? f.box/(room-f.box) : null;
     const rows = on ? [["Temperature of the box",fixed(f.box,2)+" K"],["Heat from the box for each joule of work",cop===null ? "–" : fixed(cop)+" J"],["Carnot’s limit, from this box to this room",limit===null ? "No limit yet" : fixed(limit,0)+" J"],
-        ["Work since "+fixed(c.since,0)+" s",J(c.W)],["Heat taken from the box",J(c.cold)],["Entropy made, all told",mJK(total)]]
+        ["Work in "+fixed(c.since,0)+" s",J(c.W)],["Heat taken from the box",J(c.cold)],["Entropy made, all told",mJK(total)]]
       : [["Work on the band",J(c.W)],["Heat into the band",J(c.Q)],["Energy it gained",J(c.dU)],["Entropy of the band",mJK(c.dS)],["Entropy of the room",mJK(c.room)],["Entropy made",mJK(total)]];
     const warm = T-room, doing = on ? p.rpm===0 ? "The wheel stands still, and the box warms up again" : f.box<room-.05 ? "The box is "+fixed(room-f.box)+" K colder than the room" : f.box>room+.05 ? "Turned this way it pumps heat into the box" : "Bands let go inside the box, and cool it"
       : f.slack ? "The band has gone slack" : Math.abs(warm)<.1 ? "As warm as the air, and its chains "+fixed(100*share,0)+"% straight" : warm>0 ? "Warmer than the air, so heat leaves it" : "Colder than the air, so heat enters it";
