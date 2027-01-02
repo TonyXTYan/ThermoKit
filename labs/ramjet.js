@@ -1,4 +1,5 @@
 import { jetSignals } from "./flow-signals.js";
+import { forces, flightCharts } from "./ramjet-flight.js";
 
 // Streak weights compare flight and exit speed in the engine frame.
 // The position marker follows the fluid element used in both charts.
@@ -56,7 +57,20 @@ function shade(profile, active, edges, tone, draw) {
 
 const zoneColour = (i, path) => i < 2 || !path.heat ? cool : hot;
 
-function flat(path,t,active) {
+// What an engine in flight carries besides: a booster below it, plates that brake, and the
+// glow or the hole of a burner wall that gets too hot. The picture is round its axis.
+export const glowOf = it => it.burnt ? 1 : Math.max(0,Math.min(1,(it.liner-1000)/(it.params.liner-1000)));
+function carried(it,t) {
+  const glow = glowOf(it), lick = 1+.12*Math.sin(16*Math.PI*t);
+  const plates = [-1,1].map(side => `<path class="air-brake" d="M322 ${72*side}L${it.braking ? `344 ${100*side}l7 ${-4*side}L333 ${71*side}` : `352 ${63*side}l-1 ${5*side}L322 ${76*side}`}Z" fill="${metal}" stroke="${it.braking ? cool : soft}" stroke-width="2.2" stroke-linejoin="round"/>`).join("");
+  const wall = glow>.02 ? [-1,1].map(side => `<path d="M203 ${67*side}H332" stroke="${hot}" stroke-width="8" opacity="${fmt(.75*glow)}"/>`).join("") : "";
+  const hole = it.burnt ? `<path class="burnt-liner" d="M252 -75L260 -66L256 -59H290L285 -66L292 -75L281 -70L272 -76L264 -70Z" fill="var(--well)" stroke="${hot}" stroke-width="2.2" stroke-linejoin="round"/>` : "";
+  const fire = it.boosting ? `<path class="booster-flame" d="M346 86Q${fmt(368*lick)} 76 ${fmt(420*lick)} 90Q${fmt(368*lick)} 104 346 94Z" fill="${hot}" opacity=".86"/><path d="M346 88Q362 85 ${fmt(378*lick)} 90Q362 95 346 92Z" fill="${paper}" opacity=".85"/>` : "";
+  return { below:`<g class="booster">${fire}<path d="M150 90Q160 80 182 80H334V100H182Q160 100 150 90Z" fill="${metal}" stroke="${soft}" stroke-width="2.2" stroke-linejoin="round"/><path d="M334 84L346 80V100L334 96M200 80V72M316 80V74" fill="none" stroke="${soft}" stroke-width="2.2"/></g>${plates}`, over:wall+hole };
+}
+
+function flat(path,t,active,it) {
+  const load = it && carried(it,t);
   const exhaust = path.states[4], colour = zoneColour(3,path);
   const jet = jetSignals(path), end = fmt(450 + jet.reach);
   const lip = 24 + 9 * Math.max(0, exhaust.mach - 1);
@@ -88,9 +102,9 @@ function flat(path,t,active) {
       <rect x="${start}" width="${end-start}" height="240" fill="transparent"/>
     </g>`;
   }).join("");
-  return `<g transform="translate(0 143)">
+  return `<g transform="translate(0 143)">${load?.below ?? ""}
     <path d="M99 -35L201 -62H334L${throat} -24L450 -${fmt(lip)}V${fmt(lip)}L${throat} 24L334 62H201L99 35Z" fill="var(--well)"/>
-    ${walls}
+    ${walls}${load?.over ?? ""}
     ${shade(profile,active,edges,zoneColour(active,path),trace)}
     <path d="M70 0L136 -22L194 0L136 22Z" stroke="${soft}" stroke-width="2.5" fill="${metal}"/>
     <path d="M70 0H194" stroke="${soft}" stroke-width="1.5"/>
@@ -110,12 +124,12 @@ function readings(gas, pressure, y) {
   return text(14,y,first+unit,hot,19,"start") + text(494,y,second+unit,cool,19,"end");
 }
 
-export function ramjetStage({path, gas, t, leg, plot = "energy"}) {
+export function ramjetStage({path, gas, t, leg, going, plot = "energy"}) {
   const active = t === 4 ? 4 : leg;
   return `<g class="plant ramjet" data-cycle="ramjet" data-plot="${plot}">
     <desc id="heat-description">${names[active] ?? "Exhaust"}. ${gas.T.toFixed(1)} K, ${Number(gas.P.toPrecision(4))} kPa, ${gas.speed.toFixed(1)} m/s.</desc>
-    ${flat(path,t,active)}
-    ${jetReadings(path,gas,plot)}
+    ${flat(path,t,active,going)}
+    ${going ? forces(going) : jetReadings(path,gas,plot)}
   </g>`;
 }
 
@@ -140,7 +154,7 @@ const x = t => left + t * (right - left) / 4;
 function scale(path, pressure) {
   const s = path.states[pressure ? 0 : 3];
   const limit = pressure ? s.Pt : s.h + s.ke;
-  const step = [25, 50, 100, 200, 250, 400, 500, 1000, 2000, 2500, 4000].find(n => limit / n <= 6);
+  const step = [25, 50, 100, 200, 250, 400, 500, 1000, 2000, 2500, 4000, 5000, 10000].find(n => limit / n <= 6);
   return Array.from({ length: Math.ceil(limit / step) + 1 }, (_, i) => i * step);
 }
 
@@ -164,7 +178,9 @@ function diagram(path, pressure) {
   return { backdrop, lowY: s => y(lower(s)), highY: s => y(upper(s)) };
 }
 
-export function ramjetChart({ path, gas, t }, plot) {
+export function ramjetChart(frame, plot) {
+  const { path, gas, t, going } = frame;
+  if (going && flightCharts[plot]) return flightCharts[plot](frame);
   const pressure = plot === "pressure";
   if (!diagrams.has(path)) diagrams.set(path, {});
   const cache = diagrams.get(path);

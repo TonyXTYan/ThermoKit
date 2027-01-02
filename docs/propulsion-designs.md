@@ -43,6 +43,34 @@ It leaves out shock structure and the added mass of fuel.
 the air to flight speed. Reduce recovery to 95% at Mach 2 and the exit speed
 falls about 6.4 m/s short of flight speed. The engine now produces drag.
 
+## A ramjet that flies
+
+**Fly** gives the engine a mass and a drag, so that thrust changes its speed:
+`m du/dt = F − D`, with `F = ṁ(uₑ − u)` and `D = ½ρu²C A`. It flies level in air of
+300 K and 100 kPa, with an inlet of 0.1 m². [The model](../js/ramjet-flight.js) adds
+these to the parcel:
+
+- **Shocks.** Above Mach 1 the inlet keeps `1 − 0.075 (M − 1)^1.35` of the total
+  pressure, the formula of the specification MIL-E-5008B. The recovery setting
+  multiplies it.
+- **Two speeds.** Thrust equals drag where the exhaust is faster than the flight by
+  half the drag area over the inlet area. There are usually two such speeds. The engine
+  comes back to the upper one and falls away from the lower one, so it needs a booster
+  to get past it.
+- **A fixed nozzle throat.** It passes `ṁ ∝ A Pₜ/√Tₜ`. When that is less than the air
+  that arrives, the rest spills round the inlet. When it is more, the shock moves inside
+  and wastes pressure until the two agree. The spill drag is left out.
+- **The burner wall.** It follows the total temperature of the gas within 3 s and
+  burns through at its limit. A real wall has cooling air, so the limit stands for the
+  gas temperature that it can take.
+
+The air, the height and the mass stay the same throughout, and the fuel has 43 MJ/kg.
+The model ends at Mach 5, where a burner with slow air gets too hot to be of use.
+
+**Try it.** Let the engine go at Mach 0.45. It slows down. Hold Booster until Mach 0.6
+and it gains speed by itself to Mach 3.1. Then turn the heat up to 1200 kJ/kg and watch
+the burner wall.
+
 ## Staged-combustion rocket
 
 Jan Struziński’s [RocketCycles][rocket] models pump power, turbines and

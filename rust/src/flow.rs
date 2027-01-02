@@ -71,6 +71,34 @@ pub fn ramjet(mach: f64, heat: f64, recovery: f64) -> Output {
     finite([m_exit, t_exit, m_exit * sound(t_exit) - mach * sound(300.0)])
 }
 
+/// A ramjet that flies level in air of 300 K and 100 kPa, with an inlet of 0.1 m² and
+/// a nozzle that suits the flow. Heat in kJ/kg air, pressure recovery in % without the
+/// shocks, drag area over inlet area. Return thrust (N), drag (N) and the share of the
+/// total pressure that the inlet keeps. The shocks follow MIL-E-5008B above Mach 1.
+pub fn ramjet_flight(mach: f64, heat: f64, recovery: f64, drag: f64) -> Output {
+    require(
+        bounded(mach, 0.3, 5.0)
+            && bounded(heat, 0.0, 1200.0)
+            && bounded(recovery, 80.0, 100.0)
+            && bounded(drag, 0.0, 3.0),
+        "outside ramjet flight limits",
+    )?;
+    let shock = if mach > 1.0 {
+        1.0 - 0.075 * (mach - 1.0).powf(1.35)
+    } else {
+        1.0
+    };
+    let kept = recovery / 100.0 * shock;
+    let tau = 1.0 + mach * mach / 5.0;
+    let rise = 1.0 + heat / (AIR_CP * 300.0 * tau);
+    let exit_tau = tau * (kept * rise.powf(-0.028)).powf(AIR_R / AIR_CP);
+    require(exit_tau > 1.0, "too slow for the air to leave")?;
+    let exit = (2000.0 * AIR_CP * 300.0 * tau * rise * (1.0 - 1.0 / exit_tau)).sqrt();
+    let speed = mach * (1400.0 * AIR_R * 300.0).sqrt();
+    let air = 100.0 / (AIR_R * 300.0) * speed * 0.1;
+    finite([air * (exit - speed), air * speed * drag / 2.0, kept])
+}
+
 #[derive(Clone, Copy)]
 pub enum Routing {
     FuelRich,

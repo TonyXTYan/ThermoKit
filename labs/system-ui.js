@@ -39,7 +39,8 @@ function stirlingMath(path, s, plot, which = "f") {
     substitution:`<span>∮ <var>P</var> d<var>V</var></span> <strong>≈ ${work} this turn</strong>` };
 }
 
-export function systemMath(demo, { path, gas: s, t, potential }, params, plot) {
+export function systemMath(demo, { path, gas: s, t, potential, going }, params, plot) {
+  if (going) return demo.running.math(going);
   if (demo.name === "temperature") return contactMath(s,plot);
   if (demo.name === "four-stroke") {
     const signed = value => value<0 ? "("+fixed(value)+")" : fixed(value);
@@ -159,7 +160,8 @@ export function systemMath(demo, { path, gas: s, t, potential }, params, plot) {
   };
 }
 
-export function balance(demo, { path, gas: s, t }) {
+export function balance(demo, { path, gas: s, t, going }) {
+  if (going) return demo.running.balanceRows(going);
   if (demo.name === "temperature") return contactBalance(s);
   if (demo.name === "four-stroke") return {
     heading: "Cylinder energy", law: "ΔU = Q + Hₙₑₜ − W",
@@ -227,7 +229,8 @@ export function balance(demo, { path, gas: s, t }) {
   };
 }
 
-export function systemSummary(demo, { path, t }) {
+export function systemSummary(demo, { path, t, going }) {
+  if (going) return demo.running.summary(going);
   if (demo.name === "temperature") return contactSummary(path);
   if (demo.name === "four-stroke") {
     const fuel = path.diesel ? "Diesel" : "Petrol";

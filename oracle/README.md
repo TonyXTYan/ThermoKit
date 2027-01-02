@@ -2,7 +2,7 @@
 
 ## Find a reference calculation
 
-Gallery IDs 1–32 and batch selectors 1–31 use separate numbering. For
+Gallery IDs 1–34 and batch selectors 1–31 use separate numbering. For
 example, gallery ID 7 is the Brayton cycle and batch selector 7 is memory
 erasure. Run these checks from the repository root. They leave the stored
 values unchanged.

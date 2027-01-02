@@ -406,6 +406,15 @@ def propulsion():
           pressure.diff(Tt) + pressure/(R*static)*flow*flow.diff(Tt)/1000)
     check("ramjet", "no thrust without heat or losses",
           exit_speed_sq.subs({p: factor**(cp/R), Q: 0}) - speed_sq)
+    # In flight. The speed stays where the exhaust is faster by half the drag coefficient.
+    rho, u, area, drag = s.symbols("rho u area drag", positive=True)
+    exhaust = u*(1+drag/2)
+    check("ramjet", "level flight at a constant speed",
+          rho*u*area*(exhaust-u) - rho*u**2*drag*area/2)
+    # What passes through an area at Mach M goes as Pt/sqrt(Tt) times M/(1+M^2/5)^3.
+    check("ramjet", "mass flow through a throat",
+          p*factor**(-cp/R)/(R*Tt/factor)*M*s.sqrt(1000*s.Rational(7, 5)*R*Tt/factor)
+          - s.sqrt(1400/R)*p/s.sqrt(Tt)*M/factor**3)
 
     fuel, oxidant, f, energy = s.symbols("fuel oxidant f energy", positive=True)
     for name, sf, so in [("fuel", 0, f), ("oxidiser", f, 0), ("full", f, f)]:

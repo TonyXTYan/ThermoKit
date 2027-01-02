@@ -79,7 +79,7 @@ export const equations = Object.freeze([
     local("Propulsion",60,"Ramjet.heat_balance")),
   entry("staged-combustion","flow",tex`\dot m_1+\dot m_2=\dot m_f+\dot m_o`,
     "Two complementary feed branches without storage or bleed. Each propellant is split once.",
-    local("Propulsion",90,"Rocket.mass_balance")),
+    local("Propulsion",96,"Rocket.mass_balance")),
   entry("rankine","balance",tex`(h_3-h_2)-(h_4-h_1)=(h_3-h_4)-(h_2-h_1)`,
     "One circulating mass flow. Boiler and condenser heats balance turbine work less pump work.",
     local("Thermal",50,"Rankine.cycle_energy")),

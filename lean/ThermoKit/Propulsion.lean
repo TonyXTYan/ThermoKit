@@ -81,6 +81,12 @@ theorem matched_cold_exit [IsCharP K 0] (m t₀ t₁ r u₀ u₁ : K)
     (inlet : u₀^2 = 1000*(7/5)*r*t₀*m^2) (outlet : u₁^2 = 1000*(7/5)*r*t₁*m^2) :
     u₁^2 = u₀^2 := by grind
 
+/-- A ramjet in level flight takes in `ρ*u*A` of air each second and lets it
+go at the speed `v`. Its drag is `ρ*u^2*C*A/2`. Where the two are equal, the
+exhaust is faster than the flight by half of `C`. -/
+theorem level_flight [IsCharP K 0] (ρ u A v C : K) (air : ρ*u*A ≠ 0)
+    (level : ρ*u*A*(v-u) = ρ*u^2*C*A/2) : v = u*(1+C/2) := by grind
+
 end Ramjet
 
 namespace Rocket

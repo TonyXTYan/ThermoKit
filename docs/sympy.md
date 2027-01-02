@@ -44,7 +44,7 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 6 | Ideal Stirling | 37 shared with 14 and 28 to 32 | External heat input, work, efficiency |
 | 7 | Brayton | 4 | Heat input, work, efficiency |
 | 8 | Burner | 5 | Fuel mass, water mass, heat release |
-| 9 | Ramjet | 5 | Exit Mach number, exit temperature, specific thrust |
+| 9 | Ramjet | 7 shared with 34 | Exit Mach number, exit temperature, specific thrust |
 | 10 | Staged combustion | 6 | Mass flow through turbines, preburner and main chamber heat release rates |
 | 11 | Rankine | 4 | Boiler heat, net work, efficiency |
 | 12 | Refrigeration | 3 | Evaporator heat, signed shaft work, cooling COP |
@@ -69,6 +69,7 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 31 | Pancake Stirling that runs by itself | Counted in 6 | The same |
 | 32 | Two-syringe Stirling that runs by itself | Counted in 6 | The same |
 | 33 | First law by hand | Counted in 2 | Heat, work and change in internal energy of a van der Waals gas whose insulated piston moves before heat enters at fixed size |
+| 34 | Ramjet in flight | Counted in 9 | Thrust, drag and the share of the total pressure that the inlet keeps, with a nozzle that suits the flow |
 
 Model 25 computes information directly from the joint probabilities of state and
 report. Model 26 enumerates sorted orbital indices with repetition. The

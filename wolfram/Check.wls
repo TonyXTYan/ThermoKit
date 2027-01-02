@@ -93,6 +93,7 @@ Do[
     out[[1]] If[fuel == 1, 1, 4032/16043]],
   {fuel,0,1}];
 zero["Ramjet stagnation enthalpy", 7 r t (m^2/5)/2 - 1400 r t m^2/2000];
+zero["Ramjet at a constant speed", rho u a (u (1+k/2)-u) - rho u^2 k a/2];
 Do[
   out = ThermoKit`LabResult[10,{variant,split,feed}];
   zero["Rocket total heat", out[[2]]+out[[3]]-feed 802292/80000],
@@ -221,6 +222,6 @@ Do[
     And @@ MapThread[Abs[#1-#2] <= tol Max[1,Abs[#2]] &, {result,reference}]];
   tested++,
   {row,cases}];
-check["All checks completed", proofs == 74 && tested == Length[cases]];
+check["All checks completed", proofs == 75 && tested == Length[cases]];
 Print[proofs, " identities, ", tested, " reference cases, ", failures, " failures"];
 Quit[If[failures == 0, 0, 1]];

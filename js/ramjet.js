@@ -12,13 +12,20 @@ export function ramjet({ mach = 2, heat = 800, recovery = 95 } = {}) {
   for (const [value, lo, hi] of [[mach, 1, 4], [heat, 0, 1200], [recovery, 80, 100]]) {
     if (!Number.isFinite(value) || value < lo || value > hi) throw new RangeError("Outside the ramjet settings");
   }
+  return passage(mach, heat, recovery);
+}
+
+// The same at any speed, for an engine in flight. Below about Mach 0.4 the air that is
+// caught cannot leave against the outside pressure, and \`ratio\` is below 1.
+export function passage(mach, heat, recovery) {
   const TtIn = ambientT * factor(mach);
   const PtIn = ambientP * factor(mach) ** (cp / R);
   const PtBurn = PtIn * (recovery / 100);
   const heated = Q => heatingLoss(1 + Q / (cp * TtIn));
   const PtOut = PtBurn * heated(heat), ratio = PtOut / ambientP;
   // An isentropic nozzle matched to ambient pressure has Pt/P = ratio.
-  const exitMach = recovery === 100 && !heat ? mach : Math.sqrt(5 * (ratio ** (R / cp) - 1));
+  const exitMach = recovery === 100 && !heat ? mach : Math.sqrt(Math.max(0, 5 * (ratio ** (R / cp) - 1)));
+  const inside = Math.min(burnerMach, mach); // slower air than that is not slowed any further
   function state(M, Pt, Q) {
     const Tt = TtIn + Q / cp, T = Tt / factor(M);
     const P = Pt / factor(M) ** (cp / R);
@@ -29,7 +36,7 @@ export function ramjet({ mach = 2, heat = 800, recovery = 95 } = {}) {
   }
   const flight = state(mach, PtIn, 0);
   const exit = state(exitMach, PtOut, heat);
-  const states = [flight, flight, state(burnerMach, PtBurn, 0), state(burnerMach, PtOut, heat), exit];
+  const states = [flight, flight, state(inside, PtBurn, 0), state(inside, PtOut, heat), exit];
   const kinds = ["flight", "diffuser", "burner", "nozzle"];
 
   // Trace a fluid element through four regions. The interpolation describes
@@ -39,12 +46,12 @@ export function ramjet({ mach = 2, heat = 800, recovery = 95 } = {}) {
     if (Number.isInteger(t)) return states[t];
     if (t < 1) return flight;
     if (t < 2) {
-      const M = mach + (t - 1) * (burnerMach - mach);
-      const fraction = (mach ** 2 - M ** 2) / (mach ** 2 - burnerMach ** 2);
+      const M = mach + (t - 1) * (inside - mach);
+      const fraction = mach > inside ? (mach ** 2 - M ** 2) / (mach ** 2 - inside ** 2) : t - 1;
       return state(M, PtIn * (recovery / 100) ** fraction, 0);
     }
-    if (t < 3) return state(burnerMach, PtBurn * heated(heat * (t - 2)), heat * (t - 2));
-    return state(burnerMach + (t - 3) * (exitMach - burnerMach), PtOut, heat);
+    if (t < 3) return state(inside, PtBurn * heated(heat * (t - 2)), heat * (t - 2));
+    return state(inside + (t - 3) * (exitMach - inside), PtOut, heat);
   }
 
   // Specific thrust equals the change in velocity for matched pressure

@@ -11,7 +11,7 @@ fn near(x: f64, expected: f64, tol: f64) {
 
 #[test]
 fn checked_reference_triples() {
-    let mut seen = [false; 33];
+    let mut seen = [false; 34];
     for (i, line) in include_str!("../../oracle/models.csv")
         .lines()
         .enumerate()
@@ -33,11 +33,11 @@ fn checked_reference_triples() {
 
 #[test]
 fn invalid_values_and_fractional_selectors_are_rejected() {
-    for id in 1..=33 {
+    for id in 1..=34 {
         assert!(evaluate(id, [f64::NAN; 7]).is_err());
         assert!(evaluate(id, [f64::INFINITY; 7]).is_err());
     }
-    for id in [0, 34, u32::MAX] {
+    for id in [0, 35, u32::MAX] {
         assert!(evaluate(id, [0.0; 7]).is_err());
     }
     for (id, p) in [

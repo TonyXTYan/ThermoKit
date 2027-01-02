@@ -1,20 +1,21 @@
 import { scene, circle, ink, soft, paper, wall, hot, cold, round } from "./space.js";
 import { solid, smooth, callouts } from "./solid.js";
-import { jetReadings, tracer } from "./ramjet.js";
+import { jetReadings, tracer, glowOf } from "./ramjet.js";
+import { forces } from "./ramjet-flight.js";
 import { burnerSignals, throatRadius } from "./plant-response.js";
 import { jetSignals } from "./flow-signals.js";
 
 // The ramjet cut open along its side. Distances are along x, from the lip of the inlet.
 const open = [-52,112];
 export function ramjetSpace(f) {
-  const {path:p,gas:g,t,leg,plot} = f, active = t===4 ? 4 : leg;
+  const {path:p,gas:g,t,leg,plot,going:it} = f, active = t===4 ? 4 : leg;
   const c = scene(f.camera,[150,0,0],760,-24), heated = p.heat>0, tone = heated ? hot : cold;
   const mach = p.states[4].mach, throat = mach>1, lip = throat ? 27+6*Math.min(3,mach-1) : 27;
-  c.fit([[-62,0,0],...[0,120,235].flatMap(x => circle([x,0,0],0,62)),...circle([330,0,0],0,44),[408,0,0]],486,214,255,136);
+  c.fit([[-62,0,0],...[0,120,235].flatMap(x => circle([x,0,0],0,62)),...circle([330,0,0],0,44),[408,0,0],...(it ? [[60,0,-95],[250,0,-95]] : [])],486,214,255,136);
   const s = solid(c), jet = jetSignals(p);
   const bore = smooth([[0,33],[40,37],[100,50],[222,50],[262,40],[285,throat ? 22 : 27],...(throat ? [[330,lip]] : [[300,27]])],5);
   const skin = bore.map(([x,r],i) => [x,r+(x<40 ? 1.5+5.5*x/40 : x>262 ? 7-4*(x-262)/(bore.at(-1)[0]-262) : 7)]);
-  const shell = s.lathe({ at:[0,0,0], axis:0, outer:skin, inner:bore, cut:open });
+  const shell = { ...s.lathe({ at:[0,0,0], axis:0, outer:skin, inner:bore, cut:open }) };
   const zone = ["","",""], spike = s.turned({ at:[0,0,0], axis:0, outer:smooth([[-34,0],[14,18],[44,20],[98,4],[104,0]],5), tint:active<2 ? [cold,.25] : null });
   const q = s.frame(0).q, at = (x,r) => [x,q[1]*r,q[2]*r];
   const end = bore.at(-1)[0], exit = [end,.5*(throat ? lip : 27)];
@@ -27,7 +28,22 @@ export function ramjetSpace(f) {
   const gutters = [ring(128,17),ring(128,34)];
   const flame = heated ? s.flame({ at:[133,0,0], axis:0, reach:55+75*p.heat/1200, r:20+14*p.heat/1200, t, tail:.2 }) : "";
   const plume = heated ? s.flame({ at:[end-2,0,0], axis:0, reach:34+jet.reach*1.1, r:exit[1]*1.5, t, peak:.06, tail:.25, name:"jet-plume", core:false }) : "";
-  const model = `<g class="plant ramjet">${shell.back}${stream(-1)}${gutters.map(r => r.back).join("")}${spike}${flame}${gutters.map(r => r.front).join("")}${plume}${stream(1)}${shell.front}${s.reach(0,0,[-60,30],[0,34])}${s.reach(1,0,[0,38],[112,56])}${s.reach(2,0,[112,57],[226,57])}${s.reach(3,0,[226,57],[285,34],[end,lip+4])}</g>${jetReadings(p,g,plot)}`;
+  // An engine in flight: a booster under it, two plates that brake, and a wall that glows.
+  let below = "", over = "", hole = "";
+  if (it) {
+    const glow = Math.round(8*glowOf(it))/8, low = -82, out = it.braking;
+    const pod = s.turned({ at:[0,0,low], axis:0, outer:smooth([[60,0],[78,10],[96,13],[222,13],[227,8],[238,13],[238,0]],3) });
+    below = `<g class="booster">${[110,204].map(x => c.line([[x,0,low+12],[x,0,-54]],soft,4)).join("")}${it.boosting ? s.flame({ at:[238,0,low], axis:0, reach:96, r:13, t, peak:.12, tail:.1, name:"booster-flame" }) : ""}${pod}</g>`;
+    const plate = side => { const far = out ? 24 : 34, high = out ? 77 : 47; return c.line([[230,-18,side*57],[230,18,side*57],[230+far,18,side*high],[230+far,-18,side*high],[230,-18,side*57]],out ? cold : ink,1.5,wall); };
+    over = `<g class="air-brake">${plate(1)}${plate(-1)}</g>`;
+    if (glow) {
+      const band = s.lathe({ at:[0,0,0], axis:0, outer:[[112,57.4],[224,57.4]], inner:[[112,49.6],[224,49.6]], cut:open, tint:[hot,.7*glow], width:1 });
+      shell.back += band.back;
+      over = band.front+over;
+    }
+    if (it.burnt) { const back = s.frame(0).p.map(v => -49*v); hole = `<g class="burnt-liner">${c.line([[152,-8],[163,6],[174,-3],[186,9],[198,-6],[190,-19],[174,-13],[160,-20],[152,-8]].map(([x,z]) => [x+back[0],back[1],back[2]+z]),hot,2.4,"var(--well)")}</g>`; }
+  }
+  const model = `<g class="plant ramjet">${below}${shell.back}${hole}${stream(-1)}${gutters.map(r => r.back).join("")}${spike}${flame}${gutters.map(r => r.front).join("")}${plume}${stream(1)}${shell.front}${over}${s.reach(0,0,[-60,30],[0,34])}${s.reach(1,0,[0,38],[112,56])}${s.reach(2,0,[112,57],[226,57])}${s.reach(3,0,[226,57],[285,34],[end,lip+4])}</g>${it ? forces(it) : jetReadings(p,g,plot)}`;
   const names = [["Flight",[-50,0,0],cold],["Diffuser",at(60,42),cold],["Burner",at(165,52),tone],["Nozzle",at(285,throat ? 24 : 29),tone]];
   const notes = callouts(c,names.map(([name,point,tone],i) => ({ name, point, tone:active===i ? tone : ink, leg:i, row:"top" })),{active});
   return { c, model, notes, labels:[], description:`${g.T.toFixed(1)} K, ${Number(g.P.toPrecision(4))} kPa, ${g.speed.toFixed(1)} m/s` };

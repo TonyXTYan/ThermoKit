@@ -141,6 +141,19 @@ def _ramjet(mach, heat, recovery, *_):
     return exit_speed/s.sqrt(1000*GAMMA*R_AIR*temp), temp, exit_speed-speed
 
 
+def _flight(mach, heat, recovery, drag, *_):
+    # A ramjet with an inlet of 0.1 m^2 in air of 300 K and 100 kPa, whose nozzle
+    # suits the flow. The shocks follow MIL-E-5008B above Mach 1.
+    shock = 1 - s.Rational(3, 40)*(mach-1)**s.Rational(27, 20) if mach > 1 else 1
+    kept = recovery/100*shock
+    speed = mach*s.sqrt(1000*GAMMA*R_AIR*300)
+    h0 = 300*CP_AIR + speed**2/2000
+    pressure_ratio = (h0/(300*CP_AIR))**(CP_AIR/R_AIR)*kept*((h0+heat)/h0)**(-GAMMA/50)
+    exit_speed = s.sqrt(2000*(h0+heat)*(1 - pressure_ratio**(-R_AIR/CP_AIR)))
+    flow = 100/(R_AIR*300)*speed/10
+    return flow*(exit_speed-speed), flow*speed*drag/2, kept
+
+
 def _staged(variant, crossfeed, feed, *_):
     # Formula masses rounded to 16 g and 64 g per stoichiometric batch.
     # Each preburner consumes fraction f of a matched batch (f < 1/2).
@@ -428,6 +441,7 @@ MODELS = {
     28: _pancake, 29: _syringes,
     30: _driven("gamma"), 31: _driven("pancake"), 32: _driven("syringes"),
     33: _by_hand,
+    34: _flight,
 }
 
 

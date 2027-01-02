@@ -176,6 +176,8 @@ const processLabs = systems.map(spec => define({
   ...spec, system: true, clock: clock(4),
   simulate(params) {
     if (params.physics==="real" && cranked(params.drive)) return new LiveEngine(params,spec.calculate);
+    const going = spec.run?.(params);
+    if (going) return going;
     const path = spec.calculate(params);
     return simulation({ path, crankTime: path.drive === "wheel" || cranked(path.drive) ? crankTimeline(path) : null });
   },
