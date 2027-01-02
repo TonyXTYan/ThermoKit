@@ -6831,14 +6831,19 @@ class ByHand {
   /** How fast the steps play back: the time of a stroke between leaking walls is its own. */
   get pace() {
     const [code, , seconds] = this.steps[Math.min(this.end - 1, Math.floor(this.t))] ?? [];
-    return code === "w" ? 1 / Math.max(0.15, seconds) : code === "d" ? 2 : 1 / 3;
+    return code === "w" ? 1 / Math.max(0.15, seconds) : code === "d" ? 1 : 1 / 3;
   }
-  /** The stroke that the leak bends: where it began, for the curves that it lies between. */
+  /** Where the last stroke between leaking walls began, for the curves that it lies between. */
   get stroke() {
     if (!this.leaky) return null;
-    const i = Math.min(this.end - 1, Math.floor(this.t)), moved = this.steps[i]?.[0] === "w" && this.path.states[i + 1].V !== this.path.states[i].V;
-    return moved ? this.path.states[i] : this.gas.unsettled ? null : this.gas;
+    const { states } = this.path;
+    let i = Math.min(this.end - 1, Math.floor(this.t));
+    // A wait comes after its stroke, and leaves the curves where they are.
+    while (i >= 0 && this.steps[i][0] === "w" && states[i].V === states[i + 1].V) i--;
+    return i >= 0 && this.steps[i][0] === "w" ? states[i] : this.gas.unsettled ? null : this.gas;
   }
+  /** The kind of the step that is on its way, if it is not over yet. */
+  get under() { return this.t < this.end ? kinds[this.steps[Math.floor(this.t)][0]] : null; }
   /** What the other way of changing the load would have done from the same state, after such a step. */
   get otherWay() {
     const i = this.end - 1, way = this.steps[i]?.[0] === "d" ? "d" : this.loaded;
@@ -7062,12 +7067,11 @@ function chart(frame, ts = false) {
   const between = from => {
     const lines = ["adiabatic", "isothermal"].map(kind => sample(V => process(from, kind, V), handRoom[0], handRoom[1], 80).filter(s => y(s.P) >= top));
     if (ts || lines.some(line => line.length < 2)) return "";
-    const [quick, slow] = lines, gap = s => Math.abs(y(process(from, "adiabatic", s.V).P) - y(s.P));
-    const place = slow.filter(s => x(s.V) < right - 60 && y(process(from, "adiabatic", s.V).P) > top + 14).reduce((best, s) => gap(s) > gap(best) ? s : best, slow.at(-1));
-    const name = (s, text, above) => `<text x="${x(s.V) + (place.V < from.V ? 8 : 0)}" y="${y(s.P) + (above ? -9 : 20)}" text-anchor="${place.V < from.V ? "start" : "middle"}" font-size="14" fill="var(--soft)" stroke="var(--paper)" stroke-width="4" paint-order="stroke">${text}</text>`;
-    const isotherm = place, adiabat = process(from, "adiabatic", place.V), upper = isotherm.P >= adiabat.P;
+    // The isotherm is the upper one on the right, and the adiabat on the left.
+    const [quick, slow] = lines, high = quick[0], low = slow.at(-1);
+    const name = (X, Y, text, anchor) => `<text x="${X.toFixed(1)}" y="${Y.toFixed(1)}" text-anchor="${anchor}" font-size="14" fill="var(--soft)" stroke="var(--paper)" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${text}</text>`;
     return `<g class="between">${curve(quick, "var(--soft)", 'stroke-width="1.5"')}${curve(slow, "var(--soft)", 'stroke-width="1.5"')}
-      ${gap(place) > 8 ? name(isotherm, "Isotherm: no hurry", upper) + name(adiabat, "Adiabat: in no time", !upper) : ""}</g>`;
+      ${name(x(high.V) + 8, Math.max(top + 12, y(high.P) + 6), "Adiabat", "start")}${name(x(low.V), y(low.P) - 10, "Isotherm", "end")}</g>`;
   };
   const X = x(u(gas)), Y = y(v(gas));
   const ink = "var(--accent)";
@@ -7372,9 +7376,10 @@ const rungs = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
 // The scale holds for all paths and every moment, so that nothing is redrawn to another
 // scale while the path runs.
 const scales = new WeakMap();
-function energyScale({ path, both }) {
+function energyScale({ path, both, hand }) {
   if (scales.has(path)) return scales.get(path);
-  let peak = 0, low = 0, high = 0;
+  // A loop that has only begun is drawn as if it had PV to deal with.
+  let peak = hand?.loop ? hand.start.P * hand.start.V : 0, low = 0, high = 0;
   for (const p of [path, ...both]) for (let i = 0; i <= 12 * p.kinds.length; i++) {
     const { Q, W, dU } = p.at(i / 12);
     peak = Math.max(peak, Math.abs(Q), Math.abs(W), Math.abs(dU));
@@ -7457,11 +7462,11 @@ function loading({ size, grains }, [x, y]) {
   const at = x - 47;
   if (grains) {
     const high = Math.min(54, 9 * Math.sqrt(4 * size)), wide = 12 + high / 2;
-    return `<path class="load grains" d="M${round(at - wide)} ${round(y)}Q${round(at - wide / 3)} ${round(y - high * .55)} ${round(at)} ${round(y - high)}Q${round(at + wide / 3)} ${round(y - high * .55)} ${round(at + wide)} ${round(y)}A${round(wide)} ${round(wide * .3)} 0 0 1 ${round(at - wide)} ${round(y)}Z" fill="var(--load)" stroke="${ink}" stroke-width="1.4" stroke-linejoin="round"/>
+    return `<path class="load grains" d="M${round(at - wide)} ${round(y)}Q${round(at - wide / 3)} ${round(y - high * .55)} ${round(at)} ${round(y - high)}Q${round(at + wide / 3)} ${round(y - high * .55)} ${round(at + wide)} ${round(y)}A${round(wide)} ${round(wide * .3)} 0 0 1 ${round(at - wide)} ${round(y)}Z" style="fill:color-mix(in srgb,var(--ink) 34%,var(--paper))" stroke="${ink}" stroke-width="1.4" stroke-linejoin="round"/>
       <path d="${[[-.45, .1], [-.1, .3], [.3, .12], [.05, .6], [-.2, .05], [.55, .02]].map(([u, v]) => `M${round(at + u * wide)} ${round(y - v * high)}h.1`).join("")}" stroke="${ink}" stroke-width="2" stroke-linecap="round" opacity=".55"/>`;
   }
   const discs = Math.min(9, Math.max(1, Math.round(4 * size))), deep = 6;
-  return `<g class="load" fill="var(--load)" stroke="${ink}" stroke-width="1.3">${Array.from({ length: discs }, (_, i) => { const top = y - deep * (i + 1); return `<path d="M${round(at - 21)} ${round(top)}v${deep}a21 6 0 0 0 42 0v-${deep}"/><ellipse cx="${round(at)}" cy="${round(top)}" rx="21" ry="6"/>`; }).join("")}</g>`;
+  return `<g class="load" style="fill:color-mix(in srgb,var(--ink) 34%,var(--paper))" stroke="${ink}" stroke-width="1.3">${Array.from({ length: discs }, (_, i) => { const top = y - deep * (i + 1); return `<path d="M${round(at - 21)} ${round(top)}v${deep}a21 6 0 0 0 42 0v-${deep}"/><ellipse cx="${round(at)}" cy="${round(top)}" rx="21" ry="6"/>`; }).join("")}</g>`;
 }
 
 // What the heat does on the leg that is shown.
