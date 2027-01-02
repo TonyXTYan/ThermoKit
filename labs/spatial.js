@@ -1,8 +1,10 @@
 import { scene, circle, ink, soft, paper, wall, hot, cold, label, repeat } from "./space.js";
 import { stirlingSpace, pistonSpace } from "./space-engines.js";
-import { plantSpace, rocketSpace, ductSpace, vortexSpace } from "./space-flow.js";
+import { rocketSpace } from "./rocket-space.js";
+import { plantSpace, ductSpace, vortexSpace } from "./space-flow.js";
 import { particleCount, position } from "./particles.js";
 import { heightFor, isoHeight, dial, scale } from "./chamber.js";
+import { ramjetSpace, burnerSpace, turbineSpace } from "./jet-space.js";
 import { contactSpace } from "./contact.js";
 import { units } from "./units.js";
 
@@ -68,8 +70,8 @@ function gasSpace(f,movable) {
 export function spatial(demo,frame,movable=false) {
   const render={
     temperature:contactSpace, stirling:stirlingSpace, engines:f=>pistonSpace(f,false), "four-stroke":f=>pistonSpace(f,true),
-    ramjet:f=>ductSpace(f,false),combustion:f=>ductSpace(f,true),
-    brayton:plantSpace, rankine:plantSpace, refrigeration:plantSpace,
+    ramjet:ramjetSpace,combustion:burnerSpace,
+    brayton:turbineSpace, rankine:plantSpace, refrigeration:plantSpace,
     vortex:vortexSpace, "staged-combustion":rocketSpace,
   }[demo.name] ?? gasSpace;
   const {c,model,labels,description,spots,notes:extra=""}=render(frame,movable);

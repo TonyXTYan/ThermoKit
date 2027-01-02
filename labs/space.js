@@ -134,5 +134,8 @@ export function scene(camera,centre,distance,azimuth=45) {
     if (Math.abs(ray[axis])<.025) return null;
     return start.map((n,i)=>n+ray[i]*(value-start[axis])/ray[axis]);
   }
-  return { fit,pt,line,ring,tube,barrel,pin,order,unit,flow,arrow,hit,eye,zoom:()=>zoom };
+  // Towards the camera from a point. The rays are parallel unless the view has perspective.
+  const toward=p=>camera.perspective ? eye.map((n,i)=>n*distance+centre[i]-p[i]) : eye;
+  const depth=p=>local(p)[2];
+  return { fit,pt,line,ring,tube,barrel,pin,order,unit,flow,arrow,hit,eye,right,down,toward,depth,zoom:()=>zoom };
 }
