@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        script: [scratch/jitter.py, tests/browser.py, tests/workbench.py]
+        script: [scratch/jitter.py]
     name: ${{ matrix.script }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12

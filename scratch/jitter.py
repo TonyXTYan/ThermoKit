@@ -12,7 +12,7 @@ with sync_playwright() as pw:
         for link,end in (("first-law?t=0",2),("first-law?t=0&startT=40&model=vdw&a=0",2),("first-law?t=0&pressure=.25&expansion=.5&startT=900",2),("carnot?t=0",4),("engines?t=0",4),("ideal-gas?kind=adiabatic&t=0",1)):
             p.goto("about:blank"); p.goto(A+"#"+link); p.wait_for_timeout(300); seen={}
             for i in range(25):
-                p.fill("#time",str(round(end*i/24,3)))
+                p.fill("#time","%g"%round(end*i/24,3))
                 for k,v in p.evaluate(JS).items(): seen.setdefault(k,{}).setdefault((v[0],v[1]),v[2])
             print("LAB",size,link)
             for k,v in seen.items():
