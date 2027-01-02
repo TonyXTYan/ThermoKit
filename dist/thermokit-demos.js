@@ -620,7 +620,10 @@ const diameter = count => Math.sqrt(4*filled*height/(Math.PI*count));
 const excess = eta => 9/8*eta/(1-eta)-7/8*Math.log1p(-eta);
 
 // Second virial coefficient of the pair potential over the disc diameter squared.
-const secondVirial = well => Math.PI/2*(1-(reach*reach-1)*Math.expm1(well));
+const secondVirial = (well,range=reach) => Math.PI/2*(1-(range*range-1)*Math.expm1(well));
+// Mean potential energy per disc in kB T to second virial order, at area fraction
+// eta and a well of depth `well` in kB T.
+const bondEnergy = (eta,well,range=reach) => -2*eta*(range*range-1)*well*Math.exp(well);
 
 /** u runs along the box from 0 to 1, y up to 1/2. `cut` confines the first `na` discs to its left and the others to its right. */
 function discs({count,na,cut,well},random) {
@@ -848,7 +851,7 @@ function discs({count,na,cut,well},random) {
   };
 }
 
-return {filled, reach, diameter, excess, secondVirial, discs};
+return {filled, reach, diameter, excess, secondVirial, bondEnergy, discs};
 })();
 // js/mixing.js
 const module6 = (() => {
@@ -867,7 +870,7 @@ function mixingEntropy(mode,n,x) {
 
 // What the volume of the discs adds to the gain in kB when the gas thins out.
 // Two gases of equal discs at equal density gain nothing extra by mixing.
-const volumeGain = (mode,n,x) => mode==="vacuum" ? n*(excess(filled/x)-excess(filled)) : 0;
+const volumeGain = (mode,n,x,eta=filled) => mode==="vacuum" ? n*(excess(eta/x)-excess(eta)) : 0;
 
 const bounce = x => 1-Math.abs(x-2*Math.floor(x/2)-1);
 

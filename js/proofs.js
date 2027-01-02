@@ -4,6 +4,7 @@
 const kit = "8147a926106cb1f310cbef637a4bd9d0f12a1c1c";
 const finite = "c440f9ecea642a027a2a0fc9f9bbb0b07c780f8a";
 const stat = "59797c1f292a12566f84f9a18bdd12f1c62e5444";
+const discs = "07e3cd328d3d5575d251f7809c199419fec078a9";
 const library = "PhyslibStatisticalMechanics";
 const repository = "physlib_StatisticalMechanics";
 
@@ -93,6 +94,14 @@ export const equations = Object.freeze([
   entry("mixing","entropy",tex`\Delta S/k_B=-N[x\log x+(1-x)\log(1-x)]`,
     "Distinct ideal species initially at equal temperature and density with positive fractions x and 1−x. The logarithmic gains are inputs.",
     local("Statistics",42,"Mixing.separate_species")),
+  entry("mixing","collision",tex`w^2=v^2+4\varepsilon`,
+    "Two discs of unit mass meet with relative speed v along the line of centres. ε is the energy gained on entering the well, negative on leaving and zero at a core. The speed law is an input to the energy balance.",
+    local("Discs",20,"Mixing.pair_event",discs),
+    local("Discs",33,"Mixing.well_energy",discs)),
+  entry("mixing","discs",tex`(Z-1)/\eta=\tfrac98(1-\eta)^{-2}+\tfrac78(1-\eta)^{-1}`,
+    "Hard discs at area fraction 0 < η < 1 with Z = (1+η²/8)/(1−η)², an approximate equation of state. Two gases of equal discs at one density gain nothing extra by mixing.",
+    local("Discs",38,"Mixing.disc_pressure",discs),
+    local("Discs",43,"Mixing.equal_discs",discs)),
   entry("boltzmann","normalisation",tex`(1+gz+z^2+z^3+z^4+z^5)/Z=1`,
     "Six equally spaced levels with first excited degeneracy g. Z is the sum of the positive weights.",
     local("Statistics",57,"Boltzmann.normalisation")),
