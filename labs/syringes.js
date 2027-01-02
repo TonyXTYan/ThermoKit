@@ -69,7 +69,7 @@ export function syringeSpace(f) {
     (flat ? callout(c,13,268,"Flame",[lamp-12,front+13,0],"above") : "");
   const face = travel => -rod-r+2*r*travel-plunger;
   const spots = { hot:[(closed+face(g.displacer))/2,front,0], cold:[(closed+face(g.power))/2,behind,0], regenerator:[bend,middle,0],
-    source:[lamp,front,ground+34], sink:[closed+40,behind,0], work:[0,4,0] };
+    source:[lamp,front,ground+34], sink:[closed+40,behind,0], work:[0,4,0], rim };
   return { c, model, notes, spots, labels:[["Cold syringe · "+path.cold+" K",cold],["Flywheel · "+rpm,ink],["Hot syringe · "+path.hot+" K",hot],["Hot piston lead · "+path.lead+"°",ink]],
     description:`Stirling engine made of two glass syringes. Hot syringe ${path.hot} K, cold syringe ${path.cold} K. The hot piston leads by ${path.lead}°. Flywheel at ${rpm.trim()}` };
 }

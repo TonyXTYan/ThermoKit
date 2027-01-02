@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { prepare, held, revolve, atRest, resistance, rigs } from "../js/engine-dynamics.js";
-import { LiveEngine, RunningMap, torques } from "../js/live-engine.js";
-import { meetings, mapPlan, acrossKeys, settingsAt, mapChart } from "../labs/live-plots.js";
+import { LiveEngine, RunningMap, torques, traced } from "../js/live-engine.js";
+import { timeChart, traces, meetings, mapPlan, acrossKeys, settingsAt, mapChart } from "../labs/live-plots.js";
 import { gammaStirling } from "../js/gamma.js";
 import { pancakeStirling } from "../js/pancake.js";
 import { syringeStirling } from "../js/syringes.js";
@@ -163,6 +163,72 @@ test("no change of settings breaks a running engine", () => {
   }
 });
 
+test("each side has its own heat transfer", () => {
+  for (const drive of drives) {
+    const speed = more => { const e = live(drive,{push:200,...more}); e.settle(); return e.path.meanRpm; }, usual = speed({});
+    // Both are needed, and the two together are what one setting for both would do.
+    assert.ok(speed({hotFilm:200})>usual && speed({coldFilm:200})>usual && speed({hotFilm:60})<usual && speed({coldFilm:60})<usual);
+    const both = prepare(drive,{...walls[drive],lead:90,recovery:80,load:20}), split = prepare(drive,{...walls[drive],lead:90,recovery:80,load:20});
+    both.set.film *= 2;
+    split.set.hotFilm = split.set.coldFilm = 2*split.set.film;
+    close(held(split,rigs[drive].rated).gasWork,held(both,rigs[drive].rated).gasWork);
+  }
+});
+
+test("the speed plot keeps the swing within each turn", () => {
+  for (const drive of drives) {
+    const engine = live(drive);
+    engine.settle();
+    engine.run(.5*engine.path.seconds);
+    const list = engine.history, { minRpm, maxRpm } = engine.path, lately = list.filter(([s]) => s>engine.seconds-2.2*engine.path.seconds).map(p => p[1]);
+    close(Math.min(...lately),minRpm,4e-3);
+    close(Math.max(...lately),maxRpm,4e-3);
+    assert.ok(list.every(([s],i) => !i || s>=list[i-1][0]-1e-9));
+    close(list.at(-1)[1],engine.frame().gas.rpm,1e-2);
+    for (const span of ["recent","all"]) {
+      const svg = timeChart({...engine.frame(),span}), d = svg.match(/trace-speed" d="M([^"]+)"/)[1].split("L").map(p => p.split(" ").map(Number));
+      assert.doesNotMatch(svg,/NaN|undefined/);
+      assert.ok(d.length<1000 && d.every(([x,y]) => x>=70 && x<=485 && y>=47 && y<=255));
+      // In the last seconds the line goes up and down by the whole swing, in pixels.
+      if (span==="recent" && drive==="syringes") assert.ok(Math.max(...d.slice(-60).map(p => p[1]))-Math.min(...d.slice(-60).map(p => p[1]))>60);
+    }
+  }
+});
+
+test("the powers against time add up to the joules of the turn", () => {
+  for (const drive of drives) {
+    const engine = live(drive);
+    engine.settle();
+    const { budget, seconds } = engine.path;
+    engine.run(seconds*1.0001);
+    const list = engine.past.slice(-25), sum = name => { const k = traced.indexOf(name); return list.slice(1).reduce((a,row,i) => a+(row[k]+list[i][k])/2*(row[0]-list[i][0]),0); };
+    for (const name of ["heatIn","heatOut","work","friction","coil","electric"]) assert.ok(Math.abs(sum(name)-budget[name])<.03*Math.max(budget.heatIn*.05,Math.abs(budget[name])),`${drive} ${name} ${sum(name)} ${budget[name]}`);
+    close(list[5][traced.indexOf("efficiency")],budget.electric/budget.heatIn,1e-3);
+    // The generator gives most where the wheel is fastest.
+    const e = traced.indexOf("electric"), order = list.toSorted((a,b) => a[1]-b[1]);
+    assert.ok(order.at(-1)[e]>order[0][e]);
+    const svg = timeChart({...engine.frame(),shown:Object.keys(traces)});
+    assert.doesNotMatch(svg,/NaN|undefined|Infinity/);
+    for (const name of Object.keys(traces)) assert.match(svg,new RegExp(`trace-${name}"`));
+  }
+});
+
+test("the turns keep their count as the time goes on through a change", () => {
+  const engine = live("pancake");
+  engine.run(4);
+  const before = engine.seconds;
+  engine.set({...engine.params,load:60},["load"]);
+  close(engine.seconds,before,1e-2);
+  engine.run(4);
+  engine.stop();
+  engine.kick();
+  engine.run(1);
+  assert.deepEqual(engine.marks.map(m => m[1]),engine.marks.map((_,i) => i+1));
+  assert.equal(engine.marks.at(-1)[1],engine.number);
+  assert.ok(engine.marks.every(([s],i,all) => !i || s>=all[i-1][0]));
+  assert.match(timeChart(engine.frame()),/class="turn-axis"/);
+});
+
 test("a change starts a new curve, which is whole after one turn", () => {
   const engine = live("pancake");
   engine.settle();
@@ -177,6 +243,12 @@ test("a change starts a new curve, which is whole after one turn", () => {
   assert.equal(engine.trace(),null);
   engine.stop();
   assert.ok(engine.frame().whole);
+  // The curves go with time, and the marker stays.
+  const chart = stood => lab.pictures.chart({...engine.frame(),stood},"pv");
+  assert.match(chart(0),/class="fading" opacity="1"/);
+  assert.match(chart(9),/class="fading" opacity="0"/);
+  for (const svg of [chart(0),chart(9)]) assert.match(svg.split("</g>").at(-1),/process-marker/);
+  assert.doesNotMatch(chart(undefined),/fading/);
 });
 
 test("the map agrees with running the engine at its settings", () => {
@@ -200,7 +272,7 @@ test("the map agrees with running the engine at its settings", () => {
       }
     }
     const plan = mapPlan(p,"load",[min,max]), map = new RunningMap(p,"load",plan.values,plan.temperatures);
-    const found = settingsAt(map,(82+484)/2,(48+254)/2);
+    const found = settingsAt(map,(82+418)/2,(48+254)/2);
     close(found.value,45);
     close(found.temperature,(min+max)/2);
     assert.equal(settingsAt(map,20,100),null);

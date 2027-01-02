@@ -28,8 +28,9 @@ import { cranked, tabletop } from "../js/gamma.js";
 import { spatial } from "./spatial.js";
 import { annotate, labelModes, labelSet, frameOf } from "./annotate.js";
 import { explain } from "./help.js";
-import { RunningMap, settingKeys } from "../js/live-engine.js";
-import { acrossKeys, mapPlan, settingsAt } from "./live-plots.js";
+import { kickArrow } from "./running-gear.js";
+import { RunningMap, settingKeys, flick } from "../js/live-engine.js";
+import { acrossKeys, mapPlan, settingsAt, traces } from "./live-plots.js";
 
 const $ = selector => document.querySelector(selector);
 const icons = {
@@ -61,7 +62,7 @@ const gallery = $("#gallery");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 let depth = true, camera, scene, labelling = "parts"; // what is written on the engines
 // Where the real engine runs: what the map has along its bottom, and the map itself.
-let across = "load", map = null, mapKey = "", mapping = 0;
+let shown = ["speed","electric"], span = "recent", across = "load", map = null, mapKey = "", mapping = 0;
 // The ideal engine is shown 216 times slower than it would turn, and its speeds
 // count from there. The real one keeps its own time, so 1× is as fast as life.
 const paces = {
@@ -444,6 +445,7 @@ function syncControls() {
     $("#lead-control label").textContent = p.drive === "syringes" ? "Hot piston lead" : "Displacer lead";
     $("#line").textContent = p.drive === "syringes" ? "Two glass syringes, a tube with steel wool in it and a wheel. Heat one syringe and the air turns the crank." : p.drive === "pancake" ? "A hot drink can run this one. The wide displacer moves the air between the plates, and the small piston turns the wheel." : gamma ? "Both rods turn one flywheel. Drag it to compare the displacer and the power piston." : demo.line;
     $("#wheel-view").hidden = p.drive === "pistons";
+    $("#wheel-view").textContent = run.frame.live ? "Time" : "Speed";
     $("#switch").hidden = gamma;
     const real = !!run.frame.live;
     $("#strokes-view").hidden = !gamma || real;
@@ -615,8 +617,8 @@ function details({ kind, path, other, gas: state, leg }) {
       const { live } = run.frame, stopped = live.stalled && run.t >= path.end;
       $("#caption").textContent = stopped ? "Standing still. Kick the wheel to start it" : upper(kind) + " · " + ["0–90°","90–180°","180–270°","270–360°"][leg];
       $("#compare").innerHTML = systemSummary(demo, run.frame);
-      $("#legend").innerHTML = plot === "flywheel" ? "The engine’s own time" : plot === "torque" ? key("","Air")+key("alternate","Friction and generator")
-        : plot === "map" ? key("area","Starts and runs")+key("sample","Only keeps running")+key("stops","Stops") : key("","Expansion")+key("cold","Compression")+(stopped ? "Faint: its last whole turn. Dashed: ideal" : "Dashed: ideal");
+      $("#legend").innerHTML = plot === "flywheel" ? shown.map(name => `<span><i style="border-color:var(${traces[name][2]})"></i>${traces[name][0]}</span>`).join("") : plot === "torque" ? key("","Air")+key("alternate","Friction and generator")
+        : plot === "map" ? key("area","Starts and runs: brighter is faster")+key("sample","Only keeps running")+key("stops","Stops") : key("","Expansion")+key("cold","Compression")+"Dashed: ideal";
       $("#try p").textContent = plot === "map" ? "Tap the striped part, then press Stop and Kick. Does it start? Now run it hot, and cool it slowly into the same place."
         : plot === "torque" ? "Raise the generator load. Where do the torques meet now? Which load gives the most electricity?"
         : "Press Steady speed. Then lower the hot side a little at a time until the engine stops. How hot must it be to start again?";
@@ -795,6 +797,30 @@ function updateValues(list, rows, widths=[]) {
   }
 }
 
+// Readings that draw their own curve against time. The buttons stay the same ones
+// while the engine runs, so that a press is never lost.
+function showSwitches(list, rows) {
+  if (list.querySelectorAll("[data-trace]").length !== rows.length || list.children.length !== rows.length) {
+    list.innerHTML = rows.map(([key,label]) => `<div><dt><button class="switch" data-trace="${key}" style="--trace:var(${traces[key][2]})"><i></i>${label}</button></dt><dd></dd></div>`).join("");
+  }
+  rows.forEach(([key,,value],i) => {
+    const button = list.children[i].querySelector("button"), on = String(plot === "flywheel" && shown.includes(key)), out = list.children[i].lastElementChild;
+    if (button.getAttribute("aria-pressed") !== on) button.setAttribute("aria-pressed",on);
+    if (out.textContent !== value) out.textContent = value;
+  });
+}
+$(".numbers").addEventListener("click",event => {
+  const trace = event.target.closest("[data-trace]")?.dataset.trace;
+  if (!trace) return;
+  // From another plot, a press goes to this one and adds the curve.
+  if (plot !== "flywheel") {
+    if (!shown.includes(trace)) shown = [...shown,trace];
+    $("#wheel-view").click();
+  } else if (!shown.includes(trace)) shown = [...shown,trace];
+  else if (shown.length>1) shown = shown.filter(key => key !== trace);
+  shown = Object.keys(traces).filter(key => shown.includes(key));
+  render();
+});
 const displayedMath = new WeakMap();
 function showMath(element, markup) {
   if (displayedMath.get(element) === markup) return;
@@ -882,7 +908,8 @@ function drawStage(f) {
   scene = projected?.c;
   const drawing = projected?.svg ?? demo.pictures.stage(frame,movable);
   fitNotes();
-  stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at);
+  const part = f.live && kicked ? (performance.now()-kicked.at)/kickTime : 1;
+  stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at)+(part<1 && spots?.rim ? kickArrow(spots.rim,at,part,kicked.rpm) : "");
 }
 
 function render() {
@@ -929,6 +956,12 @@ $("#across").onclick = event => {
   sync();
   render();
 };
+$("#span").onclick = event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  span = button.value;
+  render();
+};
 $("#physics").onclick = event => {
   const button = event.target.closest("button");
   if (!button || button.value === run.params.physics) return;
@@ -938,8 +971,19 @@ $("#physics").onclick = event => {
 // One button by the picture stops a turning wheel and kicks one that stands. The
 // one beside the slider kicks at any time.
 const standing = live => live.stalled && run.t >= live.path.end;
+// Seconds since the wheel came to a stop, or nothing while it turns.
+let stoodSince = null;
+function stoodFor(live) {
+  if (!standing(live)) { stoodSince = null; return undefined; }
+  stoodSince ??= performance.now();
+  return (performance.now()-stoodSince)/1000;
+}
+// The arrow of a kick shows for a moment. A wheel that stands waits for it to land.
+const kickTime = 1100, landing = 300;
+let kicked = null;
 function kickWheel() {
   const { live } = run.frame;
+  kicked = { at:performance.now(), rpm:run.params.push || flick, still:standing(live) };
   live.kick();
   run.seek(live.t);
   playing = true;
@@ -1003,7 +1047,9 @@ function renderLab() {
   wheelButton();
   if (hasGas()) drawDots();
   $("#across-choice").hidden = !f.live || plot !== "map";
-  $("#chart").innerHTML = demo.system ? demo.pictures.chart(f.live ? {...f, params:run.params, map:plot === "map" ? runningMap() : null} : f, plot)
+  $("#span-choice").hidden = !f.live || plot !== "flywheel";
+  for (const button of document.querySelectorAll("#span button")) button.setAttribute("aria-pressed",button.value === span);
+  $("#chart").innerHTML = demo.system ? demo.pictures.chart(f.live ? {...f, params:run.params, map:plot === "map" ? runningMap() : null, stood:stoodFor(f.live), span, shown} : f, plot)
     : plot === "flywheel" ? flywheelChart(f)
     : plot === "spectrum" ? spectrumChart(s)
     : plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
@@ -1028,8 +1074,13 @@ function renderLab() {
     const info = balance(demo, f);
     $("#internal").setAttribute("aria-label", "Current reading");
     $("#energy").setAttribute("aria-label", info.heading);
-    $("#internal").innerHTML = info.detail;
-    $("#energy").innerHTML = info.rows;
+    if (info.switches) {
+      showSwitches($("#internal"),info.switches);
+      showSwitches($("#energy"),info.rows);
+    } else {
+      $("#internal").innerHTML = info.detail;
+      $("#energy").innerHTML = info.rows;
+    }
     $(".balance h2").textContent = info.heading;
     $(".balance span").innerHTML = info.law;
     $(".numbers p").textContent = info.note;
@@ -1607,7 +1658,7 @@ function tick(now) {
         const passed = elapsed * paceOf();
         const { live } = run.frame;
         if (live) {
-          live.run(passed);
+          if (!kicked?.still || now-kicked.at > landing) live.run(passed);
           run.seek(live.t);
           if (live.stalled && live.t >= live.path.end) playing = false;
         } else if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, passed, loop && demo.name === "stirling"));

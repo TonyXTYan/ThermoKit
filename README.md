@@ -185,7 +185,8 @@ and the buttons go from 0.01× to 10×.
 Choose **Real** above the settings of Gamma crank, Pancake or Syringes for an
 engine that runs by itself. Heat takes time to reach the air, and friction and a
 generator hold the wheel back, so the speed follows and the engine can stop.
-**Map** shows where it starts, where it only keeps running and where it stops.
+**Time** draws its speed, and any reading that you press, against the time since
+the push, and counts the turns along the top. **Map** shows where it starts, where it only keeps running and where it stops.
 Try `#stirling?drive=syringes&physics=real&plot=map&view=plot`.
 **Syringes** is the engine that students build from two glass syringes. Try
 `#stirling?drive=syringes&flame=650`.

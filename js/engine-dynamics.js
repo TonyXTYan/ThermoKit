@@ -6,7 +6,7 @@ import { syringes, syringeVolumes } from "./syringes.js";
 // out heat, friction and a generator hold the wheel back, and its speed follows.
 // SI units throughout, and every rate is per radian of the shaft. Two spaces
 // share one pressure. Each has one temperature and trades heat with its wall at
-// h A (wall − air). Air that changes sides passes the regenerator.
+// h A (wall − air), where h is `film`, or `hotFilm` and `coldFilm` for each side. Air that changes sides passes the regenerator.
 const R = 287, cv = 2.5*R, cp = cv+R, g = cp/cv, turn = 2*Math.PI;
 const room = 101325, samples = 360;
 const cubic = volumes => Object.fromEntries(Object.entries(volumes).map(([name,v]) => [name,v/1e9])); // from mm³
@@ -80,11 +80,11 @@ export const least = 1.2; // rad/s. A wheel slower than this stops
 export const names = ["P","hotAir","coldAir","matrix","slope","kinetic","time","gasWork","heatIn","heatOut","rubbed","electric","coil","leaked"];
 const at = Object.fromEntries(names.map((name,i) => [name,i]));
 function rates(rig, set, theta, y, fixedSpeed, out) {
-  const { hot, cold, lead, recovery, film } = set, q = geometry(rig,lead,theta);
+  const { hot, cold, lead, recovery, film, hotFilm=film, coldFilm=film } = set, q = geometry(rig,lead,theta);
   const P = y[0], mh = y[1], mc = y[2], warmEnd = y[3]+y[4], coolEnd = y[3]-y[4];
   const omega = fixedSpeed ?? Math.sqrt(Math.max(2*y[5]/set.inertia,least*least)); // it stops below that
   const Th = P*q.hot/(mh*R), Tc = P*q.cold/(mc*R), e = recovery/100;
-  const Qh = film*q.hotArea*(hot-Th)/omega, Qc = film*q.coldArea*(cold-Tc)/omega;
+  const Qh = hotFilm*q.hotArea*(hot-Th)/omega, Qc = coldFilm*q.coldArea*(cold-Tc)/omega;
   // Air leaks past the power piston, in at the cold temperature or out.
   const lost = rig.leak ? set.charge/(room*rig.leak)*(P-rig.outside)/omega : 0;
   const carried = lost*cp*(lost>0 ? Tc : cold);
@@ -110,7 +110,7 @@ function rates(rig, set, theta, y, fixedSpeed, out) {
   out[12] = torque.coil;
   out[13] = carried;
   // How fast the air of the quicker space follows its wall, for the step size.
-  return film*Math.max(q.hotArea/mh,q.coldArea/mc)/(cv*omega);
+  return Math.max(hotFilm*q.hotArea/mh,coldFilm*q.coldArea/mc)/(cv*omega);
 }
 const size = names.length, k1 = new Float64Array(size), k2 = new Float64Array(size), k3 = new Float64Array(size), k4 = new Float64Array(size), mid = new Float64Array(size);
 function step(rig, set, theta, y, width, speed) {

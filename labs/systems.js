@@ -11,7 +11,7 @@ import { syringeStage } from "./syringes.js";
 import { strokeChart } from "./gamma-plot.js";
 import { stirlingDrive } from "../js/stirling.js";
 import { flywheelChart } from "./flywheel.js";
-import { speedHistory, torqueChart, mapChart } from "./live-plots.js";
+import { timeChart, torqueChart, mapChart } from "./live-plots.js";
 import { vortex } from "../js/vortex.js";
 import { vortexStage } from "./vortex.js";
 import { separationChart } from "./separation.js";
@@ -62,7 +62,7 @@ export const systems = [
     calculate: params => ({gamma:gammaStirling, pancake:pancakeStirling, syringes:syringeStirling}[params.drive] ?? stirlingDrive)(params),
     pictures: {
       stage: frame => ({gamma:gammaStage, pancake:pancakeStage, syringes:syringeStage}[frame.path.drive] ?? stirlingStage)(frame),
-      chart: (frame, plot) => frame.live && plot === "flywheel" ? speedHistory(frame) : frame.live && plot === "torque" ? torqueChart(frame)
+      chart: (frame, plot) => frame.live && plot === "flywheel" ? timeChart(frame) : frame.live && plot === "torque" ? torqueChart(frame)
         : frame.map && plot === "map" ? mapChart(frame) : plot === "flywheel" ? flywheelChart(frame)
         : plot === "strokes" && cranked(frame.path.drive) ? strokeChart(frame) : processPlot(frame, plot),
     },
@@ -83,7 +83,8 @@ export const systems = [
       regeneration: control("Heat recovered", 0, 100, 1, 80, "%"),
       load: range("Generator load", [0,90,1], 20, { unit:"%", when: runs }),
       friction: range("Friction", [20,300,5], 100, { unit:"%", when: runs }),
-      film: range("Heat transfer", [25,300,5], 100, { unit:"%", when: runs }),
+      hotFilm: range("Heat transfer, hot side", [25,300,5], 100, { unit:"%", when: runs }),
+      coldFilm: range("Heat transfer, cold side", [25,300,5], 100, { unit:"%", when: runs }),
       push: range("Starting push", [0,300,5], 60, { unit:"rpm", when: runs }),
     },
     prompt: "Move heat recovery from zero to 100%. How does the heat supplied change? Compare efficiency with the Carnot limit.",

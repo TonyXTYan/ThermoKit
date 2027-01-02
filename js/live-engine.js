@@ -15,7 +15,8 @@ export const settingKeys = drive => keys[drive];
 export function engineOf(p) {
   const [hot,cold,inertia,unit] = keys[p.drive];
   const engine = prepare(p.drive,{ hot:p[hot], cold:p[cold], inertia:p[inertia]*unit, lead:p.lead, recovery:p.regeneration, load:p.load });
-  engine.set.film *= p.film/100;
+  engine.set.hotFilm = engine.set.film*p.hotFilm/100;
+  engine.set.coldFilm = engine.set.film*p.coldFilm/100;
   engine.set.friction *= p.friction/100;
   return engine;
 }
@@ -65,6 +66,34 @@ function pathOf(engine, rows, stopped, number, ideal, kicked) {
 // Whether a state can be that of an engine: finite, with air in both spaces.
 const sound = y => y.every(Number.isFinite) && y[col.P]>0 && y[col.hotAir]>0 && y[col.coldAir]>0;
 
+export const traced = ["seconds","speed","heatIn","heatOut","work","friction","coil","electric","wheel","efficiency"];
+// The points of each group at which any column is lowest or highest.
+function thinned(points, groups) {
+  const size = Math.ceil(points.length/groups), out = [];
+  for (let i=0;i<points.length;i+=size) {
+    const last = Math.min(points.length,i+size), keep = new Set();
+    for (let k=1;k<traced.length;++k) {
+      let low = i, high = i;
+      for (let j=i+1;j<last;++j) { if (points[j][k]<points[low][k]) low = j; if (points[j][k]>points[high][k]) high = j; }
+      keep.add(low).add(high);
+    }
+    for (const j of [...keep].sort((a,b) => a-b)) out.push(points[j]);
+  }
+  return out;
+}
+// The lowest and the highest of each group of neighbours, in the order in which they come.
+export function swings(points, groups) {
+  const size = Math.ceil(points.length/groups);
+  if (size<3) return points;
+  const out = [];
+  for (let i=0;i<points.length;i+=size) {
+    let low = points[i], high = points[i];
+    for (let j=i+1;j<Math.min(points.length,i+size);++j) { if (points[j][1]<low[1]) low = points[j]; if (points[j][1]>high[1]) high = points[j]; }
+    out.push(...(low===high ? [low] : low[0]<high[0] ? [low,high] : [high,low]));
+  }
+  return out;
+}
+
 // The engine with a memory. `params` are those of the lab and `ideal(params)` gives
 // the ideal cycle that its loop is drawn against.
 export class LiveEngine {
@@ -113,7 +142,8 @@ export class LiveEngine {
     this.before = this.kicked = 0;
     this.whole = this.previous = null;
     this.t = 0;
-    this.history = [[0,this.params.push]];
+    this.past = [];
+    this.marks = [[0,1]]; // when each turn began
     this.#compute();
     this.#mark();
   }
@@ -123,10 +153,10 @@ export class LiveEngine {
   kick(rpm = this.params.push || flick) {
     if (this.stalled && this.t>=this.path.end) {
       const fresh = this.number===1 && this.path.end<.1;
+      if (!fresh) this.#record();
       this.before += this.path.seconds;
-      if (!fresh) ++this.number;
+      if (!fresh) this.marks.push([this.before,++this.number]);
       this.kicked = this.t = 0;
-      this.history.push([this.before,0],[this.before,rpm]);
       this.start = atRest(this.engine.rig,this.engine.set,rpm);
       this.#compute();
       this.#mark();
@@ -135,7 +165,6 @@ export class LiveEngine {
     const { from, past, y } = this.#here(), { set } = this.engine;
     if (from>=n) { this.#next(); this.t = 0; return this.kick(rpm); }
     const was = y[col.kinetic], speed = this.#speed(y);
-    this.history.push([this.before+y[col.time],speed],[this.before+y[col.time],speed+rpm]);
     y[col.kinetic] = set.inertia*((speed+rpm)*turn/60)**2/2;
     this.kicked += y[col.kinetic]-was;
     this.#compute(from,past,y);
@@ -145,7 +174,6 @@ export class LiveEngine {
   // A hand on the wheel.
   stop() {
     const { from, past, y } = this.#here();
-    this.history.push([this.before+y[col.time],this.#speed(y)],[this.before+y[col.time],0]);
     this.kicked -= y[col.kinetic];
     y[col.kinetic] = 0;
     this.#compute(from,past,y);
@@ -192,14 +220,43 @@ export class LiveEngine {
   }
   #next() {
     this.previous = this.path;
+    this.#record();
     this.before += this.path.seconds;
-    this.history.push([this.before,this.path.meanRpm]);
-    // Keep the whole run in a few hundred points.
-    if (this.history.length>600) this.history = this.history.filter((_,i) => i%2===0 || i===this.history.length-1);
     this.start = this.turn.after;
-    ++this.number;
+    this.marks.push([this.before,++this.number]);
     this.kicked = 0;
     this.#compute();
+  }
+  // The speed through a turn, not only its mean: the wheel gains on the way out and
+  // gives back on the way in. 24 points a turn follow that closely. Each point has the
+  // columns of `traced`: the powers in watts at that moment, and the share of the heat
+  // of the whole turn that left as electricity.
+  #through(last) {
+    const { rows } = this.turn, { rig, set } = this.engine, out = [], { heatIn, electric } = this.path.budget;
+    const volume = i => { const q = geometry(rig,set.lead,i*turn/n); return q.hot+q.cold; };
+    const share = heatIn>0 ? Math.min(1,Math.max(0,electric/heatIn)) : 0;
+    const point = i => {
+      const a = Math.max(0,i-1), b = Math.min(rows.length-1,i+1), time = rows[b][col.time]-rows[a][col.time];
+      const power = name => time>0 ? (rows[b][col[name]]-rows[a][col[name]])/time : 0;
+      const work = time>0 ? power("gasWork")-rig.outside*(volume(b)-volume(a))/time : 0, friction = power("rubbed"), coil = power("coil"), electricity = power("electric");
+      out.push([this.before+rows[i][col.time],this.#speed(rows[i]),power("heatIn"),power("heatOut"),work,friction,coil,electricity,work-friction-coil-electricity,share]);
+    };
+    for (let i=0;i<last;i+=n/24) point(i);
+    point(last);
+    return out;
+  }
+  #record() {
+    this.past.push(...this.#through(this.turn.rows.length-1));
+    // After very many turns keep only the ends of every swing in the older half,
+    // so that each stays as wide as it was.
+    if (this.past.length>80000) this.past = [...thinned(this.past.slice(0,40000),1000),...this.past.slice(40000)];
+  }
+  // The columns of `traced` since the push, up to now.
+  get history() {
+    const last = this.turn.rows.length-1, now = Math.min(last,Math.round(this.t*n/4)), still = this.stalled && this.t>=this.path.end;
+    const list = [...this.past,...this.#through(still ? last : now)];
+    if (still) list.push([list.at(-1)[0],...traced.slice(1).map(() => 0)]);
+    return list;
   }
   // A change starts a new curve. The piston draws it until it has been round once.
   #mark() { this.changed = { number:this.number, t:this.t }; }

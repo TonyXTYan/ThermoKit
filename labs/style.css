@@ -104,14 +104,13 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 #settings { display:grid; gap:16px; align-content:start; min-width:0 }
 #settings>#reset { justify-self:start }
 #settings>[hidden],#pace[hidden] { display:none }
-#label-choice,#physics-choice,#across-choice { gap:6px }
+#label-choice,#physics-choice,#span-choice { gap:6px }
 .control>.choices,#pace:not([hidden]) { display:flex; align-items:stretch; gap:0 }
 #pace { flex:0 0 234px; height:36px }
 #pace button { flex:0 0 auto; padding:0 6px; min-height:36px }
 .control>.with-button { align-items:center; gap:12px }
 .with-button button { min-height:30px; padding:0 12px; font-size:13px }
 .choices button { flex:1 1 auto; padding:0 8px }
-#across button { padding:0 4px }
 :is(.choices,#pace) button { min-width:0; font-size:13px }
 .choices button:not(:first-child,:last-child),#pace button:not(:first-child) { border-radius:0 }
 :is(.choices,#pace) button:first-child { border-radius:var(--corner) 0 0 var(--corner) }
@@ -507,6 +506,11 @@ main .stage.flow { position:relative; top:0 }
   .transport #pace button { padding:0 3px; font-size:12px }
 }
 
+/* The curves of an engine that has stopped. */
+.fading { animation:fading 2.5s linear forwards }
+@keyframes fading { from { opacity:1 } to { opacity:0 } }
+@media(prefers-reduced-motion:reduce) { .fading { animation:none; opacity:0 } }
+
 /* Lines of labels above and below the picture, which keeps its size. */
 .stage.noted { height:auto; min-height:calc(100svh - var(--head)); gap:8px }
 .stage.noted .instruments { flex:none; grid-template-rows:auto }
@@ -518,3 +522,22 @@ main .stage.flow { position:relative; top:0 }
   .stage:has(#drive:not([hidden])) .instruments { flex:none; grid-template-rows:auto }
   .stage:has(#drive:not([hidden])) :is(#stage,#chart) { height:250px; flex:none }
 }
+
+/* What the map has along its bottom, right under it. */
+#across-choice { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:4px 10px; font-size:13px; color:var(--soft) }
+#across-choice[hidden] { display:none }
+#across { display:flex; flex-wrap:wrap; justify-content:center; gap:4px }
+#across button { min-height:28px; padding:0 9px; font-size:13px }
+.map-touch { cursor:grab }
+.map-touch:active { cursor:grabbing }
+@media(max-width:700px) { #across-title { display:none } #across button { padding:0 7px; font-size:12px } }
+
+/* Curves against time, and the readings that switch them on. */
+:root,[data-theme="dark"] { --trace-heat:#ff7b72; --trace-friction:#b794f6; --trace-coil:#f38bc4; --trace-electric:#5fd38d; --trace-wheel:#e5cf4f; --trace-share:#56d0c8 }
+[data-theme="light"] { --trace-heat:#c2302a; --trace-friction:#7446c4; --trace-coil:#b8307c; --trace-electric:#1b7f45; --trace-wheel:#7d6a00; --trace-share:#0b7a74 }
+dl>div:has(.switch) { position:relative }
+.switch { min-height:0; padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; display:inline-flex; align-items:center; gap:8px }
+.switch::after { content:""; position:absolute; inset:0; cursor:pointer }
+.switch i { width:12px; height:12px; border:1.5px solid var(--edge); border-radius:3px }
+.switch[aria-pressed=true] { background:none; color:var(--ink) }
+.switch[aria-pressed=true] i { background:var(--trace); border-color:var(--trace) }

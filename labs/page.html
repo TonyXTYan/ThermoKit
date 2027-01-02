@@ -153,6 +153,7 @@
       <div id="plot">
         <svg id="chart" viewBox="0 0 510 314" role="img"></svg>
         <div id="legend"></div>
+        <div id="across-choice" hidden><span id="across-title">Along the bottom</span><div id="across" role="group" aria-labelledby="across-title"></div></div>
       </div>
     </div>
     <div id="substitution" role="math" aria-label="Equation with current values"></div>
@@ -219,9 +220,9 @@
           <button value="ideal" title="Air at the temperature of the walls, and a load that takes all the work">Ideal</button><button value="real" title="Slow heat transfer, friction and a generator. The speed follows, and the engine can stop">Real</button>
         </div>
       </div>
-      <div id="across-choice" class="control" data-help="across" hidden>
-        <div><span id="across-title">Along the bottom of the map</span></div>
-        <div id="across" class="choices" role="group" aria-labelledby="across-title"></div>
+      <div id="span-choice" class="control" data-help="span" hidden>
+        <div><span id="span-title">Time shown</span></div>
+        <div id="span" class="choices" role="group" aria-labelledby="span-title"><button value="recent">Last 10 s</button><button value="all">Whole run</button></div>
       </div>
       <div id="label-choice" class="control" data-help="labels" hidden>
         <div><span id="label-title">Labels</span></div>
