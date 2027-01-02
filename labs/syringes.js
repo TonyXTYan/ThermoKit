@@ -40,7 +40,7 @@ export function syringeSpace(f) {
     return {body, link:link([wrist,y,0],Math.PI+angle,y,tone,from)};
   }
   const warm = share(path.hot,syringeLimits.hot), cool = share(625-path.cold,syringeLimits.cold);
-  const hotOne = syringe(front,g.displacer,spin+half,hot,warm,4,f.broken?.side==="hot"), coldOne = syringe(behind,g.power,spin-half,cold,cool,back,f.broken?.side==="cold");
+  const hotOne = syringe(front,g.displacer,spin+half,hot,warm,4,f.broken?.hot!==undefined), coldOne = syringe(behind,g.power,spin-half,cold,cool,back,f.broken?.cold!==undefined);
 
   // The tube runs from tip to tip, with the steel wool in its middle.
   const way = [[closed-tip+3,front,0],[bend,front,0],[bend,behind,0],[closed-tip+3,behind,0]];
@@ -64,7 +64,7 @@ export function syringeSpace(f) {
   const sides = flat ? "" : edge.map((p,i) => plank([p,edge[(i+1)%4],under[(i+1)%4],under[i]],wall)).join("");
   const base = `<g class="board">${sides}${plank(edge,paper)}<path d="M${edge.map(p => c.pt(p).join(" ")).join("L")}Z" fill="${soft}" opacity=".13"/></g>`;
   const model = `<g class="gamma-engine syringe-engine">${base}${c.order([[[0,behind,0],coldOne.link],[[0,back,0],disc],[[0,standY,0],stand],[[0,0,0],wheel],
-    [[0,front,0],hotOne.link],[[open,behind,0],coldOne.body],[[open,front,0],burner+hotOne.body],[[bend,middle,0],hose]])}${flat ? "" : handle}${f.broken ? shards(c,f.broken,{ a:[closed,f.broken.side==="hot" ? front : behind,0], b:[open,f.broken.side==="hot" ? front : behind,0], radius:bore, ground }) : ""}</g>`;
+    [[0,front,0],hotOne.link],[[open,behind,0],coldOne.body],[[open,front,0],burner+hotOne.body],[[bend,middle,0],hose]])}${flat ? "" : handle}${Object.entries(f.broken ?? {}).map(([side,seconds]) => { const y = side==="hot" ? front : behind; return shards(c,seconds,side,{ a:[closed,y,0], b:[open,y,0], radius:bore, ground }); }).join("")}</g>`;
   const rpm = rpmText(g.rpm,3);
   const notes = callout(c,13,flat ? 66 : 122,"Steel wool",[bend,flat ? b-26 : middle,flat ? 0 : 8],"below")+
     (flat ? callout(c,13,268,"Flame",[lamp-12,front+13,0],"above") : "");

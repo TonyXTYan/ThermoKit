@@ -22,7 +22,7 @@ const bounds = [...circle([0,middle,top],2,chamber),...circle([0,middle,base-22]
 const share = (x,[lo,hi]) => .18+.5*(x-lo)/(hi-lo);
 
 export function pancakeSpace(f) {
-  const {path,gas:g} = f, flat = !f.camera, burst = f.broken?.side;
+  const {path,gas:g} = f, flat = !f.camera, burst = f.broken ?? {};
   const c = scene(f.camera ?? {yaw:0,pitch:-isoPitch,perspective:false},[0,middle-20,-35],640,flat ? -90 : view);
   c.fit(bounds,476,232,255,158);
   const {line,tube,barrel} = c, k = c.zoom(), above = c.eye[2] >= -.01;
@@ -75,11 +75,11 @@ export function pancakeSpace(f) {
     return line(pts,wall,3,"none",`opacity="${active}"`)+line(pts,hot,3,"none",`opacity="${full}"`);
   })).join("");
   const chamberParts = [
-    burst==="hot" ? "" : slab(base,floor,chamber,{side:hot,face:hot,faceAlpha:.55,cut:false}),
-    burst==="hot" ? "" : slab(floor,low,chamber,{side:hot,sideAlpha:warm,edge:hot,lid:false}),
+    "hot" in burst ? "" : slab(base,floor,chamber,{side:hot,face:hot,faceAlpha:.55,cut:false}),
+    "hot" in burst ? "" : slab(floor,low,chamber,{side:hot,sideAlpha:warm,edge:hot,lid:false}),
     slab(low,high,displacer,{side:soft,sideAlpha:.5,face:soft,edge:ink})+`<g class="regenerator">${cells}</g>`,
-    (burst==="cold" ? "" : slab(high,roof,chamber,{side:cold,sideAlpha:cool,edge:cold,lid:false}))+line([[0,liftAt,high],[0,liftAt,roof]],ink,3.4*k),
-    burst==="cold" ? "" : slab(roof,top,chamber,{side:cold,sideAlpha:.85,faceAlpha:.3,edge:cold}),
+    ("cold" in burst ? "" : slab(high,roof,chamber,{side:cold,sideAlpha:cool,edge:cold,lid:false}))+line([[0,liftAt,high],[0,liftAt,roof]],ink,3.4*k),
+    "cold" in burst ? "" : slab(roof,top,chamber,{side:cold,sideAlpha:.85,faceAlpha:.3,edge:cold}),
   ];
   const vessel = `<g class="pancake-chamber">${(above ? chamberParts : chamberParts.reverse()).join("")}${round}</g>`;
   const warmIn = `<g class="heat-in">${[-.9,-.3,.3,.9].map(u => {
@@ -104,7 +104,7 @@ export function pancakeSpace(f) {
   const ends = [[0,middle,roof-2],[0,middle,head+15]];
   const port = `<g class="transfer-duct">${line([[0,middle,roof-2],[0,middle,head+4]],ink,2.4,"none",'stroke-dasharray="2 6"')}${xp-crown-head>11 || !out ? c.arrow(...(out ? ends : ends.toReversed()),ink,6) : ""}</g>`;
   const parts = [vessel,coldOut+machine+port];
-  const model = `<g class="gamma-engine pancake-engine">${(above ? parts : parts.reverse()).join("")}${warmIn}${flat ? "" : handle}${burst ? shards(c,f.broken,{ a:[0,middle,burst==="hot" ? base : high], b:[0,middle,burst==="hot" ? low : top], radius:chamber, ground:base-18 }) : ""}</g>`;
+  const model = `<g class="gamma-engine pancake-engine">${(above ? parts : parts.reverse()).join("")}${warmIn}${flat ? "" : handle}${Object.entries(burst).map(([side,seconds]) => shards(c,seconds,side,{ a:[0,middle,side==="hot" ? base : high], b:[0,middle,side==="hot" ? low : top], radius:chamber, ground:base-18 })).join("")}</g>`;
   const rpm = rpmText(g.rpm,3);
   const notes = flat ? callout(c,497,132,"Power piston",[0,middle+bore,head+14])+callout(c,13,176,"Displacer",spot(cuts[0],displacer-48,(low+high)/2))
     : callout(c,13,118,"Power piston",[0,middle+bore,head+14])+(cuts.length ? callout(c,497,222,"Displacer",spot(cuts[0],displacer-48,(low+high)/2)) : "");

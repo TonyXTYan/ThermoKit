@@ -6,7 +6,7 @@ import { ink, soft, hot, cold } from "./space.js";
 const noise = (i,k) => { const v = Math.sin(i*127.1+k*311.7)*43758.5453; return v-Math.floor(v); };
 const pull = 330; // of gravity, in the units of the drawings
 const count = 54;
-export function shards(c, { seconds, side }, { a, b, radius, ground }) {
+export function shards(c, seconds, side, { a, b, radius, ground }) {
   const axis = b.map((v,i) => v-a[i]), long = Math.hypot(...axis), e = axis.map(v => v/long);
   // Two directions across the axis.
   const p = Math.abs(e[1])<.9 ? [0,1,0] : [1,0,0], dot = p[0]*e[0]+p[1]*e[1]+p[2]*e[2], q = p.map((v,i) => v-dot*e[i]), size = Math.hypot(...q), u = q.map(v => v/size);

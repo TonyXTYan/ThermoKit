@@ -1040,7 +1040,9 @@ let kicked = null;
 // counts as a quarter of a second. The walls go back to their settings afterwards.
 const holding = new Map(), rates = { gamma:[200,60], pancake:[120,50], syringes:[150,60] }; // K a second
 let broken = null;
-const brokenFor = live => broken?.live === live ? { side:broken.side, seconds:reduced.matches ? 9 : (performance.now()-broken.at)/1000 } : undefined;
+// Seconds since each side of this engine broke, if any did.
+const brokenFor = live => broken?.live === live ? Object.fromEntries(Object.entries(broken.sides).map(([side,at]) => [side,reduced.matches ? 9 : (performance.now()-at)/1000])) : undefined;
+const falling = live => Object.values(brokenFor(live) ?? {}).some(seconds => seconds<2.5);
 function useHands(elapsed, now) {
   const { live } = run.frame;
   if (!live) return holding.clear();
@@ -1052,27 +1054,30 @@ function useHands(elapsed, now) {
   hands.cold = holding.has("ice-on") ? hands.cold-chill*elapsed : hands.cold*back;
   if (Math.abs(hands.hot)<.5) hands.hot = 0;
   if (Math.abs(hands.cold)<.5) hands.cold = 0;
-  const gone = broken?.live === live;
+  const gone = broken?.live === live ? broken.sides : {};
   // The torch and the ice come and go quickly, and the fog hangs about for a while.
   tools.heat = eased(tools.heat,holding.has("flame-on"),elapsed,.12,.25);
   tools.chill = eased(tools.chill,holding.has("ice-on"),elapsed,.25,1.6);
   // What broke stays at the temperature at which it broke, until there is a new one.
-  if (gone) return tools.heat>0 || tools.chill>0 || brokenFor(live).seconds < 2.5;
-  const changed = live.touch({ hot:hands.hot, cold:hands.cold, braked:holding.has("brake-on") });
+  if (gone.hot) hands.hot = hot;
+  if (gone.cold) hands.cold = cold;
+  const changed = live.touch({ hot:hands.hot, cold:hands.cold, braked:broken?.live !== live && holding.has("brake-on") });
   hands.hot = Math.min(hands.hot,live.heat.hot+1);
   hands.cold = Math.max(hands.cold,live.heat.cold-1);
   if (changed) run.seek(live.t);
-  const [most,least] = breaksAt(live), side = live.engine.set.hot >= most ? "hot" : live.engine.set.cold <= least ? "cold" : null;
+  const [most,least] = breaksAt(live), side = !gone.hot && live.engine.set.hot >= most ? "hot" : !gone.cold && live.engine.set.cold <= least ? "cold" : null;
   if (side) {
-    broken = { live, at:now, side };
-    holding.clear();
+    // The other side can still break after it.
+    if (broken?.live !== live) broken = { live, sides:{} };
+    broken.sides[side] = now;
+    holding.delete(side === "hot" ? "flame-on" : "ice-on");
     live.stop();
     run.seek(live.t);
     playing = false;
     playback();
     return true;
   }
-  return changed || tools.heat>0 || tools.chill>0;
+  return changed || tools.heat>0 || tools.chill>0 || falling(live);
 }
 // Where the parts of this engine break. A new part draws its own.
 let strength = { live:null, at:[] };
@@ -1083,8 +1088,8 @@ function breaksAt(live, fresh = false) {
 const hands = { live:null, hot:0, cold:0 }, tools = { heat:0, chill:0 };
 const eased = (level, on, elapsed, come, go) => Math.min(1,Math.max(0,level+(on ? elapsed/come : -elapsed/go)));
 function toolsNow(live) {
-  const [most,least] = breaksAt(live), { hot, cold } = live.heat, { set } = live.engine, whole = broken?.live !== live;
-  return { ...tools, hotShare:whole && hot ? hot/(most-set.hot+hot) : 0, coldShare:whole && cold ? cold/(least-set.cold+cold) : 0, time:reduced.matches ? 0 : performance.now()/1000 };
+  const [most,least] = breaksAt(live), { hot, cold } = live.heat, { set } = live.engine, gone = broken?.live === live ? broken.sides : {};
+  return { ...tools, hotShare:!gone.hot && hot ? hot/(most-set.hot+hot) : 0, coldShare:!gone.cold && cold ? cold/(least-set.cold+cold) : 0, time:reduced.matches ? 0 : performance.now()/1000 };
 }
 function hold(button) {
   const { live } = run.frame;
@@ -1136,10 +1141,14 @@ function kickWheel() {
   render();
 }
 // What to do with an engine that stands: how many kicks it takes, if any will do.
-const part = () => broken.side+" "+{ syringes:"syringe", pancake:"plate", gamma:broken.side === "hot" ? "end" : "cylinder" }[run.params.drive];
+const partNames = { syringes:["syringe","syringe","syringes"], pancake:["plate","plate","plates"], gamma:["end","cylinder","cylinders"] };
+function brokenParts() {
+  const sides = ["hot","cold"].filter(side => broken.sides[side]), [hot,cold,both] = partNames[run.params.drive], { set } = broken.live.engine, name = sides.length>1 ? both : sides[0] === "hot" ? hot : cold;
+  return { name, words:sides.length>1 ? `Both ${both} shattered, at ${set.hot} K and ${set.cold} K. Fit new ones.` : `The ${sides[0]} ${name} shattered at ${set[sides[0]]} K. Fit a new one, or break the other too.` };
+}
 let hinted = { key:"", words:"" }, unhinted = false;
 function kickWords() {
-  if (broken?.live === run.frame.live) return `The ${part()} shattered at ${broken.live.engine.set[broken.side]} K. Fit a new one.`;
+  if (broken?.live === run.frame.live) return brokenParts().words;
   const p = run.params, key = JSON.stringify(p);
   if (hinted.key !== key) {
     const count = kicksNeeded(p,run.frame.live.ideal);
@@ -1151,7 +1160,7 @@ function kickWords() {
 function wheelButton() {
   const { live } = run.frame, hint = $("#kick-hint");
   if (!live) return;
-  const still = standing(live), stood = stoodFor(live), name = broken?.live === live ? "New "+part().split(" ")[1] : "Kick";
+  const still = standing(live), stood = stoodFor(live), name = broken?.live === live ? "New "+brokenParts().name : "Kick";
   if ($("#push-wheel").textContent !== name) $("#push-wheel").textContent = name;
   $("#stop-wheel").disabled = $("#settle").disabled = still;
   // Wait a moment, so that it does not flash up between two kicks or while a slider moves.
@@ -1923,7 +1932,7 @@ function tick(now) {
         const { live } = run.frame;
         if (live) {
           // An engine at rest whose air has settled has nothing new to show.
-          resting = live.idle && !brokenFor(live) && !touched;
+          resting = live.idle && !touched;
           if (!resting && (!kicked?.still || now-kicked.at > landing)) live.run(passed);
           run.seek(live.t);
         } else if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, passed, loop && demo.name === "stirling"));

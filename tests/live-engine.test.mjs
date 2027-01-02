@@ -343,13 +343,17 @@ test("heat and ice from a hand change the walls, within limits, and go again", (
 
 test("every engine bursts into pieces that end on the ground", () => {
   for (const drive of drives) {
-    const engine = live(drive), frame = {...engine.frame(),depth:true}, draw = (seconds, side) => lab.pictures.stage({...frame,broken:seconds===undefined ? undefined : {seconds,side}});
+    const engine = live(drive), frame = {...engine.frame(),depth:true}, draw = (seconds, side) => lab.pictures.stage({...frame,broken:seconds===undefined ? undefined : typeof side==="string" ? {[side]:seconds} : side});
     assert.doesNotMatch(draw(undefined),/shards/);
     for (const side of ["hot","cold"]) {
       for (const t of [0,.1,.5,9]) { assert.match(draw(t,side),/class="shards"/); assert.doesNotMatch(draw(t,side),/NaN|undefined/); }
       assert.equal(draw(8,side),draw(9,side));
     }
     assert.notEqual(draw(9,"hot"),draw(9,"cold"));
+    // Both can be in pieces, the second later than the first.
+    const both = draw(0,{hot:9,cold:.2});
+    assert.equal(both.match(/class="shards"/g).length,2);
+    assert.doesNotMatch(both,/NaN|undefined/);
   }
 });
 
