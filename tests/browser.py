@@ -1550,6 +1550,10 @@ with sync_playwright() as playwright:
             phone.tap("#burner-panel")
         else:
             select_lab(phone, lab)
+            if lab == "stirling":
+                # The timing of the pistons is a plot of the ideal engines.
+                phone.goto(address + "#stirling?drive=gamma&physics=ideal&play=off")
+                phone.wait_for_selector(".gamma-engine")
         assert phone.is_visible("#stage") and phone.is_hidden("#chart")
         phone.tap(plot)
         assert phone.is_visible("#chart") and phone.is_hidden("#stage")
