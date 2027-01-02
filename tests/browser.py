@@ -1211,6 +1211,23 @@ with sync_playwright() as playwright:
         page.mouse.up()
         assert abs(float(page.input_value("#time")) - before - 1) < .015
         toggle_projection(page)
+    # A piston engine turns its crank by half a turn in a leg, so a quarter takes half a leg.
+    gamma_url = page.url
+    page.goto(address+"#engines?t=0.2&play=off")
+    page.wait_for_selector(".wheel-handle", state="attached")
+    for view in ("depth", "flat"):
+        assert page.get_attribute("#stage", "data-view") == view
+        page.fill("#time", "0.2")
+        pts = quarter_turn(page)
+        page.mouse.move(*pts[0])
+        page.mouse.down()
+        for point in pts[1:]:
+            page.mouse.move(*point)
+        page.mouse.up()
+        assert abs(float(page.input_value("#time")) - .7) < .03, page.input_value("#time")
+        toggle_projection(page)
+    page.goto(gamma_url)
+    page.wait_for_selector("#drive", state="visible")
     page.click("#guide")
     assert "Gamma engine" in page.inner_text("article") and "Cambridge" in page.inner_text("article")
     page.keyboard.press("Escape")
