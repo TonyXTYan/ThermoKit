@@ -24,93 +24,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: The page in Chromium
-            suite: page
-          - name: Same page as before
-            suite: same
-          - name: The browser tests on the page before
-            suite: base
+          - {name: Workbench, suite: page1}
+          - {name: Browser, suite: page2}
+          - {name: Same page as before, suite: same}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The Lean audit also uses Node to read the gallery registry.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: matrix.suite != 'wolfram' && matrix.suite != 'gpu' && matrix.suite != 'page' && matrix.suite != 'same' && matrix.suite != 'base'
-        with:
-          node-version: 24
-          package-manager-cache: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: matrix.suite != 'lean'
         with:
           python-version: '3.12'
 
-      - name: Build proofs with the repository's Lean toolchain
-        if: matrix.suite == 'lean'
-        uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1.8.0
-        with:
-          lake-package-directory: lean
-          build: true
-          test: false
-          lint: false
-          use-github-cache: false
-      - name: Audit axioms and match proofs to the lab registry
-        if: matrix.suite == 'lean'
-        working-directory: lean
-        run: lake env lean Check.lean
-
-      - name: Check the offline build, identities and reference calculations
-        if: matrix.suite == 'models'
-        run: |
-          python -m pip install sympy==1.14.0 mpmath==1.3.0 CoolProp==7.2.0
-          python -m unittest discover -s tests -p 'test_*.py'
-          python tools/verify.py --sympy --fluids
-
-      - name: Compare native Rust and both WebAssembly builds with JavaScript
-        if: matrix.suite == 'rust'
-        env:
-          RUSTUP_TOOLCHAIN: 1.85.1
-        run: |
-          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown
-          python tools/verify.py --skip-base --rust
-
-      - name: Check shader agreement, replay and context loss in offline Chromium
-        if: matrix.suite == 'gpu'
+      - name: Chromium
         run: |
           python -m pip install playwright==1.62.0
           python -m playwright install --with-deps --no-shell chromium
-          python tools/verify.py --skip-base --gpu
-
-      - name: Use the page as a reader would, in offline Chromium
-        if: matrix.suite == 'page'
+      - if: matrix.suite == 'page1'
+        run: python tests/workbench.py
+      - if: matrix.suite == 'page2'
+        run: python tests/browser.py
+      - if: matrix.suite == 'same'
         run: |
-          python -m pip install playwright==1.62.0
-          python -m playwright install --with-deps --no-shell chromium
-          python tests/workbench.py || echo WORKBENCH FAILS
-          python tests/browser.py || echo BROWSER FAILS
-
-      - name: Browser tests on the page before
-        if: matrix.suite == 'base'
-        run: |
-          python -m pip install playwright==1.62.0
-          python -m playwright install --with-deps --no-shell chromium
-          git fetch --depth=1 origin claude/pancake-stirling-2027-01-02
-          git checkout FETCH_HEAD -- dist tests
-          python tests/workbench.py || echo WORKBENCH FAILS BEFORE
-          python tests/browser.py || echo BROWSER FAILS BEFORE
-
-      - name: Compare with the page before
-        if: matrix.suite == 'same'
-        run: |
-          python -m pip install playwright==1.62.0
-          python -m playwright install --with-deps --no-shell chromium
-          git fetch --depth=1 origin claude/pancake-stirling-2027-01-02
+          git fetch --depth=1 origin f2e27bc9982351f0aeafbdf9bea8a2bf0de7a43c
           git show FETCH_HEAD:dist/index.html > before.html
           python tools/compare_pages.py before.html dist/index.html --most 30
-
-      - name: Run the Wolfram Language package and check for completion
-        if: matrix.suite == 'wolfram'
-        run: |
-          python -m pip install Mathics3==10.0.1 Mathics3-Scanner==10.0.1 sympy==1.14.0 mpmath==1.3.0
-          python tools/verify.py --skip-base --wolfram mathics
