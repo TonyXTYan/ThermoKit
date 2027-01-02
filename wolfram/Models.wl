@@ -54,6 +54,22 @@ body[kind_, t_, d_] := Module[{x, c, y, debye, s},
   x = N[Rationalize[343/t,0],60];
   N[gasR {d t debye[x], d ((d+1) debye[x] - d x/(Exp[x]-1)), s[x]-s[N[343/300,60]]},40]]
 
+(* A mole of magnets with two states that are gap kelvins apart. t can be negative. *)
+magnets[gap_, t_] := Module[{x = N[Rationalize[gap/t,0],50]},
+  If[TrueQ[gap <= 0], Return[$Failed]];
+  gasR {gap/(Exp[x]+1), x^2 Exp[x]/(1+Exp[x])^2, Log[1+Exp[-x]] + x/(Exp[x]+1)}]
+
+(* Head-on hits at two temperatures: the mean heat in zJ, the chance that n of them together
+   carry heat from B to A as a sum over coins, and what a packet does on its way from A to B. *)
+hits[ta_, tb_, ma_, mb_, n_, packet_] := Module[{k = 1380649/100000000, s, a, b, x, total},
+  If[!IntegerQ[Round[n]] || TrueQ[n < 1 || n > 1000], Return[$Failed]];
+  {a,b} = k Rationalize[{ta,tb},0];
+  s = 4 Rationalize[ma,0] Rationalize[mb,0]/(Rationalize[ma,0]+Rationalize[mb,0])^2;
+  x = N[(1 - s (a-b)/Sqrt[s^2 (a-b)^2 + 4 s a b])/2, 60];
+  total = 2 Round[n] - 1;
+  {s (a-b), Sum[Binomial[total,j] x^j (1-x)^(total-j), {j,Round[n],total}],
+   Exp[N[Rationalize[packet,0] (1/b-1/a),50]]}]
+
 routes[n_, t_, dim_, pr_, vr_] := Module[{pv, du},
   pv = n gasR t;
   du = dim pv (pr vr-1)/2;
@@ -470,6 +486,7 @@ LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
     30|31|32, drivenEngine[id-29,{a,b,c,d,e,f,g}],
     33, byHand[a,b,c,d,e,f,g],
     34, contactInTime[a,b,c,d,e,f,g], 35, body[a,b,c],
+    36, magnets[a,b], 37, hits[a,b,c,d,e,f],
     _, $Failed]
 ]
 End[]

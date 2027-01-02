@@ -1,10 +1,12 @@
 // The words and the numbers of the Temperature lab.
 import { equations } from "./contact-tex.js";
-import { pair, small } from "./contact-values.js";
+import { pair, small, kelvins } from "./contact-values.js";
+import { packetFactors, watched, hits, times, chance } from "./contact-stats.js";
+import { gain, boltzmann } from "../js/chances.js";
 import { tone, named, describe, flowText } from "./contact.js";
 import { legends, hiddenAway } from "./contact-plot.js";
-import { substances, isGas, capacity } from "../js/bodies.js";
-import { links, thermometer, settling, conductance, monatomic, perMole } from "../js/heat-flow.js";
+import { substances, isGas, isSpins, capacity } from "../js/bodies.js";
+import { links, thermometer, settling, conductance, monatomic, perMole, tools, sublimation } from "../js/heat-flow.js";
 
 const fixed = (x, digits=1) => (+x.toFixed(digits)).toFixed(digits).replace("-","−");
 const sign = (x, digits) => (x>0 && +x.toFixed(digits) ? "+" : "")+fixed(x,digits);
@@ -33,35 +35,48 @@ function caption(f) {
   return !joined ? lapse || "Apart. Press Connect, or click the link" : f.still ? "One temperature, so no net heat flows" : lapse || `Heat flows from ${f.flow>0 ? "A to B" : "B to A"}`;
 }
 
+// The line of numbers under the equation, for the plots on chances.
+function chances(f, plot) {
+  if (plot==="packet") {
+    const { size, both } = packetFactors(f);
+    return { packet:both===null ? `<span>For ${size} zJ</span><strong>A × ${times(gain(size,f.a.T))} · B × ${times(gain(size,f.b.T))}</strong>` : `<span>Both bodies together</span><strong>× ${times(both)}</strong>` };
+  }
+  if (plot==="one") { const T = f.small ? watched(f).T : NaN; return { one:`<span>Its mean energy so far</span><strong>${Number.isFinite(T) ? `${fixed(boltzmann*T,2)} zJ, so ${T.toFixed(0)} K` : "–"}</strong>` }; }
+  if (plot==="back") { const h = hits(f); return { back:`<span>To the hotter gas</span><strong>${!h ? "–" : h.even ? "Neither is hotter" : `${chance(h.chance)}, seen ${h.seen ? chance(h.seen) : "none"} in ${h.heats.length}`}</strong>` }; }
+  return {};
+}
 const whole = s => s.replace(/<[^>]*>/g,"");
 export function heatInfo(f, plot) {
   const { a, b, small:tiny, joined, params } = f, hide = hiddenAway(f), d = f.dims, q = "?";
-  const [ta,tb] = hide ? [q,q] : pair(a.T,b.T), flowing = joined && !tiny;
+  const spins = [a,b].some(s => isSpins(s.key)), [ta,tb] = hide ? [q,q] : spins ? [kelvins(a.T),kelvins(b.T)] : pair(a.T,b.T), flowing = joined && !tiny;
   const Cs = [a,b].map(s => s.n*capacity(s.key,s.T,d)), G = conductance(f.link), tau = settling(G,...Cs), exact = monatomic(params) && f.probe.at==="off";
   const rest = tiny ? f.total-a.U-b.U : 0;
   const variables = [["T<sub>A</sub>",whole(substances[a.key].name),hide ? q : ta+" K"],["T<sub>B</sub>",substances[b.key].name,hide ? q : tb+" K"],
     tiny ? ["E","Everything",hide ? q : fixed(f.total/1000,2)+" kJ"] : ["P","A → B",hide ? q : joined ? fixed(f.flow,Math.abs(f.flow)<10 ? 2 : 0)+" J/s" : "0 J/s"],
     ["Q",tiny ? "Out of A" : "A → B so far",hide ? q : fixed(f.q/1000,2)+" kJ"],tiny ? ["U","In the wall",hide ? q : fixed(rest/1000,2)+" kJ"] : ["ΔS","Made",hide ? q : small(f.made,2)+" J/K"]];
-  const [sa,sb] = pair(1000/a.T,1000/b.T,2), ke = T => fixed(d/2*1.380649e-2*T,2);
+  const [sa,sb] = pair(1000/a.T,1000/b.T,2), ke = s => isSpins(s.key) ? "–" : fixed(d/2*boltzmann*s.T,2);
   const substitution = hide ? "<span>Hidden until measured</span><strong>? K</strong>" : {
-    time:tiny ? "<span>Difference now</span><strong>"+fixed(Math.abs(a.T-b.T))+" K</strong>" : `<span>Difference ${fixed(Math.abs(a.T-b.T))} K</span><strong>${exact ? "falls" : "falls by about"} 63% in ${spell(tau)}</strong>`.replace("falls 63%","falls by 63%"),
+    time:tiny ? "<span>Difference now</span><strong>"+fixed(Math.abs(a.T-b.T))+" K</strong>" : spins ? `<span>1/T<sub>B</sub> − 1/T<sub>A</sub></span><strong>${small(1000/b.T-1000/a.T,3)} mK⁻¹</strong>` : `<span>Difference ${fixed(Math.abs(a.T-b.T))} K</span><strong>${exact ? "falls" : "falls by about"} 63% in ${spell(tau)}</strong>`.replace("falls 63%","falls by 63%"),
     slope:`<span>Entropy gain per joule</span><strong>A ${sa} · B ${sb} mJ/K</strong>`,
     equilibrium:`<span>1/T<sub>B</sub> − 1/T<sub>A</sub></span><strong>${small(1000/b.T-1000/a.T,3)} mK⁻¹</strong>`,
-    atoms:`<span>Mean energy of motion per particle</span><strong>A ${ke(a.T)} · B ${ke(b.T)} zJ</strong>`,
+    atoms:`<span>Mean energy of motion per particle</span><strong>A ${ke(a)} · B ${ke(b)} zJ</strong>`,
+    ...chances(f,plot),
   }[plot];
   const kilo = (s, name) => [name,hide ? q : `${fixed(s.U/1000,2)} kJ (${sign(s.gained/1000,2)})`];
   const hand = a.hand+b.hand, rows = [
     kilo(a,"Energy of A"), kilo(b,"Energy of B"),
     ...(tiny ? [["In the wall and in collisions",hide ? q : fixed(rest/1000,2)+" kJ"]] : [["Entropy change of A",hide ? q : sign(a.dS,3)+" J/K"],["Entropy change of B",hide ? q : sign(b.dS,3)+" J/K"]]),
-    ...(tiny ? [] : [["Both will meet at",hide ? q : f.eq ? fixed(f.eq)+" K" : "Not joined"]]),
+    ...(tiny ? [] : [["Both will meet at",hide ? q : f.eq ? kelvins(f.eq)+" K" : "Not joined"]]),
     ...(tiny || !hide && Math.abs(f.taken)<.5 ? [] : [["Into the thermometer",hide ? q : sign(f.taken,0)+" J"]]),
-    ["By your hand",sign(hand,0)+" J"],
+    ["By your hand",hide && hand ? q : sign(hand,0)+" J"],
+    ...(f.gone>0 ? [["Dry ice turned to gas",hide ? q : fixed(f.gone,f.gone<10 ? 2 : 1)+" g"]] : []),
+    ...(f.pulsed ? [["Work of the pulses",sign(f.pulsed/1000,2)+" kJ"]] : []),
   ];
   const model = tiny ? `${params.dim}D atoms that collide, ${perMole} for each mole. With so few, both temperatures keep wandering by a tenth or so, and only their averages over a long time agree. The wall holds energy too, and starts with its fair share.`
-    : `Each body has one temperature throughout, and nothing is lost to the room. Energies count from absolute zero. ${[a,b].some(s => s.key==="copper") ? "Copper keeps its volume here, so its heat capacity is a few per cent below the one in tables. " : ""}${f.probe.at!=="off" ? `The thermometer holds ${thermometer.C} J/K, so it changes what it measures a little.` : ""}`;
+    : `Each body has one temperature throughout, and nothing is lost to the room. Energies count from absolute zero. ${[a,b].some(s => s.key==="copper") ? "Copper keeps its volume here, so its heat capacity is a few per cent below the one in tables. " : ""}${spins ? `The magnets are made up. Each takes ${(substances.magnets.gap*boltzmann).toFixed(1)} zJ to turn. ` : ""}${f.probe.at!=="off" ? `The thermometer holds ${thermometer.C} J/K, so it changes what it measures a little.` : ""}`;
   return {
     variables, substitution, rows, caption:caption(f), legend:legends(f,plot), note:model.trim(),
-    equation:equations[(tiny && plot==="time" ? "micro" : plot)+d], description:describe(f),
+    equation:equations[(tiny && plot==="time" ? "micro" : spins && plot==="time" ? "magnets" : plot)+d], description:describe(f),
   };
 }
 
@@ -69,6 +84,7 @@ const materials = {
   helium:"Single atoms. They only fly about, so their heat capacity never changes.",
   argon:"Single atoms, ten times as heavy as helium. One mole holds as much energy as a mole of helium at the same temperature.",
   nitrogen:"Pairs of atoms that also tumble, and vibrate when hot. At the same temperature a mole holds more energy than helium does.",
+  magnets:"A crystal of made-up tiny magnets. Each points along a field, or against it at a cost in energy. Once more than half have turned, more energy means fewer arrangements, and the temperature is negative.",
   copper:"A solid block. Its atoms stay in place and swing, which takes about twice the energy of a gas of single atoms.",
 };
 export const heatHelp = {
@@ -76,6 +92,14 @@ export const heatHelp = {
   link:p => `What joins the two bodies: a bar 5 mm long and 0.1 cm² across. <b>${links[p.link].name}</b> carries ${fixed(conductance(p.link),p.link==="copper" ? 2 : 4)} W for each kelvin of difference.${links[p.link].lapse>1 ? ` That is slow, so each second here shows ${spell(links[p.link].lapse)}.` : ""}`,
   probe:() => `A thermometer shows its own temperature. It starts at ${thermometer.start} K and takes about a second to become that of what it touches. You can also drag it in the picture.`,
   how:p => monatomic(p) ? "<b>Heat-flow law</b>: the flow is the difference in temperature times what the link carries. <b>Moving atoms</b>: no law for heat at all. Atoms hit a wall of atoms on springs, and the heat flow comes out of that." : "Moving atoms work with helium and argon only, whose particles are single atoms.",
+  packet:() => "How much energy is handed over at once. One zJ is 10⁻²¹ J, about what an atom has.",
+  pass:() => "<b>To either</b> shows what the packet would do for each body by itself. The other two take it from one body and give it to the other.",
+  one:() => "Follow one atom, which is ringed in the picture. The plot shows how often it has had each energy over the last 40 s or so.",
+  hits:() => "How many hits between an atom of A and one of B are added up. One hit often carries energy the wrong way. Many together almost never do.",
+  torch:() => `Pick up a blowtorch, then press and hold it on A or B. Its flame is at ${tools.torch.T} K here. From the keyboard, hold A or B. Esc puts it down.`,
+  ice:() => `Pick up dry ice, then press and hold it on A or B. It is at ${tools.ice.T} K and turns into gas as it takes heat, so it cools nothing below that. From the keyboard, hold A or B. Esc puts it down.`,
+  "pulse-a":() => "A radio pulse turns every magnet of A around. A cold crystal then has most of its magnets against the field. This is work, not heat.",
+  "pulse-b":() => "A radio pulse turns every magnet of B around. A cold crystal then has most of its magnets against the field. This is work, not heat.",
   ma:p => materials[p.ma], mb:p => materials[p.mb],
   ta:() => "The temperature of A at the start. Moving it prepares both bodies again.", tb:() => "The temperature of B at the start. Moving it prepares both bodies again.",
   na:() => "How much of A there is. Twice as much takes twice the heat to warm by one kelvin.", nb:() => "How much of B there is. Twice as much takes twice the heat to warm by one kelvin.",
@@ -96,6 +120,17 @@ export const heatGuide = d => `<h3>What is temperature?</h3>
   <p><b>Equilibrium</b> shows every way to share out the energy that the two bodies have now. Heat moves the point up the curve. At the top, no exchange can make more entropy, and the temperatures are equal. The entropy made so far is the integral of P(1/T<sub>B</sub> − 1/T<sub>A</sub>) and is never negative.</p>
   <h3>Equal temperature, different speeds</h3>${equations["atoms"+d]}
   <p>At one temperature, the particles of every gas have the same mean energy of motion, so light ones are faster. The curves are the Maxwell distribution in ${d}D, and the marks are root mean square speeds. Nitrogen also stores energy in tumbling and, when hot, in vibration. The speed tells you nothing about that part.</p>
+  <h3>A torch and dry ice</h3>
+  <p>Hold either one to a body. The heat is G times the difference between its own temperature and that of the body. The torch is at ${tools.torch.T} K with G = ${tools.torch.G} W/K, which is about 1.5 kW on a gas at 300 K, and it stops at 1000 K. Dry ice is at ${tools.ice.T} K with G = ${tools.ice.G} W/K, so it even warms what is colder than that. Every ${sublimation} J turn one gram of it into gas. The two values of G are chosen and not measured. While the lab plays as a time-lapse, the tools still work at the pace of your hand. With moving atoms, only those near the tip are touched. Each then gets, now and then, a new random speed for the temperature of the tool.</p>
+  <h3>Who wants the energy more?</h3>${equations["packet"+d]}
+  <p>Ω is the number of ways to arrange the atoms of a body and their energies. A little more energy ε always multiplies it by the same kind of factor, and temperature is what sets that factor. At 300 K a packet of 10 zJ makes it 11.2 times as large, and at 600 K only 3.3 times. Move the packet from 600 K to 300 K and the two bodies together have 3.3 times as many arrangements as before. Every arrangement is equally likely, so that is the way the energy goes. At equal temperatures the packet changes nothing.</p>
+  <h3>One atom is a thermometer</h3>${equations["one"+d]}
+  <p>An atom keeps trading energy with everything around it. An energy K costs its surroundings K, which then have e<sup>−K/k<sub>B</sub>T</sup> times as many arrangements. So the atom has high energies exponentially less often, and the slope on a log plot is −1/k<sub>B</sub>T. K here is its motion in one plane, whose mean is k<sub>B</sub>T. The plot keeps about the last 40 s, and in that time the atom has only some fifteen independent energies. So its average is often off by a fifth or a quarter.</p>
+  <h3>Heat that runs backwards</h3>${equations["back"+d]}
+  <p>Take an atom of A and one of B at random and let them meet head on. Helium at 600 K gives energy to argon at 300 K in only 60% of such hits. In the other 40% the hotter gas gains. Add up ten hits and 19% still go backwards, for a hundred 0.22%, and for a thousand about 1 in 10¹⁹. A mole has some 10²³ atoms. The formula compares a heat Q with the same heat the other way, and holds for single hits as well as for their sums.</p>
+  <h3>Hotter than infinity</h3>${equations["magnets"+d]}
+  <p>Each magnet has two states, and p is the share in the higher one. Put energy in and the temperature rises until half of them have turned, where it is infinite. No torch gets past that, because heat would have to come from something hotter. A radio pulse does: it turns every magnet around, so a share p becomes 1 − p. Now more energy means fewer arrangements. The slope of the entropy is negative, and so is the temperature. Such a body gives energy to everything that has a positive temperature, even to a gas at 1000 K. In order of heat, temperatures go 100 K, 1000 K, ∞, −1000 K, −100 K. Purcell and Pound reached such temperatures in 1951 with the nuclei of a crystal, by reversing the field faster than they could follow.</p>
+  <p>The magnets here are made up, with Θ = ${substances.magnets.gap} K. With them in contact, the flow follows the difference in 1/T with T₀ = 300 K. Between 300 K and a little more this is the usual law.</p>
   <h3>Moving atoms</h3>${equations["micro"+d]}
   <p>Here no law for heat is put in. Both gases are made of atoms that bounce off each other and off a wall of atoms on springs. When you connect them, the wall is free to move and passes on energy with every hit. In a head-on collision the energy that changes hands is, on average, proportional to the difference in mean energy per atom, not in total energy. So both gases drift to the same mean energy per atom, which is the same temperature. With ${perMole} atoms for each mole the temperatures keep fluctuating. The atoms are larger than real ones and the wall is thin, so the rate is not that of a real gas.</p>
   <h3>What is left out</h3>

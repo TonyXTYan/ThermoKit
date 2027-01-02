@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { R } from "../js/thermo.js";
 import { substances, energy, capacity, entropy, temperatureOf, debye, rms } from "../js/bodies.js";
-import { heatFlow, conductance, settling, difference, common, making, thermometer, links, onward } from "../js/heat-flow.js";
+import { heatFlow, conductance, settling, difference, common, making, thermometer, links, onward, tools } from "../js/heat-flow.js";
 import { atoms, wallAtoms } from "../js/atoms.js";
 import { contact } from "../js/contact.js";
 import { randomFrom } from "../labs/kit/run.js";
@@ -74,7 +74,7 @@ test("nothing flows between bodies at one temperature, whatever their energies",
     const s = sim({ ma, mb, ta:450, tb:450, na:.5, nb:4 });
     s.advance(20);
     const f = s.frame();
-    near(f.q,0,1e-6); near(f.a.T,450,1e-6); assert.ok(f.still && f.b.U>f.a.U);
+    near(f.q,0,1e-6); near(f.a.T,450,1e-6); assert.ok(f.still && (f.b.U>f.a.U || mb==="magnets"));
   }
 });
 
@@ -90,24 +90,87 @@ test("a thermometer changes what it measures by its own heat, and reads the same
   assert.ok(Math.abs(s.frame().b.seen-600)<2);
 });
 
-test("a hand heats within limits, and a kept run opens where it was", () => {
-  for (const how of ["law","atoms"]) {
-    const s = sim({ how });
+test("a torch and dry ice pull a body to their own temperature and never past it", () => {
+  for (const [tool,{ T:Tt, G }] of Object.entries(tools)) for (const na of [.5,3]) {
+    // One monatomic gas alone: the difference falls by e in n d R / 2G, until the flame is held back.
+    const s = sim({ na, joined:"off" }), C = na*1.5*R;
+    for (let k=0;k<50;k++) s.touch({ tool, side:0, dt:.02 });
+    const f = s.frame(), T = Tt+(600-Tt)*Math.exp(-G/C);
+    near(f.a.T,Math.min(1000,T),1e-6); near(f.a.hand,C*(f.a.T-600),1e-6); near(f.a.U-C*600,f.a.hand,1e-6);
+    near(f.gone,tool==="ice" ? -f.a.hand/572.6 : 0,1e-9);
+  }
+  for (const ma of keys) {
+    const s = sim({ ma, joined:"off" }), cold = sim({ ma, ta:150, joined:"off" });
+    for (let k=0;k<4000;k++) { s.touch({ tool:"ice", side:0, dt:.1 }); cold.touch({ tool:"ice", side:0, dt:.1 }); assert.ok(s.frame().a.T>=194.7-1e-9 && cold.frame().a.T<=194.7+1e-9,ma); }
+    near(s.frame().a.T,194.7,.01,ma); near(cold.frame().a.T,194.7,.01,ma);
+    for (let k=0;k<4000;k++) s.touch({ tool:"torch", side:0, dt:.1 });
+    near(s.frame().a.T,ma==="magnets" ? 2200 : 1000,ma==="magnets" ? .5 : 1e-6,ma);
+    assert.ok(!s.touch({ tool:"torch", side:2, dt:.1 }));
+  }
+});
+
+test("atoms under a tool take its temperature, and the others do not", () => {
+  for (const dim of ["2","3"]) {
+    const s = sim({ how:"atoms", dim, joined:"off", na:4, nb:4 }), who = Array.from({ length:120 },(_,i) => i), was = s.frame().b.T;
+    let sum = 0;
+    for (let k=0;k<400;k++) { s.touch({ tool:"ice", who, dt:.1 }); if (k>=50) sum += s.frame().a.T/350; }
+    // The mean of 350 samples of 120 atoms, each of them new about once in 8 samples.
+    near(sum,194.7,8); near(s.frame().b.T,was,1e-9);
+    for (let k=0;k<400;k++) s.touch({ tool:"torch", who, dt:.1 });
+    assert.ok(s.frame().a.T>=1000 && s.frame().a.T<1350,String(s.frame().a.T));
+    assert.ok(!s.touch({ tool:"torch", who:[], dt:.1 }));
+  }
+});
+
+test("a kept run opens where it was, also with magnets and after a tool", () => {
+  for (const more of [{ how:"law" },{ how:"atoms" },{ mb:"magnets" }]) {
+    const s = sim(more);
     s.advance(4.3);
-    const before = s.frame().b.U;
-    assert.ok(s.touch({ side:1, by:500 }));
-    const f = s.frame();
-    near(f.b.hand,500,1e-6);
-    if (how==="law") near(f.b.U-before,500,1e-6);
-    for (let k=0;k<200;k++) s.touch({ side:0, by:2000 });
-    assert.ok(s.frame().a.T<=1000+1e-6);
-    for (let k=0;k<200;k++) s.touch({ side:0, by:-2000 });
-    assert.ok(s.frame().a.T>=100-1e-6);
-    const text = JSON.stringify(s.keep()), other = sim({ how },7);
+    assert.ok(s.touch(more.how==="atoms" ? { tool:"ice", who:[3,4,50], dt:2 } : { tool:"ice", side:0, dt:.3 }));
+    if (more.mb) assert.ok(s.touch({ pulse:1 }));
+    s.advance(.25);
+    const text = JSON.stringify(s.keep()), other = sim(more,7);
     assert.ok(text.length<32768 && other.revive(JSON.parse(text)));
-    near(other.t,s.t,1e-9); near(other.frame().b.T,s.frame().b.T,1e-3);
+    near(other.t,s.t,1e-9); near(other.frame().b.T,s.frame().b.T,1e-3); near(other.frame().gone,s.frame().gone,1e-12);
     for (const bad of [null,{},{ t:1 },{ t:-1,s:{} },{ t:1,s:{ U:[1,"2"] } },{ ...JSON.parse(text), t:1e12 }]) assert.ok(!other.revive(bad));
   }
+});
+
+test("magnets follow the count of their arrangements, above and below half", () => {
+  // N magnets of which k point the wrong way: N!/(k!(N − k)!) arrangements, energy k gap.
+  const gap = substances.magnets.gap, N = 200000, lnf = n => n<2 ? 0 : n*Math.log(n)-n+.5*Math.log(2*Math.PI*n)+1/(12*n);
+  const ways = k => lnf(N)-lnf(k)-lnf(N-k);
+  for (const k of [2000,30000,99000,150000,196000]) {
+    const T = temperatureOf("magnets",R*gap*k/N), slope = (ways(k+1)-ways(k-1))/2;
+    near(gap/T,slope,1/k+1/(N-k)); near(entropy("magnets",T)/R,ways(k)/N,1e-4); near(energy("magnets",T)/R,gap*k/N,1e-9);
+    assert.equal(T<0,k>N/2);
+  }
+  near(temperatureOf("magnets",energy("magnets",-300)),-300,1e-9);
+  near(entropy("magnets",Infinity),R*Math.log(2),1e-12); near(capacity("magnets",Infinity),0,1e-12);
+});
+
+test("magnets that were turned over are hotter than anything, and entropy still grows", () => {
+  for (const ma of keys.filter(k => k!=="magnets")) for (const link of ["copper","glass"]) {
+    const s = sim({ ma, mb:"magnets", ta:900, tb:300, nb:1, link, joined:"off" });
+    const before = s.frame();
+    assert.ok(!s.touch({ pulse:0 }) && s.touch({ pulse:1 }));
+    const f = s.frame();
+    near(f.b.T,-300,1e-9); near(entropy("magnets",f.b.T),entropy("magnets",300),1e-9); near(f.pulsed,f.b.U-before.b.U,1e-9);
+    s.set({ ...start, ma, mb:"magnets", ta:900, tb:300, nb:1, link },["joined"]);
+    let last = s.frame(), total = last.a.U+last.b.U;
+    for (let k=0;k<400;k++) {
+      s.advance(.5);
+      const g = s.frame();
+      near(g.a.U+g.b.U,total,1e-8*total); assert.ok(g.a.U>=last.a.U-1e-9 && g.made>=last.made-1e-12);
+      // The entropy of each body, counted from the turned magnets, which have that of 300 K.
+      if (ma==="helium") near(g.made,(entropy(ma,g.a.T)-entropy(ma,900))+(entropy("magnets",g.b.T)-entropy("magnets",300)),2e-3);
+      last = g;
+    }
+    near(last.a.T,last.eq,.5,ma); near(last.b.T,last.eq,.5,ma); assert.ok(last.eq>900);
+  }
+  // Magnets on both sides can meet below zero.
+  const list = [1,2].map(n => ({ key:"magnets", n, U:n*energy("magnets",-400) }));
+  near(common(list,3),-400,1e-3);
 });
 
 test("the clock starts with the first thing that one does", () => {

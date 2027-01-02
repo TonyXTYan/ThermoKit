@@ -17,7 +17,8 @@ import { rankine, refrigeration } from "../js/fluids.js";
 import { vortex } from "../js/vortex.js";
 import { contact } from "../js/contact.js";
 import { settling } from "../js/heat-flow.js";
-import { energy, capacity, entropy } from "../js/bodies.js";
+import { energy, capacity, entropy, substances } from "../js/bodies.js";
+import { gain, tails, backwards } from "../js/chances.js";
 
 import { einstein } from "../js/entropy.js";
 import { mixingEntropy, volumeGain } from "../js/mixing.js";
@@ -53,7 +54,7 @@ export const models = ["ideal-gas","first-law","carnot","engines","four-stroke",
   "stirling","brayton","combustion","ramjet","staged-combustion","rankine",
   "refrigeration","vortex","stirling","temperature",
   "entropy","mixing","boltzmann","brownian","ising","quantum","radiation","phases","lattice","feedback","bosons","mixing","stirling","stirling",
-  "stirling","stirling","stirling","first-law","temperature","temperature"];
+  "stirling","stirling","stirling","first-law","temperature","temperature","temperature","temperature"];
 
 export function fluidMatch({id,inputs}, controls) {
   if (controls.id !== id) return false;
@@ -61,7 +62,7 @@ export function fluidMatch({id,inputs}, controls) {
   return inputs.slice(0,id === 11 ? 4 : 3).every((h,i) => Math.abs(h-path.states[i].h) < 1e-9);
 }
 
-const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,7,3];
+const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,7,3,2,6];
 
 // Relative error allowed in the JavaScript results. Calculation 5 is a finite
 // Simpson sum. The engines that run by themselves take fixed Runge–Kutta steps
@@ -228,6 +229,14 @@ export function javascript({id,inputs}) {
     case 35: {
       const key = ["helium","nitrogen","copper"][a];
       return [energy(key,b,c),capacity(key,b,c),entropy(key,b,c)-entropy(key,300,c)];
+    }
+    case 36: {
+      assert.equal(a,substances.magnets.gap);
+      return [energy("magnets",b),capacity("magnets",b),entropy("magnets",b)];
+    }
+    case 37: {
+      const {on,back} = tails(a,b,c,d);
+      return [on-back,backwards(e,a,b,c,d),gain(f,b)/gain(f,a)];
     }
     default: throw new RangeError("Unknown lab calculation");
   }

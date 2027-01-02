@@ -3,7 +3,8 @@ import { outletLiquid } from "./plant-response.js";
 import { settingsLink } from "./settings-link.js";
 import { latticeInput } from "./lattice-input.js";
 import { designNote } from "./designs.js";
-import { statViews, statControls, statSync, statRender, statActions, bindInspection, statHolds, bindGrabs } from "./stat-ui.js";
+import { statViews, statControls, statSync, statRender, statActions, bindInspection, bindGrabs, drawnFrame } from "./stat-ui.js";
+import { holdTools } from "./hold-tools.js";
 import { navigation } from "./navigation.js";
 import { systemMath, balance, systemSummary, systemGuides } from "./system-ui.js";
 import { nextHeat } from "./heat.js";
@@ -335,8 +336,8 @@ function present(plots, showPlot) {
     other.textContent = "Explore staged combustion in a rocket";
   }
   for (const button of document.querySelectorAll(".views [value]")) button.hidden = demo.stats || !plots.includes(button.value);
-  statViews(demo, key => { plot = key; view(true); render(); }, change);
-  holds(demo.holds ?? []);
+  statViews(demo, key => { plot = key; view(true); sync(); render(); }, change);
+  toolRow.show();
   $("#resample").textContent = "New sample";
   $("#cycles").hidden = !motor && !fourStroke();
   $("#fire").hidden = !fourStroke();
@@ -364,7 +365,7 @@ function present(plots, showPlot) {
   $(".numbers p").textContent = "Heat in and work done by the gas are positive.";
   $("#related").hidden = !motor;
   // With buttons to hold under the picture, the way back stands with the other buttons for the view.
-  (demo.holds ? $("#rotate") : $("#brush-ring")).after($("#orbit-tools"));
+  (demo.hold ? $("#rotate") : $("#brush-ring")).after($("#orbit-tools"));
   view(showPlot);
   time.min = 0;
   time.max = run.recording ? 0 : run.end;
@@ -461,7 +462,7 @@ function sync() {
 function syncControls() {
   const p = run.params;
   navigate(demo, p);
-  if (demo.stats) return statSync(run);
+  if (demo.stats) { toolRow.show(); return statSync(run,plot); }
   if (demo.name === "stirling") {
     const gamma = cranked(p.drive);
     press($("#drive"),p.drive);
@@ -1357,7 +1358,7 @@ function renderLab() {
     statRender(run,plot,showMath,updateValues,solid() ? projectionCamera(depth,camera) : undefined);
     if (run.recording) fillTrack(time);
     if (demo.name==="lattice") brush.drawCursor(run);
-    if (demo.moves) statActions(demo.moves({...run.frame,params:run.params}),move);
+    if (demo.moves) statActions(demo.moves({...run.frame,params:run.params,plot}),move);
     const words = demo.hint?.({...run.frame,params:run.params}) ?? "";
     firstHint.show(!!words,words);
     if (demo.again) $("#resample").textContent = demo.again(run.params);
@@ -1523,10 +1524,15 @@ bindGrabs(stage,() => ({ demo,params:run.params }),next => {
   change(next);
   if (next.joined === "on" || next.probe) { playing = true; playback(); }
 },() => render());
-const holds = statHolds(change => {
-  if (!run.recording?.touch(change)) return;
-  run.seek(run.t);
-},() => render());
+// What a hand does takes as long in the lab as the clock there runs.
+const toolRow = holdTools(stage,{ current:() => ({ demo,params:run.params }), frame:drawnFrame, redraw:() => render(), changed:() => projection(),
+  act(change) {
+    if (!run.recording?.touch({ ...change,dt:change.dt*paceOf() })) return false;
+    run.seek(run.t);
+    if (!playing) { playing = true; playback(); }
+    render();
+    return true;
+  } });
 const brush = latticeInput(stage,$("#chart"),()=>({run,plot}),change,render);
 // A move of a game, or a shake, which is a fresh sample that plays at once.
 function move(key) {

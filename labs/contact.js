@@ -1,9 +1,12 @@
 import { randomFrom } from "./kit/run.js";
 import { scene, projectionCamera, isoPitch, ink, soft, paper, hot, cold, label, stroke, round } from "./space.js";
-import { substances, rms } from "../js/bodies.js";
+import { substances, rms, energy } from "../js/bodies.js";
+import { R } from "../js/thermo.js";
 import { links, perMole, flight } from "../js/heat-flow.js";
 import { wallAtoms } from "../js/atoms.js";
 import { measuring } from "./contact-plot.js";
+import { kelvins } from "./contact-values.js";
+import { carried } from "./hand-tools.js";
 
 // Orange is always body A, and blue is always body B. The thermometer and everything that
 // belongs to both is in the colour of the text.
@@ -19,6 +22,8 @@ const tracks = [43, 89].map(seed => {
 });
 const bounce = x => 1 - Math.abs(x - 4*Math.floor(x/4) - 2);
 const minus = text => text.replace("-","−");
+// Which of the magnets turn first. The order is fixed, so that they turn one by one.
+const turning = (() => { const random = randomFrom(7); return Array.from({length:120},(_,i) => [random(),i]).sort((a,b) => a[0]-b[0]).map(([,i]) => i); })();
 
 // A cell about its own centre. In 2D every path lies in the xz plane.
 function chamber(c, centre, side, planar, perspective) {
@@ -57,6 +62,16 @@ function contents(c, side, given, f, planar) {
     return sites.map((site,i) => [put(site.map((x,k) => x+swing*Math.sin(f.t*(7+.9*((i*5+k*3)%7))+i*2.4+k*1.9))),site.reduce((sum,x,k) => sum+x*c.eye[k],0)])
       .sort((a,b) => planar ? 0 : a[1]-b[1]).map(([[x,y]]) => `<circle cx="${x}" cy="${y}" r="${planar ? 5 : 5.6}" fill="${colour}" stroke="${paper}" stroke-width="1.2"/>`).join("");
   }
+  if (kind==="spins") {
+    // Magnets that point along the field are faint. Those that were turned against it hold the energy.
+    const U = hidden ? body.n*energy(body.key,400) : body.U, share = U/(body.n*R*substances[body.key].gap), list = turning.filter(i => i<count), turned = new Set(list.slice(0,Math.round(share*count)));
+    const across = planar ? 11 : 5, gap = planar ? .165 : .39, at = k => (k-(across-1)/2)*gap, long = planar ? .062 : .13;
+    return Array.from({length:count},(_,i) => {
+      const site = planar ? [at(i%across),0,-.88+Math.floor(i/across)*gap] : [at(i%across),at(Math.floor(i/across)%across),-.8+Math.floor(i/across/across)*gap], down = turned.has(i);
+      const [x,y] = put([site[0],site[1],site[2]+(down ? long : -long)]), [u,v] = put([site[0],site[1],site[2]+(down ? -long : long)]), way = down ? 1 : -1;
+      return stroke(`M${x} ${y}L${u} ${v}m-3 ${-3.4*way}l3 ${3.4*way} 3 ${-3.4*way}`,colour,down ? 2.4 : 1.6,"none",down ? "" : 'opacity=".45"');
+    }).join("");
+  }
   const pace = flight(rms(body.key,body.T,f.dims),f.dims), way = hidden ? pace*f.t : f.way[side], tail = .055*pace;
   return tracks[side].slice(0,count).map((track,i) => {
     const at = d => put(track.map(([x,v])=>.955*bounce(x+v*d)));
@@ -70,7 +85,7 @@ function contents(c, side, given, f, planar) {
 // The names and the numbers of a body. A hidden temperature shows what was measured.
 export function named(f, side) {
   const body = f[side ? "b" : "a"], hidden = f.params?.show==="hidden";
-  const T = hidden ? "? K" : body.T.toFixed(1)+" K";
+  const T = hidden ? "? K" : kelvins(body.T)+" K";
   return { body, hidden, T, name:(side ? "B · " : "A · ")+substances[body.key].name,
     under:hidden ? body.seen===null ? "Not measured yet" : "Measured "+body.seen.toFixed(0)+" K" : "U = "+(body.U/1000).toFixed(2)+" kJ"+(Math.abs(body.gained)<5 ? "" : ` (${body.gained>0 ? "+" : "−"}${Math.abs(body.gained/1000).toFixed(2)})`) };
 }
@@ -86,15 +101,8 @@ function thermometer(x, y, T, words) {
 }
 export const probeHome = [255,278];
 const probeAt = { a:[58,212], b:[338,212], off:probeHome };
-/** The body at a place in the picture, for a thermometer that is let go there. */
+/** The body at a place in the picture, for a thermometer that is let go there or a tool that is held to it. */
 export const bodyAt = (x, y) => y>40 && y<235 && Math.abs(x-centres[0])<100 ? "a" : y>40 && y<235 && Math.abs(x-centres[1])<100 ? "b" : "off";
-
-// What a hand holds to a cell, along its lower edge.
-const tools = (side, by) => Array.from({length:7},(_,i) => {
-  const x = centres[side]-66+22*i, y = 228;
-  return by>0 ? `<path d="M${x-7} ${y+14}C${x-9} ${y+4} ${x-2} ${y+2} ${x} ${y-7}C${x+3} ${y+2} ${x+9} ${y+4} ${x+7} ${y+14}Z" fill="${hot}" opacity="${i%2 ? .8 : .55}"/>`
-    : `<path d="M${x-8} ${y-1}h16v13h-16Z" fill="${cold}" fill-opacity="${i%2 ? .4 : .22}" stroke="${cold}"/>`;
-}).join("");
 
 function linked(f, a, b) {
   const { joined, link } = f, hidden = f.params?.show==="hidden", gap = joined ? "" : `<path d="M238 ${middle-13}v26M272 ${middle-13}v26" stroke="${ink}" stroke-width="3"/>`;
@@ -109,10 +117,10 @@ function linked(f, a, b) {
 
 // Both cells side by side, each with its own temperature, and the link between them.
 function cells(f) {
-  const planar = f.dims===2, projection = planar ? front : f.camera ?? front, hands = f.hands ?? [0,0];
+  const planar = f.dims===2, projection = planar ? front : f.camera ?? front;
   const sides = [0,1].map(side => {
     const c = scene(projection,[0,0,0],7), box = chamber(c,centres[side],side,planar,projection.perspective), { body, name, T, under } = named(f,side);
-    return { edge:box.edge, svg:'<g class="contact-cell">'+(hands[side] ? tools(side,hands[side]) : "")+box.svg+`<g fill="${tone[side]}">${contents(c,side,body,f,planar)}</g>`
+    return { edge:box.edge, svg:'<g class="contact-cell">'+box.svg+`<g fill="${tone[side]}">${contents(c,side,body,f,planar)}</g>`
       + label(centres[side],19,name,tone[side],20)+label(centres[side],46,T,ink,25)+label(centres[side],262,under,soft,18)+"</g>" };
   });
   const { at, T } = f.probe, held = f.held, [x,y] = held ?? probeAt[at];
@@ -120,13 +128,29 @@ function cells(f) {
   return sides[0].svg+sides[1].svg+linked(f,sides[0].edge,sides[1].edge)+(measuring(f) ? thermometer(x,y,T,words) : "");
 }
 
+const around = planar => planar ? [[0,0,0],[2,0,0],[2,0,1],[0,0,1]] : Array.from({length:8},(_,i) => [i&1 ? 2:0,i&2 ? 1:0,i&4 ? 1:0]);
+/** Where each simulated atom is in the picture. */
+function placing({ dims, places:at, camera }) {
+  const planar = dims===2, c = scene(planar ? front : camera ?? front,planar ? [1,0,.5] : [1,.5,.5],9);
+  c.fit(around(planar),400,196,255,154);
+  return Object.assign(i => c.pt(planar ? [at[2*i],0,1-at[2*i+1]] : [at[3*i],at[3*i+1],1-at[3*i+2]]),{ c });
+}
+const reach = 46; // how far from its tip a tool still touches an atom
+/** What a tool held at (x, y) works on: a whole body, or the simulated atoms near it. */
+export function under(f, x, y) {
+  if (!f.small) { const at = bodyAt(x,y); return at==="off" ? null : { side:at==="a" ? 0 : 1 }; }
+  if (!(y>40 && y<275 && x>35 && x<475)) return null;
+  const pt = placing(f), who = [];
+  for (let i=0;i<f.count[0]+f.count[1];i++) { const [u,v] = pt(i); if (Math.hypot(u-x,v-y)<reach) who.push(i); }
+  return { who };
+}
+export const spots = f => f.small ? [[145,160],[365,160]] : [[centres[0],150],[centres[1],150]];
+
 // The simulated atoms: two boxes side by side, with the atoms of the wall between them.
 function simulated(f) {
-  const { dims, places:at, count } = f, planar = dims===2, hands = f.hands ?? [0,0];
-  const bounds = planar ? [[0,0,0],[2,0,0],[2,0,1],[0,0,1]] : Array.from({length:8},(_,i) => [i&1 ? 2:0,i&2 ? 1:0,i&4 ? 1:0]);
-  const camera = planar ? front : f.camera ?? front, c = scene(camera,planar ? [1,0,.5] : [1,.5,.5],9);
-  c.fit(bounds,400,196,255,154);
-  const pt = i => c.pt(planar ? [at[2*i],0,1-at[2*i+1]] : [at[3*i],at[3*i+1],1-at[3*i+2]]);
+  const { dims, places:at, count } = f, planar = dims===2, pt = placing(f);
+  const bounds = around(planar);
+  const { c } = pt;
   const faces = [0,1].map(side => {
     const q = bounds.map(([x,...rest]) => [side+x/2,...rest]);
     if (planar) return c.line([...q,q[0]],tone[side],2,tone[side],'fill-opacity=".05"');
@@ -140,11 +164,18 @@ function simulated(f) {
     return `<circle cx="${x}" cy="${y}" r="${side===2 ? planar ? 7 : 5.5 : r[f[side ? "b" : "a"].key==="helium" ? 0 : 1]}" fill="${side===2 ? f.joined ? soft : "var(--trough)" : tone[side]}"${side===2 ? ` stroke="${soft}" stroke-width="1.5"` : ""}/>`;
   }).join("");
   const words = [0,1].map(side => { const { name, T } = named(f,side), x = side ? 365 : 145;
-    return label(x,19,name,tone[side],20)+label(x,45,T,ink,24)+(hands[side] ? `<g transform="translate(${x-centres[side]} 30)">${tools(side,hands[side])}</g>` : ""); }).join("");
+    return label(x,19,name,tone[side],20)+label(x,45,T,ink,24); }).join("");
   return faces+`<g class="link" style="cursor:pointer"><title>${f.joined ? "Hold the wall still" : "Let go of the wall"}</title><rect x="235" y="52" width="40" height="206" fill="transparent"/></g>`
-    + `<g pointer-events="none">${atoms}</g>`+words+label(255,293,f.joined ? "Wall free to move" : "Wall held still",soft,18);
+    + `<g pointer-events="none">${atoms}${ring(f,pt)}</g>`+words+label(255,293,f.joined ? "Wall free to move" : "Wall held still",soft,18);
 }
 
+// A ring around the atom that the One atom plot follows.
+function ring(f, pt) {
+  const which = f.plot==="one" ? ["a","b","wall"].indexOf(f.params?.one) : -1;
+  if (which<0) return "";
+  const [x,y] = pt(f.lone.ones[which].i);
+  return `<circle class="watched" cx="${x}" cy="${y}" r="11" fill="none" stroke="${ink}" stroke-width="2.4"/>`;
+}
 export function describe(f) {
   const [a,b] = [0,1].map(side => named(f,side)), says = ({ name, T, hidden, body }) => name+" "+(hidden ? body.seen===null ? "hidden temperature" : "measured "+body.seen.toFixed(0)+" K" : T);
   const between = !f.joined ? "Apart" : f.params?.show==="hidden" ? "Joined" : f.small ? "Joined by a wall of atoms" : f.still ? "Joined, no net heat flow" : `Joined, ${flowText(f.flow)} from ${f.flow>0 ? "A to B" : "B to A"}`;
@@ -153,5 +184,5 @@ export function describe(f) {
 export function contactStage(f) {
   // A slide says nothing of a camera, and the page none for the flat view.
   const frame = { ...f, camera:"camera" in f ? f.camera : projectionCamera(true) };
-  return '<g stroke-linecap="round" stroke-linejoin="round"><desc id="heat-description">'+describe(f)+"</desc>"+(f.small ? simulated : cells)(frame)+"</g>";
+  return '<g stroke-linecap="round" stroke-linejoin="round"><desc id="heat-description">'+describe(f)+"</desc>"+(f.small ? simulated : cells)(frame)+(f.tool ? carried(f.tool,f.t) : "")+"</g>";
 }

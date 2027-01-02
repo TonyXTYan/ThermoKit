@@ -337,6 +337,42 @@ def _body(kind, temp, dim, *_):
         return tuple(s.Float(mp.nstr(v, 50), 50) for v in (energy, heat, entropy(at)-entropy(mp.mpf(300))))
 
 
+def _spins(gap, temp, *_):
+    """A mole of magnets with two states, from the partition function. T may be negative."""
+    if gap <= 0 or temp == 0:
+        raise ValueError("Outside the range of the magnets")
+    T = s.symbols("T", real=True, nonzero=True)
+    log_z = s.log(1+s.exp(-gap/T))
+    energy = R_MOLAR*T**2*log_z.diff(T)
+    return energy.subs(T, temp), energy.diff(T).subs(T, temp), (R_MOLAR*log_z+energy/T).subs(T, temp)
+
+
+def _hits(ta, tb, ma, mb, n, packet, *_):
+    """Heat in head-on hits from the integral over both Maxwell distributions."""
+    if min(ta, tb, ma, mb) <= 0 or n not in range(1, 1001):
+        raise ValueError("Outside the range of the hits")
+    k = s.Rational("1.380649e-2")
+    with mp.workdps(60):
+        a, b, m, w = (mp.mpf(v.p)/v.q for v in (k*ta, k*tb, ma, mb))
+        # In units of its own width, each velocity is one axis of a plane. The speed of approach
+        # is r g cos(t) and the heat r^2 times this form, for an angle t from the line of approach.
+        su, sv = mp.sqrt(a/m), mp.sqrt(b/w)
+        g = mp.hypot(su, sv)
+        def form(t):
+            u = su*(su*mp.cos(t) + sv*mp.sin(t))/g
+            v = sv*(-sv*mp.cos(t) + su*mp.sin(t))/g
+            after = ((m-w)*u + 2*w*v)/(m+w)
+            return m*(u*u - after*after)/2
+        # Weighted by cos(t) and r^2 exp(-r^2/2) dr. The heat has one sign on each side of a root.
+        zero = mp.findroot(form, mp.atan2(-(su**2*m-sv**2*w), 2*mp.sqrt(m*w)*su*sv), tol=mp.mpf(10)**-100)
+        ends = [-mp.pi/2, zero, mp.pi/2]
+        mean = 3*mp.quad(lambda t: form(t)*mp.cos(t), ends)/2
+        one = mp.quad(mp.cos, [-mp.pi/2, zero])/2 if form((zero-mp.pi/2)/2) < 0 else mp.quad(mp.cos, [zero, mp.pi/2])/2
+        # Forward and backward heats are exponential. Their sums over n hits are Gamma variables.
+        back = mp.betainc(int(n), int(n), 0, one, regularized=True)
+    return s.Float(mp.nstr(mean, 50), 50), s.Float(mp.nstr(back, 50), 50), s.exp(packet*(1/(k*tb)-1/(k*ta)))
+
+
 # Statistical mechanics references. Only observables are shared between
 # implementations. Sampling algorithms have separate distribution tests.
 KB = s.Rational("1.380649e-23")
@@ -468,6 +504,7 @@ MODELS = {
     28: _pancake, 29: _syringes,
     30: _driven("gamma"), 31: _driven("pancake"), 32: _driven("syringes"),
     33: _by_hand, 34: _contact_in_time, 35: _body,
+    36: _spins, 37: _hits,
 }
 
 

@@ -2,7 +2,7 @@ import { equations } from "./stat-tex.js";
 import { cloud } from "./cloud.js";
 import { buttonsOf, press, onPick } from "./ui/choices.js";
 import { sliderRow, numberRow } from "./ui/settings.js";
-import { repeatWhileHeld } from "./ui/hold.js";
+import { inHand } from "./hold-tools.js";
 
 const $ = selector => document.querySelector(selector);
 
@@ -65,11 +65,11 @@ function bindLog(key,spec,change) {
   };
 }
 
-export function statSync({demo,params}) {
+export function statSync({demo,params},plot) {
   for (const [k,spec] of Object.entries(demo.params)) {
     const field = $("#stat-"+k);
     const wrapper = field.closest(".control");
-    wrapper.hidden = !!spec.when && !spec.when(params);
+    wrapper.hidden = !!spec.when && !spec.when(params,plot);
     const disabled = !!spec.off?.(params);
     if (spec.options) {
       press(field,params[k]);
@@ -113,9 +113,13 @@ export function statActions(list,act) {
   if (focused && !row.contains(document.activeElement)) row.firstElementChild?.focus();
 }
 
+let latest;
+/** The frame that is on the screen. */
+export const drawnFrame = () => latest;
 export function statRender(run,plot,showMath,updateValues,camera) {
   const {demo} = run;
-  const frame = {...run.frame,params:run.params,plot,light:$("#stage").dataset.theme==="light",canvas:!!demo.pictures.cloud,camera,hands,held};
+  const frame = {...run.frame,params:run.params,plot,light:$("#stage").dataset.theme==="light",canvas:!!demo.pictures.cloud,camera,held,tool:inHand()};
+  latest = frame;
   const info = demo.info(frame,plot);
   const stage = $("#stage"), chart = $("#chart");
   stage.innerHTML = demo.pictures.stage(frame);
@@ -192,32 +196,7 @@ export function bindInspection(svg, current, change) {
   svg.addEventListener("lostpointercapture",()=>{drag=undefined;});
 }
 
-// What a hand does to the picture: for each side 1 while it is heated and -1 while it is
-// cooled, and where the thing is that is carried.
-let hands = [0,0], held;
-/** Buttons that add or take a little each time, for as long as they are held: [id, name, change]. */
-export function statHolds(act, redraw) {
-  let timer = 0;
-  return function show(list) {
-    const row = $("#stat-holds");
-    row.hidden = !list.length;
-    hands = [0,0];
-    row.replaceChildren(...list.map(([id,name,change]) => {
-      const button = document.createElement("button");
-      Object.assign(button,{ id:"hold-"+id, type:"button", textContent:name, title:"Tap, or hold to go on" });
-      button.dataset.way = change.by>0 ? "in" : "out";
-      repeatWhileHeld(button,() => () => {
-        hands = [0,0];
-        hands[change.side] = Math.sign(change.by);
-        act(change);
-        redraw();
-        clearTimeout(timer);
-        timer = setTimeout(() => { hands = [0,0]; redraw(); },450);
-      });
-      return button;
-    }));
-  };
-}
+let held; // where the thing is that is carried
 /** Parts of the picture that answer to a press, or can be carried: `demo.grab` gives what each sets. */
 export function bindGrabs(svg, current, change, redraw) {
   let drag;

@@ -142,13 +142,21 @@ export function atoms(gases, dims, random) {
       joined = on;
       forces();
     },
-    /** Give a gas this much energy, in k_B times 300 K, or take it. Returns what it got. */
-    heat(side, by, least = 0, most = Infinity) {
-      const [from,to] = of[side], now = kinetic(from,to), unit = dims*(to-from)/2/kelvin;
-      const goal = by>0 ? Math.max(now,Math.min(now+by,most*unit)) : Math.min(now,Math.max(now+by,least*unit));
-      scale(from,to,goal);
-      return goal-now;
+    /** Each of the gas atoms `who` gets a new speed at T kelvin with this chance, as if it had met an atom of
+     *  something at that temperature. A gas that is at `most` or above takes no more heat. Returns what each gas got. */
+    strike(who, T, chance, most = Infinity) {
+      const got = [0,0], full = of.map(([from,to],side) => T>this.temperature(side) && this.temperature(side)>=most);
+      for (const i of who) {
+        const side = i<first ? 0 : 1;
+        if (!(i>=0 && i<n) || full[side] || random()>=chance) continue;
+        const was = kinetic(i,i+1), wide = Math.sqrt(T/kelvin/mass[i]);
+        for (let k=0;k<dims;k++) v[dims*i+k] = wide*normal();
+        got[side] += kinetic(i,i+1)-was;
+      }
+      return got;
     },
+    /** The energy of one atom's motion in a plane, in k_B times 300 K. On average it is its temperature. */
+    motion:i => mass[i]*(v[dims*i]**2+v[dims*i+1]**2)/2,
     /** Where everything is: the two gases first, then the wall. */
     places:() => at,
     speeds(side) { const [from,to] = of[side]; return Array.from({length:to-from},(_,i) => Math.hypot(...v.subarray(dims*(from+i),dims*(from+i+1)))); },

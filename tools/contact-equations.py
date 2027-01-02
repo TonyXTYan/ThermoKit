@@ -36,6 +36,14 @@ def formulae(dim):
     yield ("atoms", r"\langle K\rangle=\frac{1}{2}m\langle v^2\rangle="
            rf"{factor}k_{{\rm B}}T\qquad v_{{\rm rms}}=\sqrt{{\frac{{{dim}RT}}{{M}}}}",
            f"⟨K⟩ = ½ m⟨v²⟩ = {scale}k_B T. RMS speed = √({dim}RT/M)")
+    yield ("packet", r"\frac{\Omega(U+\varepsilon)}{\Omega(U)}=\mathrm{e}^{\varepsilon/k_{\rm B}T}",
+           "Ω(U + ε)/Ω(U) = exp(ε/k_B T)")
+    yield ("one", r"p(K)=\frac{1}{k_{\rm B}T}\,\mathrm{e}^{-K/k_{\rm B}T}\qquad\langle K\rangle=k_{\rm B}T",
+           "p(K) = exp(−K/k_B T)/(k_B T). ⟨K⟩ = k_B T")
+    yield ("back", r"\frac{P(-Q)}{P(Q)}=\mathrm{e}^{-Q\left(\frac{1}{k_{\rm B}T_B}-\frac{1}{k_{\rm B}T_A}\right)}",
+           "P(−Q)/P(Q) = exp(−Q (1/k_B T_B − 1/k_B T_A))")
+    yield ("magnets", r"\frac{1}{T}=\frac{1}{\Theta}\ln\frac{1-p}{p}\qquad\frac{\mathrm{d}Q}{\mathrm{d}t}=G\,T_0^2\left(\frac{1}{T_B}-\frac{1}{T_A}\right)",
+           "1/T = ln((1 − p)/p)/Θ. dQ/dt = G T₀² (1/T_B − 1/T_A)")
 
 
 def number(match):

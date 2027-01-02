@@ -91,7 +91,7 @@ def check_temperature(page, address, phone=False):
     press("#reset")
     assert kelvins() == [600, 300] and page.is_visible("#first-hint")
     # Both pictures are in sight, also on a phone, and nothing is wider than the window.
-    for plot in ("slope", "equilibrium", "atoms", "time"):
+    for plot in ("slope", "equilibrium", "atoms", "packet", "one", "back", "time"):
         before = place()
         press(f'.stat-plot[value="{plot}"]')
         assert page.locator("#equation svg.contact-tex path").count() > 10
@@ -106,8 +106,25 @@ def check_temperature(page, address, phone=False):
     # 300 K times exp(-10/10.37) is left.
     a, b = kelvins()
     assert abs(a-b-114.3) < .2 and abs(a+2*b-1200) < .3
-    press("#hold-heat-b")
-    assert kelvins()[1] > b+1 and "+40 J" in page.inner_text("#energy")
+    # A torch in the hand warms what it is held to, for as long as it is pressed, and dry ice cools it.
+    def spot(x, y):
+        return page.eval_on_selector("#stage", "(s, p) => { s.scrollIntoView({block:'center'}); const q = new DOMPoint(...p).matrixTransform(s.getScreenCTM()); return [q.x,q.y] }", [x, y])
+    for tool, way in (("torch", 1), ("ice", -1)):
+        press(f"#tool-{tool}")
+        assert page.get_attribute(f"#tool-{tool}", "aria-pressed") == "true"
+        before = kelvins()[1]
+        if phone:
+            page.locator(f"#tool-{tool}").press("b", delay=500)
+        else:
+            page.mouse.move(*spot(395, 150))
+            page.mouse.down()
+            page.wait_for_timeout(500)
+            page.mouse.up()
+        press("#play")
+        assert (kelvins()[1]-before)*way > 2, (tool, before, kelvins())
+    assert "turned to gas" in page.inner_text("#energy") and page.get_attribute("#tool-torch", "aria-pressed") == "false"
+    page.keyboard.press("Escape")
+    assert page.get_attribute("#tool-ice", "aria-pressed") == "false" and page.locator("#stage .hand-tools").count() == 0
     # The link in the picture does the same as the button.
     page.locator("#stage .link").scroll_into_view_if_needed()
     box = page.locator("#stage .link").bounding_box()
@@ -143,6 +160,15 @@ def check_temperature(page, address, phone=False):
     page.wait_for_function("Number(document.querySelector('#time').value)>2", timeout=20000)
     press("#play")
     assert page.locator("#stage circle").count() == 30+60+36 and "In the wall" in page.text_content("#readings")
+    # One atom can be followed, and the plots on chances have settings of their own.
+    press('.stat-plot[value="one"]')
+    press('#stat-one button[value="wall"]')
+    assert page.locator("#stage .watched").count() == 1 and page.is_hidden("#stat-hits")
+    press('.stat-plot[value="back"]')
+    press('#stat-hits button[value="1000"]')
+    assert "1 in 10" in page.text_content("#chart") or "Equally" in page.text_content("#chart")
+    press('.stat-plot[value="time"]')
+    assert page.is_hidden("#stat-hits") and page.is_hidden("#stat-one")
     # A link keeps all of it.
     kept = kelvins()
     export_action(page, "#share", mobile=phone)
@@ -153,10 +179,20 @@ def check_temperature(page, address, phone=False):
     page.wait_for_selector("#stage circle")
     assert all(abs(x-y) < .2 for x, y in zip(kelvins(), kept)), (kelvins(), kept)
     press("#guide")
-    assert "zeroth law" in page.inner_text("article") and page.locator("article .contact-tex").count() == 5
+    assert "zeroth law" in page.inner_text("article") and page.locator("article .contact-tex").count() == 9
     press("#close")
     press("#reset")
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    # Magnets that are turned over are hotter than anything.
+    press("#stat-presets button:last-child")
+    press("#tool-pulse-b")
+    assert "−300.0 K" in page.text_content("#stage")
+    press("#stat-actions button")
+    page.wait_for_function("Number(document.querySelector('#time').value)>1")
+    press("#play")
+    assert float(re.search(r"([0-9.]+) K", page.inner_text("#readings")).group(1)) > 602
+    press("#stat-presets button:first-child")
+    assert page.locator("#tool-pulse-b").count() == 0
 
 
 def check_first_law(page, address):
@@ -715,7 +751,7 @@ def check_statistics(browser, mobile=False):
     (page.touchscreen.tap if mobile else page.mouse.click)(*point(255, 263))
     assert abs(float(page.input_value("#stat-probe"))-1) < .03
     select_lab(page,"temperature")
-    assert page.locator(".stat-plot").count() == 4 and page.is_visible("#stat-holds")
+    assert page.locator(".stat-plot").count() == 7 and page.is_visible("#stat-tools")
     select_lab(page,"engines")
     assert page.is_visible("#rotate") and page.is_hidden("#stat-presets")
     page.close()
@@ -1791,7 +1827,7 @@ with sync_playwright() as playwright:
     assert phone.evaluate("document.body.scrollWidth <= innerWidth && getComputedStyle(document.querySelector('.stage')).position !== 'sticky'")
     check_temperature(phone, address, phone=True)
     select_lab(phone, "first-law")
-    assert phone.is_hidden("#stat-holds") and phone.is_enabled("#play")
+    assert phone.is_hidden("#stat-tools") and phone.is_enabled("#play")
     assert phone.is_visible("#rotate") and phone.get_attribute("#rotate", "aria-pressed") == "true"
     assert phone.locator("#dim button").all_text_contents() == ["3D", "2D"]
     assert phone.get_attribute("#next", "aria-label") == "Next corner"

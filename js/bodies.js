@@ -1,16 +1,21 @@
-// What can be put in thermal contact: two noble gases, nitrogen and a block of copper.
+// What can be put in thermal contact: two noble gases, nitrogen, a block of copper and magnets.
 // Each has a fixed volume (an area in 2D) and amount. Everything is per mole, in J and K.
 import { R } from "./thermo.js";
 
 // Molar masses in g/mol (NIST Chemistry WebBook). Nitrogen's vibration is its fundamental,
 // 2329.9 cm⁻¹. Copper's Debye temperature is the one that fits its heat capacity near 0 K (Kittel).
+// The magnets are made up. Each points along a field or against it, and to turn against it takes
+// `gap` times k_B. Once more than half have turned, more energy means fewer arrangements, and the
+// temperature is negative. In order of heat, temperatures go 100 K, 1000 K, ∞, −1000 K, −100 K.
 export const substances = {
   helium:{ name:"Helium", mass:4.002602, kind:"atoms" },
   argon:{ name:"Argon", mass:39.948, kind:"atoms" },
   nitrogen:{ name:"Nitrogen", mass:28.0134, kind:"pairs", vibration:3352 },
   copper:{ name:"Copper", mass:63.546, kind:"solid", debye:343 },
+  magnets:{ name:"Magnets", mass:NaN, kind:"spins", gap:900 },
 };
-export const isGas = key => substances[key].kind !== "solid";
+export const isGas = key => ["atoms","pairs"].includes(substances[key].kind);
+export const isSpins = key => substances[key].kind === "spins";
 
 // Gauss–Legendre points on [0, 1], by Newton's method on the Legendre polynomial.
 const order = 24;
@@ -36,6 +41,7 @@ export function debye(d, x) {
 export function energy(key, T, d = 3) {
   const s = substances[key];
   if (s.kind === "atoms") return d/2*R*T;
+  if (s.kind === "spins") return R*s.gap/(Math.exp(s.gap/T)+1);
   if (s.kind === "pairs") return (d-.5)*R*T+R*s.vibration/Math.expm1(s.vibration/T);
   return d*R*T*debye(d,s.debye/T);
 }
@@ -43,6 +49,7 @@ export function energy(key, T, d = 3) {
 export function capacity(key, T, d = 3) {
   const s = substances[key];
   if (s.kind === "atoms") return d/2*R;
+  if (s.kind === "spins") { const x = s.gap/T; return R*(x/2/Math.cosh(x/2))**2; }
   if (s.kind === "pairs") { const x = s.vibration/T; return (d-.5)*R+R*planck(x)**2*Math.exp(x); }
   const x = s.debye/T;
   return d*R*((d+1)*debye(d,x)-d*planck(x));
@@ -51,6 +58,7 @@ export function capacity(key, T, d = 3) {
 export function entropy(key, T, d = 3) {
   const s = substances[key];
   if (s.kind === "atoms") return d/2*R*Math.log(T);
+  if (s.kind === "spins") { const x = Math.abs(s.gap/T); return R*(Math.log1p(Math.exp(-x))+x/(Math.exp(x)+1)); }
   const x = (s.vibration ?? s.debye)/T;
   if (s.kind === "pairs") return (d-.5)*R*Math.log(T)+R*(planck(x)-Math.log(-Math.expm1(-x)));
   return R*((d+1)*debye(d,x)-d*Math.log(-Math.expm1(-x)));
@@ -58,6 +66,7 @@ export function entropy(key, T, d = 3) {
 /** The temperature at which a mole holds this much energy. `near` is where to begin to look. */
 export function temperatureOf(key, u, d = 3, near = 300) {
   if (substances[key].kind === "atoms") return 2*u/(d*R);
+  if (substances[key].kind === "spins") { const { gap } = substances[key]; return gap/Math.log(R*gap/u-1); }
   let T = near;
   for (let k=0;k<60;k++) {
     const step = (energy(key,T,d)-u)/capacity(key,T,d), next = Math.max(T/2,T-step);

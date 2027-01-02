@@ -430,12 +430,12 @@ article .contact-tex { margin:12px auto; font-size:20px }
 }
 .first { display:contents }
 .contact .first { display:block; position:relative }
-#stat-holds { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; width:min(100%,460px); margin-inline:auto }
-#stat-holds[hidden] { display:none }
-#stat-holds button { min-height:34px; padding-inline:4px; font-size:13px; touch-action:manipulation; user-select:none; -webkit-user-select:none }
-#stat-holds button:nth-child(3) { margin-left:8px }
-#stat-holds button:nth-child(2) { margin-right:8px }
-@media(pointer:coarse) { #stat-holds button { min-height:42px } }
+#stat-tools { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin-inline:auto }
+#stat-tools[hidden] { display:none }
+#stat-tools button { min-height:34px; padding-inline:14px; font-size:13px; touch-action:manipulation; user-select:none; -webkit-user-select:none }
+#stat-tools [aria-pressed=true] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
+#stage.holding { cursor:crosshair }
+@media(pointer:coarse) { #stat-tools button { min-height:42px } }
 @media(max-width:700px) {
   /* Both pictures fit under each other, so a phone shows what the bodies do to the plot. */
   .contact #chamber-view { display:none }

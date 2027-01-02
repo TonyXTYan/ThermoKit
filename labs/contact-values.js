@@ -16,3 +16,6 @@ export function signedEntropy(change,total) {
   const digits = total>0 ? Math.min(9,Math.max(3,-Math.floor(Math.log10(total)))) : 3;
   return (change>0 ? "+" : "") + small(change,digits) + " J/K";
 }
+
+/** A temperature as text. That of magnets passes through infinity to negative values. */
+export const kelvins = (T, digits=1) => (Math.abs(T)>=1e5 ? "∞" : Math.abs(T)>=1e4 ? T.toFixed(0) : T.toFixed(digits)).replace("-","−");

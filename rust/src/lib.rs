@@ -138,6 +138,8 @@ pub fn evaluate(id: u32, p: [f64; 7]) -> Output {
             };
             gas::body(body, b, dim(c)?)
         }
+        36 => gas::magnets(a, b),
+        37 => gas::hits(a, b, c, d, e, f),
         _ => Err("unknown model id"),
     }
 }

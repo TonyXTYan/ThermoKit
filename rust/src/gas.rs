@@ -263,3 +263,46 @@ pub fn body(kind: Body, t: f64, dim: Dimension) -> Output {
         }
     }
 }
+
+/// A mole of magnets with two states that are `gap` kelvins apart, at a temperature that can
+/// be negative: energy (J/mol), heat capacity and entropy (both J/(mol K)).
+pub fn magnets(gap: f64, t: f64) -> Output {
+    positive(&[gap])?;
+    require(t.is_finite() && t != 0. && (gap / t).abs() < 700., "outside the range of the magnets")?;
+    let x = gap / t;
+    let y = x.abs();
+    finite([
+        R * gap / (x.exp() + 1.),
+        R * (x / 2. / (x / 2.).cosh()).powi(2),
+        R * ((-y).exp().ln_1p() + y / (y.exp() + 1.)),
+    ])
+}
+
+/// Head-on hits between atoms of two gases at `ta` and `tb` (K), drawn from the Maxwell
+/// distribution and weighted by how fast they meet: the mean heat from A to B in one of them
+/// (zJ), and the chance that `n` of them together carry heat from B to A. The third number is the
+/// factor by which a `packet` (zJ) that goes from A to B changes the number of arrangements.
+pub fn hits(ta: f64, tb: f64, ma: f64, mb: f64, n: f64, packet: f64) -> Output {
+    positive(&[ta, tb, ma, mb])?;
+    require(bounded(n, 1., 1000.) && n.fract() == 0., "expected 1 to 1000 hits")?;
+    require(bounded(packet, 0., 100.), "outside the range of the packet")?;
+    const K: f64 = 1.380649e-2; // zJ/K
+    let share = 4. * ma * mb / (ma + mb).powi(2);
+    let (a, b) = (K * ta, K * tb);
+    let half = share * (a - b) / 2.;
+    let root = half.hypot((share * a * b).sqrt());
+    // Each hit is one throw of a coin that is as likely to show heads as heat is to go back.
+    let x = (root - half) / (2. * root);
+    let (less, more) = if x > 0.5 { (1. - x, x) } else { (x, 1. - x) };
+    let (n, throws) = (n as i32, 2 * n as i32 - 1);
+    let mut log = f64::from(n) * less.ln() + f64::from(n - 1) * more.ln();
+    for j in 1..n {
+        log += (f64::from(throws - j + 1) / f64::from(j)).ln();
+    }
+    let (mut term, mut sum) = (log.exp(), 0.);
+    for j in n..=throws {
+        sum += term;
+        term *= f64::from(throws - j) / f64::from(j + 1) * less / more;
+    }
+    finite([2. * half, if x > 0.5 { 1. - sum } else { sum }, (packet / b - packet / a).exp()])
+}

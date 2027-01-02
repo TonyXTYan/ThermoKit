@@ -17,16 +17,17 @@ const words = svg => svg.replace(/<[^>]*>/g," ");
 
 test("every setting draws every plot and reading", () => {
   const every = [{},{ joined:"on" },{ joined:"on",link:"glass" },{ ma:"copper",mb:"nitrogen",joined:"on",link:"steel" },{ how:"atoms",joined:"on" },{ how:"atoms" },{ show:"hidden" },{ show:"hidden",joined:"on",guess:"ab",probe:"b" },
-    { ta:150,tb:900,na:4,nb:.5,joined:"on" },{ ma:"copper",mb:"copper",ta:150,tb:150 }];
+    { ta:150,tb:900,na:4,nb:.5,joined:"on" },{ ma:"copper",mb:"copper",ta:150,tb:150 },
+    { mb:"magnets",joined:"on" },{ ma:"magnets",mb:"magnets",ta:200,tb:900 },{ ma:"magnets",mb:"copper",show:"hidden" },{ pass:"ab",packet:"20",hits:"1000",ta:300,tb:450 },{ how:"atoms",joined:"on",one:"wall",hits:"10",pass:"ba" }];
   for (const more of every) for (const dim of ["2","3"]) for (const t of [0,.05,3]) {
     const run = at({ ...more, dim },t);
     for (const plot of demo.plots) {
-      const f = frame(run,{ plot, camera:dim==="3" ? cameraState(40,-20,true) : undefined, hands:[1,-1], held:t ? undefined : [100,100] }), info = demo.info(f,plot);
+      const f = frame(run,{ plot, camera:dim==="3" ? cameraState(40,-20,true) : undefined, held:t ? undefined : [100,100], tool:{ kind:t ? "torch" : "ice", x:120, y:150, on:t>1 } }), info = demo.info(f,plot);
       const all = demo.pictures.stage(f)+demo.pictures.chart(f,plot)+JSON.stringify(info);
       assert.doesNotMatch(all,/NaN|Infinity|undefined|\[object/,JSON.stringify(more)+plot);
       assert.equal(info.variables.length,5);
       assert.match(info.equation,/contact-tex/);
-      assert.ok(plotted(() => contactChart(f,plot)) || more.show==="hidden" || more.ma==="copper" && plot==="atoms",plot);
+      assert.ok(plotted(() => contactChart(f,plot)) || more.show==="hidden" || ["copper","magnets"].includes(more.ma) && plot==="atoms" || plot==="one" && !f.small || plot==="one" && !f.joined || plot==="back" && !["argon",undefined].includes(more.mb),plot);
     }
     assert.match(demo.pictures.stage(frame(run)),/id="heat-description"/);
     run.close();
