@@ -35,6 +35,8 @@ The [SUAVE ramjet][ramjet] by P. Goncalves and W. Maier couples a Rayleigh
 flow combustor to a nozzle with geometry limits. In both diagrams the incoming
 air slows in the inlet, so the engine needs no shaft-driven compressor. The
 lab fixes the burner Mach number at 0.2 and matches exit pressure to ambient.
+Heating costs a little total pressure, which takes about 1% off the thrust at
+Mach 2 and up to 13% at Mach 1.
 It leaves out shock structure and the added mass of fuel.
 
 **Turn off the heat.** At perfect inlet pressure recovery, the nozzle returns

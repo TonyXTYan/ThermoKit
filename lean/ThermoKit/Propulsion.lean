@@ -62,6 +62,16 @@ theorem heat_balance [IsCharP K 0] (cp t₀ t₁ u₀ u₁ total q : K) (hc : cp
     (outlet : cp*(total+q/cp) = cp*t₁ + u₁^2/2000) :
     cp*(t₁-t₀) + (u₁^2-u₀^2)/2000 = q := by grind
 
+/-- Air is heated while its Mach number stays M. In one small step the momentum
+equation is dP = −ρ u du, with P in kPa and u in m/s. The pressure then falls
+by γM²/2 of itself for each part by which the temperature rises. Static and
+total values go together, since M is fixed. -/
+theorem heating_step [IsCharP K 0] (R T M P ρ u du dT dP : K)
+    (gas : P = ρ*R*T)
+    (sound : 2*u*du = 1000*(7/5)*R*M^2*dT)
+    (momentum : 1000*dP = -(ρ*u*du)) :
+    dP*T = -(7/10)*M^2*P*dT := by grind
+
 /-- Assume the same Mach number and stagnation temperature at inlet
 and exit, as in the matched lossless nozzle without heating. Then the
 squared speeds agree. -/

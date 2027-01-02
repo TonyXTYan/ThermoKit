@@ -88,7 +88,8 @@ turbine[ratio_, compressor_, efficiency_, hydrogen_, excess_] :=
 ]
 
 jet[mach_,heat_,recovery_] := Module[{total, temp, exit, speed},
-  total = (1+mach^2/5) recovery^(2/7)/100^(2/7);
+  (* Heating at Mach 1/5 costs total pressure, as Pt ~ Tt^(-7/250). *)
+  total = (1+mach^2/5) (recovery/100 (1+heat/(300 cp (1+mach^2/5)))^(-7/250))^(2/7);
   temp = (300 (1+mach^2/5)+heat/cp)/total;
   exit = Sqrt[5 (total-1)];
   speed = Sqrt[1400 airR] (exit Sqrt[temp] - mach Sqrt[300]);

@@ -13,13 +13,15 @@ test("every ramjet setting conserves stagnation enthalpy plus heat, with pressur
       near(a.speed, m / 10 * Math.sqrt(1.4 * 287 * 300));
       assert.equal(a, b);
       near(c.Pt / a.Pt, recovery / 100);
-      near(c.P, d.P);
-      near(c.Pt, e.Pt);
+      // Heating costs total pressure. The step that causes it is tested below.
+      near(d.Pt / c.Pt, (d.Tt / c.Tt) ** -.028);
+      near(d.P / c.P, d.Pt / c.Pt);
+      near(d.Pt, e.Pt);
       near(c.mach, .2);
       near(c.mach, d.mach);
       near(e.P, 100);
       near(e.s, d.s);
-      near(path.ratio, c.Pt / a.P);
+      near(path.ratio, d.Pt / a.P);
       // Independently derive the nozzle speed from the static enthalpy
       // drop for isentropic expansion to ambient pressure.
       const drop = d.h * (1 - (a.P / d.P) ** (2 / 7));
@@ -34,11 +36,23 @@ test("every ramjet setting conserves stagnation enthalpy plus heat, with pressur
       near(path.at(2.5).Q, heat / 2);
       near(e.Q, heat);
       if (!heat) assert.ok(recovery === 100 ? path.thrust === 0 : path.thrust < 0);
-      if (recovery === 100) {
-        near(e.mach, a.mach);
-        near(e.speed / a.speed, Math.sqrt(1 + heat / (a.h + a.ke)));
-      }
+      if (recovery === 100 && !heat) near(e.mach, a.mach);
+      // Without that loss the exit would be faster, by the square root of Tt alone.
+      if (recovery === 100) assert.ok(e.speed / a.speed <= Math.sqrt(1 + heat / (a.h + a.ke)) + 1e-12);
     }
+  }
+});
+
+test("the burner obeys dP = −ρu du, and the thrust is that of issue 9", () => {
+  for (const mach of [1, 2, 4]) for (const heat of [25, 800, 1200]) {
+    const path = ramjet({ mach, heat });
+    for (let i = 0; i < 50; i++) {
+      const a = path.at(2 + i / 50 + 1e-9), b = path.at(2 + i / 50 + 1e-4), push = (1 / a.v + 1 / b.v) / 2 * (b.speed ** 2 - a.speed ** 2) / 2;
+      assert.ok(Math.abs(1000 * (a.P - b.P) / push - 1) < 1e-6);
+    }
+  }
+  for (const [mach, heat, recovery, thrust] of [[2,800,95,382.8], [1.5,1200,95,458.2], [1,800,95,236.1], [1,1200,80,215.4]]) {
+    assert.ok(Math.abs(ramjet({ mach, heat, recovery }).thrust - thrust) < .05);
   }
 });
 
@@ -50,7 +64,7 @@ test("ramjet states vary continuously and the diffuser slows the air as static p
       assert.ok(b.s >= a.s - 1e-10 && b.Pt <= a.Pt + 1e-10);
       if (i <= 100) assert.equal(a, b);
       else if (i <= 200) assert.ok(b.P > a.P && b.speed < a.speed && b.T > a.T);
-      else if (i <= 300) assert.ok(b.P === a.P && b.Q > a.Q);
+      else if (i <= 300) assert.ok(b.P < a.P && b.P > .999 * a.P && b.Q > a.Q);
       else assert.ok(b.P < a.P && b.speed > a.speed && b.T < a.T);
     }
   }

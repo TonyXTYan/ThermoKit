@@ -13414,6 +13414,9 @@ const module94 = (() => {
 // A subscript t denotes the state obtained by stopping the air isentropically.
 const R = .287, gamma = 1.4, cp = 3.5 * R;
 const ambientT = 300, ambientP = 100, burnerMach = .2;
+// Air that is heated while it keeps its Mach number speeds up, and its pressure drops:
+// dP = −ρu du. Its total pressure then goes as Tt^(−γM²/2).
+const heatingLoss = (ratio, M = burnerMach) => ratio ** (-gamma * M ** 2 / 2);
 const factor = M => 1 + M ** 2 / 5; // Tt/T from cp (Tt − T) = speed²/2000.
 
 function ramjet({ mach = 2, heat = 800, recovery = 95 } = {}) {
@@ -13423,9 +13426,10 @@ function ramjet({ mach = 2, heat = 800, recovery = 95 } = {}) {
   const TtIn = ambientT * factor(mach);
   const PtIn = ambientP * factor(mach) ** (cp / R);
   const PtBurn = PtIn * (recovery / 100);
-  const ratio = PtBurn / ambientP;
+  const heated = Q => heatingLoss(1 + Q / (cp * TtIn));
+  const PtOut = PtBurn * heated(heat), ratio = PtOut / ambientP;
   // An isentropic nozzle matched to ambient pressure has Pt/P = ratio.
-  const exitMach = recovery === 100 ? mach : Math.sqrt(5 * (ratio ** (R / cp) - 1));
+  const exitMach = recovery === 100 && !heat ? mach : Math.sqrt(5 * (ratio ** (R / cp) - 1));
   function state(M, Pt, Q) {
     const Tt = TtIn + Q / cp, T = Tt / factor(M);
     const P = Pt / factor(M) ** (cp / R);
@@ -13435,8 +13439,8 @@ function ramjet({ mach = 2, heat = 800, recovery = 95 } = {}) {
       Q, W: 0, quality: null, phase: "Air" };
   }
   const flight = state(mach, PtIn, 0);
-  const exit = state(exitMach, PtBurn, heat);
-  const states = [flight, flight, state(burnerMach, PtBurn, 0), state(burnerMach, PtBurn, heat), exit];
+  const exit = state(exitMach, PtOut, heat);
+  const states = [flight, flight, state(burnerMach, PtBurn, 0), state(burnerMach, PtOut, heat), exit];
   const kinds = ["flight", "diffuser", "burner", "nozzle"];
 
   // Trace a fluid element through four regions. The interpolation describes
@@ -13450,17 +13454,17 @@ function ramjet({ mach = 2, heat = 800, recovery = 95 } = {}) {
       const fraction = (mach ** 2 - M ** 2) / (mach ** 2 - burnerMach ** 2);
       return state(M, PtIn * (recovery / 100) ** fraction, 0);
     }
-    if (t < 3) return state(burnerMach, PtBurn, heat * (t - 2));
-    return state(burnerMach + (t - 3) * (exitMach - burnerMach), PtBurn, heat);
+    if (t < 3) return state(burnerMach, PtBurn * heated(heat * (t - 2)), heat * (t - 2));
+    return state(burnerMach + (t - 3) * (exitMach - burnerMach), PtOut, heat);
   }
 
   // Specific thrust equals the change in velocity for matched pressure
   // and negligible fuel mass. A cold, lossy inlet can give net drag.
-  return { cycle: "ramjet", states, at, kinds, mach, heat, recovery, ratio, Q: heat, W: 0,
+  return { cycle: "ramjet", states, at, kinds, mach, heat, recovery, ratio, heating: PtOut / PtBurn, Q: heat, W: 0,
     thrust: exit.speed - flight.speed };
 }
 
-return {ramjet};
+return {heatingLoss, ramjet};
 })();
 // js/staged.js
 const module95 = (() => {
@@ -17840,7 +17844,7 @@ const systemGuides = {
     <p>Follow a kilogram of air in the engine frame. Enthalpy h = cₚT and kinetic energy k = u²/2000 are in kJ/kg when u is in m/s. The change in their sum equals heat added. The blue band shows kinetic energy above the orange enthalpy band.</p>
     <h3>Static and total pressure</h3>
     <p>Air enters at 300 K and 100 kPa. With γ = 1.4 and cₚ = 1.0045 kJ/(kg·K), the total temperature ratio Tₜ/T = 1 + M²/5 and the total pressure ratio Pₜ/P = (Tₜ/T)<sup>3.5</sup>. Recovery is the fraction of inlet total pressure retained after diffusion. Static pressure rises as the air slows even if total pressure falls.</p>
-    <p>The diffuser slows air to Mach 0.2. Heat is added at constant pressure and Mach number. An ideal nozzle expands to ambient pressure. Neglecting fuel mass, thrust per unit air flow is exit speed minus flight speed. One m/s is one newton per kg/s. A negative result means drag.</p>
+    <p>The diffuser slows air to Mach 0.2. Heat is added at that Mach number. The hotter air moves faster, and that takes a little pressure: Pₜ falls as Tₜ<sup>−γM²/2</sup>. An ideal nozzle expands to ambient pressure. Neglecting fuel mass, thrust per unit air flow is exit speed minus flight speed. One m/s is one newton per kg/s. A negative result means drag.</p>
     <p>This air-standard model assumes constant heat capacity. It omits shocks, real inlet and burner geometry, fuel chemistry and starting. The marker follows the same air as the chart. Select Pressure or Energy to compare the bars below the engine with the chart. The diagram interpolates between stations and the playback rate is illustrative.</p>`,
   stirling: `<h3>Gamma engine</h3>
     <p>The flame heats the left end of the long cylinder. A displacer shuttles sealed air to the cool end and back. The air slips through the gap round it. One straight pipe joins the cool end to the smaller power cylinder, and its piston changes the total volume. Both rods end on the hub of the wheel. Their separate crankpins keep the displacer ahead of the power piston. Drag the flywheel, then select Motion to compare their timing. Flat looks straight along the shaft, so each part stands where it does in the other views.</p>

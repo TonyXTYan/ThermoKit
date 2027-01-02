@@ -44,7 +44,7 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 6 | Ideal Stirling | 37 shared with 14 and 28 to 32 | External heat input, work, efficiency |
 | 7 | Brayton | 4 | Heat input, work, efficiency |
 | 8 | Burner | 5 | Fuel mass, water mass, heat release |
-| 9 | Ramjet | 4 | Exit Mach number, exit temperature, specific thrust |
+| 9 | Ramjet | 5 | Exit Mach number, exit temperature, specific thrust |
 | 10 | Staged combustion | 6 | Mass flow through turbines, preburner and main chamber heat release rates |
 | 11 | Rankine | 4 | Boiler heat, net work, efficiency |
 | 12 | Refrigeration | 3 | Evaporator heat, signed shaft work, cooling COP |

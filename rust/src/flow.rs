@@ -48,7 +48,8 @@ pub fn brayton(ratio: f64, compressor: f64, turbine: f64, fuel: Fuel, excess: f6
     finite([heat, work, work / heat])
 }
 
-/// Matched ramjet nozzle, negligible fuel mass. Heat in kJ/kg air, pressure
+/// Matched ramjet nozzle, negligible fuel mass. The burner keeps Mach 0.2, so
+/// heating costs total pressure. Heat in kJ/kg air, pressure
 /// recovery in %. Return exit Mach, exit static T (K), specific thrust (m/s).
 pub fn ramjet(mach: f64, heat: f64, recovery: f64) -> Output {
     require(
@@ -56,9 +57,11 @@ pub fn ramjet(mach: f64, heat: f64, recovery: f64) -> Output {
         "outside ramjet limits",
     )?;
     let tau = 1.0 + mach * mach / 5.0;
-    // The pressure recovery multiplies Pt/P, so its power R/cp multiplies Tt/T.
-    let exit_tau = tau * (recovery / 100.0).powf(AIR_R / AIR_CP);
-    let m_exit = if recovery == 100.0 {
+    // At a fixed Mach number M, dP = -rho u du gives Pt ~ Tt^(-gamma M^2/2).
+    let heated = (1.0 + heat / (AIR_CP * 300.0 * tau)).powf(-1.4 * 0.2 * 0.2 / 2.0);
+    // What is left of Pt multiplies Pt/P, so its power R/cp multiplies Tt/T.
+    let exit_tau = tau * (recovery / 100.0 * heated).powf(AIR_R / AIR_CP);
+    let m_exit = if recovery == 100.0 && heat == 0.0 {
         mach
     } else {
         (5.0 * (exit_tau - 1.0)).sqrt()

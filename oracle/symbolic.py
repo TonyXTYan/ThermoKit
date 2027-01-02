@@ -395,6 +395,15 @@ def propulsion():
     exit_speed_sq = 1000*s.Rational(7, 5)*R*exit_temp*exit_mach_sq
     check("ramjet", "burner and nozzle energy",
           cp*(exit_temp-T) + (exit_speed_sq-speed_sq)/2000 - Q)
+    # Heating at a fixed Mach number. With Tt as the variable, T and u**2 go as Tt, and
+    # the momentum equation dP = -rho u du gives the total pressure.
+    Tt, start = s.symbols("Tt start", positive=True)
+    static = Tt/factor
+    total = p*(Tt/start)**(-s.Rational(7, 10)*M**2)
+    pressure = total*factor**(-cp/R)
+    flow = s.sqrt(1000*s.Rational(7, 5)*R*static)*M
+    check("ramjet", "momentum along the burner",
+          pressure.diff(Tt) + pressure/(R*static)*flow*flow.diff(Tt)/1000)
     check("ramjet", "no thrust without heat or losses",
           exit_speed_sq.subs({p: factor**(cp/R), Q: 0}) - speed_sq)
 

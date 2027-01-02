@@ -7,8 +7,8 @@ without changing the browser or fetching submodules.
 
 | Method | Coverage | What a pass means |
 |---|---|---|
-| [Lean](lean.md) | 141 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
-| [SymPy](sympy.md) | 188 identities and 145 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
+| [Lean](lean.md) | 142 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
+| [SymPy](sympy.md) | 189 identities and 145 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
 | [Rust and WebAssembly](rust.md) | 33 calculations across 25 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 145 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
 | [Wolfram Language](../wolfram/README.md) | 74 identities, the same 145 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
 | [Heat-bath sweeps](rust.md#lattice-sweeps) | 131 grids for Ising and lattice gas | JavaScript, native Rust, scalar WebAssembly and WebAssembly SIMD128 agree exactly. |
@@ -52,7 +52,7 @@ The [parameter table](rust.md#model-rows) gives units and input order.
 | [Stirling](../tests/gamma.test.mjs) | 18 | 22 | Ideal cycle heat, work and efficiency, gamma pressure, specific volume and temperature at selected crank angles, and for the [pancake](../tests/pancake.test.mjs) and [two-syringe](../tests/syringes.test.mjs) engines the pressure at an angle with the work and efficiency of a whole turn. For each of the three when it [runs by itself](../js/engine-dynamics.js), the energy of the wheel, the work of the air and the heat in after two turns |
 | [Brayton](../tests/brayton.test.mjs) | 2 | 4 | Gas turbine heat, net work and efficiency |
 | [Burner](../tests/brayton.test.mjs) | 2 | 5 | Fuel, product water and heat for methane and hydrogen |
-| [Ramjet](../tests/ramjet.test.mjs) | 3 | 4 | Exit Mach number, temperature and matched-pressure specific thrust |
+| [Ramjet](../tests/ramjet.test.mjs) | 4 | 5 | Exit Mach number, temperature and matched-pressure specific thrust |
 | [Staged combustion](../tests/staged.test.mjs) | 2 | 6 | Turbine mass flow and heat release in preburners and chamber |
 | [Rankine](../tests/fluids.test.mjs) | 3 | 4 | Boiler heat, net work and efficiency from corner enthalpies |
 | [Refrigeration](../tests/fluids.test.mjs) | 3 | 3 | Evaporator heat, signed net work and cooling COP from corner enthalpies |

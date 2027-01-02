@@ -133,7 +133,9 @@ def _ramjet(mach, heat, recovery, *_):
     # recover exit Mach from the velocity and the local speed of sound.
     speed = mach*s.sqrt(1000*GAMMA*R_AIR*300)
     h0 = 300*CP_AIR + speed**2/2000
-    pressure_ratio = (h0/(300*CP_AIR))**(CP_AIR/R_AIR) * recovery/100
+    # Heating at Mach 0.2 costs total pressure, as Pt ~ Tt^(-gamma M^2/2).
+    heating = ((h0+heat)/h0)**(-GAMMA*s.Rational(1, 25)/2)
+    pressure_ratio = (h0/(300*CP_AIR))**(CP_AIR/R_AIR) * recovery/100 * heating
     temp = (h0+heat)/CP_AIR * pressure_ratio**(-R_AIR/CP_AIR)
     exit_speed = s.sqrt(2000*(h0+heat-CP_AIR*temp))
     return exit_speed/s.sqrt(1000*GAMMA*R_AIR*temp), temp, exit_speed-speed
