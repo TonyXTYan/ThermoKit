@@ -5,7 +5,10 @@ import { combustion, loop } from "./brayton.js";
 // or get too hot. Masses in kg/s, powers in W, temperatures in K, speeds as a share of the
 // design speed.
 const R = 287, k = 2/7, cp = R/k, T0 = 300, P0 = 1e5;
-export const hottest = 1500, airflow = 10, designSpin = 10000*Math.PI/30; // K, kg/s, rad/s
+// The gas before the turbine (K), the air (kg/s) and the shaft (rad/s) at full speed.
+export const hottest = 1500;
+export const airflow = 10;
+export const designSpin = 10000*Math.PI/30;
 export const top = 1.2; // the speed at which the trip shuts off the fuel
 const starterTorque = 1500, starterEnds = .5, frictionShare = .01, bladeTime = 4; // N m, a speed, a share of the turbine's power, s
 const passage = .005, chamber = 1; // m: area over length of the flow path, and m³ of pressed air

@@ -1,6 +1,12 @@
 // What the plots of machines that run by themselves share: axes, curves and the time plot.
-export const ink = "var(--ink)", soft = "var(--soft)", hot = "var(--accent)", cool = "var(--blue)", paper = "var(--paper)", grid = "var(--grid)";
-export const left = 70, edge = 492;
+export const ink = "var(--ink)";
+export const soft = "var(--soft)";
+export const hot = "var(--accent)";
+export const cool = "var(--blue)";
+export const paper = "var(--paper)";
+export const grid = "var(--grid)";
+export const left = 70;
+export const edge = 492;
 export const fmt = n => Number(n.toFixed(2));
 export const text = (x, y, value, anchor = "middle", more = "") => `<text x="${fmt(x)}" y="${fmt(y)}" text-anchor="${anchor}" ${more}>${value}</text>`;
 export const nice = span => { const p = 10**Math.floor(Math.log10(span)); return p*[1,2,2.5,5,10].find(k => p*k>=span*(1-1e-9)); };
