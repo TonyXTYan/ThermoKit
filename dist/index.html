@@ -16863,7 +16863,7 @@ const { components } = module119;
 // Keep the two grid samples on the CPU and leave the live lab untouched.
 const frames = {
   temperature:{time:.12}, "first-law":{picture:"pv",time:1.6}, carnot:{picture:"pv",time:2.8},
-  engines:{time:.6}, "four-stroke":{time:1.95}, stirling:{time:.5},
+  engines:{time:.6}, "four-stroke":{time:1.95}, stirling:{drive:"syringes",time:.5},
   brayton:{time:1.5}, ramjet:{time:2.4}, "staged-combustion":{time:3.35},
   rankine:{time:1.5}, refrigeration:{time:2.5}, vortex:{time:1.5},
   entropy:{time:25}, mixing:{compute:"js",time:1.1}, boltzmann:{time:15}, brownian:{time:2,zoom:"3"},
@@ -16892,7 +16892,7 @@ function thumbnails(labs, cards) {
     image.setAttribute("aria-hidden","true");
     image.setAttribute("focusable","false");
     if (crop[name]) image.setAttribute("viewBox", crop[name]);
-    image.querySelectorAll("title,desc,text,.stage-band,.jet-readings").forEach(el=>el.remove());
+    image.querySelectorAll("title,desc,text,.note,.stage-band,.jet-readings").forEach(el=>el.remove());
     image.querySelector(".head-detail")?.setAttribute("transform","translate(-144 136) scale(1.8)");
     // Keep fine diagram lines legible at a fraction of their original size.
     for (const line of image.querySelectorAll("[stroke-width]")) {
