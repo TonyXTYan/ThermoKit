@@ -111,13 +111,14 @@ export const mixing = define({
   // The closed box is half of the comparison, so wait for Play.
   waits:true,
   solid:params=>params.dim==="3",
+  touches:sized,
   computed:(frame,drawn)=>"Computation · "+frame.engine+" moves"+(drawn ? ", "+drawn+" draws":""),
   clock:{end:duration,step:.02,pace:()=>.36,unit:"crossings"},
   simulate:expansion,
   plots:["entropy","occupancy"],plotLabels:["Entropy","Occupancy"],stageLabel:"Box",
   pictures:{stage:f=>stage(sized(f)),cloud:sized,chart:(f,key)=>key==="occupancy" ? occupancy(f):limit(f)},
   resultTitle:"From partition to equilibrium",
-  info({mode,count,x,na,nb,la,lb,ds,change,t,diameter,warming,extra,params},plot) {
+  info({mode,count,x,na,nb,la,lb,ds,change,t,diameter,warming,extra,touched,added,params},plot) {
     const body = params.dim==="3" ? "sphere":"disc", interacting = diameter>0, attracted = interacting && params.attract>0;
     const distinct = mode==="distinct", vacuum = mode==="vacuum";
     const rows = distinct ? [["Gas A on left",whole(la)+" / "+whole(na)],["Gas B on left",whole(lb)+" / "+whole(nb)]]
@@ -128,29 +129,31 @@ export const mixing = define({
       substitution:"ΔS/kB = "+formula+(mode==="same" ? "":" ≈ "+hundredths(ds)),
       rows:[...rows,["Measured ΔS (two regions)",signed(change)+" kB"],[interacting ? "Equilibrium ΔS (ideal)":"Equilibrium ΔS",hundredths(ds)+" kB"],
         ...(extra && !attracted ? [["Added by "+body+" volume",signed(extra)+" kB"]]:[]),
-        ["Heat and work","0 J"],["Temperature change",interacting ? warmth(warming):"0 K"]],
+        touched ? ["Energy added by hand",signed(added)+" kT"]:["Heat and work","0 J"],
+        ["Temperature change",interacting || touched ? warmth(warming):"0 K"]],
       caption:t ? "Dashed line marks the old partition":"Play to remove the partition",
       legend:plot==="occupancy" ? [[distinct ? "Gas A":"Gas",hot],...(distinct ? [["Gas B",cold]]:[]),["Uniform",soft]]
         : [["Vacuum",hot],["Two gases",cold],["Same gas",soft]],
-      note:interacting ? "The equation and the two-region estimate are for an ideal gas. "+
+      note:(touched ? "You have changed this gas by hand. The equilibrium value is for the gas before that. ":"")+(interacting ? "The equation and the two-region estimate are for an ideal gas. "+
         (distinct ? body[0].toUpperCase()+body.slice(1)+"s of one size gain the same by mixing.":mode==="same" ? "One gas at one density gains nothing, with or without collisions.":
           "As the "+body+"s spread out, each one blocks a smaller share of the space.")+
         (attracted ? " Attraction turns motion into bonds and back, so the temperature moves."+(vacuum ? " Free expansion breaks bonds and cools the gas. The entropy rows leave out both effects.":""):"")
         :"The equation gives the equilibrium gain. The two-region estimate never rises above it. "+
         (distinct ? "Each gas spreads into the whole box. Once mixed, chance unevenness keeps the estimate about 1 kB lower on average.":
           vacuum ? "Free expansion adds accessible volume. Once spread out, chance unevenness keeps the estimate about ½ kB lower on average.":
-          "Particles of one species carry no label of origin, so mixing adds no bulk entropy. A negative estimate is only chance unevenness, about ½ kB on average for any number of particles and negligible in a real gas."),
+          "Particles of one species carry no label of origin, so mixing adds no bulk entropy. A negative estimate is only chance unevenness, about ½ kB on average for any number of particles and negligible in a real gas.")),
       description:`${params.dim==="3" ? "Three-dimensional box. ":""}Partition ${t ? "removed":"in place"}. ${modes.find(([key])=>key===mode)[1]} experiment. ${la+lb} particles on the left and ${count-la-lb} on the right.`,
     };
   },
   presets:[["Left 20%",{left:20}],["Half",{left:50}],["Left 80%",{left:80}]],
-  tryIt:"Set the left volume to half. Compare two different gases with one gas next to a vacuum. Why are the equilibrium gains equal? Now choose Same gas.",
+  tryIt:"Set the left volume to half. Compare two different gases with one gas next to a vacuum. Why are the equilibrium gains equal? Now choose Same gas. Then open Occupancy, pick Move and push a crowd to one side. What happens when you let go?",
   guide:`<h2>Gibbs paradox</h2><p>Think of equal-temperature ideal gases with equal molecular mass. If both chambers are filled they start at equal pressure and number density. Left volume fraction x then equals the fraction of all particles initially on the left. At fixed temperature each distinct species gains NᵢkB ln(V/Vᵢ) when it spreads from Vᵢ into the full volume V.</p>
     <p>In a vacuum experiment only the left gas expands. With identical gases the one species has occupied the entire box from the start. Assigning colours according to origin would predict a spurious mixing entropy. The bulk formula neglects finite-size corrections from initially fixed counts.</p>
     <h3>Following the particles</h3><p>The box has unit width and half that height. In 3D it is also half as deep. Point particles have independent Gaussian velocity components and bounce elastically. A crossing is the time to travel one width at the root-mean-square speed along one axis. By default the particles do not interact, and their individual speeds stay constant.</p>
     <h3>Collisions and attraction</h3><p>With collisions on, the particles are hard discs, or spheres in 3D, drawn to scale. At the usual size they fill 5% of the box together. Particle size changes their radius, up to what still finds room on the crowded side at the start. Their volume plays the part of b in the van der Waals equation. In free expansion it adds to the entropy gain, since they leave each other more room. Energy is conserved, and without attraction the temperature cannot change.</p>
     <p>Attraction adds a square well out to 1.5 diameters, with a depth in units of kB times the initial temperature. It plays the part of a. Spreading out breaks bonds, which takes energy from the motion, so a free expansion now cools the gas. Each side settles behind the partition before the clock starts. Collisions also slow the mixing, and more so for many small particles.</p>
     <p>The entropy of an ideal gas depends only on the volume ratio, so 2D and 3D have the same gain. The corrections for volume and attraction differ. In 3D turn the box by dragging it, or with the arrow keys.</p>
+    <h3>By hand</h3><p>Heat and Cool make the particles under the brush faster or slower for as long as you press. Move carries them, and time stands still until you let go. Solid particles cannot pass into each other, and a closed partition cannot be crossed. The energy that you add is counted in units of kB times the temperature at the start, written kT. Free particles keep the speed that you give them. With collisions they share it, and the whole gas warms. Pushing a crowd to one side lowers the two-region estimate, and it recovers as the gas spreads again.</p>
     <p>Above 500 particles the box is drawn as a fine cloud. When the particles outnumber the pixels, brightness shows their density.</p>
     <p>The dashed line still divides the measured regions. Estimate their entropy by summing −n ln[n/(Nᵢ f)] over each species and region, where n is the local count, f is its volume fraction and Nᵢ the species total. Empty terms vanish. Subtract the initial value. This coarse estimate in units of kB is largest when every species is spread evenly, where it equals the equilibrium gain. Chance unevenness can only lower it, by about ½ kB per species on average once mixed, whatever the number of particles. Same gas starts exactly even, so its estimate can only be zero or negative. Fine-grained dynamics remain reversible.</p>
     <p>Reference · D. V. Schroeder, <i>An Introduction to Thermal Physics</i>, chapter 2, mixing ideal gases.</p>`,

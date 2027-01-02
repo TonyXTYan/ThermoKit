@@ -173,6 +173,8 @@ function renderer(force) {
 let held;
 function rust(start,na) {
   if (held?.start!==start) held = {start,engine:flight(start,na,"rust")};
+  else if (held.edit!==start.edit) held.engine.refresh();
+  held.edit = start.edit;
   return held.engine.engine==="Rust" ? held.engine : undefined;
 }
 function histogram(frame,W,H,lens) {

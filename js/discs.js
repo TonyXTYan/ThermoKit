@@ -1,4 +1,5 @@
 import { rustDiscs } from "./motion.js";
+import { factor, shift } from "./touch.js";
 
 // Hard discs with an optional square-well attraction, moved from one event to
 // the next. Nothing is integrated in small steps, so the energy is exact up to
@@ -99,6 +100,34 @@ export function discs(settings,random,engine="js") {
     left:(t,x) => [gas.left(t,x,0,na),gas.left(t,x,na,count)],
     places:t => gas.places(t),
     save:() => gas.save(),
+    /** Change the particles in `who` by hand at time t: their speeds by the factor `by`, or their places to `to`, from 0 to 1. */
+    touch({who,by,to},t) {
+      const {state,pairs} = gas.save(), [x,y,vx,vy,since,z,vz] = state;
+      for (const i of who) {
+        x[i] += vx[i]*(t-since[i]); y[i] += vy[i]*(t-since[i]);
+        if (z) z[i] += vz[i]*(t-since[i]);
+        since[i] = t;
+        if (!by) continue;
+        const f = factor(by,vx[i],vy[i],z ? vz[i] : 0);
+        vx[i] *= f; vy[i] *= f;
+        if (z) vz[i] *= f;
+      }
+      let bonds = pairs;
+      if (to) {
+        const at = gas.places(t), all = [at.u,at.v.map(v=>v*height),...(z ? [at.w.map(w=>w*height)] : [])], moved = new Set(who);
+        shift(all,d,who,[to.u,to.v.map(v=>v*height),...(z ? [to.w.map(w=>w*height)] : [])]);
+        for (const i of who) { x[i] = all[0][i]; y[i] = all[1][i]; if (z) z[i] = all[2][i]; }
+        if (well>0) {
+          bonds = [];
+          for (let k=0;k<pairs.length;k+=2) if (!moved.has(pairs[k]) && !moved.has(pairs[k+1])) bonds.push(pairs[k],pairs[k+1]);
+          for (const i of moved) for (let j=0;j<count;j++) {
+            if (j===i || moved.has(j) && j<i || all.reduce((s,a)=>s+(a[i]-a[j])**2,0)>=(reach*d)**2) continue;
+            bonds.push(Math.min(i,j),Math.max(i,j));
+          }
+        }
+      }
+      return gas.load({state,pairs:bonds},t);
+    },
     /** Carry on with the other engine from where this one is, at time t. */
     use(name,t) {
       if (gas.engine===(name==="rust" ? "Rust" : "JavaScript")) return;

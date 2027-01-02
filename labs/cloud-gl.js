@@ -84,7 +84,7 @@ export function cloudGL(force=false) {
     gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);
     gl.bindBuffer(gl.ARRAY_BUFFER,third);
     gl.vertexAttribPointer(1,2,gl.FLOAT,false,0,0);
-    let texture, held, W = 0, H = 0;
+    let texture, held, edit, W = 0, H = 0;
     return {
       canvas, close,
       name() {
@@ -95,7 +95,7 @@ export function cloudGL(force=false) {
       draw({start,na,t,width,height,lens,first,second,strength,finish}) {
         if (gl.isContextLost() || t>longest) return false;
         const n = start.u0.length;
-        if (held!==start) {
+        if (held!==start || edit!==start.edit) {
           const data = new Float32Array(4*n);
           for (let i=0;i<n;i++) { data[4*i] = start.u0[i]; data[4*i+1] = start.v0[i]; data[4*i+2] = start.du[i]; data[4*i+3] = start.dv[i]; }
           gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
@@ -110,6 +110,7 @@ export function cloudGL(force=false) {
             gl.enableVertexAttribArray(1);
           } else gl.disableVertexAttribArray(1);
           held = start;
+          edit = start.edit;
         }
         gl.bindFramebuffer(gl.FRAMEBUFFER,frame);
         if (W!==width || H!==height) {

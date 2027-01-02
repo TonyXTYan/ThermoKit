@@ -301,6 +301,22 @@ def check_statistics(browser, mobile=False):
             activate('#stat-collide button[value="on"]')
             page.fill("#stat-attract","0.5")
             assert page.input_value("#stat-count") == "1000" and "Rust moves" in page.inner_text("#stat-compute-label")
+            # Take everything to the left by hand, heat it, and put the tool down.
+            activate("#next")
+            activate('#touch [value="move"]')
+            page.select_option("#touch-size","all")
+            page.focus("#stage")
+            left = lambda: int(page.locator("#stage text").first.text_content().split("·")[1].replace(",",""))
+            before = left()
+            for _ in range(8):
+                page.press("#stage","ArrowLeft")
+            assert left() > before
+            activate('#touch [value="heat"]')
+            page.focus("#stage")
+            page.press("#stage","Enter")
+            assert "Energy added by hand" in page.inner_text("#energy") and "by hand" in page.inner_text(".numbers p")
+            activate('#touch [value="heat"]')
+            assert page.locator('#touch [aria-pressed="true"]').count() == 0
             radius = lambda: float(page.locator("#stage circle").first.get_attribute("r"))
             page.fill("#stat-count","100")
             page.press("#stat-count","Enter")

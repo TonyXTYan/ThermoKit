@@ -52,8 +52,10 @@ export function rustFlight({u0,v0,du,dv,w0,dw}) {
   const run = instance(), count = u0.length, all = w0 ? [u0,v0,du,dv,w0,dw] : [u0,v0,du,dv];
   if (!run) return null;
   const at = run.flight_new(count,all.length);
-  columns(run,at,count,all.length).forEach((a,k)=>a.set(all[k]));
+  const refresh = () => columns(run,at,count,all.length).forEach((a,k)=>a.set(all[k]));
+  refresh();
   return {
+    refresh,
     left:run.flight_left,
     cloud(t,na,width,height,lens) {
       if (lens) new Float64Array(run.memory.buffer,run.flight_lens(),12).set(lens);

@@ -151,6 +151,31 @@ for a small left volume. Larger particles collide more often, so their number
 stops below 10,000. The picture is always to scale. Points have no size: their
 symbols only shrink as their number grows.
 
+### Changing the gas by hand
+
+**Heat**, **Cool** and **Move** below the box work on the particles under the
+brush, in 2D and in the turned box of 3D, where the brush reaches all the way
+through. Press a tool again to put it down, and the box turns as before. **Brush**
+is one particle, two sizes of circle, or the whole gas. From the keyboard, focus
+the box and use the arrows to move and Enter to heat or cool.
+
+- **Heat** and **Cool** multiply speeds by 1.04 or its inverse about 17 times a
+  second. Speeds stay between 0.02 and 6 times the thermal speed along one axis.
+  Free particles keep what they get. With collisions they share it.
+- **Move** carries particles while time stands still. Solid ones stop where they
+  would overlap another. A closed partition cannot be crossed, and no particle
+  changes its speed. With attraction, pulling bonds apart takes energy.
+
+The lab shows the energy added in units of $k_B$ times the temperature at the
+start, and the change in temperature, which averages over all particles even
+when one side is hotter. The two-region estimate goes on with the counts alone.
+**Occupancy** shows a push as a jump and then the way back to uniform density.
+
+The recording begins again at a change, so one can rewind to the last change
+but not past it. The chart keeps the earlier readings. **Share this view** puts
+the whole gas in the link for up to some 300 particles in 2D and 200 in 3D. Beyond that
+the link opens the gas as it was before, and says so when you copy it.
+
 ### Three dimensions
 
 **3D** gives the box a depth of half its length, and a third velocity component
@@ -270,6 +295,8 @@ and predicted spread still use the original release. See the
   Einstein solids and ideal-gas mixing.
 - A. Einstein, *Annalen der Physik* 17, 549–560 (1905), sections 4 and 5,
   for diffusion and suspended particles.
+- Run `node --test tests/touch.test.mjs` for the energy added by hand, moved
+  particles, rewinding and sharing.
 - The formulas for discs are [calculation 27](rust.md#model-rows) in SymPy, Rust
   and the Wolfram Language. [Lean](../lean/ThermoKit/Discs.lean) checks the
   collision rule and the algebra. [Rust and JavaScript](#computation) both

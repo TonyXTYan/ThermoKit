@@ -65,6 +65,15 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
     if (!l && !r) return 0;
     return (l ? l*Math.log(l/((l+r)*x)) : 0) + (r ? r*Math.log(r/((l+r)*(1-x))) : 0);
   }
+  // What somebody has changed by hand: the energy put in, in kB times the
+  // temperature at the start, and for free particles the energy before that.
+  let touched = false, added = 0, warming = 0, energy0;
+  function energy() {
+    if (interacting) return count*gas.energy;
+    let e = 0;
+    for (let i=0;i<count;i++) e += start.du[i]**2+start.dv[i]**2/4+(start.dw ? start.dw[i]**2/4 : 0);
+    return e/2;
+  }
   let last;
   function measure(t) {
     if (last?.t===t) return last;
@@ -92,6 +101,47 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
       gas.use(engine(next.compute),this.t);
       return true;
     },
+    /** Change the gas by hand now. `who` lists particles, and `by` or `to` says what happens to them. */
+    touch({who,by,to}) {
+      const {t} = this;
+      // A closed partition keeps each particle on its own side.
+      if (to && t===0) to = {...to,u:to.u.map((u,n)=>who[n]<na ? Math.min(u,x-1e-9) : Math.max(u,x+1e-9))};
+      const before = energy();
+      energy0 ??= before;
+      if (!who.length || !gas.touch({who,by,to},t)) return false;
+      const after = energy();
+      touched = true;
+      added += after-before;
+      if (!interacting) warming = after/energy0-1;
+      last = undefined;
+      return true;
+    },
+    /** A gas changed by hand cannot be had from its seed. This is all of it, and `revive` takes it back. */
+    keep() {
+      if (!touched) return;
+      return {t:this.t,added,...(interacting ? gas.save() : {energy0,start:Object.values(start).filter(ArrayBuffer.isView).map(a=>Array.from(a))})};
+    },
+    revive(data) {
+      if (!Number.isFinite(data?.t) || data.t<0 || data.t>1e9 || !Number.isFinite(data.added)) return false;
+      if (interacting) { if (!gas.load(data,data.t)) return false; }
+      else {
+        const own = Object.values(start), {start:given,energy0:e} = data;
+        if (!(e>0 && e<1e12) || !Array.isArray(given) || given.length!==own.length) return false;
+        if (!given.every((a,k)=>Array.isArray(a) && a.length===count && a.every(v=>Number.isFinite(v) && Math.abs(v)<(k===2 || k===3 || k===5 ? 100 : 1e12)))) return false;
+        own.forEach((a,k)=>a.set(given[k]));
+        start.edit = 1;
+        gas.refresh();
+        energy0 = e;
+        warming = energy()/e-1;
+      }
+      ({added} = data);
+      touched = true;
+      last = undefined;
+      this.t = data.t;
+      trace.length = 0;
+      trace.push(measure(data.t));
+      return true;
+    },
     save() {
       return {t:this.t,...gas.save?.()};
     },
@@ -109,7 +159,7 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
       // The first na particles began on the left. Places are worked out only
       // where they are needed, which for a large free gas is never.
       return {mode,dims,x,count,na,nb,ds,start,...(interacting && gas.places(t)),engine:gas.engine,
-        diameter:interacting ? diameter(count,dims,fill) : 0,warming:interacting ? gas.warming : 0,
+        diameter:interacting ? diameter(count,dims,fill) : 0,warming:interacting ? gas.warming : warming,touched,added,
         extra:interacting ? volumeGain(mode,count,x,fill,dims) : 0,fill,trace:[...trace],...measure(t)};
     },
   };

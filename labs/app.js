@@ -26,6 +26,7 @@ import { guide, credits } from "./guide.js";
 import { cameraState, projectionCamera } from "./space.js";
 import { cloudImage, drawnBy } from "./cloud.js";
 import { frameMeter } from "./meter.js";
+import { touchInput } from "./brush.js";
 import { spatial } from "./spatial.js";
 
 const $ = selector => document.querySelector(selector);
@@ -63,9 +64,10 @@ let depth = true, camera, scene;
 const mouse = window.matchMedia("(pointer: fine)");
 const solid = () => !!demo.stats && !!demo.solid?.(run.params);
 const turnable = () => demo.stats ? solid() : demo !== temperature;
-const rotating = () => turnable() && (camera ? camera.free : solid() && depth && mouse.matches);
+const rotating = () => turnable() && !touch?.tool && (camera ? camera.free : solid() && depth && mouse.matches);
 function projection() {
   $(".camera-controls").hidden = !turnable();
+  $("#touch").hidden = !demo.touches;
   const mode = !depth ? "flat" : camera?.perspective ? "3d" : "iso";
   for (const button of document.querySelectorAll("#projection button")) {
     button.setAttribute("aria-pressed", button.value === mode);
@@ -78,10 +80,10 @@ function projection() {
   $("#caption").hidden = free && !showOutlet;
   stage.classList.toggle("rotating",free);
   stage.setAttribute("aria-describedby", ["heat-description", showOutlet && "caption", free && "orbit-tools"].filter(Boolean).join(" "));
-  if (free || demo.name === "lattice") stage.setAttribute("tabindex", "0");
+  if (free || touch?.tool || demo.name === "lattice") stage.setAttribute("tabindex", "0");
   else stage.removeAttribute("tabindex");
 }
-let demo, run, plot, playing, loop, motion, distance, traversals;
+let touch, demo, run, plot, playing, loop, motion, distance, traversals;
 const hasGas = () => !demo.stats && demo !== machine && !demo.system;
 const withParticles = () => hasGas() || demo === temperature;
 const noTransfer = () => demo === temperature && run.params.ta === run.params.tb;
@@ -172,6 +174,7 @@ function newSample() {
 
 function openLab() {
   gallery.close();
+  if (touch?.tool) touch.drop();
   stopHeating();
   const [name, query] = location.hash.slice(1).split("?");
   const options = new URLSearchParams(query);
@@ -938,6 +941,7 @@ $("#controls").onkeydown = event => {
   adjustTemperature(key, run.params[key] + step);
 };
 for (const svg of [stage,$("#chart")]) bindInspection(svg, () => ({demo,plot,params:run.params}),change);
+touch = touchInput(stage,()=>({run,frame:()=>demo.touches({...run.frame,params:run.params,camera:solid() ? projectionCamera(depth,camera) : undefined})}),render,()=>{ if (demo) projection(); });
 const brush = latticeInput(stage,$("#chart"),()=>({run,plot}),change,render);
 // A move of a game, or a shake, which is a fresh sample that plays at once.
 function move(key) {
@@ -983,7 +987,11 @@ for (const button of document.querySelectorAll("#projection button")) {
     setProjection(depth && (camera || perspective) ? cameraState(camera?.yaw,camera?.pitch,perspective,camera ? camera.free : rotating()) : undefined);
   };
 }
-$("#rotate").onclick = () => setProjection(cameraState(camera?.yaw,camera?.pitch,!!camera?.perspective,!rotating()));
+$("#rotate").onclick = () => {
+  const turn = !rotating();
+  if (touch.tool) touch.drop();
+  setProjection(cameraState(camera?.yaw,camera?.pitch,!!camera?.perspective,turn));
+};
 function rotate(yaw=0,pitch=0) {
   camera = cameraState(yaw,pitch,!!camera?.perspective,true);
   render();
@@ -1266,6 +1274,7 @@ $("#share").onclick = () => {
   }
   url.hash = `${run.demo.name}?${params}`;
   show("Share this experiment", `<p>${url.protocol === "file:" ? "This file link works on this computer. To share offline, send the HTML file and the part of the link starting with #." : "The link opens this experiment with the same settings and position."}</p>
+    ${run.frame.touched && !params.has("edited") ? "<p>This gas has too many particles for a link to hold what you did by hand. The link opens it as it was before.</p>" : ""}
     ${plot === "speeds" ? "<p>The particle sample restarts. Use Plot SVG to keep this exact histogram.</p>" : ""}
     <input aria-label="Experiment link" readonly><button id="copy">Copy link</button><h3>Embed in a page</h3><p>Append <code>&amp;embed=1</code> to the link for a compact view.</p>`);
   const field = $("article input");
@@ -1352,7 +1361,7 @@ function tick(now) {
         traversals += step / travelHeight(run.frame);
         changed = refresh(run.frame.gas, distance, traversals, elapsed);
       }
-      if (playing && hasPath() && !brush.holding(run)) {
+      if (playing && hasPath() && !brush.holding(run) && !touch.holding(run)) {
         const previous = run.t;
         if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, elapsed));
         else run.advance(run.pace * elapsed);

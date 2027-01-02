@@ -158,6 +158,17 @@
         </div>
         <output id="transfer" role="status"></output>
         <div id="caption"></div>
+        <div id="touch" hidden>
+          <div role="group" aria-label="Change the gas by hand">
+            <button value="heat" aria-pressed="false" title="Press on the gas to speed particles up">Heat</button>
+            <button value="cool" aria-pressed="false" title="Press on the gas to slow particles down">Cool</button>
+            <button value="move" aria-pressed="false" title="Drag particles to another place">Move</button>
+          </div>
+          <label>Brush <select id="touch-size" aria-label="Brush size">
+            <option value="one">One</option><option value="small">Small</option><option value="large" selected>Large</option><option value="all">All</option>
+          </select></label>
+        </div>
+        <div id="brush-ring" aria-hidden="true" hidden></div>
         <div id="orbit-tools" hidden>
           <span>Drag to rotate</span>
           <button id="recenter" title="Restore the starting 3D view">Reset view</button>

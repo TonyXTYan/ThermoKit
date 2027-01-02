@@ -1,4 +1,5 @@
 import { rustFlight } from "./motion.js";
+import { factor } from "./touch.js";
 
 // Straight paths with elastic bounces. Places run from 0 to 1 in every direction.
 // rust/motion/src/flight.rs has the same arithmetic and gives the same bits.
@@ -16,6 +17,23 @@ export function flight(start,na,engine) {
   return {
     get engine() { return rust ? "Rust" : "JavaScript"; },
     use(name) { rust = name==="rust" ? rust ?? rustFlight(start) : null; },
+    /** Take up changes that somebody else has made to `start`. */
+    refresh() { rust?.refresh(); },
+    /** Change the particles in `who` by hand at time t: their speeds by the factor `by`, or their places to `to`. */
+    touch({who,by,to},t) {
+      who.forEach((i,n)=>{
+        const f = by ? factor(by,du[i],dv[i]/2,w0 ? dw[i]/2 : 0) : 1;
+        // Start the straight path anew from where the particle is, in the way that it goes.
+        for (const [a,b,goal] of [[u0,du,to?.u],[v0,dv,to?.v],...(w0 ? [[w0,dw,to?.w]] : [])]) {
+          const along = a[i]+t*b[i], phase = along-2*Math.floor(along/2);
+          b[i] *= phase<1 ? f : -f;
+          a[i] = (goal ? goal[n] : bounce(along))-t*b[i];
+        }
+      });
+      start.edit = (start.edit ?? 0)+1;
+      rust?.refresh();
+      return true;
+    },
     left(t,x) {
       const left = rust?.left ?? jsLeft;
       return [left(t,x,0,na),left(t,x,na,count)];

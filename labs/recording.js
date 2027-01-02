@@ -30,19 +30,27 @@ function recorder(demo, params, seed) {
   const at = i => +(i*step).toFixed(6);
   const rng = stream(seed);
   const sim = demo.simulate(params,rng);
-  let latest = 0, points = [], point0 = 0, checkpoints = [];
-  const first = () => Math.max(0,latest-capacity);
+  let latest = 0, points = [], point0 = 0, checkpoints = [], begin = 0;
+  // Readings can go back further than the states that one can return to.
+  const shown = () => Math.max(0,latest-capacity);
+  const first = () => Math.max(begin,shown());
   const mark = () => ({data:sim.save(),state:rng.state});
 
   // The recorder retains small scalar traces separately from the sparse
   // checkpoints. Full microstates are needed only every 'stride' samples.
   function restart() {
-    latest = index(sim.t);
+    latest = begin = index(sim.t);
     points = [];
     point0 = latest;
     checkpoints = [mark()];
   }
   restart();
+  // A change by hand starts a new future from here. Keep the readings of the past.
+  function touched() {
+    latest = begin = index(sim.t);
+    points = points.slice(0,latest-point0+1);
+    checkpoints = [mark()];
+  }
 
   function load({data,state}) {
     if (!Number.isInteger(state) || state<0 || state>0xffffffff || !sim.load(data)) return false;
@@ -54,10 +62,10 @@ function recorder(demo, params, seed) {
     const f = sim.frame();
     const samples = f.history ?? f.trace;
     if (!samples) return;
-    const begin = latest - samples.length + 1;
-    const kept = begin>first() ? points.slice(first()-point0,begin-point0) : [];
-    points = kept.concat(samples.slice(Math.max(0,first()-begin)));
-    point0 = Math.max(first(),Math.min(point0,begin));
+    const from = latest - samples.length + 1;
+    const kept = from>shown() ? points.slice(Math.max(0,shown()-point0),from-point0) : [];
+    points = kept.concat(samples.slice(Math.max(0,shown()-from)));
+    point0 = Math.max(shown(),kept.length ? point0 : from);
   }
 
   function move(to) {
@@ -106,7 +114,7 @@ function recorder(demo, params, seed) {
         return true;
       };
     }
-    f.window = [at(first()), at(first()+capacity)];
+    f.window = [at(shown()), at(shown()+capacity)];
     return f;
   }
 
@@ -129,7 +137,19 @@ function recorder(demo, params, seed) {
     },
     advance(by) { if (Number.isFinite(by)) move(sim.t+by); },
     frame,
+    touch(change) {
+      if (!sim.touch?.(change)) return false;
+      touched();
+      return true;
+    },
     write(options) {
+      const kept = sim.keep?.();
+      if (kept) {
+        // Nothing but the whole state brings back a gas changed by hand.
+        const whole = JSON.stringify(kept);
+        if (whole.length<=32768) options.set("edited",whole);
+        return;
+      }
       if (latest>index(sim.t)) options.set("latest",this.head);
       if (checkpoints[0].data.t>0) {
         // A longer one would be refused on opening. Without it the link
@@ -139,6 +159,10 @@ function recorder(demo, params, seed) {
       }
     },
     open(options) {
+      const edited = options.get("edited");
+      if (edited && edited.length<=32768 && sim.revive) {
+        try { if (sim.revive(JSON.parse(edited))) return restart(); } catch { /* Ignore malformed data. */ }
+      }
       // Bound work for arbitrary URLs. A generated link names the checkpoint
       // at most one stride before the oldest accessible sample.
       const requested = Number(options.get("t"));
