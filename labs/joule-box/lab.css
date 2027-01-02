@@ -39,6 +39,13 @@
 #lab #palette { margin-top: 10px; }
 #lab .panel #palette { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }
 #lab .tools i { width: 24px; height: 24px; border-radius: 5px; border: 1px solid var(--edge); }
+#lab [data-ink="erase"] i { background: linear-gradient(135deg, #f2a0b0 55%, #fff 55%) !important; }
+/* The shape of the brush stands between the tools and the materials. Two sliders share the room of one, so that nothing below them moves. */
+#lab #form { margin-top: 10px; }
+#lab .spans { display: grid; gap: 0 12px; }
+#lab .spans.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#lab .spans .control { min-width: 0; margin-top: 10px; }
+#lab .spans input:disabled { opacity: 0.45; }
 #lab .pick + .pick, #lab .control + .pick { margin-top: 10px; }
 #lab #refit { margin-top: 8px; width: 100%; }
 #lab #log { margin-top: 10px; width: 100%; }
@@ -63,6 +70,12 @@
 @media (max-width: 400px) { #lab .tools button { font-size: 11.5px; } } /* the longest word has to fit a narrow phone */
 /* --- on a wide window the tools have a place of their own beside the picture, which panel.js makes --- */
 #lab .lab-tools #tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#lab .lab-tools #tools [data-ink="erase"] { grid-column: 1 / -1; grid-template-columns: auto auto; justify-content: center; align-content: center; align-items: center; gap: 8px; min-height: 36px; }
+#lab .lab-tools #tools [data-ink="erase"] i { width: 18px; height: 18px; }
+#lab .lab-tools #form { display: block; margin-top: 8px; }
+#lab .lab-tools #form .which-one { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); } /* the three words say it */
+#lab .lab-tools #form .its { gap: 3px; }
+#lab .lab-tools #form .its span { min-height: 34px; padding: 2px 0; font-size: 12px; letter-spacing: -0.01em; }
 #lab .lab-tools #palette { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 #lab .lab-tools .tools button { min-height: 52px; padding: 5px 1px 3px; font-size: 12.5px; }
 /* --- the Academic style of the page: this lab's own rows are as low as those of the shared panel, and only for a mouse or trackpad --- */
