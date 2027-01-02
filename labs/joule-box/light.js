@@ -11,6 +11,8 @@
 //
 // The browser takes numbers over 1 as brighter than white, on the same curve as all others: a number n stands for n^2.2 times the light of white.
 
+import { halves } from "./draw.js";
+
 export const SHADER = `
 struct Given { size: vec2f, start: vec2f, wide: vec2f, squares: vec2f, glow: f32, high: f32, pad: vec2f }
 @group(0) @binding(0) var<uniform> given: Given;
@@ -40,7 +42,7 @@ fn brighter(hot: f32) -> f32 { return pow(1.0 + (given.high - 1.0) * hot, 1.0 / 
 }
 @group(0) @binding(0) var finer: texture_2d<f32>;
 @group(0) @binding(1) var linear_: sampler;
-@fragment fn half_(@builtin(position) at: vec4f) -> @location(0) vec4f { return textureSampleLevel(finer, linear_, at.xy * 2.0 / vec2f(textureDimensions(finer)), 0.0); }
+@fragment fn half_(@builtin(position) at: vec4f) -> @location(0) vec4f { return textureSampleLevel(finer, linear_, at.xy / vec2f((textureDimensions(finer) + 1u) / 2u), 0.0); }
 `;
 export const WHY = {
   gpu: "this browser has no WebGPU, which it needs", card: "the graphics card did not start", canvas: "the picture is drawn by the canvas, which stops at white",
@@ -64,15 +66,15 @@ export async function lightFor({ gpu = globalThis.navigator?.gpu, canvas = docum
   const hdr = context.getConfiguration?.()?.toneMapping?.mode === "extended"; // a browser that doesn't know the setting leaves it out of what it gives back
   dress(false);
   const module = device.createShaderModule({ code: SHADER }), pipeline = (entryPoint, format) => device.createRenderPipeline({ layout: "auto", vertex: { module, entryPoint: "corner" }, fragment: { module, entryPoint, targets: [{ format }] } });
-  const pictures = {}, halves = pipeline("half_", "rgba8unorm"), sampler = device.createSampler({ magFilter: "linear", minFilter: "linear" });
+  const pictures = {}, halving = pipeline("half_", "rgba8unorm"), sampler = device.createSampler({ magFilter: "linear", minFilter: "linear" });
   const numbers = new Float32Array(12), buffer = device.createBuffer({ size: numbers.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   let made = null, back = null, group = null;
   const sheet = (w, h, more) => device.createTexture({ size: [w, h], format: "rgba8unorm", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | more });
   const room = (w, h) => {
     if (made?.w === w && made.h === h) return;
     for (const it of made ? [made.pixels, made.heat, ...made.soft] : []) it.destroy();
-    const soft = [2, 4, 8, 16].map((n) => sheet(Math.max(1, Math.round(w / n)), Math.max(1, Math.round(h / n)), GPUTextureUsage.RENDER_ATTACHMENT)), heat = sheet(w, h, 0);
-    made = { w, h, pixels: sheet(w, h, 0), heat, soft, groups: [heat, ...soft.slice(0, 3)].map((from) => device.createBindGroup({ layout: halves.getBindGroupLayout(0), entries: [{ binding: 0, resource: from.createView() }, { binding: 1, resource: sampler }] })) };
+    const soft = halves(w, h).map(([w, h]) => sheet(w, h, GPUTextureUsage.RENDER_ATTACHMENT)), heat = sheet(w, h, 0);
+    made = { w, h, pixels: sheet(w, h, 0), heat, soft, groups: [heat, ...soft.slice(0, 3)].map((from) => device.createBindGroup({ layout: halving.getBindGroupLayout(0), entries: [{ binding: 0, resource: from.createView() }, { binding: 1, resource: sampler }] })) };
     group = null;
   };
   const pass = (commands, view, pipeline, group) => {
@@ -98,7 +100,7 @@ export async function lightFor({ gpu = globalThis.navigator?.gpu, canvas = docum
       device.queue.writeBuffer(buffer, 0, numbers);
       if (group?.format !== format) group = { format, it: device.createBindGroup({ layout: picture.getBindGroupLayout(0), entries: [{ buffer }, sampler, ...[made.pixels, made.heat, back.texture, ...made.soft].map((it) => it.createView())].map((resource, binding) => ({ binding, resource })) }) };
       const commands = device.createCommandEncoder();
-      made.soft.forEach((to, n) => pass(commands, to.createView(), halves, made.groups[n]));
+      made.soft.forEach((to, n) => pass(commands, to.createView(), halving, made.groups[n]));
       const shown = context.getCurrentTexture();
       pass(commands, shown.createView(), picture, group.it);
       device.queue.submit([commands.finish()]);

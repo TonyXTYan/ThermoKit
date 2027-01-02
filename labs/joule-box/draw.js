@@ -128,6 +128,8 @@ export function paint(box, px, look = "matter", dress = null, light = false) {
  * Lava at 1200 °C gives some 4,000 times the light of a body at 1000 K, and no screen has room for that, so only the order is real.
  */
 export const above = (T) => Math.min(1, Math.max(0, (1 / 1000 - 1 / T) * 2000));
+/** The sizes of a picture and of its halves, each half as large as the one before, with the odd one kept. Each of them covers the whole box, so that the halo lies round what glows. */
+export const halves = (w, h) => Array.from({ length: 4 }, () => [w = Math.max(1, (w + 1) >> 1), h = Math.max(1, (h + 1) >> 1)]);
 /** Only what glows, for a second picture that is laid over the first, spread out. The fourth number is how far above white it belongs, for a screen that can. With `solid` it is full, as a canvas needs it. */
 export function halo(box, px, solid = true) {
   const { w, h, W, T, mat, flame } = box;

@@ -16,7 +16,7 @@ import { INKS, act } from "./hands.js";
 import { WHY, lightFor } from "./light.js";
 import { Log, table } from "./log.js";
 import { Pace } from "./pace.js";
-import { dressing, halo, paint, swatch } from "./draw.js";
+import { dressing, halo, halves, paint, swatch } from "./draw.js";
 import { Steady } from "./steady.js";
 import { readings, stepped } from "./steps.js";
 import { tips } from "./tips.js";
@@ -115,7 +115,7 @@ function shown() {
   name = scene.name;
   picture = new Sheet(box.w, box.h); pixels = picture.ctx.createImageData(box.w, box.h);
   glowing = new Sheet(box.w, box.h); glowPixels = glowing.ctx.createImageData(box.w, box.h);
-  soft = [2, 4, 8, 16].map((n) => new Sheet(box.w / n, box.h / n));
+  soft = halves(box.w, box.h).map(([w, h]) => new Sheet(w, h));
   backdrop = null;
   since = null;
   panel.called(run.opened ? "Your own box" : scene.title);
@@ -370,10 +370,9 @@ function squares(c, { W, H, d, left, top, wide, high, it }) {
     glowing.ctx.putImageData(glowPixels, 0, 0);
     c.imageSmoothingEnabled = true;
     c.globalCompositeOperation = "lighter";
-    let from = glowing.canvas, w = box.w, h = box.h;
+    let from = glowing.canvas;
     for (const [n, strength] of [[0, 0.5], [1, 0.55], [2, 0.6], [3, 0.5]]) { // half the size each time, and stretched: a soft halo without a blur filter
-      const to = soft[n];
-      w /= 2; h /= 2;
+      const to = soft[n], { width: w, height: h } = to.canvas;
       to.ctx.clearRect(0, 0, w, h);
       to.ctx.drawImage(from, 0, 0, w, h);
       c.globalAlpha = Math.min(1, strength * bright);
