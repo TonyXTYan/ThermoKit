@@ -74,6 +74,9 @@ def check_temperature(page, address, phone=False):
     press = page.tap if phone else page.click
     def kelvins():
         return [float(t) for t in re.findall(r"([0-9.]+) K", page.inner_text("#readings"))[:2]]
+    def place():
+        # On the page, not in the window: a small window scrolls to what is pressed.
+        return page.eval_on_selector("#stage", "e => { const r = e.getBoundingClientRect(); return [r.x+scrollX,r.y+scrollY,r.width,r.height].map(Math.round) }")
     def jump(t):
         page.fill("#moment", str(t))
         page.press("#moment", "Enter")
@@ -89,11 +92,11 @@ def check_temperature(page, address, phone=False):
     assert kelvins() == [600, 300] and page.is_visible("#first-hint")
     # Both pictures are in sight, also on a phone, and nothing is wider than the window.
     for plot in ("slope", "equilibrium", "atoms", "time"):
-        before = page.locator("#stage").bounding_box()
+        before = place()
         press(f'.stat-plot[value="{plot}"]')
         assert page.locator("#equation svg.contact-tex path").count() > 10
         assert page.is_visible("#stage") and page.is_visible("#chart")
-        assert page.locator("#stage").bounding_box() == before, plot
+        assert place() == before, (plot, before, place())
         assert page.evaluate("document.body.scrollWidth <= innerWidth"), plot
     press("#stat-actions button")
     assert page.is_hidden("#first-hint")
@@ -106,6 +109,7 @@ def check_temperature(page, address, phone=False):
     press("#hold-heat-b")
     assert kelvins()[1] > b+1 and "+40 J" in page.inner_text("#energy")
     # The link in the picture does the same as the button.
+    page.locator("#stage .link").scroll_into_view_if_needed()
     box = page.locator("#stage .link").bounding_box()
     (page.touchscreen.tap if phone else page.mouse.click)(box["x"]+box["width"]/2, box["y"]+box["height"]/2)
     assert "Connect" in page.inner_text("#stat-actions")
