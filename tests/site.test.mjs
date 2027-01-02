@@ -1,11 +1,14 @@
 // The hosted site: tools/site.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { labs } from "../labs/models.js";
 import { about, known } from "../tools/pages/parts.mjs";
+import { held } from "../tools/pages/kept.mjs";
 import { changed } from "../tools/pages/take.mjs";
 import { COURSES } from "../tools/courses.mjs";
 import * as joule from "../tools/joule-box.mjs";
@@ -184,3 +187,13 @@ test("the film beside the name is there, with its still and the page that it lea
 });
 
 test("the shared pages are as they were taken", () => assert.deepEqual(changed(), []));
+
+test("a visitor fetches each picture and clip once: the worker gives it again without the network, a clip in ranges too", async () => {
+  const site = mkdtempSync(join(tmpdir(), "thermokit-held-"));
+  try {
+    execFileSync(process.execPath, [fileURLToPath(new URL("../tools/site.mjs", import.meta.url)), site], { stdio: "ignore" }); // as the workflow builds it
+    const { all, wrong } = await held(site);
+    assert.ok(all.filter((it) => it.startsWith("pictures/")).length >= 2 * labs.length && all.some((it) => it.includes(".mp4?c=")), `${all.length} files`);
+    assert.deepEqual(wrong, []);
+  } finally { rmSync(site, { recursive: true, force: true }); }
+});
