@@ -12,7 +12,7 @@ import { contact } from "../js/contact.js";
 import { contactStage } from "./contact.js";
 import { contactChart } from "./contact-plot.js";
 import { systems } from "./systems.js";
-import { crank } from "./crank.js";
+import { isSolid, sideView } from "./spatial.js";
 import { crankTimeline } from "./machine.js";
 import { chamber, carnotCapacity } from "./chamber.js";
 import { chart } from "./chart.js";
@@ -158,7 +158,7 @@ export const engine = define({
 export const machine = define({
   name: "engines", title: "Piston engines", tab: "Otto & Diesel",
   line: "Compare Otto and Diesel cycles with ideal air. Change the flywheel inertia and watch the shaft speed.",
-  pictures: { stage: crank, chart }, clock: clock(4),
+  pictures: { stage: sideView({ name: "engines", title: "Piston engines", phases: ["Compress","Heat","Expand","Cool"] }), chart }, clock: clock(4),
   params: {
     cycle: choice("Cycle", [["otto", "Otto"], ["diesel", "Diesel"]], "otto"),
     compression: range("Compression ratio", [6, 20, 0.1], 10, { unit: "×" }),
@@ -173,7 +173,7 @@ export const machine = define({
 });
 
 const processLabs = systems.map(spec => define({
-  ...spec, system: true, clock: clock(4),
+  ...spec, system: true, pictures: isSolid(spec.name) ? { stage: sideView(spec), ...spec.pictures } : spec.pictures, clock: clock(4),
   simulate(params) {
     if (params.physics==="real" && cranked(params.drive)) return new LiveEngine(params,spec.calculate);
     const going = spec.run?.(params);

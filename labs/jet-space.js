@@ -28,6 +28,8 @@ export function ramjetSpace(f) {
   const gutters = [ring(128,17),ring(128,34)];
   const flame = heated ? s.flame({ at:[133,0,0], axis:0, reach:55+75*p.heat/1200, r:20+14*p.heat/1200, t, tail:.2 }) : "";
   const plume = heated ? s.flame({ at:[end-2,0,0], axis:0, reach:34+jet.reach*1.1, r:exit[1]*1.5, t, peak:.06, tail:.25, name:"jet-plume", core:false }) : "";
+  // The air that the charts follow, on its way past the spike and through the nozzle.
+  const parcel = tracer(t,p,[-50,0,112,226,end],throat ? 285 : end,[[-60,24],[0,26.5],[40,29],[98,33],[222,33],[262,26],[285,throat ? 13 : 16],exit],(x,y) => c.pt(at(x,-y)));
   // An engine in flight: a booster under it, two plates that brake, and a wall that glows.
   let below = "", over = "", hole = "";
   if (it) {
@@ -43,7 +45,7 @@ export function ramjetSpace(f) {
     }
     if (it.burnt) { const back = s.frame(0).p.map(v => -49*v); hole = `<g class="burnt-liner">${c.line([[152,-8],[163,6],[174,-3],[186,9],[198,-6],[190,-19],[174,-13],[160,-20],[152,-8]].map(([x,z]) => [x+back[0],back[1],back[2]+z]),hot,2.4,"var(--well)")}</g>`; }
   }
-  const model = `<g class="plant ramjet">${below}${shell.back}${hole}${stream(-1)}${gutters.map(r => r.back).join("")}${spike}${flame}${gutters.map(r => r.front).join("")}${plume}${stream(1)}${shell.front}${over}${s.reach(0,0,[-60,30],[0,34])}${s.reach(1,0,[0,38],[112,56])}${s.reach(2,0,[112,57],[226,57])}${s.reach(3,0,[226,57],[285,34],[end,lip+4])}</g>${it ? forces(it) : jetReadings(p,g,plot)}`;
+  const model = `<g class="plant ramjet">${below}${shell.back}${hole}${stream(-1)}${gutters.map(r => r.back).join("")}${spike}${flame}${gutters.map(r => r.front).join("")}${plume}${stream(1)}${shell.front}${over}${s.reach(0,0,[-60,30],[0,34])}${s.reach(1,0,[0,38],[112,56])}${s.reach(2,0,[112,57],[226,57])}${s.reach(3,0,[226,57],[285,34],[end,lip+4])}${it ? "" : parcel}</g>${it ? forces(it) : jetReadings(p,g,plot)}`;
   const names = [["Flight",[-50,0,0],cold],["Diffuser",at(60,42),cold],["Burner",at(165,52),tone],["Nozzle",at(285,throat ? 24 : 29),tone]];
   const notes = callouts(c,names.map(([name,point,tone],i) => ({ name, point, tone:active===i ? tone : ink, leg:i, row:"top" })),{active});
   return { c, model, notes, labels:[], description:`${g.T.toFixed(1)} K, ${Number(g.P.toPrecision(4))} kPa, ${g.speed.toFixed(1)} m/s` };

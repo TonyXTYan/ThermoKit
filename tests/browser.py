@@ -1482,7 +1482,7 @@ with sync_playwright() as playwright:
     page.wait_for_selector(".rocket")
     assert page.locator(".preburner").count() == 2 and "100.0%" in page.inner_text("#internal")
     page.select_option("#variant", "fuel")
-    assert page.locator(".preburner").count() == 1 and page.is_visible(".bypass")
+    assert page.locator(".preburner").count() == 1 and page.is_visible(".pump-drive")
     page.fill("#crossfeed", "30")
     assert "2.20 + 2.80" in page.inner_text("#substitution")
     page.select_option("#variant", "oxidiser")

@@ -1,4 +1,8 @@
-import { rocketNames } from "./rocket.js";
+export function rocketNames(variant) {
+  const full = variant === "full";
+  return ["Pumps",full ? "Preburners" : "Preburner",full ? "Turbines" : "Turbine","Main chamber"];
+}
+
 import { noteTable } from "./stat-axes.js";
 
 // Colours in the mass diagram track where the mass came from. They

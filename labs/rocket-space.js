@@ -1,7 +1,7 @@
 import { scene, circle, ink, soft, wall, hot, cold } from "./space.js";
 import { solid, smooth, callouts } from "./solid.js";
 import { rocketSignals } from "./flow-signals.js";
-import { rocketNames } from "./rocket.js";
+import { rocketNames } from "./routing.js";
 
 // A staged-combustion engine. Each turbopump stands upright beside the main chamber: its
 // preburner on top, the turbine under it, and the pump on the same shaft at the bottom.
