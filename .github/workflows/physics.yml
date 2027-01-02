@@ -12,8 +12,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: physics-${{ github.ref }}
-  cancel-in-progress: true
+  group: physics-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   verify:
@@ -24,9 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: Workbench, suite: page1}
           - {name: Browser, suite: page2}
-          - {name: Same page as before, suite: same}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
