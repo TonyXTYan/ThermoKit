@@ -442,7 +442,7 @@ raceEngine[engine_,hot_,cold_,q_,x_] := Module[{air,e,cv,cp,heat,work,power,sque
     work = heat-If[engine == 3, cp, cv] (end-cold)];
   {heat,work,work/heat}];
 LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
-  If[id < 1 || id > 34, Return[$Failed]];
+  If[id < 1 || id > 35, Return[$Failed]];
   (* The original five-argument contact model is three-dimensional. *)
   If[id == 15 && Length[input] == 5, Return[LabResult[15,Append[input,3]]]];
   If[id == 15 && Length[input] == 7 && Take[input,-2] == {0,0},
