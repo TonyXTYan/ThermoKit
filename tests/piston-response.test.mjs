@@ -14,6 +14,7 @@ import { thermalRGB } from "../labs/colour.js";
 import { mechanism } from "../labs/slider-crank.js";
 import { matrixCell } from "../labs/piston-response.js";
 
+// Only the Stirling engine with cams still has a raised drawing without a camera.
 const views = [false,true,cameraState(0,0,false),cameraState(13,-14,true)];
 const close = (a,b,tolerance=.001) => assert.ok(Math.abs(a-b)<tolerance,a+" versus "+b);
 
@@ -43,12 +44,21 @@ test("rim inertia changes the inner circle only, with fixed cranks and cam track
     for (const inertia of [.04,.08,.2]) {
       const {svg,c}=render(solve({inertia}),.55,view);
       let inner;
-      if (c) {
+      if (c && piston) {
+        // The near face of the solid rim is a ring between the two circles.
+        const body=svg.split('class="wheel-rim"')[1].split("</g>")[0], near=c.eye[1]>0?7:-7;
+        inner=+body.match(/data-inner="([^"]+)"/)[1];
+        const faces=[...body.matchAll(/<path d="M([^"Z]+)Z"/g)].map(([,d])=>d.split(/[ML]/).filter(Boolean).map(pair=>{
+          const [x,,z]=c.hit(...pair.split(" ").map(Number),1,-52+near);
+          return Math.hypot(x,z+mechanism.axis);
+        })).filter(radii=>radii.every(r=>Math.abs(r-radius)<.4 || Math.abs(r-inner)<.4));
+        assert.ok(faces.some(radii=>radii.some(r=>Math.abs(r-radius)<.4) && radii.some(r=>Math.abs(r-inner)<.4)));
+      } else if (c) {
         // Undo the fitted projection on the front shaft plane.
         const points=svg.match(/<path d="M([^"]+)"[^>]*class="wheel-rim"/)[1].split("L");
         const radii=points.map(pair=>{
-          const [x,,z]=c.hit(...pair.split(" ").map(Number),1,piston?mechanism.wheelY:0);
-          return Math.hypot(x,z+(piston?mechanism.axis:0));
+          const [x,,z]=c.hit(...pair.split(" ").map(Number),1,0);
+          return Math.hypot(x,z);
         });
         inner=radii[points.length/2];
         radii.forEach((r,i)=>close(r,i<points.length/2?radius:inner,.1));

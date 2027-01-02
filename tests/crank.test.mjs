@@ -2,25 +2,22 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { engineCycle } from "../js/engine.js";
 import { crank } from "../labs/crank.js";
-import { mechanism as m, sliderCrank, sectionPlane, cylinder } from "../labs/slider-crank.js";
-import { iso, isoPlane } from "../labs/iso.js";
+import { mechanism as m, sliderCrank, cylinder } from "../labs/slider-crank.js";
 
-function picture(path, t, depth = false) {
+function picture(path, t) {
   const leg = Math.min(3, Math.floor(t));
-  return crank({ depth, path, gas: path.at(t), leg, kind: path.kinds[leg], t });
+  return crank({ path, gas: path.at(t), leg, kind: path.kinds[leg], t });
 }
 
 test("the cutaway keeps the rod length, crank radius and cylinder volume in step", () => {
   for (const cycle of ["otto", "diesel"]) for (const compression of [6, 10, 20]) {
     const path = engineCycle({ cycle, compression });
-    for (const depth of [false,true]) for (let i = 0; i <= 128; i++) {
-      const t = i / 32, state = path.at(t), svg = picture(path, t, depth);
+    for (let i = 0; i <= 128; i++) {
+      const t = i / 32, state = path.at(t), svg = picture(path, t);
       assert.doesNotMatch(svg, /NaN|Infinity|undefined/);
       const centre = +svg.match(/class="shaft" transform="translate\(0 ([\d.]+)\)/)[1];
       const degrees = +svg.match(/class="flywheel" transform="rotate\(([\d.]+)\)/)[1];
-      const [, pin, u, v] = svg.match(/class="connecting-rod"[^>]*>\s*<path d="M0 ([\d.]+)L([-\d.]+) ([\d.]+)"/).map(Number);
-      // Recover the rod in its vertical working plane.
-      const x = depth ? 2*u / Math.sqrt(3) : u, y = depth ? v-x/2 : v;
+      const [, pin, x, y] = svg.match(/class="connecting-rod"[^>]*>\s*<path d="M0 ([\d.]+)L([-\d.]+) ([\d.]+)"/).map(Number);
       const radius = Math.hypot(x, y - centre);
       assert.ok(Math.abs(state.angle - degrees * Math.PI / 180) < 1e-5);
       assert.ok(Math.abs(radius - 35) < .002);
@@ -78,69 +75,8 @@ test("the big end turns between the webs and the rod clears the skirt, barrel an
   assert.ok(bdc.wrist < m.axis && bdc.h > m.axis && bdc.x === 0);
 });
 
-test("the projected crankpin, journals and wheel stay aligned with the two throws", () => {
-  const near = (a, b) => assert.ok(Math.abs(a - b) < .002, a + " versus " + b);
-  for (const cycle of ["otto", "diesel"]) {
-    const path = engineCycle({ cycle });
-    for (let i = 0; i <= 128; i++) {
-      const t = i / 32, gas = path.at(t), svg = picture(path, t, true);
-      const { x, h } = sliderCrank(gas.angle, path.compression);
-      const [u,v] = svg.match(/class="shaft"[^>]*>\s*<g transform="translate\(([-\d.]+) ([-\d.]+)/).slice(1).map(Number);
-      const centre = iso(0, m.wheelY, 0);
-      near(u, centre[0]);
-      near(v, centre[1]);
-      const ends = svg.match(/class="crankpin">\s*<path d="M([-\d.]+) ([-\d.]+)L([-\d.]+) ([-\d.]+)/).slice(1).map(Number);
-      for (const side of [-1, 1]) {
-        const pin = iso(x, side * m.webInner, -h);
-        near(ends[side + 1], pin[0]);
-        near(ends[side + 2], pin[1]);
-        const support = isoPlane("xz", 0, side * m.bearing, -m.axis);
-        assert.ok(svg.includes('class="bearing" transform="' + support));
-        const plane = isoPlane("xz", 0, side * m.webInner, -m.axis);
-        const rotation = Number((gas.angle * 180 / Math.PI).toFixed(3));
-        assert.ok(svg.includes(plane + " scale(1 -1) rotate(" + rotation + ")"));
-      }
-      assert.match(svg, /class="barrel-support"/);
-      assert.equal(svg.match(/class="crank-web"/g).length, 2);
-    }
-  }
-});
-
-test("the 30° cut, cap, piston and near strut all meet in the crank plane", () => {
-  const near = (a,b) => assert.ok(Math.abs(a-b) < .002, a+" versus "+b);
-  const point = ([u,v], [x,y]) => { near(u,x); near(v,y); };
-  const r = m.bore+m.wall;
-  for (const compression of [6,10,20]) {
-    const path = engineCycle({compression});
-    for (const t of [0,.5,1.5,2.5,3.5]) {
-      const {roof,wrist} = sliderCrank(path.at(t).angle,compression);
-      const svg = picture(path,t,true);
-      const section = svg.match(/class="section" transform="matrix\(([^)]+)\)"/)[1];
-      const [a,b,c,d,e,f] = section.split(" ").map(Number);
-      near(Math.atan2(b,a),Math.PI/6);
-      const project = (x,h) => [a*x+c*h+e,b*x+d*h+f];
-      const cap = svg.match(/class="cap" d="([^"]+)"/)[1];
-      const rim = [...cap.matchAll(/(?:M|A[\d.]+ [\d.]+ 0 0 1 )([-\d.]+) ([-\d.]+)/g)]
-        .map(result => result.slice(1).map(Number));
-      point(rim[0],project(-r,roof-7));
-      point(rim[1],iso(r/Math.SQRT2,-r/Math.SQRT2,7-roof));
-      point(rim[2],project(r,roof-7));
-      assert.ok(roof-7-r/Math.SQRT2 > 0); // top of cap inside the frame
-      const pin = +svg.match(/class="piston" transform="translate\(0 ([\d.]+)/)[1];
-      point(project(0,pin),iso(0,0,-wrist));
-      const foot = svg.match(/class="barrel-support"[^>]*d="M([-\d.]+) ([-\d.]+)/).slice(1).map(Number);
-      point(foot,project(-m.bore-m.wall/2,m.barrelEnd));
-    }
-  }
-});
-
-test("the head can accept valve gear in either view", () => {
+test("the head can accept valve gear", () => {
   const position = sliderCrank(Math.PI,10);
-  for (const depth of [true,false]) {
-    const bare = cylinder(position,.5,null,"black",depth);
-    assert.ok(bare.includes('class="section" transform="'+sectionPlane(depth)+'"'));
-    assert.equal(bare.includes('class="half-barrel"'),depth);
-    assert.doesNotMatch(bare,/class="heat-arrows"/);
-    assert.match(cylinder(position,.5,1,"black",depth),/class="heat-arrows"/);
-  }
+  assert.doesNotMatch(cylinder(position,.5,null,"black"),/class="heat-arrows"/);
+  assert.match(cylinder(position,.5,1,"black"),/class="heat-arrows"/);
 });

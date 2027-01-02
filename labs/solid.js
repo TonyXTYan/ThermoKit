@@ -9,7 +9,7 @@ const cross = (a,b) => [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b
 const unit = a => { const n = Math.hypot(...a); return a.map(x => x/n); };
 const sum = (...terms) => [0,1,2].map(i => terms.reduce((s,[k,v]) => s+k*v[i],0));
 const axes = [[1,0,0],[0,1,0],[0,0,1]];
-const steps = 36, glow = "#fff1d6";
+const glow = "#fff1d6";
 
 // A smooth outline through some points [[along,radius],…], without overshoot.
 export function smooth(points, parts=4) {
@@ -61,9 +61,19 @@ export function solid(c) {
   // A body turned on an axis, from its outline [[along,radius],…]. `inner` is the outline
   // of its bore, and `cut` the angles in degrees between which it is open. What is behind
   // the things inside comes in `back`, and what is before them in `front`.
-  const lathe = o => o.moving ? cut(o) : keep(view+JSON.stringify(o),() => cut(o));
+  // `moving: "along"` is for a body that only changes place. Without perspective its picture
+  // is then the same one, moved over the page.
+  const lathe = o => {
+    if (o.moving==="along" && c.parallel) {
+      const { back, front } = keep(view+JSON.stringify({ ...o, at:0 }),() => cut({ ...o, at:[0,0,0] })), [x,y] = c.pt(o.at), [u,v] = c.pt([0,0,0]), move = svg => svg && `<g transform="translate(${round(x-u)} ${round(y-v)})">${svg}</g>`;
+      return { back:move(back), front:move(front) };
+    }
+    return o.moving ? cut(o) : keep(view+JSON.stringify(o),() => cut(o));
+  };
   function cut({ at:o, axis, outer, inner, cut:open, body=wall, inside=body, section="var(--edge)", tint, tone=ink, width=1.5, seam=tone, ends=[true,true] }) {
     const { u, p, q } = frame(axis), parts = { back:[], front:[] };
+    // A thin part looks round with fewer corners.
+    const steps = outer.every(([,r]) => r<12) ? 18 : 36;
     const spot = (s,r,a) => sum([1,o],[s,u],[r*Math.cos(a),p],[r*Math.sin(a),q]);
     // The outline in stretches without a sharp bend. Each has one shape for a tone.
     function stretches(list, kind, sign) {
@@ -147,8 +157,8 @@ export function solid(c) {
   const reference = u => Math.abs(u[2])<.9 ? axes[2] : axes[0];
 
   // A pipe along some points, with its corners rounded and what flows in it.
-  function rounded(points, r=12) {
-    const out = [points[0]];
+  function rounded(given, r=12) {
+    const points = given.filter((p,i) => !i || p.some((x,k) => x!==given[i-1][k])), out = [points[0]];
     for (let i=1;i<points.length-1;i++) {
       const [a,b,d] = points.slice(i-1,i+2), toA = sum([1,a],[-1,b]), toD = sum([1,d],[-1,b]), la = Math.hypot(...toA), ld = Math.hypot(...toD), k = Math.min(r,la/2,ld/2);
       const p = sum([1,b],[k/la,toA]), q = sum([1,b],[k/ld,toD]);
@@ -159,7 +169,7 @@ export function solid(c) {
   function pipe(points, { tone, width=10, t=0, flow=3, corner=14, body=paper, fill=.3 }={}) {
     const k = c.zoom(), w = width*k, d = keep(view+JSON.stringify([points,corner]),() => path(rounded(points,corner),""));
     const draw = (stroke,width,more="") => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${round(width)}" ${more}/>`;
-    return `<g class="solid-pipe">${draw(ink,w)}${draw(body,w-2.8)}${draw(tone,w-2.8,`opacity="${fill}"`)}${draw(tone,flow,`stroke-dasharray="3 12" stroke-dashoffset="${round(-60*t)}"`)}</g>`;
+    return `<g class="solid-pipe">${draw(ink,w)}${draw(body,w-2.8)}${draw(tone,w-2.8,`opacity="${fill}"`)}${flow ? draw(tone,flow,`stroke-dasharray="3 12" stroke-dashoffset="${round(-60*t)}"`) : ""}</g>`;
   }
   // A flame or a jet on an axis: tongues that wave with time, the core brighter.
   // `reach` is its length, `r` its greatest radius, and `tail` how wide it ends.

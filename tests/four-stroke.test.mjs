@@ -85,7 +85,7 @@ test("spark and delayed diesel ignition follow the chosen advance on the stage a
     close(p.at((p.start+p.duration/2)/180).Q,p.heat/2);
     close(p.at(p.finish/180).Q,p.heat);
     assert.ok(p.at(p.start/180).burning && !p.at(p.finish/180).burning);
-    const frame={path:p, gas:start, depth:true};
+    const frame={path:p, gas:start};
     const svg=fourStrokeStage(frame);
     assert.match(svg, /class="ignition"/);
     assert.ok(svg.includes(cycle==="petrol" ? 'class="spark-plug"' : 'class="injector"'));

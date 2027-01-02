@@ -30,7 +30,7 @@ export function ramjetSpace(f) {
   const model = `<g class="plant ramjet">${shell.back}${stream(-1)}${gutters.map(r => r.back).join("")}${spike}${flame}${gutters.map(r => r.front).join("")}${plume}${stream(1)}${shell.front}${s.reach(0,0,[-60,30],[0,34])}${s.reach(1,0,[0,38],[112,56])}${s.reach(2,0,[112,57],[226,57])}${s.reach(3,0,[226,57],[285,34],[end,lip+4])}</g>${jetReadings(p,g,plot)}`;
   const names = [["Flight",[-50,0,0],cold],["Diffuser",at(60,42),cold],["Burner",at(165,52),tone],["Nozzle",at(285,throat ? 24 : 29),tone]];
   const notes = callouts(c,names.map(([name,point,tone],i) => ({ name, point, tone:active===i ? tone : ink, leg:i, row:"top" })),{active});
-  return { c, model, notes, labels:[] };
+  return { c, model, notes, labels:[], description:`${g.T.toFixed(1)} K, ${Number(g.P.toPrecision(4))} kPa, ${g.speed.toFixed(1)} m/s` };
 }
 
 // One can of a gas turbine's burner: the casing, the liner with its holes, and the flame.
@@ -89,7 +89,7 @@ export function turbineSpace(f) {
   const work = c.line([[240,0,0],[272,0,0]],ink,3)+c.arrow([240,0,0],[274,0,0],ink,6+10*p.W/p.gross), drive = c.arrow([20,0,0],[-22,0,0],"var(--paper)",5+8*p.drive/p.gross);
   const model = `<g class="gas-turbine">${[compressor,burner,turbine,tail].map(x => x.back).join("")}${cans.filter(x => x.deep<-.2).map(can).join("")}${flows(-1)}${shaft}${drive}${lit(-1)}${lit(1)}${flows(1)}${[tail,turbine,burner,compressor].map(x => x.front).join("")}${duct}${out}${work}${s.reach(0,0,[-190,64],[-52,small+8])}${s.reach(1,0,[-52,62],[56,62])}${s.reach(2,0,[56,late+8],[142,66])}${s.reach(3,0,[142,66],[200,58])}</g>`;
   const colour = i => i===active ? (i===0 ? cold : hot) : ink;
-  const notes = callouts(c,[{ name:"Compressor", point:at(-128,(62+small)/2+5), leg:0, tone:colour(0), row:"top" },{ name:p.burn.symbol+" · Burner", point:at(-10,62), leg:1, tone:i(1), row:"top" },{ name:"Turbine", point:at(104,61), leg:2, tone:colour(2), row:"top" },{ name:"Exhaust", point:[210,0,70], leg:3, tone:colour(3), row:"top" },
+  const notes = callouts(c,[{ name:"Compressor", point:at(-128,(62+small)/2+5), leg:0, tone:colour(0), row:"top" },{ name:"Combustor · "+p.burn.symbol, point:at(-10,62), leg:1, tone:i(1), row:"top" },{ name:"Turbine", point:at(104,61), leg:2, tone:colour(2), row:"top" },{ name:"Exhaust", point:[210,0,70], leg:3, tone:colour(3), row:"top" },
     { name:Math.round(g.T)+" K", point:[0,0,0], row:"bottom", lead:false, size:20 },{ name:"Shaft", point:[172,0,-5], tone:soft, row:"bottom" },{ name:"Work", point:[256,0,0], row:"bottom" },{ name:Math.round(g.P)+" kPa", point:[-120,0,0], row:"bottom", lead:false }],{active});
   function i(k) { return k===active ? hot : fuel; }
   return { c, model, notes, labels:[], description:`Gas turbine. Compressor, ${p.burn.symbol} burner and turbine on one shaft. ${Math.round(g.T)} K, ${Math.round(g.P)} kPa` };

@@ -72,63 +72,21 @@ function checkSvg(svg) {
   }
 }
 
-test("flat and cutaway vortex views preserve four selectable regions, split and temperatures", () => {
+test("the vortex view keeps four selectable regions, split and temperatures", () => {
   const phases = ["inlet","swirl","hot","cold","outlets"];
-  for (const depth of [false,true]) for (const split of [10,50,90]) {
+  for (const split of [10,50,90]) {
     const path = vortex({ split, inlet: 360, pressure: 10, separation: 100 });
     for (const t of [0,.5,1.5,2.5,3.5,4]) {
       const leg = Math.min(Math.floor(t),3);
-      const svg = vortexStage({ path, t, leg, depth });
+      const svg = vortexStage({ path, t, leg });
       checkSvg(svg);
       assert.equal(path.at(t).phase, phases[Math.floor(t)]);
-      assert.equal(svg.includes('id="tube-bore"'), depth);
       assert.match(svg, /id="heat-description"/);
       assert.deepEqual([...svg.matchAll(/data-leg="(\d)"/g)].map(m => +m[1]), [0,1,2,3]);
       assert.equal(svg.match(/plant-unit active" data-leg="(\d)"/)?.[1], t === 4 ? undefined : String(leg));
       for (const T of [path.inlet,path.hot,path.cold]) assert.ok(svg.includes(T.toFixed(1) + " K"));
       assert.ok(svg.includes("Cold · " + split + "%") && svg.includes("Hot · " + (100-split) + "%"));
     }
-  }
-});
-
-test("the isometric cutaway puts the cold nozzle behind the two halves of the hot rim", () => {
-  const path = vortex();
-  const stage = depth => vortexStage({ path, t:1.5, leg:1, depth });
-  const svg = stage(true);
-  assert.match(svg, />Far end<.*>Near end</);
-  assert.doesNotMatch(stage(false), /far-nozzle|front-rim|back-rim|Near end|Far end/);
-  // A broken far turn runs behind the blue core. A solid near turn
-  // crosses over it. The valve passes through the foreground annulus.
-  const layers = ["far-nozzle","outer-vortex","far-turns","cold-core",
-    "near-turns","back-rim","throttle","front-rim"];
-  let position = -1;
-  for (const layer of layers) {
-    const next = svg.indexOf('class="'+layer+'"',position+1);
-    assert.ok(next > position,layer);
-    position = next;
-  }
-  assert.match(svg, /class="far-turns"[^>]*>[\s\S]*?stroke-dasharray="5 7"/);
-  assert.match(svg, /class="near-turns" stroke="var\(--accent\)"[^>]*>\s*<path [^>]*stroke="var\(--well\)"/);
-});
-
-test("the projected valve sides meet the face tangentially and the hot opening narrows with the cold split", () => {
-  let lastGap = Infinity;
-  for (let split=10; split<=90; ++split) {
-    const path = vortex({ split });
-    const svg = vortexStage({ path, t:2.5, leg:2, depth:true });
-    const valve = svg.split('class="throttle">')[1];
-    const [tip,x,y] = valve.match(/d="M([.\d]+) 162L([.\d]+) ([.\d]+)V/).slice(1).map(Number);
-    const [base,rx,r] = valve.match(/<ellipse cx="([.\d]+)" cy="162" rx="([.\d]+)" ry="([.\d]+)"/).slice(1).map(Number);
-    assert.ok(Math.abs(rx - r/Math.sqrt(3)) < .005);
-    // The side meets the ellipse where its direction is perpendicular
-    // to the ellipse normal. Allow for rounding to two decimal places.
-    assert.ok(Math.abs(((x-base)/rx)**2 + ((y-162)/r)**2 - 1) < .001);
-    assert.ok(Math.abs((x-base)*(x-tip)/rx**2 + ((y-162)/r)**2) < .002);
-    const [mouth,bore] = svg.match(/id="tube-bore" d="M([.\d]+) [.\d]+a[.\d]+ ([.\d]+)/).slice(1).map(Number);
-    assert.ok(tip < mouth && mouth < base);
-    const gap = bore - r*(mouth-tip)/(base-tip);
-    assert.ok(gap > 0 && gap < lastGap);
-    lastGap = gap;
   }
 });
 

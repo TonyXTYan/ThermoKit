@@ -9,12 +9,11 @@ import { vortexStage } from "../labs/vortex.js";
 import { cameraState } from "../labs/space.js";
 import { spatial } from "../labs/spatial.js";
 
-// Freeze the same instant in both sections and both camera projections.
+// Freeze the same instant in the flat view and both camera projections.
 function views(path, draw) {
   const frame = {path, t:1.5, leg:1, gas:path.at(1.5)};
   const orbit = camera => spatial({name:path.cycle,title:path.cycle},{...frame,depth:true,camera}).svg;
-  const images = [draw(frame), draw({...frame,depth:true}),
-    orbit(cameraState(0,0,false)), orbit(cameraState(162,-28,true))];
+  const images = [draw(frame), orbit(cameraState(0,0,false)), orbit(cameraState(162,-28,true))];
   for (const svg of images) assert.doesNotMatch(svg,/NaN|Infinity|undefined|null/);
   return images;
 }
@@ -50,7 +49,7 @@ test("rocket stroke weights account for each branch before and after mixing", ()
     if (variant!=="oxidiser") flow.push(p.oxygen,p.upper.oxygen,p.upper.fuel,p.upper.mass);
     const sorted = flow.sort((a,b)=>a-b);
     for (const [i,svg] of views(p,rocketStage).entries()) {
-      if (i>=2) assert.equal(svg.includes('class="pump-drive"'),variant!=="full");
+      if (i>=1) assert.equal(svg.includes('class="pump-drive"'),variant!=="full");
       const strokes = weights(svg);
       assert.equal(strokes.length,sorted.length);
       // Maximum turbine flow is 8 kg/s of O₂ plus 0.3 × 2 kg/s of CH₄.

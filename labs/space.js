@@ -137,5 +137,5 @@ export function scene(camera,centre,distance,azimuth=45) {
   // Towards the camera from a point. The rays are parallel unless the view has perspective.
   const toward=p=>camera.perspective ? eye.map((n,i)=>n*distance+centre[i]-p[i]) : eye;
   const depth=p=>local(p)[2];
-  return { fit,pt,line,ring,tube,barrel,pin,order,unit,flow,arrow,hit,eye,right,down,toward,depth,zoom:()=>zoom };
+  return { fit,pt,line,ring,tube,barrel,pin,order,unit,flow,arrow,hit,eye,right,down,toward,depth,zoom:()=>zoom,parallel:!camera.perspective };
 }

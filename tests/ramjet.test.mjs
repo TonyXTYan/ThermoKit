@@ -87,8 +87,8 @@ test("ramjet meters use the chart scale and match both selected quantities in ea
       const frame = { path, gas, leg, t, plot };
       const chart = ramjetChart(frame,plot);
       const max = Math.max(...[...chart.matchAll(/>(\d+)<\/text>/g)].map(m => +m[1]));
-      for (const depth of [false,true]) {
-        const svg = ramjetStage({...frame, depth});
+      {
+        const svg = ramjetStage(frame);
         const meters = svg.split('class="jet-readings"')[1];
         const labels = [...meters.matchAll(/>([^<>]+)<\/text>/g)].map(m => m[1]);
         assert.equal(labels.length,2);
@@ -112,24 +112,21 @@ test("ramjet meters use the chart scale and match both selected quantities in ea
 });
 
 test("the tracked parcel clears the inlet spike and reaches Mach 1 at the nozzle throat", () => {
-  for (const mach of [1.2,2,4]) for (const depth of [false,true]) {
+  for (const mach of [1.2,2,4]) {
     const path = ramjet({mach});
     function marker(t) {
-      const svg = ramjetStage({path, t, depth, gas:path.at(t), leg:Math.min(3,Math.floor(t))});
+      const svg = ramjetStage({path, t, gas:path.at(t), leg:Math.min(3,Math.floor(t))});
       const [,x,y] = svg.match(/class="jet-tracer" cx="([-\d.]+)" cy="([-\d.]+)"/);
-      // The axial and transverse vectors project into perpendicular
-      // directions. The transverse length is multiplied by sqrt(3/2).
-      const c = Math.sqrt(3)/2;
-      return depth ? [x*c-y/2,(x/2+y*c)/Math.sqrt(1.5)] : [+x,+y];
+      return [+x,+y];
     }
-    const [s,r] = marker(1+(depth ? 53/98 : 37/102));
-    assert.ok(Math.abs(s-(depth ? 53 : 136)) < .01);
-    assert.ok(-r > (depth ? 14 : 22) && -r < (depth ? 28 : 44));
+    const [s,r] = marker(1+37/102);
+    assert.ok(Math.abs(s-136) < .01);
+    assert.ok(-r > 22 && -r < 44);
     const t = 3 + .8/(path.states[4].mach-.2);
     near(path.at(t).mach,1);
     const [throat,offset] = marker(t);
-    assert.ok(Math.abs(throat-(depth ? 249 : 395)) < .01);
-    assert.ok(-offset > 0 && -offset < (depth ? 15 : 24));
-    assert.ok(Math.abs(marker(4)[0]-(depth ? 296 : 450)) < .01);
+    assert.ok(Math.abs(throat-395) < .01);
+    assert.ok(-offset > 0 && -offset < 24);
+    assert.ok(Math.abs(marker(4)[0]-450) < .01);
   }
 });

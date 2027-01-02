@@ -1,4 +1,4 @@
-import { scene, circle, ink, soft, paper, wall, hot, cold } from "./space.js";
+import { scene, circle, ink, soft, wall, hot, cold } from "./space.js";
 import { solid, smooth, callouts } from "./solid.js";
 import { rocketSignals } from "./flow-signals.js";
 import { rocketNames } from "./rocket.js";
@@ -9,7 +9,7 @@ const tower = 118, head = -52;
 export function rocketSpace(f) {
   const {t,path:p,plot} = f, active = t===4 ? 4 : f.leg, signals = rocketSignals(p), full = p.variant==="full", fraction = Math.round(p.split*100);
   const c = scene(f.camera,[0,0,-110],760,0), {main,plume} = signals;
-  c.fit([...[-1,1].flatMap(k => [[k*182,0,10],[k*182,0,-170],[k*tower,0,26]]),...circle([0,0,-236],2,50),[0,0,-262],[0,-24,34]],400,244,266,158);
+  c.fit([...[-1,1].flatMap(k => [[k*182,0,10],[k*182,0,-170],[k*tower,0,26]]),...circle([0,0,-236],2,50),[0,0,-262],[0,-24,34]],384,240,274,158);
   const s = solid(c), spin = 7*t, cut = [-58,58];
   const tint = (i,tone) => active===i ? [tone,.3] : null, around = [];
   const shell = (at,outer,inner,i,tone,more={}) => s.lathe({ at, axis:2, outer, inner, cut, tint:tint(i,tone), ...more });
@@ -41,13 +41,13 @@ export function rocketSpace(f) {
     const delivery = pipe([...from,[x-sign*56,0,head+20],[sign*13,0,head+20],[sign*13,0,head-2]],stream.outlet,{ corner:13 });
     around.push([[x,0,0],upper.back+s.pick(0,pump)+gas+casing.front+upper.front],[[out,2,0],feed],[[x/2,1,0],burn ? delivery : `<g class="bypass">${delivery}</g>`]);
   }
-  if (!full) around.push([[0,-30,-112],`<g class="pump-drive">${s.pipe([[-tower,0,-100],[-tower,-34,-100],[tower,-34,-100],[tower,0,-100]],{ tone:soft, width:6, t:0, flow:.01, corner:6, body:wall, fill:0 })}</g>`]);
+  if (!full) around.push([[0,-30,-112],`<g class="pump-drive">${s.pipe([[-tower,0,-100],[-tower,-34,-100],[tower,-34,-100],[tower,0,-100]],{ tone:soft, width:6, flow:0, corner:6, body:wall, fill:0 })}</g>`]);
   // The main chamber and its nozzle.
   const bore = smooth([[-236,48],[-205,39],[-172,23],[-150,11],[-132,19],[-118,25],[-62,25]],5), skin = bore.map(([z,r]) => [z,r+4+(z>-160 ? 2 : 0)]);
   const chamber = shell([0,0,0],skin,bore,3,hot), dome = s.turned({ at:[0,0,0], axis:2, outer:smooth([[-62,31],[-57,31],[-50,24],[-46,0]],4), tint:tint(3,hot), width:1.4 });
   const fire = s.flame({ at:[0,0,-64], axis:[0,0,-1], reach:34+44*main, r:12+12*main, t, tone:hot, tail:.2 });
   const jet = `<g class="rocket-plume">${[[1,.5],[.72,1]].map(([w,o]) => { const wave = 2*Math.sin(t*10*Math.PI), pts = [[-142,7],[-172,16*w],[-205,30*w],[-236,38*w],[-244-26*plume-wave,24*w*plume]]; const q = s.frame(2).q, side = k => pts.map(([z,r]) => [k*r*q[0],k*r*q[1],z]); return `<path d="${s.path([...side(1),[0,0,-250-40*plume-wave],...side(-1).reverse()])}" fill="${hot}" fill-opacity="${o*.8}"/>`; }).join("")}</g>`;
-  around.push([[0,0,0],`${s.pick(3,`<g class="main-chamber">${chamber.back}${jet}${fire}${chamber.front}${dome}</g>`)}`]);
+  around.push([[0,0,0],s.pick(3,`<g class="main-chamber">${chamber.back}${jet}${fire}${chamber.front}${dome}</g>`)]);
   const model = `<g class="plant rocket">${c.order(around)}</g>`;
   const side = burns(-1) ? -1 : 1, names = rocketNames(p.variant), colour = (i,tone=hot) => active===i ? tone : ink, column = c.pt([side*tower,0,0])[0]<255 ? "left" : "right", outer = column==="left" ? -18 : 18;
   const [dx] = [c.pt([side*tower+20,0,-70])[0]-c.pt([side*tower,0,-70])[0]>0 ? outer : -outer];

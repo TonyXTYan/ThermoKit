@@ -53,7 +53,7 @@ export function vortexSpace(f) {
   const core=unit(3,active,flow([[104,0,0],[-248,0,0]],cold,t,outletWidth(p.fraction))+
     arrow([0,0,0],[-66,0,0],cold)+arrow([-211,0,0],[-248,0,0],cold,10),cold);
   const valve=unit(2,active,`<g class="valve-handle">
-    ${s.turned({at:[0,0,0],axis:0,moving:true,outer:[[cone-55,0],[cone,29],[cone+6,29],[cone+6,4],[cone+44,4],[cone+44,15],[cone+50,15],[cone+50,0]],tint:active===2?[hot,.3]:null})}
+    ${s.turned({at:[cone,0,0],axis:0,moving:"along",outer:[[-55,0],[0,29],[6,29],[6,4],[44,4],[44,15],[50,15],[50,0]],tint:active===2?[hot,.3]:null})}
     ${line([[cone-12,0,0],[cone+47,0,0]],"transparent",36)}</g>`);
   const exhaust=[-1,1].map(k=>{
     const a=[105,0,33*k], b=[161,0,33*k], d=[241,0,44*k];
