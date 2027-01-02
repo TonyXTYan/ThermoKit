@@ -31,11 +31,12 @@ function saturation(data, celsius) {
 
 function dome(data) {
   const points = data.sat.map((_, i) => {
-    const { T, P, hf, sf, hg, sg } = saturation(data, data.start + i * data.step);
-    return [T, P, hf, sf, hg, sg];
+    const { T, P, hf, sf, hg, sg, vf, vg } = saturation(data, data.start + i * data.step);
+    return [T, P, hf, sf, hg, sg, vf, vg];
   }).concat(data.top);
-  return points.map(([T, P, h, s]) => ({ T, P, h, s }))
-    .concat(points.slice(0, -1).reverse().map(([T, P, , , h, s]) => ({ T, P, h, s })));
+  // The table has no volume for its last points near the critical one.
+  return points.map(([T, P, h, s, , , v]) => ({ T, P, h, s, v }))
+    .concat(points.slice(0, -1).reverse().map(([T, P, , , h, s, , v]) => ({ T, P, h, s, v })));
 }
 const steamDome = dome(water), refrigerantDome = dome(r134a);
 

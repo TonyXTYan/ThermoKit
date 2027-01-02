@@ -1185,6 +1185,23 @@ with sync_playwright() as playwright:
     assert "Petrol" in svg[0].text and "valve lift" in svg[0].text
     assert event.value.suggested_filename == "four-stroke-petrol-timing.svg"
 
+    # The engine labs share an energy plot and a lost work plot.
+    for lab in ("carnot", "engines", "four-stroke", "brayton", "ramjet", "rankine", "refrigeration", "vortex"):
+        page.goto(address + f"#{lab}?plot=lost&play=off&t=1.4")
+        page.wait_for_selector("#chart .work-band", state="attached")
+        assert "Lost for good" in page.inner_text("#legend") and page.is_hidden("#potential-choice")
+        page.click("#potential-view")
+        # The choice of energy stays from one lab to the next.
+        page.click('#potential [value="f"]')
+        assert "F =" in page.text_content("#chart")
+        page.click('#potential [value="h"]')
+        assert "H =" in page.text_content("#chart")
+        # The equation and the readings go with the plot in every lab, Carnot too.
+        assert "Flow work" in page.inner_text("#readings") and "PV" in page.text_content("#equation").replace(" ", "")
+    page.goto(address + "#staged-combustion?plot=potential&play=off&t=1.4")
+    page.wait_for_selector("#chart .process-marker", state="attached")
+    assert page.is_hidden("#lost-view") and page.is_hidden("#switch")
+
     page.goto(address + "#carnot")
     page.wait_for_selector("#mode")
     assert page.input_value("#time") == "0" and page.inner_text("#play") == "Play"
