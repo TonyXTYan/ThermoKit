@@ -431,13 +431,14 @@ function geometry(rig, lead, theta) {
 // s = r/(r + load), its torque is k²ω s/r, and a share 1 − s of the power reaches
 // the load. Only k²/r matters. It is set so that a short circuit at the rated
 // speed would take the torque `grip`, in N·m.
+// `brake` is the torque of a pad that a hand presses on the rim.
 const machines = {
-  gamma:{ grip:6, friction:.5, film:120 }, pancake:{ grip:4e-3, friction:1e-3, film:10 }, syringes:{ grip:2e-2, friction:3.5e-3, film:60 },
+  gamma:{ grip:6, friction:.5, film:120, brake:12 }, pancake:{ grip:4e-3, friction:1e-3, film:10, brake:.014 }, syringes:{ grip:2e-2, friction:3.5e-3, film:60, brake:.05 },
 };
 const sticking = 1.5, sliding = .15; // the extra at rest, and the share of the rated speed over which it goes
-function resistance(rig, { friction, grip, load }, omega) {
+function resistance(rig, { friction, grip, load, brake=0, braked=false }, omega) {
   const u = omega/(rig.rated*turn/60), s = load/100;
-  return { friction:friction*(.7+.3*u+sticking*Math.exp(-u/sliding)), electric:grip*u*s*(1-s), coil:grip*u*s*s };
+  return { friction:friction*(.7+.3*u+sticking*Math.exp(-u/sliding))+(braked ? brake : 0), electric:grip*u*s*(1-s), coil:grip*u*s*s };
 }
 
 const least = 1.2; // rad/s. A wheel slower than this stops
@@ -677,6 +678,9 @@ function pathOf(engine, rows, stopped, number, ideal, kicked) {
 }
 
 // Whether a state can be that of an engine: finite, with air in both spaces.
+// The hottest and the coldest that hands can make the walls, in K.
+const bearable = { gamma:[2000,120], pancake:[700,120], syringes:[1280,120] };
+const shatters = 1273; // K, where the glass of a syringe gives up in this lab
 const sound = y => y.every(Number.isFinite) && y[col.P]>0 && y[col.hotAir]>0 && y[col.coldAir]>0;
 
 const traced = ["seconds","speed","heatIn","heatOut","work","friction","coil","electric","wheel","efficiency"];
@@ -715,6 +719,8 @@ class LiveEngine {
     this.t = 0;
     this.end = 4;
     this.params = params;
+    this.heat = { hot:0, cold:0 }; // what hands have added to the walls, in K
+    this.braked = false;
     this.push();
   }
   get path() { return this.turn.path; }
@@ -739,6 +745,7 @@ class LiveEngine {
     this.params = params;
     this.engine = engineOf(params);
     this.engine.drive = params.drive;
+    Object.assign(this.engine.set,{ hot:this.engine.set.hot+this.heat.hot, cold:this.engine.set.cold+this.heat.cold, braked:this.braked });
     this.reference = this.ideal(params);
   }
   // Where the engine is now: the sample, those before it and its state.
@@ -813,6 +820,16 @@ class LiveEngine {
   // Another lead moves the pistons at once. The air keeps its temperatures and spreads
   // out between the two spaces at one pressure, and the turn is worked out again from
   // its start, since its earlier part belongs to the old lead.
+  // A flame or ice held to a wall, and a pad on the rim. The engine goes on from there.
+  touch({ hot=this.heat.hot, cold=this.heat.cold, braked=this.braked }) {
+    const [most,least] = bearable[this.params.drive], [hotKey,coldKey] = keys[this.params.drive];
+    hot = Math.round(Math.min(most-this.params[hotKey],Math.max(0,hot)));
+    cold = Math.round(Math.max(least-this.params[coldKey],Math.min(0,cold)));
+    if (hot===this.heat.hot && cold===this.heat.cold && braked===this.braked) return false;
+    this.heat = { hot, cold };
+    this.braked = braked;
+    return this.set(this.params,[]);
+  }
   #turnCranks(resting, kinetic) {
     const { rig, set } = this.engine;
     if (resting) {
@@ -908,7 +925,8 @@ class LiveEngine {
     this.changed = { number:-1, t:0 };
     this.t = this.stalled ? this.path.end : 0;
   }
-  seek(t) { this.t = Math.min(t,this.path.end); }
+  // An engine that never left rest has no turn to be a part of.
+  seek(t) { this.t = this.stalled && this.path.end<.1 ? this.path.end : Math.min(t,this.path.end); }
   advance(by) { this.seek(this.t+by); }
   frame() {
     const leg = Math.min(3,Math.floor(this.t));
@@ -930,6 +948,26 @@ function torques(p, speeds) {
 // Where an engine runs. For each value across, cool a running engine step by step
 // until it stops: that is the coolest it runs at. Then look for the coolest wall at
 // which the push gets it going from rest. Work is cut up, so that the page stays quick.
+// How many kicks in quick succession start this engine from rest: 1, 2, 3, or 0 if
+// none of these do. Between two kicks there is a fifth of a second.
+function kicksNeeded(p, makeIdeal) {
+  const rpm = p.push || flick;
+  for (const count of [1,2,3]) {
+    const live = new LiveEngine({...p,push:0},makeIdeal);
+    live.kick(rpm);
+    for (let i=1;i<count;++i) { live.run(.2); live.kick(rpm); }
+    // Long enough to tell a wheel that runs down from one that settles.
+    const turns = live.number+400;
+    let before = 0, same = 0;
+    while (!live.stalled && live.number<turns && same<12) {
+      live.run(live.path.seconds);
+      same = Math.abs(live.path.meanRpm-before)<4e-4*before ? same+1 : 0;
+      before = live.path.meanRpm;
+    }
+    if (!live.stalled) return count;
+  }
+  return 0;
+}
 function outcome(engine, y, turns=800) {
   // At its peak the speed stands still for a moment too, so look back a few turns.
   const back = 12, past = [];
@@ -989,7 +1027,7 @@ class RunningMap {
   }
 }
 
-return {flick, settingKeys, engineOf, traced, swings, LiveEngine, torques, RunningMap};
+return {flick, settingKeys, engineOf, bearable, shatters, traced, swings, LiveEngine, torques, kicksNeeded, RunningMap};
 })();
 // labs/kit/define.js
 const module6 = (() => {
@@ -5879,7 +5917,16 @@ function kickArrow(rim, at, part, rpm) {
     <text x="${(a+(a-cx)/out*26).toFixed(1)}" y="${(b+(b-cy)/out*16).toFixed(1)}" fill="${hot}" font-size="18" font-weight="600" text-anchor="middle" stroke="${paper}" stroke-width="4" paint-order="stroke">+${Math.round(rpm)} rpm</text></g>`;
 }
 
-return {runningGear, callout, stageOf, kickArrow};
+// A pad that a hand presses on the rim, with the sparks of its rubbing.
+function brakePad(rim, at, angle, turning) {
+  const arc = (R,from,to) => Array.from({length:9},(_,i) => { const a = from+(to-from)*i/8; return at([R*Math.cos(a),0,R*Math.sin(a)]).map(n => n.toFixed(1)).join(" "); });
+  const from = 1.15, to = 1.85, mid = (from+to)/2, [x,y] = at([(rim+30)*Math.cos(mid),0,(rim+30)*Math.sin(mid)]), [u,v] = at([(rim+13)*Math.cos(mid),0,(rim+13)*Math.sin(mid)]);
+  const sparks = turning ? [0,1,2,3,4].map(i => { const a = from-.08-.11*((i*.37+angle*1.7)%1), R = rim+3+9*((i*.61+angle*2.3)%1), [p,q] = at([R*Math.cos(a),0,R*Math.sin(a)]); return `<circle cx="${p.toFixed(1)}" cy="${q.toFixed(1)}" r="1.8" fill="${hot}"/>`; }).join("") : "";
+  return `<g class="brake-pad" pointer-events="none"><path d="M${x.toFixed(1)} ${y.toFixed(1)}L${u.toFixed(1)} ${v.toFixed(1)}" stroke="${ink}" stroke-width="7" stroke-linecap="round"/>
+    <path d="M${[...arc(rim+2,from,to),...arc(rim+13,from,to).reverse()].join("L")}Z" fill="${hot}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>${sparks}</g>`;
+}
+
+return {runningGear, callout, stageOf, kickArrow, brakePad};
 })();
 // labs/gamma.js
 const module57 = (() => {
@@ -6121,8 +6168,28 @@ const closed = -rod-r-plunger-gap, open = closed+length; // the two ends of a ba
 const bend = closed-tip-16, middle = (front+behind)/2, lamp = closed+12;
 const board = [[bend-14,54],[74,54],[74,-58],[bend-14,-58]];
 const bounds = [...board.map(([x,y]) => [x,y,ground]),...circle([0,0,0],1,rim),[lamp,front,ground]];
-const share = (x,[lo,hi]) => .2+.45*(x-lo)/(hi-lo);
+const share = (x,[lo,hi]) => Math.min(.85,.2+.45*(x-lo)/(hi-lo));
 
+// The hot barrel in pieces, so many seconds after it burst. Each piece starts on the
+// glass, flies out, falls and stays where it lands on the board or the table.
+const noise = (i,k) => { const v = Math.sin(i*127.1+k*311.7)*43758.5453; return v-Math.floor(v); };
+const pieces = Array.from({length:54},(_,i) => {
+  const a = 2*Math.PI*noise(i,1), x = closed+length*(i+noise(i,2))/54, size = 2.5+5.5*noise(i,3), fast = 45+110*noise(i,4);
+  return { at:[x,front+bore*Math.cos(a),bore*Math.sin(a)], go:[70*(noise(i,5)-.5),fast*Math.cos(a),fast*Math.sin(a)+70],
+    turn:12*(noise(i,6)-.5), lean:2*Math.PI*noise(i,7), size, sides:[0,1,2,3].slice(0,3+(i%3===0)).map((k,_,all) => [2*Math.PI*(k+.6*noise(i,8+k))/all.length,size*(.6+.6*noise(i,12+k))]) };
+});
+const pull = 330; // of gravity, in the units of the drawing
+function shards(c, seconds) {
+  const fly = pieces.map(({at:[x,y,z],go:[u,v,w],turn:spin,lean,sides}) => {
+    const lands = (w+Math.sqrt(w*w+2*pull*(z-ground-1)))/pull, t = Math.min(seconds,lands), down = seconds>=lands;
+    const centre = [x+u*t,y+v*t,z+w*t-pull*t*t/2], angle = lean+spin*t;
+    const points = sides.map(([a,R]) => { const p = R*Math.cos(a+angle), q = R*Math.sin(a+angle); return down ? [centre[0]+p,centre[1]+q,ground+1] : [centre[0]+p,centre[1]+q*Math.cos(lean),centre[2]+q*Math.sin(lean)]; });
+    return c.line([...points,points[0]],ink,1.1,soft,'fill-opacity=".45"');
+  }).join("");
+  const [x,y] = c.pt([(closed+open)/2,front,0]), part = Math.min(1,seconds/.35);
+  const flash = part<1 ? `<circle cx="${x}" cy="${y}" r="${(18+70*part).toFixed(1)}" fill="${hot}" fill-opacity="${(.5*(1-part)).toFixed(2)}" stroke="${hot}" stroke-width="3" stroke-opacity="${(1-part).toFixed(2)}"/>` : "";
+  return `<g class="shards" pointer-events="none">${flash}${fly}</g>`;
+}
 function syringeSpace(f) {
   const {path,gas:g} = f, flat = !f.camera;
   const c = scene(f.camera ?? {yaw:0,pitch:90-isoPitch,perspective:false},[-90,0,-20],700,flat ? 0 : -24);
@@ -6133,22 +6200,22 @@ function syringeSpace(f) {
   const bar = (pts,width=7) => line(pts,ink,width*k)+line(pts,wall,(width-3)*k);
 
   // One syringe: the glass barrel with its flange, the plunger and its rod.
-  function syringe(y,travel,angle,tone,alpha,from) {
+  function syringe(y,travel,angle,tone,alpha,from,broken=false) {
     const wrist = -rod-r+2*r*travel, face = wrist-plunger;
     const part = (a,b,R,edge,fill,opacity,near) => barrel([a,y,0],[b,y,0],R,edge,fill,opacity,near);
     const cradle = x => bar([[x,y,ground],[x,y,-bore]],9);
     const body = `<g class="syringe">${cradle(closed+56)}${cradle(open-8)}
       ${part(closed-tip,closed,4,soft,wall,1)}${part(closed-tip,closed,4,tone,tone,alpha)}
-      ${part(closed,face,bore-1,tone,tone,alpha)}
+      ${broken ? "" : part(closed,face,bore-1,tone,tone,alpha)}
       ${part(face,wrist-3,bore-2,ink,wall,1,wall)}${part(face,wrist-3,bore-2,ink,soft,.35)}
-      ${part(closed,open,bore,soft,wall,.16)}${part(open-3,open,bore+6,ink,wall,.9,wall)}
+      ${broken ? "" : part(closed,open,bore,soft,wall,.16)+part(open-3,open,bore+6,ink,wall,.9,wall)}
       ${part(wrist-4,wrist,bore+2,ink,wall,1,wall)}
-      ${repeat(6,i => line([[closed+12+i*12,y,bore],[closed+12+i*12,y+(i%2 ? 3.5 : 6),bore-1]],soft,1.4))}
+      ${broken ? "" : repeat(6,i => line([[closed+12+i*12,y,bore],[closed+12+i*12,y+(i%2 ? 3.5 : 6),bore-1]],soft,1.4))}
       </g>`;
     return {body, link:link([wrist,y,0],Math.PI+angle,y,tone,from)};
   }
   const warm = share(path.hot,syringeLimits.hot), cool = share(625-path.cold,syringeLimits.cold);
-  const hotOne = syringe(front,g.displacer,spin+half,hot,warm,4), coldOne = syringe(behind,g.power,spin-half,cold,cool,back);
+  const hotOne = syringe(front,g.displacer,spin+half,hot,warm,4,f.broken!==undefined), coldOne = syringe(behind,g.power,spin-half,cold,cool,back);
 
   // The tube runs from tip to tip, with the steel wool in its middle.
   const way = [[closed-tip+3,front,0],[bend,front,0],[bend,behind,0],[closed-tip+3,behind,0]];
@@ -6163,7 +6230,7 @@ function syringeSpace(f) {
   const hose = `<g class="transfer-duct">${line(way,ink,9*k)}${line(way,wall,6*k)}
     ${line(way,ink,1.8,"none",`opacity=".7" stroke-dasharray="2 7" stroke-dashoffset="${(-Math.round(g.hotMass*240))}"`)}${wool}${arrows}</g>`;
 
-  const size = .75+.6*(path.hot-syringeLimits.hot[0])/300;
+  const size = Math.min(1.9,.75+.6*(path.hot-syringeLimits.hot[0])/300);
   const burner = `<g class="spirit-lamp">${tube([lamp,front,ground],[lamp,front,ground+17],2,18,13,ink,wall,1)}
     ${line([[lamp,front,ground+17],[lamp,front,ground+23]],ink,4*k)}
     <g class="flame">${line([[-7,0],[-4,11],[0,24],[5,10],[7,0],[-7,0]].map(([x,z]) => [lamp+x,front,ground+23+z*size]),hot,2,hot)}</g></g>`;
@@ -6172,7 +6239,7 @@ function syringeSpace(f) {
   const sides = flat ? "" : edge.map((p,i) => plank([p,edge[(i+1)%4],under[(i+1)%4],under[i]],wall)).join("");
   const base = `<g class="board">${sides}${plank(edge,paper)}<path d="M${edge.map(p => c.pt(p).join(" ")).join("L")}Z" fill="${soft}" opacity=".13"/></g>`;
   const model = `<g class="gamma-engine syringe-engine">${base}${c.order([[[0,behind,0],coldOne.link],[[0,back,0],disc],[[0,standY,0],stand],[[0,0,0],wheel],
-    [[0,front,0],hotOne.link],[[open,behind,0],coldOne.body],[[open,front,0],burner+hotOne.body],[[bend,middle,0],hose]])}${flat ? "" : handle}</g>`;
+    [[0,front,0],hotOne.link],[[open,behind,0],coldOne.body],[[open,front,0],burner+hotOne.body],[[bend,middle,0],hose]])}${flat ? "" : handle}${f.broken===undefined ? "" : shards(c,f.broken)}</g>`;
   const rpm = rpmText(g.rpm,3);
   const notes = callout(c,13,flat ? 66 : 122,"Steel wool",[bend,flat ? b-26 : middle,flat ? 0 : 8],"below")+
     (flat ? callout(c,13,268,"Flame",[lamp-12,front+13,0],"above") : "");
@@ -6184,7 +6251,7 @@ function syringeSpace(f) {
 }
 const syringeStage = frame => stageOf(syringeSpace,{...frame,camera:undefined});
 
-return {syringeSpace, syringeStage};
+return {shards, syringeSpace, syringeStage};
 })();
 // labs/gamma-plot.js
 const module60 = (() => {
@@ -6616,7 +6683,7 @@ function mapChart({ map, params }) {
   const band = list.length>1 ? `${path(top1)}L${list.toReversed().map(c => x(c.value)+" "+low(c)).join("L")}Z` : "";
   const below = list.length>1 ? `${path(low)}L${x(list.at(-1).value)} ${base}L${x(list[0].value)} ${base}Z` : "";
   const column = list.reduce((a,c) => !a || Math.abs(c.value-here)<Math.abs(a.value-here) ? c : a,null);
-  const state = !column || !map.done ? "Working it out…" : hot>=column.start ? "Starts and runs" : hot>=column.keep ? "Runs, but will not start" : "Stops";
+  const state = !column || !map.done ? "Working it out…" : hot>=column.start ? "Starts and runs" : hot>=column.keep ? "Needs a harder kick" : "Stops";
   const some = list.filter(c => c.start<=ceiling), [name] = acrossKeys[map.across];
   const xs = map.across==="lead" ? [60,75,90,105,120] : ticks(map.values.at(-1),4).filter(v => v>=map.values[0]), first = temperatures[0], step = nice((ceiling-first)/5), ys = [];
   for (let T=Math.ceil(first/step)*step;T<=ceiling;T+=step) ys.push(T);
@@ -9206,6 +9273,10 @@ const systems = [
   },
   {
     name: "stirling", tab: "Stirling", title: "Stirling engine", fluid: "Ideal air",
+    // What the lab's page shows when a link asks for nothing else: an engine that two
+    // quick kicks start and one does not. A link with settings starts from the values
+    // below, as older links and slides expect.
+    opens: { drive:"syringes", physics:"real", load:40, push:0 },
     line: "Watch the regenerator store heat as the air cools, then return it on the next heating stroke.",
     phases: ["Expand", "Cool", "Compress", "Heat"], plots: ["pv", "ts", "strokes", "flywheel", "torque", "map"],
     calculate: params => ({gamma:gammaStirling, pancake:pancakeStirling, syringes:syringeStirling}[params.drive] ?? stirlingDrive)(params),

@@ -62,3 +62,12 @@ export function kickArrow(rim, at, part, rpm) {
     <path d="M${line}" fill="none" stroke="${hot}" stroke-width="9" stroke-linecap="round"/>
     <text x="${(a+(a-cx)/out*26).toFixed(1)}" y="${(b+(b-cy)/out*16).toFixed(1)}" fill="${hot}" font-size="18" font-weight="600" text-anchor="middle" stroke="${paper}" stroke-width="4" paint-order="stroke">+${Math.round(rpm)} rpm</text></g>`;
 }
+
+// A pad that a hand presses on the rim, with the sparks of its rubbing.
+export function brakePad(rim, at, angle, turning) {
+  const arc = (R,from,to) => Array.from({length:9},(_,i) => { const a = from+(to-from)*i/8; return at([R*Math.cos(a),0,R*Math.sin(a)]).map(n => n.toFixed(1)).join(" "); });
+  const from = 1.15, to = 1.85, mid = (from+to)/2, [x,y] = at([(rim+30)*Math.cos(mid),0,(rim+30)*Math.sin(mid)]), [u,v] = at([(rim+13)*Math.cos(mid),0,(rim+13)*Math.sin(mid)]);
+  const sparks = turning ? [0,1,2,3,4].map(i => { const a = from-.08-.11*((i*.37+angle*1.7)%1), R = rim+3+9*((i*.61+angle*2.3)%1), [p,q] = at([R*Math.cos(a),0,R*Math.sin(a)]); return `<circle cx="${p.toFixed(1)}" cy="${q.toFixed(1)}" r="1.8" fill="${hot}"/>`; }).join("") : "";
+  return `<g class="brake-pad" pointer-events="none"><path d="M${x.toFixed(1)} ${y.toFixed(1)}L${u.toFixed(1)} ${v.toFixed(1)}" stroke="${ink}" stroke-width="7" stroke-linecap="round"/>
+    <path d="M${[...arc(rim+2,from,to),...arc(rim+13,from,to).reverse()].join("L")}Z" fill="${hot}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>${sparks}</g>`;
+}

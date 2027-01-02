@@ -171,13 +171,15 @@ Try `#four-stroke?cycle=diesel&advance=12&duration=45` and compare it
 with the default diesel settings. Switching fuels loads example values for
 compression, advance and burn duration.
 
-**Stirling** opens with **Gamma crank**. Drag the flywheel and watch both rods.
+**Stirling** opens with **Syringes**, as an engine that runs by itself. It stands still
+until you press **Kick** twice, quickly: at these settings it keeps running, but one kick is not enough.
+Choose **Gamma crank** and **Ideal**, drag the flywheel and watch both rods.
 Select **Motion** and vary the crank lead to compare the strokes. Try
-`#stirling?drive=gamma&plot=strokes&lead=90`. Select **Speed** and increase
+`#stirling?drive=gamma&physics=ideal&plot=strokes&lead=90`. Select **Speed** and increase
 the inertia to see the speed swing shrink. For the ideal four-step cycle
 choose **Ideal cams** (`drive=wheel`) or **Pistons only** (`drive=pistons`).
 **Pancake** is a flat gamma engine that runs on a small difference in
-temperature. Try `#stirling?drive=pancake&warm=330` and lower the hot plate
+temperature. Try `#stirling?drive=pancake&physics=ideal&warm=330` and lower the hot plate
 towards the cold one. The loop shrinks with the difference.
 The speed beside **Repeat** has ½×, 1×, 2× and 10×, and takes any number up to
 216 in its box. That is the real speed of the engine. With **Real** chosen, 1× is real time
@@ -187,9 +189,11 @@ engine that runs by itself. Heat takes time to reach the air, and friction and a
 generator hold the wheel back, so the speed follows and the engine can stop.
 **Time** draws its speed, and any reading that you press, against the time since
 the push, and counts the turns along the top. **Map** shows where it starts, where it only keeps running and where it stops.
+Hold **Brake**, **Add heat** or **Remove heat** beside the settings to press a pad on the wheel,
+heat the hot wall or chill the cold one. Glass can only take so much.
 Try `#stirling?drive=syringes&physics=real&plot=map&view=plot`.
 **Syringes** is the engine that students build from two glass syringes. Try
-`#stirling?drive=syringes&flame=650`.
+`#stirling?drive=syringes&physics=ideal&flame=650`.
 
 The gamma flywheel still turns the crank when you drag its rim with
 **Rotate** enabled. Drag away from the wheel to move the camera.

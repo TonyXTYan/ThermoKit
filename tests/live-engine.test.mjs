@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { prepare, held, revolve, atRest, resistance, rigs } from "../js/engine-dynamics.js";
-import { LiveEngine, RunningMap, torques, traced } from "../js/live-engine.js";
+import { LiveEngine, RunningMap, torques, traced, kicksNeeded, bearable, shatters } from "../js/live-engine.js";
 import { timeChart, curvesOf, traces, meetings, mapPlan, acrossKeys, settingsAt, mapChart } from "../labs/live-plots.js";
 import { gammaStirling } from "../js/gamma.js";
 import { pancakeStirling } from "../js/pancake.js";
@@ -151,6 +151,7 @@ test("no change of settings breaks a running engine", () => {
       const key = i%4 ? keys[Math.floor(random()*keys.length)] : "lead", { min, max } = lab.params[key];
       run.set({[key]:random()<.3 ? (random()<.5 ? min : max) : min+random()*(max-min)});
       const engine = run.frame.live, next = random();
+      if (next>.8) engine.touch({hot:random()*1e3,cold:-random()*200,braked:random()<.3}); else if (next>.7) engine.touch({hot:0,cold:0,braked:false});
       if (next<.15) engine.kick(); else if (next<.2) engine.stop(); else engine.run(.3*random());
       run.seek(engine.t);
       for (const t of [0,engine.t,4]) for (const [name,value] of Object.entries(engine.path.at(t)))
@@ -271,6 +272,77 @@ test("the power cylinder's arrow follows the air in it", () => {
     }
     assert.ok(early>0,`${physics} ${drive}`);
   }
+});
+
+test("the lab opens with an engine that two quick kicks start and one does not", () => {
+  const run = new Run(lab,lab.opens), { live } = run.frame, kick = count => { live.stop(); for (let i=0;i<count;++i) { if (i) live.run(.25); live.kick(); } live.run(20); return !live.stalled; };
+  assert.ok(live.stalled);
+  assert.equal(kicksNeeded(run.params,live.ideal),2);
+  assert.equal(kick(1),false);
+  assert.equal(kick(2),true);
+  // It is in the part of the map where the engine only keeps running.
+  const map = new RunningMap(run.params,"load",[30,40,50],[500,550,600]);
+  map.work(1e5);
+  assert.ok(map.columns[1].keep<550 && map.columns[1].start>550);
+  // The other engines run from there too, by what the hint says.
+  for (const drive of ["gamma","pancake"]) {
+    const other = new Run(lab,{...lab.opens,drive}), count = kicksNeeded(other.params,other.frame.live.ideal);
+    assert.equal(count,1);
+    other.frame.live.kick();
+    other.frame.live.run(40);
+    assert.equal(other.frame.live.stalled,false);
+  }
+  assert.equal(kicksNeeded({...run.params,flame:420},live.ideal),0);
+});
+
+test("a brake stops the wheel and its work is friction", () => {
+  for (const drive of drives) {
+    const engine = live(drive);
+    engine.settle();
+    const { friction } = engine.path.budget, rpm = engine.path.meanRpm;
+    engine.touch({braked:true});
+    engine.run(.3);
+    assert.ok(engine.path.budget.friction>1.5*friction);
+    assert.ok(engine.frame().gas.rpm<rpm);
+    engine.run(6);
+    assert.ok(engine.stalled,drive);
+    engine.touch({braked:false});
+    engine.kick(200);
+    engine.run(20);
+    assert.ok(!engine.stalled);
+    close(engine.path.budget.friction,friction,.05);
+  }
+});
+
+test("heat and ice from a hand change the walls, within limits, and go again", () => {
+  for (const drive of drives) {
+    const engine = live(drive), [most,least] = bearable[drive];
+    engine.settle();
+    const { hot, cold, meanRpm } = engine.path;
+    engine.touch({hot:40,cold:-20});
+    engine.run(4);
+    assert.equal(engine.path.hot,hot+40);
+    assert.equal(engine.path.cold,cold-20);
+    assert.ok(engine.path.meanRpm>meanRpm);
+    engine.touch({hot:1e5,cold:-1e5});
+    engine.run(3);
+    assert.equal(engine.path.hot,most);
+    assert.equal(engine.path.cold,least);
+    const { hotT, coldT, P } = engine.frame().gas;
+    assert.ok([hotT,coldT,P].every(v => Number.isFinite(v) && v>0));
+    engine.touch({hot:0,cold:0});
+    engine.settle();
+    close(engine.path.meanRpm,meanRpm,.03);
+  }
+  // Only the glass gets hot enough to burst.
+  assert.ok(bearable.syringes[0]>=shatters);
+});
+
+test("the syringe bursts into pieces that end on the ground", () => {
+  const engine = live("syringes"), frame = {...engine.frame(),depth:true}, draw = broken => lab.pictures.stage({...frame,broken});
+  assert.doesNotMatch(draw(undefined),/shards/);
+  for (const t of [0,.1,.5,9]) { assert.match(draw(t),/class="shards"/); assert.doesNotMatch(draw(t),/NaN|undefined/); }
+  assert.equal(draw(8),draw(9));
 });
 
 test("the turns keep their count as the time goes on through a change", () => {

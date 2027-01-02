@@ -93,6 +93,10 @@ runs at every setting. **Real** replaces that with what stops real engines. The
 [model](../js/engine-dynamics.js) follows the pressure, the air and its
 temperature in both spaces, the regenerator and the wheel through each turn.
 
+- **Hands.** Add heat and Remove heat move the wall temperatures themselves while they are
+  held, and the walls go back with a time constant of 5 s. Brake adds a constant torque to the
+  friction. The glass syringe bursts at 1273 K, which is for fun: real borosilicate glass softens
+  at a lower temperature.
 - **Heat transfer.** Each wall gives `h A (T_wall − T_air)`. The areas come from the
   drawing. Work per turn falls as the speed rises.
 - **Regenerator.** It has a straight profile between two ends whose temperatures

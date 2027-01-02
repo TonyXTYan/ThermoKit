@@ -26,11 +26,11 @@ import { guide, credits } from "./guide.js";
 import { cameraState, projectionCamera, room, rpmText } from "./space.js";
 import { cranked, tabletop } from "../js/gamma.js";
 import { spatial } from "./spatial.js";
-import { annotate, labelModes, labelSet, frameOf } from "./annotate.js";
+import { annotate, labelModes, labelSet, labelsAtFirst, frameOf } from "./annotate.js";
 import { explain } from "./help.js";
 import { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } from "./keep.js";
-import { kickArrow } from "./running-gear.js";
-import { RunningMap, settingKeys, flick } from "../js/live-engine.js";
+import { kickArrow, brakePad } from "./running-gear.js";
+import { RunningMap, settingKeys, flick, kicksNeeded, shatters } from "../js/live-engine.js";
 import { acrossKeys, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } from "./live-plots.js";
 
 const $ = selector => document.querySelector(selector);
@@ -61,9 +61,10 @@ const stage = $("#stage");
 const modal = $("#details");
 const gallery = $("#gallery");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-let depth = true, camera, scene, labelling = "parts"; // what is written on the engines
+let depth = true, camera, scene, labelling = null; // what is written on the engines
 // Where the real engine runs: what the map has along its bottom, and the map itself.
 const withinSeconds = value => Number.isFinite(value) && value>0 ? Math.min(3600,Math.max(.1,value)) : null;
+let labelled = null;
 let shown = ["speed","electric"], span = "recent", seconds = 10, pointer = null, across = "load", map = null, mapKey = "", mapping = 0;
 // The ideal engine is shown 216 times slower than it would turn, and its speeds
 // count from there. The real one keeps its own time, so 1× is as fast as life.
@@ -194,6 +195,7 @@ function openLab() {
   run?.close();
   const seed = demo.stats ? (options.has("seed") ? Number(options.get("seed")) >>> 0 : 42) : null;
   run = galleryRun(demo, {}, {seed});
+  if (demo.opens && !Object.keys(demo.params).some(key => options.has(key))) run.set(demo.opens);
   // Apply temperature bounds after the gas model, amount and process.
   const temperatures = {};
   for (const key of Object.keys(demo.params)) {
@@ -216,6 +218,8 @@ function openLab() {
       ? cameraState(options.get("yaw"), options.get("pitch"), perspective, free) : undefined;
   }
   if (options.has("labels")) labelling = options.get("labels");
+  else if (labelled !== demo.name) labelling = labelsAtFirst(demo.name);
+  labelled = demo.name;
   const curves = Object.keys(traces).filter(key => options.get("curves")?.split(",").includes(key));
   if (curves.length) shown = curves;
   if (Object.hasOwn(windows,options.get("span") ?? "")) span = options.get("span");
@@ -374,7 +378,9 @@ function controls() {
     const field = p.kind === "choice" ?
       `<select id="${key}">${p.options.map(([v, title]) => `<option value="${v}">${title}</option>`).join("")}</select>` :
       `<input id="${key}" type="range" min="${p.min}" max="${p.max}" step="${p.step}">`;
-    const kick = key === "push" ? `<button id="kick" type="button" title="Flick the wheel, which adds 60 rpm at any time">Kick</button>` : "";
+    const held = { friction:["brake-on","Brake","Hold to press a pad on the wheel"], hotFilm:["flame-on","Add heat","Hold to heat the hot side further. Careful with glass"], coldFilm:["ice-on","Remove heat","Hold to chill the cold side further"] }[key];
+    const kick = key === "push" ? `<button id="kick" type="button" title="Flick the wheel, which adds 60 rpm at any time">Kick</button>`
+      : held && demo.name === "stirling" ? `<button id="${held[0]}" type="button" data-hold title="${held[2]}">${held[1]}</button>` : "";
     return `<div class="control" id="${key}-control"${demo.name === "stirling" ? ` data-help="${key}"` : ""}><div><label for="${key}">${p.label}</label><output for="${key}"></output></div>${kick ? `<div class="with-button">${field}${kick}</div>` : field}</div>`;
   }).join("");
   if (!hasGas()) return sync();
@@ -456,7 +462,7 @@ function syncControls() {
     $("#switch").hidden = gamma;
     const real = !!run.frame.live;
     $("#strokes-view").hidden = !gamma || real;
-    $("#torque-view").hidden = $("#map-view").hidden = $("#push-wheel").hidden = $("#settle").hidden = !real;
+    $("#torque-view").hidden = $("#map-view").hidden = $("#kicker").hidden = $("#stop-wheel").hidden = $("#settle").hidden = !real;
     $("#loop").hidden = real;
     showSpeed();
     $("#physics-choice").hidden = !gamma;
@@ -919,7 +925,7 @@ function drawStage(f) {
   const viewCamera = projectionCamera(projectedView, demo === temperature ? undefined : camera);
   stage.dataset.view = viewCamera?.perspective ? "3d" : projectedView ? "depth" : "flat";
   let spots, at;
-  const frame = { ...f, params:run.params, plot, depth:projectedView, camera:viewCamera, front: !projectedView,
+  const frame = { ...f, params:run.params, plot, broken:f.live ? brokenFor(f.live) : undefined, depth:projectedView, camera:viewCamera, front: !projectedView,
     light:stage.dataset.theme==="light", flights, report:(points,place) => { spots = points; at = place; } };
   const movable = stage.classList.contains("free");
   const projected = frame.camera && spatial(demo,frame,movable);
@@ -927,7 +933,8 @@ function drawStage(f) {
   const drawing = projected?.svg ?? demo.pictures.stage(frame,movable);
   fitNotes();
   const part = f.live && kicked ? (performance.now()-kicked.at)/kickTime : 1;
-  stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at)+(part<1 && spots?.rim ? kickArrow(spots.rim,at,part,kicked.rpm) : "");
+  stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at)+(part<1 && spots?.rim ? kickArrow(spots.rim,at,part,kicked.rpm) : "")
+    +(f.live?.braked && spots?.rim ? brakePad(spots.rim,at,f.gas.angle,!standing(f.live)) : "");
 }
 
 function render() {
@@ -1021,8 +1028,70 @@ function stoodFor(live) {
 // The arrow of a kick shows for a moment. A wheel that stands waits for it to land.
 const kickTime = 1100, landing = 300;
 let kicked = null;
+// The buttons that work for as long as they are held: a brake, a flame and ice. A tap
+// counts as a quarter of a second. The walls go back to their settings afterwards.
+const holding = new Map(), rates = { gamma:[300,60], pancake:[60,40], syringes:[240,60] }; // K a second
+let broken = null;
+const brokenFor = live => broken?.live === live ? (reduced.matches ? 9 : (performance.now()-broken.at)/1000) : undefined;
+function useHands(elapsed, now) {
+  const { live } = run.frame;
+  if (!live) return holding.clear();
+  for (const [id,it] of holding) if (it.ends && now>it.ends) holding.delete(id);
+  const [warm,chill] = rates[run.params.drive], { hot, cold } = live.heat, back = Math.exp(-elapsed/5);
+  // Less than a degree a picture would be lost in rounding, so keep the exact amount here.
+  if (hands.live !== live) Object.assign(hands,{ live, hot:0, cold:0 });
+  hands.hot = holding.has("flame-on") ? hands.hot+warm*elapsed : hands.hot*back;
+  hands.cold = holding.has("ice-on") ? hands.cold-chill*elapsed : hands.cold*back;
+  if (Math.abs(hands.hot)<.5) hands.hot = 0;
+  if (Math.abs(hands.cold)<.5) hands.cold = 0;
+  const gone = broken?.live === live;
+  const changed = live.touch({ hot:gone ? 0 : hands.hot, cold:gone ? 0 : hands.cold, braked:holding.has("brake-on") });
+  hands.hot = Math.min(hands.hot,live.heat.hot+1);
+  hands.cold = Math.max(hands.cold,live.heat.cold-1);
+  if (changed) run.seek(live.t);
+  if (run.params.drive === "syringes" && live.engine.set.hot >= shatters && !gone) {
+    broken = { live, at:now };
+    holding.clear();
+    live.stop();
+    run.seek(live.t);
+    playing = false;
+    playback();
+    return true;
+  }
+  return changed || brokenFor(live) < 2.5;
+}
+const hands = { live:null, hot:0, cold:0 };
+const release = id => { const it = holding.get(id); if (it && !it.ends) it.ends = Math.max(performance.now(),it.began+250); };
+$("#controls").addEventListener("pointerdown",event => {
+  const button = event.target.closest("[data-hold]");
+  if (!button || event.button) return;
+  hideTip();
+  button.setPointerCapture(event.pointerId);
+  holding.set(button.id,{ began:performance.now() });
+});
+for (const name of ["pointerup","pointercancel","lostpointercapture"]) $("#controls").addEventListener(name,event => { if (event.target.id) release(event.target.id); });
+$("#controls").addEventListener("contextmenu",event => { if (event.target.closest("[data-hold]")) event.preventDefault(); });
+$("#controls").addEventListener("keydown",event => {
+  const button = event.target.closest("[data-hold]");
+  if (!button || ![" ","Enter"].includes(event.key)) return;
+  event.preventDefault();
+  if (!holding.has(button.id) || holding.get(button.id).ends) holding.set(button.id,{ began:performance.now() });
+});
+$("#controls").addEventListener("keyup",event => release(event.target.id));
+$("#controls").addEventListener("focusout",event => release(event.target.id));
+window.addEventListener("blur",() => { for (const id of holding.keys()) release(id); });
 function kickWheel() {
   const { live } = run.frame;
+  if (broken?.live === live) {
+    // A new syringe first. The next press kicks.
+    broken = null;
+    Object.assign(hands,{ hot:0, cold:0 });
+    live.push();
+    run.seek(live.t);
+    playing = !live.stalled;
+    playback();
+    return render();
+  }
   kicked = { at:performance.now(), rpm:run.params.push || flick, still:standing(live) };
   live.kick();
   run.seek(live.t);
@@ -1030,20 +1099,37 @@ function kickWheel() {
   playback();
   render();
 }
-function wheelButton() {
-  const { live } = run.frame, button = $("#push-wheel");
-  if (!live) return;
-  const still = standing(live), name = still ? "Kick" : "Stop";
-  if (button.textContent !== name) {
-    button.textContent = name;
-    button.title = still ? "Flick the wheel to start it, at 60 rpm" : "Hold the wheel until it stands still";
+// What to do with an engine that stands: how many kicks it takes, if any will do.
+let hinted = { key:"", words:"" }, unhinted = false;
+function kickWords() {
+  if (broken?.live === run.frame.live) return "The hot syringe shattered at 1000 °C. Fit a new one.";
+  const p = run.params, key = JSON.stringify(p);
+  if (hinted.key !== key) {
+    const count = kicksNeeded(p,run.frame.live.ideal);
+    hinted = { key, words:count === 1 ? "Press Kick to start the engine." : count === 2 ? "Press Kick twice, quickly, to start the engine." : count === 3 ? "Press Kick three times, quickly, to start the engine."
+      : "It will not keep running like this. Try more heat or less load." };
   }
+  return hinted.words;
 }
-$("#push-wheel").onclick = () => {
-  const { live } = run.frame;
-  if (standing(live)) return kickWheel();
-  live.stop();
-  run.seek(live.t);
+function wheelButton() {
+  const { live } = run.frame, hint = $("#kick-hint");
+  if (!live) return;
+  const still = standing(live), stood = stoodFor(live), name = broken?.live === live ? "New syringe" : "Kick";
+  if ($("#push-wheel").textContent !== name) $("#push-wheel").textContent = name;
+  $("#stop-wheel").disabled = $("#settle").disabled = still;
+  // Wait a moment, so that it does not flash up between two kicks or while a slider moves.
+  const show = still && !unhinted && stood > .4 && !(kicked && performance.now()-kicked.at < 700) && performance.now()-moved > 400;
+  if (show) { const words = kickWords(); if (hint.firstChild.textContent !== words) hint.firstChild.textContent = words; }
+  if (hint.hidden === show) hint.hidden = !show;
+  if (still && !show && !unhinted) { clearTimeout(waiting); waiting = setTimeout(wheelButton,200); }
+}
+let waiting = 0, moved = 0;
+$("#settings").addEventListener("input",() => { moved = performance.now(); });
+$("#kick-hint button").onclick = () => { unhinted = true; $("#kick-hint").hidden = true; };
+$("#push-wheel").onclick = kickWheel;
+$("#stop-wheel").onclick = () => {
+  run.frame.live.stop();
+  run.seek(run.frame.live.t);
   playing = false;
   playback();
   render();
@@ -1225,7 +1311,7 @@ $("#reset").onclick = () => {
   run.close();
   panels.clear();
   if (!demo.stats && demo !== temperature && camera) camera = cameraState(0,0,camera.perspective,camera.free);
-  run = demo.stats ? galleryRun(demo, {}, {seed:42}) : galleryRun(run.demo, { dim: run.params.dim, model: run.params.model, colour: run.params.colour });
+  run = demo.stats ? galleryRun(demo, {}, {seed:42}) : galleryRun(run.demo, run.demo.opens ?? { dim: run.params.dim, model: run.params.model, colour: run.params.colour });
   if (demo === gas) run.seek(1);
   newSample();
   playing = false;
@@ -1450,6 +1536,8 @@ function showTip(control) {
 }
 const settings = $("#settings"), controlAt = event => event.target.closest?.("[data-help]");
 settings.addEventListener("pointerover",event => {
+  // A button to hold shows what it does in the picture, so leave that in sight.
+  if (event.target.closest("[data-hold],#kick")) return hideTip();
   const control = event.pointerType === "mouse" && controlAt(event);
   if (!control || control === tipFor) return;
   clearTimeout(tipTimer);
@@ -1612,7 +1700,7 @@ function viewParams() {
     for (const [key,value] of Object.entries(run.frame.snapshot)) params.set(key,value);
   }
   if (!demo.stats && demo !== temperature) params.set("depth", camera?.perspective ? "3d" : depth ? "on" : "flat");
-  if (labelModes(demo.name).length && labelling !== "parts") params.set("labels", labelling);
+  if (labelModes(demo.name).length && labelling !== labelsAtFirst(demo.name)) params.set("labels", labelling);
   if (!demo.stats && demo !== temperature && camera) {
     params.set("rotate",camera.free?"on":"off");
     params.set("yaw", camera.yaw);
@@ -1790,6 +1878,8 @@ function tick(now) {
         traversals += step / travelHeight(run.frame);
         changed = refresh(run.frame.gas, distance, traversals, elapsed);
       }
+      const touched = useHands(elapsed,now);
+      if (touched && !playing) render();
       if (playing && hasPath() && !brush.holding(run)) {
         const previous = run.t;
         const passed = elapsed * paceOf();

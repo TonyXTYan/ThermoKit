@@ -9,6 +9,8 @@ const streams = ["combustion","ramjet","staged-combustion","vortex"]; // no cyli
 export const labelModes = lab => (cylinders.includes(lab) ? ["parts","volumes","energy"] :
   loops.includes(lab) ? ["parts","energy"] : streams.includes(lab) ? ["parts"] : []).map(key => [key,names[key]]);
 // Several can show together. The choice is text like "parts,energy", or "off".
+// The Stirling engines open with every label, the others with their parts.
+export const labelsAtFirst = lab => lab === "stirling" ? labelModes(lab).map(([key]) => key).join() : "parts";
 export function labelSet(lab, wanted = "parts") {
   const has = labelModes(lab).map(([key]) => key), asked = String(wanted).split(",");
   const found = has.filter(key => asked.includes(key));

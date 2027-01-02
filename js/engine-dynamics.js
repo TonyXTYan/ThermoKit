@@ -55,13 +55,14 @@ export function geometry(rig, lead, theta) {
 // s = r/(r + load), its torque is k²ω s/r, and a share 1 − s of the power reaches
 // the load. Only k²/r matters. It is set so that a short circuit at the rated
 // speed would take the torque `grip`, in N·m.
+// `brake` is the torque of a pad that a hand presses on the rim.
 export const machines = {
-  gamma:{ grip:6, friction:.5, film:120 }, pancake:{ grip:4e-3, friction:1e-3, film:10 }, syringes:{ grip:2e-2, friction:3.5e-3, film:60 },
+  gamma:{ grip:6, friction:.5, film:120, brake:12 }, pancake:{ grip:4e-3, friction:1e-3, film:10, brake:.014 }, syringes:{ grip:2e-2, friction:3.5e-3, film:60, brake:.05 },
 };
 export const sticking = 1.5, sliding = .15; // the extra at rest, and the share of the rated speed over which it goes
-export function resistance(rig, { friction, grip, load }, omega) {
+export function resistance(rig, { friction, grip, load, brake=0, braked=false }, omega) {
   const u = omega/(rig.rated*turn/60), s = load/100;
-  return { friction:friction*(.7+.3*u+sticking*Math.exp(-u/sliding)), electric:grip*u*s*(1-s), coil:grip*u*s*s };
+  return { friction:friction*(.7+.3*u+sticking*Math.exp(-u/sliding))+(braked ? brake : 0), electric:grip*u*s*(1-s), coil:grip*u*s*s };
 }
 
 export const least = 1.2; // rad/s. A wheel slower than this stops

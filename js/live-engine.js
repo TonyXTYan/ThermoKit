@@ -66,6 +66,9 @@ function pathOf(engine, rows, stopped, number, ideal, kicked) {
 }
 
 // Whether a state can be that of an engine: finite, with air in both spaces.
+// The hottest and the coldest that hands can make the walls, in K.
+export const bearable = { gamma:[2000,120], pancake:[700,120], syringes:[1280,120] };
+export const shatters = 1273; // K, where the glass of a syringe gives up in this lab
 const sound = y => y.every(Number.isFinite) && y[col.P]>0 && y[col.hotAir]>0 && y[col.coldAir]>0;
 
 export const traced = ["seconds","speed","heatIn","heatOut","work","friction","coil","electric","wheel","efficiency"];
@@ -104,6 +107,8 @@ export class LiveEngine {
     this.t = 0;
     this.end = 4;
     this.params = params;
+    this.heat = { hot:0, cold:0 }; // what hands have added to the walls, in K
+    this.braked = false;
     this.push();
   }
   get path() { return this.turn.path; }
@@ -128,6 +133,7 @@ export class LiveEngine {
     this.params = params;
     this.engine = engineOf(params);
     this.engine.drive = params.drive;
+    Object.assign(this.engine.set,{ hot:this.engine.set.hot+this.heat.hot, cold:this.engine.set.cold+this.heat.cold, braked:this.braked });
     this.reference = this.ideal(params);
   }
   // Where the engine is now: the sample, those before it and its state.
@@ -202,6 +208,16 @@ export class LiveEngine {
   // Another lead moves the pistons at once. The air keeps its temperatures and spreads
   // out between the two spaces at one pressure, and the turn is worked out again from
   // its start, since its earlier part belongs to the old lead.
+  // A flame or ice held to a wall, and a pad on the rim. The engine goes on from there.
+  touch({ hot=this.heat.hot, cold=this.heat.cold, braked=this.braked }) {
+    const [most,least] = bearable[this.params.drive], [hotKey,coldKey] = keys[this.params.drive];
+    hot = Math.round(Math.min(most-this.params[hotKey],Math.max(0,hot)));
+    cold = Math.round(Math.max(least-this.params[coldKey],Math.min(0,cold)));
+    if (hot===this.heat.hot && cold===this.heat.cold && braked===this.braked) return false;
+    this.heat = { hot, cold };
+    this.braked = braked;
+    return this.set(this.params,[]);
+  }
   #turnCranks(resting, kinetic) {
     const { rig, set } = this.engine;
     if (resting) {
@@ -297,7 +313,8 @@ export class LiveEngine {
     this.changed = { number:-1, t:0 };
     this.t = this.stalled ? this.path.end : 0;
   }
-  seek(t) { this.t = Math.min(t,this.path.end); }
+  // An engine that never left rest has no turn to be a part of.
+  seek(t) { this.t = this.stalled && this.path.end<.1 ? this.path.end : Math.min(t,this.path.end); }
   advance(by) { this.seek(this.t+by); }
   frame() {
     const leg = Math.min(3,Math.floor(this.t));
@@ -319,6 +336,26 @@ export function torques(p, speeds) {
 // Where an engine runs. For each value across, cool a running engine step by step
 // until it stops: that is the coolest it runs at. Then look for the coolest wall at
 // which the push gets it going from rest. Work is cut up, so that the page stays quick.
+// How many kicks in quick succession start this engine from rest: 1, 2, 3, or 0 if
+// none of these do. Between two kicks there is a fifth of a second.
+export function kicksNeeded(p, makeIdeal) {
+  const rpm = p.push || flick;
+  for (const count of [1,2,3]) {
+    const live = new LiveEngine({...p,push:0},makeIdeal);
+    live.kick(rpm);
+    for (let i=1;i<count;++i) { live.run(.2); live.kick(rpm); }
+    // Long enough to tell a wheel that runs down from one that settles.
+    const turns = live.number+400;
+    let before = 0, same = 0;
+    while (!live.stalled && live.number<turns && same<12) {
+      live.run(live.path.seconds);
+      same = Math.abs(live.path.meanRpm-before)<4e-4*before ? same+1 : 0;
+      before = live.path.meanRpm;
+    }
+    if (!live.stalled) return count;
+  }
+  return 0;
+}
 function outcome(engine, y, turns=800) {
   // At its peak the speed stands still for a moment too, so look back a few turns.
   const back = 12, past = [];

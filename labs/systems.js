@@ -57,6 +57,10 @@ export const systems = [
   },
   {
     name: "stirling", tab: "Stirling", title: "Stirling engine", fluid: "Ideal air",
+    // What the lab's page shows when a link asks for nothing else: an engine that two
+    // quick kicks start and one does not. A link with settings starts from the values
+    // below, as older links and slides expect.
+    opens: { drive:"syringes", physics:"real", load:40, push:0 },
     line: "Watch the regenerator store heat as the air cools, then return it on the next heating stroke.",
     phases: ["Expand", "Cool", "Compress", "Heat"], plots: ["pv", "ts", "strokes", "flywheel", "torque", "map"],
     calculate: params => ({gamma:gammaStirling, pancake:pancakeStirling, syringes:syringeStirling}[params.drive] ?? stirlingDrive)(params),
