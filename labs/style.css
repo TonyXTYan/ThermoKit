@@ -40,7 +40,10 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 @media(pointer:coarse) { #touch :is(button,select) { min-height:40px } }
 #cloud { position:absolute; pointer-events:none }
 #cloud[hidden],main:not(.stats) #cloud { display:none }
-#heat-controls { display:flex; gap:8px; flex:none }
+#heat-controls { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; flex:none }
+#heat-controls :is(#lighter,#heavier) { --bath:var(--ink); padding-inline:12px }
+#stage.pressed { outline:none }
+@media(max-width:560px) { #heat-controls:has(#lighter:not([hidden])) { display:grid; grid-template-columns:auto auto } }
 #heat-controls button {
   min-height:44px; padding:1px 10px 1px 5px; gap:3px;
   touch-action:none; user-select:none; -webkit-touch-callout:none
@@ -80,6 +83,7 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 #legend .stops { width:13px; height:11px; background:var(--trough); border:1px solid var(--edge) }
 #legend .grey { border-color:var(--soft) }
 #legend .alternate { border-top:2px dashed var(--blue) }
+#legend .dotted { border-top:2px dotted var(--soft) }
 .transport { display:grid; gap:12px; align-self:center; width:min(100%,720px) }
 .buttons,#timeline,.panelhead,.balance { display:flex; align-items:center; gap:8px }
 .buttons { flex-wrap:wrap }

@@ -1,5 +1,6 @@
 // What each tool, material and setting does, for whoever points at it. Temperatures and limits come from the data that the model uses, so they can't drift apart.
-import { COAL, COPPER, DRYICE, ETHANOL, GLASS, H2, IRON, LEAD, NITROGEN, SPIRIT, STONE, WATER, gases, matter } from "../../js/joule-data.js";
+import { CELL } from "../../js/joule-chemistry.js";
+import { COAL, COPPER, DRYICE, ETHANOL, GLASS, H2, IRON, LEAD, MAGNESIUM, METHANE, NITROGEN, SPIRIT, STONE, WATER, gases, matter } from "../../js/joule-data.js";
 import { INKS } from "./hands.js";
 
 const C = (T, step = 1) => `${Math.round((T - 273.15) / step) * step} °C`.replace("-", "−"), at = (ink) => `${INKS.find(([id]) => id === ink)[3].toFixed(0)} °C`.replace("-", "−");
@@ -13,6 +14,7 @@ export const TOOL_WORDS = {
   suck: ["Pumps gas out, down to a twentieth of an atmosphere.", "Water boils at room temperature when enough of it is gone."],
   t: ["Put it on a square to follow its temperature in the graph.", "Drag it to move it. Drop it outside the box to take it away."],
   erase: ["Rubs out what is under it and leaves air. A press on a sensor takes that away.", "Undo brings it back."],
+  fire: ["Holds a burner’s flame there for as long as you press. It lights what can burn.", "Rockets and fuses need only a touch."],
   p: ["Put it in gas or in still liquid to follow the pressure.", "In a solid it reads nothing."],
 };
 /** The materials, in the same way. */
@@ -38,15 +40,24 @@ export const INK_WORDS = {
   hydrogen: [`A very light gas. Catches fire at about ${C(gases[H2].ignites, 5)}, and burns to water.`, "It fills only squares that are free."],
   plate: ["Heats or cools what stands on it, with the power that the Hot plate slider sets."],
   wall: ["Lets nothing through, heat included."],
+  rocket: ["Climbs when it is lit, and bursts into stars. Each has a colour of its own.", "It brings its own oxygen, so it needs no air."],
+  star: ["A grain that burns with a coloured flame, in one of five colours, and needs no air.", "Metal salts make the colours in real ones."],
+  powder: ["Burns in a flash, and needs no air for it. Shut in, its gas builds up a lot of pressure."],
+  fuse: ["Burns along its length and lights what it touches. Draw a line of it, and light one end with Fire."],
+  methane: [`The gas of a cooker, lighter than air. Catches fire at about ${C(gases[METHANE].ignites, 10)}.`, "It fills only squares that are free."],
+  magnesium: [`A metal that burns with a bright white flame from about ${C(matter[MAGNESIUM].ignites, 10)}, and leaves white smoke.`],
+  cathode: ["The minus side of a battery. In water, hydrogen comes off it.", "It needs an Electrode + in the same water."],
+  anode: ["The plus side of a battery. In water, oxygen comes off it, half as much as hydrogen."],
 };
 /** The settings, by what stands beside them. */
 export const SETTING_WORDS = {
-  Shape: ["What the brush reaches: a circle, a rectangle, or all of one kind that hangs together with the square you press.", "It works for materials, the eraser, heat and air. The outline in the picture shows it before you press."],
-  Brush: ["How wide the brush is. Materials, heat and air each keep a size of their own."],
+  Shape: ["What the brush reaches: a circle, a rectangle, or all of one kind that hangs together with the square you press.", "It works for materials, the eraser, heat, air and fire. The outline in the picture shows it before you press."],
+  Brush: ["How wide the brush is. Materials, heat, air and fire each keep a size of their own."],
   Height: ["How high the rectangle is."],
   Strength: ["How much the brush gives or takes in a second, shared out over all that is under it."],
   "Heat clock": ["How much faster heat moves than things fall. At 1× both are to scale, and a kettle takes as long as in a kitchen.", "It slows down by itself while much steam forms."],
   "Hot plate": ["The power of all hot plates and heaters in the box. Below zero they cool."],
+  Voltage: [`What the battery puts between the electrodes. Water comes apart from about ${CELL.least.toFixed(1)} volts on, and more volts drive more current.`, "The water counts as thin lye, since pure water hardly conducts."],
   "Weight on the lid": ["How hard the lid presses, on top of the air outside. Water under more weight boils at a higher temperature."],
   Edge: ["What the edge of the box lets through: air and heat, nothing at all, or heat alone. Entropy can only grow in the one that lets nothing through."],
   Look: ["Colours and paper of the picture. What happens in the box stays the same."],

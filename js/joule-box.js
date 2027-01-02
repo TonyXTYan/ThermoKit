@@ -18,8 +18,9 @@
 // flowing, and slow down where much vapour forms at once (#pacing).
 
 import { kernelFor } from "./joule-kernel.js";
-import { R, T_REF, SIGMA, ATM, AIR, N2, O2, STEAM, CO2, WOODGAS, gases, fires, matter, NONE, WALL, WATER, SAND, WOOD, COAL, PLATE, GLASS, SHARDS, LID, vapourPressure } from "./joule-data.js";
+import { R, T_REF, SIGMA, ATM, AIR, N2, O2, STEAM, CO2, WOODGAS, MAGNESIA, WHITE, gases, fires, matter, NONE, WALL, WATER, SAND, WOOD, COAL, PLATE, GLASS, SHARDS, LID, vapourPressure } from "./joule-data.js";
 import { blend, capacity, dissolve, soak } from "./joule-bed.js";
+import { bang, current, seethe } from "./joule-chemistry.js";
 
 export const G = 9.80665;
 const K = gases.length, GAMMA = 1.4;
@@ -83,6 +84,14 @@ export class JouleBox {
     this.touched = 0;                 // how often a hand, or the plate, has changed something
     this.heaters = [];                // hot wires that heat the gas in some squares, each with its part of the plate's power
     this.lids = [];                   // walls that slide
+    this.bangs = [];                  // squares of firework matter, and of electrodes (joule-chemistry.js)
+    this.poles = [];
+    this.hue = new Uint8Array(N);     // the colour of a flame: from 1 as a star left it, WHITE over magnesium, or 0 for an ordinary one. Only for the picture
+    this.volts = 0;                   // between the electrodes
+    this.due = null;                  // C that has come and isn't gas yet, in each square of water at the minus electrode
+    this.amps = 0;
+    this.phi = null;                  // the potential in the water, for each volt, while there are electrodes
+    this.faces = null;
     this.bed = [];                    // porous squares. There `fog` is the water in the pores, `pore` its pressure where they are full, and `left` what can still dissolve
     this.lost = 0;                    // kg of dissolved coffee that dried up, or left the box. `brew` is what is in the water
     this.stretch = new Float64Array(N); // how much more room a square has, in squares, next to a lid that stands between two rows
@@ -408,6 +417,7 @@ export class JouleBox {
     box.heaters = this.heaters.map((it) => ({ ...it, its: it.its.flatMap(cut) }));
     box.lids = this.lids.map((it) => ({ ...it, x0: it.x0 * n, x1: it.x1 * n, y: it.y * n, thick: it.thick * n }));
     box.platePower = this.platePower;
+    box.volts = this.volts;
     box.burstAt = this.burstAt;
     box.begin();
     return box;
@@ -491,7 +501,7 @@ export class JouleBox {
       const kind = this.mat[i], m = this.m[i];
       if (!kind || !(m > 0)) continue;
       const it = matter[kind], X = this.X[i];
-      if (it.gas !== undefined && gases[it.gas].fuel || it.burns) fuel += m * BASE[kind];
+      if (it.gas !== undefined && gases[it.gas].fuel || it.burns || it.bang) fuel += m * BASE[kind];
       else if (kind === WATER) latent -= m * (1 - X) * it.L;
       else if (it.Tb) latent -= m * (AT25[it.gas] - BASE[kind]);
       else if (it.L) latent += m * X * it.L;
@@ -550,6 +560,8 @@ export class JouleBox {
     this.conduct(hot);
     this.radiate(hot);
     this.react(dt, hot);
+    if (this.bangs.length) bang(this, dt);
+    if (this.poles.length || this.phi) current(this, hot);
     this.evaporate(hot / 2); this.#thin(hot);
     this.flow(dt);
     this.evaporate(hot / 2); this.#thin(hot);
@@ -621,7 +633,7 @@ export class JouleBox {
   /** Conductivities, and the phase that each square moves as. */
   refresh() {
     const { mat, m, V, W, wet, X, N, T, out, k, ux, uy, wind, scale } = this;
-    this.bed = [];
+    this.bed = []; this.bangs = []; this.poles = [];
     for (let i = 0; i < N; i++) {
       if (out[i]) { k[i] = 0; continue; }
       const kind = mat[i], air = 8.2e-5 * T[i]; // W/(m K), air: 0.024 at 293 K, 0.11 at 1400 K
@@ -647,6 +659,7 @@ export class JouleBox {
       }
       const p = (X[i] >= 0.5 && it.liquid) || it.solid || it.liquid, full = it.pack && !wet[i] ? 1 : Math.min(m[i] / (p.rho * V), 1);
       k[i] = p.k * full + air * (1 - full);
+      if (it.bang) this.bangs.push(i); else if (it.pole) this.poles.push(i);
       if (it.porous) { this.bed.push(i); k[i] += 0.6 * this.fog[i] / (1000 * V); }
     }
     if (this.steps % 64 === 0) for (let g = 3; g < K; g++) if (this.present[g] && !this.g[g].some((m) => m > 0)) this.present[g] = 0;
@@ -897,7 +910,7 @@ export class JouleBox {
     this.#skins(hot);
     const { N, W, T, g, mat, m, U, out, Vg, flame } = this, ox = g[O2], hot0 = this.tmp;
     const fast = -Math.expm1(-dt / 0.02);
-    for (let i = 0; i < N; i++) flame[i] *= 0.8;
+    for (let i = 0; i < N; i++) { flame[i] *= 0.8; if (this.hue[i] && flame[i] < 0.02) this.hue[i] = 0; }
     for (const { fuel, o, w, c, glow, speed, least } of fires) {
       if (!this.present[fuel]) continue;
       hot0.set(T);
@@ -938,13 +951,14 @@ export class JouleBox {
           if (i !== j) { U[i] -= q; U[j] += q + some * this.#fall(i, j); this.settle(j); }
           this.settle(i);
         } else if (T[i] > it.ignites && ox[j] > 0) {
-          const carbon = 0.0120107, dO = ox[j] * -Math.expm1(-2e-5 * (T[j] / 293) ** 1.75 * 2 / this.dx * this.wind[j] * this.area / Vg[j] * hot), n = Math.min(dO / gases[O2].M, m[i] / carbon);
-          const u = this.#specific(i) * n * carbon, was = 393522 * n;
-          m[i] -= n * carbon; ox[j] -= n * gases[O2].M;
-          g[CO2][j] += n * (carbon + gases[O2].M); this.#with(CO2);
-          if (i !== j) { U[i] += 0.8 * was - u; U[j] -= 0.8 * was - u - n * carbon * this.#fall(i, j); this.settle(j); }
+          const { M: carbon, o, gas: to, boils } = it.burns, keeps = T[i] > boils ? 0 : it.burns.keeps, dO = ox[j] * -Math.expm1(-2e-5 * (T[j] / 293) ** 1.75 * 2 / this.dx * this.wind[j] * this.area / Vg[j] * hot), n = Math.min(dO / (o * gases[O2].M), m[i] / carbon);
+          const u = this.#specific(i) * n * carbon, was = (to === CO2 ? 393522 : BASE[mat[i]] * carbon) * n;
+          m[i] -= n * carbon; ox[j] -= n * o * gases[O2].M;
+          g[to][j] += n * (carbon + o * gases[O2].M); this.#with(to);
+          if (i !== j) { U[i] += keeps * was - u; U[j] -= keeps * was - u - n * carbon * this.#fall(i, j); this.settle(j); }
           this.settle(i);
           flame[i] += n * 1e5 / this.scale ** 2;
+          if (to === MAGNESIA) { flame[j] = Math.min(1, flame[j] + n * 2e6 / this.scale ** 2); this.hue[j] = WHITE; if (T[j] > 3400) this.#shine(j, 0.9 * this.cap[j] * (T[j] - 3400)); } // no hotter than such a flame is
         }
       }
       if (m[i] < 1e-3 * it.solid.rho * this.V) this.#ash(i);
@@ -987,6 +1001,14 @@ export class JouleBox {
     }
     lit.fill(0);
   }
+  // For joule-chemistry.js, which works on a box from outside.
+  with(k) { this.#with(k); }
+  specific(i) { return this.#specific(i); }
+  /** C that has come from the battery and isn't gas yet. */
+  get charge() { return this.due?.reduce((sum, q) => sum + q, 0) ?? 0; }
+  nearest(i) { return this.#nearest(i); }
+  fall(i, j) { return this.#fall(i, j); }
+  shine(i, q) { if (q > 0) this.#shine(i, q); }
   #speed2(i) { return (this.vx[i] ** 2 + this.vy[i] ** 2) / 2; } // what leaves a moving square leaves its energy of motion behind
   /** Heat q that has left square i as light, along one direction to the first thing in its way. */
   #beam(i, by, q) {
@@ -995,7 +1017,11 @@ export class JouleBox {
     while (!mat[j] && !out[j]) j += by;
     if (out[j] === 1) this.count.glow -= q;
     else if (matter[mat[j]].inert || !(m[j] > 0)) this.U[i] += q; // a wall sends it back
-    else { this.U[j] += q; this.lit[j] += q; this.settle(j); }
+    else {
+      // Light doesn't make a wisp hotter than what it comes from: that shines back. Below 2600 K nothing here comes near it.
+      const some = Math.min(q, Math.max(0, (Math.max(this.T[i], 2600) - this.T[j]) * this.cap[j]));
+      this.U[j] += some; this.U[i] += q - some; this.lit[j] += some; this.settle(j);
+    }
   }
   #shine(i, q) {
     const { W } = this;
@@ -1006,7 +1032,7 @@ export class JouleBox {
   #ash(i) {
     const it = matter[this.mat[i]];
     if (it.chars) return this.gone(i);
-    if (this.m[i] < 1e-9) this.gone(i); // charcoal burns to the last
+    if (this.m[i] < 1e-9) this.gone(i); // charcoal and magnesium burn to the last
   }
 
   // --- gas -------------------------------------------------------------------------------------------------------
@@ -1707,8 +1733,9 @@ export class JouleBox {
           break;
         }
       }
+      if (this.faces) seethe(this, label[queue[0]], { where: () => (place() ? to[next][1] : -1), press: (a) => level + weight(a) * ((a / W) | 0) });
       from.sort((a, b) => b[0] - a[0]);
-      const wide = to.length;
+      const wide = to.length, cell = this.faces?.minus.some(([i]) => label[i] === label[queue[0]]);
       let a = 0, b = 0, done = 0;
       while (a < from.length && b < to.length && done < turns) {
         const [push, i1, j1, floats] = from[a], [, i2, , lift] = to[b];
@@ -1726,6 +1753,7 @@ export class JouleBox {
         }
         if (mat[i2] || !(Vg[i2] > 0) || i2 === j1 || !(label[i2] >= 0)) { b++; continue; }
         const w = weight(i1), small = out[j1] ? N : sizes[label[j1]], tight = sizes[label[i2]];
+        if (tight < 1.5 && cell && label[this.#over(i2)] !== label[j1]) { b++; continue; } // in water with a current a bubble closes only at the surface above it, or its gas would get into the other tube
         // The gas behind spreads, and the gas in front is squeezed. It has to be able to push that far, or small bubbles would overshoot.
         if (floats) {
           if (push - to[b][0] < 0.6 * w || mat[j1]) { a++; continue; }
@@ -1759,6 +1787,8 @@ export class JouleBox {
       }
     }
   }
+  /** What is straight above a square of gas, past the liquid there. */
+  #over(i) { let x = i - this.W; while (!this.out[x] && (this.wet[x] || matter[this.mat[x]]?.pole)) x -= this.W; return x; }
   #touches(i) {
     const { Vg, W } = this;
     return Vg[i - 1] > 0 || Vg[i + 1] > 0 || Vg[i - W] > 0 || Vg[i + W] > 0;
@@ -1922,30 +1952,47 @@ export class JouleBox {
     const { m, U, V, W, dx, g } = this, it = matter[this.mat[i]], v = gases[it.gas], T = this.T[i];
     const mass = Math.min(p * V / (v.r * T), 0.9 * m[i]), E = mass * (v.e + v.a * T + v.b * T * T / 2);
     const h = v.e + (v.a + v.r) * T + v.b * T * T / 2; // it needs its latent heat, and that must be there
-    if (mass * (h - this.#specific(i)) > 0.2 * this.cap[i] * T || p * V > 0.2 * this.cap[a] * this.T[a]) return false;
-    const fall = m[a] * G * dx * (((b / W) | 0) - ((a / W) | 0)), kin = m[a] * (this.vx[a] ** 2 + this.vy[a] ** 2) / 2;
-    const size = this.sizes[this.label[b]] ?? 0; // where the liquid goes has to have room for it, or a small bubble would be crushed
-    if (!(size > 1.9) || this.P[b] * Math.pow((this.whole[this.label[b]] ?? size) / (size - 1), 1.4) > 1.3 * Math.max(p, this.P[b])) return false;
-    const squeeze = this.clear(b, a);
-    if (squeeze === null) return false;
-    this.#carryOver(a, b);
-    this.vx[b] = this.vy[b] = 0;
-    U[b] += kin;
+    if (mass * (h - this.#specific(i)) > 0.2 * this.cap[i] * T) return false;
+    const work = this.#lift(a, b, p);
+    if (work === null) return false;
     const from = i === a ? b : i;
     m[from] -= mass;
-    U[from] -= E + squeeze - fall;
+    U[from] -= E + work;
     if (from === b) U[b] -= mass * G * dx * (((b / W) | 0) - ((a / W) | 0)); else U[from] += mass * G * dx * (((a / W) | 0) - ((i / W) | 0));
     this.settle(from); this.settle(b);
-    this.label[b] = this.label[a]; this.label[a] = -1;
     this.vapour += V;
-    this.Vg[a] = V;
-    for (let k = 0; k < K; k++) g[k][a] = 0;
-    this.fog[a] = 0;
     this.#with(it.gas);
     g[it.gas][a] = mass;
     U[a] = E;
     this.settle(a);
     this.phat[a] = this.P[a];
+    return true;
+  }
+  /** Moves the liquid of square a up to b, against the pressure p, and leaves an empty square. Gives the work that takes, which somebody has to pay, or null if it can't. */
+  #lift(a, b, p) {
+    const { m, U, V, W, dx, g } = this;
+    if (p * V > 0.2 * this.cap[a] * this.T[a]) return null;
+    const fall = m[a] * G * dx * (((b / W) | 0) - ((a / W) | 0)), kin = m[a] * (this.vx[a] ** 2 + this.vy[a] ** 2) / 2;
+    const size = this.sizes[this.label[b]] ?? 0; // where the liquid goes has to have room for it, or a small bubble would be crushed
+    if (!(size > 1.9) || this.P[b] * Math.pow((this.whole[this.label[b]] ?? size) / (size - 1), 1.4) > 1.3 * Math.max(p, this.P[b])) return null;
+    const squeeze = this.clear(b, a);
+    if (squeeze === null) return null;
+    this.#carryOver(a, b);
+    this.vx[b] = this.vy[b] = 0;
+    U[b] += kin;
+    this.label[b] = this.label[a]; this.label[a] = -1;
+    this.Vg[a] = V;
+    for (let k = 0; k < K; k++) g[k][a] = 0;
+    this.fog[a] = 0;
+    return squeeze - fall;
+  }
+  /** The same for a gas that isn't the liquid's own, which comes in afterwards. The liquid pays for the work. */
+  make(a, b, p) {
+    if (b < 0 || a === b || this.#touches(a)) return false;
+    const work = this.#lift(a, b, p);
+    if (work === null) return false;
+    this.U[b] -= work; this.U[a] = 0;
+    this.settle(b);
     return true;
   }
 
