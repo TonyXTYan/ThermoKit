@@ -33,7 +33,7 @@ export async function check(tell = () => {}) {
     const buffer = device.createBuffer({ size: row * size[1], usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), commands = device.createCommandEncoder();
     commands.copyTextureToBuffer({ texture: shown }, { buffer, bytesPerRow: row }, size);
     device.queue.submit([commands.finish()]);
-    await buffer.mapAsync(GPUMapMode.READ);
+    await buffer.mapAsync(GPUMapMode.READ).catch(async (error) => { throw new Error(`${error.message} The card was lost: ${(await Promise.race([light.lost, new Promise((done) => setTimeout(done, 2000))]))?.message ?? "no"}`); });
     const bytes = new DataView(buffer.getMappedRange()), order = shown.format.startsWith("bgra") ? [2, 1, 0] : [0, 1, 2];
     let worst = 0, most = 0;
     for (let Y = 0; Y < size[1]; Y += 3) for (let X = 0; X < size[0]; X += 3) {
