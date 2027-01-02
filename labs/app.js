@@ -24,6 +24,9 @@ import { equation, substitution, variables, coefficients } from "./equation.js";
 import { units } from "./units.js";
 import { guide, credits } from "./guide.js";
 import { cameraState, projectionCamera } from "./space.js";
+import { cloudImage, drawnBy } from "./cloud.js";
+import { frameMeter } from "./meter.js";
+import { touchInput } from "./brush.js";
 import { spatial } from "./spatial.js";
 
 const $ = selector => document.querySelector(selector);
@@ -56,9 +59,15 @@ const gallery = $("#gallery");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 let depth = true, camera, scene;
 // Keep the camera for other labs when visiting the two fixed contact views.
-const rotating = () => !demo.stats && demo !== temperature && !!camera?.free;
+// A box of particles can be turned at once with a mouse. On a touch screen
+// that waits for Rotate, so that a swipe still scrolls the page.
+const mouse = window.matchMedia("(pointer: fine)");
+const solid = () => !!demo.stats && !!demo.solid?.(run.params);
+const turnable = () => demo.stats ? solid() : demo !== temperature;
+const rotating = () => turnable() && !touch?.tool && (camera ? camera.free : solid() && depth && mouse.matches);
 function projection() {
-  $(".camera-controls").hidden = demo.stats || demo === temperature;
+  $(".camera-controls").hidden = !turnable();
+  $("#touch").hidden = !demo.touches;
   const mode = !depth ? "flat" : camera?.perspective ? "3d" : "iso";
   for (const button of document.querySelectorAll("#projection button")) {
     button.setAttribute("aria-pressed", button.value === mode);
@@ -71,10 +80,10 @@ function projection() {
   $("#caption").hidden = free && !showOutlet;
   stage.classList.toggle("rotating",free);
   stage.setAttribute("aria-describedby", ["heat-description", showOutlet && "caption", free && "orbit-tools"].filter(Boolean).join(" "));
-  if (free || demo.name === "lattice") stage.setAttribute("tabindex", "0");
+  if (free || touch?.tool || demo.name === "lattice") stage.setAttribute("tabindex", "0");
   else stage.removeAttribute("tabindex");
 }
-let demo, run, plot, playing, loop, motion, distance, traversals;
+let touch, demo, run, plot, playing, loop, motion, distance, traversals;
 const hasGas = () => !demo.stats && demo !== machine && !demo.system;
 const withParticles = () => hasGas() || demo === temperature;
 const noTransfer = () => demo === temperature && run.params.ta === run.params.tb;
@@ -165,6 +174,7 @@ function newSample() {
 
 function openLab() {
   gallery.close();
+  if (touch?.tool) touch.drop();
   stopHeating();
   const [name, query] = location.hash.slice(1).split("?");
   const options = new URLSearchParams(query);
@@ -189,7 +199,7 @@ function openLab() {
   }
   if (hasGas() && options.get("plot") === "spectrum" && !options.has("colour")) temperatures.colour = "blackbody";
   run.set(temperatures);
-  if (!demo.stats && demo !== temperature && options.has("depth")) {
+  if (turnable() && options.has("depth")) {
     depth = options.get("depth") !== "flat";
     const perspective = ["perspective","3d"].includes(options.get("depth"));
     const free = options.get("rotate") === "on" || (!options.has("rotate") && options.get("depth")==="3d");
@@ -218,7 +228,7 @@ function openLab() {
   const animate = !reduced.matches && options.get("motion") !== "off";
   motion = withParticles() && animate;
   // Saved links name a precise frame, including t=0. Leave it still.
-  const autoplay = demo === temperature ? options.get("play")==="on" : options.get("play")!=="off";
+  const autoplay = demo === temperature || demo.waits ? options.get("play")==="on" : options.get("play")!=="off";
   playing = hasPath() && !noTransfer() && autoplay && animate && !options.has("t");
   loop = options.has("loop") ? options.get("loop") === "on" : cycle;
   newSample();
@@ -507,6 +517,9 @@ function change(settings) {
   if (hasGas() && settings.dim && settings.dim !== run.params.dim) newSample();
   const outcome = run.set(settings);
   if (demo.stats) {
+    // A new preparation has its partition back in place, so wait for Play again.
+    if (demo.waits && outcome==="fresh") playing = false;
+    if (demo.solid) projection();
     if (demo.name==="lattice" && settings.start && outcome!=="fresh") run.reset();
     if (demo.keepTime && outcome==="fresh" && t<=demo.clock.end) run.seek(t);
     sync();
@@ -800,13 +813,13 @@ function render() {
 function renderLab() {
   if (demo.stats) {
     delete $("#device").dataset.transfer;
-    statRender(run,plot,showMath,updateValues);
+    statRender(run,plot,showMath,updateValues,solid() ? projectionCamera(depth,camera) : undefined);
     if (run.recording) fillTrack(time);
     if (demo.name==="lattice") brush.drawCursor(run);
     if (demo.moves) statActions(demo.moves(run.frame),move);
     if (demo.params.compute) {
       const field = $("#stat-compute-label");
-      const status = run.frame.backend ? "Last sweep · "+run.frame.backend
+      const status = demo.computed ? demo.computed(run.frame,drawnBy()) : run.frame.backend ? "Last sweep · "+run.frame.backend
         : run.frame.step ? "Computation · restored sweep" : "Computation";
       if (field.textContent !== status) field.textContent = status;
     }
@@ -907,7 +920,7 @@ function adjustTemperature(key, value) {
   change(temperatureChange(run.params, key, Math.min(max, Math.max(min, setting(key, value)))));
 }
 $("#controls").oninput = ({ target }) => {
-  if (demo.stats) return change({[target.dataset.stat]:target.valueAsNumber});
+  if (demo.stats) return target.dataset.stat && change({[target.dataset.stat]:target.valueAsNumber});
   const key = sliderKey(target);
   if (key) adjustTemperature(key, temperatureAt(target.valueAsNumber, temperatureRange(run, key)));
   else if (target.type === "number") {
@@ -928,6 +941,7 @@ $("#controls").onkeydown = event => {
   adjustTemperature(key, run.params[key] + step);
 };
 for (const svg of [stage,$("#chart")]) bindInspection(svg, () => ({demo,plot,params:run.params}),change);
+touch = touchInput(stage,()=>({run,frame:()=>demo.touches({...run.frame,params:run.params,camera:solid() ? projectionCamera(depth,camera) : undefined})}),render,()=>{ if (demo) projection(); });
 const brush = latticeInput(stage,$("#chart"),()=>({run,plot}),change,render);
 // A move of a game, or a shake, which is a fresh sample that plays at once.
 function move(key) {
@@ -948,7 +962,7 @@ $("#resample").onclick = () => {
 $("#reset").onclick = () => {
   run.close();
   panels.clear();
-  if (!demo.stats && demo !== temperature && camera) camera = cameraState(0,0,camera.perspective,camera.free);
+  if (turnable() && camera) camera = cameraState(0,0,camera.perspective,camera.free);
   run = demo.stats ? galleryRun(demo, {}, {seed:42}) : galleryRun(run.demo, { dim: run.params.dim, model: run.params.model, colour: run.params.colour });
   if (demo === gas) run.seek(1);
   newSample();
@@ -970,19 +984,23 @@ for (const button of document.querySelectorAll("#projection button")) {
   button.onclick = () => {
     depth = button.value !== "flat";
     const perspective = button.value === "3d";
-    setProjection(depth && (camera || perspective) ? cameraState(camera?.yaw,camera?.pitch,perspective,camera?.free) : undefined);
+    setProjection(depth && (camera || perspective) ? cameraState(camera?.yaw,camera?.pitch,perspective,camera ? camera.free : rotating()) : undefined);
   };
 }
-$("#rotate").onclick = () => setProjection(cameraState(camera?.yaw,camera?.pitch,!!camera?.perspective,!camera?.free));
+$("#rotate").onclick = () => {
+  const turn = !rotating();
+  if (touch.tool) touch.drop();
+  setProjection(cameraState(camera?.yaw,camera?.pitch,!!camera?.perspective,turn));
+};
 function rotate(yaw=0,pitch=0) {
-  camera = cameraState(yaw,pitch,camera.perspective,true);
+  camera = cameraState(yaw,pitch,!!camera?.perspective,true);
   render();
 }
 $("#recenter").onclick = () => rotate();
 stage.onkeydown = event => {
   if (!rotating()) return;
   const step = { ArrowRight:[5,0], ArrowLeft:[-5,0], ArrowUp:[0,5], ArrowDown:[0,-5] }[event.key];
-  if (step) rotate(camera.yaw+step[0], camera.pitch+step[1]);
+  if (step) rotate((camera?.yaw ?? 0)+step[0], (camera?.pitch ?? 0)+step[1]);
   else if (event.key === "Home") rotate();
   else return;
   event.preventDefault();
@@ -1143,7 +1161,7 @@ stage.onpointerdown = event => {
     if (area) unitTap = { id:event.pointerId, lab:demo, leg:+area.dataset.leg,
       x:event.clientX, y:event.clientY };
     stage.setPointerCapture(event.pointerId);
-    drag = { camera, x:event.clientX, y:event.clientY, id:event.pointerId };
+    drag = { camera:camera ?? cameraState(0,0,false), x:event.clientX, y:event.clientY, id:event.pointerId };
     return;
   }
   const unit = event.target.closest(".plant-unit");
@@ -1160,7 +1178,7 @@ stage.onpointerdown = event => {
   drag = { y: yAt(event), volume: run.params.volume, id: event.pointerId };
 };
 stage.onpointermove = event => {
-  if (drag?.camera && camera && drag.id === event.pointerId) {
+  if (drag?.camera && drag.id === event.pointerId) {
     if (unitTap && Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<6) return;
     unitTap=null;
     rotate(drag.camera.yaw+(event.clientX-drag.x)*.55,drag.camera.pitch+(drag.y-event.clientY)*.4);
@@ -1248,14 +1266,15 @@ $("#share").onclick = () => {
   if (demo.name === "lattice" && run.frame.snapshot) {
     for (const [key,value] of Object.entries(run.frame.snapshot)) params.set(key,value);
   }
-  if (!demo.stats && demo !== temperature) params.set("depth", camera?.perspective ? "3d" : depth ? "on" : "flat");
-  if (!demo.stats && demo !== temperature && camera) {
+  if (turnable()) params.set("depth", camera?.perspective ? "3d" : depth ? "on" : "flat");
+  if (turnable() && camera) {
     params.set("rotate",camera.free?"on":"off");
     params.set("yaw", camera.yaw);
     params.set("pitch", camera.pitch);
   }
   url.hash = `${run.demo.name}?${params}`;
   show("Share this experiment", `<p>${url.protocol === "file:" ? "This file link works on this computer. To share offline, send the HTML file and the part of the link starting with #." : "The link opens this experiment with the same settings and position."}</p>
+    ${run.frame.touched && !params.has("edited") ? "<p>This gas has too many particles for a link to hold what you did by hand. The link opens it as it was before.</p>" : ""}
     ${plot === "speeds" ? "<p>The particle sample restarts. Use Plot SVG to keep this exact histogram.</p>" : ""}
     <input aria-label="Experiment link" readonly><button id="copy">Copy link</button><h3>Embed in a page</h3><p>Append <code>&amp;embed=1</code> to the link for a compact view.</p>`);
   const field = $("article input");
@@ -1280,6 +1299,7 @@ function savePicture(picture,code) {
   // locations, heat arrows and palette. Strip invisible drag targets.
   const style = getComputedStyle(picture);
   const copy = picture.cloneNode(true);
+  if (picture === stage && demo.stats) copy.insertAdjacentHTML("beforeend",cloudImage());
   if (picture === stage) {
     const dependent = ".direction,.reference,.flow-in,.flow-out,.stream";
     const live = picture.querySelectorAll(dependent);
@@ -1312,10 +1332,23 @@ function savePicture(picture,code) {
 }
 
 let last = 0, lastPath, lastLeg, lastPlot, lastPhase;
+// The shortest time between two pictures in seconds. Auto follows the screen where
+// motion is continuous, but leaves a fifth of the time free for everything else.
+let cost = 0;
+function pause() {
+  const {rate} = root.dataset;
+  if (rate==="full") return 0;
+  if (rate==="60") return 1/66;
+  return rate==="auto" && demo.waits ? Math.min(1.25*cost,1/32) : 1/32;
+}
+const meter = frameMeter($("#meter"));
 function tick(now) {
   const elapsed = Math.min((now - last) / 1000, 0.08);
-  if (elapsed >= 1 / 32) {
+  meter.refresh(now,playing);
+  if (elapsed >= pause()) {
     last = now;
+    const begin = performance.now();
+    let moved = begin, drew = false;
     if (!modal.open && !gallery.open && !document.hidden) {
       let changed = false;
       if (motion && demo === temperature) {
@@ -1328,10 +1361,11 @@ function tick(now) {
         traversals += step / travelHeight(run.frame);
         changed = refresh(run.frame.gas, distance, traversals, elapsed);
       }
-      if (playing && hasPath() && !brush.holding(run)) {
+      if (playing && hasPath() && !brush.holding(run) && !touch.holding(run)) {
         const previous = run.t;
         if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, elapsed));
         else run.advance(run.pace * elapsed);
+        moved = performance.now();
         if (run.t >= run.end) {
           if (loop) run.seek(0);
           else playing = false;
@@ -1340,12 +1374,17 @@ function tick(now) {
         // labels steady between samples, except for continuous motion.
         const animated = !demo.stats || demo.clock.smooth || demo.name==="mixing" || run.params.speed==="slow";
         const index = t => Math.floor(t/demo.clock.step+1e-9);
-        if (animated || !playing || index(previous)!==index(run.t)) render();
+        if (animated || !playing || index(previous)!==index(run.t)) { render(); drew = true; }
       } else if (motion && demo === temperature) drawStage(run.frame);
       else if (motion) {
         drawDots();
         if (changed && plot === "speeds") $("#chart").innerHTML = speedChart(run.frame.gas);
       }
+    }
+    if (drew) {
+      const end = performance.now();
+      cost += .15*((end-begin)/1000-cost);
+      meter.picture(moved-begin,end-moved);
     }
   }
   requestAnimationFrame(tick);

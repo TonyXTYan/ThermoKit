@@ -7,7 +7,7 @@ export const frames = {
   engines:{time:.6}, "four-stroke":{time:1.95}, stirling:{time:.5},
   brayton:{time:1.5}, ramjet:{time:2.4}, "staged-combustion":{time:3.35},
   rankine:{time:1.5}, refrigeration:{time:2.5}, vortex:{time:1.5},
-  entropy:{time:25}, mixing:{time:1.1}, boltzmann:{time:15}, brownian:{time:2,zoom:"3"},
+  entropy:{time:25}, mixing:{compute:"js",time:1.1}, boltzmann:{time:15}, brownian:{time:2,zoom:"3"},
   ising:{compute:"cpu",time:24}, lattice:{compute:"cpu",time:40}, quantum:{time:50},
   radiation:{picture:"chart"}, phases:{volume:2.6}, bosons:{time:8},
 };

@@ -2,17 +2,18 @@
 
 The 25 labs of the offline page have JavaScript implementation tests, Lean theorems, SymPy
 derivations, Rust calculations and Wolfram Language examples. The offline
-page runs JavaScript. You can check the models in the other languages
+page runs JavaScript, with Rust for the Joule Box and the particles of Mixing. You can check the models in the other languages
 without changing the browser or fetching submodules.
 
 | Method | Coverage | What a pass means |
 |---|---|---|
-| [Lean](lean.md) | 100 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
-| [SymPy](sympy.md) | 135 identities and 112 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
-| [Rust and WebAssembly](rust.md) | 26 calculations across 25 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 112 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
-| [Wolfram Language](../wolfram/README.md) | 51 identities, the same 112 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
+| [Lean](lean.md) | 116 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
+| [SymPy](sympy.md) | 155 identities and 120 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
+| [Rust and WebAssembly](rust.md) | 27 calculations across 25 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 120 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
+| [Wolfram Language](../wolfram/README.md) | 59 identities, the same 120 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
 | [Heat-bath sweeps](rust.md#lattice-sweeps) | 131 grids for Ising and lattice gas | JavaScript, native Rust, scalar WebAssembly and WebAssembly SIMD128 agree exactly. |
 | [WebGL 2](../tests/lattice-gpu.py) | Two heat-bath labs | The software WebGL implementation agrees with the CPU through replay. A forced context loss exercises the CPU fallback. |
+| [Particles of the mixing lab](microstates.md#computation) | Free flight, discs and spheres | Rust and JavaScript agree exactly on every place, velocity and count tried. WebGL 2 draws the same picture but for a few particles at the edge of a pixel. |
 | [Direct fluid checks](../oracle/check_fluids.py) | 1,528 water and 1,032 R134a settings | Interpolated heat, work and efficiency or COP stay within regression thresholds against direct CoolProp calculations. |
 
 The [Joule Box](joule-box.md#how-it-is-checked) has a page of its own and other checks: 130 JavaScript tests,
@@ -57,7 +58,7 @@ The [parameter table](rust.md#model-rows) gives units and input order.
 | [Refrigeration](../tests/fluids.test.mjs) | 3 | 3 | Evaporator heat, signed net work and cooling COP from corner enthalpies |
 | [Vortex tube](../tests/vortex.test.mjs) | 3 | 5 | Outlet temperatures and cooling per kilogram supplied for an assumed separation |
 | [Entropy and microstates](../tests/microstates.test.mjs) | 2 | 3 | Split probability, combined entropy in kB, forward kBT/ε for A |
-| [Expansion and mixing](../tests/microstates.test.mjs) | 2 | 4 | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases |
+| [Expansion and mixing](../tests/microstates.test.mjs) | 8 | 24 | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases. For [collisions and attraction](../tests/discs.test.mjs), the entropy that disc volume adds, the second virial coefficient and the energy of the bonds. [Rust and JavaScript](../tests/motion.test.mjs) follow the particles and agree exactly. The [statistics over time](../tests/mixing-stats.test.mjs) agree with the binomial and Maxwell–Boltzmann distributions, with the rate at which points return and, within a few per cent, with kinetic theory for collisions and diffusion |
 | [Boltzmann distribution](../tests/stat-distributions.test.mjs) | 2 | 3 | Partition function, mean level index, heat capacity in kB |
 | [Brownian motion](../tests/microstates.test.mjs) | 3 | 3 | Diffusivity (µm²/s), planar mean squared distance (µm²), RMS distance (µm) |
 | [Ising magnet](../tests/matter.test.mjs) | 2 | 3 | Flip cost in J units, Metropolis acceptance, bulk zero-field order |
@@ -138,7 +139,7 @@ coverage. This check counts models, not every branch of their implementations.
 The default numerical tolerance is `2e-11 × max(1, |reference|)`. The
 four-stroke integral allows `2e-9` on that scale in JavaScript and `2e-8`
 in the Wolfram Language check because their quadrature differs. Rust uses
-the default tolerance. Additional sweeps compare 1,344 control combinations
+the default tolerance. Additional sweeps compare 1,404 control combinations
 and 1,992 fluid settings between JavaScript and WebAssembly.
 
 The fluid balances start from enthalpies recorded at the JavaScript corners.

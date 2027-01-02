@@ -105,6 +105,7 @@ pub fn evaluate(id: u32, p: [f64; 7]) -> Output {
         24 => statistics::lattice(a, b, c),
         25 => statistics::feedback(a, b),
         26 => statistics::bosons(a, b, c),
+        27 => statistics::discs(a, b, c, d, e, dim(f)?),
         _ => Err("unknown model id"),
     }
 }

@@ -74,7 +74,7 @@ wolframscript -file wolfram/Check.wls
 mathics -q -f wolfram/Check.wls
 ```
 
-[Check.wls](Check.wls) evaluates 51 exact identities and compares the
+[Check.wls](Check.wls) evaluates 59 exact identities and compares the
 package's three outputs for every row of the [shared table](../oracle/models.csv).
 For example, it checks hydrogen balance for both fuels and expresses the
 shortfall from maximum vortex cooling as a non-negative square at a fixed
@@ -98,7 +98,8 @@ precision still limits the accuracy of the result.
 
 The statistical mechanics checks include fluctuations in the energy
 shared by two Einstein solids, the curvature of the mixing entropy
-deficit, the six-level heat capacity and the variance of planar squared
+deficit, the pressure, second virial coefficient and bond energy of
+discs and spheres with a square well, the six-level heat capacity and the variance of planar squared
 displacement. They compare forward and reverse Metropolis probabilities
 for one spin flip and differentiate the three orbital population laws.
 The radiation check integrates the Planck series to recover the emitted

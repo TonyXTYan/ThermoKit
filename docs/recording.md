@@ -40,7 +40,9 @@ selected snapshot. Brownian mean squared displacement is measured from
 the initial release. Mixing uses the original partition for its entropy
 reference and the original trajectories for particle positions.
 
-Changing an initial preparation creates a fresh recording. Zoom,
+Heating, cooling or moving particles in Mixing starts a new recording from
+that moment, and the chart keeps the readings before it. Changing an initial
+preparation creates a fresh recording. Zoom,
 representation, CPU or Auto selection and playback speed preserve it.
 Changing between Metropolis and heat bath starts a new Ising recording.
 Changing the lattice bath

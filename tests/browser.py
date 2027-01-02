@@ -283,7 +283,81 @@ def check_statistics(browser, mobile=False):
             page.wait_for_function("Number(document.querySelector('#time').value)>0")
             activate("#play")
         elif name == "mixing":
+            # The partition stays in place until Play, unless a link asks otherwise.
+            page.goto("about:blank")
+            page.emulate_media(reduced_motion="no-preference")
+            page.goto(address+"#mixing?seed=43")
+            page.wait_for_timeout(300)
+            assert page.inner_text("#play") == "Play" and page.input_value("#time") == "0"
+            page.goto("about:blank")
+            page.goto(address+"#mixing?seed=43&play=on")
+            page.wait_for_function("Number(document.querySelector('#time').value)>0")
+            # Each statistic has a plot, and a few particles come back to one side.
+            page.goto("about:blank")
+            page.goto(address+"#mixing?seed=43&count=5&mode=vacuum&pace=6&play=on")
+            page.wait_for_function("Number(document.querySelector('#time').value)>60")
+            for key in ["fluctuations", "maxwell", "boltzmann", "collisions", "diffusion", "recurrence"]:
+                activate(f'.stat-plot[value="{key}"]')
+                assert page.get_attribute(f'.stat-plot[value="{key}"]', "aria-pressed") == "true"
+                assert page.locator("#chart path").count() > 3
+            assert int(page.locator("#energy dd").first.inner_text().split(" ")[0]) > 0
+            activate('.stat-plot[value="entropy"]')
+            if mobile:
+                activate("#chamber-view")
+            # A new preparation is paused with its partition in place.
             activate('#stat-mode button[value="same"]')
+            assert page.inner_text("#play") == "Play" and page.input_value("#time") == "0"
+            page.fill("#stat-count","2000")
+            page.press("#stat-count","Enter")
+            assert page.is_visible("#cloud") and "2,000" in page.inner_text("#readings")
+            activate('#stat-collide button[value="on"]')
+            page.fill("#stat-attract","0.5")
+            assert page.input_value("#stat-count") == "1000" and "Rust moves" in page.inner_text("#stat-compute-label")
+            # Take everything to the left by hand, heat it, and put the tool down.
+            activate("#next")
+            activate('#touch [value="move"]')
+            page.select_option("#touch-size","all")
+            page.focus("#stage")
+            left = lambda: int(page.locator("#stage text").first.text_content().split("·")[1].replace(",",""))
+            before = left()
+            for _ in range(8):
+                page.press("#stage","ArrowLeft")
+            assert left() > before
+            activate('#touch [value="heat"]')
+            page.focus("#stage")
+            page.press("#stage","Enter")
+            assert "Energy added by hand" in page.inner_text("#energy") and "by hand" in page.inner_text(".numbers p")
+            activate('#touch [value="heat"]')
+            assert page.locator('#touch [aria-pressed="true"]').count() == 0
+            radius = lambda: float(page.locator("#stage circle").first.get_attribute("r"))
+            page.fill("#stat-count","100")
+            page.press("#stat-count","Enter")
+            usual = radius()
+            page.fill("#stat-size","2")
+            assert abs(radius()/usual-2) < .02 and "filling 20%" in page.inner_text("#stat-size-hint")
+            page.fill("#stat-size","1")
+            activate('#stat-dim button[value="3"]')
+            assert page.is_visible("#projection") and page.input_value("#stat-attract") == "0.5"
+            page.fill("#stat-count","200")
+            page.press("#stat-count","Enter")
+            assert page.locator("#stage .solid-box circle").count() == 200
+            # A mouse turns the box at once. A finger has to press Rotate first.
+            if mobile:
+                assert page.is_hidden("#orbit-tools")
+                activate("#rotate")
+            assert page.is_visible("#orbit-tools")
+            pose = page.locator("#stage .solid-box path").first.get_attribute("d")
+            page.focus("#stage")
+            page.press("#stage","ArrowRight")
+            assert page.locator("#stage .solid-box path").first.get_attribute("d") != pose
+            activate("#recenter")
+            assert page.locator("#stage .solid-box path").first.get_attribute("d") == pose
+            activate('#projection [value="flat"]')
+            assert page.locator("#stage .solid-box").count() == 0
+            activate('#projection [value="iso"]')
+            activate('#stat-dim button[value="2"]')
+            assert page.is_hidden("#projection") and page.is_hidden("#orbit-tools")
+            page.emulate_media(reduced_motion="reduce")
             assert "0.00 kB" in page.inner_text("#energy")
         elif name == "lattice":
             page.goto(address+"#lattice?seed=43&t=5.55")

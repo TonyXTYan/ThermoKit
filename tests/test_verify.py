@@ -16,9 +16,10 @@ class VerificationTest(unittest.TestCase):
             return run
 
     def test_browser_check_is_explicit(self):
-        self.invoke("--skip-base", "--gpu").assert_called_once_with(sys.executable, "tests/lattice-gpu.py")
+        calls = [call.args for call in self.invoke("--skip-base", "--gpu").call_args_list]
+        self.assertEqual(calls, [(sys.executable, f"tests/{name}-gpu.py") for name in ("lattice", "mixing")])
         for call in self.invoke("--all").call_args_list:
-            self.assertNotIn("tests/lattice-gpu.py", call.args)
+            self.assertFalse({"tests/lattice-gpu.py", "tests/mixing-gpu.py"} & set(call.args))
 
     def test_empty_selection_is_an_error(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
@@ -27,10 +28,10 @@ class VerificationTest(unittest.TestCase):
 
     def test_interpreter_must_finish_all_cases_and_return_success(self):
         cases = len((verify.ROOT / "oracle/models.csv").read_text(encoding="utf-8").splitlines()) - 1
-        report = f"51 identities, {cases} reference cases, 0 failures\n"
+        report = f"59 identities, {cases} reference cases, 0 failures\n"
         with patch.object(subprocess, "run") as run, contextlib.redirect_stdout(io.StringIO()):
             for output in ("", "Syntax::sntxi: Incomplete expression\n",
-                           report.replace("51 identities", "50 identities"),
+                           report.replace("59 identities", "58 identities"),
                            report + "Verification aborted\n",
                            report.replace(f"{cases} reference", "1 reference"),
                            report.replace("0 failures", "1 failures")):

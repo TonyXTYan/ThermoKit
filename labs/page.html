@@ -54,6 +54,19 @@
     <legend>Accessibility</legend>
     <label><input type="checkbox" id="large-text" name="largeText"> Larger text and controls</label>
   </fieldset>
+  <fieldset>
+    <legend>Performance</legend>
+    <label class="canvas-choice">Frame rate
+      <select id="frame-rate" name="rate" aria-label="Most frames a second">
+        <option value="auto">Auto</option>
+        <option value="30">30 a second</option>
+        <option value="60">60 a second</option>
+        <option value="full">Every screen refresh</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="show-meter" name="meter"> Show frame rate and timings</label>
+    <p>Auto follows the screen in Mixing and draws the other labs 30 times a second.</p>
+  </fieldset>
   <button id="view-done" class="done">Done</button>
 </div>
 <div id="export-menu" class="lab-menu" popover="auto" role="group" aria-label="Export options">
@@ -77,6 +90,7 @@
 </div>
 <main>
   <section class="stage" aria-label="Experiment">
+    <div id="meter" aria-hidden="true" hidden></div>
     <div class="law">
       <div id="equation" role="math" aria-label="Equation of state"></div>
       <dl id="readings" aria-label="Variables in the equation"></dl>
@@ -107,6 +121,7 @@
     <div class="instruments">
       <div id="device">
         <svg id="stage" viewBox="0 0 510 312" role="img" aria-label="Piston with pressure gauge and volume scale" aria-describedby="heat-description"></svg>
+        <canvas id="cloud" aria-hidden="true" hidden></canvas>
         <div id="heat-controls" role="group" aria-label="Heat transfer">
           <button id="remove-heat" title="Tap or hold to remove heat">
             <svg viewBox="-35 -2 70 70" width="36" height="36" aria-hidden="true">
@@ -143,6 +158,17 @@
         </div>
         <output id="transfer" role="status"></output>
         <div id="caption"></div>
+        <div id="touch" hidden>
+          <div role="group" aria-label="Change the gas by hand">
+            <button value="heat" aria-pressed="false" title="Press on the gas to speed particles up">Heat</button>
+            <button value="cool" aria-pressed="false" title="Press on the gas to slow particles down">Cool</button>
+            <button value="move" aria-pressed="false" title="Drag particles to another place">Move</button>
+          </div>
+          <label>Brush <select id="touch-size" aria-label="Brush size">
+            <option value="one">One</option><option value="small">Small</option><option value="large" selected>Large</option><option value="all">All</option>
+          </select></label>
+        </div>
+        <div id="brush-ring" aria-hidden="true" hidden></div>
         <div id="orbit-tools" hidden>
           <span>Drag to rotate</span>
           <button id="recenter" title="Restore the starting 3D view">Reset view</button>
