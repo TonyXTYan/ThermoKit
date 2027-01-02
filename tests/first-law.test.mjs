@@ -203,8 +203,8 @@ test("the card has the cylinder and the plot, and neither numbers nor gauges", (
     const svg = components({ light: palette, dark: palette })["thermokit-first-law"].svg({ picture: "card", time: 1.6, theme }, box);
     assert.doesNotMatch(svg, /<text|NaN|undefined/);
     assert.match(svg, /band-heat/);
-    assert.match(svg, /band-work/);
-    assert.match(svg, /card-plot/);
+    for (const part of ["band-work", "band-stored", "card-plot"]) assert.ok(svg.includes(part), part);
+    assert.ok(svg.includes(energyColours[theme].stored));
     assert.ok(svg.includes(energyColours[theme].work));
   }
 });
