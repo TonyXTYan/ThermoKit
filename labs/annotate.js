@@ -4,13 +4,15 @@ import { label, round, room, rpmText, ink, soft, hot, cold } from "./space.js";
 // writes itself. The other modes hide that and put up to four notes in the
 // corners, in reading order. A dashed line joins a note to its point.
 const names = { parts:"Parts", volumes:"Volumes", energy:"Heat and work" };
+// A lab that draws its labels itself. It only says which it has.
+const own = { "first-law":[["energy","Names"],["other","Other path"],["gauges","Gauges"]] };
 const cylinders = ["stirling","engines","four-stroke"], loops = ["brayton","rankine","refrigeration"];
 const streams = ["combustion","ramjet","staged-combustion","vortex"]; // no cylinder, and no cycle of heat and work
-export const labelModes = lab => (cylinders.includes(lab) ? ["parts","volumes","energy"] :
+export const labelModes = lab => own[lab] ?? (cylinders.includes(lab) ? ["parts","volumes","energy"] :
   loops.includes(lab) ? ["parts","energy"] : streams.includes(lab) ? ["parts"] : []).map(key => [key,names[key]]);
 // Several can show together. The choice is text like "parts,energy", or "off".
 // The Stirling engines open with every label, the others with their parts.
-export const labelsAtFirst = lab => lab === "stirling" ? labelModes(lab).map(([key]) => key).join() : "parts";
+export const labelsAtFirst = lab => lab === "stirling" || own[lab] ? labelModes(lab).map(([key]) => key).join() : "parts";
 export function labelSet(lab, wanted = "parts") {
   const has = labelModes(lab).map(([key]) => key), asked = String(wanted).split(",");
   const found = has.filter(key => asked.includes(key));
@@ -118,7 +120,8 @@ export function corners(notes, at, { speed="", ring=0, lines=true } = {}) {
 
 // Notes beyond the first kind go in lines above and below the picture. The box only
 // grows taller, so the picture keeps its size.
-export function frameOf(lab, wanted) {
+export function frameOf(lab, wanted, box) {
+  if (own[lab]) return { rings:0, box };
   const rings = Math.max(0,labelSet(lab,wanted).length-1), pad = rings ? gap*rings+2 : 0;
   return { rings, box:`0 ${-pad} 510 ${312+2*pad}` };
 }
@@ -127,7 +130,7 @@ export function frameOf(lab, wanted) {
 // style goes with the picture, so that a saved SVG looks the same.
 export function annotate(svg, lab, frame, wanted, spots = {}, at = p => p) {
   const set = labelSet(lab,wanted), parts = set.includes("parts"), more = set.filter(key => key!=="parts");
-  if (!labelModes(lab).length || (parts && !more.length)) return svg;
+  if (own[lab] || !labelModes(lab).length || (parts && !more.length)) return svg;
   const bare = parts ? svg : `<g class="unlabelled"><style>${hidden}</style>${svg}</g>`;
   if (!more.length) return bare;
   const notes = lab==="stirling" ? stirlingNotes(frame,spots) : cylinders.includes(lab) ? pistonNotes(frame,spots) : loopNotes(frame);

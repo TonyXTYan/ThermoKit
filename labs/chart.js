@@ -13,11 +13,12 @@ function axis(max, count) {
   return { ticks, max: ticks.at(-1) };
 }
 
-function pressureAxis({ path, locus, limits }) {
+function pressureAxis({ path, locus, limits, hand, both }) {
   // Dragging the piston should not rescale the diagram. For an isochore,
   // the temperature controls span several decades, so fit the actual stroke.
   const moving = locus && path.kinds[0] !== "isochoric";
-  const states = moving ? limits.map(locus) : path.states;
+  // By hand there is no telling how far the path goes, but its goal is known.
+  const states = moving ? limits.map(locus) : hand ? [...path.states, ...both[0].states] : path.states;
   return axis(Math.max(...states.map(s => s.P)) * 1.04, 6);
 }
 
@@ -40,17 +41,18 @@ function temperatureAxis({ states }) {
 
 // The same function draws the live diagram and the exported vector image.
 export function chart(frame, ts = false) {
-  const { path: route, other, gas, locus, limits, t } = frame;
+  const { path: route, other, gas, locus, limits, t, hand, both } = frame;
   const a = route.states[0];
   const { name, unit, pressure, pUnit } = units(a.dim);
-  const cycle = route.kinds.length === 4;
+  // A path by hand can have four steps too, and it does not close.
+  const cycle = !hand && route.kinds.length === 4;
   // The air-standard engine has five degrees of freedom. The other
   // experiments use a monatomic gas in two or three dimensions.
   const entropy = route.cycle ? s => Math.max(0, a.n * R *
     (Math.log(s.T / a.T) / (route.gamma - 1) + Math.log(s.V / a.V))) : s => entropyChange(a, s);
   const u = ts ? entropy : route.cycle ? s => 1000 * s.V : s => s.V;
   const v = ts ? s => s.T : s => s.P;
-  const bound = locus ? 36 : Math.max(...route.states.map(u));
+  const bound = locus ? 36 : Math.max(...route.states.map(u), ...(hand ? both[0].states.map(u) : []));
   const horizontal = axis(bound * 1.06, 7);
   const vertical = ts ? temperatureAxis(route) : pressureAxis(frame);
   const left = vertical.max >= 10000 ? 91 : 74, right = 489, top = 17, base = 262;
@@ -63,8 +65,10 @@ export function chart(frame, ts = false) {
   const dot = s => `<circle cx="${x(u(s))}" cy="${y(v(s))}" r="4" fill="var(--paper)" stroke="var(--soft)" stroke-width="2"/>`;
   const X = x(u(gas)), Y = y(v(gas));
   const ink = "var(--accent)";
+  // Work has one colour on the cylinder, in the equation and here.
+  const filling = frame.both ? "var(--work)" : ink;
   let picture = `<defs><linearGradient id="work" x2="0" y2="1">
-    <stop stop-color="${ink}" stop-opacity=".32"/><stop offset="1" stop-color="${ink}" stop-opacity=".045"/>
+    <stop stop-color="${filling}" stop-opacity="${frame.both ? ".5" : ".32"}"/><stop offset="1" stop-color="${filling}" stop-opacity="${frame.both ? ".12" : ".045"}"/>
     </linearGradient></defs>
     <g fill="currentColor" font-size="15" stroke="var(--grid)" stroke-width="1">
     ${horizontal.ticks.map(w => line(x(w), top, x(w), base)).join("")}
@@ -93,8 +97,10 @@ export function chart(frame, ts = false) {
     const legs = route.kinds.map((_, i) => sample(route.at, i, i + 1));
     if (cycle) picture += path(legs.flat().map(point), 'fill="url(#work)"');
     else {
-      picture += shaded(t < 1 ? [a, gas] : [a, route.states[1], gas]);
-      picture += curve(other.states, "var(--blue)", 'stroke-width="2" stroke-dasharray="6 5"');
+      // Where a path by hand turns back, its area is taken off again: the region keeps its direction.
+      picture += shaded(hand ? sample(route.at, 0, t, 40 * Math.max(1, route.kinds.length)) : t < 1 ? [a, gas] : [a, route.states[1], gas]);
+      for (const path of hand ? both : [other]) picture += curve(path.states, "var(--blue)", 'stroke-width="2" stroke-dasharray="6 5"');
+      if (hand) picture += `<g class="goal"><circle cx="${x(hand.goal.V)}" cy="${y(hand.goal.P)}" r="11" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="${hand.there ? "none" : "5 4"}"/></g>`;
     }
     for (const [i, leg] of legs.entries()) {
       const colour = cycle && route.kinds[i] === "adiabatic" ? "var(--soft)"

@@ -166,5 +166,20 @@ theorem path_difference {u₀ u₁ u₂ u₃ p₀ p₁ v₀ v₁ q₁ q₂ q₃ 
   unfold balance at a b
   grind
 
+/-- Any two routes between the same states differ as much in heat as in work. -/
+theorem same_ends {u₀ u₁ q q' w w' : K}
+    (one : balance u₀ u₁ q w 0) (other : balance u₀ u₁ q' w' 0) :
+    q - q' = w - w' := by
+  unfold balance at *
+  grind
+
+/-- An insulated push gives work alone, and a locked piston heat alone. Together they
+change the energy by the heat less the work, whatever the state between them was. -/
+theorem insulated_then_locked {u₀ u₁ u₂ q w : K}
+    (push : balance u₀ u₁ 0 w 0) (warm : balance u₁ u₂ q 0 0) :
+    u₂ - u₀ = q - w := by
+  unfold balance at *
+  grind
+
 end FirstLaw
 end ThermoKit

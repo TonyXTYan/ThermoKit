@@ -66,6 +66,16 @@ def gas_equations():
           heat(P, V, p, V) + heat(p, V, p, v)
           - heat(P, V, P, v) - heat(P, v, p, v) - (p-P)*(v-V))
 
+    # A path by hand: the insulated piston, then heat with the piston locked. The closed
+    # form of the van der Waals adiabat follows from dU = -P dV.
+    for dim in [2, 3]:
+        temp = T0*((V0-n*b)/(V-n*b))**s.Rational(2, dim)
+        check("first-law", f"{dim}D van der Waals adiabat",
+              (dim*n*R*temp/2 - a*n**2/V).diff(V) + n*R*temp/(V-n*b) - a*n**2/V**2)
+    T1, T2 = s.symbols("T1 T2", positive=True)
+    push, warm = -(U(T1, v) - U(T0, V)), U(T2, v) - U(T1, v)
+    check("first-law", "insulated push, then locked heat", warm - push - (U(T2, v) - U(T0, V)))
+
 
 def distributions():
     lab = "ideal-gas"

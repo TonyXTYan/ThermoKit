@@ -136,6 +136,7 @@ pressure unit is kPa or N/m, so pressure times size is always in J.
 | 30 | Hot and cold wall T, lead, heat recovery (%), generator load (%), push (rpm), heat transfer (W/(m² K)) | Gamma Stirling that runs by itself: energy of the wheel after two turns, work of the air and heat from the hot wall (all mJ) |
 | 31 | The same seven inputs | The same for the pancake engine |
 | 32 | The same seven inputs | The same for the two-syringe engine |
+| 33 | T, size, size after the insulated piston moved, T after heat at that size, dimension, a, b | One mole of a van der Waals gas by hand: heat in, work by the gas, change in internal energy (all J) |
 
 Flags are 0 or 1. The alternative to diesel is Otto in model 4 and petrol
 in model 5. The alternative to hydrogen is methane. Routing 0, 1 and 2
@@ -188,7 +189,7 @@ of a and b are J times size per mol² and size per mol respectively.
   share the data source. [Native tests](../rust/tests/numerics.rs) also
   use six direct CoolProp flash examples independent of the tabulation.
 - The [checker](../tools/check-rust.mjs) runs 137 [reference cases](../oracle/models.csv)
-  across all 32 calculations in native Rust, scalar WebAssembly and the
+  across all 33 calculations in native Rust, scalar WebAssembly and the
   SIMD128 build. It reports each build's maximum scaled error separately.
   These cases check the numerical models. The [lattice sweeps](#lattice-sweeps)
   exercise the vectorised loop. JavaScript and scalar WebAssembly

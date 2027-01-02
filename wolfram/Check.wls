@@ -35,6 +35,11 @@ expected = N[3 ThermoKit`Private`gasR Log[1 + 10^-16/(4 300 (300+10^-8))]/2,40];
 check["Nearly equal temperatures", Abs[near/expected - 1] < 10^-5];
 zero["First law path area", With[{q=ThermoKit`LabResult[2,{n,t,v,d,p,x}]},
   q[[1]]-q[[2]]-n ThermoKit`Private`gasR t (p-1) (x-1)]];
+(* By hand: the work of the insulated piston is the integral of P, and the books balance. *)
+zero["Work of an insulated piston", With[{t1=t0 ((v0-b)/(v-b))^(2/3)},
+  D[ThermoKit`LabResult[33,{t0,v0,v,t2,3,a,b}][[2]],v]-
+    ThermoKit`Private`gasR t1/(v-b)+a/v^2]];
+zero["First law by hand", {1,-1,-1}.ThermoKit`LabResult[33,{t0,v0,v,t2,2,a,b}]];
 zero["Carnot heat pump", hot/(hot-cold) - cold/(hot-cold) - 1];
 zero["Otto rejection", 5/12 ((300 k + q/(5/12))/k-300)-q/k];
 (* For constant-pressure heating the post-burn expansion ratio is reduced
@@ -200,20 +205,22 @@ If[!ListQ[rows] || Length[rows] < 2 || First[rows] =!=
 cases = Map[decimal, Rest[rows], {2}];
 If[!FreeQ[cases,$Failed] || !And @@ (Length[#] == 11 & /@ cases),
   Print["Invalid numeric fields"]; Quit[1]];
-check["Reference coverage", Union[First /@ cases] === Range[32]];
+check["Reference coverage", Union[First /@ cases] === Range[33]];
 check["Invalid flags", ThermoKit`LabResult[8,{3/2,4}] === $Failed];
 tested = 0;
+(* Mathics counts the steps of every row against one limit, and the engines take many. *)
+$IterationLimit = 10^6;
 Do[
   id = row[[1]];
   result = N[ThermoKit`LabResult[id, row[[2;;8]]]];
   reference = N[row[[9;;11]]];
   (* Models 30 to 32 take about twelve steps of order 8 in a turn. Their largest
      error is 2.4*^-6. *)
-  tol = Which[id == 5, 2*^-8, id >= 30, 5*^-6, True, 2*^-11];
+  tol = Which[id == 5, 2*^-8, 30 <= id <= 32, 5*^-6, True, 2*^-11];
   check[{id,row[[2;;8]],result,reference}, Length[result] == 3 &&
     And @@ MapThread[Abs[#1-#2] <= tol Max[1,Abs[#2]] &, {result,reference}]];
   tested++,
   {row,cases}];
-check["All checks completed", proofs == 72 && tested == Length[cases]];
+check["All checks completed", proofs == 74 && tested == Length[cases]];
 Print[proofs, " identities, ", tested, " reference cases, ", failures, " failures"];
 Quit[If[failures == 0, 0, 1]];
