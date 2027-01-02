@@ -658,7 +658,8 @@ dl>div:has(.switch) { position:relative }
 .of-W { color:var(--work) }
 .of-dU { color:var(--stored) }
 #equation .of-dU,#equation .of-Q,#equation .of-W { font-size:1.15em }
-#substitution span[class^=of-] { font-variant-numeric:tabular-nums }
+#substitution span[class^=of-],.molar .digits { display:inline-block; text-align:right; font-variant-numeric:tabular-nums }
+.molar .digits { min-width:4.5ch }
 #legend .work { border-color:var(--work) }
 #legend .stored { border-color:var(--stored) }
 #legend .area.work { background:color-mix(in srgb, var(--work) 30%, transparent) }
@@ -18303,7 +18304,7 @@ const moles = n => n.toFixed(2);
 function equation(s) {
   const { symbol, unit } = units(s.dim);
   if (s.model === "ideal") return `<var>P${symbol}</var> = <var>nRT</var>`;
-  const v = `<span class="molar"><var>v</var> = <var>${symbol}</var>/<var>n</var> ≈ ${rounded(s.V / s.n)} ${unit}/mol</span>`;
+  const v = `<span class="molar"><var>v</var> = <var>${symbol}</var>/<var>n</var> ≈ <span class="digits">${hundredths(s.V / s.n)}</span> ${unit}/mol</span>`;
   const rhs = s.model === "vdw"
     ? `${fraction("<var>RT</var>", "<var>v</var> − <var>b</var>")} − ${fraction("<var>a</var>", "<var>v</var>²")}`
     : `${fraction("<var>RT</var>", "<var>v</var>")} (1 + ${fraction("<var>B₂</var>", "<var>v</var>")} + ${fraction("<var>B₃</var>", "<var>v</var>²")})`;
@@ -18350,11 +18351,14 @@ function coefficients(s) {
 const amounts = [["dU", "ΔU"], ["Q", "Q"], ["W", "W"]];
 const energy = (key, text) => `<span class="of-${key}">${text}</span>`;
 const firstLaw = () => { const [u, q, w] = amounts.map(([key, name]) => energy(key, `<var>${name}</var>`)); return `${u} = ${q} − ${w}`; };
+const inTenths = s => amounts.map(([key]) => Math.round(10 * s[key]));
+// The three amounts as they stand in the line of numbers.
+const firstAmounts = s => inTenths(s).map((n, i) => {
+  const size = (Math.abs(n) / 10).toFixed(1);
+  return n < 0 ? (i === 2 ? `(−${size} J)` : `−${size} J`) : `${size} J`;
+});
 function firstNumbers(s) {
-  const tenths = amounts.map(([key]) => Math.round(10 * s[key])), [u, q, w] = tenths.map((n, i) => {
-    const size = (Math.abs(n) / 10).toFixed(1);
-    return energy(amounts[i][0], n < 0 ? (i === 2 ? `(−${size} J)` : `−${size} J`) : `${size} J`);
-  });
+  const tenths = inTenths(s), [u, q, w] = firstAmounts(s).map((text, i) => energy(amounts[i][0], text));
   // Each number is rounded by itself, so the last digits need not add up.
   return `${u} ${tenths[0] === tenths[1] - tenths[2] ? "=" : "≈"} ${q} − ${w}`;
 }
@@ -18369,7 +18373,7 @@ function firstReadings({ gas, path, leg }) {
   ];
 }
 
-return {equation, substitution, variables, coefficients, firstLaw, firstNumbers, firstReadings};
+return {equation, substitution, variables, coefficients, firstLaw, firstAmounts, firstNumbers, firstReadings};
 })();
 // labs/first-help.js
 const module134 = (() => {
@@ -19675,7 +19679,7 @@ const { spectrumChart } = module121;
 const { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } = module4;
 const { particleRGB, temperatureScale, temperatureEnds, temperatureKey, referenceSetting } = module70;
 const { peakMicrons, blackbodyRGB } = module46;
-const { equation, substitution, variables, coefficients, firstLaw, firstNumbers, firstReadings } = module133;
+const { equation, substitution, variables, coefficients, firstLaw, firstNumbers, firstAmounts, firstReadings } = module133;
 const { explainFirst, shortNames } = module134;
 const { handRoom } = module57;
 const { units } = module58;
@@ -20469,7 +20473,7 @@ function playback() {
   if (play.textContent !== label) play.innerHTML = icon(playing ? "pause" : "play") + label;
 }
 
-const widths = new SteadyWidths(), steadyState = new SteadyWidths(), steadyColour = new SteadyWidths();
+const widths = new SteadyWidths(), steadyState = new SteadyWidths(), steadyColour = new SteadyWidths(), steadyNumbers = new SteadyWidths();
 const steady = (rows, path, sample) => widths.of(demo.name,rows,path,part => sample(run.end*part));
 
 // Readings that draw their own curve against time. The buttons stay the same ones
@@ -20556,6 +20560,8 @@ function renderGas(s) {
     const f = run.frame;
     showMath($("#equation"), firstLaw());
     showMath($("#substitution"), firstNumbers(s));
+    const row = s => firstAmounts(s).map((text,i) => [i,"",text,""]), room = steadyNumbers.of("numbers",row(s),f.path,part => row(f.path.at(run.end*part)));
+    document.querySelectorAll("#substitution>span").forEach((number,i) => { number.style.minWidth = room[i]+"ch"; });
     updateValues($("#readings"), firstReadings(f), steady(firstReadings(f), f.path, t => firstReadings({ path:f.path, gas:f.path.at(t), leg:Math.max(0,Math.min(f.path.kinds.length-1,Math.floor(t))) })));
     showMath($("#state-law"), equation(s));
     updateValues($("#state dl"), variables(s), steadyState.of("state", variables(s), f.path, part => variables(f.path.at(run.end*part))));
