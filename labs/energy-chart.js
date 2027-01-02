@@ -25,7 +25,8 @@ function apart(list, gap, low, high) {
 export function energyChart({ path, other, gas, t, pointer }) {
   const end = Math.max(1, path.kinds.length), rows = along(path), others = along(other).filter(at => at <= end);
   const all = [path, other].flatMap(p => p.states.concat([0.5, 1.5].filter(at => at < p.kinds.length).map(p.at))).flatMap(s => [s.Q, s.W, s.dU]);
-  const low = Math.min(0, ...all), ticks = rounds(low, Math.max(0, ...all));
+  // A path that goes nowhere has no energies to scale by, and its zeros still need a place.
+  const still = all.every(x => Math.abs(x) < 0.05), low = still ? -1 : Math.min(0, ...all), ticks = rounds(low, still ? 1 : Math.max(0, ...all));
   const plot = axes({ x: [0, end * 1.12], y: [ticks[0], ticks.at(-1)], yticks: ticks, xlabel: "Legs of the path", ylabel: "Energy (J)",
     xticks: Array.from({ length: end + 1 }, (_, i) => i).filter(i => end <= 10 || i % Math.ceil(end / 10) === 0) });
   const lines = (p, at, width, more) => energyLines.map(([key, tone]) => plot.curve(at.map(t => [t, p.at(t)[key]]), tone, width, more)).join("");

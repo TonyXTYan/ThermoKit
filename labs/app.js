@@ -5,6 +5,10 @@ import { latticeInput } from "./lattice-input.js";
 import { designNote } from "./designs.js";
 import { statViews, statControls, statSync, statRender, statActions, bindInspection } from "./stat-ui.js";
 import { navigation } from "./navigation.js";
+import { keepable, compared, keptText, keptFrom } from "./keep-curve.js";
+import { comesTo } from "./outcomes.js";
+import { goalsOf, Goals } from "./goals.js";
+import { sharedPlot, energyMath, energyKeys, energyQuestion, lostQuestion } from "./energy-ui.js";
 import { systemMath, balance, systemSummary, systemGuides } from "./system-ui.js";
 import { nextHeat } from "./heat.js";
 import { galleryRun } from "./recording.js";
@@ -22,6 +26,7 @@ import { particleRGB, temperatureScale, temperatureEnds, temperatureKey, referen
 import { peakMicrons, blackbodyRGB } from "../js/blackbody.js";
 import { equation, substitution, variables, coefficients, firstLaw, firstNumbers, firstAmounts, firstReadings } from "./equation.js";
 import { explainFirst, shortNames } from "./first-help.js";
+import { explainRace, raceCaption, racePrompts } from "./race-ui.js";
 import { handRoom } from "./by-hand.js";
 import { units } from "./units.js";
 import { guide, credits } from "./guide.js";
@@ -32,6 +37,7 @@ import { frameMeter } from "./meter.js";
 import { Album, blurred, moments, places, isWhole, quarters, track } from "./blur.js";
 import { touchInput } from "./brush.js";
 import { spatial, isSolid } from "./spatial.js";
+import { timeOfAngle } from "./slider-crank.js";
 import { annotate, labelModes, labelSet, labelsAtFirst, frameOf } from "./annotate.js";
 import { explain } from "./help.js";
 import { explainRamjet } from "./ramjet-flight.js";
@@ -83,6 +89,7 @@ const pushWords = p => p.push ? `${impulseText(p)}, ${Math.round(gainOf(p))} rpm
 let labelled = null;
 // The steps of a path by hand, kept while its settings change.
 let handSteps = "";
+const keptRuns = new Map();
 let shown = ["speed","electric"], span = "recent", seconds = 10, pointer = null, across = "load", upward = "hotT", potential = "f", overlay = false, map = null, mapKey = "";
 // The ideal engine is shown 216 times slower than it would turn, and its speeds
 // count from there. The real one keeps its own time, so 1× is as fast as life.
@@ -94,7 +101,7 @@ const paces = {
 // The speed of the open lab, or nothing where it has none to choose.
 const timing = () => demo.name === "stirling" ? paces[run.frame.live ? "real" : "ideal"] : demo === first ? paces.path : run.frame.going ? demo.running.pace : null;
 // What a lab has to say about its settings, for whoever points at them.
-const helps = { stirling:explain, "first-law":explainFirst, ramjet:explainRamjet };
+const helps = { stirling:explain, "first-law":explainFirst, race:explainRace, ramjet:explainRamjet };
 // Keep the camera for other labs when visiting the two fixed contact views.
 // A box of particles can be turned at once with a mouse. On a touch screen
 // that waits for Rotate, so that a swipe still scrolls the page.
@@ -260,6 +267,10 @@ function openLab() {
   if (Object.hasOwn(mapAxes,options.get("up") ?? "")) upward = options.get("up");
   if (upward === across) [across,upward] = across === "hotT" ? ["load","hotT"] : [across,"hotT"];
   if (Object.hasOwn(energies,options.get("energy") ?? "")) potential = options.get("energy");
+  const held = options.has("keep") && keptFrom(options.get("keep"),run.demo);
+  if (held) try { const other = galleryRun(run.demo,held); if (other.params.dim === run.params.dim) keptRuns.set(detail ? burner.name : demo.name,{ params:other.params, path:other.frame.path }); } catch (e) { if (!(e instanceof RangeError)) throw e; }
+  // What was kept here before may have been in the other number of dimensions.
+  if (keptRuns.has(demo.name) && keptRuns.get(demo.name).params.dim !== run.params.dim) keptRuns.delete(demo.name);
   if (options.has("overlay")) overlay = options.get("overlay") === "on";
   if (demo.name === "lattice" && options.has("grid")) {
     run.frame.restore(options.get("grid"),Number(options.get("origin")),Number(options.get("epoch")));
@@ -277,8 +288,8 @@ function openLab() {
   }
   const request = options.get("plot");
   const motor = demo === machine, cycle = !demo.stats && demo !== temperature && demo !== first && demo !== gas;
-  const plots = demo.running ? [...demo.running.plots,...demo.plots] : demo.plots ?? (motor ? ["pv", "ts", "flywheel"] : ["pv", ...(demo === first ? ["energy"] : []), "speeds", "spectrum"]);
-  if (demo === engine) plots.push("ts");
+  const plots = demo.running ? [...demo.running.plots,...demo.plots] : demo.plots ?? (motor ? ["pv", "ts", "potential", "lost", "flywheel"] : ["pv", ...(demo === first ? ["energy"] : []), "speeds", "spectrum"]);
+  if (demo === engine) plots.push("ts", "potential", "lost");
   if (hasGas() && run.params.model !== "ideal") plots.push("corrections");
   plot = plots.includes(request) ? request : defaultPlot();
   $("main").classList.toggle("still", options.get("motion") === "off");
@@ -359,6 +370,7 @@ function present(plots, showPlot) {
   $("#drive").hidden = demo.name !== "stirling";
   // Only a running Stirling engine has these, and syncModel() shows them for it.
   for (const id of ["physics-choice","kicker","stop-wheel","settle","span-choice","across-choice","potential-choice","challenge","records"]) $("#"+id).hidden = true;
+  showGoals();
   $("#wheel-view").textContent = demo.name === "stirling" ? "Speed" : "Flywheel";
   $("#phases").hidden = !demo.phases && !motor;
   document.querySelectorAll("#phases button").forEach((b, i) => {
@@ -385,6 +397,8 @@ function present(plots, showPlot) {
   render();
 }
 
+// The plots of the engine race name the engines too.
+$("#chart").addEventListener("click",event => { const it = event.target.closest("[data-entrant]"); if (it) change({ pick:it.dataset.entrant }); });
 function braytonPanel(next, station) {
   if (next === demo) return;
   panels.set(demo, { plot, showPlot: $(".stage").classList.contains("show-plot") });
@@ -553,7 +567,7 @@ function syncControls() {
   }
   stage.classList.toggle("free", demo === gas && p.kind !== "isochoric" || !!run.frame.hand);
   if (hasPath()) time.max = run.recording ? time.max : run.end;
-  if (demo.buttons) $("#thermal-key").hidden = $("#thermal-labels").hidden = !!run.frame.hand;
+  if (demo.buttons && $("#thermal-key")) $("#thermal-key").hidden = $("#thermal-labels").hidden = $("#references").hidden = !!run.frame.hand;
   stage.classList.toggle("blackbody", p.colour === "blackbody");
   if (demo === machine || fourStroke()) {
     const diesel = p.cycle === "diesel";
@@ -592,7 +606,7 @@ function change(settings) {
     run.seek(0);
   }
   const t = run.t;
-  if (hasGas() && settings.dim && settings.dim !== run.params.dim) newSample();
+  if (hasGas() && settings.dim && settings.dim !== run.params.dim) { newSample(); keptRuns.delete(demo.name); }
   const outcome = run.set(settings);
   if (outcome === "fresh" && run.frame.hand) {
     run.frame.hand.open(handSteps);
@@ -620,6 +634,7 @@ function change(settings) {
   if (!run.frame.hand) run.seek(run.frame.live ? run.frame.live.t : going ? going.t : t);
   sync();
   render();
+  tryGoals();
 }
 
 const joules = value => `${num(value)} J`;
@@ -629,7 +644,13 @@ const wheelKey = p => {
   const light = "Light wheel · " + (small ? least+" kg·cm²" : "0.04 kg·m²");
   return (small ? (p.drive === "syringes" ? p.lid : p.disc) === least : p.inertia === 0.04) ? key("", light) : key("", "Selected wheel") + key("alternate", light);
 };
-function details({ kind, path, other, gas: state, leg }) {
+function details(frame) {
+  describe(frame);
+  if (!sharedPlot(demo.name,plot)) return;
+  $("#legend").innerHTML = energyKeys(demo.name,frame.path,plot,key);
+  if (plot !== "ts") $("#try p").textContent = plot === "lost" ? lostQuestion[demo.name] : energyQuestion(potential,frame.path.dome);
+}
+function describe({ kind, path, other, gas: state, leg }) {
   const { params: p } = run;
   const { name, unit, symbol } = units(state.dim);
   $("#compare").hidden = demo === gas;
@@ -650,6 +671,14 @@ function details({ kind, path, other, gas: state, leg }) {
         : key("cold","Compression")+key("","Power")+key("boundary","Gas exchange");
       $("#compare").innerHTML = systemSummary(demo,run.frame);
       $("#try p").textContent = demo.prompt;
+      highlightPhase(leg);
+      return;
+    }
+    if (demo.name === "race") {
+      $("#caption").textContent = raceCaption(path,run.t);
+      $("#legend").innerHTML = plot === "split" ? key("","Work")+key("grey","Lost to entropy")+key("cold","Waste of a perfect engine") : key("",upper(p.pick))+key("grey","The others")+key("boundary","Carnot limit");
+      $("#compare").innerHTML = systemSummary(demo,run.frame);
+      $("#try p").textContent = racePrompts[plot] ?? demo.prompt;
       highlightPhase(leg);
       return;
     }
@@ -908,7 +937,8 @@ function showColour(T) {
   });
 }
 
-function renderGas(s) {
+// `shared` says that the plot has an equation and readings of its own, as Energy–S has.
+function renderGas(s, shared) {
   if (!run.frame.hand) {
     $("#remove-heat").disabled = !nextHeat(run, -1);
     $("#add-heat").disabled = !nextHeat(run, 1);
@@ -925,7 +955,7 @@ function renderGas(s) {
     showMath($("#state-law"), equation(s));
     updateValues($("#state dl"), variables(s), steadyState.of("state", variables(s), f.path, part => variables(f.path.at(run.end*part))));
     if (f.hand) $("#remove-heat").disabled = $("#add-heat").disabled = false;
-  } else {
+  } else if (!shared) {
     showMath($("#equation"), equation(s));
     showMath($("#substitution"), substitution(s));
     updateValues($("#readings"), variables(s), steady(variables(s), run.frame.path, t => variables(run.frame.path.at(t))));
@@ -1223,6 +1253,25 @@ showGame();
 const store = "thermokit-stirling-records";
 const records = new Records((() => { try { return localStorage.getItem(store) ?? ""; } catch { return ""; } })());
 let noted = 0;
+// The goals of the other engine labs look at the settings alone.
+const goalStore = "thermokit-engine-goals", done = new Goals((() => { try { return localStorage.getItem(goalStore) ?? ""; } catch { return ""; } })());
+function tryGoals() {
+  if (!goalsOf(demo.name).length) return;
+  const fresh = done.update(demo.name,comesTo(demo.name,run.frame.path,run.params));
+  if (!fresh.length) return;
+  tell(`★ ${fresh.map(({name}) => name).join(" · ")}`);
+  showGoals();
+}
+function showGoals() {
+  const list = goalsOf(demo.name), box = $("#goals");
+  box.hidden = !list.length;
+  if (!list.length) return;
+  box.querySelector("span").textContent = `${done.count(demo.name)} of ${list.length}`;
+  box.querySelector("ul").innerHTML = list.map(({id,name,how}) => `<li class="${done.has(demo.name,id) ? "done" : ""}"><b>${name}</b><span>${how}</span></li>`).join("");
+  box.querySelector("button").hidden = !done.count(demo.name);
+  try { localStorage.setItem(goalStore,done.text); } catch { /* Private browsing. */ }
+}
+$("#goals button").onclick = () => { done.forget(demo.name); showGoals(); };
 function keepRecords(elapsed, now) {
   const { live } = run.frame;
   if (!live) return;
@@ -1421,7 +1470,27 @@ $("#settle").onclick = () => {
   render();
 };
 
+// One run of each lab can stay on its plots.
+function showKept() {
+  const box = $("#keep-choice"), kept = keptRuns.get(demo.name), words = box.querySelector("span");
+  box.hidden = !keepable(demo.name,plot);
+  if (box.hidden) return;
+  const button = $("#keep-curve"), name = kept ? "Let it go" : "Keep this curve";
+  if (button.textContent !== name) button.textContent = name;
+  button.setAttribute("aria-pressed",!!kept);
+  if (!kept) { words.textContent = ""; delete words.dataset.shown; return; }
+  const it = compared(run.demo,demo.name,kept,run.params,run.frame.path);
+  const text = it.same ? it.settings : `${plot === "lost" ? "Was" : "Dashed"}: ${it.settings} · ${it.name} ${it.was} → <b>${it.now}</b>`;
+  if (words.dataset.shown !== text) { words.dataset.shown = text; words.innerHTML = text; }
+}
+$("#keep-curve").onclick = () => {
+  if (keptRuns.has(demo.name)) keptRuns.delete(demo.name);
+  else keptRuns.set(demo.name,{ params:{ ...run.params }, path:run.frame.path });
+  render();
+};
+
 function renderLab() {
+  showKept();
   if (demo.stats) {
     $("#state").hidden = true;
     delete $("#device").dataset.transfer;
@@ -1438,17 +1507,19 @@ function renderLab() {
     playback();
     return;
   }
-  const f = run.frame, s = f.gas;
+  const kept = keepable(demo.name,plot) && keptRuns.get(demo.name), f = kept ? { ...run.frame, kept:kept.path, keptParams:kept.params } : run.frame, s = f.gas;
   const { name } = units(s.dim);
   delete $("#device").dataset.transfer;
-  if (!hasGas()) {
+  const shared = sharedPlot(demo.name,plot) && plot !== "ts";
+  if (hasGas()) renderGas(s,shared);
+  if (!hasGas() || shared) {
     $("#state").hidden = true;
-    const mathOf = f => demo.system ? systemMath(demo, {...f, potential}, run.params, plot) : machineMath(f, plot === "flywheel");
+    const mathOf = f => shared ? energyMath(demo.name, {...f, potential}, run.params, plot) : demo.system ? systemMath(demo, {...f, potential}, run.params, plot) : machineMath(f, plot === "flywheel");
     const math = mathOf(f);
     showMath($("#equation"), math.equation);
     showMath($("#substitution"), math.substitution);
     updateValues($("#readings"), math.readings, f.going ? widths.of(demo.name,math.readings,f.going,() => math.readings) : steady(math.readings, f.path, t => mathOf({...f, t, gas:f.path.at(t), leg:Math.min(f.path.kinds.length-1,Math.floor(t))}).readings));
-  } else renderGas(s);
+  }
   drawStage(f);
   handHint.show(!!f.hand && !f.hand.end,"Drag the piston, or press Add heat. Can you reach the circle on the plot?");
   wheelButton();
@@ -1463,7 +1534,8 @@ function renderLab() {
   const field = $("#span-seconds");
   field.parentElement.classList.toggle("chosen",span === "recent");
   if (document.activeElement !== field) field.value = seconds;
-  const chartNow = demo.system ? demo.pictures.chart(f.live ? {...f, during:during(f), potential, overlay, params:f.live.bulb.melted && plot === "torque" ? { ...run.params, load:0 } : run.params, map:plot === "map" ? runningMap() : null, stood:stoodFor(f.live), span, seconds, shown, pointer} : plot === "potential" ? {...f, during:during(f), potential} : demo.name === "stirling" ? {...f, during:during(f)} : f.going ? {...f, span, seconds} : f, plot)
+  const chartNow = demo.system ? demo.pictures.chart(f.live ? {...f, during:during(f), potential, overlay, params:f.live.bulb.melted && plot === "torque" ? { ...run.params, load:0 } : run.params, map:plot === "map" ? runningMap() : null, stood:stoodFor(f.live), span, seconds, shown, pointer} : sharedPlot(demo.name,plot) ? {...f, potential, params:run.params} : plot === "potential" ? {...f, during:during(f), potential} : demo.name === "stirling" ? {...f, during:during(f)} : f.going ? {...f, span, seconds} : f, plot)
+    : sharedPlot(demo.name,plot) ? demo.pictures.chart({...f, potential, params:run.params}, plot)
     : plot === "flywheel" ? flywheelChart(f)
     : plot === "energy" ? demo.pictures.energy({ ...f, pointer })
     : plot === "spectrum" ? spectrumChart(s)
@@ -1480,9 +1552,11 @@ function renderLab() {
     energy: demo === first ? "Heat, work and change in internal energy along the path" : "Enthalpy and kinetic energy along a ramjet", pressure: "Static and total pressure along a ramjet",
     routing: "Propellant flow through the rocket", release: "Chemical heat release by combustion stage",
     strokes: "Displacer and power piston travel against shaft angle",
-    potential: energies[potential][2] + " of the air against its entropy, with the energy and entropy that pass from the hot to the cold side",
+    potential: energies[potential][2] + (demo.name === "stirling" ? " of the air against its entropy, with the energy and entropy that pass from the hot to the cold side" : " against entropy"),
+    lost: "Work that goes in, work that comes out and the work lost in each step",
     torque: "Torque of the air and of the load against speed", map: "Hot side temperature against a setting, with where the engine starts, keeps running and stops",
     flywheel: "Shaft speed against " + (demo.name === "stirling" ? "shaft" : "crank") + " angle",
+    split: "Work, lost work and waste of each engine", sweep: "Efficiency against hot temperature", size: "Efficiency against work from each kilogram",
     outlets: "Vortex tube outlet temperatures by cold fraction", cooling: "Cooling per kilogram of supplied air",
     speeds: "Particle speeds and " + (s.dim === 2 ? "Rayleigh" : "Maxwell–Boltzmann") + " density",
     spectrum: plot === "spectrum" ? "Blackbody spectrum at " + num(s.T) + " K" : "",
@@ -1522,8 +1596,8 @@ function renderLab() {
       $("#leg").textContent = status;
       time.setAttribute("aria-valuetext",status);
     } else {
-      const complete = demo === first || demo.propulsion || demo.name === "vortex" ? "Path complete" : "Cycle complete";
-      const prefix = fourStroke() ? "Stroke" : cranked(f.path.drive) ? "Quarter" : demo.propulsion || demo.name === "vortex" ? "Stage" : "Leg";
+      const complete = demo === first || demo.name === "race" || demo.propulsion || demo.name === "vortex" ? "Path complete" : "Cycle complete";
+      const prefix = demo.name === "race" ? "Part" : fourStroke() ? "Stroke" : cranked(f.path.drive) ? "Quarter" : demo.propulsion || demo.name === "vortex" ? "Stage" : "Leg";
       $("#leg").textContent = f.going ? demo.running.statusOf(f.going) : f.live ? f.live.standing ? (f.path.number === 1 && !f.path.seconds ? "At rest" : "Stopped in turn "+f.path.number) : `Turn ${f.path.number} · ${rpmText(f.gas.rpm)}` : f.hand && !run.end ? "No steps yet" : f.hand && run.t === run.end ? `${run.end} step${run.end>1 ? "s" : ""} by hand` : run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${demo.name === "stirling" && f.path.drive !== "pistons" ? rpmText(f.gas.rpm) : upper(f.kind)}`;
     }
   }
@@ -1804,8 +1878,8 @@ stage.onpointerdown = event => {
     const matrix = wheel.getScreenCTM().inverse(), plane = scene;
     const angleAt = event => {
       const point = new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix);
-      const q = plane ? plane.hit(point.x,point.y,1,0) : [point.x,0,-point.y];
-      return !q || Math.hypot(q[0],q[2]) < 10 ? null : Math.atan2(-q[2],q[0]);
+      const [,near,high] = plane?.wheel ?? [0,0,0], q = plane ? plane.hit(point.x,point.y,1,near) : [point.x,0,-point.y];
+      return !q || Math.hypot(q[0],q[2]-high) < 10 ? null : Math.atan2(high-q[2],q[0]);
     };
     const angle = angleAt(event);
     if (angle == null) return;
@@ -1824,6 +1898,8 @@ stage.onpointerdown = event => {
     drag = { camera:camera ?? cameraState(0,0,false), x:event.clientX, y:event.clientY, id:event.pointerId };
     return;
   }
+  const entrant = event.target.closest("[data-entrant]");
+  if (entrant) { change({ pick:entrant.dataset.entrant }); return; }
   const unit = event.target.closest(".plant-unit");
   if (unit && event.isPrimary && event.button === 0) {
     stage.setPointerCapture(event.pointerId);
@@ -1847,7 +1923,12 @@ stage.onpointermove = event => {
   if (drag?.wheel && drag.id === event.pointerId) {
     const angle = drag.angleAt(event);
     if (angle == null) return;
-    seek((run.t+(run.frame.path.swapped ? -1 : 1)*(angle-drag.angle)*2/Math.PI+4)%4);
+    if (demo === machine) {
+      // The crank waits while the gas takes in or gives off heat, so go by its angle.
+      const by = Math.atan2(Math.sin(angle-drag.angle),Math.cos(angle-drag.angle));
+      drag.turned = (drag.turned ?? run.frame.gas.angle)+by;
+      seek(timeOfAngle(run.frame.path,drag.turned));
+    } else seek((run.t+(run.frame.path.swapped ? -1 : 1)*(angle-drag.angle)*2/Math.PI+4)%4);
     drag.angle = angle;
     return;
   }
@@ -1950,6 +2031,7 @@ function viewParams() {
   }
   if (run.frame.hand?.end) params.set("steps",run.frame.hand.text);
   if (plot === "potential") params.set("energy",potential);
+  if (keptRuns.has(demo.name)) params.set("keep",keptText(keptRuns.get(demo.name).params));
   return params;
 }
 $("#share").onclick = () => {

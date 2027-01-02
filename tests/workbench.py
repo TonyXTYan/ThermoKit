@@ -11,7 +11,7 @@ BUNDLE = Path(__file__).resolve().parents[1] / "dist" / "index.html"
 ADDRESS = "http://localhost/thermokit/"
 # The burner shares the Brayton picker entry but has its own apparatus and plots.
 LABS = (
-    "ideal-gas", "temperature", "first-law", "carnot", "engines", "four-stroke",
+    "ideal-gas", "temperature", "first-law", "carnot", "race", "engines", "four-stroke",
     "stirling", "brayton", "combustion", "ramjet", "staged-combustion", "rankine",
     "refrigeration", "vortex", "entropy", "mixing", "boltzmann", "brownian",
     "ising", "lattice", "quantum", "radiation", "phases", "feedback", "bosons",

@@ -109,4 +109,30 @@ theorem maximum [LE K] [LT K] [Std.IsLinearOrder K] [Std.LawfulOrderLT K] [Order
   grind
 
 end Vortex
+
+namespace Refrigeration
+
+/-- A refrigerator whose valve keeps h and whose evaporator boils at the temperature Tc.
+The work that its cold is worth, and T₀ times the entropy made in the compressor, the
+condenser and the valve, are the work that it takes. -/
+theorem lost_work (T₀ Tc h₁ h₂ h₃ h₄ s₁ s₂ s₃ s₄ : K) (hc : Tc ≠ 0)
+    (valve : h₄ = h₃) (boiling : Tc*(s₁-s₄) = h₁-h₄) :
+    (h₁-h₄)*(T₀/Tc-1) + T₀*(s₂-s₁) + ((h₂-h₃) - T₀*(s₂-s₃)) + T₀*(s₄-s₃) =
+      h₂-h₁ := by grind
+
+end Refrigeration
+
+namespace Race
+
+/-- Any engine that takes the heat Q from Th and leaves Q - W at Tc makes the entropy
+(Q - W)/Tc - Q/Th. Tc times that is how far its work stays below the Carnot limit. -/
+theorem missed_work (Q W Th Tc : K) (hh : Th ≠ 0) (hc : Tc ≠ 0) :
+    Tc*((Q-W)/Tc - Q/Th) = Q*(1-Tc/Th) - W := by grind
+
+/-- Compression multiplies the absolute temperature by u. The Otto and Brayton cycles then
+have the efficiency 1 - 1/u, and reach the limit where the air is as hot as the flame. -/
+theorem squeezed (Th Tc u : K) (hh : Th ≠ 0) (hu : u ≠ 0) :
+    (1-Tc/Th) - (1-1/u) = (Th-Tc*u)/(Th*u) := by grind
+
+end Race
 end ThermoKit

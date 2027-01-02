@@ -158,6 +158,11 @@ def check_first_law(page, address):
     page.wait_for_selector("#chart .goal")
     assert "You are there" in page.inner_text("#caption")
     assert joules(page.text_content("#substitution"))[0] == 11224.5
+    # The reference colours set a temperature, which a path by hand gets from its steps.
+    page.click('#colour [value="blackbody"]')
+    assert page.is_visible("#blackbody-key") and page.is_hidden("#references")
+    page.click('#route [value="heat"]')
+    assert page.is_visible("#references")
     # Ten times as fast as usual, a path takes less than a second.
     page.goto(address + "#first-law")
     page.click('#pace [value="10"]')
@@ -1180,6 +1185,62 @@ with sync_playwright() as playwright:
     assert "Petrol" in svg[0].text and "valve lift" in svg[0].text
     assert event.value.suggested_filename == "four-stroke-petrol-timing.svg"
 
+    # The engine labs share an energy plot and a lost work plot.
+    for lab in ("carnot", "engines", "four-stroke", "brayton", "ramjet", "rankine", "refrigeration", "vortex"):
+        page.goto(address + f"#{lab}?plot=lost&play=off&t=1.4")
+        page.wait_for_selector("#chart .work-band", state="attached")
+        assert "Lost for good" in page.inner_text("#legend") and page.is_hidden("#potential-choice")
+        page.click("#potential-view")
+        # The choice of energy stays from one lab to the next.
+        page.click('#potential [value="f"]')
+        assert "F =" in page.text_content("#chart")
+        page.click('#potential [value="h"]')
+        assert "H =" in page.text_content("#chart")
+        # The equation and the readings go with the plot in every lab, Carnot too.
+        assert "Flow work" in page.inner_text("#readings") and "PV" in page.text_content("#equation").replace(" ", "")
+    # Pressing an engine of the race tunes it, in the picture and on the plot.
+    page.goto(address + "#race?play=off&t=4")
+    page.wait_for_selector("#stage .race-lane", state="attached")
+    assert page.is_visible("#compression") and "60.2%" in page.inner_text("#compare")
+    page.click("#chart [data-entrant=rankine] text")
+    assert page.is_visible("#boiler") and not page.locator("#compression").is_visible()
+    lane = page.locator("#stage [data-entrant=diesel]").bounding_box()
+    page.mouse.click(lane["x"] + lane["width"]/2, lane["y"] + lane["height"]/3)
+    assert page.is_visible("#squeeze") and page.locator("#stage .race-lane.picked[data-entrant=diesel]").count() == 1
+    page.fill("#hot", "700")
+    assert "Stalled" in page.inner_text("#compare")
+    for plot in ("sweep", "size", "split"):
+        page.click(f"#{plot}-view")
+        assert page.is_visible("#chart .race-plot")
+    # A kept curve stays while a setting changes, and goes when it is let go.
+    page.goto(address + "#engines?plot=pv&play=off&t=1.4")
+    page.wait_for_selector("#keep-curve")
+    # The settings that were tried above may have reached a goal.
+    if page.is_visible("#goals button"):
+        page.click("#goals button")
+    assert page.locator("#goals li").count() == 3 and not page.locator("#goals li.done").count()
+    page.click("#keep-curve")
+    page.fill("#compression", "18")
+    assert page.locator("#chart .kept-curve").count() == 1 and "60.2%" in page.inner_text("#keep-choice")
+    assert page.locator("#goals li.done").count() == 1
+    export_action(page, "#share")
+    assert "keep=" in page.input_value("article input")
+    page.keyboard.press("Escape")
+    page.click("#keep-curve")
+    assert not page.locator("#chart .kept-curve").count()
+    # A 2D curve has other units, so it does not stay when a link opens the 3D lab.
+    page.goto(address + "#carnot?plot=pv&dim=2&play=off&t=1.4")
+    page.click("#keep-curve")
+    assert page.locator("#chart .kept-curve").count() == 1
+    page.goto(address + "#carnot?plot=pv&dim=3&play=off&t=1.4")
+    page.wait_for_function("document.querySelector('#plot-view').textContent === 'P–V'")
+    assert not page.locator("#chart .kept-curve").count()
+    select_lab(page, "entropy")
+    assert page.is_hidden("#keep-choice")
+    page.goto(address + "#staged-combustion?plot=potential&play=off&t=1.4")
+    page.wait_for_selector("#chart .process-marker", state="attached")
+    assert page.is_hidden("#lost-view") and page.is_hidden("#switch")
+
     page.goto(address + "#carnot")
     page.wait_for_selector("#mode")
     assert page.input_value("#time") == "0" and page.inner_text("#play") == "Play"
@@ -1211,6 +1272,23 @@ with sync_playwright() as playwright:
         page.mouse.up()
         assert abs(float(page.input_value("#time")) - before - 1) < .015
         toggle_projection(page)
+    # A piston engine turns its crank by half a turn in a leg, so a quarter takes half a leg.
+    gamma_url = page.url
+    page.goto(address+"#engines?t=0.2&play=off")
+    page.wait_for_selector(".wheel-handle", state="attached")
+    for view in ("depth", "flat"):
+        assert page.get_attribute("#stage", "data-view") == view
+        page.fill("#time", "0.2")
+        pts = quarter_turn(page)
+        page.mouse.move(*pts[0])
+        page.mouse.down()
+        for point in pts[1:]:
+            page.mouse.move(*point)
+        page.mouse.up()
+        assert abs(float(page.input_value("#time")) - .7) < .03, page.input_value("#time")
+        toggle_projection(page)
+    page.goto(gamma_url)
+    page.wait_for_selector("#drive", state="visible")
     page.click("#guide")
     assert "Gamma engine" in page.inner_text("article") and "Cambridge" in page.inner_text("article")
     page.keyboard.press("Escape")

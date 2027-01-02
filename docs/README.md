@@ -40,6 +40,8 @@ batch selector 3 is Q3, a partial trace of a quantum state.
 |---|---|
 | [Gas laws, first law and Carnot](../README.md#gas-laws-first-law-and-carnot) · [Temperature](../README.md#what-is-temperature) | Control a piston, choose a process or bring two gases into contact. |
 | [Piston engines](piston-designs.md) | Compare Stirling mechanisms, a reversible cycle, Otto and Diesel, and four-stroke timing. |
+| [Energy, entropy and lost work](energy-plots.md) | Compare enthalpy and the free energies of each engine, and see where its work is lost. |
+| [Same heat, every engine](engine-race.md) | Give five engines the same heat and compare them with the Carnot limit. |
 | [Gas turbines and propulsion](propulsion-designs.md) | Trace the air, fuel and shaft work through a turbine, burner, ramjet or rocket. |
 | [Steam power and cooling](thermal-designs.md) | Follow a Rankine cycle, refrigerator or vortex tube. |
 | [Counting states, mixing and diffusion](microstates.md) | Connect a random trajectory to a macroscopic prediction. |

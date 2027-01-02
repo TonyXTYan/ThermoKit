@@ -66,6 +66,13 @@ function checkSystemFrame(run) {
     assert.ok(gas.ds >= 0);
     assert.equal(info.heading, "Entropy change");
     assert.ok(summary.includes(gas.eq.toFixed(1)+" K"));
+  } else if (demo.name === "race") {
+    for (const it of path.entrants) {
+      assert.ok(Math.abs(it.work + it.waste - path.heat) < 1e-9 && it.lost > -1e-6, label);
+      assert.ok(summary.includes(it.runs ? (100*it.efficiency).toFixed(1)+"%" : "Stalled"));
+    }
+    assert.equal(info.law, "Q = W + Q꜀");
+    assert.ok(gas.heights.every((h,i) => h <= path.entrants[i].work + 1e-9));
   } else if (demo.name === "four-stroke") {
     assert.ok(Math.abs(gas.Q + gas.H - gas.W - gas.dU) < 1e-9, label);
     assert.equal(info.heading, "Cylinder energy");

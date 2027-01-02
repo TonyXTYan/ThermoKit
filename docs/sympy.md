@@ -12,12 +12,12 @@ python3 oracle/symbolic.py
 python3 oracle/models.py
 ```
 
-[Symbolic checks](../oracle/symbolic.py) simplify 188 residuals to exact
+[Symbolic checks](../oracle/symbolic.py) simplify 204 residuals to exact
 zero. They load only the list of lab names from the JavaScript registry.
 An unevaluated residual fails the check. Every registered lab must appear.
 
-[Reference calculations](../oracle/sympy_models.py) evaluate 32 selections
-of outputs across the same 25 labs. Stirling has seven calculations and mixing has two. The
+[Reference calculations](../oracle/sympy_models.py) evaluate 35 selections
+of outputs across the same 26 labs. Stirling has seven calculations and mixing has two. The
 [fixture checker](../oracle/models.py) compares those results with the
 [shared cases](../oracle/models.csv). Inputs are exact decimal strings.
 Closed forms use SymPy expressions, rounded to 50 significant digits.
@@ -39,16 +39,16 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 1 | Gas laws | 21 | Pressure, internal energy, compressibility factor |
 | 2 | First law | 11 shared with 33 | Heat on each of the two ideal-gas routes, final change in internal energy |
 | 3 | Carnot | 4 | Signed hot heat, signed cold heat, work |
-| 4 | Otto and Diesel | 4 | Temperature after heat addition, work, efficiency |
+| 4 | Otto and Diesel | 5 | Temperature after heat addition, work, efficiency |
 | 5 | Four-stroke | 5 | Net work, rejected energy, residual gas temperature |
 | 6 | Ideal Stirling | 37 shared with 14 and 28 to 32 | External heat input, work, efficiency |
-| 7 | Brayton | 4 | Heat input, work, efficiency |
+| 7 | Brayton | 5 | Heat input, work, efficiency |
 | 8 | Burner | 5 | Fuel mass, water mass, heat release |
-| 9 | Ramjet | 7 shared with 34 | Exit Mach number, exit temperature, specific thrust |
+| 9 | Ramjet | 7 shared with 35 | Exit Mach number, exit temperature, specific thrust |
 | 10 | Staged combustion | 6 | Mass flow through turbines, preburner and main chamber heat release rates |
-| 11 | Rankine | 4 | Boiler heat, net work, efficiency |
-| 12 | Refrigeration | 3 | Evaporator heat, signed shaft work, cooling COP |
-| 13 | Vortex tube | 5 | Cold and hot outlet temperatures, cooling per kilogram supplied |
+| 11 | Rankine | 5 | Boiler heat, net work, efficiency |
+| 12 | Refrigeration | 5 | Evaporator heat, signed shaft work, cooling COP |
+| 13 | Vortex tube | 6 | Cold and hot outlet temperatures, cooling per kilogram supplied |
 | 14 | Gamma Stirling | Counted in 6 | Instantaneous pressure, specific volume, mass-weighted temperature |
 | 15 | Temperature | 10 | Current temperatures of A and B, total entropy change (J/K) in 2D and 3D |
 | 16 | Entropy and microstates | 3 | Split probability, combined entropy in kB, forward kBT/ε for A |
@@ -69,7 +69,8 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 31 | Pancake Stirling that runs by itself | Counted in 6 | The same |
 | 32 | Two-syringe Stirling that runs by itself | Counted in 6 | The same |
 | 33 | First law by hand | Counted in 2 | Heat, work and change in internal energy of a van der Waals gas whose insulated piston moves before heat enters at fixed size |
-| 34 | Ramjet in flight | Counted in 9 | Thrust, drag and the share of the total pressure that the inlet keeps, with a nozzle that suits the flow |
+| 34 | Same heat, every engine | 6 | Heat and work of a kilogram of air (kJ/kg) and efficiency of one engine of the race |
+| 35 | Ramjet in flight | Counted in 9 | Thrust, drag and the share of the total pressure that the inlet keeps, with a nozzle that suits the flow |
 
 Model 25 computes information directly from the joint probabilities of state and
 report. Model 26 enumerates sorted orbital indices with repetition. The
@@ -196,6 +197,11 @@ The rocket uses rounded stoichiometric masses for methane and oxygen.
 Each preburner consumes a matched fraction of feed when crossfeed is
 below one half. Mass and chemical heat balances exclude turbopump losses
 and nozzle performance.
+
+**Lost work.** A step that makes entropy loses that entropy times the
+temperature outside. In each account the losses and what comes out must add up
+to what goes in. The checks leave every enthalpy and entropy free, so they hold
+for air, water and R134a alike.
 
 **Real fluids.** Saturated phases have equal specific Gibbs energy.
 This gives the wet-mixture identities from latent enthalpy and entropy.

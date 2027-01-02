@@ -45,7 +45,7 @@ export function pistonModel(c, f, four) {
   if (four) {
     const valve = side => { const u = side*17, lift = 9*(side<0 ? g.inletLift : g.exhaustLift), t = side<0 ? cold : hot, z = top-lift, turnOf = g.angle/2-(side<0 ? Math.PI/4 : 7*Math.PI/4);
       const lobe = samples(20,k => { const a = k*turn, r = 7+6*Math.max(0,Math.cos(a))**6, b = a-Math.PI/2+turnOf; return [u+r*Math.cos(b),-3,top+48+r*Math.sin(b)]; });
-      return `${s.pipe([[side*74,0,top+10],[u+side*4,0,top+10],[u,0,top+1]],{ tone:lift ? t : soft, width:13, t:(side<0 ? 1 : 1)*f.t*4, flow:lift ? 3 : 0, fill:lift ? .45 : .12, corner:10 }).replace("solid-pipe","solid-pipe port")}
+      return `${s.pipe([[side*74,0,top+10],[u+side*4,0,top+10],[u,0,top+1]],{ tone:lift ? t : soft, width:13, t:-side*f.t*4, flow:lift ? 3 : 0, fill:lift ? .45 : .12, corner:10 }).replace("solid-pipe","solid-pipe port")}
         ${s.turned({ at:[u,0,z], axis:2, moving:"along", width:1.1, outer:[[-2,0],[-2,10],[0,10],[5,3],[6,1.6],[36,1.6],[36,4],[38,4],[38,0]] })}
         ${c.line(samples(18,k => [u+5*Math.sin(k*10*Math.PI),0,top+15+k*(21-lift)]),soft,1.6)}${s.plate(lobe,[0,6,0])}`; };
     const tip = path.diesel ? [[-3,0],[-3,2],[4,3],[14,4],[14,7],[34,7],[34,3],[40,3],[40,0]] : [[-4,0],[-4,1.4],[1,1.4],[1,3.6],[14,3.6],[14,7],[21,7],[21,4],[38,3],[38,0]];
@@ -59,6 +59,7 @@ export function pistonModel(c, f, four) {
   let arrows = "";
   if (!four && colour) for (const u of [-14,14]) { const a = [u,0,top+40], b = [u,0,top+16], way = colour===hot ? [a,b] : [b,a]; arrows += c.line(way,colour,heatWidth(path,f.leg),"none",'class="heat-arrows"')+c.arrow(...way,colour); }
   const model = `${base}${c.order(parts)}${upper}${arrows}`;
+  c.wheel = [0,wheelY,-axis];
   return { model, handle:c.line(circle([0,wheelY,-axis],1,rim),ink,18,ink,'class="wheel-handle" opacity="0" pointer-events="all"'),
     spots:{ gas:[0,0,(top+face)/2], head:[0,0,top+8], crank:[x,16,pin[1]], wheel:circle([0,wheelY+(near ? 7 : -7),-axis],1,rim-4).reduce((p,q) => { const far = ([x,y]) => x+.5*y; return far(c.pt(p))>far(c.pt(q)) ? p : q; }), inlet:[-60,0,top+10], outlet:[60,0,top+10], plug:[0,2,top+30] } };
 }

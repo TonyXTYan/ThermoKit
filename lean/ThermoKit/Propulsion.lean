@@ -111,4 +111,15 @@ theorem chamber_power [DecidableLE K] (f o feed energy : K) (small : f+o ≤ 1) 
   grind
 
 end Rocket
+
+namespace Brayton
+
+/-- Each step of a cycle that makes entropy Δs next to surroundings at T₀ loses
+T₀ Δs of the work. With what the exhaust could still do, h₄ - h₁ - T₀(s₄ - s₁), the
+losses and the net work are the heat of the fuel. -/
+theorem lost_work (T₀ h₁ h₂ h₃ h₄ s₁ s₂ s₃ s₄ : K) :
+    ((h₃-h₄)-(h₂-h₁)) + T₀*(s₂-s₁) + T₀*(s₃-s₂) + T₀*(s₄-s₃) +
+      ((h₄-h₁) - T₀*(s₄-s₁)) = h₃-h₂ := by grind
+
+end Brayton
 end ThermoKit

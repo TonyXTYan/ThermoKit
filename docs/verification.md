@@ -7,10 +7,10 @@ without changing the browser or fetching submodules.
 
 | Method | Coverage | What a pass means |
 |---|---|---|
-| [Lean](lean.md) | 143 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
-| [SymPy](sympy.md) | 191 identities and 149 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
-| [Rust and WebAssembly](rust.md) | 34 calculations across 25 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 149 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
-| [Wolfram Language](../wolfram/README.md) | 75 identities, the same 149 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
+| [Lean](lean.md) | 147 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
+| [SymPy](sympy.md) | 204 identities and 161 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
+| [Rust and WebAssembly](rust.md) | 35 calculations across 26 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 161 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
+| [Wolfram Language](../wolfram/README.md) | 77 identities, the same 161 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
 | [Heat-bath sweeps](rust.md#lattice-sweeps) | 131 grids for Ising and lattice gas | JavaScript, native Rust, scalar WebAssembly and WebAssembly SIMD128 agree exactly. |
 | [WebGL 2](../tests/lattice-gpu.py) | Two heat-bath labs | The software WebGL implementation agrees with the CPU through replay. A forced context loss exercises the CPU fallback. |
 | [Particles of the mixing lab](microstates.md#computation) | Free flight, discs and spheres | Rust and JavaScript agree exactly on every place, velocity and count tried. WebGL 2 draws the same picture but for a few particles at the edge of a pixel. |
@@ -47,16 +47,17 @@ The [parameter table](rust.md#model-rows) gives units and input order.
 | [Temperature](../tests/contact.test.mjs) | 6 | 10 | Two gas temperatures and total entropy gain during thermal contact at fixed area (2D) or volume (3D) and fixed amounts |
 | [First law](../tests/oracle.test.mjs) | 3 | 11 | Heat along two ideal-gas routes, a path by hand with van der Waals attraction and size, and change in internal energy |
 | [Carnot](../tests/physics.test.mjs) | 4 | 4 | Signed reservoir heats and work in both directions for ideal gas |
-| [Otto and Diesel](../tests/engine.test.mjs) | 3 | 4 | Temperature after heat addition, work and efficiency |
+| [Otto and Diesel](../tests/engine.test.mjs) | 3 | 5 | Temperature after heat addition, work and efficiency |
+| [Same heat, every engine](../tests/race.test.mjs) | 2 | 6 | Heat, work and efficiency of a kilogram of air in the Stirling, Otto, Diesel and Brayton engines of the race, with losses. Its Rankine engine is the one below |
 | [Four-stroke](../tests/four-stroke.test.mjs) | 4 | 5 | Integrated work, net exhaust enthalpy loss and residual temperature |
 | [Stirling](../tests/gamma.test.mjs) | 18 | 22 | Ideal cycle heat, work and efficiency, gamma pressure, specific volume and temperature at selected crank angles, and for the [pancake](../tests/pancake.test.mjs) and [two-syringe](../tests/syringes.test.mjs) engines the pressure at an angle with the work and efficiency of a whole turn. For each of the three when it [runs by itself](../js/engine-dynamics.js), the energy of the wheel, the work of the air and the heat in after two turns |
-| [Brayton](../tests/brayton.test.mjs) | 2 | 4 | Gas turbine heat, net work and efficiency |
+| [Brayton](../tests/brayton.test.mjs) | 3 | 5 | Gas turbine heat, net work and efficiency |
 | [Burner](../tests/brayton.test.mjs) | 2 | 5 | Fuel, product water and heat for methane and hydrogen |
 | [Ramjet](../tests/ramjet.test.mjs) | 5 | 7 | Exit Mach number, temperature and matched-pressure specific thrust, and thrust and drag [in flight](../tests/ramjet-flight.test.mjs) |
 | [Staged combustion](../tests/staged.test.mjs) | 2 | 6 | Turbine mass flow and heat release in preburners and chamber |
-| [Rankine](../tests/fluids.test.mjs) | 3 | 4 | Boiler heat, net work and efficiency from corner enthalpies |
-| [Refrigeration](../tests/fluids.test.mjs) | 3 | 3 | Evaporator heat, signed net work and cooling COP from corner enthalpies |
-| [Vortex tube](../tests/vortex.test.mjs) | 3 | 5 | Outlet temperatures and cooling per kilogram supplied for an assumed separation |
+| [Rankine](../tests/fluids.test.mjs) | 3 | 5 | Boiler heat, net work and efficiency from corner enthalpies |
+| [Refrigeration](../tests/fluids.test.mjs) | 4 | 5 | Evaporator heat, signed net work and cooling COP from corner enthalpies |
+| [Vortex tube](../tests/vortex.test.mjs) | 3 | 6 | Outlet temperatures and cooling per kilogram supplied for an assumed separation |
 | [Entropy and microstates](../tests/microstates.test.mjs) | 2 | 3 | Split probability, combined entropy in kB, forward kBT/ε for A |
 | [Expansion and mixing](../tests/microstates.test.mjs) | 8 | 24 | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases. For [collisions and attraction](../tests/discs.test.mjs), the entropy that disc volume adds, the second virial coefficient and the energy of the bonds. [Rust and JavaScript](../tests/motion.test.mjs) follow the particles and agree exactly. The [statistics over time](../tests/mixing-stats.test.mjs) agree with the binomial and Maxwell–Boltzmann distributions, with the rate at which points return and, within a few per cent, with kinetic theory for collisions and diffusion |
 | [Boltzmann distribution](../tests/stat-distributions.test.mjs) | 2 | 3 | Partition function, mean level index, heat capacity in kB |

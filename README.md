@@ -36,6 +36,7 @@ also saves the selected plot and playback position.
 | First law | `#first-law` | Watch heat enter the gas, stay in it or leave as work. Swap the order of the steps, or take the piston and the burner yourself. |
 | Carnot | `#carnot` | Switch gas models at fixed reservoir temperatures and expansion ratio. Which changes, net work or efficiency? |
 | Otto & Diesel | `#engines` | Increase the flywheel inertia. What happens to the speed swing and net work? |
+| Same heat | `#race` | Five engines get the same heat. Press one to tune it. How close can you bring it to the Carnot limit before it stalls? |
 | Four-stroke | `#four-stroke` | Stop at **Spark** or **Injection**. When does the pressure peak relative to 360°? |
 | Stirling | `#stirling` | Turn the regenerator efficiency up to 100%. Compare the efficiency with the Carnot limit. |
 | Brayton | `#brayton` | Increase the pressure ratio. How much of the turbine output drives the compressor? |
@@ -135,7 +136,7 @@ volumes, its heat and work, any of them together, or nothing. Volumes are for en
 cylinders. Heat and work add up from the start of the turn in the piston
 engines. In Brayton, Rankine and Refrigeration they are totals for a kilogram
 that goes round the loop. The burner, jets, rocket and vortex tube have parts
-or nothing. Shared links keep the choice, as `labels=volumes`, `labels=parts,energy`
+or nothing. Every lab opens with all of them on. Shared links keep the choice, as `labels=volumes`, `labels=parts,energy`
 or `labels=off`. Point at a setting of the Stirling lab, or tap its name, to read
 what it does.
 In Gas laws, First law and Carnot, **2D** and **3D** separately set
@@ -151,6 +152,7 @@ illustrate the cycle calculations and cannot be used to size real hardware.
 Each engine guide links to design examples. Read about the mechanisms and
 their limits in [piston engines](docs/piston-designs.md), [gas turbines and
 propulsion](docs/propulsion-designs.md) and [steam power and cooling](docs/thermal-designs.md).
+[Energy, entropy and lost work](docs/energy-plots.md) explains the two plots that these labs share.
 
 **First law** starts automatically and holds at the end. The cycles repeat.
 Toggle **Repeat** beside the timeline to change this. Dragging the timeline or

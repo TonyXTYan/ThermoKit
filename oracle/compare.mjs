@@ -31,6 +31,7 @@ import { latticeLaw } from "../js/lattice.js";
 
 import { feedback } from "../js/feedback.js";
 import { bosons } from "../js/bosons.js";
+import { entrant } from "../js/race.js";
 
 const steam = [[250,40,100,85], [160,60,200,70], [300,30,0,100], [207,44,65,90]];
 const refrigerant = [[-10,40,80], [-30,55,60], [10,25,100], [2,37,93]];
@@ -52,7 +53,7 @@ export const models = ["ideal-gas","first-law","carnot","engines","four-stroke",
   "stirling","brayton","combustion","ramjet","staged-combustion","rankine",
   "refrigeration","vortex","stirling","temperature",
   "entropy","mixing","boltzmann","brownian","ising","quantum","radiation","phases","lattice","feedback","bosons","mixing","stirling","stirling",
-  "stirling","stirling","stirling","first-law","ramjet"];
+  "stirling","stirling","stirling","first-law","race","ramjet"];
 
 export function fluidMatch({id,inputs}, controls) {
   if (controls.id !== id) return false;
@@ -60,7 +61,7 @@ export function fluidMatch({id,inputs}, controls) {
   return inputs.slice(0,id === 11 ? 4 : 3).every((h,i) => Math.abs(h-path.states[i].h) < 1e-9);
 }
 
-const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,4];
+const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,5,4];
 
 // Relative error allowed in the JavaScript results. Calculation 5 is a finite
 // Simpson sum. The engines that run by themselves take fixed Runge–Kutta steps
@@ -85,6 +86,7 @@ export function references(csv = readFileSync(new URL("models.csv", import.meta.
     if (id in dimensions) assert.ok([2,3].includes(values[dimensions[id]]),"Invalid dimension on line "+(i+2));
     if (id in flags) assert.ok([0,1].includes(values[flags[id]]),"Invalid flag on line "+(i+2));
     if (id in choices) assert.ok([0,1,2].includes(values[choices[id]]),"Invalid selector on line "+(i+2));
+    if (id === 34) assert.ok([0,1,2,3].includes(values[0]),"Invalid engine on line "+(i+2));
     if (id === 24) assert.ok([0,1,2,3,4].includes(values[2]),"Invalid neighbour count on line "+(i+2));
     assert.ok(values.slice(arity[id-1],7).every(x => x === 0),"Nonzero padding on line "+(i+2));
     return {id, inputs:values.slice(0,7), expected:values.slice(7), label:models[id-1]+" line "+(i+2)};
@@ -215,6 +217,11 @@ export function javascript({id,inputs}) {
     case 32: {
       const [drive,inertia] = driven[id-30];
       return opening(drive,{hot:a,cold:b,lead:c,recovery:d,load:e,push:f,film:g,inertia},2880);
+    }
+    case 34: {
+      const [name,setting] = [["stirling","regenerator"],["otto","compression"],["diesel","squeeze"],["brayton","pressure"]][a];
+      const {q,w,efficiency} = entrant(name,{hot:b,cold:c,quality:d,[setting]:e});
+      return [q,w,efficiency];
     }
     case 33: {
       const {Q,W,dU} = trail(state(1,a,b,e,"vdw",{a:f,b:g}),[["adiabatic",c],["isochoric",d]]);
