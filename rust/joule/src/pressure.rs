@@ -5,6 +5,13 @@
 //! is still missing. What the answer leaves over is worked out in double precision before and after, so it is as good as asked for.
 use core::arch::wasm32::*;
 
+#[link(wasm_import_module = "card")]
+extern "C" {
+    /// Rounds on the graphics card (js/joule-card.js), until what is left over is less than `enough`. It adds what it finds to the
+    /// pressures, and gives the number of rounds, or 0 where it can't. `fresh` says that the weights are new.
+    fn solve(fresh: u32, enough: f64) -> u32;
+}
+
 const PAD: usize = 4;
 const LEVELS: usize = 16;
 
@@ -61,6 +68,7 @@ struct Solver {
     mark: *mut u8,
     ends: *mut u32,
     pockets: usize,
+    card: bool, // whether the rounds run on the graphics card
     pr: *mut f64,
     pp: *mut f64,
     pq: *mut f64,
@@ -83,6 +91,7 @@ static mut S: Solver = Solver {
     mark: core::ptr::null_mut(),
     ends: core::ptr::null_mut(),
     pockets: 0,
+    card: false,
     pr: core::ptr::null_mut(),
     pp: core::ptr::null_mut(),
     pq: core::ptr::null_mut(),
@@ -174,6 +183,31 @@ pub unsafe extern "C" fn pressure_setup(
     s.b = b;
     s.out = out;
     room.1
+}
+
+/// Whether the rounds run on the graphics card from here on. What they leave over is worked out here all the same, in double precision.
+#[no_mangle]
+pub unsafe extern "C" fn pressure_card(on: u32) {
+    (*core::ptr::addr_of_mut!(S)).card = on != 0;
+}
+/// Where the card finds what it needs: of level `n` its width, its height and its weights, and of the box one over the sum of them, what is left over, and the pressures.
+#[no_mangle]
+pub unsafe extern "C" fn pressure_place(n: usize, which: u32) -> usize {
+    let s = &*core::ptr::addr_of!(S);
+    if n >= s.count {
+        return 0;
+    }
+    let l = &s.levels[n];
+    match which {
+        0 => l.w,
+        1 => l.h,
+        2 => l.own as usize,
+        3 => l.wx as usize,
+        4 => l.wy as usize,
+        5 => s.sum as usize,
+        6 => s.left as usize,
+        _ => s.x as usize,
+    }
 }
 
 unsafe fn get(p: *mut f32, i: isize) -> v128 {
@@ -498,6 +532,20 @@ unsafe fn polish(s: &mut Solver, most: f64) -> u32 {
     let (all, row) = ((top.h * top.row) as isize, top.row);
     let mut rounds = 0;
     let mut left = residual(s);
+    let mut fresh = 1;
+    while s.card && left > most && rounds < 60 {
+        let n = solve(fresh, (most * 0.8).max(left * 1e-9));
+        if n == 0 {
+            break; // the loop below goes on from here
+        }
+        rounds += n;
+        fresh = 0;
+        let was = left;
+        left = residual(s);
+        if !(left < was * 0.25) {
+            break;
+        }
+    }
     while left > most && rounds < 60 {
         split(&top, s.left, top.b);
         for c in 0..2 {

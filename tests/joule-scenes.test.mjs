@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { JouleBox } from "../js/joule-box.js";
-import { scenes, start } from "../js/joule-scenes.js";
+import { OPENS, sceneOf, scenes, start } from "../js/joule-scenes.js";
 import { matter, WALL, LID, WATER, SAND, STONE, COPPER, IRON, LEAD, GLASS, NITROGEN, DRYICE, PLATE, SHARDS } from "../js/joule-data.js";
 
 const C = (t) => t + 273.15;
@@ -86,4 +86,12 @@ test("A lid has hard ends: it neither leaves its cylinder nor lets gas past, wit
     assert.ok(Math.abs(under() - was) < 1e-12, `${under() - was} kg went past`);
     assert.ok(Math.abs(box.energyCount().error) < 1e-5, `${box.energyCount().error} J`);
   }
+});
+
+test("The lab opens on the moka pot, and so does an unknown scene", () => {
+  assert.equal(OPENS, "moka");
+  for (const name of [null, undefined, "", "no such scene", "constructor"]) assert.equal(sceneOf(name).name, "moka");
+  assert.equal(start("no such scene").scene.name, "moka");
+  for (const { name } of scenes) assert.equal(sceneOf(name).name, name);
+  assert.equal(scenes[0].name, "lava"); // the order is that of the gallery, and stays
 });
