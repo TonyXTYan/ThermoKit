@@ -113,7 +113,7 @@ function projection() {
   $("#caption").hidden = free && !showOutlet;
   stage.classList.toggle("rotating",free);
   stage.setAttribute("aria-describedby", ["heat-description", showOutlet && "caption", free && "orbit-tools"].filter(Boolean).join(" "));
-  if (free || touch?.tool || demo.name === "lattice") stage.setAttribute("tabindex", "0");
+  if (free || touch?.tool || demo.name === "lattice" || run.frame.hand) stage.setAttribute("tabindex", "0");
   else stage.removeAttribute("tabindex");
 }
 let touch, demo, run, plot, playing, loop, motion, distance, traversals;
@@ -459,6 +459,7 @@ function syncModel() {
   stage.setAttribute("aria-label", demo === temperature ? p.dim + "D helium and argon in thermal contact" : demo.system ? demo.title + " schematic" : demo === machine ? "Piston, connecting rod, crank and flywheel"
     : p.dim === "2" ? "Planar gas with line pressure gauge and area scale"
     : "Cylindrical gas chamber with pressure gauge and volume scale");
+  if (run.frame.hand) stage.setAttribute("aria-label",stage.getAttribute("aria-label")+". The up and down arrow keys move the piston");
 }
 
 function sync() {
@@ -1511,11 +1512,12 @@ $("#controls").addEventListener("click",event => {
 function pickSetting(key, value) {
   if (key !== "route" || value === run.params.route) return change({ [key]:value });
   // The two ready-made paths have the same corners in time, so switching between them compares them there.
-  const byHand = [value,run.params.route].includes("hand");
-  if (byHand) playing = false;
+  const handed = [value,run.params.route].includes("hand");
+  if (handed) playing = false;
   change({ route:value });
-  if (!byHand) return;
+  if (!handed) return;
   run.seek(value === "hand" ? run.end : 0);
+  projection();
   sync();
   render();
 }
@@ -1604,6 +1606,12 @@ function rotate(yaw=0,pitch=0) {
 }
 $("#recenter").onclick = () => rotate();
 stage.onkeydown = event => {
+  const { hand } = run.frame, lift = { ArrowUp:.5, ArrowDown:-.5 }[event.key];
+  if (hand && lift && !rotating()) {
+    // Without a mouse or a finger, the arrow keys move the piston.
+    event.preventDefault();
+    return byHand(() => hand.move(run.frame.gas.V+lift));
+  }
   if (!rotating()) return;
   const step = { ArrowRight:[5,0], ArrowLeft:[-5,0], ArrowUp:[0,5], ArrowDown:[0,-5] }[event.key];
   if (step) rotate((camera?.yaw ?? 0)+step[0], (camera?.pitch ?? 0)+step[1]);

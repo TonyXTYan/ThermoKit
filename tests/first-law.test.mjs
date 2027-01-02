@@ -115,6 +115,8 @@ test("steps by hand keep the books, and lead to the same ΔU", () => {
     assert.ok(hand.move(23.9), "close to the goal it stops there");
     assert.equal(hand.gas.V, goal.V);
     assert.equal(hand.end, 1, "one drag is one step");
+    assert.equal(hand.move(goal.V + .1), false, "and stays there until it is clearly moved on");
+    assert.ok(hand.move(goal.V + .5) && hand.gas.V === goal.V + .5 && hand.move(goal.V));
     const { W } = hand.gas;
     for (let i = 0; i < 500 && !hand.there; i++) assert.ok(hand.heat(1, false));
     assert.ok(hand.there && hand.end === 2);

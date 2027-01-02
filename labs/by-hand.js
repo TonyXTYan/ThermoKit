@@ -61,7 +61,8 @@ export class ByHand {
   /** Push or pull the insulated piston to a size. Close to the goal it stops there. */
   move(V) {
     V = Math.min(handRoom[1], Math.max(handRoom[0], V));
-    return this.#add("v", Math.abs(V - this.goal.V) < near ? this.goal.V : V);
+    if (Math.abs(V - this.goal.V) < near) V = this.goal.V;
+    return V !== this.gas.V && this.#add("v", V);
   }
   /** One tap of the burner (+1) or the ice (−1). It stops at the goal on its way. */
   heat(sign, free) {
