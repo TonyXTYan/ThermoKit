@@ -3,7 +3,8 @@
 <pre id="said"></pre>
 <script type="module">
   import { check, time } from "./joule-card.mjs";
+  import { check as picture } from "./joule-light.mjs";
   const said = document.getElementById("said"), tell = (words) => { said.textContent += `${words}\n`; };
-  try { await check(tell); if (location.search.includes("time")) await time(tell); tell("DONE"); } catch (error) { tell(`FAILED: ${error.message}`); }
+  try { await picture(tell); await check(tell); if (location.search.includes("time")) await time(tell); tell("DONE"); } catch (error) { tell(`FAILED: ${error.message}`); }
 </script>
 </html>

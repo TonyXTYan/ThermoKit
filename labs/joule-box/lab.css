@@ -28,6 +28,8 @@
 #lab #about { min-height: 4.4em; }
 @media (hover: hover) { #lab #about { display: none; } } /* where one can point, the cards say it */
 #lab [data-part="graphics"] .pick { margin-top: 10px; }
+#lab [data-part="graphics"] summary { font-size: 1.05rem; }
+#lab [data-part="graphics"] summary span { font-size: 14px; color: var(--soft); }
 #lab [data-part="graphics"] .said { margin: 5px 0 0 72px; font-size: 14px; line-height: 1.4; color: var(--soft); }
 #lab #time { margin-top: 8px; width: 100%; }
 #lab #time[aria-busy="true"] { opacity: 0.6; cursor: progress; }

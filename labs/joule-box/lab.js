@@ -545,7 +545,7 @@ function metered(now = performance.now()) {
   const it = $("meter"), rate = 1000 * drew / (now - since_), { work } = far;
   it.hidden = made.set.readout !== "on";
   if (since_ && now - since_ < 950) return;
-  metre = `${playing ? `${Math.round(rate)} pictures a second` : "Paused"}${work && playing ? ` · ${work.ms.toFixed(1)} ms a step in ${{ rust: "Rust", card: "Rust and on the card", js: "JavaScript" }[work.engine]}` : ""} · drawn by ${shines() ? `the card${!dull() && made.hdr ? ", HDR" : ""}` : "the canvas"}`;
+  metre = `${playing ? `${Math.round(rate)} pictures a second` : "Paused"}${work && playing ? ` · ${work.ms.toFixed(1)} ms a step in ${{ rust: "Rust", card: "Rust and on the GPU", js: "JavaScript" }[work.engine]}` : ""} · drawn by ${shines() ? `the GPU${!dull() && made.hdr ? ", HDR" : ""}` : "the canvas"}`;
   since_ = now; drew = 0;
   if (it.textContent !== metre) it.textContent = metre;
 }
