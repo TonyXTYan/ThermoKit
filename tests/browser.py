@@ -1165,7 +1165,7 @@ with sync_playwright() as playwright:
         page.mouse.down()
         page.mouse.move(x-100,y+28,steps=8)
         page.mouse.up()
-        assert home != model.inner_html()
+        assert home != model.inner_html(), (drive, page.url, page.input_value("#time"), before[1], page.evaluate("([x,y]) => document.elementFromPoint(x,y).outerHTML.slice(0,300)", [x,y]), bounds, page.evaluate("scrollY"), page.get_attribute("#rotate","aria-pressed"))
         assert page.locator(".flywheel").count() == (0 if drive == "pistons" else 1)
         stage.press("Home")
         assert home == model.inner_html()

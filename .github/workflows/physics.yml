@@ -25,7 +25,7 @@ jobs:
       matrix:
         include:
           - {name: Browser, suite: page2}
-          - {name: Same page as before, suite: same}
+          - {name: Browser before, suite: page3}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,6 +43,11 @@ jobs:
         run: python tests/workbench.py
       - if: matrix.suite == 'page2'
         run: python tests/browser.py
+      - if: matrix.suite == 'page3'
+        run: |
+          git fetch --depth=1 origin f2e27bc9982351f0aeafbdf9bea8a2bf0de7a43c
+          git show FETCH_HEAD:dist/index.html > dist/index.html
+          python tests/browser.py
       - if: matrix.suite == 'same'
         run: |
           git fetch --depth=1 origin f2e27bc9982351f0aeafbdf9bea8a2bf0de7a43c
