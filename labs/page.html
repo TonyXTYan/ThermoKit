@@ -54,6 +54,19 @@
     <legend>Accessibility</legend>
     <label><input type="checkbox" id="large-text" name="largeText"> Larger text and controls</label>
   </fieldset>
+  <fieldset>
+    <legend>Performance</legend>
+    <label class="canvas-choice">Frame rate
+      <select id="frame-rate" name="rate" aria-label="Most frames a second">
+        <option value="auto">Auto</option>
+        <option value="30">30 a second</option>
+        <option value="60">60 a second</option>
+        <option value="full">Every screen refresh</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="show-meter" name="meter"> Show frame rate and timings</label>
+    <p>Auto follows the screen in Mixing and draws the other labs 30 times a second.</p>
+  </fieldset>
   <button id="view-done" class="done">Done</button>
 </div>
 <div id="export-menu" class="lab-menu" popover="auto" role="group" aria-label="Export options">
@@ -77,6 +90,7 @@
 </div>
 <main>
   <section class="stage" aria-label="Experiment">
+    <div id="meter" aria-hidden="true" hidden></div>
     <div class="law">
       <div id="equation" role="math" aria-label="Equation of state"></div>
       <dl id="readings" aria-label="Variables in the equation"></dl>

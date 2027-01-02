@@ -1,12 +1,14 @@
 // Above a few hundred particles the box is drawn on a canvas over the diagram.
 // Dots shrink so that together they cover a fixed part of the box. Once they
 // are finer than the screen, each pixel shows how many particles lie in it.
-import { hot, cold } from "./space.js";
+import { hot, cold, ink, soft } from "./space.js";
 import { cloudGL } from "./cloud-gl.js";
-import { flight } from "../js/flight.js";
+import { flight, see } from "../js/flight.js";
 import { places } from "../js/mixing.js";
+import { area, layers, pane } from "./box.js";
 
-const box = {x:33,y:45,w:444,h:222};
+const box = {x:33,y:45,w:444,h:222}; // in the flat view. The turned box has an area of its own
+const region = frame => frame.lens ? area : box;
 export const most = 500;
 
 /** The radius of a symbol in the units of the diagram. */
@@ -26,7 +28,7 @@ export function cloud(stage,frame) {
 export const drawnBy = () => last ? drawn : "";
 /** The same picture for a saved SVG. */
 export const cloudImage = () => last
-  ? `<image x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" href="${element().toDataURL()}"/>` : "";
+  ? (({x,y,w,h})=>`<image x="${x}" y="${y}" width="${w}" height="${h}" href="${element().toDataURL()}"/>`)(region(last.frame)) : "";
 
 if (typeof ResizeObserver!=="undefined" && typeof document!=="undefined") {
   const watch = new ResizeObserver(()=>{ if (last) draw(element(),last.stage,last.frame); });
@@ -42,18 +44,26 @@ function colour(ctx,stage,value) {
 }
 
 function draw(canvas,stage,frame) {
-  const {start,na,count,radius,t,x,mode,params} = frame, {compute} = params;
+  const {start,na,count,radius,t,x,mode,params} = frame, {compute} = params, box = region(frame);
   const m = stage.getScreenCTM(), parent = canvas.parentNode.getBoundingClientRect();
   if (!m || !m.a) return;
   const dpr = Math.min(3,window.devicePixelRatio || 1);
   const W = Math.round(box.w*m.a*dpr), H = Math.round(box.h*m.d*dpr);
   if (canvas.width!==W || canvas.height!==H) { canvas.width = W; canvas.height = H; }
-  Object.assign(canvas.style,{left:m.e+box.x*m.a-parent.left+"px",top:m.f+box.y*m.d-parent.top+"px",
-    width:box.w*m.a+"px",height:box.h*m.d+"px"});
+  // Keep to the pixels of the screen, or the browser would smear each dot over two.
+  const exact = [(m.e+box.x*m.a)*dpr,(m.f+box.y*m.d)*dpr], [left,top] = exact.map(Math.round);
+  Object.assign(canvas.style,{left:left/dpr-parent.left+"px",top:top/dpr-parent.top+"px",width:W/dpr+"px",height:H/dpr+"px"});
   const ctx = canvas.getContext("2d");
   const first = colour(ctx,stage,hot), second = mode==="distinct" ? colour(ctx,stage,cold) : first;
   const r = radius*m.a*dpr;
   ctx.clearRect(0,0,W,H);
+  // The same lens in the pixels of the canvas.
+  const lens = frame.lens?.map((v,k)=>k>7 ? v : k===0 ? (v-box.x)*m.a*dpr+exact[0]-left : k===1 ? (v-box.y)*m.a*dpr+exact[1]-top : v*m.a*dpr);
+  if (lens && r>=.7) {
+    drawn = "JavaScript";
+    spheres(ctx,frame,lens,r,[first.hex,second.hex]);
+    return outline(ctx,lens,frame,stage,m.a*dpr);
+  }
   if (r>=1.2) {
     const {u,v} = places(frame);
     drawn = "JavaScript";
@@ -78,20 +88,61 @@ function draw(canvas,stage,frame) {
   }
   // One particle is plainly visible when they are sparse. When each pixel has
   // many, the strength is set so that a uniform gas is neither faint nor solid.
-  const look = {first:first.rgb,second:second.rgb,strength:Math.min(1.6,.9*W*H/count)};
-  const scene = {start,na,t,width:W,height:H,...look};
+  const look = {first:first.rgb,second:second.rgb,strength:Math.min(1.6,(lens ? .5 : .9)*W*H/count)};
+  const scene = {start,na,t,width:W,height:H,lens,...look};
   if (start && (compute==="gpu" || compute==="auto" && count>=enough && faster(scene))) {
     const gl = renderer(compute==="gpu");
     if (gl?.draw(scene)) {
       ctx.drawImage(gl.canvas,0,0);
       drawn = "WebGL 2";
+      if (lens) outline(ctx,lens,frame,stage,m.a*dpr);
       return;
     }
   }
   const engine = start && compute!=="js" ? rust(start,na) : undefined;
-  const [a,b] = engine ? engine.cloud(t,W,H) : histogram(frame,W,H);
+  const [a,b] = engine ? engine.cloud(t,W,H,lens) : histogram(frame,W,H,lens);
   shade(ctx,a,b,W,H,look);
   drawn = engine?.engine ?? "JavaScript";
+  if (lens) outline(ctx,lens,frame,stage,m.a*dpr);
+}
+
+// Spheres from back to front, fainter further away.
+let balls;
+function spheres(ctx,frame,lens,r,colours) {
+  const at = places(frame), {order,near} = layers(lens,at), size = 64, name = colours.join();
+  if (balls?.name!==name) balls = {name,dots:colours.map(colour=>{
+    const dot = Object.assign(document.createElement("canvas"),{width:size,height:size}), c = dot.getContext("2d");
+    c.arc(size/2,size/2,size/2-1,0,2*Math.PI);
+    c.fillStyle = colour;
+    c.fill();
+    const shade = c.createRadialGradient(.38*size,.34*size,.1*size,size/2,size/2,.6*size);
+    shade.addColorStop(0,"rgb(0 0 0 / 0)");
+    shade.addColorStop(1,"rgb(0 0 0 / .6)");
+    c.fillStyle = shade;
+    c.fill();
+    return dot;
+  })};
+  for (const i of order) {
+    const [x,y,k] = see(lens,at.u[i],at.v[i],at.w[i]), R = r*k;
+    ctx.globalAlpha = .45+.55*near[i];
+    ctx.drawImage(balls.dots[i<frame.na ? 0 : 1],x-R,y-R,2*R,2*R);
+  }
+  ctx.globalAlpha = 1;
+}
+// The partition again, over a cloud that would hide it.
+function outline(ctx,lens,{x,t},stage,scale) {
+  ctx.beginPath();
+  for (const [p,q] of pane(lens,x)) ctx.lineTo(p,q);
+  ctx.closePath();
+  ctx.strokeStyle = ctx.fillStyle = colour(ctx,stage,t ? soft : ink).hex;
+  ctx.globalAlpha = .18;
+  if (!t) ctx.fill();
+  ctx.globalAlpha = .85;
+  ctx.lineWidth = (t ? 1.2 : 2.2)*scale;
+  ctx.setLineDash(t ? [6*scale,5*scale] : []);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
 }
 
 // Auto times both ways to draw on this device and keeps the quicker, once for each
@@ -105,7 +156,7 @@ function faster(scene) {
     const time = f => { const begin = performance.now(); return f() ? performance.now()-begin : Infinity; };
     // The first picture includes sending the particles to the card.
     const card = () => gl?.draw({...scene,finish:true});
-    quicker.set(size,!!card() && time(card)<time(()=>(engine ?? flight(scene.start,scene.na,"js")).cloud(scene.t,scene.width,scene.height)));
+    quicker.set(size,!!card() && time(card)<time(()=>(engine ?? flight(scene.start,scene.na,"js")).cloud(scene.t,scene.width,scene.height,scene.lens)));
   }
   return quicker.get(size);
 }
@@ -124,11 +175,12 @@ function rust(start,na) {
   if (held?.start!==start) held = {start,engine:flight(start,na,"rust")};
   return held.engine.engine==="Rust" ? held.engine : undefined;
 }
-function histogram(frame,W,H) {
-  if (frame.start) return flight(frame.start,frame.na,"js").cloud(frame.t,W,H);
-  const {u,v,na,count} = frame, a = new Uint32Array(W*H), b = new Uint32Array(W*H);
+function histogram(frame,W,H,lens) {
+  if (frame.start) return flight(frame.start,frame.na,"js").cloud(frame.t,W,H,lens);
+  const {u,v,w,na,count} = frame, a = new Uint32Array(W*H), b = new Uint32Array(W*H);
   for (let i=0;i<count;i++) {
-    const k = Math.min(H-1,Math.floor(v[i]*H))*W+Math.min(W-1,Math.floor(u[i]*W));
+    const [p,q] = lens ? see(lens,u[i],v[i],w[i]) : [u[i]*W,v[i]*H];
+    const k = Math.min(H-1,Math.floor(q))*W+Math.min(W-1,Math.floor(p));
     if (i<na) a[k]++;
     else b[k]++;
   }

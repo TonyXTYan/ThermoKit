@@ -118,13 +118,13 @@ export function statActions(list,act) {
   if (focused && !row.contains(document.activeElement)) row.firstElementChild?.focus();
 }
 
-export function statRender(run,plot,showMath,updateValues) {
+export function statRender(run,plot,showMath,updateValues,camera) {
   const {demo} = run;
-  const frame = {...run.frame,params:run.params,plot,light:$("#stage").dataset.theme==="light",canvas:!!demo.pictures.cloud};
+  const frame = {...run.frame,params:run.params,plot,light:$("#stage").dataset.theme==="light",canvas:!!demo.pictures.cloud,camera};
   const info = demo.info(frame,plot);
   const stage = $("#stage"), chart = $("#chart");
   stage.innerHTML = demo.pictures.stage(frame);
-  stage.dataset.view = "flat";
+  stage.dataset.view = camera ? (camera.perspective ? "3d" : "depth") : "flat";
   cloud(stage,demo.pictures.cloud?.(frame));
   stage.setAttribute("aria-label",info.description);
   stage.removeAttribute("aria-describedby");

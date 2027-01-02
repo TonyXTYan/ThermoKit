@@ -209,19 +209,21 @@ def _mixing(n, x, *_):
     return n*s.log(1/x), n*x*s.log(1/x)+n*(1-x)*s.log(1/(1-x)), s.Integer(0)
 
 
-def _discs(n, x, eta, well, reach, *_):
-    # Integrate the pressure of hard discs from the final to the initial
-    # density, and the Mayer function of the square well over the plane.
+def _discs(n, x, eta, well, reach, dim, *_):
+    # Integrate the pressure of hard discs or spheres from the final to the initial
+    # density, and the Mayer function of the square well over the plane
+    # or space.
     t, r, beta = s.symbols("t r beta", positive=True)
-    pressure = (1+t**2/8)/(1-t)**2
+    pressure = (1+t**2/8)/(1-t)**2 if dim == 2 else (1+t+t**2-t**3)/(1-t)**3
     primitive = s.integrate(s.apart(s.cancel((pressure-1)/t), t), t)
     # Both endpoints lie in (0, 1), so take the real branch of the logarithm.
     primitive = primitive.subs(s.log(t-1), s.log(1-t))
     gain = n*(primitive.subs(t, eta/x)-primitive.subs(t, eta))
-    virial = -s.pi*(s.integrate(-r, (r, 0, 1))
-                    + s.integrate((s.exp(beta)-1)*r, (r, 1, reach)))
-    # E/(N kB T) = beta ε d(n B2)/d(beta ε), with n d^2 = 4 eta/pi.
-    energy = 4*eta/s.pi*beta*virial.diff(beta)
+    ring = r if dim == 2 else 2*r**2
+    virial = -s.pi*(s.integrate(-ring, (r, 0, 1))
+                    + s.integrate((s.exp(beta)-1)*ring, (r, 1, reach)))
+    # E/(N kB T) = beta ε d(n B2)/d(beta ε), with n d^2 = 4 eta/pi or n d^3 = 6 eta/pi.
+    energy = (4 if dim == 2 else 6)*eta/s.pi*beta*virial.diff(beta)
     return gain, virial.subs(beta, well), energy.subs(beta, well)
 
 
@@ -329,7 +331,7 @@ def evaluate(model_id: int, params: list[str]):
     flags = {3: 5, 4: 0, 5: 0, 7: 3, 8: 0}
     if model_id in flags and inputs[flags[model_id]] not in (0, 1):
         raise ValueError("Expected a binary flag")
-    dimensions = {1: 3, 2: 3, 3: 6, 15: 5}
+    dimensions = {1: 3, 2: 3, 3: 6, 15: 5, 27: 5}
     if model_id in dimensions and inputs[dimensions[model_id]] not in (2, 3):
         raise ValueError("Expected two or three dimensions")
     values = MODELS[model_id](*inputs)

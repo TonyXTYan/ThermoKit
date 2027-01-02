@@ -74,6 +74,55 @@ test("attraction cools a free expansion by the energy of the broken bonds", () =
   close(mean(well,count/2),0,.01);
 });
 
+test("spheres keep their energy and distance in three dimensions, and the fourth wall of 2D stays flat", () => {
+  for (const [well,cut,na] of [[0,.5,60],[.5,.2,120],[.3,.8,96]]) {
+    const count = 120, gas = discs({count,na,cut,well,dims:3},randomFrom(11)), before = gas.energy;
+    for (const t of [0,.3,1.7]) {
+      gas.run(t);
+      const {u,v,w} = gas.places(t);
+      assert.ok([u,v,w].every(a=>a.every(p=>p>=0 && p<=1)));
+      for (let i=0;i<count;i++) for (let j=0;j<i;j++) {
+        assert.ok(Math.hypot(u[i]-u[j],(v[i]-v[j])/2,(w[i]-w[j])/2)>gas.d*(1-1e-9));
+      }
+      close(gas.energy,before,1e-12);
+    }
+  }
+  const flat = discs({count:50,na:25,cut:.5,well:.5},randomFrom(1));
+  flat.run(1);
+  assert.equal(flat.places(1).w,undefined);
+  assert.equal(flat.save().state.length,5);
+});
+
+test("a 3D gas with attraction cools by the virial energy, less what the walls take away", () => {
+  const count = 150, runs = 40, well = .2;
+  let total = 0, d;
+  for (let seed=0;seed<runs;seed++) {
+    const gas = discs({count,na:count,cut:.5,well,dims:3},randomFrom(seed),"rust");
+    d = gas.d;
+    for (const t of [3,4,5]) { gas.run(t); total += gas.warming/(3*runs); }
+  }
+  // Centres reach the walls. Averaged over the box, a shell from d to λd loses
+  // 3(λ⁴−1)/(16(λ³−1)) d times the area of the walls over the volume.
+  const lost = (area,volume) => 3*(1.5**4-1)/(16*(1.5**3-1))*d*area/volume;
+  const bond = (eta,T,loss) => T*bondEnergy(eta,well/T,1.5,3)*(1-loss);
+  // Each particle has 3/2 kT, hence the 2/3.
+  close(total,2/3*(bond(.1,1,lost(1.5,.125))-bond(.05,1+total,lost(2.5,.25))),.008);
+});
+
+test("free particles in three dimensions spread evenly in every direction", () => {
+  const run = new Run(mixing,{dim:"3",count:60000},{seed:4});
+  run.seek(6);
+  const at = places(run.frame);
+  for (const a of [at.u,at.v,at.w]) {
+    close(a.reduce((s,p)=>s+p,0)/a.length,.5,.006);
+    close(a.reduce((s,p)=>s+(p-.5)**2,0)/a.length,1/12,.002);
+  }
+  const {start} = run.frame, rms = (a,scale) => Math.sqrt(a.reduce((s,v)=>s+(v*scale)**2,0)/a.length);
+  for (const [a,scale] of [[start.du,1],[start.dv,.5],[start.dw,.5]]) close(rms(a,scale),1,.01);
+  // The ideal gain depends on the volumes alone.
+  close(run.frame.ds,new Run(mixing,{count:60000},{seed:4}).frame.ds,0);
+});
+
 test("a saved state replays the same collisions bit for bit", () => {
   for (const attract of [0,1]) {
     const params = {mode:"distinct",count:80,left:35,collide:"on",attract};
@@ -84,7 +133,7 @@ test("a saved state replays the same collisions bit for bit", () => {
     assert.deepEqual(a.frame().u,b.frame().u);
     const data = a.save();
     for (const bad of [{t:1},{...data,state:data.state.slice(1)},{...data,state:data.state.map(s=>s.map(()=>"0"))},
-      {...data,pairs:[-1,2]},{...data,pairs:[2,1]},{...data,pairs:[1]},{...data,pairs:Array.from({length:17},(_,k)=>[1,k+2]).flat()},{...data,state:data.state.map(s=>s.map(()=>9))}]) assert.equal(b.load(bad),false);
+      {...data,pairs:[-1,2]},{...data,pairs:[2,1]},{...data,pairs:[1]},{...data,pairs:Array.from({length:33},(_,k)=>[1,k+2]).flat()},{...data,state:data.state.map(s=>s.map(()=>9))}]) assert.equal(b.load(bad),false);
   }
 });
 
@@ -110,6 +159,7 @@ test("the number of particles is free, within what each model can follow", () =>
   const most = given => new Run(mixing,{count:1e9,...given},{seed:1}).params.count;
   assert.equal(most({collide:"on"}),10000);
   assert.equal(most({collide:"on",attract:.5}),1000);
+  assert.equal(new Run(mixing,{dim:"3",collide:"on",attract:1},{seed:1}).params.attract,.5);
   const run = new Run(mixing,{count:1e6},{seed:1});
   assert.equal(run.params.count,1e6);
   run.seek(.5);

@@ -301,6 +301,27 @@ def check_statistics(browser, mobile=False):
             activate('#stat-collide button[value="on"]')
             page.fill("#stat-attract","0.5")
             assert page.input_value("#stat-count") == "1000" and "Rust moves" in page.inner_text("#stat-compute-label")
+            activate('#stat-dim button[value="3"]')
+            assert page.is_visible("#projection") and page.input_value("#stat-attract") == "0.5"
+            page.fill("#stat-count","200")
+            page.press("#stat-count","Enter")
+            assert page.locator("#stage .solid-box circle").count() == 200
+            # A mouse turns the box at once. A finger has to press Rotate first.
+            if mobile:
+                assert page.is_hidden("#orbit-tools")
+                activate("#rotate")
+            assert page.is_visible("#orbit-tools")
+            pose = page.locator("#stage .solid-box path").first.get_attribute("d")
+            page.focus("#stage")
+            page.press("#stage","ArrowRight")
+            assert page.locator("#stage .solid-box path").first.get_attribute("d") != pose
+            activate("#recenter")
+            assert page.locator("#stage .solid-box path").first.get_attribute("d") == pose
+            activate('#projection [value="flat"]')
+            assert page.locator("#stage .solid-box").count() == 0
+            activate('#projection [value="iso"]')
+            activate('#stat-dim button[value="2"]')
+            assert page.is_hidden("#projection") and page.is_hidden("#orbit-tools")
             page.emulate_media(reduced_motion="reduce")
             assert "0.00 kB" in page.inner_text("#energy")
         elif name == "lattice":

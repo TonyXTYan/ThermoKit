@@ -105,7 +105,7 @@ preparation puts the partition back and waits for **Play**.
 
 ### Collisions and attraction
 
-Both are off by default. **On · discs** makes the particles hard discs of
+Both are off by default. **On · solid** makes the particles hard discs of
 diameter $d$ that cover $\eta=0.05$ of the box at any $N$, drawn to scale.
 Their centres reflect from the walls. **Attraction** adds a square well of
 depth $\varepsilon$, from 0 to 1 in units of $k_B$ times the initial
@@ -139,6 +139,38 @@ between points without volume is not offered, because nothing would stop them
 from collapsing together. A link to an interacting gas beyond the first window
 needs a checkpoint of every disc. Where that is too long for a link, the link
 opens at the end of the first window instead.
+
+### Three dimensions
+
+**3D** gives the box a depth of half its length, and a third velocity component
+to every particle. The ideal gain is the same, since it depends on the volumes
+alone. With collisions on, spheres fill 5% of the box:
+
+| | Discs, 2D | Spheres, 3D |
+|---|---|---|
+| $B_2$ without attraction | $\pi d^2/2$ | $2\pi d^3/3$ |
+| Equation of state $Z$ | $(1+\eta^2/8)/(1-\eta)^2$ | $(1+\eta+\eta^2-\eta^3)/(1-\eta)^3$ |
+| Free energy $f$ | $\tfrac98\eta/(1-\eta)-\tfrac78\ln(1-\eta)$ | $\eta(4-3\eta)/(1-\eta)^2$ |
+| Deepest well | 1 kT | 0.5 kT |
+
+With attraction $\lambda^2$ becomes $\lambda^3$ in $B_2$. Spheres have more
+neighbours, so a shallower well binds as well. The equation of state is from
+N. F. Carnahan and K. E. Starling, *Journal of Chemical Physics* 51, 635 (1969).
+
+Drag the box to turn it, or use the arrow keys. On a touch screen press
+**Rotate** first. **Flat** looks at it from the front. Up to 500 particles are
+drawn from back to front as part of the diagram, and more on the canvas. A dense
+cloud shows the number along the line of sight, without hiding what lies behind.
+
+### Frame rate
+
+**View options** has **Frame rate**. On **Auto** this lab draws at every refresh of the screen,
+120 times a second where the screen does that. When a picture takes long it
+leaves a fifth of the time free, down to 32 pictures a second. The other labs
+draw about 30 times a second unless another rate is chosen. **Show frame rate and
+timings** adds a line with the rate of the screen, the pictures drawn a second,
+and the milliseconds spent on moving and drawing in each. Work that the graphics
+card does later is not in those milliseconds.
 
 ### Computation
 
@@ -179,8 +211,9 @@ These times are from a cloud machine without a graphics card, an Intel Xeon at
 | 500 | 1 kT | Vacuum, left 20% | 958 | 545 |
 | 1,000 | 1 kT | Vacuum, left 20% | 2,885 | 1,677 |
 
-In the page, a million free particles ran at 15 frames a second in JavaScript
-and at 30, the most that the page draws, in Rust. WebGL 2 has not been timed on
+In the page, when it drew at most 30 times a second, a million free particles in
+2D ran at 15 frames a second in JavaScript and at 30 in Rust. In 3D they ran at 8
+and 28. WebGL 2 has not been timed on
 a real graphics card. `node tools/bench-mixing.mjs` repeats the first and last
 tables, and `python3 tests/mixing-gpu.py --bench --hardware` times the pictures
 on a card.

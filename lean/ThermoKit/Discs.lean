@@ -44,5 +44,24 @@ theorem equal_discs (n x lx ly f : K) :
     n*x*(-lx) + n*(1-x)*(-ly) + (n*x*f+n*(1-x)*f - n*f) =
     -n*(x*lx + (1-x)*ly) := by grind
 
+/-- The same event between two spheres, along the unit normal (p, q, r). -/
+theorem sphere_event [IsCharP K 0] (ax ay az bx b_y bz p q r v w : K)
+    (unit : p^2+q^2+r^2 = 1) (normal : v = (bx-ax)*p + (b_y-ay)*q + (bz-az)*r) :
+    let h := (w-v)/2
+    (ax-h*p) + (bx+h*p) = ax+bx ∧ (ay-h*q) + (b_y+h*q) = ay+b_y ∧
+    (az-h*r) + (bz+h*r) = az+bz ∧
+    ((ax-h*p)^2+(ay-h*q)^2+(az-h*r)^2+(bx+h*p)^2+(b_y+h*q)^2+(bz+h*r)^2)/2
+      - (ax^2+ay^2+az^2+bx^2+b_y^2+bz^2)/2 = (w^2-v^2)/4 := by
+  dsimp
+  refine ⟨by grind, by grind, by grind, ?_⟩
+  have square : ((w-v)/2)^2*(p^2+q^2+r^2) = ((w-v)/2)^2 := by rw [unit]; grind
+  have cross : (w-v)/2*((bx-ax)*p + (b_y-ay)*q + (bz-az)*r) = (w-v)/2*v := by rw [normal]
+  grind
+
+/-- The integrand (Z−1)/η of the sphere free energy η(4−3η)/(1−η)², for
+Z = (1+η+η²−η³)/(1−η)³. -/
+theorem sphere_pressure (x : K) (occupied : x ≠ 0) (free : 1-x ≠ 0) :
+    ((1+x+x^2-x^3)/(1-x)^3-1)/x = (4-2*x)/(1-x)^3 := by grind
+
 end Mixing
 end ThermoKit

@@ -362,6 +362,15 @@ def statistical_mechanics():
     # Two gases of equal discs share one density before and after.
     check("mixing", "disc volume cancels between equal densities",
           (h-free)+x*free+(1-x)*free-h)
+    # Spheres: Carnahan-Starling, and the same well in space. n d^3 = 6e/pi.
+    free = e*(4-3*e)/(1-e)**2
+    pressure = (1+e+e**2-e**3)/(1-e)**3
+    check("mixing", "sphere free energy gives the pressure", e*free.diff(e)-(pressure-1))
+    virial = 2*s.pi/3*(1-(l**3-1)*(s.exp(w)-1))
+    mayer = s.integrate(-r**2,(r,0,1))+s.integrate((s.exp(w)-1)*r**2,(r,1,l))
+    check("mixing", "second virial coefficient in space", -2*s.pi*mayer-virial)
+    check("mixing", "dilute hard spheres", s.limit(free/e,e,0)-6/s.pi*virial.subs(w,0))
+    check("mixing", "bond energy in space", 6*e/s.pi*w*virial.diff(w)+4*e*(l**3-1)*w*s.exp(w))
 
     # z = exp(-gap/kT). The log derivative generates energy cumulants.
     z,g = s.symbols("z g", positive=True)

@@ -2,14 +2,16 @@
 
 const HEIGHT: f64 = 0.5;
 const NONE: u32 = u32::MAX;
-/// More than can lie between one and one and a half diameters.
-const BONDS: usize = 16;
+/// More than can lie between one and one and a half diameters, in three dimensions too.
+const BONDS: usize = 32;
 
 // What an event is, where it is not another disc.
 const WALL_X: i32 = -1;
 const CELL_X: i32 = -2;
 const WALL_Y: i32 = -3;
 const CELL_Y: i32 = -4;
+const WALL_Z: i32 = -5;
+const CELL_Z: i32 = -6;
 
 #[derive(Clone, Copy)]
 struct Event {
@@ -28,13 +30,16 @@ pub struct Discs {
     d2: f64,
     r2: f64,
     jump: f64,
+    dims: usize,
     nx: usize,
     ny: usize,
-    /// Of each disc x, y, vx, vy and the time at which they held.
-    pub state: Vec<[f64; 5]>,
+    nz: usize,
+    /// Of each disc x, y, vx, vy, the time at which they held, z and vz.
+    pub state: Vec<[f64; 7]>,
     stamp: Vec<u32>,
     column: Vec<u32>,
     row: Vec<u32>,
+    layer: Vec<u32>,
     head: Vec<u32>,
     next: Vec<u32>,
     prev: Vec<u32>,
@@ -50,11 +55,17 @@ fn cell(v: f64, n: usize) -> u32 {
 }
 
 impl Discs {
-    pub fn new(count: usize, na: usize, cut: f64, well: f64, d: f64) -> Self {
+    pub fn new(
+        count: usize,
+        na: usize,
+        cut: f64,
+        well: f64,
+        d: f64,
+        dims: usize,
+        cells: [usize; 3],
+    ) -> Self {
         let reach = if well > 0. { 1.5 * d } else { d };
-        let side = (1.01 * reach).max((2. * HEIGHT / count as f64).sqrt());
-        let nx = (1. / side).floor().max(1.) as usize;
-        let ny = (HEIGHT / side).floor().max(1.) as usize;
+        let [nx, ny, nz] = cells;
         Discs {
             count,
             na,
@@ -63,25 +74,28 @@ impl Discs {
             d2: d * d,
             r2: reach * reach,
             jump: 4. * well,
+            dims,
             nx,
             ny,
-            state: vec![[0.; 5]; count],
+            nz,
+            state: vec![[0.; 7]; count],
             stamp: vec![0; count],
             column: vec![0; count],
             row: vec![0; count],
-            head: vec![NONE; nx * ny],
+            layer: vec![0; count],
+            head: vec![NONE; nx * ny * nz],
             next: vec![NONE; count],
             prev: vec![NONE; count],
             bonds: vec![[NONE; BONDS]; count],
             bonded: vec![0; count],
             heap: Vec::with_capacity(4 * count + 64),
-            places: vec![0.; 2 * count],
+            places: vec![0.; dims * count],
             list: Vec::new(),
         }
     }
 
     #[inline(always)]
-    fn at(&self, i: usize) -> [f64; 5] {
+    fn at(&self, i: usize) -> [f64; 7] {
         self.state[i]
     }
 
@@ -154,8 +168,12 @@ impl Discs {
         }
     }
 
+    fn cell_of(&self, i: usize) -> usize {
+        (self.layer[i] as usize * self.ny + self.row[i] as usize) * self.nx
+            + self.column[i] as usize
+    }
     fn enter(&mut self, i: usize) {
-        let c = self.row[i] as usize * self.nx + self.column[i] as usize;
+        let c = self.cell_of(i);
         let h = self.head[c];
         self.prev[i] = NONE;
         self.next[i] = h;
@@ -169,7 +187,10 @@ impl Discs {
         if before != NONE {
             self.next[before as usize] = after;
         } else {
-            self.head[self.row[i] as usize * self.nx + self.column[i] as usize] = after;
+            {
+                let c = self.cell_of(i);
+                self.head[c] = after;
+            }
         }
         if after != NONE {
             self.prev[after as usize] = before;
@@ -179,20 +200,21 @@ impl Discs {
     #[inline(always)]
     fn meeting(&self, a: usize, b: usize) -> f64 {
         let (i, j) = if a < b { (a, b) } else { (b, a) };
-        let [xi, yi, vxi, vyi, si] = self.at(i);
-        let [xj, yj, vxj, vyj, sj] = self.at(j);
+        let [xi, yi, vxi, vyi, si, zi, vzi] = self.at(i);
+        let [xj, yj, vxj, vyj, sj, zj, vzj] = self.at(j);
         let t = if si > sj { si } else { sj };
-        let (wx, wy) = (vxj - vxi, vyj - vyi);
+        let (wx, wy, wz) = (vxj - vxi, vyj - vyi, vzj - vzi);
         let dx = xj + vxj * (t - sj) - xi - vxi * (t - si);
         let dy = yj + vyj * (t - sj) - yi - vyi * (t - si);
-        let rv = dx * wx + dy * wy;
-        let rr = dx * dx + dy * dy;
+        let dz = zj + vzj * (t - sj) - zi - vzi * (t - si);
+        let rv = dx * wx + dy * wy + dz * wz;
+        let rr = dx * dx + dy * dy + dz * dz;
         let inside = self.well
             && (rr < self.r2 * (1. - 1e-9) || rr < self.r2 * (1. + 1e-9) && self.has(i, j));
         if rv >= 0. && !inside {
             return f64::INFINITY;
         }
-        let vv = wx * wx + wy * wy;
+        let vv = wx * wx + wy * wy + wz * wz;
         if rv < 0. {
             let hit = rv * rv - vv * (rr - if inside { self.d2 } else { self.r2 });
             if hit >= 0. {
@@ -206,9 +228,10 @@ impl Discs {
     }
 
     fn find(&mut self, i: usize) {
-        let [x, y, vx, vy, since] = self.at(i);
+        let [x, y, vx, vy, since, z, vz] = self.at(i);
         let (column, row) = (self.column[i] as usize, self.row[i] as usize);
-        let (nx, ny) = (self.nx, self.ny);
+        let layer = self.layer[i] as usize;
+        let (nx, ny, nz) = (self.nx, self.ny, self.nz);
         let (lo, hi) = match self.walls {
             Some(cut) if i >= self.na => (cut, 1.),
             Some(cut) => (0., cut),
@@ -249,19 +272,33 @@ impl Discs {
         } else {
             CELL_Y
         };
+        let mut tz = f64::INFINITY;
+        let deep = nz as f64;
+        if vz > 0. {
+            tz = ((layer + 1) as f64 * HEIGHT / deep - z) / vz;
+        } else if vz < 0. {
+            tz = (layer as f64 * HEIGHT / deep - z) / vz;
+        }
+        if tz < best {
+            best = tz;
+            let hit = if vz > 0. { layer == nz - 1 } else { layer == 0 };
+            what = if hit { WALL_Z } else { CELL_Z };
+        }
         best += since;
-        for r in row.saturating_sub(1)..=(row + 1).min(ny - 1) {
-            for c in column.saturating_sub(1)..=(column + 1).min(nx - 1) {
-                let mut j = self.head[r * nx + c];
-                while j != NONE {
-                    if j as usize != i {
-                        let t = self.meeting(i, j as usize);
-                        if t < best {
-                            best = t;
-                            what = j as i32;
+        for l in layer.saturating_sub(1)..=(layer + 1).min(nz - 1) {
+            for r in row.saturating_sub(1)..=(row + 1).min(ny - 1) {
+                for c in column.saturating_sub(1)..=(column + 1).min(nx - 1) {
+                    let mut j = self.head[(l * ny + r) * nx + c];
+                    while j != NONE {
+                        if j as usize != i {
+                            let t = self.meeting(i, j as usize);
+                            if t < best {
+                                best = t;
+                                what = j as i32;
+                            }
                         }
+                        j = self.next[j as usize];
                     }
-                    j = self.next[j as usize];
                 }
             }
         }
@@ -272,6 +309,7 @@ impl Discs {
         let by = t - self.state[i][4];
         self.state[i][0] += self.state[i][2] * by;
         self.state[i][1] += self.state[i][3] * by;
+        self.state[i][5] += self.state[i][6] * by;
         self.state[i][4] = t;
         self.stamp[i] = self.stamp[i].wrapping_add(1);
     }
@@ -279,13 +317,14 @@ impl Discs {
     fn collide(&mut self, i: usize, j: usize, t: f64) {
         self.step(i, t);
         self.step(j, t);
-        let [xi, yi, vxi, vyi, _] = self.at(i);
-        let [xj, yj, vxj, vyj, _] = self.at(j);
-        let (mut dx, mut dy) = (xj - xi, yj - yi);
-        let r = (dx * dx + dy * dy).sqrt();
+        let [xi, yi, vxi, vyi, _, zi, vzi] = self.at(i);
+        let [xj, yj, vxj, vyj, _, zj, vzj] = self.at(j);
+        let (mut dx, mut dy, mut dz) = (xj - xi, yj - yi, zj - zi);
+        let r = (dx * dx + dy * dy + dz * dz).sqrt();
         dx /= r;
         dy /= r;
-        let v = (vxj - vxi) * dx + (vyj - vyi) * dy;
+        dz /= r;
+        let v = (vxj - vxi) * dx + (vyj - vyi) * dy + (vzj - vzi) * dz;
         let mut after = -v;
         if self.well {
             if !self.has(i, j) {
@@ -301,6 +340,8 @@ impl Discs {
         self.state[j][3] += half * dy;
         self.state[i][2] -= half * dx;
         self.state[i][3] -= half * dy;
+        self.state[j][6] += half * dz;
+        self.state[i][6] -= half * dz;
         self.find(i);
         self.find(j);
     }
@@ -308,7 +349,8 @@ impl Discs {
     fn sort(&mut self, t: f64) {
         self.head.fill(NONE);
         for i in 0..self.count {
-            let [x, y, vx, vy, since] = self.at(i);
+            let [x, y, vx, vy, since, z, vz] = self.at(i);
+            self.layer[i] = cell((z + vz * (t - since)) / HEIGHT, self.nz);
             self.column[i] = cell(x + vx * (t - since), self.nx);
             self.row[i] = cell((y + vy * (t - since)) / HEIGHT, self.ny);
             self.enter(i);
@@ -346,15 +388,25 @@ impl Discs {
                 self.collide(i, two as usize, when);
             } else {
                 match two {
-                    WALL_X | WALL_Y => {
+                    WALL_X | WALL_Y | WALL_Z => {
                         self.step(i, when);
-                        let k = if two == WALL_X { 2 } else { 3 };
+                        let k = match two {
+                            WALL_X => 2,
+                            WALL_Y => 3,
+                            _ => 6,
+                        };
                         self.state[i][k] = -self.state[i][k];
                     }
                     CELL_X => {
                         self.leave(i);
                         let on = self.state[i][2] > 0.;
                         self.column[i] = self.column[i].wrapping_add(if on { 1 } else { NONE });
+                        self.enter(i);
+                    }
+                    CELL_Z => {
+                        self.leave(i);
+                        let on = self.state[i][6] > 0.;
+                        self.layer[i] = self.layer[i].wrapping_add(if on { 1 } else { NONE });
                         self.enter(i);
                     }
                     _ => {
@@ -373,10 +425,10 @@ impl Discs {
         let n = self.count;
         let mut e = 0.;
         for i in 0..n {
-            let (vx, vy) = (self.state[i][2], self.state[i][3]);
-            e += vx * vx + vy * vy;
+            let [_, _, vx, vy, _, _, vz] = self.state[i];
+            e += vx * vx + vy * vy + vz * vz;
         }
-        e / (2 * n) as f64
+        e / (self.dims * n) as f64
     }
 
     /// The discs are where JavaScript has placed them. Let each side settle
@@ -387,19 +439,21 @@ impl Discs {
             self.sort(0.);
             for i in 0..n {
                 let (column, row) = (self.column[i] as usize, self.row[i] as usize);
-                for r in row.saturating_sub(1)..=(row + 1).min(self.ny - 1) {
-                    for c in column.saturating_sub(1)..=(column + 1).min(self.nx - 1) {
-                        let mut j = self.head[r * self.nx + c];
-                        while j != NONE {
-                            let k = j as usize;
-                            let (dx, dy) = (
-                                self.state[i][0] - self.state[k][0],
-                                self.state[i][1] - self.state[k][1],
-                            );
-                            if k > i && dx * dx + dy * dy < self.r2 {
-                                assert!(self.bond(i, k));
+                let layer = self.layer[i] as usize;
+                let [x, y, _, _, _, z, _] = self.at(i);
+                for l in layer.saturating_sub(1)..=(layer + 1).min(self.nz - 1) {
+                    for r in row.saturating_sub(1)..=(row + 1).min(self.ny - 1) {
+                        for c in column.saturating_sub(1)..=(column + 1).min(self.nx - 1) {
+                            let mut j = self.head[(l * self.ny + r) * self.nx + c];
+                            while j != NONE {
+                                let k = j as usize;
+                                let (dx, dy) = (x - self.state[k][0], y - self.state[k][1]);
+                                let dz = z - self.state[k][5];
+                                if k > i && dx * dx + dy * dy + dz * dz < self.r2 {
+                                    assert!(self.bond(i, k));
+                                }
+                                j = self.next[k];
                             }
-                            j = self.next[k];
                         }
                     }
                 }
@@ -413,6 +467,7 @@ impl Discs {
                 let by = rest - self.state[i][4];
                 self.state[i][0] += self.state[i][2] * by;
                 self.state[i][1] += self.state[i][3] * by;
+                self.state[i][5] += self.state[i][6] * by;
                 self.state[i][4] = 0.;
             }
             if self.well {
@@ -420,6 +475,7 @@ impl Discs {
                 for disc in &mut self.state {
                     disc[2] *= scale;
                     disc[3] *= scale;
+                    disc[6] *= scale;
                 }
             }
         }
@@ -430,14 +486,17 @@ impl Discs {
     pub fn left(&self, t: f64, x: f64, from: usize, to: usize) -> usize {
         (from..to)
             .filter(|&i| {
-                let [at, _, vx, _, since] = self.at(i);
+                let [at, _, vx, _, since, _, _] = self.at(i);
                 (at + vx * (t - since)).min(1.).max(0.) < x
             })
             .count()
     }
     pub fn places(&mut self, t: f64) -> &[f64] {
         for i in 0..self.count {
-            let [x, y, vx, vy, since] = self.at(i);
+            let [x, y, vx, vy, since, z, vz] = self.at(i);
+            if self.dims == 3 {
+                self.places[2 * self.count + i] = ((z + vz * (t - since)) / HEIGHT).min(1.).max(0.);
+            }
             self.places[i] = (x + vx * (t - since)).min(1.).max(0.);
             self.places[self.count + i] = ((y + vy * (t - since)) / HEIGHT).min(1.).max(0.);
         }

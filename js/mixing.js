@@ -14,35 +14,39 @@ export function mixingEntropy(mode,n,x) {
 
 // What the volume of the discs adds to the gain in kB when the gas thins out.
 // Two gases of equal discs at equal density gain nothing extra by mixing.
-export const volumeGain = (mode,n,x,eta=filled) => mode==="vacuum" ? n*(excess(eta/x)-excess(eta)) : 0;
+export const volumeGain = (mode,n,x,eta=filled,dims=2) => mode==="vacuum" ? n*(excess(eta/x,dims)-excess(eta,dims)) : 0;
 
 // Rust moves the particles unless JavaScript is asked for. Both give the same bits.
 const engine = compute => compute==="js" ? "js" : "rust";
 
-// Straight paths and elastic bounces in a two-dimensional rectangular box.
+// Straight paths and elastic bounces in a rectangular box of two or three dimensions.
 // Time is measured in box widths travelled at the one-axis thermal speed.
 // Initial Cartesian velocities are independent unit normal variates.
 // With `collide` on, the particles are hard discs and `attract` is the depth of
 // a well around each, in units of kB times the initial temperature.
-export function expansion({mode,count,left,collide="off",attract=0,compute="auto"},{random}) {
+export function expansion({mode,count,left,collide="off",attract=0,dim="2",compute="auto"},{random}) {
   const rate = 50, intervals = 6*rate;
   const tick = t => Math.floor(t*rate+Math.max(1e-8,Number.EPSILON*t*rate));
   const x = Math.round(count*left/100)/count;
   const na = mode==="vacuum" ? count : Math.round(x*count), nb = count-na;
   const ds = mixingEntropy(mode,count,x);
-  const interacting = collide==="on";
+  const interacting = collide==="on", dims = +dim;
   let start, gas;
-  if (interacting) gas = discs({count,na,cut:x,well:attract},random,engine(compute));
+  if (interacting) gas = discs({count,na,cut:x,well:attract,dims},random,engine(compute));
   else {
-    const [u0,v0,du,dv] = Array.from({length:4},()=>new Float64Array(count));
+    const [u0,v0,du,dv,w0,dw] = Array.from({length:2*dims},()=>new Float64Array(count));
     for (let i=0;i<count;i++) {
       const speed = Math.sqrt(-2*Math.log1p(-random())), angle = 2*Math.PI*random();
       u0[i] = i<na ? random()*x : x+random()*(1-x);
       v0[i] = random();
       du[i] = speed*Math.cos(angle);
       dv[i] = 2*speed*Math.sin(angle);
+      if (w0) {
+        w0[i] = random();
+        dw[i] = 2*Math.sqrt(-2*Math.log1p(-random()))*Math.cos(2*Math.PI*random());
+      }
     }
-    start = {u0,v0,du,dv};
+    start = w0 ? {u0,v0,du,dv,w0,dw} : {u0,v0,du,dv};
     gas = flight(start,na,engine(compute));
   }
   // A coarse partition only sees how many of each species occupy each side.
@@ -95,14 +99,14 @@ export function expansion({mode,count,left,collide="off",attract=0,compute="auto
       const {t} = this;
       // The first na particles began on the left. Places are worked out only
       // where they are needed, which for a large free gas is never.
-      return {mode,x,count,na,nb,ds,start,...(interacting && gas.places(t)),engine:gas.engine,
-        diameter:interacting ? diameter(count) : 0,warming:interacting ? gas.warming : 0,
-        extra:interacting ? volumeGain(mode,count,x) : 0,trace:[...trace],...measure(t)};
+      return {mode,dims,x,count,na,nb,ds,start,...(interacting && gas.places(t)),engine:gas.engine,
+        diameter:interacting ? diameter(count,dims) : 0,warming:interacting ? gas.warming : 0,
+        extra:interacting ? volumeGain(mode,count,x,filled,dims) : 0,trace:[...trace],...measure(t)};
     },
   };
 }
 
-/** Where every particle of a frame is, from 0 to 1 along the box and up it. */
+/** Where every particle of a frame is, from 0 to 1 along the box, down it and, in three dimensions, into it. */
 export function places(f) {
-  return f.u ? {u:f.u,v:f.v} : flight(f.start,f.na).places(f.t);
+  return f.u ? {u:f.u,v:f.v,w:f.w} : flight(f.start,f.na).places(f.t);
 }

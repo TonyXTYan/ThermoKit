@@ -2,76 +2,90 @@ import { rustDiscs } from "./motion.js";
 
 // Hard discs with an optional square-well attraction, moved from one event to
 // the next. Nothing is integrated in small steps, so the energy is exact up to
-// rounding. The box is one wide and half as high. Each disc has unit mass and
-// energies are in units of kB times the initial temperature.
+// rounding. The box is one wide and half as high. In three dimensions it is also
+// half as deep and the discs are spheres. Each has unit mass, and energies are in
+// units of kB times the initial temperature.
 //
 // Predictions use only the state stored at the last collision of each disc.
 // Replaying from a saved state therefore gives the same collisions bit for bit.
 //
 // The engine below is also in Rust, in rust/motion/src/discs.rs. Both use only
 // operations with one correct rounding, in the same order, so their results are
-// identical. Change them together.
+// identical. Change them together. In two dimensions z and its velocity stay 0.
 
-export const filled = .05;   // the fraction of the box that the discs cover
+export const filled = .05;   // the fraction of the box that the discs or spheres fill
 export const reach = 1.5;    // the width of the well in disc diameters
 const height = .5;
-export const diameter = count => Math.sqrt(4*filled*height/(Math.PI*count));
+export const diameter = (count,dims=2) => dims===3 ? Math.cbrt(6*filled*height*height/(Math.PI*count)) : Math.sqrt(4*filled*height/(Math.PI*count));
 
 // Free energy of hard discs above the ideal gas, per disc in kB T. It integrates
 // Z = (1+η²/8)/(1−η)² (Henderson, Mol. Phys. 30, 971, 1975) from zero density.
-export const excess = eta => 9/8*eta/(1-eta)-7/8*Math.log1p(-eta);
+// For spheres, from Z = (1+η+η²−η³)/(1−η)³ (Carnahan and Starling, J. Chem. Phys. 51, 635, 1969).
+export const excess = (eta,dims=2) => dims===3 ? eta*(4-3*eta)/(1-eta)**2 : 9/8*eta/(1-eta)-7/8*Math.log1p(-eta);
 
-// Second virial coefficient of the pair potential over the disc diameter squared.
-export const secondVirial = (well,range=reach) => Math.PI/2*(1-(range*range-1)*Math.expm1(well));
+// Second virial coefficient of the pair potential over the disc diameter squared, or the
+// sphere diameter cubed.
+export const secondVirial = (well,range=reach,dims=2) => (dims===3 ? 2/3 : 1/2)*Math.PI*(1-(range**dims-1)*Math.expm1(well));
 // Mean potential energy per disc in kB T to second virial order, at area fraction
 // eta and a well of depth `well` in kB T.
-export const bondEnergy = (eta,well,range=reach) => -2*eta*(range*range-1)*well*Math.exp(well);
+export const bondEnergy = (eta,well,range=reach,dims=2) => -(dims===3 ? 4 : 2)*eta*(range**dims-1)*well*Math.exp(well);
+/** Collisions of one disc in a crossing time at low density. */
+export const meetings = (count,d,dims=2) => dims===3 ? 4*Math.sqrt(Math.PI)*count/(height*height)*d*d : 2*Math.sqrt(Math.PI)*count/height*d;
 
 const clampCell = (v,n) => Math.max(0,Math.min(n-1,Math.floor(v*n)));
-function grid(count,least) {
-  const side = Math.max(1.01*least,Math.sqrt(2*height/count));
-  return [Math.max(1,Math.floor(1/side)),Math.max(1,Math.floor(height/side))];
+// Cells of about two discs each, and no narrower than the reach of a pair. A gas
+// that starts in a share of the box is crowded at first and sparse later.
+function grid(count,least,dims,share=1) {
+  const side = Math.max(1.01*least,dims===3 ? Math.cbrt(2*share*height*height/count) : Math.sqrt(2*share*height/count));
+  const across = Math.max(1,Math.floor(height/side));
+  return [Math.max(1,Math.floor(1/side)),across,dims===3 ? across : 1];
 }
+function* near(at,n) { for (let k=Math.max(0,at-1);k<=Math.min(n-1,at+1);k++) yield k; }
 
 // Place the discs at random without overlap, each on its own side.
-function place({count,na,cut,d},random) {
-  const [x,y,vx,vy] = Array.from({length:4},()=>new Float64Array(count));
-  const [nx,ny] = grid(count,d), cells = Array.from({length:nx*ny},()=>[]), d2 = d*d;
+function place({count,na,cut,d,dims},random) {
+  const [x,y,vx,vy,,z,vz] = Array.from({length:7},()=>new Float64Array(count));
+  const [nx,ny,nz] = grid(count,d,dims), cells = Array.from({length:nx*ny*nz},()=>[]), d2 = d*d;
+  const free = (i,column,row,layer) => {
+    for (const l of near(layer,nz)) for (const r of near(row,ny)) for (const c of near(column,nx)) {
+      for (const j of cells[(l*ny+r)*nx+c]) if ((x[i]-x[j])**2+(y[i]-y[j])**2+(z[i]-z[j])**2<d2) return false;
+    }
+    return true;
+  };
   for (let i=0;i<count;i++) {
     const speed = Math.sqrt(-2*Math.log1p(-random())), angle = 2*Math.PI*random();
     vx[i] = speed*Math.cos(angle); vy[i] = speed*Math.sin(angle);
+    if (dims===3) vz[i] = Math.sqrt(-2*Math.log1p(-random()))*Math.cos(2*Math.PI*random());
     for (;;) {
       x[i] = i<na ? random()*cut : cut+random()*(1-cut);
       y[i] = random()*height;
-      const column = clampCell(x[i],nx), row = clampCell(y[i]/height,ny);
-      let clear = true;
-      for (let r=Math.max(0,row-1);clear && r<=Math.min(ny-1,row+1);r++) for (let c=Math.max(0,column-1);clear && c<=Math.min(nx-1,column+1);c++) {
-        clear = cells[r*nx+c].every(j=>(x[i]-x[j])**2+(y[i]-y[j])**2>=d2);
-      }
-      if (!clear) continue;
-      cells[row*nx+column].push(i);
+      if (dims===3) z[i] = random()*height;
+      const column = clampCell(x[i],nx), row = clampCell(y[i]/height,ny), layer = clampCell(z[i]/height,nz);
+      if (!free(i,column,row,layer)) continue;
+      cells[(layer*ny+row)*nx+column].push(i);
       break;
     }
   }
-  return [x,y,vx,vy];
+  return [x,y,vx,vy,,z,vz];
 }
 
-/** u runs along the box from 0 to 1, v up it. `cut` confines the first `na` discs to its left and the others to its right until time 0. */
+/** u runs along the box from 0 to 1, v down it and w into it. `cut` confines the first `na` discs to its left and the others to its right until time 0. */
 export function discs(settings,random,engine="js") {
-  const {count,na,cut,well} = settings, d = diameter(count), all = {...settings,d};
+  const {count,na,cut,well,dims=2} = settings, d = diameter(count,dims);
+  const all = {...settings,dims,d,cells:grid(count,well>0 ? reach*d : d,dims,na===count ? cut : 1)}, columns = dims===3 ? 7 : 5;
   const start = place(all,random);
   let gas = engine==="rust" && rustDiscs(all,start) || jsDiscs(all,start);
   const energy0 = gas.kinetic();
   // Let each side settle behind its wall, for some ten collisions a disc. Bonds
   // release energy, so bring the temperature back to where it began each time.
-  const rest = 10/(2*Math.sqrt(Math.PI)*count/height*d)*(na===count ? cut : 1);
+  const rest = 10/meetings(count,d,dims)*(na===count ? cut : 1);
   gas.settle(rest,well>0 ? 4 : 1);
 
   return {
     d,
     get engine() { return gas.engine; },
     get warming() { return gas.kinetic()/energy0-1; },
-    get energy() { return gas.kinetic()-well*gas.save().pairs.length/2/count; },
+    get energy() { return dims/2*gas.kinetic()-well*gas.save().pairs.length/2/count; },
     run:t => gas.run(t),
     left:(t,x) => [gas.left(t,x,0,na),gas.left(t,x,na,count)],
     places:t => gas.places(t),
@@ -84,11 +98,12 @@ export function discs(settings,random,engine="js") {
     },
     load(data,t) {
       const {state,pairs} = data ?? {};
-      if (!Array.isArray(state) || state.length!==5 || !Array.isArray(pairs) || pairs.length%2 || pairs.length>count*16) return false;
+      if (!Array.isArray(state) || state.length!==columns || !Array.isArray(pairs) || pairs.length%2 || pairs.length>count*most) return false;
       if (!state.every(a=>Array.isArray(a) && a.length===count && a.every(Number.isFinite))) return false;
       if (!state[0].every(v=>v>-1e-6 && v<1+1e-6) || !state[1].every(v=>v>-1e-6 && v<height+1e-6)
         || !state[2].every(v=>Math.abs(v)<1e3) || !state[3].every(v=>Math.abs(v)<1e3)
         || !state[4].every(v=>v>=0 && v<=t+1e-6)) return false;
+      if (dims===3 && (!state[5].every(v=>v>-1e-6 && v<height+1e-6) || !state[6].every(v=>Math.abs(v)<1e3))) return false;
       const bonds = new Uint8Array(count);
       for (let k=0;k<pairs.length;k+=2) {
         const [i,j] = [pairs[k],pairs[k+1]];
@@ -99,13 +114,13 @@ export function discs(settings,random,engine="js") {
   };
 }
 
-const most = 16; // bonds to a disc: more than can lie between one and one and a half diameters
-function jsDiscs({count,na,cut,well,d},start) {
+const most = 32; // bonds to a disc: more than can lie between one and one and a half diameters
+function jsDiscs({count,na,cut,well,d,dims,cells},start) {
   const d2 = d*d, R = well>0 ? reach*d : d, R2 = R*R, jump = 4*well;
-  const [x,y,vx,vy,since] = Array.from({length:5},(_,k)=>start[k] ?? new Float64Array(count));
-  const stamp = new Uint32Array(count), [nx,ny] = grid(count,R);
-  const column = new Int32Array(count), row = new Int32Array(count);
-  const head = new Int32Array(nx*ny), next = new Int32Array(count), prev = new Int32Array(count);
+  const [x,y,vx,vy,since,z,vz] = Array.from({length:7},(_,k)=>start[k] ?? new Float64Array(count));
+  const stamp = new Uint32Array(count), [nx,ny,nz] = cells;
+  const column = new Int32Array(count), row = new Int32Array(count), layer = new Int32Array(count);
+  const head = new Int32Array(nx*ny*nz), next = new Int32Array(count), prev = new Int32Array(count);
   const bonds = new Set();
   let walls = cut;
 
@@ -144,27 +159,28 @@ function jsDiscs({count,na,cut,well,d},start) {
 
   const key = (i,j) => i<j ? i*count+j : j*count+i;
   function enter(i) {
-    const c = row[i]*nx+column[i], h = head[c];
+    const c = (layer[i]*ny+row[i])*nx+column[i], h = head[c];
     prev[i] = -1; next[i] = h;
     if (h>=0) prev[h] = i;
     head[c] = i;
   }
   function leave(i) {
     if (prev[i]>=0) next[prev[i]] = next[i];
-    else head[row[i]*nx+column[i]] = next[i];
+    else head[(layer[i]*ny+row[i])*nx+column[i]] = next[i];
     if (next[i]>=0) prev[next[i]] = prev[i];
   }
 
   function meeting(a,b) {
     const i = a<b ? a : b, j = a<b ? b : a;
     const t = Math.max(since[i],since[j]);
-    const wx = vx[j]-vx[i], wy = vy[j]-vy[i];
+    const wx = vx[j]-vx[i], wy = vy[j]-vy[i], wz = vz[j]-vz[i];
     const dx = x[j]+vx[j]*(t-since[j])-x[i]-vx[i]*(t-since[i]), dy = y[j]+vy[j]*(t-since[j])-y[i]-vy[i]*(t-since[i]);
-    const rv = dx*wx+dy*wy, rr = dx*dx+dy*dy;
+    const dz = z[j]+vz[j]*(t-since[j])-z[i]-vz[i]*(t-since[i]);
+    const rv = dx*wx+dy*wy+dz*wz, rr = dx*dx+dy*dy+dz*dz;
     // Only right at the edge does the distance leave any doubt.
     const inside = well>0 && (rr<R2*(1-1e-9) || rr<R2*(1+1e-9) && bonds.has(i*count+j));
     if (rv>=0 && !inside) return Infinity;
-    const vv = wx*wx+wy*wy;
+    const vv = wx*wx+wy*wy+wz*wz;
     if (rv<0) {
       const hit = rv*rv-vv*(rr-(inside ? d2 : R2));
       if (hit>=0) return t+Math.max(0,(-rv-Math.sqrt(hit))/vv);
@@ -176,21 +192,24 @@ function jsDiscs({count,na,cut,well,d},start) {
   // Stored states do not change at a cell edge.
   function find(i) {
     const lo = walls!==null && i>=na ? walls : 0, hi = walls!==null && i<na ? walls : 1;
-    let tx = Infinity, ty = Infinity;
+    let tx = Infinity, ty = Infinity, tz = Infinity;
     if (vx[i]>0) tx = Math.min((hi-x[i])/vx[i],column[i]<nx-1 ? ((column[i]+1)/nx-x[i])/vx[i] : Infinity);
     else if (vx[i]<0) tx = Math.min((lo-x[i])/vx[i],column[i]>0 ? (column[i]/nx-x[i])/vx[i] : Infinity);
     if (vy[i]>0) ty = ((row[i]+1)*height/ny-y[i])/vy[i];
     else if (vy[i]<0) ty = (row[i]*height/ny-y[i])/vy[i];
+    if (vz[i]>0) tz = ((layer[i]+1)*height/nz-z[i])/vz[i];
+    else if (vz[i]<0) tz = (layer[i]*height/nz-z[i])/vz[i];
     let best = Math.min(tx,ty), what = -1;
     if (tx<=ty) {
       const wall = vx[i]>0 ? hi : lo, edge = (column[i]+(vx[i]>0 ? 1 : 0))/nx;
       const hit = vx[i]>0 ? wall<=edge || column[i]===nx-1 : wall>=edge || column[i]===0;
       what = hit ? -1 : -2;
     } else what = (vy[i]>0 ? row[i]===ny-1 : row[i]===0) ? -3 : -4;
+    if (tz<best) { best = tz; what = (vz[i]>0 ? layer[i]===nz-1 : layer[i]===0) ? -5 : -6; }
     best += since[i];
-    const r1 = Math.min(ny-1,row[i]+1), c1 = Math.min(nx-1,column[i]+1);
-    for (let r=Math.max(0,row[i]-1);r<=r1;r++) for (let c=Math.max(0,column[i]-1);c<=c1;c++) {
-      for (let j=head[r*nx+c];j>=0;j=next[j]) if (j!==i) {
+    const l1 = Math.min(nz-1,layer[i]+1), r1 = Math.min(ny-1,row[i]+1), c1 = Math.min(nx-1,column[i]+1);
+    for (let l=Math.max(0,layer[i]-1);l<=l1;l++) for (let r=Math.max(0,row[i]-1);r<=r1;r++) for (let c=Math.max(0,column[i]-1);c<=c1;c++) {
+      for (let j=head[(l*ny+r)*nx+c];j>=0;j=next[j]) if (j!==i) {
         const t = meeting(i,j);
         if (t<best) { best = t; what = j; }
       }
@@ -200,15 +219,16 @@ function jsDiscs({count,na,cut,well,d},start) {
   function move(i,t) {
     x[i] += vx[i]*(t-since[i]);
     y[i] += vy[i]*(t-since[i]);
+    z[i] += vz[i]*(t-since[i]);
     since[i] = t;
     stamp[i]++;
   }
   function collide(i,j,t) {
     move(i,t); move(j,t);
-    let dx = x[j]-x[i], dy = y[j]-y[i];
-    const r = Math.sqrt(dx*dx+dy*dy);
-    dx /= r; dy /= r;
-    const v = (vx[j]-vx[i])*dx+(vy[j]-vy[i])*dy;
+    let dx = x[j]-x[i], dy = y[j]-y[i], dz = z[j]-z[i];
+    const r = Math.sqrt(dx*dx+dy*dy+dz*dz);
+    dx /= r; dy /= r; dz /= r;
+    const v = (vx[j]-vx[i])*dx+(vy[j]-vy[i])*dy+(vz[j]-vz[i])*dz;
     let after = -v;
     if (well>0) {
       const k = key(i,j);
@@ -218,6 +238,7 @@ function jsDiscs({count,na,cut,well,d},start) {
     }
     const half = (after-v)/2;
     vx[j] += half*dx; vy[j] += half*dy; vx[i] -= half*dx; vy[i] -= half*dy;
+    vz[j] += half*dz; vz[i] -= half*dz;
     find(i); find(j);
   }
   function sort(t) {
@@ -225,6 +246,7 @@ function jsDiscs({count,na,cut,well,d},start) {
     for (let i=0;i<count;i++) {
       column[i] = clampCell(x[i]+vx[i]*(t-since[i]),nx);
       row[i] = clampCell((y[i]+vy[i]*(t-since[i]))/height,ny);
+      layer[i] = clampCell((z[i]+vz[i]*(t-since[i]))/height,nz);
       enter(i);
     }
   }
@@ -240,21 +262,23 @@ function jsDiscs({count,na,cut,well,d},start) {
       pop();
       if (!current) { if (mine) find(i); }
       else if (j>=0) collide(i,j,t);
-      else if (j===-1 || j===-3) {
+      else if (j===-1 || j===-3 || j===-5) {
         move(i,t);
         if (j===-1) vx[i] = -vx[i];
-        else vy[i] = -vy[i];
+        else if (j===-3) vy[i] = -vy[i];
+        else vz[i] = -vz[i];
         find(i);
       } else {
         leave(i);
         if (j===-2) column[i] += vx[i]>0 ? 1 : -1;
-        else row[i] += vy[i]>0 ? 1 : -1;
+        else if (j===-4) row[i] += vy[i]>0 ? 1 : -1;
+        else layer[i] += vz[i]>0 ? 1 : -1;
         enter(i);
         find(i);
       }
     }
   }
-  const kinetic = () => { let e = 0; for (let i=0;i<count;i++) e += vx[i]*vx[i]+vy[i]*vy[i]; return e/(2*count); };
+  const kinetic = () => { let e = 0; for (let i=0;i<count;i++) e += vx[i]*vx[i]+vy[i]*vy[i]+vz[i]*vz[i]; return e/(dims*count); };
   const along = (i,t) => Math.max(0,Math.min(1,x[i]+vx[i]*(t-since[i])));
 
   return {
@@ -263,8 +287,8 @@ function jsDiscs({count,na,cut,well,d},start) {
     settle(rest,rounds) {
       if (well>0) {
         sort(0);
-        for (let i=0;i<count;i++) for (let r=Math.max(0,row[i]-1);r<=Math.min(ny-1,row[i]+1);r++) for (let c=Math.max(0,column[i]-1);c<=Math.min(nx-1,column[i]+1);c++) {
-          for (let j=head[r*nx+c];j>=0;j=next[j]) if (j>i && (x[i]-x[j])**2+(y[i]-y[j])**2<R2) bonds.add(key(i,j));
+        for (let i=0;i<count;i++) for (const l of near(layer[i],nz)) for (const r of near(row[i],ny)) for (const c of near(column[i],nx)) {
+          for (let j=head[(l*ny+r)*nx+c];j>=0;j=next[j]) if (j>i && (x[i]-x[j])**2+(y[i]-y[j])**2+(z[i]-z[j])**2<R2) bonds.add(key(i,j));
         }
       }
       const begin = kinetic();
@@ -272,12 +296,12 @@ function jsDiscs({count,na,cut,well,d},start) {
         plan(0);
         run(rest);
         for (let i=0;i<count;i++) {
-          x[i] += vx[i]*(rest-since[i]); y[i] += vy[i]*(rest-since[i]);
+          x[i] += vx[i]*(rest-since[i]); y[i] += vy[i]*(rest-since[i]); z[i] += vz[i]*(rest-since[i]);
           since[i] = 0;
         }
         if (well>0) {
           const scale = Math.sqrt(begin/kinetic());
-          for (let i=0;i<count;i++) { vx[i] *= scale; vy[i] *= scale; }
+          for (let i=0;i<count;i++) { vx[i] *= scale; vy[i] *= scale; vz[i] *= scale; }
         }
       }
       walls = null;
@@ -289,17 +313,18 @@ function jsDiscs({count,na,cut,well,d},start) {
       return n;
     },
     places(t) {
-      const u = new Float64Array(count), v = new Float64Array(count);
+      const [u,v,w] = Array.from({length:dims},()=>new Float64Array(count));
       for (let i=0;i<count;i++) {
         u[i] = along(i,t);
         v[i] = Math.max(0,Math.min(1,(y[i]+vy[i]*(t-since[i]))/height));
+        if (w) w[i] = Math.max(0,Math.min(1,(z[i]+vz[i]*(t-since[i]))/height));
       }
-      return {u,v};
+      return {u,v,w};
     },
-    save:() => ({state:[x,y,vx,vy,since].map(a=>Array.from(a)),
+    save:() => ({state:[x,y,vx,vy,since,...(dims===3 ? [z,vz] : [])].map(a=>Array.from(a)),
       pairs:[...bonds].sort((a,b)=>a-b).flatMap(k=>[Math.floor(k/count),k%count])}),
     load({state,pairs},t) {
-      [x,y,vx,vy,since].forEach((a,k)=>a.set(state[k]));
+      state.forEach((a,k)=>[x,y,vx,vy,since,z,vz][k].set(a));
       bonds.clear();
       for (let k=0;k<pairs.length;k+=2) bonds.add(key(pairs[k],pairs[k+1]));
       walls = null;

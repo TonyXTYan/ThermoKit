@@ -60,6 +60,20 @@ with sync_playwright() as playwright:
             for (let i=3;i<a.length;i+=4) { if (Math.abs(a[i]-b[i])>3) odd++; ink[0] += a[i]; ink[1] += b[i]; }
             if (odd > .004*W*H || Math.abs(ink[0]/ink[1]-1)>2e-3) throw Error(`${odd} pixels differ at ${count}, t=${t}, ink ${ink}`);
         }
+        // The same for a box in three dimensions, turned and in perspective.
+        for (const near of [0, .3]) {
+            const count = 200000, flat = gas(count), more = gas(count), start = {...flat, w0:more.u0, dw:more.du};
+            const lens = [400,200, 500,40,-90, -60,190,70, .2,-.3,.4, near], strength = .9, na = count*.3, t = 1.3;
+            if (!gl.draw({start,na,t,width:W,height:H,lens,...look,strength})) throw Error("WebGL 2 did not draw in 3D");
+            ctx.clearRect(0,0,W,H);
+            ctx.drawImage(gl.canvas,0,0);
+            const a = read();
+            shade(ctx,...flight(start,na,"js").cloud(t,W,H,lens),W,H,{...look,strength});
+            const b = read();
+            let odd = 0;
+            for (let i=3;i<a.length;i+=4) if (Math.abs(a[i]-b[i])>3) odd++;
+            if (odd > .004*W*H) throw Error(`${odd} pixels differ in 3D`);
+        }
         const start = gas(1000), lost = gl.canvas.getContext("webgl2").getExtension("WEBGL_lose_context");
         const name = gl.name();
         if (bench) for (const count of [1e4,1e5,1e6]) {
@@ -90,11 +104,12 @@ with sync_playwright() as playwright:
     def sample(mode):
         page.goto("about:blank")
         page.goto("http://localhost/dist/index.html#mixing?count=60000&seed=9&t=0.5&compute=" + mode)
-        page.wait_for_selector(f'#stat-compute [value="{mode}"][aria-pressed=true]')
+        page.wait_for_selector(f'#stat-compute [value="{mode.split("&")[0]}"][aria-pressed=true]')
         assert page.is_visible("#cloud")
         return page.inner_text("#energy"), page.inner_text("#stat-compute-label")
     wanted = {"js": "JavaScript moves, JavaScript draws", "rust": "Rust moves, Rust draws", "gpu": "Rust moves, WebGL 2 draws"}
     numbers = {mode: sample(mode) for mode in [*wanted, "auto"]}
+    assert sample("gpu&dim=3")[1].endswith("WebGL 2 draws")
     for mode, words in wanted.items():
         assert numbers[mode] == (numbers["js"][0], "Computation · " + words), numbers[mode]
     assert numbers["auto"][0] == numbers["js"][0]

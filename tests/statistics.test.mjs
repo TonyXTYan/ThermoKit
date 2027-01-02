@@ -21,7 +21,9 @@ for (const demo of statistics) {
     for (const [k,spec] of Object.entries(demo.params)) {
       for (const v of spec.options?.map(([v])=>v) ?? [spec.min,spec.max]) {
         run.set({[k]:v});
-        assert.equal(run.params[k],v);
+        // Another setting can leave only a part of the range.
+        const [lo,hi] = spec.limits?.(run.params) ?? [v,v];
+        assert.equal(run.params[k],spec.options ? v : Math.min(hi,Math.max(lo,v)));
         for (const t of [0,run.end]) {
           run.seek(t);
           for (const plot of demo.plots) {
@@ -33,6 +35,8 @@ for (const demo of statistics) {
           }
         }
       }
+      // The largest number of particles takes long, and once is enough.
+      if (spec.log) run.set({[k]:spec.value});
     }
     run.close();
   });

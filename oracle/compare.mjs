@@ -55,12 +55,12 @@ export function fluidMatch({id,inputs}, controls) {
   return inputs.slice(0,id === 11 ? 4 : 3).every((h,i) => Math.abs(h-path.states[i].h) < 1e-9);
 }
 
-const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,5];
+const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6];
 
 // Zero-based columns for the flags and three-way selectors.
 const flags = {3:5, 4:0, 5:0, 7:3, 8:0};
 const choices = {1:4, 10:0};
-const dimensions = {1:3, 2:3, 3:6, 15:5};
+const dimensions = {1:3, 2:3, 3:6, 15:5, 27:5};
 
 export function references(csv = readFileSync(new URL("models.csv", import.meta.url),"utf8")) {
   const [header,...rows] = csv.trim().split(/\r?\n/);
@@ -191,7 +191,7 @@ export function javascript({id,inputs}) {
       const {canonical,fixed} = bosons({N:a,theta:b,q:c});
       return [canonical.mean,canonical.variance,fixed.variance];
     }
-    case 27: return [volumeGain("vacuum",a,b,c),secondVirial(d,e),bondEnergy(c,d,e)];
+    case 27: return [volumeGain("vacuum",a,b,c,f),secondVirial(d,e,f),bondEnergy(c,d,e,f)];
     default: throw new RangeError("Unknown lab calculation");
   }
 }

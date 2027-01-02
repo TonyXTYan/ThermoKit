@@ -13,14 +13,14 @@ function instance() {
 const columns = (run,at,count,many) => Array.from({length:many},(_,k)=>new Float64Array(run.memory.buffer,at+8*count*k,count));
 
 /** The same as jsDiscs in discs.js, bit for bit. */
-export function rustDiscs({count,na,cut,well,d},start) {
+export function rustDiscs({count,na,cut,well,d,dims,cells},start) {
   const run = instance();
   if (!run) return null;
-  const at = run.discs_new(count,na,cut,well,d);
-  // Rust keeps the five numbers of a disc side by side.
-  const memory = () => new Float64Array(run.memory.buffer,at,5*count);
-  const write = state => { const m = memory(); state.forEach((a,k)=>{ for (let i=0;i<count;i++) m[5*i+k] = a[i]; }); };
-  const read = () => { const m = memory(); return Array.from({length:5},(_,k)=>Array.from({length:count},(_,i)=>m[5*i+k])); };
+  const at = run.discs_new(count,na,cut,well,d,dims,...cells);
+  // Rust keeps the seven numbers of a disc side by side.
+  const memory = () => new Float64Array(run.memory.buffer,at,7*count);
+  const write = state => { const m = memory(); state.forEach((a,k)=>{ for (let i=0;i<count;i++) m[7*i+k] = a[i]; }); };
+  const read = () => { const m = memory(); return Array.from({length:dims===3 ? 7 : 5},(_,k)=>Array.from({length:count},(_,i)=>m[7*i+k])); };
   write(start);
   const pairs = () => {
     const length = run.discs_pairs(), from = run.discs_pair_list(length);
@@ -34,8 +34,8 @@ export function rustDiscs({count,na,cut,well,d},start) {
     left:run.discs_left,
     places(t) {
       const from = run.discs_places(t);
-      const [u,v] = columns(run,from,count,2).map(a=>a.slice());
-      return {u,v};
+      const [u,v,w] = columns(run,from,count,dims).map(a=>a.slice());
+      return {u,v,w};
     },
     save:() => ({state:read(),pairs:pairs()}),
     load({state,pairs},t) {
@@ -48,15 +48,16 @@ export function rustDiscs({count,na,cut,well,d},start) {
 }
 
 /** Free flight: how many are left of x, and how many lie in each pixel. */
-export function rustFlight({u0,v0,du,dv}) {
-  const run = instance(), count = u0.length;
+export function rustFlight({u0,v0,du,dv,w0,dw}) {
+  const run = instance(), count = u0.length, all = w0 ? [u0,v0,du,dv,w0,dw] : [u0,v0,du,dv];
   if (!run) return null;
-  const at = run.flight_new(count);
-  columns(run,at,count,4).forEach((a,k)=>a.set([u0,v0,du,dv][k]));
+  const at = run.flight_new(count,all.length);
+  columns(run,at,count,all.length).forEach((a,k)=>a.set(all[k]));
   return {
     left:run.flight_left,
-    cloud(t,na,width,height) {
-      const from = run.flight_cloud(t,na,width,height), n = width*height;
+    cloud(t,na,width,height,lens) {
+      if (lens) new Float64Array(run.memory.buffer,run.flight_lens(),12).set(lens);
+      const from = run.flight_cloud(t,na,width,height,!!lens), n = width*height;
       return [new Uint32Array(run.memory.buffer,from,n),new Uint32Array(run.memory.buffer,from+4*n,n)];
     },
   };

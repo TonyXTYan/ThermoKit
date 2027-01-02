@@ -5,13 +5,22 @@
 const vertex = `#version 300 es
 precision highp float;
 in vec4 start;
+in vec2 deep;
 uniform float t;
 uniform int na;
 uniform vec2 size;
+uniform bool turned;
+uniform float lens[12];
 out vec2 kind;
 void main() {
   vec2 p = start.xy + t * start.zw;
   p = 1.0 - abs(p - 2.0 * floor(p / 2.0) - 1.0);
+  if (turned) {
+    float w = deep.x + t * deep.y;
+    vec3 q = vec3(p, 1.0 - abs(w - 2.0 * floor(w / 2.0) - 1.0)) - 0.5;
+    float k = 1.0 / (1.0 - dot(vec3(lens[8], lens[9], lens[10]), q) * lens[11]);
+    p = vec2(lens[0] + dot(vec3(lens[2], lens[3], lens[4]), q) * k, lens[1] + dot(vec3(lens[5], lens[6], lens[7]), q) * k) / size;
+  }
   // Aim at the middle of the pixel. Cards round places to a fraction of one.
   p = (min(floor(p * size), size - 1.0) + 0.5) / size;
   kind = gl_VertexID < na ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
@@ -62,16 +71,19 @@ export function cloudGL(force=false) {
         gl.attachShader(program,shader);
       }
       gl.bindAttribLocation(program,0,"start");
+      gl.bindAttribLocation(program,1,"deep");
       gl.linkProgram(program);
       if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
       return Object.assign(name=>gl.getUniformLocation(program,name),{program});
     };
     const points = link(vertex,count), paint = link(screen,shade);
-    const filled = gl.createVertexArray(), empty = gl.createVertexArray(), buffer = gl.createBuffer(), frame = gl.createFramebuffer();
+    const filled = gl.createVertexArray(), empty = gl.createVertexArray(), buffer = gl.createBuffer(), third = gl.createBuffer(), frame = gl.createFramebuffer();
     gl.bindVertexArray(filled);
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);
+    gl.bindBuffer(gl.ARRAY_BUFFER,third);
+    gl.vertexAttribPointer(1,2,gl.FLOAT,false,0,0);
     let texture, held, W = 0, H = 0;
     return {
       canvas, close,
@@ -80,7 +92,7 @@ export function cloudGL(force=false) {
         return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "";
       },
       /** True if the canvas now has the picture. */
-      draw({start,na,t,width,height,first,second,strength,finish}) {
+      draw({start,na,t,width,height,lens,first,second,strength,finish}) {
         if (gl.isContextLost() || t>longest) return false;
         const n = start.u0.length;
         if (held!==start) {
@@ -88,6 +100,15 @@ export function cloudGL(force=false) {
           for (let i=0;i<n;i++) { data[4*i] = start.u0[i]; data[4*i+1] = start.v0[i]; data[4*i+2] = start.du[i]; data[4*i+3] = start.dv[i]; }
           gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
           gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+          // In two dimensions the second attribute stays off and reads as 0.
+          gl.bindVertexArray(filled);
+          if (start.w0) {
+            const more = new Float32Array(2*n);
+            for (let i=0;i<n;i++) { more[2*i] = start.w0[i]; more[2*i+1] = start.dw[i]; }
+            gl.bindBuffer(gl.ARRAY_BUFFER,third);
+            gl.bufferData(gl.ARRAY_BUFFER,more,gl.STATIC_DRAW);
+            gl.enableVertexAttribArray(1);
+          } else gl.disableVertexAttribArray(1);
           held = start;
         }
         gl.bindFramebuffer(gl.FRAMEBUFFER,frame);
@@ -112,6 +133,8 @@ export function cloudGL(force=false) {
         gl.bindVertexArray(filled);
         gl.uniform1f(points("t"),t);
         gl.uniform1i(points("na"),na);
+        gl.uniform1i(points("turned"),+!!lens);
+        if (lens) gl.uniform1fv(points("lens"),lens);
         gl.uniform2f(points("size"),W,H);
         gl.drawArrays(gl.POINTS,0,n);
         gl.disable(gl.BLEND);

@@ -2,6 +2,7 @@ import { define, range, choice } from "./kit/define.js";
 import { expansion, mixingEntropy, places } from "../js/mixing.js";
 import { axes, timeAxis } from "./stat-axes.js";
 import { symbol, most } from "./cloud.js";
+import { lensFor, solidBox } from "./box.js";
 import { ink, soft, hot, cold, label, stroke, round } from "./space.js";
 
 const modes = [["vacuum","Vacuum"],["distinct","Two gases"],["same","Same gas"]];
@@ -15,7 +16,9 @@ const warmth = v => (v<-.0005 ? "−":v>.0005 ? "+":"")+Math.abs(100*v).toFixed(
 // Following each collision takes far longer than free flight.
 const ceiling = p => p.collide!=="on" ? 1e6 : p.attract>0 ? 1000 : 10000;
 
-function stage({t,x,start,u,v,radius,mode,na,nb,la,lb,count,canvas}) {
+function stage(frame) {
+  const {t,x,start,radius,mode,na,nb,la,lb,count,canvas,lens} = frame;
+  let {u,v} = frame;
   const cut = round(33+444*x), left = la+lb, distinct = mode==="distinct";
   const wall = "M33 45H477V267H33Z";
   const partition = stroke("M"+cut+" 45V267",t ? soft:ink,t ? 1.5:4,"none",t ? 'stroke-dasharray="6 5"':"")
@@ -23,7 +26,7 @@ function stage({t,x,start,u,v,radius,mode,na,nb,la,lb,count,canvas}) {
   // The count is determined by the centre of a point particle. Clip
   // enlarged symbols at walls instead of shifting the centres inwards.
   const bounds = t ? [[33,477]] : [[33,cut],[cut,477]];
-  if (!(canvas && count>most)) ({u,v} = places({t,start,na,u,v}));
+  if (!lens && !(canvas && count>most)) ({u,v} = places({t,start,na,u,v}));
   const at = i => [33+444*u[i],round(45+222*v[i])];
   const span = i => t ? [0,count] : i ? [na,count] : [0,na];
   const paint = (from,to,colour) => {
@@ -37,7 +40,7 @@ function stage({t,x,start,u,v,radius,mode,na,nb,la,lb,count,canvas}) {
     return `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${(2*radius).toFixed(3)}" stroke-linecap="round"/>`;
   };
   // The live page draws a large number on a canvas instead.
-  const dots = canvas && count>most ? "" : bounds.map(([left,right],i)=>{
+  const dots = lens || canvas && count>most ? "" : bounds.map(([left,right],i)=>{
     const clip = `<defs><clipPath id="mixing-${i}"><rect x="${left}" y="45" width="${right-left}" height="222"/></clipPath></defs>`;
     const [from,to] = span(i), swap = Math.min(to,Math.max(from,na));
     const symbols = paint(from,swap,hot)+paint(swap,to,distinct ? cold : hot);
@@ -48,11 +51,15 @@ function stage({t,x,start,u,v,radius,mode,na,nb,la,lb,count,canvas}) {
     : label(255,304,(mode==="same" ? "One species · ":"Free expansion · ")+whole(count)+" particles",hot,20);
   return label(33,24,"Left · "+whole(left),ink,21,"start")+label(255,24,t ? "Open":"Partition",soft,19)
     +label(477,24,"Right · "+whole(count-left),ink,21,"end")
-    +stroke(wall,soft,2,"var(--well)")+partition+dots+details;
+    +(lens ? solidBox(frame,canvas && count>most) : stroke(wall,soft,2,"var(--well)")+partition+dots)+details;
 }
 
 // Discs are drawn to scale. Symbols for points have a size that suits their number.
-const sized = f => ({...f,radius:f.diameter ? 222*f.diameter : symbol(f.count,f.mode==="vacuum" ? f.x : 1)});
+// Without a camera a box in three dimensions is seen from the front.
+function sized(f) {
+  const {lens,zoom=444} = f.dims===3 && f.camera ? lensFor(f.camera) : {};
+  return {...f,lens,radius:f.diameter ? zoom*f.diameter/2 : symbol(f.count,f.mode==="vacuum" ? f.x : 1)};
+}
 
 function limit({mode,x,ds,count}) {
   const {grid,curve,dot} = axes({x:[20,80],y:[0,1.8],xlabel:"Initial left volume (%)",ylabel:"ΔS / (N kB)",
@@ -88,13 +95,16 @@ export const mixing = define({
     left:range("Initial left volume",[20,80,5],50,{unit:"%",whole:true}),
     count:range("Particles",[10,1e6,1],80,{whole:true,log:true,limits:p=>[10,ceiling(p)],
       hint:p=>"10 to "+whole(ceiling(p))+(p.collide==="on" ? " with collisions":"")}),
-    collide:choice("Particle collisions",[["off","Off · points"],["on","On · discs"]],"off"),
-    attract:range("Attraction",[0,1,.1],0,{text:v=>v ? v.toFixed(1)+" kT":"Off",off:p=>p.collide!=="on",
-      hint:p=>p.collide==="on" ? "Depth of the well around each disc":"Needs collisions, or points would clump together"}),
+    dim:choice("Space",[["2","2D"],["3","3D"]],"2"),
+    collide:choice("Particle collisions",[["off","Off · points"],["on","On · solid"]],"off"),
+    // A well holds more neighbours in three dimensions, so a shallower one already binds.
+    attract:range("Attraction",[0,1,.1],0,{text:v=>v ? v.toFixed(1)+" kT":"Off",off:p=>p.collide!=="on",limits:p=>[0,p.dim==="3" ? .5 : 1],
+      hint:p=>p.collide==="on" ? "Depth of the well around each "+(p.dim==="3" ? "sphere":"disc"):"Needs collisions, or points would clump together"}),
     compute:choice("Computation",[["auto","Auto"],["js","JavaScript"],["rust","Rust"],["gpu","WebGL 2"]],"auto"),
   },
   // The closed box is half of the comparison, so wait for Play.
   waits:true,
+  solid:params=>params.dim==="3",
   computed:(frame,drawn)=>"Computation · "+frame.engine+" moves"+(drawn ? ", "+drawn+" draws":""),
   clock:{end:duration,step:.02,pace:()=>.36,unit:"crossings"},
   simulate:expansion,
@@ -102,7 +112,7 @@ export const mixing = define({
   pictures:{stage:f=>stage(sized(f)),cloud:sized,chart:(f,key)=>key==="occupancy" ? occupancy(f):limit(f)},
   resultTitle:"From partition to equilibrium",
   info({mode,count,x,na,nb,la,lb,ds,change,t,diameter,warming,extra,params},plot) {
-    const interacting = diameter>0, attracted = interacting && params.attract>0;
+    const body = params.dim==="3" ? "sphere":"disc", interacting = diameter>0, attracted = interacting && params.attract>0;
     const distinct = mode==="distinct", vacuum = mode==="vacuum";
     const rows = distinct ? [["Gas A on left",whole(la)+" / "+whole(na)],["Gas B on left",whole(lb)+" / "+whole(nb)]]
       : [["Particles on left",whole(la+lb)],["Particles on right",whole(count-la-lb)]];
@@ -111,29 +121,30 @@ export const mixing = define({
       variables:[["N","Total",whole(count)],["x","Left volume",amount(x)],["L","On left",whole(la+lb)],["R","On right",whole(count-la-lb)]],
       substitution:"ΔS/kB = "+formula+(mode==="same" ? "":" ≈ "+hundredths(ds)),
       rows:[...rows,["Measured ΔS (two regions)",signed(change)+" kB"],[interacting ? "Equilibrium ΔS (ideal)":"Equilibrium ΔS",hundredths(ds)+" kB"],
-        ...(extra && !attracted ? [["Added by disc volume",signed(extra)+" kB"]]:[]),
+        ...(extra && !attracted ? [["Added by "+body+" volume",signed(extra)+" kB"]]:[]),
         ["Heat and work","0 J"],["Temperature change",interacting ? warmth(warming):"0 K"]],
       caption:t ? "Dashed line marks the old partition":"Play to remove the partition",
       legend:plot==="occupancy" ? [[distinct ? "Gas A":"Gas",hot],...(distinct ? [["Gas B",cold]]:[]),["Uniform",soft]]
         : [["Vacuum",hot],["Two gases",cold],["Same gas",soft]],
       note:interacting ? "The equation and the two-region estimate are for an ideal gas. "+
-        (distinct ? "Discs of one size gain the same by mixing.":mode==="same" ? "One gas at one density gains nothing, with or without collisions.":
-          "As the discs spread out, each one blocks a smaller share of the space.")+
+        (distinct ? body[0].toUpperCase()+body.slice(1)+"s of one size gain the same by mixing.":mode==="same" ? "One gas at one density gains nothing, with or without collisions.":
+          "As the "+body+"s spread out, each one blocks a smaller share of the space.")+
         (attracted ? " Attraction turns motion into bonds and back, so the temperature moves."+(vacuum ? " Free expansion breaks bonds and cools the gas. The entropy rows leave out both effects.":""):"")
         :"The equation gives the equilibrium gain. The two-region estimate never rises above it. "+
         (distinct ? "Each gas spreads into the whole box. Once mixed, chance unevenness keeps the estimate about 1 kB lower on average.":
           vacuum ? "Free expansion adds accessible volume. Once spread out, chance unevenness keeps the estimate about ½ kB lower on average.":
           "Particles of one species carry no label of origin, so mixing adds no bulk entropy. A negative estimate is only chance unevenness, about ½ kB on average for any number of particles and negligible in a real gas."),
-      description:`Partition ${t ? "removed":"in place"}. ${modes.find(([key])=>key===mode)[1]} experiment. ${la+lb} particles on the left and ${count-la-lb} on the right.`,
+      description:`${params.dim==="3" ? "Three-dimensional box. ":""}Partition ${t ? "removed":"in place"}. ${modes.find(([key])=>key===mode)[1]} experiment. ${la+lb} particles on the left and ${count-la-lb} on the right.`,
     };
   },
   presets:[["Left 20%",{left:20}],["Half",{left:50}],["Left 80%",{left:80}]],
   tryIt:"Set the left volume to half. Compare two different gases with one gas next to a vacuum. Why are the equilibrium gains equal? Now choose Same gas.",
   guide:`<h2>Gibbs paradox</h2><p>Think of equal-temperature ideal gases with equal molecular mass. If both chambers are filled they start at equal pressure and number density. Left volume fraction x then equals the fraction of all particles initially on the left. At fixed temperature each distinct species gains NᵢkB ln(V/Vᵢ) when it spreads from Vᵢ into the full volume V.</p>
     <p>In a vacuum experiment only the left gas expands. With identical gases the one species has occupied the entire box from the start. Assigning colours according to origin would predict a spurious mixing entropy. The bulk formula neglects finite-size corrections from initially fixed counts.</p>
-    <h3>Following the particles</h3><p>The flat box has unit width and half that height. Point particles have independent Gaussian velocity components and bounce elastically. A crossing is the time to travel one width at the root-mean-square speed along one axis. Positions are projections into the plane. By default the particles do not interact, and their individual speeds stay constant.</p>
-    <h3>Collisions and attraction</h3><p>With collisions on, the particles are hard discs that together cover 5% of the box, and they are drawn to scale. Their volume plays the part of b in the van der Waals equation. In free expansion it adds to the entropy gain, since the discs leave each other more room. Energy is conserved, and without attraction the temperature cannot change.</p>
-    <p>Attraction adds a square well out to 1.5 diameters, with a depth in units of kB times the initial temperature. It plays the part of a. Spreading out breaks bonds, which takes energy from the motion, so a free expansion now cools the gas. Each side settles behind the partition before the clock starts. Collisions also slow the mixing, and more so for many small discs.</p>
+    <h3>Following the particles</h3><p>The box has unit width and half that height. In 3D it is also half as deep. Point particles have independent Gaussian velocity components and bounce elastically. A crossing is the time to travel one width at the root-mean-square speed along one axis. By default the particles do not interact, and their individual speeds stay constant.</p>
+    <h3>Collisions and attraction</h3><p>With collisions on, the particles are hard discs, or spheres in 3D, that together fill 5% of the box, and they are drawn to scale. Their volume plays the part of b in the van der Waals equation. In free expansion it adds to the entropy gain, since they leave each other more room. Energy is conserved, and without attraction the temperature cannot change.</p>
+    <p>Attraction adds a square well out to 1.5 diameters, with a depth in units of kB times the initial temperature. It plays the part of a. Spreading out breaks bonds, which takes energy from the motion, so a free expansion now cools the gas. Each side settles behind the partition before the clock starts. Collisions also slow the mixing, and more so for many small particles.</p>
+    <p>The entropy of an ideal gas depends only on the volume ratio, so 2D and 3D have the same gain. The corrections for volume and attraction differ. In 3D turn the box by dragging it, or with the arrow keys.</p>
     <p>Above 500 particles the box is drawn as a fine cloud. When the particles outnumber the pixels, brightness shows their density.</p>
     <p>The dashed line still divides the measured regions. Estimate their entropy by summing −n ln[n/(Nᵢ f)] over each species and region, where n is the local count, f is its volume fraction and Nᵢ the species total. Empty terms vanish. Subtract the initial value. This coarse estimate in units of kB is largest when every species is spread evenly, where it equals the equilibrium gain. Chance unevenness can only lower it, by about ½ kB per species on average once mixed, whatever the number of particles. Same gas starts exactly even, so its estimate can only be zero or negative. Fine-grained dynamics remain reversible.</p>
     <p>Reference · D. V. Schroeder, <i>An Introduction to Thermal Physics</i>, chapter 2, mixing ideal gases.</p>`,

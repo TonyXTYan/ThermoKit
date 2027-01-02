@@ -126,9 +126,12 @@ gammaState[hot_,cold_,lead_,angle_] := Module[{travel, vh, vc, vp, p},
 solid[n_,q_,a_] := With[{w=Binomial[n+a-1,a] Binomial[n+q-a-1,q-a]},
   {w/Binomial[2 n+q-1,q],Log[w],1/Log[(n+a)/(a+1)]}]
 mixing[n_,x_] := {-n Log[x],-n (x Log[x]+(1-x) Log[1-x]),0}
-(* Hard discs at area fraction eta with a square well of depth w in kB T. *)
+(* Hard discs or spheres at filled fraction eta with a square well of depth w in kB T. *)
+sphereExcess[eta_] := eta (4-3 eta)/(1-eta)^2
 discExcess[eta_] := 9 eta/(8 (1-eta))-7 Log[1-eta]/8
-discs[n_,x_,eta_,w_,reach_] := {n (discExcess[eta/x]-discExcess[eta]),
+discs[n_,x_,eta_,w_,reach_,3] := {n (sphereExcess[eta/x]-sphereExcess[eta]),
+  2 Pi/3 (1-(reach^3-1) (Exp[w]-1)),-4 eta (reach^3-1) w Exp[w]}
+discs[n_,x_,eta_,w_,reach_,2] := {n (discExcess[eta/x]-discExcess[eta]),
   Pi/2 (1-(reach^2-1) (Exp[w]-1)),-2 eta (reach^2-1) w Exp[w]}
 levels[t_,gap_,g_] := Module[{j=Range[0,5],weights,z,mu},
   weights = {1,g,1,1,1,1} Exp[-j gap/t];
@@ -175,7 +178,7 @@ LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
   If[id == 15 && Length[input] == 5, Return[LabResult[15,Append[input,3]]]];
   If[id == 15 && Length[input] == 7 && Take[input,-2] == {0,0},
     Return[LabResult[15,Take[input,5]]]];
-  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,5}[[id]]},
+  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6}[[id]]},
     If[Length[input] < n || Length[input] > 7 ||
        !And @@ (TrueQ[# == 0] & /@ Drop[input,n]), Return[$Failed]]];
   {a,b,c,d,e,f,g} = PadRight[input,7];
@@ -185,7 +188,7 @@ LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
   If[id == 25 && TrueQ[a <= 0 || a > 30 || b < 0 || b > 1/2], Return[$Failed]];
   If[id == 26 && (!IntegerQ[a] || !IntegerQ[c] ||
       TrueQ[a < 1 || a > 20 || b <= 0 || c < 0 || c > 4 a]), Return[$Failed]];
-  If[id == 27 && (TrueQ[a <= 0 || b <= 0 || b >= 1 || c <= 0 || c >= b || d < 0 || e < 1] ||
+  If[id == 27 && (!MemberQ[{2,3}, f] || TrueQ[a <= 0 || b <= 0 || b >= 1 || c <= 0 || c >= b || d < 0 || e < 1] ||
       (NumberQ[a] && !IntegerQ[a])), Return[$Failed]];
   With[{binary = Switch[id, 3, f, 4|5|8, a, 7, d, _, 0],
         choice = Switch[id, 1, e, 10, a, _, 0]},
@@ -200,7 +203,7 @@ LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
     16, solid[a,b,c], 17, mixing[a,b], 18, levels[a,b,c], 19, brownian[a,b,c,d],
     20, ising[a,b,c,d], 21, occupations[a], 22, spectrum[a,b], 23, isotherm[a,b,c],
     24, lattice[a,b,c], 25, feedback[a,b], 26, bosons[a,b,c],
-    27, discs[a,b,c,d,e],
+    27, discs[a,b,c,d,e,f],
     _, $Failed]
 ]
 End[]

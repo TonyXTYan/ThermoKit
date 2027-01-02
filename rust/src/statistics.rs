@@ -1,5 +1,6 @@
 //! Selected observables of the statistical mechanics experiments.
 //! These functions evaluate exact laws, independently of the random samples.
+use crate::gas::Dimension;
 use super::{bounded, finite, require, Output};
 use std::f64::consts::PI;
 
@@ -39,23 +40,28 @@ pub fn mixing(n: f64, x: f64) -> Output {
     finite([-n * x.ln(), -n * (x * x.ln() + (1. - x) * (-x).ln_1p()), 0.])
 }
 
-/// Hard discs at final area fraction eta, with a square well of depth `well`
-/// in kB T out to `reach` diameters. Return the entropy in kB that disc volume
-/// adds to a free expansion from volume fraction x, the second virial
-/// coefficient over the squared diameter, and the energy per disc in kB T to
-/// second virial order.
-pub fn discs(n: f64, x: f64, eta: f64, well: f64, reach: f64) -> Output {
+/// Hard discs or spheres that finally fill a fraction eta of the box, with a
+/// square well of depth `well` in kB T out to `reach` diameters. Return the
+/// entropy in kB that their volume adds to a free expansion from volume fraction
+/// x, the second virial coefficient over the squared or cubed diameter, and the
+/// energy per particle in kB T to second virial order.
+pub fn discs(n: f64, x: f64, eta: f64, well: f64, reach: f64, space: Dimension) -> Output {
     require(
         n > 0. && n.fract() == 0. && x > 0. && x < 1. && eta > 0. && eta < x,
-        "invalid disc count, fraction or density",
+        "invalid particle count, fraction or density",
     )?;
     require(well >= 0. && reach >= 1., "invalid square well")?;
-    let excess = |e: f64| 1.125 * e / (1. - e) - 0.875 * (-e).ln_1p();
-    let ring = reach * reach - 1.;
+    let (order, half, excess): (i32, f64, fn(f64) -> f64) = match space {
+        Dimension::Plane => (2, 0.5, |e| {
+            1.125 * e / (1. - e) - 0.875 * (-e).ln_1p()
+        }),
+        Dimension::Space => (3, 2. / 3., |e| e * (4. - 3. * e) / (1. - e).powi(2)),
+    };
+    let ring = reach.powi(order) - 1.;
     finite([
         n * (excess(eta / x) - excess(eta)),
-        std::f64::consts::FRAC_PI_2 * (1. - ring * well.exp_m1()),
-        -2. * eta * ring * well * well.exp(),
+        half * std::f64::consts::PI * (1. - ring * well.exp_m1()),
+        -2. * f64::from(order - 1) * eta * ring * well * well.exp(),
     ])
 }
 
