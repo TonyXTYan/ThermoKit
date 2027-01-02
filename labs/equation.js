@@ -55,3 +55,26 @@ export function coefficients(s) {
     ["B₃", "b²", rounded(B3), s.dim === 2 ? "m⁴/mol²" : "L²/mol²"],
   ];
 }
+
+// The first law with its three amounts in the colours that they have on the cylinder.
+const amounts = [["dU", "ΔU"], ["Q", "Q"], ["W", "W"]];
+const energy = (key, text) => `<span class="of-${key}">${text}</span>`;
+export const firstLaw = () => { const [u, q, w] = amounts.map(([key, name]) => energy(key, `<var>${name}</var>`)); return `${u} = ${q} − ${w}`; };
+export function firstNumbers(s) {
+  const tenths = amounts.map(([key]) => Math.round(10 * s[key])), [u, q, w] = tenths.map((n, i) => {
+    const size = (Math.abs(n) / 10).toFixed(1);
+    return energy(amounts[i][0], n < 0 ? (i === 2 ? `(−${size} J)` : `−${size} J`) : `${size} J`);
+  });
+  // Each number is rounded by itself, so the last digits need not add up.
+  return `${u} ${tenths[0] === tenths[1] - tenths[2] ? "=" : "≈"} ${q} − ${w}`;
+}
+// Everything counts from the start of the path. The heat of the current leg says that it is that.
+export function firstReadings({ gas, path, leg }) {
+  const value = x => (Math.round(10 * x) / 10 + 0).toFixed(1).replace("-", "−");
+  return [
+    ["ΔU", "Energy gained", value(gas.dU), "J"],
+    ["Q", "Heat in", value(gas.Q), "J"],
+    ["W", "Work by the gas", value(gas.W), "J"],
+    ["Q<sub>leg</sub>", `Heat on leg ${leg + 1}`, value(gas.Q - path.states[Math.min(leg, path.states.length - 1)].Q), "J"],
+  ];
+}

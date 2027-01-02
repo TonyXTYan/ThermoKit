@@ -2,6 +2,7 @@ import { iso, isoPlane, isoRing } from "./iso.js";
 import { position, particleCount } from "./particles.js";
 import { units } from "./units.js";
 import { pressureText } from "./chart.js";
+import { energyBands } from "./energy-bands.js";
 
 // Orthographic projection. The depth of a circular rim is 17 units for a
 // radius of 102. The scale reads the height at the side of the piston.
@@ -27,14 +28,14 @@ export function carnotCapacity(maximum) {
 const inset = ({ gas, capacity }) => Math.min(4, (bottom - heightFor(gas.V, capacity)) / 3);
 export const travelHeight = frame => bottom - heightFor(frame.gas.V, frame.capacity) - 2 * inset(frame);
 
-export function dial(P, unit, port = "M78 206V260H145") {
+export function dial(P, unit, port = "M78 206V260H145", at = "78 158") {
   // Fix the dial from 0.1 to 10⁶ in the indicated units. Each major mark
   // is a decade, so resizing the plot never sends the needle backwards.
   const angle = exponent => -105 + 30 * (exponent + 1);
   const ticks = Array.from({ length: 22 }, (_, i) =>
     `<path transform="rotate(${angle(i / 3 - 1)})" d="M0 -41v${i % 3 ? 4 : 8}"/>`);
   return `<path d="${port}" fill="none" stroke="currentColor" stroke-width="2"/>
-    <g transform="translate(78 158)" text-anchor="middle">
+    <g transform="translate(${at})" text-anchor="middle">
       <circle r="48" fill="var(--paper)" stroke="var(--ink)" stroke-width="2"/>
       <g stroke="currentColor" stroke-width="1.5">${ticks.join("")}</g>
       <path transform="rotate(${angle(Math.log10(P))})" d="M0 0V-31" stroke="var(--accent)" stroke-width="3"/>
@@ -179,30 +180,36 @@ function contact({ gas, kind, leg, path, t, depth, front }) {
   </g>`;
 }
 
+// The first-law lab writes its own energies, and has its dial further up for them.
+export const ownDial = "54 110";
+export const ownPort = end => "M22 146V258H"+end;
+export const gasHeat = T => `<text x="54" y="35" text-anchor="middle" font-size="18" font-weight="600" fill="var(--ink)">${T.toFixed(1)} K</text>`;
+
 export function chamber(frame, movable) {
-  const { gas: { P, V, n, dim }, capacity } = frame;
+  const { gas: { P, V, n, T, dim }, capacity, both, labels } = frame;
   const { unit, pUnit } = units(dim);
   const y = heightFor(V, capacity);
-  const round = dim === 3 && !frame.front;
+  const round = dim === 3 && !frame.front, locked = frame.kind === "isochoric" && !movable;
+  const gauges = !labels || labels.includes("gauges");
   const particles = `<g id="particles" fill="var(--particle)">${`<circle r="${Math.min(2.9, inset(frame) * 0.8)}"/>`.repeat(particleCount(n))}</g>`;
   if (frame.depth) {
     // Read the lower face at the right rim of a disc or end of a line.
     const [edge, offset] = round ? [88.18, 0] : iso(72,0,0);
     const project = level => isoHeight(level) + offset;
-    const port = `M126 158H142V${baseY-offset-1}H${centre-edge}`;
-    return `${dial(P,pUnit,port)}
-      <g transform="translate(${centre} 0)">${isoChamber(y,round,particles,movable,frame.kind === "isochoric")}</g>
-      ${scale(capacity,V,project(y),unit,project,centre+edge)}${contact(frame)}`;
+    const port = both ? round ? ownPort(centre-67) : `M22 146V258H150V${baseY-offset-1}H${centre-edge}` : `M126 158H142V${baseY-offset-1}H${centre-edge}`;
+    return `${gauges ? dial(P,pUnit,port,both ? ownDial : undefined) : ""}
+      <g transform="translate(${centre} 0)">${isoChamber(y,round,particles,movable,locked)}</g>
+      ${gauges ? scale(capacity,V,project(y),unit,project,centre+edge) : ""}${both ? (gauges ? gasHeat(T) : "") + energyBands(frame,{ lid:[centre,isoHeight(y)-10], reach:round ? 74 : 62, labels }) : contact(frame)}`;
   }
-  return `${dial(P, pUnit)}
+  return `${gauges ? dial(P, pUnit, both ? ownPort(145) : undefined, both ? ownDial : undefined) : ""}
     <g transform="translate(${centre} 0)">
       <rect class="gas-space" x="-102" y="${y}" width="204" height="${bottom - y}" fill="var(--well)"/>
       ${round ? `<ellipse cy="50" rx="102" ry="17" fill="none" stroke="var(--soft)" stroke-width="1.6"/>
         <ellipse cy="${bottom}" rx="102" ry="17" fill="var(--well)" stroke="var(--edge)" stroke-width="1.5" stroke-dasharray="5 4"/>` : ""}
       ${particles}
-      ${piston(y, movable, round, frame.kind === "isochoric")}
+      ${piston(y, movable, round, locked)}
       <path d="M-102 50V${bottom}${round ? "a102 17 0 0 0 204 0" : "H102"}V50" fill="none" stroke="var(--ink)" stroke-width="2.5"/>
     </g>
-    ${scale(capacity, V, y, unit)}
-    ${contact(frame)}`;
+    ${gauges ? scale(capacity, V, y, unit) : ""}
+    ${both ? (gauges ? gasHeat(T) : "") + energyBands(frame, { lid: [centre, y - 12], labels, card: frame.card }) : contact(frame)}`;
 }

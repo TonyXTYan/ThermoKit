@@ -3,7 +3,7 @@ import { components } from "./texcast.js";
 // Representative stills use the slide renderer's own short-lived runs.
 // Keep the two grid samples on the CPU and leave the live lab untouched.
 export const frames = {
-  temperature:{time:.12}, "first-law":{picture:"pv",time:1.6}, carnot:{picture:"pv",time:2.8},
+  temperature:{time:.12}, "first-law":{picture:"card",time:1.6}, carnot:{picture:"pv",time:2.8},
   engines:{time:.6}, "four-stroke":{time:1.95}, stirling:{time:.5},
   brayton:{time:1.5}, ramjet:{time:2.4}, "staged-combustion":{time:3.35},
   rankine:{time:1.5}, refrigeration:{time:2.5}, vortex:{time:1.5},
@@ -15,9 +15,9 @@ export const frames = {
 export const crop = {
   "ideal-gas":"0 8 420 306", engines:"95 18 320 278", "four-stroke":"4 12 373 286",
   ising:"0 0 370 314", lattice:"0 0 370 314", ramjet:"28 20 452 237",
-  "first-law":"40 10 460 293", carnot:"40 10 460 293", radiation:"36 20 464 273",
+  "first-law":"0 0 510 314", carnot:"40 10 460 293", radiation:"36 20 464 273",
 };
-const palette = Object.fromEntries("paper ink text soft mid edge well line panel grid trough accent blue strong"
+const palette = Object.fromEntries("paper ink text soft mid edge well line panel grid trough accent blue strong work stored"
   .split(" ").map(name => [name, "var(--"+name+")"]));
 const stills = components({light:palette, dark:palette});
 
