@@ -1,5 +1,6 @@
 // Temperature–entropy, pressure–volume and pressure–enthalpy paths are
 // drawn from the model states. An irreversible path need not satisfy δq = T ds.
+import { cranked } from "../js/gamma.js";
 const plots = new WeakMap();
 const left = 84, right = 484, top = 41, base = 258;
 const round = x => Number(x.toFixed(2));
@@ -54,7 +55,7 @@ function diagram(path, plot) {
   const symbol = ts ? (path.dome ? "s" : "Δs") : ph ? "h" : "v";
   const name = ts ? (path.dome ? "Specific entropy" : "Entropy change") : ph ? "Specific enthalpy" : "Specific volume";
   const unit = ts ? "kJ/(kg·K)" : ph ? "kJ/kg" : "m³/kg";
-  const side = ts ? (path.drive === "gamma" ? "Mean temperature (K)" : "Temperature (K)") : ph ? "Pressure (kPa, log scale)" : "Pressure (kPa)";
+  const side = ts ? (cranked(path.drive) ? "Mean temperature (K)" : "Temperature (K)") : ph ? "Pressure (kPa, log scale)" : "Pressure (kPa)";
   const legs = path.kinds.map((_, i) => Array.from({ length: 97 }, (_, j) => path.at(i + j / 96)));
   const all = legs.flat().concat(path.dome ?? []);
   const x = axis(all.map(horizontal), left, right);
@@ -75,7 +76,7 @@ function diagram(path, plot) {
     <path d="M${left} ${top}V${base}H${right}" stroke="var(--edge)" fill="none"/>
     ${path.dome ? `<path class="saturation" d="M${path.dome.map(point).join("L")}" stroke="var(--soft)" opacity=".8" stroke-dasharray="5 4" stroke-width="2" fill="none"/>` : ""}`;
   const strokes = legs.map(leg => {
-    const q = path.drive === "gamma" ? leg.at(-1).v - leg[0].v : leg.at(-1).Q - leg[0].Q;
+    const q = cranked(path.drive) ? leg.at(-1).v - leg[0].v : leg.at(-1).Q - leg[0].Q;
     const colour = Math.abs(q) < 1e-9 ? "var(--soft)" : q > 0 ? "var(--accent)" : "var(--blue)";
     const points = leg.map(point);
     return `<g class="process-leg" color="${colour}">
@@ -95,7 +96,7 @@ export function processPlot({ path, gas, leg, t }, plot) {
   if (!cache.has(plot)) cache.set(plot, diagram(path, plot));
   const { grid, point, strokes, corners, reading, ts } = cache.get(plot);
   const [x, y] = point(gas);
-  const measure = ts ? `${path.drive === "gamma" ? "T̄" : "T"} = ${fmt(gas.T)} K` : `P = ${fmt(gas.P, 5)} kPa`;
+  const measure = ts ? `${cranked(path.drive) ? "T̄" : "T"} = ${fmt(gas.T)} K` : `P = ${fmt(gas.P, 5)} kPa`;
   return `<g fill="var(--ink)" font-size="18" font-weight="500">
       ${text(12, 23, measure, "start")}${text(right, 23, reading(gas), "end")}
     </g>${grid}

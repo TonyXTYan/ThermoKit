@@ -63,6 +63,23 @@ also account for heat recovery differently. One follows the internal energy
 of a fixed charge during each transfer. The other follows the enthalpy
 carried by the mass crossing between zones.
 
+### A gamma engine for small temperature differences
+
+**Pancake** in the Stirling lab has the same parts in another shape. The
+chamber is wide and flat, so a large area of each plate meets the air. The
+displacer is a loose disc between a hot plate below and a cold plate above.
+Air passes round its edge. A short pipe joins the cold side to the power cylinder.
+
+Its [calculation](../js/pancake.js) calls the gamma model with other sizes, so
+the pressure law above holds here too. The displacer sweeps about 46 times the
+volume of the power piston. The expansion ratio is therefore close to 1,
+which suits a small difference in temperature.
+
+The power cylinder lies on its side and the displacer hangs below the shaft.
+Their directions differ by a quarter-turn. With a lead of 90° one crankpin can
+therefore carry both rods. Any other lead needs two pins. Flat looks straight along
+the shaft, so the parts line up as in Isometric and Perspective.
+
 ## Carnot and the reversible limit
 
 The [OpenStax Carnot cycle][carnot] needs two reservoirs and a way to

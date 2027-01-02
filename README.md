@@ -168,6 +168,9 @@ Select **Motion** and vary the crank lead to compare the strokes. Try
 `#stirling?drive=gamma&plot=strokes&lead=90`. Select **Speed** and increase
 the inertia to see the speed swing shrink. For the ideal four-step cycle
 choose **Ideal cams** (`drive=wheel`) or **Pistons only** (`drive=pistons`).
+**Pancake** is a flat gamma engine that runs on a small difference in
+temperature. Try `#stirling?drive=pancake&warm=330` and lower the hot plate
+towards the cold one. The loop shrinks with the difference.
 
 The gamma flywheel still turns the crank when you drag its rim with
 **Rotate** enabled. Drag away from the wheel to move the camera.
@@ -557,6 +560,17 @@ over one turn and adding the unrecovered heating gives
 `qᵢₙ = ∮P dvₕ + (1 − ε)cₚ(Tₕ − T꜀)(f_max − f_min)`. The plotted loop uses
 the same slider positions as the drawing. The model neglects pressure losses,
 finite rates of heat transfer and leakage.
+
+**Pancake.** The [pancake engine](js/pancake.js) uses the same equations with
+its own sizes. One drawing unit is 0.6 mm. The chamber has a radius of 95
+units and the displacer 90, with 3 units of clearance at each plate. The power
+bore has a radius of 14 and both strokes are 24. The gap round the displacer,
+the power head and the air pipe count as cold volume. The charge, about 0.21 g of
+air, is set so that the mean pressure over a turn is that of the room, as a slightly leaky piston
+would leave it. The room pushes on the back of the power piston at p₀ = 101.325 kPa, so the wheel
+gets `m(∫P dv − p₀ Δv)`, which over a whole turn is the same net work. The
+wheel starts at 300 rpm. Each space stays at the temperature of its plate. A
+real engine falls far short of that, because the air has little time to take in heat.
 
 **Ideal cams and Pistons only.** Ideal air expands isothermally at Tₕ and compresses isothermally at T꜀.
 Each isotherm contributes `w = RT ln(v₂/v₁)` per kilogram. The

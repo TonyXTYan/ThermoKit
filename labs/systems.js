@@ -2,8 +2,10 @@ import { choice, range } from "./kit/define.js";
 import { fourStroke } from "../js/four-stroke.js";
 import { fourStrokeStage } from "./four-stroke.js";
 import { fourStrokePlot } from "./four-stroke-plot.js";
-import { gammaStirling } from "../js/gamma.js";
+import { gammaStirling, cranked } from "../js/gamma.js";
 import { gammaStage } from "./gamma.js";
+import { pancakeStirling, pancakeLimits } from "../js/pancake.js";
+import { pancakeStage } from "./pancake.js";
 import { strokeChart } from "./gamma-plot.js";
 import { stirlingDrive } from "../js/stirling.js";
 import { flywheelChart } from "./flywheel.js";
@@ -51,19 +53,22 @@ export const systems = [
     name: "stirling", tab: "Stirling", title: "Stirling engine", fluid: "Ideal air",
     line: "Watch the regenerator store heat as the air cools, then return it on the next heating stroke.",
     phases: ["Expand", "Cool", "Compress", "Heat"], plots: ["pv", "ts", "strokes", "flywheel"],
-    calculate: params => params.drive === "gamma" ? gammaStirling(params) : stirlingDrive(params),
+    calculate: params => params.drive === "pancake" ? pancakeStirling(params) : params.drive === "gamma" ? gammaStirling(params) : stirlingDrive(params),
     pictures: {
-      stage: frame => frame.path.drive === "gamma" ? gammaStage(frame) : stirlingStage(frame),
+      stage: frame => frame.path.drive === "pancake" ? pancakeStage(frame) : frame.path.drive === "gamma" ? gammaStage(frame) : stirlingStage(frame),
       chart: (frame, plot) => plot === "flywheel" ? flywheelChart(frame)
-        : plot === "strokes" && frame.path.drive === "gamma" ? strokeChart(frame) : processPlot(frame, plot),
+        : plot === "strokes" && cranked(frame.path.drive) ? strokeChart(frame) : processPlot(frame, plot),
     },
     params: {
-      drive: choice("Drive", [["gamma","Gamma crank"],["wheel","Ideal cams"],["pistons","Pistons only"]], "gamma"),
-      lead: range("Displacer lead", [60,120,1], 90, { unit:"°", when: p => p.drive === "gamma" }),
-      inertia: range("Flywheel inertia", [.04,.20,.01], .08, { unit: "kg·m²", when: p => p.drive !== "pistons" }),
-      hot: control("Hot reservoir", 500, 1500, 10, 900, "K"),
-      cold: control("Cold reservoir", 250, 450, 5, 300, "K"),
-      ratio: range("Expansion ratio", [1.2,4,.1], 2, { unit:"×", when: p => p.drive !== "gamma" }),
+      drive: choice("Drive", [["gamma","Gamma crank"],["pancake","Pancake"],["wheel","Ideal cams"],["pistons","Pistons only"]], "gamma"),
+      lead: range("Displacer lead", [60,120,1], 90, { unit:"°", when: p => cranked(p.drive) }),
+      inertia: range("Flywheel inertia", [.04,.20,.01], .08, { unit: "kg·m²", when: p => p.drive === "gamma" || p.drive === "wheel" }),
+      disc: range("Flywheel inertia", [...pancakeLimits.inertia,.1], 4, { unit: "kg·cm²", when: p => p.drive === "pancake" }),
+      warm: range("Hot plate", [...pancakeLimits.hot,1], 360, { unit:"K", when: p => p.drive === "pancake" }),
+      cool: range("Cold plate", [...pancakeLimits.cold,1], 293, { unit:"K", when: p => p.drive === "pancake" }),
+      hot: range("Hot reservoir", [500,1500,10], 900, { unit:"K", when: p => p.drive !== "pancake" }),
+      cold: range("Cold reservoir", [250,450,5], 300, { unit:"K", when: p => p.drive !== "pancake" }),
+      ratio: range("Expansion ratio", [1.2,4,.1], 2, { unit:"×", when: p => !cranked(p.drive) }),
       regeneration: control("Heat recovered", 0, 100, 1, 80, "%"),
     },
     prompt: "Move heat recovery from zero to 100%. How does the heat supplied change? Compare efficiency with the Carnot limit.",

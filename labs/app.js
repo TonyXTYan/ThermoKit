@@ -24,6 +24,7 @@ import { equation, substitution, variables, coefficients } from "./equation.js";
 import { units } from "./units.js";
 import { guide, credits } from "./guide.js";
 import { cameraState, projectionCamera } from "./space.js";
+import { cranked } from "../js/gamma.js";
 import { spatial } from "./spatial.js";
 
 const $ = selector => document.querySelector(selector);
@@ -411,11 +412,11 @@ function syncControls() {
     });
   }
   if (demo.name === "stirling") {
-    const gamma = p.drive === "gamma";
+    const gamma = cranked(p.drive);
     for (const choice of document.querySelectorAll("#drive button")) {
       choice.setAttribute("aria-pressed",choice.value === p.drive);
     }
-    $("#line").textContent = gamma ? "Two crank arms turn one shared shaft. Drag the flywheel to compare the displacer and power piston." : demo.line;
+    $("#line").textContent = p.drive === "pancake" ? "A hot drink can run this one. The wide displacer moves the air between the plates, and the small piston turns the wheel." : gamma ? "Two crank arms turn one shared shaft. Drag the flywheel to compare the displacer and power piston." : demo.line;
     $("#wheel-view").hidden = p.drive === "pistons";
     $("#switch").hidden = gamma;
     $("#strokes-view").hidden = !gamma;
@@ -522,8 +523,10 @@ function change(settings) {
 const stat = (name, symbol, value, unit) => `<div><dt>${name} <em>${symbol}</em></dt><dd>${value} ${unit}</dd></div>`;
 const joules = value => `${num(value)} J`;
 const key = (type, label) => `<span><i class="${type}"></i>${label}</span>`;
-const wheelKey = p => p.inertia === 0.04 ? key("", "Light wheel · 0.04 kg·m²")
-  : key("", "Selected wheel") + key("alternate", "Light wheel · 0.04 kg·m²");
+const wheelKey = p => {
+  const small = p.drive === "pancake", light = "Light wheel · " + (small ? "2 kg·cm²" : "0.04 kg·m²");
+  return (small ? p.disc === 2 : p.inertia === 0.04) ? key("", light) : key("", "Selected wheel") + key("alternate", light);
+};
 function details({ kind, path, other, gas: state, leg }) {
   const { params: p } = run;
   const { name, unit, symbol } = units(state.dim);
@@ -574,7 +577,7 @@ function details({ kind, path, other, gas: state, leg }) {
       $("#try p").textContent = demo.prompt;
       return;
     }
-    if (path.drive === "gamma") {
+    if (cranked(path.drive)) {
       $("#caption").textContent = run.t === run.end ? "Revolution complete" : upper(kind) + " · " + ["0–90°","90–180°","180–270°","270–360°"][leg];
       $("#compare").innerHTML = systemSummary(demo, run.frame);
       $("#legend").innerHTML = plot === "flywheel" ? wheelKey(p) : plot === "strokes" ?
@@ -872,7 +875,7 @@ function renderLab() {
       time.setAttribute("aria-valuetext",status);
     } else {
       const complete = demo === first || demo.propulsion || demo.name === "vortex" ? "Path complete" : "Cycle complete";
-      const prefix = fourStroke() ? "Stroke" : f.path.drive === "gamma" ? "Quarter" : demo.propulsion || demo.name === "vortex" ? "Stage" : "Leg";
+      const prefix = fourStroke() ? "Stroke" : cranked(f.path.drive) ? "Quarter" : demo.propulsion || demo.name === "vortex" ? "Stage" : "Leg";
       $("#leg").textContent = run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${upper(f.kind)}`;
     }
   }

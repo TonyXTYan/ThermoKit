@@ -1,7 +1,10 @@
 import { contactMath, contactBalance, contactGuide, contactSummary } from "./contact-ui.js";
+import { cranked } from "../js/gamma.js";
 const fixed = (value, digits = 1) => Number(value.toFixed(digits)).toFixed(digits).replace("-", "−");
 const pct = n => fixed(100 * n) + "%";
 const amount = x => fixed(x) + " kJ/kg";
+// The pancake engine is small, so show what its whole charge does.
+const energy = path => path.drive === "pancake" ? x => fixed(1000*path.charge*x) + " mJ" : amount;
 const flowRate = m => fixed(m,2) + " kg/s";
 const power = mw => fixed(mw,2) + " MW";
 const kPa = s => Number(s.P.toPrecision(5));
@@ -34,15 +37,18 @@ export function systemMath(demo, { path, gas: s }, params, plot) {
     };
   }
   if (demo.name === "stirling" && plot === "flywheel") {
-    const omega = s.rpm * Math.PI / 30;
+    const omega = s.rpm * Math.PI / 30, small = path.drive === "pancake";
+    const inertia = small ? fixed(1e4*path.inertia)+"×10⁻⁴" : fixed(path.inertia,2);
+    const joules = x => small ? fixed(1000*x)+" mJ" : fixed(x)+" J";
+    const [kinetic,kUnit] = joules(s.kinetic).split(" "), [load,lUnit] = joules(s.loadWork).split(" ");
     return {
       equation: "<var>K</var> = ½ <var>Iω²</var>",
       readings: [
         ["θ", "Shaft", fixed(s.angle * 180 / Math.PI), "°"], ["n", "Speed", fixed(s.rpm,0), "rpm"],
-        ["I", "Inertia", fixed(path.inertia,2), "kg·m²"], ["K", "Wheel energy", fixed(s.kinetic), "J"],
-        ["Wₗ", "Load", fixed(s.loadWork), "J"],
+        ["I", "Inertia", inertia, "kg·m²"], ["K", "Wheel energy", kinetic, kUnit],
+        ["Wₗ", "Load", load, lUnit],
       ],
-      substitution: `<span>½ × ${fixed(path.inertia,2)} × (${fixed(omega)} rad/s)²</span> <strong>≈ ${fixed(s.kinetic)} J</strong>`,
+      substitution: `<span>½ × ${inertia} × (${fixed(omega)} rad/s)²</span> <strong>≈ ${joules(s.kinetic)}</strong>`,
     };
   }
   const { heat, W, rejected, efficiency, burn, states } = path;
@@ -87,19 +93,20 @@ export function systemMath(demo, { path, gas: s }, params, plot) {
   const stirling = demo.name === "stirling";
   const output = heating ? rejected : heat;
   const result = cold ? fixed(output / -W,2) : pct(efficiency);
+  const small = path.drive === "pancake";
   const readings = [
     ["P", "Pressure", kPa(s), "kPa"],
-    ["T", path.drive === "gamma" ? "Mean temp." : "Temperature", fixed(s.T), "K"],
+    ["T", cranked(path.drive) ? "Mean temp." : "Temperature", fixed(s.T), "K"],
     stirling ? ["v", "Volume", fixed(s.v,3), "m³/kg"] : ["h", "Enthalpy", fixed(s.h), "kJ/kg"],
-    [path.dome ? "s" : "Δs", "Entropy", fixed(s.s,3), "kJ/(kg·K)"],
+    [path.dome ? "s" : "Δs", "Entropy", small ? fixed(1000*s.s) : fixed(s.s,3), small ? "J/(kg·K)" : "kJ/(kg·K)"],
     path.dome ? ["x", "Vapour", s.quality === null ? "—" : pct(s.quality), ""]
-      : ["w", "Work", fixed(s.W), "kJ/kg"],
+      : small ? ["W", "Work", fixed(1000*path.charge*s.W), "mJ"] : ["w", "Work", fixed(s.W), "kJ/kg"],
   ];
   return {
     readings,
     equation: cold ? `<var>COP</var> = <var>${heating ? "Qₕ" : "Q꜀"}</var> / <var>Wᵢₙ</var>`
       : "<var>η</var> = <var>Wₙₑₜ</var> / <var>Qᵢₙ</var>",
-    substitution: cold ? quotient(output, -W, result) : quotient(W, heat, result),
+    substitution: cold ? quotient(output, -W, result) : small ? quotient(1000*path.charge*W, 1000*path.charge*heat, result) : quotient(W, heat, result),
   };
 }
 
@@ -146,13 +153,13 @@ export function balance(demo, { path, gas: s }) {
       note: "Complete combustion with excess oxygen. Water leaves as vapour.",
     };
   }
-  const stirling = demo.name === "stirling";
+  const stirling = demo.name === "stirling", show = energy(path);
   const delta = stirling ? s.u - path.states[0].u + s.stored : s.h - path.states[0].h;
   return {
     heading: "Energy balance", law: stirling ? "Δu + Δe = q − w" : "Δh = q − w",
-    detail: stirling ? row("In regenerator",amount(s.inventory ?? s.stored)) : row("Working fluid",path.dome ? demo.fluid + " · " + s.phase : demo.fluid),
-    rows: row("Net heat so far",amount(s.Q)) + row(stirling ? "Gas work" : "Shaft work",amount(s.W))
-      + row(stirling ? "Change in stored energy" : "Enthalpy change",amount(delta)),
+    detail: stirling ? row("In regenerator",show(s.inventory ?? s.stored)) : row("Working fluid",path.dome ? demo.fluid + " · " + s.phase : demo.fluid),
+    rows: row("Net heat so far",show(s.Q)) + row(stirling ? "Gas work" : "Shaft work",show(s.W))
+      + row(stirling ? "Change in stored energy" : "Enthalpy change",show(delta)),
     note: stirling ? "The energy includes both the gas and the regenerator."
       : "Heat in and shaft work out are positive. All values are per kilogram.",
   };
@@ -207,14 +214,14 @@ export function systemSummary(demo, { path }) {
     note = `The turbine delivers ${amount(states[2].h-outlet.h)}. ${outlet.quality === null ? "Superheated steam leaves the turbine." : "Liquid at the outlet accounts for " + pct(1-outlet.quality) + " of the mass."}`;
   } else if (demo.name === "brayton") {
     note = `The turbine produces ${amount(path.gross)}. The compressor uses ${amount(path.drive)}, or ${pct(path.drive/path.gross)} of that output.`;
-  } else if (path.drive === "gamma") {
+  } else if (cranked(path.drive)) {
     note = `The net work is the area inside the P–v loop. At ${path.regeneration}% recovery, efficiency is ${pct(path.efficiency)}. The Carnot limit is ${pct(path.carnot)}.`;
   } else {
     note = `The regenerator recovers ${amount(path.recovered)} each cycle. At full recovery the efficiency reaches the Carnot limit of ${pct(path.carnot)}.`;
   }
-  const drive = path.drive === "wheel" || path.drive === "gamma" ? `<h2>Shared flywheel</h2>
-    <p>With 1 g of air, the flywheel turns from ${fixed(path.minRpm,0)} to ${fixed(path.maxRpm,0)} rpm against a ${fixed(path.torque,2)} N·m load. Select Speed to compare inertias.</p>` : "";
-  return `<h2>${headline}</h2><dl>${rows.map(([name,value]) => row(name,amount(value))).join("")}</dl><p>${note}</p>${drive}`;
+  const drive = path.drive === "wheel" || cranked(path.drive) ? `<h2>Shared flywheel</h2>
+    <p>With ${Number((path.charge ?? 1).toFixed(3))} g of air, the flywheel turns from ${fixed(path.minRpm,0)} to ${fixed(path.maxRpm,0)} rpm against a ${path.drive === "pancake" ? fixed(1000*path.torque,1)+" mN·m" : fixed(path.torque,2)+" N·m"} load. Select Speed to compare inertias.</p>` : "";
+  return `<h2>${headline}</h2><dl>${rows.map(([name,value]) => row(name,energy(path)(value))).join("")}</dl><p>${note}</p>${drive}`;
 }
 
 const fuels = `<h3>Fuel and air</h3>
@@ -263,9 +270,13 @@ export const systemGuides = {
     <p>This air-standard model assumes constant heat capacity. It omits shocks, real inlet and burner geometry, fuel chemistry and starting. The marker follows the same air as the chart. Select Pressure or Energy to compare the bars below the engine with the chart. The diagram interpolates between stations and the playback rate is illustrative.</p>`,
   stirling: `<h3>Gamma engine</h3>
     <p>The flame heats the left end of the long cylinder. A displacer shuttles sealed air through a regenerator to the cool end. The smaller power piston changes the total volume. Separate crankpins on one shaft keep the displacer ahead of the power piston. Drag the flywheel, then select Motion to compare their timing. The flat view separates the crank planes for clarity.</p>
-    <p>In Isometric or Perspective, select Rotate. Drag away from the wheel or focus the diagram and use the arrow keys. Drag the gamma flywheel itself to turn the crank. Turn Rotate off to keep that angle. Home and Reset view restore the initial camera.</p>
+    <p>In Isometric or Perspective, select Rotate. Drag away from the wheel or focus the diagram and use the arrow keys. Drag the flywheel of a crank engine itself to turn the crank. Turn Rotate off to keep that angle. Home and Reset view restore the initial camera.</p>
     <p>Each space stays at its reservoir temperature. Both have the same pressure, so P = R / (vₕ/Tₕ + v꜀/T꜀). The volumes are per kilogram of the whole charge. The displayed temperature is a mass-weighted mean. The power piston does work ∫P dv. The heat and volume changes overlap throughout a turn.</p>
     <p>The regenerator recovers a fraction of the enthalpy carried by the air between the spaces. The chamber walls have ideal thermal contact with the reservoirs. The model neglects pressure drops, rod volume and mechanical losses.</p>
+    <h3>Pancake engine</h3>
+    <p>A pancake engine is a gamma engine made flat, so that it runs on a small difference in temperature. A hot drink under it or ice on top is enough for a real one. The chamber is wide, so that a large area of each plate meets the air. Its displacer is a loose disc. Air slips round its edge, from one plate to the other. The air pipe joins the cold side to the small power piston.</p>
+    <p>A quarter of the chamber is cut away in Isometric and Perspective. Arrows there show which way the air goes. Both rods turn the crank on the wheel’s hub. The power cylinder lies on its side and the displacer hangs below, so with a lead of 90° both rods share one pin.</p>
+    <p>The model is the one above with the size of this engine: about 0.21 g of air, a chamber 114 mm wide and a power piston 17 mm wide. Both strokes are 14.4 mm. The room’s air pushes on the back of the piston at 101.3 kPa. A real piston leaks a little, so the model holds just enough air to have that mean pressure over a turn. Each space stays at the temperature of its plate. In a real engine the air is far from that, since it has little time to take in heat. Expect it to do much less work than shown here and to turn more slowly under load.</p>
     <h3>Ideal cycle with cams or pistons</h3>
     <p>The specific energy balance uses 1 kg of ideal air. The air expands at the hot temperature and compresses at the cold temperature. As the air moves between chambers, the total volume stays fixed. The drawing divides that volume between the two pistons and shows a single mean gas temperature.</p>
     <h3>Shared flywheel</h3>
