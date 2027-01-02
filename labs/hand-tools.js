@@ -15,16 +15,17 @@ const gradients = `<defs>
 
 // The torch comes in from the lower right, `tilt` degrees below level. Along its own line the nozzle is at 46 and
 // the flame reaches back to the wall at 0.
-function torch(x, y, tilt, level, time) {
-  const away = (1-level)*70, roar = level*(1+.09*wave(time,1)), long = 50*roar, high = 11*roar*(1+.12*wave(time,2));
+// `lit` is how hard it burns. In the hand it has only a pilot light until it is used.
+function torch(x, y, tilt, level, time, lit=level) {
+  const away = (1-level)*70, roar = lit*(1+.09*wave(time,1)), long = 50*roar, high = 11*roar*(1+.12*wave(time,2));
   const tongue = (l, h, sway) => `M46 ${f(-h*.45)}C${f(46-l*.35)} ${f(-h)} ${f(46-l*.7)} ${f(-h*.7+sway)} ${f(46-l)} ${f(sway)}C${f(46-l*.7)} ${f(h*.7+sway)} ${f(46-l*.35)} ${f(h)} 46 ${f(h*.45)}Z`;
   const sparks = Array.from({length:7},(_,i) => {
     const age = (time*(1.6+noise(i,1))+noise(i,2))%1, angle = Math.PI*(.62+.9*noise(i,3)), far = 10+46*age;
-    return `<circle cx="${f(far*Math.cos(angle))}" cy="${f(far*Math.sin(angle)*.8)}" r="${f(1.9*(1-age)+.3)}" fill="#ffc069" opacity="${f(level*(1-age))}"/>`;
+    return `<circle cx="${f(far*Math.cos(angle))}" cy="${f(far*Math.sin(angle)*.8)}" r="${f(1.9*(1-age)+.3)}" fill="#ffc069" opacity="${f(lit*(1-age))}"/>`;
   }).join("");
   return `<g class="blowtorch" transform="translate(${f(x)} ${f(y)}) rotate(${tilt})">
-    <circle r="${f(25*roar)}" fill="url(#tool-glow)" opacity="${f(.85*level)}"/>
-    <path d="${tongue(long+6,high*1.35,2*wave(time,3))}" fill="url(#tool-flame)" opacity=".7"/><path d="${tongue(long*.62,high*.62,wave(time,4))}" fill="#dff1ff" opacity="${f(.9*level)}"/>${sparks}
+    <circle r="${f(25*roar)}" fill="url(#tool-glow)" opacity="${f(.85*lit)}"/>
+    <path d="${tongue(long+6,high*1.35,2*wave(time,3))}" fill="url(#tool-flame)" opacity=".7"/><path d="${tongue(long*.62,high*.62,wave(time,4))}" fill="#dff1ff" opacity="${f(.9*lit)}"/>${sparks}
     <g transform="translate(${f(away)} 0)" opacity="${f(level)}" stroke="${ink}" stroke-width="2" stroke-linejoin="round">
       <path d="M46 -7L56 -5V5L46 7Z" fill="${soft}"/><path d="M56 -4H84V4H56Z" fill="${wall}"/>
       <path d="M82 -8H96V8H82Z" fill="${soft}"/><rect x="96" y="-14" width="58" height="28" rx="9" fill="${hot}"/><path d="M110 -14V14M140 -14V14" fill="none" stroke-width="1.5"/>
@@ -33,11 +34,11 @@ function torch(x, y, tilt, level, time) {
 
 // Carbon dioxide goes from solid to gas and chills the damp air to fog. Cold fog is
 // heavy, so it rolls off the block and sinks.
-function dryIce(x, y, level, time) {
+function dryIce(x, y, level, time, fog=level) {
   const puffs = (from, count, wide, up) => Array.from({length:count},(_,k) => {
     const i = from+k, age = (time*(.3+.2*noise(i,1))+noise(i,2))%1, side = noise(i,3)<.5 ? -1 : 1, reach = wide*(.25+.75*noise(i,4));
     const px = side*(13*noise(i,5)+reach*age**.7)+4*Math.sin(time*1.7+i), py = -14*noise(i,6)-up*Math.sin(Math.PI*Math.min(1,age*1.6))*(.4+noise(i,7))+84*age**2*(.5+.7*noise(i,8));
-    return `<circle cx="${f(px)}" cy="${f(py)}" r="${f(11+33*age)}" fill="url(#tool-fog)" opacity="${(level*Math.min(1,age*7)*(1-age)**1.1).toFixed(2)}"/>`;
+    return `<circle cx="${f(px)}" cy="${f(py)}" r="${f(11+33*age)}" fill="url(#tool-fog)" opacity="${(fog*Math.min(1,age*7)*(1-age)**1.1).toFixed(2)}"/>`;
   }).join("");
   const drop = (1-level)*-34;
   return `<g class="dry-ice" transform="translate(${f(x)} ${f(y)})">${puffs(0,20,90,12)}
@@ -63,4 +64,11 @@ export function handTools({ torch:hotSpot, ice, tilt=38 }, at, { heat=0, chill=0
   const [x,y] = at(hotSpot), [u,v] = at(ice);
   return `<g class="hand-tools" pointer-events="none">${gradients}${hotShare ? glow(x,y,hotShare,time) : ""}${coldShare ? frost(u,v,coldShare) : ""}
     ${heat ? torch(x,y,tilt,heat,time) : ""}${chill ? dryIce(u,v,chill,time) : ""}</g>`;
+}
+
+/** One of them carried by the pointer to (x, y), smaller than beside an engine. On the right half
+ *  of a picture the torch points the other way, so that it does not leave it. */
+export function carried({ kind, x, y, on }, time, middle=255) {
+  const turn = kind==="torch" && x>middle ? -1 : 1, size = .72;
+  return `<g class="hand-tools" pointer-events="none">${gradients}<g transform="translate(${f(x)} ${f(y)}) scale(${turn*size} ${size})">${kind==="torch" ? torch(0,0,38,1,time,on ? 1.15 : .22) : dryIce(0,8,1,time,on ? 1 : .3)}</g></g>`;
 }

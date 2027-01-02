@@ -130,9 +130,6 @@
     </div>
     <div class="views" role="group" aria-label="View">
       <button id="chamber-view" aria-controls="device">Chamber</button>
-      <button id="slope-view" value="slope" aria-controls="plot" hidden>Slope</button>
-      <button id="equilibrium-view" value="equilibrium" aria-controls="plot" hidden>Equilibrium</button>
-      <button id="atoms-view" value="atoms" aria-controls="plot" hidden>Atoms</button>
       <button id="timing-view" value="timing" aria-controls="plot" hidden>Timing</button>
       <button id="plot-view" value="pv" aria-controls="plot">P–V</button>
       <button id="switch" value="ts" aria-controls="plot" title="Temperature and entropy">T–S</button>
@@ -196,7 +193,6 @@
         <div id="phases" role="group" aria-label="Inspect a process" hidden>
           <button>Compress</button><button>Heat</button><button>Expand</button><button>Cool</button>
         </div>
-        <div id="scenarios" role="group" aria-label="Prepare gases" hidden></div>
         <div id="fuels" role="group" aria-label="Burner fuel" hidden>
           <button value="methane">Methane</button><button value="hydrogen">Hydrogen</button>
         </div>
@@ -212,6 +208,7 @@
             <option value="one">One</option><option value="small">Small</option><option value="large" selected>Large</option><option value="all">All</option>
           </select></label>
         </div>
+        <div id="stat-tools" role="group" aria-label="Heat by hand" hidden></div>
         <div id="brush-ring" aria-hidden="true" hidden></div>
         <div id="orbit-tools" hidden>
           <span>Drag to rotate</span>
@@ -228,7 +225,7 @@
     </div>
     <div id="substitution" role="math" aria-label="Equation with current values"></div>
     <div class="transport">
-      <div id="stat-actions" role="group" aria-label="Your move" hidden></div>
+      <div class="first"><div id="stat-actions" role="group" aria-label="Your move" hidden></div><span id="first-hint" class="hint" role="status" hidden><span></span><button type="button" aria-label="Hide this hint">×</button></span></div>
       <div id="stat-presets" role="group" aria-label="Starting settings" hidden></div>
       <div id="timeline">
         <button id="play"></button>

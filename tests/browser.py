@@ -69,6 +69,142 @@ def toggle_projection(page):
     page.click(f'#projection [value="{mode}"]')
 
 
+def check_temperature(page, address, phone=False):
+    """Two bodies, a link, a thermometer, heat by hand and moving atoms."""
+    press = page.tap if phone else page.click
+    def kelvins():
+        return [float(t) for t in re.findall(r"([0-9.]+) K", page.inner_text("#readings"))[:2]]
+    def place():
+        # On the page, not in the window: a small window scrolls to what is pressed.
+        return page.eval_on_selector("#stage", "e => { const r = e.getBoundingClientRect(); return [r.x+scrollX,r.y+scrollY,r.width,r.height].map(Math.round) }")
+    def jump(t):
+        page.fill("#moment", str(t))
+        page.press("#moment", "Enter")
+    page.goto("about:blank")
+    # A link from before the lab had a clock: half of the heat has passed.
+    page.goto(address+"#temperature?depth=3d&rotate=on&yaw=40&t=0.5")
+    page.wait_for_selector("#stage .contact-cell")
+    assert kelvins() == [500, 350] and "Take apart" in page.inner_text("#stat-actions")
+    press('#stat-dim button[value="2"]')
+    assert page.get_attribute("#stage", "data-view") == "flat" and page.is_hidden("#rotate")
+    press('#stat-dim button[value="3"]')
+    press("#reset")
+    assert kelvins() == [600, 300] and page.is_visible("#first-hint")
+    # Both pictures are in sight, also on a phone, and nothing is wider than the window.
+    for plot in ("slope", "equilibrium", "atoms", "packet", "one", "back", "time"):
+        before = place()
+        press(f'.stat-plot[value="{plot}"]')
+        assert page.locator("#equation svg.contact-tex path").count() > 10
+        assert page.is_visible("#stage") and page.is_visible("#chart")
+        assert place() == before, (plot, before, place())
+        assert page.evaluate("document.body.scrollWidth <= innerWidth"), plot
+    press("#stat-actions button")
+    assert page.is_hidden("#first-hint")
+    page.wait_for_function("Number(document.querySelector('#time').value)>0.3")
+    press("#play")
+    jump(10)
+    # 300 K times exp(-10/10.37) is left.
+    a, b = kelvins()
+    assert abs(a-b-114.3) < .2 and abs(a+2*b-1200) < .3
+    # A torch in the hand warms what it is held to, for as long as it is pressed, and dry ice cools it.
+    def spot(x, y):
+        return page.eval_on_selector("#stage", "(s, p) => { s.scrollIntoView({block:'center'}); const q = new DOMPoint(...p).matrixTransform(s.getScreenCTM()); return [q.x,q.y] }", [x, y])
+    for tool, way in (("torch", 1), ("ice", -1)):
+        press(f"#tool-{tool}")
+        assert page.get_attribute(f"#tool-{tool}", "aria-pressed") == "true"
+        before = kelvins()[1]
+        if phone:
+            page.locator(f"#tool-{tool}").press("b", delay=500)
+        else:
+            page.mouse.move(*spot(395, 150))
+            page.mouse.down()
+            page.wait_for_timeout(500)
+            page.mouse.up()
+        press("#play")
+        assert (kelvins()[1]-before)*way > 2, (tool, before, kelvins())
+    assert "turned to gas" in page.inner_text("#energy") and page.get_attribute("#tool-torch", "aria-pressed") == "false"
+    page.keyboard.press("Escape")
+    assert page.get_attribute("#tool-ice", "aria-pressed") == "false" and page.locator("#stage .hand-tools").count() == 0
+    # The link in the picture does the same as the button.
+    page.locator("#stage .link").scroll_into_view_if_needed()
+    box = page.locator("#stage .link").bounding_box()
+    (page.touchscreen.tap if phone else page.mouse.click)(box["x"]+box["width"]/2, box["y"]+box["height"]/2)
+    assert "Connect" in page.inner_text("#stat-actions")
+    assert page.locator("#stage .probe").count() == 0 and page.is_hidden("#stat-probe")
+    # Two bodies that nobody has measured: measure, guess, and see.
+    press('#stat-show button[value="hidden"]')
+    assert page.is_hidden("#stat-ta") and "?" in page.inner_text("#readings")
+    if not phone:
+        # Carry the thermometer into A.
+        probe, cell = (page.locator(f"#stage {s}").first.bounding_box() for s in (".probe", ".contact-cell"))
+        page.mouse.move(probe["x"]+probe["width"]/2, probe["y"]+probe["height"]/2)
+        page.mouse.down()
+        page.mouse.move(cell["x"]+cell["width"]/2, cell["y"]+cell["height"]/2, steps=4)
+        page.mouse.up()
+        assert page.get_attribute('#stat-probe button[value="a"]', "aria-pressed") == "true"
+    for body in "AB":
+        page.locator("#stat-actions button", has_text=f"Measure {body}").click()
+        page.wait_for_function("b => document.querySelector('#stage').textContent.split('Measured').length > b", arg="AB".index(body)+1, timeout=20000)
+    assert page.locator("#stat-actions button").count() == 3
+    press("#stat-actions button:nth-child(2)")
+    assert re.match("Right|Not this time", page.inner_text("#caption"))
+    press("#stat-actions button:first-child")
+    assert page.is_visible("#stat-ta") and "?" not in page.inner_text("#readings") and page.locator("#stage .probe").count() == 0
+    # No law for heat, only collisions. It needs single atoms.
+    press('#stat-presets button:first-child')
+    press('#stat-mb button[value="copper"]')
+    assert page.is_disabled('#stat-how button[value="atoms"]')
+    press('#stat-mb button[value="argon"]')
+    press('#stat-how button[value="atoms"]')
+    press("#stat-actions button")
+    page.wait_for_function("Number(document.querySelector('#time').value)>2", timeout=20000)
+    press("#play")
+    assert page.locator("#stage circle").count() == 30+60+36 and "In the wall" in page.text_content("#readings")
+    # One atom can be followed, and the plots on chances have settings of their own.
+    press('.stat-plot[value="one"]')
+    press('#stat-one button[value="wall"]')
+    assert page.locator("#stage .watched").count() == 1 and page.is_hidden("#stat-hits")
+    press('.stat-plot[value="back"]')
+    press('#stat-hits button[value="1000"]')
+    assert "1 in 10" in page.text_content("#chart") or "Equally" in page.text_content("#chart")
+    press('.stat-plot[value="time"]')
+    assert page.is_hidden("#stat-hits") and page.is_hidden("#stat-one")
+    # A link keeps all of it.
+    kept = kelvins()
+    export_action(page, "#share", mobile=phone)
+    link = page.input_value("article input")
+    page.keyboard.press("Escape")
+    page.goto("about:blank")
+    page.goto(link)
+    page.wait_for_selector("#stage circle")
+    assert all(abs(x-y) < .2 for x, y in zip(kelvins(), kept)), (kelvins(), kept)
+    press("#guide")
+    assert "zeroth law" in page.inner_text("article") and page.locator("article .contact-tex").count() == 9
+    press("#close")
+    press("#reset")
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    # Spins that are all flipped are hotter than anything.
+    press("#stat-presets button:last-child")
+    press("#tool-pulse-b")
+    assert "−300.0 K" in page.text_content("#stage")
+    def spins_down():
+        return int(re.search(r"(\d+) of 60 spins down", page.text_content("#stage")).group(1))
+    seen = {spins_down()}
+    for _ in range(12):
+        page.wait_for_timeout(150)
+        seen.add(spins_down())
+    assert min(seen) > 40 and len(seen) > 1, seen
+    press("#stat-actions button")
+    joined = float(page.input_value("#time"))
+    page.wait_for_function("from => Number(document.querySelector('#time').value)>from+1", arg=joined)
+    press("#play")
+    assert float(re.search(r"([0-9.]+) K", page.inner_text("#readings")).group(1)) > 602
+    press("#stat-presets button:first-child")
+    assert page.locator("#tool-pulse-b").count() == 0
+    # Whatever lab comes next, the torch stays here.
+    press("#tool-torch")
+
+
 def check_first_law(page, address):
     """ΔU = Q − W on the cylinder, in the equation and in the panel, and a path by hand."""
     def joules(text):
@@ -657,7 +793,7 @@ def check_statistics(browser, mobile=False):
     (page.touchscreen.tap if mobile else page.mouse.click)(*point(255, 263))
     assert abs(float(page.input_value("#stat-probe"))-1) < .03
     select_lab(page,"temperature")
-    assert page.is_visible("#scenarios") and not page.locator(".stat-plot").count()
+    assert page.locator(".stat-plot").count() == 7 and page.is_visible("#stat-tools")
     select_lab(page,"engines")
     assert page.is_visible("#rotate") and page.is_hidden("#stat-presets")
     page.close()
@@ -1419,57 +1555,10 @@ with sync_playwright() as playwright:
     page.goto(orbit_url)
     page.wait_for_selector(".orbit-model")
     assert rotated == stage.inner_html()
+    check_temperature(page, address)
     page.click("#recenter")
     page.click("#rotate")
     page.click('#projection [value="iso"]')
-
-    # This lab couples the camera to the physical dimension. Even an old
-    # shared camera link should leave only the two dimension choices.
-    page.goto(address+"#temperature?depth=3d&rotate=on&yaw=40&t=0.5")
-    page.wait_for_selector("#stage .thermal-contact")
-    assert page.is_hidden(".camera-controls") and page.is_hidden("#orbit-tools")
-    assert page.locator("#dim button").all_text_contents() == ["2D", "3D (isometric)"]
-    for dim, mode, heat, law in [(3, "depth", "1.247", "V, N. U = 3/2 nRT"),
-                                 (2, "flat", "0.831", "A, N. U = nRT")]:
-        page.click(f'#dim [value="{dim}"]')
-        assert page.get_attribute("#stage", "data-view") == mode
-        assert page.input_value("#time") == "0.5"
-        assert "500.0 K" in page.inner_text("#readings") and "350.0 K" in page.inner_text("#readings")
-        assert f"Heat out −{heat} kJ" in page.text_content("#stage")
-        assert f"Heat in +{heat} kJ" in page.text_content("#stage")
-        changes = page.locator(".contact-cell text").filter(has_text="ΔS").all_text_contents()
-        assert changes == ["ΔS " + value for value in page.locator("#energy dd").all_text_contents()[:2]]
-        assert page.text_content("#heat-description").count("Entropy change") == 2
-        assert law in page.get_attribute("#equation", "aria-label")
-        assert page.locator("#equation svg.contact-tex path").count() > 10
-    export_action(page, "#share")
-    saved = page.input_value("article input")
-    assert "dim=2" in saved and "depth=" not in saved and "yaw=" not in saved
-    page.keyboard.press("Escape")
-    page.click('#dim [value="3"]')
-    page.goto(saved)
-    page.wait_for_selector('#dim [value="2"][aria-pressed="true"]')
-    assert page.input_value("#time") == "0.5" and "Heat in +0.831 kJ" in page.text_content("#stage")
-    with page.expect_download() as event:
-        export_action(page, "#save-stage")
-    assert "2d-apparatus" in event.value.suggested_filename
-    saved_text = [node.text for node in ET.parse(event.value.path()).findall(".//{*}text")]
-    assert "Heat out −0.831 kJ" in saved_text and "ΔS +2.563 J/K" in saved_text
-    page.click("#reset")
-    assert page.get_attribute("#stage", "data-view") == "flat" and page.input_value("#time") == "0"
-
-    # A short screen should scroll before the heat labels become tiny.
-    original_size = page.viewport_size
-    page.click("#equilibrium-view")
-    for width, height in [(720, 735), (1000, 601)]:
-        page.set_viewport_size({"width": width, "height": height})
-        for cell in page.locator(".contact-cell").all():
-            heat = cell.locator("text").filter(has_text="Heat").bounding_box()
-            entropy = cell.locator("text").filter(has_text="ΔS").bounding_box()
-            assert min(heat["height"], entropy["height"]) >= 12
-            assert heat["y"] + heat["height"] <= entropy["y"]
-        assert page.evaluate("document.body.scrollWidth <= innerWidth")
-    page.set_viewport_size(original_size)
 
     # The same gas model can be drawn flat or as a cutaway. All engine
     # pictures respond to the shared switch without resetting the model.
@@ -1856,58 +1945,9 @@ with sync_playwright() as playwright:
     phone.wait_for_selector("#stage .orbit-model")
     assert phone.locator("#stage").bounding_box()["height"] >= 190
     assert phone.evaluate("document.body.scrollWidth <= innerWidth && getComputedStyle(document.querySelector('.stage')).position !== 'sticky'")
-    # Compare equal internal energy with equal temperature. On a phone the
-    # preparation buttons must remain available beside each plot as well.
-    select_lab(phone, "temperature")
-    assert phone.is_hidden("#rotate") and phone.is_hidden("#orbit-tools")
-    assert phone.get_attribute("#stage", "data-view") == "depth"
-    phone.tap("#reset")
-    assert "Isolated" in phone.text_content("#stage")
-    assert phone.get_attribute("#next", "aria-label") == "Jump to equilibrium"
-    phone.tap(".thermal-switch")
-    phone.wait_for_function("document.querySelector('#time').valueAsNumber > 0")
-    phone.tap("#play")
-    assert "A → B" in phone.text_content("#stage")
-    phone.tap("#next")
-    assert phone.locator("#stage .contact-cell").filter(has_text="400.0 K").count() == 2
-    assert phone.locator(".contact-cell text").filter(has_text="ΔS").all_text_contents() == [
-        "ΔS −5.057 J/K", "ΔS +7.176 J/K"]
-    assert "2.119 J/K" in phone.inner_text("#energy")
-    phone.tap("#atoms-view")
-    phone.tap("#scenarios button:nth-child(2)")
-    assert phone.is_disabled("#play") and phone.is_disabled("#time")
-    assert "1579 m/s" in phone.text_content("#chart") and "500 m/s" in phone.text_content("#chart")
-    assert phone.inner_text("#substitution").count("8.28 zJ") == 2
-    phone.tap('#dim [value="2"]')
-    assert "1289 m/s" in phone.text_content("#chart") and "408 m/s" in phone.text_content("#chart")
-    assert "Rayleigh" in phone.get_attribute("#chart", "aria-label")
-    assert phone.inner_text("#substitution").count("5.52 zJ") == 2
-    assert "√(2RT/M)" in phone.text_content("#equation")
-    assert phone.locator("#equation svg").bounding_box()["width"] <= 300
-    phone.tap("#equilibrium-view")
-    assert "Q = n_B R" in phone.text_content("#equation")
-    phone.tap("#scenarios button:last-child")
-    assert phone.is_visible("#chart") and phone.is_enabled("#time")
-    phone.fill("#time", "0.5")
-    assert "−" in phone.inner_text("#readings")
-    phone.tap("#slope-view")
-    assert "∂S" in phone.text_content("#equation") and phone.input_value("#time") == "0.5"
-    phone.tap("#chamber-view")
-    assert "B → A" in phone.text_content("#stage")
-    assert "Heat in +" in phone.locator(".contact-cell").first.text_content()
-    assert "Heat out −" in phone.locator(".contact-cell").last.text_content()
-    assert "ΔS +4.287 J/K" in phone.locator(".contact-cell").first.text_content()
-    assert "ΔS −2.119 J/K" in phone.locator(".contact-cell").last.text_content()
-    phone.fill("#ta", "445")
-    assert phone.input_value("#time") == "0" and "Isolated" in phone.text_content("#stage")
-    assert phone.evaluate("document.body.scrollWidth <= innerWidth")
-    phone.tap("#guide")
-    assert "zeroth law" in phone.inner_text("article")
-    assert "fixed area" in phone.inner_text("article") and "Rayleigh" in phone.inner_text("article")
-    assert phone.locator("article .contact-tex").count() == 3
-    phone.tap("#close")
+    check_temperature(phone, address, phone=True)
     select_lab(phone, "first-law")
-    assert phone.is_hidden("#scenarios") and phone.is_enabled("#play")
+    assert phone.is_hidden("#stat-tools") and phone.is_enabled("#play")
     assert phone.is_visible("#rotate") and phone.get_attribute("#rotate", "aria-pressed") == "true"
     assert phone.locator("#dim button").all_text_contents() == ["3D", "2D"]
     assert phone.get_attribute("#next", "aria-label") == "Next corner"

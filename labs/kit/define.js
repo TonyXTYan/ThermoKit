@@ -3,7 +3,7 @@
  * A setting on a slider: `[least, most, step]`, then its starting value.
  *   text(value, params)   how its value reads, "4.5" by default
  *   off(params)           true while it means nothing, so that a control for it is greyed out
- *   when(params)          false while it does not apply, so that there is no control for it
+ *   when(params, plot)    false while it does not apply, so that there is no control for it
  *   look: true            it changes only what is drawn, never the simulation
  *   limits(params)        [least, most] for now, where another setting leaves only a part of the range
  */

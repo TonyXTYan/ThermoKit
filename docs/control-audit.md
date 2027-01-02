@@ -62,27 +62,22 @@ button response without inspecting the system clipboard.
 
 ## Temperature lab
 
-A separate review covered thermal contact, both transfer directions, the
-three preparations and plots, nearly equal temperatures, theme changes,
-sharing, SVG downloads and returning to another lab. Chromium checks used
-mouse, keyboard and emulated touch at widths from 320 to 1322 px.
-
-* **2D** selects planar motion and **3D (isometric)** selects cubic cells.
-  Either choice keeps the current transfer fraction. The lab ignores
-  camera controls carried over from another lab and preserves them for
-  the return trip. Shared links store the dimension.
-* Tapping the switch connects the cells. Each shows the signed heat
-  received and entropy change since contact. Both remain visible when
-  the arrow disappears. The checks compare the labels with the entropy
-  balance and the saved apparatus SVG.
-* Browser checks cover the typeset equations, speed markers and heat
-  totals in both dimensions. A short tablet or desktop can scroll to
-  keep the labels below the cells readable.
-* Each plot keeps the three preparation buttons on a phone. **Jump to
-  equilibrium** and the **Equilibrium** graph have distinct accessible names.
-* The thermal link meets each cell at the height of the bridge.
-* Readings retain extra digits near equilibrium. A regression covers
-  initial temperatures of 900 K and 895 K at 99% of the heat transfer.
+* Every setting, plot and reading is drawn in [tests](../tests/contact-view.test.mjs) for all five
+  materials, both dimensions, hidden and shown temperatures and the moving atoms.
+* With hidden temperatures no reading, plot, label or speed of the dots gives one away.
+* The large button and the link in the picture do the same. The thermometer comes
+  with hidden temperatures, and can be carried in the picture or set with its buttons.
+* On a phone the bodies and the plot are both in sight, so a press shows in the plot.
+* Orange is always body A and blue always body B, whatever they are made of and however hot.
+* The blowtorch and dry ice follow the pointer and work while it is pressed. A press beside
+  the bodies still turns the view, and the link still opens and closes. A finger that holds
+  one of them to a body does not scroll the page. From the keyboard the keys A and B do the
+  same, and Esc puts the tool down. In a time-lapse they work at the pace of the hand.
+* The settings of **Packet**, **One atom** and **Backwards** show only with their plot.
+* Each spin swings round when it flips. With hidden temperatures the spins flip as at 400 K, and
+  their count is not shown.
+* Nearly equal temperatures show enough digits to tell them apart. The checks use 900 K
+  and 895 K.
 
 ## Limits and repeatable checks
 
