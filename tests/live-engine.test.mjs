@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { prepare, held, revolve, atRest, resistance, rigs, rock, geometry } from "../js/engine-dynamics.js";
 import { LiveEngine, RunningMap, torques, traced, kicksNeeded, limits, parked, scatter } from "../js/live-engine.js";
-import { timeChart, curvesOf, traces, meetings, mapPlan, acrossKeys, settingsAt, mapChart } from "../labs/live-plots.js";
+import { timeChart, curvesOf, traces, meetings, mapPlan, acrossKeys, settingsAt, mapChart, torqueChart, liveTable } from "../labs/live-plots.js";
 import { gammaStirling } from "../js/gamma.js";
 import { pancakeStirling } from "../js/pancake.js";
 import { syringeStirling } from "../js/syringes.js";
@@ -555,6 +555,37 @@ test("the energy of a turn in which the engine stalls balances too", () => {
     assert.ok(engine.stalled && !engine.loose,drive);
     assert.ok(Math.abs(b.work-b.friction-b.electric-b.coil-b.wheel)<1e-3*b.friction,`${drive} ${JSON.stringify(b)}`);
   }
+});
+
+test("new walls within a turn keep the work that the crankcase had", () => {
+  const off = b => Math.abs(b.work-b.friction-b.electric-b.coil-b.wheel)/Math.max(b.heatIn,b.friction);
+  for (const drive of drives) for (const at of [.3,1.2,2.6]) {
+    const engine = live(drive,{push:200}), [hot,cold] = { gamma:["hot","cold"], pancake:["warm","cool"], syringes:["flame","shade"] }[drive];
+    engine.seek(at);
+    engine.set({...engine.params,[hot]:engine.params[hot]+20},[hot]);
+    assert.ok(off(engine.path.budget)<2e-3,`${drive} ${at} ${off(engine.path.budget)}`);
+    engine.seek(Math.min(3.1,at+.5));
+    engine.touch({hot:60,cold:-10});
+    assert.ok(off(engine.path.budget)<2e-3,`${drive} ${at} touched ${off(engine.path.budget)}`);
+    // Back to before both, and on from there.
+    engine.seek(.1);
+    engine.set({...engine.params,[cold]:engine.params[cold]-5},[cold]);
+    assert.ok(off(engine.path.budget)<2e-3,`${drive} ${at} back`);
+  }
+});
+
+test("the torque plot counts what hands do", () => {
+  const { live:engine } = new Run(lab,{...lab.opens,drive:"pancake"}).frame;
+  engine.kick(100);
+  engine.settle();
+  const table = () => liveTable("torque",{...engine.frame(),params:engine.params}).rows, usual = table();
+  engine.touch({braked:true});
+  const held = table(), { rig, set } = engine.engine;
+  held.forEach(([rpm,,friction]) => close(friction,resistance(rig,set,rpm*Math.PI/30).friction,.02));
+  assert.ok(held[3][2]>5*usual[3][2]);
+  assert.match(torqueChart({...engine.frame(),params:engine.params}),/No balance/);
+  engine.touch({braked:false,hot:40});
+  assert.ok(table()[5][1]>usual[5][1]);
 });
 
 test("the energy of a turn balances through kicks and other wheels, and its past stays", () => {

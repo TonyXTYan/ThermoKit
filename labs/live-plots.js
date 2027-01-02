@@ -123,11 +123,13 @@ export function timeChart(frame) {
 // The same settings give the same curves, so work them out once.
 const curves = new Map();
 const signature = (p, skip = []) => JSON.stringify(Object.entries(p).filter(([key]) => !skip.includes(key)));
-function curve(p, rated) {
-  const key = signature(p,["push"]);
+// What hands do to the engine now, in steps, so that the curves are not worked out for every picture.
+const handsOn = live => live ? { hot:20*Math.round(live.heat.hot/20), cold:20*Math.round(live.heat.cold/20), brake:live.braked ? Number(live.engine.set.brake.toPrecision(2)) : 0 } : {};
+function curve(p, rated, hands = {}) {
+  const key = signature(p,["push"])+JSON.stringify(hands);
   if (!curves.has(key)) {
     if (curves.size>40) curves.clear();
-    const sample = most => torques(p,Array.from({length:17},(_,i) => most*(i+.35)/16.35));
+    const sample = most => torques(p,Array.from({length:17},(_,i) => most*(i+.35)/16.35),hands);
     // Go far enough to show where the air no longer keeps up.
     let list = sample(2*rated);
     if (list.at(-1).air>list.at(-1).friction+list.at(-1).generator) list = sample(5*rated);
@@ -144,9 +146,9 @@ export function meetings(list) {
   }
   return out;
 }
-export function torqueChart({ path, params }) {
+export function torqueChart({ path, params, live }) {
   const now = path.meanRpm; // over this turn, as the torques are
-  const list = curve(params,{gamma:900,pancake:200,syringes:400}[path.drive]), scale = small(path) ? 1e3 : 1, unit = small(path) ? "mN·m" : "N·m";
+  const list = curve(params,{gamma:900,pancake:200,syringes:400}[path.drive],handsOn(live)), scale = small(path) ? 1e3 : 1, unit = small(path) ? "mN·m" : "N·m";
   const far = list.at(-1).rpm, high = nice(1.1*scale*Math.max(...list.map(s => Math.max(s.air,s.friction+s.generator))));
   const x = v => round(left+(edge-left)*Math.min(v,far)/far), y = v => round(base-(base-top)*Math.max(0,Math.min(1,v/high)));
   const line = f => list.map(s => x(s.rpm)+" "+y(scale*f(s))).join("L"), meet = meetings(list), rest = meet.findLast(m => m.steady);
@@ -222,7 +224,7 @@ export function liveTable(plot, { live, path, params, map }) {
       rows:live.history.map(([s,...rest]) => { while (live.marks[turn+1]?.[0]<=s) ++turn; return [s,live.marks[turn][1],...rest]; }) };
   }
   if (plot==="torque") return { columns:["speed (rpm)","air (N m)","friction (N m)","generator (N m)"],
-    rows:curve(params,{gamma:900,pancake:200,syringes:400}[path.drive]).map(s => [s.rpm,s.air,s.friction,s.generator]) };
+    rows:curve(params,{gamma:900,pancake:200,syringes:400}[path.drive],handsOn(live)).map(s => [s.rpm,s.air,s.friction,s.generator]) };
   if (plot==="map" && map) return { columns:[acrossKeys[map.across][1].replace("Lead (°)","Lead (deg)"),"hot side (K)","settled speed (rpm)","starts","keeps running"],
     rows:map.columns.flatMap(c => map.temperatures.map((T,i) => [c.value,T,c.speeds[i],T>=c.start ? 1 : 0,T>=c.keep ? 1 : 0])) };
   return null;
