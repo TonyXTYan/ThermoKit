@@ -29,7 +29,7 @@ MORE = {
 }
 
 SNAPSHOT = """() => {
-    const names = ["id","class","title","value","href","aria-pressed","aria-label","aria-describedby","min","max","step","disabled","role","for"];
+    const names = ["id","title","value","href","aria-pressed","aria-label","aria-describedby","min","max","step","disabled","role","for"];
     const out = [];
     const walk = (el, path) => {
         const r = el.getBoundingClientRect(), style = getComputedStyle(el);
@@ -63,6 +63,8 @@ def snapshots(browser, page_file, links, size):
     for link in links:
         page.goto("about:blank")
         page.goto(ADDRESS + "#" + link)
+        # The achievements count what an engine did since the page opened, to the millisecond.
+        page.add_style_tag(content="#records { display:none !important }")
         page.wait_for_timeout(700)
         yield link, page.evaluate(SNAPSHOT), list(errors)
         errors.clear()

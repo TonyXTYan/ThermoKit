@@ -2295,6 +2295,8 @@ class LiveEngine {
   // unless it is the push that is new.
   set(params, changed) {
     if (changed.includes("drive") || changed.includes("physics")) return false;
+    // At the very end of a turn it is the next one that changes.
+    if (!this.loose && !this.turn.stopped && Math.round(this.t*n/4)>=n) { this.#next(); this.t = 0; }
     const { from, y } = this.#here(), resting = this.standing, speed = this.#speed(y), { inertia } = this.engine.set;
     let { past } = this.#here();
     const before = this.engine.swapped, here = this.loose ?? { y, angle:this.t*turn/4, speed:resting ? 0 : speed*turn/60 }, temperatures = this.path.at(this.t), { outside } = this.engine.rig;
@@ -2541,7 +2543,12 @@ class LiveEngine {
     let steady = 0; // turns in a row
     for (let i=0;i<600 && this.loose && !this.idle;++i) this.run(.1);
     for (let i=0;i<most && !this.stalled && !this.loose;++i) {
-      const before = this.path.meanRpm;
+      const before = this.path.meanRpm, { seconds } = this.path;
+      // The bulb and the pad have that time too. Stop shortly before a bulb melts, which
+      // is not to be missed.
+      this.#light(seconds);
+      this.coolPad(seconds);
+      if (this.bulb.T>.9*bulbLimit && this.power>bulbMelts[this.params.drive]) break;
       this.#next();
       steady = Math.abs(this.path.meanRpm-before)<4e-6*before ? steady+1 : 0;
       if (steady>12) break;
@@ -6589,6 +6596,8 @@ class LiveEngine {
   // unless it is the push that is new.
   set(params, changed) {
     if (changed.includes("drive") || changed.includes("physics")) return false;
+    // At the very end of a turn it is the next one that changes.
+    if (!this.loose && !this.turn.stopped && Math.round(this.t*n/4)>=n) { this.#next(); this.t = 0; }
     const { from, y } = this.#here(), resting = this.standing, speed = this.#speed(y), { inertia } = this.engine.set;
     let { past } = this.#here();
     const before = this.engine.swapped, here = this.loose ?? { y, angle:this.t*turn/4, speed:resting ? 0 : speed*turn/60 }, temperatures = this.path.at(this.t), { outside } = this.engine.rig;
@@ -6835,7 +6844,12 @@ class LiveEngine {
     let steady = 0; // turns in a row
     for (let i=0;i<600 && this.loose && !this.idle;++i) this.run(.1);
     for (let i=0;i<most && !this.stalled && !this.loose;++i) {
-      const before = this.path.meanRpm;
+      const before = this.path.meanRpm, { seconds } = this.path;
+      // The bulb and the pad have that time too. Stop shortly before a bulb melts, which
+      // is not to be missed.
+      this.#light(seconds);
+      this.coolPad(seconds);
+      if (this.bulb.T>.9*bulbLimit && this.power>bulbMelts[this.params.drive]) break;
       this.#next();
       steady = Math.abs(this.path.meanRpm-before)<4e-6*before ? steady+1 : 0;
       if (steady>12) break;

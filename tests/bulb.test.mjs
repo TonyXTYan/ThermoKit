@@ -85,3 +85,27 @@ test("the map is the same from a thread and without one", async () => {
   const shared = await new Promise(done => { const it = new MapThread("code",() => { if (map.done) done(map); },{ Thread:Real, count:2 }), map = it.start(job[0],{ across:job[1], values:job[2], levels:job[3], up:"hotT" }); });
   assert.deepEqual(shared.columns,alone.columns);
 });
+
+test("steady speed gives the bulb its time, and stops before it melts", () => {
+  const { live } = engine({ drive:"pancake", ...best, ...ends.pancake });
+  live.settle();
+  assert.ok(!live.bulb.melted && live.bulb.T>.85*bulbLimit,`${live.bulb.T}`);
+  for (let i=0;i<20 && !live.bulb.melted;++i) live.run(.5);
+  assert.equal(live.bulb.melted,bulbLimit);
+  // With less power it is as warm as it gets.
+  const calm = engine({ drive:"pancake", push:150 }).live;
+  calm.settle();
+  assert.ok(Math.abs(calm.bulb.T-(293+(bulbLimit-293)*calm.power/bulbMelts.pancake))<3);
+});
+
+test("another wheel at the very end of a turn keeps the speed too", () => {
+  for (const t of [2,4]) {
+    const { live } = engine({ drive:"pancake", push:150 });
+    live.run(3);
+    live.seek(t);
+    const { rpm } = live.path.at(t);
+    live.set({...live.params,disc:8},["disc"]);
+    live.run(1e-4);
+    assert.ok(Math.abs(live.path.at(live.t).rpm/rpm-1)<.01,`${t} ${rpm} ${live.path.at(live.t).rpm}`);
+  }
+});
