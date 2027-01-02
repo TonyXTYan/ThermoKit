@@ -193,6 +193,8 @@ def check_temperature(page, address, phone=False):
     assert float(re.search(r"([0-9.]+) K", page.inner_text("#readings")).group(1)) > 602
     press("#stat-presets button:first-child")
     assert page.locator("#tool-pulse-b").count() == 0
+    # Whatever lab comes next, the torch stays here.
+    press("#tool-torch")
 
 
 def check_first_law(page, address):

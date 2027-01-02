@@ -102,7 +102,8 @@ export function holdTools(svg, { current, frame, act, redraw, changed }) {
         return button;
       }));
       if (focused) document.getElementById(focused)?.focus();
-      if (keep!==tool) pick(keep);
+      // A tool stays behind with its lab. The page draws the new one itself.
+      if (keep!==tool) { stop(); tool = ""; place = null; svg.classList.remove("holding"); }
     },
   };
 }

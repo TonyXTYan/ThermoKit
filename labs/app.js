@@ -1528,9 +1528,9 @@ bindGrabs(stage,() => ({ demo,params:run.params }),next => {
 // What a hand does takes as long in the lab as the clock there runs.
 const toolRow = holdTools(stage,{ current:() => ({ demo,params:run.params }), frame:drawnFrame, redraw:() => render(), changed:() => projection(),
   act(change) {
+    if (!playing) { playing = true; playback(); }
     if (!run.recording?.touch({ ...change,dt:change.dt*paceOf() })) return false;
     run.seek(run.t);
-    if (!playing) { playing = true; playback(); }
     render();
     return true;
   } });

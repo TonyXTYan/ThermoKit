@@ -5571,7 +5571,8 @@ function holdTools(svg, { current, frame, act, redraw, changed }) {
         return button;
       }));
       if (focused) document.getElementById(focused)?.focus();
-      if (keep!==tool) pick(keep);
+      // A tool stays behind with its lab. The page draws the new one itself.
+      if (keep!==tool) { stop(); tool = ""; place = null; svg.classList.remove("holding"); }
     },
   };
 }
@@ -21529,9 +21530,9 @@ bindGrabs(stage,() => ({ demo,params:run.params }),next => {
 // What a hand does takes as long in the lab as the clock there runs.
 const toolRow = holdTools(stage,{ current:() => ({ demo,params:run.params }), frame:drawnFrame, redraw:() => render(), changed:() => projection(),
   act(change) {
+    if (!playing) { playing = true; playback(); }
     if (!run.recording?.touch({ ...change,dt:change.dt*paceOf() })) return false;
     run.seek(run.t);
-    if (!playing) { playing = true; playback(); }
     render();
     return true;
   } });
