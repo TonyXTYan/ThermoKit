@@ -105,7 +105,8 @@ export function expansion({mode,count,left,collide="off",attract=0,size=1,dim="2
     touch({who,by,to}) {
       const {t} = this;
       // A closed partition keeps each particle on its own side.
-      if (to && t===0) to = {...to,u:to.u.map((u,n)=>who[n]<na ? Math.min(u,x-1e-9) : Math.max(u,x+1e-9))};
+      const gap = interacting && nb ? diameter(count,dims,fill)/2 : 1e-9;
+      if (to && t===0) to = {...to,u:to.u.map((u,n)=>who[n]<na ? Math.min(u,x-gap) : Math.max(u,x+gap))};
       const before = energy();
       energy0 ??= before;
       if (!who.length || !gas.touch({who,by,to},t)) return false;

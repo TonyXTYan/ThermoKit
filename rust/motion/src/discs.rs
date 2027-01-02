@@ -26,6 +26,7 @@ pub struct Discs {
     count: usize,
     na: usize,
     walls: Option<f64>,
+    gap: f64,
     well: bool,
     d2: f64,
     r2: f64,
@@ -70,6 +71,7 @@ impl Discs {
             count,
             na,
             walls: Some(cut),
+            gap: if na > 0 && na < count { d / 2. } else { 0. },
             well: well > 0.,
             d2: d * d,
             r2: reach * reach,
@@ -227,14 +229,19 @@ impl Discs {
         t + ((-rv + (rv * rv - vv * (rr - self.r2)).max(0.).sqrt()) / vv).max(0.)
     }
 
+    /// Nothing acts through the partition while it is closed.
+    fn apart(&self, i: usize, j: usize) -> bool {
+        self.walls.is_some() && (i < self.na) != (j < self.na)
+    }
+
     fn find(&mut self, i: usize) {
         let [x, y, vx, vy, since, z, vz] = self.at(i);
         let (column, row) = (self.column[i] as usize, self.row[i] as usize);
         let layer = self.layer[i] as usize;
         let (nx, ny, nz) = (self.nx, self.ny, self.nz);
         let (lo, hi) = match self.walls {
-            Some(cut) if i >= self.na => (cut, 1.),
-            Some(cut) => (0., cut),
+            Some(cut) if i >= self.na => (cut + self.gap, 1.),
+            Some(cut) => (0., cut - self.gap),
             None => (0., 1.),
         };
         let (mut tx, mut ty) = (f64::INFINITY, f64::INFINITY);
@@ -290,7 +297,7 @@ impl Discs {
                 for c in column.saturating_sub(1)..=(column + 1).min(nx - 1) {
                     let mut j = self.head[(l * ny + r) * nx + c];
                     while j != NONE {
-                        if j as usize != i {
+                        if j as usize != i && !self.apart(i, j as usize) {
                             let t = self.meeting(i, j as usize);
                             if t < best {
                                 best = t;
@@ -422,13 +429,43 @@ impl Discs {
     }
 
     pub fn kinetic(&self) -> f64 {
-        let n = self.count;
+        self.kinetic_of(0, self.count)
+    }
+    fn kinetic_of(&self, from: usize, to: usize) -> f64 {
         let mut e = 0.;
-        for i in 0..n {
-            let [_, _, vx, vy, _, _, vz] = self.state[i];
+        for &[_, _, vx, vy, _, _, vz] in &self.state[from..to] {
             e += vx * vx + vy * vy + vz * vz;
         }
-        e / (self.dims * n) as f64
+        e / (self.dims * (to - from)) as f64
+    }
+
+    /// At time 0, every pair in reach is bound unless the partition is between them.
+    fn bind(&mut self) {
+        let n = self.count;
+        self.sort(0.);
+        for i in 0..n {
+            let (column, row) = (self.column[i] as usize, self.row[i] as usize);
+            let layer = self.layer[i] as usize;
+            let [x, y, _, _, _, z, _] = self.at(i);
+            for l in layer.saturating_sub(1)..=(layer + 1).min(self.nz - 1) {
+                for r in row.saturating_sub(1)..=(row + 1).min(self.ny - 1) {
+                    for c in column.saturating_sub(1)..=(column + 1).min(self.nx - 1) {
+                        let mut j = self.head[(l * self.ny + r) * self.nx + c];
+                        while j != NONE {
+                            let k = j as usize;
+                            let (dx, dy) = (x - self.state[k][0], y - self.state[k][1]);
+                            let dz = z - self.state[k][5];
+                            if k > i && !self.apart(i, k) && dx * dx + dy * dy + dz * dz < self.r2 {
+                                if !self.has(i, k) {
+                                    assert!(self.bond(i, k));
+                                }
+                            }
+                            j = self.next[k];
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// The discs are where JavaScript has placed them. Let each side settle
@@ -436,30 +473,13 @@ impl Discs {
     pub fn settle(&mut self, rest: f64, rounds: u32) {
         let n = self.count;
         if self.well {
-            self.sort(0.);
-            for i in 0..n {
-                let (column, row) = (self.column[i] as usize, self.row[i] as usize);
-                let layer = self.layer[i] as usize;
-                let [x, y, _, _, _, z, _] = self.at(i);
-                for l in layer.saturating_sub(1)..=(layer + 1).min(self.nz - 1) {
-                    for r in row.saturating_sub(1)..=(row + 1).min(self.ny - 1) {
-                        for c in column.saturating_sub(1)..=(column + 1).min(self.nx - 1) {
-                            let mut j = self.head[(l * self.ny + r) * self.nx + c];
-                            while j != NONE {
-                                let k = j as usize;
-                                let (dx, dy) = (x - self.state[k][0], y - self.state[k][1]);
-                                let dz = z - self.state[k][5];
-                                if k > i && dx * dx + dy * dy + dz * dz < self.r2 {
-                                    assert!(self.bond(i, k));
-                                }
-                                j = self.next[k];
-                            }
-                        }
-                    }
-                }
-            }
+            self.bind();
         }
-        let start = self.kinetic();
+        let sides: Vec<(usize, usize)> = [(0, self.na), (self.na, n)]
+            .into_iter()
+            .filter(|(a, b)| b > a)
+            .collect();
+        let start: Vec<f64> = sides.iter().map(|&(a, b)| self.kinetic_of(a, b)).collect();
         for _ in 0..rounds {
             self.plan(0.);
             self.run(rest);
@@ -471,15 +491,21 @@ impl Discs {
                 self.state[i][4] = 0.;
             }
             if self.well {
-                let scale = (start / self.kinetic()).sqrt();
-                for disc in &mut self.state {
-                    disc[2] *= scale;
-                    disc[3] *= scale;
-                    disc[6] *= scale;
+                for (&(a, b), start) in sides.iter().zip(&start) {
+                    let scale = (start / self.kinetic_of(a, b)).sqrt();
+                    for disc in &mut self.state[a..b] {
+                        disc[2] *= scale;
+                        disc[3] *= scale;
+                        disc[6] *= scale;
+                    }
                 }
             }
         }
+        // Lift it. Pairs across it that are in reach now attract each other.
         self.walls = None;
+        if self.well {
+            self.bind();
+        }
         self.plan(0.);
     }
 

@@ -43,9 +43,15 @@ function grid(count,least,dims,share=1) {
 }
 function* near(at,n) { for (let k=Math.max(0,at-1);k<=Math.min(n-1,at+1);k++) yield k; }
 
+// The surface of a disc stops at the partition, so that no two overlap when it is
+// lifted. Nothing is behind it in an expansion into vacuum, and there, as at the
+// outer walls, it stops the centres.
+const wall = ({count,na,d}) => na>0 && na<count ? d/2 : 0;
+
 // Place the discs at random without overlap, each on its own side. A crowded start
 // can leave no room for the last ones, and then the whole of it is drawn again.
-function place({count,na,cut,d,dims},random) {
+export function place({count,na,cut,d,dims},random) {
+  const gap = wall({count,na,d});
   const [x,y,vx,vy,,z,vz] = Array.from({length:7},()=>new Float64Array(count));
   const [nx,ny,nz] = grid(count,d,dims), d2 = d*d;
   let cells = Array.from({length:nx*ny*nz},()=>[]), tries = 0;
@@ -60,7 +66,7 @@ function place({count,na,cut,d,dims},random) {
     vx[i] = speed*Math.cos(angle); vy[i] = speed*Math.sin(angle);
     if (dims===3) vz[i] = Math.sqrt(-2*Math.log1p(-random()))*Math.cos(2*Math.PI*random());
     for (;;) {
-      x[i] = i<na ? random()*cut : cut+random()*(1-cut);
+      x[i] = i<na ? random()*(cut-gap) : cut+gap+random()*(1-cut-gap);
       y[i] = random()*height;
       if (dims===3) z[i] = random()*height;
       const column = clampCell(x[i],nx), row = clampCell(y[i]/height,ny), layer = clampCell(z[i]/height,nz);
@@ -159,8 +165,10 @@ function jsDiscs({count,na,cut,well,d,dims,cells},start) {
   const stamp = new Uint32Array(count), [nx,ny,nz] = cells;
   const column = new Int32Array(count), row = new Int32Array(count), layer = new Int32Array(count);
   const head = new Int32Array(nx*ny*nz), next = new Int32Array(count), prev = new Int32Array(count);
-  const bonds = new Set();
+  const bonds = new Set(), gap = wall({count,na,d});
   let walls = cut;
+  // Nothing acts through the partition while it is closed.
+  const apart = (i,j) => walls!==null && (i<na)!==(j<na);
 
   // A binary heap with the next event of each disc. An event is out of date
   // once either disc has collided since.
@@ -229,7 +237,7 @@ function jsDiscs({count,na,cut,well,d,dims,cells},start) {
   // The next event of disc i: another disc, a wall or the edge of its cell.
   // Stored states do not change at a cell edge.
   function find(i) {
-    const lo = walls!==null && i>=na ? walls : 0, hi = walls!==null && i<na ? walls : 1;
+    const lo = walls!==null && i>=na ? walls+gap : 0, hi = walls!==null && i<na ? walls-gap : 1;
     let tx = Infinity, ty = Infinity, tz = Infinity;
     if (vx[i]>0) tx = Math.min((hi-x[i])/vx[i],column[i]<nx-1 ? ((column[i]+1)/nx-x[i])/vx[i] : Infinity);
     else if (vx[i]<0) tx = Math.min((lo-x[i])/vx[i],column[i]>0 ? (column[i]/nx-x[i])/vx[i] : Infinity);
@@ -247,7 +255,7 @@ function jsDiscs({count,na,cut,well,d,dims,cells},start) {
     best += since[i];
     const l1 = Math.min(nz-1,layer[i]+1), r1 = Math.min(ny-1,row[i]+1), c1 = Math.min(nx-1,column[i]+1);
     for (let l=Math.max(0,layer[i]-1);l<=l1;l++) for (let r=Math.max(0,row[i]-1);r<=r1;r++) for (let c=Math.max(0,column[i]-1);c<=c1;c++) {
-      for (let j=head[(l*ny+r)*nx+c];j>=0;j=next[j]) if (j!==i) {
+      for (let j=head[(l*ny+r)*nx+c];j>=0;j=next[j]) if (j!==i && !apart(i,j)) {
         const t = meeting(i,j);
         if (t<best) { best = t; what = j; }
       }
@@ -316,20 +324,22 @@ function jsDiscs({count,na,cut,well,d,dims,cells},start) {
       }
     }
   }
-  const kinetic = () => { let e = 0; for (let i=0;i<count;i++) e += vx[i]*vx[i]+vy[i]*vy[i]+vz[i]*vz[i]; return e/(dims*count); };
+  const kinetic = (from=0,to=count) => { let e = 0; for (let i=from;i<to;i++) e += vx[i]*vx[i]+vy[i]*vy[i]+vz[i]*vz[i]; return e/(dims*(to-from)); };
+  // At time 0, every pair in reach is bound unless the partition is between them.
+  function bind() {
+    sort(0);
+    for (let i=0;i<count;i++) for (const l of near(layer[i],nz)) for (const r of near(row[i],ny)) for (const c of near(column[i],nx)) {
+      for (let j=head[(l*ny+r)*nx+c];j>=0;j=next[j]) if (j>i && !apart(i,j) && (x[i]-x[j])**2+(y[i]-y[j])**2+(z[i]-z[j])**2<R2) bonds.add(key(i,j));
+    }
+  }
   const along = (i,t) => Math.max(0,Math.min(1,x[i]+vx[i]*(t-since[i])));
 
   return {
     engine:"JavaScript",
-    run, kinetic,
+    run, kinetic:() => kinetic(),
     settle(rest,rounds) {
-      if (well>0) {
-        sort(0);
-        for (let i=0;i<count;i++) for (const l of near(layer[i],nz)) for (const r of near(row[i],ny)) for (const c of near(column[i],nx)) {
-          for (let j=head[(l*ny+r)*nx+c];j>=0;j=next[j]) if (j>i && (x[i]-x[j])**2+(y[i]-y[j])**2+(z[i]-z[j])**2<R2) bonds.add(key(i,j));
-        }
-      }
-      const begin = kinetic();
+      if (well>0) bind();
+      const sides = [[0,na],[na,count]].filter(([a,b])=>b>a), begin = sides.map(s=>kinetic(...s));
       for (let k=0;k<rounds;k++) {
         plan(0);
         run(rest);
@@ -338,11 +348,15 @@ function jsDiscs({count,na,cut,well,d,dims,cells},start) {
           since[i] = 0;
         }
         if (well>0) {
-          const scale = Math.sqrt(begin/kinetic());
-          for (let i=0;i<count;i++) { vx[i] *= scale; vy[i] *= scale; vz[i] *= scale; }
+          sides.forEach(([a,b],n)=>{
+            const scale = Math.sqrt(begin[n]/kinetic(a,b));
+            for (let i=a;i<b;i++) { vx[i] *= scale; vy[i] *= scale; vz[i] *= scale; }
+          });
         }
       }
+      // Lift it. Pairs across it that are in reach now attract each other.
       walls = null;
+      if (well>0) bind();
       plan(0);
     },
     left(t,cut,from,to) {

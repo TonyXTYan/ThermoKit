@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { discs, excess, filled, secondVirial, bondEnergy } from "../js/discs.js";
+import { discs, place, excess, filled, secondVirial, bondEnergy } from "../js/discs.js";
 import { expansion, places, volumeGain, fillOf } from "../js/mixing.js";
 import { mixing } from "../labs/mixing.js";
 import { galleryRun } from "../labs/recording.js";
@@ -59,6 +59,9 @@ test("larger particles keep apart, collide more and fill what the lab says", () 
   }
   // The smallest gas on the fullest side still finds its places.
   for (let seed=0;seed<200;seed++) new Run(mixing,{dim:"3",mode:"vacuum",left:20,count:12,collide:"on",size:9},{seed});
+  for (const dim of ["2","3"]) for (const left of [20,45,80]) for (const count of [10,13,40,300]) for (let seed=0;seed<10;seed++) {
+    new Run(mixing,{dim,left,count,collide:"on",size:9},{seed});
+  }
   assert.equal(new Run(mixing,{},{seed:1}).params.size,1);
 });
 
@@ -140,6 +143,33 @@ test("free particles in three dimensions spread evenly in every direction", () =
   for (const [a,scale] of [[start.du,1],[start.dv,.5],[start.dw,.5]]) close(rms(a,scale),1,.01);
   // The ideal gain depends on the volumes alone.
   close(run.frame.ds,new Run(mixing,{count:60000},{seed:4}).frame.ds,0);
+});
+
+test("nothing acts through the closed partition, and attraction across it begins when it is lifted", () => {
+  const near = (gas,i,j,t=0) => { const {u,v,w} = gas.places(t); return Math.hypot(u[i]-u[j],(v[i]-v[j])/2,w ? (w[i]-w[j])/2 : 0); };
+  let across = 0;
+  for (const engine of ["js","rust"]) for (const dims of [2,3]) for (const well of [0,.5]) {
+    const count = 120, na = 60, cut = .5, settings = {count,na,cut,well,dims,fill:.2};
+    const gas = discs(settings,randomFrom(5),engine), {state,pairs} = gas.save();
+    // Each side still has the energy of motion that it was given.
+    const moving = ([,,vx,vy,,,vz],a,b) => { let e = 0; for (let i=a;i<b;i++) e += vx[i]**2+vy[i]**2+(vz?.[i] ?? 0)**2; return e; };
+    const given = place({...settings,d:gas.d},randomFrom(5));
+    for (const side of [[0,na],[na,count]]) close(moving(state,...side),moving(given,...side),1e-9);
+    for (let i=0;i<count;i++) assert.ok(i<na ? state[0][i]<=cut-gas.d/2+1e-12 : state[0][i]>=cut+gas.d/2-1e-12);
+    // At the start every pair in reach is bound, also across the old partition, and no other pair.
+    const bound = new Set(); for (let k=0;k<pairs.length;k+=2) bound.add(pairs[k]*count+pairs[k+1]);
+    for (let i=0;i<count;i++) for (let j=i+1;j<count;j++) {
+      const r = near(gas,i,j);
+      assert.ok(r>gas.d*(1-1e-9));
+      if (Math.abs(r-1.5*gas.d)>1e-9) assert.equal(bound.has(i*count+j),well>0 && r<1.5*gas.d);
+      if (i<na && j>=na && r<1.5*gas.d) across++;
+    }
+    const before = gas.energy;
+    gas.run(.5);
+    close(gas.energy,before,1e-12);
+    assert.ok(gas.left(.5,cut)[1]>0,"and the gases mix");
+  }
+  assert.ok(across>0,"some pairs face each other across the partition");
 });
 
 test("a saved state replays the same collisions bit for bit", () => {

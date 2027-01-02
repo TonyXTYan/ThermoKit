@@ -119,7 +119,12 @@ $$
 
 The [model](../js/discs.js) moves from one collision to the next, so no time
 step enters and the energy is exact up to rounding. Each side settles behind
-the partition for about ten collisions a disc before $t=0$.
+the partition for about ten collisions a disc before $t=0$. Nothing acts through
+it: the surface of a disc stops there, no pair across it collides or attracts,
+and each side keeps its own energy of motion. When it is lifted, pairs across it
+that are in reach begin to attract. That lowers their potential energy and leaves
+the temperature as it is. An empty side has no such gap, and there the centres
+reach the partition.
 
 - **Free expansion of hard discs** gains
   $N[f(\eta/x)-f(\eta)]k_B$ beyond the ideal gas, with
