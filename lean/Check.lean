@@ -23,7 +23,7 @@ private def coverage : List (String × Name) :=
    ("quantum", `ThermoKit.Quantum), ("radiation", `ThermoKit.Radiation),
    ("feedback", `ThermoKit.Feedback), ("bosons", `ThermoKit.Bosons),
    ("phases", `ThermoKit.Phases), ("lattice", `ThermoKit.Lattice),
-   ("joule-box", `ThermoKit.JouleBox)]
+   ("rubber", `ThermoKit.Rubber), ("joule-box", `ThermoKit.JouleBox)]
 
 run_cmd
   let registry ← IO.Process.run {

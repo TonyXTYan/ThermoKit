@@ -30,6 +30,7 @@ import { latticeLaw } from "../js/lattice.js";
 
 import { feedback } from "../js/feedback.js";
 import { bosons } from "../js/bosons.js";
+import { band, pull, entropy, energy, natural, common } from "../js/rubber.js";
 
 const steam = [[250,40,100,85], [160,60,200,70], [300,30,0,100], [207,44,65,90]];
 const refrigerant = [[-10,40,80], [-30,55,60], [10,25,100], [2,37,93]];
@@ -51,7 +52,7 @@ export const models = ["ideal-gas","first-law","carnot","engines","four-stroke",
   "stirling","brayton","combustion","ramjet","staged-combustion","rankine",
   "refrigeration","vortex","stirling","temperature",
   "entropy","mixing","boltzmann","brownian","ising","quantum","radiation","phases","lattice","feedback","bosons","mixing","stirling","stirling",
-  "stirling","stirling","stirling","first-law"];
+  "stirling","stirling","stirling","first-law","rubber"];
 
 export function fluidMatch({id,inputs}, controls) {
   if (controls.id !== id) return false;
@@ -59,7 +60,7 @@ export function fluidMatch({id,inputs}, controls) {
   return inputs.slice(0,id === 11 ? 4 : 3).every((h,i) => Math.abs(h-path.states[i].h) < 1e-9);
 }
 
-const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7];
+const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,4];
 
 // Relative error allowed in the JavaScript results. Calculation 5 is a finite
 // Simpson sum. The engines that run by themselves take fixed Runge–Kutta steps
@@ -218,6 +219,10 @@ export function javascript({id,inputs}) {
     case 33: {
       const {Q,W,dU} = trail(state(1,a,b,e,"vdw",{a:f,b:g}),[["adiabatic",c],["isochoric",d]]);
       return [Q,W,dU];
+    }
+    case 34: {
+      const it = band({links:a,expands:true},common,{...natural,expansion:d/1e4});
+      return [pull(it,b,c),1000*entropy(it,b,c),energy(it,b,c)];
     }
     default: throw new RangeError("Unknown lab calculation");
   }

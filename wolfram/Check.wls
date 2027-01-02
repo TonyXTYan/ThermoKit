@@ -40,6 +40,13 @@ zero["Work of an insulated piston", With[{t1=t0 ((v0-b)/(v-b))^(2/3)},
   D[ThermoKit`LabResult[33,{t0,v0,v,t2,3,a,b}][[2]],v]-
     ThermoKit`Private`gasR t1/(v-b)+a/v^2]];
 zero["First law by hand", {1,-1,-1}.ThermoKit`LabResult[33,{t0,v0,v,t2,2,a,b}]];
+(* A rubber band of ideal chains with any strain energy w. Stretching it at one temperature
+   leaves its energy as it is. Without a flow of heat it warms instead and keeps its entropy. *)
+rubberFree = heatOf temp (1-Log[temp/300])+chains temp strain[len];
+zero["Energy of a rubber band", D[rubberFree-temp D[rubberFree,temp],len]];
+zero["Warming by a quick stretch", With[{entropy=-D[rubberFree,temp]},
+  D[entropy,temp] temp chains strain'[len]/heatOf+D[entropy,len]]];
+zero["Gaussian rubber", D[(len^2+2/len-3)/2,len]-(len-1/len^2)];
 zero["Carnot heat pump", hot/(hot-cold) - cold/(hot-cold) - 1];
 zero["Otto rejection", 5/12 ((300 k + q/(5/12))/k-300)-q/k];
 (* For constant-pressure heating the post-burn expansion ratio is reduced
@@ -209,7 +216,7 @@ If[!ListQ[rows] || Length[rows] < 2 || First[rows] =!=
 cases = Map[decimal, Rest[rows], {2}];
 If[!FreeQ[cases,$Failed] || !And @@ (Length[#] == 11 & /@ cases),
   Print["Invalid numeric fields"]; Quit[1]];
-check["Reference coverage", Union[First /@ cases] === Range[33]];
+check["Reference coverage", Union[First /@ cases] === Range[34]];
 check["Invalid flags", ThermoKit`LabResult[8,{3/2,4}] === $Failed];
 tested = 0;
 (* Mathics counts the steps of every row against one limit, and the engines take many. *)
