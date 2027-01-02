@@ -13,7 +13,7 @@ const read = (name) => readFileSync(new URL(`../labs/joule-box/${name}`, import.
 const TOOLS = [...read("lab.js").matchAll(/\["(\w+)", "([^"]+)", "#\w+"\]/g)].map(([, id, words]) => [id, words]);
 
 test("Every tool and material explains itself in a sentence or two", () => {
-  assert.equal(TOOLS.length, 7);
+  assert.equal(TOOLS.length, 8);
   assert.deepEqual(Object.keys(TOOL_WORDS).sort(), TOOLS.map(([id]) => id).sort());
   assert.deepEqual(Object.keys(INK_WORDS).sort(), INKS.map(([id]) => id).sort());
   for (const [kind, all] of [["tool", TOOLS], ["ink", INKS]]) for (const [id, words] of all) {

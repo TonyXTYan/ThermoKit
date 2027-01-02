@@ -13,7 +13,7 @@ import { Far } from "./far.js";
 import { choices } from "./choices.js";
 import { chart, label, marker } from "./graph.js";
 import { GLOWS, graphics } from "./graphics.js";
-import { INKS, act, already } from "./hands.js";
+import { CHEMISTRY, INKS, act, already } from "./hands.js";
 import { WHY, lightFor } from "./light.js";
 import { Log, table } from "./log.js";
 import { Pace } from "./pace.js";
@@ -33,7 +33,7 @@ const canvas = $("box"), ctx = canvas.getContext("2d"), graphs = { t: $("graph")
 const RATES = [1, 3, 10, 15, 20, 30, 60, 120, 240];
 const K = 273.15;
 
-const TOOLS = [["heat", "Heat", "#ff7a45"], ["cool", "Cool", "#58b7f0"], ["blow", "Pressure +", "#ffc46b"], ["suck", "Pressure −", "#9d8cf0"], ["t", "Thermo­meter", "#ff9b5c"], ["p", "Pressure sensor", "#5cc8f2"], ["erase", "Eraser", "#f2a0b0"]];
+const TOOLS = [["heat", "Heat", "#ff7a45"], ["cool", "Cool", "#58b7f0"], ["blow", "Pressure +", "#ffc46b"], ["suck", "Pressure −", "#9d8cf0"], ["t", "Thermo­meter", "#ff9b5c"], ["p", "Pressure sensor", "#5cc8f2"], ["fire", "Fire", "#ff5a1f"], ["erase", "Eraser", "#f2a0b0"]];
 
 const asked = new URLSearchParams(location.search);
 let { name } = sceneOf(asked.get("scene"));
@@ -42,9 +42,9 @@ let set = settings(asked, sceneOf(name));
 let look = "", ink = "heat", form = "circle", playing = true, run, sensors = [], logs = null, pointer = null, drawing = false, changed = false, past = [];
 let panel, shape = "", place = { z: 1, x: 0, y: 0 }, picture, pixels, glowing, glowPixels, soft, backdrop = null, owed = 0, before = 0;
 /** The brushes that give or take as long as they are down, and which way. How strong each kind is, as a place in its list. */
-const GIVES = { heat: ["heat", 1], cool: ["heat", -1], blow: ["air", 1], suck: ["air", -1] }, STRENGTHS = { heat: POWERS, air: RUSHES }, strength = { heat: 2, air: 3 };
+const GIVES = { heat: ["heat", 1], cool: ["heat", -1], blow: ["air", 1], suck: ["air", -1], fire: ["fire", 1] }, STRENGTHS = { heat: POWERS, air: RUSHES, fire: POWERS }, strength = { heat: 2, air: 3, fire: 2 };
 /** How wide the brush is, in centimetres: one width for matter, one for heat and cold, and one for air. A rectangle is as high as `tall` says. */
-const size = { matter: 4, heat: 4, air: 8 }, tall = { matter: 2, heat: 2, air: 4 }, gives = () => Object.hasOwn(GIVES, ink), which = () => (gives() ? GIVES[ink][0] : "matter");
+const size = { matter: 4, heat: 4, air: 8, fire: 3 }, tall = { matter: 2, heat: 2, air: 4, fire: 2 }, gives = () => Object.hasOwn(GIVES, ink), which = () => (gives() ? GIVES[ink][0] : "matter");
 const pace = new Pace();
 /** The box works in a thread of its own while it plays, where the browser has them. Otherwise, and until that thread is there, the page does the steps itself. */
 const far = new Far(thread());
@@ -96,6 +96,7 @@ function open(next = name, to = set, anew = false) {
   run = start(name, { ...wanted(), fine: sizes(set, scene).fine, seed: 1 + Math.floor(Math.random() * 1e9), ...(set.heat ? { heatRate: set.heat } : {}) });
   const { box } = run;
   if (set.plate !== undefined) box.platePower = set.plate;
+  if (set.volts !== undefined) box.volts = set.volts;
   if (set.load !== undefined) weigh();
   if (set.edge) box.walls(set.edge);
   box.begin();
@@ -130,6 +131,7 @@ function shown() {
   const small = Math.abs(box.platePower) > 0 && Math.abs(box.platePower) < 500; // heaters in gas need watts, a plate needs kilowatts
   Object.assign($("plate"), small ? { min: -100, max: 200, step: 10 } : { min: -4000, max: 20000, step: 500 });
   $("plate").value = box.platePower;
+  $("volts").value = box.volts;
   $("walls").value = box.bath ? "bath" : box.open ? "open" : "closed";
   $("squares").value = sizes(set, scene).squares;
   $("fine").value = run.fine;
@@ -206,6 +208,15 @@ function tell() {
   let has = ink === "plate" || box.heaters.length > 0;
   if (!has) for (let i = 0; i < box.N; i++) if (box.mat[i] === PLATE) { has = true; break; }
   $("for-plate").hidden = !has;
+  wired();
+}
+
+/** The voltage, and the current that it drives, while there are electrodes or the hand is about to draw one. */
+function wired() {
+  const { box } = run;
+  $("for-volts").hidden = !(ink === "cathode" || ink === "anode" || box.poles.length || box.volts);
+  if (Number($("volts").value) !== box.volts) $("volts").value = box.volts;
+  $("volts-now").textContent = `${box.volts} V${box.amps > 0 ? `, ${box.amps.toFixed(box.amps < 10 ? 1 : 0)} A` : ""}`;
 }
 
 // --- drawing by hand ------------------------------------------------------------------------------------------------
@@ -219,7 +230,7 @@ const brush = () => ({ shape: form, width: size[which()] * run.fine, height: (fo
 function stroke(a, b) { hand({ do: "stroke", ink, a, b, ...brush() }); changed = true; }
 /** The brush that gives or takes heat or air, from where it last was to where it is. While the box stands still, each move of the hand gives a sixtieth of a second of it. */
 let heated = null, strokes = 0, veil = null;
-const gun = () => (drawing && pointer && gives() ? { at: pointer, ...brush(), power: GIVES[ink][1] * STRENGTHS[which()][strength[which()]], air: which() === "air", stroke: strokes } : null);
+const gun = () => (drawing && pointer && gives() ? { at: pointer, ...brush(), power: GIVES[ink][1] * STRENGTHS[which()][strength[which()]], air: which() === "air", fire: which() === "fire", stroke: strokes } : null);
 function blast(dt) {
   const it = gun();
   if (!it) return;
@@ -501,7 +512,7 @@ function read(force = true) {
   made.tell({ work: far.work });
   clock();
   lagging();
-  const e = box.energyCount(), s = box.shares(), rows = [["Heat you or the plate gave", e.heat], ["Put in by hand or tap", e.hand], [box.open ? "Shone in from outside" : null, e.glow], [box.open ? "Came in with air and splashes" : null, e.vent], ["Change in the box", e.change, "sum"]];
+  const e = box.energyCount(), s = box.shares(), rows = [[box.volts ? "Heat and current put in" : "Heat you or the plate gave", e.heat], ["Put in by hand or tap", e.hand], [box.open ? "Shone in from outside" : null, e.glow], [box.open ? "Came in with air and splashes" : null, e.vent], ["Change in the box", e.change, "sum"]];
   $("count").innerHTML = rows.filter(([w]) => w).map(([w, v, c = ""]) => `<dt class="${c}">${w}</dt><dd class="${c}">${joules(v)}</dd>`).join("")
     + `<dt>It holds, above 25 °C</dt><dd></dd>` + [["as warmth", s.warmth], ["as melting and boiling", s.latent], ...(s.fuel > 1 ? [["as fuel", s.fuel]] : []), ["as motion and height", s.moving]].map(([w, v]) => `<dt>&emsp;${w}</dt><dd>${joules(v)}</dd>`).join("");
   $("check").textContent = `Unaccounted for: ${Math.abs(e.error) < 1e-3 ? "less than 0.001 J" : joules(Math.abs(e.error))}.`;
@@ -617,6 +628,7 @@ function took(steps) {
     if (burst) say(`The glass burst at ${(burst / ATM).toFixed(1)} atm over the air outside`);
   }
   if (run.box.platePower !== Number($("plate").value)) { $("plate").value = run.box.platePower; tell(); }
+  wired();
 }
 let drawn = null; // where the brush was in the last picture
 function frame(now) {
@@ -659,8 +671,9 @@ const choose = (what) => { set = settled(set, what); changed = true; };
 const visit = (next) => { const was = past.length; open(next, fresh(set), true); if (past.length > was || past.length === 12) say("Undo brings back the box that was here."); };
 const swatches = (rows, kind) => rows.map(([id, words, colour]) => `<button type="button" data-ink="${id}" data-tip="${kind}:${id}"><i style="background:${colour}"></i>${words}</button>`).join("");
 $("tools").innerHTML = swatches(TOOLS, "tool");
-$("palette").innerHTML = swatches(INKS.map(([id, words, kind, , melted]) => [id, words, { lava: "#ff7b2e", hotiron: "#e8502a", embers: "#e8502a", hydrogen: "#5c8fe0", wall: "var(--edge)" }[id] ?? (kind ? swatch(kind, !!melted && kind === WATER) : "transparent")]), "ink");
-for (const it of [$("tools"), $("palette")]) it.addEventListener("click", (e) => { const to = e.target.closest("[data-ink]"); if (to) pick(to.dataset.ink); });
+const first = INKS.findIndex(([id]) => id === CHEMISTRY);
+for (const [id, inks] of [["palette", INKS.slice(0, first)], ["chemistry", INKS.slice(first)]]) $(id).innerHTML = swatches(inks.map(([id, words, kind, , melted]) => [id, words, { lava: "#ff7b2e", hotiron: "#e8502a", embers: "#e8502a", hydrogen: "#5c8fe0", methane: "#4fb0a6", wall: "var(--edge)" }[id] ?? (kind ? swatch(kind, !!melted && kind === WATER) : "transparent")]), "ink");
+for (const it of [$("tools"), $("palette"), $("chemistry")]) it.addEventListener("click", (e) => { const to = e.target.closest("[data-ink]"); if (to) pick(to.dataset.ink); });
 function pick(next) { ink = next; mark(); tell(); draw(); }
 function mark() { for (const it of document.querySelectorAll("[data-ink]")) it.setAttribute("aria-pressed", String(it.dataset.ink === ink));
   $("size").max = LARGEST[which()]; $("size").value = size[which()]; // in this order, or the old limit would cut it off
@@ -688,6 +701,7 @@ $("tall").addEventListener("input", (e) => { tall[which()] = Number(e.target.val
 $("size").addEventListener("input", (e) => { size[which()] = Number(e.target.value); tell(); draw(); });
 $("power").addEventListener("input", (e) => { strength[which()] = Number(e.target.value); tell(); });
 $("rate").addEventListener("input", (e) => { hand({ do: "rate", to: RATES[Number(e.target.value)] }); choose({ heat: run.box.heatRate }); tell(); });
+$("volts").addEventListener("input", (e) => { hand({ do: "volts", to: Number(e.target.value) }); choose({ volts: run.box.volts }); tell(); });
 $("plate").addEventListener("input", (e) => { hand({ do: "plate", to: Number(e.target.value) }); choose({ plate: run.box.platePower }); tell(); read(); });
 $("load").addEventListener("input", (e) => { choose({ load: Number(e.target.value) }); weigh(); tell(); read(); });
 $("walls").addEventListener("change", (e) => { choose({ edge: e.target.value }); hand({ do: "walls", to: set.edge }); tell(); read(); draw(); });
