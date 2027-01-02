@@ -53,7 +53,8 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 @media(pointer:coarse) { #touch :is(button,select) { min-height:40px } }
 #cloud { position:absolute; pointer-events:none }
 #cloud[hidden],main:not(.stats) #cloud { display:none }
-#heat-controls { display:flex; gap:8px; flex:none }
+#heat-controls { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; flex:none }
+#heat-controls :is(#lighter,#heavier) { --bath:var(--ink); padding-inline:12px }
 #heat-controls button {
   min-height:44px; padding:1px 10px 1px 5px; gap:3px;
   touch-action:none; user-select:none; -webkit-touch-callout:none
@@ -93,6 +94,7 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 #legend .stops { width:13px; height:11px; background:var(--trough); border:1px solid var(--edge) }
 #legend .grey { border-color:var(--soft) }
 #legend .alternate { border-top:2px dashed var(--blue) }
+#legend .dotted { border-top:2px dotted var(--soft) }
 .transport { display:grid; gap:12px; align-self:center; width:min(100%,720px) }
 .buttons,#timeline,.panelhead,.balance { display:flex; align-items:center; gap:8px }
 .buttons { flex-wrap:wrap }
@@ -652,8 +654,8 @@ dl>div:has(.switch) { position:relative }
 
 /* The first law: one colour each for work and for the energy that stays. Slides and
    cards take the same ones from labs/energy-bands.js. */
-:root,[data-theme="dark"] { --work:#b794f6; --stored:#56d0c8 }
-[data-theme="light"] { --work:#7446c4; --stored:#00806b }
+:root,[data-theme="dark"] { --work:#b794f6; --stored:#56d0c8; --load:#6d7385 }
+[data-theme="light"] { --work:#7446c4; --stored:#00806b; --load:#c3c8d4 }
 .of-Q { color:var(--accent) }
 .of-W { color:var(--work) }
 .of-dU { color:var(--stored) }
@@ -1052,6 +1054,8 @@ dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty
               </g>
             </svg>Add heat
           </button>
+          <button id="lighter" title="Halve the load on the piston" hidden>Halve load</button>
+          <button id="heavier" title="Double the load on the piston" hidden>Double load</button>
           <span id="hand-hint" class="hint" role="status" hidden><span></span><button type="button" aria-label="Hide this hint">×</button></span>
         </div>
         <div id="phases" role="group" aria-label="Inspect a process" hidden>
@@ -3019,7 +3023,8 @@ return {range, choice, define, defaults, settle};
 })();
 // js/thermo.js
 const module3 = (() => {
-// Reversible, quasistatic paths of a fixed amount of monatomic gas.
+// Paths of a fixed amount of monatomic gas. All are reversible and quasistatic but
+// two: a load that changes at once, and walls that leak heat while time passes.
 // Q enters the gas and W is done by the gas. 1 kPa·L = 1 (N/m)·m² = 1 J.
 // The molar gas constant R = N_A k_B in J/(mol K), from the defining SI constants
 // https://www.bipm.org/en/measurement-units/si-defining-constants
@@ -3116,11 +3121,56 @@ function energyChange(start, end) {
   return a === 0 ? kinetic : kinetic + a * n ** 2 / V * ((end.V - V) / end.V);
 }
 
+// What ∂P/∂T is at this size. The thermal pressure of each model is linear in T.
+function thermalSlope(s, V) {
+  const { ideal, excluded, third } = corrections({ ...s, T: 1, V });
+  return ideal + excluded + third;
+}
+
+/** An insulated piston whose load changes all at once. The gas pushes against the new
+ * load the whole way to V, where it settles with its own pressure equal to that load.
+ * ΔU = −P ΔV and P = P(T, V) at the end are both linear in the last T. Return that T
+ * and the load. Compressed this way, no load is large enough to go below the size
+ * where the denominator vanishes: 2/5 of the first volume for an ideal gas in 3D. */
+function suddenEnd(start, V) {
+  const { n, T, V: size, dim, model, a } = start;
+  const c = dim / 2 * n * R, pull = model === "ideal" ? 0 : a * n ** 2, by = V - size;
+  const slope = thermalSlope(start, V), held = c + slope * by;
+  if (!(held > 0)) throw new RangeError("No load presses the gas this far at once");
+  const last = (c * T - pull * by / (size * V) + pull / V ** 2 * by) / held;
+  return { T: last, load: slope * last - pull / V ** 2 };
+}
+
+// (1 − e^(−x))/x and (1 − that)/x, without loss near x = 0.
+const shrink = x => x === 0 ? 1 : -Math.expm1(-x) / x;
+function settle(x) {
+  if (Math.abs(x) > 0.3) return (1 - shrink(x)) / x;
+  let term = 0.5, sum = term;
+  for (let k = 3; k < 20; k++) sum += term *= -x / k;
+  return sum;
+}
+
+/** Walls that conduct `conductance` W/K to a room at `room` K, while the piston goes to V
+ * in `seconds`. It moves so that the entropy which expansion alone would give the gas
+ * grows evenly in time: an ideal gas grows by the same factor each second. With a
+ * constant heat capacity c, c dT/dt = −(expansion rate) T + conductance (room − T)
+ * then has an exact solution. Return the last temperature and the heat into the gas. */
+function leakyEnd(start, V, { seconds, conductance, room }) {
+  const c = start.dim / 2 * start.n * R;
+  if (!(seconds >= 0 && conductance >= 0) || !Number.isFinite(seconds * conductance)) throw new RangeError("Time and conductance must be zero or more");
+  const pull = seconds * conductance / c, x = start.n * R * expansion(start, V) / c + pull;
+  const warm = pull * positive(room, "Room temperature");
+  const mean = start.T * shrink(x) + warm * settle(x);
+  return { T: start.T * Math.exp(-x) + warm * shrink(x), Q: c * (warm - pull * mean) };
+}
+
 // Integrate W = ∫ P dV, then use ΔU = Q − W. For an adiabat Q is zero by definition.
-function work(a, b, kind) {
+function work(a, b, kind, leg) {
   switch (kind) {
     case "isochoric": return 0;
     case "isobaric": return a.P * (b.V - a.V);
+    case "sudden": return -energyChange(a, b);
+    case "leaky": return leakyEnd(a, b.V, leg).Q - energyChange(a, b);
     case "adiabatic": return -energyChange(a, b);
     case "isothermal": return a.T * entropyChange(a, b) - energyChange(a, b);
     default: throw new RangeError("Unknown process " + kind);
@@ -3128,10 +3178,10 @@ function work(a, b, kind) {
 }
 
 // Accumulate from a common starting state to avoid drift in the internal energy.
-function advance(initial, from, to, kind) {
-  const W = from.W + work(from, to, kind);
+function advance(initial, from, to, kind, leg) {
+  const W = from.W + work(from, to, kind, leg);
   const dU = energyChange(initial, to);
-  const Q = kind === "adiabatic" ? from.Q : W + dU;
+  const Q = kind === "adiabatic" || kind === "sudden" ? from.Q : W + dU;
   if (!Number.isFinite(W) || !Number.isFinite(Q)) throw new RangeError("Energy transfer out of range");
   return { ...to, Q, W, dU };
 }
@@ -3142,13 +3192,15 @@ function atPressure(start, P, V) {
   return sameGas(start, (P - attraction) / (ideal + excluded + third), V);
 }
 
-function endpoint(start, kind, x) {
+function endpoint(start, kind, x, leg) {
   const { T, V, dim } = start;
   if (kind === "isochoric") return sameGas(start, x, V);
   positive(x, dim === 2 ? "Area" : "Volume");
   if (kind === "isobaric") return x === V ? start : atPressure(start, start.P, x);
   if (kind === "adiabatic") return sameGas(start, T * Math.exp(-2 * expansion(start, x) / dim), x);
   if (kind === "isothermal") return sameGas(start, T, x);
+  if (kind === "sudden") return sameGas(start, suddenEnd(start, x).T, x);
+  if (kind === "leaky") return sameGas(start, leakyEnd(start, x, leg).T, x);
   throw new RangeError("Unknown process " + kind);
 }
 
@@ -3156,29 +3208,44 @@ const origin = (s) => ({ ...sameGas(s, s.T, s.V), Q: 0, W: 0, dU: 0 });
 
 /** Take one leg to x (L in 3D, m² in 2D), or to temperature x in kelvin for an
  * isochoric leg. The returned Q, W and dU refer to this leg alone. */
-function process(start, kind, x) {
+function process(start, kind, x, leg) {
   const a = origin(start);
-  return advance(a, a, endpoint(a, kind, x), kind);
+  return advance(a, a, endpoint(a, kind, x, leg), kind, leg);
+}
+
+// A moment within a leg. Most legs are processes cut short.
+function within(from, to, kind, f, leg) {
+  const field = kind === "isochoric" ? "T" : "V", x = from[field] + (to[field] - from[field]) * f;
+  if (kind === "leaky") {
+    // The time that has passed when the piston is at x, or where it stands still.
+    const all = expansion(from, to.V), part = all === 0 ? f : expansion(from, x) / all;
+    const now = { ...leg, seconds: leg.seconds * part };
+    return [{ ...endpoint(from, kind, x, now), part }, now];
+  }
+  if (kind !== "sudden") return [endpoint(from, kind, x, leg), leg];
+  // Not in equilibrium: T is what the energy would give a gas at rest, and P is the load.
+  const { dim, n, T, V, a, model } = from, { load } = suddenEnd(from, to.V);
+  const pull = model === "ideal" ? 0 : a * n ** 2 * (x - V) / (V * x);
+  const state = sameGas(from, T - (load * (x - V) + pull) / (dim / 2 * n * R), x);
+  return [{ ...state, P: load, unsettled: true }, leg];
 }
 
 // Prescribe the exact corners so that a closed cycle returns to its initial state.
 // The parameter t counts legs, with linear progress in V (T at constant V).
-function route(corners, kinds) {
+function route(corners, kinds, legs = []) {
   const states = [origin(corners[0])];
   for (const [i, kind] of kinds.entries()) {
-    states.push(advance(states[0], states[i], corners[i + 1], kind));
+    states.push(advance(states[0], states[i], corners[i + 1], kind, legs[i]));
   }
   function at(t) {
     if (!Number.isFinite(t) || t < 0 || t > kinds.length) throw new RangeError("Position outside the path");
     if (Number.isInteger(t)) return states[t];
     const i = Math.floor(t);
-    const from = states[i];
-    const field = kinds[i] === "isochoric" ? "T" : "V";
-    const x = from[field] + (states[i + 1][field] - from[field]) * (t - i);
-    return advance(states[0], from, endpoint(from, kinds[i], x), kinds[i]);
+    const from = states[i], [now, leg] = within(from, states[i + 1], kinds[i], t - i, legs[i]);
+    return advance(states[0], from, now, kinds[i], leg);
   }
   const { Q, W, dU } = states[kinds.length];
-  return { states, kinds, at, Q, W, dU };
+  return { states, kinds, legs, at, Q, W, dU };
 }
 
 /** Two routes to (pFactor P, vFactor V), at fixed V first and then at
@@ -3196,12 +3263,12 @@ function paths(start, pFactor, vFactor) {
   ];
 }
 
-/** Any steps one after another from a start, each [kind, x] as process() takes
+/** Any steps one after another from a start, each [kind, x, leg] as process() takes
  * them. states[i] and at(t) include cumulative Q, W and dU, as for paths(). */
 function trail(start, steps) {
   const corners = [origin(start)];
-  for (const [kind, x] of steps) corners.push(endpoint(corners.at(-1), kind, x));
-  return route(corners, steps.map(([kind]) => kind));
+  for (const [kind, x, leg] of steps) corners.push(endpoint(corners.at(-1), kind, x, leg));
+  return route(corners, steps.map(([kind]) => kind), steps.map(([, , leg]) => leg));
 }
 
 /** Whether the pressure of this state falls as it expands at constant T. RTv > 2a is
@@ -3257,7 +3324,7 @@ function carnot(n, hot, cold, ratio, V0 = 10, reverse = false, dim = 3, model = 
   };
 }
 
-return {R, defaultInteractions, virialCoefficients, corrections, state, entropyChange, process, paths, trail, stable, carnot};
+return {R, defaultInteractions, virialCoefficients, corrections, state, entropyChange, suddenEnd, leakyEnd, process, paths, trail, stable, carnot};
 })();
 // labs/temperature.js
 const module4 = (() => {
@@ -10156,58 +10223,121 @@ return {statistics};
 })();
 // labs/by-hand.js
 const module57 = (() => {
-const { trail, stable } = module3;
+const { trail, stable, suddenEnd } = module3;
 const { hottest } = module4;
 
-// A path that the reader makes. Moving the piston is insulated, so it changes the
-// energy by work alone. Heat goes in with the piston locked, or free to move at
-// constant pressure. Each move is a step, and the steps play back like any other path.
+// A path that the reader makes. With insulated walls, moving the piston changes the
+// energy by work alone. Heat goes in with the piston locked, or free to move at constant
+// pressure. A free piston carries a load, which can change at once or grain by grain.
+// Where the walls leak, time passes as well. Each move is a step, and the steps play back
+// like any other path.
 const handRoom = [6, 30]; // the sizes that the piston reaches, in L or m²
-const kinds = { v: "adiabatic", t: "isochoric", f: "isobaric" }, most = 40;
+const kinds = { v: "adiabatic", t: "isochoric", f: "isobaric", d: "sudden", w: "leaky" }, most = 60;
 const same = (x, y) => Math.abs(x - y) < 1e-6 * y;
 const near = 0.25, wide = 0.5; // how close counts as there, and what one tap of heat does to a free piston, in L
+const pouring = 10; // seconds to add or take the grains one by one, where the walls leak
+const pause = 0.6; // seconds without a move after which a stroke is over
+
+// The heat that went into the gas and the heat that came out, each by itself.
+const parts = 64;
+function heats(path, upTo) {
+  let hot = 0, cold = 0, Tmax = -Infinity, Tmin = Infinity;
+  for (let i = 0; i < upTo; i++) {
+    if (path.kinds[i] === "adiabatic" || path.kinds[i] === "sudden") continue;
+    const end = Math.min(1, upTo - i), leaky = path.kinds[i] === "leaky", n = leaky ? parts : 1;
+    let last = path.at(i);
+    for (let k = 0; k <= n; k++) {
+      const s = path.at(i + end * k / n), q = s.Q - last.Q;
+      if (q > 0) hot += q; else cold -= q;
+      Tmax = Math.max(Tmax, s.T);
+      Tmin = Math.min(Tmin, s.T);
+      last = s;
+    }
+  }
+  return { hot, cold, Tmax, Tmin };
+}
 
 class ByHand {
-  constructor(start, goal) {
+  #idle = Infinity; // since the last move of the piston, in seconds on the clock
+  constructor(start, goal, { loop = false, leaky = false, conductance = 4 } = {}) {
     // One tap of heat with the piston locked. Some twenty of them go from the start to the goal.
     const warm = Math.max(25, 5 * Math.round(Math.abs(goal.T - start.T) / 100));
-    Object.assign(this, { start, goal, warm, steps: [], t: 0 });
+    Object.assign(this, { start, goal, loop, leaky, conductance, warm, steps: [], t: 0 });
     this.#rebuild();
   }
   #rebuild() {
-    this.path = trail(this.start, this.steps.map(([code, x]) => [kinds[code], x]));
+    this.path = trail(this.start, this.steps.map(([code, x, seconds]) =>
+      [kinds[code], x, code === "w" ? { seconds, conductance: this.conductance, room: this.start.T } : undefined]));
   }
   get end() { return this.steps.length; }
   get gas() { return this.path.at(this.t); }
+  /** Time on the clock up to here. Only strokes and waits between leaking walls take time. */
+  get seconds() {
+    const now = Math.floor(this.t), part = this.gas.part ?? this.t - now;
+    return this.steps.reduce((sum, [code, , s], i) => sum + (code !== "w" || i > now ? 0 : i < now ? s : s * part), 0);
+  }
   seek(t) { this.t = Math.min(t, this.end); }
   advance(by) { this.seek(this.t + by); }
-  /** Whether the gas is in the same final state as on the two ready-made paths. */
+  /** Whether the gas is in the final state of the two ready-made paths, or back at its start. */
   get there() {
     const { gas, goal } = this;
-    return same(gas.V, goal.V) && same(gas.T, goal.T);
+    return same(gas.V, goal.V) && same(gas.T, goal.T) && !(this.loop && this.t < 2);
+  }
+  /** What the loop comes to so far: heat in, heat out, the net work, the share of the heat
+   * that became work and the most that any engine could make of it between the same temperatures. */
+  get balance() {
+    const { hot, cold, Tmax, Tmin } = heats(this.path, this.t), { W } = this.gas;
+    return { hot, cold, W, share: W > 0 && hot > 0 ? W / hot : null, limit: hot > 0 && cold > 0 ? 1 - Tmin / Tmax : null };
+  }
+  /** How fast the steps play back: the time of a stroke between leaking walls is its own. */
+  get pace() {
+    const [code, , seconds] = this.steps[Math.min(this.end - 1, Math.floor(this.t))] ?? [];
+    return code === "w" ? 1 / Math.max(0.15, seconds) : code === "d" ? 2 : 1 / 3;
+  }
+  /** The stroke that the leak bends: where it began, for the curves that it lies between. */
+  get stroke() {
+    if (!this.leaky) return null;
+    const i = Math.min(this.end - 1, Math.floor(this.t)), moved = this.steps[i]?.[0] === "w" && this.path.states[i + 1].V !== this.path.states[i].V;
+    return moved ? this.path.states[i] : this.gas.unsettled ? null : this.gas;
+  }
+  /** What the other way of changing the load would have done from the same state, after such a step. */
+  get otherWay() {
+    const i = this.end - 1, way = this.steps[i]?.[0] === "d" ? "d" : this.loaded;
+    if (way !== "d" && way !== "g") return null;
+    const from = this.path.states[i], P = this.path.states[i + 1].P;
+    const code = way === "d" ? "v" : "d", V = this.#sizeAt(P, V => trail(from, [[kinds[code], V]]).states[1].P, from.V, 200);
+    if (V === null) return null;
+    const path = trail(from, [[kinds[code], V]]);
+    return { path, W: path.W, mine: this.path.states[i + 1].W - from.W, sudden: code === "d" };
   }
 
   // Go on from where the path is shown, so a step that was rewound ends there.
   #cut() {
     const { t, gas } = this, whole = Math.floor(t);
-    this.steps = this.steps.slice(0, whole).concat(t > whole ? [[this.steps[whole][0], this.steps[whole][0] === "t" ? gas.T : gas.V]] : []);
+    if (t > whole) {
+      const step = this.steps[whole], [code, , seconds] = step;
+      const cut = [code, code === "t" ? gas.T : gas.V, ...(code === "w" ? [seconds * gas.part] : [])];
+      // A piston that is still jumping is not in equilibrium, so it has no state to stop in.
+      this.steps = [...this.steps.slice(0, whole), code === "d" ? step : cut];
+    } else this.steps = this.steps.slice(0, whole);
     this.#rebuild();
   }
   // The same kind of move again only makes the last step longer or shorter.
-  #add(code, x) {
+  #add(code, x, seconds, joined = code !== "d" && code !== "w") {
     const was = this.steps, old = this.path, t = this.t;
     try {
       this.#cut();
-      const from = this.steps.at(-1)?.[0] === code ? this.steps.slice(0, -1) : this.steps;
+      const from = joined && this.steps.at(-1)?.[0] === code ? this.steps.slice(0, -1) : this.steps;
       const corner = from.length === this.steps.length ? this.path.states.at(-1) : this.path.states.at(-2);
-      const back = (code === "t" ? corner.T : corner.V) === x;
-      this.steps = back ? from : [...from, [code, x]];
+      const back = code !== "w" && (code === "t" ? corner.T : corner.V) === x;
+      this.steps = back ? from : [...from, code === "w" ? [code, x, seconds] : [code, x]];
       if (this.steps.length > most) throw new RangeError("No room for another step");
       this.#rebuild();
       const last = Math.max(0, this.end - 1);
       const passed = Array.from({ length: 9 }, (_, i) => this.path.at(this.end && last + i / 8));
-      if (!passed.every(s => stable(s) && s.T >= 1 && s.T <= Math.max(10 * hottest, 2 * this.goal.T) && s.V >= handRoom[0] && s.V <= handRoom[1])) throw new RangeError("Out of reach");
+      if (!passed.every(s => (s.unsettled || stable(s)) && s.T >= 1 && s.T <= Math.max(10 * hottest, 2 * this.goal.T) && s.V >= handRoom[0] && s.V <= handRoom[1])) throw new RangeError("Out of reach");
       this.t = this.end;
+      this.loaded = null;
       return true;
     } catch (e) {
       if (!(e instanceof RangeError)) throw e;
@@ -10216,11 +10346,35 @@ class ByHand {
     }
   }
 
-  /** Push or pull the insulated piston to a size. Close to the goal it stops there. */
-  move(V) {
+  /** Push or pull the piston to a size. Close to the goal it stops there. Where the walls
+   * leak, the stroke takes the seconds that have passed since the piston was last at rest. */
+  move(V, seconds = 0) {
     V = Math.min(handRoom[1], Math.max(handRoom[0], V));
     if (Math.abs(V - this.goal.V) < near) V = this.goal.V;
-    return V !== this.gas.V && this.#add("v", V);
+    const { gas } = this;
+    if (V === gas.V) return false;
+    if (!this.leaky) return this.#add("v", V);
+    const last = this.t === this.end ? this.steps.at(-1) : null, from = last && this.path.states.at(-2);
+    // One stroke goes on while the piston keeps moving the same way.
+    const on = last?.[0] === "w" && this.#idle <= pause && from && (last[1] - from.V) * (V - last[1]) > 0;
+    // The time at rest that the clock has already given to this stroke is part of it.
+    const done = this.#add("w", V, on ? last[2] + seconds : Math.max(seconds, 1 / 60), on);
+    if (done) this.#idle = 0;
+    return done;
+  }
+  /** Time passes between leaking walls. Return whether anything changed. */
+  wait(seconds) {
+    if (!this.leaky || this.t !== this.end) return false;
+    const { gas, start } = this, last = this.steps.at(-1);
+    this.#idle += seconds;
+    // At the temperature of the room there is nothing to wait for.
+    if (Math.abs(gas.T - start.T) < 9e-7 * start.T) return false;
+    const from = last?.[0] === "w" ? this.path.states.at(-2) : null;
+    // A short rest still belongs to the stroke. After it the gas stands by itself.
+    const on = from && (this.#idle <= pause || last[1] === from.V), { loaded } = this;
+    const done = this.#add("w", gas.V, on ? last[2] + seconds : seconds, !!on);
+    this.loaded = on ? loaded : null;
+    return done;
   }
   /** One tap of the burner (+1) or the ice (−1). It stops at the goal on its way. */
   heat(sign, free) {
@@ -10232,19 +10386,52 @@ class ByHand {
     return limit !== gas[key] && this.#add(free ? "f" : "t", stop ? goal[key] : limit);
   }
 
-  /** The steps as text for a link, like "v18.5,t450". */
-  get text() { return this.steps.map(([code, x]) => code + Number(x.toPrecision(9))).join(); }
+  // The size at which a process reaches a pressure. In each of them the pressure falls as the gas grows.
+  #sizeAt(P, pressure, from, room) {
+    const at = V => { try { return pressure(V); } catch (e) { if (e instanceof RangeError) return V < from ? Infinity : 0; throw e; } };
+    let lo = handRoom[0] / 4, hi = room;
+    if (at(hi) > P || at(lo) < P) return null;
+    for (let i = 0; i < 80 && hi - lo > 1e-13 * hi; i++) {
+      const mid = (lo + hi) / 2;
+      if (at(mid) > P) lo = mid; else hi = mid;
+    }
+    return (lo + hi) / 2;
+  }
+  // The step that changes the load by a factor, or nothing where the piston has no room for it.
+  #loading(factor, atOnce) {
+    const { gas } = this, leaks = !atOnce && this.leaky;
+    const code = atOnce ? "d" : leaks ? "w" : "v", leg = leaks ? { seconds: pouring, conductance: this.conductance, room: this.start.T } : undefined;
+    const pressure = atOnce ? V => suddenEnd(gas, V).load : V => trail(gas, [[kinds[code], V, leg]]).states[1].P;
+    const V = this.#sizeAt(factor * gas.P, pressure, gas.V, handRoom[1]);
+    return V === null || V < handRoom[0] ? null : [code, V, leaks ? pouring : undefined];
+  }
+  canLoad(factor, atOnce) { return !this.gas.unsettled && !!this.#loading(factor, atOnce); }
+  /** Multiply the load on the piston, all at once or grain by grain. */
+  load(factor, atOnce) {
+    this.seek(this.gas.unsettled ? Math.ceil(this.t) : this.t);
+    const step = this.#loading(factor, atOnce);
+    if (!step || !this.#add(...step, false)) return false;
+    this.loaded = atOnce ? "d" : step[0] === "v" ? "g" : "w";
+    this.#idle = Infinity;
+    return true;
+  }
+
+  /** The steps as text for a link, like "v18.5,t450". A stroke between leaking walls has its seconds too: "w18.5@2.4". */
+  get text() {
+    const short = x => String(Number(x.toPrecision(9)));
+    return this.steps.map(([code, x, seconds]) => code + short(x) + (code === "w" ? "@" + short(seconds) : "")).join();
+  }
   /** Takes up such a text as far as it makes sense. Anyone can write a link. */
   open(text) {
     for (const part of String(text).split(",").slice(0, most)) {
-      const x = /^[vtf]\d+(\.\d+)?$/.test(part) ? Number(part.slice(1)) : NaN;
-      if (!Number.isFinite(x) || !this.#add(part[0], x)) break;
+      const [, code, x, seconds] = /^(?:([vtfd])(\d+(?:\.\d+)?)|(w)(\d+(?:\.\d+)?)@(\d+(?:\.\d+)?(?:e-\d+)?))$/.exec(part)?.filter((m, i) => !i || m !== undefined) ?? [];
+      if (!code || !Number.isFinite(Number(x)) || (code === "w" && !(Number(seconds) <= 1e6)) || !this.#add(code, Number(x), Number(seconds), false)) break;
     }
     this.t = this.end;
   }
 }
 
-return {handRoom, ByHand};
+return {handRoom, pouring, ByHand};
 })();
 // labs/units.js
 const module58 = (() => {
@@ -10257,7 +10444,8 @@ return {units};
 })();
 // labs/chart.js
 const module59 = (() => {
-const { R, entropyChange } = module3;
+const { R, entropyChange, process } = module3;
+const { handRoom } = module57;
 const { units } = module58;
 
 const line = (x1, y1, x2, y2, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
@@ -10277,7 +10465,8 @@ function pressureAxis({ path, locus, limits, hand, both }) {
   // the temperature controls span several decades, so fit the actual stroke.
   const moving = locus && path.kinds[0] !== "isochoric";
   // By hand there is no telling how far the path goes, but its goal is known.
-  const states = moving ? limits.map(locus) : hand ? [...path.states, ...both[0].states] : path.states;
+  // A loop has only its start, so leave as much room above it again.
+  const states = moving ? limits.map(locus) : hand ? [...path.states, ...(both[0]?.states ?? [{ P: 1.9 * hand.start.P }]), ...(hand.otherWay?.path.states ?? [])] : path.states;
   return axis(Math.max(...states.map(s => s.P)) * 1.04, 6);
 }
 
@@ -10311,7 +10500,7 @@ function chart(frame, ts = false) {
     (Math.log(s.T / a.T) / (route.gamma - 1) + Math.log(s.V / a.V))) : s => entropyChange(a, s);
   const u = ts ? entropy : route.cycle ? s => 1000 * s.V : s => s.V;
   const v = ts ? s => s.T : s => s.P;
-  const bound = locus ? 36 : Math.max(...route.states.map(u), ...(hand ? both[0].states.map(u) : []));
+  const bound = locus ? 36 : Math.max(...route.states.map(u), ...(hand ? both[0]?.states.map(u) ?? [handRoom[1]] : []), ...(hand?.leaky ? [handRoom[1]] : []));
   const horizontal = axis(bound * 1.06, 7);
   const vertical = ts ? temperatureAxis(route) : pressureAxis(frame);
   const left = vertical.max >= 10000 ? 91 : 74, right = 489, top = 17, base = 262;
@@ -10322,6 +10511,25 @@ function chart(frame, ts = false) {
   const curve = (states, colour, style = "") => path(states.map(point), `fill="none" stroke="${colour}" ${style}`);
   const shaded = states => path([[x(u(states[0])), base], ...states.map(point), [x(u(states.at(-1))), base]], 'fill="url(#work)"');
   const dot = s => `<circle cx="${x(u(s))}" cy="${y(v(s))}" r="4" fill="var(--paper)" stroke="var(--soft)" stroke-width="2"/>`;
+  // A leg of the path from its start to `to`. A load that changes at once has no states
+  // between: the piston is pushed by the new load all the way.
+  const stretch = (route, i, to) => {
+    if (route.kinds[i] !== "sudden") return sample(route.at, i, to);
+    const from = route.at(i), last = route.at(to), { P } = route.states[i + 1];
+    return [from, { ...from, P }, { ...last, P }];
+  };
+  // How far a stroke can lie from either extreme, with the walls leaking: no time at all
+  // gives the adiabat, and all the time in the world the isotherm.
+  const between = from => {
+    const lines = ["adiabatic", "isothermal"].map(kind => sample(V => process(from, kind, V), handRoom[0], handRoom[1], 80).filter(s => y(s.P) >= top));
+    if (ts || lines.some(line => line.length < 2)) return "";
+    const [quick, slow] = lines, gap = s => Math.abs(y(process(from, "adiabatic", s.V).P) - y(s.P));
+    const place = slow.filter(s => x(s.V) < right - 60 && y(process(from, "adiabatic", s.V).P) > top + 14).reduce((best, s) => gap(s) > gap(best) ? s : best, slow.at(-1));
+    const name = (s, text, above) => `<text x="${x(s.V) + (place.V < from.V ? 8 : 0)}" y="${y(s.P) + (above ? -9 : 20)}" text-anchor="${place.V < from.V ? "start" : "middle"}" font-size="14" fill="var(--soft)" stroke="var(--paper)" stroke-width="4" paint-order="stroke">${text}</text>`;
+    const isotherm = place, adiabat = process(from, "adiabatic", place.V), upper = isotherm.P >= adiabat.P;
+    return `<g class="between">${curve(quick, "var(--soft)", 'stroke-width="1.5"')}${curve(slow, "var(--soft)", 'stroke-width="1.5"')}
+      ${gap(place) > 8 ? name(isotherm, "Isotherm: no hurry", upper) + name(adiabat, "Adiabat: in no time", !upper) : ""}</g>`;
+  };
   const X = x(u(gas)), Y = y(v(gas));
   const ink = "var(--accent)";
   // Work has one colour on the cylinder, in the equation and here.
@@ -10353,24 +10561,30 @@ function chart(frame, ts = false) {
   } else {
     // A cycle encloses net work (net heat on reversible T–S axes).
     // The rectangular paths share endpoints and traverse different isobars.
-    const legs = route.kinds.map((_, i) => sample(route.at, i, i + 1));
+    const legs = route.kinds.map((_, i) => stretch(route, i, i + 1));
     if (cycle) picture += path(legs.flat().map(point), 'fill="url(#work)"');
     else {
       // Where a path by hand turns back, its area is taken off again: the region keeps its direction.
-      picture += shaded(hand ? sample(route.at, 0, t, 40 * Math.max(1, route.kinds.length)) : t < 1 ? [a, gas] : [a, route.states[1], gas]);
+      picture += shaded(hand ? legs.slice(0, Math.ceil(t)).flatMap((_, i) => stretch(route, i, Math.min(t, i + 1))).concat(t ? [] : [a]) : t < 1 ? [a, gas] : [a, route.states[1], gas]);
       for (const path of hand ? both : [other]) picture += curve(path.states, "var(--blue)", 'stroke-width="2" stroke-dasharray="6 5"');
+      if (hand?.stroke) picture += between(hand.stroke);
+      const spared = hand && t === route.kinds.length && hand.otherWay;
+      if (spared) picture += `<g class="spared">${curve(stretch(spared.path, 0, 1), "var(--soft)", 'stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round"')}</g>`;
       if (hand) picture += `<g class="goal"><circle cx="${x(hand.goal.V)}" cy="${y(hand.goal.P)}" r="11" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="${hand.there ? "none" : "5 4"}"/></g>`;
     }
     for (const [i, leg] of legs.entries()) {
       const colour = cycle && route.kinds[i] === "adiabatic" ? "var(--soft)"
         : cycle && (route.cycle ? i === 3 : leg[0].T < a.T) ? "var(--blue)" : ink;
-      picture += curve(leg, colour, 'stroke-width="2.4"');
-      if (t > i) picture += curve(sample(route.at, i, Math.min(t, i + 1)), colour, 'stroke-width="4"');
-      const [x0, y0] = point(leg[29]);
-      const [x1, y1] = point(leg[31]);
+      // Dashed where the gas is not in equilibrium on the way.
+      const jump = route.kinds[i] === "sudden", dash = jump ? ' stroke-dasharray="9 5"' : "";
+      picture += curve(leg, colour, 'stroke-width="2.4"' + dash);
+      if (t > i) picture += curve(stretch(route, i, Math.min(t, i + 1)), colour, 'stroke-width="4"' + dash);
+      const [before, middle, after] = jump ? [leg[1], { ...leg[2], V: (leg[1].V + leg[2].V) / 2 }, leg[2]] : leg.slice(29, 32);
+      const [x0, y0] = point(before);
+      const [x1, y1] = point(after);
       const angle = Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI;
       if (Math.hypot(x1 - x0, y1 - y0) > 1) {
-        picture += `<path transform="translate(${point(leg[30])}) rotate(${angle})" d="M-4 -5L6 0L-4 5Z" fill="${colour}"/>`;
+        picture += `<path transform="translate(${point(middle)}) rotate(${angle})" d="M-4 -5L6 0L-4 5Z" fill="${colour}"/>`;
       }
     }
     picture += route.states.map(dot).join("");
@@ -10679,6 +10893,7 @@ function energyBands(frame, { lid, reach = 92, base = 292, labels = ["energy", "
   const bar = ruler(px);
   return `<g class="energy-bands" data-heat="${mode}" pointer-events="none">
     <desc id="heat-description">${describe(frame, words, hint)}</desc>
+    ${frame.load ? loading(frame.load, lid) : ""}
     ${mode === "insulated" ? `<g stroke="currentColor" stroke-width="1.6" fill="none"><path d="M${mid - 84} ${base - 9}h168v7h-168Z"/><path d="${Array.from({ length: 21 }, (_, i) => `M${mid - 82 + 8 * i} ${base - 2}l6-7`).join("")}"/></g>` : ""}
     ${seen(gas.Q) ? filled(baseBand(gas.Q, px, base), hot, "band-heat") : ""}
     ${seen(gas.W) ? filled(liftBand(gas.W, px, lid, reach), workTone, "band-work") : ""}
@@ -10688,7 +10903,7 @@ function energyBands(frame, { lid, reach = 92, base = 292, labels = ["energy", "
       ${seen(gas.dU) ? `<rect class="band-stored" x="115" y="${round(Math.min(zero, level))}" width="20" height="${round(Math.abs(zero - level))}" fill="${storedTone}" fill-opacity=".8"/><path d="M118 ${round(level + (gas.dU > 0 ? 9 : -9))}l7 ${gas.dU > 0 ? -6 : 6} 7 ${gas.dU > 0 ? 6 : -6}" fill="none" stroke="var(--paper)" stroke-width="2.2" ${Math.abs(gas.dU) * px < 14 ? 'visibility="hidden"' : ""}/>` : ""}
       ${total ? `<path class="other-path" d="M109 ${round(zero - total.dU * px)}H141" stroke="${storedTone}" stroke-width="2" stroke-dasharray="4 3"/>` : ""}
       <path d="M110 ${round(zero)}H140" stroke="${ink}" stroke-width="1.8"/></g>
-    ${card || !["in", "out", "none"].includes(mode) ? "" : now("in", hot, "m-5-12 5-5 5 5") + now("out", "var(--blue)", "m-5-5 5 5 5-5")}${!card && ["in", "out"].includes(mode) ? label(153, base + 36, "now", soft, 13) : ""}
+    ${card || !["in", "out", "none"].includes(mode) ? "" : now("in", hot, "m-5-12 5-5 5 5") + now("out", "var(--blue)", "m-5-5 5 5 5-5")}${!card && ["in", "out"].includes(mode) ? label(153, base + 36, frame.kind === "leaky" ? "leak" : "now", soft, 13) : ""}
     ${named ? `<g class="energy-names">
       ${label(26, 186, words.dU, storedTone, 14, "start")}${label(26, 204, energyText(gas.dU), ink, 14, "start")}
       ${label(342, 317, words.Q, hot, 16, "start")}${label(342, 336, energyText(gas.Q), ink, 16, "start")}
@@ -10697,8 +10912,26 @@ function energyBands(frame, { lid, reach = 92, base = 292, labels = ["energy", "
     </g>` : ""}</g>`;
 }
 
+// What rests on a free piston, left of its rod: four discs for the load at the start, and
+// a heap where the load changes grain by grain.
+function loading({ size, grains }, [x, y]) {
+  const at = x - 47;
+  if (grains) {
+    const high = Math.min(54, 9 * Math.sqrt(4 * size)), wide = 12 + high / 2;
+    return `<path class="load grains" d="M${round(at - wide)} ${round(y)}Q${round(at - wide / 3)} ${round(y - high * .55)} ${round(at)} ${round(y - high)}Q${round(at + wide / 3)} ${round(y - high * .55)} ${round(at + wide)} ${round(y)}A${round(wide)} ${round(wide * .3)} 0 0 1 ${round(at - wide)} ${round(y)}Z" fill="var(--load)" stroke="${ink}" stroke-width="1.4" stroke-linejoin="round"/>
+      <path d="${[[-.45, .1], [-.1, .3], [.3, .12], [.05, .6], [-.2, .05], [.55, .02]].map(([u, v]) => `M${round(at + u * wide)} ${round(y - v * high)}h.1`).join("")}" stroke="${ink}" stroke-width="2" stroke-linecap="round" opacity=".55"/>`;
+  }
+  const discs = Math.min(9, Math.max(1, Math.round(4 * size))), deep = 6;
+  return `<g class="load" fill="var(--load)" stroke="${ink}" stroke-width="1.3">${Array.from({ length: discs }, (_, i) => { const top = y - deep * (i + 1); return `<path d="M${round(at - 21)} ${round(top)}v${deep}a21 6 0 0 0 42 0v-${deep}"/><ellipse cx="${round(at)}" cy="${round(top)}" rx="21" ry="6"/>`; }).join("")}</g>`;
+}
+
 // What the heat does on the leg that is shown.
-function flowOf({ path, kind, leg, t }) {
+function flowOf({ path, kind, leg, t, hand, gas }) {
+  if (kind === "leaky") {
+    const by = hand.start.T - gas.T, still = Math.abs(by) < 0.005;
+    return { mode: still ? "none" : by > 0 ? "in" : "out", hint: `Step ${leg + 1}, leaking walls, ${still ? "as warm as the room" : by > 0 ? "heat leaks in" : "heat leaks out"}` };
+  }
+  if (kind === "sudden") return { mode: "insulated", hint: `Step ${leg + 1}, the load changed at once, insulated` };
   if (!path.kinds.length) return { mode: "none", hint: "At the start" };
   if (t === path.kinds.length && path.kinds.length > 1) return { mode: "complete", hint: "End of the path" };
   const delta = kind === "adiabatic" ? 0 : path.states[leg + 1].Q - path.states[leg].Q;
@@ -10979,8 +11212,8 @@ function apart(list, gap, low, high) {
 }
 
 function energyChart({ path, other, gas, t, pointer }) {
-  const end = Math.max(1, path.kinds.length), rows = along(path), others = along(other).filter(at => at <= end);
-  const all = [path, other].flatMap(p => p.states.concat([0.5, 1.5].filter(at => at < p.kinds.length).map(p.at))).flatMap(s => [s.Q, s.W, s.dU]);
+  const end = Math.max(1, path.kinds.length), rows = along(path), others = other ? along(other).filter(at => at <= end) : [];
+  const all = [path, ...(other ? [other] : [])].flatMap(p => p.states.concat([0.5, 1.5].filter(at => at < p.kinds.length).map(p.at))).flatMap(s => [s.Q, s.W, s.dU]);
   // A path that goes nowhere has no energies to scale by, and its zeros still need a place.
   const still = all.every(x => Math.abs(x) < 0.05), low = still ? -1 : Math.min(0, ...all), ticks = rounds(low, still ? 1 : Math.max(0, ...all));
   const plot = axes({ x: [0, end * 1.12], y: [ticks[0], ticks.at(-1)], yticks: ticks, xlabel: "Legs of the path", ylabel: "Energy (J)",
@@ -16364,9 +16597,10 @@ const gasSettings = {
 const amount = range("Amount of gas", [0.5, 2, 0.05], 1, { unit: "mol" });
 const initial = floor => range("Initial temperature", [10, hottest, 5], 300,
   { unit: "K", limits: p => [floor(p), hottest] });
-const scale = (label, min, max, value) => range(label, [min, max, 0.05], value, { unit: "×" });
+const scale = (label, min, max, value, more) => range(label, [min, max, 0.05], value, { unit: "×", ...more });
+const byHand = p => p.route === "hand", looping = p => byHand(p) && p.goal === "loop";
 const pictures = { stage: chamber, chart };
-const clock = (end) => ({ end, pace: () => 1 / 3, step: 1, unit: "leg" });
+const clock = (end) => ({ end, pace: (_, sim) => sim.pace ?? 1 / 3, step: 1, unit: "leg" });
 
 // Position counts legs of a path. It has no physical time scale.
 function simulation(model) {
@@ -16434,30 +16668,37 @@ const first = define({
   pictures: { stage: chamber, chart, energy: energyChart, card: energyCard }, clock: clock(2), box: "0 0 510 350", buttons: true,
   params: {
     route: choice("Path", [["heat", "Pressure first"], ["expand", "Volume first"], ["hand", "By hand"]], "heat"),
-    heating: choice("Piston while you heat", [["locked", "Locked"], ["free", "Free"]], "locked", { look: true, when: p => p.route === "hand" }),
-    pressure: scale("Pressure ratio", 0.25, 4, 2),
-    expansion: scale("Volume ratio", 0.5, 2.5, 2),
+    goal: choice("Goal", [["meet", "Same end"], ["loop", "Back to start"]], "meet", { when: byHand }),
+    heating: choice("Piston while you heat", [["locked", "Locked"], ["free", "Free"]], "locked", { look: true, when: byHand }),
+    load: choice("Changing the load", [["once", "All at once"], ["grains", "Grain by grain"]], "once", { look: true, when: p => byHand(p) && p.heating === "free" }),
+    walls: choice("Walls", [["tight", "Insulated"], ["leaky", "Leaky"]], "tight", { when: byHand }),
+    leak: range("Leak to the room", [1, 20, 0.5], 4, { unit: "W/K", when: p => byHand(p) && p.walls === "leaky" }),
+    pressure: scale("Pressure ratio", 0.25, 4, 2, { when: p => !looping(p) }),
+    expansion: scale("Volume ratio", 0.5, 2.5, 2, { when: p => !looping(p) }),
     startT: initial(firstFloor),
     ...gasSettings, colour,
   },
   simulate(params) {
-    const { dim, model, route, startT, pressure, expansion } = params;
+    const { dim, model, route, startT, pressure, expansion, walls, leak } = params;
     const start = state(1, startT, firstSize, Number(dim), model, params);
-    const both = paths(start, pressure, expansion), capacity = 32;
+    const loop = looping(params), both = loop ? [] : paths(start, pressure, expansion), capacity = 32;
     if (route !== "hand") {
       const i = route === "heat" ? 0 : 1;
       return simulation({ path: both[i], other: both[1 - i], both, capacity });
     }
-    const hand = new ByHand(start, both[0].states[2]);
+    const hand = new ByHand(start, loop ? start : both[0].states[2], { loop, leaky: walls === "leaky", conductance: leak });
     return {
       hand,
+      // What was done so far stays as it is when only the next moves leak.
+      set({ walls }, changed) { if (changed.some(key => key !== "walls")) return false; hand.leaky = walls === "leaky"; return true; },
+      get pace() { return hand.pace; },
       get t() { return hand.t; },
       get end() { return hand.end; },
       seek(t) { hand.seek(t); },
       advance(by) { hand.advance(by); },
       frame() {
         const { path, t } = hand, leg = Math.max(0, Math.min(path.kinds.length - 1, Math.floor(t)));
-        return { path, other: both[0], both, hand, capacity, t, leg, kind: path.kinds[leg] ?? "none", gas: hand.gas };
+        return { path, other: both[0] ?? null, both, hand, capacity, t, leg, kind: path.kinds[leg] ?? "none", gas: hand.gas };
       },
     };
   },
@@ -18386,7 +18627,11 @@ const module134 = (() => {
 // What each setting and reading of the First law lab means, for whoever points at it.
 const settings = {
   route: p => "<b>Pressure first</b> locks the piston while the heat changes the pressure, then lets it move. <b>Volume first</b> does it the other way round. Both end in the same state, so ΔU is the same, but Q and W are not. <b>By hand</b> gives you the piston and the heat, to make a path of your own.",
-  heating: () => "<b>Locked</b>: the gas cannot do work, so all the heat stays in it. <b>Free</b>: the piston moves at constant pressure, and part of the heat leaves as work.",
+  goal: () => "<b>Same end</b>: reach the final state of the two ready-made paths, and compare ΔU. <b>Back to start</b>: go round and come back. Then ΔU is zero, so the net heat is the net work, and you have made an engine or a heat pump.",
+  load: () => "What rests on the free piston. <b>All at once</b>: the gas pushes against the new load all the way, and is not in equilibrium until the piston stops. <b>Grain by grain</b>: the load always matches the pressure of the gas, which gives the most work.",
+  walls: () => "<b>Insulated</b>: heat passes only when you add or remove it. <b>Leaky</b>: heat passes to and from a room that stays at the first temperature. A clock runs, so a quick stroke and a slow one end differently.",
+  leak: p => `How much heat passes through the walls each second for each kelvin of difference. At ${p.leak} W/K a difference falls by about two thirds in ${(Number(p.dim) / 2 * 8.314 / p.leak).toFixed(1)} s.`,
+  heating: () => "<b>Locked</b>: the gas cannot do work, so all the heat stays in it. <b>Free</b>: the piston moves at constant pressure, and part of the heat leaves as work. A free piston carries weights, which you can change.",
   pressure: () => "The final pressure divided by the first. Below 1 the gas has to give heat away.",
   expansion: p => `The final ${p.dim === "2" ? "area" : "volume"} divided by the first. Below 1 the gas is compressed, so work is done on it and W is negative.`,
   startT: p => `How hot the gas is at the start. Q, W and ΔU all grow with it${p.model === "ideal" ? ", in the same proportion for an ideal gas" : ""}.`,
@@ -18453,7 +18698,10 @@ function guide(name, dim = 3, model = "ideal", gas = {}) {
     <p>At fixed ${size} the gas does no work. Raising pressure first gives W = P₂(${x}₂ − ${x}₁). Expanding first gives W = P₁(${x}₂ − ${x}₁). The difference equals the area of the rectangle between the paths.</p>
     <p>Both paths reach the same final state, so ΔU agrees. The gas needs more heat on the path where it does more work. Compare the complete paths in the table.</p>
     <p><b>By hand</b> gives you the piston and the heat. The piston is insulated while you move it, so it changes U by work alone. Heat enters with the piston locked, or free to move at constant pressure. The circle on the plot is the final state of the other two paths. Reach it in your own way and compare ΔU. Play repeats your steps, and <b>Share this view</b> keeps them in the link.</p>
-    <p>Open <b>Energy</b> to follow Q, W and ΔU along the path, and point at the plot to read them. Every path here is slow enough for the gas to stay in equilibrium. A fast piston would do less work.</p>`;
+    <p><b>Back to start.</b> Bring the gas back to where it began. U is then the same as before, so ΔU = 0 and Q = W: the area inside the loop. Heat it while it is small and cool it while it is large, and it is an engine. Go round the other way and it is a heat pump. The table compares the share of the heat that became work with Carnot’s limit, 1 − T<sub>c</sub>/Tₕ, for the coldest and hottest temperatures at which heat passed.</p>
+    <p><b>Changing the load.</b> A free piston carries weights. Halve or double them. Grain by grain the gas follows the adiabat. All at once it pushes against the new load P′ from the start, so W = P′(${x}₂ − ${x}₁). When it expands it does less work, so it stays warmer and ends up larger. When it is compressed it takes more. In between, the gas has no single pressure. The temperature shown there is what its energy would give at rest.${ideal ? ` However large the load, it cannot press an ideal gas below ${flat ? "1/2" : "2/5"} of its ${size} at once.` : ""}</p>
+    <p><b>Leaky walls.</b> The walls pass heat to a room at the first temperature, at a rate of G(T<sub>room</sub> − T). A quick stroke leaves no time for that and follows the adiabat. A slow one follows the isotherm. Left alone, the gas settles at the temperature of the room. Each stroke counts at its mean rate, and a rest of more than 0.6 s ends it. The walls store no heat, and the gas is in equilibrium inside. Molecules are far quicker than your hand, so for these strokes that is a good approximation.</p>
+    <p>Open <b>Energy</b> to follow Q, W and ΔU along the path, and point at the plot to read them. The gas stays in equilibrium on every path here, except where you change the load all at once.</p>`;
 
   const engine = `<h3>Two reservoirs and four reversible legs</h3>
     <p>Start with 1 mol in 10 ${unit}. Set the expansion ratio on the hot isotherm. Follow an adiabat to the cold reservoir, compress isothermally, then return along the second adiabat.</p>
@@ -19752,10 +20000,11 @@ let shown = ["speed","electric"], span = "recent", seconds = 10, pointer = null,
 const paces = {
   ideal: { now:1, choices:[.5,1,2,10], names:["½×","1×","2×","10×"], least:.1, most:216, slow:216, says:x => x===1 ? "Slow motion, 216 times slower than the engine" : `${x} times the usual slow motion` },
   real: { now:1, choices:[.01,.1,1,10], names:["0.01×","0.1×","1×","10×"], least:.001, most:20, slow:1, says:x => x===1 ? "Real time" : x<1 ? `${Math.round(1/x)} times slower than real time` : `${x} times faster than real time` },
+  leaky: { now:1, choices:[.5,1,2,10], names:["½×","1×","2×","10×"], least:.1, most:50, says:x => x===1 ? "Real time" : x<1 ? `${Number((1/x).toPrecision(2))} times slower than real time` : `${x} times faster than real time` },
   path: { now:1, choices:[.5,1,2,10], names:["½×","1×","2×","10×"], least:.1, most:50, says:x => x===1 ? "Three seconds for each leg" : `${x} times as fast, ${Number((3/x).toPrecision(2))} seconds for each leg` },
 };
 // The speed of the open lab, or nothing where it has none to choose.
-const timing = () => demo.name === "stirling" ? paces[run.frame.live ? "real" : "ideal"] : demo === first ? paces.path : null;
+const timing = () => demo.name === "stirling" ? paces[run.frame.live ? "real" : "ideal"] : demo === first ? paces[run.frame.hand?.leaky ? "leaky" : "path"] : null;
 // What a lab has to say about its settings, for whoever points at them.
 const helps = { stirling:explain, "first-law":explainFirst };
 // Keep the camera for other labs when visiting the two fixed contact views.
@@ -20271,6 +20520,28 @@ function change(settings) {
 }
 
 const joules = value => `${num(value)} J`;
+// What a path by hand has come to, under the cylinder.
+function handWords(hand, unit) {
+  const { gas, loop, goal, leaky, otherWay, start } = hand, other = hand.t === hand.end && otherWay;
+  if (gas.unsettled) return "All at once: not in equilibrium until the piston stops";
+  if (other) {
+    const way = other.sudden ? "Grain by grain" : "All at once", instead = other.sudden ? "all at once" : "grain by grain";
+    return other.W > 0 ? `${way} the gas did ${joules(other.mine)} of work. It would be ${joules(other.W)} ${instead}.` : `${way} it took ${joules(-other.mine)} of work. It would be ${joules(-other.W)} ${instead}.`;
+  }
+  const clock = leaky ? `Room ${num(start.T)} K · ${num(hand.seconds)} s · ` : "";
+  if (!hand.there) return clock+(loop ? hand.end ? `Back to ${num(goal.V)} ${unit} at ${num(goal.T)} K` : "Go round and come back to the circle" : `Aim for ${num(goal.V)} ${unit} at ${num(goal.T)} K`);
+  if (!loop) return "You are there. ΔU is the same as on the other two paths.";
+  return Math.abs(gas.W) < .05 ? "Back at the start, by the way you came: a loop with no area does no work." : gas.W > 0 ? `Back at the start: ΔU = 0, and ${joules(gas.W)} of heat became work.` : `Back at the start: ΔU = 0, and ${joules(-gas.W)} of work left as heat.`;
+}
+const percent = x => `${num(100*x)}%`;
+function loopTable(hand) {
+  const { hot, cold, W, share, limit } = hand.balance, closed = hand.there;
+  const row = (name,value) => `<tr><td>${name}</td><td>${value}</td></tr>`;
+  return `<h2>${closed ? "Your cycle" : "Your cycle so far"}</h2><table><tbody>${row("Heat in",joules(hot))}${row("Heat out",joules(cold))}${row("Net work by the gas",joules(W))}
+    ${closed && share !== null && limit !== null ? row("Share of the heat that became work",percent(share))+row("Carnot’s limit for these temperatures",percent(limit)) : ""}</tbody></table>
+    <p>${closed ? W > .05 ? "You have built an engine. No engine between the hottest and the coldest temperature that you reached can beat Carnot’s limit." : W < -.05 ? "You have built a heat pump: work goes in, and more heat comes out than went in." : "No area, no work. Come back by another way."
+      : "Once you are back at the start ΔU is zero, so the heat that stayed behind is the work: the area inside your loop."}</p>`;
+}
 const key = legendKey;
 const wheelKey = p => {
   const small = tabletop(p.drive), least = p.drive === "syringes" ? demo.params.lid.min : demo.params.disc?.min;
@@ -20401,15 +20672,19 @@ function details({ kind, path, other, gas: state, leg }) {
     }[kind];
   } else if (demo === first) {
     const { hand } = run.frame, names = Object.fromEntries(demo.params.route.options), [b,c] = run.frame.both;
-    $("#caption").textContent = hand ? hand.there ? "You are there. ΔU is the same as on the other two paths." : `Aim for ${num(hand.goal.V)} ${unit} at ${num(hand.goal.T)} K`
+    $("#caption").textContent = hand ? handWords(hand,unit)
       : `${run.t === run.end ? "Final state" : upper(kind)} · ${names[p.route]}`;
-    $("#legend").innerHTML = (plot === "energy" ? key("","Q")+key("work","W")+key("stored","ΔU")+"Dashed: "+(hand ? names.heat.toLowerCase() : "the other path")
-      : key("", hand ? "Your path" : "This path") + key("alternate", hand ? "Ready-made paths" : "Other path") + key("area work", "Work so far") + (hand ? key("dot","Goal") : ""));
+    $("#legend").innerHTML = (plot === "energy" ? key("","Q")+key("work","W")+key("stored","ΔU")+(hand?.loop ? "" : "Dashed: "+(hand ? names.heat.toLowerCase() : "the other path"))
+      : key("", hand ? "Your path" : "This path") + (hand?.loop ? "" : key("alternate", hand ? "Ready-made paths" : "Other path")) + key("area work", hand?.loop ? "Net work" : "Work so far") + (hand ? key("dot",hand.loop ? "Start" : "Goal") : "")
+      + (hand?.otherWay && run.t === run.end ? key("dotted", hand.otherWay.sudden ? "All at once" : "Grain by grain") : ""));
     const rows = [["heat",b],["expand",c],...(hand ? [["hand",{ ...state, Q:state.Q }]] : [])];
-    $("#compare").innerHTML = `<h2>${hand ? "Three ways to the same state" : "Complete paths"}</h2><table><thead><tr><th>Path</th><th>Q (J)</th><th>W (J)</th><th>ΔU (J)</th></tr></thead>
+    $("#compare").innerHTML = hand?.loop ? loopTable(hand) : `<h2>${hand ? "Three ways to the same state" : "Complete paths"}</h2><table><thead><tr><th>Path</th><th>Q (J)</th><th>W (J)</th><th>ΔU (J)</th></tr></thead>
       <tbody>${rows.map(([name,r]) => `<tr class="${name === p.route ? "active" : ""}"><td>${names[name]}${name === "hand" && !hand.there ? " so far" : ""}</td><td>${num(r.Q)}</td><td>${num(r.W)}</td><td>${num(r.dU)}</td></tr>`).join("")}</tbody></table>
       <p>ΔU depends only on the two ends. Q and W both differ by ${joules(Math.abs(b.W - c.W))} between the ready-made paths, the area between them on the plot.</p>`;
-    $("#try p").textContent = hand ? "Reach the goal with as little heat as you can. How much work did the gas do? Then press Play to see your path again."
+    $("#try p").textContent = hand?.loop ? "Come back to where you started. Heat the gas while it is small and cool it while it is large. How much of the heat becomes work? Then go round the other way."
+      : hand && p.walls === "leaky" ? "Pull the piston out with a jerk, then push it back and pull it out slowly. Which stroke stays close to the isotherm?"
+      : hand && p.heating === "free" ? "Halve the load all at once, press Previous corner, then do it grain by grain. Which way does the gas do more work?"
+      : hand ? "Reach the goal with as little heat as you can. How much work did the gas do? Then press Play to see your path again."
       : plot === "energy" ? "Point at the plot to read all three. The gap between Q and ΔU is W. Where do the dashed lines meet the solid ones?"
       : "Stop at the first corner, then switch paths. Compare the bands so far. Step to the end: ΔU has come to the same level, whichever way you went.";
   } else if (demo === machine) {
@@ -20555,7 +20830,9 @@ function showColour(T) {
   });
 }
 
+const loads = [["#lighter",.5],["#heavier",2]];
 function renderGas(s) {
+  if (demo !== first) for (const [id] of loads) $(id).hidden = true;
   if (!run.frame.hand) {
     $("#remove-heat").disabled = !nextHeat(run, -1);
     $("#add-heat").disabled = !nextHeat(run, 1);
@@ -20571,6 +20848,8 @@ function renderGas(s) {
     updateValues($("#readings"), firstReadings(f), steady(firstReadings(f), f.path, t => firstReadings({ path:f.path, gas:f.path.at(t), leg:Math.max(0,Math.min(f.path.kinds.length-1,Math.floor(t))) })));
     showMath($("#state-law"), equation(s));
     updateValues($("#state dl"), variables(s), steadyState.of("state", variables(s), f.path, part => variables(f.path.at(run.end*part))));
+    const free = !!f.hand && run.params.heating === "free", atOnce = run.params.load === "once";
+    for (const [id,factor] of loads) { $(id).hidden = !free; if (free) $(id).disabled = !f.hand.canLoad(factor,atOnce); }
     if (f.hand) $("#remove-heat").disabled = $("#add-heat").disabled = false;
   } else {
     showMath($("#equation"), equation(s));
@@ -20654,6 +20933,7 @@ function drawStage(f) {
   let spots, at;
   // What broke keeps the temperature at which it did, wherever its slider goes.
   const frame = { ...f, path:f.live && broken?.live === f.live ? { ...f.path, ...broken.kelvin } : f.path, params:run.params, plot, labels:demo.box ? labelSet(demo.name,labelling) : undefined, broken:f.live ? brokenFor(f.live) : undefined, depth:projectedView, camera:viewCamera, front: !projectedView,
+    load:f.hand && run.params.heating === "free" ? { size:f.gas.P/f.hand.start.P, grains:run.params.load === "grains" } : undefined,
     light:stage.dataset.theme==="light", flights, report:(points,place) => { spots = points; at = place; } };
   const movable = stage.classList.contains("free");
   const projected = frame.camera && spatial(demo,frame,movable);
@@ -21079,7 +21359,7 @@ function renderLab() {
     updateValues($("#readings"), math.readings, steady(math.readings, f.path, t => mathOf({...f, t, gas:f.path.at(t), leg:Math.min(f.path.kinds.length-1,Math.floor(t))}).readings));
   } else renderGas(s);
   drawStage(f);
-  handHint.show(!!f.hand && !f.hand.end,"Drag the piston, or press Add heat. Can you reach the circle on the plot?");
+  handHint.show(!!f.hand && !f.hand.end,f.hand?.loop ? "Press Add heat, then drag the piston. Can you come back to where you started?" : "Drag the piston, or press Add heat. Can you reach the circle on the plot?");
   wheelButton();
   if (hasGas()) drawDots();
   $("#across-choice").hidden = !f.live || plot !== "map";
@@ -21381,6 +21661,15 @@ for (const [button, sign] of [[$("#remove-heat"), -1], [$("#add-heat"), 1]]) rep
   return () => transferHeat(sign, initialQ);
 });
 stopRepeatingElsewhere();
+for (const [id,factor] of loads) $(id).onclick = () => {
+  if (!byHand(() => run.frame.hand.load(factor,run.params.load === "once"))) return;
+  // Watch the piston go, unless the page is to keep still.
+  if (reduced.matches || $("main").classList.contains("still")) return;
+  run.seek(run.end-1);
+  playing = true;
+  playback();
+  render();
+};
 
 // One step of a path by hand, with the piston or with heat.
 function byHand(step) {
@@ -21744,11 +22033,18 @@ function tick(now) {
         traversals += step / travelHeight(run.frame);
         changed = refresh(run.frame.gas, distance, traversals, elapsed);
       }
+      // Between walls that leak, time passes while nobody does anything.
+      const { hand } = run.frame, aged = hand?.leaky && !playing && run.t === run.end && hand.wait(elapsed*paceOf());
+      if (aged) {
+        handSteps = hand.text;
+        run.seek(run.end);
+        time.max = run.end;
+      }
       const touched = useHands(elapsed,now);
       playGame(now);
       keepRecords(elapsed,now);
       let resting = false;
-      if (touched && !playing) render();
+      if ((touched || aged) && !playing) render();
       if (playing && hasPath() && !brush.holding(run) && !touch.holding(run)) {
         const previous = run.t;
         const passed = elapsed * paceOf(), open = (root.dataset.blur === "long" ? .1 : Math.min(elapsed,1/40))/elapsed;

@@ -195,7 +195,7 @@ function within(from, to, kind, f, leg) {
     // The time that has passed when the piston is at x, or where it stands still.
     const all = expansion(from, to.V), part = all === 0 ? f : expansion(from, x) / all;
     const now = { ...leg, seconds: leg.seconds * part };
-    return [endpoint(from, kind, x, now), now];
+    return [{ ...endpoint(from, kind, x, now), part }, now];
   }
   if (kind !== "sudden") return [endpoint(from, kind, x, leg), leg];
   // Not in equilibrium: T is what the energy would give a gas at rest, and P is the load.
