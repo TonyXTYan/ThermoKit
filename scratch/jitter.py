@@ -9,7 +9,7 @@ with sync_playwright() as pw:
         p=b.new_page(viewport={"width":size[0],"height":size[1]},offline=True,reduced_motion="reduce")
         p.on("pageerror",lambda e:print("ERROR",e))
         p.route("**/*",lambda r:r.fulfill(path=H,content_type="text/html; charset=utf-8") if r.request.url==A else r.abort())
-        for link,end in (("first-law?t=0",2),("first-law?t=0&startT=40&model=vdw&a=0",2),("first-law?t=0&pressure=.25&expansion=.5&startT=900",2),("carnot?t=0",4),("engines?t=0",4),("ideal-gas?kind=adiabatic&t=0",1)):
+        for link,end in (("first-law?t=0",2),("first-law?t=0&startT=40&model=vdw&a=0",2),("first-law?t=0&pressure=.25&expansion=.5&startT=900",2),("first-law?t=0&dim=2&model=virial",2),("carnot?t=0&model=vdw",4)):
             p.goto("about:blank"); p.goto(A+"#"+link); p.wait_for_timeout(300); seen={}
             for i in range(25):
                 p.fill("#time","%g"%round(end*i/24,3))
@@ -17,6 +17,7 @@ with sync_playwright() as pw:
             print("LAB",size,link)
             for k,v in seen.items():
                 if len(v)>1: print("  MOVES",k,list(v.items())[:4])
-        p.goto(A+"#first-law?t=1.3"); p.wait_for_timeout(200)
         import base64
-        el=p.locator("#colour-control"); print("IMG%d"%size[0],base64.b64encode(el.screenshot(type="jpeg",quality=60)).decode())
+        for n,link in (("a","first-law?t=.1"),("b","first-law?t=1.9&model=vdw")):
+            p.goto(A+"#"+link); p.wait_for_timeout(300)
+            print("IMG",n,size[0],base64.b64encode(p.screenshot(type="jpeg",quality=55,full_page=True)).decode())
