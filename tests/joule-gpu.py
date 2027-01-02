@@ -135,9 +135,14 @@ with sync_playwright() as playwright:
             c.drawImage(it, 0, 0);
             return c.getImageData(0, 0, it.width, it.height).data;
         }));
+        // A pixel is odd where the other picture has nothing like it there or one pixel away: the edge of a square may fall on either side.
+        const w = innerWidth && (await createImageBitmap(await (await fetch("data:image/png;base64," + shots[0])).blob())).width, h = a.length / 4 / w, map = new Float64Array(24 * 12);
+        const near = (X, Y) => { let best = 999; for (let y = Math.max(0, Y - 1); y <= Math.min(h - 1, Y + 1); y++) for (let x = Math.max(0, X - 1); x <= Math.min(w - 1, X + 1); x++) { let d = 0; for (let k = 0; k < 3; k++) d = Math.max(d, Math.abs(a[4 * (Y * w + X) + k] - b[4 * (y * w + x) + k])); best = Math.min(best, d); } return best; };
         let odd = 0, sum = 0, bright = 0;
-        for (let i = 0; i < a.length; i++) { const d = Math.abs(a[i] - b[i]); sum += d; if (d > 12) odd++; if (a[i] > 200) bright++; }
-        return { odd: odd / a.length, mean: sum / a.length, bright: bright / a.length };
+        for (let i = 0; i < a.length; i++) { sum += Math.abs(a[i] - b[i]); if (a[i] > 200) bright++; }
+        for (let Y = 0; Y < h; Y++) for (let X = 0; X < w; X++) if (near(X, Y) > 12) { odd++; map[Math.floor(12 * Y / h) * 24 + Math.floor(24 * X / w)]++; }
+        const most = Math.max(...map);
+        return { odd: odd / (w * h), mean: sum / a.length, bright: bright / a.length, where: Array.from({ length: 12 }, (_, y) => Array.from(map.slice(24 * y, 24 * y + 24), (n) => (n ? Math.ceil(9 * n / most) : ".")).join("")) };
     }""", shots)
     print("The card's picture and the canvas's:", json.dumps(apart))
     need(apart["odd"] < 0.01 and apart["mean"] < 1.5, "The card draws what the canvas draws")
