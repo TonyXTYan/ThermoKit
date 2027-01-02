@@ -1754,8 +1754,9 @@ function charge(rig, set) {
   for (let i=0;i<180;++i) { const q = geometry(rig,set.lead,i*turn/180); mean += R/(q.hot/set.hot+q.cold/set.cold)/180; }
   return room/mean;
 }
-function prepare(drive, given) {
-  const rig = rigs[drive], set = { ...machines[drive], ...given };
+// `near` says that the space at the power piston is the hot one.
+function prepare(drive, { near=false, ...given }) {
+  const rig = near && !rigs[drive].alpha ? { ...rigs[drive], near } : rigs[drive], set = { ...machines[drive], ...given };
   set.charge ??= charge(rig,set);
   set.capacity = 12*set.charge*cp; // of the regenerator, in J/K
   return { rig, set };
@@ -1828,7 +1829,8 @@ function solve(a, b) {
 // The first two turns after a push, in mJ: energy of the wheel at their end, work
 // of the air and heat in. The checks in other languages work these out again.
 function opening(drive, given, n=720) {
-  const engine = prepare(drive,given), y = atRest(engine.rig,engine.set,given.push);
+  // With the first wall colder than the second, the engine turns the other way.
+  const { hot, cold } = given, engine = prepare(drive,{ ...given, hot:Math.max(hot,cold), cold:Math.min(hot,cold), near:cold>hot }), y = atRest(engine.rig,engine.set,given.push);
   let work = 0, heat = 0;
   for (let i=0;i<2;++i) {
     const { totals, stopped } = revolve(engine,y,{keep:false,n});
@@ -1868,8 +1870,7 @@ const isSwapped = p => !!keys[p.drive] && p[keys[p.drive][1]]>p[keys[p.drive][0]
 const rolesOf = p => { const [hot,cold,...more] = keys[p.drive]; return isSwapped(p) ? [cold,hot,...more] : keys[p.drive]; };
 function engineOf(p) {
   const [hot,cold,inertia,unit] = rolesOf(p);
-  const engine = prepare(p.drive,{ hot:p[hot], cold:p[cold], inertia:p[inertia]*unit, lead:p.lead, recovery:p.regeneration, load:p.load });
-  if (isSwapped(p) && !engine.rig.alpha) engine.rig = { ...engine.rig, near:true };
+  const engine = prepare(p.drive,{ hot:p[hot], cold:p[cold], inertia:p[inertia]*unit, lead:p.lead, recovery:p.regeneration, load:p.load, near:isSwapped(p) });
   engine.set.hotFilm = engine.set.film*p.hotFilm/100;
   engine.set.coldFilm = engine.set.film*p.coldFilm/100;
   engine.set.friction *= p.friction/100;
@@ -2454,7 +2455,7 @@ class LiveEngine {
     const { rpm } = this.bulb;
     this.bulb = { T:ambient, melted:0 };
     this.set(this.params,[]);
-    const { from, past, y } = this.#here(), was = y[col.kinetic], now = this.#speed(y)*60/turn;
+    const { from, past, y } = this.#here(), was = y[col.kinetic], now = this.#speed(y); // rpm
     if (this.loose || this.standing || !(rpm<now)) return;
     y[col.kinetic] *= (rpm/now)**2;
     this.#jump(from,y,was);
@@ -6007,8 +6008,9 @@ function charge(rig, set) {
   for (let i=0;i<180;++i) { const q = geometry(rig,set.lead,i*turn/180); mean += R/(q.hot/set.hot+q.cold/set.cold)/180; }
   return room/mean;
 }
-function prepare(drive, given) {
-  const rig = rigs[drive], set = { ...machines[drive], ...given };
+// `near` says that the space at the power piston is the hot one.
+function prepare(drive, { near=false, ...given }) {
+  const rig = near && !rigs[drive].alpha ? { ...rigs[drive], near } : rigs[drive], set = { ...machines[drive], ...given };
   set.charge ??= charge(rig,set);
   set.capacity = 12*set.charge*cp; // of the regenerator, in J/K
   return { rig, set };
@@ -6081,7 +6083,8 @@ function solve(a, b) {
 // The first two turns after a push, in mJ: energy of the wheel at their end, work
 // of the air and heat in. The checks in other languages work these out again.
 function opening(drive, given, n=720) {
-  const engine = prepare(drive,given), y = atRest(engine.rig,engine.set,given.push);
+  // With the first wall colder than the second, the engine turns the other way.
+  const { hot, cold } = given, engine = prepare(drive,{ ...given, hot:Math.max(hot,cold), cold:Math.min(hot,cold), near:cold>hot }), y = atRest(engine.rig,engine.set,given.push);
   let work = 0, heat = 0;
   for (let i=0;i<2;++i) {
     const { totals, stopped } = revolve(engine,y,{keep:false,n});
@@ -6121,8 +6124,7 @@ const isSwapped = p => !!keys[p.drive] && p[keys[p.drive][1]]>p[keys[p.drive][0]
 const rolesOf = p => { const [hot,cold,...more] = keys[p.drive]; return isSwapped(p) ? [cold,hot,...more] : keys[p.drive]; };
 function engineOf(p) {
   const [hot,cold,inertia,unit] = rolesOf(p);
-  const engine = prepare(p.drive,{ hot:p[hot], cold:p[cold], inertia:p[inertia]*unit, lead:p.lead, recovery:p.regeneration, load:p.load });
-  if (isSwapped(p) && !engine.rig.alpha) engine.rig = { ...engine.rig, near:true };
+  const engine = prepare(p.drive,{ hot:p[hot], cold:p[cold], inertia:p[inertia]*unit, lead:p.lead, recovery:p.regeneration, load:p.load, near:isSwapped(p) });
   engine.set.hotFilm = engine.set.film*p.hotFilm/100;
   engine.set.coldFilm = engine.set.film*p.coldFilm/100;
   engine.set.friction *= p.friction/100;
@@ -6707,7 +6709,7 @@ class LiveEngine {
     const { rpm } = this.bulb;
     this.bulb = { T:ambient, melted:0 };
     this.set(this.params,[]);
-    const { from, past, y } = this.#here(), was = y[col.kinetic], now = this.#speed(y)*60/turn;
+    const { from, past, y } = this.#here(), was = y[col.kinetic], now = this.#speed(y); // rpm
     if (this.loose || this.standing || !(rpm<now)) return;
     y[col.kinetic] *= (rpm/now)**2;
     this.#jump(from,y,was);

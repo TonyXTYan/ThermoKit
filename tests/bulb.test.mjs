@@ -43,8 +43,12 @@ test("only an engine with nearly everything at its best melts the bulb", () => {
     // Its circuit is open then, so the wheel goes faster, and a new bulb loads it again.
     assert.equal(live.power,0);
     assert.ok(live.path.meanRpm>1.05*rpm,drive);
+    const had = live.bulb.rpm;
     live.newBulb();
-    for (let i=0;i<12;++i) live.run(1);
+    live.run(.001);
+    assert.ok(Math.abs(live.path.at(live.t).rpm/had-1)<.03,`${drive} ${live.path.at(live.t).rpm} ${had}`);
+    // The same settings melt this one too, but not at once.
+    for (let i=0;i<4;++i) live.run(1);
     assert.equal(live.bulb.melted,0);
     assert.ok(live.power>.5*bulbMelts[drive],drive);
     for (const less of [{ regeneration:80 },{ hotFilm:150, coldFilm:150 },{ load:35 }]) assert.equal(heat(drive,less).bulb.melted,0,`${drive} ${JSON.stringify(less)}`);

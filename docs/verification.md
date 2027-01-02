@@ -7,10 +7,10 @@ without changing the browser or fetching submodules.
 
 | Method | Coverage | What a pass means |
 |---|---|---|
-| [Lean](lean.md) | 129 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
-| [SymPy](sympy.md) | 170 identities and 137 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
+| [Lean](lean.md) | 139 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
+| [SymPy](sympy.md) | 185 identities and 141 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
 | [Rust and WebAssembly](rust.md) | 32 calculations across 25 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 137 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
-| [Wolfram Language](../wolfram/README.md) | 64 identities, the same 137 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
+| [Wolfram Language](../wolfram/README.md) | 72 identities, the same 141 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
 | [Heat-bath sweeps](rust.md#lattice-sweeps) | 131 grids for Ising and lattice gas | JavaScript, native Rust, scalar WebAssembly and WebAssembly SIMD128 agree exactly. |
 | [WebGL 2](../tests/lattice-gpu.py) | Two heat-bath labs | The software WebGL implementation agrees with the CPU through replay. A forced context loss exercises the CPU fallback. |
 | [Particles of the mixing lab](microstates.md#computation) | Free flight, discs and spheres | Rust and JavaScript agree exactly on every place, velocity and count tried. WebGL 2 draws the same picture but for a few particles at the edge of a pixel. |

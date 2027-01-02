@@ -263,7 +263,8 @@ def _driven(drive):
 
     def run(hot, cold, lead, recovery, load, push, film):
         a, b, c, d = limits
-        if not (a <= hot <= b and c <= cold <= d and 60 <= lead <= 120 and 0 <= recovery <= 100
+        # Either wall can be the hotter one.
+        if not (a <= max(hot, cold) <= b and c <= min(hot, cold) <= d and 60 <= lead <= 120 and 0 <= recovery <= 100
                 and 0 <= load <= 100 and 10 <= push <= 300 and film > 0):
             raise ValueError("Outside driven engine limits")
         return tuple(s.Rational(mp.nstr(v, 15)) for v in opening(

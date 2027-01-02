@@ -169,6 +169,51 @@ theorem wheel_turn {before after work room v₀ v₁ friction electric coil : K}
 heat of the coil add up to what the generator takes from the shaft. -/
 theorem generator_split (grip s : K) : grip*(s*(1-s)) + grip*(s*s) = grip*s := by grind
 
+/-- A kick is an impulse j. It adds j/i to the speed of a wheel of inertia i, and
+twice its energy i w² grows by 2 j w + j²/i, so a heavy wheel gains less at rest. -/
+theorem kick_energy {i w j : K} (wheel : i ≠ 0) :
+    i*(w + j/i)^2 - i*w^2 = 2*j*w + j^2/i := by grind
+
+/-- A pad or a bulb goes towards the temperature e by a factor a in one step and b in
+the next. That is the same as one step by a b, so the steps of a picture do not matter. -/
+theorem relaxation (e t a b : K) :
+    e + ((e + (t-e)*a) - e)*b = e + (t-e)*(a*b) := by grind
+
+/-- From du = T ds − p dv: the enthalpy u + p v goes with the heat and v dp. -/
+theorem enthalpy_rate {u t ds p dv v dp dh : K} (energy : u = t*ds - p*dv)
+    (rule : dh = u + p*dv + v*dp) : dh = t*ds + v*dp := by grind
+
+/-- The Helmholtz energy u − T s falls by the work at a constant temperature. -/
+theorem helmholtz_rate {u t ds p dv s dt df : K} (energy : u = t*ds - p*dv)
+    (rule : df = u - t*ds - s*dt) : df = -(s*dt) - p*dv := by grind
+
+/-- The Gibbs energy u + p v − T s depends on the temperature and the pressure. -/
+theorem gibbs_rate {u t ds p dv v dp s dt dg : K} (energy : u = t*ds - p*dv)
+    (rule : dg = u + p*dv + v*dp - t*ds - s*dt) : dg = -(s*dt) + v*dp := by grind
+
+/-- Over a steady turn all the heat from the hot wall leaves as electricity, as heat of
+friction and of the coil, or at the cold wall. -/
+theorem turn_heat {heat rejected work friction electric coil : K}
+    (air : heat - rejected = work) (wheel : work = friction + electric + coil) :
+    heat = electric + (friction + coil) + rejected := by grind
+
+/-- Light of a power p thins out as 1/r². With k² times the power the same picture is k
+times as large. -/
+theorem glare_scale {p r k : K} (far : r ≠ 0) (size : k ≠ 0) :
+    (k^2*p)/(k*r)^2 = p/r^2 := by grind
+
+/-- Backwards, a displacer that leads by φ trails by φ: a slider is even in the angle. -/
+theorem displacer_backwards (travel : K → K) (even : ∀ x, travel (-x) = travel x) (θ φ : K) :
+    travel (-θ + φ) = travel (θ - φ) := by
+  rw [show -θ + φ = -(θ - φ) by grind, even]
+
+/-- With the hot space at the power piston the leak is on its side, and the energies add
+up as before. -/
+theorem driven_energy_near {uh uc um qh qc p dvh dvc f a b leak : K}
+    (hot : uh = qh + f*a - leak - p*dvh) (cold : uc = qc - f*b - p*dvc)
+    (matrix : um = -(f*(a-b))) :
+    uh + uc + um = qh + qc - p*(dvh+dvc) - leak := by grind
+
 section Ordered
 variable [LE K] [LT K] [Std.LawfulOrderLT K] [Std.IsLinearOrder K] [OrderedRing K]
 
@@ -177,6 +222,14 @@ theorem generator_quarter {grip s : K} (positive : 0 ≤ grip) :
     4*(grip*(s*(1-s))) ≤ grip := by
   have square := OrderedRing.sq_nonneg (a := 2*s-1)
   have := OrderedRing.mul_nonneg positive square
+  grind
+
+/-- Friction and the coil give the room heat, so its entropy does not fall. Here
+`inverse` is one over the temperature of the room. -/
+theorem lost_entropy {friction coil inverse : K} (one : 0 ≤ friction) (two : 0 ≤ coil)
+    (positive : 0 < inverse) : 0 ≤ (friction+coil)*inverse := by
+  have first := OrderedRing.mul_nonneg one (show 0 ≤ inverse by grind)
+  have second := OrderedRing.mul_nonneg two (show 0 ≤ inverse by grind)
   grind
 
 /-- On the branch of the equations for either direction the same drive sets the

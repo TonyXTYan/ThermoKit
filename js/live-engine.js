@@ -23,8 +23,7 @@ export const isSwapped = p => !!keys[p.drive] && p[keys[p.drive][1]]>p[keys[p.dr
 export const rolesOf = p => { const [hot,cold,...more] = keys[p.drive]; return isSwapped(p) ? [cold,hot,...more] : keys[p.drive]; };
 export function engineOf(p) {
   const [hot,cold,inertia,unit] = rolesOf(p);
-  const engine = prepare(p.drive,{ hot:p[hot], cold:p[cold], inertia:p[inertia]*unit, lead:p.lead, recovery:p.regeneration, load:p.load });
-  if (isSwapped(p) && !engine.rig.alpha) engine.rig = { ...engine.rig, near:true };
+  const engine = prepare(p.drive,{ hot:p[hot], cold:p[cold], inertia:p[inertia]*unit, lead:p.lead, recovery:p.regeneration, load:p.load, near:isSwapped(p) });
   engine.set.hotFilm = engine.set.film*p.hotFilm/100;
   engine.set.coldFilm = engine.set.film*p.coldFilm/100;
   engine.set.friction *= p.friction/100;
@@ -609,7 +608,7 @@ export class LiveEngine {
     const { rpm } = this.bulb;
     this.bulb = { T:ambient, melted:0 };
     this.set(this.params,[]);
-    const { from, past, y } = this.#here(), was = y[col.kinetic], now = this.#speed(y)*60/turn;
+    const { from, past, y } = this.#here(), was = y[col.kinetic], now = this.#speed(y); // rpm
     if (this.loose || this.standing || !(rpm<now)) return;
     y[col.kinetic] *= (rpm/now)**2;
     this.#jump(from,y,was);

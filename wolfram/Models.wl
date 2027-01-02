@@ -218,9 +218,10 @@ drivenRates[{iv_,vh_,vc_,dh_,dc_,ah_,ac_}, {uh_,uc_,mh_,mc_,warm_,cool_,wheel_}]
   th = uh icv mh^-1.; tc = uc icv mc^-1.;
   slow = (half wheel^-1.)^.5; (* time for a radian *)
   work = p (dh+dc); heat = film slow ah (hot-th); lost = leak slow excess;
+  paid = If[swapped, film slow ac (cold-tc), heat]; (* from the hotter wall *)
   If[toHot, atHot = all tc+eps warm; atCold = tc; entry = cool-tc,
     atHot = th; atCold = all th+eps cool; entry = warm-th];
-  a = heat-p dh; b = film slow ac (cold-tc)-p dc-cpd lost If[out, tc, cold];
+  a = heat-p dh; b = film slow ac (cold-tc)-p dc-cpd lost If[out, tc, coolest];
   (* Keep uh vc = uc vh. The flow here carries the enthalpy of one kelvin. *)
   flow = (b vh+uc dh-a vc-uh dc) (atHot vc+atCold vh)^-1.;
   (* Moments of the heat equation of the matrix with 1 and with 2 x - 1. *)
@@ -254,12 +255,12 @@ drivenStep[] := (
   Do[
     k = Append[k,drivenRates[stages[[places[[i]]]],
       Prepend[w tableau[[i]],1.].Prepend[k[[uses[[i]]]],state]]];
-    q = Append[q,{work,heat}];
+    q = Append[q,{work,paid}];
     If[i == 8, centre = margins[]],
     {i,10}];
   f = w tableau[[11]];
   next = state+f.k[[uses[[11]]]]; gain = f.q[[uses[[11]]]];
-  last = drivenRates[stages[[4]],next]; q2 = {work,heat}; after = margins[]);
+  last = drivenRates[stages[[4]],next]; q2 = {work,paid}; after = margins[]);
 (* The cubic curve through both ends of the step, and the margins on it. *)
 cubic[z_] := (f = 1.-z;
   {f f (1.+2. z),z z (1.+2. f),z f f w,-z z f w}.{state,next,k1,last});
@@ -283,13 +284,15 @@ drivenEngine[id_,settings_] := Block[{$IterationLimit=10^7,
    coldEnds, far, span, ahead, behind, rr, long1, long2, arm1, arm2, inward, half, pace,
    rub, drag, charge, store, tripled, icv=1/717.5, icp=1/1004.5, cpd=1004.5,
    toHot=True, out=False, sn, cs, ax, a, b, f, dh, dc, vh, vc, top, areas,
-   p, excess, th, tc, slow, work, heat, lost, atHot, atCold, entry, flow, back,
+   p, excess, th, tc, slow, work, heat, paid, swapped, coolest, lost, atHot, atCold, entry, flow, back,
    tilt, speed, at, stages, k, q, next, gain, last, after, lo, hi, flo, fhi, mid,
    t=0., goal, w, state, totals={0.,0.}, k1, q1, q2, before, centre, short, again, turned,
    whole, extra, slope, fall},
   {hot,cold,lead,eps,load,push,film} = N[settings {1,1,Degree,1/100,1/100,Pi/30,1}];
   {unit,crank,rod1,rod2,bore,pin,hotDead,head,rest,outside,leak,inertia,rated,friction,grip} =
     N[drivenParts[id]];
+  (* With the first wall the colder one the engine turns the other way. *)
+  swapped = hot < cold; coolest = Min[hot,cold]; If[swapped, lead = -lead];
   all = 1.-eps; inward = -outside;
   end = N[Pi] (bore unit)^2; disc = unit end; side = 2./(bore unit);
   b = N[Pi] (pin unit)^2; neck = unit b; neckSide = 2./(pin unit);
@@ -307,7 +310,7 @@ drivenEngine[id_,settings_] := Block[{$IterationLimit=10^7,
     charge a/(a+b), charge b/(a+b), hot, cold, half push^2};
   (* Either piece tells which way the air starts. *)
   drivenRates[at,state]; {toHot,out} = {flow > 0, !closed && excess > 0};
-  k1 = drivenRates[at,state]; q1 = {work,heat}; before = margins[]; short = 1;
+  k1 = drivenRates[at,state]; q1 = {work,paid}; before = margins[]; short = 1;
   Catch[
     Do[
       goal = N[2 Pi j/drivenPanels];
@@ -342,7 +345,7 @@ drivenEngine[id_,settings_] := Block[{$IterationLimit=10^7,
             If[Abs[flo-fhi] > Abs[fhi]/2, mid = mid flo/(flo-fhi)];
             state = cubic[1.+mid]; extra = mid w; t = t+w+extra;
             If[turned == 1, toHot = !toHot, out = !out];
-            at = drivenSpaces[t]; k1 = drivenRates[at,state]; q1 = {work,heat};
+            at = drivenSpaces[t]; k1 = drivenRates[at,state]; q1 = {work,paid};
             totals = totals+gain+extra (q1+q2)/2; before = margins[]]];
       If[state[[7]] < 1.44 half, Throw[$Failed]],
       {j,2 drivenPanels}];

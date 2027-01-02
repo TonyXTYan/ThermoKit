@@ -65,6 +65,21 @@ zero["Driven engine, slope of the regenerator", With[{half=3 (cool-t)},
   Integrate[half (2 z-1)^2+(warm-cool) (2 z-1),{z,0,1}]+(t-cool)]];
 (* A coil with the share s of the resistance. *)
 zero["Generator at a matched load", 1/4-s (1-s)-(s-1/2)^2];
+(* A kick j on a wheel of inertia i, and a pad or a bulb on its way to a temperature. *)
+zero["Energy of a kick", i (w+j/i)^2/2-i w^2/2-j w-j^2/(2 i)];
+zero["Approach to a temperature", With[{warm=e0+(t0-e0) Exp[-x/u]}, u D[warm,x]-(e0-warm)]];
+(* Ideal air per kilogram: both free energies give back the entropy, and the volume or
+   the pressure. *)
+With[{s0=cp Log[t/t0]-r Log[p/p0]},
+  zero["Entropy from the Gibbs energy", D[cp t-t s0,t]+s0];
+  zero["Volume from the Gibbs energy", D[cp t-t s0,p]-r t/p]];
+With[{s0=cp Log[t/t0]-r Log[r t/(v p0)]},
+  zero["Entropy from the Helmholtz energy", D[(cp-r) t-t s0,t]+s0];
+  zero["Pressure from the Helmholtz energy", D[(cp-r) t-t s0,v]+r t/v]];
+zero["Glare keeps its shape", (k^2 p)/(k r)^2-p/r^2];
+(* The displacer of an engine that turns backwards trails by its lead. *)
+With[{travel=Function[x0,c0-c0 Cos[x0]-(l0^2-c0^2 Sin[x0]^2)^(1/2)]},
+  zero["Displacer backwards", travel[-x+u]-travel[x-u]]];
 zero["Brayton ideal work", (cp t k+q) (1-1/k)-cp t (k-1)-q (1-1/k)];
 Do[
   out = ThermoKit`LabResult[8,{fuel,lambda}];
@@ -199,6 +214,6 @@ Do[
     And @@ MapThread[Abs[#1-#2] <= tol Max[1,Abs[#2]] &, {result,reference}]];
   tested++,
   {row,cases}];
-check["All checks completed", proofs == 64 && tested == Length[cases]];
+check["All checks completed", proofs == 72 && tested == Length[cases]];
 Print[proofs, " identities, ", tested, " reference cases, ", failures, " failures"];
 Quit[If[failures == 0, 0, 1]];
