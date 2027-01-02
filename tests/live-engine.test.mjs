@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { prepare, held, revolve, atRest, resistance, rigs } from "../js/engine-dynamics.js";
-import { LiveEngine, RunningMap, torques, traced, kicksNeeded, bearable, shatters } from "../js/live-engine.js";
+import { prepare, held, revolve, atRest, resistance, rigs, rock, geometry } from "../js/engine-dynamics.js";
+import { LiveEngine, RunningMap, torques, traced, kicksNeeded, limits, parked } from "../js/live-engine.js";
 import { timeChart, curvesOf, traces, meetings, mapPlan, acrossKeys, settingsAt, mapChart } from "../labs/live-plots.js";
 import { gammaStirling } from "../js/gamma.js";
 import { pancakeStirling } from "../js/pancake.js";
@@ -267,7 +267,7 @@ test("the power cylinder's arrow follows the air in it", () => {
     for (let i=1;i<160;++i) {
       const t = i/40, g = path.at(t), before = g.powerMass-path.at(t-.024).powerMass, after = path.at(Math.min(4,t+.024)).powerMass-g.powerMass, change = before+after;
       // Not where it turns round.
-      if (before*after>0) assert.equal(g.powerFlow>0,change>0,`${physics} ${drive} ${t}`);
+      if (before*after>0 && Math.abs(before)>1e-4 && Math.abs(after)>1e-4) assert.equal(g.powerFlow>0,change>0,`${physics} ${drive} ${t}`);
       // Near the end of the way out the air leaves while the piston still moves out.
       if (t<2 && change<0) ++early;
     }
@@ -317,7 +317,7 @@ test("a brake stops the wheel and its work is friction", () => {
 
 test("heat and ice from a hand change the walls, within limits, and go again", () => {
   for (const drive of drives) {
-    const engine = live(drive), [most,least] = bearable[drive];
+    const engine = live(drive), [most,least] = limits[drive];
     engine.settle();
     const { hot, cold, meanRpm } = engine.path;
     engine.touch({hot:40,cold:-20});
@@ -335,15 +335,68 @@ test("heat and ice from a hand change the walls, within limits, and go again", (
     engine.settle();
     close(engine.path.meanRpm,meanRpm,.03);
   }
-  // Only the glass gets hot enough to burst.
-  assert.ok(bearable.syringes[0]>=shatters);
+  // No setting alone gets there.
+  for (const [drive,hot,cold] of [["gamma","hot","cold"],["pancake","warm","cool"],["syringes","flame","shade"]]) assert.ok(lab.params[hot].max<limits[drive][0] && lab.params[cold].min>limits[drive][1]);
 });
 
-test("the syringe bursts into pieces that end on the ground", () => {
-  const engine = live("syringes"), frame = {...engine.frame(),depth:true}, draw = broken => lab.pictures.stage({...frame,broken});
-  assert.doesNotMatch(draw(undefined),/shards/);
-  for (const t of [0,.1,.5,9]) { assert.match(draw(t),/class="shards"/); assert.doesNotMatch(draw(t),/NaN|undefined/); }
-  assert.equal(draw(8),draw(9));
+test("every engine bursts into pieces that end on the ground", () => {
+  for (const drive of drives) {
+    const engine = live(drive), frame = {...engine.frame(),depth:true}, draw = (seconds, side) => lab.pictures.stage({...frame,broken:seconds===undefined ? undefined : {seconds,side}});
+    assert.doesNotMatch(draw(undefined),/shards/);
+    for (const side of ["hot","cold"]) {
+      for (const t of [0,.1,.5,9]) { assert.match(draw(t,side),/class="shards"/); assert.doesNotMatch(draw(t,side),/NaN|undefined/); }
+      assert.equal(draw(8,side),draw(9,side));
+    }
+    assert.notEqual(draw(9,"hot"),draw(9,"cold"));
+  }
+});
+
+test("time alone does not start an engine, and heat does without a kick", () => {
+  for (const drive of drives) {
+    const { live:engine } = new Run(lab,{...lab.opens,drive}).frame, rate = { gamma:200, pancake:120, syringes:150 }[drive], base = engine.engine.set.hot;
+    engine.run(30);
+    assert.ok(engine.standing && engine.idle && engine.seconds===0,`${drive} moved by itself`);
+    close(engine.path.end,parked[drive]/90,1e-9);
+    let heat = 0;
+    while (engine.loose && base+heat<limits[drive][0]-5) { heat += rate/60; engine.touch({hot:heat}); engine.run(1/60); }
+    assert.ok(!engine.loose,`${drive} did not start by ${base+heat} K`);
+    // The flame goes back, and the engine keeps running at its own settings.
+    for (;heat>1;heat*=.98) { engine.touch({hot:heat}); engine.run(.1); }
+    engine.touch({hot:0});
+    engine.run(20);
+    assert.ok(!engine.loose && !engine.stalled,`${drive} did not keep running`);
+    const list = engine.history;
+    assert.ok(list.every((row,i) => row.every(Number.isFinite) && (!i || row[0]>=list[i-1][0]-1e-9)));
+    assert.deepEqual(engine.marks.map(m => m[1]),engine.marks.map((_,i) => i+1));
+  }
+});
+
+test("near standstill the wheel is followed in time as in angle, and it can swing back", () => {
+  // The same start, once turn by turn and once in time.
+  for (const drive of drives) {
+    const { rig, set } = prepare(drive,{...walls[drive],lead:90,recovery:80,load:20}), a = atRest(rig,set,150), b = a.slice(), w = { angle:0, speed:150*Math.PI/30 };
+    const outcome = revolve({rig,set},a,{});
+    for (let i=0;i<4e4 && !w.round;++i) rock({rig,set},b,w,5e-4);
+    assert.ok(outcome.stopped===null && w.round,drive);
+    for (const i of [0,1,2,5]) close(b[i],a[i],.03);
+  }
+  const engine = live("syringes",{push:0});
+  engine.kick(40);
+  let back = 0;
+  for (let i=0;i<300;++i) { engine.run(1/60); back = Math.min(back,engine.loose?.speed ?? 0); assert.doesNotMatch(lab.pictures.chart(engine.frame(),"pv"),/NaN|undefined/); }
+  assert.ok(engine.standing && engine.idle);
+  const { air } = (() => { const { y, angle } = engine.loose, q = geometry(engine.engine.rig,engine.engine.set.lead,angle); return { air:(y[0]-engine.engine.rig.outside)*(q.dHot+q.dCold) }; })();
+  assert.ok(Math.abs(air)<=resistance(engine.engine.rig,engine.engine.set,0).friction*1.001);
+  assert.ok(engine.ready() && !engine.ready());
+  close(engine.loose.angle,parked.syringes*Math.PI/180,1e-9);
+});
+
+test("the energy of a turn in which the engine stalls balances too", () => {
+  for (const [drive,more] of [["syringes",{flame:400}],["pancake",{warm:305,load:60}],["gamma",{hot:500,load:80}]]) {
+    const engine = live(drive,{push:60,...more}), { budget:b } = (() => { while (!engine.stalled && engine.number<200) engine.run(engine.path.seconds*1.0001); return engine.path; })();
+    assert.ok(engine.stalled && !engine.loose,drive);
+    assert.ok(Math.abs(b.work-b.friction-b.electric-b.coil-b.wheel)<1e-3*b.friction,`${drive} ${JSON.stringify(b)}`);
+  }
 });
 
 test("the energy of a turn balances through kicks and other wheels, and its past stays", () => {

@@ -30,7 +30,7 @@ import { annotate, labelModes, labelSet, labelsAtFirst, frameOf } from "./annota
 import { explain } from "./help.js";
 import { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } from "./keep.js";
 import { kickArrow, brakePad } from "./running-gear.js";
-import { RunningMap, settingKeys, flick, kicksNeeded, shatters } from "../js/live-engine.js";
+import { RunningMap, settingKeys, flick, kicksNeeded, limits } from "../js/live-engine.js";
 import { acrossKeys, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } from "./live-plots.js";
 
 const $ = selector => document.querySelector(selector);
@@ -383,7 +383,7 @@ function controls() {
     const field = p.kind === "choice" ?
       `<select id="${key}">${p.options.map(([v, title]) => `<option value="${v}">${title}</option>`).join("")}</select>` :
       `<input id="${key}" type="range" min="${p.min}" max="${p.max}" step="${p.step}">`;
-    const held = { friction:["brake-on","Brake","Hold to press a pad on the wheel"], hotFilm:["flame-on","Add heat","Hold to heat the hot side further. Careful with glass"], coldFilm:["ice-on","Remove heat","Hold to chill the cold side further"] }[key];
+    const held = { friction:["brake-on","Brake","Hold to press a pad on the wheel"], hotFilm:["flame-on","Add heat","Hold to heat the hot side further. Careful with glass"], coldFilm:["ice-on","Remove heat","Hold to chill the cold side further. Careful with glass"] }[key];
     const kick = key === "push" ? `<button id="kick" type="button" title="Flick the wheel, which adds 60 rpm at any time">Kick</button>`
       : held && demo.name === "stirling" ? `<button id="${held[0]}" type="button" data-hold title="${held[2]}">${held[1]}</button>` : "";
     return `<div class="control" id="${key}-control"${demo.name === "stirling" ? ` data-help="${key}"` : ""}><div><label for="${key}">${p.label}</label><output for="${key}"></output></div>${kick ? `<div class="with-button">${field}${kick}</div>` : field}</div>`;
@@ -568,7 +568,8 @@ function change(settings) {
     return;
   }
   if (["dim", "model", "a", "b", "colour"].some(k => k in settings)) syncModel();
-  run.seek(t);
+  // A running engine knows where it is. Another starting push begins its run again.
+  run.seek(run.frame.live ? run.frame.live.t : t);
   sync();
   render();
 }
@@ -632,8 +633,8 @@ function details({ kind, path, other, gas: state, leg }) {
       return;
     }
     if (path.real) {
-      const { live } = run.frame, stopped = live.stalled && run.t >= path.end;
-      $("#caption").textContent = stopped ? "Standing still. Kick the wheel to start it" : upper(kind) + " · " + ["0–90°","90–180°","180–270°","270–360°"][leg];
+      const { live } = run.frame, stopped = live.standing;
+      $("#caption").textContent = stopped ? "Standing still" : upper(kind) + " · " + ["0–90°","90–180°","180–270°","270–360°"][leg];
       $("#compare").innerHTML = systemSummary(demo, run.frame);
       $("#legend").innerHTML = plot === "flywheel" ? shown.map(name => `<span data-curve="${name}"><i style="border-color:var(${traces[name][2]})"></i>${traces[name][0]}<small></small></span>`).join("") : plot === "torque" ? key("","Air")+key("alternate","Friction and generator")
         : plot === "map" ? key("area","Starts and runs: brighter is faster")+key("sample","Only keeps running")+key("stops","Stops") : key("","Expansion")+key("cold","Compression")+"Dashed: ideal";
@@ -1022,7 +1023,7 @@ $("#physics").onclick = event => {
 };
 // One button by the picture stops a turning wheel and kicks one that stands. The
 // one beside the slider kicks at any time.
-const standing = live => live.stalled && run.t >= live.path.end;
+const standing = live => live.standing;
 // Seconds since the wheel came to a stop, or nothing while it turns.
 let stoodSince = null;
 function stoodFor(live) {
@@ -1035,9 +1036,9 @@ const kickTime = 1100, landing = 300;
 let kicked = null;
 // The buttons that work for as long as they are held: a brake, a flame and ice. A tap
 // counts as a quarter of a second. The walls go back to their settings afterwards.
-const holding = new Map(), rates = { gamma:[300,60], pancake:[60,40], syringes:[240,60] }; // K a second
+const holding = new Map(), rates = { gamma:[200,60], pancake:[120,50], syringes:[150,60] }; // K a second
 let broken = null;
-const brokenFor = live => broken?.live === live ? (reduced.matches ? 9 : (performance.now()-broken.at)/1000) : undefined;
+const brokenFor = live => broken?.live === live ? { side:broken.side, seconds:reduced.matches ? 9 : (performance.now()-broken.at)/1000 } : undefined;
 function useHands(elapsed, now) {
   const { live } = run.frame;
   if (!live) return holding.clear();
@@ -1054,8 +1055,9 @@ function useHands(elapsed, now) {
   hands.hot = Math.min(hands.hot,live.heat.hot+1);
   hands.cold = Math.max(hands.cold,live.heat.cold-1);
   if (changed) run.seek(live.t);
-  if (run.params.drive === "syringes" && live.engine.set.hot >= shatters && !gone) {
-    broken = { live, at:now };
+  const [most,least] = limits[run.params.drive], side = live.engine.set.hot >= most ? "hot" : live.engine.set.cold <= least ? "cold" : null;
+  if (side && !gone) {
+    broken = { live, at:now, side };
     holding.clear();
     live.stop();
     run.seek(live.t);
@@ -1063,16 +1065,25 @@ function useHands(elapsed, now) {
     playback();
     return true;
   }
-  return changed || brokenFor(live) < 2.5;
+  return changed || brokenFor(live)?.seconds < 2.5;
 }
 const hands = { live:null, hot:0, cold:0 };
+function hold(button) {
+  const { live } = run.frame;
+  holding.set(button.id,{ began:performance.now() });
+  if (!live || broken?.live === live) return;
+  // To start an engine with heat, turn its crank to just past dead centre first.
+  if (button.id === "flame-on" && live.ready()) run.seek(live.t);
+  playing = true;
+  playback();
+}
 const release = id => { const it = holding.get(id); if (it && !it.ends) it.ends = Math.max(performance.now(),it.began+250); };
 $("#controls").addEventListener("pointerdown",event => {
   const button = event.target.closest("[data-hold]");
   if (!button || event.button) return;
   hideTip();
   button.setPointerCapture(event.pointerId);
-  holding.set(button.id,{ began:performance.now() });
+  hold(button);
 });
 for (const name of ["pointerup","pointercancel","lostpointercapture"]) $("#controls").addEventListener(name,event => { if (event.target.id) release(event.target.id); });
 $("#controls").addEventListener("contextmenu",event => { if (event.target.closest("[data-hold]")) event.preventDefault(); });
@@ -1080,7 +1091,7 @@ $("#controls").addEventListener("keydown",event => {
   const button = event.target.closest("[data-hold]");
   if (!button || ![" ","Enter"].includes(event.key)) return;
   event.preventDefault();
-  if (!holding.has(button.id) || holding.get(button.id).ends) holding.set(button.id,{ began:performance.now() });
+  if (!holding.has(button.id) || holding.get(button.id).ends) hold(button);
 });
 $("#controls").addEventListener("keyup",event => release(event.target.id));
 $("#controls").addEventListener("focusout",event => release(event.target.id));
@@ -1093,7 +1104,7 @@ function kickWheel() {
     Object.assign(hands,{ hot:0, cold:0 });
     live.push();
     run.seek(live.t);
-    playing = !live.stalled;
+    playing = true;
     playback();
     return render();
   }
@@ -1105,13 +1116,14 @@ function kickWheel() {
   render();
 }
 // What to do with an engine that stands: how many kicks it takes, if any will do.
+const part = () => broken.side+" "+{ syringes:"syringe", pancake:"plate", gamma:broken.side === "hot" ? "end" : "cylinder" }[run.params.drive];
 let hinted = { key:"", words:"" }, unhinted = false;
 function kickWords() {
-  if (broken?.live === run.frame.live) return "The hot syringe shattered at 1000 °C. Fit a new one.";
+  if (broken?.live === run.frame.live) return `The ${part()} shattered at ${limits[run.params.drive][broken.side === "hot" ? 0 : 1]} K. Fit a new one.`;
   const p = run.params, key = JSON.stringify(p);
   if (hinted.key !== key) {
     const count = kicksNeeded(p,run.frame.live.ideal);
-    hinted = { key, words:count === 1 ? "Press Kick to start the engine." : count === 2 ? "Press Kick twice, quickly, to start the engine." : count === 3 ? "Press Kick three times, quickly, to start the engine."
+    hinted = { key, words:count === 1 ? "Press Kick, or hold Add heat, to start the engine." : count === 2 ? "Press Kick twice, quickly, or hold Add heat, to start the engine." : count === 3 ? "Press Kick three times, quickly, or hold Add heat, to start the engine."
       : "It will not keep running like this. Try more heat or less load." };
   }
   return hinted.words;
@@ -1119,7 +1131,7 @@ function kickWords() {
 function wheelButton() {
   const { live } = run.frame, hint = $("#kick-hint");
   if (!live) return;
-  const still = standing(live), stood = stoodFor(live), name = broken?.live === live ? "New syringe" : "Kick";
+  const still = standing(live), stood = stoodFor(live), name = broken?.live === live ? "New "+part().split(" ")[1] : "Kick";
   if ($("#push-wheel").textContent !== name) $("#push-wheel").textContent = name;
   $("#stop-wheel").disabled = $("#settle").disabled = still;
   // Wait a moment, so that it does not flash up between two kicks or while a slider moves.
@@ -1143,7 +1155,6 @@ $("#settle").onclick = () => {
   const { live } = run.frame;
   live.settle();
   run.seek(live.t);
-  if (live.stalled) playing = false;
   playback();
   render();
 };
@@ -1239,7 +1250,7 @@ function renderLab() {
     } else {
       const complete = demo === first || demo.propulsion || demo.name === "vortex" ? "Path complete" : "Cycle complete";
       const prefix = fourStroke() ? "Stroke" : cranked(f.path.drive) ? "Quarter" : demo.propulsion || demo.name === "vortex" ? "Stage" : "Leg";
-      $("#leg").textContent = f.live ? f.live.stalled && run.t >= f.path.end ? (f.path.number === 1 && f.path.end < .1 ? "At rest" : "Stopped in turn "+f.path.number) : `Turn ${f.path.number} · ${rpmText(f.gas.rpm)}` : run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${demo.name === "stirling" && f.path.drive !== "pistons" ? rpmText(f.gas.rpm) : upper(f.kind)}`;
+      $("#leg").textContent = f.live ? f.live.standing ? (f.path.number === 1 && !f.path.seconds ? "At rest" : "Stopped in turn "+f.path.number) : `Turn ${f.path.number} · ${rpmText(f.gas.rpm)}` : run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${demo.name === "stirling" && f.path.drive !== "pistons" ? rpmText(f.gas.rpm) : upper(f.kind)}`;
     }
   }
   // Preserve button focus and table text while a stroke is playing.
@@ -1405,7 +1416,7 @@ $("#loop").onclick = () => { loop = !loop; playback(); };
 $("#motion").onclick = () => { motion = !motion; playback(); };
 $("#play").onclick = () => {
   const { live } = run.frame;
-  if (live && standing(live)) return kickWheel();
+  if (live && broken?.live === live) return kickWheel(); // a new part first
   if (run.t === run.end && !live) run.seek(0);
   playing = !playing;
   playback();
@@ -1884,15 +1895,17 @@ function tick(now) {
         changed = refresh(run.frame.gas, distance, traversals, elapsed);
       }
       const touched = useHands(elapsed,now);
+      let resting = false;
       if (touched && !playing) render();
       if (playing && hasPath() && !brush.holding(run)) {
         const previous = run.t;
         const passed = elapsed * paceOf();
         const { live } = run.frame;
         if (live) {
-          if (!kicked?.still || now-kicked.at > landing) live.run(passed);
+          // An engine at rest whose air has settled has nothing new to show.
+          resting = live.idle && !brokenFor(live) && !touched;
+          if (!resting && (!kicked?.still || now-kicked.at > landing)) live.run(passed);
           run.seek(live.t);
-          if (live.stalled && live.t >= live.path.end) playing = false;
         } else if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, passed, loop && demo.name === "stirling"));
         else if (loop && demo.name === "stirling") run.seek((run.t + run.pace * passed) % run.end);
         else run.advance(run.pace * passed);
@@ -1904,7 +1917,8 @@ function tick(now) {
         // labels steady between samples, except for continuous motion.
         const animated = !demo.stats || demo.clock.smooth || demo.name==="mixing" || run.params.speed==="slow";
         const index = t => Math.floor(t/demo.clock.step+1e-9);
-        if (animated || !playing || index(previous)!==index(run.t)) render();
+        if (resting) wheelButton();
+        else if (animated || !playing || index(previous)!==index(run.t)) render();
       } else if (motion && demo === temperature) drawStage(run.frame);
       else if (motion) {
         drawDots();

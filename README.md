@@ -172,7 +172,7 @@ with the default diesel settings. Switching fuels loads example values for
 compression, advance and burn duration.
 
 **Stirling** opens with **Syringes**, as an engine that runs by itself. It stands still
-until you press **Kick** twice, quickly: at these settings it keeps running, but one kick is not enough.
+until you hold **Add heat**, or press **Kick** twice, quickly: at these settings it keeps running, but one kick is not enough.
 Choose **Gamma crank** and **Ideal**, drag the flywheel and watch both rods.
 Select **Motion** and vary the crank lead to compare the strokes. Try
 `#stirling?drive=gamma&physics=ideal&plot=strokes&lead=90`. Select **Speed** and increase
@@ -190,7 +190,8 @@ generator hold the wheel back, so the speed follows and the engine can stop.
 **Time** draws its speed, and any reading that you press, against the time since
 the push, and counts the turns along the top. **Map** shows where it starts, where it only keeps running and where it stops.
 Hold **Brake**, **Add heat** or **Remove heat** beside the settings to press a pad on the wheel,
-heat the hot wall or chill the cold one. Glass can only take so much.
+heat the hot wall or chill the cold one. Enough heat starts the engine without a kick. Too
+much breaks it.
 Try `#stirling?drive=syringes&physics=real&plot=map&view=plot`.
 **Syringes** is the engine that students build from two glass syringes. Try
 `#stirling?drive=syringes&physics=ideal&flame=650`.

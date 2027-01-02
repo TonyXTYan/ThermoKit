@@ -1,5 +1,5 @@
 import { slider } from "./gamma.js";
-import { prepare, atRest, revolve, held, resistance, names, geometry } from "./engine-dynamics.js";
+import { prepare, atRest, revolve, held, resistance, names, geometry, rock, least } from "./engine-dynamics.js";
 
 export const flick = 60; // rpm that a kick adds while the starting push is off
 
@@ -18,6 +18,13 @@ export function engineOf(p) {
   engine.set.hotFilm = engine.set.film*p.hotFilm/100;
   engine.set.coldFilm = engine.set.film*p.coldFilm/100;
   engine.set.friction *= p.friction/100;
+  // The sealed gamma engine has its crankcase at the mean pressure of its air, as such
+  // engines do. Over a whole turn that does no work.
+  if (!engine.rig.outside) {
+    let mean = 0;
+    for (let i=0;i<180;++i) { const q = geometry(engine.rig,p.lead,i*turn/180); mean += engine.set.charge*287/(q.hot/p[hot]+q.cold/p[cold])/180; }
+    engine.rig = { ...engine.rig, outside:mean };
+  }
   return engine;
 }
 
@@ -66,9 +73,12 @@ function pathOf(engine, rows, stopped, number, ideal, kicked) {
 }
 
 // Whether a state can be that of an engine: finite, with air in both spaces.
-// The hottest and the coldest that hands can make the walls, in K.
-export const bearable = { gamma:[2000,120], pancake:[700,120], syringes:[1280,120] };
-export const shatters = 1273; // K, where the glass of a syringe gives up in this lab
+// The hottest and the coldest wall, in K, that each engine stands before it breaks.
+export const limits = { gamma:[1600,200], pancake:[1000,200], syringes:[1000,200] };
+// Where the wheel stands at first: just past dead centre, in degrees. The air has a
+// short lever there, so its pressure can rise before the wheel gives way.
+export const parked = { gamma:7, pancake:5, syringes:2.3 };
+const totals = ["time","gasWork","heatIn","heatOut","rubbed","electric","coil","leaked"].map(name => names.indexOf(name));
 const sound = y => y.every(Number.isFinite) && y[col.P]>0 && y[col.hotAir]>0 && y[col.coldAir]>0;
 
 export const traced = ["seconds","speed","heatIn","heatOut","work","friction","coil","electric","wheel","efficiency"];
@@ -112,7 +122,63 @@ export class LiveEngine {
     this.push();
   }
   get path() { return this.turn.path; }
-  get stalled() { return this.turn.stopped; }
+  // The wheel stands, or will at the end of this turn. One that rocks does neither.
+  get stalled() { return this.loose ? !this.loose.speed : this.turn.stopped; }
+  get standing() { return this.stalled && this.t>=this.path.end; }
+  // Near standstill the wheel can stand, give way and swing back. `loose` is then its
+  // angle and speed with the state of the air, followed in time by `rock`.
+  #loosen(y, angle, speed=0) {
+    this.loose = { y, angle, speed, calm:0, track:[] };
+    this.#show();
+  }
+  // What the plots and the drawing see of it: a turn that has come this far.
+  #show() {
+    const { y, angle, speed } = this.loose, last = Math.max(1,Math.round(angle*n/turn));
+    this.turn = { rows:Array(last+1).fill(y.slice()), path:null, stopped:false, after:y };
+    const path = this.turn.path = pathOf(this.engine,this.turn.rows,speed ? null : 0,this.number,this.reference,this.kicked), at = path.at;
+    path.end = 4*angle/turn;
+    path.meanRpm = path.minRpm = path.maxRpm = Math.abs(speed)*60/turn;
+    path.at = t => ({ ...at(t), rpm:path.meanRpm });
+    this.t = path.end;
+  }
+  #rock(seconds) {
+    const w = this.loose, { y } = w;
+    for (let left=seconds;left>1e-9;) {
+      const was = y.slice(), by = rock(this.engine,y,w,Math.min(left,1/60));
+      left -= by;
+      if (!y.every(Number.isFinite)) { this.push(); return; }
+      const power = name => (y[col[name]]-was[col[name]])/by, { heatIn, electric } = this.path.budget;
+      const work = (y[col.kinetic]-was[col.kinetic])/by+power("rubbed")+power("electric")+power("coil");
+      if (w.speed || was[col.kinetic]) this.past.push([this.before+y[col.time],Math.abs(w.speed)*60/turn,power("heatIn"),power("heatOut"),work,power("rubbed"),power("coil"),power("electric"),work-power("rubbed")-power("coil")-power("electric"),heatIn>0 ? Math.min(1,Math.max(0,electric/heatIn)) : 0]);
+      // Time stands still with the wheel, so that a long rest leaves no gap in the plots.
+      if (!w.speed && !was[col.kinetic]) { y[col.time] = was[col.time]; w.calm = Math.abs(y[col.P]/was[col.P]-1)<1e-7 ? w.calm+1 : 0; } else w.calm = 0;
+      if (w.round) {
+        w.round = false;
+        this.before += y[col.time];
+        this.marks.push([this.before,++this.number]);
+        this.kicked = 0;
+        for (const i of totals) y[i] = 0;
+        if (w.speed>1.5*least) {
+          // It has come round with some speed. From here it goes turn by turn.
+          const start = y;
+          this.previous = this.path;
+          this.loose = null;
+          this.start = Float64Array.from(start);
+          this.#compute();
+          this.t = 0;
+          this.#mark();
+          this.run(left);
+          return;
+        }
+      }
+      if (w.calm>3) break;
+    }
+    this.#show();
+    w.track.push(this.path.at(this.path.end));
+    if (w.track.length>600) w.track.splice(0,100);
+  }
+  // Nothing moves and the air has settled, so there is nothing new to draw.
+  get idle() { return !!this.loose && !this.loose.speed && this.loose.calm>3; }
   get seconds() { return this.before+this.path.at(this.t).seconds; }
   // The turn from sample `from` on, after the samples that are there already.
   #compute(from = 0, past = [], y = Float64Array.from(this.start)) {
@@ -152,29 +218,56 @@ export class LiveEngine {
   push() {
     this.#tune(this.params);
     this.start = atRest(this.engine.rig,this.engine.set,this.params.push);
+    this.loose = null;
     this.number = 1;
     this.before = this.kicked = 0;
     this.whole = this.previous = null;
     this.t = 0;
     this.past = [];
     this.marks = [[0,1]]; // when each turn began
-    this.#compute();
+    if (this.params.push) this.#compute();
+    else this.#park();
     this.#mark();
+  }
+  // A hand turns the crank to where it stands at first, with fresh air in the engine.
+  #park() {
+    const angle = parked[this.params.drive]*turn/360;
+    this.#loosen(atRest(this.engine.rig,this.engine.set,0,angle),angle);
+  }
+  // For heat to start it: the crank goes there from wherever it has come to rest.
+  ready() {
+    if (!this.standing || (this.loose && Math.abs(this.loose.angle-parked[this.params.drive]*turn/360)<1e-9)) return false;
+    this.#leave();
+    this.#park();
+    this.#mark();
+    return true;
+  }
+  // The turn that ends here, if the wheel has moved in it, goes into the record.
+  #leave() {
+    const moved = this.number>1 || this.path.seconds>0;
+    if (!this.loose) this.#record();
+    this.before += this.loose ? this.loose.y[col.time] : this.path.seconds;
+    if (moved) this.marks.push([this.before,++this.number]);
+    this.kicked = this.t = 0;
+    this.loose = null;
   }
   // A flick of the hand that makes the wheel faster by so many revolutions a minute.
   // A wheel that stands is first brought to the start of a turn, as for the push.
   // Meanwhile the air and the regenerator take on the temperatures of the walls.
   kick(rpm = this.params.push || flick) {
-    if (this.stalled && this.t>=this.path.end) {
-      const fresh = this.number===1 && this.path.end<.1;
-      if (!fresh) this.#record();
-      this.before += this.path.seconds;
-      if (!fresh) this.marks.push([this.before,++this.number]);
-      this.kicked = this.t = 0;
+    if (this.standing) {
+      this.#leave();
       this.start = atRest(this.engine.rig,this.engine.set,rpm);
       this.#compute();
       this.#mark();
       return;
+    }
+    if (this.loose) {
+      const was = this.loose.y[col.kinetic];
+      this.loose.speed += rpm*turn/60;
+      this.loose.y[col.kinetic] = this.engine.set.inertia*this.loose.speed**2/2;
+      this.kicked += this.loose.y[col.kinetic]-was;
+      return this.#show();
     }
     const { from, past, y } = this.#here(), { set } = this.engine;
     if (from>=n) { this.#next(); this.t = 0; return this.kick(rpm); }
@@ -187,6 +280,11 @@ export class LiveEngine {
   }
   // A hand on the wheel.
   stop() {
+    if (this.loose) {
+      this.kicked -= this.loose.y[col.kinetic];
+      this.loose.speed = this.loose.y[col.kinetic] = 0;
+      return this.#show();
+    }
     const { from, past, y } = this.#here(), was = y[col.kinetic];
     y[col.kinetic] = 0;
     this.#jump(from,y,was);
@@ -197,10 +295,27 @@ export class LiveEngine {
   // unless it is the push that is new.
   set(params, changed) {
     if (changed.includes("drive") || changed.includes("physics")) return false;
-    const { from, y } = this.#here(), resting = this.stalled && this.t>=this.path.end, speed = this.#speed(y), { inertia } = this.engine.set;
+    const { from, y } = this.#here(), resting = this.standing, speed = this.#speed(y), { inertia } = this.engine.set;
     let { past } = this.#here();
     this.#tune(params);
     if (changed.includes("push")) { this.push(); return true; }
+    if (this.loose) {
+      const { y, angle, speed } = this.loose;
+      if (resting && (this.number===1 && !this.path.seconds)) {
+        // It has not moved yet, so it starts with these settings. What hands do counts on top.
+        if (changed.length) { this.#park(); this.#mark(); return true; }
+      } else if (changed.includes("lead")) {
+        // The cranks turn on the shaft. The air keeps its mass and its temperatures.
+        const old = this.path.at(this.path.end), air = y[col.hotAir]+y[col.coldAir], q = geometry(this.engine.rig,this.engine.set.lead,angle);
+        y[col.P] = 287*air/(q.hot/old.hotT+q.cold/old.coldT);
+        y[col.hotAir] = y[col.P]*q.hot/(287*old.hotT);
+        y[col.coldAir] = air-y[col.hotAir];
+      }
+      y[col.kinetic] = this.engine.set.inertia*speed**2/2;
+      this.loose.calm = 0;
+      this.#show();
+      return true;
+    }
     if (changed.includes("lead")) { this.#turnCranks(resting,y[col.kinetic]); this.#mark(); return true; }
     if (from>=n) return true;
     // Another wheel takes over at the same speed.
@@ -224,7 +339,7 @@ export class LiveEngine {
   // its start, since its earlier part belongs to the old lead.
   // A flame or ice held to a wall, and a pad on the rim. The engine goes on from there.
   touch({ hot=this.heat.hot, cold=this.heat.cold, braked=this.braked }) {
-    const [most,least] = bearable[this.params.drive], [hotKey,coldKey] = keys[this.params.drive];
+    const [most,least] = limits[this.params.drive], [hotKey,coldKey] = keys[this.params.drive];
     hot = Math.round(Math.min(most-this.params[hotKey],Math.max(0,hot)));
     cold = Math.round(Math.max(least-this.params[coldKey],Math.min(0,cold)));
     if (hot===this.heat.hot && cold===this.heat.cold && braked===this.braked) return false;
@@ -285,7 +400,8 @@ export class LiveEngine {
   }
   // The columns of `traced` since the push, up to now.
   get history() {
-    const last = this.turn.rows.length-1, now = Math.min(last,Math.round(this.t*n/4)), still = this.stalled && this.t>=this.path.end;
+    if (this.loose) return [...this.past,[this.before+this.loose.y[col.time],Math.abs(this.loose.speed)*60/turn,...(this.loose.speed ? this.past.at(-1)?.slice(2) ?? traced.slice(2).map(() => 0) : traced.slice(2).map(() => 0))]];
+    const last = this.turn.rows.length-1, now = Math.min(last,Math.round(this.t*n/4)), still = this.standing;
     const list = [...this.past,...this.#through(still ? last : now)];
     if (still) list.push([list.at(-1)[0],...traced.slice(1).map(() => 0)]);
     return list;
@@ -293,6 +409,10 @@ export class LiveEngine {
   // A change starts a new curve. The piston draws it until it has been round once.
   #mark() { this.changed = { number:this.number, t:this.t }; }
   trace() {
+    if (this.loose) {
+      const { track } = this.loose, last = track.length-1;
+      return last>0 && this.loose.calm<=3 ? [{ path:{ at:t => track[Math.round(last*t/4)] }, from:0, to:4 }] : null;
+    }
     const { number, t } = this.changed, turns = this.number-number;
     if (this.stalled ? turns>1 : turns>1 || (turns===1 && this.t>=t)) return null;
     if (!turns) return [{ path:this.path, from:Math.min(t,this.t), to:this.t }];
@@ -300,6 +420,7 @@ export class LiveEngine {
   }
   // So many seconds of the engine's own time.
   run(seconds) {
+    if (this.loose) return this.#rock(seconds);
     for (let i=0;i<80;++i) {
       const now = this.path.at(this.t).seconds, left = this.path.seconds-now;
       if (seconds<left) {
@@ -309,8 +430,15 @@ export class LiveEngine {
         this.t = (low+high)/2;
         return;
       }
-      if (this.stalled) { this.t = this.path.end; return; }
       seconds -= left;
+      if (this.stalled) {
+        // The wheel has come to a stop there. Now the air may push it on or back.
+        const { rows } = this.turn, y = Float64Array.from(rows.at(-1)), angle = this.path.end*turn/4;
+        this.#record();
+        y[col.kinetic] = 0;
+        this.#loosen(y,angle);
+        return this.#rock(seconds);
+      }
       this.#next();
       this.t = 0;
     }
@@ -318,21 +446,21 @@ export class LiveEngine {
   // On to the speed that it keeps, or to where it stops.
   settle(most=4000) {
     let steady = 0; // turns in a row
-    for (let i=0;i<most && !this.stalled;++i) {
+    for (let i=0;i<most && !this.stalled && !this.loose;++i) {
       const before = this.path.meanRpm;
       this.#next();
       steady = Math.abs(this.path.meanRpm-before)<4e-6*before ? steady+1 : 0;
       if (steady>12) break;
     }
     this.changed = { number:-1, t:0 };
-    this.t = this.stalled ? this.path.end : 0;
+    this.t = this.loose || this.stalled ? this.path.end : 0;
   }
   // An engine that never left rest has no turn to be a part of.
-  seek(t) { this.t = this.stalled && this.path.end<.1 ? this.path.end : Math.min(t,this.path.end); }
+  seek(t) { this.t = this.loose ? this.path.end : Math.min(t,this.path.end); }
   advance(by) { this.seek(this.t+by); }
   frame() {
     const leg = Math.min(3,Math.floor(this.t));
-    return { path:this.path, gas:this.path.at(this.t), t:this.t, leg, kind:this.path.kinds[leg], live:this, whole:this.stalled ? this.whole : null, trace:this.trace() };
+    return { path:this.path, gas:this.path.at(this.t), t:this.t, leg, kind:this.path.kinds[leg], live:this, whole:this.stalled || this.loose ? this.whole : null, trace:this.trace() };
   }
 }
 
@@ -361,12 +489,12 @@ export function kicksNeeded(p, makeIdeal) {
     // Long enough to tell a wheel that runs down from one that settles.
     const turns = live.number+400;
     let before = 0, same = 0;
-    while (!live.stalled && live.number<turns && same<12) {
+    while (!live.loose && !live.stalled && live.number<turns && same<12) {
       live.run(live.path.seconds);
       same = Math.abs(live.path.meanRpm-before)<4e-4*before ? same+1 : 0;
       before = live.path.meanRpm;
     }
-    if (!live.stalled) return count;
+    if (!live.loose && !live.stalled) return count;
   }
   return 0;
 }

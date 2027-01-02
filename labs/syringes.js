@@ -2,6 +2,7 @@ import { scene, rpmText, circle, isoPitch, repeat, ink, soft, paper, wall, hot, 
 import { syringes, syringeLimits } from "../js/syringes.js";
 import { runningGear, callout, stageOf } from "./running-gear.js";
 import { matrixCell } from "./piston-response.js";
+import { shards } from "./shards.js";
 
 // Two syringes lie side by side on a board, one on each side of the wheel.
 // From the side one would hide the other, so Flat looks straight down at the
@@ -14,26 +15,6 @@ const board = [[bend-14,54],[74,54],[74,-58],[bend-14,-58]];
 const bounds = [...board.map(([x,y]) => [x,y,ground]),...circle([0,0,0],1,rim),[lamp,front,ground]];
 const share = (x,[lo,hi]) => Math.min(.85,.2+.45*(x-lo)/(hi-lo));
 
-// The hot barrel in pieces, so many seconds after it burst. Each piece starts on the
-// glass, flies out, falls and stays where it lands on the board or the table.
-const noise = (i,k) => { const v = Math.sin(i*127.1+k*311.7)*43758.5453; return v-Math.floor(v); };
-const pieces = Array.from({length:54},(_,i) => {
-  const a = 2*Math.PI*noise(i,1), x = closed+length*(i+noise(i,2))/54, size = 2.5+5.5*noise(i,3), fast = 45+110*noise(i,4);
-  return { at:[x,front+bore*Math.cos(a),bore*Math.sin(a)], go:[70*(noise(i,5)-.5),fast*Math.cos(a),fast*Math.sin(a)+70],
-    turn:12*(noise(i,6)-.5), lean:2*Math.PI*noise(i,7), size, sides:[0,1,2,3].slice(0,3+(i%3===0)).map((k,_,all) => [2*Math.PI*(k+.6*noise(i,8+k))/all.length,size*(.6+.6*noise(i,12+k))]) };
-});
-const pull = 330; // of gravity, in the units of the drawing
-export function shards(c, seconds) {
-  const fly = pieces.map(({at:[x,y,z],go:[u,v,w],turn:spin,lean,sides}) => {
-    const lands = (w+Math.sqrt(w*w+2*pull*(z-ground-1)))/pull, t = Math.min(seconds,lands), down = seconds>=lands;
-    const centre = [x+u*t,y+v*t,z+w*t-pull*t*t/2], angle = lean+spin*t;
-    const points = sides.map(([a,R]) => { const p = R*Math.cos(a+angle), q = R*Math.sin(a+angle); return down ? [centre[0]+p,centre[1]+q,ground+1] : [centre[0]+p,centre[1]+q*Math.cos(lean),centre[2]+q*Math.sin(lean)]; });
-    return c.line([...points,points[0]],ink,1.1,soft,'fill-opacity=".45"');
-  }).join("");
-  const [x,y] = c.pt([(closed+open)/2,front,0]), part = Math.min(1,seconds/.35);
-  const flash = part<1 ? `<circle cx="${x}" cy="${y}" r="${(18+70*part).toFixed(1)}" fill="${hot}" fill-opacity="${(.5*(1-part)).toFixed(2)}" stroke="${hot}" stroke-width="3" stroke-opacity="${(1-part).toFixed(2)}"/>` : "";
-  return `<g class="shards" pointer-events="none">${flash}${fly}</g>`;
-}
 export function syringeSpace(f) {
   const {path,gas:g} = f, flat = !f.camera;
   const c = scene(f.camera ?? {yaw:0,pitch:90-isoPitch,perspective:false},[-90,0,-20],700,flat ? 0 : -24);
@@ -59,7 +40,7 @@ export function syringeSpace(f) {
     return {body, link:link([wrist,y,0],Math.PI+angle,y,tone,from)};
   }
   const warm = share(path.hot,syringeLimits.hot), cool = share(625-path.cold,syringeLimits.cold);
-  const hotOne = syringe(front,g.displacer,spin+half,hot,warm,4,f.broken!==undefined), coldOne = syringe(behind,g.power,spin-half,cold,cool,back);
+  const hotOne = syringe(front,g.displacer,spin+half,hot,warm,4,f.broken?.side==="hot"), coldOne = syringe(behind,g.power,spin-half,cold,cool,back,f.broken?.side==="cold");
 
   // The tube runs from tip to tip, with the steel wool in its middle.
   const way = [[closed-tip+3,front,0],[bend,front,0],[bend,behind,0],[closed-tip+3,behind,0]];
@@ -83,7 +64,7 @@ export function syringeSpace(f) {
   const sides = flat ? "" : edge.map((p,i) => plank([p,edge[(i+1)%4],under[(i+1)%4],under[i]],wall)).join("");
   const base = `<g class="board">${sides}${plank(edge,paper)}<path d="M${edge.map(p => c.pt(p).join(" ")).join("L")}Z" fill="${soft}" opacity=".13"/></g>`;
   const model = `<g class="gamma-engine syringe-engine">${base}${c.order([[[0,behind,0],coldOne.link],[[0,back,0],disc],[[0,standY,0],stand],[[0,0,0],wheel],
-    [[0,front,0],hotOne.link],[[open,behind,0],coldOne.body],[[open,front,0],burner+hotOne.body],[[bend,middle,0],hose]])}${flat ? "" : handle}${f.broken===undefined ? "" : shards(c,f.broken)}</g>`;
+    [[0,front,0],hotOne.link],[[open,behind,0],coldOne.body],[[open,front,0],burner+hotOne.body],[[bend,middle,0],hose]])}${flat ? "" : handle}${f.broken ? shards(c,f.broken,{ a:[closed,f.broken.side==="hot" ? front : behind,0], b:[open,f.broken.side==="hot" ? front : behind,0], radius:bore, ground }) : ""}</g>`;
   const rpm = rpmText(g.rpm,3);
   const notes = callout(c,13,flat ? 66 : 122,"Steel wool",[bend,flat ? b-26 : middle,flat ? 0 : 8],"below")+
     (flat ? callout(c,13,268,"Flame",[lamp-12,front+13,0],"above") : "");

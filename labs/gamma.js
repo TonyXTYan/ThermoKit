@@ -2,6 +2,7 @@ import { scene, rpmText, circle, cameraState, isoPitch, repeat, ink, soft, wall,
 import { linkage } from "../js/gamma.js";
 import { runningGear, callout, stageOf } from "./running-gear.js";
 import { matrixCell, reservoirTint } from "./piston-response.js";
+import { shards } from "./shards.js";
 
 // One drawing for every view, as for the pancake engine. Both cylinders point
 // at the shaft, so both rods end on the crank at the wheel's hub. The power
@@ -31,7 +32,7 @@ const bounds = [...circle([left,middle,0],0,displacerBore),...circle([0,0,0],1,r
   along(head,powerBore),along(head,-powerBore),[lamp,middle,ground],[0,-22,ground],[20,-22,ground]];
 
 export function gammaSpace(f) {
-  const {path,gas:g} = f, flat = !f.camera;
+  const {path,gas:g} = f, flat = !f.camera, burst = f.broken?.side;
   const c = scene(f.camera ?? {yaw:0,pitch:-isoPitch,perspective:false},[-110,middle,10],705,flat ? 0 : -23);
   c.fit(bounds,476,232,255,158);
   const {line,tube,barrel,pin,ring} = c, k = c.zoom();
@@ -57,8 +58,8 @@ export function gammaSpace(f) {
     return line(pts,wall,4,"none",`opacity="${active}"`)+line(pts,hot,4,"none",`opacity="${full}"`);
   });
   const tubeParts = `<g class="displacer-tube">
-    ${bore(left,near,displacerBore,hot,hot,warm)}${bore(far,right,displacerBore,cold,cold,cool)}
-    ${bore(left,right,displacerBore,soft,wall,.2)}
+    ${burst==="hot" ? "" : bore(left,near,displacerBore,hot,hot,warm)}${bore(far,right,displacerBore,cold,cold,cool)}
+    ${burst==="hot" ? "" : bore(left,right,displacerBore,soft,wall,.2)}
     ${bore(near,far,body,ink,wall,1,wall)}${bore(near,far,body,ink,soft,.5)}<g class="regenerator">${cells}</g>
     ${line([[far,middle,0],[wrist,middle,0]],ink,3.6*k)}${bore(right-2,right+5,7,ink,wall,1,wall)}${ways}</g>`;
   const feet = bar([[-196,middle,-displacerBore],[-196,middle,ground]])+bar([[-262,middle,-displacerBore],[-262,middle,ground]]);
@@ -73,14 +74,14 @@ export function gammaSpace(f) {
   const pipe = `<g class="transfer-duct">${barrel(low,high,5,ink,wall,1)}${barrel(low,high,5,ink,cold,.55)}
     ${barrel([port,y,displacerBore-3],[port,y,displacerBore+3],8,ink,wall,1,wall)}
     ${c.arrow(between(out ? .2 : .8),between(out ? .62 : .38),ink,7)}</g>`;
-  const power = `<g class="power-cylinder">${lying(crown,head,powerBore,cold,cold,cool)}${lying(mouth,head,powerBore,soft,wall,.25)}
+  const power = `<g class="power-cylinder">${burst==="cold" ? "" : lying(crown,head,powerBore,cold,cold,cool)+lying(mouth,head,powerBore,soft,wall,.25)}
     ${lying(at-7,crown,powerBore-1,ink,wall,1,wall)}</g>${link(along(at),Math.PI+tilt+g.angle,front,cold)}`;
 
   const [px,,pz] = along(mouth+10,powerBore-3), post = bar([[px,-6,pz],[px,-6,ground]]);
   const base = `<g class="shaft-stand">${line([[px,-6,ground],[px,middle,ground]],soft,4*k)}${line([[-262,middle,ground],[0,middle,ground],[0,-22,ground]],soft,4*k)}
     ${line([[-22,-22,ground],[22,-22,ground]],soft,4*k)}</g>`;
   const model = `<g class="gamma-engine">${base}${c.order([[[0,-22,0],stand],[[0,-4,0],post],[[0,0,0],wheel],
-    [[0,middle,0],feet+burner+tubeParts+link([wrist,middle,0],Math.PI+g.angle+lead,middle,hot)],[[0,front,0],pipe+power]])}${handle}</g>`;
+    [[0,middle,0],feet+burner+tubeParts+link([wrist,middle,0],Math.PI+g.angle+lead,middle,hot)],[[0,front,0],pipe+power]])}${handle}${burst ? shards(c,f.broken,burst==="hot" ? { a:[left,middle,0], b:[right,middle,0], radius:displacerBore, ground } : { a:along(mouth), b:along(head), radius:powerBore, ground }) : ""}</g>`;
   const rpm = rpmText(g.rpm,4);
   const notes = callout(c,13,96,"Air pipe",[port-5,y,(low[2]+high[2])/2])+callout(c,13,flat ? 128 : 126,"Displacer",[near+24,middle,body-4]);
   const spots = { hot:[hotSpot,middle,0], cold:[coldSpot,middle,0], power:along((crown+head)/2), regenerator:[(near+far)/2,middle,0],

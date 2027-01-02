@@ -80,14 +80,18 @@ export const least = 1.2; // rad/s. A wheel slower than this stops
 // gives C D′/3. Nothing holds the ends at the temperatures of the walls.
 export const names = ["P","hotAir","coldAir","matrix","slope","kinetic","time","gasWork","heatIn","heatOut","rubbed","electric","coil","leaked"];
 const at = Object.fromEntries(names.map((name,i) => [name,i]));
-function rates(rig, set, theta, y, fixedSpeed, out) {
+function rates(rig, set, theta, y, fixedSpeed, out, spin) {
   const { hot, cold, lead, recovery, film, hotFilm=film, coldFilm=film } = set, q = geometry(rig,lead,theta);
+  // With `spin`, the signed speed of a wheel that hardly turns, the rates are for each
+  // second instead of each radian.
+  if (spin!==undefined) { q.dHot *= spin; q.dCold *= spin; }
   const P = y[0], mh = y[1], mc = y[2], warmEnd = y[3]+y[4], coolEnd = y[3]-y[4];
-  const omega = fixedSpeed ?? Math.sqrt(Math.max(2*y[5]/set.inertia,least*least)); // it stops below that
+  const omega = spin!==undefined ? 1 : fixedSpeed ?? Math.sqrt(Math.max(2*y[5]/set.inertia,least*least)); // it stops below that
   const Th = P*q.hot/(mh*R), Tc = P*q.cold/(mc*R), e = recovery/100;
   const Qh = hotFilm*q.hotArea*(hot-Th)/omega, Qc = coldFilm*q.coldArea*(cold-Tc)/omega;
   // Air leaks past the power piston, in at the cold temperature or out.
-  const lost = rig.leak ? set.charge/(room*rig.leak)*(P-rig.outside)/omega : 0;
+  // Grease seals it while nothing moves.
+  const lost = rig.leak && spin!==0 ? set.charge/(room*rig.leak)*(P-rig.outside)/omega : 0;
   const carried = lost*cp*(lost>0 ? Tc : cold);
   // First law of each space: V P′/(γ−1) + γ P V′/(γ−1) = heat + enthalpy in.
   // Both have the same P′, which gives the flow between them.
@@ -95,20 +99,21 @@ function rates(rig, set, theta, y, fixedSpeed, out) {
   const inward = c>h; // towards the hot space
   const intoHot = inward ? Tc+e*(warmEnd-Tc) : Th, intoCold = inward ? Tc : Th-e*(Th-coolEnd);
   const flow = (c-h)/(cp*(intoHot/q.hot+intoCold/q.cold));
-  const torque = resistance(rig,set,omega), dV = q.dHot+q.dCold;
+  const dV = q.dHot+q.dCold;
   out[0] = (g-1)*(h+flow*cp*intoHot/q.hot);
   out[1] = flow;
   out[2] = -flow-lost;
   out[3] = -flow*cp*(intoHot-intoCold)/set.capacity;
   out[4] = 3*Math.abs(flow)*cp*e*(inward ? coolEnd-Tc : Th-warmEnd)/set.capacity;
-  out[5] = (P-rig.outside)*dV-torque.friction-torque.electric-torque.coil;
   out[6] = 1/omega;
   out[7] = P*dV;
   out[8] = Qh;
   out[9] = -Qc;
-  out[10] = torque.friction;
-  out[11] = torque.electric;
-  out[12] = torque.coil;
+  const pace = spin===undefined ? omega : Math.abs(spin), by = spin===undefined ? 1 : pace, torque = resistance(rig,set,pace);
+  out[5] = (P-rig.outside)*dV-(torque.friction+torque.electric+torque.coil)*by;
+  out[10] = torque.friction*by;
+  out[11] = torque.electric*by;
+  out[12] = torque.coil*by;
   out[13] = carried;
   // How fast the air of the quicker space follows its wall, for the step size.
   return Math.max(hotFilm*q.hotArea/mh,coldFilm*q.coldArea/mc)/(cv*omega);
@@ -129,9 +134,42 @@ function step(rig, set, theta, y, width, speed) {
   }
 }
 
+// A wheel that hardly turns, over some seconds. It can stand, give way to the air and
+// swing back, so this follows time and not the angle. `w` has the angle since the start
+// of the turn and the speed in rad/s. It ends early when the wheel has come round.
+export function rock({ rig, set }, y, w, seconds) {
+  let left = seconds;
+  while (left>1e-9) {
+    const q = geometry(rig,set.lead,w.angle), air = (y[0]-rig.outside)*(q.dHot+q.dCold);
+    if (!w.speed && Math.abs(air)>resistance(rig,set,0).friction) w.speed = Math.sign(air)*1e-6;
+    const pace = Math.abs(w.speed), drag = resistance(rig,set,pace), slow = drag.friction+drag.electric+drag.coil;
+    const quick = rates(rig,set,w.angle,y,undefined,k1,w.speed);
+    const d = Math.min(left,pace ? 2e-3 : .02,.5/quick,pace ? .01/pace : 1);
+    // Half a step of the wheel, a step of the air at the speed between, and the other half.
+    const turnBy = (time, pressure) => {
+      if (!w.speed) return;
+      const p = geometry(rig,set.lead,w.angle), pull = (pressure-rig.outside)*(p.dHot+p.dCold), next = w.speed+time*(pull-Math.sign(w.speed)*slow)/set.inertia;
+      w.speed = next*w.speed>0 ? next : 0;
+    };
+    turnBy(d/2,y[0]);
+    const was = w.angle;
+    rates(rig,set,was,y,undefined,k1,w.speed);
+    for (let i=0;i<size;++i) mid[i] = y[i]+d/2*k1[i];
+    rates(rig,set,was+w.speed*d/2,mid,undefined,k2,w.speed);
+    for (let i=0;i<size;++i) y[i] += d*k2[i];
+    w.angle = was+w.speed*d;
+    turnBy(d/2,y[0]);
+    y[5] = set.inertia*w.speed**2/2;
+    left -= d;
+    if (w.angle<0) w.angle += turn;
+    if (w.angle>=turn && w.speed>0) { w.angle -= turn; w.round = true; break; }
+  }
+  return seconds-left;
+}
+
 // The air at rest: both spaces at the temperature of their walls.
-export function atRest(rig, set, speed) {
-  const q = geometry(rig,set.lead,0), y = new Float64Array(size);
+export function atRest(rig, set, speed, theta=0) {
+  const q = geometry(rig,set.lead,theta), y = new Float64Array(size);
   y[0] = set.charge*R/(q.hot/set.hot+q.cold/set.cold);
   y[1] = y[0]*q.hot/(R*set.hot);
   y[2] = y[0]*q.cold/(R*set.cold);
@@ -167,7 +205,9 @@ export function revolve({rig,set}, y, { speed, keep=true, n=samples, from=0 } = 
     step(rig,set,i*width,y,width,speed);
     if (speed===undefined && !(y[5]>=set.inertia*least*least/2)) {
       // It has not the energy for this step, so it stands at the last one.
+      // What is left of its energy goes into the friction that stops it.
       y.set(before);
+      y[10] += y[5];
       y[5] = 0;
       if (rows) rows[rows.length-1] = Float64Array.from(y);
       stopped = i*width;

@@ -93,10 +93,20 @@ runs at every setting. **Real** replaces that with what stops real engines. The
 [model](../js/engine-dynamics.js) follows the pressure, the air and its
 temperature in both spaces, the regenerator and the wheel through each turn.
 
+- **Standstill.** The equations above go by the angle of the shaft, which fails when the
+  wheel hardly moves. There `rock` in `js/engine-dynamics.js` follows the same rates in time:
+  the wheel stands while the torque of the air is below the sticking friction, gives way, and
+  can swing back. Once it comes round at more than 1.8 rad/s the lab goes by turns again. The
+  leak is shut while nothing moves, as grease seals a still plunger. The sealed gamma engine has
+  its crankcase at the mean pressure of its air.
+- **Starting by heat.** An engine first stands a few degrees past dead centre (`parked`). The
+  lever of the air is short there, so the pressure rises before the wheel gives way, and the
+  push is then enough for the first compression. From where a wheel comes to rest by itself,
+  half way out, heat only makes the syringes creep. So Add heat turns the crank back first.
 - **Hands.** Add heat and Remove heat move the wall temperatures themselves while they are
   held, and the walls go back with a time constant of 5 s. Brake adds a constant torque to the
-  friction. The glass syringe bursts at 1273 K, which is for fun: real borosilicate glass softens
-  at a lower temperature.
+  friction. The parts break at 200 K, and at 1000 K, or 1600 K for the gamma engine, whose
+  setting goes to 1500 K. That is for fun and not a strength calculation.
 - **Heat transfer.** Each wall gives `h A (T_wall − T_air)`. The areas come from the
   drawing. Work per turn falls as the speed rises.
 - **Regenerator.** It has a straight profile between two ends whose temperatures
