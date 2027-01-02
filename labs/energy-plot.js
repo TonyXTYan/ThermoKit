@@ -1,6 +1,7 @@
 // An energy of the air against its entropy, and under it where energy and entropy go.
 import { axis, arrow, fading } from "./process-plot.js";
 import { potentials } from "../js/potentials.js";
+import { energiesOf, counted, outletsOf } from "../js/energies.js";
 import { tabletop } from "../js/gamma.js";
 import { noteTable } from "./stat-axes.js";
 import { smear, quarters } from "./blur.js";
@@ -90,4 +91,47 @@ export function energyPlot({ path, gas, leg, t, whole, trace, stood, during, pot
       return b>a ? `<path class="trace" d="M${Array.from({length:count+1},(_,j) => point(see(p.at(a+(b-a)*j/count)))).join("L")}" fill="none" stroke="${i<2 ? warm : cool}" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/>` : "";
     })).join("") : path.loose ? "" : strokes.map((svg,i) => `<g stroke-width="${round(2.4+2.6*(share[i] ?? Number(i===leg)))}">${svg}</g>`).join("")}</g>${going}
     ${smear(moving,t,during)}`;
+}
+
+// The same plot for every other engine lab: an energy, or the temperature, of its fluid
+// against its entropy. It has the whole height, since Lost work shows where these go.
+const upright = { ...energies, t:["Temperature","T","Temperature"] }, floor = 254, sheets = new WeakMap();
+const valueOf = { f:"f", u:"u", h:"h", g:"g", t:"T" };
+function sheet(path, which) {
+  const key = valueOf[which], { energy, entropy } = counted(path), at = t => { const it = energiesOf(path.at(t),path,t); return [it.s,it[key]]; };
+  const apart = path.cycle==="vortex", legs = apart ? [] : path.kinds.map((_,i) => Array.from({length:65},(_,j) => at(i+j/64)));
+  const points = apart ? Object.entries(outletsOf(path)).map(([name,it]) => [name,[it.s,which==="t" ? path[name] : it[key]]]) : [];
+  const dome = (path.dome ?? []).filter(s => s.v!==undefined || key==="h" || key==="g" || key==="T").map(s => { const it = energiesOf(s,path); return [it.s,it[key]]; });
+  const all = [...legs.flat(),...points.map(([,p]) => p),...dome];
+  const x = axis(all.map(p => p[0]),left,right), y = axis(all.map(p => p[1]),floor,top), point = ([s,e]) => [x.position(s),y.position(e)];
+  const grid = `<g stroke="var(--grid)" fill="none">${x.ticks.map(([px]) => `<path d="M${px} ${top}V${floor}"/>`).join("")}${y.ticks.map(([py]) => `<path d="M${left} ${py}H${right}"/>`).join("")}</g>
+    <g font-size="15" fill="currentColor">${x.ticks.map(([px,n]) => text(px,floor+18,minus(String(n)))).join("")}${y.ticks.map(([py,n]) => text(left-9,py+5,minus(String(n)),"end")).join("")}</g>
+    <g font-size="17" fill="${ink}">${text((left+right)/2,floor+42,`Entropy S (${entropy})`)}<g transform="translate(17 ${(top+floor)/2}) rotate(-90)">${text(0,0,`${upright[which][1]} (${which==="t" ? "K" : energy})`)}</g></g>
+    <path d="M${left} ${top}V${floor}H${right}" stroke="var(--edge)" fill="none"/>
+    ${dome.length ? `<path class="saturation" d="M${dome.map(point).join("L")}" stroke="${soft}" opacity=".8" stroke-dasharray="5 4" stroke-width="2" fill="none"/>` : ""}`;
+  const strokes = legs.map((leg,i) => {
+    const a = path.at(i), b = path.at(i+1-1e-9), heat = path.cycle==="staged-combustion" ? b.released-a.released : b.Q-a.Q, drawn = leg.map(point);
+    return `<g class="process-leg" color="${Math.abs(heat)<1e-6 ? soft : heat>0 ? warm : cool}"><path d="M${drawn.join("L")}" stroke="currentColor" stroke-linejoin="round" fill="none"/>${arrow(drawn)}</g>`;
+  });
+  return { grid, point, strokes, points };
+}
+
+export function statePlot({ path, gas, leg, t, still }, which = "f") {
+  const { energy, entropy } = counted(path), unit = which==="t" ? "K" : energy, key = valueOf[which];
+  const show = (x,digits) => minus(x.toFixed(digits)), small = Math.max(...[0,1,2,3].map(i => Math.abs(energiesOf(path.at(i),path,i).s)))<10;
+  noteTable(() => ({ columns:["position",`S (${entropy})`,"T (K)",...Object.values(energies).map(([,letter]) => `${letter} (${energy})`)],
+    rows:Array.from({length:161},(_,i) => { const it = energiesOf(path.at(i/40),path,i/40); return [i/40,it.s,it.T,...Object.keys(energies).map(name => it[name])]; }) }));
+  if (!sheets.has(path)) sheets.set(path,{});
+  const kept = sheets.get(path), { grid, point, strokes, points } = kept[which] ??= sheet(path,which);
+  const at = still ?? t, now = energiesOf(still===undefined ? gas : path.at(still),path,at), [x,y] = point([now.s,now[key]]), on = still===undefined ? leg : Math.max(0,Math.ceil(still)-1);
+  const reading = `<g fill="${ink}" font-size="18" font-weight="500">${text(12,20,`${upright[which][1]} = ${show(now[key],1)} ${unit}`,"start")}${text(right,20,`S = ${show(now.s,small ? 3 : 1)} ${entropy}`,"end")}</g>`;
+  if (points.length) {
+    // Three streams that are there at once. The model has no states between them.
+    const spot = Object.fromEntries(points.map(([name,p]) => [name,point(p)])), colour = { inlet:ink, hot:warm, cold:cool }, chosen = on<2 ? "inlet" : on===2 ? "hot" : "cold";
+    const name = { inlet:"Supply", hot:"Hot outlet", cold:"Cold outlet" };
+    return `${reading}${grid}${["hot","cold"].map(out => `<path d="M${spot.inlet}L${spot[out]}" stroke="${colour[out]}" stroke-width="2" stroke-dasharray="4 5" fill="none"/>`).join("")}
+      ${points.map(([id]) => { const [px,py] = spot[id], right = px>300, under = id==="hot"; return `${id===chosen ? `<circle class="process-marker" cx="${px}" cy="${py}" r="13" fill="${colour[id]}" opacity=".2"/>` : ""}<circle cx="${px}" cy="${py}" r="6" fill="${colour[id]}" stroke="var(--paper)" stroke-width="2"/>${text(px+(right ? -13 : 13),py+(under ? 24 : -13),name[id],right ? "end" : "start",`font-size="16" fill="${ink}"`)}`; }).join("")}`;
+  }
+  return `${reading}${grid}${strokes.map((svg,i) => `<g stroke-width="${i===on && at<=4 ? 5 : 2.4}">${svg}</g>`).join("")}
+    <circle cx="${x}" cy="${y}" r="13" fill="${warm}" opacity=".15"/><circle class="process-marker" cx="${x}" cy="${y}" r="6" fill="${warm}" stroke="var(--paper)" stroke-width="2"/>`;
 }

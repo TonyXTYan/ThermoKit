@@ -5,6 +5,7 @@ import { latticeInput } from "./lattice-input.js";
 import { designNote } from "./designs.js";
 import { statViews, statControls, statSync, statRender, statActions, bindInspection } from "./stat-ui.js";
 import { navigation } from "./navigation.js";
+import { sharedPlot, energyMath, energyKeys, energyQuestion, lostQuestion } from "./energy-ui.js";
 import { systemMath, balance, systemSummary, systemGuides } from "./system-ui.js";
 import { nextHeat } from "./heat.js";
 import { galleryRun } from "./recording.js";
@@ -276,8 +277,8 @@ function openLab() {
   }
   const request = options.get("plot");
   const motor = demo === machine, cycle = !demo.stats && demo !== temperature && demo !== first && demo !== gas;
-  const plots = demo.plots ?? (motor ? ["pv", "ts", "flywheel"] : ["pv", ...(demo === first ? ["energy"] : []), "speeds", "spectrum"]);
-  if (demo === engine) plots.push("ts");
+  const plots = demo.plots ?? (motor ? ["pv", "ts", "potential", "lost", "flywheel"] : ["pv", ...(demo === first ? ["energy"] : []), "speeds", "spectrum"]);
+  if (demo === engine) plots.push("ts", "potential", "lost");
   if (hasGas() && run.params.model !== "ideal") plots.push("corrections");
   plot = plots.includes(request) ? request : defaultPlot();
   $("main").classList.toggle("still", options.get("motion") === "off");
@@ -613,7 +614,13 @@ const wheelKey = p => {
   const light = "Light wheel · " + (small ? least+" kg·cm²" : "0.04 kg·m²");
   return (small ? (p.drive === "syringes" ? p.lid : p.disc) === least : p.inertia === 0.04) ? key("", light) : key("", "Selected wheel") + key("alternate", light);
 };
-function details({ kind, path, other, gas: state, leg }) {
+function details(frame) {
+  describe(frame);
+  if (!sharedPlot(demo.name,plot)) return;
+  $("#legend").innerHTML = energyKeys(demo.name,frame.path,plot,key);
+  if (plot !== "ts") $("#try p").textContent = plot === "lost" ? lostQuestion[demo.name] : energyQuestion(potential);
+}
+function describe({ kind, path, other, gas: state, leg }) {
   const { params: p } = run;
   const { name, unit, symbol } = units(state.dim);
   $("#compare").hidden = demo === gas;
@@ -1408,7 +1415,7 @@ function renderLab() {
   delete $("#device").dataset.transfer;
   if (!hasGas()) {
     $("#state").hidden = true;
-    const mathOf = f => demo.system ? systemMath(demo, {...f, potential}, run.params, plot) : machineMath(f, plot === "flywheel");
+    const mathOf = f => sharedPlot(demo.name,plot) && plot !== "ts" ? energyMath(demo.name, {...f, potential}, run.params, plot) : demo.system ? systemMath(demo, {...f, potential}, run.params, plot) : machineMath(f, plot === "flywheel");
     const math = mathOf(f);
     showMath($("#equation"), math.equation);
     showMath($("#substitution"), math.substitution);
@@ -1426,7 +1433,8 @@ function renderLab() {
   const field = $("#span-seconds");
   field.parentElement.classList.toggle("chosen",span === "recent");
   if (document.activeElement !== field) field.value = seconds;
-  const chartNow = demo.system ? demo.pictures.chart(f.live ? {...f, during:during(f), potential, overlay, params:f.live.bulb.melted && plot === "torque" ? { ...run.params, load:0 } : run.params, map:plot === "map" ? runningMap() : null, stood:stoodFor(f.live), span, seconds, shown, pointer} : plot === "potential" ? {...f, during:during(f), potential} : demo.name === "stirling" ? {...f, during:during(f)} : f, plot)
+  const chartNow = demo.system ? demo.pictures.chart(f.live ? {...f, during:during(f), potential, overlay, params:f.live.bulb.melted && plot === "torque" ? { ...run.params, load:0 } : run.params, map:plot === "map" ? runningMap() : null, stood:stoodFor(f.live), span, seconds, shown, pointer} : sharedPlot(demo.name,plot) ? {...f, potential, params:run.params} : plot === "potential" ? {...f, during:during(f), potential} : demo.name === "stirling" ? {...f, during:during(f)} : f, plot)
+    : sharedPlot(demo.name,plot) ? demo.pictures.chart({...f, potential, params:run.params}, plot)
     : plot === "flywheel" ? flywheelChart(f)
     : plot === "energy" ? demo.pictures.energy({ ...f, pointer })
     : plot === "spectrum" ? spectrumChart(s)
@@ -1443,7 +1451,8 @@ function renderLab() {
     energy: demo === first ? "Heat, work and change in internal energy along the path" : "Enthalpy and kinetic energy along a ramjet", pressure: "Static and total pressure along a ramjet",
     routing: "Propellant flow through the rocket", release: "Chemical heat release by combustion stage",
     strokes: "Displacer and power piston travel against shaft angle",
-    potential: energies[potential][2] + " of the air against its entropy, with the energy and entropy that pass from the hot to the cold side",
+    potential: energies[potential][2] + (demo.name === "stirling" ? " of the air against its entropy, with the energy and entropy that pass from the hot to the cold side" : " against entropy"),
+    lost: "Work that goes in, work that comes out and the work lost in each step",
     torque: "Torque of the air and of the load against speed", map: "Hot side temperature against a setting, with where the engine starts, keeps running and stops",
     flywheel: "Shaft speed against " + (demo.name === "stirling" ? "shaft" : "crank") + " angle",
     outlets: "Vortex tube outlet temperatures by cold fraction", cooling: "Cooling per kilogram of supplied air",
