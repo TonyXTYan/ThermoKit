@@ -60,6 +60,6 @@ export function race(settings = {}) {
     return { t, T:hot, Q:heat*given, given, risen, leaving, gap, phase:["Heat goes in","Weights rise","Waste leaves","What was lost"][Math.min(3,Math.floor(t))],
       heights:entrants.map(({ work }) => Math.min(work,risen)), gone:entrants.map(({ waste }) => Math.min(waste,leaving)) };
   };
-  return { cycle:"race", kinds:["heat","work","waste","gap"], states:[0,1,2,3,4].map(state), at:state, entrants, limit, most, heat, hot, cold, settings:at,
+  return { cycle:"race", kinds:["heat in","lift","waste","lost"], states:[0,1,2,3,4].map(state), at:state, entrants, limit, most, heat, hot, cold, settings:at,
     best:entrants.reduce((a,b) => b.work>a.work ? b : a) };
 }
