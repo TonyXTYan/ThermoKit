@@ -31,7 +31,8 @@ import { cloudImage, drawnBy } from "./cloud.js";
 import { frameMeter } from "./meter.js";
 import { Album, blurred, moments, places, isWhole, quarters, track } from "./blur.js";
 import { touchInput } from "./brush.js";
-import { spatial } from "./spatial.js";
+import { spatial, isSolid } from "./spatial.js";
+import { timeOfAngle } from "./slider-crank.js";
 import { annotate, labelModes, labelSet, labelsAtFirst, frameOf } from "./annotate.js";
 import { explain } from "./help.js";
 import { icon, fillIcons } from "./ui/icons.js";
@@ -1020,7 +1021,7 @@ function blurControls(f) {
 }
 function drawStage(f) {
   const projectedView = demo === temperature ? f.gas.dim === 3 : depth;
-  const viewCamera = projectionCamera(projectedView, demo === temperature ? undefined : camera);
+  const viewCamera = projectionCamera(projectedView, demo === temperature ? undefined : camera, isSolid(demo.name));
   // To write even the same value makes the browser look at all of the drawing again.
   const view = viewCamera?.perspective ? "3d" : projectedView ? "depth" : "flat";
   if (stage.dataset.view !== view) stage.dataset.view = view;
@@ -1817,8 +1818,8 @@ stage.onpointerdown = event => {
     const matrix = wheel.getScreenCTM().inverse(), plane = scene;
     const angleAt = event => {
       const point = new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix);
-      const q = plane ? plane.hit(point.x,point.y,1,0) : [point.x,0,-point.y];
-      return !q || Math.hypot(q[0],q[2]) < 10 ? null : Math.atan2(-q[2],q[0]);
+      const [,near,high] = plane?.wheel ?? [0,0,0], q = plane ? plane.hit(point.x,point.y,1,near) : [point.x,0,-point.y];
+      return !q || Math.hypot(q[0],q[2]-high) < 10 ? null : Math.atan2(high-q[2],q[0]);
     };
     const angle = angleAt(event);
     if (angle == null) return;
@@ -1860,7 +1861,12 @@ stage.onpointermove = event => {
   if (drag?.wheel && drag.id === event.pointerId) {
     const angle = drag.angleAt(event);
     if (angle == null) return;
-    seek((run.t+(run.frame.path.swapped ? -1 : 1)*(angle-drag.angle)*2/Math.PI+4)%4);
+    if (demo === machine) {
+      // The crank waits while the gas takes in or gives off heat, so go by its angle.
+      const by = Math.atan2(Math.sin(angle-drag.angle),Math.cos(angle-drag.angle));
+      drag.turned = (drag.turned ?? run.frame.gas.angle)+by;
+      seek(timeOfAngle(run.frame.path,drag.turned));
+    } else seek((run.t+(run.frame.path.swapped ? -1 : 1)*(angle-drag.angle)*2/Math.PI+4)%4);
     drag.angle = angle;
     return;
   }
