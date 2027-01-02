@@ -1,5 +1,7 @@
 import { equations } from "./stat-tex.js";
 import { cloud } from "./cloud.js";
+import { buttonsOf, press, onPick } from "./ui/choices.js";
+import { sliderRow, numberRow } from "./ui/settings.js";
 
 const $ = selector => document.querySelector(selector);
 
@@ -36,22 +38,15 @@ export function statControls(demo,change) {
   const controls = $("#controls");
   controls.innerHTML = Object.entries(demo.params).map(([key,spec]) => {
     const id = "stat-"+key;
-    if (spec.options) {
-      const buttons = spec.options.map(([v,title])=>`<button value="${v}">${title}</button>`).join("");
-      return `<div class="control"><span id="${id}-label">${spec.label}</span>
-        <div class="stat-options" id="${id}" role="group" aria-labelledby="${id}-label">${buttons}</div></div>`;
-    }
-    const hint = spec.hint ? `<small id="${id}-hint"></small>` : "";
+    if (spec.options) return `<div class="control"><span id="${id}-label">${spec.label}</span>
+      <div class="stat-options" id="${id}" role="group" aria-labelledby="${id}-label">${buttonsOf(spec.options)}</div></div>`;
+    const note = spec.hint ? `<small id="${id}-hint"></small>` : "";
     // A range over many powers of ten: an exact number, and a slider on a log scale.
-    if (spec.log) return `<div class="control"><div><label for="${id}">${spec.label}</label><span class="kelvin"><input id="${id}" type="number" inputmode="numeric" step="${spec.step}"></span></div>
-      <input id="${id}-slider" type="range" min="0" max="1000" aria-label="${spec.label}, log scale">${hint}</div>`;
-    return `<div class="control"><div><label for="${id}">${spec.label}</label><output for="${id}"></output></div>
-      <input id="${id}" type="range" data-stat="${key}" min="${spec.min}" max="${spec.max}" step="${spec.step}">${hint}</div>`;
+    if (spec.log) return numberRow({ id, label:spec.label, step:spec.step, most:1000, scale:spec.label+", log scale", note });
+    return sliderRow({ id, label:spec.label, min:spec.min, max:spec.max, step:spec.step, data:` data-stat="${key}"`, note });
   }).join("");
   for (const [key,spec] of Object.entries(demo.params)) if (spec.log) bindLog(key,spec,change);
-  for (const button of controls.querySelectorAll("button")) {
-    button.onclick = () => change({[button.parentNode.id.slice(5)]:button.value});
-  }
+  for (const row of controls.querySelectorAll(".stat-options")) onPick(row,value => change({[row.id.slice(5)]:value}));
 }
 
 const bounds = (spec,params) => spec.limits?.(params) ?? [spec.min,spec.max];
@@ -75,10 +70,8 @@ export function statSync({demo,params}) {
     wrapper.hidden = !!spec.when && !spec.when(params);
     const disabled = !!spec.off?.(params);
     if (spec.options) {
-      for (const b of field.children) {
-        b.setAttribute("aria-pressed",b.value===String(params[k]));
-        b.disabled = disabled;
-      }
+      press(field,params[k]);
+      for (const b of field.children) b.disabled = disabled;
     } else {
       const [lo,hi] = bounds(spec,params);
       field.min = lo;
