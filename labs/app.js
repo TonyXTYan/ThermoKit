@@ -329,6 +329,8 @@ function present(plots, showPlot) {
   }
   projection();
   $("#drive").hidden = demo.name !== "stirling";
+  // Only a running Stirling engine has these, and syncModel() shows them for it.
+  for (const id of ["physics-choice","kicker","stop-wheel","settle","span-choice","across-choice"]) $("#"+id).hidden = true;
   $("#wheel-view").textContent = demo.name === "stirling" ? "Speed" : "Flywheel";
   $("#phases").hidden = !demo.phases && !motor;
   document.querySelectorAll("#phases button").forEach((b, i) => {
