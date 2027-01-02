@@ -96,10 +96,11 @@ let shown = ["speed","electric"], span = "recent", seconds = 10, pointer = null,
 const paces = {
   ideal: { now:1, choices:[.5,1,2,10], names:["½×","1×","2×","10×"], least:.1, most:216, slow:216, says:x => x===1 ? "Slow motion, 216 times slower than the engine" : `${x} times the usual slow motion` },
   real: { now:1, choices:[.01,.1,1,10], names:["0.01×","0.1×","1×","10×"], least:.001, most:20, slow:1, says:x => x===1 ? "Real time" : x<1 ? `${Math.round(1/x)} times slower than real time` : `${x} times faster than real time` },
+  leaky: { now:1, choices:[.5,1,2,10], names:["½×","1×","2×","10×"], least:.1, most:50, says:x => x===1 ? "Real time" : x<1 ? `${Number((1/x).toPrecision(2))} times slower than real time` : `${x} times faster than real time` },
   path: { now:1, choices:[.5,1,2,10], names:["½×","1×","2×","10×"], least:.1, most:50, says:x => x===1 ? "Three seconds for each leg" : `${x} times as fast, ${Number((3/x).toPrecision(2))} seconds for each leg` },
 };
 // The speed of the open lab, or nothing where it has none to choose.
-const timing = () => demo.name === "stirling" ? paces[run.frame.live ? "real" : "ideal"] : demo === first ? paces.path : run.frame.going ? demo.running.pace : null;
+const timing = () => demo.name === "stirling" ? paces[run.frame.live ? "real" : "ideal"] : demo === first ? paces[run.frame.hand?.leaky ? "leaky" : "path"] : run.frame.going ? demo.running.pace : null;
 // What a lab has to say about its settings, for whoever points at them.
 const helps = { stirling:explain, "first-law":explainFirst, race:explainRace, ramjet:explainRamjet };
 // Keep the camera for other labs when visiting the two fixed contact views.
@@ -612,6 +613,7 @@ function change(settings) {
     run.frame.hand.open(handSteps);
     run.seek(run.end);
   }
+  if (run.frame.hand) run.frame.hand.asleep = false;
   if (demo.stats) {
     // A new preparation has its partition back in place, so wait for Play again.
     if (demo.waits && outcome==="fresh") playing = false;
@@ -638,6 +640,29 @@ function change(settings) {
 }
 
 const joules = value => `${num(value)} J`;
+// What a path by hand has come to, under the cylinder.
+function handWords(hand, unit) {
+  const { gas, loop, goal, leaky, otherWay, start } = hand, other = hand.t === hand.end && otherWay;
+  if (hand.under === "sudden") return "All at once: not in equilibrium until the piston stops";
+  if (other) {
+    const way = other.sudden ? "Grain by grain" : "All at once", instead = other.sudden ? "all at once" : "grain by grain";
+    return other.W > 0 ? `${way} the gas did ${joules(other.mine)} of work. It would have been ${joules(other.W)} ${instead}.` : `${way} it took ${joules(-other.mine)} of work. It would have been ${joules(-other.W)} ${instead}.`;
+  }
+  const clock = leaky ? `Room ${num(start.T)} K · ${num(hand.seconds)} s · ` : "";
+  if (!hand.there) return clock+(loop ? hand.end ? `Back to ${num(goal.V)} ${unit} at ${num(goal.T)} K` : "Go round and come back to the circle" : `Aim for ${num(goal.V)} ${unit} at ${num(goal.T)} K`);
+  if (!loop) return "You are there. ΔU is the same as on the other two paths.";
+  return Math.abs(gas.W) < .05 ? "Back at the start, by the way you came: a loop with no area does no work." : gas.W > 0 ? `Back at the start: ΔU = 0, and ${joules(gas.W)} of heat became work.` : `Back at the start: ΔU = 0, and ${joules(-gas.W)} of work left as heat.`;
+}
+const legNames = { sudden:"Load at once", leaky:"Leaky walls" };
+const percent = x => `${num(100*x)}%`;
+function loopTable(hand) {
+  const { hot, cold, W, share, limit } = hand.balance, closed = hand.there;
+  const row = (name,value) => `<tr><td>${name}</td><td>${value}</td></tr>`;
+  return `<h2>${closed ? "Your cycle" : "Your cycle so far"}</h2><table><tbody>${row("Heat in",joules(hot))}${row("Heat out",joules(cold))}${row("Net work by the gas",joules(W))}
+    ${closed && share !== null && limit !== null ? row("Share of the heat that became work",percent(share))+row("Carnot’s limit for these temperatures",percent(limit)) : ""}</tbody></table>
+    <p>${closed ? W > .05 ? "You have built an engine. No engine between the hottest and the coldest temperature that you reached can beat Carnot’s limit." : W < -.05 ? "You have built a heat pump: work goes in, and more heat comes out than went in." : "No area, no work. Come back by another way."
+      : "Once you are back at the start ΔU is zero, so the heat that stayed behind is the work: the area inside your loop."}</p>`;
+}
 const key = legendKey;
 const wheelKey = p => {
   const small = tabletop(p.drive), least = p.drive === "syringes" ? demo.params.lid.min : demo.params.disc?.min;
@@ -783,15 +808,19 @@ function describe({ kind, path, other, gas: state, leg }) {
     }[kind];
   } else if (demo === first) {
     const { hand } = run.frame, names = Object.fromEntries(demo.params.route.options), [b,c] = run.frame.both;
-    $("#caption").textContent = hand ? hand.there ? "You are there. ΔU is the same as on the other two paths." : `Aim for ${num(hand.goal.V)} ${unit} at ${num(hand.goal.T)} K`
+    $("#caption").textContent = hand ? handWords(hand,unit)
       : `${run.t === run.end ? "Final state" : upper(kind)} · ${names[p.route]}`;
-    $("#legend").innerHTML = (plot === "energy" ? key("","Q")+key("work","W")+key("stored","ΔU")+"Dashed: "+(hand ? names.heat.toLowerCase() : "the other path")
-      : key("", hand ? "Your path" : "This path") + key("alternate", hand ? "Ready-made paths" : "Other path") + key("area work", "Work so far") + (hand ? key("dot","Goal") : ""));
+    $("#legend").innerHTML = (plot === "energy" ? key("","Q")+key("work","W")+key("stored","ΔU")+(hand?.loop ? "" : "Dashed: "+(hand ? names.heat.toLowerCase() : "the other path"))
+      : key("", hand ? "Your path" : "This path") + (hand?.loop ? "" : key("alternate", hand ? "Ready-made paths" : "Other path")) + key("area work", hand?.loop && hand.there ? "Net work" : "Work so far") + (hand ? key("dot",hand.loop ? "Start" : "Goal") : "")
+      + (hand?.otherWay && run.t === run.end ? key("dotted", hand.otherWay.sudden ? "All at once" : "Grain by grain") : ""));
     const rows = [["heat",b],["expand",c],...(hand ? [["hand",{ ...state, Q:state.Q }]] : [])];
-    $("#compare").innerHTML = `<h2>${hand ? "Three ways to the same state" : "Complete paths"}</h2><table><thead><tr><th>Path</th><th>Q (J)</th><th>W (J)</th><th>ΔU (J)</th></tr></thead>
+    $("#compare").innerHTML = hand?.loop ? loopTable(hand) : `<h2>${hand ? "Three ways to the same state" : "Complete paths"}</h2><table><thead><tr><th>Path</th><th>Q (J)</th><th>W (J)</th><th>ΔU (J)</th></tr></thead>
       <tbody>${rows.map(([name,r]) => `<tr class="${name === p.route ? "active" : ""}"><td>${names[name]}${name === "hand" && !hand.there ? " so far" : ""}</td><td>${num(r.Q)}</td><td>${num(r.W)}</td><td>${num(r.dU)}</td></tr>`).join("")}</tbody></table>
       <p>ΔU depends only on the two ends. Q and W both differ by ${joules(Math.abs(b.W - c.W))} between the ready-made paths, the area between them on the plot.</p>`;
-    $("#try p").textContent = hand ? "Reach the goal with as little heat as you can. How much work did the gas do? Then press Play to see your path again."
+    $("#try p").textContent = hand?.loop ? "Come back to where you started. Heat the gas while it is small and cool it while it is large. How much of the heat becomes work? Then go round the other way."
+      : hand && p.walls === "leaky" ? "Pull the piston out with a jerk, then push it back and pull it out slowly. Which stroke stays close to the isotherm?"
+      : hand && p.heating === "free" ? "Halve the load all at once, press Previous corner, then do it grain by grain. Which way does the gas do more work?"
+      : hand ? "Reach the goal with as little heat as you can. How much work did the gas do? Then press Play to see your path again."
       : plot === "energy" ? "Point at the plot to read all three. The gap between Q and ΔU is W. Where do the dashed lines meet the solid ones?"
       : "Stop at the first corner, then switch paths. Compare the bands so far. Step to the end: ΔU has come to the same level, whichever way you went.";
   } else if (demo === machine) {
@@ -937,8 +966,10 @@ function showColour(T) {
   });
 }
 
+const loads = [["#lighter",.5],["#heavier",2]];
 // `shared` says that the plot has an equation and readings of its own, as Energy–S has.
 function renderGas(s, shared) {
+  if (demo !== first) for (const [id] of loads) $(id).hidden = true;
   if (!run.frame.hand) {
     $("#remove-heat").disabled = !nextHeat(run, -1);
     $("#add-heat").disabled = !nextHeat(run, 1);
@@ -954,6 +985,14 @@ function renderGas(s, shared) {
     updateValues($("#readings"), firstReadings(f), steady(firstReadings(f), f.path, t => firstReadings({ path:f.path, gas:f.path.at(t), leg:Math.max(0,Math.min(f.path.kinds.length-1,Math.floor(t))) })));
     showMath($("#state-law"), equation(s));
     updateValues($("#state dl"), variables(s), steadyState.of("state", variables(s), f.path, part => variables(f.path.at(run.end*part))));
+    const free = !!f.hand && run.params.heating === "free", atOnce = run.params.load === "once";
+    for (const [id,factor] of loads) {
+      $(id).hidden = !free;
+      if (!free) continue;
+      const room = f.hand.canLoad(factor,atOnce);
+      $(id).disabled = !room;
+      $(id).title = room ? `${factor<1 ? "Halve" : "Double"} the load on the piston` : "The piston has no room to go that far";
+    }
     if (f.hand) $("#remove-heat").disabled = $("#add-heat").disabled = false;
   } else if (!shared) {
     showMath($("#equation"), equation(s));
@@ -1037,6 +1076,7 @@ function drawStage(f) {
   let spots, at;
   // What broke keeps the temperature at which it did, wherever its slider goes.
   const frame = { ...f, path:f.live && broken?.live === f.live ? { ...f.path, ...broken.kelvin } : f.path, params:run.params, plot, labels:demo.box ? labelSet(demo.name,labelling) : undefined, broken:f.live ? brokenFor(f.live) : undefined, depth:projectedView, camera:viewCamera, front: !projectedView,
+    load:f.hand && run.params.heating === "free" ? { size:f.gas.P/f.hand.start.P, grains:run.params.load === "grains" } : undefined,
     light:stage.dataset.theme==="light", flights, report:(points,place) => { spots = points; at = place; } };
   const movable = stage.classList.contains("free");
   const projected = frame.camera && spatial(demo,frame,movable);
@@ -1521,7 +1561,7 @@ function renderLab() {
     updateValues($("#readings"), math.readings, f.going ? widths.of(demo.name,math.readings,f.going,() => math.readings) : steady(math.readings, f.path, t => mathOf({...f, t, gas:f.path.at(t), leg:Math.min(f.path.kinds.length-1,Math.floor(t))}).readings));
   }
   drawStage(f);
-  handHint.show(!!f.hand && !f.hand.end,"Drag the piston, or press Add heat. Can you reach the circle on the plot?");
+  handHint.show(!!f.hand && !f.hand.end,f.hand?.loop ? "Press Add heat, then drag the piston. Can you come back to where you started?" : "Drag the piston, or press Add heat. Can you reach the circle on the plot?");
   wheelButton();
   showActions(f.going && playing ? demo.running.hintOf(f.going) : "");
   if (hasGas()) drawDots();
@@ -1752,6 +1792,7 @@ $("#play").onclick = () => {
   const { live } = run.frame;
   if (live && broken?.live === live) return kickWheel(); // a new part first
   if (run.t === run.end && !live) run.seek(0);
+  if (run.frame.hand) run.frame.hand.asleep = false;
   playing = !playing;
   playback();
   render();
@@ -1828,6 +1869,15 @@ for (const [button, sign] of [[$("#remove-heat"), -1], [$("#add-heat"), 1]]) rep
   return () => transferHeat(sign, initialQ);
 });
 stopRepeatingElsewhere();
+for (const [id,factor] of loads) $(id).onclick = () => {
+  if (!byHand(() => run.frame.hand.load(factor,run.params.load === "once"))) return;
+  // Watch the piston go, unless the page is to keep still.
+  if (reduced.matches || $("main").classList.contains("still")) return;
+  run.seek(run.end-1);
+  render();
+  playing = true;
+  playback();
+};
 
 // One step of a path by hand, with the piston or with heat.
 function byHand(step) {
@@ -1847,6 +1897,9 @@ const pistonNow = () => {
 };
 let drag;
 const yAt = event => new DOMPoint(event.clientX, event.clientY).matrixTransform(stage.getScreenCTM().inverse()).y;
+// A press leaves the focus here, and only the keyboard needs to see where it is.
+stage.addEventListener("pointerdown",() => stage.classList.add("pressed"),true);
+window.addEventListener("keydown",() => { if (stage.classList.contains("pressed")) stage.classList.remove("pressed"); },true);
 const onPiston = target => stage.classList.contains("free") && target.closest("#piston");
 // Reserve piston, wheel and valve drags. Scrolling can start anywhere else on
 // the SVG, and a fast drag won't consume the next tap on the model switch.
@@ -2206,11 +2259,18 @@ function tick(now) {
         traversals += step / travelHeight(run.frame);
         changed = refresh(run.frame.gas, distance, traversals, elapsed);
       }
+      // Between walls that leak, time passes while nobody does anything.
+      const { hand } = run.frame, aged = hand?.leaky && !playing && run.t === run.end && hand.wait(elapsed*paceOf());
+      if (aged) {
+        handSteps = hand.text;
+        run.seek(run.end);
+        time.max = run.end;
+      }
       const touched = useHands(elapsed,now);
       playGame(now);
       keepRecords(elapsed,now);
       let resting = false;
-      if (touched && !playing) render();
+      if ((touched || aged) && !playing) render();
       if (playing && hasPath() && !brush.holding(run) && !touch.holding(run)) {
         const previous = run.t;
         const passed = elapsed * paceOf(), open = (root.dataset.blur === "long" ? .1 : Math.min(elapsed,1/40))/elapsed;
@@ -2231,7 +2291,10 @@ function tick(now) {
           gone = live.loose ? 0 : live.path.at(live.t).rpm/15*passed*open;
         } else if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, passed, loop && demo.name === "stirling"));
         else if (loop && demo.name === "stirling") run.seek((run.t + run.pace * passed) % run.end);
-        else run.advance(run.pace * passed);
+        else if (run.frame.hand) {
+          run.frame.hand.play(passed);
+          run.seek(run.t);
+        } else run.advance(run.pace * passed);
         if (!live && !going) gone = ((run.t-previous+4) % 4)*open;
         moved = performance.now();
         if (run.t >= run.end && !live && !going) {

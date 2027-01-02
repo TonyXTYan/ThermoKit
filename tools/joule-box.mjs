@@ -12,7 +12,7 @@ const root = new URL("../", import.meta.url);
 const read = (name) => readFileSync(new URL(name, root), "utf8");
 export const NAME = "joule-box", TITLE = "Joule Box";
 export const LINE = "Pour lava on ice, boil a kettle dry, or build a machine of your own out of squares that hold real heat.";
-export const MODULES = ["joule-box", "joule-data", "joule-scenes", "joule-sensors", "joule-bed", "joule-file", "joule-kernel", "joule-card", "joule-wasm", "blackbody"];
+export const MODULES = ["joule-box", "joule-data", "joule-scenes", "joule-sensors", "joule-bed", "joule-chemistry", "joule-file", "joule-kernel", "joule-card", "joule-wasm", "blackbody"];
 
 /**
  * Gives every module that the page loads the same mark, made from what they all hold, as in "./brush.js?v=1a2b3c4d5e". GitHub Pages lets a browser keep

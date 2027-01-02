@@ -2,7 +2,7 @@
 // columns. The same rows also drive the native and WebAssembly Rust builds.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { R, state, paths, trail, carnot } from "../js/thermo.js";
+import { R, state, paths, trail, process, suddenEnd, carnot } from "../js/thermo.js";
 import { engineCycle } from "../js/engine.js";
 import { fourStroke } from "../js/four-stroke.js";
 import { stirling } from "../js/stirling.js";
@@ -53,7 +53,7 @@ export const models = ["ideal-gas","first-law","carnot","engines","four-stroke",
   "stirling","brayton","combustion","ramjet","staged-combustion","rankine",
   "refrigeration","vortex","stirling","temperature",
   "entropy","mixing","boltzmann","brownian","ising","quantum","radiation","phases","lattice","feedback","bosons","mixing","stirling","stirling",
-  "stirling","stirling","stirling","first-law","race","ramjet"];
+  "stirling","stirling","stirling","first-law","first-law","first-law","race","ramjet"];
 
 export function fluidMatch({id,inputs}, controls) {
   if (controls.id !== id) return false;
@@ -61,7 +61,7 @@ export function fluidMatch({id,inputs}, controls) {
   return inputs.slice(0,id === 11 ? 4 : 3).every((h,i) => Math.abs(h-path.states[i].h) < 1e-9);
 }
 
-const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,5,4];
+const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,6,7,5,4];
 
 // Relative error allowed in the JavaScript results. Calculation 5 is a finite
 // Simpson sum. The engines that run by themselves take fixed Runge–Kutta steps
@@ -73,7 +73,7 @@ const driven = [["gamma",.08],["pancake",4e-4],["syringes",6e-4]]; // inertia in
 // Zero-based columns for the flags and three-way selectors.
 const flags = {3:5, 4:0, 5:0, 7:3, 8:0};
 const choices = {1:4, 10:0};
-const dimensions = {1:3, 2:3, 3:6, 15:5, 27:5, 33:4};
+const dimensions = {1:3, 2:3, 3:6, 15:5, 27:5, 33:4, 34:3, 35:6};
 
 export function references(csv = readFileSync(new URL("models.csv", import.meta.url),"utf8")) {
   const [header,...rows] = csv.trim().split(/\r?\n/);
@@ -86,7 +86,7 @@ export function references(csv = readFileSync(new URL("models.csv", import.meta.
     if (id in dimensions) assert.ok([2,3].includes(values[dimensions[id]]),"Invalid dimension on line "+(i+2));
     if (id in flags) assert.ok([0,1].includes(values[flags[id]]),"Invalid flag on line "+(i+2));
     if (id in choices) assert.ok([0,1,2].includes(values[choices[id]]),"Invalid selector on line "+(i+2));
-    if (id === 34) assert.ok([0,1,2,3].includes(values[0]),"Invalid engine on line "+(i+2));
+    if (id === 36) assert.ok([0,1,2,3].includes(values[0]),"Invalid engine on line "+(i+2));
     if (id === 24) assert.ok([0,1,2,3,4].includes(values[2]),"Invalid neighbour count on line "+(i+2));
     assert.ok(values.slice(arity[id-1],7).every(x => x === 0),"Nonzero padding on line "+(i+2));
     return {id, inputs:values.slice(0,7), expected:values.slice(7), label:models[id-1]+" line "+(i+2)};
@@ -218,7 +218,7 @@ export function javascript({id,inputs}) {
       const [drive,inertia] = driven[id-30];
       return opening(drive,{hot:a,cold:b,lead:c,recovery:d,load:e,push:f,film:g,inertia},2880);
     }
-    case 34: {
+    case 36: {
       const [name,setting] = [["stirling","regenerator"],["otto","compression"],["diesel","squeeze"],["brayton","pressure"]][a];
       const {q,w,efficiency} = entrant(name,{hot:b,cold:c,quality:d,[setting]:e});
       return [q,w,efficiency];
@@ -227,7 +227,15 @@ export function javascript({id,inputs}) {
       const {Q,W,dU} = trail(state(1,a,b,e,"vdw",{a:f,b:g}),[["adiabatic",c],["isochoric",d]]);
       return [Q,W,dU];
     }
+    case 34: {
+      const start = state(1,a,b,d,"vdw",{a:e,b:f}), {load} = suddenEnd(start,c), {T,W} = process(start,"sudden",c);
+      return [T,load,W];
+    }
     case 35: {
+      const {T,Q,W} = process(state(1,a,b,g),"leaky",c,{seconds:d,conductance:e,room:f});
+      return [T,Q,W];
+    }
+    case 37: {
       const {thrust,kept} = engine(a,{heat:b,recovery:c});
       return [thrust,dragOf(a,d),kept];
     }

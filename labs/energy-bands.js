@@ -19,9 +19,10 @@ const rungs = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
 // The scale holds for all paths and every moment, so that nothing is redrawn to another
 // scale while the path runs.
 const scales = new WeakMap();
-export function energyScale({ path, both }) {
+export function energyScale({ path, both, hand }) {
   if (scales.has(path)) return scales.get(path);
-  let peak = 0, low = 0, high = 0;
+  // A loop that has only begun is drawn as if it had PV to deal with.
+  let peak = hand?.loop ? hand.start.P * hand.start.V : 0, low = 0, high = 0;
   for (const p of [path, ...both]) for (let i = 0; i <= 12 * p.kinds.length; i++) {
     const { Q, W, dU } = p.at(i / 12);
     peak = Math.max(peak, Math.abs(Q), Math.abs(W), Math.abs(dU));
@@ -79,6 +80,7 @@ export function energyBands(frame, { lid, reach = 92, base = 292, labels = ["ene
   const bar = ruler(px);
   return `<g class="energy-bands" data-heat="${mode}" pointer-events="none">
     <desc id="heat-description">${describe(frame, words, hint)}</desc>
+    ${frame.load ? loading(frame.load, lid) : ""}
     ${mode === "insulated" ? `<g stroke="currentColor" stroke-width="1.6" fill="none"><path d="M${mid - 84} ${base - 9}h168v7h-168Z"/><path d="${Array.from({ length: 21 }, (_, i) => `M${mid - 82 + 8 * i} ${base - 2}l6-7`).join("")}"/></g>` : ""}
     ${seen(gas.Q) ? filled(baseBand(gas.Q, px, base), hot, "band-heat") : ""}
     ${seen(gas.W) ? filled(liftBand(gas.W, px, lid, reach), workTone, "band-work") : ""}
@@ -88,7 +90,7 @@ export function energyBands(frame, { lid, reach = 92, base = 292, labels = ["ene
       ${seen(gas.dU) ? `<rect class="band-stored" x="115" y="${round(Math.min(zero, level))}" width="20" height="${round(Math.abs(zero - level))}" fill="${storedTone}" fill-opacity=".8"/><path d="M118 ${round(level + (gas.dU > 0 ? 9 : -9))}l7 ${gas.dU > 0 ? -6 : 6} 7 ${gas.dU > 0 ? 6 : -6}" fill="none" stroke="var(--paper)" stroke-width="2.2" ${Math.abs(gas.dU) * px < 14 ? 'visibility="hidden"' : ""}/>` : ""}
       ${total ? `<path class="other-path" d="M109 ${round(zero - total.dU * px)}H141" stroke="${storedTone}" stroke-width="2" stroke-dasharray="4 3"/>` : ""}
       <path d="M110 ${round(zero)}H140" stroke="${ink}" stroke-width="1.8"/></g>
-    ${card || !["in", "out", "none"].includes(mode) ? "" : now("in", hot, "m-5-12 5-5 5 5") + now("out", "var(--blue)", "m-5-5 5 5 5-5")}${!card && ["in", "out"].includes(mode) ? label(153, base + 36, "now", soft, 13) : ""}
+    ${card || !["in", "out", "none"].includes(mode) ? "" : now("in", hot, "m-5-12 5-5 5 5") + now("out", "var(--blue)", "m-5-5 5 5 5-5")}${!card && ["in", "out"].includes(mode) ? label(153, base + 36, frame.kind === "leaky" ? "leak" : "now", soft, 13) : ""}
     ${named ? `<g class="energy-names">
       ${label(26, 186, words.dU, storedTone, 14, "start")}${label(26, 204, energyText(gas.dU), ink, 14, "start")}
       ${label(342, 317, words.Q, hot, 16, "start")}${label(342, 336, energyText(gas.Q), ink, 16, "start")}
@@ -97,8 +99,26 @@ export function energyBands(frame, { lid, reach = 92, base = 292, labels = ["ene
     </g>` : ""}</g>`;
 }
 
+// What rests on a free piston, left of its rod: four discs for the load at the start, and
+// a heap where the load changes grain by grain.
+function loading({ size, grains }, [x, y]) {
+  const at = x - 47;
+  if (grains) {
+    const high = Math.min(54, 9 * Math.sqrt(4 * size)), wide = 12 + high / 2;
+    return `<path class="load grains" d="M${round(at - wide)} ${round(y)}Q${round(at - wide / 3)} ${round(y - high * .55)} ${round(at)} ${round(y - high)}Q${round(at + wide / 3)} ${round(y - high * .55)} ${round(at + wide)} ${round(y)}A${round(wide)} ${round(wide * .3)} 0 0 1 ${round(at - wide)} ${round(y)}Z" style="fill:color-mix(in srgb,var(--ink) 34%,var(--paper))" stroke="${ink}" stroke-width="1.4" stroke-linejoin="round"/>
+      <path d="${[[-.45, .1], [-.1, .3], [.3, .12], [.05, .6], [-.2, .05], [.55, .02]].map(([u, v]) => `M${round(at + u * wide)} ${round(y - v * high)}h.1`).join("")}" stroke="${ink}" stroke-width="2" stroke-linecap="round" opacity=".55"/>`;
+  }
+  const discs = Math.min(9, Math.max(1, Math.round(4 * size))), deep = 6;
+  return `<g class="load" style="fill:color-mix(in srgb,var(--ink) 34%,var(--paper))" stroke="${ink}" stroke-width="1.3">${Array.from({ length: discs }, (_, i) => { const top = y - deep * (i + 1); return `<path d="M${round(at - 21)} ${round(top)}v${deep}a21 6 0 0 0 42 0v-${deep}"/><ellipse cx="${round(at)}" cy="${round(top)}" rx="21" ry="6"/>`; }).join("")}</g>`;
+}
+
 // What the heat does on the leg that is shown.
-function flowOf({ path, kind, leg, t }) {
+function flowOf({ path, kind, leg, t, hand, gas }) {
+  if (kind === "leaky") {
+    const by = hand.start.T - gas.T, still = Math.abs(by) < 0.005;
+    return { mode: still ? "none" : by > 0 ? "in" : "out", hint: `Step ${leg + 1}, leaking walls, ${still ? "as warm as the room" : by > 0 ? "heat leaks in" : "heat leaks out"}` };
+  }
+  if (kind === "sudden") return { mode: "insulated", hint: `Step ${leg + 1}, the load changed at once, insulated` };
   if (!path.kinds.length) return { mode: "none", hint: "At the start" };
   if (t === path.kinds.length && path.kinds.length > 1) return { mode: "complete", hint: "End of the path" };
   const delta = kind === "adiabatic" ? 0 : path.states[leg + 1].Q - path.states[leg].Q;
