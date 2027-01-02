@@ -32,6 +32,15 @@ import { touchInput } from "./brush.js";
 import { spatial } from "./spatial.js";
 import { annotate, labelModes, labelSet, labelsAtFirst, frameOf } from "./annotate.js";
 import { explain } from "./help.js";
+import { icon, fillIcons } from "./ui/icons.js";
+import { buttonsOf, optionsOf, press, onPick, ticksOf, setTicks, onTick } from "./ui/choices.js";
+import { sliderRow, numberRow, menuRow, fillTrack } from "./ui/settings.js";
+import { hoverHelp } from "./ui/help.js";
+import { hint, hintMarkup } from "./ui/hint.js";
+import { repeatWhileHeld, stopRepeating, stopRepeatingElsewhere, whileHeld } from "./ui/hold.js";
+import { paceControl } from "./ui/pace.js";
+import { readingRow, legendKey, updateValues, SteadyWidths, switchRows, showMath } from "./ui/readings.js";
+import { newsLine } from "./ui/news.js";
 import { handTools } from "./hand-tools.js";
 import { MapThread } from "./map-thread.js";
 import { bulbPower, brightness, powerText, bulbLight, splinters, glareSize, glareImage, glareReach, glareSvg } from "./bulb.js";
@@ -46,20 +55,7 @@ import { energies } from "./energy-plot.js";
 import { mapAxes, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } from "./live-plots.js";
 
 const $ = selector => document.querySelector(selector);
-const icons = {
-  grid: "M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z",
-  repeat: "M4 11V9a3 3 0 0 1 3-3h13m-4-4 4 4-4 4M20 13v2a3 3 0 0 1-3 3H4m4 4-4-4 4-4",
-  play: "M6 4l13 8-13 8Z", pause: "M8 5v14M16 5v14",
-  previous: "M6 5v14M19 5L9 12l10 7Z", next: "M18 5v14M5 5l10 7-10 7Z",
-  adjust: "M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
-  panel: "M3 4h18v16H3ZM10 4v16M6 8h1M6 12h1",
-  close: "M5 5l14 14M19 5 5 19",
-  guide: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
-  share: "M12 15V3m-5 5 5-5 5 5M5 12H3v9h18v-9h-2",
-  download: "M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5",
-};
-const icon = name => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${name === "pause" ? 3 : 1.8}"><path d="${icons[name]}"/></svg>`;
-for (const i of document.querySelectorAll("[data-icon]")) i.outerHTML = icon(i.dataset.icon);
+fillIcons(document);
 const workbench = installWorkbench(() => render(),() => settingsLink(location.href,run,demo));
 const navigate = navigation(labs,workbench.write,openLab);
 const brayton = labs.find(d => d.name === "brayton");
@@ -100,9 +96,7 @@ function projection() {
   $(".camera-controls").hidden = !turnable();
   $("#touch").hidden = !demo.touches;
   const mode = !depth ? "flat" : camera?.perspective ? "3d" : "iso";
-  for (const button of document.querySelectorAll("#projection button")) {
-    button.setAttribute("aria-pressed", button.value === mode);
-  }
+  press($("#projection"),mode);
   const free = rotating();
   $("#rotate").disabled = !depth;
   $("#rotate").setAttribute("aria-pressed", free);
@@ -208,7 +202,7 @@ function newSample() {
 function openLab() {
   gallery.close();
   if (touch?.tool) touch.drop();
-  stopHeating();
+  stopRepeating();
   const [name, query] = location.hash.slice(1).split("?");
   const options = new URLSearchParams(query);
   demo = labs.find(d => d.name === name) || gas;
@@ -306,11 +300,10 @@ function present(plots, showPlot) {
   $("main").classList.toggle("stats", !!demo.stats);
   $("main").classList.toggle("inspect", !!demo.inspect);
   $("#loop").hidden = !hasPath() || !!run.recording;
-  $("#pace").hidden = demo.name !== "stirling";
   showSpeed();
   const modes = labelModes(demo.name);
   $("#label-choice").hidden = !modes.length;
-  $("#labels").innerHTML = modes.map(([value,name]) => `<label><input type="checkbox" value="${value}"> ${name}</label>`).join("");
+  $("#labels").innerHTML = ticksOf(modes);
   showLabelling();
   // The engines have many buttons under the picture, so theirs is with the settings.
   (modes.length ? $("#settings") : $(".transport .buttons")).append($("#reset"));
@@ -394,9 +387,7 @@ function braytonPanel(next, station) {
 }
 $("#burner-in").onclick = () => braytonPanel(brayton, 1);
 $("#burner-out").onclick = () => braytonPanel(brayton, 2);
-for (const button of document.querySelectorAll("#fuels button")) {
-  button.onclick = () => change({ fuel: button.value });
-}
+onPick($("#fuels"),fuel => change({ fuel }));
 $("#cycle-panel").onclick = () => braytonPanel(brayton);
 $("#burner-panel").onclick = () => braytonPanel(burner);
 
@@ -404,18 +395,14 @@ function controls() {
   if (demo.stats) { statControls(demo,change); return sync(); }
   $("#controls").innerHTML = Object.entries(demo.params).map(([key, p]) => {
     if (key === "dim" || key === "cycle" || key === "drive" || key === "physics") return "";
-    if (!demo.stats && !demo.system && temperatureKeys.includes(key)) return `<div class="control" id="${key}-control">
-      <div><label for="${key}">${p.label}</label><span class="kelvin"><input id="${key}" type="number" inputmode="numeric" step="${p.step}" aria-label="${p.label} in kelvin"> K</span></div>
-      <input id="${key}-slider" type="range" data-temperature="${key}" min="0" max="${travel}" aria-label="${p.label}">
-      ${key === "cold" ? "<small>The hot reservoir stays at least 5 K warmer and at most six times as hot.</small>" : ""}
-    </div>`;
-    const field = p.kind === "choice" ?
-      `<select id="${key}">${p.options.map(([v, title]) => `<option value="${v}">${title}</option>`).join("")}</select>` :
-      `<input id="${key}" type="range" min="${p.min}" max="${p.max}" step="${p.step}">`;
+    const row = { id:key, wrapper:key+"-control", label:p.label, help:demo.name === "stirling" ? key : "" };
+    if (!demo.system && temperatureKeys.includes(key)) return numberRow({ ...row, step:p.step, unit:"K", says:p.label+" in kelvin", data:` data-temperature="${key}"`, most:travel,
+      note:key === "cold" ? "<small>The hot reservoir stays at least 5 K warmer and at most six times as hot.</small>" : "" });
+    if (p.kind === "choice") return menuRow({ ...row, options:p.options });
     const held = { load:["bulb-new","New bulb","Put in a new light bulb"], friction:["brake-on","Brake","Hold to press a pad on the wheel"], hotFilm:["flame-on","Add heat","Hold to heat the hot side further. Careful with glass"], coldFilm:["ice-on","Remove heat","Hold to chill the cold side further. Careful with glass"] }[key];
-    const kick = key === "push" ? `<button id="kick" type="button" title="Flick the wheel. A heavy wheel gains less from it">Kick</button>`
-      : held && demo.name === "stirling" ? `<button id="${held[0]}" type="button" data-hold title="${held[2]}">${held[1]}</button>${held[0] === "flame-on" ? `<span id="heat-hint" role="status" hidden><span>Or hold this until it turns</span><button type="button" aria-label="Hide this hint">×</button></span>` : ""}` : "";
-    return `<div class="control" id="${key}-control"${demo.name === "stirling" ? ` data-help="${key}"` : ""}><div><label for="${key}">${p.label}</label><output for="${key}"></output></div>${kick ? `<div class="with-button">${field}${kick}</div>` : field}</div>`;
+    const beside = key === "push" ? `<button id="kick" type="button" data-quiet title="Flick the wheel. A heavy wheel gains less from it">Kick</button>`
+      : held && demo.name === "stirling" ? `<button id="${held[0]}" type="button" data-hold title="${held[2]}">${held[1]}</button>${held[0] === "flame-on" ? `<span id="heat-hint" class="hint" role="status" hidden>${hintMarkup("Or hold this until it turns")}</span>` : ""}` : "";
+    return sliderRow({ ...row, min:p.min, max:p.max, step:p.step, beside });
   }).join("");
   if (!hasGas()) return sync();
   $("#b-control").insertAdjacentHTML("afterend", '<dl id="coefficients" aria-label="Virial coefficients"></dl>');
@@ -448,9 +435,7 @@ function controls() {
 function syncModel() {
   if (demo.stats) { stage.classList.remove("blackbody","free"); return; }
   const p = run.params;
-  for (const button of document.querySelectorAll("#dim button")) {
-    button.setAttribute("aria-pressed", button.value === p.dim);
-  }
+  press($("#dim"),p.dim);
   $("#correction-view").hidden = !hasGas() || p.model === "ideal";
   $("#plot-view").textContent = demo.system && !fourStroke() ? "P–v" : p.dim === "2" ? "P–A" : "P–V";
   $("#plot-view").title = demo.system && !fourStroke() ? "Pressure and specific volume" : p.dim === "2" ? "Pressure and area" : "Pressure and volume";
@@ -462,12 +447,6 @@ function syncModel() {
   stage.setAttribute("aria-label", demo === temperature ? p.dim + "D helium and argon in thermal contact" : demo.system ? demo.title + " schematic" : demo === machine ? "Piston, connecting rod, crank and flywheel"
     : p.dim === "2" ? "Planar gas with line pressure gauge and area scale"
     : "Cylindrical gas chamber with pressure gauge and volume scale");
-}
-
-function fillTrack(slider) {
-  const length = slider.max - slider.min;
-  const fraction = length > 0 ? (slider.valueAsNumber - slider.min) / length : 0;
-  slider.style.setProperty("--fill", (100 * fraction).toFixed(2) + "%");
 }
 
 function sync() {
@@ -486,9 +465,7 @@ function syncControls() {
   }
   if (demo.name === "stirling") {
     const gamma = cranked(p.drive);
-    for (const choice of document.querySelectorAll("#drive button")) {
-      choice.setAttribute("aria-pressed",choice.value === p.drive);
-    }
+    press($("#drive"),p.drive);
     $("#lead-control label").textContent = p.drive === "syringes" ? "Hot piston lead" : "Displacer lead";
     const sides = settingKeys(p.drive)?.slice(0,2) ?? ["hot","cold"], back = p[sides[1]] > p[sides[0]];
     sides.forEach((key,i) => { $("#"+key+"-control label").textContent = sideName(cranked(p.drive) ? p.drive : "gamma",i+1,back); });
@@ -504,7 +481,7 @@ function syncControls() {
     $("#loop").hidden = real;
     showSpeed();
     $("#physics-choice").hidden = !gamma;
-    for (const button of document.querySelectorAll("#physics button")) button.setAttribute("aria-pressed",button.value === p.physics);
+    press($("#physics"),p.physics);
     $("#across").value = across;
     $("#upward").value = upward;
     document.querySelectorAll("#phases button").forEach((b,i) => {
@@ -544,9 +521,7 @@ function syncControls() {
     el.setAttribute("aria-valuetext", value);
   }
   if (demo === burner) {
-    for (const button of document.querySelectorAll("#fuels button")) {
-      button.setAttribute("aria-pressed", button.value === p.fuel);
-    }
+    press($("#fuels"),p.fuel);
     const { states } = run.frame.path;
     $("#burner-in").textContent = "Inlet · " + Math.round(states[1].T) + " K";
     $("#burner-out").textContent = "Outlet · " + Math.round(states[2].T) + " K";
@@ -564,9 +539,7 @@ function syncControls() {
     } else {
       $("#related").href = $("#try a").href = "#four-stroke?cycle="+(diesel ? "diesel" : "petrol");
     }
-    for (const button of document.querySelectorAll("#cycles button")) {
-      button.setAttribute("aria-pressed", button.value === p.cycle);
-    }
+    press($("#cycles"),p.cycle);
     return;
   }
   if (demo.system) return;
@@ -611,9 +584,8 @@ function change(settings) {
   render();
 }
 
-const stat = (name, symbol, value, unit) => `<div><dt>${name} <em>${symbol}</em></dt><dd>${value} ${unit}</dd></div>`;
 const joules = value => `${num(value)} J`;
-const key = (type, label) => `<span><i class="${type}"></i>${label}</span>`;
+const key = legendKey;
 const wheelKey = p => {
   const small = tabletop(p.drive), least = p.drive === "syringes" ? demo.params.lid.min : demo.params.disc?.min;
   const light = "Light wheel · " + (small ? least+" kg·cm²" : "0.04 kg·m²");
@@ -816,61 +788,13 @@ function playback() {
   if (play.textContent !== label) play.innerHTML = icon(playing ? "pause" : "play") + label;
 }
 
-// Keep the label nodes stable while the piston moves. Only numbers that
-// actually changed stay highlighted, fading once the value settles.
-const highlights = new WeakMap();
-// Room for the longest value of each reading over the whole run, so that the
-// row stands still while it plays. It only ever grows while a lab is open.
-let held = { key:"", widths:[], seen:new WeakSet() };
-function steady(rows, path, sample) {
-  const key = [demo.name, ...rows.map(row => row[0]+row[3])].join("|");
-  if (held.key !== key) held = { key, widths:[], seen:new WeakSet() };
-  const note = list => list.forEach((row,i) => { held.widths[i] = Math.max(held.widths[i] ?? 0, String(row[2]).length); });
-  if (!held.seen.has(path)) {
-    held.seen.add(path);
-    for (let i=0; i<=60; i++) note(sample(run.end*i/60));
-  }
-  note(rows);
-  return held.widths;
-}
-
-function updateValues(list, rows, widths=[]) {
-  while (list.children.length > rows.length) list.lastElementChild.remove();
-  for (const [i, [symbol, label, value, unit]] of rows.entries()) {
-    let row = list.children[i];
-    if (!row) row = list.appendChild(document.createElement("div"));
-    const room = widths[i] ? widths[i]+"ch" : "";
-    if (row.dataset.symbol !== symbol || row.dataset.unit !== unit || row.dataset.label !== label) {
-      row.dataset.label = label;
-      row.dataset.symbol = symbol;
-      row.dataset.unit = unit;
-      const title = list.id === "coefficients" ? `<em>${symbol} = ${label}</em>` : `<em>${symbol}</em> ${label}`;
-      row.innerHTML = `<dt>${title}</dt><dd><span>${value}</span> ${unit}</dd>`;
-      row.querySelector("dd span").style.minWidth = room;
-    } else {
-      const node = row.querySelector("span");
-      if (node.style.minWidth !== room) node.style.minWidth = room;
-      if (node.textContent === String(value)) continue;
-      node.textContent = value;
-      clearTimeout(highlights.get(node));
-      node.classList.add("changing");
-      highlights.set(node, setTimeout(() => node.classList.remove("changing"), 350));
-    }
-  }
-}
+const widths = new SteadyWidths();
+const steady = (rows, path, sample) => widths.of(demo.name,rows,path,part => sample(run.end*part));
 
 // Readings that draw their own curve against time. The buttons stay the same ones
 // while the engine runs, so that a press is never lost.
-function showSwitches(list, rows, kind = "turn") {
-  if (list.querySelectorAll("[data-trace]").length !== rows.length || list.children.length !== rows.length) {
-    list.innerHTML = rows.map(([key,label]) => `<div data-help="${kind}:${key}"><dt><button class="switch" data-trace="${key}" style="--trace:var(${key === "ideal" ? "--trace-electric" : traces[key][2]})"><i></i>${label}</button></dt><dd></dd></div>`).join("");
-  }
-  rows.forEach(([key,,value],i) => {
-    const button = list.children[i].querySelector("button"), on = String(key === "ideal" ? plot === "pv" && overlay : plot === "flywheel" && shown.includes(key)), out = list.children[i].lastElementChild;
-    if (button.getAttribute("aria-pressed") !== on) button.setAttribute("aria-pressed",on);
-    if (out.textContent !== value) out.textContent = value;
-  });
-}
+const showSwitches = (list, rows, kind = "turn") => switchRows(list,rows,
+  name => name === "ideal" ? { on:plot === "pv" && overlay, colour:"--trace-electric" } : { on:plot === "flywheel" && shown.includes(name), colour:traces[name][2] }, name => kind+":"+name);
 for (const list of [$(".numbers"),$("#compare")]) list.addEventListener("click",event => {
   const trace = event.target.closest("[data-trace]")?.dataset.trace;
   if (!trace) return;
@@ -899,14 +823,6 @@ function showRanges() {
     if (item.textContent !== words) item.textContent = words;
   }
 }
-const displayedMath = new WeakMap();
-function showMath(element, markup) {
-  if (displayedMath.get(element) === markup) return;
-  displayedMath.set(element, markup);
-  element.innerHTML = markup;
-  element.setAttribute("aria-label", element.textContent);
-}
-
 function showColour(T) {
   const blackbody = run.params.colour === "blackbody";
   const light = root.dataset.theme === "light";
@@ -1143,7 +1059,7 @@ $("#chart").addEventListener("pointerdown",event => {
 });
 $("#chart").addEventListener("pointermove",event => { if (exploring) showMapPoint(event); });
 for (const name of ["pointerup","pointercancel"]) $("#chart").addEventListener(name,() => { exploring = false; });
-for (const id of ["#across","#upward"]) $(id).innerHTML = Object.entries(mapAxes).map(([key,[name]]) => `<option value="${key}">${name}</option>`).join("");
+for (const id of ["#across","#upward"]) $(id).innerHTML = optionsOf(Object.entries(mapAxes).map(([key,[name]]) => [key,name]));
 // Choosing what the other axis has makes the two trade places.
 function turnMap(right, up) {
   [across,upward] = right === up ? [upward,across] : [right,up];
@@ -1153,19 +1069,9 @@ function turnMap(right, up) {
 $("#across").onchange = event => turnMap(event.target.value,upward);
 $("#upward").onchange = event => turnMap(across,event.target.value);
 $("#swap-axes").onclick = () => turnMap(upward,across);
-$("#potential").innerHTML = Object.entries(energies).map(([key,[name,letter,full]]) => `<button value="${key}" title="${full}">${name} ${letter}</button>`).join("");
-$("#potential").onclick = event => {
-  const button = event.target.closest("button");
-  if (!button) return;
-  potential = button.value;
-  render();
-};
-$("#span").onclick = event => {
-  const button = event.target.closest("button");
-  if (!button) return;
-  span = button.value;
-  render();
-};
+$("#potential").innerHTML = buttonsOf(Object.entries(energies).map(([key,[name,letter,full]]) => [key,name+" "+letter,full]));
+onPick($("#potential"),value => { potential = value; render(); });
+onPick($("#span"),value => { span = value; render(); });
 // Follow the typing where it makes sense. To point at the field is to choose it.
 $("#span-seconds").onfocus = $("#span-seconds").oninput = ({target}) => {
   span = "recent";
@@ -1188,12 +1094,11 @@ $("#chart").addEventListener("pointermove",pointAt);
 $("#chart").addEventListener("pointerdown",pointAt);
 $("#chart").addEventListener("pointerleave",event => { if (event.pointerType === "mouse") pointAway(); });
 document.addEventListener("pointerdown",event => { if (!$("#chart").contains(event.target)) pointAway(); });
-$("#physics").onclick = event => {
-  const button = event.target.closest("button");
-  if (!button || button.value === run.params.physics) return;
-  change({ physics:button.value });
+onPick($("#physics"),physics => {
+  if (physics === run.params.physics) return;
+  change({ physics });
   if (run.frame.live) { playing = !reduced.matches; playback(); }
-};
+});
 // One button by the picture stops a turning wheel and kicks one that stands. The
 // one beside the slider kicks at any time.
 const standing = live => live.standing;
@@ -1345,23 +1250,7 @@ function hold(button) {
   playback();
 }
 const release = id => { const it = holding.get(id); if (it && !it.ends) it.ends = Math.max(performance.now(),it.began+250); };
-$("#controls").addEventListener("pointerdown",event => {
-  const button = event.target.closest("[data-hold]");
-  if (!button || event.button) return;
-  hideTip();
-  button.setPointerCapture(event.pointerId);
-  hold(button);
-});
-for (const name of ["pointerup","pointercancel","lostpointercapture"]) $("#controls").addEventListener(name,event => { if (event.target.id) release(event.target.id); });
-$("#controls").addEventListener("contextmenu",event => { if (event.target.closest("[data-hold]")) event.preventDefault(); });
-$("#controls").addEventListener("keydown",event => {
-  const button = event.target.closest("[data-hold]");
-  if (!button || ![" ","Enter"].includes(event.key)) return;
-  event.preventDefault();
-  if (!holding.has(button.id) || holding.get(button.id).ends) hold(button);
-});
-$("#controls").addEventListener("keyup",event => release(event.target.id));
-$("#controls").addEventListener("focusout",event => release(event.target.id));
+whileHeld($("#controls"),{ press:button => { help.hide(); hold(button); }, release, held:id => holding.has(id) && !holding.get(id).ends });
 window.addEventListener("blur",() => { for (const id of holding.keys()) release(id); });
 function kickWheel() {
   const { live } = run.frame;
@@ -1396,7 +1285,8 @@ function brokenParts() {
   const sides = ["hot","cold"].filter(side => broken.sides[side]), [hot,cold,both] = partNames[run.params.drive], set = broken.kelvin, name = sides.length>1 ? both : sides[0] === "hot" ? hot : cold;
   return { name, words:sides.length>1 ? `Both ${both} shattered, at ${set.hot} K and ${set.cold} K. Fit new ones.` : `The ${sides[0]} ${name} shattered at ${set[sides[0]]} K. Fit a new one, or break the other too.` };
 }
-let hinted = { key:"", words:"" }, unhinted = false, heatUnhinted = false;
+let hinted = { key:"", words:"" };
+const kickHint = hint(() => $("#kick-hint")), heatHint = hint(() => $("#heat-hint"));
 function kickWords() {
   if (broken?.live === run.frame.live) return brokenParts().words;
   const p = run.params, { live } = run.frame, angle = Math.round(live.path.end*90)*Math.PI/180, key = JSON.stringify([p,angle]);
@@ -1409,7 +1299,7 @@ function kickWords() {
   return hinted.words;
 }
 function wheelButton() {
-  const { live } = run.frame, hint = $("#kick-hint");
+  const { live } = run.frame;
   if (!live) return;
   const still = standing(live), stood = stoodFor(live), name = broken?.live === live ? "New "+brokenParts().name : "Kick";
   if ($("#push-wheel").textContent !== name) $("#push-wheel").textContent = name;
@@ -1420,19 +1310,16 @@ function wheelButton() {
   const does = `Flick the wheel: ${impulseText(run.params)}, which gives this wheel ${Math.round(gainOf(run.params))} rpm`;
   for (const button of [$("#push-wheel"),$("#kick")]) if (button && button.title !== does) button.title = does;
   // Wait a moment, so that it does not flash up between two kicks or while a slider moves.
-  const show = still && !unhinted && stood > .4 && !(kicked && performance.now()-kicked.at < 700) && performance.now()-moved > 400;
-  if (show) { const words = kickWords(); if (hint.firstChild.textContent !== words) hint.firstChild.textContent = words; }
-  if (hint.hidden === show) hint.hidden = !show;
+  const show = still && !kickHint.closed && stood > .4 && !(kicked && performance.now()-kicked.at < 700) && performance.now()-moved > 400;
+  kickHint.show(show,show ? kickWords() : "");
   // Heat starts it too. Only an engine that has not moved yet says so.
-  const warm = $("#heat-hint"), fresh = still && !heatUnhinted && live.number===1 && !live.path.seconds && !live.heat.hot && !live.heat.cold && broken?.live !== live;
-  const tell = fresh && stood > .4 && performance.now()-moved > 400 && !!kickWords() && hinted.count>0;
-  if (warm && warm.hidden === tell) warm.hidden = !tell;
-  if (still && !show && !unhinted || fresh && !tell && hinted.count !== 0) { clearTimeout(waiting); waiting = setTimeout(wheelButton,200); }
+  const fresh = still && !heatHint.closed && live.number===1 && !live.path.seconds && !live.heat.hot && !live.heat.cold && broken?.live !== live;
+  const warm = fresh && stood > .4 && performance.now()-moved > 400 && !!kickWords() && hinted.count>0;
+  heatHint.show(warm);
+  if (still && !show && !kickHint.closed || fresh && !warm && hinted.count !== 0) { clearTimeout(waiting); waiting = setTimeout(wheelButton,200); }
 }
 let waiting = 0, moved = 0;
 $("#settings").addEventListener("input",() => { moved = performance.now(); });
-$("#controls").addEventListener("click",event => { if (event.target.closest("#heat-hint button")) { heatUnhinted = true; $("#heat-hint").hidden = true; } });
-$("#kick-hint button").onclick = () => { unhinted = true; $("#kick-hint").hidden = true; };
 $("#push-wheel").onclick = kickWheel;
 $("#stop-wheel").onclick = () => {
   run.frame.live.stop();
@@ -1480,9 +1367,9 @@ function renderLab() {
   if (hasGas()) drawDots();
   $("#across-choice").hidden = !f.live || plot !== "map";
   $("#potential-choice").hidden = plot !== "potential";
-  for (const button of document.querySelectorAll("#potential button")) button.setAttribute("aria-pressed",button.value === potential);
+  press($("#potential"),potential);
   $("#span-choice").hidden = !f.live || plot !== "flywheel";
-  for (const button of document.querySelectorAll("#span button")) button.setAttribute("aria-pressed",button.value === span);
+  press($("#span"),span);
   const field = $("#span-seconds");
   field.parentElement.classList.toggle("chosen",span === "recent");
   if (document.activeElement !== field) field.value = seconds;
@@ -1528,8 +1415,8 @@ function renderLab() {
     $("#internal").setAttribute("aria-label", "Internal energy");
     $("#energy").setAttribute("aria-label", "Energy balance");
     const symbol = demo === machine ? "U = 5nRT/2" : s.model !== "ideal" ? "U" : s.dim === 2 ? "U = nRT" : "U = 3nRT/2";
-    $("#internal").innerHTML = stat("Internal energy", symbol, num(s.U), "J");
-    $("#energy").innerHTML = stat(demo === gas ? "Heat" : "Total heat", "Q", num(s.Q), "J") + stat("Work", "W", num(s.W), "J") + stat("Change in energy", "ΔU", num(s.dU), "J");
+    $("#internal").innerHTML = readingRow("Internal energy", symbol, num(s.U), "J");
+    $("#energy").innerHTML = readingRow(demo === gas ? "Heat" : "Total heat", "Q", num(s.Q), "J") + readingRow("Work", "W", num(s.W), "J") + readingRow("Change in energy", "ΔU", num(s.dU), "J");
   }
   if (hasPath()) {
     time.value = run.t;
@@ -1563,12 +1450,8 @@ function drawDots() {
   moveParticles($("#particles"), run.frame, distance, traversals, !depth, depth, scene);
 }
 
-for (const button of document.querySelectorAll("#dim button")) {
-  button.onclick = () => change({ dim: button.value });
-}
-for (const button of document.querySelectorAll("#cycles button")) {
-  button.onclick = () => change({ cycle: button.value });
-}
+onPick($("#dim"),dim => change({ dim }));
+onPick($("#cycles"),cycle => change({ cycle }));
 document.querySelectorAll("#phases button").forEach((button, i) => {
   button.onclick = () => seek(i + 0.5);
 });
@@ -1641,54 +1524,17 @@ function setProjection(next) {
   view(false);
   render();
 }
-for (const button of document.querySelectorAll("#projection button")) {
-  button.onclick = () => {
-    depth = button.value !== "flat";
-    const perspective = button.value === "3d";
-    setProjection(depth && (camera || perspective) ? cameraState(camera?.yaw,camera?.pitch,perspective,camera ? camera.free : rotating()) : undefined);
-  };
-}
-function showSpeed() {
-  const own = $("#own-pace"), pace = timing(), chosen = !pace.choices.includes(pace.now);
-  document.querySelectorAll("#pace button").forEach((button,i) => {
-    button.value = pace.choices[i];
-    button.textContent = pace.names[i];
-    button.title = pace.says(pace.choices[i]);
-    button.setAttribute("aria-pressed",pace.choices[i] === pace.now);
-  });
-  own.min = pace.least;
-  own.max = pace.most;
-  own.parentElement.title = `Your own speed, from ${pace.least} to ${pace.most} times`;
-  own.parentElement.classList.toggle("chosen",chosen);
-  if (document.activeElement !== own) own.value = chosen ? pace.now : "";
-}
-$("#pace").onclick = event => {
-  const button = event.target.closest("button");
-  if (!button) return;
-  timing().now = Number(button.value);
-  showSpeed();
-};
-// Follow the typing where it makes sense, and tidy up afterwards.
-$("#own-pace").oninput = ({target}) => {
-  const value = target.valueAsNumber, pace = timing();
-  if (value >= pace.least && value <= pace.most) pace.now = value;
-  showSpeed();
-};
-$("#own-pace").onchange = ({target}) => {
-  const value = target.valueAsNumber, pace = timing();
-  if (Number.isFinite(value)) pace.now = Math.min(pace.most,Math.max(pace.least,value));
-  target.value = pace.now;
-  showSpeed();
-};
-$("#own-pace").onblur = showSpeed;
-function showLabelling() {
-  const set = labelSet(demo.name,labelling);
-  for (const box of document.querySelectorAll("#labels input")) box.checked = set.includes(box.value);
-}
-$("#labels").onchange = () => {
-  labelling = [...document.querySelectorAll("#labels input:checked")].map(box => box.value).join() || "off";
+onPick($("#projection"),mode => {
+  depth = mode !== "flat";
+  const perspective = mode === "3d";
+  setProjection(depth && (camera || perspective) ? cameraState(camera?.yaw,camera?.pitch,perspective,camera ? camera.free : rotating()) : undefined);
+});
+const showSpeed = paceControl($("#pace"),() => demo.name === "stirling" ? timing() : null);
+const showLabelling = () => setTicks($("#labels"),labelSet(demo.name,labelling));
+onTick($("#labels"),names => {
+  labelling = names.join() || "off";
   render();
-};
+});
 $("#rotate").onclick = () => {
   const turn = !rotating();
   if (touch.tool) touch.drop();
@@ -1707,12 +1553,10 @@ stage.onkeydown = event => {
   else return;
   event.preventDefault();
 };
-for (const button of document.querySelectorAll("#drive button")) {
-  button.onclick = () => {
-    view(false);
-    change({drive:button.value});
-  };
-}
+onPick($("#drive"),drive => {
+  view(false);
+  change({ drive });
+});
 $("#loop").onclick = () => { loop = !loop; playback(); };
 $("#motion").onclick = () => { motion = !motion; playback(); };
 $("#play").onclick = () => {
@@ -1772,10 +1616,7 @@ $("#next").onclick = () => stepBy(1);
 
 // Keep the buttons outside the redrawn SVG so a hold retains pointer
 // capture. The temporary reading measures this gesture from its own start.
-let repeating, feedback;
-function stopHeating() {
-  clearTimeout(repeating);
-}
+let feedback;
 function transferHeat(sign, initialQ) {
   const next = nextHeat(run, sign);
   if (!next) return;
@@ -1788,34 +1629,11 @@ function transferHeat(sign, initialQ) {
   clearTimeout(feedback);
   feedback = setTimeout(() => { delete $("#device").dataset.transfer; }, 1400);
 }
-for (const [button, sign] of [[$("#remove-heat"), -1], [$("#add-heat"), 1]]) {
-  button.onpointerdown = event => {
-    if (!event.isPrimary || event.button !== 0 || button.disabled) return;
-    button.setPointerCapture(event.pointerId);
-    const initialQ = run.frame.gas.Q;
-    function step(delay) {
-      transferHeat(sign, initialQ);
-      if (!button.disabled) repeating = setTimeout(() => step(95), delay);
-    }
-    step(360);
-  };
-  button.onpointermove = event => {
-    if (!button.hasPointerCapture(event.pointerId)) return;
-    const bounds = button.getBoundingClientRect();
-    if (event.clientX < bounds.left || event.clientX > bounds.right ||
-        event.clientY < bounds.top || event.clientY > bounds.bottom) stopHeating();
-  };
-  button.onpointerup = button.onpointercancel = button.onlostpointercapture = stopHeating;
-  button.oncontextmenu = event => event.preventDefault();
-  button.onclick = event => {
-    // Keyboard and assistive activation do not produce a pointerdown.
-    if (event.detail === 0) transferHeat(sign, run.frame.gas.Q);
-  };
-}
-window.addEventListener("pointerdown", stopHeating, true);
-window.addEventListener("keydown", stopHeating, true);
-window.addEventListener("blur", stopHeating);
-document.addEventListener("visibilitychange", stopHeating);
+for (const [button, sign] of [[$("#remove-heat"), -1], [$("#add-heat"), 1]]) repeatWhileHeld(button,() => {
+  const initialQ = run.frame.gas.Q;
+  return () => transferHeat(sign, initialQ);
+});
+stopRepeatingElsewhere();
 
 let drag;
 const yAt = event => new DOMPoint(event.clientX, event.clientY).matrixTransform(stage.getScreenCTM().inverse()).y;
@@ -1825,52 +1643,7 @@ const onPiston = target => stage.classList.contains("free") && target.closest("#
 stage.addEventListener("touchstart", event => {
   if (event.touches.length === 1 && (rotating() || onPiston(event.target) || event.target.closest(".valve-handle,.wheel-handle"))) event.preventDefault();
 }, { passive: false });
-// What a setting does, beside it while the pointer or the keyboard is on it. A tap
-// on its name shows the same on a touch screen.
-const tip = $("#tip");
-let tipFor, tipTimer;
-function hideTip() {
-  clearTimeout(tipTimer);
-  tipFor?.querySelector("[aria-describedby=tip]")?.removeAttribute("aria-describedby");
-  tipFor = null;
-  tip.hidden = true;
-}
-function showTip(control) {
-  const words = demo.name === "stirling" || control.dataset.help === "labels" ? explain(control.dataset.help,run.params) : "";
-  if (!words || control.hidden) return;
-  hideTip();
-  tipFor = control;
-  tip.innerHTML = words;
-  tip.hidden = false;
-  control.querySelector("input,button,select")?.setAttribute("aria-describedby","tip");
-  const at = control.getBoundingClientRect(), { offsetWidth:w, offsetHeight:h } = tip, edge = 8;
-  // Beside the panel where there is room, otherwise under the setting or over it.
-  const right = at.right+14+w<innerWidth, left = at.left-14-w>0;
-  const x = right ? at.right+14 : left ? at.left-14-w : Math.max(edge,Math.min(innerWidth-w-edge,at.left));
-  const y = right || left ? at.top : at.bottom+edge+h<innerHeight ? at.bottom+edge : at.top-h-edge;
-  tip.style.left = x+"px";
-  tip.style.top = Math.max(edge,Math.min(innerHeight-h-edge,y))+"px";
-}
-const settings = $('[aria-label="Settings and results"]'), controlAt = event => event.target.closest?.("[data-help]");
-settings.addEventListener("pointerover",event => {
-  // A button to hold shows what it does in the picture, so leave that in sight.
-  if (event.target.closest("[data-hold],#kick")) return hideTip();
-  const control = event.pointerType === "mouse" && controlAt(event);
-  if (!control || control === tipFor) return;
-  clearTimeout(tipTimer);
-  tipTimer = setTimeout(() => showTip(control),tip.hidden ? 350 : 60);
-});
-settings.addEventListener("pointerleave",hideTip);
-settings.addEventListener("focusin",event => { if (event.target.matches(":focus-visible") && controlAt(event)) showTip(controlAt(event)); });
-settings.addEventListener("focusout",hideTip);
-settings.addEventListener("click",event => {
-  // The name of a setting, which on a touch screen has nothing else to do.
-  const control = event.target.closest(".control>div:first-child>:is(label,span),[data-help]>dd") && controlAt(event);
-  if (control) setTimeout(() => showTip(control));
-});
-addEventListener("keydown",event => { if (event.key === "Escape") hideTip(); });
-addEventListener("pointerdown",event => { if (!settings.contains(event.target)) hideTip(); });
-addEventListener("scroll",hideTip,{passive:true});
+const help = hoverHelp($('[aria-label="Settings and results"]'),$("#tip"),name => demo.name === "stirling" || name === "labels" ? explain(name,run.params) : "");
 
 // Playback replaces the SVG children every frame. Capture the gesture
 // on the persistent stage so even a slow tap reaches the intended unit.
@@ -2100,17 +1873,7 @@ function savePicture(picture,code) {
   keep(`${demo.name}-${substance()}-${code}.svg`,() => new Blob([pictureOf(picture).svg],{type:"image/svg+xml"}));
 }
 // A line at the foot of the page says what became of a file, with one button at most.
-let quiet = 0;
-function tell(words, button, press) {
-  clearTimeout(quiet);
-  const box = $("#keep-news"), it = box.querySelector("button");
-  box.hidden = !words;
-  box.querySelector("span").textContent = words;
-  it.hidden = !button;
-  it.textContent = button ?? "";
-  it.onclick = press ?? null;
-  if (words && !filmed) quiet = setTimeout(() => { box.hidden = true; },button ? 12000 : 4000);
-}
+const tell = newsLine($("#keep-news"),() => !!filmed);
 async function keep(name, make) {
   try { tell(await give(name,await make()) === false ? "Nothing was saved." : "Saved "+name); }
   catch { tell("That could not be saved."); }

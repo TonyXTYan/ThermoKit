@@ -180,6 +180,16 @@ def check_layouts(page):
             for drawing in ("#stage", "#chart"):
                 expect(page.locator(drawing)).to_be_visible()
                 assert page.locator(drawing + " > *").count(), (page.url, drawing)
+            # A lab may draw once more just after it opens, which is no fault of
+            # the menus. Watch them only after the drawings have been still for a while.
+            page.evaluate("""() => new Promise(still => {
+                let timer;
+                const seen = new MutationObserver(() => wait());
+                const wait = () => { clearTimeout(timer); timer = setTimeout(() => { seen.disconnect(); still(); }, 250); };
+                for (const svg of document.querySelectorAll('#stage, #chart'))
+                    seen.observe(svg, {subtree:true, childList:true, attributes:true, characterData:true});
+                wait();
+            })""")
             # A temporary resize or redraw can be missed by before/after
             # rectangles. Start counting after the initial size notification.
             page.evaluate("""() => new Promise(ready => {

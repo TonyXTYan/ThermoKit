@@ -601,11 +601,12 @@ dl>div:has(.switch) { position:relative }
 /* Says how to start an engine that stands, right over its button. */
 #kicker { position:relative; display:inline-flex }
 #kicker[hidden],.line-end:has(+#kicker[hidden]) { display:none }
-#kick-hint,#heat-hint { position:absolute; z-index:5; left:50%; bottom:calc(100% + 10px); transform:translateX(-50%); width:max-content; max-width:min(250px,74vw); display:flex; align-items:center; gap:6px; padding:8px 6px 8px 12px;
+.hint { position:absolute; z-index:5; left:50%; bottom:calc(100% + 10px); transform:translateX(-50%); width:max-content; max-width:min(250px,74vw); display:flex; align-items:center; gap:6px; padding:8px 6px 8px 12px;
   border-radius:8px; background:var(--accent); color:var(--paper); font-size:14px; font-weight:600; line-height:1.3; text-align:left; box-shadow:0 3px 14px rgb(0 0 0 / .35) }
-#kick-hint[hidden],#heat-hint[hidden] { display:none }
-#kick-hint::after,#heat-hint::after { content:""; position:absolute; top:100%; left:50%; margin-left:-7px; border:7px solid transparent; border-top-color:var(--accent); border-bottom:0 }
-#kick-hint button,#heat-hint button { flex:none; min-height:28px; width:28px; padding:0; border:0; background:none; color:inherit; font-size:18px }
+.hint[hidden] { display:none }
+.hint::after { content:""; position:absolute; top:100%; left:50%; margin-left:-7px; border:7px solid transparent; border-top-color:var(--accent); border-bottom:0 }
+/* The id keeps this above the rules for the buttons round it. */
+:is(.hint,#kick-hint) button { flex:none; min-height:28px; width:28px; padding:0; border:0; background:none; color:inherit; font-size:18px }
 /* Over Add heat, at the right edge of the settings. */
 .with-button:has(#heat-hint) { position:relative }
 #heat-hint { left:auto; right:0; bottom:calc(100% + 8px); transform:none; padding-block:2px }
@@ -1101,7 +1102,7 @@ dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty
             <button value="flat">Flat</button><button value="iso">Isometric</button><button value="3d" title="Perspective projection">Perspective</button>
           </div>
           <button id="rotate" aria-pressed="false" title="Drag to rotate the view">Rotate</button>
-          <i class="line-end" aria-hidden="true"></i><span id="kicker" hidden><button id="push-wheel" title="Flick the wheel">Kick</button><span id="kick-hint" role="status" hidden><span></span><button aria-label="Hide this hint">×</button></span></span><button id="stop-wheel" hidden title="Hold the wheel until it stands still">Stop</button><button id="settle" hidden title="Go on to the speed that the engine keeps">Steady speed</button>
+          <i class="line-end" aria-hidden="true"></i><span id="kicker" hidden><button id="push-wheel" title="Flick the wheel">Kick</button><span id="kick-hint" class="hint" role="status" hidden><span></span><button type="button" aria-label="Hide this hint">×</button></span></span><button id="stop-wheel" hidden title="Hold the wheel until it stands still">Stop</button><button id="settle" hidden title="Go on to the speed that the engine keeps">Steady speed</button>
         </div>
         <div id="drive" role="group" aria-label="Stirling mechanism" hidden>
           <button value="gamma">Gamma crank</button><button value="pancake">Pancake</button><button value="syringes">Syringes</button><button value="wheel">Ideal cams</button><button value="pistons">Pistons only</button>
@@ -5299,10 +5300,75 @@ function shade(ctx,a,b,W,H,{first,second,strength}) {
 
 return {most, symbol, cloud, drawnBy, cloudImage, shade};
 })();
-// labs/stat-ui.js
+// labs/ui/choices.js
 const module20 = (() => {
+// A few things to pick from. One of them: a row of buttons, where the picked one is
+// pressed. Any of them together: a row of tick boxes.
+const buttonsOf = options => options.map(([value,name,title]) =>
+  `<button value="${value}"${title ? ` title="${title}"` : ""}>${name}</button>`).join("");
+// The same as a menu, for what has too many names for a row.
+const optionsOf = options => options.map(([value,name]) => `<option value="${value}">${name}</option>`).join("");
+function press(group, value) {
+  for (const button of group.querySelectorAll("button")) button.setAttribute("aria-pressed",String(String(button.value) === String(value)));
+}
+// One listener for the whole row, so that its buttons can be written anew.
+function onPick(group, pick) {
+  group.addEventListener("click",event => {
+    const button = event.target.closest("button");
+    if (button && !button.disabled) pick(button.value,button);
+  });
+}
+
+const ticksOf = options => options.map(([value,name]) => `<label><input type="checkbox" value="${value}"> ${name}</label>`).join("");
+function setTicks(group, values) {
+  for (const box of group.querySelectorAll("input")) box.checked = values.includes(box.value);
+}
+function onTick(group, pick) {
+  group.addEventListener("change",() => pick([...group.querySelectorAll("input")].filter(box => box.checked).map(box => box.value)));
+}
+
+return {buttonsOf, optionsOf, press, onPick, ticksOf, setTicks, onTick};
+})();
+// labs/ui/settings.js
+const module21 = (() => {
+const { buttonsOf, optionsOf } = module20;
+
+// The rows of the settings panel. Every lab gets its rows from here. A row has a name,
+// its value at the right, and a field under them. `help` is the name that the hover
+// help knows the setting by.
+const open = ({ wrapper, help }) => `<div class="control"${wrapper ? ` id="${wrapper}"` : ""}${help ? ` data-help="${help}"` : ""}>`;
+const after = ({ note="", beside="" }, field) => (beside ? `<div class="with-button">${field}${beside}</div>` : field)+note;
+
+// A slider. `data` goes on the field, and `beside` is a button that stands next to it.
+const sliderRow = ({ id, label, min, max, step, data="", ...more }) => `${open(more)}<div><label for="${id}">${label}</label><output for="${id}"></output></div>${
+  after(more,`<input id="${id}" type="range"${data} min="${min}" max="${max}" step="${step}">`)}</div>`;
+
+// A number to type and a slider for it, for what spans many powers of ten. The lab sets
+// how the slider maps onto the number.
+const numberRow = ({ id, label, step, unit="", says, data="", most, scale=label, ...more }) => `${open(more)}<div><label for="${id}">${label}</label><span class="kelvin"><input id="${id}" type="number" inputmode="numeric" step="${step}"${says ? ` aria-label="${says}"` : ""}>${unit && " "+unit}</span></div>${
+  after(more,`<input id="${id}-slider" type="range"${data} min="0" max="${most}" aria-label="${scale}">`)}</div>`;
+
+// One of a few, as a menu or as buttons in a row. Buttons are what Tony prefers. `stacked`
+// puts each on a line of its own, for long names.
+const menuRow = ({ id, label, options, ...more }) => `${open(more)}<div><label for="${id}">${label}</label><output for="${id}"></output></div>${
+  after(more,`<select id="${id}">${optionsOf(options)}</select>`)}</div>`;
+const buttonRow = ({ id, label, options, stacked=false, ...more }) => `${open(more)}<div><span id="${id}-title">${label}</span></div>${
+  after(more,`<div id="${id}" class="choices${stacked ? " stacked" : ""}" role="group" aria-labelledby="${id}-title">${buttonsOf(options)}</div>`)}</div>`;
+
+// The part of a slider's line before the thumb is darker.
+function fillTrack(slider) {
+  const length = slider.max-slider.min, part = length>0 ? (slider.valueAsNumber-slider.min)/length : 0;
+  slider.style.setProperty("--fill",(100*part).toFixed(2)+"%");
+}
+
+return {sliderRow, numberRow, menuRow, buttonRow, fillTrack};
+})();
+// labs/stat-ui.js
+const module22 = (() => {
 const { equations } = module8;
 const { cloud } = module19;
+const { buttonsOf, press, onPick } = module20;
+const { sliderRow, numberRow } = module21;
 
 const $ = selector => document.querySelector(selector);
 
@@ -5339,22 +5405,15 @@ function statControls(demo,change) {
   const controls = $("#controls");
   controls.innerHTML = Object.entries(demo.params).map(([key,spec]) => {
     const id = "stat-"+key;
-    if (spec.options) {
-      const buttons = spec.options.map(([v,title])=>`<button value="${v}">${title}</button>`).join("");
-      return `<div class="control"><span id="${id}-label">${spec.label}</span>
-        <div class="stat-options" id="${id}" role="group" aria-labelledby="${id}-label">${buttons}</div></div>`;
-    }
-    const hint = spec.hint ? `<small id="${id}-hint"></small>` : "";
+    if (spec.options) return `<div class="control"><span id="${id}-label">${spec.label}</span>
+      <div class="stat-options" id="${id}" role="group" aria-labelledby="${id}-label">${buttonsOf(spec.options)}</div></div>`;
+    const note = spec.hint ? `<small id="${id}-hint"></small>` : "";
     // A range over many powers of ten: an exact number, and a slider on a log scale.
-    if (spec.log) return `<div class="control"><div><label for="${id}">${spec.label}</label><span class="kelvin"><input id="${id}" type="number" inputmode="numeric" step="${spec.step}"></span></div>
-      <input id="${id}-slider" type="range" min="0" max="1000" aria-label="${spec.label}, log scale">${hint}</div>`;
-    return `<div class="control"><div><label for="${id}">${spec.label}</label><output for="${id}"></output></div>
-      <input id="${id}" type="range" data-stat="${key}" min="${spec.min}" max="${spec.max}" step="${spec.step}">${hint}</div>`;
+    if (spec.log) return numberRow({ id, label:spec.label, step:spec.step, most:1000, scale:spec.label+", log scale", note });
+    return sliderRow({ id, label:spec.label, min:spec.min, max:spec.max, step:spec.step, data:` data-stat="${key}"`, note });
   }).join("");
   for (const [key,spec] of Object.entries(demo.params)) if (spec.log) bindLog(key,spec,change);
-  for (const button of controls.querySelectorAll("button")) {
-    button.onclick = () => change({[button.parentNode.id.slice(5)]:button.value});
-  }
+  for (const row of controls.querySelectorAll(".stat-options")) onPick(row,value => change({[row.id.slice(5)]:value}));
 }
 
 const bounds = (spec,params) => spec.limits?.(params) ?? [spec.min,spec.max];
@@ -5378,10 +5437,8 @@ function statSync({demo,params}) {
     wrapper.hidden = !!spec.when && !spec.when(params);
     const disabled = !!spec.off?.(params);
     if (spec.options) {
-      for (const b of field.children) {
-        b.setAttribute("aria-pressed",b.value===String(params[k]));
-        b.disabled = disabled;
-      }
+      press(field,params[k]);
+      for (const b of field.children) b.disabled = disabled;
     } else {
       const [lo,hi] = bounds(spec,params);
       field.min = lo;
@@ -5503,7 +5560,7 @@ function bindInspection(svg, current, change) {
 return {statViews, statControls, statSync, statActions, statRender, bindInspection};
 })();
 // js/gamma.js
-const module21 = (() => {
+const module23 = (() => {
 // Isothermal gamma Stirling engine. Both gas spaces share one pressure,
 // with all cold connecting volume lumped into the power cylinder clearance.
 // Dimensions in drawing units. The bores and stroke set all volume ratios.
@@ -5665,8 +5722,8 @@ function gammaCycle(engine, {hot,cold,lead,inertia,regeneration}, limits) {
 return {linkage, tabletop, cranked, slider, gammaLimits, eitherWay, gammaStirling, gammaCycle};
 })();
 // js/open-engine.js
-const module22 = (() => {
-const { eitherWay } = module21;
+const module24 = (() => {
+const { eitherWay } = module23;
 
 // A small engine in the room, from its sizes in mm³. A little air leaks past
 // the piston of a real one, until the mean pressure over a turn is that of the
@@ -5699,8 +5756,8 @@ const disc = (radius, height, unit) => Math.PI*radius*radius*height*unit**3; // 
 return {openEngine, disc};
 })();
 // js/pancake.js
-const module23 = (() => {
-const { openEngine, disc } = module22;
+const module25 = (() => {
+const { openEngine, disc } = module24;
 
 // A pancake Stirling engine, which runs on a small difference in temperature.
 // It is a gamma engine like the horizontal one: a wide, flat displacer lifts
@@ -5732,8 +5789,8 @@ function pancakeStirling({ warm=360, cool=293, lead=90, disc:wheel=4, regenerati
 return {pancake, pancakeVolumes, pancakeLimits, pancakeStirling};
 })();
 // js/syringes.js
-const module24 = (() => {
-const { openEngine, disc } = module22;
+const module26 = (() => {
+const { openEngine, disc } = module24;
 
 // The engine that students build from two glass syringes. It is an alpha
 // engine: a hot and a cold cylinder, each with a sealed piston, joined by a
@@ -5764,10 +5821,10 @@ function syringeStirling({ flame=550, shade=305, lead=90, lid=6, regeneration=80
 return {syringes, syringeVolumes, syringeLimits, syringeStirling};
 })();
 // js/engine-dynamics.js
-const module25 = (() => {
-const { linkage, slider } = module21;
-const { pancake, pancakeVolumes } = module23;
-const { syringes, syringeVolumes } = module24;
+const module27 = (() => {
+const { linkage, slider } = module23;
+const { pancake, pancakeVolumes } = module25;
+const { syringes, syringeVolumes } = module26;
 
 // A Stirling engine that runs by itself. The air takes time to take in and give
 // out heat, friction and a generator hold the wheel back, and its speed follows.
@@ -6048,9 +6105,9 @@ function opening(drive, given, n=720) {
 return {rigs, geometry, machines, sticking, resistance, least, names, rock, atRest, charge, prepare, revolve, held, opening};
 })();
 // js/live-engine.js
-const module26 = (() => {
-const { slider } = module21;
-const { prepare, atRest, revolve, held, resistance, names, geometry, rock, least } = module25;
+const module28 = (() => {
+const { slider } = module23;
+const { prepare, atRest, revolve, held, resistance, names, geometry, rock, least } = module27;
 
 // A hand gives the wheel an impulse, torque times time, and not a speed: a heavy wheel
 // gains less from the same push. The strength counts in rpm of the wheel that each
@@ -6853,7 +6910,7 @@ class RunningMap {
 return {flick, impulseOf, gainOf, settingKeys, isSwapped, rolesOf, engineOf, scatter, limits, parked, bulbLimit, padLimit, padGrip, traced, swings, LiveEngine, torques, kicksNeeded, mapKeyOf, mapSense, RunningMap};
 })();
 // js/entropy.js
-const module27 = (() => {
+const module29 = (() => {
 // Stars and bars. Keep integer multiplicities exact until taking logs or ratios.
 function multiplicity(n,q) {
   if (!Number.isSafeInteger(n) || n<1 || !Number.isSafeInteger(q) || q<0) throw new RangeError("Invalid oscillator or quantum count");
@@ -6959,7 +7016,7 @@ function exchange({n,share},{random}) {
 return {multiplicity, einstein, largeSolid, exchange};
 })();
 // labs/stat-axes.js
-const module28 = (() => {
+const module30 = (() => {
 // Common coordinates for the statistical mechanics plots, in SVG units.
 const { label, stroke, hot, ink, soft, round } = module9;
 
@@ -7009,10 +7066,10 @@ function timeAxis([lo,hi],xlabel) {
 return {noteTable, plotted, axes, timeAxis};
 })();
 // labs/entropy.js
-const module29 = (() => {
+const module31 = (() => {
 const { define, range, choice } = module2;
-const { exchange, largeSolid, multiplicity } = module27;
-const { axes } = module28;
+const { exchange, largeSolid, multiplicity } = module29;
+const { axes } = module30;
 const { ink, soft, hot, cold, paper, label, stroke, round } = module9;
 
 function circle(x,y,r,fill,colour,width=2,opacity=1) {
@@ -7147,10 +7204,10 @@ const entropy = define({
 return {entropy};
 })();
 // labs/mixing-plots.js
-const module30 = (() => {
+const module32 = (() => {
 const { maxwell, meanSpeed, chanceH, collisionRate, diffusivity, wander, between, logReturn, logBinomial, evenFlux } = module16;
 const { squares } = module17;
-const { axes, timeAxis } = module28;
+const { axes, timeAxis } = module30;
 const { ink, soft, hot, cold, label, stroke } = module9;
 
 // The statistics of the mixing lab. Each has a plot, and for the page its own
@@ -7380,12 +7437,12 @@ const statistics = {fluctuations:counts,maxwell:speeds,boltzmann:entropy,collisi
 return {statistics};
 })();
 // labs/mixing.js
-const module31 = (() => {
+const module33 = (() => {
 const { define, range, choice } = module2;
 const { expansion, mixingEntropy, places, largest, fillOf } = module17;
 const { diameter } = module15;
-const { axes, timeAxis } = module28;
-const { statistics } = module30;
+const { axes, timeAxis } = module30;
+const { statistics } = module32;
 const { meetings } = module15;
 const { symbol, most } = module19;
 const { lensFor, solidBox } = module18;
@@ -7569,7 +7626,7 @@ const mixing = define({
 return {mixing};
 })();
 // js/boltzmann.js
-const module32 = (() => {
+const module34 = (() => {
 // An exactly six-level canonical system. Each of the g distinct states at
 // the first excited energy has the same weight. Other levels are singlets.
 // T and gap = Δ/k_B are in kelvin. mean is in units of Δ, S and C in k_B.
@@ -7602,11 +7659,11 @@ function drawLevel(prob, random) {
 return {boltzmann, drawLevel};
 })();
 // labs/boltzmann.js
-const module33 = (() => {
+const module35 = (() => {
 const { define, range } = module2;
 const { ink, soft, hot, cold, paper, label, stroke, samples, repeat } = module9;
-const { axes } = module28;
-const { boltzmann, drawLevel } = module32;
+const { axes } = module30;
+const { boltzmann, drawLevel } = module34;
 
 const atoms = 42;
 const levels = ["0","Δ","2Δ","3Δ","4Δ","5Δ"];
@@ -7739,7 +7796,7 @@ const boltzmannLab = define({
 return {boltzmannLab};
 })();
 // js/brownian.js
-const module34 = (() => {
+const module36 = (() => {
 // Stokes–Einstein diffusion of a spherical tracer with no slip in bulk fluid.
 // Radius in μm, viscosity in mPa s. Return D in μm²/s from SI base units.
 function diffusion(T,radius,viscosity) {
@@ -7805,10 +7862,10 @@ function suspension({bath,radius,viscosity,tracers},{random}) {
 return {diffusion, suspension};
 })();
 // labs/brownian.js
-const module35 = (() => {
+const module37 = (() => {
 const { define, range, choice } = module2;
-const { suspension } = module34;
-const { axes, timeAxis } = module28;
+const { suspension } = module36;
+const { axes, timeAxis } = module30;
 const { ink, soft, hot, cold, paper, label, stroke, round } = module9;
 
 const duration = 6;
@@ -7944,7 +8001,7 @@ const brownian = define({
 return {brownian};
 })();
 // js/lattice-kernel.js
-const module36 = (() => {
+const module38 = (() => {
 // Heat bath on an even periodic square. Within each colour no sites share a
 // bond, so in-place updates have exactly the same inputs as a parallel pass.
 // thresholds[k] is the probability of filling next to k occupied sites, in
@@ -8128,8 +8185,8 @@ function latticeKernel(size, accelerate = false) {
 return {latticeKernel};
 })();
 // js/ising.js
-const module37 = (() => {
-const { latticeKernel } = module36;
+const module39 = (() => {
+const { latticeKernel } = module38;
 
 // Ferromagnetic square lattice. Energies and the uniform field are in units
 // of the coupling J > 0, temperature in J/kB. Spins are +1 or −1.
@@ -8282,11 +8339,11 @@ function squareIsing({ size, temp, field, start, sampler = "metropolis", compute
 return {isingCritical, spontaneous, flipCost, acceptance, packSites, unpackSites, spinThresholds, squareIsing};
 })();
 // labs/ising.js
-const module38 = (() => {
+const module40 = (() => {
 const { define, range, choice } = module2;
 const { label, stroke, hot, cold, ink, soft, round, samples } = module9;
-const { axes, timeAxis } = module28;
-const { isingCritical, spontaneous, squareIsing } = module37;
+const { axes, timeAxis } = module30;
+const { isingCritical, spontaneous, squareIsing } = module39;
 
 const end = 600;
 const fmt = x => x.toFixed(3).replace("-", "−");
@@ -8453,7 +8510,7 @@ const ising = define({
 return {ising};
 })();
 // js/phases.js
-const module39 = (() => {
+const module41 = (() => {
 // Van der Waals fluid. Reduced T/Tc, v/vc (molar volume), p/pc. At the
 // critical point vc = 3b, pc = a/(27b²), Tc = 8a/(27Rb).
 const pressure = (temp, volume) => 8 * temp / (3 * volume - 1) - 3 / volume ** 2;
@@ -8511,9 +8568,9 @@ function equilibriumFluid(temp, volume) {
 return {pressure, coexistence, equilibriumFluid};
 })();
 // js/lattice.js
-const module40 = (() => {
-const { isingCritical, packSites, unpackSites } = module37;
-const { latticeKernel } = module36;
+const module42 = (() => {
+const { isingCritical, packSites, unpackSites } = module39;
+const { latticeKernel } = module38;
 
 const latticeWindow = 600;
 const word = 2**32;
@@ -8708,13 +8765,13 @@ function latticeSimulation(params, {random}) {
 return {latticeWindow, latticeLaw, correlations, latticeSimulation};
 })();
 // labs/lattice.js
-const module41 = (() => {
+const module43 = (() => {
 const { define, range, choice } = module2;
 const { label, stroke, hot, cold, ink, soft, wall, round, samples } = module9;
-const { axes, timeAxis } = module28;
-const { spontaneous, isingCritical } = module37;
-const { coexistence } = module39;
-const { latticeSimulation, latticeWindow } = module40;
+const { axes, timeAxis } = module30;
+const { spontaneous, isingCritical } = module39;
+const { coexistence } = module41;
+const { latticeSimulation, latticeWindow } = module42;
 
 const end = latticeWindow;
 const fixed = (n,d=2) => n.toFixed(d).replace("-", "−");
@@ -8878,7 +8935,7 @@ const lattice = define({
 return {lattice};
 })();
 // js/quantum.js
-const module42 = (() => {
+const module44 = (() => {
 // Grand canonical occupations of one ideal, non-degenerate orbital. Hold
 // x = (E−μ)/(k_B T) positive so all three laws are defined at the same x.
 function quantum({x=.8}={}) {
@@ -8909,11 +8966,11 @@ function drawOccupations({x,mb,fd}, random) {
 return {quantum, occupancyProb, drawOccupations};
 })();
 // labs/quantum.js
-const module43 = (() => {
+const module45 = (() => {
 const { define, range } = module2;
 const { ink, soft, hot, cold, stroke, label, samples, repeat } = module9;
-const { axes } = module28;
-const { quantum, drawOccupations, occupancyProb } = module42;
+const { axes } = module30;
+const { quantum, drawOccupations, occupancyProb } = module44;
 
 const laws = [
   ["be","Bose–Einstein","Bosons",hot],
@@ -9067,7 +9124,7 @@ const quantumLab = define({
 return {quantumLab};
 })();
 // js/blackbody.js
-const module44 = (() => {
+const module46 = (() => {
 // Second radiation constant hc/k_B in nm·K, from the SI defining constants.
 const c2 = 6.62607015e-34 * 299792458 / 1.380649e-23 * 1e9;
 const xPeak = 4.965114231744276;
@@ -9147,8 +9204,8 @@ function blackbodyRGB(T) {
 return {peakMicrons, relativeRadiance, blackbodyRGB};
 })();
 // js/radiation.js
-const module45 = (() => {
-const { peakMicrons } = module44;
+const module47 = (() => {
+const { peakMicrons } = module46;
 
 // Defining constants of the SI. Both polarisations are included in Bλ.
 const h = 6.62607015e-34, c = 299792458, k = 1.380649e-23;
@@ -9168,12 +9225,12 @@ function radiation({T=5800,wavelength=.5}={}) {
 return {radiation};
 })();
 // labs/radiation.js
-const module46 = (() => {
+const module48 = (() => {
 const { define, range } = module2;
 const { label, stroke, round, samples, hot, cold, ink, soft } = module9;
-const { axes } = module28;
-const { radiation } = module45;
-const { blackbodyRGB } = module44;
+const { axes } = module30;
+const { radiation } = module47;
+const { blackbodyRGB } = module46;
 
 const log = Math.log2;
 const wavelengths = [.125,.25,.5,1,2,4,8,16,32];
@@ -9292,11 +9349,11 @@ const radiationLab = define({
 return {radiationLab};
 })();
 // labs/phases.js
-const module47 = (() => {
+const module49 = (() => {
 const { define, range } = module2;
 const { label, stroke, hot, cold, ink, soft, paper, round, samples, repeat } = module9;
-const { axes } = module28;
-const { pressure, coexistence, equilibriumFluid } = module39;
+const { axes } = module30;
+const { pressure, coexistence, equilibriumFluid } = module41;
 
 const fixed = x => x.toFixed(3).replace("-", "−");
 const pct = x => (100*x).toFixed(1) + "%";
@@ -9466,7 +9523,7 @@ const phases = define({
 return {phases};
 })();
 // js/feedback.js
-const module48 = (() => {
+const module50 = (() => {
 // Two levels (0, Δ), thermal start, x = Δ/(k_B T). A symmetric bit
 // error affects the report only. Its copy repeats even a wrong report.
 // Work is positive out, in k_B T, and information uses natural logarithms.
@@ -9499,11 +9556,11 @@ function feedback({x=1,error=0,act="copy"}={}) {
 return {feedback};
 })();
 // js/demon.js
-const module49 = (() => {
+const module51 = (() => {
 // The demon's page: atoms with levels 0 and Δ, prepared one after another at x = Δ/(k_B T).
 // A sensor reports each one, wrong with probability `error`. A swap of the levels takes Δ out
 // of an excited atom and puts Δ into one in its ground state. Work is positive out, in k_B T.
-const { feedback } = module48;
+const { feedback } = module50;
 
 const pageLength = 20;
 const term = p => p===0 ? 0 : -p*Math.log(p);
@@ -9560,12 +9617,12 @@ function demon({x=1,error=.1,hidden=false}={},random=Math.random) {
 return {pageLength, wipingCost, demon};
 })();
 // labs/feedback.js
-const module50 = (() => {
+const module52 = (() => {
 const { define, choice, range } = module2;
 const { ink, soft, hot, cold, stroke, label, samples } = module9;
-const { axes } = module28;
-const { feedback } = module48;
-const { demon, pageLength, wipingCost } = module49;
+const { axes } = module30;
+const { feedback } = module50;
+const { demon, pageLength, wipingCost } = module51;
 
 const minus = s=>s.replace("-","−");
 const fmt = (v,n=2)=>minus((Math.abs(v)<.5*10**-n ? 0 : v).toFixed(n));
@@ -9722,7 +9779,7 @@ const feedbackLab = define({
 return {feedbackLab};
 })();
 // js/bosons.js
-const module51 = (() => {
+const module53 = (() => {
 // N indistinguishable, non-interacting bosons in five non-degenerate
 // orbitals of energies 0, Δ, 2Δ, 3Δ, 4Δ. Each occupation vector counts
 // once. The energy shell q is in units of Δ and theta = k_B T/Δ.
@@ -9772,13 +9829,13 @@ function bosons({N=6,theta=2,q=4}={}) {
 return {bosons};
 })();
 // js/crowd.js
-const module52 = (() => {
+const module54 = (() => {
 // N particles on five floors with energies jΔ, theta = k_B T/Δ, hopping at random in contact with a bath.
 // Particles that can be told apart hop from floor i to floor j at a rate proportional to a(i→j) = min(1, exp((i−j)/theta)).
 // For identical bosons the rate also carries the factor 1 + n_j, the number already there plus one. Both chains
 // obey detailed balance: the first settles to independent Boltzmann factors, the second gives every
 // occupation vector the weight exp(−E/k_B T). A sealed crowd of bosons trades single quanta at a fixed energy instead.
-const { bosons } = module51;
+const { bosons } = module53;
 
 const floors = 5;
 const tick = 10; // steps of the clock in a second
@@ -9895,11 +9952,11 @@ function crowd({N=12,theta=1,q=4,other="strangers"}={},{random}) {
 return {floors, strangers, crowd};
 })();
 // labs/bosons.js
-const module53 = (() => {
+const module55 = (() => {
 const { define, range, choice } = module2;
 const { ink, soft, hot, cold, stroke, label, round } = module9;
-const { axes, timeAxis } = module28;
-const { crowd, floors } = module52;
+const { axes, timeAxis } = module30;
+const { crowd, floors } = module54;
 
 const percent = p=>p>=.0995 ? (100*p).toFixed(0)+"%" : p>=.00095 ? (100*p).toFixed(1)+"%" : p>=5e-5 ? (100*p).toFixed(2)+"%" : "under 0.01%";
 const ground = 262, storey = 45;
@@ -10009,26 +10066,26 @@ const bosonsLab = define({
 return {bosonsLab};
 })();
 // labs/statistics.js
-const module54 = (() => {
+const module56 = (() => {
 // The order follows the route from counting states to collective behaviour.
-const { entropy } = module29;
-const { mixing } = module31;
-const { boltzmannLab } = module33;
-const { brownian } = module35;
-const { ising } = module38;
-const { lattice } = module41;
-const { quantumLab } = module43;
-const { radiationLab } = module46;
-const { phases } = module47;
-const { feedbackLab } = module50;
-const { bosonsLab } = module53;
+const { entropy } = module31;
+const { mixing } = module33;
+const { boltzmannLab } = module35;
+const { brownian } = module37;
+const { ising } = module40;
+const { lattice } = module43;
+const { quantumLab } = module45;
+const { radiationLab } = module48;
+const { phases } = module49;
+const { feedbackLab } = module52;
+const { bosonsLab } = module55;
 
 const statistics = [entropy,mixing,boltzmannLab,brownian,ising,lattice,quantumLab,radiationLab,phases,feedbackLab,bosonsLab];
 
 return {statistics};
 })();
 // js/engine.js
-const module55 = (() => {
+const module57 = (() => {
 const { R } = module3;
 
 // Air-standard closed cycle. Ideal diatomic air with three translational
@@ -10157,7 +10214,7 @@ function engineCycle({ cycle = "otto", compression = 10, heat = 750, inertia = 0
 return {engineCycle};
 })();
 // js/contact.js
-const module56 = (() => {
+const module58 = (() => {
 const { R } = module3;
 
 // Two closed, rigid cells, each internally equilibrated. The pair is isolated.
@@ -10229,7 +10286,7 @@ function contact(settings, f = 0) {
 return {entropyAt, contact};
 })();
 // labs/kit/run.js
-const module57 = (() => {
+const module59 = (() => {
 // Adapted from QMKit demos/kit/run.js, MIT © 2026 Tony Yan. See THIRD_PARTY_NOTICES.md and tools/from-qmkit.mjs.
 const { settle } = module2;
 
@@ -10326,7 +10383,7 @@ const stepOf = (demo, end) => demo.clock.step ?? (Number.isFinite(end) ? end / 2
 return {randomFrom, Run, stepOf};
 })();
 // labs/contact-values.js
-const module58 = (() => {
+const module60 = (() => {
 // Resolve close approaches to equilibrium without labelling a small positive
 // entropy gain as zero. Keep the same precision on both sides of a comparison.
 function pair(a,b,digits=1) {
@@ -10349,9 +10406,9 @@ function signedEntropy(change,total) {
 return {pair, small, signedEntropy};
 })();
 // labs/colour.js
-const module59 = (() => {
+const module61 = (() => {
 const { temperatureAt, temperatureChange, temperatureRange, travel } = module4;
-const { blackbodyRGB } = module44;
+const { blackbodyRGB } = module46;
 
 // A fixed false-colour scale keeps the same temperature comparable between
 // experiments. Log spacing leaves room for the most common range (100–1500 K)
@@ -10432,11 +10489,11 @@ function referenceSetting(run, target) {
 return {thermalRGB, particleRGB, temperatureKey, temperatureScale, referenceSetting};
 })();
 // labs/contact.js
-const module60 = (() => {
-const { randomFrom } = module57;
+const module62 = (() => {
+const { randomFrom } = module59;
 const { scene, projectionCamera, isoPitch, ink, soft, paper, hot, cold, label, stroke, round } = module9;
-const { pair, small, signedEntropy } = module58;
-const { thermalRGB } = module59;
+const { pair, small, signedEntropy } = module60;
+const { thermalRGB } = module61;
 
 // The two cells are shown side by side, each about its own centre. The link
 // between them carries heat only. In 2D every trajectory lies in the xz plane.
@@ -10554,8 +10611,8 @@ function contactStage(frame) {
 return {flightStep, contactSpace, contactStage};
 })();
 // labs/particles.js
-const module61 = (() => {
-const { randomFrom } = module57;
+const module63 = (() => {
+const { randomFrom } = module59;
 const { R } = module3;
 
 // Each canonical velocity component has variance k_B T/m = RT/M. Use a
@@ -10631,7 +10688,7 @@ function position(i, dim, distance, traversals) {
 return {thermalScale, particleCount, resetParticles, speeds, refresh, position};
 })();
 // labs/units.js
-const module62 = (() => {
+const module64 = (() => {
 // Both conjugate pairs give joules when multiplied.
 const plane = { name: "Area", symbol: "A", unit: "m²", pressure: "Line pressure", pUnit: "N/m" };
 const space = { name: "Volume", symbol: "V", unit: "L", pressure: "Pressure", pUnit: "kPa" };
@@ -10640,11 +10697,11 @@ const units = dim => dim === 2 ? plane : space;
 return {units};
 })();
 // labs/distributions.js
-const module63 = (() => {
+const module65 = (() => {
 const { corrections } = module3;
-const { thermalScale, speeds } = module61;
-const { units } = module62;
-const { noteTable } = module28;
+const { thermalScale, speeds } = module63;
+const { units } = module64;
+const { noteTable } = module30;
 
 // Radial density of d independent N(0, σ²) components, with v in m/s.
 function speedDensity(v, sigma, dim) {
@@ -10763,12 +10820,12 @@ function correctionChart(gas) {
 return {speedDensity, speedLaw, histogram, speedChart, correctionChart};
 })();
 // labs/contact-plot.js
-const module64 = (() => {
+const module66 = (() => {
 const { ink, soft, hot, cold, paper, stroke, label, round, samples } = module9;
-const { pair, small } = module58;
-const { speedDensity } = module63;
-const { entropyAt } = module56;
-const { noteTable } = module28;
+const { pair, small } = module60;
+const { speedDensity } = module65;
+const { entropyAt } = module58;
+const { noteTable } = module30;
 
 const dashed = 'stroke-dasharray="6 5"';
 const curve = (points, colour, width=2.5, attr="") =>
@@ -10853,7 +10910,7 @@ function contactChart(frame,plot) {
 return {contactChart};
 })();
 // js/four-stroke.js
-const module65 = (() => {
+const module67 = (() => {
 // Ideal single-cylinder engine. The angle starts at exhaust TDC. Absolute
 // pressure in kPa, volume in litres, 1 kPa L = 1 J. The pressure trace
 // follows the first law for a well-mixed diatomic gas with constant γ.
@@ -10946,7 +11003,7 @@ function fourStroke({cycle="petrol", compression, heat=650, advance, duration} =
 return {fourStroke};
 })();
 // labs/iso.js
-const module66 = (() => {
+const module68 = (() => {
 // Orthographic projection towards (1,1,1). The projected unit vectors
 // have length one and are 120° apart. World +z points up on the page.
 const c = Math.sqrt(3) / 2;
@@ -10978,8 +11035,8 @@ function isoRing(axis, x, y, z, r) {
 return {iso, isoPoint, isoPath, isoPlane, isoRing};
 })();
 // labs/rim.js
-const module67 = (() => {
-const { isoPlane, isoRing } = module66;
+const module69 = (() => {
+const { isoPlane, isoRing } = module68;
 
 // Illustrate the selected inertia as a uniform annulus. At constant
 // thickness along the shaft and density, I ∝ R⁴ − r⁴. Choose r = 0.7R
@@ -11033,8 +11090,8 @@ function wheelFace(depth, radius, angle, details, inertia) {
 return {innerRadius, spokedWheel, wheelFace};
 })();
 // labs/piston-response.js
-const module68 = (() => {
-const { thermalRGB } = module59;
+const module70 = (() => {
+const { thermalRGB } = module61;
 
 const clamp = x => Math.max(0, Math.min(1,x));
 const fmt = x => Number(x.toFixed(3));
@@ -11082,10 +11139,10 @@ function matrixCell(path,gas,count,i) {
 return {chargeTint, heatWidth, heatInput, reservoirTint, matrixCell};
 })();
 // labs/slider-crank.js
-const module69 = (() => {
-const { iso, isoPlane } = module66;
-const { wheelFace } = module67;
-const { chargeTint } = module68;
+const module71 = (() => {
+const { iso, isoPlane } = module68;
+const { wheelFace } = module69;
+const { chargeTint } = module70;
 
 // Drawing coordinates are x across the bore, y along the crankshaft and
 // h down from the cylinder head end of the page (world z = −h).
@@ -11243,9 +11300,9 @@ function cylinder(mechanism, T, direction, colour, depth, light, width=3) {
 return {mechanism, topCrown, sliderCrank, runningGear, sectionPlane, cylinder};
 })();
 // labs/four-stroke.js
-const module70 = (() => {
-const { sliderCrank, runningGear, cylinder, sectionPlane } = module69;
-const { heatInput } = module68;
+const module72 = (() => {
+const { sliderCrank, runningGear, cylinder, sectionPlane } = module71;
+const { heatInput } = module70;
 
 const ink = "var(--ink)", soft = "var(--soft)", hot = "var(--accent)", cold = "var(--blue)";
 const idle = "var(--trough)", paper = "var(--paper)";
@@ -11359,7 +11416,7 @@ function fourStrokeStage({path,gas:s,depth,light,leg,report}) {
 return {detail, fourStrokeStage};
 })();
 // labs/focus.js
-const module71 = (() => {
+const module73 = (() => {
 // Only shade a chart interval when its horizontal axis really is the
 // cycle coordinate. Isochoric dwells can have zero angular width.
 function stageBand(x0,x1,y0,y1,colour="var(--accent)") {
@@ -11370,8 +11427,8 @@ function stageBand(x0,x1,y0,y1,colour="var(--accent)") {
 return {stageBand};
 })();
 // labs/four-stroke-plot.js
-const module72 = (() => {
-const { stageBand } = module71;
+const module74 = (() => {
+const { stageBand } = module73;
 // Both plots follow the same two turns as the piston, including the
 // rapid release of pressure when the exhaust opens at bottom dead centre.
 const left = 76, right = 482, top = 48, axis = 254;
@@ -11442,9 +11499,9 @@ function fourStrokePlot({path,gas},plot) {
 return {fourStrokePlot};
 })();
 // labs/running-gear.js
-const module73 = (() => {
+const module75 = (() => {
 const { circle, repeat, ink, soft, paper, wall, hot, label } = module9;
-const { innerRadius } = module67;
+const { innerRadius } = module69;
 
 // The two sides of an engine keep their numbers, and which is hot can change.
 const nouns = { gamma:"Reservoir", pancake:"Plate", syringes:"Syringe" };
@@ -11544,7 +11601,7 @@ function handNote(name, values, opacity=1) {
 return {sideName, depth, runningGear, callout, stageOf, kickArrow, padColour, padPieces, brakePad, handNote};
 })();
 // labs/shards.js
-const module74 = (() => {
+const module76 = (() => {
 const { ink, soft, hot, cold } = module9;
 
 // A barrel in pieces, some seconds after it burst. Each piece starts on the glass
@@ -11579,12 +11636,12 @@ function shards(c, seconds, side, { a, b, radius, ground, count = usual, fine = 
 return {shards};
 })();
 // labs/bulb.js
-const module75 = (() => {
+const module77 = (() => {
 // A small bulb on the generator. Its light goes with the electric power of the engine.
-const { resistance } = module25;
+const { resistance } = module27;
 const { ink, soft, paper, wall, repeat } = module9;
-const { padColour } = module73;
-const { shards } = module74;
+const { padColour } = module75;
+const { shards } = module76;
 
 const turn = 2*Math.PI, warm = "#ffdf9a";
 // The power, in watts, at which the bulb of each engine is as bright as the page can be.
@@ -11647,13 +11704,13 @@ const glareSvg = ([x,y], R, level, pale) => level<.02 ? "" : `<defs><radialGradi
 return {rated, bulbPower, brightness, powerText, bulb, lit, splinters, spread, glareSize, glareImage, glareReach, bulbLight, glareSvg};
 })();
 // labs/gamma.js
-const module76 = (() => {
+const module78 = (() => {
 const { scene, rpmText, circle, cameraState, isoPitch, repeat, ink, soft, wall, hot, cold } = module9;
-const { linkage } = module21;
-const { runningGear, callout, stageOf, sideName, depth } = module73;
-const { matrixCell } = module68;
-const { shards } = module74;
-const { lit } = module75;
+const { linkage } = module23;
+const { runningGear, callout, stageOf, sideName, depth } = module75;
+const { matrixCell } = module70;
+const { shards } = module76;
+const { lit } = module77;
 
 // One drawing for every view, as for the pancake engine. Both cylinders point
 // at the shaft, so both rods end on the crank at the wheel's hub. The power
@@ -11753,13 +11810,13 @@ const gammaStage = frame => stageOf(gammaSpace,{...frame,camera:frame.camera ?? 
 return {layout, gammaSpace, gammaStage};
 })();
 // labs/pancake.js
-const module77 = (() => {
+const module79 = (() => {
 const { scene, rpmText, circle, isoPitch, repeat, ink, soft, wall, hot, cold } = module9;
-const { pancake, pancakeLimits } = module23;
-const { runningGear, callout, stageOf, sideName, depth } = module73;
-const { matrixCell } = module68;
-const { shards } = module74;
-const { lit } = module75;
+const { pancake, pancakeLimits } = module25;
+const { runningGear, callout, stageOf, sideName, depth } = module75;
+const { matrixCell } = module70;
+const { shards } = module76;
+const { lit } = module77;
 
 // One drawing for every view. The power cylinder stands in the middle of the
 // cold plate and its rod ends on the hub. Behind it come the wheel, the stand
@@ -11885,13 +11942,13 @@ const pancakeStage = frame => stageOf(pancakeSpace,{...frame,camera:undefined});
 return {plateAt, pancakeSpace, pancakeStage};
 })();
 // labs/syringes.js
-const module78 = (() => {
+const module80 = (() => {
 const { scene, rpmText, circle, isoPitch, repeat, ink, soft, paper, wall, hot, cold } = module9;
-const { syringes } = module24;
-const { runningGear, callout, stageOf, sideName } = module73;
-const { matrixCell } = module68;
-const { shards } = module74;
-const { lit } = module75;
+const { syringes } = module26;
+const { runningGear, callout, stageOf, sideName } = module75;
+const { matrixCell } = module70;
+const { shards } = module76;
+const { lit } = module77;
 
 // Two syringes lie side by side on a board, one on each side of the wheel.
 // From the side one would hide the other, so Flat looks straight down at the
@@ -11991,7 +12048,7 @@ const syringeStage = frame => stageOf(syringeSpace,{...frame,camera:undefined});
 return {syringeSpace, syringeStage};
 })();
 // labs/patch.js
-const module79 = (() => {
+const module81 = (() => {
 // Puts a new picture in place of the last one and touches only what is different. To read
 // the whole of it again for every frame takes longer than all the rest.
 
@@ -12066,12 +12123,12 @@ function patch(element, picture) {
 return {pieces, tree, text, apart, patch};
 })();
 // labs/blur.js
-const module80 = (() => {
+const module82 = (() => {
 // Motion blur, as a camera makes it: the mean of what the engine looks like at many
 // moments while the shutter is open. Each picture is the same drawing at another angle
 // of the wheel. What looks the same in all of them is drawn once.
 
-const { tree, text } = module79;
+const { tree, text } = module81;
 
 // Adding light makes an exact mean, also of glass that one can see through. A screen has
 // only 256 steps of each colour, which would tint a sum of many faint layers. So take
@@ -12158,9 +12215,9 @@ class Album {
 return {blurred, smear, isWhole, quarters, track, places, moments, Album};
 })();
 // labs/gamma-plot.js
-const module81 = (() => {
-const { smear } = module80;
-const { stageBand } = module71;
+const module83 = (() => {
+const { smear } = module82;
+const { stageBand } = module73;
 const left = 82, right = 484, top = 48, base = 254;
 const round = n => Number(n.toFixed(2));
 const x = angle => round(left + (right - left) * angle / (2 * Math.PI));
@@ -12212,7 +12269,7 @@ function strokeChart({ path, gas:now, t, during }) {
 return {strokeChart};
 })();
 // js/stirling.js
-const module82 = (() => {
+const module84 = (() => {
 // Closed Stirling cycle, per kg of ideal diatomic air. Pressure in kPa,
 // v in m³/kg and specific energies in kJ/kg. Five active degrees of freedom.
 const R = 0.287;
@@ -12320,11 +12377,11 @@ function stirlingDrive(params = {}) {
 return {stirling, camPosition, stirlingDrive};
 })();
 // labs/flywheel.js
-const module83 = (() => {
-const { smear } = module80;
-const { stageBand } = module71;
+const module85 = (() => {
+const { smear } = module82;
+const { stageBand } = module73;
 const { room, rpmText } = module9;
-const { tabletop } = module21;
+const { tabletop } = module23;
 const reference = path => path.light ?? 0.04; // kg m²
 const left = 82, right = 484, top = 48, base = 254;
 const text = (x, y, value, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${value}</text>`;
@@ -12400,8 +12457,8 @@ function flywheelChart({ path, gas, leg, t, during }) {
 return {flywheelChart};
 })();
 // labs/live-plots.js
-const module84 = (() => {
-const { torques, mapKeyOf, swings, traced } = module26;
+const module86 = (() => {
+const { torques, mapKeyOf, swings, traced } = module28;
 const { rpmText, room } = module9;
 
 // Plots of the engine that runs by itself: its speed since the push, the torques
@@ -12645,7 +12702,7 @@ function liveTable(plot, { live, path, params, map }) {
 return {traces, windows, curvesOf, mostScales, rangeOf, timeChart, meetings, torqueChart, mapAxes, mapPlan, settingsAt, mapChart, liveTable};
 })();
 // js/vortex.js
-const module85 = (() => {
+const module87 = (() => {
 // Steady adiabatic separator. All readings are stagnation quantities
 // in the supply and outlet reservoirs. One kg of dry ideal air enters.
 // The split is a phenomenological input, not a vortex-flow prediction.
@@ -12682,7 +12739,7 @@ function vortex({ inlet = 300, pressure = 6, split = 50, separation = 50 } = {})
 return {vortex};
 })();
 // js/ramjet.js
-const module86 = (() => {
+const module88 = (() => {
 // Air-standard ramjet, evaluated in the engine frame per kilogram of air.
 // T in K, P in kPa, speed in m/s, h and kinetic energy in kJ/kg.
 // A subscript t denotes the state obtained by stopping the air isentropically.
@@ -12737,7 +12794,7 @@ function ramjet({ mach = 2, heat = 800, recovery = 95 } = {}) {
 return {ramjet};
 })();
 // js/staged.js
-const module87 = (() => {
+const module89 = (() => {
 // Mass routing in a closed staged-combustion cycle. Use rounded formula
 // masses (g/mol) for CH₄ + 2 O₂ → CO₂ + 2 H₂O. One equivalent weighs 80 g.
 // The ideal heat ledger burns just the matched amounts at each stage.
@@ -12785,9 +12842,9 @@ function staged({ variant = "full", crossfeed = 10, feed = 5 } = {}) {
 return {staged};
 })();
 // labs/flow-signals.js
-const module88 = (() => {
-const { ramjet } = module86;
-const { staged } = module87;
+const module90 = (() => {
+const { ramjet } = module88;
+const { staged } = module89;
 
 // Fixed scales across slider settings and views. Take the upper limits
 // from the models at their control extremes. Stroke minima keep the
@@ -12822,9 +12879,9 @@ const outletWidth = fraction => round(2 + 5*fraction);
 return {jetSignals, rocketSignals, outletWidth};
 })();
 // labs/vortex.js
-const module89 = (() => {
-const { iso } = module66;
-const { outletWidth } = module88;
+const module91 = (() => {
+const { iso } = module68;
+const { outletWidth } = module90;
 // Counterflow Ranque–Hilsch tube. The two helices rotate in the same
 // sense but advance in opposite axial directions. Their pitch, speed
 // and the cone travel illustrate how the streams move.
@@ -13039,8 +13096,8 @@ function vortexStage({ path, t, leg, depth = false }) {
 return {outletThermometer, endView, vortexStage};
 })();
 // labs/separation.js
-const module90 = (() => {
-const { noteTable } = module28;
+const module92 = (() => {
+const { noteTable } = module30;
 
 const hot = "var(--accent)", cold = "var(--blue)", ink = "var(--ink)", soft = "var(--soft)";
 const text = (x, y, label, colour = ink, size = 17, anchor = "middle") =>
@@ -13091,8 +13148,8 @@ function separationChart({ path: p }, plot) {
 return {separationChart};
 })();
 // labs/rocket-section.js
-const module91 = (() => {
-const { isoPath, isoPlane, isoPoint, isoRing } = module66;
+const module93 = (() => {
+const { isoPath, isoPlane, isoPoint, isoRing } = module68;
 
 // The two vertical turbopump assemblies sit on opposite sides of the
 // x = y plane. Their discs turn in xy, with both shafts parallel to z.
@@ -13225,9 +13282,9 @@ function rocketSection({full,left,right,t,frac,pipe,row,text,fuel,oxidiser,prebu
 return {rocketSection};
 })();
 // labs/rocket.js
-const module92 = (() => {
-const { rocketSection } = module91;
-const { rocketSignals } = module88;
+const module94 = (() => {
+const { rocketSection } = module93;
+const { rocketSignals } = module90;
 
 // Schematic flow paths. Colours follow the fuel and oxidiser, then the
 // dominant reactant in each rich stream. Motion illustrates direction only.
@@ -13388,9 +13445,9 @@ function rocketStage({ path, leg, t, depth, plot = "routing" }) {
 return {rocketNames, rocketStage};
 })();
 // labs/routing.js
-const module93 = (() => {
-const { rocketNames } = module92;
-const { noteTable } = module28;
+const module95 = (() => {
+const { rocketNames } = module94;
+const { noteTable } = module30;
 
 // Colours in the mass diagram track where the mass came from. They
 // do not imply intact molecules after combustion.
@@ -13474,8 +13531,8 @@ function rocketChart(frame,plot) {
 return {rocketChart};
 })();
 // labs/jet-shell.js
-const module94 = (() => {
-const { isoPath, isoRing } = module66;
+const module96 = (() => {
+const { isoPath, isoRing } = module68;
 
 // Air moves along −y. The section plane passes through the centreline
 // and the two tangent points of every circular xz cross-section.
@@ -13520,10 +13577,10 @@ function inletSpike() {
 return {station, sectionPath, jetShell, inletSpike};
 })();
 // labs/ramjet.js
-const module95 = (() => {
-const { iso } = module66;
-const { jetShell, inletSpike, station, sectionPath } = module94;
-const { jetSignals } = module88;
+const module97 = (() => {
+const { iso } = module68;
+const { jetShell, inletSpike, station, sectionPath } = module96;
+const { jetSignals } = module90;
 
 // Streak weights compare flight and exit speed in the engine frame.
 // The position marker follows the fluid element used in both charts.
@@ -13760,7 +13817,7 @@ function ramjetChart({ path, gas, t }, plot) {
 return {tracer, ramjetStage, jetReadings, ramjetChart};
 })();
 // js/brayton.js
-const module96 = (() => {
+const module98 = (() => {
 // Combustion and the open gas turbine share a basis of 1 kg of dry inlet
 // air, represented as O₂ + 3.76 N₂. Molar masses in kg/kmol.
 // Standard formation enthalpies in kJ/mol from the NIST Chemistry WebBook
@@ -13830,7 +13887,7 @@ function brayton({ ratio = 10, compressor = 85, turbine = 90,
 return {combustion, brayton};
 })();
 // js/fluid-data.js
-const module97 = (() => {
+const module99 = (() => {
 // Computed by oracle/fluids.py with CoolProp 7.2.0. See THIRD_PARTY_NOTICES.md.
 const water = {
   start: 30, step: 5, over: [5.0,10.0,20.0,30.0,40.0,50.0,60.0,80.0,100.0,120.0,140.0,160.0,180.0,200.0],
@@ -14033,8 +14090,8 @@ const r134a = {
 return {water, r134a};
 })();
 // js/fluids.js
-const module98 = (() => {
-const { water, r134a } = module97;
+const module100 = (() => {
+const { water, r134a } = module99;
 
 // Fixed-mass basis of 1 kg through steady-flow components. T in kelvin,
 // P in kPa, v in m³/kg, h, Q, W in kJ/kg and s in kJ/(kg K).
@@ -14206,7 +14263,7 @@ function refrigeration({ evaporator = -10, condenser = 40, compressor = 80 } = {
 return {rankine, refrigeration};
 })();
 // labs/orbit.js
-const module99 = (() => {
+const module101 = (() => {
 // Orthographic orbit about the Stirling bench. Measure yaw from the
 // positive shaft axis towards the cylinders' x axis. Keep the camera
 // above the bench, facing the exposed cams, clear of edge-on views.
@@ -14250,9 +14307,9 @@ function benchFrame(cam, model, discs, labels) {
 return {orbit, axes, benchFrame};
 })();
 // labs/cams.js
-const module100 = (() => {
-const { camPosition } = module82;
-const { wheelFace } = module67;
+const module102 = (() => {
+const { camPosition } = module84;
+const { wheelFace } = module69;
 
 const ink = "var(--ink)", paper = "var(--paper)";
 const colours = ["var(--accent)", "var(--blue)"];
@@ -14314,9 +14371,9 @@ function camDrive({ gas, path, depth }, cam, hotTravel, coldTravel, yoke, rodSta
 return {stroke, camDrive};
 })();
 // labs/bench.js
-const module101 = (() => {
-const { axes } = module99;
-const { iso } = module66;
+const module103 = (() => {
+const { axes } = module101;
+const { iso } = module68;
 
 const fmt = n => Number(n.toFixed(2));
 const line = (d,colour) => `<path d="${d}" fill="none" stroke="${colour}" stroke-width="2"/>`;
@@ -14356,12 +14413,12 @@ function stirlingBench(depth, ox, oy, camera) {
 return {stirlingBench};
 })();
 // labs/stirling.js
-const module102 = (() => {
-const { benchFrame } = module99;
-const { camDrive, stroke } = module100;
-const { stirlingBench } = module101;
+const module104 = (() => {
+const { benchFrame } = module101;
+const { camDrive, stroke } = module102;
+const { stirlingBench } = module103;
 const { room, rpmText } = module9;
-const { heatWidth, matrixCell, reservoirTint } = module68;
+const { heatWidth, matrixCell, reservoirTint } = module70;
 
 // Equal bores stacked on one bench. The volume transfer moves the crowns
 // by equal distances in opposite directions. Neglect duct volume and
@@ -14489,8 +14546,8 @@ function stirlingStage(frame) {
 return {stirlingStage};
 })();
 // labs/plant-depth.js
-const module103 = (() => {
-const { iso, isoPath, isoPlane, isoPoint, isoRing } = module66;
+const module105 = (() => {
+const { iso, isoPath, isoPlane, isoPoint, isoRing } = module68;
 const { burnerSignals, heatSignal, outletDial, throatRadius } = module1;
 
 // World-space x and y are the two horizontal pipe runs. The z axis is
@@ -14656,8 +14713,8 @@ function isoPlant(frame, drawing) {
 return {isoPlant};
 })();
 // labs/plant.js
-const module104 = (() => {
-const { isoPlant } = module103;
+const module106 = (() => {
+const { isoPlant } = module105;
 const { burnerSignals, heatSignal, outletDial, throatRadius } = module1;
 
 // Schematics of steady flow. The four legs follow a fluid element. Arrows
@@ -14870,11 +14927,11 @@ function plant({ path, gas, t, leg, params, depth = false }) {
 return {plant};
 })();
 // labs/combustion.js
-const module105 = (() => {
-const { noteTable } = module28;
-const { iso, isoRing } = module66;
-const { jetShell, station, sectionPath } = module94;
-const { combustion } = module96;
+const module107 = (() => {
+const { noteTable } = module30;
+const { iso, isoRing } = module68;
+const { jetShell, station, sectionPath } = module96;
+const { combustion } = module98;
 const { burnerSignals } = module1;
 
 const text = (x, y, label, size = 18, fill = "var(--ink)", anchor = "middle") =>
@@ -14969,7 +15026,7 @@ function burnerChart({ path }) {
 return {burner, productsChart, burnerChart};
 })();
 // js/potentials.js
-const module106 = (() => {
+const module108 = (() => {
 // Internal energy, enthalpy, Helmholtz and Gibbs energy of the air, per kilogram.
 // kJ/kg, kPa, m³/kg. Ideal air with fixed heat capacities. Its energy is zero at 0 K and
 // its entropy is zero at 300 K and 100 kPa. F and G depend on that choice.
@@ -14998,12 +15055,12 @@ function textbook({ hot, cold, vMin, vMax, regeneration }) {
 return {potentials, textbook};
 })();
 // labs/process-plot.js
-const module107 = (() => {
+const module109 = (() => {
 // Temperature–entropy, pressure–volume and pressure–enthalpy paths are
 // drawn from the model states. An irreversible path need not satisfy δq = T ds.
-const { cranked } = module21;
-const { textbook } = module106;
-const { smear, quarters } = module80;
+const { cranked } = module23;
+const { textbook } = module108;
+const { smear, quarters } = module82;
 const plots = new WeakMap();
 const left = 84, right = 484, top = 41, base = 258;
 const round = x => Number(x.toFixed(2));
@@ -15140,13 +15197,13 @@ function processPlot({ path, gas, leg, t, whole, trace, stood, overlay, during }
 return {fading, axis, arrow, processPlot};
 })();
 // labs/energy-plot.js
-const module108 = (() => {
+const module110 = (() => {
 // An energy of the air against its entropy, and under it where energy and entropy go.
-const { axis, arrow, fading } = module107;
-const { potentials } = module106;
-const { tabletop } = module21;
-const { noteTable } = module28;
-const { smear, quarters } = module80;
+const { axis, arrow, fading } = module109;
+const { potentials } = module108;
+const { tabletop } = module23;
+const { noteTable } = module30;
+const { smear, quarters } = module82;
 
 const energies = { f:["Helmholtz","F","Helmholtz energy"], u:["Internal","U","Internal energy"], h:["Enthalpy","H","Enthalpy"], g:["Gibbs","G","Gibbs energy"] };
 const left = 84, right = 484, top = 36, base = 172, kept = new WeakMap();
@@ -15238,36 +15295,36 @@ function energyPlot({ path, gas, leg, t, whole, trace, stood, during, potential:
 return {energies, flows, energyPlot};
 })();
 // labs/systems.js
-const module109 = (() => {
+const module111 = (() => {
 const { choice, range } = module2;
-const { fourStroke } = module65;
-const { fourStrokeStage } = module70;
-const { fourStrokePlot } = module72;
-const { gammaStirling, cranked, tabletop } = module21;
-const { gammaStage } = module76;
-const { pancakeStirling, pancakeLimits } = module23;
-const { pancakeStage } = module77;
-const { syringeStirling, syringeLimits } = module24;
-const { syringeStage } = module78;
-const { strokeChart } = module81;
-const { stirlingDrive } = module82;
-const { flywheelChart } = module83;
-const { timeChart, torqueChart, mapChart } = module84;
-const { vortex } = module85;
-const { vortexStage } = module89;
-const { separationChart } = module90;
-const { staged } = module87;
-const { ramjet } = module86;
-const { rocketStage } = module92;
-const { rocketChart } = module93;
-const { ramjetStage, ramjetChart } = module95;
-const { brayton } = module96;
-const { rankine, refrigeration } = module98;
-const { stirlingStage } = module102;
-const { plant } = module104;
-const { burner, burnerChart, productsChart } = module105;
-const { processPlot } = module107;
-const { energyPlot } = module108;
+const { fourStroke } = module67;
+const { fourStrokeStage } = module72;
+const { fourStrokePlot } = module74;
+const { gammaStirling, cranked, tabletop } = module23;
+const { gammaStage } = module78;
+const { pancakeStirling, pancakeLimits } = module25;
+const { pancakeStage } = module79;
+const { syringeStirling, syringeLimits } = module26;
+const { syringeStage } = module80;
+const { strokeChart } = module83;
+const { stirlingDrive } = module84;
+const { flywheelChart } = module85;
+const { timeChart, torqueChart, mapChart } = module86;
+const { vortex } = module87;
+const { vortexStage } = module91;
+const { separationChart } = module92;
+const { staged } = module89;
+const { ramjet } = module88;
+const { rocketStage } = module94;
+const { rocketChart } = module95;
+const { ramjetStage, ramjetChart } = module97;
+const { brayton } = module98;
+const { rankine, refrigeration } = module100;
+const { stirlingStage } = module104;
+const { plant } = module106;
+const { burner, burnerChart, productsChart } = module107;
+const { processPlot } = module109;
+const { energyPlot } = module110;
 
 const control = (label, min, max, step, initial, unit) => range(label, [min,max,step], initial, {unit});
 const fuel = choice("Fuel", [["methane","Methane · CH₄"],["hydrogen","Hydrogen · H₂"]], "methane");
@@ -15418,10 +15475,10 @@ const systems = [
 return {systems};
 })();
 // labs/crank.js
-const module110 = (() => {
-const { mechanism, sliderCrank, runningGear, cylinder } = module69;
+const module112 = (() => {
+const { mechanism, sliderCrank, runningGear, cylinder } = module71;
 const { room, rpmText } = module9;
-const { heatInput, heatWidth } = module68;
+const { heatInput, heatWidth } = module70;
 
 const ink = "var(--ink)", soft = "var(--soft)", warm = "var(--accent)", cool = "var(--blue)";
 const fmt = x => Number(x.toFixed(3));
@@ -15476,7 +15533,7 @@ function crank({ path, gas, t, leg, kind, depth, light, report }) {
 return {crank};
 })();
 // labs/machine.js
-const module111 = (() => {
+const module113 = (() => {
 // The cycle is drawn slowly enough to follow. Advance in proportion to
 // shaft speed during motion, then hold dead centre to show heat transfer.
 function crankTimeline(path) {
@@ -15559,9 +15616,9 @@ const machineGuide = `<h3>A piston, a crank and a flywheel</h3>
 return {crankTimeline, cycleName, machineMath, machineSummary, machineGuide};
 })();
 // labs/chart.js
-const module112 = (() => {
+const module114 = (() => {
 const { R, entropyChange } = module3;
-const { units } = module62;
+const { units } = module64;
 
 const line = (x1, y1, x2, y2, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
 const label = (x, y, s, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${s}</text>`;
@@ -15688,11 +15745,11 @@ function chart(frame, ts = false) {
 return {pressureMax, pressureText, chart};
 })();
 // labs/chamber.js
-const module113 = (() => {
-const { iso, isoPlane, isoRing } = module66;
-const { position, particleCount } = module61;
-const { units } = module62;
-const { pressureText } = module112;
+const module115 = (() => {
+const { iso, isoPlane, isoRing } = module68;
+const { position, particleCount } = module63;
+const { units } = module64;
+const { pressureText } = module114;
 
 // Orthographic projection. The depth of a circular rim is 17 units for a
 // radius of 102. The scale reads the height at the side of the piston.
@@ -15901,22 +15958,22 @@ function chamber(frame, movable) {
 return {heightFor, carnotCapacity, travelHeight, dial, scale, isoHeight, particleProjection, moveParticles, chamber};
 })();
 // labs/models.js
-const module114 = (() => {
-const { cranked } = module21;
-const { LiveEngine } = module26;
-const { statistics } = module54;
+const module116 = (() => {
+const { cranked } = module23;
+const { LiveEngine } = module28;
+const { statistics } = module56;
 const { choice, define, range } = module2;
 const { state, process, paths, carnot, defaultInteractions } = module3;
 const { hottest, gasFloor, firstFloor, hotFloor, coldLimits } = module4;
-const { engineCycle } = module55;
-const { contact } = module56;
-const { contactStage } = module60;
-const { contactChart } = module64;
-const { systems } = module109;
-const { crank } = module110;
-const { crankTimeline } = module111;
-const { chamber, carnotCapacity } = module113;
-const { chart } = module112;
+const { engineCycle } = module57;
+const { contact } = module58;
+const { contactStage } = module62;
+const { contactChart } = module66;
+const { systems } = module111;
+const { crank } = module112;
+const { crankTimeline } = module113;
+const { chamber, carnotCapacity } = module115;
+const { chart } = module114;
 
 const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
 const model = choice("Equation of state", [
@@ -16071,9 +16128,9 @@ const labs = [gas, temperature, first, engine, machine, ...processLabs, ...stati
 return {gas, temperature, first, engine, machine, labs};
 })();
 // labs/spectrum.js
-const module115 = (() => {
-const { blackbodyRGB, peakMicrons, relativeRadiance } = module44;
-const { noteTable } = module28;
+const module117 = (() => {
+const { blackbodyRGB, peakMicrons, relativeRadiance } = module46;
+const { noteTable } = module30;
 
 const text = (x, y, str, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${str}</text>`;
 const fmt = n => Number(n.toFixed(2));
@@ -16140,17 +16197,17 @@ function spectrumChart({ T }) {
 return {spectrumChart};
 })();
 // labs/space-engines.js
-const module116 = (() => {
+const module118 = (() => {
 const { scene, circle, samples, repeat, room, rpmText, ink, soft, paper, wall, hot, cold, label } = module9;
-const { gammaSpace } = module76;
-const { pancakeSpace } = module77;
-const { syringeSpace } = module78;
-const { sliderCrank, mechanism, topCrown } = module69;
-const { innerRadius } = module67;
-const { chargeTint, heatInput, heatWidth, matrixCell, reservoirTint } = module68;
-const { camPosition } = module82;
-const { detail } = module70;
-const { stroke } = module100;
+const { gammaSpace } = module78;
+const { pancakeSpace } = module79;
+const { syringeSpace } = module80;
+const { sliderCrank, mechanism, topCrown } = module71;
+const { innerRadius } = module69;
+const { chargeTint, heatInput, heatWidth, matrixCell, reservoirTint } = module70;
+const { camPosition } = module84;
+const { detail } = module72;
+const { stroke } = module102;
 
 const turn=2*Math.PI;
 function callout(c,x,title,point) {
@@ -16304,13 +16361,13 @@ function pistonSpace(f,four) {
 return {stirlingSpace, pistonSpace};
 })();
 // labs/space-flow.js
-const module117 = (() => {
+const module119 = (() => {
 const { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, add, label } = module9;
-const { jetReadings, tracer } = module95;
-const { endView, outletThermometer } = module89;
-const { station } = module94;
+const { jetReadings, tracer } = module97;
+const { endView, outletThermometer } = module91;
+const { station } = module96;
 const { burnerSignals, heatSignal, outletDial, throatRadius } = module1;
-const { jetSignals, rocketSignals, outletWidth } = module88;
+const { jetSignals, rocketSignals, outletWidth } = module90;
 
 // Use the projected positions, including when the camera is behind
 // the apparatus. The text stays horizontal and outside the moving parts.
@@ -16598,14 +16655,14 @@ function vortexSpace(f) {
 return {ductSpace, plantSpace, rocketSpace, vortexSpace};
 })();
 // labs/spatial.js
-const module118 = (() => {
+const module120 = (() => {
 const { scene, circle, ink, soft, paper, wall, hot, cold, label, repeat } = module9;
-const { stirlingSpace, pistonSpace } = module116;
-const { plantSpace, rocketSpace, ductSpace, vortexSpace } = module117;
-const { particleCount, position } = module61;
-const { heightFor, isoHeight, dial, scale } = module113;
-const { contactSpace } = module60;
-const { units } = module62;
+const { stirlingSpace, pistonSpace } = module118;
+const { plantSpace, rocketSpace, ductSpace, vortexSpace } = module119;
+const { particleCount, position } = module63;
+const { heightFor, isoHeight, dial, scale } = module115;
+const { contactSpace } = module62;
+const { units } = module64;
 
 
 function gasSpace(f,movable) {
@@ -16684,20 +16741,20 @@ function spatial(demo,frame,movable=false) {
 return {spatial};
 })();
 // labs/texcast.js
-const module119 = (() => {
+const module121 = (() => {
 // TeXCast calls svg() in Node for a PDF page and mount() in the live deck.
 // Every mount has its own clock. A slide's time is the lab's path position
 // (one per leg), so reversing a transition reproduces the same picture.
-const { labs, gas, first, engine, machine } = module114;
-const { Run } = module57;
+const { labs, gas, first, engine, machine } = module116;
+const { Run } = module59;
 const { settle } = module2;
-const { particleProjection, travelHeight } = module113;
-const { particleRGB } = module59;
-const { speedChart, correctionChart } = module63;
-const { spectrumChart } = module115;
-const { flywheelChart } = module83;
+const { particleProjection, travelHeight } = module115;
+const { particleRGB } = module61;
+const { speedChart, correctionChart } = module65;
+const { spectrumChart } = module117;
+const { flywheelChart } = module85;
 const { cameraState, projectionCamera } = module9;
-const { spatial } = module118;
+const { spatial } = module120;
 
 const off = value => ["off", "false", "0", "no", "flat"].includes(String(value));
 const start = demo => demo === gas ? 1 : demo.steady ? 2 : 0;
@@ -16862,8 +16919,8 @@ function components(themes) {
 return {components};
 })();
 // labs/thumbnails.js
-const module120 = (() => {
-const { components } = module119;
+const module122 = (() => {
+const { components } = module121;
 
 // Representative stills use the slide renderer's own short-lived runs.
 // Keep the two grid samples on the CPU and leave the live lab untouched.
@@ -16920,8 +16977,8 @@ function thumbnails(labs, cards) {
 return {frames, crop, thumbnails};
 })();
 // labs/navigation.js
-const module121 = (() => {
-const { thumbnails } = module120;
+const module123 = (() => {
+const { thumbnails } = module122;
 
 // The picker groups both Brayton views together. Each has a direct
 // link in the gallery, including the burner at its original address.
@@ -17016,7 +17073,7 @@ function navigation(experiments, writeView, openLab) {
 return {navigation};
 })();
 // labs/contact-tex.js
-const module122 = (() => {
+const module124 = (() => {
 // Generated by tools/contact-equations.py from LaTeX. See THIRD_PARTY_NOTICES.md.
 const outlines = [
   "M 2.906 -6.312 C 2.906 -6.562 2.906 -6.578 2.672 -6.578 C 2.062 -5.938 1.188 -5.938 0.875 -5.938 L 0.875 -5.641 C 1.078 -5.641 1.656 -5.641 2.172 -5.891 L 2.172 -0.781 C 2.172 -0.422 2.141 -0.312 1.25 -0.312 L 0.938 -0.312 L 0.938 0 C 1.281 -0.031 2.141 -0.031 2.531 -0.031 C 2.938 -0.031 3.797 -0.031 4.141 0 L 4.141 -0.312 L 3.828 -0.312 C 2.938 -0.312 2.906 -0.422 2.906 -0.781 Z M 2.906 -6.312 ",
@@ -17086,9 +17143,9 @@ for (const key of Object.keys(equations)) {
 return {equations};
 })();
 // labs/contact-ui.js
-const module123 = (() => {
-const { equations } = module122;
-const { pair, small, signedEntropy } = module58;
+const module125 = (() => {
+const { equations } = module124;
+const { pair, small, signedEntropy } = module60;
 
 const fixed = (x,digits=1) => (+x.toFixed(digits)).toFixed(digits).replace("-","−");
 const row = (name,value) => `<div><dt>${name}</dt><dd>${value}</dd></div>`;
@@ -17184,10 +17241,10 @@ function contactGuide(dim) {
 return {scenarios, contactMath, contactBalance, contactSummary, prompts, contactGuide};
 })();
 // labs/system-ui.js
-const module124 = (() => {
-const { potentials, textbook } = module106;
-const { contactMath, contactBalance, contactGuide, contactSummary } = module123;
-const { cranked, tabletop } = module21;
+const module126 = (() => {
+const { potentials, textbook } = module108;
+const { contactMath, contactBalance, contactGuide, contactSummary } = module125;
+const { cranked, tabletop } = module23;
 const fixed = (value, digits = 1) => Number(value.toFixed(digits)).toFixed(digits).replace("-", "−");
 const pct = n => fixed(100 * n) + "%";
 const amount = x => fixed(x) + " kJ/kg";
@@ -17590,7 +17647,7 @@ const systemGuides = {
 return {systemMath, balance, systemSummary, systemGuides};
 })();
 // labs/heat.js
-const module125 = (() => {
+const module127 = (() => {
 // Q is cumulative along a path. An action adds (+1) or removes (−1) heat
 // relative to the current state, even if the total Q has the opposite sign.
 function nextHeat(run, sign) {
@@ -17629,10 +17686,10 @@ function nextHeat(run, sign) {
 return {nextHeat};
 })();
 // labs/recording.js
-const module126 = (() => {
+const module128 = (() => {
 // Only the live gallery records. Explicit finite runs for slides, stills
 // and numerical tests use the same simulation with its ordinary clock.
-const { Run, randomFrom } = module57;
+const { Run, randomFrom } = module59;
 
 const clamp = (n,lo,hi) => Math.max(lo,Math.min(hi,n));
 
@@ -17835,9 +17892,9 @@ function galleryRun(demo,settings,{seed}={}) {
 return {galleryRun};
 })();
 // labs/equation.js
-const module127 = (() => {
+const module129 = (() => {
 const { R, virialCoefficients } = module3;
-const { units } = module62;
+const { units } = module64;
 
 // Include the division in the linear text used for the accessible name.
 const fraction = (top, bottom) => `<span class="frac"><span>${top}</span><span><i hidden> divided by (</i>${bottom}<i hidden>)</i></span></span>`;
@@ -17897,8 +17954,8 @@ function coefficients(s) {
 return {equation, substitution, variables, coefficients};
 })();
 // labs/guide.js
-const module128 = (() => {
-const { units } = module62;
+const module130 = (() => {
+const { units } = module64;
 const { defaultInteractions } = module3;
 
 function guide(name, dim = 3, model = "ideal", gas = {}) {
@@ -17976,7 +18033,7 @@ const credits = `<h3>Physics</h3>
 return {guide, credits};
 })();
 // labs/meter.js
-const module129 = (() => {
+const module131 = (() => {
 // How often the screen refreshes, how often the lab draws, and where the time goes.
 const middle = list => [...list].sort((a,b)=>a-b)[list.length>>1];
 
@@ -18011,7 +18068,7 @@ function frameMeter(element) {
 return {frameMeter};
 })();
 // labs/brush.js
-const module130 = (() => {
+const module132 = (() => {
 // Heat, cool or move particles by hand. Distances are in the units of the diagram.
 const { places } = module17;
 const { see } = module14;
@@ -18118,7 +18175,7 @@ function touchInput(stage,current,redraw,changed) {
 return {under, step, touchInput};
 })();
 // labs/annotate.js
-const module131 = (() => {
+const module133 = (() => {
 const { label, round, room, rpmText, ink, soft, hot, cold } = module9;
 
 // What is written on the picture of an engine. Parts is what each drawing
@@ -18267,8 +18324,8 @@ function annotate(svg, lab, frame, wanted, spots = {}, at = p => p) {
 return {labelModes, labelsAtFirst, labelSet, ledger, spaces, loopTotals, corners, frameOf, annotate};
 })();
 // labs/help.js
-const module132 = (() => {
-const { settingKeys, rolesOf, gainOf } = module26;
+const module134 = (() => {
+const { settingKeys, rolesOf, gainOf } = module28;
 
 // What each setting of the Stirling lab does, for whoever points at it.
 const hotSide = { pancake:"the plate under the engine", syringes:"the syringe over the flame" }, coldSide = { pancake:"the plate on top", syringes:"the other syringe" };
@@ -18318,8 +18375,321 @@ function explainSetting(key, p) {
 
 return {explain};
 })();
+// labs/ui/icons.js
+const module135 = (() => {
+// The line icons of the page. Each is one path in a box of 24.
+const shapes = {
+  grid: "M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z",
+  repeat: "M4 11V9a3 3 0 0 1 3-3h13m-4-4 4 4-4 4M20 13v2a3 3 0 0 1-3 3H4m4 4-4-4 4-4",
+  play: "M6 4l13 8-13 8Z", pause: "M8 5v14M16 5v14",
+  previous: "M6 5v14M19 5L9 12l10 7Z", next: "M18 5v14M5 5l10 7-10 7Z",
+  adjust: "M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
+  panel: "M3 4h18v16H3ZM10 4v16M6 8h1M6 12h1",
+  close: "M5 5l14 14M19 5 5 19",
+  guide: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
+  share: "M12 15V3m-5 5 5-5 5 5M5 12H3v9h18v-9h-2",
+  download: "M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5",
+};
+function icon(name) {
+  if (!Object.hasOwn(shapes,name)) throw new RangeError("No icon called "+name);
+  return `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${name === "pause" ? 3 : 1.8}"><path d="${shapes[name]}"/></svg>`;
+}
+// The page names its icons with data-icon, so that page.html holds no drawings.
+function fillIcons(root) {
+  for (const place of root.querySelectorAll("[data-icon]")) place.outerHTML = icon(place.dataset.icon);
+}
+
+return {icon, fillIcons};
+})();
+// labs/ui/help.js
+const module136 = (() => {
+// Where a tip goes: beside the panel where there is room, otherwise under the setting
+// or over it. Everything is in pixels of the window.
+function tipPlace(at, [w,h], [width,height], edge = 8) {
+  const right = at.right+14+w<width, left = at.left-14-w>0;
+  const x = right ? at.right+14 : left ? at.left-14-w : Math.max(edge,Math.min(width-w-edge,at.left));
+  const y = right || left ? at.top : at.bottom+edge+h<height ? at.bottom+edge : at.top-h-edge;
+  return [x,Math.max(edge,Math.min(height-h-edge,y))];
+}
+
+// What a setting or a reading means, beside it while the pointer or the keyboard is on it.
+// A tap on its name shows the same on a touch screen. `words` takes what stands in
+// data-help and gives HTML, or nothing where there is no help.
+function hoverHelp(panel, tip, words) {
+  let of = null, timer = 0;
+  const under = event => event.target.closest?.("[data-help]");
+  function hide() {
+    clearTimeout(timer);
+    of?.querySelector("[aria-describedby=tip]")?.removeAttribute("aria-describedby");
+    of = null;
+    tip.hidden = true;
+  }
+  function show(control) {
+    const text = words(control.dataset.help);
+    if (!text || control.hidden) return;
+    hide();
+    of = control;
+    tip.innerHTML = text;
+    tip.hidden = false;
+    control.querySelector("input,button,select")?.setAttribute("aria-describedby","tip");
+    const [x,y] = tipPlace(control.getBoundingClientRect(),[tip.offsetWidth,tip.offsetHeight],[innerWidth,innerHeight]);
+    tip.style.left = x+"px";
+    tip.style.top = y+"px";
+  }
+  panel.addEventListener("pointerover",event => {
+    // A button to hold shows what it does in the picture, so leave that in sight.
+    if (event.target.closest("[data-hold],[data-quiet]")) return hide();
+    const control = event.pointerType === "mouse" && under(event);
+    if (!control || control === of) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => show(control),tip.hidden ? 350 : 60);
+  });
+  panel.addEventListener("pointerleave",hide);
+  panel.addEventListener("focusin",event => { if (event.target.matches(":focus-visible") && under(event)) show(under(event)); });
+  panel.addEventListener("focusout",hide);
+  panel.addEventListener("click",event => {
+    // The name of a setting, which on a touch screen has nothing else to do.
+    const control = event.target.closest(".control>div:first-child>:is(label,span),[data-help]>dd") && under(event);
+    if (control) setTimeout(() => show(control));
+  });
+  addEventListener("keydown",event => { if (event.key === "Escape") hide(); });
+  addEventListener("pointerdown",event => { if (!panel.contains(event.target)) hide(); });
+  addEventListener("scroll",hide,{passive:true});
+  return { hide };
+}
+
+return {tipPlace, hoverHelp};
+})();
+// labs/ui/hint.js
+const module137 = (() => {
+// A bubble that says what to press first. The reader can close it, and then it stays away.
+const hintMarkup = (words = "") => `<span>${words}</span><button type="button" aria-label="Hide this hint">×</button>`;
+function hint(find) {
+  let closed = false;
+  addEventListener("click",event => {
+    const box = find();
+    if (!box?.contains(event.target) || !event.target.closest("button")) return;
+    closed = true;
+    box.hidden = true;
+  });
+  return {
+    get closed() { return closed; },
+    // `words` may be left out where the bubble always says the same.
+    show(on, words) {
+      const box = find(), show = on && !closed;
+      if (!box) return;
+      if (show && words && box.firstElementChild.textContent !== words) box.firstElementChild.textContent = words;
+      if (box.hidden === show) box.hidden = !show;
+    },
+  };
+}
+
+return {hintMarkup, hint};
+})();
+// labs/ui/hold.js
+const module138 = (() => {
+// Buttons that work for as long as they are held. Both kinds capture the pointer, so that
+// a redraw under the finger does not end the press.
+
+// Again and again: `begin()` gives the step, which says whether there is more to do. The
+// first wait is longer, so that a tap does one step. Sliding off the button ends it.
+let repeating = 0;
+const stopRepeating = () => clearTimeout(repeating);
+function repeatWhileHeld(button, begin, { first = 360, next = 95 } = {}) {
+  button.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0 || button.disabled) return;
+    button.setPointerCapture(event.pointerId);
+    const act = begin();
+    const again = wait => { act(); if (!button.disabled) repeating = setTimeout(() => again(next),wait); };
+    again(first);
+  };
+  button.onpointermove = event => {
+    if (!button.hasPointerCapture(event.pointerId)) return;
+    const at = button.getBoundingClientRect();
+    if (event.clientX<at.left || event.clientX>at.right || event.clientY<at.top || event.clientY>at.bottom) stopRepeating();
+  };
+  button.onpointerup = button.onpointercancel = button.onlostpointercapture = stopRepeating;
+  button.oncontextmenu = event => event.preventDefault();
+  // Keyboard and assistive activation do not produce a pointerdown.
+  button.onclick = event => { if (event.detail === 0) begin()(); };
+}
+function stopRepeatingElsewhere() {
+  for (const name of ["pointerdown","keydown"]) addEventListener(name,stopRepeating,true);
+  addEventListener("blur",stopRepeating);
+  document.addEventListener("visibilitychange",stopRepeating);
+}
+
+// On and off: `press(button)` when it goes down and `release(id)` when it comes up, for
+// every button with data-hold in `panel`, also those written later.
+function whileHeld(panel, { press, release, held }) {
+  const of = event => event.target.closest("[data-hold]");
+  panel.addEventListener("pointerdown",event => {
+    const button = of(event);
+    if (!button || event.button) return;
+    button.setPointerCapture(event.pointerId);
+    press(button);
+  });
+  for (const name of ["pointerup","pointercancel","lostpointercapture"]) panel.addEventListener(name,event => { if (event.target.id) release(event.target.id); });
+  panel.addEventListener("contextmenu",event => { if (of(event)) event.preventDefault(); });
+  panel.addEventListener("keydown",event => {
+    const button = of(event);
+    if (!button || ![" ","Enter"].includes(event.key)) return;
+    event.preventDefault();
+    if (!held(button.id)) press(button);
+  });
+  for (const name of ["keyup","focusout"]) panel.addEventListener(name,event => release(event.target.id));
+}
+
+return {stopRepeating, repeatWhileHeld, stopRepeatingElsewhere, whileHeld};
+})();
+// labs/ui/pace.js
+const module139 = (() => {
+const { press, onPick } = module20;
+
+// Playback speed: a few presets and a box for any other. `current()` gives the speeds of
+// the open lab, or nothing where it has none:
+//   { now, choices, names, least, most, says(x) }, where `now` is the one that counts.
+const within = ({ least, most }, x) => Math.min(most,Math.max(least,x));
+function paceControl(box, current) {
+  const buttons = [...box.querySelectorAll("button")], own = box.querySelector("input");
+  function show() {
+    const pace = current();
+    box.hidden = !pace;
+    if (!pace) return;
+    const chosen = !pace.choices.includes(pace.now);
+    buttons.forEach((button,i) => {
+      button.value = pace.choices[i];
+      button.textContent = pace.names[i];
+      button.title = pace.says(pace.choices[i]);
+    });
+    press(box,pace.now);
+    own.min = pace.least;
+    own.max = pace.most;
+    own.parentElement.title = `Your own speed, from ${pace.least} to ${pace.most} times`;
+    own.parentElement.classList.toggle("chosen",chosen);
+    if (document.activeElement !== own) own.value = chosen ? pace.now : "";
+  }
+  onPick(box,value => { current().now = Number(value); show(); });
+  // Follow the typing where it makes sense, and tidy up afterwards.
+  own.oninput = () => {
+    const pace = current(), value = own.valueAsNumber;
+    if (value>=pace.least && value<=pace.most) pace.now = value;
+    show();
+  };
+  own.onchange = () => {
+    const pace = current(), value = own.valueAsNumber;
+    if (Number.isFinite(value)) pace.now = within(pace,value);
+    own.value = pace.now;
+    show();
+  };
+  own.onblur = show;
+  return show;
+}
+
+return {within, paceControl};
+})();
+// labs/ui/readings.js
+const module140 = (() => {
+// Numbers that change while a lab runs. Their places in the page stay, so that nothing
+// jumps and a press is never lost.
+const readingRow = (name, symbol, value, unit) => `<div><dt>${name} <em>${symbol}</em></dt><dd>${value} ${unit}</dd></div>`;
+// One entry of a legend. `type` is a class of its mark.
+const legendKey = (type, label) => `<span><i class="${type}"></i>${label}</span>`;
+
+const highlights = new WeakMap();
+// Each row is [symbol, name, value, unit]. Only numbers that actually changed stay
+// highlighted, fading once the value settles. `widths` counts digits.
+function updateValues(list, rows, widths=[]) {
+  while (list.children.length > rows.length) list.lastElementChild.remove();
+  for (const [i, [symbol, label, value, unit]] of rows.entries()) {
+    let row = list.children[i];
+    if (!row) row = list.appendChild(document.createElement("div"));
+    const room = widths[i] ? widths[i]+"ch" : "";
+    if (row.dataset.symbol !== symbol || row.dataset.unit !== unit || row.dataset.label !== label) {
+      row.dataset.label = label;
+      row.dataset.symbol = symbol;
+      row.dataset.unit = unit;
+      const title = list.id === "coefficients" ? `<em>${symbol} = ${label}</em>` : `<em>${symbol}</em> ${label}`;
+      row.innerHTML = `<dt>${title}</dt><dd><span>${value}</span> ${unit}</dd>`;
+      row.querySelector("dd span").style.minWidth = room;
+    } else {
+      const node = row.querySelector("span");
+      if (node.style.minWidth !== room) node.style.minWidth = room;
+      if (node.textContent === String(value)) continue;
+      node.textContent = value;
+      clearTimeout(highlights.get(node));
+      node.classList.add("changing");
+      highlights.set(node, setTimeout(() => node.classList.remove("changing"), 350));
+    }
+  }
+}
+
+// Room for the longest value of each reading over the whole run, so that the row stands
+// still while it plays. It only ever grows while a lab is open.
+class SteadyWidths {
+  #key = "";
+  #widths = [];
+  #seen = new WeakSet();
+  // `sample(part)` gives the rows at a part of the run, from 0 to 1.
+  of(lab, rows, path, sample) {
+    const key = [lab, ...rows.map(row => row[0]+row[3])].join("|");
+    if (this.#key !== key) { this.#key = key; this.#widths = []; this.#seen = new WeakSet(); }
+    const note = list => list.forEach((row,i) => { this.#widths[i] = Math.max(this.#widths[i] ?? 0,String(row[2]).length); });
+    if (!this.#seen.has(path)) {
+      this.#seen.add(path);
+      for (let i=0; i<=60; i++) note(sample(i/60));
+    }
+    note(rows);
+    return this.#widths;
+  }
+}
+
+// Readings that are switches, for a plot that draws what is on. `rows` are [key, name,
+// value], and `look(key)` says { on, colour }.
+function switchRows(list, rows, look, help) {
+  if (list.querySelectorAll("[data-trace]").length !== rows.length || list.children.length !== rows.length) {
+    list.innerHTML = rows.map(([key,label]) => `<div data-help="${help(key)}"><dt><button class="switch" data-trace="${key}" style="--trace:var(${look(key).colour})"><i></i>${label}</button></dt><dd></dd></div>`).join("");
+  }
+  rows.forEach(([key,,value],i) => {
+    const button = list.children[i].querySelector("button"), on = String(look(key).on), out = list.children[i].lastElementChild;
+    if (button.getAttribute("aria-pressed") !== on) button.setAttribute("aria-pressed",on);
+    if (out.textContent !== value) out.textContent = value;
+  });
+}
+
+const displayed = new WeakMap();
+// An equation, written only when it changes, with its plain text for screen readers.
+function showMath(element, markup) {
+  if (displayed.get(element) === markup) return;
+  displayed.set(element, markup);
+  element.innerHTML = markup;
+  element.setAttribute("aria-label", element.textContent);
+}
+
+return {readingRow, legendKey, updateValues, SteadyWidths, switchRows, showMath};
+})();
+// labs/ui/news.js
+const module141 = (() => {
+// A line at the foot of the page that says what just happened, with one button at most.
+// It goes by itself unless `stays()`.
+function newsLine(box, stays = () => false) {
+  let quiet = 0;
+  return function tell(words, button, press) {
+    clearTimeout(quiet);
+    const it = box.querySelector("button");
+    box.hidden = !words;
+    box.querySelector("span").textContent = words;
+    it.hidden = !button;
+    it.textContent = button ?? "";
+    it.onclick = press ?? null;
+    if (words && !stays()) quiet = setTimeout(() => { box.hidden = true; },button ? 12000 : 4000);
+  };
+}
+
+return {newsLine};
+})();
 // labs/hand-tools.js
-const module133 = (() => {
+const module142 = (() => {
 const { ink, soft, wall, paper, hot } = module9;
 
 // What a hand holds to an engine: a blowtorch to its hot wall, and dry ice to its cold
@@ -18390,10 +18760,10 @@ function handTools({ torch:hotSpot, ice, tilt=38 }, at, { heat=0, chill=0, hotSh
 return {handTools};
 })();
 // labs/map-thread.js
-const module134 = (() => {
+const module143 = (() => {
 // The map of an engine, from threads of its own where a page may have them. Otherwise from
 // this one, a little at a time between pictures. `code` is the worker as one script.
-const { RunningMap } = module26;
+const { RunningMap } = module28;
 
 // Leave a core for the page itself.
 const threads = () => Math.max(1,Math.min(4,(globalThis.navigator?.hardwareConcurrency || 2)-1));
@@ -18454,7 +18824,7 @@ class MapThread {
 return {MapThread};
 })();
 // labs/bright.js
-const module135 = (() => {
+const module144 = (() => {
 // Light that is brighter than white, on a screen that has room for it. It is a second
 // canvas over the picture, on WebGPU, as in GRKit's labs/kit/glow.js. That one copies
 // the whole picture in each frame, and the page then shows both one frame late. This one
@@ -18577,10 +18947,10 @@ function brightLayer(svg, tell, { gpu = globalThis.navigator?.gpu, media = globa
 return {shader, why, packed, brightLayer};
 })();
 // labs/keep.js
-const module136 = (() => {
-const { plotted } = module28;
-const { speedChart, correctionChart } = module63;
-const { spectrumChart } = module115;
+const module145 = (() => {
+const { plotted } = module30;
+const { speedChart, correctionChart } = module65;
+const { spectrumChart } = module117;
 
 // Files that leave a lab and come back: tables, setups, pictures and films. All are
 // made in the page and nothing is sent anywhere.
@@ -18719,7 +19089,7 @@ function filming(look, paper, { longest = 120 } = {}) {
 return {csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming};
 })();
 // labs/challenge.js
-const module137 = (() => {
+const module146 = (() => {
 // A game with the real Stirling engine: the highest efficiency that it keeps at a
 // steady speed before the time is up, without breaking it.
 const roundTime = 90; // seconds
@@ -18764,10 +19134,10 @@ class Challenge {
 return {roundTime, given, stars, steadyEfficiency, Challenge};
 })();
 // labs/achievements.js
-const module138 = (() => {
+const module147 = (() => {
 // What a player has done with the real Stirling engines. The page remembers it on this
 // device and sends it nowhere.
-const { roundTime } = module137;
+const { roundTime } = module146;
 
 const drives = ["syringes","pancake","gamma"];
 // `got` looks at the engine now. A secret one does not say how until it is found.
@@ -18823,69 +19193,65 @@ class Records {
 return {feats, Records};
 })();
 // labs/app.js
-const module139 = (() => {
+const module148 = (() => {
 const { installWorkbench, readingRoles } = module0;
 const { outletLiquid } = module1;
 const { settingsLink } = module5;
 const { latticeInput } = module6;
 const { designNote } = module7;
-const { statViews, statControls, statSync, statRender, statActions, bindInspection } = module20;
-const { navigation } = module121;
-const { systemMath, balance, systemSummary, systemGuides } = module124;
-const { nextHeat } = module125;
-const { galleryRun } = module126;
-const { machineMath, machineSummary, machineGuide, cycleName } = module111;
-const { flywheelChart } = module83;
-const { flightStep } = module60;
-const { scenarios, prompts } = module123;
-const { labs, gas, temperature, first, engine, machine } = module114;
-const { moveParticles, heightFor, isoHeight, travelHeight } = module113;
-const { particleCount, refresh, resetParticles } = module61;
-const { speedChart, correctionChart } = module63;
-const { spectrumChart } = module115;
+const { statViews, statControls, statSync, statRender, statActions, bindInspection } = module22;
+const { navigation } = module123;
+const { systemMath, balance, systemSummary, systemGuides } = module126;
+const { nextHeat } = module127;
+const { galleryRun } = module128;
+const { machineMath, machineSummary, machineGuide, cycleName } = module113;
+const { flywheelChart } = module85;
+const { flightStep } = module62;
+const { scenarios, prompts } = module125;
+const { labs, gas, temperature, first, engine, machine } = module116;
+const { moveParticles, heightFor, isoHeight, travelHeight } = module115;
+const { particleCount, refresh, resetParticles } = module63;
+const { speedChart, correctionChart } = module65;
+const { spectrumChart } = module117;
 const { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } = module4;
-const { particleRGB, temperatureScale, temperatureKey, referenceSetting } = module59;
-const { peakMicrons, blackbodyRGB } = module44;
-const { equation, substitution, variables, coefficients } = module127;
-const { units } = module62;
-const { guide, credits } = module128;
+const { particleRGB, temperatureScale, temperatureKey, referenceSetting } = module61;
+const { peakMicrons, blackbodyRGB } = module46;
+const { equation, substitution, variables, coefficients } = module129;
+const { units } = module64;
+const { guide, credits } = module130;
 const { cameraState, projectionCamera, room, rpmText } = module9;
-const { cranked, tabletop } = module21;
+const { cranked, tabletop } = module23;
 const { cloudImage, drawnBy } = module19;
-const { frameMeter } = module129;
-const { Album, blurred, moments, places, isWhole, quarters, track } = module80;
-const { touchInput } = module130;
-const { spatial } = module118;
-const { annotate, labelModes, labelSet, labelsAtFirst, frameOf } = module131;
-const { explain } = module132;
-const { handTools } = module133;
-const { MapThread } = module134;
-const { bulbPower, brightness, powerText, bulbLight, splinters, glareSize, glareImage, glareReach, glareSvg } = module75;
-const { brightLayer, why } = module135;
-const { patch, tree, apart } = module79;
-const { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } = module136;
-const { kickArrow, brakePad, padPieces, handNote, sideName } = module73;
-const { Challenge, given, roundTime, steadyEfficiency } = module137;
-const { Records, feats } = module138;
-const { settingKeys, mapKeyOf, rolesOf, impulseOf, gainOf, kicksNeeded, limits, parked, scatter } = module26;
-const { energies } = module108;
-const { mapAxes, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } = module84;
+const { frameMeter } = module131;
+const { Album, blurred, moments, places, isWhole, quarters, track } = module82;
+const { touchInput } = module132;
+const { spatial } = module120;
+const { annotate, labelModes, labelSet, labelsAtFirst, frameOf } = module133;
+const { explain } = module134;
+const { icon, fillIcons } = module135;
+const { buttonsOf, optionsOf, press, onPick, ticksOf, setTicks, onTick } = module20;
+const { sliderRow, numberRow, menuRow, fillTrack } = module21;
+const { hoverHelp } = module136;
+const { hint, hintMarkup } = module137;
+const { repeatWhileHeld, stopRepeating, stopRepeatingElsewhere, whileHeld } = module138;
+const { paceControl } = module139;
+const { readingRow, legendKey, updateValues, SteadyWidths, switchRows, showMath } = module140;
+const { newsLine } = module141;
+const { handTools } = module142;
+const { MapThread } = module143;
+const { bulbPower, brightness, powerText, bulbLight, splinters, glareSize, glareImage, glareReach, glareSvg } = module77;
+const { brightLayer, why } = module144;
+const { patch, tree, apart } = module81;
+const { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } = module145;
+const { kickArrow, brakePad, padPieces, handNote, sideName } = module75;
+const { Challenge, given, roundTime, steadyEfficiency } = module146;
+const { Records, feats } = module147;
+const { settingKeys, mapKeyOf, rolesOf, impulseOf, gainOf, kicksNeeded, limits, parked, scatter } = module28;
+const { energies } = module110;
+const { mapAxes, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } = module86;
 
 const $ = selector => document.querySelector(selector);
-const icons = {
-  grid: "M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z",
-  repeat: "M4 11V9a3 3 0 0 1 3-3h13m-4-4 4 4-4 4M20 13v2a3 3 0 0 1-3 3H4m4 4-4-4 4-4",
-  play: "M6 4l13 8-13 8Z", pause: "M8 5v14M16 5v14",
-  previous: "M6 5v14M19 5L9 12l10 7Z", next: "M18 5v14M5 5l10 7-10 7Z",
-  adjust: "M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
-  panel: "M3 4h18v16H3ZM10 4v16M6 8h1M6 12h1",
-  close: "M5 5l14 14M19 5 5 19",
-  guide: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
-  share: "M12 15V3m-5 5 5-5 5 5M5 12H3v9h18v-9h-2",
-  download: "M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5",
-};
-const icon = name => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${name === "pause" ? 3 : 1.8}"><path d="${icons[name]}"/></svg>`;
-for (const i of document.querySelectorAll("[data-icon]")) i.outerHTML = icon(i.dataset.icon);
+fillIcons(document);
 const workbench = installWorkbench(() => render(),() => settingsLink(location.href,run,demo));
 const navigate = navigation(labs,workbench.write,openLab);
 const brayton = labs.find(d => d.name === "brayton");
@@ -18926,9 +19292,7 @@ function projection() {
   $(".camera-controls").hidden = !turnable();
   $("#touch").hidden = !demo.touches;
   const mode = !depth ? "flat" : camera?.perspective ? "3d" : "iso";
-  for (const button of document.querySelectorAll("#projection button")) {
-    button.setAttribute("aria-pressed", button.value === mode);
-  }
+  press($("#projection"),mode);
   const free = rotating();
   $("#rotate").disabled = !depth;
   $("#rotate").setAttribute("aria-pressed", free);
@@ -19034,7 +19398,7 @@ function newSample() {
 function openLab() {
   gallery.close();
   if (touch?.tool) touch.drop();
-  stopHeating();
+  stopRepeating();
   const [name, query] = location.hash.slice(1).split("?");
   const options = new URLSearchParams(query);
   demo = labs.find(d => d.name === name) || gas;
@@ -19132,11 +19496,10 @@ function present(plots, showPlot) {
   $("main").classList.toggle("stats", !!demo.stats);
   $("main").classList.toggle("inspect", !!demo.inspect);
   $("#loop").hidden = !hasPath() || !!run.recording;
-  $("#pace").hidden = demo.name !== "stirling";
   showSpeed();
   const modes = labelModes(demo.name);
   $("#label-choice").hidden = !modes.length;
-  $("#labels").innerHTML = modes.map(([value,name]) => `<label><input type="checkbox" value="${value}"> ${name}</label>`).join("");
+  $("#labels").innerHTML = ticksOf(modes);
   showLabelling();
   // The engines have many buttons under the picture, so theirs is with the settings.
   (modes.length ? $("#settings") : $(".transport .buttons")).append($("#reset"));
@@ -19220,9 +19583,7 @@ function braytonPanel(next, station) {
 }
 $("#burner-in").onclick = () => braytonPanel(brayton, 1);
 $("#burner-out").onclick = () => braytonPanel(brayton, 2);
-for (const button of document.querySelectorAll("#fuels button")) {
-  button.onclick = () => change({ fuel: button.value });
-}
+onPick($("#fuels"),fuel => change({ fuel }));
 $("#cycle-panel").onclick = () => braytonPanel(brayton);
 $("#burner-panel").onclick = () => braytonPanel(burner);
 
@@ -19230,18 +19591,14 @@ function controls() {
   if (demo.stats) { statControls(demo,change); return sync(); }
   $("#controls").innerHTML = Object.entries(demo.params).map(([key, p]) => {
     if (key === "dim" || key === "cycle" || key === "drive" || key === "physics") return "";
-    if (!demo.stats && !demo.system && temperatureKeys.includes(key)) return `<div class="control" id="${key}-control">
-      <div><label for="${key}">${p.label}</label><span class="kelvin"><input id="${key}" type="number" inputmode="numeric" step="${p.step}" aria-label="${p.label} in kelvin"> K</span></div>
-      <input id="${key}-slider" type="range" data-temperature="${key}" min="0" max="${travel}" aria-label="${p.label}">
-      ${key === "cold" ? "<small>The hot reservoir stays at least 5 K warmer and at most six times as hot.</small>" : ""}
-    </div>`;
-    const field = p.kind === "choice" ?
-      `<select id="${key}">${p.options.map(([v, title]) => `<option value="${v}">${title}</option>`).join("")}</select>` :
-      `<input id="${key}" type="range" min="${p.min}" max="${p.max}" step="${p.step}">`;
+    const row = { id:key, wrapper:key+"-control", label:p.label, help:demo.name === "stirling" ? key : "" };
+    if (!demo.system && temperatureKeys.includes(key)) return numberRow({ ...row, step:p.step, unit:"K", says:p.label+" in kelvin", data:` data-temperature="${key}"`, most:travel,
+      note:key === "cold" ? "<small>The hot reservoir stays at least 5 K warmer and at most six times as hot.</small>" : "" });
+    if (p.kind === "choice") return menuRow({ ...row, options:p.options });
     const held = { load:["bulb-new","New bulb","Put in a new light bulb"], friction:["brake-on","Brake","Hold to press a pad on the wheel"], hotFilm:["flame-on","Add heat","Hold to heat the hot side further. Careful with glass"], coldFilm:["ice-on","Remove heat","Hold to chill the cold side further. Careful with glass"] }[key];
-    const kick = key === "push" ? `<button id="kick" type="button" title="Flick the wheel. A heavy wheel gains less from it">Kick</button>`
-      : held && demo.name === "stirling" ? `<button id="${held[0]}" type="button" data-hold title="${held[2]}">${held[1]}</button>${held[0] === "flame-on" ? `<span id="heat-hint" role="status" hidden><span>Or hold this until it turns</span><button type="button" aria-label="Hide this hint">×</button></span>` : ""}` : "";
-    return `<div class="control" id="${key}-control"${demo.name === "stirling" ? ` data-help="${key}"` : ""}><div><label for="${key}">${p.label}</label><output for="${key}"></output></div>${kick ? `<div class="with-button">${field}${kick}</div>` : field}</div>`;
+    const beside = key === "push" ? `<button id="kick" type="button" data-quiet title="Flick the wheel. A heavy wheel gains less from it">Kick</button>`
+      : held && demo.name === "stirling" ? `<button id="${held[0]}" type="button" data-hold title="${held[2]}">${held[1]}</button>${held[0] === "flame-on" ? `<span id="heat-hint" class="hint" role="status" hidden>${hintMarkup("Or hold this until it turns")}</span>` : ""}` : "";
+    return sliderRow({ ...row, min:p.min, max:p.max, step:p.step, beside });
   }).join("");
   if (!hasGas()) return sync();
   $("#b-control").insertAdjacentHTML("afterend", '<dl id="coefficients" aria-label="Virial coefficients"></dl>');
@@ -19274,9 +19631,7 @@ function controls() {
 function syncModel() {
   if (demo.stats) { stage.classList.remove("blackbody","free"); return; }
   const p = run.params;
-  for (const button of document.querySelectorAll("#dim button")) {
-    button.setAttribute("aria-pressed", button.value === p.dim);
-  }
+  press($("#dim"),p.dim);
   $("#correction-view").hidden = !hasGas() || p.model === "ideal";
   $("#plot-view").textContent = demo.system && !fourStroke() ? "P–v" : p.dim === "2" ? "P–A" : "P–V";
   $("#plot-view").title = demo.system && !fourStroke() ? "Pressure and specific volume" : p.dim === "2" ? "Pressure and area" : "Pressure and volume";
@@ -19288,12 +19643,6 @@ function syncModel() {
   stage.setAttribute("aria-label", demo === temperature ? p.dim + "D helium and argon in thermal contact" : demo.system ? demo.title + " schematic" : demo === machine ? "Piston, connecting rod, crank and flywheel"
     : p.dim === "2" ? "Planar gas with line pressure gauge and area scale"
     : "Cylindrical gas chamber with pressure gauge and volume scale");
-}
-
-function fillTrack(slider) {
-  const length = slider.max - slider.min;
-  const fraction = length > 0 ? (slider.valueAsNumber - slider.min) / length : 0;
-  slider.style.setProperty("--fill", (100 * fraction).toFixed(2) + "%");
 }
 
 function sync() {
@@ -19312,9 +19661,7 @@ function syncControls() {
   }
   if (demo.name === "stirling") {
     const gamma = cranked(p.drive);
-    for (const choice of document.querySelectorAll("#drive button")) {
-      choice.setAttribute("aria-pressed",choice.value === p.drive);
-    }
+    press($("#drive"),p.drive);
     $("#lead-control label").textContent = p.drive === "syringes" ? "Hot piston lead" : "Displacer lead";
     const sides = settingKeys(p.drive)?.slice(0,2) ?? ["hot","cold"], back = p[sides[1]] > p[sides[0]];
     sides.forEach((key,i) => { $("#"+key+"-control label").textContent = sideName(cranked(p.drive) ? p.drive : "gamma",i+1,back); });
@@ -19330,7 +19677,7 @@ function syncControls() {
     $("#loop").hidden = real;
     showSpeed();
     $("#physics-choice").hidden = !gamma;
-    for (const button of document.querySelectorAll("#physics button")) button.setAttribute("aria-pressed",button.value === p.physics);
+    press($("#physics"),p.physics);
     $("#across").value = across;
     $("#upward").value = upward;
     document.querySelectorAll("#phases button").forEach((b,i) => {
@@ -19370,9 +19717,7 @@ function syncControls() {
     el.setAttribute("aria-valuetext", value);
   }
   if (demo === burner) {
-    for (const button of document.querySelectorAll("#fuels button")) {
-      button.setAttribute("aria-pressed", button.value === p.fuel);
-    }
+    press($("#fuels"),p.fuel);
     const { states } = run.frame.path;
     $("#burner-in").textContent = "Inlet · " + Math.round(states[1].T) + " K";
     $("#burner-out").textContent = "Outlet · " + Math.round(states[2].T) + " K";
@@ -19390,9 +19735,7 @@ function syncControls() {
     } else {
       $("#related").href = $("#try a").href = "#four-stroke?cycle="+(diesel ? "diesel" : "petrol");
     }
-    for (const button of document.querySelectorAll("#cycles button")) {
-      button.setAttribute("aria-pressed", button.value === p.cycle);
-    }
+    press($("#cycles"),p.cycle);
     return;
   }
   if (demo.system) return;
@@ -19437,9 +19780,8 @@ function change(settings) {
   render();
 }
 
-const stat = (name, symbol, value, unit) => `<div><dt>${name} <em>${symbol}</em></dt><dd>${value} ${unit}</dd></div>`;
 const joules = value => `${num(value)} J`;
-const key = (type, label) => `<span><i class="${type}"></i>${label}</span>`;
+const key = legendKey;
 const wheelKey = p => {
   const small = tabletop(p.drive), least = p.drive === "syringes" ? demo.params.lid.min : demo.params.disc?.min;
   const light = "Light wheel · " + (small ? least+" kg·cm²" : "0.04 kg·m²");
@@ -19642,61 +19984,13 @@ function playback() {
   if (play.textContent !== label) play.innerHTML = icon(playing ? "pause" : "play") + label;
 }
 
-// Keep the label nodes stable while the piston moves. Only numbers that
-// actually changed stay highlighted, fading once the value settles.
-const highlights = new WeakMap();
-// Room for the longest value of each reading over the whole run, so that the
-// row stands still while it plays. It only ever grows while a lab is open.
-let held = { key:"", widths:[], seen:new WeakSet() };
-function steady(rows, path, sample) {
-  const key = [demo.name, ...rows.map(row => row[0]+row[3])].join("|");
-  if (held.key !== key) held = { key, widths:[], seen:new WeakSet() };
-  const note = list => list.forEach((row,i) => { held.widths[i] = Math.max(held.widths[i] ?? 0, String(row[2]).length); });
-  if (!held.seen.has(path)) {
-    held.seen.add(path);
-    for (let i=0; i<=60; i++) note(sample(run.end*i/60));
-  }
-  note(rows);
-  return held.widths;
-}
-
-function updateValues(list, rows, widths=[]) {
-  while (list.children.length > rows.length) list.lastElementChild.remove();
-  for (const [i, [symbol, label, value, unit]] of rows.entries()) {
-    let row = list.children[i];
-    if (!row) row = list.appendChild(document.createElement("div"));
-    const room = widths[i] ? widths[i]+"ch" : "";
-    if (row.dataset.symbol !== symbol || row.dataset.unit !== unit || row.dataset.label !== label) {
-      row.dataset.label = label;
-      row.dataset.symbol = symbol;
-      row.dataset.unit = unit;
-      const title = list.id === "coefficients" ? `<em>${symbol} = ${label}</em>` : `<em>${symbol}</em> ${label}`;
-      row.innerHTML = `<dt>${title}</dt><dd><span>${value}</span> ${unit}</dd>`;
-      row.querySelector("dd span").style.minWidth = room;
-    } else {
-      const node = row.querySelector("span");
-      if (node.style.minWidth !== room) node.style.minWidth = room;
-      if (node.textContent === String(value)) continue;
-      node.textContent = value;
-      clearTimeout(highlights.get(node));
-      node.classList.add("changing");
-      highlights.set(node, setTimeout(() => node.classList.remove("changing"), 350));
-    }
-  }
-}
+const widths = new SteadyWidths();
+const steady = (rows, path, sample) => widths.of(demo.name,rows,path,part => sample(run.end*part));
 
 // Readings that draw their own curve against time. The buttons stay the same ones
 // while the engine runs, so that a press is never lost.
-function showSwitches(list, rows, kind = "turn") {
-  if (list.querySelectorAll("[data-trace]").length !== rows.length || list.children.length !== rows.length) {
-    list.innerHTML = rows.map(([key,label]) => `<div data-help="${kind}:${key}"><dt><button class="switch" data-trace="${key}" style="--trace:var(${key === "ideal" ? "--trace-electric" : traces[key][2]})"><i></i>${label}</button></dt><dd></dd></div>`).join("");
-  }
-  rows.forEach(([key,,value],i) => {
-    const button = list.children[i].querySelector("button"), on = String(key === "ideal" ? plot === "pv" && overlay : plot === "flywheel" && shown.includes(key)), out = list.children[i].lastElementChild;
-    if (button.getAttribute("aria-pressed") !== on) button.setAttribute("aria-pressed",on);
-    if (out.textContent !== value) out.textContent = value;
-  });
-}
+const showSwitches = (list, rows, kind = "turn") => switchRows(list,rows,
+  name => name === "ideal" ? { on:plot === "pv" && overlay, colour:"--trace-electric" } : { on:plot === "flywheel" && shown.includes(name), colour:traces[name][2] }, name => kind+":"+name);
 for (const list of [$(".numbers"),$("#compare")]) list.addEventListener("click",event => {
   const trace = event.target.closest("[data-trace]")?.dataset.trace;
   if (!trace) return;
@@ -19725,14 +20019,6 @@ function showRanges() {
     if (item.textContent !== words) item.textContent = words;
   }
 }
-const displayedMath = new WeakMap();
-function showMath(element, markup) {
-  if (displayedMath.get(element) === markup) return;
-  displayedMath.set(element, markup);
-  element.innerHTML = markup;
-  element.setAttribute("aria-label", element.textContent);
-}
-
 function showColour(T) {
   const blackbody = run.params.colour === "blackbody";
   const light = root.dataset.theme === "light";
@@ -19969,7 +20255,7 @@ $("#chart").addEventListener("pointerdown",event => {
 });
 $("#chart").addEventListener("pointermove",event => { if (exploring) showMapPoint(event); });
 for (const name of ["pointerup","pointercancel"]) $("#chart").addEventListener(name,() => { exploring = false; });
-for (const id of ["#across","#upward"]) $(id).innerHTML = Object.entries(mapAxes).map(([key,[name]]) => `<option value="${key}">${name}</option>`).join("");
+for (const id of ["#across","#upward"]) $(id).innerHTML = optionsOf(Object.entries(mapAxes).map(([key,[name]]) => [key,name]));
 // Choosing what the other axis has makes the two trade places.
 function turnMap(right, up) {
   [across,upward] = right === up ? [upward,across] : [right,up];
@@ -19979,19 +20265,9 @@ function turnMap(right, up) {
 $("#across").onchange = event => turnMap(event.target.value,upward);
 $("#upward").onchange = event => turnMap(across,event.target.value);
 $("#swap-axes").onclick = () => turnMap(upward,across);
-$("#potential").innerHTML = Object.entries(energies).map(([key,[name,letter,full]]) => `<button value="${key}" title="${full}">${name} ${letter}</button>`).join("");
-$("#potential").onclick = event => {
-  const button = event.target.closest("button");
-  if (!button) return;
-  potential = button.value;
-  render();
-};
-$("#span").onclick = event => {
-  const button = event.target.closest("button");
-  if (!button) return;
-  span = button.value;
-  render();
-};
+$("#potential").innerHTML = buttonsOf(Object.entries(energies).map(([key,[name,letter,full]]) => [key,name+" "+letter,full]));
+onPick($("#potential"),value => { potential = value; render(); });
+onPick($("#span"),value => { span = value; render(); });
 // Follow the typing where it makes sense. To point at the field is to choose it.
 $("#span-seconds").onfocus = $("#span-seconds").oninput = ({target}) => {
   span = "recent";
@@ -20014,12 +20290,11 @@ $("#chart").addEventListener("pointermove",pointAt);
 $("#chart").addEventListener("pointerdown",pointAt);
 $("#chart").addEventListener("pointerleave",event => { if (event.pointerType === "mouse") pointAway(); });
 document.addEventListener("pointerdown",event => { if (!$("#chart").contains(event.target)) pointAway(); });
-$("#physics").onclick = event => {
-  const button = event.target.closest("button");
-  if (!button || button.value === run.params.physics) return;
-  change({ physics:button.value });
+onPick($("#physics"),physics => {
+  if (physics === run.params.physics) return;
+  change({ physics });
   if (run.frame.live) { playing = !reduced.matches; playback(); }
-};
+});
 // One button by the picture stops a turning wheel and kicks one that stands. The
 // one beside the slider kicks at any time.
 const standing = live => live.standing;
@@ -20171,23 +20446,7 @@ function hold(button) {
   playback();
 }
 const release = id => { const it = holding.get(id); if (it && !it.ends) it.ends = Math.max(performance.now(),it.began+250); };
-$("#controls").addEventListener("pointerdown",event => {
-  const button = event.target.closest("[data-hold]");
-  if (!button || event.button) return;
-  hideTip();
-  button.setPointerCapture(event.pointerId);
-  hold(button);
-});
-for (const name of ["pointerup","pointercancel","lostpointercapture"]) $("#controls").addEventListener(name,event => { if (event.target.id) release(event.target.id); });
-$("#controls").addEventListener("contextmenu",event => { if (event.target.closest("[data-hold]")) event.preventDefault(); });
-$("#controls").addEventListener("keydown",event => {
-  const button = event.target.closest("[data-hold]");
-  if (!button || ![" ","Enter"].includes(event.key)) return;
-  event.preventDefault();
-  if (!holding.has(button.id) || holding.get(button.id).ends) hold(button);
-});
-$("#controls").addEventListener("keyup",event => release(event.target.id));
-$("#controls").addEventListener("focusout",event => release(event.target.id));
+whileHeld($("#controls"),{ press:button => { help.hide(); hold(button); }, release, held:id => holding.has(id) && !holding.get(id).ends });
 window.addEventListener("blur",() => { for (const id of holding.keys()) release(id); });
 function kickWheel() {
   const { live } = run.frame;
@@ -20222,7 +20481,8 @@ function brokenParts() {
   const sides = ["hot","cold"].filter(side => broken.sides[side]), [hot,cold,both] = partNames[run.params.drive], set = broken.kelvin, name = sides.length>1 ? both : sides[0] === "hot" ? hot : cold;
   return { name, words:sides.length>1 ? `Both ${both} shattered, at ${set.hot} K and ${set.cold} K. Fit new ones.` : `The ${sides[0]} ${name} shattered at ${set[sides[0]]} K. Fit a new one, or break the other too.` };
 }
-let hinted = { key:"", words:"" }, unhinted = false, heatUnhinted = false;
+let hinted = { key:"", words:"" };
+const kickHint = hint(() => $("#kick-hint")), heatHint = hint(() => $("#heat-hint"));
 function kickWords() {
   if (broken?.live === run.frame.live) return brokenParts().words;
   const p = run.params, { live } = run.frame, angle = Math.round(live.path.end*90)*Math.PI/180, key = JSON.stringify([p,angle]);
@@ -20235,7 +20495,7 @@ function kickWords() {
   return hinted.words;
 }
 function wheelButton() {
-  const { live } = run.frame, hint = $("#kick-hint");
+  const { live } = run.frame;
   if (!live) return;
   const still = standing(live), stood = stoodFor(live), name = broken?.live === live ? "New "+brokenParts().name : "Kick";
   if ($("#push-wheel").textContent !== name) $("#push-wheel").textContent = name;
@@ -20246,19 +20506,16 @@ function wheelButton() {
   const does = `Flick the wheel: ${impulseText(run.params)}, which gives this wheel ${Math.round(gainOf(run.params))} rpm`;
   for (const button of [$("#push-wheel"),$("#kick")]) if (button && button.title !== does) button.title = does;
   // Wait a moment, so that it does not flash up between two kicks or while a slider moves.
-  const show = still && !unhinted && stood > .4 && !(kicked && performance.now()-kicked.at < 700) && performance.now()-moved > 400;
-  if (show) { const words = kickWords(); if (hint.firstChild.textContent !== words) hint.firstChild.textContent = words; }
-  if (hint.hidden === show) hint.hidden = !show;
+  const show = still && !kickHint.closed && stood > .4 && !(kicked && performance.now()-kicked.at < 700) && performance.now()-moved > 400;
+  kickHint.show(show,show ? kickWords() : "");
   // Heat starts it too. Only an engine that has not moved yet says so.
-  const warm = $("#heat-hint"), fresh = still && !heatUnhinted && live.number===1 && !live.path.seconds && !live.heat.hot && !live.heat.cold && broken?.live !== live;
-  const tell = fresh && stood > .4 && performance.now()-moved > 400 && !!kickWords() && hinted.count>0;
-  if (warm && warm.hidden === tell) warm.hidden = !tell;
-  if (still && !show && !unhinted || fresh && !tell && hinted.count !== 0) { clearTimeout(waiting); waiting = setTimeout(wheelButton,200); }
+  const fresh = still && !heatHint.closed && live.number===1 && !live.path.seconds && !live.heat.hot && !live.heat.cold && broken?.live !== live;
+  const warm = fresh && stood > .4 && performance.now()-moved > 400 && !!kickWords() && hinted.count>0;
+  heatHint.show(warm);
+  if (still && !show && !kickHint.closed || fresh && !warm && hinted.count !== 0) { clearTimeout(waiting); waiting = setTimeout(wheelButton,200); }
 }
 let waiting = 0, moved = 0;
 $("#settings").addEventListener("input",() => { moved = performance.now(); });
-$("#controls").addEventListener("click",event => { if (event.target.closest("#heat-hint button")) { heatUnhinted = true; $("#heat-hint").hidden = true; } });
-$("#kick-hint button").onclick = () => { unhinted = true; $("#kick-hint").hidden = true; };
 $("#push-wheel").onclick = kickWheel;
 $("#stop-wheel").onclick = () => {
   run.frame.live.stop();
@@ -20306,9 +20563,9 @@ function renderLab() {
   if (hasGas()) drawDots();
   $("#across-choice").hidden = !f.live || plot !== "map";
   $("#potential-choice").hidden = plot !== "potential";
-  for (const button of document.querySelectorAll("#potential button")) button.setAttribute("aria-pressed",button.value === potential);
+  press($("#potential"),potential);
   $("#span-choice").hidden = !f.live || plot !== "flywheel";
-  for (const button of document.querySelectorAll("#span button")) button.setAttribute("aria-pressed",button.value === span);
+  press($("#span"),span);
   const field = $("#span-seconds");
   field.parentElement.classList.toggle("chosen",span === "recent");
   if (document.activeElement !== field) field.value = seconds;
@@ -20354,8 +20611,8 @@ function renderLab() {
     $("#internal").setAttribute("aria-label", "Internal energy");
     $("#energy").setAttribute("aria-label", "Energy balance");
     const symbol = demo === machine ? "U = 5nRT/2" : s.model !== "ideal" ? "U" : s.dim === 2 ? "U = nRT" : "U = 3nRT/2";
-    $("#internal").innerHTML = stat("Internal energy", symbol, num(s.U), "J");
-    $("#energy").innerHTML = stat(demo === gas ? "Heat" : "Total heat", "Q", num(s.Q), "J") + stat("Work", "W", num(s.W), "J") + stat("Change in energy", "ΔU", num(s.dU), "J");
+    $("#internal").innerHTML = readingRow("Internal energy", symbol, num(s.U), "J");
+    $("#energy").innerHTML = readingRow(demo === gas ? "Heat" : "Total heat", "Q", num(s.Q), "J") + readingRow("Work", "W", num(s.W), "J") + readingRow("Change in energy", "ΔU", num(s.dU), "J");
   }
   if (hasPath()) {
     time.value = run.t;
@@ -20389,12 +20646,8 @@ function drawDots() {
   moveParticles($("#particles"), run.frame, distance, traversals, !depth, depth, scene);
 }
 
-for (const button of document.querySelectorAll("#dim button")) {
-  button.onclick = () => change({ dim: button.value });
-}
-for (const button of document.querySelectorAll("#cycles button")) {
-  button.onclick = () => change({ cycle: button.value });
-}
+onPick($("#dim"),dim => change({ dim }));
+onPick($("#cycles"),cycle => change({ cycle }));
 document.querySelectorAll("#phases button").forEach((button, i) => {
   button.onclick = () => seek(i + 0.5);
 });
@@ -20467,54 +20720,17 @@ function setProjection(next) {
   view(false);
   render();
 }
-for (const button of document.querySelectorAll("#projection button")) {
-  button.onclick = () => {
-    depth = button.value !== "flat";
-    const perspective = button.value === "3d";
-    setProjection(depth && (camera || perspective) ? cameraState(camera?.yaw,camera?.pitch,perspective,camera ? camera.free : rotating()) : undefined);
-  };
-}
-function showSpeed() {
-  const own = $("#own-pace"), pace = timing(), chosen = !pace.choices.includes(pace.now);
-  document.querySelectorAll("#pace button").forEach((button,i) => {
-    button.value = pace.choices[i];
-    button.textContent = pace.names[i];
-    button.title = pace.says(pace.choices[i]);
-    button.setAttribute("aria-pressed",pace.choices[i] === pace.now);
-  });
-  own.min = pace.least;
-  own.max = pace.most;
-  own.parentElement.title = `Your own speed, from ${pace.least} to ${pace.most} times`;
-  own.parentElement.classList.toggle("chosen",chosen);
-  if (document.activeElement !== own) own.value = chosen ? pace.now : "";
-}
-$("#pace").onclick = event => {
-  const button = event.target.closest("button");
-  if (!button) return;
-  timing().now = Number(button.value);
-  showSpeed();
-};
-// Follow the typing where it makes sense, and tidy up afterwards.
-$("#own-pace").oninput = ({target}) => {
-  const value = target.valueAsNumber, pace = timing();
-  if (value >= pace.least && value <= pace.most) pace.now = value;
-  showSpeed();
-};
-$("#own-pace").onchange = ({target}) => {
-  const value = target.valueAsNumber, pace = timing();
-  if (Number.isFinite(value)) pace.now = Math.min(pace.most,Math.max(pace.least,value));
-  target.value = pace.now;
-  showSpeed();
-};
-$("#own-pace").onblur = showSpeed;
-function showLabelling() {
-  const set = labelSet(demo.name,labelling);
-  for (const box of document.querySelectorAll("#labels input")) box.checked = set.includes(box.value);
-}
-$("#labels").onchange = () => {
-  labelling = [...document.querySelectorAll("#labels input:checked")].map(box => box.value).join() || "off";
+onPick($("#projection"),mode => {
+  depth = mode !== "flat";
+  const perspective = mode === "3d";
+  setProjection(depth && (camera || perspective) ? cameraState(camera?.yaw,camera?.pitch,perspective,camera ? camera.free : rotating()) : undefined);
+});
+const showSpeed = paceControl($("#pace"),() => demo.name === "stirling" ? timing() : null);
+const showLabelling = () => setTicks($("#labels"),labelSet(demo.name,labelling));
+onTick($("#labels"),names => {
+  labelling = names.join() || "off";
   render();
-};
+});
 $("#rotate").onclick = () => {
   const turn = !rotating();
   if (touch.tool) touch.drop();
@@ -20533,12 +20749,10 @@ stage.onkeydown = event => {
   else return;
   event.preventDefault();
 };
-for (const button of document.querySelectorAll("#drive button")) {
-  button.onclick = () => {
-    view(false);
-    change({drive:button.value});
-  };
-}
+onPick($("#drive"),drive => {
+  view(false);
+  change({ drive });
+});
 $("#loop").onclick = () => { loop = !loop; playback(); };
 $("#motion").onclick = () => { motion = !motion; playback(); };
 $("#play").onclick = () => {
@@ -20598,10 +20812,7 @@ $("#next").onclick = () => stepBy(1);
 
 // Keep the buttons outside the redrawn SVG so a hold retains pointer
 // capture. The temporary reading measures this gesture from its own start.
-let repeating, feedback;
-function stopHeating() {
-  clearTimeout(repeating);
-}
+let feedback;
 function transferHeat(sign, initialQ) {
   const next = nextHeat(run, sign);
   if (!next) return;
@@ -20614,34 +20825,11 @@ function transferHeat(sign, initialQ) {
   clearTimeout(feedback);
   feedback = setTimeout(() => { delete $("#device").dataset.transfer; }, 1400);
 }
-for (const [button, sign] of [[$("#remove-heat"), -1], [$("#add-heat"), 1]]) {
-  button.onpointerdown = event => {
-    if (!event.isPrimary || event.button !== 0 || button.disabled) return;
-    button.setPointerCapture(event.pointerId);
-    const initialQ = run.frame.gas.Q;
-    function step(delay) {
-      transferHeat(sign, initialQ);
-      if (!button.disabled) repeating = setTimeout(() => step(95), delay);
-    }
-    step(360);
-  };
-  button.onpointermove = event => {
-    if (!button.hasPointerCapture(event.pointerId)) return;
-    const bounds = button.getBoundingClientRect();
-    if (event.clientX < bounds.left || event.clientX > bounds.right ||
-        event.clientY < bounds.top || event.clientY > bounds.bottom) stopHeating();
-  };
-  button.onpointerup = button.onpointercancel = button.onlostpointercapture = stopHeating;
-  button.oncontextmenu = event => event.preventDefault();
-  button.onclick = event => {
-    // Keyboard and assistive activation do not produce a pointerdown.
-    if (event.detail === 0) transferHeat(sign, run.frame.gas.Q);
-  };
-}
-window.addEventListener("pointerdown", stopHeating, true);
-window.addEventListener("keydown", stopHeating, true);
-window.addEventListener("blur", stopHeating);
-document.addEventListener("visibilitychange", stopHeating);
+for (const [button, sign] of [[$("#remove-heat"), -1], [$("#add-heat"), 1]]) repeatWhileHeld(button,() => {
+  const initialQ = run.frame.gas.Q;
+  return () => transferHeat(sign, initialQ);
+});
+stopRepeatingElsewhere();
 
 let drag;
 const yAt = event => new DOMPoint(event.clientX, event.clientY).matrixTransform(stage.getScreenCTM().inverse()).y;
@@ -20651,52 +20839,7 @@ const onPiston = target => stage.classList.contains("free") && target.closest("#
 stage.addEventListener("touchstart", event => {
   if (event.touches.length === 1 && (rotating() || onPiston(event.target) || event.target.closest(".valve-handle,.wheel-handle"))) event.preventDefault();
 }, { passive: false });
-// What a setting does, beside it while the pointer or the keyboard is on it. A tap
-// on its name shows the same on a touch screen.
-const tip = $("#tip");
-let tipFor, tipTimer;
-function hideTip() {
-  clearTimeout(tipTimer);
-  tipFor?.querySelector("[aria-describedby=tip]")?.removeAttribute("aria-describedby");
-  tipFor = null;
-  tip.hidden = true;
-}
-function showTip(control) {
-  const words = demo.name === "stirling" || control.dataset.help === "labels" ? explain(control.dataset.help,run.params) : "";
-  if (!words || control.hidden) return;
-  hideTip();
-  tipFor = control;
-  tip.innerHTML = words;
-  tip.hidden = false;
-  control.querySelector("input,button,select")?.setAttribute("aria-describedby","tip");
-  const at = control.getBoundingClientRect(), { offsetWidth:w, offsetHeight:h } = tip, edge = 8;
-  // Beside the panel where there is room, otherwise under the setting or over it.
-  const right = at.right+14+w<innerWidth, left = at.left-14-w>0;
-  const x = right ? at.right+14 : left ? at.left-14-w : Math.max(edge,Math.min(innerWidth-w-edge,at.left));
-  const y = right || left ? at.top : at.bottom+edge+h<innerHeight ? at.bottom+edge : at.top-h-edge;
-  tip.style.left = x+"px";
-  tip.style.top = Math.max(edge,Math.min(innerHeight-h-edge,y))+"px";
-}
-const settings = $('[aria-label="Settings and results"]'), controlAt = event => event.target.closest?.("[data-help]");
-settings.addEventListener("pointerover",event => {
-  // A button to hold shows what it does in the picture, so leave that in sight.
-  if (event.target.closest("[data-hold],#kick")) return hideTip();
-  const control = event.pointerType === "mouse" && controlAt(event);
-  if (!control || control === tipFor) return;
-  clearTimeout(tipTimer);
-  tipTimer = setTimeout(() => showTip(control),tip.hidden ? 350 : 60);
-});
-settings.addEventListener("pointerleave",hideTip);
-settings.addEventListener("focusin",event => { if (event.target.matches(":focus-visible") && controlAt(event)) showTip(controlAt(event)); });
-settings.addEventListener("focusout",hideTip);
-settings.addEventListener("click",event => {
-  // The name of a setting, which on a touch screen has nothing else to do.
-  const control = event.target.closest(".control>div:first-child>:is(label,span),[data-help]>dd") && controlAt(event);
-  if (control) setTimeout(() => showTip(control));
-});
-addEventListener("keydown",event => { if (event.key === "Escape") hideTip(); });
-addEventListener("pointerdown",event => { if (!settings.contains(event.target)) hideTip(); });
-addEventListener("scroll",hideTip,{passive:true});
+const help = hoverHelp($('[aria-label="Settings and results"]'),$("#tip"),name => demo.name === "stirling" || name === "labels" ? explain(name,run.params) : "");
 
 // Playback replaces the SVG children every frame. Capture the gesture
 // on the persistent stage so even a slow tap reaches the intended unit.
@@ -20926,17 +21069,7 @@ function savePicture(picture,code) {
   keep(`${demo.name}-${substance()}-${code}.svg`,() => new Blob([pictureOf(picture).svg],{type:"image/svg+xml"}));
 }
 // A line at the foot of the page says what became of a file, with one button at most.
-let quiet = 0;
-function tell(words, button, press) {
-  clearTimeout(quiet);
-  const box = $("#keep-news"), it = box.querySelector("button");
-  box.hidden = !words;
-  box.querySelector("span").textContent = words;
-  it.hidden = !button;
-  it.textContent = button ?? "";
-  it.onclick = press ?? null;
-  if (words && !filmed) quiet = setTimeout(() => { box.hidden = true; },button ? 12000 : 4000);
-}
+const tell = newsLine($("#keep-news"),() => !!filmed);
 async function keep(name, make) {
   try { tell(await give(name,await make()) === false ? "Nothing was saved." : "Saved "+name); }
   catch { tell("That could not be saved."); }

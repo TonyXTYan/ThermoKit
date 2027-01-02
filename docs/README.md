@@ -78,6 +78,7 @@ batch selector 3 is Q3, a partial trace of a quantum state.
 - [Batch measurements](quantum-gr-performance.md) records the workload,
   adapter and timing method.
 - [Lab page prototype](workbench.md) describes the current interaction design.
+- [Shared controls](shared-ui.md) lists the parts that every lab page is made of.
 - [Third-party notices](../THIRD_PARTY_NOTICES.md) and the [licence](../LICENSE)
   cover reuse and attribution.
 - [Maintaining the guides](maintaining.md) describes the local documentation
