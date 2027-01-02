@@ -245,8 +245,12 @@ test("a load that changes at once wastes work, and grain by grain does not", () 
       assert.ok(quick.gas.unsettled && Math.abs(quick.gas.P - load) < 1e-9);
       assert.ok(Math.abs(quick.gas.Q - quick.gas.W - quick.gas.dU) < 1e-8);
       assert.equal(quick.canLoad(2, true), false, "not while the piston jumps");
-      // To go on from there finishes the jump first.
+      // To go on from there finishes the jump first, so a tap of heat is a whole tap.
+      const landed = quick.path.states[1].T;
       assert.ok(quick.heat(1, false) && quick.end === 2 && quick.path.kinds[0] === "sudden");
+      assert.ok(quick.gas.Q > 0 && Math.abs(quick.gas.T - landed - quick.warm) < 1e-9, what);
+      quick.seek(.4);
+      assert.ok(quick.move(quick.path.states[1].V + 1) && Math.abs(quick.gas.V - quick.path.states[1].V - 1) < 1e-9 && quick.path.kinds.join() === "sudden,adiabatic");
     }
   }
   // Two halvings go out of the room, and no load presses an ideal gas below 2/5 at once.
@@ -273,6 +277,39 @@ test("leaking walls: quick strokes follow the adiabat, slow ones the isotherm, a
     // Heat leaks the way that the temperatures say, and the two together gain entropy.
     assert.ok(Math.sign(end.Q) === Math.sign(V - 12) && entropyChange(start, end) - end.Q / 600 > 0);
   }
+});
+
+test("a stroke between leaking walls plays back in its own time", () => {
+  for (const dim of [2, 3]) for (const model of models) for (const V of [7, 24]) {
+    const start = state(1, 300, 12, dim, model), leg = { seconds: 10, conductance: 4, room: 300 }, path = trail(start, [["leaky", V, leg]]);
+    for (const f of [.01, .25, .5, .9, .999]) {
+      const now = path.at(f), cut = process(start, "leaky", now.V, { ...leg, seconds: 10 * f }), rest = process(cut, "leaky", V, { ...leg, seconds: 10 * (1 - f) });
+      // In two parts, each with its share of the time, the stroke is the same.
+      assert.ok(Math.abs(cut.T - now.T) < 1e-9 && Math.abs(rest.T - path.states[1].T) < 1e-8 && Math.abs(cut.Q + rest.Q - path.Q) < 1e-7, `${dim}D ${model} ${V} ${f}`);
+      if (model === "ideal") assert.ok(Math.abs(now.V - 12 * (V / 12) ** f) < 1e-9);
+    }
+  }
+  const start = state(1, 300, 12), hand = new ByHand(start, start, { loop: true });
+  hand.open("w24@10");
+  hand.seek(0);
+  for (let i = 0; i < 100; i++) hand.advance(hand.pace * .05);
+  assert.ok(Math.abs(hand.seconds - 5) < 1e-9 && Math.abs(hand.gas.V - 12 * Math.SQRT2) < 1e-9, "five seconds in");
+});
+
+test("the plot names the two extremes of a stroke: the adiabat from its start and the isotherm of the room", () => {
+  const start = state(1, 300, 12), hand = new ByHand(start, start, { loop: true, leaky: true }), leg = { conductance: 4, room: 300 };
+  hand.open("t600,w18@10");
+  const svg = chart({ path: hand.path, both: [], hand, t: 2, gas: hand.gas });
+  assert.match(svg, /Isotherm, 300 K/);
+  // However hot the gas was, a slow stroke ends at the temperature of the room.
+  const hot = process(start, "isochoric", 600);
+  assert.ok(Math.abs(process(hot, "leaky", 18, { ...leg, seconds: 1e5 }).T - 300) < .02);
+  const [, slow] = [...svg.match(/<g class="between">[\s\S]*?<\/g>/)[0].matchAll(/d="M([^"]+)"/g)].map(m => m[1].split("L").map(p => p.split(",").map(Number)));
+  const plain = new ByHand(start, start, { loop: true, leaky: true });
+  plain.open("t600,w18@100000");
+  const end = chart({ path: plain.path, both: [], hand: plain, t: 2, gas: plain.gas }).match(/<circle cx="([\d.]+)" cy="([\d.]+)" r="5.5"/).slice(1).map(Number);
+  const near = slow.reduce((a, b) => Math.abs(b[0] - end[0]) < Math.abs(a[0] - end[0]) ? b : a);
+  assert.ok(Math.abs(near[1] - end[1]) < 3, `${near} ${end}`);
 });
 
 test("the clock runs between leaking walls until the gas is as warm as the room", () => {

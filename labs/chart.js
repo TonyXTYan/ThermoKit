@@ -72,16 +72,15 @@ export function chart(frame, ts = false) {
     const from = route.at(i), last = route.at(to), { P } = route.states[i + 1];
     return [from, { ...from, P }, { ...last, P }];
   };
-  // How far a stroke can lie from either extreme, with the walls leaking: no time at all
-  // gives the adiabat, and all the time in the world the isotherm.
-  const between = from => {
-    const lines = ["adiabatic", "isothermal"].map(kind => sample(V => process(from, kind, V), handRoom[0], handRoom[1], 80).filter(s => y(s.P) >= top));
+  // The two extremes of a stroke between leaking walls. No time at all gives the adiabat
+  // from where it began, and all the time in the world the isotherm of the room.
+  const between = (from, room) => {
+    const lines = [["adiabatic", from], ["isothermal", { ...from, T: room }]].map(([kind, s]) => sample(V => process(s, kind, V), handRoom[0], handRoom[1], 80).filter(s => y(s.P) >= top));
     if (ts || lines.some(line => line.length < 2)) return "";
-    // The isotherm is the upper one on the right, and the adiabat on the left.
     const [quick, slow] = lines, high = quick[0], low = slow.at(-1);
     const name = (X, Y, text, anchor) => `<text x="${X.toFixed(1)}" y="${Y.toFixed(1)}" text-anchor="${anchor}" font-size="14" fill="var(--soft)" stroke="var(--paper)" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${text}</text>`;
     return `<g class="between">${curve(quick, "var(--soft)", 'stroke-width="1.5"')}${curve(slow, "var(--soft)", 'stroke-width="1.5"')}
-      ${name(x(high.V) + 8, Math.max(top + 12, y(high.P) + 6), "Adiabat", "start")}${name(x(low.V), y(low.P) - 10, "Isotherm", "end")}</g>`;
+      ${name(x(high.V) + 8, Math.max(top + 12, y(high.P) + 6), "Adiabat", "start")}${name(x(low.V), y(low.P) - 10, `Isotherm, ${Number(room.toFixed(1))} K`, "end")}</g>`;
   };
   const X = x(u(gas)), Y = y(v(gas));
   const ink = "var(--accent)";
@@ -120,7 +119,7 @@ export function chart(frame, ts = false) {
       // Where a path by hand turns back, its area is taken off again: the region keeps its direction.
       picture += shaded(hand ? legs.slice(0, Math.ceil(t)).flatMap((_, i) => stretch(route, i, Math.min(t, i + 1))).concat(t ? [] : [a]) : t < 1 ? [a, gas] : [a, route.states[1], gas]);
       for (const path of hand ? both : [other]) picture += curve(path.states, "var(--blue)", 'stroke-width="2" stroke-dasharray="6 5"');
-      if (hand?.stroke) picture += between(hand.stroke);
+      if (hand?.stroke) picture += between(hand.stroke, hand.start.T);
       const spared = hand && t === route.kinds.length && hand.otherWay;
       if (spared) picture += `<g class="spared">${curve(stretch(spared.path, 0, 1), "var(--soft)", 'stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round"')}</g>`;
       if (hand) picture += `<g class="goal"><circle cx="${x(hand.goal.V)}" cy="${y(hand.goal.P)}" r="11" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="${hand.there ? "none" : "5 4"}"/></g>`;

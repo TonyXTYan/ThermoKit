@@ -48,8 +48,7 @@ export class ByHand {
   get gas() { return this.path.at(this.t); }
   /** Time on the clock up to here. Only strokes and waits between leaking walls take time. */
   get seconds() {
-    const now = Math.floor(this.t), part = this.gas.part ?? this.t - now;
-    return this.steps.reduce((sum, [code, , s], i) => sum + (code !== "w" || i > now ? 0 : i < now ? s : s * part), 0);
+    return this.steps.reduce((sum, [code, , s], i) => sum + (code === "w" ? s * Math.min(1, Math.max(0, this.t - i)) : 0), 0);
   }
   seek(t) { this.t = Math.min(t, this.end); }
   advance(by) { this.seek(this.t + by); }
@@ -91,14 +90,16 @@ export class ByHand {
     return { path, W: path.W, mine: this.path.states[i + 1].W - from.W, sudden: code === "d" };
   }
 
+  // What comes next starts where a jump ends, since there is no state to stop in on the way.
+  #land() { if (this.gas.unsettled) this.seek(Math.ceil(this.t)); }
+
   // Go on from where the path is shown, so a step that was rewound ends there.
   #cut() {
     const { t, gas } = this, whole = Math.floor(t);
     if (t > whole) {
-      const step = this.steps[whole], [code, , seconds] = step;
-      const cut = [code, code === "t" ? gas.T : gas.V, ...(code === "w" ? [seconds * gas.part] : [])];
-      // A piston that is still jumping is not in equilibrium, so it has no state to stop in.
-      this.steps = [...this.steps.slice(0, whole), code === "d" ? step : cut];
+      const [code, , seconds] = this.steps[whole];
+      const cut = [code, code === "t" ? gas.T : gas.V, ...(code === "w" ? [seconds * (t - whole)] : [])];
+      this.steps = [...this.steps.slice(0, whole), cut];
     } else this.steps = this.steps.slice(0, whole);
     this.#rebuild();
   }
@@ -130,6 +131,7 @@ export class ByHand {
   /** Push or pull the piston to a size. Close to the goal it stops there. Where the walls
    * leak, the stroke takes the seconds that have passed since the piston was last at rest. */
   move(V, seconds = 0) {
+    this.#land();
     V = Math.min(handRoom[1], Math.max(handRoom[0], V));
     if (Math.abs(V - this.goal.V) < near) V = this.goal.V;
     const { gas } = this;
@@ -159,6 +161,7 @@ export class ByHand {
   }
   /** One tap of the burner (+1) or the ice (−1). It stops at the goal on its way. */
   heat(sign, free) {
+    this.#land();
     const { gas, goal } = this;
     const key = free ? "V" : "T", by = sign * (free ? wide : this.warm), to = gas[key] + by;
     // With the piston locked the goal counts only at its own size.
@@ -189,7 +192,7 @@ export class ByHand {
   canLoad(factor, atOnce) { return !this.gas.unsettled && !!this.#loading(factor, atOnce); }
   /** Multiply the load on the piston, all at once or grain by grain. */
   load(factor, atOnce) {
-    this.seek(this.gas.unsettled ? Math.ceil(this.t) : this.t);
+    this.#land();
     const step = this.#loading(factor, atOnce);
     if (!step || !this.#add(...step, false)) return false;
     this.loaded = atOnce ? "d" : step[0] === "v" ? "g" : "w";

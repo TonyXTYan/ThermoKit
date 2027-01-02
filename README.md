@@ -306,7 +306,7 @@ A path by hand can do three more things:
   W = P′ΔV and the state between is not in equilibrium. An expansion then gives less
   work and a compression takes more.
 - **Leaky** walls pass heat to a room at the first temperature while a clock runs. A
-  quick stroke follows the adiabat and a slow one the isotherm.
+  quick stroke follows the adiabat and a slow one the isotherm of the room.
 
 Each stroke between leaking walls counts at its mean rate: the volume changes by the
 same factor each second. With a constant heat capacity C and a conductance G, the

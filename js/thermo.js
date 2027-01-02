@@ -188,15 +188,28 @@ export function process(start, kind, x, leg) {
   return advance(a, a, endpoint(a, kind, x, leg), kind, leg);
 }
 
-// A moment within a leg. Most legs are processes cut short.
-function within(from, to, kind, f, leg) {
-  const field = kind === "isochoric" ? "T" : "V", x = from[field] + (to[field] - from[field]) * f;
-  if (kind === "leaky") {
-    // The time that has passed when the piston is at x, or where it stands still.
-    const all = expansion(from, to.V), part = all === 0 ? f : expansion(from, x) / all;
-    const now = { ...leg, seconds: leg.seconds * part };
-    return [{ ...endpoint(from, kind, x, now), part }, now];
+// The size at which the expansion integral from `start` has a given value. Newton's
+// method begins on the side from which it cannot overshoot, since the integral is concave.
+function expandedTo(start, value) {
+  const { n, V, model, b } = start;
+  const free = model === "ideal" || (model === "virial" && value < 0) ? 0 : n * b;
+  let x = free + (V - free) * Math.exp(value);
+  if (model === "virial") for (let i = 0; i < 40; i++) {
+    const step = (value - expansion(start, x)) * n * R / thermalSlope(start, x);
+    x += step;
+    if (Math.abs(step) <= 1e-15 * x) break;
   }
+  return x;
+}
+
+// A moment within a leg. Most legs are processes cut short. Progress is linear in size or
+// temperature, and between leaking walls in time.
+function within(from, to, kind, f, leg) {
+  if (kind === "leaky") {
+    const now = { ...leg, seconds: leg.seconds * f };
+    return [endpoint(from, kind, from.V === to.V ? from.V : expandedTo(from, expansion(from, to.V) * f), now), now];
+  }
+  const field = kind === "isochoric" ? "T" : "V", x = from[field] + (to[field] - from[field]) * f;
   if (kind !== "sudden") return [endpoint(from, kind, x, leg), leg];
   // Not in equilibrium: T is what the energy would give a gas at rest, and P is the load.
   const { dim, n, T, V, a, model } = from, { load } = suddenEnd(from, to.V);
@@ -206,7 +219,8 @@ function within(from, to, kind, f, leg) {
 }
 
 // Prescribe the exact corners so that a closed cycle returns to its initial state.
-// The parameter t counts legs, with linear progress in V (T at constant V).
+// The parameter t counts legs, with linear progress in V (T at constant V, and time
+// between leaking walls).
 function route(corners, kinds, legs = []) {
   const states = [origin(corners[0])];
   for (const [i, kind] of kinds.entries()) {
