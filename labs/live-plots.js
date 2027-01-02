@@ -1,4 +1,4 @@
-import { torques, rolesOf, swings, traced } from "../js/live-engine.js";
+import { torques, mapKeyOf, swings, traced } from "../js/live-engine.js";
 import { rpmText, room } from "./space.js";
 
 // Plots of the engine that runs by itself: its speed since the push, the torques
@@ -161,54 +161,63 @@ export function torqueChart({ path, params, live }) {
     ${meet.map(m => `<circle cx="${x(m.rpm)}" cy="${y(scale*m.torque)}" r="6.5" fill="${m.steady ? "var(--ink)" : "var(--paper)"}" stroke="var(--ink)" stroke-width="2"><title>${m.steady ? "Comes back to" : "Needs more than"} ${Math.round(m.rpm)} rpm</title></circle>`).join("")}`;
 }
 
-// What the map can have along its bottom.
-export const acrossKeys = { load:["Generator","Generator load (%)",0,90], friction:["Friction","Friction (% of usual)",20,300], hotFilm:["Hot heat","Heat transfer, hot side (% of usual)",25,300], coldFilm:["Cold heat","Heat transfer, cold side (% of usual)",25,300],
-  regeneration:["Regenerator","Regenerator efficiency (%)",0,100], lead:["Lead angle","Lead (°)",60,120] };
+// What the map can have along its two axes: a short name, a long one, a unit and the range.
+const held = (v, lo, hi) => Math.min(hi,Math.max(lo,v));
+export const mapAxes = {
+  hotT:["Hot side","Hot side (K)"," K",p => { const cold = p[mapKeyOf(p,"coldT")]; return { gamma:[held(cold,400,1300),1500], pancake:[held(cold,305,380),400], syringes:[held(cold,400,900),980] }[p.drive]; }],
+  coldT:["Cold side","Cold side (K)"," K",p => { const hot = p[mapKeyOf(p,"hotT")]; return { gamma:[250,held(hot,300,600)], pancake:[265,held(hot,285,340)], syringes:[210,held(hot,260,500)] }[p.drive]; }],
+  load:["Generator","Generator load (%)","%",() => [0,90]], friction:["Friction","Friction (% of usual)","%",() => [20,300]],
+  hotFilm:["Hot heat","Heat transfer, hot side (% of usual)","%",() => [25,300]], coldFilm:["Cold heat","Heat transfer, cold side (% of usual)","%",() => [25,300]],
+  regeneration:["Regenerator","Regenerator efficiency (%)","%",() => [0,100]], lead:["Lead angle","Lead (°)","°",() => [60,120]],
+};
 const columns = 13, rows = 15;
-export function mapPlan(p, across, limits) {
-  const [,,a,b] = acrossKeys[across], [lo,hi] = limits;
-  return { values:Array.from({length:columns},(_,i) => a+(b-a)*i/(columns-1)), temperatures:Array.from({length:rows},(_,i) => lo+(hi-lo)*i/(rows-1)),
-    key:signature(p,[across,rolesOf(p)[0]])+rolesOf(p)[0]+lo+across };
+// More or less lead can both be worse, so the map never looks for a limit of it. With the
+// lead up the side it is worked out on its side: `turned` says so.
+export function mapPlan(p, right, upward = "hotT") {
+  const turned = upward==="lead", [across,up] = turned ? [upward,right] : [right,upward];
+  const list = (name, count) => { const [lo,hi] = mapAxes[name][3](p); return Array.from({length:count},(_,i) => lo+(hi-lo)*i/(count-1)); };
+  const values = list(across,columns), levels = list(up,rows), keys = [across,up].map(name => mapKeyOf(p,name));
+  return { across, up, turned, values, levels, key:[signature(p,keys),...keys,across,up,turned,values[0],values.at(-1),levels[0],levels.at(-1)].join() };
 }
-const place = (map) => {
-  const [a,b] = [map.values[0],map.values.at(-1)], [lo,hi] = [map.temperatures[0],map.temperatures.at(-1)];
-  return { x:v => round(left+(mapEdge-left)*(v-a)/(b-a)), y:T => round(base-(base-top)*(Math.min(T,hi)-lo)/(hi-lo)),
-    value:x => a+(b-a)*(x-left)/(mapEdge-left), temperature:y => lo+(hi-lo)*(base-y)/(base-top) };
+const place = ({ values, levels, turned }) => {
+  const [first,second] = turned ? [levels,values] : [values,levels], [a,b] = [first[0],first.at(-1)], [lo,hi] = [second[0],second.at(-1)];
+  const x = v => round(left+(mapEdge-left)*(held(v,a,b)-a)/(b-a)), y = v => round(base-(base-top)*(held(v,lo,hi)-lo)/(hi-lo));
+  return { x, y, at:(value,level) => turned ? [x(level),y(value)] : [x(value),y(level)], ends:[[a,b],[lo,hi]],
+    right:px => a+(b-a)*(px-left)/(mapEdge-left), upward:py => lo+(hi-lo)*(base-py)/(base-top) };
 };
 // The settings at a point of the picture, or nothing outside the axes.
 export function settingsAt(map, px, py) {
   if (px<left-8 || px>mapEdge+8 || py<top-8 || py>base+8) return null;
-  const at = place(map), hold = (v,list) => Math.min(list.at(-1),Math.max(list[0],v));
-  return { value:hold(at.value(px),map.values), temperature:hold(at.temperature(py),map.temperatures) };
+  const { right, upward, ends } = place(map);
+  return { right:held(right(px),...ends[0]), upward:held(upward(py),...ends[1]) };
 }
 export function mapChart({ map, params }) {
-  const { x, y } = place(map), { columns:list, temperatures } = map, hot = params[rolesOf(params)[0]], here = params[map.across];
-  const wide = (mapEdge-left)/(map.values.length-1), tall = (base-top)/(temperatures.length-1), ceiling = temperatures.at(-1);
+  const { x, y, at, ends } = place(map), { columns:list, levels, values, sense, turned } = map, names = turned ? [map.up,map.across] : [map.across,map.up];
+  const now = name => params[mapKeyOf(params,name)], here = names.map(now), step = (all, long) => long/(all.length-1);
+  const [wide,tall] = turned ? [step(levels,mapEdge-left),step(values,base-top)] : [step(values,mapEdge-left),step(levels,base-top)];
   // The colour says how fast: from faint at rest to full at the top of the bar.
   const speeds = ticks(nice(Math.max(1,...list.flatMap(c => c.speeds))/4)*4), fastest = speeds.at(-1), shade = rpm => round(.1+.85*rpm/fastest);
-  // The lines cut the lowest cells to size, so carry their colour down to the axis.
-  const filled = c => c.speeds.map((rpm,j) => rpm || c.speeds.find(v => v) || 0);
-  const cells = list.map(c => filled(c).map((rpm,j) => rpm ? `<rect x="${round(x(c.value)-wide/2)}" y="${round(y(temperatures[j])-tall/2)}" width="${round(wide)}" height="${round(tall)}" opacity="${shade(rpm)}"/>` : "").join("")).join("");
+  // The lines cut the last cells to size, so carry their colour on to the edge.
+  const filled = c => { const slowest = (sense>0 ? c.speeds : c.speeds.toReversed()).find(v => v) || 0; return c.speeds.map(rpm => rpm || slowest); };
+  const cells = list.map(c => filled(c).map((rpm,j) => { if (!rpm) return ""; const [u,v] = at(c.value,levels[j]); return `<rect x="${round(u-wide/2)}" y="${round(v-tall/2)}" width="${round(wide)}" height="${round(tall)}" opacity="${shade(rpm)}"/>`; }).join("")).join("");
   // Between the two lines the engine keeps running but does not start.
-  const top1 = c => y(Math.min(c.start,ceiling)), low = c => y(Math.min(c.keep,ceiling));
-  const path = f => list.map((c,i) => (i ? "L" : "M")+x(c.value)+" "+f(c)).join("");
-  const band = list.length>1 ? `${path(top1)}L${list.toReversed().map(c => x(c.value)+" "+low(c)).join("L")}Z` : "";
-  const below = list.length>1 ? `${path(low)}L${x(list.at(-1).value)} ${base}L${x(list[0].value)} ${base}Z` : "";
-  const column = list.reduce((a,c) => !a || Math.abs(c.value-here)<Math.abs(a.value-here) ? c : a,null);
-  const state = !column || !map.done ? "Working it out…" : hot>=column.start ? "Starts and runs" : hot>=column.keep ? "Needs a harder kick" : "Stops";
-  const some = list.filter(c => c.start<=ceiling), [name] = acrossKeys[map.across];
-  const xs = map.across==="lead" ? [60,75,90,105,120] : ticks(map.values.at(-1),4).filter(v => v>=map.values[0]), first = temperatures[0], step = nice((ceiling-first)/5), ys = [];
-  for (let T=Math.ceil(first/step)*step;T<=ceiling;T+=step) ys.push(T);
+  const line = (f, all=list) => all.map(c => at(c.value,f(c)).join(" ")).join("L"), start = c => c.start, keep = c => c.keep, worst = sense>0 ? levels[0] : levels.at(-1);
+  const between = (f,g) => list.length>1 ? `M${line(f)}L${line(g,list.toReversed())}Z` : "";
+  const column = list.reduce((a,c) => !a || Math.abs(c.value-now(map.across))<Math.abs(a.value-now(map.across)) ? c : a,null), past = limit => sense*(now(map.up)-limit)>=0;
+  const state = !column || !map.done ? "Working it out…" : past(column.start) ? "Starts and runs" : past(column.keep) ? "Needs a harder kick" : "Stops";
+  const some = list.some(c => Number.isFinite(c.start));
+  const marks = (name, [lo,hi], count) => { if (name==="lead") return [60,75,90,105,120]; const gap = nice((hi-lo)/count), out = []; for (let v=Math.ceil(lo/gap-1e-9)*gap;v<=hi+1e-9;v+=gap) out.push(Number(v.toFixed(6))); return out; };
+  const title = name => name==="lead" ? `${params.drive==="syringes" ? "Hot piston" : "Displacer"} lead (°)` : mapAxes[name][1], say = (name,v) => `${mapAxes[name][0]} ${Math.round(v)}${mapAxes[name][2]}`;
   return `<defs><clipPath id="map-area"><rect x="${left}" y="${top}" width="${mapEdge-left}" height="${base-top}"/></clipPath>
       <linearGradient id="map-speed" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="var(--accent)" stop-opacity="${shade(0)}"/><stop offset="1" stop-color="var(--accent)" stop-opacity="${shade(fastest)}"/></linearGradient>
       <pattern id="map-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="var(--paper)"/><path d="M0 0V7" stroke="var(--blue)" stroke-width="4"/></pattern></defs>
-    ${head(state,`${Math.round(hot)} K · ${name} ${Math.round(here)}${map.across==="lead" ? "°" : "%"}`)}
+    ${head(state,`${say(names[1],here[1])} · ${say(names[0],here[0])}`)}
     <g clip-path="url(#map-area)"><g fill="var(--accent)" shape-rendering="crispEdges">${cells}</g>
-      <path class="stall-area" d="${below}" fill="var(--trough)"/><path class="keep-area" d="${band}" fill="url(#map-hatch)"/>
-      <path class="start-line" d="${path(top1)}" fill="none" stroke="var(--ink)" stroke-width="2.6"/><path class="keep-line" d="${path(low)}" fill="none" stroke="var(--blue)" stroke-width="2.2"/></g>
-    ${axes(xs,ys,x,y,map.across==="lead" ? `${params.drive==="syringes" ? "Hot piston" : "Displacer"} lead (°)` : acrossKeys[map.across][1],"Hot side (K)",mapEdge)}
-    ${map.done && !some.length ? text((left+mapEdge)/2,(top+base)/2,"It does not start anywhere here","middle",'fill="var(--ink)" font-size="18"') : ""}
-    <path d="M${left} ${y(hot)}H${mapEdge}M${x(here)} ${top}V${base}" stroke="var(--ink)" stroke-dasharray="4 4" stroke-width="1.3" opacity=".55"/>${dot(x(here),y(hot))}
+      <path class="stall-area" d="${between(keep,() => worst)}" fill="var(--trough)"/><path class="keep-area" d="${between(start,keep)}" fill="url(#map-hatch)"/>
+      <path class="start-line" d="${list.length ? "M"+line(start) : ""}" fill="none" stroke="var(--ink)" stroke-width="2.6"/><path class="keep-line" d="${list.length ? "M"+line(keep) : ""}" fill="none" stroke="var(--blue)" stroke-width="2.2"/></g>
+    ${axes(marks(names[0],ends[0],5),marks(names[1],ends[1],5),x,y,title(names[0]),title(names[1]),mapEdge)}
+    ${map.done && !some ? text((left+mapEdge)/2,(top+base)/2,"It does not start anywhere here","middle",'fill="var(--ink)" font-size="18"') : ""}
+    <path d="M${left} ${y(here[1])}H${mapEdge}M${x(here[0])} ${top}V${base}" stroke="var(--ink)" stroke-dasharray="4 4" stroke-width="1.3" opacity=".55"/>${dot(x(here[0]),y(here[1]))}
     <g class="speed-key" font-size="15" fill="currentColor"><rect x="${mapEdge+18}" y="${top}" width="14" height="${base-top}" fill="url(#map-speed)" stroke="var(--edge)"/>
       ${text(mapEdge+18,top-7,"rpm","start")}${speeds.map(rpm => text(mapEdge+37,round(base-(base-top)*rpm/fastest)+5,rpm,"start")).join("")}</g>
     <rect class="map-touch" x="${left}" y="${top}" width="${mapEdge-left}" height="${base-top}" fill="transparent"/>`;
@@ -225,7 +234,7 @@ export function liveTable(plot, { live, path, params, map }) {
   }
   if (plot==="torque") return { columns:["speed (rpm)","air (N m)","friction (N m)","generator (N m)"],
     rows:curve(params,{gamma:900,pancake:200,syringes:400}[path.drive],handsOn(live)).map(s => [s.rpm,s.air,s.friction,s.generator]) };
-  if (plot==="map" && map) return { columns:[acrossKeys[map.across][1].replace("Lead (°)","Lead (deg)"),"hot side (K)","settled speed (rpm)","starts","keeps running"],
-    rows:map.columns.flatMap(c => map.temperatures.map((T,i) => [c.value,T,c.speeds[i],T>=c.start ? 1 : 0,T>=c.keep ? 1 : 0])) };
+  if (plot==="map" && map) { const name = key => mapAxes[key][1].replace("(°)","(deg)"); return { columns:[name(map.across),name(map.up),"settled speed (rpm)","starts","keeps running"],
+    rows:map.columns.flatMap(c => map.levels.map((level,i) => [c.value,level,c.speeds[i],map.sense*(level-c.start)>=0 ? 1 : 0,map.sense*(level-c.keep)>=0 ? 1 : 0])) }; }
   return null;
 }

@@ -5,7 +5,7 @@ const cv = 2.5 * R;
 
 export function stirling({ hot = 900, cold = 300, ratio = 2, regeneration = 80 } = {}) {
   for (const [name, value, min, max] of [
-    ["Hot reservoir (K)", hot, 500, 1500], ["Cold reservoir (K)", cold, 250, 450],
+    ["Hot reservoir (K)", hot, 250, 1500], ["Cold reservoir (K)", cold, 250, 1500],
     ["Expansion ratio", ratio, 1.2, 4], ["Regeneration (%)", regeneration, 0, 100],
   ]) {
     if (!Number.isFinite(value) || value < min || value > max) throw new RangeError(name + " out of range");

@@ -21,14 +21,14 @@ export class MapThread {
   }
   get threads() { return this.#workers.length; }
   // Starts a map and returns it. Its columns come later, from left to right in the list.
-  start(p, across, values, temperatures) {
+  start(p, { across, values, levels, up }) {
     ++this.#id;
-    this.#map = new RunningMap(p,across,values,temperatures);
+    this.#map = new RunningMap(p,across,values,levels,up);
     clearTimeout(this.#waiting);
     if (this.#workers.length) {
       // Each thread gets every so many columns, as those at one end take longer.
       const { length } = this.#workers;
-      this.#workers.forEach((worker,i) => worker.postMessage({ id:this.#id, job:[p,across,values.filter((_,k) => k%length===i),temperatures] }));
+      this.#workers.forEach((worker,i) => worker.postMessage({ id:this.#id, job:[p,across,values.filter((_,k) => k%length===i),levels,up] }));
       // Some pages may not start a thread and do not say so.
       this.#waiting = setTimeout(() => this.#alone(),8000);
     } else this.#step();

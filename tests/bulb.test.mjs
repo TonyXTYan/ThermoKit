@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { labs } from "../labs/models.js";
 import { Run } from "../labs/kit/run.js";
-import { bulbPower, brightness, powerText, bulbLight, spread, rated } from "../labs/bulb.js";
+import { bulbPower, brightness, powerText, bulbLight, glareReach, glareImage, glareSvg, rated } from "../labs/bulb.js";
 import { packed, brightLayer } from "../labs/bright.js";
 import { MapThread } from "../labs/map-thread.js";
 import { RunningMap, bulbLimit, bulbMelts } from "../js/live-engine.js";
@@ -23,10 +23,10 @@ test("the bulb gets what the generator gives, and nothing without a load", () =>
     assert.equal(open.power,0);
     assert.equal(brightness(drive,rated[drive]),1);
   }
-  // A hundred times the light is white ten radii away.
-  assert.ok(Math.abs(spread(100,10)-1)<1e-12 && spread(5,.2)===5);
-  const radius = level => Number(bulbLight([0,0],10,level,false).match(/r="([\d.]+)" fill="url/)[1]);
-  assert.ok(Math.abs(radius(brightness("gamma",800))/radius(1)-10)<.01);
+  // The light thins out as 1/ρ², so a hundred times the power reaches ten times as far.
+  assert.ok(Math.abs(glareReach(10,brightness("gamma",800))/glareReach(10,1)-10)<1e-9);
+  assert.match(glareImage(false),/^radial-gradient\(circle closest-side,#ffffff[0-9a-f]{2} [\d.]+%,.*00 100.00%\)$/);
+  assert.equal(glareSvg([0,0],10,0,false),"");
   assert.equal(bulbLight([0,0],10,0,false),"");
   assert.deepEqual([.0042,.058,8.03].map(powerText),["4.2 mW","58 mW","8.0 W"]);
 });
@@ -68,16 +68,16 @@ test("the HDR layer is asked for only where there is room, and says why not", ()
 test("the map is the same from a thread and without one", async () => {
   const job = [{...lab.opens},"load",[20,60],[400,500,600]], alone = new RunningMap(...job);
   while (!alone.done) alone.work(50);
-  const sliced = await new Promise(done => { const it = new MapThread("",() => { if (map.done) done(map); }), map = it.start(...job); });
+  const sliced = await new Promise(done => { const it = new MapThread("",() => { if (map.done) done(map); }), map = it.start(job[0],{ across:job[1], values:job[2], levels:job[3], up:"hotT" }); });
   assert.deepEqual(sliced.columns,alone.columns);
   // A page that may not start a thread goes on without it.
   let asked = 0;
   class Broken { postMessage() { ++asked; setTimeout(() => this.onerror()); } terminate() {} }
-  const after = await new Promise(done => { const it = new MapThread("code",() => { if (map.done) done(map); },{ Thread:Broken, count:1 }), map = it.start(...job); });
+  const after = await new Promise(done => { const it = new MapThread("code",() => { if (map.done) done(map); },{ Thread:Broken, count:1 }), map = it.start(job[0],{ across:job[1], values:job[2], levels:job[3], up:"hotT" }); });
   assert.equal(asked,1);
   assert.deepEqual(after.columns,alone.columns);
   // Several share the columns, and these end up in order.
   class Real { postMessage({ id, job }) { const part = new RunningMap(...job); setTimeout(() => { while (!part.done) part.work(50); this.onmessage({ data:{ id, columns:part.columns } }); },job[2][0]===20 ? 30 : 0); } terminate() {} }
-  const shared = await new Promise(done => { const it = new MapThread("code",() => { if (map.done) done(map); },{ Thread:Real, count:2 }), map = it.start(...job); });
+  const shared = await new Promise(done => { const it = new MapThread("code",() => { if (map.done) done(map); },{ Thread:Real, count:2 }), map = it.start(job[0],{ across:job[1], values:job[2], levels:job[3], up:"hotT" }); });
   assert.deepEqual(shared.columns,alone.columns);
 });

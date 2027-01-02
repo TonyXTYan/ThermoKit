@@ -1,6 +1,12 @@
 import { circle, repeat, ink, soft, paper, wall, hot, label } from "./space.js";
 import { innerRadius } from "./rim.js";
 
+// The two sides of an engine keep their numbers, and which is hot can change.
+const nouns = { gamma:"Reservoir", pancake:"Plate", syringes:"Syringe" };
+export const sideName = (drive, number, swapped) => `${nouns[drive]} ${number} (${(number===1)===!swapped ? "hot" : "cold"})`;
+// How deep the colour of some air is, by its temperature and whether it is the hot side.
+export const depth = (T, isHot, [cool,warm], middle) => isHot ? Math.max(.16,Math.min(.72,.16+.55*(T-middle)/(warm-middle))) : Math.max(.16,Math.min(.72,.16+.55*(middle-T)/(middle-cool)));
+
 // A flywheel in the plane y = 0 on a shaft at the origin, and rods that end on
 // the crank at its hub. Both crank-driven Stirling engines are built on this.
 const turn = 2*Math.PI;

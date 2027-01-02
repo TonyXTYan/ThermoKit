@@ -27,22 +27,23 @@ import { cameraState, projectionCamera, room, rpmText } from "./space.js";
 import { cranked, tabletop } from "../js/gamma.js";
 import { cloudImage, drawnBy } from "./cloud.js";
 import { frameMeter } from "./meter.js";
-import { Album, blurred, moments, places, quarters, track } from "./blur.js";
+import { Album, blurred, moments, places, isWhole, quarters, track } from "./blur.js";
 import { touchInput } from "./brush.js";
 import { spatial } from "./spatial.js";
 import { annotate, labelModes, labelSet, labelsAtFirst, frameOf } from "./annotate.js";
 import { explain } from "./help.js";
 import { handTools } from "./hand-tools.js";
 import { MapThread } from "./map-thread.js";
-import { bulbPower, brightness, powerText, bulbLight, splinters } from "./bulb.js";
+import { bulbPower, brightness, powerText, bulbLight, splinters, glareSize, glareImage, glareReach, glareSvg } from "./bulb.js";
 import { brightLayer, why } from "./bright.js";
+import { patch, tree, apart } from "./patch.js";
 import { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } from "./keep.js";
-import { kickArrow, brakePad, padPieces, handNote } from "./running-gear.js";
+import { kickArrow, brakePad, padPieces, handNote, sideName } from "./running-gear.js";
 import { Challenge, given, roundTime, steadyEfficiency } from "./challenge.js";
 import { Records, feats } from "./achievements.js";
-import { rolesOf, impulseOf, gainOf, kicksNeeded, limits, parked, scatter } from "../js/live-engine.js";
+import { settingKeys, mapKeyOf, rolesOf, impulseOf, gainOf, kicksNeeded, limits, parked, scatter } from "../js/live-engine.js";
 import { energies } from "./energy-plot.js";
-import { acrossKeys, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } from "./live-plots.js";
+import { mapAxes, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } from "./live-plots.js";
 
 const $ = selector => document.querySelector(selector);
 const icons = {
@@ -71,6 +72,7 @@ const time = $("#time");
 const stage = $("#stage");
 const modal = $("#details");
 const gallery = $("#gallery");
+new MutationObserver(() => document.documentElement.toggleAttribute("data-gallery",gallery.open)).observe(gallery,{ attributes:true, attributeFilter:["open"] });
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 let depth = true, camera, scene, labelling = null; // what is written on the engines
 // Where the real engine runs: what the map has along its bottom, and the map itself.
@@ -79,7 +81,7 @@ const withinSeconds = value => Number.isFinite(value) && value>0 ? Math.min(3600
 const impulseText = p => { const J = impulseOf(p); return J<.1 ? `${Number((1e3*J).toPrecision(2))} mN·m·s` : `${Number(J.toPrecision(2))} N·m·s`; };
 const pushWords = p => p.push ? `${impulseText(p)}, ${Math.round(gainOf(p))} rpm` : "Off";
 let labelled = null;
-let shown = ["speed","electric"], span = "recent", seconds = 10, pointer = null, across = "load", potential = "f", overlay = false, map = null, mapKey = "";
+let shown = ["speed","electric"], span = "recent", seconds = 10, pointer = null, across = "load", upward = "hotT", potential = "f", overlay = false, map = null, mapKey = "";
 // The ideal engine is shown 216 times slower than it would turn, and its speeds
 // count from there. The real one keeps its own time, so 1× is as fast as life.
 const paces = {
@@ -250,7 +252,9 @@ function openLab() {
   if (curves.length) shown = curves;
   if (Object.hasOwn(windows,options.get("span") ?? "")) span = options.get("span");
   if (options.has("seconds")) seconds = withinSeconds(Number(options.get("seconds"))) ?? seconds;
-  if (Object.hasOwn(acrossKeys,options.get("across") ?? "")) across = options.get("across");
+  if (Object.hasOwn(mapAxes,options.get("across") ?? "")) across = options.get("across");
+  if (Object.hasOwn(mapAxes,options.get("up") ?? "")) upward = options.get("up");
+  if (upward === across) [across,upward] = across === "hotT" ? ["load","hotT"] : [across,"hotT"];
   if (Object.hasOwn(energies,options.get("energy") ?? "")) potential = options.get("energy");
   if (options.has("overlay")) overlay = options.get("overlay") === "on";
   if (demo.name === "lattice" && options.has("grid")) {
@@ -486,9 +490,8 @@ function syncControls() {
       choice.setAttribute("aria-pressed",choice.value === p.drive);
     }
     $("#lead-control label").textContent = p.drive === "syringes" ? "Hot piston lead" : "Displacer lead";
-    const swapped = run.frame.path.swapped;
-    $("#flame-control label").textContent = swapped ? "Front syringe, now cold" : "Hot syringe";
-    $("#shade-control label").textContent = swapped ? "Back syringe, now hot" : "Cold syringe";
+    const sides = settingKeys(p.drive)?.slice(0,2) ?? ["hot","cold"], back = p[sides[1]] > p[sides[0]];
+    sides.forEach((key,i) => { $("#"+key+"-control label").textContent = sideName(cranked(p.drive) ? p.drive : "gamma",i+1,back); });
     for (const key of given) { const on = !!game && !game.over; $("#"+key).disabled = on; $("#"+key+"-control").classList.toggle("given",on); }
     $("#challenge").hidden = $("#records").hidden = !run.frame.live;
     $("#line").textContent = p.drive === "syringes" ? "Two glass syringes, a tube with steel wool in it and a wheel. Heat one syringe and the air turns the crank." : p.drive === "pancake" ? "A hot drink can run this one. The wide displacer moves the air between the plates, and the small piston turns the wheel." : gamma ? "Both rods turn one flywheel. Drag it to compare the displacer and the power piston." : demo.line;
@@ -502,7 +505,8 @@ function syncControls() {
     showSpeed();
     $("#physics-choice").hidden = !gamma;
     for (const button of document.querySelectorAll("#physics button")) button.setAttribute("aria-pressed",button.value === p.physics);
-    for (const button of document.querySelectorAll("#across button")) button.setAttribute("aria-pressed",button.value === across);
+    $("#across").value = across;
+    $("#upward").value = upward;
     document.querySelectorAll("#phases button").forEach((b,i) => {
       b.textContent = gamma ? (90*i)+"°–"+(90*i+90)+"°" : demo.phases[i];
     });
@@ -972,7 +976,13 @@ function fitNotes(again = false) {
 }
 const spatialOrFlat = (frame, movable) => (frame.camera && spatial(demo,frame,movable)?.svg) ?? demo.pictures.stage(frame,movable);
 // How far the engine went since the last picture, in quarter turns.
-let gone = 0;
+// `finest` is the most drawings that the blur may take. A device that cannot keep up gets fewer.
+let gone = 0, finest = 24, strain = 1/60;
+function keepUp(elapsed) {
+  strain += .05*(Math.min(.1,elapsed)-strain);
+  if (strain > 1/38 && finest > 8) { finest -= 4; strain = 1/50; }
+  else if (strain < 1/56 && finest < 24) { finest += 4; strain = 1/50; }
+}
 const album = new Album();
 // The positions in the turn that the engine has while the shutter is open, as marks on the
 // wheel. None of them when the picture is to be sharp.
@@ -980,15 +990,16 @@ function exposure(f) {
   if (root.dataset.blur === "off" || !playing || !gone || demo.name !== "stirling" || !cranked(f.path.drive)) return [];
   const { end = 4, number = 2 } = f.path;
   // Before the first turn there is nothing, and a turn that ends early has no more of it.
-  const list = moments(f.t,gone).filter(at => at >= 0 || number > 1).map(at => (at+places) % places).filter(at => 4*at/places <= end);
+  const list = moments(f.t,gone,finest).filter(at => at >= 0 || number > 1).map(at => (at+places) % places).filter(at => 4*at/places <= end);
   return list.length > 1 ? list : [];
 }
 const during = f => exposure(f).map(at => 4*at/places);
 function blur(f, picture, drawn) {
   const list = exposure(f);
-  if (!list.length) return drawn;
+  if (!list.length) return tree(drawn);
   const { camera:eye } = picture.frame, key = JSON.stringify([run.params,f.live?.heat,eye && [eye.yaw,eye.pitch,eye.perspective],Object.keys(f.live ? broken?.sides ?? {} : {}),labelling,stage.dataset.theme,f.live?.bulb.melted]);
-  return blurred(drawn,album.take(key,list,picture));
+  const then = album.take(key,list,picture);
+  return blurred(tree(drawn),then,key+list.slice(0,then.length));
 }
 // The quarters under the picture and the slider, as they look over the same time.
 function blurControls(f) {
@@ -1007,7 +1018,9 @@ function blurControls(f) {
 function drawStage(f) {
   const projectedView = demo === temperature ? f.gas.dim === 3 : depth;
   const viewCamera = projectionCamera(projectedView, demo === temperature ? undefined : camera);
-  stage.dataset.view = viewCamera?.perspective ? "3d" : projectedView ? "depth" : "flat";
+  // To write even the same value makes the browser look at all of the drawing again.
+  const view = viewCamera?.perspective ? "3d" : projectedView ? "depth" : "flat";
+  if (stage.dataset.view !== view) stage.dataset.view = view;
   let spots, at;
   // What broke keeps the temperature at which it did, wherever its slider goes.
   const frame = { ...f, path:f.live && broken?.live === f.live ? { ...f.path, ...broken.kelvin } : f.path, params:run.params, plot, broken:f.live ? brokenFor(f.live) : undefined, depth:projectedView, camera:viewCamera, front: !projectedView,
@@ -1024,11 +1037,21 @@ function drawStage(f) {
   const drawn = projected?.svg ?? demo.pictures.stage(frame,movable);
   fitNotes();
   const part = f.live && kicked ? (performance.now()-kicked.at)/kickTime : 1;
-  stage.innerHTML = blur(f,moment,annotate(drawn,demo.name,frame,labelling,spots,at))+(part<1 && spots?.rim ? kickArrow(spots.rim,at,part,spots.backwards)+(f.live.braked ? "" : handNote("Kick",[kicked.impulse,`+${Math.round(kicked.rpm)} rpm`],Math.min(1,(1-part)*2.5))) : "")
+  const picture = demo.name === "stirling" ? blur(f,moment,annotate(drawn,demo.name,frame,labelling,spots,at)) : null, more = (part<1 && spots?.rim ? kickArrow(spots.rim,at,part,spots.backwards)+(f.live.braked ? "" : handNote("Kick",[kicked.impulse,`+${Math.round(kicked.rpm)} rpm`],Math.min(1,(1-part)*2.5))) : "")
     +(f.live?.braked && spots?.rim ? brakePad(spots.rim,at,(spots.backwards ? -1 : 1)*f.gas.angle,!standing(f.live),f.live.pad.T) : "")
     +(f.live?.pad.cracked && spots?.rim && !reduced.matches ? padPieces(spots.rim,at,(performance.now()-crackedAt)/1000) : "")
     +(f.live && padNote>0 && spots?.rim ? handNote(f.live.pad.cracked ? "The brake pad cracked" : "Brake heat",brakeWords(f.live),Math.min(1,padNote)) : "")
     +(f.live && spots?.torch ? handTools(spots,at,toolsNow(f.live)) : "")+bulbOn(f,spots,at);
+  // While the blur stands still, so does its picture, if what changes is on a sheet of its own.
+  const still = picture && isWhole(during(f));
+  if (still) {
+    const [plain,said] = apart(picture);
+    patch(stage,{ inside:[plain] });
+    patch(writing,{ inside:[said,tree(more)] });
+    layWriting();
+  } else if (picture) patch(stage,{ inside:[picture,tree(more)] });
+  else stage.innerHTML = annotate(drawn,demo.name,frame,labelling,spots,at)+more;
+  if (writing.hasAttribute("hidden") === !!still) { writing.toggleAttribute("hidden",!still); stage.classList.toggle("still",still); }
 }
 // What a screen that can goes beyond white for. It says under View options why one cannot.
 const bright = brightLayer(stage,state => {
@@ -1036,19 +1059,58 @@ const bright = brightLayer(stage,state => {
   $("#hdr-note").textContent = state === "" ? "The bulb and the flame can be brighter than white here." : state === null ? "Starting." : "Not here: "+why[state]+".";
 });
 const burst = { bulb:null, at:0 };
+// The light on the page. A filament takes a moment to warm and to cool, so the brightness
+// follows the power with a short delay. `level` is what it has reached.
+const lamp = { live:null, level:0, at:0, place:null };
+const glare = $("#glare i");
+// Where the drawing is on the screen. To measure it takes time, so only after it moved.
+let corner = null;
+const moveGlare = () => { corner = null; };
+for (const name of ["scroll","resize"]) addEventListener(name,moveGlare,{ passive:true, capture:true });
+new ResizeObserver(moveGlare).observe(stage);
+const writing = $("#writing");
+let laid = null;
+// The sheet lies right over the picture.
+function layWriting() {
+  const box = stage.getAttribute("viewBox");
+  if (laid === corner && corner && writing.getAttribute("viewBox") === box) return;
+  const { a, e, f } = findCorner(), on = $("#device").getBoundingClientRect(), [x,y,w,h] = box.split(" ").map(Number);
+  laid = corner;
+  writing.setAttribute("viewBox",box);
+  Object.assign(writing.style,{ left:e+a*x-on.left+"px", top:f+a*y-on.top+"px", width:a*w+"px", height:a*h+"px" });
+}
+function findCorner() {
+  const box = stage.getAttribute("viewBox");
+  if (!corner || corner.box !== box || performance.now()-corner.at > 700) { const m = stage.getScreenCTM(); corner = { box, at:performance.now(), a:m.a, e:m.e, f:m.f }; }
+  return corner;
+}
+function showGlare() {
+  const { place } = lamp, on = !!place && lamp.level >= .02 && !demo.stats;
+  if (glare.hidden === on) glare.hidden = !on;
+  if (!on) return;
+  const { a, e, f } = findCorner(), { u, v, R, pale } = place;
+  if (glare.dataset.pale !== String(pale)) { glare.dataset.pale = pale; glare.style.background = glareImage(pale); }
+  glare.style.transform = `translate(${(e+a*u-glareSize/2).toFixed(1)}px,${(f+a*v-glareSize/2).toFixed(1)}px) scale(${(2*a*glareReach(R,lamp.level)/glareSize).toFixed(4)})`;
+}
+// Whether it is still on its way.
+const lampMoves = () => !!lamp.place && Math.abs(lamp.goal-lamp.level) > .01;
 // The bulb of a real engine shines with the power that its generator gives at this moment.
 function bulbOn(f, spots, at) {
-  if (!f.live || !spots?.bulb) { bright.show([]); return ""; }
-  const [[x,y,z],R,c] = spots.bulb, [u,v] = at([x,y,z+21]), drive = f.path.drive, watts = f.live.power || bulbPower(f.live,f.gas.rpm ?? 0), level = brightness(drive,watts), pale = stage.dataset.theme === "light";
-  // An average over the turn is easier to read than a number that swings with the wheel.
-  const { seconds, budget } = f.path, mean = seconds > .01 && budget && !f.live.loose ? budget.electric/seconds : watts;
+  if (!f.live || !spots?.bulb) { bright.show([]); lamp.place = null; showGlare(); return ""; }
+  const [[x,y,z],R,c] = spots.bulb, [u,v] = at([x,y,z+21]), drive = f.path.drive, { T, melted } = f.live.bulb, pale = stage.dataset.theme === "light", now = performance.now();
+  const goal = melted ? 0 : brightness(drive,bulbPower(f.live,f.gas.rpm ?? 0)), after = Math.min(.1,(now-lamp.at)/1000);
+  // One that melts goes out at once, and a new engine has no light from the last.
+  lamp.level = lamp.live !== f.live || melted ? goal : lamp.level+(goal-lamp.level)*(1-Math.exp(-after/.14));
+  Object.assign(lamp,{ live:f.live, goal, at:now, place:{ u, v, R, pale } });
+  const { level } = lamp, { seconds, budget } = f.path, watts = seconds > .01 && budget && !f.live.loose ? budget.electric/seconds : bulbPower(f.live,f.gas.rpm ?? 0);
   const lights = root.dataset.hdr === "0" ? [] : [...(pale ? [] : spots.flames ?? []).map(p => { const [a,b] = at(p); return { x:a, y:b, r:R*.8, power:2.4, colour:[1,.62,.25], cover:.5 }; }),
-    ...(level > .9 && !f.live.bulb.melted ? [{ x:u, y:v, r:R, power:1.6*level**2.2, colour:[1,.9,.68] }] : [])];
+    ...(level > .9 ? [{ x:u, y:v, r:R, power:1.6*level**2.2, colour:[1,.9,.68] }] : [])];
   bright.show(lights);
-  const { T, melted } = f.live.bulb, words = melted ? "Melted" : run.params.load > 0 ? powerText(mean)+(T > 450 ? ` · ${Math.round(T)} K` : "") : "Unplugged", named = labelSet("stirling",labelling).length > 0;
-  if (melted && burst.bulb !== f.live.bulb) Object.assign(burst,{ bulb:f.live.bulb, at:performance.now() });
-  const since = (performance.now()-burst.at)/1000, glass = melted && since < 9 ? splinters(c,[x,y,z],reduced.matches ? 9 : since) : "";
-  return glass+bulbLight([u,v],R,melted ? 0 : level,pale,melted ? 300 : T)+(named ? `<text class="bulb-power" pointer-events="none" x="${u}" y="${(v+R*3.1).toFixed(1)}" text-anchor="middle" font-size="15" fill="var(--ink)" stroke="var(--paper)" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${words}</text>` : "");
+  showGlare();
+  const words = melted ? "Melted" : run.params.load > 0 ? powerText(watts)+(T > 450 ? ` · ${Math.round(T)} K` : "") : "Unplugged", named = labelSet("stirling",labelling).length > 0;
+  if (melted && burst.bulb !== f.live.bulb) Object.assign(burst,{ bulb:f.live.bulb, at:now });
+  const since = (now-burst.at)/1000, glass = melted && since < 9 ? splinters(c,[x,y,z],reduced.matches ? 9 : since) : "";
+  return glass+bulbLight([u,v],R,level,pale,melted ? 300 : T)+(named ? `<text class="bulb-power" pointer-events="none" x="${u}" y="${(v+R*3.1).toFixed(1)}" text-anchor="middle" font-size="15" fill="var(--ink)" stroke="var(--paper)" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${words}</text>` : "");
 }
 
 function render() {
@@ -1056,15 +1118,13 @@ function render() {
   readingRoles();
 }
 
-// The hot side of the map: its slider, or for a syringe the part where glass holds.
-const mapRange = p => { const [hot,cold] = rolesOf(p), { min, max } = demo.params[hot]; return p.drive === "syringes" ? [Math.max(400,Math.min(900,p[cold])),980] : [min,max]; };
 // The map takes a second or so, in a thread of its own where the page may have one.
 const mapThread = new MapThread($("#map-worker")?.textContent,() => { if (plot === "map" && run.frame.live && !playing) render(); });
 function runningMap() {
-  const p = run.params, plan = mapPlan(p,across,mapRange(p));
+  const p = run.params, plan = mapPlan(p,across,upward);
   if (plan.key !== mapKey) {
     mapKey = plan.key;
-    map = mapThread.start(p,across,plan.values,plan.temperatures);
+    map = Object.assign(mapThread.start(p,plan),{ turned:plan.turned });
   }
   return map;
 }
@@ -1072,8 +1132,8 @@ function showMapPoint(event) {
   if (plot !== "map" || !run.frame.live || !map) return false;
   const box = $("#chart").getScreenCTM().inverse(), at = new DOMPoint(event.clientX,event.clientY).matrixTransform(box), found = settingsAt(map,at.x,at.y);
   if (!found) return false;
-  const near = (key,v) => { const {min,step} = demo.params[key]; return Number((min+Math.round((v-min)/step)*step).toFixed(4)); }, hot = rolesOf(run.params)[0];
-  change({ [hot]:near(hot,found.temperature), [across]:near(across,found.value) });
+  const near = (key,v) => { const {min,step} = demo.params[key]; return Number((min+Math.round((v-min)/step)*step).toFixed(4)); }, [x,y] = [across,upward].map(name => mapKeyOf(run.params,name));
+  change({ [x]:near(x,found.right), [y]:near(y,found.upward) });
   return true;
 }
 let exploring = false;
@@ -1083,14 +1143,16 @@ $("#chart").addEventListener("pointerdown",event => {
 });
 $("#chart").addEventListener("pointermove",event => { if (exploring) showMapPoint(event); });
 for (const name of ["pointerup","pointercancel"]) $("#chart").addEventListener(name,() => { exploring = false; });
-$("#across").innerHTML = Object.entries(acrossKeys).map(([key,[name]]) => `<button value="${key}">${name}</button>`).join("");
-$("#across").onclick = event => {
-  const button = event.target.closest("button");
-  if (!button) return;
-  across = button.value;
+for (const id of ["#across","#upward"]) $(id).innerHTML = Object.entries(mapAxes).map(([key,[name]]) => `<option value="${key}">${name}</option>`).join("");
+// Choosing what the other axis has makes the two trade places.
+function turnMap(right, up) {
+  [across,upward] = right === up ? [upward,across] : [right,up];
   sync();
   render();
-};
+}
+$("#across").onchange = event => turnMap(event.target.value,upward);
+$("#upward").onchange = event => turnMap(across,event.target.value);
+$("#swap-axes").onclick = () => turnMap(upward,across);
 $("#potential").innerHTML = Object.entries(energies).map(([key,[name,letter,full]]) => `<button value="${key}" title="${full}">${name} ${letter}</button>`).join("");
 $("#potential").onclick = event => {
   const button = event.target.closest("button");
@@ -1253,7 +1315,7 @@ function useHands(elapsed, now) {
     playback();
     return true;
   }
-  return changed || shown || tools.heat>0 || tools.chill>0 || padNote>0 || falling(live);
+  return changed || shown || lampMoves() || tools.heat>0 || tools.chill>0 || padNote>0 || falling(live);
 }
 // Where the parts of this engine break. A new part draws its own.
 let strength = { live:null, at:[] };
@@ -1424,11 +1486,12 @@ function renderLab() {
   const field = $("#span-seconds");
   field.parentElement.classList.toggle("chosen",span === "recent");
   if (document.activeElement !== field) field.value = seconds;
-  $("#chart").innerHTML = demo.system ? demo.pictures.chart(f.live ? {...f, during:during(f), potential, overlay, params:f.live.bulb.melted && plot === "torque" ? { ...run.params, load:0 } : run.params, map:plot === "map" ? runningMap() : null, stood:stoodFor(f.live), span, seconds, shown, pointer} : plot === "potential" ? {...f, during:during(f), potential} : demo.name === "stirling" ? {...f, during:during(f)} : f, plot)
+  const chartNow = demo.system ? demo.pictures.chart(f.live ? {...f, during:during(f), potential, overlay, params:f.live.bulb.melted && plot === "torque" ? { ...run.params, load:0 } : run.params, map:plot === "map" ? runningMap() : null, stood:stoodFor(f.live), span, seconds, shown, pointer} : plot === "potential" ? {...f, during:during(f), potential} : demo.name === "stirling" ? {...f, during:during(f)} : f, plot)
     : plot === "flywheel" ? flywheelChart(f)
     : plot === "spectrum" ? spectrumChart(s)
     : plot === "speeds" ? speedChart(s) : plot === "corrections" ? correctionChart(s)
     : demo.pictures.chart(f, plot === "ts");
+  if (demo.name === "stirling") patch($("#chart"),tree(chartNow)); else $("#chart").innerHTML = chartNow;
   showRanges();
   const title = { slope:"Molar entropy change against molar energy with inverse temperature tangents",
     equilibrium:"Total entropy relative to its maximum per mole against the fraction of energy in argon",
@@ -1875,7 +1938,7 @@ stage.onpointermove = event => {
   if (drag?.wheel && drag.id === event.pointerId) {
     const angle = drag.angleAt(event);
     if (angle == null) return;
-    seek((run.t+(angle-drag.angle)*2/Math.PI+4)%4);
+    seek((run.t+(run.frame.path.swapped ? -1 : 1)*(angle-drag.angle)*2/Math.PI+4)%4);
     drag.angle = angle;
     return;
   }
@@ -1967,6 +2030,7 @@ function viewParams() {
     params.set("span",span);
     params.set("seconds",seconds);
     params.set("across",across);
+    params.set("up",upward);
     if (overlay) params.set("overlay","on");
   }
   if (plot === "potential") params.set("energy",potential);
@@ -2002,6 +2066,8 @@ function pictureOf(picture) {
   const style = getComputedStyle(picture);
   const copy = picture.cloneNode(true);
   if (picture === stage && demo.stats) copy.insertAdjacentHTML("beforeend",cloudImage());
+  if (picture === stage && !writing.hasAttribute("hidden")) copy.insertAdjacentHTML("beforeend",writing.innerHTML);
+  if (picture === stage && lamp.place) { const { u, v, R, pale } = lamp.place; copy.insertAdjacentHTML("beforeend",glareSvg([u,v],R,lamp.level,pale)); }
   if (picture === stage) {
     const dependent = ".direction,.reference,.flow-in,.flow-out,.stream";
     const live = picture.querySelectorAll(dependent);
@@ -2157,7 +2223,7 @@ function tick(now) {
       if (touched && !playing) render();
       if (playing && hasPath() && !brush.holding(run) && !touch.holding(run)) {
         const previous = run.t;
-        const passed = elapsed * paceOf(), open = root.dataset.blur === "long" ? Math.max(1,.1/elapsed) : 1;
+        const passed = elapsed * paceOf(), open = (root.dataset.blur === "long" ? .1 : Math.min(elapsed,1/40))/elapsed;
         const { live } = run.frame;
         if (live) {
           // An engine at rest whose air has settled has nothing new to show.
@@ -2166,6 +2232,7 @@ function tick(now) {
           if (!resting && (!kicked?.still || now-kicked.at > landing)) live.run(passed);
           run.seek(live.t);
           // A wheel that is followed in time has one state, so it has no blur.
+          keepUp(elapsed);
           gone = live.loose ? 0 : live.path.at(live.t).rpm/15*passed*open;
         } else if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, passed, loop && demo.name === "stirling"));
         else if (loop && demo.name === "stirling") run.seek((run.t + run.pace * passed) % run.end);
