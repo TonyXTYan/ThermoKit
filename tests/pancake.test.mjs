@@ -93,13 +93,16 @@ test("one drawing serves every view, and both rods end on the crank", () => {
   }
 });
 
-test("the displacer rod is in the middle of the plate and the power cylinder near its edge", () => {
+test("the power cylinder is in the middle of the plate and the displacer rod to one side", () => {
   const path = pancakeStirling(), {c,model} = pancakeSpace({path,gas:path.at(1)});
   // In Flat the plate spans the picture. Find the centre line of the cylinder on it.
   const plate = [[0,plateAt.middle-pancake.chamber,pancake.top],[0,plateAt.middle+pancake.chamber,pancake.top]].map(c.pt);
   const [left,right] = plate.map(p => p[0]), at = y => (c.pt([0,y,0])[0]-left)/(right-left);
   close(at(plateAt.middle),.5,1e-3);
-  assert.ok(at(plateAt.front)>.8 && at(plateAt.front+pancake.bore)<1);
-  assert.ok(plateAt.middle<plateAt.standY && plateAt.standY<0 && plateAt.front-pancake.bore>4);
-  assert.doesNotMatch(model,/NaN/);
+  // The displacer rod meets the displacer inside its rim. Nothing on the shaft collides.
+  assert.ok(Math.abs(plateAt.liftAt-plateAt.middle)<pancake.displacer-7);
+  assert.ok(plateAt.liftAt<plateAt.standY && plateAt.standY<0 && plateAt.middle-pancake.bore>4);
+  // The cylinder is drawn about that line, clear of the displacer rod.
+  const shape = model.slice(model.indexOf("power-cylinder"));
+  assert.ok(shape.includes(String(c.pt([0,plateAt.middle,0])[0])));
 });

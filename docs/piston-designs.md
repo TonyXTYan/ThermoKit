@@ -75,13 +75,16 @@ the pressure law above holds here too. The displacer sweeps about 46 times the
 volume of the power piston. The expansion ratio is therefore close to 1,
 which suits a small difference in temperature.
 
-Where is the power cylinder? [Penn Clower's build notes][clower] put the
+Where is the power cylinder? Here it stands in the middle of the cold plate and
+the displacer rod passes through the plate to one side. Many engines have the
+two the other way round. [Penn Clower's build notes][clower] put the
 displacer rod "in the middle of the top plate" and the power piston "at the
 outside edge", with the flywheel between them on one shaft. [Romanelli's
 figure][romanelli] shows the same engine from two sides, and [Animated
-Engines][ltd] calls it the most common arrangement. Seen along the shaft the
-cylinder lines up with the middle and hides the displacer rod, so it is easy to
-think that it stands there. Flat therefore shows the engine from the side.
+Engines][ltd] calls it the most common arrangement. Lifting a wide disc by its
+middle keeps it level. A rod to one side has to be stiff, or the disc tilts.
+The volumes and so the calculation are the same for both. Seen along the shaft
+the cylinder hides the displacer rod, so Flat shows the engine from the side.
 
 ### Two syringes, an alpha engine to build
 
