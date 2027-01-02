@@ -111,5 +111,9 @@ test("every engine lab draws each energy and its lost work, everywhere and at ra
     }
   }
   for (const name of names) assert.ok(name==="staged-combustion" || lostQuestion[name]);
+  // The readings of lost work have the units of its account, which is for a whole cylinder.
+  const run = open("four-stroke"), readings = energyMath("four-stroke",run.frame,run.params,"lost").readings;
+  assert.deepEqual(readings.map(r => r[3]),["K","J/K","J","J","J"]);
+  assert.equal(readings[2][2],"650.0");
   for (const which of Object.keys(energies)) assert.ok(energyQuestion(which));
 });
