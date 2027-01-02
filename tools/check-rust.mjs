@@ -39,6 +39,26 @@ checkCases("Native Rust",(_,i) => {
 });
 for (const [name,wasm] of [["Scalar WASM",scalar],["SIMD128 WASM",simd]]) {
   checkCases(name,({id,inputs}) => [0,1,2].map(j => wasm.thermo_eval(id,j,...inputs)));
+  for (const row of rows) {
+    if (row.id!==25 && row.id!==26) continue;
+    const [a,b,c] = row.inputs;
+    const run = i => row.id===25 ? wasm.thermo_feedback(i,a,b) : wasm.thermo_bosons(i,a,b,c);
+    compare(row,[0,1,2].map(run));
+    assert.ok(Number.isNaN(run(.5)));
+  }
+  assert.ok(Number.isNaN(wasm.thermo_feedback(0,1,.6)));
+  assert.ok(Number.isNaN(wasm.thermo_bosons(0,2,1,2.5)));
+  assert.equal(wasm.thermo_bosons(2,2,1e-300,2),.25);
+  // The usual absolute tolerance would accept zero in these limits.
+  for (const [x,error] of [[2**-32,.5-2**-30],[2**-54,.5-2**-54],[30,.49],[30,.5-2**-54]]) {
+    const expected = javascript({id:25,inputs:[x,error]});
+    expected.forEach((value,i)=>{
+      const actual = wasm.thermo_feedback(i,x,error);
+      assert.equal(actual,wasm.thermo_eval(25,i,x,error,0,0,0,0,0));
+      assert.ok(Math.abs(actual-value)<=1e-12*value,name+" weak readout "+[x,error,i]);
+    });
+  }
+  assert.ok(Math.abs(wasm.thermo_bosons(1,20,.002,2)/Math.exp(-500)-1)<1e-12);
 }
 for (const invalid of [NaN, Infinity, -1, 1.8, 2**32 + 1]) {
   assert.ok(Number.isNaN(thermo_eval(invalid,0,...rows[0].inputs)));

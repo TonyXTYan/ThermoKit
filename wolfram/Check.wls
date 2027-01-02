@@ -130,6 +130,15 @@ zero["Lattice insertion", -(2 m-4+isingField)/2 + m + mu];
 zero["Lattice bulk critical point", With[{u=Exp[1/(2 critical)]}, (u-1/u)/2-1]];
 check["Fractional neighbour", ThermoKit`LabResult[24,{1/2,-2,3/2}] === $Failed];
 
+(* Relative checks for signals well below the absolute table tolerance. *)
+weak = ThermoKit`LabResult[25,{2.^-32,0.5-2.^-30}];
+check["Weak readout", Abs[weak[[2]]/(1.734723475976807*^-18)-1] < 10^-12 &&
+  Abs[weak[[3]]/(2.032879073410321*^-19)-1] < 10^-12 && weak[[2]] >= weak[[3]]];
+check["Rare excitation", Abs[ThermoKit`LabResult[25,{30,0.49}][[2]]/
+  (7.487096761144375*^-17)-1] < 10^-12];
+cold = ThermoKit`LabResult[26,{2,0.002,2}];
+check["Cold shell", Abs[cold[[2]]/Exp[-500]-1] < 10^-12 && cold[[3]] == 1/4];
+
 (* Periodic 4 x 4 lattice at mu/epsilon=-2 and kB T/epsilon=1/Log[4].
    Each unlike bond contributes 1/2 to the weight. One transfer counts
    horizontal bonds of row x and vertical bonds from x to the next row y. *)

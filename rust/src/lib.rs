@@ -142,6 +142,20 @@ pub extern "C" fn thermo_eval(
     evaluate(id, [a, b, c, d, e, f, g]).map_or(f64::NAN, |values| values[index])
 }
 
+/// Excitation probability, information in nats or work out in kBT.
+#[cfg(target_arch = "wasm32")]
+#[no_mangle]
+pub extern "C" fn thermo_feedback(index: f64, x: f64, error: f64) -> f64 {
+    thermo_eval(25., index, x, error, 0., 0., 0., 0., 0.)
+}
+
+/// Ground population mean and variance at fixed temperature, then shell variance.
+#[cfg(target_arch = "wasm32")]
+#[no_mangle]
+pub extern "C" fn thermo_bosons(index: f64, n: f64, theta: f64, q: f64) -> f64 {
+    thermo_eval(26., index, n, theta, q, 0., 0., 0., 0.)
+}
+
 /// Extra wasm entry point for the fluid settings instead of enthalpies.
 /// Use model 11 for water or 12 for R134a (zero superheat).
 #[cfg(target_arch = "wasm32")]
