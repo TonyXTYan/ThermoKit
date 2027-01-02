@@ -1,3 +1,5 @@
+import { rustDiscs } from "./motion.js";
+
 // Hard discs with an optional square-well attraction, moved from one event to
 // the next. Nothing is integrated in small steps, so the energy is exact up to
 // rounding. The box is one wide and half as high. Each disc has unit mass and
@@ -5,6 +7,10 @@
 //
 // Predictions use only the state stored at the last collision of each disc.
 // Replaying from a saved state therefore gives the same collisions bit for bit.
+//
+// The engine below is also in Rust, in rust/motion/src/discs.rs. Both use only
+// operations with one correct rounding, in the same order, so their results are
+// identical. Change them together.
 
 export const filled = .05;   // the fraction of the box that the discs cover
 export const reach = 1.5;    // the width of the well in disc diameters
@@ -21,17 +27,87 @@ export const secondVirial = (well,range=reach) => Math.PI/2*(1-(range*range-1)*M
 // eta and a well of depth `well` in kB T.
 export const bondEnergy = (eta,well,range=reach) => -2*eta*(range*range-1)*well*Math.exp(well);
 
-/** u runs along the box from 0 to 1, y up to 1/2. `cut` confines the first `na` discs to its left and the others to its right. */
-export function discs({count,na,cut,well},random) {
-  const d = diameter(count), d2 = d*d, R = well>0 ? reach*d : d, R2 = R*R, jump = 4*well;
-  const x = new Float64Array(count), y = new Float64Array(count), vx = new Float64Array(count), vy = new Float64Array(count);
-  const since = new Float64Array(count), stamp = new Uint32Array(count);
-  const side = Math.max(1.01*R,Math.sqrt(2*height/count));
-  const nx = Math.max(1,Math.floor(1/side)), ny = Math.max(1,Math.floor(height/side));
+const clampCell = (v,n) => Math.max(0,Math.min(n-1,Math.floor(v*n)));
+function grid(count,least) {
+  const side = Math.max(1.01*least,Math.sqrt(2*height/count));
+  return [Math.max(1,Math.floor(1/side)),Math.max(1,Math.floor(height/side))];
+}
+
+// Place the discs at random without overlap, each on its own side.
+function place({count,na,cut,d},random) {
+  const [x,y,vx,vy] = Array.from({length:4},()=>new Float64Array(count));
+  const [nx,ny] = grid(count,d), cells = Array.from({length:nx*ny},()=>[]), d2 = d*d;
+  for (let i=0;i<count;i++) {
+    const speed = Math.sqrt(-2*Math.log1p(-random())), angle = 2*Math.PI*random();
+    vx[i] = speed*Math.cos(angle); vy[i] = speed*Math.sin(angle);
+    for (;;) {
+      x[i] = i<na ? random()*cut : cut+random()*(1-cut);
+      y[i] = random()*height;
+      const column = clampCell(x[i],nx), row = clampCell(y[i]/height,ny);
+      let clear = true;
+      for (let r=Math.max(0,row-1);clear && r<=Math.min(ny-1,row+1);r++) for (let c=Math.max(0,column-1);clear && c<=Math.min(nx-1,column+1);c++) {
+        clear = cells[r*nx+c].every(j=>(x[i]-x[j])**2+(y[i]-y[j])**2>=d2);
+      }
+      if (!clear) continue;
+      cells[row*nx+column].push(i);
+      break;
+    }
+  }
+  return [x,y,vx,vy];
+}
+
+/** u runs along the box from 0 to 1, v up it. `cut` confines the first `na` discs to its left and the others to its right until time 0. */
+export function discs(settings,random,engine="js") {
+  const {count,na,cut,well} = settings, d = diameter(count), all = {...settings,d};
+  const start = place(all,random);
+  let gas = engine==="rust" && rustDiscs(all,start) || jsDiscs(all,start);
+  const energy0 = gas.kinetic();
+  // Let each side settle behind its wall, for some ten collisions a disc. Bonds
+  // release energy, so bring the temperature back to where it began each time.
+  const rest = 10/(2*Math.sqrt(Math.PI)*count/height*d)*(na===count ? cut : 1);
+  gas.settle(rest,well>0 ? 4 : 1);
+
+  return {
+    d,
+    get engine() { return gas.engine; },
+    get warming() { return gas.kinetic()/energy0-1; },
+    get energy() { return gas.kinetic()-well*gas.save().pairs.length/2/count; },
+    run:t => gas.run(t),
+    left:(t,x) => [gas.left(t,x,0,na),gas.left(t,x,na,count)],
+    places:t => gas.places(t),
+    save:() => gas.save(),
+    /** Carry on with the other engine from where this one is, at time t. */
+    use(name,t) {
+      if (gas.engine===(name==="rust" ? "Rust" : "JavaScript")) return;
+      const other = name==="rust" ? rustDiscs(all,[]) : jsDiscs(all,[]);
+      if (other?.load(gas.save(),t)) gas = other;
+    },
+    load(data,t) {
+      const {state,pairs} = data ?? {};
+      if (!Array.isArray(state) || state.length!==5 || !Array.isArray(pairs) || pairs.length%2 || pairs.length>count*16) return false;
+      if (!state.every(a=>Array.isArray(a) && a.length===count && a.every(Number.isFinite))) return false;
+      if (!state[0].every(v=>v>-1e-6 && v<1+1e-6) || !state[1].every(v=>v>-1e-6 && v<height+1e-6)
+        || !state[2].every(v=>Math.abs(v)<1e3) || !state[3].every(v=>Math.abs(v)<1e3)
+        || !state[4].every(v=>v>=0 && v<=t+1e-6)) return false;
+      const bonds = new Uint8Array(count);
+      for (let k=0;k<pairs.length;k+=2) {
+        const [i,j] = [pairs[k],pairs[k+1]];
+        if (!Number.isInteger(i) || !Number.isInteger(j) || i<0 || i>=j || j>=count || ++bonds[i]>most || ++bonds[j]>most) return false;
+      }
+      return gas.load(data,t);
+    },
+  };
+}
+
+const most = 16; // bonds to a disc: more than can lie between one and one and a half diameters
+function jsDiscs({count,na,cut,well,d},start) {
+  const d2 = d*d, R = well>0 ? reach*d : d, R2 = R*R, jump = 4*well;
+  const [x,y,vx,vy,since] = Array.from({length:5},(_,k)=>start[k] ?? new Float64Array(count));
+  const stamp = new Uint32Array(count), [nx,ny] = grid(count,R);
   const column = new Int32Array(count), row = new Int32Array(count);
   const head = new Int32Array(nx*ny), next = new Int32Array(count), prev = new Int32Array(count);
   const bonds = new Set();
-  let walls = cut, energy0 = 1;
+  let walls = cut;
 
   // A binary heap with the next event of each disc. An event is out of date
   // once either disc has collided since.
@@ -78,7 +154,6 @@ export function discs({count,na,cut,well},random) {
     else head[row[i]*nx+column[i]] = next[i];
     if (next[i]>=0) prev[next[i]] = prev[i];
   }
-  const clampCell = (v,n) => Math.max(0,Math.min(n-1,Math.floor(v*n)));
 
   function meeting(a,b) {
     const i = a<b ? a : b, j = a<b ? b : a;
@@ -131,7 +206,7 @@ export function discs({count,na,cut,well},random) {
   function collide(i,j,t) {
     move(i,t); move(j,t);
     let dx = x[j]-x[i], dy = y[j]-y[i];
-    const r = Math.hypot(dx,dy);
+    const r = Math.sqrt(dx*dx+dy*dy);
     dx /= r; dy /= r;
     const v = (vx[j]-vx[i])*dx+(vy[j]-vy[i])*dy;
     let after = -v;
@@ -145,14 +220,17 @@ export function discs({count,na,cut,well},random) {
     vx[j] += half*dx; vy[j] += half*dy; vx[i] -= half*dx; vy[i] -= half*dy;
     find(i); find(j);
   }
-  function plan(t) {
-    size = 0;
+  function sort(t) {
     head.fill(-1);
     for (let i=0;i<count;i++) {
       column[i] = clampCell(x[i]+vx[i]*(t-since[i]),nx);
       row[i] = clampCell((y[i]+vy[i]*(t-since[i]))/height,ny);
       enter(i);
     }
+  }
+  function plan(t) {
+    size = 0;
+    sort(t);
     for (let i=0;i<count;i++) find(i);
   }
   function run(end) {
@@ -177,69 +255,54 @@ export function discs({count,na,cut,well},random) {
     }
   }
   const kinetic = () => { let e = 0; for (let i=0;i<count;i++) e += vx[i]*vx[i]+vy[i]*vy[i]; return e/(2*count); };
-  const settleAt = t => {
-    for (let i=0;i<count;i++) {
-      x[i] += vx[i]*(t-since[i]); y[i] += vy[i]*(t-since[i]);
-      since[i] = 0;
-    }
-  };
-
-  // Place the discs at random without overlap, each on its own side.
-  head.fill(-1);
-  for (let i=0;i<count;i++) {
-    const a = i<na, speed = Math.sqrt(-2*Math.log1p(-random())), angle = 2*Math.PI*random();
-    vx[i] = speed*Math.cos(angle); vy[i] = speed*Math.sin(angle);
-    for (let clear=false;!clear;) {
-      x[i] = a ? random()*cut : cut+random()*(1-cut);
-      y[i] = random()*height;
-      column[i] = clampCell(x[i],nx); row[i] = clampCell(y[i]/height,ny);
-      clear = true;
-      for (let r=Math.max(0,row[i]-1);clear && r<=Math.min(ny-1,row[i]+1);r++) for (let c=Math.max(0,column[i]-1);clear && c<=Math.min(nx-1,column[i]+1);c++) {
-        for (let j=head[r*nx+c];j>=0;j=next[j]) {
-          const rr = (x[i]-x[j])**2+(y[i]-y[j])**2;
-          if (rr<d2) { clear = false; break; }
-        }
-      }
-    }
-    enter(i);
-  }
-  if (well>0) for (let i=0;i<count;i++) for (let r=Math.max(0,row[i]-1);r<=Math.min(ny-1,row[i]+1);r++) for (let c=Math.max(0,column[i]-1);c<=Math.min(nx-1,column[i]+1);c++) {
-    for (let j=head[r*nx+c];j>=0;j=next[j]) if (j>i && (x[i]-x[j])**2+(y[i]-y[j])**2<R2) bonds.add(i*count+j);
-  }
-  // Let each side settle behind its wall, for some ten collisions a disc. Bonds
-  // release energy, so bring the temperature back to where it began each time.
-  const start = kinetic(), rounds = well>0 ? 4 : 1, rest = 10/(2*Math.sqrt(Math.PI)*count/height*d)*(na===count ? cut : 1);
-  for (let k=0;k<rounds;k++) {
-    plan(0);
-    run(rest);
-    settleAt(rest);
-    if (well>0) {
-      const scale = Math.sqrt(start/kinetic());
-      for (let i=0;i<count;i++) { vx[i] *= scale; vy[i] *= scale; }
-    }
-  }
-  energy0 = start;
-  walls = null;
-  plan(0);
+  const along = (i,t) => Math.max(0,Math.min(1,x[i]+vx[i]*(t-since[i])));
 
   return {
-    d, run,
-    get warming() { return kinetic()/energy0-1; },
-    get energy() { return kinetic()-well*bonds.size/count; },
-    u:(i,t) => Math.max(0,Math.min(1,x[i]+vx[i]*(t-since[i]))),
-    v:(i,t) => Math.max(0,Math.min(1,(y[i]+vy[i]*(t-since[i]))/height)),
-    save:() => ({state:[x,y,vx,vy,since].map(a=>Array.from(a)),bonds:[...bonds]}),
-    load(data,t) {
-      const {state,bonds:held} = data ?? {};
-      if (!Array.isArray(state) || state.length!==5 || !Array.isArray(held) || held.length>count*20) return false;
-      if (!state.every(a=>Array.isArray(a) && a.length===count && a.every(Number.isFinite))) return false;
-      if (!state[0].every(v=>v>-1e-6 && v<1+1e-6) || !state[1].every(v=>v>-1e-6 && v<height+1e-6)
-        || !state[2].every(v=>Math.abs(v)<1e3) || !state[3].every(v=>Math.abs(v)<1e3)
-        || !state[4].every(v=>v>=0 && v<=t+1e-6)) return false;
-      if (!held.every(k=>Number.isSafeInteger(k) && k>=0 && k<count*count && Math.floor(k/count)<k%count)) return false;
-      [x,y,vx,vy,since].forEach((a,i)=>a.set(state[i]));
+    engine:"JavaScript",
+    run, kinetic,
+    settle(rest,rounds) {
+      if (well>0) {
+        sort(0);
+        for (let i=0;i<count;i++) for (let r=Math.max(0,row[i]-1);r<=Math.min(ny-1,row[i]+1);r++) for (let c=Math.max(0,column[i]-1);c<=Math.min(nx-1,column[i]+1);c++) {
+          for (let j=head[r*nx+c];j>=0;j=next[j]) if (j>i && (x[i]-x[j])**2+(y[i]-y[j])**2<R2) bonds.add(key(i,j));
+        }
+      }
+      const begin = kinetic();
+      for (let k=0;k<rounds;k++) {
+        plan(0);
+        run(rest);
+        for (let i=0;i<count;i++) {
+          x[i] += vx[i]*(rest-since[i]); y[i] += vy[i]*(rest-since[i]);
+          since[i] = 0;
+        }
+        if (well>0) {
+          const scale = Math.sqrt(begin/kinetic());
+          for (let i=0;i<count;i++) { vx[i] *= scale; vy[i] *= scale; }
+        }
+      }
+      walls = null;
+      plan(0);
+    },
+    left(t,cut,from,to) {
+      let n = 0;
+      for (let i=from;i<to;i++) if (along(i,t)<cut) n++;
+      return n;
+    },
+    places(t) {
+      const u = new Float64Array(count), v = new Float64Array(count);
+      for (let i=0;i<count;i++) {
+        u[i] = along(i,t);
+        v[i] = Math.max(0,Math.min(1,(y[i]+vy[i]*(t-since[i]))/height));
+      }
+      return {u,v};
+    },
+    save:() => ({state:[x,y,vx,vy,since].map(a=>Array.from(a)),
+      pairs:[...bonds].sort((a,b)=>a-b).flatMap(k=>[Math.floor(k/count),k%count])}),
+    load({state,pairs},t) {
+      [x,y,vx,vy,since].forEach((a,k)=>a.set(state[k]));
       bonds.clear();
-      for (const k of held) bonds.add(k);
+      for (let k=0;k<pairs.length;k+=2) bonds.add(key(pairs[k],pairs[k+1]));
+      walls = null;
       stamp.fill(0);
       plan(t);
       return true;

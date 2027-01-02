@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Run } from "../labs/kit/run.js";
 import { einstein, largeSolid, multiplicity } from "../js/entropy.js";
-import { mixingEntropy } from "../js/mixing.js";
+import { mixingEntropy, places } from "../js/mixing.js";
 import { diffusion } from "../js/brownian.js";
 import { entropy } from "../labs/entropy.js";
 import { mixing } from "../labs/mixing.js";
@@ -77,7 +77,7 @@ test("free expansion, two distinct gases and the Gibbs paradox", () => {
         assert.equal(run.frame.lb,0);
         for (const t of [.01,.1,.5,2,6]) {
           run.seek(t);
-          const {u,v,la,lb,change,ds} = run.frame;
+          const {la,lb,change,ds} = run.frame, {u,v} = places(run.frame);
           assert.ok([u,v].every(a=>a.every(p=>p>=0 && p<=1)));
           assert.equal(u.filter(p=>p<x).length,la+lb);
           assert.ok(change<=ds+1e-10);

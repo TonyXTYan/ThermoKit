@@ -24,7 +24,7 @@ import { equation, substitution, variables, coefficients } from "./equation.js";
 import { units } from "./units.js";
 import { guide, credits } from "./guide.js";
 import { cameraState, projectionCamera } from "./space.js";
-import { cloudImage } from "./cloud.js";
+import { cloudImage, drawnBy } from "./cloud.js";
 import { spatial } from "./spatial.js";
 
 const $ = selector => document.querySelector(selector);
@@ -809,7 +809,7 @@ function renderLab() {
     if (demo.moves) statActions(demo.moves(run.frame),move);
     if (demo.params.compute) {
       const field = $("#stat-compute-label");
-      const status = run.frame.backend ? "Last sweep · "+run.frame.backend
+      const status = demo.computed ? demo.computed(run.frame,drawnBy()) : run.frame.backend ? "Last sweep · "+run.frame.backend
         : run.frame.step ? "Computation · restored sweep" : "Computation";
       if (field.textContent !== status) field.textContent = status;
     }

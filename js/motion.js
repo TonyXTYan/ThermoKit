@@ -1,0 +1,63 @@
+// The particles of the mixing lab in Rust (rust/motion/), as WebAssembly with SIMD.
+// Each simulation has an instance of its own. Both functions give null where
+// WebAssembly or its SIMD is missing, and the lab then uses JavaScript.
+import { wasm } from "./motion-wasm.js";
+
+let code;
+function instance() {
+  if (code===undefined) {
+    try { code = new WebAssembly.Module(Uint8Array.from(atob(wasm),c=>c.charCodeAt(0))); } catch { code = null; }
+  }
+  try { return code && new WebAssembly.Instance(code).exports; } catch { return null; }
+}
+const columns = (run,at,count,many) => Array.from({length:many},(_,k)=>new Float64Array(run.memory.buffer,at+8*count*k,count));
+
+/** The same as jsDiscs in discs.js, bit for bit. */
+export function rustDiscs({count,na,cut,well,d},start) {
+  const run = instance();
+  if (!run) return null;
+  const at = run.discs_new(count,na,cut,well,d);
+  // Rust keeps the five numbers of a disc side by side.
+  const memory = () => new Float64Array(run.memory.buffer,at,5*count);
+  const write = state => { const m = memory(); state.forEach((a,k)=>{ for (let i=0;i<count;i++) m[5*i+k] = a[i]; }); };
+  const read = () => { const m = memory(); return Array.from({length:5},(_,k)=>Array.from({length:count},(_,i)=>m[5*i+k])); };
+  write(start);
+  const pairs = () => {
+    const length = run.discs_pairs(), from = run.discs_pair_list(length);
+    return Array.from(new Uint32Array(run.memory.buffer,from,length));
+  };
+  return {
+    engine:"Rust",
+    settle:run.discs_settle,
+    run:run.discs_run,
+    kinetic:run.discs_kinetic,
+    left:run.discs_left,
+    places(t) {
+      const from = run.discs_places(t);
+      const [u,v] = columns(run,from,count,2).map(a=>a.slice());
+      return {u,v};
+    },
+    save:() => ({state:read(),pairs:pairs()}),
+    load({state,pairs},t) {
+      const from = run.discs_pair_list(pairs.length);
+      new Uint32Array(run.memory.buffer,from,pairs.length).set(pairs);
+      write(state);
+      return !!run.discs_load(t);
+    },
+  };
+}
+
+/** Free flight: how many are left of x, and how many lie in each pixel. */
+export function rustFlight({u0,v0,du,dv}) {
+  const run = instance(), count = u0.length;
+  if (!run) return null;
+  const at = run.flight_new(count);
+  columns(run,at,count,4).forEach((a,k)=>a.set([u0,v0,du,dv][k]));
+  return {
+    left:run.flight_left,
+    cloud(t,na,width,height) {
+      const from = run.flight_cloud(t,na,width,height), n = width*height;
+      return [new Uint32Array(run.memory.buffer,from,n),new Uint32Array(run.memory.buffer,from+4*n,n)];
+    },
+  };
+}

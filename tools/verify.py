@@ -70,6 +70,7 @@ def main():
         wolfram(args.wolfram)
     if args.gpu:
         run(sys.executable, "tests/lattice-gpu.py")
+        run(sys.executable, "tests/mixing-gpu.py")
 
 
 if __name__ == "__main__":

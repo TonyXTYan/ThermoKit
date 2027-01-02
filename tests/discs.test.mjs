@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { discs, excess, filled, secondVirial, bondEnergy } from "../js/discs.js";
-import { expansion, volumeGain } from "../js/mixing.js";
+import { expansion, places, volumeGain } from "../js/mixing.js";
 import { mixing } from "../labs/mixing.js";
 import { galleryRun } from "../labs/recording.js";
 import { Run, randomFrom } from "../labs/kit/run.js";
@@ -13,11 +13,12 @@ test("discs never overlap and every event conserves the energy", () => {
     const count = 120, gas = discs({count,na,cut,well},randomFrom(11)), before = gas.energy;
     for (const t of [0,.01,.3,1.7]) {
       gas.run(t);
+      const at = gas.places(t);
       for (let i=0;i<count;i++) {
-        const u = gas.u(i,t), v = gas.v(i,t);
+        const u = at.u[i], v = at.v[i];
         assert.ok(u>=0 && u<=1 && v>=0 && v<=1);
         if (t===0) assert.ok(i<na ? u<=cut : u>=cut);
-        for (let j=0;j<i;j++) assert.ok(Math.hypot(u-gas.u(j,t),(v-gas.v(j,t))/2)>gas.d*(1-1e-9));
+        for (let j=0;j<i;j++) assert.ok(Math.hypot(u-at.u[j],(v-at.v[j])/2)>gas.d*(1-1e-9));
       }
       close(gas.energy,before,1e-12);
       if (!well) close(gas.warming,0,1e-12);
@@ -83,7 +84,7 @@ test("a saved state replays the same collisions bit for bit", () => {
     assert.deepEqual(a.frame().u,b.frame().u);
     const data = a.save();
     for (const bad of [{t:1},{...data,state:data.state.slice(1)},{...data,state:data.state.map(s=>s.map(()=>"0"))},
-      {...data,bonds:[-1]},{...data,state:data.state.map(s=>s.map(()=>9))}]) assert.equal(b.load(bad),false);
+      {...data,pairs:[-1,2]},{...data,pairs:[2,1]},{...data,pairs:[1]},{...data,pairs:Array.from({length:17},(_,k)=>[1,k+2]).flat()},{...data,state:data.state.map(s=>s.map(()=>9))}]) assert.equal(b.load(bad),false);
   }
 });
 
@@ -107,12 +108,12 @@ test("rewinding, stepping and sharing interacting gases give one trajectory", ()
 
 test("the number of particles is free, within what each model can follow", () => {
   const most = given => new Run(mixing,{count:1e9,...given},{seed:1}).params.count;
-  assert.equal(most({collide:"on"}),5000);
-  assert.equal(most({collide:"on",attract:.5}),500);
+  assert.equal(most({collide:"on"}),10000);
+  assert.equal(most({collide:"on",attract:.5}),1000);
   const run = new Run(mixing,{count:1e6},{seed:1});
   assert.equal(run.params.count,1e6);
   run.seek(.5);
-  const {la,lb,u} = run.frame;
+  const {la,lb} = run.frame, {u} = places(run.frame);
   assert.equal(u.reduce((n,x)=>n+(x<.5),0),la+lb);
   const few = new Run(mixing,{count:1234},{seed:1}).frame;
   assert.equal(mixing.pictures.stage(few).match(/h0/g).length,1234);

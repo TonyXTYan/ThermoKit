@@ -2,7 +2,7 @@
 
 The 25 labs of the offline page have JavaScript implementation tests, Lean theorems, SymPy
 derivations, Rust calculations and Wolfram Language examples. The offline
-page runs JavaScript. You can check the models in the other languages
+page runs JavaScript, with Rust for the Joule Box and the particles of Mixing. You can check the models in the other languages
 without changing the browser or fetching submodules.
 
 | Method | Coverage | What a pass means |
@@ -13,6 +13,7 @@ without changing the browser or fetching submodules.
 | [Wolfram Language](../wolfram/README.md) | 55 identities, the same 116 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
 | [Heat-bath sweeps](rust.md#lattice-sweeps) | 131 grids for Ising and lattice gas | JavaScript, native Rust, scalar WebAssembly and WebAssembly SIMD128 agree exactly. |
 | [WebGL 2](../tests/lattice-gpu.py) | Two heat-bath labs | The software WebGL implementation agrees with the CPU through replay. A forced context loss exercises the CPU fallback. |
+| [Particles of the mixing lab](microstates.md#computation) | Free flight and discs | Rust and JavaScript agree exactly on every place, velocity and count tried. WebGL 2 draws the same picture but for a few particles at the edge of a pixel. |
 | [Direct fluid checks](../oracle/check_fluids.py) | 1,528 water and 1,032 R134a settings | Interpolated heat, work and efficiency or COP stay within regression thresholds against direct CoolProp calculations. |
 
 The [Joule Box](joule-box.md#how-it-is-checked) has a page of its own and other checks: 130 JavaScript tests,
@@ -57,7 +58,7 @@ The [parameter table](rust.md#model-rows) gives units and input order.
 | [Refrigeration](../tests/fluids.test.mjs) | 3 | 3 | Evaporator heat, signed net work and cooling COP from corner enthalpies |
 | [Vortex tube](../tests/vortex.test.mjs) | 3 | 5 | Outlet temperatures and cooling per kilogram supplied for an assumed separation |
 | [Entropy and microstates](../tests/microstates.test.mjs) | 2 | 3 | Split probability, combined entropy in kB, forward kBT/ε for A |
-| [Expansion and mixing](../tests/microstates.test.mjs) | 6 | 9 | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases. For [collisions and attraction](../tests/discs.test.mjs), the entropy that disc volume adds, the second virial coefficient and the energy of the bonds. Only JavaScript follows the particles |
+| [Expansion and mixing](../tests/microstates.test.mjs) | 6 | 9 | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases. For [collisions and attraction](../tests/discs.test.mjs), the entropy that disc volume adds, the second virial coefficient and the energy of the bonds. [Rust and JavaScript](../tests/motion.test.mjs) follow the particles and agree exactly |
 | [Boltzmann distribution](../tests/stat-distributions.test.mjs) | 2 | 3 | Partition function, mean level index, heat capacity in kB |
 | [Brownian motion](../tests/microstates.test.mjs) | 3 | 3 | Diffusivity (µm²/s), planar mean squared distance (µm²), RMS distance (µm) |
 | [Ising magnet](../tests/matter.test.mjs) | 2 | 3 | Flip cost in J units, Metropolis acceptance, bulk zero-field order |

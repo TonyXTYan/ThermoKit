@@ -134,11 +134,56 @@ the partition for about ten collisions a disc before $t=0$.
 
 Collisions slow the mixing. At fixed $\eta$ the mean free path falls as
 $1/\sqrt N$, so many small discs mix by diffusion. Every collision is followed,
-which limits the number to 5,000 discs, or 500 with attraction. Attraction
+which limits the number to 10,000 discs, or 1,000 with attraction. Attraction
 between points without volume is not offered, because nothing would stop them
 from collapsing together. A link to an interacting gas beyond the first window
 needs a checkpoint of every disc. Where that is too long for a link, the link
 opens at the end of the first window instead.
+
+### Computation
+
+Two jobs can take long: moving the particles and drawing a large number of
+them. **Computation** says who does each, and the line above it names what is at work.
+
+| Choice | Moves the particles | Draws more particles than fit as dots |
+|---|---|---|
+| **Auto** | Rust | WebGL 2 or Rust, whichever is quicker on this device |
+| **JavaScript** | JavaScript | JavaScript |
+| **Rust** | Rust | Rust |
+| **WebGL 2** | Rust | WebGL 2 |
+
+The [Rust module](../rust/motion/) is WebAssembly with SIMD inside the page. It
+uses the same operations in the same order as the JavaScript, and only ones with
+a single correct rounding, so both give the same bits. A link or a replay does
+not depend on the choice, and changing it keeps the run. Without WebAssembly
+the lab uses JavaScript. WebGL 2 only draws. It works in single precision, so
+the counts and the entropy never come from it. Discs are not drawn with it.
+
+Auto uses Rust for the picture below 50,000 particles. Above that it times
+both once for each size of gas.
+
+These times are from a cloud machine without a graphics card, an Intel Xeon at
+2.3 GHz with Node 22 and Chromium, on 2 January 2027. They are in milliseconds.
+
+| Free particles | Count, JavaScript | Count, Rust | Picture, JavaScript | Picture, Rust | Picture, WebGL 2 in software |
+|---:|---:|---:|---:|---:|---:|
+| 10,000 | 0.14 | 0.01 | 3.3 | 2.1 | 3.8 |
+| 100,000 | 1.14 | 0.07 | 7.4 | 5.2 | 17.8 |
+| 1,000,000 | 12 | 1.11 | 24.5 | 17.0 | 152 |
+
+| Discs | Attraction | Start | One crossing, JavaScript | One crossing, Rust |
+|---:|---|---|---:|---:|
+| 80 | Off | Two gases | 3.7 | 1.1 |
+| 1,000 | Off | Two gases | 88 | 50 |
+| 10,000 | Off | Two gases | 2,931 | 1,743 |
+| 500 | 1 kT | Vacuum, left 20% | 958 | 545 |
+| 1,000 | 1 kT | Vacuum, left 20% | 2,885 | 1,677 |
+
+In the page, a million free particles ran at 15 frames a second in JavaScript
+and at 30, the most that the page draws, in Rust. WebGL 2 has not been timed on
+a real graphics card. `node tools/bench-mixing.mjs` repeats the first and last
+tables, and `python3 tests/mixing-gpu.py --bench --hardware` times the pictures
+on a card.
 
 ## Brownian motion · `#brownian`
 
@@ -183,9 +228,12 @@ and predicted spread still use the original release. See the
   for diffusion and suspended particles.
 - The formulas for discs are [calculation 27](rust.md#model-rows) in SymPy, Rust
   and the Wolfram Language. [Lean](../lean/ThermoKit/Discs.lean) checks the
-  collision rule and the algebra. Only JavaScript follows the particles.
+  collision rule and the algebra. [Rust and JavaScript](#computation) both
+  follow the particles.
 - Run `node --test tests/discs.test.mjs` for energy, overlaps, the collision
   rate, the equation of state, cooling and exact replay of interacting gases.
+- Run `node --test tests/motion.test.mjs` to compare Rust with JavaScript, and
+  `python3 tests/mixing-gpu.py` to compare WebGL 2 with both.
 - Run `node --test tests/microstates.test.mjs` for enumeration, moments,
   conservation, Monte Carlo sampling, Gibbs limits, projection, units,
   Gaussian statistics and reproducible playback checks.

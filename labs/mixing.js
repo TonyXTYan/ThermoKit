@@ -1,5 +1,5 @@
 import { define, range, choice } from "./kit/define.js";
-import { expansion, mixingEntropy } from "../js/mixing.js";
+import { expansion, mixingEntropy, places } from "../js/mixing.js";
 import { axes, timeAxis } from "./stat-axes.js";
 import { symbol, most } from "./cloud.js";
 import { ink, soft, hot, cold, label, stroke, round } from "./space.js";
@@ -13,9 +13,9 @@ const hundredths = v => v.toLocaleString("en-GB",{minimumFractionDigits:2,maximu
 const signed = v => (v<-.005 ? "−":v>.005 ? "+":"")+hundredths(Math.abs(v));
 const warmth = v => (v<-.0005 ? "−":v>.0005 ? "+":"")+Math.abs(100*v).toFixed(1)+"%";
 // Following each collision takes far longer than free flight.
-const ceiling = p => p.collide!=="on" ? 1e6 : p.attract>0 ? 500 : 5000;
+const ceiling = p => p.collide!=="on" ? 1e6 : p.attract>0 ? 1000 : 10000;
 
-function stage({t,x,u,v,radius,mode,na,nb,la,lb,count,canvas}) {
+function stage({t,x,start,u,v,radius,mode,na,nb,la,lb,count,canvas}) {
   const cut = round(33+444*x), left = la+lb, distinct = mode==="distinct";
   const wall = "M33 45H477V267H33Z";
   const partition = stroke("M"+cut+" 45V267",t ? soft:ink,t ? 1.5:4,"none",t ? 'stroke-dasharray="6 5"':"")
@@ -23,6 +23,7 @@ function stage({t,x,u,v,radius,mode,na,nb,la,lb,count,canvas}) {
   // The count is determined by the centre of a point particle. Clip
   // enlarged symbols at walls instead of shifting the centres inwards.
   const bounds = t ? [[33,477]] : [[33,cut],[cut,477]];
+  if (!(canvas && count>most)) ({u,v} = places({t,start,na,u,v}));
   const at = i => [33+444*u[i],round(45+222*v[i])];
   const span = i => t ? [0,count] : i ? [na,count] : [0,na];
   const paint = (from,to,colour) => {
@@ -90,9 +91,11 @@ export const mixing = define({
     collide:choice("Particle collisions",[["off","Off · points"],["on","On · discs"]],"off"),
     attract:range("Attraction",[0,1,.1],0,{text:v=>v ? v.toFixed(1)+" kT":"Off",off:p=>p.collide!=="on",
       hint:p=>p.collide==="on" ? "Depth of the well around each disc":"Needs collisions, or points would clump together"}),
+    compute:choice("Computation",[["auto","Auto"],["js","JavaScript"],["rust","Rust"],["gpu","WebGL 2"]],"auto"),
   },
   // The closed box is half of the comparison, so wait for Play.
   waits:true,
+  computed:(frame,drawn)=>"Computation · "+frame.engine+" moves"+(drawn ? ", "+drawn+" draws":""),
   clock:{end:duration,step:.02,pace:()=>.36,unit:"crossings"},
   simulate:expansion,
   plots:["entropy","occupancy"],plotLabels:["Entropy","Occupancy"],stageLabel:"Box",

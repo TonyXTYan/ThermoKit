@@ -4,6 +4,7 @@ import { defaults } from "../labs/kit/define.js";
 import { randomFrom, Run } from "../labs/kit/run.js";
 import { brownian } from "../labs/brownian.js";
 import { mixing } from "../labs/mixing.js";
+import { places } from "../js/mixing.js";
 
 const simulate = (lab,random=randomFrom(39),params={}) => lab.simulate({...defaults(lab),...params},{random});
 const close = (a,b,tol=1e-9) => assert.ok(Math.abs(a-b)<tol,a+" vs "+b);
@@ -45,7 +46,7 @@ test("mixing retains the original ballistic trajectories and entropy reference",
   let i = 0;
   const box = simulate(mixing,()=>draws[i++%4]);
   box.advance(10_000_000.04);
-  const {t,count,na,u,v,la,lb,trace,change,ds} = box.frame();
+  const {t,count,la,lb,na,trace,change,ds} = box.frame(), {u,v} = places(box.frame());
   assert.equal(i,count*4);
   assert.equal(trace.length,301);
   assert.equal(trace.at(-1).t,t);

@@ -1,0 +1,17 @@
+[package]
+name = "motion"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "The particles of the mixing lab, for WebAssembly with SIMD128"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+lto = true
+opt-level = 3
+codegen-units = 1
+panic = "abort"
+strip = true

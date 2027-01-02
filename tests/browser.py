@@ -300,7 +300,7 @@ def check_statistics(browser, mobile=False):
             assert page.is_visible("#cloud") and "2,000" in page.inner_text("#readings")
             activate('#stat-collide button[value="on"]')
             page.fill("#stat-attract","0.5")
-            assert page.input_value("#stat-count") == "500" and page.is_hidden("#cloud")
+            assert page.input_value("#stat-count") == "1000" and "Rust moves" in page.inner_text("#stat-compute-label")
             page.emulate_media(reduced_motion="reduce")
             assert "0.00 kB" in page.inner_text("#energy")
         elif name == "lattice":

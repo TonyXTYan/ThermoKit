@@ -1,3 +1,4 @@
+import { flight } from "./flight.js";
 import { discs, diameter, excess, filled } from "./discs.js";
 
 // Thermodynamic entropy difference in kB, ideal gas in an insulated rigid
@@ -15,31 +16,35 @@ export function mixingEntropy(mode,n,x) {
 // Two gases of equal discs at equal density gain nothing extra by mixing.
 export const volumeGain = (mode,n,x,eta=filled) => mode==="vacuum" ? n*(excess(eta/x)-excess(eta)) : 0;
 
-const bounce = x => 1-Math.abs(x-2*Math.floor(x/2)-1);
+// Rust moves the particles unless JavaScript is asked for. Both give the same bits.
+const engine = compute => compute==="js" ? "js" : "rust";
 
 // Straight paths and elastic bounces in a two-dimensional rectangular box.
 // Time is measured in box widths travelled at the one-axis thermal speed.
 // Initial Cartesian velocities are independent unit normal variates.
 // With `collide` on, the particles are hard discs and `attract` is the depth of
 // a well around each, in units of kB times the initial temperature.
-export function expansion({mode,count,left,collide="off",attract=0},{random}) {
+export function expansion({mode,count,left,collide="off",attract=0,compute="auto"},{random}) {
   const rate = 50, intervals = 6*rate;
   const tick = t => Math.floor(t*rate+Math.max(1e-8,Number.EPSILON*t*rate));
   const x = Math.round(count*left/100)/count;
   const na = mode==="vacuum" ? count : Math.round(x*count), nb = count-na;
   const ds = mixingEntropy(mode,count,x);
-  const gas = collide==="on" ? discs({count,na,cut:x,well:attract},random) : undefined;
-  const size = gas ? 0 : count;
-  const u0 = new Float64Array(size), v0 = new Float64Array(size), du = new Float64Array(size), dv = new Float64Array(size);
-  for (let i=0;i<size;i++) {
-    const speed = Math.sqrt(-2*Math.log1p(-random())), angle = 2*Math.PI*random();
-    u0[i] = i<na ? random()*x : x+random()*(1-x);
-    v0[i] = random();
-    du[i] = speed*Math.cos(angle);
-    dv[i] = 2*speed*Math.sin(angle);
+  const interacting = collide==="on";
+  let start, gas;
+  if (interacting) gas = discs({count,na,cut:x,well:attract},random,engine(compute));
+  else {
+    const [u0,v0,du,dv] = Array.from({length:4},()=>new Float64Array(count));
+    for (let i=0;i<count;i++) {
+      const speed = Math.sqrt(-2*Math.log1p(-random())), angle = 2*Math.PI*random();
+      u0[i] = i<na ? random()*x : x+random()*(1-x);
+      v0[i] = random();
+      du[i] = speed*Math.cos(angle);
+      dv[i] = 2*speed*Math.sin(angle);
+    }
+    start = {u0,v0,du,dv};
+    gas = flight(start,na,engine(compute));
   }
-  const along = gas ? gas.u : (i,t) => bounce(u0[i]+t*du[i]);
-  const across = gas ? gas.v : (i,t) => bounce(v0[i]+t*dv[i]);
   // A coarse partition only sees how many of each species occupy each side.
   // Stirling's leading entropy reduces to minus a sum of binary divergences
   // from uniform density. Combining counts first erases artificial labels.
@@ -47,13 +52,12 @@ export function expansion({mode,count,left,collide="off",attract=0},{random}) {
     if (!l && !r) return 0;
     return (l ? l*Math.log(l/((l+r)*x)) : 0) + (r ? r*Math.log(r/((l+r)*(1-x))) : 0);
   }
-  function measure(t,u) {
-    let la = 0, lb = 0;
-    if (t===0) la = na;
-    else if (u) for (let i=0;i<count;i++) { if (u[i]<x) i<na ? la++ : lb++; }
-    else for (let i=0;i<count;i++) if (along(i,t)<x) i<na ? la++ : lb++;
+  let last;
+  function measure(t) {
+    if (last?.t===t) return last;
+    const [la,lb] = t===0 ? [na,0] : gas.left(t,x);
     const gap = mode==="same" ? deficit(la+lb,count-la-lb) : deficit(la,na-la)+deficit(lb,nb-lb);
-    return {t,la,lb,change:t===0 ? 0 : ds-gap};
+    return last = {t,la,lb,change:t===0 ? 0 : ds-gap};
   }
   const trace = [measure(0)];
   return {
@@ -63,19 +67,25 @@ export function expansion({mode,count,left,collide="off",attract=0},{random}) {
       if (!(by>0 && Number.isSafeInteger(end))) return;
       // The initial velocities give the exact positions at any time.
       for (let n=Math.max(tick(this.t)+1,end-intervals);n<=end;n++) {
-        gas?.run(n/rate);
+        gas.run?.(n/rate);
         trace.push(measure(n/rate));
       }
       if (trace.length>intervals+1) trace.splice(0,trace.length-intervals-1);
       this.t = Math.abs(t-end/rate)<1e-10 ? end/rate : t;
-      gas?.run(this.t);
+      gas.run?.(this.t);
+    },
+    set(next,keys) {
+      if (keys.some(k=>k!=="compute")) return false;
+      gas.use(engine(next.compute),this.t);
+      return true;
     },
     save() {
-      return {t:this.t,...gas?.save()};
+      return {t:this.t,...gas.save?.()};
     },
     load(data) {
       if (!Number.isFinite(data?.t) || data.t<0 || !Number.isSafeInteger(tick(data.t))) return false;
-      if (gas && !gas.load(data,data.t)) return false;
+      if (interacting && !gas.load(data,data.t)) return false;
+      last = undefined;
       this.t = data.t;
       trace.length = 0;
       trace.push(measure(tick(data.t)/rate));
@@ -83,11 +93,16 @@ export function expansion({mode,count,left,collide="off",attract=0},{random}) {
     },
     frame() {
       const {t} = this;
-      const u = new Float64Array(count), v = new Float64Array(count);
-      for (let i=0;i<count;i++) { u[i] = along(i,t); v[i] = across(i,t); }
-      // The first na particles began on the left.
-      return {mode,x,count,na,nb,ds,u,v,diameter:gas ? diameter(count) : 0,warming:gas ? gas.warming : 0,
-        extra:gas ? volumeGain(mode,count,x) : 0,trace:[...trace],...measure(t,u)};
+      // The first na particles began on the left. Places are worked out only
+      // where they are needed, which for a large free gas is never.
+      return {mode,x,count,na,nb,ds,start,...(interacting && gas.places(t)),engine:gas.engine,
+        diameter:interacting ? diameter(count) : 0,warming:interacting ? gas.warming : 0,
+        extra:interacting ? volumeGain(mode,count,x) : 0,trace:[...trace],...measure(t)};
     },
   };
+}
+
+/** Where every particle of a frame is, from 0 to 1 along the box and up it. */
+export function places(f) {
+  return f.u ? {u:f.u,v:f.v} : flight(f.start,f.na).places(f.t);
 }

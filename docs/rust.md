@@ -4,7 +4,8 @@ The [Rust library](../rust/src/lib.rs) computes a selection of physical
 quantities in every lab. The native library, command-line program and
 WebAssembly module share the same Rust code. The browser labs continue to
 run in JavaScript, apart from the [Joule Box](joule-box.md#speed), whose slow loops are in
-[a crate of their own](../rust/joule/src/lib.rs). The Rust implementation can check results independently
+[a crate of their own](../rust/joule/src/lib.rs), and [Mixing](microstates.md#computation), whose
+particles are in [another](../rust/motion/src/lib.rs). The Rust implementation can check results independently
 of the page and supplies no animation, controls or plotting code.
 
 The [batch examples](examples.md) use separate selectors from the gallery IDs
