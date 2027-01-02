@@ -109,7 +109,7 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 #pace { flex:0 0 234px; height:36px }
 #pace button { flex:0 0 auto; padding:0 6px; min-height:36px }
 .control>.with-button { align-items:center; gap:12px }
-.with-button button { min-height:30px; padding:0 12px; font-size:13px }
+.with-button button { flex:0 0 104px; min-height:30px; padding:0 6px; font-size:13px; white-space:nowrap }
 .choices button { flex:1 1 auto; padding:0 8px }
 :is(.choices,#pace) button { min-width:0; font-size:13px }
 .choices button:not(:first-child,:last-child),#pace button:not(:first-child) { border-radius:0 }
@@ -568,3 +568,4 @@ dl>div:has(.switch) { position:relative }
   #kick-hint::after { left:40px }
   .camera-controls:has(#kicker:not([hidden])) #projection button { padding-inline:9px; font-size:13px }
 }
+[data-large-text=true] .with-button button { flex-basis:132px }
