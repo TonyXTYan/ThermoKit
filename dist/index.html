@@ -11777,7 +11777,7 @@ function heatFlow(params, { random }) {
   const unit = small && n.map((n,i) => n*R*kelvin/box.count[i]);
   const first = T0.map((T,i) => n[i]*energy(keys[i],T,dims)), spins = keys.some(isSpins);
   const s = { U:[...first], Ut:thermometer.C*thermometer.start, q:0, taken:0, made:0, hand:[0,0], gone:0, pulsed:0, real:0, way:[0,0],
-    joined:params.joined==="on", link:params.link, probe:params.probe, seen:[null,null], since:null, changed:false };
+    joined:params.joined==="on", link:params.link, probe:params.probe, seen:[null,null], since:null, met:null, changed:false };
   const bodies = keys.map((key,i) => ({ key, n:n[i], T:T0[i] }));
   const step = stepper(bodies,dims);
   const lapse = () => small ? 1 : links[s.link].lapse;
@@ -11826,11 +11826,10 @@ function heatFlow(params, { random }) {
   // so that anyone gets the same numbers.
   const copy = a => ({ ...a, U:[...a.U], hand:[...a.hand], way:[...a.way], seen:[...a.seen], mark:a.mark && [...a.mark] });
   let base;
-  const hold = t => { base = { t, s:copy(s), T:[...T], at:small ? box.temperature(0) : 0 }; };
+  const hold = t => { base = { t, s:copy(s), T:[...T] }; };
   function go(to) {
     const by = to-base.t;
     if (!(by>0)) return;
-    const { way:_, ...was } = base.s;
     if (small) {
       box.run(Math.round(to/box.step),k => {
         if (k%24) return;
@@ -11849,8 +11848,7 @@ function heatFlow(params, { random }) {
           for (const v of box.speeds(i)) { const b = Math.floor(v*metre/1000/tall*bins); if (b<bins) speeds[i][b]++; }
         }
       });
-      s.q = was.q+(base.at-box.temperature(0))*n[0]*dims/2*R;
-      s.real = was.real+by;
+      s.real = base.s.real+by;
     } else {
       Object.assign(s,copy(base.s));
       T = [...base.T];
@@ -11873,13 +11871,14 @@ function heatFlow(params, { random }) {
   note(0);
   // Nothing happens before a visitor does something, so the clock starts with that.
   function begin(sim) {
-    if (s.joined || s.probe!=="off" || s.changed || !(sim.t>0)) return;
+    if (s.joined || s.probe!=="off" || s.changed || !(sim.t>0)) return false;
     if (small) { box.zero(); s.changed = true; }
     Object.assign(s,{ real:0, q:0 });
     sim.t = tick = 0;
     for (const one of some) one?.at.fill(-1);
     note(0);
     trace = [sample()];
+    return true;
   }
   return {
     t:0, end:Infinity,
@@ -11905,6 +11904,9 @@ function heatFlow(params, { random }) {
       if (changed.some(k => !["joined","link","probe","show"].includes(k))) return false;
       if (next.joined==="on" || next.probe!=="off") begin(this);
       hidden = next.show==="hidden";
+      // Which was hotter when they were joined, as 1/T, which also orders spins that are hotter than any gas.
+      // Two that began at one temperature count as even if only the thermometer came in between.
+      if (next.joined==="on" && !s.joined) s.met = { a:1/T[0], b:1/T[1], even:T0[0]===T0[1] && !s.pulsed && s.hand.every(q => q===0) };
       s.joined = next.joined==="on";
       s.link = next.link;
       s.probe = next.probe;
@@ -11916,10 +11918,11 @@ function heatFlow(params, { random }) {
       return true;
     },
     /** Hold a tool to a body for `dt` seconds on the screen, or to the atoms `who` if they are simulated.
-     *  `pulse` flips all spins of a side instead. Returns whether that did anything. */
+     *  `pulse` flips all spins of a side instead. Returns whether anything is different now: a tool that
+     *  misses every atom has still used up chances, and may have started the clock. */
     touch({ tool, side, who, dt, pulse }) {
       if (pulse!==undefined ? !isSpins(keys[pulse]) : small ? !who?.length : !(side===0 || side===1)) return false;
-      begin(this);
+      const began = begin(this);
       const got = [0,0];
       if (pulse!==undefined) {
         got[pulse] = n[pulse]*R*substances[keys[pulse]].gap-2*s.U[pulse];
@@ -11962,7 +11965,7 @@ function heatFlow(params, { random }) {
       trace[trace.length-1] = { ...sample(), t:trace.at(-1).t };
       look();
       note(this.t);
-      return got.some(Boolean);
+      return began || !!small || got.some(Boolean);
     },
     keep() { return s.changed ? { ...this.save(true) } : undefined; },
     revive(data) {
@@ -11984,7 +11987,7 @@ function heatFlow(params, { random }) {
       if (!per.every((u,i) => u>=low[i] && u<=high[i]) && !small) return false;
       if (!Object.hasOwn(links,d.link) || !["a","b","off"].includes(d.probe)) return false;
       if (small && (!pair(data.mean) || !box.load(data.box))) return false;
-      Object.assign(s,copy({ ...d, seen:[0,1].map(i => Number.isFinite(d.seen[i]) ? d.seen[i] : null), joined:!!d.joined, changed:!!d.changed, gone:d.gone>0 ? d.gone : 0, pulsed:Number.isFinite(d.pulsed) ? d.pulsed : 0 }));
+      Object.assign(s,copy({ ...d, seen:[0,1].map(i => Number.isFinite(d.seen[i]) ? d.seen[i] : null), joined:!!d.joined, changed:!!d.changed, gone:d.gone>0 ? d.gone : 0, met:[d.met?.a,d.met?.b].every(Number.isFinite) ? { a:d.met.a, b:d.met.b, even:!!d.met.even } : null, pulsed:Number.isFinite(d.pulsed) ? d.pulsed : 0 }));
       if (small) {
         mean = [...data.mean];
         if (data.speeds) speeds = data.speeds.map(a => Float64Array.from(a));
@@ -12007,15 +12010,16 @@ function heatFlow(params, { random }) {
     },
     frame() {
       const side = i => {
-        const now = read(i), key = keys[i], d = s.U[i]-first[i];
-        return { key, n:n[i], T:now, U:small ? n[i]*energy(key,now,dims) : s.U[i], gained:d, dS:n[i]*(entropy(key,now,dims)-entropy(key,T0[i],dims)), start:T0[i], seen:s.seen[i], hand:s.hand[i], ...(small && { speeds:speeds[i] }), ...(some[i] && { spins:{ down:Uint8Array.from(some[i].down), at:Float64Array.from(some[i].at) } }) };
+        // With atoms all numbers come from the smoothed temperature, so that they add up.
+        const now = read(i), key = keys[i], U = small ? n[i]*energy(key,now,dims) : s.U[i];
+        return { key, n:n[i], T:now, U, gained:U-first[i], dS:n[i]*(entropy(key,now,dims)-entropy(key,T0[i],dims)), start:T0[i], seen:s.seen[i], hand:s.hand[i], ...(small && { speeds:speeds[i] }), ...(some[i] && { spins:{ down:Uint8Array.from(some[i].down), at:Float64Array.from(some[i].at) } }) };
       };
       const a = side(0), b = side(1), G = s.joined ? conductance(s.link) : 0, reading = s.Ut/thermometer.C;
       // The bodies that touch settle at one temperature. What stands alone stays as it is.
       const list = [{ key:keys[0], n:n[0], U:s.U[0] },{ key:keys[1], n:n[1], U:s.U[1] }];
       const at = small || s.probe==="off" ? undefined : reading;
       const eq = !s.joined ? undefined : small ? box.level : common(list,dims,at);
-      return { t:this.t, real:s.real, lapse:lapse(), dims, small, a, b, joined:s.joined, link:s.link, G, q:s.q, taken:s.taken, made:s.made, changed:s.changed, since:s.since,
+      return { t:this.t, real:s.real, lapse:lapse(), dims, small, a, b, joined:s.joined, link:s.link, G, q:small ? s.hand[0]-a.gained : s.q, met:s.met ?? { a:1/T0[0], b:1/T0[1], even:T0[0]===T0[1] }, taken:s.taken, made:s.made, changed:s.changed, since:s.since,
         spins, gone:s.gone, pulsed:s.pulsed, flow:small ? undefined : G && flowOf(G,a.T,b.T,spins), eq, still:s.joined && !small && (spins ? Math.abs(1/a.T-1/b.T)<5e-7 : Math.abs(a.T-b.T)<.05), probe:{ at:small ? "off" : s.probe, T:reading }, way:[...s.way], mark:[...s.mark], Us:[...s.U], trace:[...trace],
         ...(small && { places:box.places(), count:box.count, total:box.energy*unit[0], lone:{ ...lone, ones } }), };
     },
@@ -12876,11 +12880,15 @@ const spell = s => s<100 ? short(s)+" s" : s<7200 ? short(s/60)+" min" : short(s
 
 // What a visitor thinks will happen, before the link goes in.
 const guesses = { ab:"A warms B", none:"Nothing flows", ba:"B warms A" };
-const truth = f => Math.abs(f.a.start-f.b.start)<.5 ? "none" : f.a.start>f.b.start ? "ab" : "ba";
+// They count as equal within half a kelvin at 300 K. The hotter one has the smaller 1/T.
+const truth = ({ a, b }) => Math.abs(a-b)<.5*((a+b)/2)**2 ? "none" : a<b ? "ab" : "ba";
 const verdict = f => {
   const { guess } = f.params;
   if (!Object.hasOwn(guesses,guess)) return "";
-  return (guess===truth(f) ? "Right. " : "Not this time. ")+({ ab:"A was hotter, so heat flows to B", none:"Both had one temperature, so nothing flows", ba:"B was hotter, so heat flows to A" })[truth(f)];
+  const found = truth(f.met);
+  // The thermometer takes a little heat, so two equal bodies are no longer quite equal.
+  if (guess==="none" && found!=="none" && f.met.even) return "Right. Equal, but for what the thermometer took";
+  return (guess===found ? "Right. " : "Not this time. ")+({ ab:"A was hotter, so heat flows to B", none:"Both had one temperature, so nothing flows", ba:"B was hotter, so heat flows to A" })[found];
 };
 function caption(f) {
   const { joined, small:tiny, params } = f;
@@ -18211,10 +18219,10 @@ function mount(demo, el, values, box, themes) {
     if (closed) return;
     const previous = options, t = previous ? run.t : start(demo);
     options = settings(demo, next);
-    // Slide settings specify the bath from sweep zero. Only the live
-    // gallery retains an evolved grid when the bath is changed.
+    // Slide settings hold from time zero. Only the live gallery retains an
+    // evolved grid when the bath is changed, or two bodies when they are joined.
     const outcome = run.set(options.params);
-    if (demo.name==="lattice" && outcome==="kept") run.reset();
+    if (["lattice","temperature"].includes(demo.name) && outcome==="kept") run.reset();
     run.seek(options.time ?? t);
     if (options.time !== null) seconds = 0;
     render();

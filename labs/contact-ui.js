@@ -16,11 +16,15 @@ export const spell = s => s<100 ? short(s)+" s" : s<7200 ? short(s/60)+" min" : 
 
 // What a visitor thinks will happen, before the link goes in.
 export const guesses = { ab:"A warms B", none:"Nothing flows", ba:"B warms A" };
-const truth = f => Math.abs(f.a.start-f.b.start)<.5 ? "none" : f.a.start>f.b.start ? "ab" : "ba";
+// They count as equal within half a kelvin at 300 K. The hotter one has the smaller 1/T.
+const truth = ({ a, b }) => Math.abs(a-b)<.5*((a+b)/2)**2 ? "none" : a<b ? "ab" : "ba";
 export const verdict = f => {
   const { guess } = f.params;
   if (!Object.hasOwn(guesses,guess)) return "";
-  return (guess===truth(f) ? "Right. " : "Not this time. ")+({ ab:"A was hotter, so heat flows to B", none:"Both had one temperature, so nothing flows", ba:"B was hotter, so heat flows to A" })[truth(f)];
+  const found = truth(f.met);
+  // The thermometer takes a little heat, so two equal bodies are no longer quite equal.
+  if (guess==="none" && found!=="none" && f.met.even) return "Right. Equal, but for what the thermometer took";
+  return (guess===found ? "Right. " : "Not this time. ")+({ ab:"A was hotter, so heat flows to B", none:"Both had one temperature, so nothing flows", ba:"B was hotter, so heat flows to A" })[found];
 };
 function caption(f) {
   const { joined, small:tiny, params } = f;

@@ -52,10 +52,11 @@ test("hidden temperatures are told by nothing but the thermometer", () => {
     run.set(demo.act("probe-b")); run.advance(9);
     const moves = demo.moves(frame(run)).map(m => m[0]);
     assert.deepEqual(moves,["guess-ab","guess-none","guess-ba"]);
-    const right = a.T>b.T ? "ab" : a.T<b.T ? "ba" : "none";
+    // The thermometer took a little heat from two equal bodies, so a guess at that little flow is right as well.
+    const now = frame(run), right = [a.T===b.T ? "none" : "",now.a.T>now.b.T+.5 ? "ab" : now.a.T<now.b.T-.5 ? "ba" : "none"];
     for (const guess of ["ab","none","ba"]) {
       run.set(demo.act("guess-"+guess));
-      assert.equal(/^Right\./.test(demo.info(frame(run),"time").caption),guess===right,guess);
+      assert.equal(/^Right\./.test(demo.info(frame(run),"time").caption),right.includes(guess),guess);
     }
     run.set(demo.act("reveal"));
     assert.equal(run.params.ta,a.start); assert.equal(run.params.tb,b.start);
@@ -143,4 +144,34 @@ test("every setting in the panel says what it does", () => {
     if (spec.when && !spec.when(at({}).params)) continue;
     for (const value of spec.options?.map(o => o[0]) ?? [spec.value]) assert.ok(heatHelp[key]?.(at({ [key]:value }).params).length>30,key);
   }
+});
+
+test("a guess is judged by the temperatures when the link goes in", () => {
+  for (const how of ["law","atoms"]) for (let seed=1;seed<8;seed++) {
+    const run = galleryRun(demo,{ show:"hidden", ma:"helium", mb:"helium", how },{ seed }), says = guess => {
+      run.set(demo.act("guess-"+guess));
+      const { caption } = demo.info(frame(run),"time");
+      run.set(demo.act("apart"));
+      return caption;
+    };
+    const who = [...Array(200).keys()].filter(i => i>=run.frame.count?.[0] && i<run.frame.count[0]+run.frame.count[1]);
+    for (let k=0;k<1500;k++) run.recording.touch({ tool:"torch", dt:.1, ...(how==="atoms" ? { who } : { side:1 }) });
+    run.seek(run.t);
+    assert.ok(run.frame.b.T>run.frame.a.T+20);
+    assert.match(says("ba"),/^Right. B was hotter/);
+    assert.match(says("ab"),/^Not this time. B was hotter/);
+    // What came after the link went in changes nothing.
+    run.set(demo.act("guess-ba"));
+    for (let k=0;k<1500;k++) run.recording.touch({ tool:"ice", dt:.1, ...(how==="atoms" ? { who } : { side:1 }) });
+    run.seek(run.t);
+    assert.match(demo.info(frame(run),"time").caption,/^Right. B was hotter/);
+    run.close();
+  }
+  // Spins below zero kelvin are the hotter ones.
+  const run = at({ ma:"helium", mb:"magnets" });
+  run.recording.touch({ pulse:1 });
+  run.seek(run.t);
+  run.set({ ...demo.act("guess-ba") });
+  assert.match(demo.info(frame(run),"time").caption,/^Right. B was hotter/);
+  run.close();
 });

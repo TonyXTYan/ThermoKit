@@ -159,3 +159,21 @@ test("a link retains fractional motion right before checkpoint eviction",()=>{
     run.close();
   }
 });
+
+test("a tool that misses every atom leaves no old future behind",()=>{
+  const demo = experiments.find(d=>d.name==="temperature");
+  for (let seed=1;seed<9;seed++) {
+    const run = newRun(demo,{how:"atoms",joined:"off"},{seed});
+    run.advance(3);
+    // One atom is rarely struck in so short a time.
+    run.recording.touch({tool:"torch",who:[0],dt:.001});
+    run.seek(run.t);
+    assert.equal(run.t,0);
+    assert.equal(run.recording.head,0);
+    run.advance(2);
+    const then = state(run.frame);
+    run.seek(.5); run.seek(2);
+    assert.deepEqual(state(run.frame),then);
+    run.close();
+  }
+});

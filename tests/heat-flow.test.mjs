@@ -258,3 +258,15 @@ for (const dims of [2,3]) test(`${dims}D atoms keep their energy and pass heat f
   assert.equal(box.places().length,dims*(90+wallAtoms(dims)));
   for (const side of [0,1]) for (let i=0;i<box.count[side];i++) { const x = box.places()[dims*(side ? 30+i : i)]; assert.ok(side ? x>.9 && x<2.05 : x>-.05 && x<1.1); }
 });
+
+test("the energies of the moving atoms, their changes and the heat out of A add up", () => {
+  const s = sim({ how:"atoms", joined:"off" }), before = s.frame();
+  s.touch({ tool:"torch", who:[...Array(20).keys()], dt:.5 });
+  s.set({ ...start, how:"atoms", joined:"on" },["joined"]);
+  for (let k=0;k<20;k++) {
+    s.advance(.35);
+    const f = s.frame();
+    for (const side of ["a","b"]) near(f[side].U-before[side].U,f[side].gained,1e-6);
+    near(f.q,f.a.hand-f.a.gained,1e-6);
+  }
+});

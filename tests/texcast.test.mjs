@@ -220,6 +220,17 @@ test("flow keys follow their components when viewed from behind", () => {
   }
 });
 
+test("a temperature slide with a changed link matches its still in both directions", () => {
+  const component = player()["thermokit-temperature"], el = {}, plain = svg => svg.replace(/thermo-(\d+|temperature)-/g,"");
+  const initial = { time:5, joined:"on" };
+  const mounted = component.mount(el,initial,box);
+  for (const next of [{ ...initial, joined:"off" },{ ...initial, link:"steel", time:9 },{ ...initial, link:"glass" },initial]) {
+    mounted.update(next);
+    assert.equal(plain(el.innerHTML),plain(component.svg(next,box)));
+  }
+  mounted.destroy();
+});
+
 test("a lattice slide with a changed bath matches its still in both directions", () => {
   const component = player()["thermokit-lattice"], el = {};
   const initial = {size:16,start:"slab",time:12,temp:.48,mu:-2};
