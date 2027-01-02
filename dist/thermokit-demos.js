@@ -7035,14 +7035,14 @@ function axis(max, count) {
   return { ticks, max: ticks.at(-1) };
 }
 
-function pressureAxis({ path, locus, limits, hand, both }) {
+function pressureAxis({ path, locus, limits, hand, both, kept }) {
   // Dragging the piston should not rescale the diagram. For an isochore,
   // the temperature controls span several decades, so fit the actual stroke.
   const moving = locus && path.kinds[0] !== "isochoric";
   // By hand there is no telling how far the path goes, but its goal is known.
   // A loop has only its start, so leave as much room above it again.
   const states = moving ? limits.map(locus) : hand ? [...path.states, ...(both[0]?.states ?? [{ P: 1.9 * hand.start.P }]), ...(hand.otherWay?.path.states ?? [])] : path.states;
-  return axis(Math.max(...states.map(s => s.P)) * 1.04, 6);
+  return axis(Math.max(...states.map(s => s.P), ...(kept?.states ?? []).map(s => s.P)) * 1.04, 6);
 }
 
 const pressureMax = frame => pressureAxis(frame).max;
@@ -7050,7 +7050,8 @@ const pressureText = p => p < 1 ? p.toPrecision(2) : p.toFixed(p < 10 ? 2 : p < 
 
 // Keep a small reservoir difference visible. Moving the T origin leaves
 // the signed area of a closed T–S loop unchanged because ∮ dS = 0.
-function temperatureAxis({ states }) {
+function temperatureAxis({ states }, kept) {
+  if (kept) states = states.concat(kept.states);
   const hot = Math.max(...states.map(s => s.T));
   const cold = Math.min(...states.map(s => s.T));
   const gap = hot - cold;
@@ -7064,7 +7065,7 @@ function temperatureAxis({ states }) {
 
 // The same function draws the live diagram and the exported vector image.
 function chart(frame, ts = false) {
-  const { path: route, other, gas, locus, limits, t, hand, both } = frame;
+  const { path: route, other, gas, locus, limits, t, hand, both, kept } = frame;
   const a = route.states[0];
   const { name, unit, pressure, pUnit } = units(a.dim);
   // A path by hand can have four steps too, and it does not close.
@@ -7075,9 +7076,12 @@ function chart(frame, ts = false) {
     (Math.log(s.T / a.T) / (route.gamma - 1) + Math.log(s.V / a.V))) : s => entropyChange(a, s);
   const u = ts ? entropy : route.cycle ? s => 1000 * s.V : s => s.V;
   const v = ts ? s => s.T : s => s.P;
-  const bound = locus ? 36 : Math.max(...route.states.map(u), ...(hand ? both[0]?.states.map(u) ?? [handRoom[1]] : []), ...(hand?.leaky ? [handRoom[1]] : []));
+  const ghost = kept ? kept.kinds.flatMap((_, i) => sample(kept.at, i, i + 1)) : [];
+  // A gas with another equation of state has its own start for the entropy.
+  const since = ts && !route.cycle ? s => entropyChange(kept.states[0], s) : u;
+  const bound = locus ? 36 : Math.max(...route.states.map(u), ...ghost.map(since), ...(hand ? both[0]?.states.map(u) ?? [handRoom[1]] : []), ...(hand?.leaky ? [handRoom[1]] : []));
   const horizontal = axis(bound * 1.06, 7);
-  const vertical = ts ? temperatureAxis(route) : pressureAxis(frame);
+  const vertical = ts ? temperatureAxis(route, kept) : pressureAxis(frame);
   const left = vertical.max >= 10000 ? 91 : 74, right = 489, top = 17, base = 262;
   const x = w => left + (right - left) * w / horizontal.max;
   const bottom = vertical.ticks[0];
@@ -7145,6 +7149,7 @@ function chart(frame, ts = false) {
       if (spared) picture += `<g class="spared">${curve(stretch(spared.path, 0, 1), "var(--soft)", 'stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round"')}</g>`;
       if (hand) picture += `<g class="goal"><circle cx="${x(hand.goal.V)}" cy="${y(hand.goal.P)}" r="11" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="${hand.there ? "none" : "5 4"}"/></g>`;
     }
+    if (kept) picture += `<g class="kept-curve">${path(ghost.map(s => [x(since(s)).toFixed(2), y(v(s)).toFixed(2)]), 'fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-dasharray="8 6" opacity=".6"')}</g>`;
     for (const [i, leg] of legs.entries()) {
       const colour = cycle && route.kinds[i] === "adiabatic" ? "var(--soft)"
         : cycle && (route.cycle ? i === 3 : leg[0].T < a.T) ? "var(--blue)" : ink;
@@ -8575,11 +8580,13 @@ const text = (x,y,s,anchor="middle") => `<text x="${x}" y="${y}" text-anchor="${
 const round = v => Number(v.toFixed(2));
 const cache = new WeakMap();
 
-function axes(path, timing) {
+function axes(path, timing, kept) {
   const samples = Array.from({length:721}, (_,i) => path.at(i/180));
   samples.splice(540,0,path.at(3-1e-9));
   const bottom = timing ? 185 : axis;
-  const peak = Math.max(...samples.map(s => s.P))/100;
+  const ghost = kept ? Array.from({length:721}, (_,i) => kept.at(i/180)) : [];
+  if (kept) ghost.splice(540,0,kept.at(3-1e-9));
+  const peak = Math.max(...samples.concat(ghost).map(s => s.P))/100;
   const step = [1,2,5,10,20,25,40,50,100].find(n => 4*n>=peak*1.03);
   const X = deg => round(left+(right-left)*deg/720);
   const x = s => timing ? X(s.deg) : round(left+(right-left)*s.V/path.full);
@@ -8611,14 +8618,14 @@ function axes(path, timing) {
       ${timing ? text(left-8,240,"Lift","end")+text(X(255),237,"Inlet")+text(X(462),237,"Exhaust") : ""}
     </g>${band}
     <path d="M${left} ${top}V${bottom}H${right}M${left} ${axis}H${right}" stroke="var(--edge)" fill="none"/>
-    <g fill="none" stroke-width="3" stroke-linejoin="round">${curves}</g>`;
-  return {svg,x,y,liftY};
+    <g fill="none" stroke-width="3" stroke-linejoin="round">${kept ? `<path class="kept-curve" d="M${ghost.slice(timing ? 0 : 180,timing ? 722 : 542).map(s => x(s)+" "+y(s.P)).join("L")}${timing ? "" : "Z"}" stroke="${ink}" stroke-width="2.2" stroke-dasharray="8 6" opacity=".6"/>` : ""}${curves}</g>`;
+  return {svg,x,y,liftY,kept};
 }
 
-function fourStrokePlot({path,gas},plot) {
+function fourStrokePlot({path,gas,kept},plot) {
   const timing = plot!=="pv";
   if (!cache.has(path)) cache.set(path,{});
-  const {svg,x,y,liftY} = cache.get(path)[plot] ??= axes(path,timing);
+  const held = cache.get(path), {svg,x,y,liftY} = held[plot]?.kept===kept && held[plot] || (held[plot] = axes(path,timing,kept));
   const X = x(gas), Y = y(gas.P);
   const label = path.diesel ? "Injection" : "Spark";
   return `<g class="four-stroke-plot">
@@ -11192,7 +11199,7 @@ function arrow(points) {
   return `<path transform="translate(${x} ${y}) rotate(${angle})" d="M-6 -6L7 0L-6 6Z" fill="currentColor"/>`;
 }
 
-function diagram(path, plot, last, overlay) {
+function diagram(path, plot, last, overlay, kept) {
   const whole = last ? Array.from({length:73}, (_, i) => last.at(i/18)) : [];
   const ts = plot === "ts", ph = plot === "ph";
   const horizontal = ts ? s => s.s : ph ? s => s.h : s => s.v;
@@ -11207,7 +11214,8 @@ function diagram(path, plot, last, overlay) {
   // The cycle of the textbook between the same walls and the same volumes.
   const book = overlay ? textbook(path.ideal ? {...path, vMin:path.ideal.vMin, vMax:path.ideal.vMax} : path) : null;
   const way = Array.from({length:49}, (_, i) => path.vMin+(path.vMax-path.vMin)*i/48), perfect = book ? [...way.map(v => ({ v, P:book.P(path.hot,v) })),...way.toReversed().map(v => ({ v, P:book.P(path.cold,v) }))] : [];
-  const all = legs.flat().concat(path.dome ?? [],ideal,path.ideal ? whole : [],perfect);
+  const ghost = kept ? Array.from({length:kept.kinds.length*64+1}, (_, i) => kept.at(i/64)) : [];
+  const all = legs.flat().concat(path.dome ?? [],ideal,path.ideal ? whole : [],perfect,ghost);
   const x = axis(all.map(horizontal), left, right);
   const y = axis(all.map(vertical), base, top, ph);
   const point = state => [x.position(horizontal(state)), y.position(vertical(state))];
@@ -11226,7 +11234,8 @@ function diagram(path, plot, last, overlay) {
     <path d="M${left} ${top}V${base}H${right}" stroke="var(--edge)" fill="none"/>
     ${path.dome ? `<path class="saturation" d="M${path.dome.map(point).join("L")}" stroke="var(--soft)" opacity=".8" stroke-dasharray="5 4" stroke-width="2" fill="none"/>` : ""}
     ${book ? `<path class="perfect-cycle" d="M${perfect.map(point).join("L")}Z" stroke="var(--trace-electric)" stroke-width="2" stroke-linejoin="round" fill="var(--trace-electric)" fill-opacity=".1"/>` : ""}
-    ${path.ideal ? `<path class="ideal-loop" d="M${ideal.map(point).join("L")}Z" stroke="var(--soft)" opacity=".75" stroke-dasharray="3 5" stroke-width="1.8" fill="none"/>` : ""}`;
+    ${path.ideal ? `<path class="ideal-loop" d="M${ideal.map(point).join("L")}Z" stroke="var(--soft)" opacity=".75" stroke-dasharray="3 5" stroke-width="1.8" fill="none"/>` : ""}
+    ${kept ? `<path class="kept-curve" d="M${ghost.map(point).join("L")}" stroke="var(--ink)" opacity=".6" stroke-dasharray="8 6" stroke-width="2.2" stroke-linejoin="round" fill="none"/>` : ""}`;
   const strokes = legs.map(leg => {
     const q = cranked(path.drive) ? leg.at(-1).v - leg[0].v : leg.at(-1).Q - leg[0].Q;
     const colour = Math.abs(q) < 1e-9 ? "var(--soft)" : q > 0 ? "var(--accent)" : "var(--blue)";
@@ -11239,14 +11248,14 @@ function diagram(path, plot, last, overlay) {
     return `<circle cx="${px}" cy="${py}" r="4.2" fill="var(--paper)" stroke="var(--soft)" stroke-width="2"/>`;
   }).join("");
   const reading = state => `${symbol} = ${fmt(horizontal(state))} ${unit}`;
-  return { grid, point, strokes, corners, reading, ts };
+  return { grid, point, strokes, corners, reading, ts, kept };
 }
 
-function processPlot({ path, gas, leg, t, whole, trace, stood, overlay, during }, plot) {
+function processPlot({ path, gas, leg, t, whole, trace, stood, overlay, during, kept }, plot) {
   if (!plots.has(path)) plots.set(path, new Map());
   const cache = plots.get(path);
   const key = plot === "pv" && overlay ? "pv+" : plot;
-  if (!cache.has(key)) cache.set(key, diagram(path, plot, whole, key !== plot));
+  if (!cache.has(key) || cache.get(key).kept !== kept) cache.set(key, diagram(path, plot, whole, key !== plot, kept));
   const { grid, point, strokes, corners, reading, ts } = cache.get(key);
   // Once the engine stands, its old curves fade and the marker stays where it stopped.
   // `stood` says for how many seconds. The picture may be drawn anew in the meantime.
@@ -11448,20 +11457,24 @@ function energyPlot({ path, gas, leg, t, whole, trace, stood, during, potential:
 // against its entropy. It has the whole height, since Lost work shows where these go.
 const upright = { ...energies, t:["Temperature","T","Temperature"] }, floor = 254, sheets = new WeakMap();
 const valueOf = { f:"f", u:"u", h:"h", g:"g", t:"T" };
-function sheet(path, which) {
+function sheet(path, which, other) {
   const key = valueOf[which], { energy, entropy } = counted(path), at = t => { const it = energiesOf(path.at(t),path,t); return [it.s,it[key]]; };
   const apart = path.cycle==="vortex", fine = path.kinds[0]==="intake" ? 180 : 64, legs = apart ? [] : path.kinds.map((_,i) => Array.from({length:fine+1},(_,j) => at(i+j/fine)));
   const points = apart ? Object.entries(outletsOf(path)).map(([name,it]) => [name,[it.s,which==="t" ? path[name] : it[key]]]) : [];
   // The tables have no volume close to the critical point, which U and F need.
   const needs = key==="u" || key==="f", full = path.dome ?? [], known = s => !needs || s.v!==undefined, place = s => { const it = energiesOf(s,path); return [it.s,it[key]]; };
   const gap = full.findIndex(s => !known(s)), sides = gap<0 ? [full] : [full.slice(0,gap),full.slice(gap).filter(known)], domes = sides.map(side => side.map(place)), dome = domes.flat();
-  const all = [...legs.flat(),...points.map(([,p]) => p),...dome];
+  // The run that is kept to compare with, on the same axes.
+  const then = t => { const it = energiesOf(other.at(t),other,t); return [it.s,it[key]]; };
+  const ghost = !other ? [] : apart ? Object.entries(outletsOf(other)).map(([name,it]) => [it.s,which==="t" ? other[name] : it[key]]) : Array.from({length:4*fine+1},(_,i) => then(i/fine));
+  const all = [...legs.flat(),...points.map(([,p]) => p),...dome,...ghost];
   const x = axis(all.map(p => p[0]),left,right), y = axis(all.map(p => p[1]),floor,top), point = ([s,e]) => [x.position(s),y.position(e)];
   const grid = `<g stroke="var(--grid)" fill="none">${x.ticks.map(([px]) => `<path d="M${px} ${top}V${floor}"/>`).join("")}${y.ticks.map(([py]) => `<path d="M${left} ${py}H${right}"/>`).join("")}</g>
     <g font-size="15" fill="currentColor">${x.ticks.map(([px,n]) => text(px,floor+18,minus(String(n)))).join("")}${y.ticks.map(([py,n]) => text(left-9,py+5,minus(String(n)),"end")).join("")}</g>
     <g font-size="17" fill="${ink}">${text((left+right)/2,floor+42,`Entropy S (${entropy})`)}<g transform="translate(14 ${(top+floor)/2}) rotate(-90)">${text(0,0,`${upright[which][1]} (${which==="t" ? "K" : energy})`)}</g></g>
     <path d="M${left} ${top}V${floor}H${right}" stroke="var(--edge)" fill="none"/>
-    ${dome.length ? `<path class="saturation" d="${domes.map(side => "M"+side.map(point).join("L")).join("")}" stroke="${soft}" opacity=".8" stroke-dasharray="5 4" stroke-width="2" fill="none"/>` : ""}`;
+    ${dome.length ? `<path class="saturation" d="${domes.map(side => "M"+side.map(point).join("L")).join("")}" stroke="${soft}" opacity=".8" stroke-dasharray="5 4" stroke-width="2" fill="none"/>` : ""}
+    ${!other ? "" : apart ? ghost.map(point).map(([px,py]) => `<circle class="kept-curve" cx="${px}" cy="${py}" r="6" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="3 2.5" opacity=".7"/>`).join("") : `<path class="kept-curve" d="M${ghost.map(point).join("L")}" stroke="var(--ink)" opacity=".6" stroke-dasharray="8 6" stroke-width="2.2" stroke-linejoin="round" fill="none"/>`}`;
   const strokes = legs.map((leg,i) => {
     const heat = part => { const s = path.at(Math.min(4,i+part)); return path.cycle==="staged-combustion" ? s.released : s.Q; }, drawn = leg.map(point);
     const tone = (a,b) => { const q = heat(Math.min(b,1-1e-9))-heat(a); return Math.abs(q)<1e-6*Math.max(1,Math.abs(path.heat ?? path.Qhot ?? 1)) ? soft : q>0 ? warm : cool; };
@@ -11470,16 +11483,16 @@ function sheet(path, which) {
     for (let j=1;j<=fine;j++) { const next = j<fine ? tone(j/fine,(j+1)/fine) : ""; if (next!==colour) { runs += `<path d="M${drawn.slice(from,j+1).join("L")}" stroke="${colour}" stroke-linejoin="round" fill="none"/>`; from = j; colour = next; } }
     return `<g class="process-leg" color="${tone(0,1)}">${runs}${arrow(drawn)}</g>`;
   });
-  return { grid, point, strokes, points };
+  return { grid, point, strokes, points, other };
 }
 
-function statePlot({ path, gas, leg, t, still }, which = "f") {
+function statePlot({ path, gas, leg, t, still, kept:other }, which = "f") {
   const { energy, entropy } = counted(path), unit = which==="t" ? "K" : energy, key = valueOf[which];
   const show = (x,digits) => minus(x.toFixed(digits)), small = Math.max(...[0,1,2,3].map(i => Math.abs(energiesOf(path.at(i),path,i).s)))<10;
   noteTable(() => ({ columns:["position",`S (${entropy})`,"T (K)",...Object.values(energies).map(([,letter]) => `${letter} (${energy})`)],
     rows:Array.from({length:161},(_,i) => { const it = energiesOf(path.at(i/40),path,i/40); return [i/40,it.s,it.T,...Object.keys(energies).map(name => it[name])]; }) }));
   if (!sheets.has(path)) sheets.set(path,{});
-  const kept = sheets.get(path), { grid, point, strokes, points } = kept[which] ??= sheet(path,which);
+  const kept = sheets.get(path), { grid, point, strokes, points } = kept[which]?.other===other && kept[which] || (kept[which] = sheet(path,which,other));
   const at = still ?? t, now = energiesOf(still===undefined ? gas : path.at(still),path,at), [x,y] = point([now.s,now[key]]), on = still===undefined ? leg : Math.max(0,Math.ceil(still)-1);
   const reading = `<g fill="${ink}" font-size="18" font-weight="500">${text(12,20,`${upright[which][1]} = ${show(now[key],1)} ${unit}`,"start")}${text(right,20,`S = ${show(now.s,small ? 3 : 1)} ${entropy}`,"end")}</g>`;
   if (points.length) {
@@ -11751,8 +11764,9 @@ const round = x => Number(x.toFixed(2)), show = (x,digits = 1) => (Math.abs(x)<.
 const text = (x,y,value,anchor = "middle",more = "") => `<text x="${x}" y="${y}" text-anchor="${anchor}" ${more}>${value}</text>`;
 const start = 14, end = 496, top = 74, thick = 96, columns = [110,212,314,416], foot = 226;
 
-function lostPlot({ path, leg, t, still, heating }) {
-  const it = lostWork(path,{ heating }), [given,all] = it.given, [got,out] = it.got, size = x => all>1e-9 ? thick*Math.max(0,x)/all : 0;
+function lostPlot({ path, leg, t, still, heating, kept, keptHeating }) {
+  // What a kept run lost stands under what this one loses.
+  const then = kept ? lostWork(kept,{ heating:keptHeating }) : null, it = lostWork(path,{ heating }), [given,all] = it.given, [got,out] = it.got, size = x => all>1e-9 ? thick*Math.max(0,x)/all : 0;
   const share = x => all>1e-9 ? Math.round(100*x/all)+"%" : "0%", on = still ?? (t<4 ? leg : -1);
   noteTable(() => ({ columns:["step",`Work lost (${it.unit})`,`Entropy made (${it.unit}/K)`],
     rows:[[given,all,""],...it.parts.map(({ name, lost, kept }) => [name,lost,kept ? 0 : lost/it.T0]),[got,out,""]] }));
@@ -11763,7 +11777,7 @@ function lostPlot({ path, leg, t, still, heating }) {
     low -= w;
     const bend = 14, a = round(x-w/2), b = round(x+w/2);
     const body = w>.3 ? `<path class="lost-part" d="M${round(a-bend)} ${round(low)}H${round(b-2)}Q${b} ${round(low)} ${b} ${round(low+bend)}V${foot-9}L${x} ${foot}L${a} ${foot-9}V${round(under+bend)}Q${a} ${round(under)} ${round(a-bend)} ${round(under)}Z" fill="${colour}" fill-opacity="${active ? .95 : .6}"/>` : "";
-    return { body, words:`<g font-weight="${active ? 600 : 400}">${text(x,foot+20,name,"middle",`font-size="15" fill="${active ? ink : "currentColor"}"`)}${text(x,foot+40,show(lost),"middle",`font-size="17" fill="${w>.3 ? colour : soft}"`)}${text(x,foot+58,share(lost),"middle",`font-size="14" fill="${soft}"`)}</g>` };
+    return { body, words:`<g font-weight="${active ? 600 : 400}">${text(x,foot+20,name,"middle",`font-size="15" fill="${active ? ink : "currentColor"}"`)}${text(x,foot+40,show(lost),"middle",`font-size="17" fill="${w>.3 ? colour : soft}"`)}${text(x,foot+58,then ? "was "+show(then.parts[i].lost) : share(lost),"middle",`font-size="14" fill="${soft}"${then ? ' class="kept-curve"' : ""}`)}</g>` };
   });
   // The upper edge is straight, and the lower edge has a step at each loss.
   let y = top+thick, edge = `M${start} ${top}H${end-12}L${end} ${round(top+size(out)/2)}L${end-12} ${round(top+size(out))}`;
@@ -11771,7 +11785,7 @@ function lostPlot({ path, leg, t, still, heating }) {
   for (const [x,before,after] of steps.reverse()) edge += `H${x}${before===after ? "" : `V${before}`}`;
   const band = all>1e-9 ? `<path class="work-band" d="${edge}H${start}Z" fill="${warm}" fill-opacity=".85"/>` : text(255,top+50,"Nothing goes in, and nothing is lost","middle",`font-size="17" fill="${soft}"`);
   return `<g fill="currentColor"><g font-size="17" font-weight="500" fill="${ink}">${text(start,22,given,"start")}${text(end,22,got,"end")}</g>
-    <g font-size="19" font-weight="600" fill="${ink}">${text(start,46,`${show(all)} ${it.unit}`,"start")}${text(end,46,`${show(out)} ${it.unit} · ${share(out)}`,"end")}</g>
+    <g font-size="19" font-weight="600" fill="${ink}">${text(start,46,`${show(all)} ${it.unit}`,"start")}${text(end,46,`${show(out)} ${it.unit} · ${share(out)}`,"end")}</g>${then ? `<g class="kept-curve" font-size="14" fill="${soft}">${text(start,65,`was ${show(then.given[1])}`,"start")}${text(end,65,`was ${show(then.got[1])} · ${then.given[1]>1e-9 ? Math.round(100*then.got[1]/then.given[1]) : 0}%`,"end")}</g>` : ""}
     ${band}${falls.map(f => f.body).join("")}${falls.map(f => f.words).join("")}
     ${text(start,306,`Lost ${show(it.lost)} ${it.unit} = ${show(it.T0,0)} K × ${(it.unit==="J" || it.made>=10 ? it.made : it.made).toFixed(3)} ${it.unit==="J" ? "J/K" : "kJ/(kg·K)"} of new entropy`,"start",`font-size="15" fill="${soft}"`)}</g>`;
 }
@@ -11797,7 +11811,7 @@ const heating = params => params?.task==="heating";
 
 /** The plots of a lab, with the shared ones drawn here and the others by the lab itself. */
 const withEnergies = (lab, own) => lab==="stirling" ? own : (frame, plot) => !sharedPlot(lab,plot) ? own(frame,plot)
-  : plot==="lost" ? lostPlot({ ...frame, still:still(lab)===undefined ? undefined : 1, heating:heating(frame.params) })
+  : plot==="lost" ? lostPlot({ ...frame, still:still(lab)===undefined ? undefined : 1, heating:heating(frame.params), keptHeating:heating(frame.keptParams) })
   : statePlot({ ...frame, still:still(lab) }, plot==="ts" ? "t" : frame.potential ?? "f");
 
 const fixed = (x, digits = 1) => (Number(x.toFixed(digits)) || 0).toFixed(digits).replace("-","−"), signed = x => x<0 ? "("+fixed(x)+")" : fixed(x);

@@ -629,17 +629,21 @@ dl>div:has(.switch) { position:relative }
 #challenge dl>div { display:flex; gap:8px; padding:0; border:0 }
 .control.given { opacity:.45 }
 
-#records { margin-top:22px }
-#records>div { display:flex; align-items:baseline; justify-content:space-between }
-#records>div span { color:var(--soft); font-size:14px }
-#records ul { list-style:none; margin:10px 0; padding:0; display:grid; gap:8px }
-#records li { display:grid; grid-template-columns:20px 1fr; font-size:13px; line-height:1.35; color:var(--soft) }
-#records li::before { content:"☆"; grid-row:span 2 }
-#records li.done::before { content:"★"; color:var(--accent) }
-#records li b { font-weight:600 }
-#records li.done b { color:var(--ink) }
-#records li span { grid-column:2 }
-#records button { min-height:30px; padding:0 12px; font-size:13px }
+#keep-choice { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:4px 12px; font-size:13px; color:var(--soft) }
+#keep-choice[hidden] { display:none }
+#keep-choice button { min-height:28px; padding:0 10px; font-size:13px }
+#keep-choice b { color:var(--ink); font-weight:600 }
+.records { margin-top:22px }
+.records>div { display:flex; align-items:baseline; justify-content:space-between }
+.records>div span { color:var(--soft); font-size:14px }
+.records ul { list-style:none; margin:10px 0; padding:0; display:grid; gap:8px }
+.records li { display:grid; grid-template-columns:20px 1fr; font-size:13px; line-height:1.35; color:var(--soft) }
+.records li::before { content:"☆"; grid-row:span 2 }
+.records li.done::before { content:"★"; color:var(--accent) }
+.records li b { font-weight:600 }
+.records li.done b { color:var(--ink) }
+.records li span { grid-column:2 }
+.records button { min-height:30px; padding:0 12px; font-size:13px }
 
 /* The first law: one colour each for work and for the energy that stays. Slides and
    cards take the same ones from labs/energy-bands.js. */

@@ -218,6 +218,7 @@
       <div id="plot">
         <svg id="chart" viewBox="0 0 510 314" role="img"></svg>
         <div id="legend"></div>
+        <div id="keep-choice" hidden><button id="keep-curve" type="button" title="Leave this curve on the plot while you change the settings"></button><span role="status"></span></div>
         <div id="potential-choice" hidden><div id="potential" role="group" aria-label="Which energy"></div></div>
         <div id="across-choice" hidden><label>Across <select id="across"></select></label><button id="swap-axes" type="button" title="Swap the axes" aria-label="Swap the axes">⇄</button><label>Up <select id="upward"></select></label></div>
       </div>
@@ -315,7 +316,12 @@
       </section>
     </div>
     <div id="compare"></div>
-    <section id="records" aria-label="Achievements" hidden>
+    <section id="goals" class="records" aria-label="Goals" hidden>
+      <div><h2>Goals</h2><span></span></div>
+      <ul></ul>
+      <button type="button">Clear these</button>
+    </section>
+    <section id="records" class="records" aria-label="Achievements" hidden>
       <div><h2>Achievements</h2><span></span></div>
       <dl></dl>
       <ul></ul>
