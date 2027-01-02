@@ -1,6 +1,6 @@
 # Energy, entropy and lost work in the engine labs
 
-The engine, jet and rocket labs share two plots. [`labs/energy-ui.js`](../labs/energy-ui.js)
+The engine, jet and rocket labs share two plots, a way to compare two runs, and goals. [`labs/energy-ui.js`](../labs/energy-ui.js)
 says which lab has which, and [`js/energies.js`](../js/energies.js) and
 [`js/lost-work.js`](../js/lost-work.js) work out the numbers.
 
@@ -42,5 +42,23 @@ outside. The band starts as what goes in, and every step takes its loss.
   hot as its condenser.
 - **Carnot** loses nothing. Its band is the work that the heat can do between its two
   reservoirs.
+
+## Keep a curve
+
+**Keep this curve** leaves the present run on the plot, dashed, while the settings change. Both
+share their axes. A shared link carries it along, as `keep=`.
+
+## Goals and knock
+
+Each engine lab has three goals, which the page remembers on this device only. None is met
+at the first settings, and [the tests](../tests/goals.test.mjs) find settings that reach each.
+
+The petrol goals ask for no knock: the last of the charge must not light by itself before the
+flame gets there. [`js/knock.js`](../js/knock.js) adds up time over ignition delay along the
+pressure of the cycle, as J. C. Livengood and P. C. Wu did (*Symp. Combust.* **5**, 347, 1955).
+The delay is that of A. W. Douglas and P. Eyzat (SAE 780080, 1978), for 98 octane at 3000 rpm
+and a charge with γ = 1.33. It is an estimate beside the cycle and changes nothing in it.
+
+## What is left out
 
 Pressure losses, friction and heat through the walls count only where a lab's model has them.
