@@ -1196,6 +1196,8 @@ with sync_playwright() as playwright:
         assert "F =" in page.text_content("#chart")
         page.click('#potential [value="h"]')
         assert "H =" in page.text_content("#chart")
+        # The equation and the readings go with the plot in every lab, Carnot too.
+        assert "Flow work" in page.inner_text("#readings") and "PV" in page.text_content("#equation").replace(" ", "")
     # A kept curve stays while a setting changes, and goes when it is let go.
     page.goto(address + "#engines?plot=pv&play=off&t=1.4")
     page.wait_for_selector("#keep-curve")
