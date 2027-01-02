@@ -13,7 +13,7 @@ with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path=shutil.which("chromium"))
     p=new(b,1440,900)
     def go(h): p.goto("about:blank"); p.goto(A+"#"+h); p.wait_for_timeout(500)
-    def shot(n,full=False,pg=None): (pg or p).screenshot(path=out/(n+".png"),full_page=full)
+    def shot(n,full=False,pg=None): (pg or p).screenshot(path=out/(n+".jpg"),full_page=full,type="jpeg",quality=55)
     go("first-law?t=1.6"); shot("d1",True)
     go("first-law?t=2&plot=energy&theme=light&depth=3d"); 
     box=p.locator("#chart").bounding_box(); p.mouse.move(box["x"]+box["width"]*.5,box["y"]+box["height"]*.5); p.wait_for_timeout(200); shot("d2")
@@ -50,3 +50,10 @@ with sync_playwright() as pw:
     print("phone width",q.evaluate("document.body.scrollWidth"),file=log)
     b.close()
 log.close(); print(open(out/"log.txt").read())
+
+import base64
+for f in sorted(out.glob("*.jpg")):
+    d=base64.b64encode(f.read_bytes()).decode()
+    print("@@BEGIN",f.name)
+    for i in range(0,len(d),4000): print("@@"+d[i:i+4000])
+    print("@@END")
