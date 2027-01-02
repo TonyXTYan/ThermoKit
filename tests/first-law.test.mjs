@@ -294,6 +294,16 @@ test("a stroke between leaking walls plays back in its own time", () => {
   hand.seek(0);
   for (let i = 0; i < 100; i++) hand.advance(hand.pace * .05);
   assert.ok(Math.abs(hand.seconds - 5) < 1e-9 && Math.abs(hand.gas.V - 12 * Math.SQRT2) < 1e-9, "five seconds in");
+  // A picture can run over the end of a step. What is left of it belongs to the next one.
+  for (const picture of [.001, .032, .08, .3]) {
+    const mixed = new ByHand(start, start, { loop: true });
+    mixed.open("w18@0.2,w20@0,w20@0.05,w24@10,v20,d24");
+    mixed.seek(0);
+    let passed = 0;
+    while (passed + picture < 10.2) { mixed.play(picture); passed += picture; assert.ok(Math.abs(mixed.seconds - passed) < 1e-9, `${picture} ${passed}`); }
+    for (; mixed.t < mixed.end; passed += picture) mixed.play(picture);
+    assert.ok(passed >= 14.25 - 1e-6 && passed < 14.25 + 2 * picture, "then three seconds for the piston and one for the load");
+  }
 });
 
 test("the plot names the two extremes of a stroke: the adiabat from its start and the isotherm of the room", () => {

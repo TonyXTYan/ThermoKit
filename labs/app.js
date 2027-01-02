@@ -2177,7 +2177,10 @@ function tick(now) {
           gone = live.loose ? 0 : live.path.at(live.t).rpm/15*passed*open;
         } else if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, passed, loop && demo.name === "stirling"));
         else if (loop && demo.name === "stirling") run.seek((run.t + run.pace * passed) % run.end);
-        else run.advance(run.pace * passed);
+        else if (run.frame.hand) {
+          run.frame.hand.play(passed);
+          run.seek(run.t);
+        } else run.advance(run.pace * passed);
         if (!live) gone = ((run.t-previous+4) % 4)*open;
         moved = performance.now();
         if (run.t >= run.end && !live) {

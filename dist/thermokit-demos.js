@@ -6841,10 +6841,21 @@ class ByHand {
     const { hot, cold, Tmax, Tmin } = heats(this.path, this.t), { W } = this.gas;
     return { hot, cold, W, share: W > 0 && hot > 0 ? W / hot : null, limit: hot > 0 && cold > 0 ? 1 - Tmin / Tmax : null };
   }
-  /** How fast the steps play back: the time of a stroke between leaking walls is its own. */
-  get pace() {
+  // How long the step at t takes to play back: a stroke between leaking walls has its own time.
+  get #length() {
     const [code, , seconds] = this.steps[Math.min(this.end - 1, Math.floor(this.t))] ?? [];
-    return code === "w" ? 1 / Math.max(0.15, seconds) : code === "d" ? 1 : 1 / 3;
+    return code === "w" ? seconds : code === "d" ? 1 : 3;
+  }
+  /** How fast the step that is shown plays back, in steps a second. */
+  get pace() { return 1 / Math.max(1e-3, this.#length); }
+  /** Plays back for some seconds. Each step takes its own time, also within one picture. */
+  play(seconds) {
+    while (seconds > 0 && this.t < this.end) {
+      const next = Math.floor(this.t) + 1, length = this.#length, left = (next - this.t) * length;
+      if (seconds < left) return this.seek(this.t + seconds / length);
+      this.seek(next);
+      seconds -= left;
+    }
   }
   /** Where the last stroke between leaking walls began, for the curves that it lies between. */
   get stroke() {
