@@ -52,6 +52,7 @@ const plans = {
   "first-law": () => again("first-law", { pace: 0.4, end: 2, hold: 0.6 }),
   carnot: () => round("carnot"),
   engines: () => turning("engines"),
+  race: () => again("race", { pace: 0.62, end: 4, hold: 0.7 }),
   "four-stroke": () => round("four-stroke"),
   stirling: () => turning("stirling"),
   brayton: () => round("brayton"), ramjet: () => round("ramjet"), "staged-combustion": () => round("staged-combustion"),
