@@ -567,11 +567,15 @@ dl>div:has(.switch) { position:relative }
 /* Says how to start an engine that stands, right over its button. */
 #kicker { position:relative; display:inline-flex }
 #kicker[hidden],.line-end:has(+#kicker[hidden]) { display:none }
-#kick-hint { position:absolute; z-index:5; left:50%; bottom:calc(100% + 10px); transform:translateX(-50%); width:max-content; max-width:min(250px,74vw); display:flex; align-items:center; gap:6px; padding:8px 6px 8px 12px;
+#kick-hint,#heat-hint { position:absolute; z-index:5; left:50%; bottom:calc(100% + 10px); transform:translateX(-50%); width:max-content; max-width:min(250px,74vw); display:flex; align-items:center; gap:6px; padding:8px 6px 8px 12px;
   border-radius:8px; background:var(--accent); color:var(--paper); font-size:14px; font-weight:600; line-height:1.3; text-align:left; box-shadow:0 3px 14px rgb(0 0 0 / .35) }
-#kick-hint[hidden] { display:none }
-#kick-hint::after { content:""; position:absolute; top:100%; left:50%; margin-left:-7px; border:7px solid transparent; border-top-color:var(--accent); border-bottom:0 }
-#kick-hint button { min-height:28px; width:28px; padding:0; border:0; background:none; color:inherit; font-size:18px }
+#kick-hint[hidden],#heat-hint[hidden] { display:none }
+#kick-hint::after,#heat-hint::after { content:""; position:absolute; top:100%; left:50%; margin-left:-7px; border:7px solid transparent; border-top-color:var(--accent); border-bottom:0 }
+#kick-hint button,#heat-hint button { flex:none; min-height:28px; width:28px; padding:0; border:0; background:none; color:inherit; font-size:18px }
+/* Over Add heat, at the right edge of the settings. */
+.with-button:has(#heat-hint) { position:relative }
+#heat-hint { left:auto; right:0; bottom:calc(100% + 8px); transform:none; padding-block:2px }
+#heat-hint::after { left:auto; right:45px }
 [data-hold] { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; white-space:nowrap }
 [data-hold]:active { background:var(--accent); border-color:var(--accent); color:var(--paper) }
 @media(max-width:700px) {
@@ -11363,7 +11367,7 @@ const systems = [
     // What the lab's page shows when a link asks for nothing else: an engine that two
     // quick kicks start and one does not. A link with settings starts from the values
     // below, as older links and slides expect.
-    opens: { drive:"syringes", physics:"real", load:40, push:0 },
+    opens: { drive:"syringes", physics:"real", load:50, push:0, warm:340, hot:650 }, // slow enough to follow
     line: "Watch the regenerator store heat as the air cools, then return it on the next heating stroke.",
     phases: ["Expand", "Cool", "Compress", "Heat"], plots: ["pv", "ts", "strokes", "flywheel", "torque", "map"],
     calculate: params => ({gamma:gammaStirling, pancake:pancakeStirling, syringes:syringeStirling}[params.drive] ?? stirlingDrive)(params),
@@ -14758,7 +14762,7 @@ function controls() {
       `<input id="${key}" type="range" min="${p.min}" max="${p.max}" step="${p.step}">`;
     const held = { friction:["brake-on","Brake","Hold to press a pad on the wheel"], hotFilm:["flame-on","Add heat","Hold to heat the hot side further. Careful with glass"], coldFilm:["ice-on","Remove heat","Hold to chill the cold side further. Careful with glass"] }[key];
     const kick = key === "push" ? `<button id="kick" type="button" title="Flick the wheel. A heavy wheel gains less from it">Kick</button>`
-      : held && demo.name === "stirling" ? `<button id="${held[0]}" type="button" data-hold title="${held[2]}">${held[1]}</button>` : "";
+      : held && demo.name === "stirling" ? `<button id="${held[0]}" type="button" data-hold title="${held[2]}">${held[1]}</button>${held[0] === "flame-on" ? `<span id="heat-hint" role="status" hidden><span>Or hold this until it turns</span><button type="button" aria-label="Hide this hint">×</button></span>` : ""}` : "";
     return `<div class="control" id="${key}-control"${demo.name === "stirling" ? ` data-help="${key}"` : ""}><div><label for="${key}">${p.label}</label><output for="${key}"></output></div>${kick ? `<div class="with-button">${field}${kick}</div>` : field}</div>`;
   }).join("");
   if (!hasGas()) return sync();
@@ -15527,13 +15531,13 @@ function brokenParts() {
   const sides = ["hot","cold"].filter(side => broken.sides[side]), [hot,cold,both] = partNames[run.params.drive], { set } = broken.live.engine, name = sides.length>1 ? both : sides[0] === "hot" ? hot : cold;
   return { name, words:sides.length>1 ? `Both ${both} shattered, at ${set.hot} K and ${set.cold} K. Fit new ones.` : `The ${sides[0]} ${name} shattered at ${set[sides[0]]} K. Fit a new one, or break the other too.` };
 }
-let hinted = { key:"", words:"" }, unhinted = false;
+let hinted = { key:"", words:"" }, unhinted = false, heatUnhinted = false;
 function kickWords() {
   if (broken?.live === run.frame.live) return brokenParts().words;
   const p = run.params, key = JSON.stringify(p);
   if (hinted.key !== key) {
     const count = kicksNeeded(p,run.frame.live.ideal);
-    hinted = { key, words:count ? `Press Kick${["",""," twice, quickly"," three times, quickly"," four times, quickly"," five times, quickly"," six times, quickly"][count]}, or hold Add heat, to start the engine.`
+    hinted = { key, count, words:count ? `Press Kick${["",""," twice, quickly"," three times, quickly"," four times, quickly"," five times, quickly"," six times, quickly"][count]}, or hold Add heat, to start the engine.`
       : "It will not keep running like this. Try more heat or less load." };
   }
   return hinted.words;
@@ -15550,10 +15554,15 @@ function wheelButton() {
   const show = still && !unhinted && stood > .4 && !(kicked && performance.now()-kicked.at < 700) && performance.now()-moved > 400;
   if (show) { const words = kickWords(); if (hint.firstChild.textContent !== words) hint.firstChild.textContent = words; }
   if (hint.hidden === show) hint.hidden = !show;
-  if (still && !show && !unhinted) { clearTimeout(waiting); waiting = setTimeout(wheelButton,200); }
+  // Heat starts it too. Only an engine that has not moved yet says so.
+  const warm = $("#heat-hint"), fresh = still && !heatUnhinted && live.number===1 && !live.path.seconds && !live.heat.hot && !live.heat.cold && broken?.live !== live;
+  const tell = fresh && stood > .4 && performance.now()-moved > 400 && !!kickWords() && hinted.count>0;
+  if (warm && warm.hidden === tell) warm.hidden = !tell;
+  if (still && !show && !unhinted || fresh && !tell && hinted.count !== 0) { clearTimeout(waiting); waiting = setTimeout(wheelButton,200); }
 }
 let waiting = 0, moved = 0;
 $("#settings").addEventListener("input",() => { moved = performance.now(); });
+$("#controls").addEventListener("click",event => { if (event.target.closest("#heat-hint button")) { heatUnhinted = true; $("#heat-hint").hidden = true; } });
 $("#kick-hint button").onclick = () => { unhinted = true; $("#kick-hint").hidden = true; };
 $("#push-wheel").onclick = kickWheel;
 $("#stop-wheel").onclick = () => {

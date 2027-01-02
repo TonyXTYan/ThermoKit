@@ -391,7 +391,7 @@ function controls() {
       `<input id="${key}" type="range" min="${p.min}" max="${p.max}" step="${p.step}">`;
     const held = { friction:["brake-on","Brake","Hold to press a pad on the wheel"], hotFilm:["flame-on","Add heat","Hold to heat the hot side further. Careful with glass"], coldFilm:["ice-on","Remove heat","Hold to chill the cold side further. Careful with glass"] }[key];
     const kick = key === "push" ? `<button id="kick" type="button" title="Flick the wheel. A heavy wheel gains less from it">Kick</button>`
-      : held && demo.name === "stirling" ? `<button id="${held[0]}" type="button" data-hold title="${held[2]}">${held[1]}</button>` : "";
+      : held && demo.name === "stirling" ? `<button id="${held[0]}" type="button" data-hold title="${held[2]}">${held[1]}</button>${held[0] === "flame-on" ? `<span id="heat-hint" role="status" hidden><span>Or hold this until it turns</span><button type="button" aria-label="Hide this hint">×</button></span>` : ""}` : "";
     return `<div class="control" id="${key}-control"${demo.name === "stirling" ? ` data-help="${key}"` : ""}><div><label for="${key}">${p.label}</label><output for="${key}"></output></div>${kick ? `<div class="with-button">${field}${kick}</div>` : field}</div>`;
   }).join("");
   if (!hasGas()) return sync();
@@ -1160,13 +1160,13 @@ function brokenParts() {
   const sides = ["hot","cold"].filter(side => broken.sides[side]), [hot,cold,both] = partNames[run.params.drive], { set } = broken.live.engine, name = sides.length>1 ? both : sides[0] === "hot" ? hot : cold;
   return { name, words:sides.length>1 ? `Both ${both} shattered, at ${set.hot} K and ${set.cold} K. Fit new ones.` : `The ${sides[0]} ${name} shattered at ${set[sides[0]]} K. Fit a new one, or break the other too.` };
 }
-let hinted = { key:"", words:"" }, unhinted = false;
+let hinted = { key:"", words:"" }, unhinted = false, heatUnhinted = false;
 function kickWords() {
   if (broken?.live === run.frame.live) return brokenParts().words;
   const p = run.params, key = JSON.stringify(p);
   if (hinted.key !== key) {
     const count = kicksNeeded(p,run.frame.live.ideal);
-    hinted = { key, words:count ? `Press Kick${["",""," twice, quickly"," three times, quickly"," four times, quickly"," five times, quickly"," six times, quickly"][count]}, or hold Add heat, to start the engine.`
+    hinted = { key, count, words:count ? `Press Kick${["",""," twice, quickly"," three times, quickly"," four times, quickly"," five times, quickly"," six times, quickly"][count]}, or hold Add heat, to start the engine.`
       : "It will not keep running like this. Try more heat or less load." };
   }
   return hinted.words;
@@ -1183,10 +1183,15 @@ function wheelButton() {
   const show = still && !unhinted && stood > .4 && !(kicked && performance.now()-kicked.at < 700) && performance.now()-moved > 400;
   if (show) { const words = kickWords(); if (hint.firstChild.textContent !== words) hint.firstChild.textContent = words; }
   if (hint.hidden === show) hint.hidden = !show;
-  if (still && !show && !unhinted) { clearTimeout(waiting); waiting = setTimeout(wheelButton,200); }
+  // Heat starts it too. Only an engine that has not moved yet says so.
+  const warm = $("#heat-hint"), fresh = still && !heatUnhinted && live.number===1 && !live.path.seconds && !live.heat.hot && !live.heat.cold && broken?.live !== live;
+  const tell = fresh && stood > .4 && performance.now()-moved > 400 && !!kickWords() && hinted.count>0;
+  if (warm && warm.hidden === tell) warm.hidden = !tell;
+  if (still && !show && !unhinted || fresh && !tell && hinted.count !== 0) { clearTimeout(waiting); waiting = setTimeout(wheelButton,200); }
 }
 let waiting = 0, moved = 0;
 $("#settings").addEventListener("input",() => { moved = performance.now(); });
+$("#controls").addEventListener("click",event => { if (event.target.closest("#heat-hint button")) { heatUnhinted = true; $("#heat-hint").hidden = true; } });
 $("#kick-hint button").onclick = () => { unhinted = true; $("#kick-hint").hidden = true; };
 $("#push-wheel").onclick = kickWheel;
 $("#stop-wheel").onclick = () => {

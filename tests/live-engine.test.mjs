@@ -381,6 +381,16 @@ test("near standstill the energy balances, and an engine too slow to turn stands
   }
 });
 
+test("every engine opens at a speed that the eye can follow, and keeps it", () => {
+  for (const [drive,low,high] of [["syringes",150,200],["pancake",80,110],["gamma",220,280]]) {
+    const { live:engine } = new Run(lab,{...lab.opens,drive}).frame;
+    engine.kick();
+    engine.kick();
+    engine.settle();
+    assert.ok(!engine.stalled && engine.path.meanRpm>low && engine.path.meanRpm<high,`${drive} ${engine.path.meanRpm}`);
+  }
+});
+
 test("a kick is an impulse, so a heavy wheel gains less from it", () => {
   const key = { gamma:"inertia", pancake:"disc", syringes:"lid" };
   for (const drive of drives) {
@@ -397,7 +407,7 @@ test("a kick is an impulse, so a heavy wheel gains less from it", () => {
       close((e.frame().gas.rpm-before)*value,120*usual,1e-2);
     }
   }
-  const needs = lid => { const run = new Run(lab,{...lab.opens,lid}); return kicksNeeded(run.params,run.frame.live.ideal); };
+  const needs = lid => { const run = new Run(lab,{...lab.opens,load:40,lid}); return kicksNeeded(run.params,run.frame.live.ideal); };
   assert.deepEqual([4,6,12].map(needs),[1,2,2]);
 });
 
