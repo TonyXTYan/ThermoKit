@@ -11,12 +11,17 @@ import { read as unpack, write as pack } from "../../js/joule-file.js";
 import { LARGEST, POWERS, RUSHES, blow } from "./brush.js";
 import { Far } from "./far.js";
 import { chart, label, marker } from "./graph.js";
+import { GLOWS, graphics } from "./graphics.js";
 import { INKS, act } from "./hands.js";
+import { WHY, lightFor } from "./light.js";
 import { Log, table } from "./log.js";
 import { Pace } from "./pace.js";
 import { dressing, halo, paint, swatch } from "./draw.js";
 import { Steady } from "./steady.js";
 import { readings, stepped } from "./steps.js";
+import { tips } from "./tips.js";
+import { SETTING_WORDS, explain, inkLine } from "./words.js";
+import { acted } from "./works.js";
 import { worn } from "./worn.js";
 import { SQUARES, fresh, linked, settings, settled, sizes } from "./settings.js";
 
@@ -113,8 +118,8 @@ function shown() {
   soft = [2, 4, 8, 16].map((n) => new Sheet(box.w / n, box.h / n));
   backdrop = null;
   since = null;
-  panel.called(scene.title);
-  $("try").textContent = scene.try;
+  panel.called(run.opened ? "Your own box" : scene.title);
+  $("try").textContent = run.opened ? `From a file. It started as “${scene.title}”.` : scene.try;
   $("view").value = look;
   $("labels").value = set.labels ?? "";
   pace.anew(); lagging();
@@ -344,44 +349,67 @@ function behind(W, H, d) {
   it.skin?.paper(c, it, { width: w, height: h, left: -x / (100 * cm), low: -(h - y - bh) / (100 * cm), cell: 0.1, scale: 100 * cm, grid: look === "matter" });
   c.beginPath(); c.rect(0, 0, w, h); c.rect(x, y, bw, bh);
   c.globalAlpha = 0.28; c.fillStyle = it.shade; c.fill("evenodd"); c.globalAlpha = 1;
+  sheet.canvas.id = key; // the card looks here whether it is another one
   backdrop = { key, canvas: sheet.canvas };
   return backdrop.canvas;
 }
-function draw() {
-  const { box } = run, d = Math.min(devicePixelRatio || 1, 2), [w0, h0] = panel.size, W = Math.round(w0 * d), H = Math.round(h0 * d), it = theme();
-  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
-  const z = Math.min(w0 / box.w, h0 / box.h), X = (w0 - z * box.w) / 2, Y = (h0 - z * box.h) / 2;
-  place = { z, x: X, y: Y };
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalCompositeOperation = "source-over";
-  ctx.drawImage(behind(W, H, d), 0, 0);
+/** The squares and their glow on a canvas, with what lies behind them. */
+function squares(c, { W, H, d, left, top, wide, high, it }) {
+  const { box } = run, [w0, h0] = panel.size, bright = GLOWS[made.set.glow] * (light() ? 0.4 : 1);
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalCompositeOperation = "source-over";
+  c.drawImage(behind(W, H, d), 0, 0);
   const hot = paint(box, pixels.data, look, dressing(it), light());
   picture.ctx.putImageData(pixels, 0, 0);
-  const left = Math.round(X * d), top = Math.round(Y * d), wide = Math.round(z * box.w * d), high = Math.round(z * box.h * d);
-  ctx.save();
-  ctx.beginPath(); ctx.rect(left, top, wide, high); ctx.clip();
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(picture.canvas, left, top, wide, high);
-  if (hot && look === "matter") {
+  c.save();
+  c.beginPath(); c.rect(left, top, wide, high); c.clip();
+  c.imageSmoothingEnabled = false;
+  c.drawImage(picture.canvas, left, top, wide, high);
+  if (hot && look === "matter" && bright > 0) {
     halo(box, glowPixels.data);
     glowing.ctx.putImageData(glowPixels, 0, 0);
-    ctx.imageSmoothingEnabled = true;
-    ctx.globalCompositeOperation = "lighter";
+    c.imageSmoothingEnabled = true;
+    c.globalCompositeOperation = "lighter";
     let from = glowing.canvas, w = box.w, h = box.h;
     for (const [n, strength] of [[0, 0.5], [1, 0.55], [2, 0.6], [3, 0.5]]) { // half the size each time, and stretched: a soft halo without a blur filter
       const to = soft[n];
       w /= 2; h /= 2;
       to.ctx.clearRect(0, 0, w, h);
       to.ctx.drawImage(from, 0, 0, w, h);
-      ctx.globalAlpha = strength * (light() ? 0.4 : 1);
-      ctx.drawImage(to.canvas, left, top, wide, high);
+      c.globalAlpha = Math.min(1, strength * bright);
+      c.drawImage(to.canvas, left, top, wide, high);
       from = to.canvas;
     }
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = "source-over";
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = "source-over";
   }
-  if (look === "matter" && it.skin?.over) { ctx.setTransform(d, 0, 0, d, 0, 0); it.skin.over(ctx, it, { width: w0, height: h0 }); }
-  ctx.restore();
+  if (look === "matter" && it.skin?.over) { c.setTransform(d, 0, 0, d, 0, 0); it.skin.over(c, it, { width: w0, height: h0 }); }
+  c.restore();
+}
+/** The same on the graphics card, under the canvas, which then has only what stands over the squares. */
+function shine({ W, H, d, left, top, wide, high, it }) {
+  const { box } = run, hot = paint(box, pixels.data, look, dressing(it), light()) && look === "matter";
+  if (hot) halo(box, glowPixels.data, false); else glowPixels.data.fill(0);
+  card.draw({ w: box.w, h: box.h, pixels: pixels.data, heat: glowPixels.data, back: behind(W, H, d), size: [W, H], rect: [left, top, wide, high], glow: GLOWS[made.set.glow] * (light() ? 0.4 : 1), high: !dull() && made.hdr ? made.set.high : 1 });
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  if (look === "matter" && it.skin?.over) {
+    const [w0, h0] = panel.size;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(left, top, wide, high); ctx.clip();
+    ctx.setTransform(d, 0, 0, d, 0, 0); it.skin.over(ctx, it, { width: w0, height: h0 });
+    ctx.restore();
+  }
+}
+/** `whole` puts all of it on the canvas, as for a picture to save. */
+function draw(whole = false) {
+  const { box } = run, d = Math.min(devicePixelRatio || 1, 2), [w0, h0] = panel.size, W = Math.round(w0 * d), H = Math.round(h0 * d), it = theme();
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  const z = Math.min(w0 / box.w, h0 / box.h), X = (w0 - z * box.w) / 2, Y = (h0 - z * box.h) / 2;
+  place = { z, x: X, y: Y };
+  const left = Math.round(X * d), top = Math.round(Y * d), wide = Math.round(z * box.w * d), high = Math.round(z * box.h * d), at = { W, H, d, left, top, wide, high, it };
+  if (shines() && whole !== true) shine(at); else squares(ctx, at);
+  drew++;
   ctx.lineWidth = 1.5 * d; ctx.strokeStyle = it.edge; ctx.setLineDash(box.open ? [7 * d, 6 * d] : []); // a dashed edge lets air through
   ctx.beginPath();
   if (box.open) { ctx.moveTo(left, top + high); ctx.lineTo(left, top); ctx.lineTo(left + wide, top); ctx.lineTo(left + wide, top + high); } else ctx.rect(left, top, wide, high);
@@ -445,6 +473,8 @@ function read(force = true) {
   if (!force && now - last < 200) return;
   last = now;
   steady.show();
+  if (made.now.threads !== (far.thread !== null)) made.threads(far.thread !== null);
+  made.tell({ work: far.work });
   clock();
   lagging();
   const e = box.energyCount(), s = box.shares(), rows = [["Heat you or the plate gave", e.heat], ["Put in by hand or tap", e.hand], [box.open ? "Shone in from outside" : null, e.glow], [box.open ? "Came in with air and splashes" : null, e.vent], ["Change in the box", e.change, "sum"]];
@@ -470,6 +500,56 @@ function law(e) {
 }
 const say = (words) => panel.say(words);
 
+// --- what draws the picture, and what works it out ----------------------------------------------------------------------
+
+/** The graphics card's own canvas, once there is one (light.js), and why there is none. */
+let card = null, none = globalThis.navigator?.gpu ? "card" : "gpu", starting = null, drew = 0;
+const wide = matchMedia("(dynamic-range: high)");
+/** Whether the card draws. A processor that acts as one does so only if somebody asks. */
+const shines = () => card !== null && (made.set.drawn === "card" || (made.set.drawn === "auto" && !card.slow));
+/** Why nothing is brighter than white, as a name in WHY, or nothing where it can be. */
+const dull = () => (!card ? none : !shines() ? "canvas" : !card.hdr ? "tones" : !wide.matches ? "screen" : "");
+function lit() {
+  if (!card && !starting && none !== "gpu" && made.set.drawn !== "canvas") starting = lightFor().then((it) => {
+    if (it.no) { none = it.no; lit(); return; }
+    card = it;
+    it.canvas.className = "light";
+    it.canvas.setAttribute("aria-hidden", "true");
+    canvas.after(it.canvas);
+    it.lost.then(() => { it.canvas.remove(); card = null; none = "card"; lit(); }); // starting stays, so it isn't tried over and over
+    lit();
+  }).catch(() => { none = "card"; lit(); });
+  const why = dull();
+  if (card) card.canvas.hidden = !shines();
+  Object.assign(globalThis, { labHdr: !why, labHdrWhy: WHY[why] });
+  made.tell({ drawn: shines() ? "card" : "canvas", why });
+  lay();
+  if (run) draw();
+}
+/** The card's canvas lies exactly under the other. */
+function lay() {
+  if (!card) return;
+  const { style } = card.canvas;
+  style.left = `${canvas.offsetLeft}px`; style.top = `${canvas.offsetTop}px`; style.width = canvas.style.width; style.height = canvas.style.height;
+}
+wide.addEventListener("change", lit);
+const made = graphics(document.querySelector('[data-part="graphics"]'), {
+  change: (what) => { if (what === "engine") far.use(made.set.engine); else if (what === "readout") metered(); else lit(); },
+  time: async () => { const it = await far.time(run, sensors); if (!playing) far.leave(); pace.anew(); return it; },
+  acted,
+});
+far.engine = made.set.engine;
+/** Pictures a second, how long a step takes, and what does both. */
+let since_ = 0, metre = "";
+function metered(now = performance.now()) {
+  const it = $("meter"), rate = 1000 * drew / (now - since_), { work } = far;
+  it.hidden = made.set.readout !== "on";
+  if (since_ && now - since_ < 950) return;
+  metre = `${playing ? `${Math.round(rate)} pictures a second` : "Paused"}${work && playing ? ` · ${work.ms.toFixed(1)} ms a step in ${{ rust: "Rust", card: "Rust and on the card", js: "JavaScript" }[work.engine]}` : ""} · drawn by ${shines() ? `the card${!dull() && made.hdr ? ", HDR" : ""}` : "the canvas"}`;
+  since_ = now; drew = 0;
+  if (it.textContent !== metre) it.textContent = metre;
+}
+
 // --- what leaves the lab and comes back ------------------------------------------------------------------------------
 
 /** What goes into a link to the lab as it stands. The panel has the page's style in it already. */
@@ -480,7 +560,7 @@ async function bring(text) {
   const { run: other, page } = await unpack(text), to = settings(new URLSearchParams({ ...page.settings, fine: other.fine }), other.scene), its = sensorsOf(to.sensors, other);
   up(drawing);
   remember(false);
-  run = other; set = to;
+  run = Object.assign(other, { opened: true }); set = to;
   look = [...$("view").options].some((o) => o.value === page.look) ? page.look : "matter";
   sensors = its.map(numbered);
   logs = blank();
@@ -517,9 +597,12 @@ function took(steps) {
 let drawn = null; // where the brush was in the last picture
 function frame(now) {
   requestAnimationFrame(frame);
+  const most = Number(made.set.frames) || 0;
+  if (most && now - before < 1000 / most - 4) return;
   const wall = Math.max(0, now - before) / 1000, passed = Math.min(0.05, wall);
   before = now;
   panel.clock(run.box.t);
+  if (made.set.readout === "on") metered(now);
   if (!playing || document.hidden) return;
   const from = run.box.t;
   let news = true;
@@ -549,16 +632,16 @@ const play = () => { far.leave(); pace.anew(); playing = !playing; panel.playing
 
 /** Something was chosen by hand for the box that is here. */
 const choose = (what) => { set = settled(set, what); changed = true; };
-const visit = (next) => open(next, fresh(set), true);
-const turn = (by) => visit(scenes[(scenes.findIndex((it) => it.name === name) + by + scenes.length) % scenes.length].name);
-const swatches = (rows) => rows.map(([id, words, colour]) => `<button type="button" data-ink="${id}"><i style="background:${colour}"></i>${words}</button>`).join("");
-$("tools").innerHTML = swatches(TOOLS);
-$("palette").innerHTML = swatches(INKS.map(([id, words, kind, , melted]) => [id, words, { lava: "#ff7b2e", hotiron: "#e8502a", embers: "#e8502a", hydrogen: "#5c8fe0", wall: "var(--edge)" }[id] ?? (kind ? swatch(kind, !!melted && kind === WATER) : "transparent")]));
+const visit = (next) => { const was = past.length; open(next, fresh(set), true); if (past.length > was || past.length === 12) say("Undo brings back the box that was here."); };
+const swatches = (rows, kind) => rows.map(([id, words, colour]) => `<button type="button" data-ink="${id}" data-tip="${kind}:${id}"><i style="background:${colour}"></i>${words}</button>`).join("");
+$("tools").innerHTML = swatches(TOOLS, "tool");
+$("palette").innerHTML = swatches(INKS.map(([id, words, kind, , melted]) => [id, words, { lava: "#ff7b2e", hotiron: "#e8502a", embers: "#e8502a", hydrogen: "#5c8fe0", wall: "var(--edge)" }[id] ?? (kind ? swatch(kind, !!melted && kind === WATER) : "transparent")]), "ink");
 for (const it of [$("tools"), $("palette")]) it.addEventListener("click", (e) => { const to = e.target.closest("[data-ink]"); if (to) { ink = to.dataset.ink; mark(); tell(); draw(); } });
 function mark() { for (const it of document.querySelectorAll("[data-ink]")) it.setAttribute("aria-pressed", String(it.dataset.ink === ink));
   $("size").max = LARGEST[which()]; $("size").value = size[which()]; // in this order, or the old limit would cut it off
+  $("about").textContent = inkLine(ink);
   $("for-power").hidden = !gives();
-  if (gives()) { $("power").value = strength[which()]; $("power").title = which() === "air" ? "How fast the pressure changes under the brush at 1 atm, where the gas can’t get away" : "How much heat the brush gives or takes each second. It’s shared out over all that is under it"; }
+  if (gives()) $("power").value = strength[which()];
 }
 for (const kind of ["t", "p"]) $(`add-${kind}`).addEventListener("click", () => { // beside the last one, so that new ones don't hide each other
   const last = sensors.filter((it) => it.kind === kind).at(-1), { w, h } = run.box;
@@ -581,14 +664,17 @@ const cards = scenes.map(({ name: id, title, group }) => ({ id, name: title, gro
 const all = gallery($("gallery"), { scenes: cards, groups, still, load: (it) => visit(it.id), now: () => cards.find((it) => it.id === name) });
 panel = labPanel($("lab"), {
   name: "thermokit-joule-box", looks, also: [$("gallery")],
-  scenes: { open: all.open, previous: () => turn(-1), next: () => turn(1) },
+  scenes: { open: all.open, preset: "Load preset…" },
   time: { play, again: () => open(), step: () => { if (playing) play(); tick(); read(); draw(); }, speed: () => {}, undo },
-  share: { link, name: () => `joule-box-${name}`, save, open: bring, picture: draw, words: { save: "Save the box", open: "Open a box", opened: "Opened. Undo brings the box back that was here." } },
-  change: (what) => { if (what === "size") resized(); else if (run) { draw(); plot(); } },
+  share: { link, name: () => `joule-box-${name}`, save, open: bring, picture: () => { draw(true); setTimeout(draw); }, words: { save: "Save", open: "Load", opened: "Opened. Undo brings back the box that was here." } },
+  change: (what) => { if (what === "size") { resized(); lay(); } else if (run) { draw(); plot(); } },
 });
+for (const it of $("lab").querySelectorAll(".pick > label, .control > label")) if (Object.hasOwn(SETTING_WORDS, it.textContent)) it.dataset.tip = `setting:${it.textContent}`;
+tips($("lab"), (key) => explain(key, TOOLS));
 panel.playing(playing);
 mark();
 resized();
+lit();
 $("lab").dataset.ready = "yes";
 dispatchEvent(new CustomEvent("lab-ready", { detail: { link } }));
 requestAnimationFrame(frame);

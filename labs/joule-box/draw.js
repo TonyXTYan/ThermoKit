@@ -123,15 +123,19 @@ export function paint(box, px, look = "matter", dress = null, light = false) {
   return hot;
 }
 
-/** Only what glows, for a second picture that is laid over the first, spread out. */
-export function halo(box, px) {
+/**
+ * How far above white something at T belongs, from 0 to 1: even steps for even factors of the light that a black body gives at 560 nm, from none at 1000 K to all at 2000 K.
+ * Lava at 1200 °C gives some 4,000 times the light of a body at 1000 K, and no screen has room for that, so only the order is real.
+ */
+export const above = (T) => Math.min(1, Math.max(0, (1 / 1000 - 1 / T) * 2000));
+/** Only what glows, for a second picture that is laid over the first, spread out. The fourth number is how far above white it belongs, for a screen that can. With `solid` it is full, as a canvas needs it. */
+export function halo(box, px, solid = true) {
   const { w, h, W, T, mat, flame } = box;
   let at = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++, at += 4) {
-    const i = x + 1 + (y + 1) * W, t = T[i];
-    let c = null;
-    if (mat[i] && t > 780) c = glow[Math.min(350, ((t - 500) / 10) | 0)];
-    const f = Math.min(1, flame[i]);
-    px[at] = (c ? c[0] : 0) + 255 * f; px[at + 1] = (c ? c[1] : 0) + 150 * f; px[at + 2] = (c ? c[2] : 0) + 60 * f; px[at + 3] = 255;
+    const i = x + 1 + (y + 1) * W, t = T[i], f = Math.min(1, flame[i]);
+    let r = 255 * f, g = 150 * f, b = 60 * f, s = 0.7 * f;
+    if (mat[i] && t > 780) { const c = glow[Math.min(350, ((t - 500) / 10) | 0)]; r += c[0]; g += c[1]; b += c[2]; if (t > 1000) s = Math.max(s, above(t)); }
+    px[at] = r; px[at + 1] = g; px[at + 2] = b; px[at + 3] = solid ? 255 : 255 * s;
   }
 }

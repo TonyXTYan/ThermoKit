@@ -5,6 +5,33 @@
 #here b { display: block; font-weight: 600; }
 #here span { color: var(--soft); }
 #slow { position: absolute; z-index: 1; left: 10px; top: 10px; margin: 0; padding: 3px 10px 3px 26px; font-size: 14px; line-height: 1.5; color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: var(--corner); pointer-events: none; font-variant-numeric: tabular-nums; }
+#meter { position: absolute; z-index: 1; right: 10px; top: 10px; padding: 3px 10px; font-size: 13px; line-height: 1.5; color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: var(--corner); pointer-events: none; font-variant-numeric: tabular-nums; }
+/* The picture from the graphics card lies under the lab's own canvas. */
+#lab > .stage > canvas.light { position: absolute; z-index: -1; margin: 0; pointer-events: none; dynamic-range-limit: no-limit; }
+/* --- a card that explains a control, and rows of buttons of which one is chosen: nothing of this is about the Joule Box --- */
+.tip { position: fixed; z-index: 30; width: max-content; max-width: min(270px, 100vw - 16px); padding: 9px 12px; font-size: 14px; line-height: 1.45; color: var(--ink); background: var(--sheet, var(--paper)); border: 1px solid var(--edge, var(--line)); border-radius: var(--corner); box-shadow: 0 4px 14px rgb(0 0 0 / 0.25); pointer-events: none; }
+.tip b { display: block; font-weight: 600; }
+.tip p { margin: 2px 0 0; }
+.tip p + p { margin-top: 6px; color: var(--soft); }
+@media (hover: hover) { #lab label[data-tip], #lab .which-one[data-tip] { text-decoration: underline dotted var(--edge); text-underline-offset: 4px; cursor: help; } }
+.choices .which-one { align-self: start; padding-top: 7px; line-height: 1.25; }
+.choices .its { display: flex; flex-wrap: wrap; gap: 5px; }
+.choices .its label { position: relative; flex: 1 1 auto; cursor: pointer; }
+.choices .its input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choices .its span { display: grid; place-items: center; min-height: 36px; padding: 3px 8px; font-size: 14px; line-height: 1.2; text-align: center; border: 1px solid var(--edge); border-radius: var(--corner); }
+.choices .its input:hover + span { border-color: var(--accent); }
+.choices .its input:checked + span { color: var(--accent); background: var(--well); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.choices .its input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.choices .its input:disabled { cursor: default; }
+.choices .its input:disabled + span { opacity: 0.45; border-color: var(--edge); }
+@media (pointer: coarse) { .choices .its span { min-height: 44px; } .choices .which-one { padding-top: 12px; } }
+#lab #about { min-height: 4.4em; }
+@media (hover: hover) { #lab #about { display: none; } } /* where one can point, the cards say it */
+#lab [data-part="graphics"] .pick { margin-top: 10px; }
+#lab [data-part="graphics"] .said { margin: 5px 0 0 72px; font-size: 14px; line-height: 1.4; color: var(--soft); }
+#lab #time { margin-top: 8px; width: 100%; }
+#lab #time[aria-busy="true"] { opacity: 0.6; cursor: progress; }
+#lab #timed { margin-left: 0; }
 #slow::before { content: ""; position: absolute; left: 10px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: #e0a100; }
 #lab .tools button { align-content: start; min-height: 58px; }
 #lab #palette { margin-top: 10px; }
@@ -43,6 +70,9 @@
   [data-look="academic"] #lab .lab-tools #palette { gap: 4px; }
   [data-look="academic"] #lab :is(#palette, #log, #refit) { margin-top: 6px; }
   [data-look="academic"] #lab :is(.pick, .control) + .pick { margin-top: 4px; }
+  [data-look="academic"] #lab .choices .its span { min-height: 26px; padding-block: 1px; }
+  [data-look="academic"] #lab .choices .which-one { padding-top: 4px; }
+  [data-look="academic"] #lab [data-part="graphics"] .pick { margin-top: 5px; }
   [data-look="academic"] #lab :is(h3 button, .sensors button) { min-height: 26px; padding-block: 0; }
   [data-look="academic"] #lab :is(.sensors, .sums) { font-size: 14px; line-height: 1.35; }
   [data-look="academic"] #lab :is(#graph, #graph-p) { height: 140px; margin: 4px 0; }
