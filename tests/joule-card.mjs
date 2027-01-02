@@ -1,6 +1,6 @@
 // The pressure on a graphics card against the same in Rust. This needs a browser: tests/joule-gpu.py opens tests/joule-card.html, which shows what comes out.
 import { cardFor } from "../js/joule-card.js";
-import { start } from "../js/joule-scenes.js";
+import { scenes, start } from "../js/joule-scenes.js";
 
 const canvas = () => (globalThis.OffscreenCanvas ? new OffscreenCanvas(1, 1) : document.createElement("canvas"));
 /** One flow from the same state on both, in several scenes, and then some steps. Throws where they differ by too much. */
@@ -9,7 +9,7 @@ export async function check(tell = () => {}) {
   if (!card) throw new Error("No WebGL 2 that can draw numbers");
   tell(`Card: ${card.name()}`);
   const all = { scenes: 0, worst: 0, over: 0 };
-  for (const [name, set, steps] of [["lava", { W: 100, H: 76 }, 60], ["cooker", { W: 100, H: 76 }, 90], ["moka", { W: 73, H: 66, fine: 2 }, 60], ["moka", { W: 90, H: 72, fine: 1 }, 200], ["jar", { W: 101, H: 77 }, 40], ["weight", { W: 100, H: 76 }, 60]]) {
+  for (const [name, set, steps] of [["lava", { W: 100, H: 76 }, 60], ["cooker", { W: 100, H: 76 }, 90], ["moka", { W: 73, H: 66, fine: 2 }, 60], ["moka", { W: 90, H: 72, fine: 1 }, 200], ["jar", { W: 101, H: 77 }, 40], ["weight", { W: 100, H: 76 }, 60], ...scenes.map((it) => [it.name, { W: 84, H: 60, fine: 1 }, 15])]) {
     const a = start(name, { ...set, seed: 4 }), b = start(name, { ...set, seed: 4 });
     for (let n = 0; n < steps; n++) a.step();
     b.box.load(a.box.save());
