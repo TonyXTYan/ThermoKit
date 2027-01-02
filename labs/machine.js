@@ -12,12 +12,18 @@ export function crankTimeline(path) {
     seconds.push(seconds[i - 1] + dt);
     a = b;
   }
-  return function advance(t, elapsed) {
-    const pos = t * samples, i = Math.floor(pos);
-    if (i >= seconds.length - 1) return 4;
-    const target = seconds[i] + (pos - i) * (seconds[i + 1] - seconds[i]) + elapsed;
-    if (target >= seconds.at(-1)) return 4;
-    let j = i;
+  // With `round` it runs on into the next turns, so that fast playback
+  // neither stops at the end of each one nor loses the time left over.
+  return function advance(t, elapsed, round = false) {
+    const pos = t * samples, i = Math.floor(pos), turn = seconds.at(-1);
+    if (i >= seconds.length - 1 && !round) return 4;
+    const begun = i >= seconds.length - 1 ? 0 : seconds[i] + (pos - i) * (seconds[i + 1] - seconds[i]);
+    let target = begun + elapsed, j = i;
+    if (target >= turn || i >= seconds.length - 1) {
+      if (!round) return 4;
+      target %= turn;
+      j = 0;
+    }
     while (seconds[j + 1] <= target) j++;
     return (j + (target - seconds[j]) / (seconds[j + 1] - seconds[j])) / samples;
   };

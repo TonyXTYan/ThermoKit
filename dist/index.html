@@ -102,6 +102,7 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 :is(#phases,#projection,#drive) button:not(:first-child,:last-child) { border-radius:0 }
 :is(#phases,#projection,#drive) button+button { margin-left:-1px }
 #loop { padding:0 8px }
+#pace { width:auto; flex:none; height:36px; min-height:36px; padding:0 6px; font-size:14px; background:var(--paper) }
 #loop[aria-pressed=true] { background:var(--trough); border-color:var(--ink); color:var(--ink) }
 .machine #readings [data-symbol=T] em::before { display:none }
 .machine #compare h2:not(:first-child) { margin-top:18px }
@@ -819,6 +820,7 @@ html:has(#gallery[open]) .stage * { animation-play-state:paused }
         <input type="range" min="0" step="0.001" id="time" aria-label="Position on path">
         <button id="next" aria-label="Next corner" title="Next corner"><i data-icon="next"></i></button>
         <button id="loop" hidden aria-pressed="false" aria-label="Repeat" title="Repeat"><i data-icon="repeat"></i><span>Repeat</span></button>
+        <select id="pace" hidden aria-label="Playback speed" title="Playback speed"><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="20">20×</option><option value="50">50×</option></select>
         <button id="live" hidden title="Return to the latest recorded step and resume">Go live</button>
         <span id="leg"></span>
       </div>
@@ -10103,12 +10105,18 @@ function crankTimeline(path) {
     seconds.push(seconds[i - 1] + dt);
     a = b;
   }
-  return function advance(t, elapsed) {
-    const pos = t * samples, i = Math.floor(pos);
-    if (i >= seconds.length - 1) return 4;
-    const target = seconds[i] + (pos - i) * (seconds[i + 1] - seconds[i]) + elapsed;
-    if (target >= seconds.at(-1)) return 4;
-    let j = i;
+  // With `round` it runs on into the next turns, so that fast playback
+  // neither stops at the end of each one nor loses the time left over.
+  return function advance(t, elapsed, round = false) {
+    const pos = t * samples, i = Math.floor(pos), turn = seconds.at(-1);
+    if (i >= seconds.length - 1 && !round) return 4;
+    const begun = i >= seconds.length - 1 ? 0 : seconds[i] + (pos - i) * (seconds[i + 1] - seconds[i]);
+    let target = begun + elapsed, j = i;
+    if (target >= turn || i >= seconds.length - 1) {
+      if (!round) return 4;
+      target %= turn;
+      j = 0;
+    }
     while (seconds[j + 1] <= target) j++;
     return (j + (target - seconds[j]) / (seconds[j + 1] - seconds[j])) / samples;
   };
@@ -12081,7 +12089,7 @@ const systemGuides = {
     <h3>Shared flywheel</h3>
     <p>In Ideal cams both pistons drive one flywheel. The orange roller follows the outer groove and the blue roller follows the inner one. These cam profiles give each ideal leg a quarter turn. Both pistons move during a transfer while the total volume stays fixed. Choose Pistons only to hide the drive.</p>
     <p>Speed plots shaft rpm against angle. The wheel stores energy according to K = ½Iω². The light reference has I = 0.04 kg·m². At a fixed shaft angle a wheel with greater inertia experiences the same change in kinetic energy with a smaller change in speed.</p>
-    <p>The example uses a 1 g charge, so 1 kJ/kg of specific work gives 1 J of shaft work. The wheel starts at 900 rpm. A constant load torque Wₙₑₜ/(2π) draws the net work over a turn. So ΔK = W − Wₙₑₜθ/(2π) with θ in radians. The model neglects back pressure, friction and follower inertia. Playback is slowed down.</p>
+    <p>The example uses a 1 g charge, so 1 kJ/kg of specific work gives 1 J of shaft work. The wheel starts at 900 rpm. A constant load torque Wₙₑₜ/(2π) draws the net work over a turn. So ΔK = W − Wₙₑₜθ/(2π) with θ in radians. The model neglects back pressure, friction and follower inertia. At 1× the crank engines and Ideal cams play 216 times slower than they would turn. The menu beside Repeat plays any of the designs up to 50 times as fast as that.</p>
     <h3>Work and heat in the ideal four-step cycle</h3>
     <p>At fixed temperature w = RT ln(v₂/v₁). The net work is R(Tₕ − T꜀) ln r, where r is the expansion ratio. Air uses R = 0.287 and cᵥ = 2.5R in kJ/(kg·K).</p>
     <p>The regenerator stores a fraction ε of cᵥ(Tₕ − T꜀) while the air cools. It returns that energy during heating. Only the shortfall needs external heat. The balance includes both gas energy u and energy e stored in the regenerator. At ε = 1 the efficiency reaches 1 − T꜀/Tₕ.</p>`,
@@ -12711,6 +12719,7 @@ function present(plots, showPlot) {
   $("main").classList.toggle("stats", !!demo.stats);
   $("main").classList.toggle("inspect", !!demo.inspect);
   $("#loop").hidden = !hasPath() || !!run.recording;
+  $("#pace").hidden = demo.name !== "stirling";
   $("#live").hidden = $("#record-bar").hidden = !run.recording;
   $("#leg").hidden = !!run.recording;
   $("#scenarios").hidden = demo !== temperature;
@@ -13800,10 +13809,13 @@ function savePicture(picture,code) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+// How many times as fast as usual a Stirling engine is played.
+const paceOf = () => demo.name === "stirling" ? Number($("#pace").value) : 1;
 let last = 0, lastPath, lastLeg, lastPlot, lastPhase;
 function tick(now) {
   const elapsed = Math.min((now - last) / 1000, 0.08);
-  if (elapsed >= 1 / 32) {
+  // Fast playback takes every picture that the screen has, or the wheel would jump.
+  if (elapsed >= (playing && paceOf() > 2 ? 1 / 125 : 1 / 32)) {
     last = now;
     if (!modal.open && !gallery.open && !document.hidden) {
       let changed = false;
@@ -13819,8 +13831,10 @@ function tick(now) {
       }
       if (playing && hasPath() && !brush.holding(run)) {
         const previous = run.t;
-        if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, elapsed));
-        else run.advance(run.pace * elapsed);
+        const passed = elapsed * paceOf();
+        if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, passed, loop && demo.name === "stirling"));
+        else if (loop && demo.name === "stirling") run.seek((run.t + run.pace * passed) % run.end);
+        else run.advance(run.pace * passed);
         if (run.t >= run.end) {
           if (loop) run.seek(0);
           else playing = false;

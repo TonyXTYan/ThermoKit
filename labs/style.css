@@ -89,6 +89,7 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 :is(#phases,#projection,#drive) button:not(:first-child,:last-child) { border-radius:0 }
 :is(#phases,#projection,#drive) button+button { margin-left:-1px }
 #loop { padding:0 8px }
+#pace { width:auto; flex:none; height:36px; min-height:36px; padding:0 6px; font-size:14px; background:var(--paper) }
 #loop[aria-pressed=true] { background:var(--trough); border-color:var(--ink); color:var(--ink) }
 .machine #readings [data-symbol=T] em::before { display:none }
 .machine #compare h2:not(:first-child) { margin-top:18px }

@@ -246,6 +246,7 @@ function present(plots, showPlot) {
   $("main").classList.toggle("stats", !!demo.stats);
   $("main").classList.toggle("inspect", !!demo.inspect);
   $("#loop").hidden = !hasPath() || !!run.recording;
+  $("#pace").hidden = demo.name !== "stirling";
   $("#live").hidden = $("#record-bar").hidden = !run.recording;
   $("#leg").hidden = !!run.recording;
   $("#scenarios").hidden = demo !== temperature;
@@ -1335,10 +1336,13 @@ function savePicture(picture,code) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+// How many times as fast as usual a Stirling engine is played.
+const paceOf = () => demo.name === "stirling" ? Number($("#pace").value) : 1;
 let last = 0, lastPath, lastLeg, lastPlot, lastPhase;
 function tick(now) {
   const elapsed = Math.min((now - last) / 1000, 0.08);
-  if (elapsed >= 1 / 32) {
+  // Fast playback takes every picture that the screen has, or the wheel would jump.
+  if (elapsed >= (playing && paceOf() > 2 ? 1 / 125 : 1 / 32)) {
     last = now;
     if (!modal.open && !gallery.open && !document.hidden) {
       let changed = false;
@@ -1354,8 +1358,10 @@ function tick(now) {
       }
       if (playing && hasPath() && !brush.holding(run)) {
         const previous = run.t;
-        if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, elapsed));
-        else run.advance(run.pace * elapsed);
+        const passed = elapsed * paceOf();
+        if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, passed, loop && demo.name === "stirling"));
+        else if (loop && demo.name === "stirling") run.seek((run.t + run.pace * passed) % run.end);
+        else run.advance(run.pace * passed);
         if (run.t >= run.end) {
           if (loop) run.seek(0);
           else playing = false;
