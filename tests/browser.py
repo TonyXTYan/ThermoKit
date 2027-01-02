@@ -158,6 +158,11 @@ def check_first_law(page, address):
     page.wait_for_selector("#chart .goal")
     assert "You are there" in page.inner_text("#caption")
     assert joules(page.text_content("#substitution"))[0] == 11224.5
+    # The reference colours set a temperature, which a path by hand gets from its steps.
+    page.click('#colour [value="blackbody"]')
+    assert page.is_visible("#blackbody-key") and page.is_hidden("#references")
+    page.click('#route [value="heat"]')
+    assert page.is_visible("#references")
     # Ten times as fast as usual, a path takes less than a second.
     page.goto(address + "#first-law")
     page.click('#pace [value="10"]')

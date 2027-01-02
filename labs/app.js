@@ -543,7 +543,7 @@ function syncControls() {
   }
   stage.classList.toggle("free", demo === gas && p.kind !== "isochoric" || !!run.frame.hand);
   if (hasPath()) time.max = run.recording ? time.max : run.end;
-  if (demo.buttons) $("#thermal-key").hidden = $("#thermal-labels").hidden = !!run.frame.hand;
+  if (demo.buttons) $("#thermal-key").hidden = $("#thermal-labels").hidden = $("#references").hidden = !!run.frame.hand;
   stage.classList.toggle("blackbody", p.colour === "blackbody");
   if (demo === machine || fourStroke()) {
     const diesel = p.cycle === "diesel";
