@@ -6,7 +6,7 @@ overlap. For example, `LabResult` uses 7 for the Brayton cycle and
 
 | Calculation | Package | Function |
 |---|---|---|
-| Gallery IDs 1–36 | [Models.wl](Models.wl) | `LabResult` |
+| Gallery IDs 1–38 | [Models.wl](Models.wl) | `LabResult` |
 | Batch selectors 1–14 | [QuantumGR.wl](QuantumGR.wl) | `QGRResult` |
 | Batch selectors 15–31 | [ThermalFields.wl](ThermalFields.wl) | `ThermalFieldResult` |
 
@@ -93,7 +93,7 @@ wolframscript -file wolfram/Check.wls
 mathics -q -f wolfram/Check.wls
 ```
 
-[Check.wls](Check.wls) evaluates 78 exact identities and compares the
+[Check.wls](Check.wls) evaluates 80 exact identities and compares the
 package's three outputs for every row of the [shared table](../oracle/models.csv).
 For example, it checks hydrogen balance for both fuels and expresses the
 shortfall from maximum vortex cooling as a non-negative square at a fixed

@@ -181,5 +181,48 @@ theorem insulated_then_locked {u₀ u₁ u₂ q w : K}
   unfold balance at *
   grind
 
+/-- Back at the first state, what went in as heat and stayed is what came out as work. -/
+theorem round_trip {u₀ u₁ q₁ q₂ w₁ w₂ : K}
+    (out : balance u₀ u₁ q₁ w₁ 0) (back : balance u₁ u₀ q₂ w₂ 0) :
+    q₁ + q₂ = w₁ + w₂ := by
+  unfold balance at *
+  grind
+
+/-- An insulated ideal gas whose load changes to P at once. With heat capacity c, and
+r = nR, the work against the new load and PV₂ = rT₂ leave one last temperature. -/
+theorem sudden_load {c r P T₁ T₂ V₁ V₂ : K} (total : c + r ≠ 0)
+    (pushed : balance (c*T₁) (c*T₂) 0 (P*(V₂-V₁)) 0) (rest : P*V₂ = r*T₂) :
+    T₂ = (c*T₁ + P*V₁)/(c+r) := by
+  unfold balance at pushed
+  have h : T₂*(c+r) = c*T₁ + P*V₁ := by grind
+  grind
+
+/-- While the piston stands still, leaking walls shrink the difference from the room by
+the factor e, however large it is. Here s stands for (1 − e)/x, so that x s = 1 − e. -/
+theorem leak_gap {T₁ T₂ room e x s : K} (shrink : x*s = 1 - e)
+    (last : T₂ = T₁*e + x*room*s) : T₂ - room = e*(T₁ - room) := by grind
+
+/-- A stroke between leaking walls. In time the temperature goes from T₁ to T₂ with the
+mean m, and x is the sum of what the piston and the walls do. The closed forms keep the
+books: the gas gains the heat through the walls less the work of its thermal pressure. -/
+theorem leaky_stroke {c T₁ T₂ room e push pull s₁ s₂ m : K}
+    (first : (push+pull)*s₁ = 1 - e) (second : (push+pull)*s₂ = 1 - s₁)
+    (last : T₂ = T₁*e + pull*room*s₁) (mean : m = T₁*s₁ + pull*room*s₂) :
+    balance (c*T₁) (c*T₂) (c*(pull*(room-m))) (c*(push*m)) 0 := by
+  unfold balance
+  grind
+
+variable [LE K] [LT K] [Std.IsLinearOrder K] [Std.LawfulOrderLT K] [OrderedRing K]
+
+/-- Changing the load by x and then by y leaves the gas colder than changing it by xy at
+once, if both make it lighter or both make it heavier. So more steps give more work in
+an expansion, and take less in a compression. The shares p and q are c/(c+r) and r/(c+r). -/
+theorem smaller_steps {p q x y : K} (shares : p + q = 1) (hp : 0 ≤ p) (hq : 0 ≤ q)
+    (same : 0 ≤ (1-x)*(1-y)) :
+    (p+q*x)*(p+q*y) ≤ p+q*(x*y) := by
+  have gain := OrderedRing.mul_nonneg (OrderedRing.mul_nonneg hp hq) same
+  have split : p+q*(x*y) - (p+q*x)*(p+q*y) = p*q*((1-x)*(1-y)) := by grind
+  grind
+
 end FirstLaw
 end ThermoKit

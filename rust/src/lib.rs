@@ -128,9 +128,11 @@ pub fn evaluate(id: u32, p: [f64; 7]) -> Output {
             driven_engine::opening(drive, given)
         }
         33 => gas::by_hand(a, b, c, d, dim(e)?, f, g),
-        34 => cycles::race(a, b, c, d, e),
-        35 => flow::ramjet_flight(a, b, c, d),
-        36 => flow::shaft(a, b, c, d, e, f),
+        34 => gas::sudden_load(a, b, c, dim(d)?, e, f),
+        35 => gas::leaky_stroke(a, b, c, d, e, f, dim(g)?),
+        36 => cycles::race(a, b, c, d, e),
+        37 => flow::ramjet_flight(a, b, c, d),
+        38 => flow::shaft(a, b, c, d, e, f),
         _ => Err("unknown model id"),
     }
 }

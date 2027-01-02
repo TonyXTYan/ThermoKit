@@ -7,16 +7,16 @@ without changing the browser or fetching submodules.
 
 | Method | Coverage | What a pass means |
 |---|---|---|
-| [Lean](lean.md) | 148 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
-| [SymPy](sympy.md) | 206 identities and 165 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
-| [Rust and WebAssembly](rust.md) | 36 calculations across 26 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 165 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
-| [Wolfram Language](../wolfram/README.md) | 78 identities, the same 165 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
+| [Lean](lean.md) | 153 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
+| [SymPy](sympy.md) | 211 identities and 174 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
+| [Rust and WebAssembly](rust.md) | 38 calculations across 26 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 174 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
+| [Wolfram Language](../wolfram/README.md) | 80 identities, the same 174 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
 | [Heat-bath sweeps](rust.md#lattice-sweeps) | 131 grids for Ising and lattice gas | JavaScript, native Rust, scalar WebAssembly and WebAssembly SIMD128 agree exactly. |
 | [WebGL 2](../tests/lattice-gpu.py) | Two heat-bath labs | The software WebGL implementation agrees with the CPU through replay. A forced context loss exercises the CPU fallback. |
 | [Particles of the mixing lab](microstates.md#computation) | Free flight, discs and spheres | Rust and JavaScript agree exactly on every place, velocity and count tried. WebGL 2 draws the same picture but for a few particles at the edge of a pixel. |
 | [Direct fluid checks](../oracle/check_fluids.py) | 1,528 water and 1,032 R134a settings | Interpolated heat, work and efficiency or COP stay within regression thresholds against direct CoolProp calculations. |
 
-The [Joule Box](joule-box.md#how-it-is-checked) has a page of its own and other checks: 168 JavaScript tests,
+The [Joule Box](joule-box.md#how-it-is-checked) has a page of its own and other checks: 199 JavaScript tests,
 11 of the Lean theorems, and [a Python file](../oracle/joule_box.py) that compares its material data and flames with CoolProp and its
 formulas with SymPy. Its slow loops are in Rust too, and [compared](../tests/joule-kernel.test.mjs) with the JavaScript. It has no Wolfram Language version, and is left out of the counts for those and for SymPy.
 
@@ -45,7 +45,7 @@ The [parameter table](rust.md#model-rows) gives units and input order.
 |---|---:|---:|---|
 | [Gas laws](../tests/nonideal.test.mjs) | 9 | 21 | Pressure, internal energy and compressibility in 2D and 3D for ideal, van der Waals and truncated virial gases |
 | [Temperature](../tests/contact.test.mjs) | 6 | 10 | Two gas temperatures and total entropy gain during thermal contact at fixed area (2D) or volume (3D) and fixed amounts |
-| [First law](../tests/oracle.test.mjs) | 3 | 11 | Heat along two ideal-gas routes, a path by hand with van der Waals attraction and size, and change in internal energy |
+| [First law](../tests/oracle.test.mjs) | 8 | 16 | Heat along two ideal-gas routes, a path by hand with van der Waals attraction and size, a load that changes at once, a stroke between leaking walls, and change in internal energy |
 | [Carnot](../tests/physics.test.mjs) | 4 | 4 | Signed reservoir heats and work in both directions for ideal gas |
 | [Otto and Diesel](../tests/engine.test.mjs) | 3 | 5 | Temperature after heat addition, work and efficiency |
 | [Same heat, every engine](../tests/race.test.mjs) | 2 | 6 | Heat, work and efficiency of a kilogram of air in the Stirling, Otto, Diesel and Brayton engines of the race, with losses. Its Rankine engine is the one below |

@@ -34,6 +34,9 @@ the turbine's power at full speed for friction. [The model](../js/turbine-run.js
   half the speed of the gas, as in an impulse stage.
 - **Fuel.** The limiter gives at most 1.1 times the fuel that the pressure stands for. Without it
   you can melt the blades in seconds. They follow the gas with a delay of 4 s.
+- **Hot gas.** Air keeps one specific heat, and the flame burns no more fuel than the air has
+  oxygen for. Real gas takes more heat above about 2000 K, so the peaks during a surge read
+  too high.
 - **Trip.** At 120% speed the fuel is cut.
 
 Heat stored in the metal, leaks, cooling air and the mass of the fuel are left out. The map is
