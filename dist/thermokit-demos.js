@@ -8562,7 +8562,7 @@ const note = (title, lines) => axes({ x:[0,1], y:[0,1], xticks:[], yticks:[], xl
 /** The atom that is followed: what it has shown, and the temperature that its average gives. */
 function watched(f) {
   const i = ["a","b","wall"].indexOf(f.params.one), seen = f.lone.ones[i];
-  return { i, seen, name:i<2 ? "atom of "+"AB"[i] : "wall atom", T:seen.all>.5 ? seen.sum/seen.all/boltzmann : NaN, body:i<2 ? sides(f)[i].T : NaN, colour:i<2 ? tone[i] : ink };
+  return { i, seen, name:i<2 ? "atom of "+"AB"[i] : "wall atom", T:seen.all>=8 ? seen.sum/seen.all/boltzmann : NaN, body:i<2 ? sides(f)[i].T : NaN, colour:i<2 ? tone[i] : ink };
 }
 function one(f) {
   if (!f.small) return note("One atom",["Only moving atoms can be followed.","Press Use moving atoms under the picture."]);
@@ -9473,10 +9473,10 @@ const temperature = define({
     ?? (key.startsWith("probe-") ? { probe:key.slice(6) } : key.startsWith("guess-") ? { joined:"on", guess:key.slice(6) } : null),
   // Tools to hold to a body, and a pulse that turns magnets over.
   hold:{ tools:Object.entries(tools).map(([key,{ name }]) => [key,name]), at:under, spots,
-    more:p => [p.ma,p.mb].flatMap((key,side) => isSpins(key) && known(p) ? [["pulse-"+"ab"[side],"Turn over magnets "+"AB"[side],{ pulse:side }]] : []) },
+    more:p => [p.ma,p.mb].flatMap((key,side) => isSpins(key) && known(p) ? [["pulse-"+"ab"[side],`Flip ${"AB"[side]}’s magnets`,{ pulse:side }]] : []) },
   // A press in the picture: the link opens and closes, and the thermometer, there while the temperatures are hidden, can be carried.
   grab:{ ".probe":(x,y) => ({ probe:bodyAt(x,y) }), ".link":p => ({ joined:p.joined==="on" ? "off" : "on", guess:"no" }) },
-  hint:f => f.joined || f.changed || f.params.show==="hidden" ? "" : "Press Connect to let heat flow, or hold the blowtorch to a gas.",
+  hint:f => f.joined || f.changed || f.params.show==="hidden" ? "" : "Press Connect to let heat flow.",
   // New bodies are apart and not yet measured.
   fresh:p => p.show==="hidden" ? { joined:"off", guess:"no", probe:"off" } : { joined:"off", guess:"no" },
   again:p => p.show==="hidden" ? "New pair" : micro(p) ? "New sample" : "Start again",
@@ -9489,7 +9489,7 @@ const temperature = define({
     const p = { ...Object.fromEntries(["dim","na","nb"].map(k => [k,+(params[k] ?? temperature.params[k].value)])) };
     return { params:{ ...params, joined:"on" }, time:time===null ? null : wait(p,Math.min(1,Math.max(0,time))) };
   },
-  tryIt:"Choose Equal energy and say which gas will warm up. Then set the temperatures to Hidden and find out with the thermometer. Then press Tiny magnets, turn them over, and connect: which body is hotter now?",
+  tryIt:"Choose Equal energy and say which gas will warm up. Then set the temperatures to Hidden and find out with the thermometer. Then press Tiny magnets, flip them, and connect: which body is hotter now?",
   credit:'<p>See heat pass from atom to atom under <b>Moving atoms</b>. Related labs: <a href="#mixing">Mixing</a> for entropy without heat, <a href="#first-law">First law</a> for heat and work, and <a href="#entropy">Entropy</a> for counting states.</p>',
   get guide() { return heatGuide(3); },
   guideFor:p => heatGuide(+p.dim),

@@ -16,7 +16,7 @@ python3 oracle/models.py
 zero. They load only the list of lab names from the JavaScript registry.
 An unevaluated residual fails the check. Every registered lab must appear.
 
-[Reference calculations](../oracle/sympy_models.py) evaluate 35 selections
+[Reference calculations](../oracle/sympy_models.py) evaluate 37 selections
 of outputs across the same 25 labs. Stirling has seven calculations, temperature has three, and mixing and the first law have two. The
 [fixture checker](../oracle/models.py) compares those results with the
 [shared cases](../oracle/models.csv). Inputs are exact decimal strings.
@@ -50,7 +50,7 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 12 | Refrigeration | 3 | Evaporator heat, signed shaft work, cooling COP |
 | 13 | Vortex tube | 5 | Cold and hot outlet temperatures, cooling per kilogram supplied |
 | 14 | Gamma Stirling | Counted in 6 | Instantaneous pressure, specific volume, mass-weighted temperature |
-| 15 | Temperature | 21 shared with 34 and 35 | Current temperatures of A and B, total entropy change (J/K) in 2D and 3D |
+| 15 | Temperature | 31 shared with 34 to 37 | Current temperatures of A and B, total entropy change (J/K) in 2D and 3D |
 | 16 | Entropy and microstates | 3 | Split probability, combined entropy in kB, forward kBT/ε for A |
 | 17 | Expansion and mixing | 24 shared with 27 | Equilibrium entropy gains in kB for vacuum, distinct gases and identical gases |
 | 18 | Boltzmann distribution | 3 | Partition function, mean level index, heat capacity in kB |
@@ -71,6 +71,8 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 33 | First law by hand | Counted in 2 | Heat, work and change in internal energy of a van der Waals gas whose insulated piston moves before heat enters at fixed size |
 | 34 | Temperature in time | Counted in 15 | Temperatures of A and B after a time and the entropy made (J/K), for a link of given conductance |
 | 35 | Bodies in contact | Counted in 15 | Energy (J/mol), heat capacity and entropy above 300 K (J/(mol K)) of a monatomic gas, nitrogen or copper |
+| 36 | Magnets with two states | Counted in 15 | Energy (J/mol), heat capacity and entropy (J/(mol K)) from the partition function, above and below zero |
+| 37 | Head-on hits | Counted in 15 | Mean heat (zJ), chance of backward heat and the factor for a packet of energy, from integrals over both Maxwell distributions |
 
 Model 25 computes information directly from the joint probabilities of state and
 report. Model 26 enumerates sorted orbital indices with repetition. The
@@ -106,6 +108,14 @@ derivative changes sign at $v=\sqrt{d-1}\sqrt{RT/M}$. The separate
 blackbody check differentiates the Planck spectrum per unit wavelength.
 It does not model the light emitted by the simulated gas or check the
 illustrative colour mapping.
+
+**Temperature by hand and by chance.** A torch or dry ice keeps its temperature, so its heat is the
+limit of two bodies in contact when the heat capacity of one has no end. A packet of energy
+multiplies the arrangements of a large gas by $(1+\varepsilon/U)^{3N/2}$, which tends to
+$e^{\varepsilon/k_{\mathrm B}T}$. The motion of one atom in a plane has an exponential energy with the mean
+$k_{\mathrm B}T$. The heat of a head-on hit is exponential both ways, with means $p$ and $q$ that satisfy
+$1/q-1/p=1/k_{\mathrm B}T_B-1/k_{\mathrm B}T_A$. For magnets, $1/T=\partial S/\partial U$ changes its sign when a share
+$p$ of turned ones becomes $1-p$.
 
 **Temperature.** Each rigid cell holds a fixed amount of monatomic
 ideal gas with heat capacity $C=dnR/2$. Both gases share dimension

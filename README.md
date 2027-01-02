@@ -213,8 +213,8 @@ to that state on the cycle. The old `#combustion` links still work.
 In **Gas → Temperature**, start with **Equal energy**. One mole of helium
 at 600 K and two moles of argon at 300 K have the same internal energy.
 Press **Connect** or click the link between them. Heat flows from A to B in real
-time until both are at 400 K. Hold **Heat** or **Cool** to change a body by hand, and
-watch the dashed curves start again from there.
+time until both are at 400 K. Pick up the **blowtorch** or the **dry ice**, hold it to a body,
+and watch the dashed curves start again from there.
 
 * **Hidden temperatures.** Set **Temperatures** to **Hidden** for two bodies that nobody
   has measured, and a thermometer. Measure both, say which way heat will flow, and the link
@@ -228,6 +228,15 @@ watch the dashed curves start again from there.
   faster, and glass carries 0.0028 W/K and plays 300 times faster.
 * **Materials.** Either body can be helium, argon, nitrogen or a block of copper. At one
   temperature they hold different energies, and still no heat flows.
+* **Blowtorch and dry ice.** Press and hold either one on a body. The torch is at 2200 K with
+  0.8 W/K, about 1.5 kW on a gas at 300 K, and stops at 1000 K. Dry ice is at 194.7 K with
+  3 W/K, and 572.6 J turn a gram of it into gas. So it cools nothing below 194.7 K, and warms
+  what is colder. The two conductances are chosen, not measured. With moving atoms only those
+  under the tip are touched. From the keyboard, hold A or B. Esc puts the tool down.
+* **Magnets.** A made-up crystal of magnets that point along a field or, for 12.4 zJ more,
+  against it. Heat can turn half of them at most, at an infinite temperature. A radio pulse
+  flips them all. Then more energy means fewer arrangements, the temperature is negative,
+  and the crystal heats even the hottest gas.
 * **Moving atoms.** For helium and argon the lab can leave out the law of heat flow. Both
   gases are then atoms that bounce off each other and off a wall of atoms on springs, and
   the heat flow comes out of the collisions.
@@ -242,7 +251,7 @@ watch the dashed curves start again from there.
 | Final temperature | 400 K | 400 K |
 | Time for the difference to fall by 63%, copper link | 6.9 s | 10.4 s |
 
-Four plots follow the same bodies.
+Seven plots follow the same bodies.
 
 * **Time** shows the temperatures so far, and dashed how they go on if nobody touches them.
 * **Slope** shows the definition $1/T=(\partial S/\partial U)_{V,N}$ at fixed volume, or
@@ -253,6 +262,15 @@ Four plots follow the same bodies.
 * **Speeds** shows Rayleigh speed distributions in 2D and Maxwell speed distributions in 3D.
   At one temperature the mean kinetic energy $d k_{\mathrm{B}}T/2$ is the same for all gases.
   Helium's smaller molar mass $M$ gives it a larger RMS speed $\sqrt{dRT/M}$.
+* **Packet** hands a little energy $\varepsilon$ to either body, or moves it from one to the other. The
+  number of arrangements is multiplied by $e^{\varepsilon/k_{\mathrm{B}}T}$: for 10 zJ by 3.3 at 600 K
+  and by 11.2 at 300 K. Energy goes where it makes more of them.
+* **One atom** follows a single moving atom. Its energy of motion in a plane has the density
+  $e^{-K/k_{\mathrm{B}}T}/k_{\mathrm{B}}T$, so the slope of a log plot tells the temperature. Over the 40 s
+  that the plot remembers, one atom is often off by a fifth or a quarter.
+* **Backwards** adds up the heat of head-on hits between atoms of the two gases. From helium at
+  600 K to argon at 300 K, 40% of single hits carry it the wrong way, 19% of ten together,
+  0.22% of a hundred and about 1 in 10¹⁹ of a thousand.
 
 The [heat flow](js/heat-flow.js) follows $dQ/dt=G(T_A-T_B)$ with $G=kA/L$. For two monatomic
 gases the heat capacities $C_i=d n_iR/2$ are constant and the difference falls as
@@ -265,6 +283,10 @@ The [bodies](js/bodies.js) each have one temperature throughout, a fixed volume 
 the room. Nitrogen turns and has one vibration of 3352 K. Copper follows Debye's model with
 343 K, which gives 23.4 J/(mol K) at 298 K. Tables list about 24.4 at constant pressure.
 The heat stored in the link is left out, and its conductivity is taken as constant.
+
+With magnets in contact the flow is $G\,T_0^2(1/T_B-1/T_A)$ with $T_0=300$ K, which also holds where a
+temperature is infinite or negative. The [chances](js/chances.js) are exact: [tests](tests/chances.test.mjs)
+compare them with random collisions and with counts of arrangements.
 
 The [moving atoms](js/atoms.js) are 30 for each mole. They keep their energy within about 1%.
 Over about a hundred runs in each dimension the two gases averaged the same temperature within

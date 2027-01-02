@@ -53,7 +53,7 @@ const note = (title, lines) => axes({ x:[0,1], y:[0,1], xticks:[], yticks:[], xl
 /** The atom that is followed: what it has shown, and the temperature that its average gives. */
 export function watched(f) {
   const i = ["a","b","wall"].indexOf(f.params.one), seen = f.lone.ones[i];
-  return { i, seen, name:i<2 ? "atom of "+"AB"[i] : "wall atom", T:seen.all>.5 ? seen.sum/seen.all/boltzmann : NaN, body:i<2 ? sides(f)[i].T : NaN, colour:i<2 ? tone[i] : ink };
+  return { i, seen, name:i<2 ? "atom of "+"AB"[i] : "wall atom", T:seen.all>=8 ? seen.sum/seen.all/boltzmann : NaN, body:i<2 ? sides(f)[i].T : NaN, colour:i<2 ? tone[i] : ink };
 }
 function one(f) {
   if (!f.small) return note("One atom",["Only moving atoms can be followed.","Press Use moving atoms under the picture."]);

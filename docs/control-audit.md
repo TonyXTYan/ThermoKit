@@ -62,13 +62,18 @@ button response without inspecting the system clipboard.
 
 ## Temperature lab
 
-* Every setting, plot and reading is drawn in [tests](../tests/contact-view.test.mjs) for all four
+* Every setting, plot and reading is drawn in [tests](../tests/contact-view.test.mjs) for all five
   materials, both dimensions, hidden and shown temperatures and the moving atoms.
 * With hidden temperatures no reading, plot, label or speed of the dots gives one away.
 * The large button and the link in the picture do the same. The thermometer comes
   with hidden temperatures, and can be carried in the picture or set with its buttons.
 * On a phone the bodies and the plot are both in sight, so a press shows in the plot.
 * Orange is always body A and blue always body B, whatever they are made of and however hot.
+* The blowtorch and dry ice follow the pointer and work while it is pressed. A press beside
+  the bodies still turns the view, and the link still opens and closes. A finger that holds
+  one of them to a body does not scroll the page. From the keyboard the keys A and B do the
+  same, and Esc puts the tool down. In a time-lapse they work at the pace of the hand.
+* The settings of **Packet**, **One atom** and **Backwards** show only with their plot.
 * Nearly equal temperatures show enough digits to tell them apart. The checks use 900 K
   and 895 K.
 
