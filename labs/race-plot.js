@@ -19,7 +19,7 @@ function split({ path, kept }) {
     return `<g data-entrant="${it.id}" style="cursor:pointer">${text(90,y+19,engineNames[it.id],on ? ink : soft,16,"end",on ? 'font-weight="650"' : "")}
       ${part(0,it.work,warm)}${part(it.work,limit,"var(--well)",`stroke="${soft}" stroke-width="1"`)}${part(limit,path.heat,cool,'fill-opacity=".75"')}
       ${it.work>90 ? text(x(it.work)-6,y+19,it.work.toFixed(0),"var(--paper)",15,"end",'font-weight="600"') : text(x(it.work)+6,y+19,it.runs ? it.work.toFixed(0) : "Stalled",ink,15,"start")}
-      ${then && Math.abs(then.work-it.work)>1 ? line([[x(then.work),y-5],[x(then.work),y+31]],ink,2,'class="kept-curve" stroke-dasharray="4 3"') : ""}</g>`;
+      ${then ? line([[x(then.work),y-5],[x(then.work),y+31]],ink,2,'class="kept-curve" stroke-dasharray="4 3"') : ""}</g>`;
   }).join("");
   return `${rows}${line([[x(limit),40],[x(limit),266]],ink,2,dashes)}${text(x(limit),30,`Carnot limit ${limit.toFixed(0)} J`,ink,16)}
     ${[0,250,500,750,1000].map(v => text(x(v),286,v)).join("")}${text(x(500),307,"Where 1000 J of heat goes (J)",ink,16)}`;

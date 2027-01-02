@@ -23,7 +23,7 @@ function* many(name, count) {
 }
 
 test("no goal is reached when a lab opens, and each can be reached", () => {
-  assert.equal(Object.keys(goals).length,10);
+  assert.equal(Object.keys(goals).length,11);
   for (const [name,list] of Object.entries(goals)) {
     const first = open(name), left = new Set(list.map(({id}) => id));
     assert.equal(left.size,3);
