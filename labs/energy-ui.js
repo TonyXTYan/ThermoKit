@@ -20,14 +20,14 @@ export const withEnergies = (lab, own) => lab==="stirling" ? own : (frame, plot)
 
 const fixed = (x, digits = 1) => (Number(x.toFixed(digits)) || 0).toFixed(digits).replace("-","−"), signed = x => x<0 ? "("+fixed(x)+")" : fixed(x);
 export function energyMath(lab, { path, gas, t, potential:which = "f" }, params, plot) {
-  const { energy, entropy } = counted(path);
   if (plot==="lost") {
-    const it = lostWork(path,{ heating:heating(params) });
+    // The account can be for the whole cylinder where the plots are for a kilogram.
+    const it = lostWork(path,{ heating:heating(params) }), energy = it.unit, entropy = energy==="J" ? "J/K" : "kJ/(kg·K)";
     return { equation:"<var>W<sub>lost</sub></var> = <var>T<sub>0</sub>S<sub>made</sub></var>",
       substitution:`<span>${fixed(it.T0,2)} K × ${fixed(it.made,3)} ${entropy}</span> <strong>≈ ${fixed(it.lost)} ${energy}</strong>`,
       readings:[["T₀",lab==="carnot" || heating(params) ? "Cold side" : "Outside",fixed(it.T0,2),"K"],["S","Entropy made",fixed(it.made,3),entropy],["Wᵢₙ","Goes in",fixed(it.given[1]),energy],["W","Comes out",fixed(it.got[1]),energy],["Wₗ","Lost",fixed(it.lost),energy]] };
   }
-  const at = still(lab) ?? t, it = energiesOf(still(lab)===undefined ? gas : path.at(at),path,at), { u, h, f, g, ts, pv } = it;
+  const { energy, entropy } = counted(path), at = still(lab) ?? t, it = energiesOf(still(lab)===undefined ? gas : path.at(at),path,at), { u, h, f, g, ts, pv } = it;
   const [equation,sum,result] = { f:["<var>F</var> = <var>U</var> − <var>TS</var>",`${signed(u)} − ${signed(ts)}`,f], u:["<var>U</var> = <var>H</var> − <var>PV</var>",`${signed(h)} − ${signed(pv)}`,u],
     h:["<var>H</var> = <var>U</var> + <var>PV</var>",`${signed(u)} + ${signed(pv)}`,h], g:["<var>G</var> = <var>H</var> − <var>TS</var>",`${signed(h)} − ${signed(ts)}`,g] }[which];
   return { equation, substitution:`<span>${sum}</span> <strong>≈ ${fixed(result)} ${energy}</strong>`,

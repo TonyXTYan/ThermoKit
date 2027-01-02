@@ -1196,6 +1196,8 @@ with sync_playwright() as playwright:
         assert "F =" in page.text_content("#chart")
         page.click('#potential [value="h"]')
         assert "H =" in page.text_content("#chart")
+        # The equation and the readings go with the plot in every lab, Carnot too.
+        assert "Flow work" in page.inner_text("#readings") and "PV" in page.inner_text("#equation")
     page.goto(address + "#staged-combustion?plot=potential&play=off&t=1.4")
     page.wait_for_selector("#chart .process-marker", state="attached")
     assert page.is_hidden("#lost-view") and page.is_hidden("#switch")

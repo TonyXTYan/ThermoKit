@@ -898,7 +898,8 @@ function showColour(T) {
   });
 }
 
-function renderGas(s) {
+// `shared` says that the plot has an equation and readings of its own, as Energy–S has.
+function renderGas(s, shared) {
   if (!run.frame.hand) {
     $("#remove-heat").disabled = !nextHeat(run, -1);
     $("#add-heat").disabled = !nextHeat(run, 1);
@@ -915,7 +916,7 @@ function renderGas(s) {
     showMath($("#state-law"), equation(s));
     updateValues($("#state dl"), variables(s), steadyState.of("state", variables(s), f.path, part => variables(f.path.at(run.end*part))));
     if (f.hand) $("#remove-heat").disabled = $("#add-heat").disabled = false;
-  } else {
+  } else if (!shared) {
     showMath($("#equation"), equation(s));
     showMath($("#substitution"), substitution(s));
     updateValues($("#readings"), variables(s), steady(variables(s), run.frame.path, t => variables(run.frame.path.at(t))));
@@ -1413,14 +1414,16 @@ function renderLab() {
   const f = run.frame, s = f.gas;
   const { name } = units(s.dim);
   delete $("#device").dataset.transfer;
-  if (!hasGas()) {
+  const shared = sharedPlot(demo.name,plot) && plot !== "ts";
+  if (hasGas()) renderGas(s,shared);
+  if (!hasGas() || shared) {
     $("#state").hidden = true;
-    const mathOf = f => sharedPlot(demo.name,plot) && plot !== "ts" ? energyMath(demo.name, {...f, potential}, run.params, plot) : demo.system ? systemMath(demo, {...f, potential}, run.params, plot) : machineMath(f, plot === "flywheel");
+    const mathOf = f => shared ? energyMath(demo.name, {...f, potential}, run.params, plot) : demo.system ? systemMath(demo, {...f, potential}, run.params, plot) : machineMath(f, plot === "flywheel");
     const math = mathOf(f);
     showMath($("#equation"), math.equation);
     showMath($("#substitution"), math.substitution);
     updateValues($("#readings"), math.readings, steady(math.readings, f.path, t => mathOf({...f, t, gas:f.path.at(t), leg:Math.min(f.path.kinds.length-1,Math.floor(t))}).readings));
-  } else renderGas(s);
+  }
   drawStage(f);
   handHint.show(!!f.hand && !f.hand.end,"Drag the piston, or press Add heat. Can you reach the circle on the plot?");
   wheelButton();
