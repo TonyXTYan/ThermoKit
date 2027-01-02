@@ -42,6 +42,8 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 #cloud[hidden],main:not(.stats) #cloud { display:none }
 #heat-controls { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; flex:none }
 #heat-controls :is(#lighter,#heavier) { --bath:var(--ink); padding-inline:12px }
+#stage.pressed { outline:none }
+@media(max-width:560px) { #heat-controls:has(#lighter:not([hidden])) { display:grid; grid-template-columns:auto auto } }
 #heat-controls button {
   min-height:44px; padding:1px 10px 1px 5px; gap:3px;
   touch-action:none; user-select:none; -webkit-touch-callout:none
@@ -641,8 +643,8 @@ dl>div:has(.switch) { position:relative }
 
 /* The first law: one colour each for work and for the energy that stays. Slides and
    cards take the same ones from labs/energy-bands.js. */
-:root,[data-theme="dark"] { --work:#b794f6; --stored:#56d0c8; --load:#6d7385 }
-[data-theme="light"] { --work:#7446c4; --stored:#00806b; --load:#c3c8d4 }
+:root,[data-theme="dark"] { --work:#b794f6; --stored:#56d0c8 }
+[data-theme="light"] { --work:#7446c4; --stored:#00806b }
 .of-Q { color:var(--accent) }
 .of-W { color:var(--work) }
 .of-dU { color:var(--stored) }

@@ -67,14 +67,19 @@ export class ByHand {
   /** How fast the steps play back: the time of a stroke between leaking walls is its own. */
   get pace() {
     const [code, , seconds] = this.steps[Math.min(this.end - 1, Math.floor(this.t))] ?? [];
-    return code === "w" ? 1 / Math.max(0.15, seconds) : code === "d" ? 2 : 1 / 3;
+    return code === "w" ? 1 / Math.max(0.15, seconds) : code === "d" ? 1 : 1 / 3;
   }
-  /** The stroke that the leak bends: where it began, for the curves that it lies between. */
+  /** Where the last stroke between leaking walls began, for the curves that it lies between. */
   get stroke() {
     if (!this.leaky) return null;
-    const i = Math.min(this.end - 1, Math.floor(this.t)), moved = this.steps[i]?.[0] === "w" && this.path.states[i + 1].V !== this.path.states[i].V;
-    return moved ? this.path.states[i] : this.gas.unsettled ? null : this.gas;
+    const { states } = this.path;
+    let i = Math.min(this.end - 1, Math.floor(this.t));
+    // A wait comes after its stroke, and leaves the curves where they are.
+    while (i >= 0 && this.steps[i][0] === "w" && states[i].V === states[i + 1].V) i--;
+    return i >= 0 && this.steps[i][0] === "w" ? states[i] : this.gas.unsettled ? null : this.gas;
   }
+  /** The kind of the step that is on its way, if it is not over yet. */
+  get under() { return this.t < this.end ? kinds[this.steps[Math.floor(this.t)][0]] : null; }
   /** What the other way of changing the load would have done from the same state, after such a step. */
   get otherWay() {
     const i = this.end - 1, way = this.steps[i]?.[0] === "d" ? "d" : this.loaded;

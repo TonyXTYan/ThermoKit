@@ -19,9 +19,10 @@ const rungs = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
 // The scale holds for all paths and every moment, so that nothing is redrawn to another
 // scale while the path runs.
 const scales = new WeakMap();
-export function energyScale({ path, both }) {
+export function energyScale({ path, both, hand }) {
   if (scales.has(path)) return scales.get(path);
-  let peak = 0, low = 0, high = 0;
+  // A loop that has only begun is drawn as if it had PV to deal with.
+  let peak = hand?.loop ? hand.start.P * hand.start.V : 0, low = 0, high = 0;
   for (const p of [path, ...both]) for (let i = 0; i <= 12 * p.kinds.length; i++) {
     const { Q, W, dU } = p.at(i / 12);
     peak = Math.max(peak, Math.abs(Q), Math.abs(W), Math.abs(dU));
@@ -104,11 +105,11 @@ function loading({ size, grains }, [x, y]) {
   const at = x - 47;
   if (grains) {
     const high = Math.min(54, 9 * Math.sqrt(4 * size)), wide = 12 + high / 2;
-    return `<path class="load grains" d="M${round(at - wide)} ${round(y)}Q${round(at - wide / 3)} ${round(y - high * .55)} ${round(at)} ${round(y - high)}Q${round(at + wide / 3)} ${round(y - high * .55)} ${round(at + wide)} ${round(y)}A${round(wide)} ${round(wide * .3)} 0 0 1 ${round(at - wide)} ${round(y)}Z" fill="var(--load)" stroke="${ink}" stroke-width="1.4" stroke-linejoin="round"/>
+    return `<path class="load grains" d="M${round(at - wide)} ${round(y)}Q${round(at - wide / 3)} ${round(y - high * .55)} ${round(at)} ${round(y - high)}Q${round(at + wide / 3)} ${round(y - high * .55)} ${round(at + wide)} ${round(y)}A${round(wide)} ${round(wide * .3)} 0 0 1 ${round(at - wide)} ${round(y)}Z" style="fill:color-mix(in srgb,var(--ink) 34%,var(--paper))" stroke="${ink}" stroke-width="1.4" stroke-linejoin="round"/>
       <path d="${[[-.45, .1], [-.1, .3], [.3, .12], [.05, .6], [-.2, .05], [.55, .02]].map(([u, v]) => `M${round(at + u * wide)} ${round(y - v * high)}h.1`).join("")}" stroke="${ink}" stroke-width="2" stroke-linecap="round" opacity=".55"/>`;
   }
   const discs = Math.min(9, Math.max(1, Math.round(4 * size))), deep = 6;
-  return `<g class="load" fill="var(--load)" stroke="${ink}" stroke-width="1.3">${Array.from({ length: discs }, (_, i) => { const top = y - deep * (i + 1); return `<path d="M${round(at - 21)} ${round(top)}v${deep}a21 6 0 0 0 42 0v-${deep}"/><ellipse cx="${round(at)}" cy="${round(top)}" rx="21" ry="6"/>`; }).join("")}</g>`;
+  return `<g class="load" style="fill:color-mix(in srgb,var(--ink) 34%,var(--paper))" stroke="${ink}" stroke-width="1.3">${Array.from({ length: discs }, (_, i) => { const top = y - deep * (i + 1); return `<path d="M${round(at - 21)} ${round(top)}v${deep}a21 6 0 0 0 42 0v-${deep}"/><ellipse cx="${round(at)}" cy="${round(top)}" rx="21" ry="6"/>`; }).join("")}</g>`;
 }
 
 // What the heat does on the leg that is shown.

@@ -1,7 +1,10 @@
-import { scene, circle, ink, soft, paper, wall, hot, cold, label, repeat } from "./space.js";
+import { scene, sideOn, circle, ink, soft, paper, wall, hot, cold, label, repeat } from "./space.js";
 import { stirlingSpace, pistonSpace } from "./space-engines.js";
-import { plantSpace, rocketSpace, ductSpace, vortexSpace } from "./space-flow.js";
+import { rocketSpace } from "./rocket-space.js";
+import { steamSpace, coldSpace } from "./plant-space.js";
+import { vortexSpace } from "./vortex-space.js";
 import { particleCount, position } from "./particles.js";
+import { ramjetSpace, burnerSpace, turbineSpace } from "./jet-space.js";
 import { heightFor, isoHeight, dial, scale, ownDial, ownPort, gasHeat } from "./chamber.js";
 import { energyBands } from "./energy-bands.js";
 import { contactSpace } from "./contact.js";
@@ -73,17 +76,19 @@ function gasSpace(f,movable) {
   return {c,model,labels:[],description:(locked?"Piston locked. ":"")+name+" · "+heat+" J"};
 }
 
+// The machines with solid parts. Their Flat view is the same drawing from the side.
+const solids = { engines:f=>pistonSpace(f,false), "four-stroke":f=>pistonSpace(f,true),
+  ramjet:ramjetSpace, combustion:burnerSpace, brayton:turbineSpace, rankine:steamSpace, refrigeration:coldSpace,
+  vortex:vortexSpace, "staged-combustion":rocketSpace };
+export const isSolid = name => Object.hasOwn(solids,name);
 export function spatial(demo,frame,movable=false) {
-  const render={
-    temperature:contactSpace, stirling:stirlingSpace, engines:f=>pistonSpace(f,false), "four-stroke":f=>pistonSpace(f,true),
-    ramjet:f=>ductSpace(f,false),combustion:f=>ductSpace(f,true),
-    brayton:plantSpace, rankine:plantSpace, refrigeration:plantSpace,
-    vortex:vortexSpace, "staged-combustion":rocketSpace,
-  }[demo.name] ?? gasSpace;
+  const render={ temperature:contactSpace, stirling:stirlingSpace, ...solids }[demo.name] ?? gasSpace;
   const {c,model,labels,description,spots,notes:extra="",own}=render(frame,movable);
   frame.report?.(spots,c.pt);
   const notes=labels.map(([value,tone],i)=>label(i%2?497:13,i<2?22:304,value,tone,19,i%2?"end":"start")).join("");
   return {c,svg:`<g class="orbit-model" stroke-linecap="round" stroke-linejoin="round">
-    ${own ? "" : `<desc id="heat-description">${demo.title.replaceAll("&","&amp;")}. ${description??labels.map(v=>v[0]).join(". ")}</desc>`}
+    ${own ? "" : `<desc id="heat-description">${demo.title.replaceAll("&","&amp;")}. ${frame.t<4 && demo.phases?.[frame.leg] ? demo.phases[frame.leg]+". " : ""}${description??labels.map(v=>v[0]).join(". ")}</desc>`}
     ${model}${extra}${notes}</g>`};
 }
+// The same from the side, as the picture of a lab without a camera.
+export const sideView = demo => (frame, movable=false) => spatial(demo,{...frame,camera:frame.camera ?? sideOn},movable).svg;

@@ -125,7 +125,7 @@ and flow paths, including at the starting angle. On the vortex tube, turn
 the valve end away from you and watch the near and far labels swap.
 The cold fraction slider works even when the tube hides the valve.
 
-Use `depth=on` for isometric, `depth=flat` for the drawing or
+Use `depth=on` for isometric, `depth=flat` for the view from the side or
 `depth=perspective` for a pinhole camera. Shared links include the angle
 offsets in degrees and rotation setting, e.g.
 `#stirling?depth=3d&rotate=on&yaw=24&pitch=37`. Here `3d` is a short
@@ -135,7 +135,7 @@ volumes, its heat and work, any of them together, or nothing. Volumes are for en
 cylinders. Heat and work add up from the start of the turn in the piston
 engines. In Brayton, Rankine and Refrigeration they are totals for a kilogram
 that goes round the loop. The burner, jets, rocket and vortex tube have parts
-or nothing. Shared links keep the choice, as `labels=volumes`, `labels=parts,energy`
+or nothing. Every lab opens with all of them on. Shared links keep the choice, as `labels=volumes`, `labels=parts,energy`
 or `labels=off`. Point at a setting of the Stirling lab, or tap its name, to read
 what it does.
 In Gas laws, First law and Carnot, **2D** and **3D** separately set
@@ -296,6 +296,22 @@ Dashed outlines show the other path. Choose **By hand** to drag the insulated
 piston and add heat with the piston locked or free. Can you reach the same final
 state with less heat? **Energy** plots all three amounts along the path.
 
+A path by hand can do three more things:
+
+- **Back to start** asks for a loop. Once the gas is back, ΔU = 0 and Q = W, the area
+  inside. The table gives the share of the heat that became work beside Carnot’s limit.
+- A free piston carries weights. Halve or double them **all at once** or **grain by
+  grain**. All at once the gas pushes against the new load P′ the whole way, so
+  W = P′ΔV and the state between is not in equilibrium. An expansion then gives less
+  work and a compression takes more.
+- **Leaky** walls pass heat to a room at the first temperature while a clock runs. A
+  quick stroke follows the adiabat and a slow one the isotherm.
+
+Each stroke between leaking walls counts at its mean rate: the volume changes by the
+same factor each second. With a constant heat capacity C and a conductance G, the
+temperature then solves `C dT/dt = −nRT (dV/dt)/V + G(Troom − T)` exactly. The walls
+store no heat, and the gas is in equilibrium inside.
+
 With the piston locked, each tap changes the temperature by up to 25 K.
 At constant pressure or temperature it changes the volume or area by up
 to 0.5 L or 0.5 m². In **First law** and **Carnot**, a tap pauses playback
@@ -388,7 +404,7 @@ suffices for positive pressure and stiffness. Each control uses the next
   `8.8 R Th > 2a` for the hot setting.
 - The First law paths can cool or compress the gas, so the lab checks `RTv > 2a` along
   all four legs and starts no colder than that allows. Steps by hand that would break
-  it do nothing.
+  it do nothing, except in the middle of a load that changes at once.
 
 **Try a dense sample.** Set 2 mol in 8 L at 300 K on the 3D isotherm.
 Here v = 4 L/mol. Select **van der Waals** and set both sliders to zero

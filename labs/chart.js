@@ -77,12 +77,11 @@ export function chart(frame, ts = false) {
   const between = from => {
     const lines = ["adiabatic", "isothermal"].map(kind => sample(V => process(from, kind, V), handRoom[0], handRoom[1], 80).filter(s => y(s.P) >= top));
     if (ts || lines.some(line => line.length < 2)) return "";
-    const [quick, slow] = lines, gap = s => Math.abs(y(process(from, "adiabatic", s.V).P) - y(s.P));
-    const place = slow.filter(s => x(s.V) < right - 60 && y(process(from, "adiabatic", s.V).P) > top + 14).reduce((best, s) => gap(s) > gap(best) ? s : best, slow.at(-1));
-    const name = (s, text, above) => `<text x="${x(s.V) + (place.V < from.V ? 8 : 0)}" y="${y(s.P) + (above ? -9 : 20)}" text-anchor="${place.V < from.V ? "start" : "middle"}" font-size="14" fill="var(--soft)" stroke="var(--paper)" stroke-width="4" paint-order="stroke">${text}</text>`;
-    const isotherm = place, adiabat = process(from, "adiabatic", place.V), upper = isotherm.P >= adiabat.P;
+    // The isotherm is the upper one on the right, and the adiabat on the left.
+    const [quick, slow] = lines, high = quick[0], low = slow.at(-1);
+    const name = (X, Y, text, anchor) => `<text x="${X.toFixed(1)}" y="${Y.toFixed(1)}" text-anchor="${anchor}" font-size="14" fill="var(--soft)" stroke="var(--paper)" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${text}</text>`;
     return `<g class="between">${curve(quick, "var(--soft)", 'stroke-width="1.5"')}${curve(slow, "var(--soft)", 'stroke-width="1.5"')}
-      ${gap(place) > 8 ? name(isotherm, "Isotherm: no hurry", upper) + name(adiabat, "Adiabat: in no time", !upper) : ""}</g>`;
+      ${name(x(high.V) + 8, Math.max(top + 12, y(high.P) + 6), "Adiabat", "start")}${name(x(low.V), y(low.P) - 10, "Isotherm", "end")}</g>`;
   };
   const X = x(u(gas)), Y = y(v(gas));
   const ink = "var(--accent)";

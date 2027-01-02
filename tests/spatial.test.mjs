@@ -58,14 +58,25 @@ test("all models project finite, distinct views at fixed simulation states", () 
   }
 });
 
-test("stage bands follow crank angles and active plant components", () => {
+test("the name of the active component stands out in every machine with solid parts", () => {
+  for (const name of ["rankine","brayton","refrigeration","ramjet","staged-combustion"]) {
+    const demo=labs.find(d=>d.name===name), run=new Run(demo);
+    for (let i=0;i<=4;i++) {
+      run.seek(i+.5);
+      const svg=demo.pictures.stage({...run.frame,params:run.params});
+      assert.deepEqual([...svg.matchAll(/class="plant-unit active" data-leg="(\d)"/g)].map(m=>+m[1]),i===4 ? [] : [i],name+" "+i);
+    }
+  }
+});
+
+test("stage bands follow crank angles", () => {
   for (const [name,plot] of [["four-stroke","timing"],["stirling","strokes"],["stirling","flywheel"],
-    ["engines","flywheel"],["rankine"],["brayton"],["refrigeration"]]) {
+    ["engines","flywheel"]]) {
     const demo=labs.find(d=>d.name===name), run=new Run(demo);
     for (let i=0;i<=4;i++) {
       run.seek(i+.5);
       const frame={...run.frame,depth:true};
-      const svg=!plot ? demo.pictures.stage(frame) : name==="engines" ? flywheelChart(frame) :
+      const svg=name==="engines" ? flywheelChart(frame) :
         demo.pictures.chart(frame,plot);
       const count=svg.match(/class="stage-band"/g)?.length ?? 0;
       const dwell=name==="engines" && i%2===1;

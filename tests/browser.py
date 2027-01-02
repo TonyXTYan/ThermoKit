@@ -163,6 +163,38 @@ def check_first_law(page, address):
     assert page.is_visible("#blackbody-key") and page.is_hidden("#references")
     page.click('#route [value="heat"]')
     assert page.is_visible("#references")
+    # A loop: back at the start the heat that stayed is the work.
+    page.goto(address + "#first-law?route=hand&goal=loop&steps=t1200,v24,t500,v12,t300")
+    page.wait_for_selector("#chart .goal")
+    assert joules(page.text_content("#substitution")) == [0, 1875.1, 1875.1] and "became work" in page.inner_text("#caption")
+    assert "16.7%" in page.inner_text("#compare") and "75.0%" in page.inner_text("#compare")
+    assert page.is_hidden("#pressure") and page.is_hidden("#lighter")
+    # The weights on a free piston, all at once and then grain by grain.
+    page.goto(address + "#first-law?route=hand&heating=free")
+    page.wait_for_selector("#stage .load")
+    page.click("#lighter")
+    assert joules(page.text_content("#substitution")) == [-748.3, 0, 748.3]
+    assert "906.0 J grain by grain" in page.inner_text("#caption") and page.locator("#chart .spared").count() == 1
+    assert page.is_disabled("#lighter"), "no room for another half"
+    page.click("#previous")
+    page.click('#load [value="grains"]')
+    page.click("#lighter")
+    assert joules(page.text_content("#substitution")) == [-906.0, 0, 906.0]
+    assert "748.3 J all at once" in page.inner_text("#caption") and page.get_attribute("#time", "max") == "1"
+    # Between leaking walls the clock runs by itself, until the gas is as warm as the room.
+    page.goto(address + "#first-law?route=hand&walls=leaky")
+    page.wait_for_selector("#chart .between")
+    page.focus("#stage")
+    for _ in range(6):
+        page.keyboard.press("ArrowUp")
+    cold = joules(page.text_content("#substitution"))[0]
+    page.click('#pace [value="10"]')
+    page.wait_for_timeout(500)
+    assert cold < joules(page.text_content("#substitution"))[0] <= 0
+    page.wait_for_function("document.querySelector('#colour-control output').textContent.includes('300.0')", timeout=15000)
+    page.click('#walls [value="tight"]')
+    assert page.is_hidden("#leak") and page.locator("#chart .between").count() == 0
+    page.click('#pace [value="1"]')
     # Ten times as fast as usual, a path takes less than a second.
     page.goto(address + "#first-law")
     page.click('#pace [value="10"]')
@@ -1216,6 +1248,23 @@ with sync_playwright() as playwright:
         page.mouse.up()
         assert abs(float(page.input_value("#time")) - before - 1) < .015
         toggle_projection(page)
+    # A piston engine turns its crank by half a turn in a leg, so a quarter takes half a leg.
+    gamma_url = page.url
+    page.goto(address+"#engines?t=0.2&play=off")
+    page.wait_for_selector(".wheel-handle", state="attached")
+    for view in ("depth", "flat"):
+        assert page.get_attribute("#stage", "data-view") == view
+        page.fill("#time", "0.2")
+        pts = quarter_turn(page)
+        page.mouse.move(*pts[0])
+        page.mouse.down()
+        for point in pts[1:]:
+            page.mouse.move(*point)
+        page.mouse.up()
+        assert abs(float(page.input_value("#time")) - .7) < .03, page.input_value("#time")
+        toggle_projection(page)
+    page.goto(gamma_url)
+    page.wait_for_selector("#drive", state="visible")
     page.click("#guide")
     assert "Gamma engine" in page.inner_text("article") and "Cambridge" in page.inner_text("article")
     page.keyboard.press("Escape")
@@ -1487,7 +1536,7 @@ with sync_playwright() as playwright:
     page.wait_for_selector(".rocket")
     assert page.locator(".preburner").count() == 2 and "100.0%" in page.inner_text("#internal")
     page.select_option("#variant", "fuel")
-    assert page.locator(".preburner").count() == 1 and page.is_visible(".bypass")
+    assert page.locator(".preburner").count() == 1 and page.is_visible(".pump-drive")
     page.fill("#crossfeed", "30")
     assert "2.20 + 2.80" in page.inner_text("#substitution")
     page.select_option("#variant", "oxidiser")

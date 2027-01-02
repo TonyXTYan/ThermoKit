@@ -79,6 +79,7 @@ batch selector 3 is Q3, a partial trace of a quantum state.
   adapter and timing method.
 - [Lab page prototype](workbench.md) describes the current interaction design.
 - [Shared controls](shared-ui.md) lists the parts that every lab page is made of.
+- [Solid parts](solid-parts.md) for the three-dimensional views of engines, plants and jets.
 - [Third-party notices](../THIRD_PARTY_NOTICES.md) and the [licence](../LICENSE)
   cover reuse and attribution.
 - [Maintaining the guides](maintaining.md) describes the local documentation
