@@ -93,12 +93,12 @@ def check_first_law(page, address):
         assert [q, w, u] == joules(page.text_content("#energy")), t
         said = page.text_content("#heat-description")
         assert all(f"{x:.1f} joules" in said for x in (u, q, w) if x), said
-    # The caption under the particle colour stays put while the temperatures beside it change.
+    # The caption under the particle colour and the large numbers stay put while the values change.
     places, numbers = set(), set()
     for t in (0, .03, .31, .77, 1, 1.4, 1.83, 2):
         page.fill("#time", str(t))
         places.add(page.evaluate("""() => [...document.querySelectorAll(
-            '#thermal-labels>*,#thermal-labels span span,#colour-control output,#colour-control output span')]
+            '#thermal-labels>*,#thermal-labels span span,#colour-control output,#colour-control output span,#substitution>*,#state-law>*')]
             .map(el => { const box = el.getBoundingClientRect(); return [box.left, box.right].map(x => x.toFixed(2)).join(); }).join(' ')"""))
         numbers.add(page.inner_text("#thermal-labels"))
     assert len(places) == 1 and len(numbers) > 4, (places, numbers)
@@ -898,7 +898,7 @@ with sync_playwright() as playwright:
     page.set_viewport_size({"width": 1280, "height": 820})
     page.goto(address + "#ideal-gas?model=virial&amount=2&volume=8&plot=corrections")
     page.wait_for_selector("#kind")
-    assert "v = V/n ≈ 4 L/mol" in page.text_content("#equation")
+    assert "v = V/n ≈ 4.00 L/mol" in page.text_content("#equation")
     assert "B₂ divided by (v)" in page.get_attribute("#equation", "aria-label")
     assert "900 J·L/mol²" in page.inner_text("#a-control")
     assert "0.80 L/mol" in page.inner_text("#b-control")
@@ -920,7 +920,7 @@ with sync_playwright() as playwright:
     assert page.is_hidden("#coefficients")
     assert "divided by (4 − 0.37)" in page.get_attribute("#substitution", "aria-label")
     page.click('#dim button[value="2"]')
-    assert "v = A/n ≈ 4 m²/mol" in page.text_content("#equation")
+    assert "v = A/n ≈ 4.00 m²/mol" in page.text_content("#equation")
     assert "600 J·m²/mol²" in page.inner_text("#a-control")
     assert "Excluded area b" in page.inner_text("#b-control")
     assert "N/m" in page.inner_text("#substitution")

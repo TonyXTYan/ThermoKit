@@ -20,7 +20,7 @@ import { spectrumChart } from "./spectrum.js";
 import { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } from "./temperature.js";
 import { particleRGB, temperatureScale, temperatureEnds, temperatureKey, referenceSetting } from "./colour.js";
 import { peakMicrons, blackbodyRGB } from "../js/blackbody.js";
-import { equation, substitution, variables, coefficients, firstLaw, firstNumbers, firstReadings } from "./equation.js";
+import { equation, substitution, variables, coefficients, firstLaw, firstNumbers, firstAmounts, firstReadings } from "./equation.js";
 import { explainFirst, shortNames } from "./first-help.js";
 import { handRoom } from "./by-hand.js";
 import { units } from "./units.js";
@@ -814,7 +814,7 @@ function playback() {
   if (play.textContent !== label) play.innerHTML = icon(playing ? "pause" : "play") + label;
 }
 
-const widths = new SteadyWidths(), steadyState = new SteadyWidths(), steadyColour = new SteadyWidths();
+const widths = new SteadyWidths(), steadyState = new SteadyWidths(), steadyColour = new SteadyWidths(), steadyNumbers = new SteadyWidths();
 const steady = (rows, path, sample) => widths.of(demo.name,rows,path,part => sample(run.end*part));
 
 // Readings that draw their own curve against time. The buttons stay the same ones
@@ -901,6 +901,8 @@ function renderGas(s) {
     const f = run.frame;
     showMath($("#equation"), firstLaw());
     showMath($("#substitution"), firstNumbers(s));
+    const row = s => firstAmounts(s).map((text,i) => [i,"",text,""]), room = steadyNumbers.of("numbers",row(s),f.path,part => row(f.path.at(run.end*part)));
+    document.querySelectorAll("#substitution>span").forEach((number,i) => { number.style.minWidth = room[i]+"ch"; });
     updateValues($("#readings"), firstReadings(f), steady(firstReadings(f), f.path, t => firstReadings({ path:f.path, gas:f.path.at(t), leg:Math.max(0,Math.min(f.path.kinds.length-1,Math.floor(t))) })));
     showMath($("#state-law"), equation(s));
     updateValues($("#state dl"), variables(s), steadyState.of("state", variables(s), f.path, part => variables(f.path.at(run.end*part))));

@@ -645,7 +645,8 @@ dl>div:has(.switch) { position:relative }
 .of-W { color:var(--work) }
 .of-dU { color:var(--stored) }
 #equation .of-dU,#equation .of-Q,#equation .of-W { font-size:1.15em }
-#substitution span[class^=of-] { font-variant-numeric:tabular-nums }
+#substitution span[class^=of-],.molar .digits { display:inline-block; text-align:right; font-variant-numeric:tabular-nums }
+.molar .digits { min-width:4.5ch }
 #legend .work { border-color:var(--work) }
 #legend .stored { border-color:var(--stored) }
 #legend .area.work { background:color-mix(in srgb, var(--work) 30%, transparent) }

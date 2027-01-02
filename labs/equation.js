@@ -13,7 +13,7 @@ const moles = n => n.toFixed(2);
 export function equation(s) {
   const { symbol, unit } = units(s.dim);
   if (s.model === "ideal") return `<var>P${symbol}</var> = <var>nRT</var>`;
-  const v = `<span class="molar"><var>v</var> = <var>${symbol}</var>/<var>n</var> ≈ ${rounded(s.V / s.n)} ${unit}/mol</span>`;
+  const v = `<span class="molar"><var>v</var> = <var>${symbol}</var>/<var>n</var> ≈ <span class="digits">${hundredths(s.V / s.n)}</span> ${unit}/mol</span>`;
   const rhs = s.model === "vdw"
     ? `${fraction("<var>RT</var>", "<var>v</var> − <var>b</var>")} − ${fraction("<var>a</var>", "<var>v</var>²")}`
     : `${fraction("<var>RT</var>", "<var>v</var>")} (1 + ${fraction("<var>B₂</var>", "<var>v</var>")} + ${fraction("<var>B₃</var>", "<var>v</var>²")})`;
@@ -60,11 +60,14 @@ export function coefficients(s) {
 const amounts = [["dU", "ΔU"], ["Q", "Q"], ["W", "W"]];
 const energy = (key, text) => `<span class="of-${key}">${text}</span>`;
 export const firstLaw = () => { const [u, q, w] = amounts.map(([key, name]) => energy(key, `<var>${name}</var>`)); return `${u} = ${q} − ${w}`; };
+const inTenths = s => amounts.map(([key]) => Math.round(10 * s[key]));
+// The three amounts as they stand in the line of numbers.
+export const firstAmounts = s => inTenths(s).map((n, i) => {
+  const size = (Math.abs(n) / 10).toFixed(1);
+  return n < 0 ? (i === 2 ? `(−${size} J)` : `−${size} J`) : `${size} J`;
+});
 export function firstNumbers(s) {
-  const tenths = amounts.map(([key]) => Math.round(10 * s[key])), [u, q, w] = tenths.map((n, i) => {
-    const size = (Math.abs(n) / 10).toFixed(1);
-    return energy(amounts[i][0], n < 0 ? (i === 2 ? `(−${size} J)` : `−${size} J`) : `${size} J`);
-  });
+  const tenths = inTenths(s), [u, q, w] = firstAmounts(s).map((text, i) => energy(amounts[i][0], text));
   // Each number is rounded by itself, so the last digits need not add up.
   return `${u} ${tenths[0] === tenths[1] - tenths[2] ? "=" : "≈"} ${q} − ${w}`;
 }
