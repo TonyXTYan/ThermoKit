@@ -440,12 +440,12 @@ function draw(whole = false) {
 }
 /** All that the brush would fill, a little paler or darker in the picture, or nothing where a press would change nothing. */
 function reached({ left, top, wide, high, ink: colour }) {
-  const { box } = run, squares = region(box, pointer, !gives());
-  if (!squares.length || (!gives() && already(box, ink, squares[0]))) return;
+  const { box } = run, found = region(box, pointer, !gives());
+  if (!found.length || (!gives() && already(box, ink, found[0]))) return;
   const { ctx: c, canvas: sheet } = veil?.canvas.width === box.w && veil.canvas.height === box.h ? veil : (veil = new Sheet(box.w, box.h)), px = c.createImageData(box.w, box.h);
   c.fillStyle = colour; c.fillRect(0, 0, 1, 1);
   const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
-  for (const i of squares) px.data.set([r, g, b, 44], 4 * ((Math.floor(i / box.W) - 1) * box.w + i % box.W - 1));
+  for (const i of found) px.data.set([r, g, b, 44], 4 * ((Math.floor(i / box.W) - 1) * box.w + i % box.W - 1));
   c.putImageData(px, 0, 0);
   ctx.save();
   ctx.imageSmoothingEnabled = false;
