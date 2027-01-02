@@ -6,6 +6,8 @@ export async function check(tell = () => {}) {
   const light = await lightFor({ read: true });
   if (light.no) throw new Error(`No WebGPU: ${light.no}`);
   tell(`WebGPU: ${light.name || "no name"}${light.slow ? ", a processor that acts as a card" : ""}. Brighter than white: ${light.hdr ? "yes" : "no"}`);
+  let wrong = ""; // what the browser says about a call it didn't like
+  light.device.addEventListener("uncapturederror", ({ error }) => { wrong ||= error.message; });
   // 32 by 16 squares of 10 pixels, 20 from the left and 10 from the top. Noise in all, and some hot ones.
   const w = 32, h = 16, size = [360, 180], rect = [20, 10, 320, 160], pixels = new Uint8ClampedArray(4 * w * h), heat = new Uint8ClampedArray(4 * w * h);
   let seed = 7;
@@ -40,6 +42,7 @@ export async function check(tell = () => {}) {
       const its = want(X, Y, glow, high);
       order.forEach((from, k) => { const v = deep ? half(bytes.getUint16(Y * row + 8 * X + 2 * from, true)) : bytes.getUint8(Y * row + 4 * X + from) / 255; worst = Math.max(worst, Math.abs(v - its[k]) / Math.max(1, its[k])); most = Math.max(most, v); });
     }
+    if (wrong) throw new Error(wrong);
     tell(`Glow ${glow}, highlights ${high}: at most ${(255 * worst).toFixed(1)} of 255 apart, and the brightest is ${(most ** 2.2).toFixed(2)} times white`);
     if (worst > 4 / 255) throw new Error("The card draws another picture");
     if (high > 1 ? !(most > 1.3) : most > 1.001) throw new Error("The brightest isn't as bright as it should be");
