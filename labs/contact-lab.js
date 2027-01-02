@@ -36,7 +36,8 @@ export const temperature = define({
   name:"temperature", title:"What is temperature?", tab:"Temperature", stats:true, gas:true,
   line:"Which way will heat flow? Join two bodies, or hold a thermometer in each. More energy does not mean hotter.",
   params:{
-    show:choice("Temperatures",[["shown","Shown"],["hidden","Hidden"]],"shown"),
+    show:choice("Temperatures",[["shown","Shown"],["hidden","Hidden"]],"shown",
+      { brings:value => value==="hidden" ? { joined:"off", guess:"no", probe:"off" } : {} }),
     link:choice("Link",[["copper","Copper"],["steel","Steel"],["glass","Glass"]],"copper",{ when:law }),
     probe:choice("Thermometer",[["a","In A"],["b","In B"],["off","Away"]],"off",{ when:law }),
     ma:choice("A is made of",materials,"helium"),

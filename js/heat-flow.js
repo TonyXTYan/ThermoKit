@@ -5,7 +5,8 @@ import { substances, energy, capacity, entropy, temperatureOf, rms } from "./bod
 import { atoms, kelvin } from "./atoms.js";
 
 // A link 5 mm long and 0.1 cm² across. Its conductance is k A / L, with conductivities k in
-// W/(m K) near 300 K (Incropera and DeWitt, tables A.1 and A.3) that are taken as constant.
+// W/(m K) at 300 K that are taken as constant: pure copper, AISI 304 stainless steel and Pyrex
+// (Çengel, property tables A-3 and A-8).
 // A slow link plays as a time-lapse, joined or not: `lapse` seconds go by in one on the screen.
 const shape = 1e-5/5e-3;
 export const links = {

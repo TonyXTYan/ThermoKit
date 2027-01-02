@@ -30,7 +30,8 @@ export const docs = {
 };
 export const proofs = {
   "ideal-gas": [["Gas", "vdw_equation", "the pressure shown solves van der Waals' equation"]],
-  temperature: [["Gas", "equilibrium", "the common temperature that two samples end at, and the heat that gets them there"]],
+  temperature: [["Gas", "equilibrium", "the common temperature that two samples end at, and the heat that gets them there"],
+    ["Contact", "entropy_made", "heat that flows through a link never lowers the entropy"]],
   "first-law": [["Gas", "path_difference", "two routes between the same states differ in heat by the area between them"]],
   carnot: [["Core", "second_law_bound", "no engine between two reservoirs does better than one minus the ratio of their temperatures, if their entropy never falls"]],
   engines: [["Pistons", "otto_efficiency", "the efficiency of the ideal Otto cycle"]],

@@ -25,7 +25,8 @@ Boltzmann and Quantum count the initial preparation as batch one.
   The numeric field always shows the absolute position.
 
 An engine cycle still has a phase slider and **Repeat**. The first law
-and thermal contact exercises retain their defined endpoints. The
+exercise retains its defined endpoints. Thermal contact records 45 seconds on the
+screen, which are 45 seconds of the experiment with the copper link and more with the others. The
 equilibrium and steady-state views do not acquire a sampling clock.
 TeXCast stills and slide animations retain their finite clocks so the
 author can specify an exact frame.

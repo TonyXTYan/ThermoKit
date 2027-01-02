@@ -32,7 +32,7 @@ also saves the selected plot and playback position.
 | Lab | Fragment | Try this |
 |---|---|---|
 | Gas laws | `#ideal-gas` | Select isochoric heating. In **Speeds**, compare 300 K with 1200 K. How far does the peak move? |
-| Temperature | `#temperature` | Start with **Equal energy**. Predict which gas warms up, then press **Connect**. What becomes equal? |
+| Temperature | `#temperature` | Start with **Equal energy**. Predict which gas warms up, then press **Connect**. What becomes equal? Then set the temperatures to **Hidden** and find out with the thermometer. |
 | First law | `#first-law` | Watch heat enter the gas, stay in it or leave as work. Swap the order of the steps, or take the piston and the burner yourself. |
 | Carnot | `#carnot` | Switch gas models at fixed reservoir temperatures and expansion ratio. Which changes, net work or efficiency? |
 | Otto & Diesel | `#engines` | Increase the flywheel inertia. What happens to the speed swing and net work? |
@@ -63,7 +63,7 @@ It is a box of squares that hold real mass and energy: pour lava on ice, burst a
 
 ### Statistical mechanics
 
-Start with the two cells in **Temperature**, then open **Stats → Entropy**.
+Start with the two bodies in **Temperature**, then open **Stats → Entropy**.
 The macroscopic gases approach a common temperature smoothly. The isolated
 Einstein solids exchange individual quanta. An equal energy split has the
 largest multiplicity, yet a small system often visits other splits.
@@ -115,8 +115,8 @@ planar views. On narrow screens switch between the apparatus and plots above it.
 
 ### Gas and engine views
 
-Temperature pairs **2D** with a plane and **3D** with an isometric cube.
-The other gas and engine experiments have **Flat**, **Isometric** and **Perspective** views.
+Temperature draws **2D** as a plane and **3D** as cubes that you can turn.
+The gas and engine experiments have **Flat**, **Isometric** and **Perspective** views.
 In either projected view, select **Rotate**, then drag the diagram or
 focus it and use the arrow keys. Select **Rotate** again to lock the angle.
 **Home** or **Reset view** recentres the camera. Switching between projections
@@ -212,54 +212,69 @@ to that state on the cycle. The old `#combustion` links still work.
 
 In **Gas → Temperature**, start with **Equal energy**. One mole of helium
 at 600 K and two moles of argon at 300 K have the same internal energy.
-Press **Connect** or tap the open switch. Each cell shows its heat transfer
-and entropy change (ΔS) since contact. A plus means a gain and a minus
-means a loss. The arrow shows which way heat flows. The totals remain
-visible at equilibrium.
+Press **Connect** or click the link between them. Heat flows from A to B in real
+time until both are at 400 K. Hold **Heat** or **Cool** to change a body by hand, and
+watch the dashed curves start again from there.
 
-Pause at any point and switch dimensions. The slider keeps the same
-fraction of the transfer. Both heat capacities change by the same factor,
-so the two temperatures at that point stay fixed.
+* **A thermometer.** Drag it into a body, or use its buttons. It shows its own
+  temperature, starts at 300 K and takes about a second to follow what it touches.
+  With a heat capacity of 0.5 J/K it also changes what it measures a little.
+* **Hidden temperatures.** Set **Temperatures** to **Hidden** for two bodies that nobody
+  has measured. Measure both, say which way heat will flow, and the link goes in. One
+  pair in three is at equal temperatures.
+* **Links.** Each is a bar 5 mm long with a cross-section of 0.1 cm². Copper carries
+  0.80 W/K and is shown in real time. Stainless steel carries 0.030 W/K and plays 30 times
+  faster, and glass carries 0.0028 W/K and plays 300 times faster.
+* **Materials.** Either body can be helium, argon, nitrogen or a block of copper. At one
+  temperature they hold different energies, and still no heat flows.
+* **Moving atoms.** For helium and argon the lab can leave out the law of heat flow. Both
+  gases are then atoms that bounce off each other and off a wall of atoms on springs, and
+  the heat flow comes out of the collisions.
 
-| Default experiment | 2D | 3D (isometric) |
+| Equal energy, without a thermometer | 2D | 3D |
 |---|---:|---:|
-| Internal energy per cell before contact | 4.99 kJ | 7.48 kJ |
-| Heat from helium to argon at equilibrium | 1.663 kJ | 2.494 kJ |
+| Internal energy of each gas before contact | 4.99 kJ | 7.48 kJ |
+| Heat from helium to argon in the end | 1.663 kJ | 2.494 kJ |
 | Helium entropy change | −3.371 J/K | −5.057 J/K |
 | Argon entropy change | +4.784 J/K | +7.176 J/K |
 | Combined entropy gain | 1.413 J/K | 2.119 J/K |
 | Final temperature | 400 K | 400 K |
+| Time for the difference to fall by 63%, copper link | 6.9 s | 10.4 s |
 
-* **Slope** shows the definition $1/T=(\partial S/\partial U)_{A,N}$
-  at fixed area in 2D or $1/T=(\partial S/\partial U)_{V,N}$ at fixed volume
-  in 3D. Each gas keeps its particle number. The graph shows energy per
-  mole and the molar entropy change from each gas's own 300 K reference.
-  A steeper tangent means a lower temperature.
-* **Equilibrium** shows how total entropy varies as the gases share energy.
-  Try **Hotter argon** to reverse the flow. The graph measures entropy
-  relative to the maximum, per mole of the combined system.
-* **Atoms** shows Rayleigh speed distributions in 2D and Maxwell speed
-  distributions in 3D. Choose **Equal temperature**. The mean kinetic
-  energy $d k_{\mathrm{B}}T/2$ per atom is the same for both gases. Helium's
-  smaller molar mass $M$ gives it a larger RMS speed $\sqrt{dRT/M}$.
+Four plots follow the same bodies.
 
-The [model](js/contact.js) treats each gas as internally equilibrated,
-monatomic, classical and ideal. Both cells are rigid and sealed. The pair
-exchanges no heat or work with its surroundings. Each sample has
-$C_i=d n_iR/2$ and $U_i=C_iT_i$ for $d=2$ or $3$. Each entropy change is
-$\Delta S_i=C_i\ln(T_i/T_{i0})$. The two heat readings cancel, while
-the entropy changes add to a positive value whenever heat has flowed.
-For heat $Q$ from A to B the slope of the total entropy is $1/T_B-1/T_A$.
-It vanishes at the maximum, where
-the temperatures equal $(C_A T_{A0}+C_B T_{B0})/(C_A+C_B)$. The slider
-runs from zero to the full transfer, with no assumed conduction rate.
-The coloured dots illustrate thermal motion. The entropy model determines
-the heat transfer independently of the dots.
+* **Time** shows the temperatures so far, and dashed how they go on if nobody touches them.
+* **Slope** shows the definition $1/T=(\partial S/\partial U)_{V,N}$ at fixed volume, or
+  fixed area in 2D, with energy per mole and entropy counted from 300 K. A steeper tangent
+  means a lower temperature. Equal temperatures give parallel tangents.
+* **Equilibrium** shows how the total entropy varies with the share of the energy in B, per
+  mole of the two bodies and relative to its largest value.
+* **Speeds** shows Rayleigh speed distributions in 2D and Maxwell speed distributions in 3D.
+  At one temperature the mean kinetic energy $d k_{\mathrm{B}}T/2$ is the same for all gases.
+  Helium's smaller molar mass $M$ gives it a larger RMS speed $\sqrt{dRT/M}$.
 
-For a saved 2D example, use `#temperature?dim=2&ta=300&tb=750&na=3&nb=1&t=0.5&plot=equilibrium`.
-The settings use kelvin and moles. Set `play=on` without `t` for automatic
-playback. The [checks](tests/contact.test.mjs) compare entropy changes
-against the gas model, including transfers in both directions.
+The [heat flow](js/heat-flow.js) follows $dQ/dt=G(T_A-T_B)$ with $G=kA/L$. For two monatomic
+gases the heat capacities $C_i=d n_iR/2$ are constant and the difference falls as
+$e^{-t/\tau}$ with $\tau=C_AC_B/((C_A+C_B)G)$. Otherwise the lab takes Runge–Kutta steps in the
+energies, which [agree](tests/heat-flow.test.mjs) with the exponential to 2 parts in 10⁷ where
+it holds. The entropy made so far is the integral of $G(T_A-T_B)^2/(T_AT_B)$, with a term of the
+same form for the thermometer. The tests compare it with the entropy changes of the bodies.
+
+The [bodies](js/bodies.js) each have one temperature throughout, a fixed volume and no loss to
+the room. Nitrogen turns and has one vibration of 3352 K. Copper follows Debye's model with
+343 K, which gives 23.4 J/(mol K) at 298 K. Tables list about 24.4 at constant pressure.
+The heat stored in the link is left out, and its conductivity is taken as constant.
+
+The [moving atoms](js/atoms.js) are 30 for each mole. They keep their energy within about 1%.
+Over about a hundred runs in each dimension the two gases averaged the same temperature within
+their scatter of 1%. At any moment they differ by a tenth or so, as so few atoms do. The size of
+the atoms and the wall are chosen so that it can be watched, so the rate is not that of a real gas.
+
+The address keeps every setting, such as `#temperature?ma=copper&mb=helium&link=steel&joined=on`.
+Links from before the lab had a clock still open at the temperatures that they
+showed: in `#temperature?dim=2&ta=300&tb=750&na=3&nb=1&t=0.5&plot=equilibrium`, `t` is the part of the
+heat that has passed. The [exact states](js/contact.js) behind them have
+[their own checks](tests/contact.test.mjs).
 
 ### Gas laws, First law and Carnot
 

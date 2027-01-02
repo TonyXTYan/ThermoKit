@@ -11524,7 +11524,8 @@ const { substances, energy, capacity, entropy, temperatureOf, rms } = module69;
 const { atoms, kelvin } = module70;
 
 // A link 5 mm long and 0.1 cm² across. Its conductance is k A / L, with conductivities k in
-// W/(m K) near 300 K (Incropera and DeWitt, tables A.1 and A.3) that are taken as constant.
+// W/(m K) at 300 K that are taken as constant: pure copper, AISI 304 stainless steel and Pyrex
+// (Çengel, property tables A-3 and A-8).
 // A slow link plays as a time-lapse, joined or not: `lapse` seconds go by in one on the screen.
 const shape = 1e-5/5e-3;
 const links = {
@@ -12400,7 +12401,7 @@ const heatGuide = d => `<h3>What is temperature?</h3>
   <p>Choose <b>Equal energy</b>: one mole of helium at 600 K and two moles of argon at 300 K hold the same energy. Say which will warm up, then press <b>Connect</b>. Under <b>Equal temperature</b> the energies differ and nothing happens. Set the temperatures to <b>Hidden</b> to find out with the thermometer alone.</p>
   <h3>Heat takes time</h3>${equations["time"+d]}
   <p>The link carries heat at a rate P that is proportional to the difference in temperature. G is its conductance, kA/L for a bar with conductivity k, cross-section A and length L. For constant heat capacities the difference falls exponentially, by 63% in each time τ = C<sub>A</sub>C<sub>B</sub>/((C<sub>A</sub> + C<sub>B</sub>)G). The dashed curves show what happens if you leave the bodies alone. Heat or cool one of them and the curves start again from there.</p>
-  <p>The bar is 5 mm long with a cross-section of 0.1 cm². Copper conducts 401 W/(m K), stainless steel 14.9 and glass 1.4, all near 300 K and taken as constant. Steel and glass are slow, so they play as a time-lapse. The heat that the bar itself stores is left out.</p>
+  <p>The bar is 5 mm long with a cross-section of 0.1 cm². Copper conducts 401 W/(m K), stainless steel 14.9 and Pyrex glass 1.4, all at 300 K and taken as constant. Steel and glass are slow, so they play as a time-lapse. The heat that the bar itself stores is left out.</p>
   <h3>Temperature is the reciprocal of a slope</h3>${equations["slope"+d]}
   <p>The slope says how much entropy a body gains for each joule. At 300 K it is twice as steep as at 600 K. A joule that moves from hot to cold therefore takes away less entropy than it brings. <b>Slope</b> plots both per mole, counted from 300 K. The two tangents become parallel when the temperatures are equal. This definition does not mention atoms or a kind of body, so it holds for the copper block as well.</p>
   <h3>Why the flow stops</h3>${equations["equilibrium"+d]}
@@ -12528,7 +12529,8 @@ const temperature = define({
   name:"temperature", title:"What is temperature?", tab:"Temperature", stats:true, gas:true,
   line:"Which way will heat flow? Join two bodies, or hold a thermometer in each. More energy does not mean hotter.",
   params:{
-    show:choice("Temperatures",[["shown","Shown"],["hidden","Hidden"]],"shown"),
+    show:choice("Temperatures",[["shown","Shown"],["hidden","Hidden"]],"shown",
+      { brings:value => value==="hidden" ? { joined:"off", guess:"no", probe:"off" } : {} }),
     link:choice("Link",[["copper","Copper"],["steel","Steel"],["glass","Glass"]],"copper",{ when:law }),
     probe:choice("Thermometer",[["a","In A"],["b","In B"],["off","Away"]],"off",{ when:law }),
     ma:choice("A is made of",materials,"helium"),
