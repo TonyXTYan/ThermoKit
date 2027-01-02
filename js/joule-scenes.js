@@ -315,7 +315,7 @@ name: "moka", group: "Steam and pressure", title: "Moka pot", try: "Warm air and
     taps: ({ w, h }) => [[0.5, 330, 12], [0.28, 330, 50], [0.72, 330, 95], [0.4, 330, 150], [0.62, 330, 180], [0.16, 330, 230], [0.84, 330, 275]].map(([x, every, after]) => ({ x: Math.round(w * x), y: h - 3, w: 1, kind: ROCKET, T: C(450), every, after, total: 40 })),
   },
   {
-    name: "electrolysis", group: "Chemistry", title: "Splitting water", try: "The current takes water apart. Which tube fills twice as fast, and why? Then hold Fire to each gas.",
+    name: "electrolysis", group: "Chemistry", title: "Splitting water", try: "The current takes water apart. Which tube fills twice as fast, and why? Then open the top of each with the Eraser, and hold Fire to the gas.",
     box: { heatRate: 120 }, volts: 40, probes: ({ c }) => [[c, 10]],
     build(box, { h, c }) {
       tray(box, c - 36, c + 36, h - 38, h - 2, GLASS);

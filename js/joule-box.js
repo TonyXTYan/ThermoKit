@@ -958,7 +958,7 @@ export class JouleBox {
           if (i !== j) { U[i] += keeps * was - u; U[j] -= keeps * was - u - n * carbon * this.#fall(i, j); this.settle(j); }
           this.settle(i);
           flame[i] += n * 1e5 / this.scale ** 2;
-          if (to === MAGNESIA) { flame[j] = Math.min(1, flame[j] + n * 2e6 / this.scale ** 2); this.hue[j] = WHITE; }
+          if (to === MAGNESIA) { flame[j] = Math.min(1, flame[j] + n * 2e6 / this.scale ** 2); this.hue[j] = WHITE; if (T[j] > 3400) this.#shine(j, 0.9 * this.cap[j] * (T[j] - 3400)); } // no hotter than such a flame is
         }
       }
       if (m[i] < 1e-3 * it.solid.rho * this.V) this.#ash(i);
@@ -1004,6 +1004,7 @@ export class JouleBox {
   // For joule-chemistry.js, which works on a box from outside.
   with(k) { this.#with(k); }
   specific(i) { return this.#specific(i); }
+  nearest(i) { return this.#nearest(i); }
   fall(i, j) { return this.#fall(i, j); }
   shine(i, q) { if (q > 0) this.#shine(i, q); }
   #speed2(i) { return (this.vx[i] ** 2 + this.vy[i] ** 2) / 2; } // what leaves a moving square leaves its energy of motion behind
@@ -1014,7 +1015,11 @@ export class JouleBox {
     while (!mat[j] && !out[j]) j += by;
     if (out[j] === 1) this.count.glow -= q;
     else if (matter[mat[j]].inert || !(m[j] > 0)) this.U[i] += q; // a wall sends it back
-    else { this.U[j] += q; this.lit[j] += q; this.settle(j); }
+    else {
+      // Light doesn't make a wisp hotter than what it comes from: that shines back. Below 2600 K nothing here comes near it.
+      const some = Math.min(q, Math.max(0, (Math.max(this.T[i], 2600) - this.T[j]) * this.cap[j]));
+      this.U[j] += some; this.U[i] += q - some; this.lit[j] += some; this.settle(j);
+    }
   }
   #shine(i, q) {
     const { W } = this;

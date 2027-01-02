@@ -7,7 +7,7 @@ import { ANODE, ATM, BANG, CATHODE, CO2, FUSE, GLASS, H2, MAGNESIA, MAGNESIUM, M
 import { start } from "../js/joule-scenes.js";
 import { read, write } from "../js/joule-file.js";
 import { flameAlong } from "../labs/joule-box/brush.js";
-import { act } from "../labs/joule-box/hands.js";
+import { INKS, act } from "../labs/joule-box/hands.js";
 
 const near = (a, b, by, words = "") => assert.ok(Math.abs(a - b) <= by * Math.abs(b), `${words} ${a}, not ${b}`);
 const C = (t) => t + 273.15, FIREWORK = [POWDER, FUSE, STAR, ROCKET];
@@ -196,5 +196,20 @@ test("The show of fireworks goes on for as long as it lasts, with every joule co
   assert.ok(bursts >= 10, `${bursts} bursts`);
   const { gas, solid } = stuff(box);
   near(solid.slice(POWDER, ROCKET + 1).reduce((a, b) => a + b) + gas[SMOKE] / BANG.gives[SMOKE], it.taps.reduce((n, tap) => n + tap.total - tap.left, 0) * 0.24 * 1700 * box.V, 2e-3, "kg of fireworks"); // a rocket that is put down takes the place of a little smoke
+  assert.ok(Math.abs(box.energyCount().error) < 0.01, `${box.energyCount().error} J`);
+});
+
+for (const [open, heatRate, seed] of [[true, 30, 1], [false, 30, 6], [true, 2, 12]]) test(`Every material over every other with fire and a current, in ${open ? "an open" : "a closed"} box at ${heatRate}×`, () => {
+  const box = new JouleBox({ W: 48, H: 32, open, heatRate, seed }), it = { box }, at = () => ({ x: box.random() * 48, y: box.random() * 32 });
+  box.volts = 40; box.begin();
+  for (let k = 0; k < 600; k++) {
+    if (k % 6 === 0 && k < 450) { const a = at(); act(it, { do: "stroke", ink: INKS[(box.random() * INKS.length) | 0][0], a, b: box.random() < 0.5 ? a : at(), shape: box.random() < 0.5 ? "circle" : "rectangle", width: 1 + box.random() * 7, height: 1 + box.random() * 5 }); }
+    if (k % 50 < 12) { const a = at(); flameAlong(box, a, a, 5, 30000 * box.dt, 30000 * box.dt * box.pace); }
+    box.step();
+    if (k % 5 === 0) for (let i = 0; i < box.N; i++) {
+      if (box.out[i] || matter[box.mat[i]]?.inert) continue;
+      assert.ok(box.T[i] > 0 && box.T[i] < 6000 && box.P[i] >= 0 && box.m[i] >= 0 && box.fog[i] >= 0 && Number.isFinite(box.U[i]) && box.g.every((g) => g[i] >= 0), `step ${k}, square ${i}: ${box.T[i]} K, ${box.P[i]} Pa, ${box.m[i]} kg`);
+    }
+  }
   assert.ok(Math.abs(box.energyCount().error) < 0.01, `${box.energyCount().error} J`);
 });

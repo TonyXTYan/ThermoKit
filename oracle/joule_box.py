@@ -16,24 +16,24 @@ import sympy as sp
 
 ROOT = Path(__file__).resolve().parents[1]
 R = 8.314462618
-GASES = ["Nitrogen", "Oxygen", "Water", "CarbonDioxide", "Hydrogen", "Ethanol"]
+GASES = ["Nitrogen", "Oxygen", "Water", "CarbonDioxide", "Hydrogen", "Ethanol", "Methane"]
 # Heats of formation at 298.15 K and 1 bar, kJ/mol: NIST-JANAF, 4th ed. (1998); ethanol: NIST Chemistry WebBook.
-FORM = {"Nitrogen": 0, "Oxygen": 0, "Water": -241.826, "CarbonDioxide": -393.522, "Hydrogen": 0, "Ethanol": -234.0}
+FORM = {"Nitrogen": 0, "Oxygen": 0, "Water": -241.826, "CarbonDioxide": -393.522, "Hydrogen": 0, "Ethanol": -234.0, "Methane": -74.873}
 GRID = [350, 500, 800, 1200, 1500, 1800, 2200]
 
 EVALUATE = """
 import { readFileSync } from "node:fs";
-import { gases, fires, matter, AIR, N2, O2, H2, SPIRIT, WOODGAS, WATER, NITROGEN, DRYICE, ETHANOL, energy, vapourPressure, latent, boilingPoint } from "./js/joule-data.js";
+import { gases, fires, matter, AIR, N2, O2, H2, SPIRIT, WOODGAS, METHANE, WATER, NITROGEN, DRYICE, ETHANOL, energy, vapourPressure, latent, boilingPoint } from "./js/joule-data.js";
 import { JouleBox } from "./js/joule-box.js";
 const { grid, water, ice, nitrogen, ethanol, rich } = JSON.parse(readFileSync(0, "utf8"));
 const u = (it, T) => it.e + it.a * T + it.b * T * T / 2, T0 = 298.15;
-const warm = gases.slice(0, 6).map((it) => grid.map((T) => u(it, T) - u(it, 300)));
+const warm = [...gases.slice(0, 6), gases[METHANE]].map((it) => grid.map((T) => u(it, T) - u(it, 300)));
 const p = (kind, list, melted) => list.map((T) => vapourPressure(matter[kind], T, melted));
 // Heat of burning at constant volume and 298.15 K, J per kg of fuel, straight from the energies.
 const heat = fires.map(({ fuel, o, w, c }) => (gases[fuel].M * u(gases[fuel], T0) + o * gases[O2].M * u(gases[O2], T0) - w * gases[2].M * u(gases[2], T0) - c * gases[3].M * u(gases[3], T0)) / gases[fuel].M);
 // The same mixtures burned in a closed box that nothing leaves.
-const flame = [H2, SPIRIT].map((fuel, n) => {
-  const { o } = fires[n], mix = { [fuel]: gases[fuel].M, [O2]: o * gases[O2].M, [N2]: o * 79 / 21 * gases[N2].M };
+const flame = [H2, SPIRIT, METHANE].map((fuel, n) => {
+  const { o } = fires.find((it) => it.fuel === fuel), mix = { [fuel]: gases[fuel].M, [O2]: o * gases[O2].M, [N2]: o * 79 / 21 * gases[N2].M };
   const all = Object.values(mix).reduce((a, b) => a + b); for (const k in mix) mix[k] /= all;
   const box = new JouleBox({ W: 6, H: 6, open: false, T0: 293.15 });
   for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) box.gas(box.at(x, y), mix, rich[n]);
@@ -90,17 +90,17 @@ def close(name, got, want, limit, floor=0):
 def numbers():
     water, ice = [263.15 + 10 * n for n in range(1, 17)], [233.15, 253.15, 263.15, 273.15]
     nitrogen, ethanol = [65, 70, 77.355, 82, 88, 92], [280, 298.15, 320, 351.57, 380, 400]
-    rich = [900, 900]
+    rich = [900, 900, 900]
     done = subprocess.run(["node", "--input-type=module", "-e", EVALUATE], cwd=ROOT, text=True, capture_output=True, check=True,
                           input=json.dumps(dict(grid=GRID, water=water, ice=ice, nitrogen=nitrogen, ethanol=ethanol, rich=rich)))
     js = json.loads(done.stdout)
     worst = {}
 
-    limits = dict(zip(GASES, [0.011, 0.025, 0.014, 0.09, 0.013, 0.07]))
+    limits = dict(zip(GASES, [0.011, 0.025, 0.014, 0.09, 0.013, 0.07, 0.05]))
     for gas, row in zip(GASES, js["warm"]):
         M = CP.PropsSI("M", gas)
         worst[f"warmth of {gas}"] = max(close(f"{gas}, u({T}) - u(300)", got, warmth(gas, 300, T) / M, limits[gas])
-                                        for T, got in zip(GRID, row) if gas != "Ethanol" or T <= 1500)
+                                        for T, got in zip(GRID, row) if gas not in ("Ethanol", "Methane") or T <= 1500)
 
     worst["vapour over water, -10 to 150 °C"] = max(
         close(f"water at {T} K", got, CP.PropsSI("P", "T", T, "Q", 0, "Water"), 0.05) for T, got in zip(water, js["water"]) if T > 273.16)
@@ -115,8 +115,8 @@ def numbers():
     boil = [CP.PropsSI("H", "T", T, "Q", 1, g) - CP.PropsSI("H", "T", T, "Q", 0, g) for g, T in (("Water", 293.15), ("Nitrogen", 77.355), ("Ethanol", 298.15))]
     worst["heats of boiling"] = max(close(f"heat of boiling {n}", a, b, 0.05) for n, (a, b) in enumerate(zip(js["latent"], boil)))
 
-    fires = [("Hydrogen", 0.5, 1, 0), ("Ethanol", 3, 3, 2)]
-    for (fuel, *it), got in zip(fires, js["heat"]):
+    fires = [("Hydrogen", 0.5, 1, 0), ("Ethanol", 3, 3, 2), ("Methane", 2, 2, 1)]
+    for (fuel, *it), got in zip(fires, [js["heat"][0], js["heat"][1], js["heat"][3]]):
         worst[f"heat of burning {fuel}"] = close(f"heat of burning {fuel}", got, heating(fuel, *it) / CP.PropsSI("M", fuel), 1e-3)
     # 16.1 MJ/kg for dry wood and 0.54 MJ/kg to make gas of it, at constant pressure.
     worst["heat of burning wood gas"] = close("heat of burning wood gas", js["heat"][2], 16.1e6 + 0.54e6, 0.09)

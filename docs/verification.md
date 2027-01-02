@@ -16,7 +16,7 @@ without changing the browser or fetching submodules.
 | [Particles of the mixing lab](microstates.md#computation) | Free flight, discs and spheres | Rust and JavaScript agree exactly on every place, velocity and count tried. WebGL 2 draws the same picture but for a few particles at the edge of a pixel. |
 | [Direct fluid checks](../oracle/check_fluids.py) | 1,528 water and 1,032 R134a settings | Interpolated heat, work and efficiency or COP stay within regression thresholds against direct CoolProp calculations. |
 
-The [Joule Box](joule-box.md#how-it-is-checked) has a page of its own and other checks: 168 JavaScript tests,
+The [Joule Box](joule-box.md#how-it-is-checked) has a page of its own and other checks: 189 JavaScript tests,
 11 of the Lean theorems, and [a Python file](../oracle/joule_box.py) that compares its material data and flames with CoolProp and its
 formulas with SymPy. Its slow loops are in Rust too, and [compared](../tests/joule-kernel.test.mjs) with the JavaScript. It has no Wolfram Language version, and is left out of the counts for those and for SymPy.
 

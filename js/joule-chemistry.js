@@ -7,7 +7,7 @@
 //
 // A box that has none of this pays nothing for it.
 
-import { ATM, BANG, H2, HUES, O2, R, STAR, STEAM, WATER, gases, matter } from "./joule-data.js";
+import { ATM, BANG, H2, HUES, O2, R, SMOKE, STAR, STEAM, WATER, gases, matter } from "./joule-data.js";
 
 const gives = Object.entries(BANG.gives).map(([k, part]) => [Number(k), part]);
 const full = (box, i) => { const { solid, pack } = matter[box.mat[i]]; return solid.rho * pack * box.V; };
@@ -43,10 +43,12 @@ export function light(box, i) {
 const colour = (box, i, much) => { box.flame[i] = Math.max(box.flame[i], much); box.hue[i] = 1 + box.grain[i] % HUES; };
 
 export function bang(box, dt) {
-  const { W, mat, m, T, U, P, flame, loose, grain } = box;
+  const { N, W, mat, m, T, U, P, flame, loose, grain } = box;
+  if (box.present[SMOKE]) for (let i = 0; i < N; i++) if (T[i] > HOTTEST + 300 && !mat[i] && box.g[SMOKE][i] > 0 && !box.out[i]) box.shine(i, 0.9 * box.cap[i] * (T[i] - HOTTEST));
   for (const i of [...box.bangs]) {
     const it = matter[mat[i]]?.bang;
     if (!it || !(m[i] > 0)) continue;
+    if (T[i] > HOTTEST + 300) box.shine(i, 0.9 * box.cap[i] * (T[i] - HOTTEST)); // burning or not
     const all = full(box, i), gone = 1 - m[i] / all;
     if (T[i] < BANG.ignites && !(it.rocket && gone > 1e-5)) continue;
     const around = [i + W, i - 1, i + 1, i - W];
@@ -186,7 +188,7 @@ export function seethe(box, id, { where, press }) {
     if (box.charge < 1.2 * need) return;
     const taken = new Set(), a = choose(box, faces.minus, id, taken), b = choose(box, faces.minus, id, taken), c = choose(box, faces.plus, id, taken);
     if (a < 0 || b < 0 || c < 0) return;
-    const up = (i) => { let x = i; while (!out[x] && (wet[x] || matter[mat[x]]?.pole)) x -= W; return !mat[x] && Vg[x] > 0 && !out[x] ? x : where(); };
+    const up = (i) => { let x = i; while (!out[x] && (wet[x] || matter[mat[x]]?.pole)) x -= W; return !mat[x] && Vg[x] > 0 && !out[x] ? x : box.nearest(i); }; // a gas that can't make a bubble comes out above, or as near as it can
     const moles = [one(a), one(b)], all = moles[0] + moles[1];
     if (!(all > 0) || 2 * FARADAY * all > box.charge || [a, b, c].some((i) => up(i) < 0)) return;
     box.charge -= 2 * FARADAY * all;

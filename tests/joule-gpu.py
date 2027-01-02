@@ -76,9 +76,9 @@ with sync_playwright() as playwright:
     page.click("#lab .bar .play")
     # A card for each tool and material, with the mouse and with the keys, inside the window and clear of the buttons.
     inks = page.locator(".tools [data-ink]")
-    need(inks.count() == 28, "There are 28 tools and materials")
+    need(inks.count() == 37, "There are 37 tools and materials")
     page.mouse.move(700, 400)
-    for n in range(28):
+    for n in range(37):
         inks.nth(n).hover()
         page.wait_for_function("name => !document.getElementById('tip').hidden && document.querySelector('#tip b').textContent === name", arg=inks.nth(n).inner_text().replace("\n", " ").strip(), timeout=3000)
         card, button = page.locator("#tip").bounding_box(), inks.nth(n).bounding_box()
@@ -123,6 +123,11 @@ with sync_playwright() as playwright:
     page.mouse.move(middle[0] + 60, middle[1])
     need("Water" in page.inner_text("#here"), "Undo brings the water back")
     page.locator('input[name="form"][value="circle"]').check(force=True)
+    # Chemistry has its own group and a burner, and a voltage only where there is an electrode.
+    need(page.locator("#chemistry button").count() >= 7, "Chemistry has a group of its own")
+    need(page.locator("#for-volts").is_hidden(), "No voltage without electrodes")
+    page.click('#tools [data-ink="fire"]')
+    need(page.get_attribute('#tools [data-ink="fire"]', "aria-pressed") == "true", "Fire is a tool")
     page.click('#tools [data-ink="heat"]')
     page.mouse.move(700, 400)
     # Save, another preset, load, undo.
