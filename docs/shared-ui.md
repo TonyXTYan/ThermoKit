@@ -52,7 +52,7 @@ sets of controls in this repository:
 | A message | `ui/news.js` | `say()` in `panel.js` |
 | Icons | `ui/icons.js` | `ICONS` in `panel.js`, other drawings |
 | Settings | `ui/settings.js` | Written out in `labs/joule-box/page.html` |
-| Hover help | `ui/help.js` | `title` only |
+| Hover help | `ui/help.js` | `labs/joule-box/tips.js`, made for this lab |
 | Size of the canvas, looks | None | `canvas.js`, `looks.js` |
 | Window with all scenes or labs | `labs/navigation.js` | `gallery.js` |
 
