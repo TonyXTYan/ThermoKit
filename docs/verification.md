@@ -10,7 +10,7 @@ without changing the browser or fetching submodules.
 | [Lean](lean.md) | 141 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
 | [SymPy](sympy.md) | 188 identities and 145 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
 | [Rust and WebAssembly](rust.md) | 33 calculations across 25 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 145 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
-| [Wolfram Language](../wolfram/README.md) | 74 identities, the same 145 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
+| [Wolfram Language](../wolfram/README.md) | 76 identities, the same 145 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
 | [Heat-bath sweeps](rust.md#lattice-sweeps) | 131 grids for Ising and lattice gas | JavaScript, native Rust, scalar WebAssembly and WebAssembly SIMD128 agree exactly. |
 | [WebGL 2](../tests/lattice-gpu.py) | Two heat-bath labs | The software WebGL implementation agrees with the CPU through replay. A forced context loss exercises the CPU fallback. |
 | [Particles of the mixing lab](microstates.md#computation) | Free flight, discs and spheres | Rust and JavaScript agree exactly on every place, velocity and count tried. WebGL 2 draws the same picture but for a few particles at the edge of a pixel. |

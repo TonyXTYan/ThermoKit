@@ -610,7 +610,7 @@ const joules = value => `${num(value)} J`;
 // What a path by hand has come to, under the cylinder.
 function handWords(hand, unit) {
   const { gas, loop, goal, leaky, otherWay, start } = hand, other = hand.t === hand.end && otherWay;
-  if (gas.unsettled) return "All at once: not in equilibrium until the piston stops";
+  if (hand.under === "sudden") return "All at once: not in equilibrium until the piston stops";
   if (other) {
     const way = other.sudden ? "Grain by grain" : "All at once", instead = other.sudden ? "all at once" : "grain by grain";
     return other.W > 0 ? `${way} the gas did ${joules(other.mine)} of work. It would be ${joules(other.W)} ${instead}.` : `${way} it took ${joules(-other.mine)} of work. It would be ${joules(-other.W)} ${instead}.`;
@@ -620,6 +620,7 @@ function handWords(hand, unit) {
   if (!loop) return "You are there. ΔU is the same as on the other two paths.";
   return Math.abs(gas.W) < .05 ? "Back at the start, by the way you came: a loop with no area does no work." : gas.W > 0 ? `Back at the start: ΔU = 0, and ${joules(gas.W)} of heat became work.` : `Back at the start: ΔU = 0, and ${joules(-gas.W)} of work left as heat.`;
 }
+const legNames = { sudden:"Load at once", leaky:"Leaky walls" };
 const percent = x => `${num(100*x)}%`;
 function loopTable(hand) {
   const { hot, cold, W, share, limit } = hand.balance, closed = hand.there;
@@ -762,7 +763,7 @@ function details({ kind, path, other, gas: state, leg }) {
     $("#caption").textContent = hand ? handWords(hand,unit)
       : `${run.t === run.end ? "Final state" : upper(kind)} · ${names[p.route]}`;
     $("#legend").innerHTML = (plot === "energy" ? key("","Q")+key("work","W")+key("stored","ΔU")+(hand?.loop ? "" : "Dashed: "+(hand ? names.heat.toLowerCase() : "the other path"))
-      : key("", hand ? "Your path" : "This path") + (hand?.loop ? "" : key("alternate", hand ? "Ready-made paths" : "Other path")) + key("area work", hand?.loop ? "Net work" : "Work so far") + (hand ? key("dot",hand.loop ? "Start" : "Goal") : "")
+      : key("", hand ? "Your path" : "This path") + (hand?.loop ? "" : key("alternate", hand ? "Ready-made paths" : "Other path")) + key("area work", hand?.loop && hand.there ? "Net work" : "Work so far") + (hand ? key("dot",hand.loop ? "Start" : "Goal") : "")
       + (hand?.otherWay && run.t === run.end ? key("dotted", hand.otherWay.sudden ? "All at once" : "Grain by grain") : ""));
     const rows = [["heat",b],["expand",c],...(hand ? [["hand",{ ...state, Q:state.Q }]] : [])];
     $("#compare").innerHTML = hand?.loop ? loopTable(hand) : `<h2>${hand ? "Three ways to the same state" : "Complete paths"}</h2><table><thead><tr><th>Path</th><th>Q (J)</th><th>W (J)</th><th>ΔU (J)</th></tr></thead>
@@ -936,7 +937,13 @@ function renderGas(s) {
     showMath($("#state-law"), equation(s));
     updateValues($("#state dl"), variables(s), steadyState.of("state", variables(s), f.path, part => variables(f.path.at(run.end*part))));
     const free = !!f.hand && run.params.heating === "free", atOnce = run.params.load === "once";
-    for (const [id,factor] of loads) { $(id).hidden = !free; if (free) $(id).disabled = !f.hand.canLoad(factor,atOnce); }
+    for (const [id,factor] of loads) {
+      $(id).hidden = !free;
+      if (!free) continue;
+      const room = f.hand.canLoad(factor,atOnce);
+      $(id).disabled = !room;
+      $(id).title = room ? `${factor<1 ? "Halve" : "Double"} the load on the piston` : "The piston has no room to go that far";
+    }
     if (f.hand) $("#remove-heat").disabled = $("#add-heat").disabled = false;
   } else {
     showMath($("#equation"), equation(s));
@@ -1518,7 +1525,7 @@ function renderLab() {
     } else {
       const complete = demo === first || demo.propulsion || demo.name === "vortex" ? "Path complete" : "Cycle complete";
       const prefix = fourStroke() ? "Stroke" : cranked(f.path.drive) ? "Quarter" : demo.propulsion || demo.name === "vortex" ? "Stage" : "Leg";
-      $("#leg").textContent = f.live ? f.live.standing ? (f.path.number === 1 && !f.path.seconds ? "At rest" : "Stopped in turn "+f.path.number) : `Turn ${f.path.number} · ${rpmText(f.gas.rpm)}` : f.hand && !run.end ? "No steps yet" : f.hand && run.t === run.end ? `${run.end} step${run.end>1 ? "s" : ""} by hand` : run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${demo.name === "stirling" && f.path.drive !== "pistons" ? rpmText(f.gas.rpm) : upper(f.kind)}`;
+      $("#leg").textContent = f.live ? f.live.standing ? (f.path.number === 1 && !f.path.seconds ? "At rest" : "Stopped in turn "+f.path.number) : `Turn ${f.path.number} · ${rpmText(f.gas.rpm)}` : f.hand && !run.end ? "No steps yet" : f.hand && run.t === run.end ? `${run.end} step${run.end>1 ? "s" : ""} by hand` : run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${demo.name === "stirling" && f.path.drive !== "pistons" ? rpmText(f.gas.rpm) : legNames[f.kind] ?? upper(f.kind)}`;
     }
   }
   // Preserve button focus and table text while a stroke is playing.
@@ -1753,9 +1760,9 @@ for (const [id,factor] of loads) $(id).onclick = () => {
   // Watch the piston go, unless the page is to keep still.
   if (reduced.matches || $("main").classList.contains("still")) return;
   run.seek(run.end-1);
+  render();
   playing = true;
   playback();
-  render();
 };
 
 // One step of a path by hand, with the piston or with heat.
@@ -1776,6 +1783,9 @@ const pistonNow = () => {
 };
 let drag;
 const yAt = event => new DOMPoint(event.clientX, event.clientY).matrixTransform(stage.getScreenCTM().inverse()).y;
+// A press leaves the focus here, and only the keyboard needs to see where it is.
+stage.addEventListener("pointerdown",() => stage.classList.add("pressed"),true);
+window.addEventListener("keydown",() => stage.classList.remove("pressed"),true);
 const onPiston = target => stage.classList.contains("free") && target.closest("#piston");
 // Reserve piston, wheel and valve drags. Scrolling can start anywhere else on
 // the SVG, and a fast drag won't consume the next tap on the model switch.
