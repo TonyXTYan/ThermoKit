@@ -1185,6 +1185,48 @@ with sync_playwright() as playwright:
     assert "Petrol" in svg[0].text and "valve lift" in svg[0].text
     assert event.value.suggested_filename == "four-stroke-petrol-timing.svg"
 
+    # The engine labs share an energy plot and a lost work plot.
+    for lab in ("carnot", "engines", "four-stroke", "brayton", "ramjet", "rankine", "refrigeration", "vortex"):
+        page.goto(address + f"#{lab}?plot=lost&play=off&t=1.4")
+        page.wait_for_selector("#chart .work-band", state="attached")
+        assert "Lost for good" in page.inner_text("#legend") and page.is_hidden("#potential-choice")
+        page.click("#potential-view")
+        # The choice of energy stays from one lab to the next.
+        page.click('#potential [value="f"]')
+        assert "F =" in page.text_content("#chart")
+        page.click('#potential [value="h"]')
+        assert "H =" in page.text_content("#chart")
+        # The equation and the readings go with the plot in every lab, Carnot too.
+        assert "Flow work" in page.inner_text("#readings") and "PV" in page.text_content("#equation").replace(" ", "")
+    # A kept curve stays while a setting changes, and goes when it is let go.
+    page.goto(address + "#engines?plot=pv&play=off&t=1.4")
+    page.wait_for_selector("#keep-curve")
+    # The settings that were tried above may have reached a goal.
+    if page.is_visible("#goals button"):
+        page.click("#goals button")
+    assert page.locator("#goals li").count() == 3 and not page.locator("#goals li.done").count()
+    page.click("#keep-curve")
+    page.fill("#compression", "18")
+    assert page.locator("#chart .kept-curve").count() == 1 and "60.2%" in page.inner_text("#keep-choice")
+    assert page.locator("#goals li.done").count() == 1
+    export_action(page, "#share")
+    assert "keep=" in page.input_value("article input")
+    page.keyboard.press("Escape")
+    page.click("#keep-curve")
+    assert not page.locator("#chart .kept-curve").count()
+    # A 2D curve has other units, so it does not stay when a link opens the 3D lab.
+    page.goto(address + "#carnot?plot=pv&dim=2&play=off&t=1.4")
+    page.click("#keep-curve")
+    assert page.locator("#chart .kept-curve").count() == 1
+    page.goto(address + "#carnot?plot=pv&dim=3&play=off&t=1.4")
+    page.wait_for_function("document.querySelector('#plot-view').textContent === 'P–V'")
+    assert not page.locator("#chart .kept-curve").count()
+    select_lab(page, "entropy")
+    assert page.is_hidden("#keep-choice")
+    page.goto(address + "#staged-combustion?plot=potential&play=off&t=1.4")
+    page.wait_for_selector("#chart .process-marker", state="attached")
+    assert page.is_hidden("#lost-view") and page.is_hidden("#switch")
+
     page.goto(address + "#carnot")
     page.wait_for_selector("#mode")
     assert page.input_value("#time") == "0" and page.inner_text("#play") == "Play"
