@@ -11557,7 +11557,7 @@ function energyKeys(lab, path, plot, key) {
   if (plot==="lost") return key("","Could still be work")+key("cold","Lost for good");
   if (lab==="vortex") return key("","Hot outlet")+key("cold","Cold outlet")+"Both leave at once";
   if (lab==="staged-combustion") return key("","Burning")+"Gases at 298 K and 1 bar";
-  return key("","Heat in")+(lab==="four-stroke" ? "" : key("cold","Heat out"))+key("grey","No heat")+(path.dome ? key("boundary","Saturation") : "");
+  return key("","Heat in")+(lab==="four-stroke" || lab==="ramjet" ? "" : key("cold","Heat out"))+key("grey","No heat")+(path.dome ? key("boundary","Saturation") : "");
 }
 const lostQuestion = {
   carnot:"Every step is zero, because this engine makes no entropy. What does a real one have to do that this one does not?",
@@ -11570,8 +11570,8 @@ const lostQuestion = {
   refrigeration:"Which part wastes the most work? Bring the two temperatures closer and look again.",
   vortex:"Nearly everything is lost in the swirl. Raise the separation: how much more does the cold air keep?",
 };
-const energyQuestion = which => ({ f:"F is the part of the energy that could become work at a fixed temperature. Where does it fall fastest?", u:"U of a gas follows its temperature alone. Where does it stay level?",
-  h:"H counts the work of pushing the gas through as well. How far apart are the ends of each step?", g:"Where does G stay level? There the fluid changes at a fixed temperature and pressure." })[which];
+const energyQuestion = (which, dome) => ({ f:"F is the part of the energy that could become work at a fixed temperature. Where does it fall fastest?", u:"U of a gas follows its temperature alone. Where does it stay level?",
+  h:"H counts the work of pushing the gas through as well. How far apart are the ends of each step?", g:dome ? "Where does G stay level? There the fluid boils or condenses at a fixed temperature and pressure." : "Heating a gas at a fixed pressure lowers G, and squeezing it raises G. Which steps do that here?" })[which];
 
 return {sharedPlot, withEnergies, energyMath, energyKeys, lostQuestion, energyQuestion};
 })();

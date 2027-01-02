@@ -618,7 +618,7 @@ function details(frame) {
   describe(frame);
   if (!sharedPlot(demo.name,plot)) return;
   $("#legend").innerHTML = energyKeys(demo.name,frame.path,plot,key);
-  if (plot !== "ts") $("#try p").textContent = plot === "lost" ? lostQuestion[demo.name] : energyQuestion(potential);
+  if (plot !== "ts") $("#try p").textContent = plot === "lost" ? lostQuestion[demo.name] : energyQuestion(potential,frame.path.dome);
 }
 function describe({ kind, path, other, gas: state, leg }) {
   const { params: p } = run;
