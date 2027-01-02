@@ -7664,202 +7664,531 @@ function engineCycle({ cycle = "otto", compression = 10, heat = 750, inertia = 0
 
 return {engineCycle};
 })();
-// js/contact.js
+// js/bodies.js
 const module59 = (() => {
+// What can be put in thermal contact: two noble gases, nitrogen and a block of copper.
+// Each has a fixed volume (an area in 2D) and amount. Everything is per mole, in J and K.
 const { R } = module46;
 
-// Two closed, rigid cells, each internally equilibrated. The pair is isolated.
-// For a classical monatomic ideal gas with d translational degrees
-// of freedom, U = C T and C = d n R / 2 at fixed area or volume.
-// Representative molar masses in kg/mol (NIST Chemistry WebBook, He and Ar).
-const helium = .004002602, argon = .039948;
-const kB = 1.380649e-2; // exact SI Boltzmann constant in zJ/K
+// Molar masses in g/mol (NIST Chemistry WebBook). Nitrogen's vibration is its fundamental,
+// 2329.9 cm⁻¹. Copper's Debye temperature is the one that fits its heat capacity near 0 K (Kittel).
+const substances = {
+  helium:{ name:"Helium", mass:4.002602, kind:"atoms" },
+  argon:{ name:"Argon", mass:39.948, kind:"atoms" },
+  nitrogen:{ name:"Nitrogen", mass:28.0134, kind:"pairs", vibration:3352 },
+  copper:{ name:"Copper", mass:63.546, kind:"solid", debye:343 },
+};
+const isGas = key => substances[key].kind !== "solid";
 
-function initial({ ta = 600, tb = 300, na = 1, nb = 2, dim = 3 } = {}) {
-  // The shared dimension selector supplies strings. The numerical API
-  // also accepts the corresponding integer.
-  if (dim === "2" || dim === "3") dim = Number(dim);
-  if (dim !== 2 && dim !== 3) throw new RangeError("Gas dimension must be 2 or 3");
-  for (const [x, lo, hi] of [[ta,150,900],[tb,150,900],[na,.5,4],[nb,.5,4]]) {
-    if (!Number.isFinite(x) || x < lo || x > hi) throw new RangeError("Outside the thermal contact settings");
+// Gauss–Legendre points on [0, 1], by Newton's method on the Legendre polynomial.
+const order = 24;
+const points = Array.from({length:order},(_,i) => {
+  let x = Math.cos(Math.PI*(i+.75)/(order+.5)), slope = 1;
+  for (let k=0;k<8;k++) {
+    let p = 1, q = 0;
+    for (let n=1;n<=order;n++) [p,q] = [((2*n-1)*x*p-(n-1)*q)/n,p];
+    slope = order*(x*p-q)/(x*x-1);
+    x -= p/slope;
   }
-  const c = dim * R / 2;
-  return { ta, tb, na, nb, dim, ca: c * na, cb: c * nb };
+  return [(1+x)/2,1/((1-x*x)*slope*slope)];
+});
+const planck = x => x<1e-8 ? 1-x/2 : x/Math.expm1(x); // x/(eˣ − 1)
+/** Debye's function in d dimensions, d/xᵈ ∫₀ˣ tᵈ/(eᵗ − 1) dt, which is 1 when it is hot. */
+function debye(d, x) {
+  let sum = 0;
+  for (const [u,w] of points) sum += w*u**(d-1)*planck(x*u);
+  return d*sum;
 }
 
-// At fixed area or volume and amount, integrating dS = dU/T gives Cv ln(T/T₀).
-// With nearly equal temperatures the two first-order terms almost cancel.
-// Combine them algebraically, then add the series for ln(1+x) − x.
-function remainder(x) {
-  return x*x * (-1/2 + x * (1/3 + x * (-1/4 + x * (1/5 - x/6))));
+/** Internal energy in J/mol, from 0 at absolute zero. The energy at absolute zero itself is left out. */
+function energy(key, T, d = 3) {
+  const s = substances[key];
+  if (s.kind === "atoms") return d/2*R*T;
+  if (s.kind === "pairs") return (d-.5)*R*T+R*s.vibration/Math.expm1(s.vibration/T);
+  return d*R*T*debye(d,s.debye/T);
 }
-
-function entropy({ ta, tb, ca, cb }, q) {
-  const ua = ca * ta, ub = cb * tb;
-  if (!Number.isFinite(q) || q >= ua || q <= -ub) throw new RangeError("Both temperatures must stay positive");
-  if (q === 0) return { dsa: 0, dsb: 0, ds: 0 };
-  const a = -q / ua, b = q / ub;
-  const dsa = ca * (a < -.5 ? Math.log((ua-q) / ua) : Math.log1p(a));
-  const dsb = cb * (b < -.5 ? Math.log((ub+q) / ub) : Math.log1p(b));
-  const ds = Math.max(Math.abs(a), Math.abs(b)) < .001
-    ? q * (ta - tb) / (ta * tb) + ca * remainder(a) + cb * remainder(b)
-    : dsa + dsb;
-  return { dsa, dsb, ds };
+/** Heat capacity at fixed volume in J/(mol K). */
+function capacity(key, T, d = 3) {
+  const s = substances[key];
+  if (s.kind === "atoms") return d/2*R;
+  if (s.kind === "pairs") { const x = s.vibration/T; return (d-.5)*R+R*planck(x)**2*Math.exp(x); }
+  const x = s.debye/T;
+  return d*R*((d+1)*debye(d,x)-d*planck(x));
 }
-
-/** Total entropy change (J/K) at any admissible energy split, including
- * hypothetical states beyond equilibrium. Positive q (J) goes from A to B. */
-function entropyAt(settings, q) {
-  return entropy(initial(settings), q).ds;
+/** Entropy in J/(mol K). For a gas only differences between two temperatures mean something here. */
+function entropy(key, T, d = 3) {
+  const s = substances[key];
+  if (s.kind === "atoms") return d/2*R*Math.log(T);
+  const x = (s.vibration ?? s.debye)/T;
+  if (s.kind === "pairs") return (d-.5)*R*Math.log(T)+R*(planck(x)-Math.log(-Math.expm1(-x)));
+  return R*((d+1)*debye(d,x)-d*Math.log(-Math.expm1(-x)));
 }
-
-/** f is the fraction of the heat required to reach equilibrium, not time.
- * Settings are initial temperatures (K), amounts (mol) and dim (2 or 3). Returned ta and
- * tb are current temperatures. Energies and heat are in J, capacities in J/K. */
-function contact(settings, f = 0) {
-  if (!Number.isFinite(f) || f < 0 || f > 1) throw new RangeError("Outside the thermal contact path");
-  const start = initial(settings);
-  const { na, nb, ca, cb, dim } = start;
-  // At the entropy maximum, dS/dq = 1/Tb − 1/Ta = 0 and total U is fixed.
-  const gap = start.ta - start.tb;
-  const eq = start.ta - gap * nb / (na + nb);
-  const qEq = ca * gap * nb / (na + nb);
-  const q = f === 0 ? 0 : f * qEq;
-  const ta = f === 1 ? eq : start.ta - q / ca;
-  const tb = f === 1 ? eq : start.tb + q / cb;
-  return { ta, tb, na, nb, dim, ca, cb, eq, q, qEq, ua: ca * ta, ub: cb * tb,
-    ...entropy(start, q),
-    // RMS speeds (m/s) and mean translational kinetic energies per atom (zJ).
-    va: Math.sqrt(dim * R * ta / helium), vb: Math.sqrt(dim * R * tb / argon),
-    ka: dim / 2 * kB * ta, kb: dim / 2 * kB * tb };
+/** The temperature at which a mole holds this much energy. `near` is where to begin to look. */
+function temperatureOf(key, u, d = 3, near = 300) {
+  if (substances[key].kind === "atoms") return 2*u/(d*R);
+  let T = near;
+  for (let k=0;k<60;k++) {
+    const step = (energy(key,T,d)-u)/capacity(key,T,d), next = Math.max(T/2,T-step);
+    if (Math.abs(next-T)<1e-11*T) return next;
+    T = next;
+  }
+  return T;
 }
+/** Root mean square speed in m/s of the atoms or molecules of a gas as a whole. */
+const rms = (key, T, d = 3) => Math.sqrt(d*R*T/(substances[key].mass/1000));
 
-return {entropyAt, contact};
+return {substances, isGas, debye, energy, capacity, entropy, temperatureOf, rms};
 })();
-// labs/contact-values.js
+// js/atoms.js
 const module60 = (() => {
-// Resolve close approaches to equilibrium without labelling a small positive
-// entropy gain as zero. Keep the same precision on both sides of a comparison.
-function pair(a,b,digits=1) {
-  while (a!==b && digits<9 && a.toFixed(digits)===b.toFixed(digits)) digits++;
-  return [a.toFixed(digits),b.toFixed(digits)];
+// Two gases on either side of a shared wall of atoms on springs. All of them are points
+// that push each other away when they come close, so heat crosses the wall only when an
+// atom of a gas hits an atom of the wall, and that one later hits an atom of the other gas.
+//
+// Units: the side of a box, the mass of a helium atom and k_B times 300 K. Helium at 300 K
+// then has a mean square speed of 1 along each axis, and the unit of time is the time in
+// which it crosses a box at that speed. Box A goes from x = 0 to 1, box B from 1 to 2.
+const kelvin = 300;
+const step = 1/2400;           // of the unit of time
+const edge = .02;              // the other walls turn an atom round at this distance
+const stiff = 5e4;             // of every contact: overlapping by s takes the energy stiff s³/3
+const wallMass = 3.2, spring = 1500; // between helium and argon, so that it passes on energy from either
+const skin = .05;
+const layout = { 2:{ rows:10, gas:.04, wall:.12 }, 3:{ rows:6, gas:.08, wall:.2 } };
+const wallAtoms = dims => layout[dims].rows**(dims-1);
+
+/** `gases` are two of { mass, count, T }, with the mass in helium atoms and T in kelvin. */
+function atoms(gases, dims, random) {
+  const { rows, gas:size, wall:reach } = layout[dims], [first,second] = gases.map(g => g.count), n = first+second, w = rows**(dims-1), all = n+w;
+  const mass = Float64Array.from({length:all},(_,i) => i<first ? gases[0].mass : i<n ? gases[1].mass : wallMass);
+  const at = new Float64Array(dims*all), v = new Float64Array(dims*all), force = new Float64Array(dims*all), home = new Float64Array(dims*w);
+  const normal = () => Math.sqrt(-2*Math.log1p(-random()))*Math.cos(2*Math.PI*random());
+  const of = [[0,first],[first,n]];
+  let steps = 0, joined = false, pairs = [], marks = new Float64Array(dims*n), potential = 0;
+
+  // The atoms of a gas start far enough from each other, and with exactly the energy of their temperature.
+  for (const [side,[from,to]] of of.entries()) {
+    for (let i=from;i<to;i++) for (let tries=0;;tries++) {
+      const clear = reach+.01, x = edge+(1-edge-clear)*random();
+      const p = [side ? 2-x : x,...Array.from({length:dims-1},() => edge+(1-2*edge)*random())];
+      let free = true;
+      for (let j=from;free && j<i;j++) { let r = 0; for (let k=0;k<dims;k++) r += (at[dims*j+k]-p[k])**2; free = r>size*size; }
+      if (free || tries>2000) { at.set(p,dims*i); break; }
+    }
+    for (let i=from;i<to;i++) for (let k=0;k<dims;k++) v[dims*i+k] = normal();
+    scale(from,to,gases[side].T/kelvin*dims/2*(to-from));
+  }
+  for (let i=0;i<w;i++) {
+    home[dims*i] = 1;
+    home[dims*i+1] = (i%rows+.5)/rows;
+    if (dims===3) home[dims*i+2] = (Math.floor(i/rows)+.5)/rows;
+  }
+  at.set(home,dims*n);
+
+  function kinetic(from, to) {
+    let sum = 0;
+    for (let i=from;i<to;i++) { let s = 0; for (let k=0;k<dims;k++) s += v[dims*i+k]**2; sum += mass[i]*s; }
+    return sum/2;
+  }
+  function scale(from, to, energy) {
+    const now = kinetic(from,to), by = now>0 ? Math.sqrt(energy/now) : 0;
+    for (let i=dims*from;i<dims*to;i++) v[i] *= by;
+  }
+  // Pairs of one gas that could meet before an atom has gone half the skin.
+  function neighbours() {
+    pairs = [];
+    const far = (size+skin)**2;
+    for (const [from,to] of of) for (let i=from;i<to;i++) for (let j=i+1;j<to;j++) {
+      const a = at[dims*i]-at[dims*j];
+      if (a*a>=far) continue;
+      let r = a*a;
+      for (let k=1;k<dims;k++) r += (at[dims*i+k]-at[dims*j+k])**2;
+      if (r<far) pairs.push(i,j);
+    }
+    marks.set(at.subarray(0,dims*n));
+  }
+  function moved() {
+    const far = (skin/2)**2;
+    for (let i=0;i<n;i++) { let r = 0; for (let k=0;k<dims;k++) r += (at[dims*i+k]-marks[dims*i+k])**2; if (r>far) return true; }
+    return false;
+  }
+  function push(i, j, near) {
+    let r = 0;
+    for (let k=0;k<dims;k++) r += (at[dims*i+k]-at[dims*j+k])**2;
+    if (r>=near*near || r===0) return;
+    r = Math.sqrt(r);
+    const f = stiff*(near-r)**2/r;
+    potential += stiff*(near-r)**3/3;
+    for (let k=0;k<dims;k++) { const d = f*(at[dims*i+k]-at[dims*j+k]); force[dims*i+k] += d; force[dims*j+k] -= d; }
+  }
+  function forces() {
+    force.fill(0);
+    potential = 0;
+    for (let p=0;p<pairs.length;p+=2) push(pairs[p],pairs[p+1],size);
+    const close = reach+(joined ? .12 : 0), wide = Math.ceil(close*rows);
+    for (let i=0;i<n;i++) {
+      if (Math.abs(at[dims*i]-1)>=close) continue;
+      const row = Math.floor(at[dims*i+1]*rows), deep = dims===3 ? Math.floor(at[dims*i+2]*rows) : 0;
+      for (let a=Math.max(0,row-wide);a<=Math.min(rows-1,row+wide);a++) {
+        if (dims===2) push(i,n+a,reach);
+        else for (let b=Math.max(0,deep-wide);b<=Math.min(rows-1,deep+wide);b++) push(i,n+a+rows*b,reach);
+      }
+    }
+    if (joined) for (let i=0;i<dims*w;i++) {
+      const d = at[dims*n+i]-home[i];
+      force[dims*n+i] -= spring*d;
+      potential += spring*d*d/2;
+    }
+  }
+  // Velocity Verlet, which keeps the energy within a narrow band for ever.
+  function one() {
+    const moving = joined ? all : n;
+    for (let i=0;i<moving;i++) for (let k=0;k<dims;k++) {
+      const c = dims*i+k;
+      v[c] += force[c]/mass[i]*step/2;
+      at[c] += v[c]*step;
+      if (i>=n) continue;
+      const lo = k ? edge : i<first ? edge : 1, hi = k ? 1-edge : i<first ? 1 : 2-edge;
+      if (at[c]<lo) { at[c] = 2*lo-at[c]; v[c] = Math.abs(v[c]); }
+      else if (at[c]>hi) { at[c] = 2*hi-at[c]; v[c] = -Math.abs(v[c]); }
+    }
+    if (moved()) neighbours();
+    forces();
+    for (let i=0;i<moving;i++) for (let k=0;k<dims;k++) v[dims*i+k] += force[dims*i+k]/mass[i]*step/2;
+    steps++;
+  }
+  neighbours();
+  forces();
+  return {
+    step, dims, count:[first,second], mass,
+    /** To this many steps from the start. `each` is called after every step. */
+    run(to, each) { while (steps<to) { one(); each?.(steps); } },
+    get steps() { return steps; },
+    /** The mean kinetic energy of the atoms of a gas as a temperature, in kelvin. */
+    temperature(side) { const [from,to] = of[side]; return kelvin*2*kinetic(from,to)/(dims*(to-from)); },
+    /** Everything that is conserved while nobody touches it, in k_B times 300 K. */
+    get energy() { return kinetic(0,n)+(joined ? kinetic(n,all) : 0)+potential; },
+    get joined() { return joined; },
+    /** Let go of the atoms of the wall, or hold them. They start with the energy that the two gases will share. */
+    join(on) {
+      if (on===joined) return;
+      at.set(home,dims*n);
+      v.fill(0,dims*n);
+      if (on) {
+        for (let i=dims*n;i<dims*all;i++) v[i] = normal();
+        scale(n,all,w*dims*2*kinetic(0,n)/(dims*n));
+      }
+      joined = on;
+      forces();
+    },
+    /** Give a gas this much energy, in k_B times 300 K, or take it. Returns what it got. */
+    heat(side, by, least = 0, most = Infinity) {
+      const [from,to] = of[side], now = kinetic(from,to), unit = dims*(to-from)/2/kelvin;
+      const goal = by>0 ? Math.max(now,Math.min(now+by,most*unit)) : Math.min(now,Math.max(now+by,least*unit));
+      scale(from,to,goal);
+      return goal-now;
+    },
+    /** Where everything is: the two gases first, then the wall. */
+    places:() => at,
+    speeds(side) { const [from,to] = of[side]; return Array.from({length:to-from},(_,i) => Math.hypot(...v.subarray(dims*(from+i),dims*(from+i+1)))); },
+    // Nine figures are enough to go on from, and keep a link short.
+    save:(short) => ({ steps, joined, at:Array.from(at,x => short ? +x.toFixed(6) : x), v:Array.from(v,x => short ? +x.toPrecision(7) : x), ...(!short && { marks:Array.from(marks) }) }),
+    load(data) {
+      const list = a => Array.isArray(a) && a.length===dims*all && a.every(x => Number.isFinite(x) && Math.abs(x)<1e3);
+      if (!Number.isSafeInteger(data?.steps) || data.steps<0 || !list(data.at) || !list(data.v)) return false;
+      if (!data.at.every((x,c) => x>=-.5 && x<=(c%dims ? 1.5 : 2.5))) return false;
+      ({ steps } = data);
+      joined = !!data.joined;
+      at.set(data.at);
+      v.set(data.v);
+      neighbours();
+      forces();
+      return true;
+    },
+  };
 }
 
-function small(value,digits=3) {
-  const rounded = value.toFixed(digits);
-  return (value && +rounded===0 ? value.toPrecision(2) : rounded).replace("-","−");
-}
-
-// Show enough places on both cells to resolve a small net entropy gain.
-// The balance itself always uses the unrounded values.
-function signedEntropy(change,total) {
-  const digits = total>0 ? Math.min(9,Math.max(3,-Math.floor(Math.log10(total)))) : 3;
-  return (change>0 ? "+" : "") + small(change,digits) + " J/K";
-}
-
-return {pair, small, signedEntropy};
+return {kelvin, wallAtoms, atoms};
 })();
-// labs/colour.js
+// js/heat-flow.js
 const module61 = (() => {
-const { temperatureAt, temperatureChange, temperatureRange, travel } = module47;
-const { blackbodyRGB } = module35;
+// Two bodies, a link between them and a thermometer. Each body is at one temperature
+// throughout, and nothing is lost to the room. Energies are in J and times in s.
+const { R } = module46;
+const { substances, energy, capacity, entropy, temperatureOf, rms } = module59;
+const { atoms, kelvin } = module60;
 
-// A fixed false-colour scale keeps the same temperature comparable between
-// experiments. Log spacing leaves room for the most common range (100–1500 K)
-// as well as hotter states reached during compression or expansion.
-const stops = [
-  // kelvin, dark background, light background
-  [3,    [166, 100, 250], [93, 30, 148]],
-  [25,   [153, 130, 255], [91, 60, 177]],
-  [100,  [85,  143, 255], [35, 84, 190]],
-  [200,  [72,  193, 255], [0, 108, 171]],
-  [300,  [85,  219, 203], [0, 117, 111]],
-  [500,  [255, 211, 105], [159, 101, 0]],
-  [900,  [255, 141, 68],  [187, 73, 14]],
-  [1500, [255, 98,  76],  [185, 44, 34]],
-  [3000, [255, 88,  120], [169, 25, 69]],
-  [10000, [255, 149, 201], [143, 20, 95]],
-  [40000, [255, 189, 225], [125, 23, 99]],
-  [300000, [255, 220, 240], [99, 12, 74]],
-];
+// A link 5 mm long and 0.1 cm² across. Its conductance is k A / L, with conductivities k in
+// W/(m K) near 300 K (Incropera and DeWitt, tables A.1 and A.3) that are taken as constant.
+// A slow link plays as a time-lapse, joined or not: `lapse` seconds go by in one on the screen.
+const shape = 1e-5/5e-3;
+const links = {
+  copper:{ name:"Copper", k:401, lapse:1 },
+  steel:{ name:"Steel", k:14.9, lapse:30 },
+  glass:{ name:"Glass", k:1.4, lapse:300 },
+};
+const conductance = link => links[link].k*shape;
+/** A thermometer with a heat capacity of 0.5 J/K that takes about a second to settle. */
+const thermometer = { C:.5, G:.5, start:300 };
+const coldest = 100, hottest = 1000; // how far a hand can cool or heat
+const perMole = 30; // atoms that stand for a mole
 
-function thermalRGB(T, light = false) {
-  const i = stops.findIndex(([k]) => k >= T);
-  const palette = light ? 2 : 1;
-  if (i <= 0) return stops.at(i)[palette];
-  const a = stops[i - 1], b = stops[i];
-  const f = Math.log(T / a[0]) / Math.log(b[0] / a[0]);
-  return a[palette].map((v, j) => Math.round(v + f * (b[palette][j] - v)));
-}
+/** Heat in W from a body at Ta to one at Tb. */
+const flow = (G, Ta, Tb) => G*(Ta-Tb);
+/** Entropy that this flow makes, in W/K. It is never negative. */
+const making = (G, Ta, Tb) => G*(Ta-Tb)**2/(Ta*Tb);
+/** The time in which the difference falls to 1/e, for constant heat capacities in J/K. */
+const settling = (G, Ca, Cb) => Ca*Cb/((Ca+Cb)*G);
+/** The difference after t seconds, as long as both heat capacities are constant. */
+const difference = (G, Ca, Cb, gap, t) => gap*Math.exp(-t/settling(G,Ca,Cb));
 
-function particleRGB(T, colour, light) {
-  return colour === "blackbody" ? blackbodyRGB(T) : thermalRGB(T, light);
-}
-
-// At fixed path position, change the bath at the nearer Carnot corner.
-// Elsewhere the fixed-volume gas has its own final temperature control.
-function temperatureKey({ params, frame, t }) {
-  if ("hot" in params) return frame.path.states[Math.round(t)].T === params.hot ? "hot" : "cold";
-  return params.kind === "isochoric" ? "finalT" : "startT";
-}
-
-// Sample the actual path for the gradient, including the nonlinear adiabats.
-function temperatureScale(run, light) {
-  const { demo, params, t } = run;
-  const key = temperatureKey(run);
-  const range = temperatureRange(run, key);
-  const samples = Array.from({ length: 49 }, (_, i) => {
-    const value = temperatureAt(travel * i / 48, range);
-    const preview = demo.simulate({ ...params, ...temperatureChange(params, key, value) });
-    preview.seek(t);
-    return preview.frame().gas.T;
-  });
-  const points = samples.map(T => `rgb(${particleRGB(T, params.colour, light)})`);
-  return { key, ...range, low: samples[0], high: samples.at(-1),
-    gradient: `linear-gradient(to right, ${points.join(", ")})` };
-}
-
-// The gas temperature at both ends of that control, at any time on the path.
-function temperatureEnds(run) {
-  const key = temperatureKey(run), { min, max } = temperatureRange(run, key);
-  const ends = [min, max].map(value => run.demo.simulate({ ...run.params, ...temperatureChange(run.params, key, value) }));
-  return t => ends.map(end => { end.seek(t); return end.frame().gas.T; });
-}
-
-// Find the nearest available setting for a reference colour. The gas temperature
-// increases with the linked control even between reservoir contacts.
-function referenceSetting(run, target) {
-  const key = temperatureKey(run);
-  const { min, max, step } = temperatureRange(run, key);
-  function at(i) {
-    const settings = temperatureChange(run.params, key, min + i * step);
-    const preview = run.demo.simulate({ ...run.params, ...settings });
-    preview.seek(run.t);
-    return { settings, T: preview.frame().gas.T };
+/** The temperature that bodies { key, n, U } and C J/K at Tt share in the end. */
+function common(list, dims, probe) {
+  const total = list.reduce((s,b) => s+b.U,0)+(probe ? thermometer.C*probe : 0);
+  let T = total/list.reduce((s,b) => s+b.n*dims/2*R,probe ? thermometer.C : 0);
+  for (let k=0;k<60;k++) {
+    let U = probe ? thermometer.C*T : 0, C = probe ? thermometer.C : 0;
+    for (const b of list) { U += b.n*energy(b.key,T,dims); C += b.n*capacity(b.key,T,dims); }
+    const next = Math.max(T/2,T-(U-total)/C);
+    if (Math.abs(next-T)<1e-11*T) return next;
+    T = next;
   }
-  let lo = 0, hi = (max - min) / step;
-  while (hi - lo > 1) {
-    const i = Math.floor((lo + hi) / 2);
-    if (at(i).T < target) lo = i;
-    else hi = i;
-  }
-  const a = at(lo), b = at(hi);
-  return (Math.abs(a.T - target) <= Math.abs(b.T - target) ? a : b).settings;
+  return T;
 }
 
-return {thermalRGB, particleRGB, temperatureKey, temperatureScale, temperatureEnds, referenceSetting};
+// One step of the classical Runge–Kutta method for the energies of A, B and the thermometer,
+// and the entropy made. What one body loses another gains, so the energy is exact.
+function stepper(bodies, dims) {
+  const guess = bodies.map(b => b.T);
+  const warm = (i, U) => guess[i] = temperatureOf(bodies[i].key,U/bodies[i].n,dims,guess[i]);
+  return (s, h) => {
+    const G = s.joined ? conductance(s.link) : 0, at = s.probe==="a" ? 0 : s.probe==="b" ? 1 : -1;
+    const slope = (ua, ub, ut) => {
+      const a = warm(0,ua), b = warm(1,ub), q = G && flow(G,a,b);
+      if (at<0) return [q,0,G && making(G,a,b)];
+      const from = at ? b : a, Tt = ut/thermometer.C;
+      return [q,flow(thermometer.G,from,Tt),(G && making(G,a,b))+making(thermometer.G,from,Tt)];
+    };
+    const on = (k, f) => slope(s.U[0]-f*(k[0]+(at===0 ? k[1] : 0)),s.U[1]+f*(k[0]-(at===1 ? k[1] : 0)),s.Ut+f*k[1]);
+    const k1 = slope(s.U[0],s.U[1],s.Ut), k2 = on(k1,h/2), k3 = on(k2,h/2), k4 = on(k3,h);
+    const [q,p,made] = [0,1,2].map(i => h/6*(k1[i]+2*k2[i]+2*k3[i]+k4[i]));
+    s.U[0] -= q+(at===0 ? p : 0);
+    s.U[1] += q-(at===1 ? p : 0);
+    s.Ut += p;
+    s.q += q;
+    s.taken += p;
+    s.made += made;
+  };
+}
+
+const grid = .1, span = 45; // one sample in a tenth of a second on the screen, kept for 45 s
+const clock = { end:span, step:grid };
+const monatomic = p => substances[p.ma].kind==="atoms" && substances[p.mb].kind==="atoms";
+const micro = p => p.how==="atoms" && monatomic(p);
+// Slow enough for the eye, in half a side of a box: in a second on the screen helium at 300 K goes 1.5.
+const flight = (v, dims) => v/Math.sqrt(dims)/540;
+
+function heatFlow(params, { random }) {
+  const dims = +params.dim, small = micro(params), keys = [params.ma,params.mb], n = [params.na,params.nb];
+  // Two temperatures that nobody knows yet. One pair in three is equal.
+  const pick = () => 200+10*Math.floor(66*random());
+  let T0 = [params.ta,params.tb];
+  if (params.show==="hidden") { const a = pick(), b = pick(); T0 = [a,random()<1/3 ? a : b]; }
+  const box = small && atoms(keys.map((key,i) => ({ mass:substances[key].mass/substances.helium.mass, count:Math.round(perMole*n[i]), T:T0[i] })),dims,random);
+  // The energy unit of the atoms in J for each body, which has more moles than atoms here.
+  const unit = small && n.map((n,i) => n*R*kelvin/box.count[i]);
+  const first = T0.map((T,i) => n[i]*energy(keys[i],T,dims));
+  const s = { U:[...first], Ut:thermometer.C*thermometer.start, q:0, taken:0, made:0, hand:[0,0], real:0, way:[0,0],
+    joined:params.joined==="on", link:params.link, probe:params.probe, seen:[null,null], since:null, changed:false };
+  const bodies = keys.map((key,i) => ({ key, n:n[i], T:T0[i] }));
+  const step = stepper(bodies,dims);
+  const lapse = () => small ? 1 : links[s.link].lapse;
+  const warm = i => small ? box.temperature(i) : bodies[i].T = temperatureOf(keys[i],s.U[i]/n[i],dims,bodies[i].T);
+  let T = T0.slice(), mean = T0.slice();
+  // How often each speed was seen of late, for atoms that are simulated.
+  const bins = 40, tall = 5; // up to 5 km/s
+  let speeds = [new Float64Array(bins),new Float64Array(bins)];
+  const metre = small && Math.sqrt(R*kelvin/(substances.helium.mass/1000)); // m/s in one unit
+  if (small && s.joined) box.join(true);
+
+  function read(i) { return small ? mean[i] : T[i]; }
+  // The thermometer has settled once it is within half a kelvin of what it touches.
+  function look() {
+    const i = s.probe==="a" ? 0 : s.probe==="b" ? 1 : -1;
+    if (small || i<0) return;
+    const now = s.Ut/thermometer.C;
+    if (Math.abs(now-T[i])<.5) s.seen[i] = now;
+  }
+  const sample = () => ({ t:+(tick*grid).toFixed(6), real:s.real, a:T[0], b:T[1], p:small ? NaN : s.Ut/thermometer.C, q:s.q });
+  let tick = 0, trace = [sample()];
+  look();
+  const index = t => Math.floor(t/grid+1e-7);
+
+  // From one moment on the screen to another, within one sample.
+  function go(from, to) {
+    const by = to-from;
+    if (!(by>0)) return;
+    if (small) {
+      const loss = box.temperature(0);
+      box.run(Math.round(to/box.step),k => {
+        if (k%24) return;
+        const r = 24*box.step;
+        for (const i of [0,1]) mean[i] += (box.temperature(i)-mean[i])*Math.min(1,r);
+        if (k%240===0) for (const i of [0,1]) {
+          const fade = Math.exp(-.1/15);
+          for (let b=0;b<bins;b++) speeds[i][b] *= fade;
+          for (const v of box.speeds(i)) { const b = Math.floor(v*metre/1000/tall*bins); if (b<bins) speeds[i][b]++; }
+        }
+      });
+      const now = box.temperature(0);
+      s.q += (loss-now)*n[0]*dims/2*R;
+      s.real += by;
+    } else {
+      // Fine enough for the thermometer, and for the link where it is alone.
+      const long = by*lapse(), G = s.joined ? conductance(s.link) : 0;
+      const quick = Math.min(s.probe==="off" ? Infinity : lapse()>1 ? .5 : .25, G ? .05*settling(G,...[0,1].map(i => n[i]*capacity(keys[i],T[i],dims))) : Infinity);
+      const parts = Math.max(1,Math.ceil(long/quick-1e-9));
+      for (let k=0;k<parts;k++) step(s,long/parts);
+      s.real += long;
+      for (const i of [0,1]) if (substances[keys[i]].kind!=="solid") s.way[i] += flight(rms(keys[i],T[i],dims),dims)*by;
+    }
+    T = [warm(0),warm(1)];
+    if (small) s.U = T.map((T,i) => n[i]*energy(keys[i],T,dims));
+    look();
+  }
+  // How it goes on if nobody touches it, worked out once for each change by hand.
+  let future = null;
+  return {
+    t:0, end:Infinity,
+    advance(by) {
+      const end = this.t+by, last = index(end);
+      let at = this.t;
+      while (tick<last) {
+        const next = +((tick+1)*grid).toFixed(6);
+        go(at,next);
+        at = next;
+        tick++;
+        trace.push(sample());
+      }
+      go(at,end);
+      if (trace.length>span/grid+1) trace.splice(0,trace.length-span/grid-1);
+      this.t = end;
+    },
+    /** What a visitor can change while time goes on. Anything else prepares two new bodies. */
+    set(next, changed) {
+      // To show hidden temperatures is no new start: the settings take over what was hidden.
+      if (changed.includes("show") && next.show==="shown") Object.assign(next,{ ta:T0[0], tb:T0[1] });
+      else if (changed.includes("show")) return false;
+      if (changed.some(k => !["joined","link","probe","show"].includes(k))) return false;
+      s.joined = next.joined==="on";
+      s.link = next.link;
+      s.probe = next.probe;
+      if (s.joined && s.since===null) s.since = s.real;
+      if (box) box.join(s.joined);
+      future = null;
+      look();
+      if (this.t>0) s.changed = true;
+      return true;
+    },
+    /** Heat or cool a body by hand, by so many J. Returns whether that did anything. */
+    touch({ side, by }) {
+      const key = keys[side], low = Math.min(s.U[side],n[side]*energy(key,coldest,dims)), high = Math.max(s.U[side],n[side]*energy(key,hottest,dims));
+      let got;
+      if (small) got = box.heat(side,by/unit[side],coldest,hottest)*unit[side];
+      else {
+        const goal = Math.min(high,Math.max(low,s.U[side]+by));
+        got = goal-s.U[side];
+        s.U[side] = goal;
+      }
+      if (!got) return false;
+      T[side] = warm(side);
+      if (small) { s.U[side] = n[side]*energy(key,T[side],dims); mean[side] = T[side]; }
+      s.hand[side] += got;
+      future = null;
+      s.changed = true;
+      trace[trace.length-1] = { ...sample(), t:trace.at(-1).t };
+      look();
+      return true;
+    },
+    keep() { return s.changed ? { ...this.save(true) } : undefined; },
+    revive(data) {
+      if (!this.load(data)) return false;
+      s.changed = true;
+      return true;
+    },
+    save(short) {
+      return { t:this.t, s:JSON.parse(JSON.stringify(s)), ...(small && { mean:[...mean], box:box.save(short), ...(!short && { speeds:speeds.map(a => Array.from(a)) }) }) };
+    },
+    load(data) {
+      future = null;
+      const d = data?.s, pair = a => Array.isArray(a) && a.length===2 && a.every(Number.isFinite);
+      if (!Number.isFinite(data?.t) || data.t<0 || data.t>1e9 || !d || !pair(d.U) || !pair(d.hand) || !pair(d.way) || !Array.isArray(d.seen)) return false;
+      if (![d.Ut,d.q,d.taken,d.made,d.real].every(Number.isFinite) || !(d.Ut>0)) return false;
+      const per = d.U.map((U,i) => U/n[i]), low = keys.map(key => energy(key,50,dims)), high = keys.map(key => energy(key,1200,dims));
+      if (!per.every((u,i) => u>=low[i] && u<=high[i]) && !small) return false;
+      if (!Object.hasOwn(links,d.link) || !["a","b","off"].includes(d.probe)) return false;
+      if (small && (!pair(data.mean) || !box.load(data.box))) return false;
+      Object.assign(s,{ ...d, U:[...d.U], hand:[...d.hand], way:[...d.way], seen:[0,1].map(i => Number.isFinite(d.seen[i]) && d.seen[i]!==null ? d.seen[i] : null), joined:!!d.joined, changed:!!d.changed });
+      if (small) {
+        mean = [...data.mean];
+        if (data.speeds) speeds = data.speeds.map(a => Float64Array.from(a));
+      }
+      for (const i of [0,1]) bodies[i].T = T0[i];
+      T = [warm(0),warm(1)];
+      this.t = data.t;
+      tick = index(data.t);
+      trace = [sample()];
+      return true;
+    },
+    frame() {
+      const side = i => {
+        const now = read(i), key = keys[i], d = s.U[i]-first[i];
+        return { key, n:n[i], T:now, U:small ? n[i]*energy(key,now,dims) : s.U[i], gained:d, dS:n[i]*(entropy(key,now,dims)-entropy(key,T0[i],dims)), start:T0[i], seen:s.seen[i], hand:s.hand[i], ...(small && { speeds:speeds[i] }) };
+      };
+      const a = side(0), b = side(1), G = s.joined ? conductance(s.link) : 0, reading = s.Ut/thermometer.C;
+      // The bodies that touch settle at one temperature. What stands alone stays as it is.
+      const list = [{ key:keys[0], n:n[0], U:s.U[0] },{ key:keys[1], n:n[1], U:s.U[1] }];
+      const at = small || s.probe==="off" ? undefined : reading;
+      const eq = s.joined ? common(list,dims,at) : undefined;
+      const state = { U:[...s.U], Ut:s.Ut, q:0, taken:0, made:0, joined:s.joined, link:s.link, probe:s.probe, real:s.real };
+      return { t:this.t, real:s.real, lapse:lapse(), dims, small, a, b, joined:s.joined, link:s.link, G, q:s.q, taken:s.taken, made:s.made, changed:s.changed, since:s.since,
+        flow:small ? undefined : G && flow(G,a.T,b.T), eq, still:s.joined && !small && Math.abs(a.T-b.T)<.05, probe:{ at:small ? "off" : s.probe, T:reading }, way:[...s.way], trace:[...trace],
+        ...(small && { places:box.places(), count:box.count, wall:true, energy:box.energy }),
+        /** How it goes on from here if nobody touches it: [real seconds, A, B, thermometer]. */
+        ahead(until) {
+          if (small || !(until>state.real)) return [];
+          // One grid of times for the whole window, so that the curve stands still while time passes.
+          if (!future || future.at(-1)[0]<until) {
+            const long = lapse(), then = structuredClone(state), on = stepper([{ ...bodies[0], T:a.T },{ ...bodies[1], T:b.T }],dims);
+            const fine = Math.max(1,Math.ceil(long/(s.probe==="off" ? long : long>1 ? 1.25 : .5))), last = until+span/4*long;
+            future = [[state.real,a.T,b.T,reading]];
+            while (future.at(-1)[0]<last) {
+              for (let j=0;j<fine;j++) on(then,long/fine);
+              const was = future.at(-1);
+              future.push([was[0]+long,...[0,1].map(i => temperatureOf(keys[i],then.U[i]/n[i],dims,was[i+1])),then.Ut/thermometer.C]);
+            }
+          }
+          return [[state.real,a.T,b.T,reading],...future.filter(([t]) => t>state.real && t<=until)];
+        } };
+    },
+  };
+}
+
+return {links, conductance, thermometer, coldest, perMole, flow, making, settling, difference, common, clock, monatomic, micro, flight, heatFlow};
 })();
 // labs/contact.js
 const module62 = (() => {
 const { randomFrom } = module52;
 const { scene, projectionCamera, isoPitch, ink, soft, paper, hot, cold, label, stroke, round } = module8;
-const { pair, small, signedEntropy } = module60;
-const { thermalRGB } = module61;
+const { substances, rms } = module59;
+const { links, perMole, flight } = module61;
+const { wallAtoms } = module60;
 
-// The two cells are shown side by side, each about its own centre. The link
-// between them carries heat only. In 2D every trajectory lies in the xz plane.
+// Orange is always body A, and blue is always body B. The thermometer and everything that
+// belongs to both is in the colour of the text.
+const tone = [hot,cold];
 const front = {yaw:-45, pitch:-isoPitch, perspective:false};
-const bridgeY = 140;
+const middle = 140, centres = [115,395];
 const square = [[-1,0,-1],[1,0,-1],[1,0,1],[-1,0,1],[-1,0,-1]];
 const corners = Array.from({length:8}, (_,i) => [i&1 ? 1:-1, i&2 ? 1:-1, i&4 ? 1:-1]);
 const tracks = [43, 89].map(seed => {
@@ -7868,108 +8197,145 @@ const tracks = [43, 89].map(seed => {
   return Array.from({length:120}, () => [0,1,2].map(() => [2*random(),normal()]));
 });
 const bounce = x => 1 - Math.abs(x - 4*Math.floor(x/4) - 2);
+const minus = text => text.replace("-","−");
 
-function chamber(c, centre, side, colour, planar, perspective) {
-  c.fit(planar ? square : corners, 204, 168, centre, bridgeY);
-  if (planar) return {
-    edge:c.pt(square[side ? 0 : 1])[0],
-    svg:c.line(square,soft,2,colour,'fill-opacity=".065"'),
-  };
+// A cell about its own centre. In 2D every path lies in the xz plane.
+function chamber(c, centre, side, planar, perspective) {
+  c.fit(planar ? square : corners, 204, 168, centre, middle);
+  const colour = tone[side];
+  if (planar) return { edge:c.pt(square[side ? 0 : 1])[0], svg:c.line(square,colour,2,colour,'fill-opacity=".05"') };
   const edges = [], faces = [], crossings = [];
-  for (const [i,p] of corners.entries()) {
-    for (let axis=0; axis<3; axis++) {
-      const j = i ^ (1<<axis);
-      if (i >= j) continue;
-      // Meet the silhouette at bridge height, even after a camera turn.
-      const [x,y] = c.pt(p), [u,v] = c.pt(corners[j]);
-      if ((y<bridgeY)!==(v<bridgeY)) crossings.push(x+(u-x)*(bridgeY-y)/(v-y));
-      const visible = p.some((value,k) => k !== axis && value*c.eye[k] > (perspective ? 1/7 : 0));
-      edges.push(c.line([p,corners[j]], visible ? soft : "var(--edge)",visible ? 1.8 : 1.2,
-        "none", visible ? "" : 'stroke-dasharray="4 5"'));
-    }
+  for (const [i,p] of corners.entries()) for (let axis=0; axis<3; axis++) {
+    const j = i ^ (1<<axis);
+    if (i >= j) continue;
+    // Meet the silhouette at the height of the link, whichever way the cell is turned.
+    const [x,y] = c.pt(p), [u,v] = c.pt(corners[j]);
+    if ((y<middle)!==(v<middle)) crossings.push(x+(u-x)*(middle-y)/(v-y));
+    const visible = p.some((value,k) => k !== axis && value*c.eye[k] > (perspective ? 1/7 : 0));
+    edges.push(c.line([p,corners[j]], colour, visible ? 1.8 : 1.1, "none", visible ? "" : 'stroke-dasharray="4 5" opacity=".7"'));
   }
   for (let axis=0; axis<3; axis++) {
-    const a = 1<<((axis+1)%3), b = 1<<((axis+2)%3);
-    const i = c.eye[axis] > 0 ? 1<<axis : 0;
-    faces.push(c.line([i,i+a,i+a+b,i+b].map(k=>corners[k]),"none",0,colour,
-      'fill-opacity="'+[.055,.03,.09][axis]+'"'));
+    const a = 1<<((axis+1)%3), b = 1<<((axis+2)%3), i = c.eye[axis] > 0 ? 1<<axis : 0;
+    faces.push(c.line([i,i+a,i+a+b,i+b].map(k=>corners[k]),"none",0,colour,'fill-opacity="'+[.04,.02,.07][axis]+'"'));
   }
-  return {edge:round((side ? Math.min : Math.max)(...crossings)),svg:faces.join("")+edges.join("")};
+  return { edge:round((side ? Math.min : Math.max)(...crossings)), svg:faces.join("")+edges.join("") };
+}
+const dot = ([x,y], r) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;
+
+// What is in a cell: atoms and molecules that fly about, or the atoms of a solid, which
+// stay near their places and swing further when it is hot.
+function contents(c, side, given, f, planar) {
+  // With hidden temperatures every body moves as it would at 400 K, or its speed would tell.
+  const hidden = f.params?.show==="hidden", body = hidden ? { ...given, T:400 } : given;
+  const { kind } = substances[body.key], count = Math.round(body.n*perMole), colour = tone[side];
+  const put = p => c.pt(planar ? [p[0],0,p[2]] : p);
+  if (kind==="solid") {
+    const rows = planar ? Math.ceil(Math.sqrt(count)) : Math.ceil(Math.cbrt(count)), swing = .55/rows*Math.sqrt(body.T/1000), at = k => (k+.5)/rows*1.8-.9;
+    return `<g fill="${colour}">`+Array.from({length:count},(_,i) => {
+      const site = planar ? [at(i%rows),0,-at(Math.floor(i/rows))] : [at(i%rows),at(Math.floor(i/rows)%rows),-at(Math.floor(i/rows/rows))];
+      return dot(put(site.map((x,k) => x+swing*Math.sin(f.t*(7+.9*((i*5+k*3)%7))+i*2.4+k*1.9))),planar ? 4.4 : 3.6);
+    }).join("")+"</g>";
+  }
+  const pace = flight(rms(body.key,body.T,f.dims),f.dims), way = hidden ? pace*f.t : f.way[side], tail = .055*pace;
+  return tracks[side].slice(0,count).map((track,i) => {
+    const at = d => put(track.map(([x,v])=>.955*bounce(x+v*d)));
+    const [x,y] = at(way), trail = stroke("M"+at(way-tail).join(" ")+"L"+x+" "+y,colour,2,"none",'opacity=".35"');
+    if (kind!=="pairs") return trail+dot([x,y],3.3);
+    const a = i*1.7+way*track[1][1]*1.5, u = 3.1*Math.cos(a), v = 3.1*Math.sin(a);
+    return trail+dot([round(x-u),round(y-v)],2.7)+dot([round(x+u),round(y+v)],2.7);
+  }).join("");
 }
 
-// The totals remain visible when net heat flow has stopped. A positive
-// reading always means heat received by this cell, in either direction.
-function heatLabel(q) {
-  if (q===0) return "Heat 0.000 kJ";
-  const amount = Math.abs(q);
-  return (q>0 ? "Heat in +" : "Heat out −") + (amount<1 ? small(amount)+" J" : small(amount/1000)+" kJ");
+// The names and the numbers of a body. A hidden temperature shows what was measured.
+function named(f, side) {
+  const body = f[side ? "b" : "a"], hidden = f.params?.show==="hidden";
+  const T = hidden ? "? K" : body.T.toFixed(1)+" K";
+  return { body, hidden, T, name:(side ? "B · " : "A · ")+substances[body.key].name,
+    under:hidden ? body.seen===null ? "Not measured yet" : "Measured "+body.seen.toFixed(0)+" K" : "U = "+(body.U/1000).toFixed(2)+" kJ" };
+}
+const watts = q => { const a = Math.abs(q); return a>=99.95 ? a.toFixed(0) : a>=9.995 ? a.toFixed(1) : a>=.0995 ? a.toFixed(2) : a.toPrecision(1); };
+const flowText = q => watts(q)+" J/s";
+
+// A glass tube with a bulb. Its liquid goes from 100 K at the bulb to 1000 K at the top.
+function thermometer(x, y, T, words) {
+  const top = y-96, level = y-13-76*Math.min(1,Math.max(0,(T-100)/900));
+  return `<g class="probe" style="cursor:grab"><title>Drag the thermometer to a body, or away</title><rect x="${x-22}" y="${top-8}" width="44" height="124" fill="transparent"/>`
+    + `<path d="M${x-7} ${y-10}V${top+7}a7 7 0 0 1 14 0V${y-10}" fill="${paper}" stroke="${ink}" stroke-width="2"/>`
+    + stroke(`M${x} ${y}V${round(level)}`,ink,5)+`<circle cx="${x}" cy="${y}" r="12" fill="${ink}"/></g>`+words;
+}
+const probeHome = [255,278];
+const probeAt = { a:[58,212], b:[338,212], off:probeHome };
+/** The body at a place in the picture, for a thermometer that is let go there. */
+const bodyAt = (x, y) => y>40 && y<235 && Math.abs(x-centres[0])<100 ? "a" : y>40 && y<235 && Math.abs(x-centres[1])<100 ? "b" : "off";
+
+// What a hand holds to a cell, along its lower edge.
+const tools = (side, by) => Array.from({length:7},(_,i) => {
+  const x = centres[side]-66+22*i, y = 228;
+  return by>0 ? `<path d="M${x-7} ${y+14}C${x-9} ${y+4} ${x-2} ${y+2} ${x} ${y-7}C${x+3} ${y+2} ${x+9} ${y+4} ${x+7} ${y+14}Z" fill="${hot}" opacity="${i%2 ? .8 : .55}"/>`
+    : `<path d="M${x-8} ${y-1}h16v13h-16Z" fill="${cold}" fill-opacity="${i%2 ? .4 : .22}" stroke="${cold}"/>`;
+}).join("");
+
+function linked(f, a, b) {
+  const { joined, link } = f, hidden = f.params?.show==="hidden", gap = joined ? "" : `<path d="M238 ${middle-13}v26M272 ${middle-13}v26" stroke="${ink}" stroke-width="3"/>`;
+  const body = joined ? `<rect x="${a}" y="${middle-9}" width="${round(b-a)}" height="18" fill="var(--trough)" stroke="${soft}" stroke-width="1.6"/>`
+    : `<path d="M${a} ${middle-9}H238v18H${a}ZM272 ${middle-9}H${b}v18H272Z" fill="var(--trough)" stroke="${soft}" stroke-width="1.6"/>`;
+  const way = f.flow>0 ? 1 : -1, moving = joined && !f.still && !hidden;
+  const arrow = moving ? `<g transform="translate(255 ${middle}) scale(${way} 1)">`+stroke("M-24 0H24m-8 -6 8 6 -8 6",ink,2.8)+"</g>" : "";
+  const above = !joined ? "" : hidden ? "?" : f.still ? "No net" : flowText(f.flow), below = !joined ? "Apart" : f.still && !hidden ? "flow" : links[link].name;
+  return `<g class="link" style="cursor:pointer"><title>${joined ? "Take the link away" : "Join them"}</title><rect x="212" y="${middle-46}" width="86" height="92" fill="transparent"/>${body}${gap}${arrow}`
+    + label(255,middle-20,above,ink,17)+label(255,middle+32,below,soft,17)+"</g>";
 }
 
-// A common slow-motion scale. Unit normal components get the physical
-// standard deviation v_rms/√d before conversion to box half-widths.
-const flightStep = (rms,seconds,dim=3) => seconds*rms/(Math.sqrt(dim)*540);
-
-function cell(c, side, s, reading, distance, light, perspective) {
-  const centre = side ? 395 : 115;
-  const [n,T,U,q,rms] = side ? [s.nb,s.tb,s.ub,s.q,s.vb] : [s.na,s.ta,s.ua,-s.q,s.va];
-  const gas = side ? "Argon" : "Helium";
-  const heat = heatLabel(q), entropy = signedEntropy(side ? s.dsb : s.dsa,s.ds);
-  const colour = "rgb(" + thermalRGB(T,light) + ")";
-  const planar = s.dim===2;
-  const box = chamber(c,centre,side,colour,planar,perspective);
-  const tail = flightStep(rms,.055,s.dim);
-  const dots = tracks[side].slice(0,Math.round(n*30)).map(track => {
-    const at = d => c.pt(track.map(([x,v],k)=>planar && k===1 ? 0 : .955*bounce(x+v*d)));
-    const [x,y] = at(distance);
-    return stroke("M"+at(distance-tail).join(" ")+"L"+x+" "+y,colour,2,"none",'opacity=".38"')
-      + '<circle cx="'+x+'" cy="'+y+'" r="3.3"/>';
+// Both cells side by side, each with its own temperature, and the link between them.
+function cells(f) {
+  const planar = f.dims===2, projection = planar ? front : f.camera ?? front, hands = f.hands ?? [0,0];
+  const sides = [0,1].map(side => {
+    const c = scene(projection,[0,0,0],7), box = chamber(c,centres[side],side,planar,projection.perspective), { body, name, T, under } = named(f,side);
+    return { edge:box.edge, svg:'<g class="contact-cell">'+(hands[side] ? tools(side,hands[side]) : "")+box.svg+`<g fill="${tone[side]}">${contents(c,side,body,f,planar)}</g>`
+      + label(centres[side],19,name,tone[side],20)+label(centres[side],46,T,ink,25)+label(centres[side],262,under,soft,18)+"</g>" };
   });
-  const svg = '<g class="contact-cell">'+box.svg+'<g fill="'+colour+'">'+dots.join("")+'</g>'
-    + label(centre,19,(side ? "B · " : "A · ")+gas,side ? cold : hot,20)
-    + label(centre,46,reading+" K",ink,25)
-    + label(centre,247,"U = "+(U/1000).toFixed(2)+" kJ",soft,20)
-    + label(centre,275,heat,ink,21)
-    + label(centre,303,"ΔS "+entropy,ink,21)+'</g>';
-  const description = `${gas} ${reading} K. ${heat}. Entropy change ${entropy}.`;
-  return {edge:box.edge,svg,description};
+  const { at, T } = f.probe, held = f.held, [x,y] = held ?? probeAt[at];
+  const reading = T.toFixed(1)+" K", words = held ? "" : at==="off" ? label(277,284,reading,ink,18,"start") : label(centres[at==="a" ? 0 : 1],289,"Thermometer "+reading,ink,19);
+  return sides[0].svg+sides[1].svg+linked(f,sides[0].edge,sides[1].edge)+thermometer(x,y,T,words);
 }
 
-// Integrate the varying thermal speed for repeatable slide frames. Live
-// playback supplies its own accumulated distances so atoms can move while
-// the viewer holds the heat transfer fixed.
-function travel(v0,v,t,dim) {
-  return flightStep((2/3)*(v0*v0 + v*v0 + v*v)/(v0+v),t*6,dim);
-}
-function contactSpace({gas:s, path, t, camera, light, flights}) {
-  const projection = s.dim===2 ? front : camera ?? front;
-  const views = [0,1].map(()=>scene(projection,[0,0,0],7));
-  const initial = path.states[0];
-  const distances = flights ?? [travel(initial.va,s.va,t,s.dim),travel(initial.vb,s.vb,t,s.dim)];
-  const [ta,tb] = pair(s.ta,s.tb);
-  const a = cell(views[0],0,s,ta,distances[0],light,projection.perspective);
-  const b = cell(views[1],1,s,tb,distances[1],light,projection.perspective);
-  const equal = s.ta === s.tb;
-  const apart = !equal && t===0;
-  const sign = s.ta > s.tb ? 1 : -1;
-  const direction = apart ? "Separated" : equal ? "No net heat" : sign > 0 ? "A → B" : "B → A";
-  const bridge = "M"+a.edge+" 0H"+(apart ? "235M275 0H" : "")+b.edge;
-  const link = stroke(bridge,soft,17)+stroke(bridge,paper,14)
-    + (apart ? stroke("M235 -11v22M275 -11v22M235 0l33 -22",ink,3) : equal ? "" : '<g transform="translate(255 0) scale('+sign+' 1)">'
-      + stroke("M-24 0H24m-8 -6 8 6 -8 6",ink,2.8)+"</g>");
-  const description = `${s.dim}D. ${a.description} ${b.description} ${direction}.`;
-  const target = apart && flights ? '<rect class="thermal-switch" x="217" y="-42" width="76" height="88" fill="transparent"><title>Connect gases</title></rect>' : "";
-  const model = '<g class="thermal-contact">'+a.svg+b.svg+'<g transform="translate(0 '+bridgeY+')">'+link
-    +label(255,-32,apart ? "" : equal ? "No net" : "Heat",soft,18)
-    +label(255,37,apart ? "Isolated" : equal ? "flow" : direction,ink,18)+target+'</g></g>';
-  return {c:views[0],model,description,labels:[]};
+// The simulated atoms: two boxes side by side, with the atoms of the wall between them.
+function simulated(f) {
+  const { dims, places:at, count } = f, planar = dims===2, hands = f.hands ?? [0,0];
+  const bounds = planar ? [[0,0,0],[2,0,0],[2,0,1],[0,0,1]] : Array.from({length:8},(_,i) => [i&1 ? 2:0,i&2 ? 1:0,i&4 ? 1:0]);
+  const camera = planar ? front : f.camera ?? front, c = scene(camera,planar ? [1,0,.5] : [1,.5,.5],9);
+  c.fit(bounds,400,196,255,154);
+  const pt = i => c.pt(planar ? [at[2*i],0,1-at[2*i+1]] : [at[3*i],at[3*i+1],1-at[3*i+2]]);
+  const faces = [0,1].map(side => {
+    const q = bounds.map(([x,...rest]) => [side+x/2,...rest]);
+    if (planar) return c.line([...q,q[0]],tone[side],2,tone[side],'fill-opacity=".05"');
+    return q.flatMap((p,i) => [1,2,4].filter(k => !(i&k)).map(k => c.line([p,q[i|k]],tone[side],1.5))).join("");
+  }).join("");
+  const r = planar ? [3.4,4.6] : [3.2,4.3], depth = i => planar ? 0 : at[3*i]*c.eye[0]+at[3*i+1]*c.eye[1]+(1-at[3*i+2])*c.eye[2];
+  const all = Array.from({length:count[0]+count[1]+wallAtoms(dims)},(_,i) => i);
+  if (!planar) all.sort((i,j) => depth(i)-depth(j));
+  const atoms = all.map(i => {
+    const side = i<count[0] ? 0 : i<count[0]+count[1] ? 1 : 2, [x,y] = pt(i);
+    return `<circle cx="${x}" cy="${y}" r="${side===2 ? planar ? 7 : 5.5 : r[f[side ? "b" : "a"].key==="helium" ? 0 : 1]}" fill="${side===2 ? f.joined ? soft : "var(--trough)" : tone[side]}"${side===2 ? ` stroke="${soft}" stroke-width="1.5"` : ""}/>`;
+  }).join("");
+  const words = [0,1].map(side => { const { name, T } = named(f,side), x = side ? 365 : 145;
+    return label(x,19,name,tone[side],20)+label(x,45,T,ink,24)+(hands[side] ? `<g transform="translate(${x-centres[side]} 30)">${tools(side,hands[side])}</g>` : ""); }).join("");
+  return faces+`<g class="link" style="cursor:pointer"><title>${f.joined ? "Hold the wall still" : "Let go of the wall"}</title><rect x="235" y="52" width="40" height="206" fill="transparent"/></g>`
+    + `<g pointer-events="none">${atoms}</g>`+words+label(255,293,f.joined ? "The wall passes on energy" : "The wall is held still",soft,18);
 }
 
-function contactStage(frame) {
-  const {model,description} = contactSpace({...frame,camera:projectionCamera(frame.depth ?? true,frame.camera)});
-  return '<g stroke-linecap="round" stroke-linejoin="round"><desc id="heat-description">'+description+'</desc>'+model+'</g>';
+function describe(f) {
+  const [a,b] = [0,1].map(side => named(f,side)), says = ({ name, T, hidden, body }) => name+" "+(hidden ? body.seen===null ? "hidden temperature" : "measured "+body.seen.toFixed(0)+" K" : T);
+  const between = !f.joined ? "Apart" : f.params?.show==="hidden" ? "Joined" : f.small ? "Joined by a wall of atoms" : f.still ? "Joined, no net heat flow" : `Joined, ${flowText(f.flow)} from ${f.flow>0 ? "A to B" : "B to A"}`;
+  return minus(`${f.dims}D. ${says(a)}. ${says(b)}. ${between}.`)+(f.small ? "" : ` Thermometer ${f.probe.at==="off" ? "away" : "in "+f.probe.at.toUpperCase()}, ${f.probe.T.toFixed(1)} K.`);
+}
+function contactStage(f) {
+  // A slide says nothing of a camera, and the page none for the flat view.
+  const frame = { ...f, camera:"camera" in f ? f.camera : projectionCamera(true) };
+  return '<g stroke-linecap="round" stroke-linejoin="round"><desc id="heat-description">'+describe(f)+"</desc>"+(f.small ? simulated : cells)(frame)+"</g>";
 }
 
-return {flightStep, contactSpace, contactStage};
+return {tone, named, flowText, probeHome, bodyAt, describe, contactStage};
 })();
 // labs/distributions.js
 const module63 = (() => {
@@ -8096,96 +8462,496 @@ return {speedDensity, speedLaw, histogram, speedChart, correctionChart};
 })();
 // labs/contact-plot.js
 const module64 = (() => {
-const { ink, soft, hot, cold, paper, stroke, label, round, samples } = module8;
-const { pair, small } = module60;
+const { ink, soft, hot, cold, label, stroke, samples } = module8;
+const { axes, noteTable } = module9;
 const { speedDensity } = module63;
-const { entropyAt } = module59;
-const { noteTable } = module9;
+const { substances, isGas, energy, entropy, temperatureOf, rms } = module59;
+const { clock } = module61;
 
-const dashed = 'stroke-dasharray="6 5"';
-const curve = (points, colour, width=2.5, attr="") =>
-  stroke("M"+points.map(([x,y])=>round(x)+" "+round(y)).join("L"),colour,width,"none",attr);
-const dot = ([x,y],colour,r=6,outline=paper) =>
-  `<circle cx="${round(x)}" cy="${round(y)}" r="${r}" fill="${colour}" stroke="${outline}" stroke-width="2"/>`;
-const heading = (a,b,left=hot,right=cold) => label(10,23,a,left,19,"start")+label(500,23,b,right,19,"end");
+const dashed = 'stroke-dasharray="6 5"', tone = [hot,cold];
+const sides = f => [f.a,f.b];
+const named = (f, i) => (i ? "B · " : "A · ")+substances[sides(f)[i].key].name;
+const nice = span => { const p = 10**Math.floor(Math.log10(span)); return p*[1,2,2.5,5,10].find(k => p*k>=span-1e-12); };
+const ticks = (lo, hi, step) => { const out = []; for (let k=Math.ceil(lo/step-1e-9);k*step<=hi+1e-9*step;k++) out.push(+(k*step).toPrecision(9)); return out; };
+/** Seconds in the unit that suits a length of time: [name, seconds in it]. */
+const unitOf = span => span>=7200 ? ["hours",3600] : span>=150 ? ["minutes",60] : ["seconds",1];
+const hiddenAway = f => f.params?.show==="hidden";
 
-// Keep the same calibrated axes during playback and while dragging sliders.
-function grid(xs,ys,xTitle,yTitle) {
-  const x = u => 70+410*(u-xs[0])/(xs.at(-1)-xs[0]);
-  const y = v => 250-196*(v-ys[0])/(ys.at(-1)-ys[0]);
-  const lines = xs.map(u=>curve([[x(u),54],[x(u),250]],"var(--line)",1)+label(x(u),273,u,soft,16))
-    .concat(ys.map(v=>curve([[70,y(v)],[480,y(v)]],"var(--line)",1)+label(61,y(v),String(v).replace("-","−"),soft,16,"end")));
-  return {x,y, svg:lines.join("") + label(275,305,xTitle)
-    + '<g transform="translate(18 152) rotate(-90)">'+label(0,0,yTitle,ink,17)+'</g>'};
+// Both temperatures against time, and how they go on if nobody touches them.
+function time(f) {
+  const { trace, real, small } = f, from = trace[0].real, rate = f.lapse, end = Math.max(from+clock.end*rate,real+.2*clock.end*rate), [name,unit] = unitOf(end-from);
+  const ahead = small ? [] : f.ahead(end), hidden = hiddenAway(f), keys = [...(hidden ? [] : ["a","b"]),...(small ? [] : ["p"])];
+  const rows = [...trace.filter(s => s.real<=real+1e-9),{ real, a:f.a.T, b:f.b.T, p:f.probe.T }];
+  const all = [...rows.flatMap(s => keys.map(k => s[k])),...ahead.flatMap(r => keys.map(k => r[["real","a","b","p"].indexOf(k)]))].filter(Number.isFinite);
+  let lo = 100*Math.floor((Math.min(...all)-20)/100), hi = 100*Math.ceil((Math.max(...all)+20)/100);
+  if (hi-lo<300) hi = lo+300;
+  const step = nice((end-from)/unit/5), value = hidden ? "Hidden until measured" : f.eq ? `All meet at ${f.eq.toFixed(1)} K` : "Apart";
+  const { x, y, grid, curve, dot } = axes({ x:[from/unit,end/unit], y:[lo,hi], xticks:ticks(from/unit,end/unit,step), yticks:ticks(lo,hi,nice((hi-lo)/4)),
+    xlabel:small ? "Time (box crossings of helium)" : `Time (${name})`, ylabel:"Temperature (K)", title:"Temperature", value:small && f.eq ? `Energy balance ${f.eq.toFixed(0)} K` : value });
+  const colour = { a:hot, b:cold, p:ink }, wide = { a:3, b:3, p:1.8 }, drawn = [...keys].reverse();
+  const since = f.since!==null && f.since>from ? stroke(`M${x(f.since/unit)} 40V258`,soft,1.3,"none",'stroke-dasharray="3 4"')+label(x(f.since/unit)+5,54,"joined",soft,14,"start") : "";
+  const goal = small && f.eq ? stroke(`M79 ${y(f.eq)}H489`,soft,1.3,"none",dashed) : "";
+  return grid+since+goal
+    + drawn.map(k => curve(ahead.map(r => [r[0]/unit,r[["real","a","b","p"].indexOf(k)]]),colour[k],1.7,dashed+' opacity=".7"')).join("")
+    + drawn.map(k => curve(rows.map(s => [s.real/unit,s[k]]),colour[k],wide[k])).join("")
+    + drawn.map(k => dot(real/unit,{ a:f.a.T, b:f.b.T, p:f.probe.T }[k],colour[k],k==="p" ? 4 : 5.5)).join("");
 }
 
-function slopes(s) {
-  const cv = s.ca / s.na;
-  const {x,y,svg} = grid([0,2,4,6,8,10,12],[-10,-5,0,5,10,15],"Energy per mole (kJ/mol)","Δs (J/(mol·K))");
-  const along = t => 300*Math.exp(-10/cv)*(1-t) + (12000/cv)*t;
-  noteTable(() => ({ columns:["point","Temperature (K)","Energy per mole (kJ/mol)","Entropy change (J/(mol K))"], rows:[...samples(144,along).map(T => ["",T]),["A",s.ta],["B",s.tb]].map(([name,T]) => [name,T,cv*T/1000,cv*Math.log(T/300)]) }));
-  const point = T => [x(cv*T/1000), y(cv*Math.log(T/300))];
-  function tangent(T,colour,attr) {
-    const [u,v] = point(T);
-    const slope = (y(1)-y(0))*1000/T/(x(1)-x(0));
-    const line = d => [u+d,v+d*slope];
-    return curve([[u,250],[u,v]],colour,1.4,dashed)
-      +curve([line(-Math.min(68,u-70,(250-v)/-slope)),line(Math.min(68,480-u,(v-54)/-slope))],colour,3,attr);
-  }
-  const [a,b] = pair(1/s.ta,1/s.tb,5);
-  return heading("A   "+a+" K⁻¹","B   "+b+" K⁻¹")
-    +svg+curve(samples(144,t=>point(along(t))),ink)
-    +tangent(s.ta,hot,"")+tangent(s.tb,cold,dashed)
-    +dot(point(s.ta),hot,8)+dot(point(s.tb),cold,5);
-}
-
-function maximum({path,gas:s}) {
-  const {x,y,svg} = grid([0,20,40,60,80,100],[-5,-4,-3,-2,-1,0],"Share of energy in B (%)","s − sₘₐₓ (J/(mol·K))");
-  const [start,end] = path.states, total = start.ua+start.ub;
-  const point = (u,ds) => [x(100*u/total), y((ds-end.ds)/(s.na+s.nb))];
-  const numbers = (name,u,ds) => [name,100*u/total,(ds-end.ds)/(s.na+s.nb)];
-  noteTable(() => ({ columns:["point","Share of energy in B (%)","s - s max (J/(mol K))"], rows:[...samples(400,t => total*(.5-.49999*Math.cos(Math.PI*t))).map(u => numbers("",u,entropyAt(path.params,u-start.ub))),numbers("start",start.ub,0),numbers("now",s.ub,s.ds),numbers("end",end.ub,end.ds)] }));
-  const peak = point(end.ub,end.ds);
-  // A zero-energy endpoint is singular. Clip the tails at the plot floor.
-  const pts = samples(400,t=>{
-    // Cosine spacing resolves the steep ends for unequal amounts.
-    const u = total*(.5-.49999*Math.cos(Math.PI*t));
-    return point(u,entropyAt(path.params,u-start.ub));
+// The entropy of each body against its energy, per mole. One over the temperature is the slope.
+function slope(f) {
+  const same = sides(f).every(b => substances[b.key].kind==="atoms"), d = f.dims, tall = same ? [-15,15] : [-30,30], wide = same ? 14 : 24;
+  const point = (key, T) => [energy(key,T,d)/1000,entropy(key,T,d)-entropy(key,300,d)];
+  const { x, y, grid, curve, dot } = axes({ x:[0,wide], y:tall, xticks:ticks(0,wide,same ? 2 : 4), yticks:ticks(...tall,same ? 5 : 10), xlabel:"Energy per mole (kJ/mol)", ylabel:"Entropy, 0 at 300 K (J/(mol K))",
+    title:"Slope = 1/T", value:`A ${(1000/f.a.T).toFixed(2)} · B ${(1000/f.b.T).toFixed(2)} mK⁻¹` });
+  const Ts = samples(120,u => 60*(1100/60)**u), keys = same ? [f.a.key] : [...new Set(sides(f).map(b => b.key))];
+  const inside = ([u,v]) => u<=wide && v>=tall[0] && v<=tall[1];
+  const lines = keys.map(key => curve(Ts.map(T => point(key,T)).filter(inside),same ? soft : tone[sides(f).findIndex(b => b.key===key)],same ? 2.2 : 1.8));
+  // A tangent of one length on the screen, whatever its slope.
+  const tangents = sides(f).map((b,i) => {
+    const [u,v] = point(b.key,b.T), up = 1000/b.T, sx = x(1)-x(0), sy = y(0)-y(1), long = (i ? 62 : 74)/Math.hypot(sx,up*sy);
+    const ends = [-1,1].map(way => { const most = Math.min(long,way>0 ? wide-u : u,(way>0 ? tall[1]-v : v-tall[0])/up); return [u+way*most,v+way*most*up]; });
+    return stroke(`M${x(u)} ${y(v)}V258`,tone[i],1.3,"none",dashed)+stroke("M"+ends.map(([p,q]) => x(p)+" "+y(q)).join("L"),tone[i],i ? 3 : 5,"none",i ? 'stroke-dasharray="9 5"' : "")+dot(u,v,tone[i],i ? 5 : 7);
   });
-  const low = pts.findIndex(p=>p[1]<=250), high = pts.findLastIndex(p=>p[1]<=250);
-  const floor = (a,b) => [a[0]+(b[0]-a[0])*(250-a[1])/(b[1]-a[1]),250];
-  const visible = [floor(pts[low-1],pts[low]),...pts.slice(low,high+1),floor(pts[high],pts[high+1])];
-  return heading("ΔS = "+small(s.ds)+" J/K","Peak at "+s.eq.toFixed(1)+" K",ink,soft)
-    +svg+curve([peak,[peak[0],250]],soft,1.5,dashed)+curve(visible,soft)
-    +curve(samples(48,f=>point(start.ub+f*s.q,entropyAt(path.params,f*s.q))),hot,4)
-    +dot(point(start.ub,0),paper,5,soft)
-    +dot(peak,cold,10)+dot(point(s.ub,s.ds),hot);
+  noteTable(() => ({ columns:["body","Temperature (K)","Energy per mole (kJ/mol)","Entropy change (J/(mol K))"], rows:[...keys.flatMap(key => Ts.map(T => [substances[key].name,T,...point(key,T)])),...sides(f).map((b,i) => ["AB"[i],b.T,...point(b.key,b.T)])] }));
+  return grid+lines.join("")+tangents.join("");
 }
 
-function atoms(s) {
-  const {x,y,svg} = grid([0,1,2,3,4,5],[0,1,2,3,4,5],"Speed (km/s)","Density (s/km)");
-  const spread = [["A",s.va],["B",s.vb]];
-  noteTable(() => ({ columns:["gas","Speed (km/s)","Density (s/km)"], rows:spread.flatMap(([name,rms]) => samples(220,f => [name,5*f,speedDensity(5*f,rms/1000/Math.sqrt(s.dim),s.dim)])) }));
-  function distribution(rms,colour,attr) {
-    const sigma = rms/1000/Math.sqrt(s.dim);
-    const point = v => [x(v),y(speedDensity(v,sigma,s.dim))];
-    const mark = point(rms/1000);
-    return curve(samples(220,f=>point(5*f)),colour,2.7,attr)
-      +curve([[mark[0],250],mark],colour,1.5,dashed)+dot(mark,colour,5);
+/** The entropy per mole of both, below its most, when B holds this share of the energy. */
+function shortfall(f) {
+  const d = f.dims, [a,b] = sides(f), total = a.U+b.U, n = a.n+b.n;
+  const at = (body, U) => { const T = temperatureOf(body.key,U/body.n,d,body.T); return { T, S:body.n*(entropy(body.key,T,d)-entropy(body.key,300,d)) }; };
+  // Most entropy where both have one temperature.
+  let lo = 20, hi = 1500;
+  for (let k=0;k<60;k++) { const T = (lo+hi)/2; if (a.n*energy(a.key,T,d)+b.n*energy(b.key,T,d)<total) lo = T; else hi = T; }
+  const T = (lo+hi)/2, most = [a,b].reduce((s,body) => s+body.n*(entropy(body.key,T,d)-entropy(body.key,300,d)),0);
+  return { T, best:b.n*energy(b.key,T,d)/total, of:share => { const p = at(a,(1-share)*total), q = at(b,share*total); return { s:(p.S+q.S-most)/n, cold:Math.min(p.T,q.T) }; } };
+}
+function split(f) {
+  const { T, best, of } = shortfall(f), total = f.a.U+f.b.U, now = f.b.U/total, began = (f.b.U-f.b.gained)/(total-f.a.gained-f.b.gained), low = -5;
+  const { grid, curve, dot } = axes({ x:[0,100], y:[low,0], xticks:[0,20,40,60,80,100], yticks:[-5,-4,-3,-2,-1,0], xlabel:"Share of the energy in B (%)", ylabel:"Entropy below its most (J/(mol K))",
+    title:"Total entropy", value:`Most at ${T.toFixed(1)} K` });
+  const part = (from, to, n) => samples(n,u => from+(to-from)*u).map(x => [x,of(x)]).filter(([,p]) => p.s>=low && p.cold>40).map(([x,p]) => [100*x,p.s]);
+  const moved = Math.abs(now-began)>1e-4 && of(began).s>=low;
+  return grid+curve([...part(.005,best,70),...part(best,.995,70)],soft,2.2)+stroke(`M${79+410*best} 40V258`,soft,1.3,"none",dashed)
+    + (moved ? curve(part(began,now,30),ink,4)+dot(100*began,of(began).s,"var(--paper)",5).replace('stroke="var(--paper)"',`stroke="${soft}"`) : "")
+    + `<circle cx="${79+410*best}" cy="40" r="9" fill="none" stroke="${ink}" stroke-width="2"/>`+(of(now).s>=low ? dot(100*now,of(now).s,ink,6) : "");
+}
+
+// How fast the atoms or molecules of each gas are.
+function speeds(f) {
+  const d = f.dims, gases = sides(f).map((b,i) => [b,i]).filter(([b]) => isGas(b.key)), least = Math.min(...gases.map(([b]) => Math.min(b.T,b.start)/substances[b.key].mass));
+  const peak = .62/(Math.sqrt(8.314462618*least*1000)/1000), tall = [1,1.5,2,3,4,5,6].find(v => v>=peak*(f.small ? 1.25 : 1)) ?? 6;
+  const { grid, curve, dot, x, y } = axes({ x:[0,5], y:[0,tall], xticks:[0,1,2,3,4,5], yticks:ticks(0,tall,nice(tall/4)), xlabel:"Speed (km/s)", ylabel:"Density (s/km)",
+    title:"Speeds", value:gases.map(([b,i]) => `${"AB"[i]} ${rms(b.key,b.T,d).toFixed(0)} m/s`).join(" · ") });
+  return grid+gases.map(([b,i]) => {
+    const v = rms(b.key,b.T,d)/1000, sigma = v/Math.sqrt(d), density = u => speedDensity(u,sigma,d), seen = b.speeds, all = seen?.reduce((s,n) => s+n,0), wide = seen && 5/seen.length;
+    const bars = all ? Array.from(seen,(n,k) => { const h = Math.min(tall,n/all/wide); return n ? `<rect x="${x(k*wide)}" y="${y(h)}" width="${410/seen.length}" height="${258-y(h)}" fill="${tone[i]}" opacity=".28"/>` : ""; }).join("") : "";
+    return bars+curve(samples(200,u => [5*u,density(5*u)]),tone[i],2.8,i ? dashed : "")+stroke(`M${x(v)} 258V${y(density(v))}`,tone[i],1.4,"none",dashed)+dot(v,density(v),tone[i]);
+  }).join("")+(gases.length<2 ? label(300,80,"The atoms of copper stay in place",soft,16) : "");
+}
+
+const veiled = () => axes({ x:[0,1], y:[0,1], xticks:[], yticks:[], xlabel:"", ylabel:"", title:"Hidden", value:"" }).grid+label(284,140,"This plot would give the temperatures away.",ink,17)+label(284,166,"Measure both first, then show them.",soft,16);
+const names = { time:"Time", slope:"Slope", equilibrium:"Equilibrium", atoms:"Speeds" };
+function contactChart(f, plot) {
+  const draw = { time, slope, equilibrium:split, atoms:speeds }[plot] ?? time;
+  return '<g class="contact-chart" stroke-linejoin="round">'+(hiddenAway(f) && plot!=="time" ? veiled() : draw(f))+"</g>";
+}
+const legends = (f, plot) => {
+  const [a,b] = [0,1].map(i => [named(f,i),tone[i]]), two = isGas(f.b.key) || plot!=="atoms" ? [a,b] : [a], list = isGas(f.a.key) || plot!=="atoms" ? two : two.slice(1);
+  if (hiddenAway(f)) return [["Thermometer",ink]];
+  return plot==="equilibrium" ? [["Now, and the way here",ink],["Any other split",soft]] : plot==="time" && !f.small ? [...list,["Thermometer",ink]] : list;
+};
+
+return {unitOf, hiddenAway, shortfall, names, contactChart, legends};
+})();
+// labs/contact-tex.js
+const module65 = (() => {
+// Generated by tools/contact-equations.py from LaTeX. See THIRD_PARTY_NOTICES.md.
+const outlines = [
+  "M 3.703 -0.531 L 3.703 0.109 L 5.125 0 L 5.125 -0.297 C 4.453 -0.297 4.375 -0.375 4.375 -0.844 L 4.375 -6.75 L 2.969 -6.656 L 2.969 -6.344 C 3.656 -6.344 3.734 -6.281 3.734 -5.797 L 3.734 -3.703 C 3.453 -4.047 3.031 -4.297 2.5 -4.297 C 1.359 -4.297 0.328 -3.344 0.328 -2.094 C 0.328 -0.859 1.281 0.109 2.391 0.109 C 3.016 0.109 3.453 -0.219 3.703 -0.531 Z M 3.703 -3.141 L 3.703 -1.156 C 3.703 -0.969 3.703 -0.953 3.594 -0.781 C 3.297 -0.328 2.859 -0.109 2.438 -0.109 C 2 -0.109 1.656 -0.359 1.422 -0.734 C 1.172 -1.125 1.141 -1.688 1.141 -2.078 C 1.141 -2.438 1.156 -3.031 1.438 -3.469 C 1.641 -3.766 2.016 -4.094 2.547 -4.094 C 2.875 -4.094 3.297 -3.938 3.594 -3.5 C 3.703 -3.344 3.703 -3.312 3.703 -3.141 Z M 3.703 -3.141 ",
+  "M 6.688 -3.188 C 6.828 -3.188 7.016 -3.188 7.016 -3.375 C 7.016 -3.578 6.828 -3.578 6.703 -3.578 L 0.859 -3.578 C 0.734 -3.578 0.547 -3.578 0.547 -3.375 C 0.547 -3.188 0.734 -3.188 0.875 -3.188 Z M 6.703 -1.297 C 6.828 -1.297 7.016 -1.297 7.016 -1.484 C 7.016 -1.688 6.828 -1.688 6.688 -1.688 L 0.875 -1.688 C 0.734 -1.688 0.547 -1.688 0.547 -1.484 C 0.547 -1.297 0.734 -1.297 0.859 -1.297 Z M 6.703 -1.297 ",
+  "M 3.219 2.344 C 3.219 2.312 3.219 2.281 3.062 2.125 C 1.844 0.891 1.531 -0.938 1.531 -2.438 C 1.531 -4.125 1.891 -5.828 3.094 -7.031 C 3.219 -7.156 3.219 -7.172 3.219 -7.203 C 3.219 -7.266 3.188 -7.297 3.125 -7.297 C 3.031 -7.297 2.156 -6.641 1.578 -5.406 C 1.078 -4.328 0.969 -3.25 0.969 -2.438 C 0.969 -1.672 1.078 -0.5 1.609 0.609 C 2.188 1.797 3.031 2.438 3.125 2.438 C 3.188 2.438 3.219 2.406 3.219 2.344 Z M 3.219 2.344 ",
+  "M 2.812 -2.438 C 2.812 -3.188 2.703 -4.375 2.172 -5.469 C 1.594 -6.672 0.75 -7.297 0.656 -7.297 C 0.594 -7.297 0.562 -7.266 0.562 -7.203 C 0.562 -7.172 0.562 -7.156 0.734 -6.984 C 1.688 -6.016 2.25 -4.469 2.25 -2.438 C 2.25 -0.766 1.891 0.938 0.688 2.172 C 0.562 2.281 0.562 2.312 0.562 2.344 C 0.562 2.391 0.594 2.438 0.656 2.438 C 0.75 2.438 1.625 1.766 2.203 0.531 C 2.703 -0.531 2.812 -1.609 2.812 -2.438 Z M 2.812 -2.438 ",
+  "M 4.266 -0.062 C 5.766 -0.625 7.203 -2.359 7.203 -4.25 C 7.203 -5.812 6.172 -6.859 4.719 -6.859 C 2.625 -6.859 0.484 -4.656 0.484 -2.391 C 0.484 -0.766 1.562 0.219 2.969 0.219 C 3.219 0.219 3.547 0.172 3.922 0.062 C 3.891 0.672 3.891 0.688 3.891 0.812 C 3.891 1.125 3.891 1.891 4.688 1.891 C 5.844 1.891 6.312 0.109 6.312 0 C 6.312 -0.062 6.25 -0.094 6.203 -0.094 C 6.125 -0.094 6.109 -0.047 6.094 0.016 C 5.859 0.703 5.297 0.938 4.953 0.938 C 4.5 0.938 4.359 0.688 4.266 -0.062 Z M 2.422 -0.141 C 1.672 -0.438 1.328 -1.203 1.328 -2.078 C 1.328 -2.75 1.594 -4.125 2.328 -5.172 C 3.031 -6.172 3.953 -6.625 4.656 -6.625 C 5.641 -6.625 6.344 -5.859 6.344 -4.562 C 6.344 -3.578 5.844 -1.297 4.219 -0.391 C 4.172 -0.734 4.062 -1.438 3.359 -1.438 C 2.844 -1.438 2.359 -0.953 2.359 -0.453 C 2.359 -0.25 2.422 -0.141 2.422 -0.141 Z M 3.031 -0.031 C 2.891 -0.031 2.578 -0.031 2.578 -0.453 C 2.578 -0.844 2.953 -1.219 3.359 -1.219 C 3.766 -1.219 3.953 -1 3.953 -0.406 C 3.953 -0.25 3.938 -0.25 3.844 -0.203 C 3.594 -0.094 3.297 -0.031 3.031 -0.031 Z M 3.031 -0.031 ",
+  "M 2 -3.891 L 2.922 -3.891 C 3.109 -3.891 3.219 -3.891 3.219 -4.094 C 3.219 -4.203 3.109 -4.203 2.938 -4.203 L 2.078 -4.203 C 2.438 -5.578 2.484 -5.766 2.484 -5.828 C 2.484 -6 2.359 -6.094 2.203 -6.094 C 2.172 -6.094 1.891 -6.078 1.812 -5.75 L 1.438 -4.203 L 0.516 -4.203 C 0.328 -4.203 0.219 -4.203 0.219 -4.016 C 0.219 -3.891 0.297 -3.891 0.5 -3.891 L 1.359 -3.891 C 0.656 -1.125 0.609 -0.969 0.609 -0.781 C 0.609 -0.266 0.984 0.109 1.516 0.109 C 2.5 0.109 3.062 -1.312 3.062 -1.391 C 3.062 -1.484 2.984 -1.484 2.938 -1.484 C 2.859 -1.484 2.844 -1.453 2.797 -1.359 C 2.375 -0.344 1.859 -0.109 1.531 -0.109 C 1.328 -0.109 1.219 -0.234 1.219 -0.562 C 1.219 -0.781 1.25 -0.859 1.281 -1.016 Z M 2 -3.891 ",
+  "M 7.391 -6.766 C 7.391 -6.797 7.375 -6.859 7.297 -6.859 C 7.266 -6.859 7.25 -6.859 7.141 -6.75 L 6.469 -6 C 6.375 -6.125 5.922 -6.859 4.844 -6.859 C 2.672 -6.859 0.484 -4.719 0.484 -2.453 C 0.484 -0.906 1.562 0.219 3.141 0.219 C 3.578 0.219 4.016 0.125 4.359 -0.016 C 4.844 -0.219 5.031 -0.422 5.203 -0.609 C 5.297 -0.375 5.547 -0.016 5.641 -0.016 C 5.688 -0.016 5.719 -0.031 5.719 -0.047 C 5.734 -0.062 5.828 -0.438 5.875 -0.641 L 6.062 -1.391 C 6.109 -1.562 6.156 -1.719 6.188 -1.891 C 6.297 -2.328 6.312 -2.344 6.859 -2.359 C 6.906 -2.359 7.016 -2.359 7.016 -2.547 C 7.016 -2.625 6.969 -2.656 6.891 -2.656 C 6.672 -2.656 6.094 -2.625 5.875 -2.625 C 5.562 -2.625 4.812 -2.656 4.5 -2.656 C 4.422 -2.656 4.297 -2.656 4.297 -2.469 C 4.297 -2.359 4.375 -2.359 4.594 -2.359 C 4.609 -2.359 4.891 -2.359 5.109 -2.344 C 5.359 -2.312 5.406 -2.281 5.406 -2.156 C 5.406 -2.062 5.312 -1.625 5.203 -1.266 C 4.938 -0.188 3.672 -0.094 3.328 -0.094 C 2.391 -0.094 1.375 -0.641 1.375 -2.125 C 1.375 -2.438 1.469 -4.047 2.484 -5.312 C 3.016 -5.969 3.969 -6.562 4.922 -6.562 C 5.922 -6.562 6.5 -5.812 6.5 -4.688 C 6.5 -4.297 6.469 -4.281 6.469 -4.188 C 6.469 -4.094 6.578 -4.094 6.609 -4.094 C 6.734 -4.094 6.734 -4.109 6.781 -4.281 Z M 7.391 -6.766 ",
+  "M 4.156 -5.906 C 4.219 -6.188 4.266 -6.234 4.375 -6.266 C 4.469 -6.281 4.797 -6.281 5 -6.281 C 5.984 -6.281 6.422 -6.25 6.422 -5.484 C 6.422 -5.344 6.375 -4.969 6.344 -4.719 C 6.328 -4.672 6.312 -4.562 6.312 -4.531 C 6.312 -4.469 6.344 -4.406 6.422 -4.406 C 6.531 -4.406 6.547 -4.484 6.578 -4.625 L 6.828 -6.312 C 6.844 -6.359 6.859 -6.453 6.859 -6.484 C 6.859 -6.594 6.75 -6.594 6.594 -6.594 L 1.188 -6.594 C 0.953 -6.594 0.938 -6.578 0.875 -6.391 L 0.297 -4.688 C 0.281 -4.656 0.234 -4.531 0.234 -4.5 C 0.234 -4.453 0.281 -4.406 0.344 -4.406 C 0.453 -4.406 0.453 -4.453 0.516 -4.609 C 1.047 -6.109 1.297 -6.281 2.734 -6.281 L 3.109 -6.281 C 3.391 -6.281 3.391 -6.25 3.391 -6.172 C 3.391 -6.109 3.359 -6 3.344 -5.969 L 2.047 -0.766 C 1.953 -0.406 1.922 -0.297 0.891 -0.297 C 0.531 -0.297 0.484 -0.297 0.484 -0.109 C 0.484 0 0.578 0 0.641 0 C 0.906 0 1.172 -0.016 1.438 -0.016 C 1.719 -0.016 2 -0.031 2.266 -0.031 C 2.547 -0.031 2.812 -0.016 3.078 -0.016 C 3.359 -0.016 3.656 0 3.922 0 C 4.016 0 4.141 0 4.141 -0.188 C 4.141 -0.297 4.062 -0.297 3.812 -0.297 C 3.562 -0.297 3.438 -0.297 3.188 -0.328 C 2.906 -0.344 2.828 -0.375 2.828 -0.531 C 2.828 -0.547 2.828 -0.594 2.859 -0.734 Z M 4.156 -5.906 ",
+  "M 2.797 -6.656 C 2.797 -6.656 2.797 -6.75 2.672 -6.75 C 2.438 -6.75 1.734 -6.672 1.484 -6.656 C 1.406 -6.656 1.297 -6.641 1.297 -6.469 C 1.297 -6.344 1.375 -6.344 1.531 -6.344 C 2 -6.344 2.016 -6.281 2.016 -6.188 L 1.984 -5.984 L 0.578 -0.375 C 0.531 -0.25 0.531 -0.219 0.531 -0.172 C 0.531 0.062 0.734 0.109 0.812 0.109 C 0.938 0.109 1.094 0.016 1.156 -0.094 C 1.203 -0.188 1.641 -1.984 1.688 -2.234 C 2.031 -2.203 2.828 -2.047 2.828 -1.406 C 2.828 -1.328 2.828 -1.297 2.797 -1.203 C 2.781 -1.078 2.75 -0.969 2.75 -0.859 C 2.75 -0.281 3.141 0.109 3.656 0.109 C 3.938 0.109 4.203 -0.047 4.422 -0.406 C 4.656 -0.844 4.766 -1.375 4.766 -1.391 C 4.766 -1.484 4.688 -1.484 4.656 -1.484 C 4.562 -1.484 4.547 -1.453 4.516 -1.312 C 4.328 -0.609 4.094 -0.109 3.672 -0.109 C 3.484 -0.109 3.359 -0.219 3.359 -0.562 C 3.359 -0.734 3.391 -0.953 3.438 -1.109 C 3.469 -1.281 3.469 -1.312 3.469 -1.406 C 3.469 -2.047 2.859 -2.328 2.031 -2.438 C 2.344 -2.609 2.641 -2.922 2.875 -3.156 C 3.344 -3.672 3.781 -4.094 4.266 -4.094 C 4.328 -4.094 4.328 -4.094 4.344 -4.078 C 4.469 -4.062 4.484 -4.062 4.562 -4 C 4.578 -3.984 4.578 -3.984 4.594 -3.969 C 4.125 -3.938 4.047 -3.547 4.047 -3.438 C 4.047 -3.281 4.141 -3.094 4.406 -3.094 C 4.656 -3.094 4.938 -3.312 4.938 -3.688 C 4.938 -3.984 4.719 -4.297 4.281 -4.297 C 4.016 -4.297 3.562 -4.219 2.859 -3.453 C 2.531 -3.078 2.156 -2.688 1.781 -2.547 Z M 2.797 -6.656 ",
+  "M 1.75 -1.125 C 1.359 -0.469 0.969 -0.328 0.547 -0.297 C 0.422 -0.297 0.344 -0.297 0.344 -0.109 C 0.344 -0.047 0.391 0 0.469 0 C 0.734 0 1.031 -0.031 1.297 -0.031 C 1.625 -0.031 1.969 0 2.281 0 C 2.344 0 2.469 0 2.469 -0.188 C 2.469 -0.297 2.375 -0.297 2.312 -0.297 C 2.078 -0.328 1.844 -0.406 1.844 -0.641 C 1.844 -0.766 1.906 -0.859 1.984 -1 L 2.719 -2.25 L 5.172 -2.25 C 5.188 -2.047 5.328 -0.719 5.328 -0.625 C 5.328 -0.328 4.812 -0.297 4.625 -0.297 C 4.484 -0.297 4.391 -0.297 4.391 -0.109 C 4.391 0 4.5 0 4.531 0 C 4.922 0 5.344 -0.031 5.75 -0.031 C 5.984 -0.031 6.594 0 6.844 0 C 6.906 0 7.016 0 7.016 -0.188 C 7.016 -0.297 6.922 -0.297 6.797 -0.297 C 6.188 -0.297 6.188 -0.375 6.156 -0.656 L 5.562 -6.734 C 5.547 -6.938 5.547 -6.969 5.391 -6.969 C 5.234 -6.969 5.188 -6.906 5.125 -6.797 Z M 2.906 -2.547 L 4.828 -5.766 L 5.141 -2.547 Z M 2.906 -2.547 ",
+  "M 3.641 -5.891 C 3.734 -6.234 3.75 -6.344 4.672 -6.344 C 4.969 -6.344 5.047 -6.344 5.047 -6.531 C 5.047 -6.656 4.938 -6.656 4.891 -6.656 C 4.562 -6.656 3.766 -6.625 3.453 -6.625 C 3.156 -6.625 2.438 -6.656 2.156 -6.656 C 2.078 -6.656 1.969 -6.656 1.969 -6.453 C 1.969 -6.344 2.047 -6.344 2.234 -6.344 C 2.266 -6.344 2.438 -6.344 2.609 -6.328 C 2.781 -6.312 2.875 -6.297 2.875 -6.172 C 2.875 -6.125 2.859 -6.109 2.828 -5.984 L 1.531 -0.766 C 1.438 -0.375 1.406 -0.297 0.641 -0.297 C 0.484 -0.297 0.375 -0.297 0.375 -0.109 C 0.375 0 0.469 0 0.641 0 L 5.156 0 C 5.391 0 5.391 0 5.453 -0.172 L 6.219 -2.266 C 6.266 -2.375 6.266 -2.391 6.266 -2.406 C 6.266 -2.438 6.234 -2.516 6.141 -2.516 C 6.062 -2.516 6.047 -2.469 5.984 -2.312 C 5.641 -1.406 5.219 -0.297 3.531 -0.297 L 2.625 -0.297 C 2.484 -0.297 2.469 -0.297 2.406 -0.312 C 2.312 -0.328 2.281 -0.328 2.281 -0.406 C 2.281 -0.438 2.281 -0.453 2.328 -0.625 Z M 3.641 -5.891 ",
+  "M 1.406 -0.812 C 1.172 -0.453 0.953 -0.266 0.547 -0.25 C 0.484 -0.234 0.391 -0.234 0.391 -0.109 C 0.391 -0.031 0.453 0 0.484 0 C 0.656 0 0.891 -0.031 1.062 -0.031 C 1.281 -0.031 1.562 0 1.766 0 C 1.812 0 1.906 0 1.906 -0.156 C 1.906 -0.234 1.812 -0.25 1.797 -0.25 C 1.734 -0.25 1.484 -0.266 1.484 -0.453 C 1.484 -0.531 1.562 -0.641 1.594 -0.703 L 2.141 -1.547 L 4.094 -1.547 L 4.25 -0.422 C 4.219 -0.359 4.188 -0.25 3.781 -0.25 C 3.703 -0.25 3.609 -0.25 3.609 -0.094 C 3.609 -0.062 3.625 0 3.719 0 C 3.906 0 4.391 -0.031 4.594 -0.031 C 4.719 -0.031 4.875 -0.016 5 -0.016 C 5.109 -0.016 5.266 0 5.375 0 C 5.469 0 5.516 -0.047 5.516 -0.141 C 5.516 -0.25 5.438 -0.25 5.328 -0.25 C 4.938 -0.25 4.922 -0.297 4.891 -0.469 L 4.297 -4.672 C 4.281 -4.812 4.266 -4.859 4.141 -4.859 C 4 -4.859 3.969 -4.797 3.906 -4.703 Z M 2.297 -1.797 L 3.734 -4.031 L 4.047 -1.797 Z M 2.297 -1.797 ",
+  "M 1.297 -0.531 C 1.234 -0.297 1.219 -0.25 0.688 -0.25 C 0.578 -0.25 0.484 -0.25 0.484 -0.109 C 0.484 0 0.578 0 0.688 0 L 3.328 0 C 4.469 0 5.359 -0.781 5.359 -1.453 C 5.359 -1.938 4.906 -2.359 4.188 -2.438 C 5.016 -2.578 5.703 -3.094 5.703 -3.688 C 5.703 -4.203 5.172 -4.656 4.297 -4.656 L 1.812 -4.656 C 1.688 -4.656 1.594 -4.656 1.594 -4.5 C 1.594 -4.406 1.672 -4.406 1.812 -4.406 C 1.812 -4.406 1.953 -4.406 2.078 -4.391 C 2.219 -4.375 2.234 -4.359 2.234 -4.297 C 2.234 -4.281 2.234 -4.25 2.203 -4.156 Z M 2.391 -2.516 L 2.797 -4.172 C 2.859 -4.391 2.859 -4.406 3.141 -4.406 L 4.188 -4.406 C 4.875 -4.406 5.031 -3.953 5.031 -3.688 C 5.031 -3.141 4.422 -2.516 3.5 -2.516 Z M 2.062 -0.25 C 1.844 -0.25 1.844 -0.25 1.844 -0.312 C 1.844 -0.312 1.844 -0.359 1.859 -0.453 L 2.344 -2.328 L 3.781 -2.328 C 4.422 -2.328 4.672 -1.906 4.672 -1.5 C 4.672 -0.828 3.984 -0.25 3.156 -0.25 Z M 2.062 -0.25 ",
+  "M 6.422 -2.234 C 6.578 -2.234 6.75 -2.234 6.75 -2.438 C 6.75 -2.625 6.578 -2.625 6.422 -2.625 L 1.156 -2.625 C 0.984 -2.625 0.812 -2.625 0.812 -2.438 C 0.812 -2.234 0.984 -2.234 1.156 -2.234 Z M 6.422 -2.234 ",
+  "M 4.172 -5.938 C 4.25 -6.219 4.281 -6.266 4.406 -6.297 C 4.484 -6.312 4.812 -6.312 5.016 -6.312 C 6 -6.312 6.453 -6.281 6.453 -5.516 C 6.453 -5.375 6.406 -4.984 6.375 -4.734 C 6.359 -4.688 6.344 -4.578 6.344 -4.547 C 6.344 -4.484 6.375 -4.422 6.453 -4.422 C 6.562 -4.422 6.578 -4.5 6.609 -4.641 L 6.859 -6.344 C 6.875 -6.391 6.891 -6.484 6.891 -6.516 C 6.891 -6.625 6.781 -6.625 6.625 -6.625 L 1.188 -6.625 C 0.953 -6.625 0.953 -6.609 0.875 -6.422 L 0.297 -4.703 C 0.281 -4.688 0.234 -4.547 0.234 -4.531 C 0.234 -4.469 0.281 -4.422 0.359 -4.422 C 0.453 -4.422 0.453 -4.469 0.516 -4.625 C 1.047 -6.141 1.297 -6.312 2.75 -6.312 L 3.125 -6.312 C 3.406 -6.312 3.406 -6.281 3.406 -6.203 C 3.406 -6.141 3.375 -6.031 3.359 -6 L 2.047 -0.766 C 1.969 -0.406 1.938 -0.297 0.891 -0.297 C 0.531 -0.297 0.484 -0.297 0.484 -0.125 C 0.484 0 0.594 0 0.641 0 C 0.906 0 1.188 -0.016 1.453 -0.016 C 1.719 -0.016 2 -0.031 2.281 -0.031 C 2.547 -0.031 2.828 -0.016 3.094 -0.016 C 3.375 -0.016 3.672 0 3.938 0 C 4.047 0 4.156 0 4.156 -0.203 C 4.156 -0.297 4.078 -0.297 3.828 -0.297 C 3.578 -0.297 3.453 -0.297 3.203 -0.328 C 2.922 -0.359 2.844 -0.375 2.844 -0.531 C 2.844 -0.547 2.844 -0.594 2.875 -0.75 Z M 4.172 -5.938 ",
+  "M 4.984 -3.953 C 4.969 -3.984 4.938 -4.062 4.938 -4.094 C 4.938 -4.094 5.109 -4.234 5.219 -4.312 L 6.922 -5.641 C 7.844 -6.312 8.219 -6.344 8.516 -6.375 C 8.594 -6.391 8.703 -6.391 8.703 -6.578 C 8.703 -6.609 8.672 -6.688 8.594 -6.688 C 8.375 -6.688 8.125 -6.656 7.891 -6.656 C 7.547 -6.656 7.156 -6.688 6.812 -6.688 C 6.734 -6.688 6.625 -6.688 6.625 -6.484 C 6.625 -6.422 6.672 -6.391 6.734 -6.375 C 6.953 -6.359 7.047 -6.312 7.047 -6.172 C 7.047 -6 6.75 -5.766 6.688 -5.719 L 2.875 -2.781 L 3.656 -5.922 C 3.75 -6.281 3.766 -6.375 4.484 -6.375 C 4.719 -6.375 4.812 -6.375 4.812 -6.578 C 4.812 -6.656 4.734 -6.688 4.672 -6.688 C 4.406 -6.688 3.703 -6.656 3.422 -6.656 C 3.141 -6.656 2.453 -6.688 2.156 -6.688 C 2.094 -6.688 1.969 -6.688 1.969 -6.5 C 1.969 -6.375 2.047 -6.375 2.25 -6.375 C 2.375 -6.375 2.547 -6.375 2.672 -6.359 C 2.828 -6.344 2.891 -6.312 2.891 -6.203 C 2.891 -6.156 2.875 -6.141 2.844 -6.016 L 1.531 -0.766 C 1.438 -0.375 1.422 -0.297 0.641 -0.297 C 0.484 -0.297 0.375 -0.297 0.375 -0.125 C 0.375 0 0.484 0 0.516 0 C 0.797 0 1.484 -0.031 1.766 -0.031 C 1.969 -0.031 2.188 -0.016 2.391 -0.016 C 2.609 -0.016 2.812 0 3.016 0 C 3.094 0 3.219 0 3.219 -0.203 C 3.219 -0.297 3.125 -0.297 2.938 -0.297 C 2.578 -0.297 2.312 -0.297 2.312 -0.484 C 2.312 -0.547 2.359 -0.766 2.391 -0.906 C 2.531 -1.422 2.656 -1.938 2.781 -2.453 L 4.25 -3.578 L 5.375 -0.953 C 5.5 -0.688 5.5 -0.672 5.5 -0.609 C 5.5 -0.312 5.078 -0.297 4.984 -0.297 C 4.875 -0.297 4.766 -0.297 4.766 -0.109 C 4.766 0 4.891 0 4.906 0 C 5.297 0 5.719 -0.031 6.109 -0.031 C 6.312 -0.031 6.844 0 7.062 0 C 7.109 0 7.234 0 7.234 -0.203 C 7.234 -0.297 7.125 -0.297 7.047 -0.297 C 6.641 -0.312 6.516 -0.406 6.375 -0.75 Z M 4.984 -3.953 ",
+  "M 2.812 -6.688 C 2.812 -6.688 2.812 -6.781 2.688 -6.781 C 2.453 -6.781 1.734 -6.703 1.484 -6.688 C 1.406 -6.688 1.297 -6.672 1.297 -6.5 C 1.297 -6.375 1.391 -6.375 1.531 -6.375 C 2 -6.375 2.031 -6.312 2.031 -6.219 L 2 -6.016 L 0.578 -0.375 C 0.531 -0.25 0.531 -0.219 0.531 -0.172 C 0.531 0.062 0.734 0.109 0.828 0.109 C 0.953 0.109 1.094 0.016 1.156 -0.094 C 1.203 -0.188 1.641 -2 1.703 -2.234 C 2.031 -2.203 2.844 -2.047 2.844 -1.406 C 2.844 -1.344 2.844 -1.297 2.812 -1.203 C 2.781 -1.078 2.766 -0.969 2.766 -0.859 C 2.766 -0.281 3.156 0.109 3.672 0.109 C 3.969 0.109 4.219 -0.047 4.438 -0.406 C 4.688 -0.844 4.797 -1.375 4.797 -1.406 C 4.797 -1.5 4.703 -1.5 4.672 -1.5 C 4.578 -1.5 4.562 -1.453 4.531 -1.328 C 4.344 -0.609 4.125 -0.109 3.688 -0.109 C 3.5 -0.109 3.375 -0.219 3.375 -0.562 C 3.375 -0.734 3.406 -0.953 3.453 -1.109 C 3.484 -1.281 3.484 -1.328 3.484 -1.422 C 3.484 -2.047 2.875 -2.344 2.047 -2.453 C 2.344 -2.625 2.656 -2.938 2.891 -3.172 C 3.359 -3.688 3.812 -4.109 4.281 -4.109 C 4.344 -4.109 4.359 -4.109 4.375 -4.094 C 4.484 -4.078 4.5 -4.078 4.578 -4.016 C 4.594 -4.016 4.594 -4 4.609 -3.984 C 4.141 -3.953 4.062 -3.562 4.062 -3.453 C 4.062 -3.297 4.172 -3.109 4.438 -3.109 C 4.688 -3.109 4.969 -3.328 4.969 -3.703 C 4.969 -4 4.75 -4.328 4.297 -4.328 C 4.031 -4.328 3.578 -4.25 2.875 -3.469 C 2.547 -3.094 2.156 -2.703 1.797 -2.547 Z M 2.812 -6.688 ",
+  "M 0.859 -0.578 C 0.828 -0.438 0.766 -0.203 0.766 -0.156 C 0.766 0.016 0.906 0.109 1.062 0.109 C 1.172 0.109 1.344 0.031 1.422 -0.172 C 1.422 -0.188 1.547 -0.641 1.609 -0.891 L 1.812 -1.766 C 1.875 -1.984 1.938 -2.203 1.984 -2.422 C 2.031 -2.594 2.109 -2.875 2.109 -2.922 C 2.266 -3.219 2.781 -4.109 3.703 -4.109 C 4.141 -4.109 4.234 -3.75 4.234 -3.422 C 4.234 -3.172 4.172 -2.906 4.094 -2.609 L 3.625 -0.734 C 3.578 -0.531 3.484 -0.203 3.484 -0.156 C 3.484 0.016 3.625 0.109 3.781 0.109 C 4.078 0.109 4.141 -0.141 4.219 -0.453 C 4.359 -1 4.719 -2.422 4.797 -2.812 C 4.828 -2.938 5.344 -4.109 6.422 -4.109 C 6.844 -4.109 6.938 -3.781 6.938 -3.422 C 6.938 -2.859 6.531 -1.75 6.344 -1.234 C 6.25 -1 6.219 -0.891 6.219 -0.688 C 6.219 -0.234 6.547 0.109 7.016 0.109 C 7.938 0.109 8.297 -1.328 8.297 -1.406 C 8.297 -1.5 8.203 -1.5 8.172 -1.5 C 8.078 -1.5 8.078 -1.469 8.031 -1.328 C 7.891 -0.797 7.578 -0.109 7.031 -0.109 C 6.859 -0.109 6.797 -0.203 6.797 -0.438 C 6.797 -0.672 6.891 -0.906 6.969 -1.125 C 7.156 -1.641 7.578 -2.719 7.578 -3.281 C 7.578 -3.906 7.172 -4.328 6.453 -4.328 C 5.719 -4.328 5.219 -3.891 4.844 -3.375 C 4.844 -3.5 4.812 -3.828 4.531 -4.062 C 4.297 -4.281 3.984 -4.328 3.734 -4.328 C 2.859 -4.328 2.375 -3.703 2.203 -3.469 C 2.156 -4.031 1.75 -4.328 1.312 -4.328 C 0.859 -4.328 0.672 -3.938 0.594 -3.766 C 0.406 -3.422 0.281 -2.844 0.281 -2.812 C 0.281 -2.719 0.375 -2.719 0.406 -2.719 C 0.5 -2.719 0.516 -2.734 0.562 -2.938 C 0.734 -3.641 0.922 -4.109 1.281 -4.109 C 1.438 -4.109 1.578 -4.031 1.578 -3.656 C 1.578 -3.453 1.562 -3.344 1.422 -2.844 Z M 0.859 -0.578 ",
+  "M 4.578 -3.641 C 4.578 -4.172 4.328 -4.328 4.141 -4.328 C 3.906 -4.328 3.672 -4.062 3.672 -3.859 C 3.672 -3.734 3.719 -3.672 3.828 -3.562 C 4.031 -3.359 4.156 -3.109 4.156 -2.766 C 4.156 -2.344 3.562 -0.109 2.422 -0.109 C 1.922 -0.109 1.688 -0.453 1.688 -0.953 C 1.688 -1.5 1.953 -2.219 2.266 -3.031 C 2.328 -3.203 2.375 -3.328 2.375 -3.516 C 2.375 -3.969 2.062 -4.328 1.578 -4.328 C 0.656 -4.328 0.281 -2.906 0.281 -2.812 C 0.281 -2.719 0.375 -2.719 0.406 -2.719 C 0.5 -2.719 0.516 -2.734 0.562 -2.891 C 0.844 -3.891 1.266 -4.109 1.547 -4.109 C 1.625 -4.109 1.797 -4.109 1.797 -3.797 C 1.797 -3.547 1.688 -3.281 1.625 -3.109 C 1.188 -1.969 1.062 -1.531 1.062 -1.109 C 1.062 -0.047 1.922 0.109 2.375 0.109 C 4.016 0.109 4.578 -3.125 4.578 -3.641 Z M 4.578 -3.641 ",
+  "M 6.719 -3.203 C 6.859 -3.203 7.047 -3.203 7.047 -3.391 C 7.047 -3.594 6.859 -3.594 6.734 -3.594 L 0.875 -3.594 C 0.734 -3.594 0.547 -3.594 0.547 -3.391 C 0.547 -3.203 0.734 -3.203 0.875 -3.203 Z M 6.734 -1.297 C 6.859 -1.297 7.047 -1.297 7.047 -1.5 C 7.047 -1.688 6.859 -1.688 6.719 -1.688 L 0.875 -1.688 C 0.734 -1.688 0.547 -1.688 0.547 -1.5 C 0.547 -1.297 0.734 -1.297 0.875 -1.297 Z M 6.734 -1.297 ",
+  "M 1.25 -0.75 L 2.281 -1.766 C 3.812 -3.109 4.391 -3.641 4.391 -4.609 C 4.391 -5.734 3.516 -6.516 2.312 -6.516 C 1.219 -6.516 0.484 -5.609 0.484 -4.75 C 0.484 -4.203 0.984 -4.203 1 -4.203 C 1.172 -4.203 1.516 -4.312 1.516 -4.719 C 1.516 -4.969 1.344 -5.219 1 -5.219 C 0.922 -5.219 0.906 -5.219 0.875 -5.219 C 1.094 -5.844 1.625 -6.219 2.188 -6.219 C 3.078 -6.219 3.5 -5.422 3.5 -4.609 C 3.5 -3.828 3.016 -3.062 2.469 -2.453 L 0.594 -0.359 C 0.484 -0.25 0.484 -0.234 0.484 0 L 4.125 0 L 4.391 -1.703 L 4.141 -1.703 C 4.094 -1.406 4.031 -0.984 3.938 -0.828 C 3.859 -0.75 3.219 -0.75 3 -0.75 Z M 1.25 -0.75 ",
+  "M 2.875 -6.266 C 2.875 -6.5 2.875 -6.516 2.656 -6.516 C 2.047 -5.891 1.188 -5.891 0.875 -5.891 L 0.875 -5.578 C 1.062 -5.578 1.641 -5.578 2.156 -5.844 L 2.156 -0.766 C 2.156 -0.422 2.125 -0.297 1.25 -0.297 L 0.922 -0.297 L 0.922 0 C 1.266 -0.031 2.125 -0.031 2.516 -0.031 C 2.906 -0.031 3.75 -0.031 4.094 0 L 4.094 -0.297 L 3.781 -0.297 C 2.906 -0.297 2.875 -0.406 2.875 -0.766 Z M 2.875 -6.266 ",
+  "M 3.203 -6.969 C 3.25 -7.078 3.25 -7.094 3.25 -7.141 C 3.25 -7.25 3.172 -7.344 3.062 -7.344 C 2.969 -7.344 2.906 -7.281 2.844 -7.109 L 1.125 -2.625 C 1.109 -2.562 1.078 -2.5 1.078 -2.453 C 1.078 -2.422 1.078 -2.391 1.125 -2.281 L 2.844 2.203 C 2.875 2.312 2.922 2.453 3.062 2.453 C 3.172 2.453 3.25 2.359 3.25 2.25 C 3.25 2.219 3.25 2.203 3.203 2.094 L 1.484 -2.453 Z M 3.203 -6.969 ",
+  "M 2.672 -2.281 C 2.719 -2.391 2.719 -2.422 2.719 -2.453 C 2.719 -2.469 2.719 -2.5 2.672 -2.609 L 0.953 -7.109 C 0.906 -7.281 0.844 -7.344 0.734 -7.344 C 0.625 -7.344 0.531 -7.25 0.531 -7.141 C 0.531 -7.109 0.531 -7.094 0.594 -6.984 L 2.312 -2.453 L 0.594 2.078 C 0.531 2.188 0.531 2.203 0.531 2.25 C 0.531 2.359 0.625 2.453 0.734 2.453 C 0.859 2.453 0.906 2.344 0.938 2.25 Z M 2.672 -2.281 ",
+  "M 0.406 -4.672 L 0.406 -4.422 L 0.578 -4.422 C 1.109 -4.422 1.109 -4.359 1.109 -4.125 L 1.109 -0.547 C 1.109 -0.328 1.109 -0.25 0.578 -0.25 L 0.406 -0.25 L 0.406 0 L 3.312 0 C 4.281 0 4.984 -0.609 4.984 -1.25 C 4.984 -1.844 4.375 -2.359 3.547 -2.438 C 4.219 -2.562 4.781 -2.984 4.781 -3.516 C 4.781 -4.125 4.062 -4.672 3.109 -4.672 Z M 1.719 -2.531 L 1.719 -4.156 C 1.719 -4.375 1.719 -4.422 2.047 -4.422 L 3.062 -4.422 C 3.734 -4.422 4.094 -3.938 4.094 -3.516 C 4.094 -3.031 3.641 -2.531 2.844 -2.531 Z M 2.047 -0.25 C 1.719 -0.25 1.719 -0.297 1.719 -0.516 L 1.719 -2.328 L 3.172 -2.328 C 3.906 -2.328 4.281 -1.75 4.281 -1.266 C 4.281 -0.766 3.828 -0.25 3.078 -0.25 Z M 2.047 -0.25 ",
+  "M 3.453 -1.25 L 3.219 -1.25 C 3.203 -1.094 3.141 -0.688 3.047 -0.625 C 2.984 -0.578 2.469 -0.578 2.375 -0.578 L 1.109 -0.578 C 1.828 -1.219 2.062 -1.406 2.484 -1.734 C 2.984 -2.141 3.453 -2.562 3.453 -3.203 C 3.453 -4.031 2.734 -4.547 1.859 -4.547 C 1 -4.547 0.438 -3.953 0.438 -3.312 C 0.438 -2.969 0.719 -2.938 0.797 -2.938 C 0.953 -2.938 1.156 -3.047 1.156 -3.297 C 1.156 -3.422 1.109 -3.656 0.75 -3.656 C 0.969 -4.141 1.438 -4.297 1.75 -4.297 C 2.438 -4.297 2.797 -3.766 2.797 -3.203 C 2.797 -2.609 2.375 -2.141 2.156 -1.891 L 0.5 -0.266 C 0.438 -0.203 0.438 -0.188 0.438 0 L 3.25 0 Z M 3.453 -1.25 ",
+  "M 2.906 -6.312 C 2.906 -6.562 2.906 -6.578 2.672 -6.578 C 2.062 -5.938 1.188 -5.938 0.875 -5.938 L 0.875 -5.641 C 1.078 -5.641 1.656 -5.641 2.172 -5.891 L 2.172 -0.781 C 2.172 -0.422 2.141 -0.312 1.25 -0.312 L 0.938 -0.312 L 0.938 0 C 1.281 -0.031 2.141 -0.031 2.531 -0.031 C 2.938 -0.031 3.797 -0.031 4.141 0 L 4.141 -0.312 L 3.828 -0.312 C 2.938 -0.312 2.906 -0.422 2.906 -0.781 Z M 2.906 -6.312 ",
+  "M 6.781 -3.234 C 6.938 -3.234 7.125 -3.234 7.125 -3.422 C 7.125 -3.625 6.938 -3.625 6.797 -3.625 L 0.875 -3.625 C 0.734 -3.625 0.547 -3.625 0.547 -3.422 C 0.547 -3.234 0.734 -3.234 0.891 -3.234 Z M 6.797 -1.312 C 6.938 -1.312 7.125 -1.312 7.125 -1.516 C 7.125 -1.703 6.938 -1.703 6.781 -1.703 L 0.891 -1.703 C 0.734 -1.703 0.547 -1.703 0.547 -1.516 C 0.547 -1.312 0.734 -1.312 0.875 -1.312 Z M 6.797 -1.312 ",
+  "M 4.219 -6 C 4.281 -6.266 4.328 -6.328 4.438 -6.359 C 4.531 -6.375 4.859 -6.375 5.062 -6.375 C 6.062 -6.375 6.5 -6.344 6.5 -5.562 C 6.5 -5.422 6.469 -5.031 6.422 -4.781 C 6.422 -4.734 6.406 -4.625 6.406 -4.594 C 6.406 -4.531 6.422 -4.469 6.516 -4.469 C 6.625 -4.469 6.641 -4.547 6.672 -4.688 L 6.938 -6.406 C 6.938 -6.453 6.953 -6.547 6.953 -6.578 C 6.953 -6.688 6.859 -6.688 6.688 -6.688 L 1.203 -6.688 C 0.969 -6.688 0.953 -6.672 0.891 -6.484 L 0.297 -4.75 C 0.281 -4.734 0.234 -4.594 0.234 -4.578 C 0.234 -4.516 0.281 -4.469 0.359 -4.469 C 0.453 -4.469 0.469 -4.516 0.516 -4.672 C 1.062 -6.203 1.312 -6.375 2.781 -6.375 L 3.156 -6.375 C 3.438 -6.375 3.438 -6.344 3.438 -6.266 C 3.438 -6.203 3.406 -6.078 3.391 -6.047 L 2.078 -0.781 C 1.984 -0.422 1.953 -0.312 0.906 -0.312 C 0.547 -0.312 0.484 -0.312 0.484 -0.125 C 0.484 0 0.594 0 0.656 0 C 0.922 0 1.188 -0.016 1.469 -0.016 C 1.734 -0.016 2.031 -0.031 2.297 -0.031 C 2.578 -0.031 2.859 -0.016 3.125 -0.016 C 3.406 -0.016 3.703 0 3.984 0 C 4.078 0 4.203 0 4.203 -0.203 C 4.203 -0.312 4.125 -0.312 3.859 -0.312 C 3.609 -0.312 3.484 -0.312 3.234 -0.328 C 2.938 -0.359 2.859 -0.391 2.859 -0.547 C 2.859 -0.547 2.859 -0.609 2.906 -0.75 Z M 4.219 -6 ",
+  "M 4.578 -3.344 C 4.469 -3.953 4.062 -4.516 3.297 -4.516 C 2.703 -4.516 2.047 -4.359 1.281 -3.578 C 0.469 -2.766 0.391 -1.844 0.391 -1.547 C 0.391 -0.922 0.828 0.219 2.219 0.219 C 4.562 0.219 5.594 -3.094 5.594 -4.516 C 5.594 -6.078 4.672 -7.078 3.453 -7.078 C 2.031 -7.078 1.562 -5.781 1.562 -5.516 C 1.562 -5.375 1.656 -5.172 1.953 -5.172 C 2.266 -5.172 2.484 -5.453 2.484 -5.688 C 2.484 -6.031 2.172 -6.031 2.016 -6.031 C 2.453 -6.766 3.156 -6.828 3.438 -6.828 C 4.156 -6.828 4.844 -6.312 4.844 -5.031 C 4.844 -4.656 4.797 -4.141 4.578 -3.344 Z M 2.234 -0.062 C 1.156 -0.062 1.156 -1.078 1.156 -1.172 C 1.156 -1.438 1.406 -2.828 1.812 -3.422 C 2.203 -3.984 2.688 -4.297 3.297 -4.297 C 4.375 -4.297 4.391 -3.188 4.391 -2.984 C 4.391 -2.281 3.766 -0.062 2.234 -0.062 Z M 2.234 -0.062 ",
+  "M 6.375 -6.859 C 6.375 -6.891 6.344 -6.969 6.266 -6.969 C 6.219 -6.969 6.203 -6.953 6.078 -6.812 L 5.609 -6.25 C 5.359 -6.719 4.844 -6.969 4.203 -6.969 C 2.938 -6.969 1.75 -5.828 1.75 -4.625 C 1.75 -3.828 2.281 -3.375 2.781 -3.234 L 3.844 -2.953 C 4.203 -2.859 4.75 -2.719 4.75 -1.906 C 4.75 -1.016 3.938 -0.094 2.969 -0.094 C 2.344 -0.094 1.25 -0.312 1.25 -1.531 C 1.25 -1.766 1.297 -2 1.297 -2.062 C 1.312 -2.109 1.328 -2.109 1.328 -2.141 C 1.328 -2.234 1.25 -2.234 1.203 -2.234 C 1.156 -2.234 1.141 -2.234 1.109 -2.203 C 1.062 -2.156 0.516 0.094 0.516 0.125 C 0.516 0.172 0.562 0.219 0.625 0.219 C 0.672 0.219 0.688 0.203 0.797 0.062 L 1.281 -0.5 C 1.703 0.078 2.375 0.219 2.953 0.219 C 4.297 0.219 5.453 -1.094 5.453 -2.328 C 5.453 -3 5.125 -3.344 4.984 -3.469 C 4.75 -3.703 4.609 -3.75 3.719 -3.969 C 3.5 -4.031 3.156 -4.125 3.062 -4.141 C 2.797 -4.234 2.453 -4.516 2.453 -5.047 C 2.453 -5.844 3.25 -6.688 4.188 -6.688 C 5 -6.688 5.609 -6.266 5.609 -5.156 C 5.609 -4.844 5.562 -4.656 5.562 -4.609 C 5.562 -4.594 5.562 -4.5 5.688 -4.5 C 5.781 -4.5 5.797 -4.531 5.844 -4.703 Z M 6.375 -6.859 ",
+  "M 6.266 -5.703 C 6.375 -6.109 6.547 -6.406 7.344 -6.438 C 7.391 -6.438 7.5 -6.453 7.5 -6.641 C 7.5 -6.641 7.5 -6.75 7.375 -6.75 C 7.047 -6.75 6.703 -6.719 6.375 -6.719 C 6.031 -6.719 5.672 -6.75 5.344 -6.75 C 5.281 -6.75 5.172 -6.75 5.172 -6.547 C 5.172 -6.438 5.266 -6.438 5.344 -6.438 C 5.906 -6.422 6.016 -6.219 6.016 -6 C 6.016 -5.969 6 -5.828 5.984 -5.797 L 5.094 -2.266 C 4.766 -0.953 3.625 -0.094 2.641 -0.094 C 1.969 -0.094 1.438 -0.516 1.438 -1.375 C 1.438 -1.391 1.438 -1.703 1.547 -2.141 L 2.5 -5.984 C 2.594 -6.344 2.609 -6.438 3.328 -6.438 C 3.578 -6.438 3.656 -6.438 3.656 -6.641 C 3.656 -6.75 3.562 -6.75 3.531 -6.75 C 3.25 -6.75 2.531 -6.719 2.266 -6.719 C 1.969 -6.719 1.281 -6.75 0.984 -6.75 C 0.906 -6.75 0.797 -6.75 0.797 -6.547 C 0.797 -6.438 0.891 -6.438 1.078 -6.438 C 1.094 -6.438 1.281 -6.438 1.453 -6.422 C 1.625 -6.406 1.719 -6.391 1.719 -6.266 C 1.719 -6.203 1.609 -5.781 1.547 -5.562 L 1.328 -4.688 C 1.25 -4.312 0.766 -2.438 0.734 -2.25 C 0.656 -1.969 0.656 -1.828 0.656 -1.672 C 0.656 -0.469 1.562 0.219 2.594 0.219 C 3.844 0.219 5.062 -0.906 5.391 -2.203 Z M 6.266 -5.703 ",
+  "M 6.906 23.203 C 6.906 23.156 6.891 23.141 6.875 23.109 C 6.5 22.75 5.844 22.078 5.188 21.016 C 3.594 18.469 2.875 15.25 2.875 11.453 C 2.875 8.797 3.234 5.375 4.859 2.422 C 5.641 1.031 6.453 0.219 6.891 -0.219 C 6.906 -0.25 6.906 -0.266 6.906 -0.297 C 6.906 -0.391 6.844 -0.391 6.703 -0.391 C 6.562 -0.391 6.547 -0.391 6.406 -0.25 C 3.094 2.766 2.047 7.281 2.047 11.438 C 2.047 15.328 2.938 19.234 5.453 22.188 C 5.656 22.422 6.031 22.828 6.422 23.172 C 6.547 23.297 6.562 23.297 6.703 23.297 C 6.844 23.297 6.906 23.297 6.906 23.203 Z M 6.906 23.203 ",
+  "M 5.203 11.453 C 5.203 7.578 4.312 3.656 1.812 0.719 C 1.609 0.484 1.234 0.078 0.828 -0.281 C 0.719 -0.391 0.688 -0.391 0.547 -0.391 C 0.438 -0.391 0.344 -0.391 0.344 -0.297 C 0.344 -0.25 0.391 -0.219 0.406 -0.203 C 0.75 0.156 1.406 0.812 2.078 1.891 C 3.656 4.438 4.391 7.641 4.391 11.438 C 4.391 14.109 4.031 17.531 2.406 20.469 C 1.625 21.875 0.797 22.688 0.391 23.109 C 0.359 23.141 0.344 23.172 0.344 23.203 C 0.344 23.297 0.438 23.297 0.547 23.297 C 0.688 23.297 0.719 23.297 0.859 23.141 C 4.172 20.141 5.203 15.609 5.203 11.453 Z M 5.203 11.453 ",
+  "M 1.422 -0.828 C 1.188 -0.453 0.953 -0.281 0.547 -0.25 C 0.484 -0.234 0.391 -0.234 0.391 -0.109 C 0.391 -0.031 0.453 0 0.484 0 C 0.672 0 0.891 -0.031 1.078 -0.031 C 1.312 -0.031 1.594 0 1.797 0 C 1.828 0 1.938 0 1.938 -0.156 C 1.938 -0.234 1.844 -0.25 1.812 -0.25 C 1.766 -0.25 1.516 -0.266 1.516 -0.453 C 1.516 -0.531 1.578 -0.656 1.609 -0.719 L 2.172 -1.578 L 4.141 -1.578 L 4.312 -0.422 C 4.281 -0.359 4.234 -0.25 3.828 -0.25 C 3.75 -0.25 3.656 -0.25 3.656 -0.094 C 3.656 -0.062 3.672 0 3.766 0 C 3.969 0 4.453 -0.031 4.656 -0.031 C 4.781 -0.031 4.938 -0.016 5.062 -0.016 C 5.188 -0.016 5.328 0 5.453 0 C 5.547 0 5.594 -0.062 5.594 -0.141 C 5.594 -0.25 5.516 -0.25 5.406 -0.25 C 5 -0.25 4.984 -0.297 4.969 -0.469 L 4.359 -4.734 C 4.344 -4.875 4.328 -4.922 4.188 -4.922 C 4.062 -4.922 4.016 -4.859 3.953 -4.766 Z M 2.328 -1.828 L 3.781 -4.078 L 4.109 -1.828 Z M 2.328 -1.828 ",
+  "M 1.453 -0.109 C 1.453 0.266 1.391 0.719 0.922 1.156 C 0.891 1.188 0.875 1.203 0.875 1.234 C 0.875 1.281 0.922 1.328 0.969 1.328 C 1.062 1.328 1.656 0.781 1.656 -0.047 C 1.656 -0.469 1.484 -0.797 1.172 -0.797 C 0.938 -0.797 0.781 -0.609 0.781 -0.406 C 0.781 -0.172 0.938 0 1.172 0 C 1.344 0 1.453 -0.109 1.453 -0.109 Z M 1.453 -0.109 ",
+  "M 5.766 -3.969 C 5.828 -4.234 5.938 -4.453 6.484 -4.469 C 6.531 -4.469 6.625 -4.469 6.625 -4.625 C 6.625 -4.656 6.594 -4.719 6.531 -4.719 C 6.297 -4.719 6.047 -4.688 5.812 -4.688 C 5.641 -4.688 5.234 -4.719 5.078 -4.719 C 5.047 -4.719 4.938 -4.719 4.938 -4.562 C 4.938 -4.469 5.031 -4.469 5.094 -4.469 C 5.422 -4.469 5.531 -4.359 5.531 -4.188 C 5.531 -4.125 5.531 -4.094 5.5 -4.016 L 4.75 -1.016 L 3 -4.594 C 2.938 -4.719 2.922 -4.719 2.766 -4.719 L 1.812 -4.719 C 1.688 -4.719 1.594 -4.719 1.594 -4.562 C 1.594 -4.469 1.672 -4.469 1.828 -4.469 C 1.969 -4.469 2.125 -4.469 2.266 -4.438 L 1.344 -0.734 C 1.281 -0.469 1.156 -0.266 0.625 -0.25 C 0.578 -0.25 0.469 -0.234 0.469 -0.109 C 0.469 -0.031 0.531 0 0.578 0 C 0.812 0 1.062 -0.031 1.297 -0.031 C 1.469 -0.031 1.859 0 2.031 0 C 2.094 0 2.172 -0.031 2.172 -0.141 C 2.172 -0.234 2.078 -0.25 2.016 -0.25 C 1.578 -0.266 1.578 -0.438 1.578 -0.531 C 1.578 -0.562 1.578 -0.594 1.609 -0.719 L 2.484 -4.25 L 4.5 -0.125 C 4.562 0 4.578 0 4.656 0 C 4.766 0 4.766 -0.016 4.797 -0.141 Z M 5.766 -3.969 ",
+  "M 2.859 -6.234 C 2.859 -6.469 2.859 -6.484 2.641 -6.484 C 2.031 -5.859 1.172 -5.859 0.859 -5.859 L 0.859 -5.562 C 1.062 -5.562 1.641 -5.562 2.141 -5.812 L 2.141 -0.766 C 2.141 -0.422 2.109 -0.297 1.234 -0.297 L 0.922 -0.297 L 0.922 0 C 1.266 -0.031 2.109 -0.031 2.5 -0.031 C 2.891 -0.031 3.734 -0.031 4.078 0 L 4.078 -0.297 L 3.766 -0.297 C 2.891 -0.297 2.859 -0.406 2.859 -0.766 Z M 2.859 -6.234 ",
+  "M 6.281 -6.766 C 6.281 -6.797 6.266 -6.859 6.172 -6.859 C 6.125 -6.859 6.109 -6.859 6 -6.719 L 5.531 -6.156 C 5.281 -6.625 4.766 -6.859 4.141 -6.859 C 2.906 -6.859 1.734 -5.75 1.734 -4.562 C 1.734 -3.781 2.25 -3.328 2.75 -3.188 L 3.781 -2.906 C 4.141 -2.828 4.688 -2.672 4.688 -1.875 C 4.688 -1 3.891 -0.094 2.938 -0.094 C 2.312 -0.094 1.219 -0.297 1.219 -1.516 C 1.219 -1.75 1.281 -1.969 1.281 -2.031 C 1.297 -2.078 1.297 -2.078 1.297 -2.109 C 1.297 -2.203 1.234 -2.203 1.188 -2.203 C 1.141 -2.203 1.125 -2.203 1.094 -2.172 C 1.047 -2.125 0.5 0.094 0.5 0.109 C 0.5 0.172 0.562 0.219 0.609 0.219 C 0.656 0.219 0.672 0.203 0.781 0.062 L 1.266 -0.484 C 1.688 0.078 2.344 0.219 2.906 0.219 C 4.234 0.219 5.391 -1.078 5.391 -2.281 C 5.391 -2.953 5.047 -3.297 4.906 -3.422 C 4.688 -3.656 4.531 -3.688 3.672 -3.906 C 3.453 -3.969 3.109 -4.062 3.016 -4.094 C 2.75 -4.172 2.422 -4.453 2.422 -4.969 C 2.422 -5.766 3.203 -6.594 4.125 -6.594 C 4.938 -6.594 5.531 -6.172 5.531 -5.078 C 5.531 -4.766 5.484 -4.594 5.484 -4.531 C 5.484 -4.531 5.484 -4.438 5.609 -4.438 C 5.703 -4.438 5.719 -4.469 5.75 -4.641 Z M 6.281 -6.766 ",
+  "M 1.375 -2.688 L 2.438 -2.688 L 2.438 -2.938 L 1.375 -2.938 L 1.375 -4.188 L 1.141 -4.188 C 1.125 -3.578 0.859 -2.906 0.203 -2.875 L 0.203 -2.688 L 0.828 -2.688 L 0.828 -0.859 C 0.828 -0.094 1.406 0.062 1.781 0.062 C 2.234 0.062 2.562 -0.312 2.562 -0.859 L 2.562 -1.234 L 2.328 -1.234 L 2.328 -0.859 C 2.328 -0.406 2.109 -0.156 1.844 -0.156 C 1.375 -0.156 1.375 -0.719 1.375 -0.844 Z M 1.375 -2.688 ",
+  "M 3.609 -1.453 C 3.609 -2.297 2.875 -3.031 1.938 -3.031 C 1 -3.031 0.266 -2.297 0.266 -1.453 C 0.266 -0.609 1.016 0.062 1.938 0.062 C 2.859 0.062 3.609 -0.609 3.609 -1.453 Z M 1.938 -0.156 C 1.688 -0.156 1.312 -0.234 1.094 -0.562 C 0.906 -0.844 0.891 -1.203 0.891 -1.516 C 0.891 -1.812 0.891 -2.203 1.125 -2.5 C 1.297 -2.703 1.594 -2.844 1.938 -2.844 C 2.344 -2.844 2.625 -2.656 2.766 -2.453 C 2.969 -2.188 2.984 -1.844 2.984 -1.516 C 2.984 -1.188 2.969 -0.828 2.766 -0.547 C 2.578 -0.281 2.266 -0.156 1.938 -0.156 Z M 1.938 -0.156 ",
+  "M 3.188 -6.906 C 3.234 -7.016 3.234 -7.031 3.234 -7.078 C 3.234 -7.188 3.141 -7.281 3.031 -7.281 C 2.953 -7.281 2.875 -7.234 2.812 -7.047 L 1.109 -2.594 C 1.094 -2.547 1.062 -2.484 1.062 -2.422 C 1.062 -2.391 1.062 -2.375 1.109 -2.266 L 2.812 2.188 C 2.859 2.297 2.906 2.422 3.031 2.422 C 3.141 2.422 3.234 2.344 3.234 2.234 C 3.234 2.203 3.234 2.188 3.188 2.078 L 1.469 -2.422 Z M 3.188 -6.906 ",
+  "M 2.656 -2.266 C 2.703 -2.375 2.703 -2.391 2.703 -2.422 C 2.703 -2.453 2.703 -2.469 2.656 -2.594 L 0.953 -7.047 C 0.891 -7.219 0.828 -7.281 0.734 -7.281 C 0.625 -7.281 0.531 -7.188 0.531 -7.078 C 0.531 -7.047 0.531 -7.031 0.578 -6.922 L 2.297 -2.422 L 0.578 2.062 C 0.531 2.156 0.531 2.188 0.531 2.234 C 0.531 2.344 0.625 2.422 0.734 2.422 C 0.859 2.422 0.891 2.328 0.938 2.234 Z M 2.656 -2.266 ",
+  "M 4.938 -3.922 C 4.922 -3.953 4.891 -4.031 4.891 -4.062 C 4.891 -4.062 5.062 -4.203 5.172 -4.281 L 6.875 -5.594 C 7.781 -6.266 8.156 -6.297 8.453 -6.328 C 8.531 -6.344 8.625 -6.344 8.625 -6.516 C 8.625 -6.562 8.594 -6.625 8.516 -6.625 C 8.312 -6.625 8.062 -6.594 7.828 -6.594 C 7.484 -6.594 7.109 -6.625 6.75 -6.625 C 6.688 -6.625 6.562 -6.625 6.562 -6.438 C 6.562 -6.359 6.625 -6.344 6.688 -6.328 C 6.906 -6.312 6.984 -6.266 6.984 -6.125 C 6.984 -5.953 6.688 -5.719 6.641 -5.672 L 2.859 -2.766 L 3.625 -5.875 C 3.719 -6.234 3.734 -6.328 4.438 -6.328 C 4.688 -6.328 4.781 -6.328 4.781 -6.516 C 4.781 -6.609 4.703 -6.625 4.641 -6.625 C 4.359 -6.625 3.672 -6.594 3.391 -6.594 C 3.109 -6.594 2.422 -6.625 2.141 -6.625 C 2.078 -6.625 1.953 -6.625 1.953 -6.438 C 1.953 -6.328 2.031 -6.328 2.234 -6.328 C 2.359 -6.328 2.531 -6.312 2.656 -6.312 C 2.797 -6.281 2.859 -6.266 2.859 -6.156 C 2.859 -6.109 2.859 -6.078 2.828 -5.969 L 1.516 -0.75 C 1.422 -0.375 1.406 -0.297 0.641 -0.297 C 0.469 -0.297 0.375 -0.297 0.375 -0.109 C 0.375 0 0.484 0 0.516 0 C 0.781 0 1.469 -0.031 1.75 -0.031 C 1.953 -0.031 2.156 -0.016 2.375 -0.016 C 2.578 -0.016 2.797 0 3 0 C 3.062 0 3.188 0 3.188 -0.188 C 3.188 -0.297 3.109 -0.297 2.922 -0.297 C 2.562 -0.297 2.297 -0.297 2.297 -0.469 C 2.297 -0.547 2.344 -0.75 2.375 -0.906 C 2.516 -1.406 2.641 -1.922 2.766 -2.422 L 4.219 -3.547 L 5.344 -0.938 C 5.453 -0.672 5.453 -0.656 5.453 -0.609 C 5.453 -0.312 5.031 -0.297 4.953 -0.297 C 4.844 -0.297 4.734 -0.297 4.734 -0.109 C 4.734 0 4.859 0 4.875 0 C 5.266 0 5.672 -0.031 6.062 -0.031 C 6.266 -0.031 6.797 0 7 0 C 7.047 0 7.188 0 7.188 -0.188 C 7.188 -0.297 7.078 -0.297 6.984 -0.297 C 6.594 -0.312 6.469 -0.391 6.312 -0.734 Z M 4.938 -3.922 ",
+  "M 0.859 -0.578 C 0.828 -0.422 0.766 -0.203 0.766 -0.156 C 0.766 0.016 0.906 0.109 1.047 0.109 C 1.172 0.109 1.344 0.031 1.406 -0.172 C 1.422 -0.188 1.531 -0.641 1.594 -0.891 L 1.812 -1.75 C 1.859 -1.969 1.922 -2.188 1.969 -2.406 C 2.016 -2.578 2.094 -2.859 2.094 -2.891 C 2.234 -3.188 2.75 -4.078 3.672 -4.078 C 4.109 -4.078 4.203 -3.719 4.203 -3.391 C 4.203 -3.156 4.141 -2.875 4.062 -2.594 L 3.781 -1.469 L 3.594 -0.734 C 3.547 -0.531 3.469 -0.203 3.469 -0.156 C 3.469 0.016 3.594 0.109 3.75 0.109 C 4.047 0.109 4.109 -0.141 4.188 -0.453 C 4.312 -0.984 4.672 -2.406 4.766 -2.781 C 4.797 -2.906 5.312 -4.078 6.359 -4.078 C 6.781 -4.078 6.891 -3.75 6.891 -3.391 C 6.891 -2.844 6.484 -1.734 6.281 -1.219 C 6.203 -0.984 6.156 -0.891 6.156 -0.688 C 6.156 -0.234 6.5 0.109 6.953 0.109 C 7.875 0.109 8.234 -1.312 8.234 -1.391 C 8.234 -1.484 8.141 -1.484 8.109 -1.484 C 8.016 -1.484 8.016 -1.453 7.969 -1.312 C 7.828 -0.797 7.516 -0.109 6.984 -0.109 C 6.812 -0.109 6.75 -0.203 6.75 -0.422 C 6.75 -0.672 6.828 -0.906 6.922 -1.109 C 7.109 -1.625 7.516 -2.703 7.516 -3.25 C 7.516 -3.875 7.125 -4.281 6.391 -4.281 C 5.672 -4.281 5.172 -3.859 4.812 -3.344 C 4.797 -3.469 4.781 -3.797 4.5 -4.031 C 4.266 -4.234 3.953 -4.281 3.703 -4.281 C 2.828 -4.281 2.359 -3.672 2.188 -3.438 C 2.141 -4 1.734 -4.281 1.297 -4.281 C 0.859 -4.281 0.672 -3.906 0.578 -3.734 C 0.406 -3.391 0.281 -2.828 0.281 -2.797 C 0.281 -2.703 0.375 -2.703 0.391 -2.703 C 0.5 -2.703 0.5 -2.703 0.562 -2.922 C 0.734 -3.609 0.922 -4.078 1.266 -4.078 C 1.422 -4.078 1.578 -4 1.578 -3.625 C 1.578 -3.422 1.547 -3.312 1.422 -2.812 Z M 0.859 -0.578 ",
+  "M 4.547 -3.609 C 4.547 -4.141 4.281 -4.281 4.109 -4.281 C 3.875 -4.281 3.641 -4.031 3.641 -3.828 C 3.641 -3.703 3.688 -3.641 3.797 -3.531 C 4 -3.344 4.125 -3.078 4.125 -2.734 C 4.125 -2.328 3.531 -0.109 2.391 -0.109 C 1.906 -0.109 1.672 -0.453 1.672 -0.953 C 1.672 -1.5 1.938 -2.203 2.234 -3.016 C 2.312 -3.172 2.359 -3.312 2.359 -3.5 C 2.359 -3.938 2.047 -4.281 1.562 -4.281 C 0.656 -4.281 0.281 -2.875 0.281 -2.797 C 0.281 -2.703 0.375 -2.703 0.391 -2.703 C 0.5 -2.703 0.5 -2.719 0.547 -2.875 C 0.828 -3.859 1.25 -4.078 1.531 -4.078 C 1.609 -4.078 1.781 -4.078 1.781 -3.766 C 1.781 -3.516 1.672 -3.266 1.609 -3.078 C 1.188 -1.953 1.062 -1.516 1.062 -1.094 C 1.062 -0.047 1.906 0.109 2.359 0.109 C 3.984 0.109 4.547 -3.109 4.547 -3.609 Z M 4.547 -3.609 ",
+  "M 2.781 -6.625 C 2.781 -6.641 2.781 -6.734 2.656 -6.734 C 2.438 -6.734 1.734 -6.656 1.469 -6.641 C 1.391 -6.625 1.297 -6.625 1.297 -6.438 C 1.297 -6.328 1.375 -6.328 1.516 -6.328 C 1.984 -6.328 2.016 -6.266 2.016 -6.156 L 1.984 -5.969 L 0.578 -0.375 C 0.531 -0.25 0.531 -0.219 0.531 -0.172 C 0.531 0.062 0.734 0.109 0.812 0.109 C 0.938 0.109 1.094 0.016 1.141 -0.094 C 1.188 -0.188 1.625 -1.984 1.688 -2.219 C 2.016 -2.188 2.812 -2.031 2.812 -1.391 C 2.812 -1.328 2.812 -1.297 2.781 -1.188 C 2.766 -1.078 2.75 -0.953 2.75 -0.859 C 2.75 -0.281 3.141 0.109 3.641 0.109 C 3.938 0.109 4.188 -0.047 4.406 -0.406 C 4.641 -0.828 4.75 -1.375 4.75 -1.391 C 4.75 -1.484 4.672 -1.484 4.641 -1.484 C 4.547 -1.484 4.531 -1.453 4.5 -1.312 C 4.312 -0.609 4.078 -0.109 3.656 -0.109 C 3.469 -0.109 3.344 -0.219 3.344 -0.562 C 3.344 -0.734 3.391 -0.953 3.422 -1.109 C 3.469 -1.266 3.469 -1.312 3.469 -1.406 C 3.469 -2.031 2.859 -2.312 2.031 -2.422 C 2.328 -2.594 2.641 -2.906 2.859 -3.141 C 3.328 -3.656 3.781 -4.078 4.25 -4.078 C 4.312 -4.078 4.312 -4.078 4.344 -4.062 C 4.453 -4.047 4.469 -4.047 4.547 -3.984 C 4.562 -3.984 4.562 -3.969 4.578 -3.953 C 4.109 -3.922 4.031 -3.547 4.031 -3.422 C 4.031 -3.266 4.141 -3.078 4.391 -3.078 C 4.641 -3.078 4.922 -3.297 4.922 -3.672 C 4.922 -3.969 4.703 -4.281 4.266 -4.281 C 4 -4.281 3.547 -4.219 2.859 -3.438 C 2.516 -3.062 2.141 -2.672 1.781 -2.531 Z M 2.781 -6.625 ",
+  "M 4.141 -5.891 C 4.219 -6.156 4.25 -6.219 4.359 -6.25 C 4.453 -6.266 4.781 -6.266 4.984 -6.266 C 5.953 -6.266 6.391 -6.234 6.391 -5.469 C 6.391 -5.328 6.359 -4.953 6.312 -4.703 C 6.312 -4.656 6.281 -4.547 6.281 -4.516 C 6.281 -4.453 6.312 -4.391 6.406 -4.391 C 6.516 -4.391 6.531 -4.469 6.547 -4.609 L 6.812 -6.297 C 6.828 -6.344 6.828 -6.438 6.828 -6.469 C 6.828 -6.562 6.734 -6.562 6.562 -6.562 L 1.188 -6.562 C 0.953 -6.562 0.938 -6.562 0.875 -6.375 L 0.297 -4.672 C 0.281 -4.641 0.234 -4.516 0.234 -4.5 C 0.234 -4.438 0.281 -4.391 0.344 -4.391 C 0.453 -4.391 0.453 -4.438 0.516 -4.594 C 1.031 -6.094 1.297 -6.266 2.734 -6.266 L 3.109 -6.266 C 3.375 -6.266 3.375 -6.234 3.375 -6.156 C 3.375 -6.094 3.344 -5.984 3.344 -5.953 L 2.031 -0.766 C 1.953 -0.406 1.922 -0.297 0.891 -0.297 C 0.531 -0.297 0.469 -0.297 0.469 -0.109 C 0.469 0 0.578 0 0.641 0 C 0.906 0 1.172 -0.016 1.438 -0.016 C 1.703 -0.016 1.984 -0.031 2.266 -0.031 C 2.531 -0.031 2.797 -0.016 3.062 -0.016 C 3.344 -0.016 3.641 0 3.906 0 C 4 0 4.125 0 4.125 -0.188 C 4.125 -0.297 4.047 -0.297 3.797 -0.297 C 3.547 -0.297 3.422 -0.297 3.172 -0.312 C 2.891 -0.344 2.812 -0.375 2.812 -0.531 C 2.812 -0.547 2.812 -0.594 2.859 -0.734 Z M 4.141 -5.891 ",
+  "M 3.641 -5.953 C 3.703 -6.188 3.719 -6.281 3.906 -6.312 C 4 -6.328 4.312 -6.328 4.5 -6.328 C 5.188 -6.328 6.266 -6.328 6.266 -5.359 C 6.266 -5.031 6.109 -4.359 5.734 -3.984 C 5.484 -3.734 4.969 -3.422 4.094 -3.422 L 3.016 -3.422 Z M 5.031 -3.297 C 6.016 -3.516 7.172 -4.188 7.172 -5.172 C 7.172 -6 6.297 -6.625 5.031 -6.625 L 2.266 -6.625 C 2.062 -6.625 1.984 -6.625 1.984 -6.438 C 1.984 -6.328 2.062 -6.328 2.25 -6.328 C 2.266 -6.328 2.453 -6.328 2.625 -6.312 C 2.797 -6.281 2.875 -6.281 2.875 -6.156 C 2.875 -6.109 2.875 -6.078 2.844 -5.969 L 1.547 -0.75 C 1.453 -0.375 1.422 -0.297 0.656 -0.297 C 0.484 -0.297 0.391 -0.297 0.391 -0.109 C 0.391 0 0.516 0 0.531 0 C 0.812 0 1.484 -0.031 1.75 -0.031 C 2.031 -0.031 2.719 0 2.984 0 C 3.062 0 3.188 0 3.188 -0.188 C 3.188 -0.297 3.094 -0.297 2.906 -0.297 C 2.547 -0.297 2.281 -0.297 2.281 -0.469 C 2.281 -0.531 2.297 -0.578 2.312 -0.641 L 2.953 -3.219 L 4.109 -3.219 C 4.984 -3.219 5.156 -2.672 5.156 -2.328 C 5.156 -2.188 5.078 -1.875 5.031 -1.656 C 4.953 -1.391 4.875 -1.031 4.875 -0.828 C 4.875 0.219 6.031 0.219 6.156 0.219 C 6.984 0.219 7.328 -0.766 7.328 -0.906 C 7.328 -1.016 7.219 -1.016 7.203 -1.016 C 7.125 -1.016 7.109 -0.953 7.078 -0.891 C 6.844 -0.172 6.422 0 6.203 0 C 5.875 0 5.812 -0.219 5.812 -0.594 C 5.812 -0.891 5.875 -1.391 5.906 -1.703 C 5.922 -1.828 5.953 -2.016 5.953 -2.156 C 5.953 -2.906 5.297 -3.203 5.031 -3.297 Z M 5.031 -3.297 ",
+  "M 8.984 -5.875 C 9.078 -6.234 9.094 -6.328 9.812 -6.328 C 10.047 -6.328 10.125 -6.328 10.125 -6.516 C 10.125 -6.625 10.031 -6.625 9.875 -6.625 L 8.594 -6.625 C 8.328 -6.625 8.328 -6.625 8.203 -6.438 L 4.672 -0.906 L 3.906 -6.406 C 3.875 -6.625 3.859 -6.625 3.609 -6.625 L 2.281 -6.625 C 2.094 -6.625 1.984 -6.625 1.984 -6.438 C 1.984 -6.328 2.078 -6.328 2.266 -6.328 C 2.391 -6.328 2.578 -6.312 2.688 -6.312 C 2.844 -6.281 2.906 -6.266 2.906 -6.156 C 2.906 -6.109 2.891 -6.078 2.859 -5.969 L 1.625 -1.031 C 1.531 -0.641 1.375 -0.328 0.578 -0.297 C 0.531 -0.297 0.406 -0.297 0.406 -0.109 C 0.406 -0.031 0.469 0 0.547 0 C 0.859 0 1.188 -0.031 1.516 -0.031 C 1.844 -0.031 2.188 0 2.516 0 C 2.562 0 2.688 0 2.688 -0.188 C 2.688 -0.297 2.578 -0.297 2.516 -0.297 C 1.953 -0.312 1.859 -0.5 1.859 -0.734 C 1.859 -0.797 1.859 -0.844 1.891 -0.953 L 3.219 -6.234 L 4.062 -0.219 C 4.078 -0.109 4.078 0 4.203 0 C 4.312 0 4.359 -0.109 4.422 -0.172 L 8.328 -6.312 L 8.344 -6.312 L 6.953 -0.75 C 6.859 -0.375 6.844 -0.297 6.078 -0.297 C 5.906 -0.297 5.797 -0.297 5.797 -0.109 C 5.797 0 5.922 0 5.953 0 C 6.219 0 6.875 -0.031 7.156 -0.031 C 7.547 -0.031 7.969 0 8.359 0 C 8.422 0 8.547 0 8.547 -0.188 C 8.547 -0.297 8.469 -0.297 8.281 -0.297 C 7.922 -0.297 7.641 -0.297 7.641 -0.469 C 7.641 -0.516 7.641 -0.531 7.688 -0.703 Z M 8.984 -5.875 ",
+  "M 6.672 -3.172 C 6.812 -3.172 7 -3.172 7 -3.359 C 7 -3.562 6.812 -3.562 6.672 -3.562 L 0.859 -3.562 C 0.734 -3.562 0.547 -3.562 0.547 -3.359 C 0.547 -3.172 0.734 -3.172 0.875 -3.172 Z M 6.672 -1.297 C 6.812 -1.297 7 -1.297 7 -1.484 C 7 -1.672 6.812 -1.672 6.672 -1.672 L 0.875 -1.672 C 0.734 -1.672 0.547 -1.672 0.547 -1.484 C 0.547 -1.297 0.734 -1.297 0.859 -1.297 Z M 6.672 -1.297 ",
+  "M 2.859 -6.203 C 2.859 -6.438 2.859 -6.469 2.625 -6.469 C 2.031 -5.844 1.172 -5.844 0.859 -5.844 L 0.859 -5.547 C 1.062 -5.547 1.625 -5.547 2.141 -5.797 L 2.141 -0.766 C 2.141 -0.422 2.109 -0.297 1.234 -0.297 L 0.922 -0.297 L 0.922 0 C 1.266 -0.031 2.109 -0.031 2.5 -0.031 C 2.875 -0.031 3.719 -0.031 4.062 0 L 4.062 -0.297 L 3.75 -0.297 C 2.875 -0.297 2.859 -0.406 2.859 -0.766 Z M 2.859 -6.203 ",
+  "M 1.234 -0.75 L 2.266 -1.75 C 3.781 -3.078 4.359 -3.609 4.359 -4.578 C 4.359 -5.688 3.484 -6.469 2.297 -6.469 C 1.203 -6.469 0.484 -5.562 0.484 -4.703 C 0.484 -4.156 0.969 -4.156 1 -4.156 C 1.172 -4.156 1.5 -4.281 1.5 -4.672 C 1.5 -4.922 1.328 -5.188 0.984 -5.188 C 0.906 -5.188 0.891 -5.188 0.859 -5.172 C 1.094 -5.797 1.609 -6.156 2.172 -6.156 C 3.062 -6.156 3.469 -5.375 3.469 -4.578 C 3.469 -3.797 2.984 -3.031 2.453 -2.438 L 0.594 -0.359 C 0.484 -0.25 0.484 -0.234 0.484 0 L 4.078 0 L 4.359 -1.688 L 4.109 -1.688 C 4.062 -1.391 4 -0.969 3.906 -0.828 C 3.828 -0.75 3.188 -0.75 2.984 -0.75 Z M 1.234 -0.75 ",
+  "M 3.438 -1.234 L 3.203 -1.234 C 3.188 -1.094 3.109 -0.688 3.031 -0.625 C 2.969 -0.578 2.453 -0.578 2.359 -0.578 L 1.094 -0.578 C 1.812 -1.203 2.047 -1.406 2.453 -1.719 C 2.969 -2.125 3.438 -2.547 3.438 -3.188 C 3.438 -4.016 2.719 -4.516 1.844 -4.516 C 1 -4.516 0.422 -3.922 0.422 -3.297 C 0.422 -2.953 0.719 -2.922 0.781 -2.922 C 0.953 -2.922 1.156 -3.031 1.156 -3.281 C 1.156 -3.391 1.094 -3.641 0.75 -3.641 C 0.953 -4.125 1.422 -4.266 1.734 -4.266 C 2.422 -4.266 2.766 -3.734 2.766 -3.188 C 2.766 -2.594 2.359 -2.125 2.141 -1.875 L 0.5 -0.266 C 0.422 -0.203 0.422 -0.188 0.422 0 L 3.234 0 Z M 3.438 -1.234 ",
+  "M 0.406 -4.641 L 0.406 -4.391 L 0.578 -4.391 C 1.094 -4.391 1.109 -4.328 1.109 -4.094 L 1.109 -0.547 C 1.109 -0.312 1.094 -0.25 0.578 -0.25 L 0.406 -0.25 L 0.406 0 L 3.297 0 C 4.25 0 4.953 -0.594 4.953 -1.25 C 4.953 -1.828 4.344 -2.344 3.516 -2.422 C 4.188 -2.547 4.75 -2.969 4.75 -3.484 C 4.75 -4.094 4.031 -4.641 3.078 -4.641 Z M 1.703 -2.516 L 1.703 -4.125 C 1.703 -4.344 1.719 -4.391 2.031 -4.391 L 3.031 -4.391 C 3.719 -4.391 4.062 -3.922 4.062 -3.484 C 4.062 -3 3.609 -2.516 2.828 -2.516 Z M 2.031 -0.25 C 1.719 -0.25 1.703 -0.297 1.703 -0.516 L 1.703 -2.312 L 3.156 -2.312 C 3.875 -2.312 4.25 -1.734 4.25 -1.25 C 4.25 -0.75 3.797 -0.25 3.047 -0.25 Z M 2.031 -0.25 ",
+  "M 1.359 -1.547 C 1.359 -2.125 1.625 -2.812 2.266 -2.812 C 2.203 -2.766 2.141 -2.672 2.141 -2.562 C 2.141 -2.344 2.328 -2.25 2.453 -2.25 C 2.609 -2.25 2.766 -2.359 2.766 -2.562 C 2.766 -2.797 2.547 -3 2.234 -3 C 1.891 -3 1.516 -2.781 1.312 -2.266 L 1.312 -3 L 0.328 -2.922 L 0.328 -2.672 C 0.781 -2.672 0.844 -2.625 0.844 -2.297 L 0.844 -0.531 C 0.844 -0.25 0.781 -0.25 0.328 -0.25 L 0.328 0 C 0.359 0 0.828 -0.031 1.109 -0.031 C 1.406 -0.031 1.703 -0.016 1.984 0 L 1.984 -0.25 L 1.859 -0.25 C 1.359 -0.25 1.359 -0.312 1.359 -0.547 Z M 1.359 -1.547 ",
+  "M 5.594 -2.062 C 5.594 -2.656 5.297 -3 4.562 -3 C 4.031 -3 3.656 -2.703 3.484 -2.359 C 3.344 -2.844 2.984 -3 2.484 -3 C 1.922 -3 1.562 -2.688 1.375 -2.344 L 1.359 -2.344 L 1.359 -3 L 0.359 -2.922 L 0.359 -2.672 C 0.828 -2.672 0.875 -2.625 0.875 -2.297 L 0.875 -0.531 C 0.875 -0.25 0.812 -0.25 0.359 -0.25 L 0.359 0 C 0.375 0 0.859 -0.031 1.141 -0.031 C 1.391 -0.031 1.859 0 1.922 0 L 1.922 -0.25 C 1.484 -0.25 1.406 -0.25 1.406 -0.531 L 1.406 -1.766 C 1.406 -2.469 1.984 -2.812 2.422 -2.812 C 2.906 -2.812 2.969 -2.438 2.969 -2.094 L 2.969 -0.531 C 2.969 -0.25 2.891 -0.25 2.453 -0.25 L 2.453 0 C 2.469 0 2.938 -0.031 3.234 -0.031 C 3.484 -0.031 3.953 0 4.016 0 L 4.016 -0.25 C 3.562 -0.25 3.5 -0.25 3.5 -0.531 L 3.5 -1.766 C 3.5 -2.469 4.062 -2.812 4.516 -2.812 C 4.984 -2.812 5.047 -2.438 5.047 -2.094 L 5.047 -0.531 C 5.047 -0.25 4.984 -0.25 4.547 -0.25 L 4.547 0 C 4.547 0 5.031 -0.031 5.312 -0.031 C 5.562 -0.031 6.031 0 6.094 0 L 6.094 -0.25 C 5.656 -0.25 5.594 -0.25 5.594 -0.531 Z M 5.594 -2.062 ",
+  "M 2.578 -2.859 C 2.578 -2.969 2.578 -3.031 2.484 -3.031 C 2.453 -3.031 2.438 -3.031 2.344 -2.953 C 2.328 -2.938 2.266 -2.875 2.219 -2.844 C 2.016 -2.984 1.766 -3.031 1.516 -3.031 C 0.531 -3.031 0.312 -2.516 0.312 -2.188 C 0.312 -1.969 0.406 -1.781 0.562 -1.656 C 0.828 -1.422 1.078 -1.375 1.5 -1.312 C 1.844 -1.25 2.391 -1.156 2.391 -0.703 C 2.391 -0.438 2.203 -0.125 1.562 -0.125 C 0.906 -0.125 0.672 -0.547 0.547 -1.016 C 0.516 -1.094 0.516 -1.125 0.422 -1.125 C 0.312 -1.125 0.312 -1.078 0.312 -0.938 L 0.312 -0.109 C 0.312 0 0.312 0.062 0.406 0.062 C 0.469 0.062 0.594 -0.078 0.734 -0.219 C 1.031 0.047 1.391 0.062 1.562 0.062 C 2.438 0.062 2.766 -0.406 2.766 -0.891 C 2.766 -1.156 2.656 -1.359 2.469 -1.516 C 2.219 -1.75 1.906 -1.812 1.672 -1.844 C 1.125 -1.938 0.672 -2.031 0.672 -2.391 C 0.672 -2.609 0.859 -2.875 1.516 -2.875 C 2.297 -2.875 2.328 -2.312 2.344 -2.125 C 2.359 -2.047 2.438 -2.047 2.453 -2.047 C 2.578 -2.047 2.578 -2.094 2.578 -2.219 Z M 2.578 -2.859 ",
+  "M 4.516 20.984 L 2.422 11.25 L 1.141 13.25 C 1.078 13.344 1.078 13.359 1.078 13.375 C 1.078 13.406 1.203 13.516 1.219 13.531 L 1.875 12.484 L 4.109 22.906 C 4.438 22.906 4.469 22.906 4.516 22.641 L 9.859 0.016 C 9.875 -0.062 9.891 -0.141 9.891 -0.188 C 9.891 -0.297 9.812 -0.391 9.703 -0.391 C 9.547 -0.391 9.516 -0.266 9.484 -0.125 Z M 4.516 20.984 ",
+  "M 2.844 -3.438 C 3.641 -3.703 4.203 -4.391 4.203 -5.172 C 4.203 -5.969 3.344 -6.516 2.406 -6.516 C 1.422 -6.516 0.672 -5.922 0.672 -5.188 C 0.672 -4.859 0.891 -4.672 1.172 -4.672 C 1.484 -4.672 1.672 -4.891 1.672 -5.172 C 1.672 -5.656 1.219 -5.656 1.062 -5.656 C 1.375 -6.141 2.016 -6.266 2.359 -6.266 C 2.766 -6.266 3.312 -6.047 3.312 -5.172 C 3.312 -5.062 3.281 -4.484 3.031 -4.062 C 2.734 -3.594 2.406 -3.562 2.156 -3.547 C 2.078 -3.547 1.844 -3.516 1.781 -3.516 C 1.703 -3.516 1.641 -3.5 1.641 -3.406 C 1.641 -3.297 1.703 -3.297 1.875 -3.297 L 2.297 -3.297 C 3.094 -3.297 3.469 -2.625 3.469 -1.672 C 3.469 -0.344 2.781 -0.062 2.359 -0.062 C 1.938 -0.062 1.203 -0.219 0.859 -0.797 C 1.203 -0.75 1.5 -0.969 1.5 -1.344 C 1.5 -1.688 1.25 -1.891 0.953 -1.891 C 0.719 -1.891 0.406 -1.75 0.406 -1.328 C 0.406 -0.438 1.328 0.219 2.391 0.219 C 3.578 0.219 4.469 -0.672 4.469 -1.672 C 4.469 -2.469 3.859 -3.234 2.844 -3.438 Z M 2.844 -3.438 ",
+  "M 4.938 -3.891 C 5.188 -4.266 5.422 -4.438 5.781 -4.469 C 5.875 -4.469 5.953 -4.484 5.953 -4.625 C 5.953 -4.641 5.938 -4.719 5.844 -4.719 C 5.688 -4.719 5.469 -4.688 5.297 -4.688 C 5.078 -4.688 4.781 -4.719 4.578 -4.719 C 4.516 -4.719 4.438 -4.703 4.438 -4.562 C 4.438 -4.469 4.531 -4.469 4.562 -4.469 C 4.781 -4.453 4.844 -4.375 4.844 -4.266 C 4.844 -4.172 4.797 -4.109 4.719 -3.984 L 2.453 -0.656 L 1.828 -4.172 C 1.812 -4.234 1.812 -4.25 1.812 -4.281 C 1.812 -4.469 2.203 -4.469 2.25 -4.469 C 2.375 -4.469 2.453 -4.469 2.453 -4.625 C 2.453 -4.625 2.453 -4.719 2.344 -4.719 C 2.141 -4.719 1.656 -4.688 1.453 -4.688 C 1.281 -4.688 0.859 -4.719 0.688 -4.719 C 0.625 -4.719 0.547 -4.703 0.547 -4.562 C 0.547 -4.469 0.641 -4.469 0.719 -4.469 C 1.109 -4.469 1.109 -4.422 1.141 -4.25 L 1.906 -0.047 C 1.922 0.094 1.938 0.141 2.062 0.141 C 2.203 0.141 2.234 0.094 2.297 -0.016 Z M 4.938 -3.891 ",
+  "M 2.812 -3.422 C 3.609 -3.672 4.172 -4.359 4.172 -5.125 C 4.172 -5.922 3.312 -6.469 2.391 -6.469 C 1.406 -6.469 0.672 -5.875 0.672 -5.141 C 0.672 -4.828 0.891 -4.641 1.172 -4.641 C 1.469 -4.641 1.656 -4.859 1.656 -5.141 C 1.656 -5.625 1.203 -5.625 1.062 -5.625 C 1.359 -6.094 2 -6.219 2.344 -6.219 C 2.75 -6.219 3.281 -6 3.281 -5.141 C 3.281 -5.016 3.266 -4.453 3.016 -4.031 C 2.719 -3.562 2.391 -3.531 2.141 -3.516 C 2.062 -3.516 1.828 -3.5 1.766 -3.5 C 1.688 -3.484 1.625 -3.469 1.625 -3.375 C 1.625 -3.266 1.688 -3.266 1.859 -3.266 L 2.281 -3.266 C 3.078 -3.266 3.438 -2.609 3.438 -1.656 C 3.438 -0.344 2.766 -0.062 2.344 -0.062 C 1.922 -0.062 1.188 -0.219 0.859 -0.797 C 1.188 -0.75 1.5 -0.953 1.5 -1.328 C 1.5 -1.672 1.234 -1.875 0.953 -1.875 C 0.719 -1.875 0.406 -1.734 0.406 -1.312 C 0.406 -0.422 1.312 0.219 2.375 0.219 C 3.547 0.219 4.438 -0.672 4.438 -1.656 C 4.438 -2.453 3.828 -3.219 2.812 -3.422 Z M 2.812 -3.422 "
+];
+const equations = {
+  "time2": "<svg class=\"contact-tex\" viewBox=\"0 0 141.892 22.485\" style=\"width:14.19em\" fill=\"currentColor\" role=\"img\"><title>dQ/dt = G (T_A − T_B). G = k A/L</title><path transform=\"translate(3.679 7.738)\" d=\"@0@\"/><path transform=\"translate(9.09 7.738)\" d=\"@4@\"/><path transform=\"matrix(0.977609, 0, 0, -0.977609, 3.678701, 11.891632)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M 0.00100923 0.00103024 L 13.410643 0.00103024 \"/><path transform=\"translate(5.77 21.008)\" d=\"@0@\"/><path transform=\"translate(11.181 21.008)\" d=\"@5@\"/><path transform=\"translate(20.663 14.327)\" d=\"@1@\"/><path transform=\"translate(30.944 14.327)\" d=\"@6@\"/><path transform=\"translate(40.225 14.327)\" d=\"@2@\"/><path transform=\"translate(44.012 14.327)\" d=\"@7@\"/><path transform=\"translate(49.704 15.787)\" d=\"@11@\"/><path transform=\"translate(58.213 14.327)\" d=\"@13@\"/><path transform=\"translate(67.952 14.327)\" d=\"@7@\"/><path transform=\"translate(73.643 15.787)\" d=\"@12@\"/><path transform=\"translate(80.348 14.327)\" d=\"@3@\"/><path transform=\"translate(103.614 14.327)\" d=\"@6@\"/><path transform=\"translate(113.977 14.327)\" d=\"@1@\"/><path transform=\"translate(125.426 7.738)\" d=\"@8@\"/><path transform=\"translate(130.808 7.738)\" d=\"@9@\"/><path transform=\"matrix(0.977609, 0, 0, -0.977609, 125.426177, 11.891632)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.000405215 0.00103024 L 12.973696 0.00103024 \"/><path transform=\"translate(128.453 21.008)\" d=\"@10@\"/></svg>",
+  "micro2": "<svg class=\"contact-tex\" viewBox=\"0 0 130.432 24.533\" style=\"width:13.04em\" fill=\"currentColor\" role=\"img\"><title>T = 2⟨K⟩/(2 k_B). ⟨K⟩ = ½ m⟨v²⟩</title><path transform=\"translate(1.917 14.924)\" d=\"@14@\"/><path transform=\"translate(11.704 14.924)\" d=\"@19@\"/><path transform=\"translate(23.197 8.311)\" d=\"@20@\"/><path transform=\"translate(28.085 8.311)\" d=\"@22@\"/><path transform=\"translate(31.887 8.311)\" d=\"@15@\"/><path transform=\"translate(40.889 8.311)\" d=\"@23@\"/><path transform=\"matrix(0.98132, 0, 0, -0.98132, 23.196859, 12.480428)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.00157586 -0.0000417703 L 21.903709 -0.0000417703 \"/><path transform=\"translate(25.978 21.63)\" d=\"@20@\"/><path transform=\"translate(30.866 21.63)\" d=\"@16@\"/><path transform=\"translate(35.956 23.097)\" d=\"@24@\"/><path transform=\"translate(65.418 14.924)\" d=\"@22@\"/><path transform=\"translate(69.22 14.924)\" d=\"@15@\"/><path transform=\"translate(78.222 14.924)\" d=\"@23@\"/><path transform=\"translate(84.74 14.924)\" d=\"@19@\"/><path transform=\"translate(96.233 8.311)\" d=\"@21@\"/><path transform=\"matrix(0.98132, 0, 0, -0.98132, 96.232581, 12.480428)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M 0.00182791 -0.0000417703 L 4.981568 -0.0000417703 \"/><path transform=\"translate(96.233 21.63)\" d=\"@20@\"/><path transform=\"translate(102.294 14.924)\" d=\"@17@\"/><path transform=\"translate(110.878 14.924)\" d=\"@22@\"/><path transform=\"translate(114.68 14.924)\" d=\"@18@\"/><path transform=\"translate(119.77 10.888)\" d=\"@25@\"/><path transform=\"translate(124.156 14.924)\" d=\"@23@\"/></svg>",
+  "slope2": "<svg class=\"contact-tex\" viewBox=\"0 0 71.576 27.757\" style=\"width:7.16em\" fill=\"currentColor\" role=\"img\"><title>1/T = (∂S/∂U) at fixed A, N</title><path transform=\"translate(3.376 8.626)\" d=\"@26@\"/><path transform=\"matrix(0.991321, 0, 0, -0.991321, 2.273405, 12.838604)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M 0.0000326404 -0.00125078 L 7.207111 -0.00125078 \"/><path transform=\"translate(2.273 22.083)\" d=\"@28@\"/><path transform=\"translate(13.344 15.308)\" d=\"@27@\"/><path transform=\"translate(23.769 1.383)\" d=\"@32@\"/><path transform=\"translate(32.822 8.626)\" d=\"@29@\"/><path transform=\"translate(38.618 8.626)\" d=\"@30@\"/><path transform=\"matrix(0.991321, 0, 0, -0.991321, 32.224199, 12.838604)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.00155672 -0.00125078 L 13.730903 -0.00125078 \"/><path transform=\"translate(32.224 22.083)\" d=\"@29@\"/><path transform=\"translate(38.021 22.083)\" d=\"@31@\"/><path transform=\"translate(47.022 1.383)\" d=\"@33@\"/><path transform=\"translate(54.292 25.185)\" d=\"@34@\"/><path transform=\"translate(60.231 25.185)\" d=\"@35@\"/><path transform=\"translate(62.577 25.185)\" d=\"@36@\"/></svg>",
+  "equilibrium2": "<svg class=\"contact-tex\" viewBox=\"0 0 81.956 24.422\" style=\"width:8.20em\" fill=\"currentColor\" role=\"img\"><title>dS total/dQ = 1/T_B − 1/T_A</title><path transform=\"translate(3.067 7.732)\" d=\"@0@\"/><path transform=\"translate(8.474 7.732)\" d=\"@38@\"/><path transform=\"translate(14.442 9.191)\" d=\"@39@\"/><path transform=\"translate(17.483 9.191)\" d=\"@40@\"/><path transform=\"translate(21.363 9.191)\" d=\"@39@\"/><path transform=\"matrix(0.97688, 0, 0, -0.97688, 3.067241, 11.882768)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.000854465 -0.0000452256 L 22.339882 -0.0000452256 \"/><path transform=\"translate(7.428 20.992)\" d=\"@0@\"/><path transform=\"translate(12.835 20.992)\" d=\"@4@\"/><path transform=\"translate(28.761 14.316)\" d=\"@1@\"/><path transform=\"translate(43.962 7.732)\" d=\"@37@\"/><path transform=\"matrix(0.97688, 0, 0, -0.97688, 40.202357, 11.882768)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M 0.00078589 -0.0000452256 L 12.680663 -0.0000452256 \"/><path transform=\"translate(40.202 20.992)\" d=\"@7@\"/><path transform=\"translate(45.89 22.452)\" d=\"@12@\"/><path transform=\"translate(55.919 14.316)\" d=\"@13@\"/><path transform=\"translate(70.4 7.732)\" d=\"@37@\"/><path transform=\"matrix(0.97688, 0, 0, -0.97688, 66.819407, 11.882768)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M 0.000927299 -0.0000452256 L 12.312924 -0.0000452256 \"/><path transform=\"translate(66.819 20.992)\" d=\"@7@\"/><path transform=\"translate(72.507 22.452)\" d=\"@11@\"/></svg>",
+  "atoms2": "<svg class=\"contact-tex\" viewBox=\"0 0 180.999 26.302\" style=\"width:18.10em\" fill=\"currentColor\" role=\"img\"><title>⟨K⟩ = ½ m⟨v²⟩ = k_B T. RMS speed = √(2RT/M)</title><path transform=\"translate(3.309 17.186)\" d=\"@41@\"/><path transform=\"translate(7.084 17.186)\" d=\"@43@\"/><path transform=\"translate(16.021 17.186)\" d=\"@42@\"/><path transform=\"translate(22.49 17.186)\" d=\"@50@\"/><path transform=\"translate(33.9 10.62)\" d=\"@51@\"/><path transform=\"matrix(0.974148, 0, 0, -0.974148, 33.899544, 14.759319)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.00113617 0.00154606 L 4.979177 0.00154606 \"/><path transform=\"translate(33.9 23.843)\" d=\"@52@\"/><path transform=\"translate(39.917 17.186)\" d=\"@44@\"/><path transform=\"translate(48.438 17.186)\" d=\"@41@\"/><path transform=\"translate(52.212 17.186)\" d=\"@45@\"/><path transform=\"translate(57.264 13.178)\" d=\"@53@\"/><path transform=\"translate(61.618 17.186)\" d=\"@42@\"/><path transform=\"translate(68.088 17.186)\" d=\"@50@\"/><path transform=\"translate(78.332 17.186)\" d=\"@46@\"/><path transform=\"translate(83.385 18.641)\" d=\"@54@\"/><path transform=\"translate(89.295 17.186)\" d=\"@47@\"/><path transform=\"translate(115.726 17.186)\" d=\"@45@\"/><path transform=\"translate(120.429 18.641)\" d=\"@55@\"/><path transform=\"translate(123.462 18.641)\" d=\"@56@\"/><path transform=\"translate(129.838 18.641)\" d=\"@57@\"/><path transform=\"translate(136.094 17.186)\" d=\"@50@\"/><path transform=\"translate(146.338 1.748)\" d=\"@58@\"/><path transform=\"matrix(0.974148, 0, 0, -0.974148, 156.04311, 1.552792)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.000144846 -0.00194565 L 22.218787 -0.00194565 \"/><path transform=\"translate(157.208 10.62)\" d=\"@52@\"/><path transform=\"translate(162.06 10.62)\" d=\"@48@\"/><path transform=\"translate(169.507 10.62)\" d=\"@47@\"/><path transform=\"matrix(0.974148, 0, 0, -0.974148, 157.208191, 14.759319)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.00119057 0.00154606 L 19.827833 0.00154606 \"/><path transform=\"translate(161.629 23.843)\" d=\"@49@\"/></svg>",
+  "time3": "<svg class=\"contact-tex\" viewBox=\"0 0 141.892 22.485\" style=\"width:14.19em\" fill=\"currentColor\" role=\"img\"><title>dQ/dt = G (T_A − T_B). G = k A/L</title><path transform=\"translate(3.679 7.738)\" d=\"@0@\"/><path transform=\"translate(9.09 7.738)\" d=\"@4@\"/><path transform=\"matrix(0.977609, 0, 0, -0.977609, 3.678701, 11.891632)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M 0.00100923 0.00103024 L 13.410643 0.00103024 \"/><path transform=\"translate(5.77 21.008)\" d=\"@0@\"/><path transform=\"translate(11.181 21.008)\" d=\"@5@\"/><path transform=\"translate(20.663 14.327)\" d=\"@1@\"/><path transform=\"translate(30.944 14.327)\" d=\"@6@\"/><path transform=\"translate(40.225 14.327)\" d=\"@2@\"/><path transform=\"translate(44.012 14.327)\" d=\"@7@\"/><path transform=\"translate(49.704 15.787)\" d=\"@11@\"/><path transform=\"translate(58.213 14.327)\" d=\"@13@\"/><path transform=\"translate(67.952 14.327)\" d=\"@7@\"/><path transform=\"translate(73.643 15.787)\" d=\"@12@\"/><path transform=\"translate(80.348 14.327)\" d=\"@3@\"/><path transform=\"translate(103.614 14.327)\" d=\"@6@\"/><path transform=\"translate(113.977 14.327)\" d=\"@1@\"/><path transform=\"translate(125.426 7.738)\" d=\"@8@\"/><path transform=\"translate(130.808 7.738)\" d=\"@9@\"/><path transform=\"matrix(0.977609, 0, 0, -0.977609, 125.426177, 11.891632)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.000405215 0.00103024 L 12.973696 0.00103024 \"/><path transform=\"translate(128.453 21.008)\" d=\"@10@\"/></svg>",
+  "micro3": "<svg class=\"contact-tex\" viewBox=\"0 0 130.432 24.533\" style=\"width:13.04em\" fill=\"currentColor\" role=\"img\"><title>T = 2⟨K⟩/(3 k_B). ⟨K⟩ = ½ m⟨v²⟩</title><path transform=\"translate(1.917 14.924)\" d=\"@14@\"/><path transform=\"translate(11.704 14.924)\" d=\"@19@\"/><path transform=\"translate(23.197 8.311)\" d=\"@20@\"/><path transform=\"translate(28.085 8.311)\" d=\"@22@\"/><path transform=\"translate(31.887 8.311)\" d=\"@15@\"/><path transform=\"translate(40.889 8.311)\" d=\"@23@\"/><path transform=\"matrix(0.98132, 0, 0, -0.98132, 23.196859, 12.480428)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.00157586 -0.0000417703 L 21.903709 -0.0000417703 \"/><path transform=\"translate(25.978 21.63)\" d=\"@59@\"/><path transform=\"translate(30.866 21.63)\" d=\"@16@\"/><path transform=\"translate(35.956 23.097)\" d=\"@24@\"/><path transform=\"translate(65.418 14.924)\" d=\"@22@\"/><path transform=\"translate(69.22 14.924)\" d=\"@15@\"/><path transform=\"translate(78.222 14.924)\" d=\"@23@\"/><path transform=\"translate(84.74 14.924)\" d=\"@19@\"/><path transform=\"translate(96.233 8.311)\" d=\"@21@\"/><path transform=\"matrix(0.98132, 0, 0, -0.98132, 96.232581, 12.480428)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M 0.00182791 -0.0000417703 L 4.981568 -0.0000417703 \"/><path transform=\"translate(96.233 21.63)\" d=\"@20@\"/><path transform=\"translate(102.294 14.924)\" d=\"@17@\"/><path transform=\"translate(110.878 14.924)\" d=\"@22@\"/><path transform=\"translate(114.68 14.924)\" d=\"@18@\"/><path transform=\"translate(119.77 10.888)\" d=\"@25@\"/><path transform=\"translate(124.156 14.924)\" d=\"@23@\"/></svg>",
+  "slope3": "<svg class=\"contact-tex\" viewBox=\"0 0 70.718 27.757\" style=\"width:7.07em\" fill=\"currentColor\" role=\"img\"><title>1/T = (∂S/∂U) at fixed V, N</title><path transform=\"translate(3.442 8.626)\" d=\"@26@\"/><path transform=\"matrix(0.991321, 0, 0, -0.991321, 2.340066, 12.838604)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.000224052 -0.00125078 L 7.206854 -0.00125078 \"/><path transform=\"translate(2.34 22.083)\" d=\"@28@\"/><path transform=\"translate(13.411 15.308)\" d=\"@27@\"/><path transform=\"translate(23.836 1.383)\" d=\"@32@\"/><path transform=\"translate(32.889 8.626)\" d=\"@29@\"/><path transform=\"translate(38.685 8.626)\" d=\"@30@\"/><path transform=\"matrix(0.991321, 0, 0, -0.991321, 32.29086, 12.838604)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.00181342 -0.00125078 L 13.730646 -0.00125078 \"/><path transform=\"translate(32.291 22.083)\" d=\"@29@\"/><path transform=\"translate(38.087 22.083)\" d=\"@31@\"/><path transform=\"translate(47.088 1.383)\" d=\"@33@\"/><path transform=\"translate(54.359 25.185)\" d=\"@60@\"/><path transform=\"translate(59.444 25.185)\" d=\"@35@\"/><path transform=\"translate(61.79 25.185)\" d=\"@36@\"/></svg>",
+  "equilibrium3": "<svg class=\"contact-tex\" viewBox=\"0 0 81.956 24.422\" style=\"width:8.20em\" fill=\"currentColor\" role=\"img\"><title>dS total/dQ = 1/T_B − 1/T_A</title><path transform=\"translate(3.067 7.732)\" d=\"@0@\"/><path transform=\"translate(8.474 7.732)\" d=\"@38@\"/><path transform=\"translate(14.442 9.191)\" d=\"@39@\"/><path transform=\"translate(17.483 9.191)\" d=\"@40@\"/><path transform=\"translate(21.363 9.191)\" d=\"@39@\"/><path transform=\"matrix(0.97688, 0, 0, -0.97688, 3.067241, 11.882768)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.000854465 -0.0000452256 L 22.339882 -0.0000452256 \"/><path transform=\"translate(7.428 20.992)\" d=\"@0@\"/><path transform=\"translate(12.835 20.992)\" d=\"@4@\"/><path transform=\"translate(28.761 14.316)\" d=\"@1@\"/><path transform=\"translate(43.962 7.732)\" d=\"@37@\"/><path transform=\"matrix(0.97688, 0, 0, -0.97688, 40.202357, 11.882768)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M 0.00078589 -0.0000452256 L 12.680663 -0.0000452256 \"/><path transform=\"translate(40.202 20.992)\" d=\"@7@\"/><path transform=\"translate(45.89 22.452)\" d=\"@12@\"/><path transform=\"translate(55.919 14.316)\" d=\"@13@\"/><path transform=\"translate(70.4 7.732)\" d=\"@37@\"/><path transform=\"matrix(0.97688, 0, 0, -0.97688, 66.819407, 11.882768)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M 0.000927299 -0.0000452256 L 12.312924 -0.0000452256 \"/><path transform=\"translate(66.819 20.992)\" d=\"@7@\"/><path transform=\"translate(72.507 22.452)\" d=\"@11@\"/></svg>",
+  "atoms3": "<svg class=\"contact-tex\" viewBox=\"0 0 188.371 26.302\" style=\"width:18.84em\" fill=\"currentColor\" role=\"img\"><title>⟨K⟩ = ½ m⟨v²⟩ = 3/2 k_B T. RMS speed = √(3RT/M)</title><path transform=\"translate(3.099 17.186)\" d=\"@41@\"/><path transform=\"translate(6.874 17.186)\" d=\"@43@\"/><path transform=\"translate(15.81 17.186)\" d=\"@42@\"/><path transform=\"translate(22.28 17.186)\" d=\"@50@\"/><path transform=\"translate(33.689 10.62)\" d=\"@51@\"/><path transform=\"matrix(0.974148, 0, 0, -0.974148, 33.688952, 14.759319)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.00149023 0.00154606 L 4.982832 0.00154606 \"/><path transform=\"translate(33.689 23.843)\" d=\"@52@\"/><path transform=\"translate(39.706 17.186)\" d=\"@44@\"/><path transform=\"translate(48.227 17.186)\" d=\"@41@\"/><path transform=\"translate(52.001 17.186)\" d=\"@45@\"/><path transform=\"translate(57.054 13.178)\" d=\"@53@\"/><path transform=\"translate(61.407 17.186)\" d=\"@42@\"/><path transform=\"translate(67.878 17.186)\" d=\"@50@\"/><path transform=\"translate(79.287 10.62)\" d=\"@61@\"/><path transform=\"matrix(0.974148, 0, 0, -0.974148, 79.286878, 14.759319)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M -0.00176767 0.00154606 L 4.982555 0.00154606 \"/><path transform=\"translate(79.287 23.843)\" d=\"@52@\"/><path transform=\"translate(85.303 17.186)\" d=\"@46@\"/><path transform=\"translate(90.356 18.641)\" d=\"@54@\"/><path transform=\"translate(96.267 17.186)\" d=\"@47@\"/><path transform=\"translate(122.698 17.186)\" d=\"@45@\"/><path transform=\"translate(127.401 18.641)\" d=\"@55@\"/><path transform=\"translate(130.434 18.641)\" d=\"@56@\"/><path transform=\"translate(136.809 18.641)\" d=\"@57@\"/><path transform=\"translate(143.065 17.186)\" d=\"@50@\"/><path transform=\"translate(153.309 1.748)\" d=\"@58@\"/><path transform=\"matrix(0.974148, 0, 0, -0.974148, 163.013937, 1.552792)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M 0.00173238 -0.00194565 L 22.220664 -0.00194565 \"/><path transform=\"translate(164.179 10.62)\" d=\"@61@\"/><path transform=\"translate(169.031 10.62)\" d=\"@48@\"/><path transform=\"translate(176.478 10.62)\" d=\"@47@\"/><path transform=\"matrix(0.974148, 0, 0, -0.974148, 164.179019, 14.759319)\" stroke=\"currentColor\" stroke-width=\"0.398\" fill=\"none\" d=\"M 0.000686659 0.00154606 L 19.82971 0.00154606 \"/><path transform=\"translate(168.6 23.843)\" d=\"@49@\"/></svg>"
+};
+for (const key of Object.keys(equations)) {
+  equations[key] = equations[key].replace(/@(\d+)@/g, (_,i) => outlines[i]);
+}
+
+return {equations};
+})();
+// labs/contact-values.js
+const module66 = (() => {
+// Resolve close approaches to equilibrium without labelling a small positive
+// entropy gain as zero. Keep the same precision on both sides of a comparison.
+function pair(a,b,digits=1) {
+  while (a!==b && digits<9 && a.toFixed(digits)===b.toFixed(digits)) digits++;
+  return [a.toFixed(digits),b.toFixed(digits)];
+}
+
+function small(value,digits=3) {
+  const rounded = value.toFixed(digits);
+  return (value && +rounded===0 ? value.toPrecision(2) : rounded).replace("-","−");
+}
+
+// Show enough places on both cells to resolve a small net entropy gain.
+// The balance itself always uses the unrounded values.
+function signedEntropy(change,total) {
+  const digits = total>0 ? Math.min(9,Math.max(3,-Math.floor(Math.log10(total)))) : 3;
+  return (change>0 ? "+" : "") + small(change,digits) + " J/K";
+}
+
+return {pair, small, signedEntropy};
+})();
+// labs/contact-ui.js
+const module67 = (() => {
+// The words and the numbers of the Temperature lab.
+const { equations } = module65;
+const { pair, small } = module66;
+const { tone, named, describe, flowText } = module62;
+const { legends, hiddenAway } = module64;
+const { substances, isGas, capacity } = module59;
+const { links, thermometer, settling, conductance, monatomic, perMole } = module61;
+
+const fixed = (x, digits=1) => (+x.toFixed(digits)).toFixed(digits).replace("-","−");
+const sign = (x, digits) => (x>0 && +x.toFixed(digits) ? "+" : "")+fixed(x,digits);
+/** A length of time in the unit that suits it. */
+const spell = s => s<100 ? fixed(s)+" s" : s<7200 ? fixed(s/60)+" min" : fixed(s/3600)+" h";
+
+// What a visitor thinks will happen, before the link goes in.
+const guesses = { ab:"A warms B", none:"Nothing flows", ba:"B warms A" };
+const truth = f => Math.abs(f.a.start-f.b.start)<.5 ? "none" : f.a.start>f.b.start ? "ab" : "ba";
+const verdict = f => {
+  const { guess } = f.params;
+  if (!Object.hasOwn(guesses,guess)) return "";
+  return (guess===truth(f) ? "Right. " : "Not this time. ")+({ ab:"A was hotter, so heat flows to B", none:"Both had one temperature, so nothing flows", ba:"B was hotter, so heat flows to A" })[truth(f)];
+};
+function caption(f) {
+  const { joined, small:tiny, params } = f;
+  if (hiddenAway(f)) {
+    if (joined) return verdict(f) || "Joined. Show the temperatures to see what happened";
+    const left = ["a","b"].filter(k => f[k].seen===null);
+    return left.length===2 ? "Measure both bodies. Will heat flow between them?" : left.length ? `Now measure ${left[0].toUpperCase()}` : "Will heat flow when you join them?";
   }
-  return heading("A   "+s.va.toFixed(0)+" m/s","B   "+s.vb.toFixed(0)+" m/s")
-    +svg+distribution(s.va,hot,"")+distribution(s.vb,cold,dashed);
+  if (params.guess!=="no" && joined) return verdict(f);
+  if (tiny) return joined ? "Each atom of the wall passes energy on to the next" : "The wall is held still, so nothing gets through";
+  const lapse = f.lapse>1 ? `Time-lapse: each second shows ${spell(f.lapse)}` : "";
+  return !joined ? lapse || "Apart. Press Connect, or click the link" : f.still ? "One temperature, so no net heat flows" : lapse || `Heat flows from ${f.flow>0 ? "A to B" : "B to A"}`;
 }
 
-function contactChart(frame,plot) {
-  const body = plot==="equilibrium" ? maximum(frame) : plot==="atoms" ? atoms(frame.gas) : slopes(frame.gas);
-  return '<g class="contact-chart" stroke-linejoin="round">'+body+'</g>';
+const whole = s => s.replace(/<[^>]*>/g,"");
+function heatInfo(f, plot) {
+  const { a, b, small:tiny, joined, params } = f, hide = hiddenAway(f), d = f.dims, q = "?";
+  const [ta,tb] = hide ? [q,q] : pair(a.T,b.T), flowing = joined && !tiny;
+  const Cs = [a,b].map(s => s.n*capacity(s.key,s.T,d)), G = conductance(f.link), tau = settling(G,...Cs), exact = monatomic(params) && f.probe.at==="off";
+  const made = tiny ? a.dS+b.dS : f.made, drift = f.hands?.some(Boolean);
+  const variables = [["T<sub>A</sub>",whole(substances[a.key].name),hide ? q : ta+" K"],["T<sub>B</sub>",substances[b.key].name,hide ? q : tb+" K"],
+    tiny ? ["U","Together",fixed((a.U+b.U)/1000,2)+" kJ"] : ["P","A → B",hide ? q : joined ? fixed(f.flow,Math.abs(f.flow)<10 ? 2 : 0)+" J/s" : "0 J/s"],
+    ["Q","A → B so far",hide ? q : fixed(f.q/1000,2)+" kJ"],["ΔS",tiny ? "Both" : "Made",hide ? q : small(made,2)+" J/K"]];
+  const [sa,sb] = pair(1000/a.T,1000/b.T,2), ke = T => fixed(d/2*1.380649e-2*T,2);
+  const substitution = hide ? "<span>Hidden until measured</span><strong>? K</strong>" : {
+    time:tiny ? "<span>Difference now</span><strong>"+fixed(Math.abs(a.T-b.T))+" K</strong>" : `<span>Difference ${fixed(Math.abs(a.T-b.T))} K</span><strong>${exact ? "falls" : "falls by about"} 63% in ${spell(tau)}</strong>`.replace("falls 63%","falls by 63%"),
+    slope:`<span>Entropy gain per joule</span><strong>A ${sa} · B ${sb} mJ/K</strong>`,
+    equilibrium:`<span>1/T<sub>B</sub> − 1/T<sub>A</sub></span><strong>${small(1000/b.T-1000/a.T,3)} mK⁻¹</strong>`,
+    atoms:`<span>Mean energy of motion per particle</span><strong>A ${ke(a.T)} · B ${ke(b.T)} zJ</strong>`,
+  }[plot];
+  const kilo = (s, name) => [name,hide ? q : `${fixed(s.U/1000,2)} kJ (${sign(s.gained/1000,2)})`];
+  const hand = a.hand+b.hand, rows = [
+    kilo(a,"Energy of A"), kilo(b,"Energy of B"),
+    ["Entropy change of A",hide ? q : sign(a.dS,3)+" J/K"], ["Entropy change of B",hide ? q : sign(b.dS,3)+" J/K"],
+    ...(tiny ? [] : [["Both will meet at",hide ? q : f.eq ? fixed(f.eq)+" K" : "Not joined"]]),
+    ...(tiny ? [] : [["Into the thermometer",hide ? q : sign(f.taken,0)+" J"]]),
+    ["By your hand",sign(hand,0)+" J"],
+  ];
+  const model = tiny ? `${params.dim}D atoms that collide, ${perMole} for each mole. With so few, both temperatures keep wandering by several per cent, and only their averages over a long time agree. ${Math.abs(hand)>0 ? "" : "The equation gives the average flow from one gas to a wall."}`
+    : `Each body has one temperature throughout, and nothing is lost to the room. Energies count from absolute zero. ${[a,b].some(s => s.key==="copper") ? "Copper keeps its volume here, so its heat capacity is a few per cent below the one in tables. " : ""}${f.probe.at!=="off" ? `The thermometer holds ${thermometer.C} J/K, so it changes what it measures a little.` : ""}`;
+  return {
+    variables, substitution, rows, caption:caption(f), legend:legends(f,plot), note:model.trim(),
+    equation:equations[(tiny && plot==="time" ? "micro" : plot)+d], description:describe(f),
+  };
 }
 
-return {contactChart};
+const materials = {
+  helium:"Single atoms. They only fly about, so their heat capacity never changes.",
+  argon:"Single atoms, ten times as heavy as helium. One mole holds as much energy as a mole of helium at the same temperature.",
+  nitrogen:"Pairs of atoms that also tumble, and vibrate when hot. At the same temperature a mole holds more energy than helium does.",
+  copper:"A solid block. Its atoms stay in place and swing, which takes about twice the energy of a gas of single atoms.",
+};
+const heatHelp = {
+  show:() => "<b>Hidden</b> gives you two bodies that nobody has measured. Put the thermometer into each, say which way heat will flow, and then join them.",
+  link:p => `What joins the two bodies: a bar 5 mm long and 0.1 cm² across. <b>${links[p.link].name}</b> carries ${fixed(conductance(p.link),p.link==="copper" ? 2 : 4)} W for each kelvin of difference.${links[p.link].lapse>1 ? ` That is slow, so each second here shows ${spell(links[p.link].lapse)}.` : ""}`,
+  probe:() => `A thermometer shows its own temperature. It starts at ${thermometer.start} K and takes about a second to become that of what it touches. You can also drag it in the picture.`,
+  how:p => monatomic(p) ? "<b>Heat-flow law</b>: the flow is the difference in temperature times what the link carries. <b>Moving atoms</b>: no law for heat at all. Atoms hit a wall of atoms on springs, and the heat flow comes out of that." : "Moving atoms work with helium and argon only, whose particles are single atoms.",
+  ma:p => materials[p.ma], mb:p => materials[p.mb],
+  ta:() => "The temperature of A at the start. Moving it prepares both bodies again.", tb:() => "The temperature of B at the start. Moving it prepares both bodies again.",
+  na:() => "How much of A there is. Twice as much takes twice the heat to warm by one kelvin.", nb:() => "How much of B there is. Twice as much takes twice the heat to warm by one kelvin.",
+  dim:() => "In 2D the particles of a gas move in a plane, so a monatomic gas holds two thirds of the energy that it has in 3D. Copper becomes a flat crystal that swings in two directions.",
+};
+const explainHeat = (key, p) => heatHelp[key]?.(p) ?? "";
+
+const outside = (href, words) => `<a href="${href}">${words}</a>`;
+const heatGuide = d => `<h3>What is temperature?</h3>
+  <p>Put two bodies in contact. If no net heat flows, they have the same temperature. If heat flows, it flows from the hotter one to the colder one, whatever they are made of and however much energy each one holds. A thermometer is a third body, small enough to change little. It is in equilibrium with one body, and if it then reads the same in another, those two are in equilibrium with each other. That is the zeroth law.</p>
+  <p>Choose <b>Equal energy</b>: one mole of helium at 600 K and two moles of argon at 300 K hold the same energy. Say which will warm up, then press <b>Connect</b>. Under <b>Equal temperature</b> the energies differ and nothing happens. Set the temperatures to <b>Hidden</b> to find out with the thermometer alone.</p>
+  <h3>Heat takes time</h3>${equations["time"+d]}
+  <p>The link carries heat at a rate P that is proportional to the difference in temperature. G is its conductance, kA/L for a bar with conductivity k, cross-section A and length L. For constant heat capacities the difference falls exponentially, by 63% in each time τ = C<sub>A</sub>C<sub>B</sub>/((C<sub>A</sub> + C<sub>B</sub>)G). The dashed curves show what happens if you leave the bodies alone. Heat or cool one of them and the curves start again from there.</p>
+  <p>The bar is 5 mm long with a cross-section of 0.1 cm². Copper conducts 401 W/(m K), stainless steel 14.9 and glass 1.4, all near 300 K and taken as constant. Steel and glass are slow, so they play as a time-lapse. The heat that the bar itself stores is left out.</p>
+  <h3>Temperature is the reciprocal of a slope</h3>${equations["slope"+d]}
+  <p>The slope says how much entropy a body gains for each joule. At 300 K it is twice as steep as at 600 K. A joule that moves from hot to cold therefore takes away less entropy than it brings. <b>Slope</b> plots both per mole, counted from 300 K. The two tangents become parallel when the temperatures are equal. This definition does not mention atoms or a kind of body, so it holds for the copper block as well.</p>
+  <h3>Why the flow stops</h3>${equations["equilibrium"+d]}
+  <p><b>Equilibrium</b> shows every way to share out the energy that the two bodies have now. Heat moves the point up the curve. At the top, no exchange can make more entropy, and the temperatures are equal. The entropy made so far is the integral of P(1/T<sub>B</sub> − 1/T<sub>A</sub>) and is never negative. With the thermometer in a body, its own share is added.</p>
+  <h3>Equal temperature, different speeds</h3>${equations["atoms"+d]}
+  <p>At one temperature, the particles of every gas have the same mean energy of motion, so light ones are faster. The curves are the Maxwell distribution in ${d}D, and the marks are root mean square speeds. Nitrogen also stores energy in tumbling and, when hot, in vibration. The speed tells you nothing about that part.</p>
+  <h3>Moving atoms</h3>${equations["micro"+d]}
+  <p>Here no law for heat is put in. Both gases are made of atoms that bounce off each other and off a wall of atoms on springs. When you connect them, the wall is free to move and passes on energy with every hit. In a head-on collision the energy that changes hands is, on average, proportional to the difference in mean energy per atom, not in total energy. So both gases drift to the same mean energy per atom, which is the same temperature. With ${perMole} atoms for each mole the temperatures keep fluctuating. The atoms are larger than real ones and the wall is thin, so the rate is not that of a real gas.</p>
+  <h3>What is left out</h3>
+  <p>Each body is at one temperature throughout. Cells keep their size. Nitrogen has no rotational quantum effects, which matter only far below 100 K. Copper follows Debye's model with a Debye temperature of 343 K and a fixed volume, which gives 23.4 J/(mol K) at 298 K in 3D. Tables list about 24.4 at constant pressure.</p>
+  <h3>Further reading</h3>
+  <p>Daniel V. Schroeder, <i>An Introduction to Thermal Physics</i>, §1.1 on thermal equilibrium, §1.7 on conduction and §3.1 on temperature. OpenStax has the ${outside("https://openstax.org/books/university-physics-volume-2/pages/1-1-temperature-and-thermal-equilibrium","zeroth law")} and ${outside("https://openstax.org/books/university-physics-volume-2/pages/1-6-mechanisms-of-heat-transfer","conduction")}. Molar masses are those of the NIST Chemistry WebBook for ${outside("https://webbook.nist.gov/cgi/cbook.cgi?ID=C7440597","helium")} and ${outside("https://webbook.nist.gov/cgi/cbook.cgi?ID=C7440371","argon")}.</p>`;
+
+return {spell, guesses, verdict, heatInfo, heatHelp, explainHeat, heatGuide};
+})();
+// js/contact.js
+const module68 = (() => {
+const { R } = module46;
+
+// Two closed, rigid cells, each internally equilibrated. The pair is isolated.
+// For a classical monatomic ideal gas with d translational degrees
+// of freedom, U = C T and C = d n R / 2 at fixed area or volume.
+// Representative molar masses in kg/mol (NIST Chemistry WebBook, He and Ar).
+const helium = .004002602, argon = .039948;
+const kB = 1.380649e-2; // exact SI Boltzmann constant in zJ/K
+
+function initial({ ta = 600, tb = 300, na = 1, nb = 2, dim = 3 } = {}) {
+  // The shared dimension selector supplies strings. The numerical API
+  // also accepts the corresponding integer.
+  if (dim === "2" || dim === "3") dim = Number(dim);
+  if (dim !== 2 && dim !== 3) throw new RangeError("Gas dimension must be 2 or 3");
+  for (const [x, lo, hi] of [[ta,150,900],[tb,150,900],[na,.5,4],[nb,.5,4]]) {
+    if (!Number.isFinite(x) || x < lo || x > hi) throw new RangeError("Outside the thermal contact settings");
+  }
+  const c = dim * R / 2;
+  return { ta, tb, na, nb, dim, ca: c * na, cb: c * nb };
+}
+
+// At fixed area or volume and amount, integrating dS = dU/T gives Cv ln(T/T₀).
+// With nearly equal temperatures the two first-order terms almost cancel.
+// Combine them algebraically, then add the series for ln(1+x) − x.
+function remainder(x) {
+  return x*x * (-1/2 + x * (1/3 + x * (-1/4 + x * (1/5 - x/6))));
+}
+
+function entropy({ ta, tb, ca, cb }, q) {
+  const ua = ca * ta, ub = cb * tb;
+  if (!Number.isFinite(q) || q >= ua || q <= -ub) throw new RangeError("Both temperatures must stay positive");
+  if (q === 0) return { dsa: 0, dsb: 0, ds: 0 };
+  const a = -q / ua, b = q / ub;
+  const dsa = ca * (a < -.5 ? Math.log((ua-q) / ua) : Math.log1p(a));
+  const dsb = cb * (b < -.5 ? Math.log((ub+q) / ub) : Math.log1p(b));
+  const ds = Math.max(Math.abs(a), Math.abs(b)) < .001
+    ? q * (ta - tb) / (ta * tb) + ca * remainder(a) + cb * remainder(b)
+    : dsa + dsb;
+  return { dsa, dsb, ds };
+}
+
+/** Total entropy change (J/K) at any admissible energy split, including
+ * hypothetical states beyond equilibrium. Positive q (J) goes from A to B. */
+function entropyAt(settings, q) {
+  return entropy(initial(settings), q).ds;
+}
+
+/** f is the fraction of the heat required to reach equilibrium, not time.
+ * Settings are initial temperatures (K), amounts (mol) and dim (2 or 3). Returned ta and
+ * tb are current temperatures. Energies and heat are in J, capacities in J/K. */
+function contact(settings, f = 0) {
+  if (!Number.isFinite(f) || f < 0 || f > 1) throw new RangeError("Outside the thermal contact path");
+  const start = initial(settings);
+  const { na, nb, ca, cb, dim } = start;
+  // At the entropy maximum, dS/dq = 1/Tb − 1/Ta = 0 and total U is fixed.
+  const gap = start.ta - start.tb;
+  const eq = start.ta - gap * nb / (na + nb);
+  const qEq = ca * gap * nb / (na + nb);
+  const q = f === 0 ? 0 : f * qEq;
+  const ta = f === 1 ? eq : start.ta - q / ca;
+  const tb = f === 1 ? eq : start.tb + q / cb;
+  return { ta, tb, na, nb, dim, ca, cb, eq, q, qEq, ua: ca * ta, ub: cb * tb,
+    ...entropy(start, q),
+    // RMS speeds (m/s) and mean translational kinetic energies per atom (zJ).
+    va: Math.sqrt(dim * R * ta / helium), vb: Math.sqrt(dim * R * tb / argon),
+    ka: dim / 2 * kB * ta, kb: dim / 2 * kB * tb };
+}
+
+return {entropyAt, contact};
+})();
+// labs/contact-lab.js
+const module69 = (() => {
+const { define, range, choice } = module6;
+const { contactStage, bodyAt } = module62;
+const { contactChart, names, hiddenAway } = module64;
+const { heatInfo, heatGuide, guesses } = module67;
+const { heatFlow, clock, micro, monatomic, settling, conductance } = module61;
+const { contact } = module68;
+
+const law = p => !micro(p), known = p => p.show==="shown", never = () => false;
+const materials = [["helium","Helium"],["argon","Argon"],["nitrogen","Nitrogen"],["copper","Copper"]];
+const kelvin = (label, value) => range(label,[150,900,5],value,{ unit:"K", when:known });
+const amount = (label, value) => range(label,[.5,4,.1],value,{ unit:"mol" });
+const gases = { ma:"helium", mb:"argon" };
+const pairs = { energy:{ ta:600, tb:300, na:1, nb:2, ...gases }, same:{ ta:400, tb:400, na:1, nb:2, ...gases }, argon:{ ta:300, tb:750, na:3, nb:1, ...gases } };
+
+// An address from before this lab had a clock: `t` was the part of the heat that had passed.
+// It opens as the same two gases at the same temperatures, joined and without a thermometer.
+const old = has => !["joined","link","probe","ma","mb","how","show"].some(has);
+const wait = (p, part) => -settling(conductance("copper"),p.na*(+p.dim)/2*8.31446261815324,p.nb*(+p.dim)/2*8.31446261815324)*Math.log(Math.max(1-part,1e-6));
+function opening(options) {
+  const t = Number(options.get("t"));
+  if (!old(k => options.has(k))) return options;
+  const next = new URLSearchParams(options);
+  if (options.get("play")==="on") next.set("joined","on");
+  if (!options.has("t") || !Number.isFinite(t) || !(t>0)) return next;
+  const number = (key, value) => { const { min, max } = temperature.params[key], v = Number(options.get(key) ?? value); return options.get(key)!=="" && Number.isFinite(v) ? Math.min(max,Math.max(min,v)) : value; };
+  const p = { dim:options.get("dim")==="2" ? "2" : "3", ta:number("ta",600), tb:number("tb",300), na:number("na",1), nb:number("nb",2) };
+  const now = contact(p,Math.min(1,t)), sim = heatFlow({ ...gases, ...p, joined:"on", link:"copper", probe:"off", show:"shown", how:"law" },{ random:Math.random }), state = sim.save();
+  Object.assign(state.s,{ U:[now.ua,now.ub], q:now.q, made:now.ds, changed:true });
+  next.set("joined","on");
+  next.set("edited",JSON.stringify(state));
+  return next;
+}
+
+const temperature = define({
+  name:"temperature", title:"What is temperature?", tab:"Temperature", stats:true, gas:true,
+  line:"Which way will heat flow? Join two bodies, or hold a thermometer in each. More energy does not mean hotter.",
+  params:{
+    show:choice("Temperatures",[["shown","Shown"],["hidden","Hidden"]],"shown"),
+    link:choice("Link",[["copper","Copper"],["steel","Steel"],["glass","Glass"]],"copper",{ when:law }),
+    probe:choice("Thermometer",[["a","In A"],["b","In B"],["off","Away"]],"off",{ when:law }),
+    ma:choice("A is made of",materials,"helium"),
+    ta:kelvin("A starts at",600), na:amount("Amount of A",1),
+    mb:choice("B is made of",materials,"argon"),
+    tb:kelvin("B starts at",300), nb:amount("Amount of B",2),
+    how:choice("Heat worked out by",[["law","Heat-flow law"],["atoms","Moving atoms"]],"law",{ off:p => !monatomic(p) }),
+    dim:choice("Space",[["3","3D"],["2","2D"]],"3"),
+    // These two are buttons under the picture.
+    joined:choice("Connection",[["off","Apart"],["on","Joined"]],"off",{ when:never }),
+    guess:choice("Your guess",[["no","None"],...Object.entries(guesses)],"no",{ when:never, look:true }),
+  },
+  clock:{ ...clock, pace:() => 1, unit:"seconds", smooth:true },
+  simulate:heatFlow, changes:["joined","link","probe","show"],
+  solid:p => p.dim==="3",
+  paces:{
+    of:p => micro(p) ? "atoms" : "law",
+    law:{ now:1, choices:[.5,1,2,10], names:["½×","1×","2×","10×"], least:.1, most:20, says:x => x===1 ? "Real time with the copper link. Slower links play as a time-lapse" : `${x} times as fast` },
+    atoms:{ now:1, choices:[.25,.5,1,2], names:["¼×","½×","1×","2×"], least:.05, most:4, says:x => x===1 ? "The usual slow motion" : `${x} times the usual slow motion` },
+  },
+  plots:Object.keys(names), plotLabels:Object.values(names), stageLabel:"Bodies",
+  pictures:{ stage:contactStage, chart:contactChart },
+  resultTitle:"Heat and entropy",
+  info:heatInfo, helps:true,
+  // What the large buttons offer, and what each one sets.
+  moves(f) {
+    if (!hiddenAway(f)) return [f.joined ? ["apart","Take apart"] : ["join","Connect"]];
+    if (f.joined) return [["reveal","Show temperatures"],["again","New pair"]];
+    const left = ["a","b"].filter(k => f[k].seen===null && !f.small);
+    return left.length ? left.map(k => ["probe-"+k,"Measure "+k.toUpperCase()]) : Object.entries(guesses).map(([k,words]) => ["guess-"+k,words]);
+  },
+  act:key => ({ join:{ joined:"on" }, apart:{ joined:"off", guess:"no" }, reveal:{ show:"shown" } })[key]
+    ?? (key.startsWith("probe-") ? { probe:key.slice(6) } : key.startsWith("guess-") ? { joined:"on", guess:key.slice(6) } : null),
+  // Buttons to hold, for heat by hand. Each press is a small amount.
+  holds:[["cool-a","Cool A",{ side:0, by:-40 }],["heat-a","Heat A",{ side:0, by:40 }],["cool-b","Cool B",{ side:1, by:-40 }],["heat-b","Heat B",{ side:1, by:40 }]],
+  // A press in the picture: the link opens and closes, and the thermometer can be carried.
+  grab:{ ".probe":(x,y) => ({ probe:bodyAt(x,y) }), ".link":p => ({ joined:p.joined==="on" ? "off" : "on", guess:"no" }) },
+  hint:f => f.joined || f.changed || f.params.show==="hidden" ? "" : "Press Connect to let heat flow, or drag the thermometer into a gas.",
+  // New bodies are apart and not yet measured.
+  fresh:p => p.show==="hidden" ? { joined:"off", guess:"no", probe:"off" } : { joined:"off", guess:"no" },
+  again:p => p.show==="hidden" ? "New pair" : micro(p) ? "New sample" : "Start again",
+  presets:[["Equal energy",pairs.energy],["Equal temperature",pairs.same],["Hotter argon",pairs.argon]],
+  presetAlso:{ joined:"off", guess:"no", show:"shown" },
+  opening,
+  // On a slide the bodies are joined, and `time` is the part of the heat unless it says how they are joined.
+  slide(params, time) {
+    if (!old(k => k in params)) return { params, time };
+    const p = { ...Object.fromEntries(["dim","na","nb"].map(k => [k,+(params[k] ?? temperature.params[k].value)])) };
+    return { params:{ ...params, joined:"on" }, time:time===null ? null : wait(p,Math.min(1,Math.max(0,time))) };
+  },
+  tryIt:"Choose Equal energy and say which gas will warm up. Then set the temperatures to Hidden and find out with the thermometer. Make B a copper block at the same temperature as A: it holds more energy, but does any of it flow?",
+  credit:'<p>See heat pass from atom to atom under <b>Moving atoms</b>. Related labs: <a href="#mixing">Mixing</a> for entropy without heat, <a href="#first-law">First law</a> for heat and work, and <a href="#entropy">Entropy</a> for counting states.</p>',
+  get guide() { return heatGuide(3); },
+  guideFor:p => heatGuide(+p.dim),
+});
+
+return {temperature};
 })();
 // js/four-stroke.js
-const module65 = (() => {
+const module70 = (() => {
 // Ideal single-cylinder engine. The angle starts at exhaust TDC. Absolute
 // pressure in kPa, volume in litres, 1 kPa L = 1 J. The pressure trace
 // follows the first law for a well-mixed diatomic gas with constant γ.
@@ -8278,7 +9044,7 @@ function fourStroke({cycle="petrol", compression, heat=650, advance, duration} =
 return {fourStroke};
 })();
 // labs/rim.js
-const module66 = (() => {
+const module71 = (() => {
 const { isoPlane, isoRing } = module51;
 
 // Illustrate the selected inertia as a uniform annulus. At constant
@@ -8332,9 +9098,99 @@ function wheelFace(depth, radius, angle, details, inertia) {
 
 return {innerRadius, spokedWheel, wheelFace};
 })();
+// labs/colour.js
+const module72 = (() => {
+const { temperatureAt, temperatureChange, temperatureRange, travel } = module47;
+const { blackbodyRGB } = module35;
+
+// A fixed false-colour scale keeps the same temperature comparable between
+// experiments. Log spacing leaves room for the most common range (100–1500 K)
+// as well as hotter states reached during compression or expansion.
+const stops = [
+  // kelvin, dark background, light background
+  [3,    [166, 100, 250], [93, 30, 148]],
+  [25,   [153, 130, 255], [91, 60, 177]],
+  [100,  [85,  143, 255], [35, 84, 190]],
+  [200,  [72,  193, 255], [0, 108, 171]],
+  [300,  [85,  219, 203], [0, 117, 111]],
+  [500,  [255, 211, 105], [159, 101, 0]],
+  [900,  [255, 141, 68],  [187, 73, 14]],
+  [1500, [255, 98,  76],  [185, 44, 34]],
+  [3000, [255, 88,  120], [169, 25, 69]],
+  [10000, [255, 149, 201], [143, 20, 95]],
+  [40000, [255, 189, 225], [125, 23, 99]],
+  [300000, [255, 220, 240], [99, 12, 74]],
+];
+
+function thermalRGB(T, light = false) {
+  const i = stops.findIndex(([k]) => k >= T);
+  const palette = light ? 2 : 1;
+  if (i <= 0) return stops.at(i)[palette];
+  const a = stops[i - 1], b = stops[i];
+  const f = Math.log(T / a[0]) / Math.log(b[0] / a[0]);
+  return a[palette].map((v, j) => Math.round(v + f * (b[palette][j] - v)));
+}
+
+function particleRGB(T, colour, light) {
+  return colour === "blackbody" ? blackbodyRGB(T) : thermalRGB(T, light);
+}
+
+// At fixed path position, change the bath at the nearer Carnot corner.
+// Elsewhere the fixed-volume gas has its own final temperature control.
+function temperatureKey({ params, frame, t }) {
+  if ("hot" in params) return frame.path.states[Math.round(t)].T === params.hot ? "hot" : "cold";
+  return params.kind === "isochoric" ? "finalT" : "startT";
+}
+
+// Sample the actual path for the gradient, including the nonlinear adiabats.
+function temperatureScale(run, light) {
+  const { demo, params, t } = run;
+  const key = temperatureKey(run);
+  const range = temperatureRange(run, key);
+  const samples = Array.from({ length: 49 }, (_, i) => {
+    const value = temperatureAt(travel * i / 48, range);
+    const preview = demo.simulate({ ...params, ...temperatureChange(params, key, value) });
+    preview.seek(t);
+    return preview.frame().gas.T;
+  });
+  const points = samples.map(T => `rgb(${particleRGB(T, params.colour, light)})`);
+  return { key, ...range, low: samples[0], high: samples.at(-1),
+    gradient: `linear-gradient(to right, ${points.join(", ")})` };
+}
+
+// The gas temperature at both ends of that control, at any time on the path.
+function temperatureEnds(run) {
+  const key = temperatureKey(run), { min, max } = temperatureRange(run, key);
+  const ends = [min, max].map(value => run.demo.simulate({ ...run.params, ...temperatureChange(run.params, key, value) }));
+  return t => ends.map(end => { end.seek(t); return end.frame().gas.T; });
+}
+
+// Find the nearest available setting for a reference colour. The gas temperature
+// increases with the linked control even between reservoir contacts.
+function referenceSetting(run, target) {
+  const key = temperatureKey(run);
+  const { min, max, step } = temperatureRange(run, key);
+  function at(i) {
+    const settings = temperatureChange(run.params, key, min + i * step);
+    const preview = run.demo.simulate({ ...run.params, ...settings });
+    preview.seek(run.t);
+    return { settings, T: preview.frame().gas.T };
+  }
+  let lo = 0, hi = (max - min) / step;
+  while (hi - lo > 1) {
+    const i = Math.floor((lo + hi) / 2);
+    if (at(i).T < target) lo = i;
+    else hi = i;
+  }
+  const a = at(lo), b = at(hi);
+  return (Math.abs(a.T - target) <= Math.abs(b.T - target) ? a : b).settings;
+}
+
+return {thermalRGB, particleRGB, temperatureKey, temperatureScale, temperatureEnds, referenceSetting};
+})();
 // labs/piston-response.js
-const module67 = (() => {
-const { thermalRGB } = module61;
+const module73 = (() => {
+const { thermalRGB } = module72;
 
 const clamp = x => Math.max(0, Math.min(1,x));
 const fmt = x => Number(x.toFixed(3));
@@ -8382,10 +9238,10 @@ function matrixCell(path,gas,count,i) {
 return {chargeTint, heatWidth, heatInput, reservoirTint, matrixCell};
 })();
 // labs/slider-crank.js
-const module68 = (() => {
+const module74 = (() => {
 const { iso, isoPlane } = module51;
-const { wheelFace } = module66;
-const { chargeTint } = module67;
+const { wheelFace } = module71;
+const { chargeTint } = module73;
 
 // Drawing coordinates are x across the bore, y along the crankshaft and
 // h down from the cylinder head end of the page (world z = −h).
@@ -8543,9 +9399,9 @@ function cylinder(mechanism, T, direction, colour, depth, light, width=3) {
 return {mechanism, topCrown, sliderCrank, runningGear, sectionPlane, cylinder};
 })();
 // labs/four-stroke.js
-const module69 = (() => {
-const { sliderCrank, runningGear, cylinder, sectionPlane } = module68;
-const { heatInput } = module67;
+const module75 = (() => {
+const { sliderCrank, runningGear, cylinder, sectionPlane } = module74;
+const { heatInput } = module73;
 
 const ink = "var(--ink)", soft = "var(--soft)", hot = "var(--accent)", cold = "var(--blue)";
 const idle = "var(--trough)", paper = "var(--paper)";
@@ -8659,7 +9515,7 @@ function fourStrokeStage({path,gas:s,depth,light,leg,report}) {
 return {detail, fourStrokeStage};
 })();
 // labs/focus.js
-const module70 = (() => {
+const module76 = (() => {
 // Only shade a chart interval when its horizontal axis really is the
 // cycle coordinate. Isochoric dwells can have zero angular width.
 function stageBand(x0,x1,y0,y1,colour="var(--accent)") {
@@ -8670,8 +9526,8 @@ function stageBand(x0,x1,y0,y1,colour="var(--accent)") {
 return {stageBand};
 })();
 // labs/four-stroke-plot.js
-const module71 = (() => {
-const { stageBand } = module70;
+const module77 = (() => {
+const { stageBand } = module76;
 // Both plots follow the same two turns as the piston, including the
 // rapid release of pressure when the exhaust opens at bottom dead centre.
 const left = 76, right = 482, top = 48, axis = 254;
@@ -8742,9 +9598,9 @@ function fourStrokePlot({path,gas},plot) {
 return {fourStrokePlot};
 })();
 // labs/running-gear.js
-const module72 = (() => {
+const module78 = (() => {
 const { circle, repeat, ink, soft, paper, wall, hot, label } = module8;
-const { innerRadius } = module66;
+const { innerRadius } = module71;
 
 // The two sides of an engine keep their numbers, and which is hot can change.
 const nouns = { gamma:"Reservoir", pancake:"Plate", syringes:"Syringe" };
@@ -8844,7 +9700,7 @@ function handNote(name, values, opacity=1) {
 return {sideName, depth, runningGear, callout, stageOf, kickArrow, padColour, padPieces, brakePad, handNote};
 })();
 // labs/shards.js
-const module73 = (() => {
+const module79 = (() => {
 const { ink, soft, hot, cold } = module8;
 
 // A barrel in pieces, some seconds after it burst. Each piece starts on the glass
@@ -8879,12 +9735,12 @@ function shards(c, seconds, side, { a, b, radius, ground, count = usual, fine = 
 return {shards};
 })();
 // labs/bulb.js
-const module74 = (() => {
+const module80 = (() => {
 // A small bulb on the generator. Its light goes with the electric power of the engine.
 const { resistance } = module4;
 const { ink, soft, paper, wall, repeat } = module8;
-const { padColour } = module72;
-const { shards } = module73;
+const { padColour } = module78;
+const { shards } = module79;
 
 const turn = 2*Math.PI, warm = "#ffdf9a";
 // The power, in watts, at which the bulb of each engine is as bright as the page can be.
@@ -8947,13 +9803,13 @@ const glareSvg = ([x,y], R, level, pale) => level<.02 ? "" : `<defs><radialGradi
 return {rated, bulbPower, brightness, powerText, bulb, lit, splinters, spread, glareSize, glareImage, glareReach, bulbLight, glareSvg};
 })();
 // labs/gamma.js
-const module75 = (() => {
+const module81 = (() => {
 const { scene, rpmText, circle, cameraState, isoPitch, repeat, ink, soft, wall, hot, cold } = module8;
 const { linkage } = module0;
-const { runningGear, callout, stageOf, sideName, depth } = module72;
-const { matrixCell } = module67;
-const { shards } = module73;
-const { lit } = module74;
+const { runningGear, callout, stageOf, sideName, depth } = module78;
+const { matrixCell } = module73;
+const { shards } = module79;
+const { lit } = module80;
 
 // One drawing for every view, as for the pancake engine. Both cylinders point
 // at the shaft, so both rods end on the crank at the wheel's hub. The power
@@ -9053,13 +9909,13 @@ const gammaStage = frame => stageOf(gammaSpace,{...frame,camera:frame.camera ?? 
 return {layout, gammaSpace, gammaStage};
 })();
 // labs/pancake.js
-const module76 = (() => {
+const module82 = (() => {
 const { scene, rpmText, circle, isoPitch, repeat, ink, soft, wall, hot, cold } = module8;
 const { pancake, pancakeLimits } = module2;
-const { runningGear, callout, stageOf, sideName, depth } = module72;
-const { matrixCell } = module67;
-const { shards } = module73;
-const { lit } = module74;
+const { runningGear, callout, stageOf, sideName, depth } = module78;
+const { matrixCell } = module73;
+const { shards } = module79;
+const { lit } = module80;
 
 // One drawing for every view. The power cylinder stands in the middle of the
 // cold plate and its rod ends on the hub. Behind it come the wheel, the stand
@@ -9185,13 +10041,13 @@ const pancakeStage = frame => stageOf(pancakeSpace,{...frame,camera:undefined});
 return {plateAt, pancakeSpace, pancakeStage};
 })();
 // labs/syringes.js
-const module77 = (() => {
+const module83 = (() => {
 const { scene, rpmText, circle, isoPitch, repeat, ink, soft, paper, wall, hot, cold } = module8;
 const { syringes } = module3;
-const { runningGear, callout, stageOf, sideName } = module72;
-const { matrixCell } = module67;
-const { shards } = module73;
-const { lit } = module74;
+const { runningGear, callout, stageOf, sideName } = module78;
+const { matrixCell } = module73;
+const { shards } = module79;
+const { lit } = module80;
 
 // Two syringes lie side by side on a board, one on each side of the wheel.
 // From the side one would hide the other, so Flat looks straight down at the
@@ -9291,7 +10147,7 @@ const syringeStage = frame => stageOf(syringeSpace,{...frame,camera:undefined});
 return {syringeSpace, syringeStage};
 })();
 // labs/patch.js
-const module78 = (() => {
+const module84 = (() => {
 // Puts a new picture in place of the last one and touches only what is different. To read
 // the whole of it again for every frame takes longer than all the rest.
 
@@ -9366,12 +10222,12 @@ function patch(element, picture) {
 return {pieces, tree, text, apart, patch};
 })();
 // labs/blur.js
-const module79 = (() => {
+const module85 = (() => {
 // Motion blur, as a camera makes it: the mean of what the engine looks like at many
 // moments while the shutter is open. Each picture is the same drawing at another angle
 // of the wheel. What looks the same in all of them is drawn once.
 
-const { tree, text } = module78;
+const { tree, text } = module84;
 
 // Adding light makes an exact mean, also of glass that one can see through. A screen has
 // only 256 steps of each colour, which would tint a sum of many faint layers. So take
@@ -9458,9 +10314,9 @@ class Album {
 return {blurred, smear, isWhole, quarters, track, places, moments, Album};
 })();
 // labs/gamma-plot.js
-const module80 = (() => {
-const { smear } = module79;
-const { stageBand } = module70;
+const module86 = (() => {
+const { smear } = module85;
+const { stageBand } = module76;
 const left = 82, right = 484, top = 48, base = 254;
 const round = n => Number(n.toFixed(2));
 const x = angle => round(left + (right - left) * angle / (2 * Math.PI));
@@ -9512,7 +10368,7 @@ function strokeChart({ path, gas:now, t, during }) {
 return {strokeChart};
 })();
 // js/stirling.js
-const module81 = (() => {
+const module87 = (() => {
 // Closed Stirling cycle, per kg of ideal diatomic air. Pressure in kPa,
 // v in m³/kg and specific energies in kJ/kg. Five active degrees of freedom.
 const R = 0.287;
@@ -9620,9 +10476,9 @@ function stirlingDrive(params = {}) {
 return {stirling, camPosition, stirlingDrive};
 })();
 // labs/flywheel.js
-const module82 = (() => {
-const { smear } = module79;
-const { stageBand } = module70;
+const module88 = (() => {
+const { smear } = module85;
+const { stageBand } = module76;
 const { room, rpmText } = module8;
 const { tabletop } = module0;
 const reference = path => path.light ?? 0.04; // kg m²
@@ -9700,7 +10556,7 @@ function flywheelChart({ path, gas, leg, t, during }) {
 return {flywheelChart};
 })();
 // labs/live-plots.js
-const module83 = (() => {
+const module89 = (() => {
 const { torques, mapKeyOf, swings, traced } = module5;
 const { rpmText, room } = module8;
 
@@ -9945,7 +10801,7 @@ function liveTable(plot, { live, path, params, map }) {
 return {traces, windows, curvesOf, mostScales, rangeOf, timeChart, meetings, torqueChart, mapAxes, mapPlan, settingsAt, mapChart, liveTable};
 })();
 // js/vortex.js
-const module84 = (() => {
+const module90 = (() => {
 // Steady adiabatic separator. All readings are stagnation quantities
 // in the supply and outlet reservoirs. One kg of dry ideal air enters.
 // The split is a phenomenological input, not a vortex-flow prediction.
@@ -9982,7 +10838,7 @@ function vortex({ inlet = 300, pressure = 6, split = 50, separation = 50 } = {})
 return {vortex};
 })();
 // js/ramjet.js
-const module85 = (() => {
+const module91 = (() => {
 // Air-standard ramjet, evaluated in the engine frame per kilogram of air.
 // T in K, P in kPa, speed in m/s, h and kinetic energy in kJ/kg.
 // A subscript t denotes the state obtained by stopping the air isentropically.
@@ -10037,7 +10893,7 @@ function ramjet({ mach = 2, heat = 800, recovery = 95 } = {}) {
 return {ramjet};
 })();
 // js/staged.js
-const module86 = (() => {
+const module92 = (() => {
 // Mass routing in a closed staged-combustion cycle. Use rounded formula
 // masses (g/mol) for CH₄ + 2 O₂ → CO₂ + 2 H₂O. One equivalent weighs 80 g.
 // The ideal heat ledger burns just the matched amounts at each stage.
@@ -10085,9 +10941,9 @@ function staged({ variant = "full", crossfeed = 10, feed = 5 } = {}) {
 return {staged};
 })();
 // labs/flow-signals.js
-const module87 = (() => {
-const { ramjet } = module85;
-const { staged } = module86;
+const module93 = (() => {
+const { ramjet } = module91;
+const { staged } = module92;
 
 // Fixed scales across slider settings and views. Take the upper limits
 // from the models at their control extremes. Stroke minima keep the
@@ -10122,9 +10978,9 @@ const outletWidth = fraction => round(2 + 5*fraction);
 return {jetSignals, rocketSignals, outletWidth};
 })();
 // labs/vortex.js
-const module88 = (() => {
+const module94 = (() => {
 const { iso } = module51;
-const { outletWidth } = module87;
+const { outletWidth } = module93;
 // Counterflow Ranque–Hilsch tube. The two helices rotate in the same
 // sense but advance in opposite axial directions. Their pitch, speed
 // and the cone travel illustrate how the streams move.
@@ -10339,7 +11195,7 @@ function vortexStage({ path, t, leg, depth = false }) {
 return {outletThermometer, endView, vortexStage};
 })();
 // labs/separation.js
-const module89 = (() => {
+const module95 = (() => {
 const { noteTable } = module9;
 
 const hot = "var(--accent)", cold = "var(--blue)", ink = "var(--ink)", soft = "var(--soft)";
@@ -10391,7 +11247,7 @@ function separationChart({ path: p }, plot) {
 return {separationChart};
 })();
 // labs/rocket-section.js
-const module90 = (() => {
+const module96 = (() => {
 const { isoPath, isoPlane, isoPoint, isoRing } = module51;
 
 // The two vertical turbopump assemblies sit on opposite sides of the
@@ -10525,9 +11381,9 @@ function rocketSection({full,left,right,t,frac,pipe,row,text,fuel,oxidiser,prebu
 return {rocketSection};
 })();
 // labs/rocket.js
-const module91 = (() => {
-const { rocketSection } = module90;
-const { rocketSignals } = module87;
+const module97 = (() => {
+const { rocketSection } = module96;
+const { rocketSignals } = module93;
 
 // Schematic flow paths. Colours follow the fuel and oxidiser, then the
 // dominant reactant in each rich stream. Motion illustrates direction only.
@@ -10688,8 +11544,8 @@ function rocketStage({ path, leg, t, depth, plot = "routing" }) {
 return {rocketNames, rocketStage};
 })();
 // labs/routing.js
-const module92 = (() => {
-const { rocketNames } = module91;
+const module98 = (() => {
+const { rocketNames } = module97;
 const { noteTable } = module9;
 
 // Colours in the mass diagram track where the mass came from. They
@@ -10774,7 +11630,7 @@ function rocketChart(frame,plot) {
 return {rocketChart};
 })();
 // labs/jet-shell.js
-const module93 = (() => {
+const module99 = (() => {
 const { isoPath, isoRing } = module51;
 
 // Air moves along −y. The section plane passes through the centreline
@@ -10820,10 +11676,10 @@ function inletSpike() {
 return {station, sectionPath, jetShell, inletSpike};
 })();
 // labs/ramjet.js
-const module94 = (() => {
+const module100 = (() => {
 const { iso } = module51;
-const { jetShell, inletSpike, station, sectionPath } = module93;
-const { jetSignals } = module87;
+const { jetShell, inletSpike, station, sectionPath } = module99;
+const { jetSignals } = module93;
 
 // Streak weights compare flight and exit speed in the engine frame.
 // The position marker follows the fluid element used in both charts.
@@ -11060,7 +11916,7 @@ function ramjetChart({ path, gas, t }, plot) {
 return {tracer, ramjetStage, jetReadings, ramjetChart};
 })();
 // js/brayton.js
-const module95 = (() => {
+const module101 = (() => {
 // Combustion and the open gas turbine share a basis of 1 kg of dry inlet
 // air, represented as O₂ + 3.76 N₂. Molar masses in kg/kmol.
 // Standard formation enthalpies in kJ/mol from the NIST Chemistry WebBook
@@ -11130,7 +11986,7 @@ function brayton({ ratio = 10, compressor = 85, turbine = 90,
 return {combustion, brayton};
 })();
 // js/fluid-data.js
-const module96 = (() => {
+const module102 = (() => {
 // Computed by oracle/fluids.py with CoolProp 7.2.0. See THIRD_PARTY_NOTICES.md.
 const water = {
   start: 30, step: 5, over: [5.0,10.0,20.0,30.0,40.0,50.0,60.0,80.0,100.0,120.0,140.0,160.0,180.0,200.0],
@@ -11333,8 +12189,8 @@ const r134a = {
 return {water, r134a};
 })();
 // js/fluids.js
-const module97 = (() => {
-const { water, r134a } = module96;
+const module103 = (() => {
+const { water, r134a } = module102;
 
 // Fixed-mass basis of 1 kg through steady-flow components. T in kelvin,
 // P in kPa, v in m³/kg, h, Q, W in kJ/kg and s in kJ/(kg K).
@@ -11506,7 +12362,7 @@ function refrigeration({ evaporator = -10, condenser = 40, compressor = 80 } = {
 return {rankine, refrigeration};
 })();
 // labs/orbit.js
-const module98 = (() => {
+const module104 = (() => {
 // Orthographic orbit about the Stirling bench. Measure yaw from the
 // positive shaft axis towards the cylinders' x axis. Keep the camera
 // above the bench, facing the exposed cams, clear of edge-on views.
@@ -11550,9 +12406,9 @@ function benchFrame(cam, model, discs, labels) {
 return {orbit, axes, benchFrame};
 })();
 // labs/cams.js
-const module99 = (() => {
-const { camPosition } = module81;
-const { wheelFace } = module66;
+const module105 = (() => {
+const { camPosition } = module87;
+const { wheelFace } = module71;
 
 const ink = "var(--ink)", paper = "var(--paper)";
 const colours = ["var(--accent)", "var(--blue)"];
@@ -11614,8 +12470,8 @@ function camDrive({ gas, path, depth }, cam, hotTravel, coldTravel, yoke, rodSta
 return {stroke, camDrive};
 })();
 // labs/bench.js
-const module100 = (() => {
-const { axes } = module98;
+const module106 = (() => {
+const { axes } = module104;
 const { iso } = module51;
 
 const fmt = n => Number(n.toFixed(2));
@@ -11656,12 +12512,12 @@ function stirlingBench(depth, ox, oy, camera) {
 return {stirlingBench};
 })();
 // labs/stirling.js
-const module101 = (() => {
-const { benchFrame } = module98;
-const { camDrive, stroke } = module99;
-const { stirlingBench } = module100;
+const module107 = (() => {
+const { benchFrame } = module104;
+const { camDrive, stroke } = module105;
+const { stirlingBench } = module106;
 const { room, rpmText } = module8;
-const { heatWidth, matrixCell, reservoirTint } = module67;
+const { heatWidth, matrixCell, reservoirTint } = module73;
 
 // Equal bores stacked on one bench. The volume transfer moves the crowns
 // by equal distances in opposite directions. Neglect duct volume and
@@ -11789,7 +12645,7 @@ function stirlingStage(frame) {
 return {stirlingStage};
 })();
 // labs/plant-response.js
-const module102 = (() => {
+const module108 = (() => {
 // The cycle fixes specific volumes, not absolute dimensions or RPM.
 // Draw equivalent annuli at equal axial speed. Hold the wide end and hub
 // fixed for each machine. Compress steam's very large area range visually.
@@ -11839,9 +12695,9 @@ function outletDial(path, x, y) {
 return {throatRadius, burnerSignals, heatSignal, outletLiquid, outletDial};
 })();
 // labs/plant-depth.js
-const module103 = (() => {
+const module109 = (() => {
 const { iso, isoPath, isoPlane, isoPoint, isoRing } = module51;
-const { burnerSignals, heatSignal, outletDial, throatRadius } = module102;
+const { burnerSignals, heatSignal, outletDial, throatRadius } = module108;
 
 // World-space x and y are the two horizontal pipe runs. The z axis is
 // vertical. Text and hit areas stay in screen coordinates.
@@ -12006,9 +12862,9 @@ function isoPlant(frame, drawing) {
 return {isoPlant};
 })();
 // labs/plant.js
-const module104 = (() => {
-const { isoPlant } = module103;
-const { burnerSignals, heatSignal, outletDial, throatRadius } = module102;
+const module110 = (() => {
+const { isoPlant } = module109;
+const { burnerSignals, heatSignal, outletDial, throatRadius } = module108;
 
 // Schematics of steady flow. The four legs follow a fluid element. Arrows
 // show flow direction, while rotor speed and flame size are illustrative.
@@ -12220,12 +13076,12 @@ function plant({ path, gas, t, leg, params, depth = false }) {
 return {plant};
 })();
 // labs/combustion.js
-const module105 = (() => {
+const module111 = (() => {
 const { noteTable } = module9;
 const { iso, isoRing } = module51;
-const { jetShell, station, sectionPath } = module93;
-const { combustion } = module95;
-const { burnerSignals } = module102;
+const { jetShell, station, sectionPath } = module99;
+const { combustion } = module101;
+const { burnerSignals } = module108;
 
 const text = (x, y, label, size = 18, fill = "var(--ink)", anchor = "middle") =>
   `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" text-anchor="${anchor}">${label}</text>`;
@@ -12319,7 +13175,7 @@ function burnerChart({ path }) {
 return {burner, productsChart, burnerChart};
 })();
 // js/potentials.js
-const module106 = (() => {
+const module112 = (() => {
 // Internal energy, enthalpy, Helmholtz and Gibbs energy of the air, per kilogram.
 // kJ/kg, kPa, m³/kg. Ideal air with fixed heat capacities. Its energy is zero at 0 K and
 // its entropy is zero at 300 K and 100 kPa. F and G depend on that choice.
@@ -12348,12 +13204,12 @@ function textbook({ hot, cold, vMin, vMax, regeneration }) {
 return {potentials, textbook};
 })();
 // labs/process-plot.js
-const module107 = (() => {
+const module113 = (() => {
 // Temperature–entropy, pressure–volume and pressure–enthalpy paths are
 // drawn from the model states. An irreversible path need not satisfy δq = T ds.
 const { cranked } = module0;
-const { textbook } = module106;
-const { smear, quarters } = module79;
+const { textbook } = module112;
+const { smear, quarters } = module85;
 const plots = new WeakMap();
 const left = 84, right = 484, top = 41, base = 258;
 const round = x => Number(x.toFixed(2));
@@ -12490,13 +13346,13 @@ function processPlot({ path, gas, leg, t, whole, trace, stood, overlay, during }
 return {fading, axis, arrow, processPlot};
 })();
 // labs/energy-plot.js
-const module108 = (() => {
+const module114 = (() => {
 // An energy of the air against its entropy, and under it where energy and entropy go.
-const { axis, arrow, fading } = module107;
-const { potentials } = module106;
+const { axis, arrow, fading } = module113;
+const { potentials } = module112;
 const { tabletop } = module0;
 const { noteTable } = module9;
-const { smear, quarters } = module79;
+const { smear, quarters } = module85;
 
 const energies = { f:["Helmholtz","F","Helmholtz energy"], u:["Internal","U","Internal energy"], h:["Enthalpy","H","Enthalpy"], g:["Gibbs","G","Gibbs energy"] };
 const left = 84, right = 484, top = 36, base = 172, kept = new WeakMap();
@@ -12588,36 +13444,36 @@ function energyPlot({ path, gas, leg, t, whole, trace, stood, during, potential:
 return {energies, flows, energyPlot};
 })();
 // labs/systems.js
-const module109 = (() => {
+const module115 = (() => {
 const { choice, range } = module6;
-const { fourStroke } = module65;
-const { fourStrokeStage } = module69;
-const { fourStrokePlot } = module71;
+const { fourStroke } = module70;
+const { fourStrokeStage } = module75;
+const { fourStrokePlot } = module77;
 const { gammaStirling, cranked, tabletop } = module0;
-const { gammaStage } = module75;
+const { gammaStage } = module81;
 const { pancakeStirling, pancakeLimits } = module2;
-const { pancakeStage } = module76;
+const { pancakeStage } = module82;
 const { syringeStirling, syringeLimits } = module3;
-const { syringeStage } = module77;
-const { strokeChart } = module80;
-const { stirlingDrive } = module81;
-const { flywheelChart } = module82;
-const { timeChart, torqueChart, mapChart } = module83;
-const { vortex } = module84;
-const { vortexStage } = module88;
-const { separationChart } = module89;
-const { staged } = module86;
-const { ramjet } = module85;
-const { rocketStage } = module91;
-const { rocketChart } = module92;
-const { ramjetStage, ramjetChart } = module94;
-const { brayton } = module95;
-const { rankine, refrigeration } = module97;
-const { stirlingStage } = module101;
-const { plant } = module104;
-const { burner, burnerChart, productsChart } = module105;
-const { processPlot } = module107;
-const { energyPlot } = module108;
+const { syringeStage } = module83;
+const { strokeChart } = module86;
+const { stirlingDrive } = module87;
+const { flywheelChart } = module88;
+const { timeChart, torqueChart, mapChart } = module89;
+const { vortex } = module90;
+const { vortexStage } = module94;
+const { separationChart } = module95;
+const { staged } = module92;
+const { ramjet } = module91;
+const { rocketStage } = module97;
+const { rocketChart } = module98;
+const { ramjetStage, ramjetChart } = module100;
+const { brayton } = module101;
+const { rankine, refrigeration } = module103;
+const { stirlingStage } = module107;
+const { plant } = module110;
+const { burner, burnerChart, productsChart } = module111;
+const { processPlot } = module113;
+const { energyPlot } = module114;
 
 const control = (label, min, max, step, initial, unit) => range(label, [min,max,step], initial, {unit});
 const fuel = choice("Fuel", [["methane","Methane · CH₄"],["hydrogen","Hydrogen · H₂"]], "methane");
@@ -12768,10 +13624,10 @@ const systems = [
 return {systems};
 })();
 // labs/crank.js
-const module110 = (() => {
-const { mechanism, sliderCrank, runningGear, cylinder } = module68;
+const module116 = (() => {
+const { mechanism, sliderCrank, runningGear, cylinder } = module74;
 const { room, rpmText } = module8;
-const { heatInput, heatWidth } = module67;
+const { heatInput, heatWidth } = module73;
 
 const ink = "var(--ink)", soft = "var(--soft)", warm = "var(--accent)", cool = "var(--blue)";
 const fmt = x => Number(x.toFixed(3));
@@ -12826,7 +13682,7 @@ function crank({ path, gas, t, leg, kind, depth, light, report }) {
 return {crank};
 })();
 // labs/machine.js
-const module111 = (() => {
+const module117 = (() => {
 // The cycle is drawn slowly enough to follow. Advance in proportion to
 // shaft speed during motion, then hold dead centre to show heat transfer.
 function crankTimeline(path) {
@@ -12909,7 +13765,7 @@ const machineGuide = `<h3>A piston, a crank and a flywheel</h3>
 return {crankTimeline, cycleName, machineMath, machineSummary, machineGuide};
 })();
 // labs/models.js
-const module112 = (() => {
+const module118 = (() => {
 const { cranked } = module0;
 const { LiveEngine } = module5;
 const { statistics } = module45;
@@ -12920,12 +13776,10 @@ const { ByHand } = module48;
 const { energyCard } = module56;
 const { energyChart } = module57;
 const { engineCycle } = module58;
-const { contact } = module59;
-const { contactStage } = module62;
-const { contactChart } = module64;
-const { systems } = module109;
-const { crank } = module110;
-const { crankTimeline } = module111;
+const { temperature } = module69;
+const { systems } = module115;
+const { crank } = module116;
+const { crankTimeline } = module117;
 const { chamber, carnotCapacity } = module55;
 const { chart } = module50;
 
@@ -12988,24 +13842,6 @@ const gas = define({
     const at = t => locus(x0 + t * (x1 - x0));
     const path = { kinds: [kind], states: [at(0), at(1)], at };
     return simulation({ path, locus, limits: fixed ? [gasFloor(params, true), hottest] : [8, 36], capacity: 36 });
-  },
-});
-
-const temperature = define({
-  name: "temperature", title: "What is temperature?", tab: "Temperature", system: true, fluid: "Helium and argon",
-  line: "Which way will heat flow? Connect the two sealed gases. The colder gas gains more entropy per joule than the hotter gas loses.",
-  clock: {end:1, pace:()=>1/6, step:.1, unit:"fraction"},
-  pictures: {stage:contactStage, chart:contactChart}, plots:["slope","equilibrium","atoms"],
-  params: {
-    dim,
-    ta: range("Helium · initial temperature", [150,900,5], 600, {unit:"K"}),
-    tb: range("Argon · initial temperature", [150,900,5], 300, {unit:"K"}),
-    na: range("Helium", [.5,4,.1], 1, {unit:"mol"}),
-    nb: range("Argon", [.5,4,.1], 2, {unit:"mol"}),
-  },
-  simulate(params) {
-    const at = f => contact(params,f);
-    return simulation({path:{params, kinds:["contact"], states:[at(0),at(1)], at}});
   },
 });
 
@@ -13095,10 +13931,10 @@ const processLabs = systems.map(spec => define({
 
 const labs = [gas, temperature, first, engine, machine, ...processLabs, ...statistics];
 
-return {gas, temperature, first, engine, machine, labs};
+return {gas, first, engine, machine, labs};
 })();
 // labs/spectrum.js
-const module113 = (() => {
+const module119 = (() => {
 const { blackbodyRGB, peakMicrons, relativeRadiance } = module35;
 const { noteTable } = module9;
 
@@ -13167,17 +14003,17 @@ function spectrumChart({ T }) {
 return {spectrumChart};
 })();
 // labs/space-engines.js
-const module114 = (() => {
+const module120 = (() => {
 const { scene, circle, samples, repeat, room, rpmText, ink, soft, paper, wall, hot, cold, label } = module8;
-const { gammaSpace } = module75;
-const { pancakeSpace } = module76;
-const { syringeSpace } = module77;
-const { sliderCrank, mechanism, topCrown } = module68;
-const { innerRadius } = module66;
-const { chargeTint, heatInput, heatWidth, matrixCell, reservoirTint } = module67;
-const { camPosition } = module81;
-const { detail } = module69;
-const { stroke } = module99;
+const { gammaSpace } = module81;
+const { pancakeSpace } = module82;
+const { syringeSpace } = module83;
+const { sliderCrank, mechanism, topCrown } = module74;
+const { innerRadius } = module71;
+const { chargeTint, heatInput, heatWidth, matrixCell, reservoirTint } = module73;
+const { camPosition } = module87;
+const { detail } = module75;
+const { stroke } = module105;
 
 const turn=2*Math.PI;
 function callout(c,x,title,point) {
@@ -13331,13 +14167,13 @@ function pistonSpace(f,four) {
 return {stirlingSpace, pistonSpace};
 })();
 // labs/space-flow.js
-const module115 = (() => {
+const module121 = (() => {
 const { scene, circle, samples, repeat, ink, soft, paper, wall, hot, cold, add, label } = module8;
-const { jetReadings, tracer } = module94;
-const { endView, outletThermometer } = module88;
-const { station } = module93;
-const { burnerSignals, heatSignal, outletDial, throatRadius } = module102;
-const { jetSignals, rocketSignals, outletWidth } = module87;
+const { jetReadings, tracer } = module100;
+const { endView, outletThermometer } = module94;
+const { station } = module99;
+const { burnerSignals, heatSignal, outletDial, throatRadius } = module108;
+const { jetSignals, rocketSignals, outletWidth } = module93;
 
 // Use the projected positions, including when the camera is behind
 // the apparatus. The text stays horizontal and outside the moving parts.
@@ -13625,14 +14461,13 @@ function vortexSpace(f) {
 return {ductSpace, plantSpace, rocketSpace, vortexSpace};
 })();
 // labs/spatial.js
-const module116 = (() => {
+const module122 = (() => {
 const { scene, circle, ink, soft, paper, wall, hot, cold, label, repeat } = module8;
-const { stirlingSpace, pistonSpace } = module114;
-const { plantSpace, rocketSpace, ductSpace, vortexSpace } = module115;
+const { stirlingSpace, pistonSpace } = module120;
+const { plantSpace, rocketSpace, ductSpace, vortexSpace } = module121;
 const { particleCount, position } = module53;
 const { heightFor, isoHeight, dial, scale, ownDial, ownPort, gasHeat } = module55;
 const { energyBands } = module54;
-const { contactSpace } = module62;
 const { units } = module49;
 
 
@@ -13703,7 +14538,7 @@ function gasSpace(f,movable) {
 
 function spatial(demo,frame,movable=false) {
   const render={
-    temperature:contactSpace, stirling:stirlingSpace, engines:f=>pistonSpace(f,false), "four-stroke":f=>pistonSpace(f,true),
+    stirling:stirlingSpace, engines:f=>pistonSpace(f,false), "four-stroke":f=>pistonSpace(f,true),
     ramjet:f=>ductSpace(f,false),combustion:f=>ductSpace(f,true),
     brayton:plantSpace, rankine:plantSpace, refrigeration:plantSpace,
     vortex:vortexSpace, "staged-combustion":rocketSpace,
@@ -13719,31 +14554,34 @@ function spatial(demo,frame,movable=false) {
 return {spatial};
 })();
 // labs/texcast.js
-const module117 = (() => {
+const module123 = (() => {
 // TeXCast calls svg() in Node for a PDF page and mount() in the live deck.
 // Every mount has its own clock. A slide's time is the lab's path position
 // (one per leg), so reversing a transition reproduces the same picture.
-const { labs, gas, first, engine, machine } = module112;
+const { labs, gas, first, engine, machine } = module118;
 const { Run } = module52;
 const { settle } = module6;
 const { particleProjection, travelHeight } = module55;
-const { particleRGB } = module61;
+const { particleRGB } = module72;
 const { speedChart, correctionChart } = module63;
-const { spectrumChart } = module113;
-const { flywheelChart } = module82;
+const { spectrumChart } = module119;
+const { flywheelChart } = module88;
 const { cameraState, projectionCamera } = module8;
 const { energyColours } = module54;
-const { spatial } = module116;
+const { spatial } = module122;
 
 const off = value => ["off", "false", "0", "no", "flat"].includes(String(value));
 const start = demo => demo === gas ? 1 : demo.steady ? 2 : 0;
 
 function settings(demo, values) {
-  const { time, play, depth, yaw, pitch, picture, plot, theme = "light", ...params } = values;
+  const { time:at, play, depth, yaw, pitch, picture, plot, theme = "light", ...given } = values;
+  let time = at, params = given;
   if (time != null && !Number.isFinite(+time)) throw new RangeError("Expected a finite lab time");
   if (theme !== "dark" && theme !== "light") throw new RangeError("Expected a light or dark theme");
   // TeXCast interpolates numeric keys unless the author sets types={dim=discrete}.
   if (params.dim > 2 && params.dim < 3) params.dim = Math.round(params.dim);
+  // A lab can read a slide from before its clock changed.
+  if (demo.slide) ({ params, time } = demo.slide(params,time == null ? null : +time));
   const name = picture === "chart" || picture === "plot" ? plot ?? demo.plots?.[0] ?? "pv"
     : picture ?? plot ?? "stage";
   const plots = demo.plots ?? (demo === machine ? ["pv", "ts", "flywheel"]
@@ -13788,10 +14626,10 @@ function pictureOf(run, options, seconds) {
   const { demo } = run;
   const { picture } = options;
   if (demo.stats) {
-    const frame = {...run.frame,params:run.params,light:options.theme==="light",plot:picture==="stage" ? options.plot ?? demo.plots[0] : picture};
+    const frame = {...run.frame,params:run.params,light:options.theme==="light",plot:picture==="stage" ? options.plot ?? demo.plots[0] : picture,...(options.camera && demo.solid?.(run.params) && {camera:options.camera})};
     return picture==="stage" ? demo.pictures.stage(frame) : demo.pictures.chart(frame,picture);
   }
-  const depth = options.depth && !(demo.name==="temperature" && run.frame.gas.dim===2);
+  const { depth } = options;
   const frame = { ...run.frame, params:run.params, depth, light:options.theme==="light", camera:projectionCamera(depth,options.camera), plot:options.plot, front: !depth };
   if (picture === "card") return populate(demo.pictures.card({ ...frame, front: true, depth: false }), { ...frame, front: true, depth: false }, seconds);
   if (picture === "energy" && demo === first) return demo.pictures.energy(frame);
@@ -13852,7 +14690,7 @@ function mount(demo, el, values, box, themes) {
     else {
       if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, elapsed));
       else run.advance(elapsed * run.pace);
-      if (run.t >= run.end) run.seek(0);
+      if (run.t >= Math.min(run.end,demo.clock.end ?? Infinity)) run.seek(0);
     }
     render();
     id = requestAnimationFrame(tick);
@@ -13901,7 +14739,7 @@ function components(themes) {
 
 return {components};
 })();
-const components = module117.components({"light":{"ink":"#1b1a21","text":"#35333f","soft":"#5d5a6b","line":"#d4d2dc","paper":"#ffffff","strong":"#000000","edge":"#8b8798","mid":"#a5a1b2","well":"#f3f2f6","panel":"#f3f2f6","code":"#eceaf1","trough":"#d4d2dc","accent":"#ae531b","blue":"#166b9b","grid":"#d4d2dc"},"dark":{"ink":"#f1eff6","text":"#cfccd9","soft":"#a9a6b6","line":"#34323f","paper":"#000000","strong":"#ffffff","edge":"#5d5a6b","mid":"#6d6a7b","well":"#0d0c11","panel":"#131219","code":"#1b1a23","trough":"#2b2935","accent":"#ed9c65","blue":"#67c5ed","grid":"#34323f"}});
+const components = module123.components({"light":{"ink":"#1b1a21","text":"#35333f","soft":"#5d5a6b","line":"#d4d2dc","paper":"#ffffff","strong":"#000000","edge":"#8b8798","mid":"#a5a1b2","well":"#f3f2f6","panel":"#f3f2f6","code":"#eceaf1","trough":"#d4d2dc","accent":"#ae531b","blue":"#166b9b","grid":"#d4d2dc"},"dark":{"ink":"#f1eff6","text":"#cfccd9","soft":"#a9a6b6","line":"#34323f","paper":"#000000","strong":"#ffffff","edge":"#5d5a6b","mid":"#6d6a7b","well":"#0d0c11","panel":"#131219","code":"#1b1a23","trough":"#2b2935","accent":"#ed9c65","blue":"#67c5ed","grid":"#34323f"}});
 function register(deck = globalThis.TeXCast) {
   for (const [name, spec] of Object.entries(components)) deck.component(name, spec);
 }

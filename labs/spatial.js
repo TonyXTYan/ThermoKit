@@ -4,7 +4,6 @@ import { plantSpace, rocketSpace, ductSpace, vortexSpace } from "./space-flow.js
 import { particleCount, position } from "./particles.js";
 import { heightFor, isoHeight, dial, scale, ownDial, ownPort, gasHeat } from "./chamber.js";
 import { energyBands } from "./energy-bands.js";
-import { contactSpace } from "./contact.js";
 import { units } from "./units.js";
 
 
@@ -75,7 +74,7 @@ function gasSpace(f,movable) {
 
 export function spatial(demo,frame,movable=false) {
   const render={
-    temperature:contactSpace, stirling:stirlingSpace, engines:f=>pistonSpace(f,false), "four-stroke":f=>pistonSpace(f,true),
+    stirling:stirlingSpace, engines:f=>pistonSpace(f,false), "four-stroke":f=>pistonSpace(f,true),
     ramjet:f=>ductSpace(f,false),combustion:f=>ductSpace(f,true),
     brayton:plantSpace, rankine:plantSpace, refrigeration:plantSpace,
     vortex:vortexSpace, "staged-combustion":rocketSpace,

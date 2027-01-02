@@ -1,85 +1,99 @@
-import { ink, soft, hot, cold, paper, stroke, label, round, samples } from "./space.js";
-import { pair, small } from "./contact-values.js";
+import { ink, soft, hot, cold, label, stroke, samples } from "./space.js";
+import { axes, noteTable } from "./stat-axes.js";
 import { speedDensity } from "./distributions.js";
-import { entropyAt } from "../js/contact.js";
-import { noteTable } from "./stat-axes.js";
+import { substances, isGas, energy, entropy, temperatureOf, rms } from "../js/bodies.js";
+import { clock } from "../js/heat-flow.js";
 
-const dashed = 'stroke-dasharray="6 5"';
-const curve = (points, colour, width=2.5, attr="") =>
-  stroke("M"+points.map(([x,y])=>round(x)+" "+round(y)).join("L"),colour,width,"none",attr);
-const dot = ([x,y],colour,r=6,outline=paper) =>
-  `<circle cx="${round(x)}" cy="${round(y)}" r="${r}" fill="${colour}" stroke="${outline}" stroke-width="2"/>`;
-const heading = (a,b,left=hot,right=cold) => label(10,23,a,left,19,"start")+label(500,23,b,right,19,"end");
+const dashed = 'stroke-dasharray="6 5"', tone = [hot,cold];
+const sides = f => [f.a,f.b];
+const named = (f, i) => (i ? "B · " : "A · ")+substances[sides(f)[i].key].name;
+const nice = span => { const p = 10**Math.floor(Math.log10(span)); return p*[1,2,2.5,5,10].find(k => p*k>=span-1e-12); };
+const ticks = (lo, hi, step) => { const out = []; for (let k=Math.ceil(lo/step-1e-9);k*step<=hi+1e-9*step;k++) out.push(+(k*step).toPrecision(9)); return out; };
+/** Seconds in the unit that suits a length of time: [name, seconds in it]. */
+export const unitOf = span => span>=7200 ? ["hours",3600] : span>=150 ? ["minutes",60] : ["seconds",1];
+export const hiddenAway = f => f.params?.show==="hidden";
 
-// Keep the same calibrated axes during playback and while dragging sliders.
-function grid(xs,ys,xTitle,yTitle) {
-  const x = u => 70+410*(u-xs[0])/(xs.at(-1)-xs[0]);
-  const y = v => 250-196*(v-ys[0])/(ys.at(-1)-ys[0]);
-  const lines = xs.map(u=>curve([[x(u),54],[x(u),250]],"var(--line)",1)+label(x(u),273,u,soft,16))
-    .concat(ys.map(v=>curve([[70,y(v)],[480,y(v)]],"var(--line)",1)+label(61,y(v),String(v).replace("-","−"),soft,16,"end")));
-  return {x,y, svg:lines.join("") + label(275,305,xTitle)
-    + '<g transform="translate(18 152) rotate(-90)">'+label(0,0,yTitle,ink,17)+'</g>'};
+// Both temperatures against time, and how they go on if nobody touches them.
+function time(f) {
+  const { trace, real, small } = f, from = trace[0].real, rate = f.lapse, end = Math.max(from+clock.end*rate,real+.2*clock.end*rate), [name,unit] = unitOf(end-from);
+  const ahead = small ? [] : f.ahead(end), hidden = hiddenAway(f), keys = [...(hidden ? [] : ["a","b"]),...(small ? [] : ["p"])];
+  const rows = [...trace.filter(s => s.real<=real+1e-9),{ real, a:f.a.T, b:f.b.T, p:f.probe.T }];
+  const all = [...rows.flatMap(s => keys.map(k => s[k])),...ahead.flatMap(r => keys.map(k => r[["real","a","b","p"].indexOf(k)]))].filter(Number.isFinite);
+  let lo = 100*Math.floor((Math.min(...all)-20)/100), hi = 100*Math.ceil((Math.max(...all)+20)/100);
+  if (hi-lo<300) hi = lo+300;
+  const step = nice((end-from)/unit/5), value = hidden ? "Hidden until measured" : f.eq ? `All meet at ${f.eq.toFixed(1)} K` : "Apart";
+  const { x, y, grid, curve, dot } = axes({ x:[from/unit,end/unit], y:[lo,hi], xticks:ticks(from/unit,end/unit,step), yticks:ticks(lo,hi,nice((hi-lo)/4)),
+    xlabel:small ? "Time (box crossings of helium)" : `Time (${name})`, ylabel:"Temperature (K)", title:"Temperature", value:small && f.eq ? `Energy balance ${f.eq.toFixed(0)} K` : value });
+  const colour = { a:hot, b:cold, p:ink }, wide = { a:3, b:3, p:1.8 }, drawn = [...keys].reverse();
+  const since = f.since!==null && f.since>from ? stroke(`M${x(f.since/unit)} 40V258`,soft,1.3,"none",'stroke-dasharray="3 4"')+label(x(f.since/unit)+5,54,"joined",soft,14,"start") : "";
+  const goal = small && f.eq ? stroke(`M79 ${y(f.eq)}H489`,soft,1.3,"none",dashed) : "";
+  return grid+since+goal
+    + drawn.map(k => curve(ahead.map(r => [r[0]/unit,r[["real","a","b","p"].indexOf(k)]]),colour[k],1.7,dashed+' opacity=".7"')).join("")
+    + drawn.map(k => curve(rows.map(s => [s.real/unit,s[k]]),colour[k],wide[k])).join("")
+    + drawn.map(k => dot(real/unit,{ a:f.a.T, b:f.b.T, p:f.probe.T }[k],colour[k],k==="p" ? 4 : 5.5)).join("");
 }
 
-function slopes(s) {
-  const cv = s.ca / s.na;
-  const {x,y,svg} = grid([0,2,4,6,8,10,12],[-10,-5,0,5,10,15],"Energy per mole (kJ/mol)","Δs (J/(mol·K))");
-  const along = t => 300*Math.exp(-10/cv)*(1-t) + (12000/cv)*t;
-  noteTable(() => ({ columns:["point","Temperature (K)","Energy per mole (kJ/mol)","Entropy change (J/(mol K))"], rows:[...samples(144,along).map(T => ["",T]),["A",s.ta],["B",s.tb]].map(([name,T]) => [name,T,cv*T/1000,cv*Math.log(T/300)]) }));
-  const point = T => [x(cv*T/1000), y(cv*Math.log(T/300))];
-  function tangent(T,colour,attr) {
-    const [u,v] = point(T);
-    const slope = (y(1)-y(0))*1000/T/(x(1)-x(0));
-    const line = d => [u+d,v+d*slope];
-    return curve([[u,250],[u,v]],colour,1.4,dashed)
-      +curve([line(-Math.min(68,u-70,(250-v)/-slope)),line(Math.min(68,480-u,(v-54)/-slope))],colour,3,attr);
-  }
-  const [a,b] = pair(1/s.ta,1/s.tb,5);
-  return heading("A   "+a+" K⁻¹","B   "+b+" K⁻¹")
-    +svg+curve(samples(144,t=>point(along(t))),ink)
-    +tangent(s.ta,hot,"")+tangent(s.tb,cold,dashed)
-    +dot(point(s.ta),hot,8)+dot(point(s.tb),cold,5);
-}
-
-function maximum({path,gas:s}) {
-  const {x,y,svg} = grid([0,20,40,60,80,100],[-5,-4,-3,-2,-1,0],"Share of energy in B (%)","s − sₘₐₓ (J/(mol·K))");
-  const [start,end] = path.states, total = start.ua+start.ub;
-  const point = (u,ds) => [x(100*u/total), y((ds-end.ds)/(s.na+s.nb))];
-  const numbers = (name,u,ds) => [name,100*u/total,(ds-end.ds)/(s.na+s.nb)];
-  noteTable(() => ({ columns:["point","Share of energy in B (%)","s - s max (J/(mol K))"], rows:[...samples(400,t => total*(.5-.49999*Math.cos(Math.PI*t))).map(u => numbers("",u,entropyAt(path.params,u-start.ub))),numbers("start",start.ub,0),numbers("now",s.ub,s.ds),numbers("end",end.ub,end.ds)] }));
-  const peak = point(end.ub,end.ds);
-  // A zero-energy endpoint is singular. Clip the tails at the plot floor.
-  const pts = samples(400,t=>{
-    // Cosine spacing resolves the steep ends for unequal amounts.
-    const u = total*(.5-.49999*Math.cos(Math.PI*t));
-    return point(u,entropyAt(path.params,u-start.ub));
+// The entropy of each body against its energy, per mole. One over the temperature is the slope.
+function slope(f) {
+  const same = sides(f).every(b => substances[b.key].kind==="atoms"), d = f.dims, tall = same ? [-15,15] : [-30,30], wide = same ? 14 : 24;
+  const point = (key, T) => [energy(key,T,d)/1000,entropy(key,T,d)-entropy(key,300,d)];
+  const { x, y, grid, curve, dot } = axes({ x:[0,wide], y:tall, xticks:ticks(0,wide,same ? 2 : 4), yticks:ticks(...tall,same ? 5 : 10), xlabel:"Energy per mole (kJ/mol)", ylabel:"Entropy, 0 at 300 K (J/(mol K))",
+    title:"Slope = 1/T", value:`A ${(1000/f.a.T).toFixed(2)} · B ${(1000/f.b.T).toFixed(2)} mK⁻¹` });
+  const Ts = samples(120,u => 60*(1100/60)**u), keys = same ? [f.a.key] : [...new Set(sides(f).map(b => b.key))];
+  const inside = ([u,v]) => u<=wide && v>=tall[0] && v<=tall[1];
+  const lines = keys.map(key => curve(Ts.map(T => point(key,T)).filter(inside),same ? soft : tone[sides(f).findIndex(b => b.key===key)],same ? 2.2 : 1.8));
+  // A tangent of one length on the screen, whatever its slope.
+  const tangents = sides(f).map((b,i) => {
+    const [u,v] = point(b.key,b.T), up = 1000/b.T, sx = x(1)-x(0), sy = y(0)-y(1), long = (i ? 62 : 74)/Math.hypot(sx,up*sy);
+    const ends = [-1,1].map(way => { const most = Math.min(long,way>0 ? wide-u : u,(way>0 ? tall[1]-v : v-tall[0])/up); return [u+way*most,v+way*most*up]; });
+    return stroke(`M${x(u)} ${y(v)}V258`,tone[i],1.3,"none",dashed)+stroke("M"+ends.map(([p,q]) => x(p)+" "+y(q)).join("L"),tone[i],i ? 3 : 5,"none",i ? 'stroke-dasharray="9 5"' : "")+dot(u,v,tone[i],i ? 5 : 7);
   });
-  const low = pts.findIndex(p=>p[1]<=250), high = pts.findLastIndex(p=>p[1]<=250);
-  const floor = (a,b) => [a[0]+(b[0]-a[0])*(250-a[1])/(b[1]-a[1]),250];
-  const visible = [floor(pts[low-1],pts[low]),...pts.slice(low,high+1),floor(pts[high],pts[high+1])];
-  return heading("ΔS = "+small(s.ds)+" J/K","Peak at "+s.eq.toFixed(1)+" K",ink,soft)
-    +svg+curve([peak,[peak[0],250]],soft,1.5,dashed)+curve(visible,soft)
-    +curve(samples(48,f=>point(start.ub+f*s.q,entropyAt(path.params,f*s.q))),hot,4)
-    +dot(point(start.ub,0),paper,5,soft)
-    +dot(peak,cold,10)+dot(point(s.ub,s.ds),hot);
+  noteTable(() => ({ columns:["body","Temperature (K)","Energy per mole (kJ/mol)","Entropy change (J/(mol K))"], rows:[...keys.flatMap(key => Ts.map(T => [substances[key].name,T,...point(key,T)])),...sides(f).map((b,i) => ["AB"[i],b.T,...point(b.key,b.T)])] }));
+  return grid+lines.join("")+tangents.join("");
 }
 
-function atoms(s) {
-  const {x,y,svg} = grid([0,1,2,3,4,5],[0,1,2,3,4,5],"Speed (km/s)","Density (s/km)");
-  const spread = [["A",s.va],["B",s.vb]];
-  noteTable(() => ({ columns:["gas","Speed (km/s)","Density (s/km)"], rows:spread.flatMap(([name,rms]) => samples(220,f => [name,5*f,speedDensity(5*f,rms/1000/Math.sqrt(s.dim),s.dim)])) }));
-  function distribution(rms,colour,attr) {
-    const sigma = rms/1000/Math.sqrt(s.dim);
-    const point = v => [x(v),y(speedDensity(v,sigma,s.dim))];
-    const mark = point(rms/1000);
-    return curve(samples(220,f=>point(5*f)),colour,2.7,attr)
-      +curve([[mark[0],250],mark],colour,1.5,dashed)+dot(mark,colour,5);
-  }
-  return heading("A   "+s.va.toFixed(0)+" m/s","B   "+s.vb.toFixed(0)+" m/s")
-    +svg+distribution(s.va,hot,"")+distribution(s.vb,cold,dashed);
+/** The entropy per mole of both, below its most, when B holds this share of the energy. */
+export function shortfall(f) {
+  const d = f.dims, [a,b] = sides(f), total = a.U+b.U, n = a.n+b.n;
+  const at = (body, U) => { const T = temperatureOf(body.key,U/body.n,d,body.T); return { T, S:body.n*(entropy(body.key,T,d)-entropy(body.key,300,d)) }; };
+  // Most entropy where both have one temperature.
+  let lo = 20, hi = 1500;
+  for (let k=0;k<60;k++) { const T = (lo+hi)/2; if (a.n*energy(a.key,T,d)+b.n*energy(b.key,T,d)<total) lo = T; else hi = T; }
+  const T = (lo+hi)/2, most = [a,b].reduce((s,body) => s+body.n*(entropy(body.key,T,d)-entropy(body.key,300,d)),0);
+  return { T, best:b.n*energy(b.key,T,d)/total, of:share => { const p = at(a,(1-share)*total), q = at(b,share*total); return { s:(p.S+q.S-most)/n, cold:Math.min(p.T,q.T) }; } };
+}
+function split(f) {
+  const { T, best, of } = shortfall(f), total = f.a.U+f.b.U, now = f.b.U/total, began = (f.b.U-f.b.gained)/(total-f.a.gained-f.b.gained), low = -5;
+  const { grid, curve, dot } = axes({ x:[0,100], y:[low,0], xticks:[0,20,40,60,80,100], yticks:[-5,-4,-3,-2,-1,0], xlabel:"Share of the energy in B (%)", ylabel:"Entropy below its most (J/(mol K))",
+    title:"Total entropy", value:`Most at ${T.toFixed(1)} K` });
+  const part = (from, to, n) => samples(n,u => from+(to-from)*u).map(x => [x,of(x)]).filter(([,p]) => p.s>=low && p.cold>40).map(([x,p]) => [100*x,p.s]);
+  const moved = Math.abs(now-began)>1e-4 && of(began).s>=low;
+  return grid+curve([...part(.005,best,70),...part(best,.995,70)],soft,2.2)+stroke(`M${79+410*best} 40V258`,soft,1.3,"none",dashed)
+    + (moved ? curve(part(began,now,30),ink,4)+dot(100*began,of(began).s,"var(--paper)",5).replace('stroke="var(--paper)"',`stroke="${soft}"`) : "")
+    + `<circle cx="${79+410*best}" cy="40" r="9" fill="none" stroke="${ink}" stroke-width="2"/>`+(of(now).s>=low ? dot(100*now,of(now).s,ink,6) : "");
 }
 
-export function contactChart(frame,plot) {
-  const body = plot==="equilibrium" ? maximum(frame) : plot==="atoms" ? atoms(frame.gas) : slopes(frame.gas);
-  return '<g class="contact-chart" stroke-linejoin="round">'+body+'</g>';
+// How fast the atoms or molecules of each gas are.
+function speeds(f) {
+  const d = f.dims, gases = sides(f).map((b,i) => [b,i]).filter(([b]) => isGas(b.key)), least = Math.min(...gases.map(([b]) => Math.min(b.T,b.start)/substances[b.key].mass));
+  const peak = .62/(Math.sqrt(8.314462618*least*1000)/1000), tall = [1,1.5,2,3,4,5,6].find(v => v>=peak*(f.small ? 1.25 : 1)) ?? 6;
+  const { grid, curve, dot, x, y } = axes({ x:[0,5], y:[0,tall], xticks:[0,1,2,3,4,5], yticks:ticks(0,tall,nice(tall/4)), xlabel:"Speed (km/s)", ylabel:"Density (s/km)",
+    title:"Speeds", value:gases.map(([b,i]) => `${"AB"[i]} ${rms(b.key,b.T,d).toFixed(0)} m/s`).join(" · ") });
+  return grid+gases.map(([b,i]) => {
+    const v = rms(b.key,b.T,d)/1000, sigma = v/Math.sqrt(d), density = u => speedDensity(u,sigma,d), seen = b.speeds, all = seen?.reduce((s,n) => s+n,0), wide = seen && 5/seen.length;
+    const bars = all ? Array.from(seen,(n,k) => { const h = Math.min(tall,n/all/wide); return n ? `<rect x="${x(k*wide)}" y="${y(h)}" width="${410/seen.length}" height="${258-y(h)}" fill="${tone[i]}" opacity=".28"/>` : ""; }).join("") : "";
+    return bars+curve(samples(200,u => [5*u,density(5*u)]),tone[i],2.8,i ? dashed : "")+stroke(`M${x(v)} 258V${y(density(v))}`,tone[i],1.4,"none",dashed)+dot(v,density(v),tone[i]);
+  }).join("")+(gases.length<2 ? label(300,80,"The atoms of copper stay in place",soft,16) : "");
 }
+
+const veiled = () => axes({ x:[0,1], y:[0,1], xticks:[], yticks:[], xlabel:"", ylabel:"", title:"Hidden", value:"" }).grid+label(284,140,"This plot would give the temperatures away.",ink,17)+label(284,166,"Measure both first, then show them.",soft,16);
+export const names = { time:"Time", slope:"Slope", equilibrium:"Equilibrium", atoms:"Speeds" };
+export function contactChart(f, plot) {
+  const draw = { time, slope, equilibrium:split, atoms:speeds }[plot] ?? time;
+  return '<g class="contact-chart" stroke-linejoin="round">'+(hiddenAway(f) && plot!=="time" ? veiled() : draw(f))+"</g>";
+}
+export const legends = (f, plot) => {
+  const [a,b] = [0,1].map(i => [named(f,i),tone[i]]), two = isGas(f.b.key) || plot!=="atoms" ? [a,b] : [a], list = isGas(f.a.key) || plot!=="atoms" ? two : two.slice(1);
+  if (hiddenAway(f)) return [["Thermometer",ink]];
+  return plot==="equilibrium" ? [["Now, and the way here",ink],["Any other split",soft]] : plot==="time" && !f.small ? [...list,["Thermometer",ink]] : list;
+};

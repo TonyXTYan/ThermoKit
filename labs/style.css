@@ -91,7 +91,6 @@ main { display:grid; grid-template-columns:minmax(0,1fr) var(--side); align-item
 :is(#dim,#cycles,#brayton-mode,#projection,#drive,#fuels,#phases) button:last-child { border-radius:0 var(--corner) var(--corner) 0 }
 #play,button[aria-pressed="true"] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
 #play { flex:0 0 92px; padding-inline:5px; font-weight:500 }
-.contact #play { flex-basis:100px }
 #previous,#next { padding:0; flex:0 0 36px }
 .slide { position:relative; flex:1; display:flex; align-items:center }
 #time { flex:1; min-width:0 }
@@ -274,11 +273,10 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
   .views button { font-size:13px; min-height:34px; padding-inline:clamp(5px,2vw,12px) }
   .transport .buttons button { padding-inline:8px }
   .instruments { grid-template-columns:1fr }
-  .stage:not(.show-plot) #plot,.show-plot #device,.show-plot:not(.speeds) #motion { display:none }
+  main:not(.contact) .stage:not(.show-plot) #plot,main:not(.contact) .show-plot #device,.show-plot:not(.speeds) #motion { display:none }
   #timeline { flex-wrap:wrap; justify-content:center; gap:4px }
   #loop span { display:none }
   #play { flex-basis:82px; padding-inline:4px }
-  .contact #play { flex-basis:94px }
   main:not(.machine):has(#timeline:not([hidden])) #substitution { min-height:2.4em }
   #leg { width:100%; text-align:center; font-size:13px }
   #legend { gap:3px 9px; font-size:12px }
@@ -416,8 +414,9 @@ dialog input { display:block; width:100%; background:var(--well); border:1px sol
 }
 
 /* Keep each pair of typeset equations on a single line, even on a phone. */
-.contact #equation { width:100%; min-width:0; font-size:clamp(22px,2vw,28px) }
-.contact-tex { display:block; max-width:100%; height:auto }
+/* Every plot of the Temperature lab has its own equation, in a place of one height. */
+.contact #equation { width:100%; min-width:0; height:clamp(56px,5.2vw,76px); display:grid; place-items:center; font-size:clamp(19px,1.8vw,25px) }
+.contact-tex { display:block; max-width:100%; max-height:100%; height:auto }
 article .contact-tex { margin:12px auto; font-size:20px }
 /* Leave room for both heat labels below the cells on short screens. */
 @media(min-width:701px) and (max-width:999px) and (min-height:701px) {
@@ -429,11 +428,17 @@ article .contact-tex { margin:12px auto; font-size:20px }
   :is(.contact,.stats) .instruments { flex:none; grid-template-rows:auto }
   :is(.contact,.stats) :is(#stage,#chart) { flex:none; height:clamp(194px,21vw,240px) }
 }
-#stage:not(.rotating) .thermal-switch { cursor:pointer }
-#scenarios { display:flex; gap:4px; margin-block:4px; flex-wrap:wrap; justify-content:center }
-#scenarios button { font-size:13px; padding-inline:8px }
-@media(max-width:370px), (min-width:1000px) and (max-width:1140px) {
-  #scenarios button { font-size:12px; padding-inline:4px }
+.first { display:contents }
+.contact .first { display:block; position:relative }
+#stat-holds { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; width:min(100%,460px); margin-inline:auto }
+#stat-holds[hidden] { display:none }
+#stat-holds button { min-height:34px; padding-inline:4px; font-size:13px; touch-action:manipulation; user-select:none; -webkit-user-select:none }
+#stat-holds button:nth-child(3) { margin-left:8px }
+#stat-holds button:nth-child(2) { margin-right:8px }
+@media(pointer:coarse) { #stat-holds button { min-height:42px } }
+@media(max-width:700px) {
+  /* Both pictures fit under each other, so a phone shows what the bodies do to the plot. */
+  .contact #chamber-view { display:none }
 }
 
 /* Statistics shares the apparatus, chart and transport with the thermal labs. */
@@ -477,6 +482,8 @@ article .contact-tex { margin:12px auto; font-size:20px }
 @media(max-width:700px) and (min-height:780px) {
   .stats .stage { position:sticky; top:var(--head); min-height:0 }
   .stats #stage,.stats #chart { height:clamp(192px,26svh,248px) }
+  .contact .stage { position:relative; top:0 }
+  .contact :is(#stage,#chart) { height:min(60vw,290px) }
 }
 
 .lattice-grid,.bath-map { cursor:crosshair }

@@ -8,9 +8,7 @@ import { ByHand } from "./by-hand.js";
 import { energyCard } from "./energy-card.js";
 import { energyChart } from "./energy-chart.js";
 import { engineCycle } from "../js/engine.js";
-import { contact } from "../js/contact.js";
-import { contactStage } from "./contact.js";
-import { contactChart } from "./contact-plot.js";
+import { temperature } from "./contact-lab.js";
 import { systems } from "./systems.js";
 import { crank } from "./crank.js";
 import { crankTimeline } from "./machine.js";
@@ -76,24 +74,6 @@ export const gas = define({
     const at = t => locus(x0 + t * (x1 - x0));
     const path = { kinds: [kind], states: [at(0), at(1)], at };
     return simulation({ path, locus, limits: fixed ? [gasFloor(params, true), hottest] : [8, 36], capacity: 36 });
-  },
-});
-
-export const temperature = define({
-  name: "temperature", title: "What is temperature?", tab: "Temperature", system: true, fluid: "Helium and argon",
-  line: "Which way will heat flow? Connect the two sealed gases. The colder gas gains more entropy per joule than the hotter gas loses.",
-  clock: {end:1, pace:()=>1/6, step:.1, unit:"fraction"},
-  pictures: {stage:contactStage, chart:contactChart}, plots:["slope","equilibrium","atoms"],
-  params: {
-    dim,
-    ta: range("Helium · initial temperature", [150,900,5], 600, {unit:"K"}),
-    tb: range("Argon · initial temperature", [150,900,5], 300, {unit:"K"}),
-    na: range("Helium", [.5,4,.1], 1, {unit:"mol"}),
-    nb: range("Argon", [.5,4,.1], 2, {unit:"mol"}),
-  },
-  simulate(params) {
-    const at = f => contact(params,f);
-    return simulation({path:{params, kinds:["contact"], states:[at(0),at(1)], at}});
   },
 });
 

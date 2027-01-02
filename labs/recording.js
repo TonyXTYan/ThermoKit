@@ -130,6 +130,8 @@ function recorder(demo, params, seed) {
     set(settings,keys) {
       if (!sim.set?.(settings,keys)) return false;
       if (["temp","mu","theta"].some(k => keys.includes(k))) restart();
+      // What a visitor changes while the run goes on keeps the past in sight.
+      if (demo.changes?.some(k => keys.includes(k))) touched();
       return true;
     },
     seek(t) {

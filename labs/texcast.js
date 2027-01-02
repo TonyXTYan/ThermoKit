@@ -17,11 +17,14 @@ const off = value => ["off", "false", "0", "no", "flat"].includes(String(value))
 const start = demo => demo === gas ? 1 : demo.steady ? 2 : 0;
 
 function settings(demo, values) {
-  const { time, play, depth, yaw, pitch, picture, plot, theme = "light", ...params } = values;
+  const { time:at, play, depth, yaw, pitch, picture, plot, theme = "light", ...given } = values;
+  let time = at, params = given;
   if (time != null && !Number.isFinite(+time)) throw new RangeError("Expected a finite lab time");
   if (theme !== "dark" && theme !== "light") throw new RangeError("Expected a light or dark theme");
   // TeXCast interpolates numeric keys unless the author sets types={dim=discrete}.
   if (params.dim > 2 && params.dim < 3) params.dim = Math.round(params.dim);
+  // A lab can read a slide from before its clock changed.
+  if (demo.slide) ({ params, time } = demo.slide(params,time == null ? null : +time));
   const name = picture === "chart" || picture === "plot" ? plot ?? demo.plots?.[0] ?? "pv"
     : picture ?? plot ?? "stage";
   const plots = demo.plots ?? (demo === machine ? ["pv", "ts", "flywheel"]
@@ -66,10 +69,10 @@ function pictureOf(run, options, seconds) {
   const { demo } = run;
   const { picture } = options;
   if (demo.stats) {
-    const frame = {...run.frame,params:run.params,light:options.theme==="light",plot:picture==="stage" ? options.plot ?? demo.plots[0] : picture};
+    const frame = {...run.frame,params:run.params,light:options.theme==="light",plot:picture==="stage" ? options.plot ?? demo.plots[0] : picture,...(options.camera && demo.solid?.(run.params) && {camera:options.camera})};
     return picture==="stage" ? demo.pictures.stage(frame) : demo.pictures.chart(frame,picture);
   }
-  const depth = options.depth && !(demo.name==="temperature" && run.frame.gas.dim===2);
+  const { depth } = options;
   const frame = { ...run.frame, params:run.params, depth, light:options.theme==="light", camera:projectionCamera(depth,options.camera), plot:options.plot, front: !depth };
   if (picture === "card") return populate(demo.pictures.card({ ...frame, front: true, depth: false }), { ...frame, front: true, depth: false }, seconds);
   if (picture === "energy" && demo === first) return demo.pictures.energy(frame);
@@ -130,7 +133,7 @@ function mount(demo, el, values, box, themes) {
     else {
       if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, elapsed));
       else run.advance(elapsed * run.pace);
-      if (run.t >= run.end) run.seek(0);
+      if (run.t >= Math.min(run.end,demo.clock.end ?? Infinity)) run.seek(0);
     }
     render();
     id = requestAnimationFrame(tick);

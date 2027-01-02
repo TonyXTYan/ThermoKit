@@ -2,6 +2,7 @@ import { equations } from "./stat-tex.js";
 import { cloud } from "./cloud.js";
 import { buttonsOf, press, onPick } from "./ui/choices.js";
 import { sliderRow, numberRow } from "./ui/settings.js";
+import { repeatWhileHeld } from "./ui/hold.js";
 
 const $ = selector => document.querySelector(selector);
 
@@ -29,7 +30,7 @@ export function statViews(demo, select, change) {
   for (const [name,params] of demo.presets ?? []) {
     const button = document.createElement("button");
     button.textContent = name;
-    button.onclick = () => change(params);
+    button.onclick = () => change({...params,...demo.presetAlso});
     presets.append(button);
   }
 }
@@ -38,12 +39,13 @@ export function statControls(demo,change) {
   const controls = $("#controls");
   controls.innerHTML = Object.entries(demo.params).map(([key,spec]) => {
     const id = "stat-"+key;
-    if (spec.options) return `<div class="control"><span id="${id}-label">${spec.label}</span>
+    const help = demo.helps ? key : "";
+    if (spec.options) return `<div class="control"${help ? ` data-help="${help}"` : ""}><span id="${id}-label">${spec.label}</span>
       <div class="stat-options" id="${id}" role="group" aria-labelledby="${id}-label">${buttonsOf(spec.options)}</div></div>`;
     const note = spec.hint ? `<small id="${id}-hint"></small>` : "";
     // A range over many powers of ten: an exact number, and a slider on a log scale.
-    if (spec.log) return numberRow({ id, label:spec.label, step:spec.step, most:1000, scale:spec.label+", log scale", note });
-    return sliderRow({ id, label:spec.label, min:spec.min, max:spec.max, step:spec.step, data:` data-stat="${key}"`, note });
+    if (spec.log) return numberRow({ id, label:spec.label, step:spec.step, most:1000, scale:spec.label+", log scale", note, help });
+    return sliderRow({ id, label:spec.label, min:spec.min, max:spec.max, step:spec.step, data:` data-stat="${key}"`, note, help });
   }).join("");
   for (const [key,spec] of Object.entries(demo.params)) if (spec.log) bindLog(key,spec,change);
   for (const row of controls.querySelectorAll(".stat-options")) onPick(row,value => change({[row.id.slice(5)]:value}));
@@ -113,7 +115,7 @@ export function statActions(list,act) {
 
 export function statRender(run,plot,showMath,updateValues,camera) {
   const {demo} = run;
-  const frame = {...run.frame,params:run.params,plot,light:$("#stage").dataset.theme==="light",canvas:!!demo.pictures.cloud,camera};
+  const frame = {...run.frame,params:run.params,plot,light:$("#stage").dataset.theme==="light",canvas:!!demo.pictures.cloud,camera,hands,held};
   const info = demo.info(frame,plot);
   const stage = $("#stage"), chart = $("#chart");
   stage.innerHTML = demo.pictures.stage(frame);
@@ -123,7 +125,7 @@ export function statRender(run,plot,showMath,updateValues,camera) {
   stage.removeAttribute("aria-describedby");
   chart.innerHTML = demo.pictures.chart(frame,plot);
   chart.setAttribute("aria-label",demo.title+" · "+demo.plotLabels[demo.plots.indexOf(plot)]);
-  showMath($("#equation"),equations[demo.name]);
+  showMath($("#equation"),info.equation ?? equations[demo.name]);
   showMath($("#substitution"),info.substitution);
   updateValues($("#readings"),info.variables.map(([symbol,label,value])=>[symbol,label,String(value),""]));
   $("#legend").innerHTML = info.legend.map(([label,colour])=>
@@ -149,7 +151,7 @@ export function statRender(run,plot,showMath,updateValues,camera) {
   // Occupation and level experiments include one preparation at t = 0.
   const shift = demo.clock.unit==="batches" ? 1 : 0;
   const count = cursor+shift;
-  const singular = {batches:"batch",sweeps:"sweep",attempts:"attempt",crossings:"crossing"};
+  const singular = {batches:"batch",sweeps:"sweep",attempts:"attempt",crossings:"crossing",seconds:"second"};
   const unit = count===1 ? singular[demo.clock.unit] ?? demo.clock.unit : demo.clock.unit;
   const range = (start+shift)+"–"+(head+shift);
   $("#record-range").textContent = "Recorded "+range;
@@ -188,4 +190,64 @@ export function bindInspection(svg, current, change) {
   });
   svg.addEventListener("pointermove",update);
   svg.addEventListener("lostpointercapture",()=>{drag=undefined;});
+}
+
+// What a hand does to the picture: for each side 1 while it is heated and -1 while it is
+// cooled, and where the thing is that is carried.
+let hands = [0,0], held;
+/** Buttons that add or take a little each time, for as long as they are held: [id, name, change]. */
+export function statHolds(act, redraw) {
+  let timer = 0;
+  return function show(list) {
+    const row = $("#stat-holds");
+    row.hidden = !list.length;
+    hands = [0,0];
+    row.replaceChildren(...list.map(([id,name,change]) => {
+      const button = document.createElement("button");
+      Object.assign(button,{ id:"hold-"+id, type:"button", textContent:name, title:"Tap, or hold to go on" });
+      button.dataset.way = change.by>0 ? "in" : "out";
+      repeatWhileHeld(button,() => () => {
+        hands = [0,0];
+        hands[change.side] = Math.sign(change.by);
+        act(change);
+        redraw();
+        clearTimeout(timer);
+        timer = setTimeout(() => { hands = [0,0]; redraw(); },450);
+      });
+      return button;
+    }));
+  };
+}
+/** Parts of the picture that answer to a press, or can be carried: `demo.grab` gives what each sets. */
+export function bindGrabs(svg, current, change, redraw) {
+  let drag;
+  const point = e => { const p = new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [p.x,p.y]; };
+  const part = e => Object.keys(current().demo?.grab ?? {}).find(name => e.target.closest?.(name));
+  svg.addEventListener("pointerdown",event => {
+    const name = part(event);
+    if (!name || !event.isPrimary || event.button!==0) return;
+    event.stopImmediatePropagation();
+    svg.setPointerCapture(event.pointerId);
+    drag = { name, id:event.pointerId, demo:current().demo, x:event.clientX, y:event.clientY, carried:current().demo.grab[name].length===2 };
+  },true);
+  svg.addEventListener("pointermove",event => {
+    if (drag?.id!==event.pointerId || !drag.carried) return;
+    event.stopImmediatePropagation();
+    held = point(event);
+    redraw();
+  },true);
+  function end(event, done) {
+    if (drag?.id!==event.pointerId) return;
+    event.stopImmediatePropagation();
+    const { name, demo, carried, x, y } = drag, at = held, still = Math.hypot(event.clientX-x,event.clientY-y)<12;
+    drag = held = undefined;
+    const now = current();
+    if (!done || now.demo!==demo || (carried ? !at : !still)) return redraw();
+    change(carried ? demo.grab[name](...at) : demo.grab[name](now.params));
+    redraw();
+  }
+  svg.addEventListener("pointerup",event => end(event,true),true);
+  svg.addEventListener("pointercancel",event => end(event,false),true);
+  // A finger that starts on one of them does not scroll the page.
+  svg.addEventListener("touchstart",event => { if (event.touches.length===1 && part(event)) event.preventDefault(); },{ passive:false });
 }
