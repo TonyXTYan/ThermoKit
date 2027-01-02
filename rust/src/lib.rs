@@ -128,6 +128,7 @@ pub fn evaluate(id: u32, p: [f64; 7]) -> Output {
             driven_engine::opening(drive, given)
         }
         33 => gas::by_hand(a, b, c, d, dim(e)?, f, g),
+        34 => cycles::race(a, b, c, d, e),
         _ => Err("unknown model id"),
     }
 }

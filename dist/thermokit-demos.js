@@ -10647,12 +10647,13 @@ function sweep({ path, kept }) {
 }
 
 // The setting of each engine that trades efficiency against size.
+const left = { diesel:-4, otto:12 };
 const dials = { stirling:["regenerator",0,100], otto:["compression",4,20], diesel:["squeeze",12,24], brayton:["pressure",2,40], rankine:["boiler",160,300] };
 function size({ path, kept }) {
   const at = path.settings, most = 1500, { x, y, svg } = axes([0,most],[0,300,600,900,1200,1500],[0,90],[0,15,30,45,60,75,90],"Work from each kilogram of air or steam (kJ)","Efficiency (%)");
   const place = it => [x(Math.min(most,it.w)),y(100*it.efficiency)], run = (id,settings) => { const [key,a,b] = dials[id]; return Array.from({ length:61 },(_,i) => entrant(id,{ ...settings, [key]:a+(b-a)*i/60 })).filter(it => it.runs).map(place); };
   noteTable(() => ({ columns:["engine","Work per kilogram (kJ)","Efficiency (%)","Air or steam for 1000 J of heat (g)"], rows:path.entrants.map(it => [engineNames[it.id],it.runs ? it.w : 0,100*it.efficiency,it.runs ? it.mass : ""]) }));
-  const names = path.entrants.filter(it => it.runs).map(it => { const [u,v] = place(it), on = it.id===at.pick; return dot(u,v,on)+text(u+10,v-8,engineNames[it.id],on ? warm : soft,14,"start",`font-weight="${on ? 650 : 400}" stroke="var(--paper)" stroke-width="4" paint-order="stroke"`); }).join("");
+  const names = path.entrants.filter(it => it.runs).map(it => { const [u,v] = place(it), on = it.id===at.pick; return dot(u,v,on)+text(left[it.id] ? u-10 : u+10,v+(left[it.id] ?? -8),engineNames[it.id],on ? warm : soft,14,left[it.id] ? "end" : "start",`font-weight="${on ? 650 : 400}" stroke="var(--paper)" stroke-width="4" paint-order="stroke"`); }).join("");
   const mine = path.entrants.find(it => it.id===at.pick);
   return `${svg}${line([[62,y(100*path.limit)],[482,y(100*path.limit)]],ink,2,dashes)}${text(480,y(100*path.limit)-8,"Carnot limit",ink,15,"end")}
     ${kept ? `<g class="kept-curve">${line(run(at.pick,kept.settings),ink,1.8,'stroke-dasharray="3 4"')}</g>` : ""}${path.entrants.map(it => line(run(it.id,at),it.id===at.pick ? warm : soft,it.id===at.pick ? 3.2 : 1.6)).join("")}${names}
@@ -12404,7 +12405,7 @@ const shapes = {
   brayton:(s, x) => s.turned({ at:[x,0,floor+24], axis:0, outer:[[-32,0],[-32,20],[-8,11],[8,11],[32,21],[32,0]] })+s.turned({ at:[x-8,0,floor+24], axis:0, outer:[[0,11],[0,13],[16,13],[16,11]], tint:[hot,.5] }),
   rankine:(s, x) => s.turned({ at:[x-20,0,floor+30], axis:2, outer:[[0,0],[0,4],[24,4],[24,0]] })+s.turned({ at:[x-32,0,floor+20], axis:0, outer:[[0,0],[0,15],[36,15],[36,0]], tint:[hot,.3] })+s.turned({ at:[x+6,0,floor+20], axis:0, outer:[[0,0],[0,7],[26,18],[26,0]] }),
 };
-const finned = (s, x, r, h) => s.turned({ at:[x,0,floor], axis:2, outer:[[0,0],[0,r+4],[8,r+4],[8,r],...[0,1,2,3].flatMap(i => { const z = 8+(h-8)*(i+.45)/4; return [[z,r],[z,r+4],[z+2.5,r+4],[z+2.5,r]]; }),[h,r],[h,r+2],[h+8,r+2],[h+8,0]] });
+const finned = (s, x, r, h) => s.turned({ at:[x,0,floor], axis:2, outer:[[0,0],[0,r+4],[8,r+4],[8,r],...[0,1].flatMap(i => { const z = 8+(h-8)*(i+.6)/2.2; return [[z,r],[z,r+4],[z+4,r+4],[z+4,r]]; }),[h,r],[h,r+2],[h+8,r+2],[h+8,0]], width:1 });
 
 function raceSpace(f) {
   const { path, gas:g } = f, c = scene(f.camera,[0,0,20],900,14), s = solid(c);

@@ -17,7 +17,7 @@ const shapes = {
   brayton:(s, x) => s.turned({ at:[x,0,floor+24], axis:0, outer:[[-32,0],[-32,20],[-8,11],[8,11],[32,21],[32,0]] })+s.turned({ at:[x-8,0,floor+24], axis:0, outer:[[0,11],[0,13],[16,13],[16,11]], tint:[hot,.5] }),
   rankine:(s, x) => s.turned({ at:[x-20,0,floor+30], axis:2, outer:[[0,0],[0,4],[24,4],[24,0]] })+s.turned({ at:[x-32,0,floor+20], axis:0, outer:[[0,0],[0,15],[36,15],[36,0]], tint:[hot,.3] })+s.turned({ at:[x+6,0,floor+20], axis:0, outer:[[0,0],[0,7],[26,18],[26,0]] }),
 };
-const finned = (s, x, r, h) => s.turned({ at:[x,0,floor], axis:2, outer:[[0,0],[0,r+4],[8,r+4],[8,r],...[0,1,2,3].flatMap(i => { const z = 8+(h-8)*(i+.45)/4; return [[z,r],[z,r+4],[z+2.5,r+4],[z+2.5,r]]; }),[h,r],[h,r+2],[h+8,r+2],[h+8,0]] });
+const finned = (s, x, r, h) => s.turned({ at:[x,0,floor], axis:2, outer:[[0,0],[0,r+4],[8,r+4],[8,r],...[0,1].flatMap(i => { const z = 8+(h-8)*(i+.6)/2.2; return [[z,r],[z,r+4],[z+4,r+4],[z+4,r]]; }),[h,r],[h,r+2],[h+8,r+2],[h+8,0]], width:1 });
 
 export function raceSpace(f) {
   const { path, gas:g } = f, c = scene(f.camera,[0,0,20],900,14), s = solid(c);

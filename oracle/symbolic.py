@@ -704,6 +704,25 @@ def finite_ensembles():
     check("bosons", "two-boson variance", variance.subs(z,1)-s.Rational(1,4))
 
 
+def race():
+    # Compression by the ideal adiabat multiplies the absolute temperature by u.
+    H, C, u, rho, k, q, w, l = s.symbols("H C u rho k Q W l", positive=True)
+    limit = 1-C/H
+    check("race", "work below the limit", C*((q-w)/C-q/H) - (q*limit-w))
+    check("race", "Otto and Brayton efficiency", 1-(H/u-C)/(H-C*u) - (1-1/u))
+    check("race", "distance to the limit", limit-(1-1/u) - (H-C*u)/(H*u))
+    check("race", "Stirling with a perfect regenerator", (H*l-C*l)/(H*l) - limit)
+    # The Diesel engine heats at constant pressure from rho = 1 to rho, and its exhaust is
+    # rho^gamma times as hot as its intake.
+    ratio = s.Symbol("r", positive=True)
+    check("race", "Diesel exhaust", rho*C*ratio**k*(rho/ratio)**k - C*rho**(k+1))
+    # Losses: dividing the work of compression by e and multiplying that of expansion
+    # by e leaves the first law as it was.
+    e = s.Symbol("e", positive=True)
+    squeezed, end = C+C*(u-1)/e, H-e*H*(1-1/u)
+    check("race", "work with losses", (H-squeezed)-(end-C) - (e*H*(1-1/u)-C*(u-1)/e))
+
+
 def main():
     counts.clear()
     gas_equations()
@@ -719,6 +738,7 @@ def main():
     lost_work()
     real_fluids()
     vortex()
+    race()
     statistical_mechanics()
     finite_lattice()
     finite_ensembles()

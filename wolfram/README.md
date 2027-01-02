@@ -6,7 +6,7 @@ overlap. For example, `LabResult` uses 7 for the Brayton cycle and
 
 | Calculation | Package | Function |
 |---|---|---|
-| Gallery IDs 1–32 | [Models.wl](Models.wl) | `LabResult` |
+| Gallery IDs 1–34 | [Models.wl](Models.wl) | `LabResult` |
 | Batch selectors 1–14 | [QuantumGR.wl](QuantumGR.wl) | `QGRResult` |
 | Batch selectors 15–31 | [ThermalFields.wl](ThermalFields.wl) | `ThermalFieldResult` |
 
