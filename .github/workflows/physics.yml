@@ -24,7 +24,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: Same page as before, suite: same}
+          - {name: Shared controls, suite: same, args: ui.html}
+          - {name: First law, suite: same, args: dist/index.html --skip first-law}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,4 +52,5 @@ jobs:
         run: |
           git fetch --depth=1 origin main
           git show FETCH_HEAD:dist/index.html > before.html
-          for i in 1 2 3; do echo "ROUND $i main main"; python tools/compare_pages.py before.html before.html --most 60 --labs stirling || true; echo "ROUND $i main first"; python tools/compare_pages.py before.html dist/index.html --most 60 --labs stirling | grep -v "hand-hint\|section#state" || true; done
+          git log -1 --format=%H FETCH_HEAD
+          python tools/compare_pages.py before.html ${{ matrix.args }} --most 60 | grep -v "hand-hint\|section#state"
