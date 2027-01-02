@@ -13682,7 +13682,7 @@ function hintOf(it) {
   const list = balanceOf(it.params), low = list.find(b => !b.steady);
   if (it.burnt || it.boosting || it.seconds<1.5 || stateOf(it)==="faster" || stateOf(it)==="steady") return "";
   if (!list.length) return "It cannot hold any speed like this. Try more heat or less drag.";
-  return low && it.mach<low.mach ? `Hold this until Mach ${(low.mach+.05).toFixed(1)}` : "";
+  return low && it.mach<low.mach ? `Hold this until Mach ${(low.mach+.05).toFixed(1)}${it.lit ? "" : ", then light the flame"}` : "";
 }
 
 // Thrust against drag under the picture: two arrows that pull from one point.
