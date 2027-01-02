@@ -117,3 +117,9 @@ test("every engine lab draws each energy and its lost work, everywhere and at ra
   assert.equal(readings[2][2],"650.0");
   for (const which of Object.keys(energies)) assert.ok(energyQuestion(which));
 });
+
+test("a turbine that lives on its shaft counts the shaft as what goes in", () => {
+  const run = open("brayton",{ mode:"run", begin:"running", throttle:0, load:100 }), it = lostWork(run.frame.path);
+  assert.ok(run.frame.path.W<0);
+  assert.equal(it.given[0],"Shaft"); assert.equal(it.got[1],0);
+});

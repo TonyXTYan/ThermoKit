@@ -11123,19 +11123,21 @@ function powersOf(p) {
 function powerChart({ going:it }) {
   const list = powersOf(it.params), known = list.filter(r => r.gives!==null), most = nice(1.04*Math.max(1,...known.flatMap(r => [r.gives,r.all]))), x = n => left+(edge-left)*n/1.3, y = P => 254-208*Math.max(0,Math.min(1.02,P/most));
   const meet = balanceOf(it.params), at = b => steady(it.it,b.n,it.params.throttle/100*it.it.feed,it.params.fuel,it.params.opening/100), top3 = meet.findLast(b => b.steady), holes = list.filter(r => r.gives===null);
+  // No steady power exists where the compressor surges, so the lines break off there.
+  const stretches = list.reduce((rows,r,i) => { if (r.gives===null) return rows; if (!i || list[i-1].gives===null) rows.push([]); rows.at(-1).push(r); return rows; },[]).filter(row => row.length>1);
   return `<g class="turbine-power">${head(top3 ? `Settles at ${percent(top3.n,0)}` : "No speed to hold",`Now ${percent(it.n,0)}`)}
     ${holes.length ? `<rect class="surges" x="${fmt(x(holes[0].n-.01))}" y="46" width="${fmt(x(holes.at(-1).n+.01)-x(holes[0].n-.01))}" height="208" fill="${hot}" opacity=".16"/>${x(holes.at(-1).n)-x(holes[0].n)>50 ? text((x(holes[0].n)+x(holes.at(-1).n))/2,66,"Surges","middle",`font-size="15" fill="${hot}" font-weight="600"`) : ""}` : ""}
     <g stroke="${grid}">${[0,.2,.4,.6,.8,1,1.2].map(n => `<path d="M${fmt(x(n))} 46V254"/>`).join("")}${[0,.25,.5,.75,1].map(k => `<path d="M${left} ${254-208*k}H${edge}"/>`).join("")}</g>
     <g font-size="16" fill="currentColor">${[0,20,40,60,80,100,120].map(n => text(x(n/100),275,n)).join("")}${[0,.25,.5,.75,1].map(k => text(left-8,254-208*k+5,Number((most*k).toPrecision(3)),"end")).join("")}</g>
     <g font-size="17" fill="${ink}">${text((left+edge)/2,302,"Shaft speed (%)")}<g transform="translate(17 150) rotate(-90)">${text(0,0,"Power (MW)")}</g></g>
-    ${line(known.map(r => [x(r.n),y(r.compressor)]),soft,"compressor-curve",'style="stroke-width:1.8"')}${line(known.map(r => [x(r.n),y(r.all)]),cool,"taken-curve",'stroke-dasharray="8 5"')}${line(known.map(r => [x(r.n),y(r.gives)]),hot,"given-curve")}
+    ${stretches.map(row => line(row.map(r => [x(r.n),y(r.compressor)]),soft,"compressor-curve",'style="stroke-width:1.8"')+line(row.map(r => [x(r.n),y(r.all)]),cool,"taken-curve",'stroke-dasharray="8 5"')+line(row.map(r => [x(r.n),y(r.gives)]),hot,"given-curve")).join("")}
     ${meet.map(b => { const s = at(b); return s ? ring(b,x(b.n),y(s.gives/1e6)) : ""; }).join("")}
     <path d="M${fmt(x(Math.min(1.3,it.n)))} 46V254" stroke="${ink}" stroke-width="1.5" stroke-dasharray="4 4" opacity=".7"/>${dot(x(Math.min(1.3,it.n)),y((it.now.takes+taken(it))/1e6),cool)}${dot(x(Math.min(1.3,it.n)),y(it.now.gives/1e6),hot)}</g>`;
 }
 const turbineCharts = { history:historyChart, flowmap:compressorChart, power:powerChart };
 const titles = { history:"Shaft speed, gas temperature and blade temperature against time", flowmap:"Compressor map: pressure ratio against air flow, with the surge line and the running point", power:"Turbine power and the power taken against shaft speed" };
 const legends = {
-  history:[["","Speed and gas"],["cold","Blades"]], flowmap:[["","Last 4 seconds"],["boundary","Surge line"]], power:[["","Turbine"],["cold","Compressor and load"],["dot","Settles"]],
+  history:[["","Speed and gas"],["cold","Blades"]], flowmap:[["","Last 4 seconds"],["boundary","Surge line"]], power:[["","Turbine"],["grey","Compressor"],["alternate","Compressor and load"],["dot","Settles"]],
 };
 function table(plot, it) {
   if (plot==="history") return { columns:["time (s)","speed (%)","gas (K)","blades (K)","load (W)","air flow (kg/s)","pressure ratio"], rows:it.history.map(([s,n,...more]) => [s,100*n,...more]) };
@@ -12660,7 +12662,8 @@ const able = (T, T0, s) => cp*(T-T0)-T0*s;
 
 function gasTurbine({ states:[a,b,c,d], heat, W }) {
   const T0 = a.T, made = (x,y) => T0*(y.s-x.s);
-  return { T0, unit:"kJ/kg", given:["Fuel",heat], got:["Work",W],
+  // A turbine that slows down, or surges, lives on the shaft.
+  return { T0, unit:"kJ/kg", given:W<0 ? [heat>0 ? "Fuel and shaft" : "Shaft",heat-W] : ["Fuel",heat], got:["Work",Math.max(0,W)],
     parts:[part("Compressor",made(a,b)),part("Burner",made(b,c)),part("Turbine",made(c,d)),part("Exhaust",able(d.T,T0,d.s-a.s))] };
 }
 function jet({ states:[flight,,slow,burnt,exit], heat, thrust }) {
