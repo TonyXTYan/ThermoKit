@@ -84,6 +84,10 @@ test("a link carries the kept run, and the words name what has changed", () => {
     assert.doesNotMatch(JSON.stringify(it),/NaN|undefined/);
     assert.ok(compared(lab(name),name,kept,run.params,run.frame.path).same);
   }
+  // The turbine and its burner can share one path.
+  const turbine = open("brayton"), { path } = turbine.frame;
+  assert.equal(comesTo("brayton",path,turbine.params).name,"Efficiency");
+  assert.equal(comesTo("combustion",path,turbine.params).name,"Outlet");
   assert.equal(keptFrom("nonsense,__proto__:1,x:",lab("engines")),null);
   assert.deepEqual(keptFrom("compression:12,cycle:steam,heat:abc",lab("engines")),{ compression:12 });
 });

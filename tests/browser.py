@@ -1211,6 +1211,15 @@ with sync_playwright() as playwright:
     page.keyboard.press("Escape")
     page.click("#keep-curve")
     assert not page.locator("#chart .kept-curve").count()
+    # A 2D curve has other units, so it does not stay when a link opens the 3D lab.
+    page.goto(address + "#carnot?plot=pv&dim=2&play=off&t=1.4")
+    page.click("#keep-curve")
+    assert page.locator("#chart .kept-curve").count() == 1
+    page.goto(address + "#carnot?plot=pv&dim=3&play=off&t=1.4")
+    page.wait_for_function("document.querySelector('#plot-view').textContent === 'P–V'")
+    assert not page.locator("#chart .kept-curve").count()
+    select_lab(page, "entropy")
+    assert page.is_hidden("#keep-choice")
     page.goto(address + "#staged-combustion?plot=potential&play=off&t=1.4")
     page.wait_for_selector("#chart .process-marker", state="attached")
     assert page.is_hidden("#lost-view") and page.is_hidden("#switch")

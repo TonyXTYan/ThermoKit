@@ -3,7 +3,7 @@
 import { knock } from "../js/knock.js";
 import { engineNames } from "../js/race.js";
 
-const pct = x => (100*x).toFixed(1).replace("-","−")+"%", num = (x,digits = 1) => x.toFixed(digits).replace("-","−"), known = new WeakMap();
+const pct = x => (100*x).toFixed(1).replace("-","−")+"%", num = (x,digits = 1) => x.toFixed(digits).replace("-","−"), known = {};
 const rules = {
   race:path => { const it = path.entrants.find(({ id }) => id===path.settings.pick), runs = path.entrants.filter(({ runs }) => runs), all = path.entrants.map(({ efficiency }) => efficiency);
     return { name:`Efficiency of ${engineNames[it.id]}`, value:it.efficiency, text:it.runs ? pct(it.efficiency) : "stalled", best:path.best.id, closest:Math.min(...runs.filter(({ id }) => id!=="stirling").map(({ efficiency }) => path.limit-efficiency)), spread:Math.max(...all)-Math.min(...all), running:runs.length, mass:Math.max(...path.entrants.map(({ mass }) => mass)) }; },
@@ -19,8 +19,9 @@ const rules = {
   refrigeration:(path,p) => { const warm = p.task==="heating", cop = path.cop+(warm ? 1 : 0); return { name:warm ? "Heating COP" : "Cooling COP", value:cop, text:num(cop,2), warm, evaporator:p.evaporator, condenser:p.condenser }; },
   vortex:path => ({ name:"Cooling", value:path.cooling, text:num(path.cooling)+" kJ/kg", cold:path.cold, hot:path.hot, cooling:path.cooling }),
 };
-export const hasOutcome = lab => Object.hasOwn(rules,lab);
 export function comesTo(lab, path, params) {
-  if (!known.has(path)) known.set(path,rules[lab](path,params));
-  return known.get(path);
+  // The turbine and its burner share a path, and come to different things.
+  const seen = known[lab] ??= new WeakMap();
+  if (!seen.has(path)) seen.set(path,rules[lab](path,params));
+  return seen.get(path);
 }
