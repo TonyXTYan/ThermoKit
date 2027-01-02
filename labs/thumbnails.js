@@ -9,7 +9,7 @@ export const frames = {
   rankine:{time:1.5}, refrigeration:{time:2.5}, vortex:{time:1.5},
   entropy:{time:25}, mixing:{compute:"js",time:1.1}, boltzmann:{time:15}, brownian:{time:2,zoom:"3"},
   ising:{compute:"cpu",time:24}, lattice:{compute:"cpu",time:40}, quantum:{time:50},
-  radiation:{picture:"chart"}, phases:{volume:2.6}, bosons:{time:8},
+  radiation:{picture:"chart"}, phases:{volume:2.6}, bosons:{time:8}, rubber:{stretch:4,time:3},
 };
 // Centre the apparatus after removing the side readings and captions.
 export const crop = {

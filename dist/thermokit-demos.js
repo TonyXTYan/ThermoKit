@@ -6351,8 +6351,738 @@ const bosonsLab = define({
 
 return {bosonsLab};
 })();
-// labs/statistics.js
+// js/rubber.js
 const module45 = (() => {
+// A rubber band as a network of freely jointed chains. The pull comes from entropy: an
+// ideal chain has the same energy whatever its shape, and fewer shapes the longer it is.
+//
+// One free energy gives everything here, so the first and second laws hold by construction:
+//   F(λ,T) = C T (1 − ln(T/T₀)) + ν k T w(λ/g(T)),
+// where λ is the length over the resting length at T₀, w the strain energy of one chain in
+// units of kT, and g(T) = 1 + a(T − T₀) the ordinary expansion, which is 1 when it is off.
+// The network is the eight-chain model of E. M. Arruda and M. C. Boyce, J. Mech. Phys.
+// Solids 41, 389 (1993). For few links in use it is the Gaussian network, f ∝ T(λ − 1/λ²).
+
+const k = 1.380649e-23, avogadro = 6.02214076e23;
+const gravity = 9.80665;
+const gas = k*avogadro;
+/** Natural rubber. One link is a Kuhn segment of cis-polyisoprene at 298 K (C. Svaneborg and R. Everaers,
+ * arXiv:1808.03509, table 1). Heat per volume: Z. Xie et al., arXiv:1604.02686. */
+const natural = Object.freeze({ link:.934e-9, molar:.12860, density:910, heat:1.8e6, expansion:6.6e-4 });
+/** A band of a common size, laid flat: 90 mm long, 3 mm wide and 1 mm thick, with two strands. */
+const common = Object.freeze({ length:.09, width:3e-3, thick:1e-3, strands:2 });
+const reference = 300;
+
+/** L(y) = coth y − 1/y, the mean share of its full length that a chain under the pull y kT/b has. */
+function langevin(y) {
+  if (Math.abs(y)<.02) { const s = y*y; return y*(1/3-s*(1/45-s*(2/945-s/4725))); }
+  return 1/Math.tanh(y)-1/y;
+}
+const slopeOf = y => { if (Math.abs(y)<.02) { const s = y*y; return 1/3-s*(1/15-s*2/189); } const q = 1/Math.sinh(y); return 1/(y*y)-q*q; };
+/** The pull on a chain that has the share x of its full length, in units of kT/b. */
+function inverseLangevin(x) {
+  if (!(x>=0 && x<1)) throw new RangeError("A chain has from 0 to 1 of its full length");
+  let y = x*(3-x*x)/(1-x*x); // A. Cohen, Rheol. Acta 30, 270 (1991), within 5%
+  for (let i=0;i<30;i++) {
+    const next = y-(langevin(y)-x)/slopeOf(y);
+    if (Math.abs(next-y)<=1e-15*Math.max(1,y)) return next;
+    y = next;
+  }
+  return y;
+}
+// ln(y/sinh y) without overflow
+const logRatio = y => y<1e-3 ? -y*y/6 : Math.log(2*y)-y-Math.log1p(-Math.exp(-2*y));
+/** What a chain of N links loses in entropy when it has the share x of its full length, in units of k. */
+const shapesLost = (x,N) => { const y = inverseLangevin(x); return N*(x*y+logRatio(y)); };
+
+/** How much longer a chain between two junctions is, where the band is λ times as long and keeps its volume. */
+const chainStretch = e => Math.sqrt((e*e+2/e)/3);
+/** The share of its full length that such a chain has. At rest it is 1/√N, the size of a free coil. */
+const share = (e,N) => chainStretch(e)/Math.sqrt(N);
+/** The strain energy of one chain over kT, and its slope. Both are 0 at rest. */
+const strain = (e,N) => shapesLost(share(e,N),N)-shapesLost(1/Math.sqrt(N),N);
+const strainSlope = (e,N) => { const x = share(e,N); return inverseLangevin(x)/(3*x)*(e-1/(e*e)); };
+/** The slope of a Gaussian network, which never runs out of length. */
+const springSlope = e => e-1/(e*e);
+/** The stretch at which its chains have the share x of their full length. */
+function reach(N,x=.92) {
+  const target = 3*N*x*x;
+  let e = Math.sqrt(target);
+  for (let i=0;i<40;i++) e -= (e*e+2/e-target)/(2*e-2/(e*e));
+  return e;
+}
+
+/**
+ * A band of `size` with `links` in each chain. Joining the chains more often makes them shorter and more of them.
+ * Four chains meet in a junction. The junctions move too, which halves the stiffness (the phantom network).
+ */
+function band({ links, expands=false }, size=common, stuff=natural) {
+  if (!(links>=4)) throw new RangeError("A chain needs a few links");
+  const area = size.width*size.thick*size.strands, volume = area*size.length, moles = stuff.density/(links*stuff.molar)/2;
+  return Object.freeze({ N:links, length:size.length, area, volume, mass:volume*stuff.density, heat:volume*stuff.heat, chains:moles*avogadro*volume,
+    nk:moles*gas*volume, modulus:moles*gas*reference, a:expands ? stuff.expansion/3 : 0, link:stuff.link,
+    around:2*(size.width+size.thick)*size.strands*size.length });
+}
+const grown = (b,T) => 1+b.a*(T-reference);
+/** The stretch of the chains. A band that has gone slack is at rest. */
+const inner = (b,l,T) => Math.max(1,l/grown(b,T));
+/** The pull of the band in N, at l times its resting length. */
+const pull = (b,l,T) => { const g = grown(b,T); return b.nk*T*strainSlope(inner(b,l,T),b.N)/(g*b.length); };
+/** What its stretch takes from the entropy of the shapes, in J/K, and the entropy of the whole band, from 0 at rest at 300 K. */
+const shapeEntropy = (b,l,T) => -b.nk*strain(inner(b,l,T),b.N);
+function entropy(b,l,T) {
+  const e = inner(b,l,T);
+  return b.heat*Math.log(T/reference)+shapeEntropy(b,l,T)+(b.a ? b.nk*T*strainSlope(e,b.N)*e*b.a/grown(b,T) : 0);
+}
+/** Its internal energy in J, from 0 at rest at 300 K. Without ordinary expansion stretching doesn't change it. */
+const energy = (b,l,T) => b.heat*(T-reference)+(b.a ? b.nk*T*T*strainSlope(inner(b,l,T),b.N)*inner(b,l,T)*b.a/grown(b,T) : 0);
+// How fast the energy rises with temperature at one length.
+const warmth = (b,l,T) => { if (!b.a) return b.heat; const d = .01; return (energy(b,l,T+d)-energy(b,l,T-d))/(2*d); };
+
+/** The temperature after a stretch from l to m that lets no heat through. */
+function isentrope(b,l,T,m) {
+  const s = entropy(b,l,T);
+  let to = T*Math.exp(b.nk*(strain(inner(b,m,T),b.N)-strain(inner(b,l,T),b.N))/b.heat);
+  if (!b.a) return to;
+  for (let i=0;i<20;i++) {
+    const step = (entropy(b,m,to)-s)*to/warmth(b,m,to);
+    to -= step;
+    if (Math.abs(step)<1e-12*to) break;
+  }
+  return to;
+}
+/** The length at which it carries a load of `force` in N. */
+function balance(b,force,T) {
+  let lo = 1, hi = reach(b.N,.995)*grown(b,T);
+  if (pull(b,hi,T)<=force) return hi;
+  for (let i=0;i<60;i++) { const mid = (lo+hi)/2; if (pull(b,mid,T)<force) lo = mid; else hi = mid; }
+  return (lo+hi)/2;
+}
+/** Where warming at a fixed length leaves the pull as it is. Below it the band behaves like other solids. */
+function inversion(b,T=reference) {
+  if (!b.a) return 1;
+  const change = l => pull(b,l,T+.01)-pull(b,l,T-.01);
+  let lo = 1.0001, hi = 2;
+  for (let i=0;i<60;i++) { const mid = (lo+hi)/2; if (change(mid)<0) lo = mid; else hi = mid; }
+  return (lo+hi)/2;
+}
+
+return {gravity, natural, common, reference, langevin, inverseLangevin, shapesLost, chainStretch, share, strain, strainSlope, springSlope, reach, band, inner, pull, shapeEntropy, entropy, energy, isentrope, balance, inversion};
+})();
+// js/chain.js
+const module46 = (() => {
+// One freely jointed chain in three dimensions: N links of one length, each free to point
+// anywhere, between two junctions that are held apart. Distances are in links.
+//
+// A move takes two links and turns them about their sum. That leaves both ends where they
+// are, and every shape is as likely as any other, so the chain wanders through the shapes
+// that are left to it. Nothing pulls it back: a long chain is straight because few other
+// shapes reach that far.
+const { inverseLangevin } = module45;
+
+const bins = 20;
+// Turns in a second at 300 K for each link, and how far one goes. Both are for the eye: a
+// real link turns many millions of times in a second.
+const often = 120, far = .13, forget = 2.5;
+
+class Chain {
+  constructor(links, share, { random }) {
+    Object.assign(this,{ n:links, random, u:new Float64Array(3*links), seen:new Float64Array(bins), due:0 });
+    const y = inverseLangevin(share), e = Math.exp(-2*y);
+    for (let i=0;i<links;i++) {
+      const r = random(), c = y<1e-6 ? 2*r-1 : 1+Math.log(r+(1-r)*e)/y, s = Math.sqrt(Math.max(0,1-c*c)), a = 2*Math.PI*random();
+      this.u.set([s*Math.cos(a),s*Math.sin(a),c],3*i);
+    }
+    this.hold(share);
+  }
+  /** Move the far junction to this share of the full length, straight along z. */
+  hold(share) {
+    const { u, n } = this;
+    this.share = share;
+    for (let round=0;round<60;round++) {
+      // Newton's method for the one shift of all links that puts the end in its place.
+      let x = 0, y = 0, z = 0, xx = 0, yy = 0, zz = 0, xy = 0, xz = 0, yz = 0;
+      for (let i=0;i<3*n;i+=3) {
+        const a = u[i], b = u[i+1], c = u[i+2];
+        x += a; y += b; z += c;
+        xx += 1-a*a; yy += 1-b*b; zz += 1-c*c; xy -= a*b; xz -= a*c; yz -= b*c;
+      }
+      const p = -x, q = -y, r = share*n-z;
+      if (Math.abs(p)+Math.abs(q)+Math.abs(r)<1e-11*n) return;
+      const A = yy*zz-yz*yz, B = xz*yz-xy*zz, C = xy*yz-xz*yy, det = xx*A+xy*B+xz*C;
+      let d = [(A*p+B*q+C*r)/det,(B*p+(xx*zz-xz*xz)*q+(xy*xz-xx*yz)*r)/det,(C*p+(xy*xz-xx*yz)*q+(xx*yy-xy*xy)*r)/det];
+      const size = Math.hypot(...d);
+      if (size>.5) d = d.map(v=>v*.5/size);
+      for (let i=0;i<3*n;i+=3) {
+        const a = u[i]+d[0], b = u[i+1]+d[1], c = u[i+2]+d[2], m = 1/Math.sqrt(a*a+b*b+c*c);
+        u[i] = a*m; u[i+1] = b*m; u[i+2] = c*m;
+      }
+    }
+  }
+  turn(i,j,angle) {
+    const { u } = this, a = 3*i, b = 3*j;
+    let x = u[a]+u[b], y = u[a+1]+u[b+1], z = u[a+2]+u[b+2];
+    const size = Math.sqrt(x*x+y*y+z*z);
+    if (size<1e-9) return;
+    x /= size; y /= size; z /= size;
+    const c = Math.cos(angle), s = Math.sin(angle);
+    for (const at of [a,b]) {
+      const p = u[at], q = u[at+1], r = u[at+2], d = (x*p+y*q+z*r)*(1-c);
+      const X = p*c+(y*r-z*q)*s+x*d, Y = q*c+(z*p-x*r)*s+y*d, Z = r*c+(x*q-y*p)*s+z*d, m = 1/Math.sqrt(X*X+Y*Y+Z*Z);
+      u[at] = X*m; u[at+1] = Y*m; u[at+2] = Z*m;
+    }
+  }
+  /** Wander for a time in seconds at temperature T. A hot chain moves faster, and is pulled no straighter. */
+  wander(seconds,T) {
+    const { n, random, u, seen } = this;
+    this.due += seconds*n*often/2;
+    const step = 2*far*Math.sqrt(T/300);
+    for (;this.due>=1;this.due--) {
+      const i = Math.floor(n*random()), j = (i+1+Math.floor((n-1)*random()))%n;
+      this.turn(i,j,step*(2*random()-1)*Math.sqrt(3)/2);
+    }
+    const keep = Math.exp(-seconds/forget);
+    for (let b=0;b<bins;b++) seen[b] *= keep;
+    for (let i=2;i<3*n;i+=3) seen[Math.min(bins-1,Math.floor((u[i]+1)/2*bins))] += (1-keep)/n;
+  }
+  /** Where the joints are, from one junction to the other, in links. */
+  joints() {
+    const { u, n } = this, at = [[0,0,0]];
+    for (let i=0;i<n;i++) at.push(at[i].map((v,k)=>v+u[3*i+k]));
+    return at;
+  }
+  save() { return { u:Array.from(this.u,v=>+v.toFixed(7)), seen:Array.from(this.seen,v=>+v.toFixed(7)), due:this.due, share:this.share }; }
+  load(data) {
+    const fine = (list,n) => Array.isArray(list) && list.length===n && list.every(v=>Number.isFinite(v) && Math.abs(v)<=1.001);
+    if (!data || !fine(data.u,3*this.n) || !fine(data.seen,bins) || !(data.due>=0 && data.due<1) || !(data.share>0 && data.share<1)) return false;
+    for (let i=0;i<data.u.length;i+=3) if (!(Math.hypot(data.u[i],data.u[i+1],data.u[i+2])>.99)) return false;
+    this.u.set(data.u);
+    for (let i=0;i<data.u.length;i+=3) { const m = Math.hypot(data.u[i],data.u[i+1],data.u[i+2]); for (let k=0;k<3;k++) this.u[i+k] /= m; }
+    this.seen.set(data.seen);
+    this.due = data.due;
+    this.hold(data.share);
+    return true;
+  }
+}
+
+/** How often a link points at the angle with this cosine to the pull: 1/2 for all at rest. For a long chain. */
+function pointing(c,share) {
+  const y = inverseLangevin(share);
+  return y<1e-6 ? .5 : y*Math.exp(y*(c-1))/-Math.expm1(-2*y);
+}
+
+return {bins, Chain, pointing};
+})();
+// js/rubber-run.js
+const module47 = (() => {
+// The rubber band lab as it runs: one band in a hand or under a weight, or a wheel of them
+// that cools a box. Time is in seconds and real, but for the links of the chain, which are
+// far too fast to see. Every step is a stretch that lets no heat through, which is
+// reversible, and then a flow of heat, which is not.
+const { band, balance, energy, entropy, gravity, isentrope, pull, reach, reference, shapeEntropy, share, inner } = module45;
+const { Chain } = module46;
+
+const tick = .01, every = 10, window = 120;
+/** Heat through each square metre of its surface for a kelvin, in W/(m² K): an estimate for each, not a measurement. */
+const films = Object.freeze({ none:0, still:10, fan:50, water:600 });
+/** The wheel: bands on it, the heat that warms the box by a kelvin in J/K, and what leaks through its walls in W/K. */
+const wheel = Object.freeze({ bands:12, box:20, leak:.1 });
+const most = (links) => Math.floor(10*reach(links))/10;
+const slow = .1; // resting lengths in a second
+
+/** How long the band at this angle is. It is longest at the top, 90°, and shortest at the bottom. */
+function wheelStretch({ low, high },angle) {
+  const R = (high+low)/2, d = (high-low)/2;
+  return Math.sqrt(R*R+d*d+2*R*d*Math.sin(angle));
+}
+/** Whether it is in the box then. The box covers half of the wheel, and `lag` turns it from where the bands get shorter. */
+const inBox = (angle,lag=0) => Math.cos(angle-lag*Math.PI/180)<0;
+
+// What it does by itself until somebody takes it: a snap, a wait, and letting go.
+const show = [[1.5,1.5],[11,6],[10,1.5]], round = show.reduce((sum,[seconds])=>sum+seconds,0);
+function shown(t,top) {
+  let s = t%round;
+  for (const [seconds,l] of show) { if (s<seconds) return Math.min(l,top); s -= seconds; }
+  return show[0][1];
+}
+
+function rubberRun(first,{ random }) {
+  let p, b, chain, s, sum, history = [], touched = false;
+  const fridge = () => p.scene==="fridge";
+  // Work done on it, heat into it, the entropy that the room gains, and for the fridge the
+  // heat that the bands take from the box, give to the room, and that leaks back.
+  const fresh = () => ({ W:0, Q:0, room:0, cold:0, out:0, leak:0 });
+  function build(settings) {
+    p = settings;
+    b = band({ links:p.links, expands:p.expands==="on" });
+  }
+  const at = angle => wheelStretch(p,angle);
+  function start() {
+    touched = false;
+    s = { n:0, l:0, v:0, T:reference, box:p.room, angle:0, Ts:[], turn:null, last:null, tugged:0 };
+    if (fridge()) {
+      s.Ts = Array.from({length:wheel.bands},()=>p.room);
+      s.l = at(0);
+      s.T = p.room;
+      s.turn = { ...fresh(), from:0 };
+    } else s.l = p.hold==="weight" ? 1 : p.auto==="on" ? shown(0,most(p.links)) : p.stretch;
+    sum = fresh();
+    begin();
+    chain = new Chain(b.N,share(inner(b,s.l,s.T),b.N),{random});
+    history = [note()];
+  }
+  // The energy and entropy of all that is followed: the band, or the bands and the box.
+  function whole() {
+    const all = fridge() ? s.Ts.map((T,i)=>[at(s.angle+i*2*Math.PI/wheel.bands),T]) : [[s.l,s.T]];
+    return { U:all.reduce((n,[l,T])=>n+energy(b,l,T),fridge() ? wheel.box*(s.box-reference) : 0), S:all.reduce((n,[l,T])=>n+entropy(b,l,T),fridge() ? wheel.box*Math.log(s.box/reference) : 0) };
+  }
+  function begin() { const { U, S } = whole(); sum = { ...fresh(), U, S, from:s.n }; }
+
+  // Heat from what is around the band, for one step at a fixed length. Gives the heat in.
+  function warm(l,T,around,film,seconds) {
+    if (!film) return [T,0];
+    const C = b.heat, to = around+(T-around)*Math.exp(-film*b.around*Math.sqrt(l)*seconds/C);
+    return [to,energy(b,l,to)-energy(b,l,T)];
+  }
+  function oneBand() {
+    const was = s.l, top = most(p.links), quick = p.hold==="weight" || p.hand==="quick";
+    let work = 0, lost = 0;
+    if (p.hold==="weight" && !p.pulled) {
+      // The weight and the band, with a little friction that stays in the band as heat.
+      const m = Math.max(.02,p.load/1000), L = b.length, parts = 5, h = tick/parts, drag = .5*Math.sqrt(m*b.modulus*b.area/L);
+      for (let i=0;i<parts;i++) {
+        const F = pull(b,s.l,s.T), before = s.l;
+        s.v += h*(p.load/1000*gravity-F-drag*s.v)/m;
+        s.l += h*s.v/L;
+        if (s.l<1) { s.l = 1; s.v = Math.max(0,s.v); }
+        if (s.l>top*1.04) { s.l = top*1.04; s.v = Math.min(0,s.v); }
+        const to = isentrope(b,before,s.T,s.l);
+        work += energy(b,s.l,to)-energy(b,before,s.T);
+        const rub = drag*Math.abs(s.v*(s.l-before)*L);
+        s.T = to+rub/b.heat;
+        lost += rub;
+      }
+    } else {
+      const aim = p.hold==="weight" ? Math.min(p.pulled,top) : p.auto==="on" ? shown(s.n*tick,top) : Math.min(p.stretch,top), gap = aim-s.l;
+      s.l += !quick ? Math.sign(gap)*Math.min(Math.abs(gap),slow*tick) : Math.abs(gap)<1e-4 ? gap : gap*(1-Math.exp(-tick/.06));
+      const to = isentrope(b,was,s.T,s.l);
+      work = energy(b,s.l,to)-energy(b,was,s.T);
+      s.T = to;
+      s.v = 0;
+    }
+    const [to,heat] = warm(s.l,s.T,p.room,films[p.air],tick);
+    s.T = to;
+    sum.W += work+lost;
+    sum.Q += heat;
+    sum.room -= heat/p.room;
+  }
+  function turnWheel() {
+    const step = p.rpm*2*Math.PI/60*tick, was = s.angle, kelvin = s.box;
+    s.angle += step;
+    let heat = 0, out = 0, work = 0;
+    for (let i=0;i<wheel.bands;i++) {
+      const a = was+i*2*Math.PI/wheel.bands, l = at(a), m = at(a+step), to = isentrope(b,l,s.Ts[i],m);
+      work += energy(b,m,to)-energy(b,l,s.Ts[i]);
+      const boxed = inBox(a+step,p.lag), [then,Q] = warm(m,to,boxed ? kelvin : p.room,films[p.air],tick);
+      if (boxed) heat += Q; else out -= Q;
+      s.Ts[i] = then;
+    }
+    const leak = wheel.leak*(p.room-s.box)*tick;
+    s.box += (leak-heat)/wheel.box;
+    for (const it of [sum,s.turn]) {
+      it.W += work; it.cold += heat; it.out += out; it.leak += leak; it.Q += leak-out; it.room += (out-leak)/p.room;
+    }
+    if (Math.abs(s.angle-s.turn.from)>=2*Math.PI) {
+      s.last = { W:s.turn.W, cold:s.turn.cold, out:s.turn.out, leak:s.turn.leak, seconds:(s.n+1-(s.turn.began ?? 0))*tick, box:s.box };
+      s.turn = { ...fresh(), from:s.angle, began:s.n+1 };
+    }
+    s.T = s.Ts[0];
+    s.l = at(s.angle);
+  }
+  function note() {
+    return { t:s.n*tick, l:s.l, T:s.T, F:pull(b,s.l,s.T), S:entropy(b,s.l,s.T), box:s.box, room:p.room, angle:s.angle };
+  }
+  function step() {
+    if (fridge()) turnWheel(); else oneBand();
+    s.n++;
+    chain.hold(Math.min(.985,share(inner(b,s.l,s.T),b.N)));
+    chain.wander(tick,s.T);
+    if (s.n%every===0) {
+      history.push(note());
+      if (history.length>window*100/every+1) history.shift();
+    }
+  }
+  build(first);
+  start();
+  const count = t => Math.floor(t/tick+1e-6);
+  return {
+    t:0,
+    advance(by) {
+      const t = this.t+by, end = count(t);
+      if (!(by>0 && Number.isSafeInteger(end))) return;
+      while (s.n<end) step();
+      this.t = t;
+    },
+    set(settings,keys) {
+      const was = b;
+      if (!s.n || keys.includes("scene")) return false; // a new start
+      touched = true;
+      build(settings);
+      if (keys.some(key=>["links","expands"].includes(key)) || fridge() && keys.some(key=>["low","high"].includes(key))) {
+        // Another band at the same temperature. What was counted belongs to the old one.
+        const top = most(p.links);
+        s.l = fridge() ? at(s.angle) : Math.min(s.l,top);
+        s.v = 0;
+        if (was.N!==b.N) chain = new Chain(b.N,share(inner(b,s.l,s.T),b.N),{random});
+        begin();
+        if (fridge()) { s.turn = { ...fresh(), from:s.angle, began:s.n }; s.last = null; }
+      }
+      if (keys.includes("rpm") || keys.includes("lag")) { s.turn = { ...fresh(), from:s.angle, began:s.n }; }
+      if (keys.includes("hold")) s.v = 0;
+      if (p.pulled) s.tugged = 1;
+      return true;
+    },
+    // A run that a hand has changed is kept whole in a link.
+    keep() { return touched ? this.save() : null; },
+    revive(data) { return touched = this.load(data); },
+    act(key) {
+      touched = true;
+      if (key==="count") begin();
+      if (key==="same") { s.box = p.room; s.Ts.fill(p.room); begin(); s.turn = { ...fresh(), from:s.angle, began:s.n }; s.last = null; }
+    },
+    save() { return { t:this.t, s:structuredClone(s), sum:{...sum}, chain:chain.save() }; },
+    load(data) {
+      const fine = v => v===null || v===undefined || typeof v==="number" && Number.isFinite(v) || Array.isArray(v) && v.length<=wheel.bands && v.every(fine) || typeof v==="object" && !Array.isArray(v) && Object.values(v).every(fine);
+      const { s:then, sum:total } = data ?? {};
+      if (!(Number.isFinite(data?.t) && data.t>=0 && then && total && fine(then) && fine(total))) return false;
+      if (then.n!==count(data.t) || !(then.l>=1 && then.l<=1.05*most(p.links)) || !(then.T>100 && then.T<900) || fridge() && !(then.Ts?.length===wheel.bands && then.Ts.every(T=>T>100 && T<900) && then.box>100 && then.box<900 && then.turn)) return false;
+      if (!chain.load(data.chain)) return false;
+      this.t = data.t;
+      s = structuredClone(then);
+      sum = {...total};
+      history = [note()];
+      return true;
+    },
+    frame() {
+      const { l, T } = s, e = inner(b,l,T), F = pull(b,l,T), { U, S } = whole();
+      return { t:this.t, scene:p.scene, band:b, l, T, F, v:s.v, S:entropy(b,l,T), shape:shapeEntropy(b,l,T), share:share(e,b.N), slack:e===1 && l>1, room:p.room, top:most(p.links), untried:!s.tugged,
+        load:p.load/1000*gravity, rest:p.hold==="weight" && !fridge() ? balance(b,p.load/1000*gravity,T) : null,
+        joints:chain.joints(), act:key=>this.act(key), seen:Array.from(chain.seen), history:[...history],
+        count:{ ...sum, since:(s.n-sum.from)*tick, dU:U-sum.U, dS:S-sum.S },
+        ...(fridge() ? { angle:s.angle, box:s.box, Ts:[...s.Ts], last:s.last } : {}) };
+    },
+  };
+}
+
+return {films, wheel, most, wheelStretch, inBox, rubberRun};
+})();
+// labs/rubber-view.js
+const module48 = (() => {
+// What the rubber band lab draws: the band, one of its chains up close, and the wheel that
+// cools a box. All of it in the 510 by 312 units of the apparatus.
+const { ink, soft, hot, cold, label, stroke, round } = module8;
+const { wheelStretch, wheel } = module47;
+
+const minus = s => s.replace("-","−");
+const fixed = (v,n=1) => minus((Math.abs(v)<.5*10**-n ? 0 : v).toFixed(n));
+const signed = (v,n=1) => (v>=.5*10**-n ? "+":"")+fixed(v,n);
+/** Where the band hangs, and how long one resting length is. */
+const hook = { x:88, y:30 };
+const unitOf = top => Math.min(30,236/top);
+const ringAt = (l,top) => hook.y+unitOf(top)*l;
+
+// Warmer than the air is orange and colder is blue, more so the larger the difference. At
+// the temperature of the air it is grey.
+const warmth = (T,room) => { const d = T-room; return [d>0 ? hot : cold,Math.min(1,Math.abs(d)/4)]; };
+const tinted = (draw,T,room) => { const [colour,part] = warmth(T,room); return draw("var(--mid)","")+(part>.01 ? draw(colour,`opacity="${round(part)}"`) : ""); };
+
+// Small waves that leave the band or enter it. Their strength follows the heat.
+function waves(points,rate,t) {
+  const size = Math.min(1,Math.abs(rate)/.5);
+  if (size<.04) return "";
+  const out = rate>0, shift = (t*.6)%1;
+  return `<g fill="none" stroke="${out ? hot : cold}" stroke-width="2.4" stroke-linecap="round">`+points.map(([x,y,way],i)=>{
+    const u = (shift+i*.37)%1, go = out ? u : 1-u, from = x+way*(3+11*go);
+    return `<path d="M${round(from)} ${round(y)}q${3*way} -4 ${6*way} 0t${6*way} 0" opacity="${round(size*Math.sin(Math.PI*u))}"/>`;
+  }).join("")+"</g>";
+}
+
+function loop(l,T,room,end) {
+  const { x, y } = hook, thin = 1/Math.sqrt(l), w = round(Math.max(2.4,8.5*thin)), half = round(4+7*thin), r = Math.min(half,(end-y)/2);
+  const path = `M${x-half} ${round(y+r)}V${round(end-r)}A${half} ${round(r)} 0 0 0 ${x+half} ${round(end-r)}V${round(y+r)}A${half} ${round(r)} 0 0 0 ${x-half} ${round(y+r)}Z`;
+  return stroke(path,ink,w+2.4,"none",'stroke-linejoin="round"')+tinted((colour,more)=>stroke(path,colour,w,"none",`stroke-linejoin="round" ${more}`),T,room);
+}
+
+const ruler = top => {
+  const last = Math.floor(top*9/10)*10, y = cm => round(hook.y+unitOf(top)*cm/9);
+  return stroke(`M20 ${hook.y}V${y(last)}`,soft,1.3)+Array.from({length:last/10+1},(_,i)=>stroke(`M20 ${y(10*i)}h${i%2 ? 5 : 9}`,soft,1.3)+(i%2 ? "" : label(32,y(10*i)+5,i ? 10*i : "0 cm",soft,13,"start"))).join("");
+};
+
+function weight(y,grams) {
+  const size = 13+11*Math.cbrt(grams/1000);
+  return stroke(`M${hook.x} ${round(y)}v9`,ink,2.5)+`<path d="M${round(hook.x-size*.62)} ${round(y+9)}h${round(size*1.24)}l${round(size*.34)} ${round(size*1.15)}h${round(-size*1.92)}Z" fill="var(--trough)" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>`
+    +label(hook.x,round(y+9+size*.84),grams>=1000 ? fixed(grams/1000,2)+" kg" : grams+" g",ink,12);
+}
+
+/** One chain from junction to junction, straight down the pull. `at` is its place, and `tall` the room for its full length. */
+function chainPicture(joints,{ x, y, tall }) {
+  const n = joints.length-1, s = tall/n, at = joints.map(([a,,c])=>[round(x+s*a),round(y+s*c)]);
+  const pins = [at[0],at.at(-1)];
+  const w = Math.max(1.5,Math.min(5,s*.34)), links = Array.from({length:n},(_,i)=>i).sort((i,j)=>joints[i][1]+joints[i+1][1]-joints[j][1]-joints[j+1][1]);
+  const depth = i => round(.55+.45*Math.min(1,Math.max(0,.5+(joints[i][1]+joints[i+1][1])/12)));
+  return links.map(i=>stroke(`M${at[i].join(" ")}L${at[i+1].join(" ")}`,"var(--paper)",w+2.4,"none",'stroke-linecap="round"')+stroke(`M${at[i].join(" ")}L${at[i+1].join(" ")}`,hot,w,"none",`stroke-linecap="round" opacity="${depth(i)}"`)
+      +(s>4 ? `<circle cx="${at[i+1][0]}" cy="${at[i+1][1]}" r="${round(w*.62)}" fill="${ink}"/>` : "")).join("")
+    +pins.map(([u,v])=>`<circle cx="${u}" cy="${v}" r="6.5" fill="${ink}" stroke="var(--paper)" stroke-width="1.5"/>`).join("");
+}
+
+// How many of its shapes at rest a chain still has, as one in so many.
+function oneIn(lost) {
+  const log = lost/Math.LN10;
+  if (log<.02) return "all of them";
+  if (log<3) return "1 in "+fixed(Math.exp(lost),log<1 ? 1 : 0);
+  const power = Math.floor(log), digits = String(power).replace(/\d/g,d=>"⁰¹²³⁴⁵⁶⁷⁸⁹"[+d]);
+  return "1 in "+fixed(10**(log-power),1)+" × 10"+digits;
+}
+
+// The same links in another order make another shape with the same ends, and just as likely.
+// So the chains around the one in front take its links, each in an order of its own.
+function neighbour(joints,k) {
+  const n = joints.length-1, hop = [7,11,13,17,19,23,29,31].find((v,i)=>i>=k%4 && n%v) ?? 1, turn = 2.399*(k+1), c = Math.cos(turn), s = Math.sin(turn), out = [[0,0,0]];
+  for (let i=0;i<n;i++) {
+    const j = (k+i*hop)%n, [x,y,z] = out[i], a = joints[j+1][0]-joints[j][0], b = joints[j+1][1]-joints[j][1];
+    out.push([x+c*a-s*b,y+s*a+c*b,z+joints[j+1][2]-joints[j][2]]);
+  }
+  return out;
+}
+function net(joints,x,y,tall,l,[left,top,wide,high]) {
+  const n = joints.length-1, s = tall/n, down = s*joints[n][2], across = Math.max(16,66/Math.sqrt(l)), every = n>40 ? Math.ceil(n/30) : 1;
+  const shapes = Array.from({length:7},(_,k)=>neighbour(joints,k).filter((_,i)=>i%every===0 || i===n));
+  let lines = "", pins = "";
+  const columns = Math.ceil((wide/2+20)/across);
+  for (let i=-columns;i<=columns;i++) for (let j=-2;;j++) {
+    const u = x+i*across, v = y+(j+(i%2 ? .5 : 0))*down;
+    if (v>top+high) break;
+    if (v+down<top) continue;
+    pins += `M${round(u)} ${round(v)}h0`;
+    if (i || j) lines += "M"+shapes[(((i*5+j*3)%7)+7)%7].map(([a,,c])=>round(u+s*a)+" "+round(v+s*c)).join("L");
+  }
+  return stroke(lines,soft,1.3,"none",'stroke-linejoin="round" opacity=".34"')+stroke(pins,soft,5,"none",'stroke-linecap="round" opacity=".5"');
+}
+function lens(f,box) {
+  const [x,y,w,h] = box, tall = h-82, middle = x+w/2, top = y+42;
+  return `<defs><clipPath id="rubber-lens"><rect x="${x}" y="${y+30}" width="${w}" height="${h-62}"/></clipPath></defs>`
+    +`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="var(--well)" stroke="var(--edge)" stroke-width="1.5"/>`
+    +`<g clip-path="url(#rubber-lens)">`+net(f.joints,middle,top,tall,f.l,[x,y,w,h])+chainPicture(f.joints,{ x:middle, y:top, tall })+"</g>";
+}
+
+function bandStage(f) {
+  const { l, T, F, room, band, params } = f, end = ringAt(l,f.top), held = params.hold==="length" || params.pulled>0;
+  const film = f.film*band.around*Math.sqrt(l)*(T-room), middle = (hook.y+end)/2, reach = Math.min(40,(end-hook.y)/2-8);
+  const sides = [-1,1].flatMap(way=>[-.8,0,.8].map(u=>[hook.x+way*13,middle+u*Math.max(4,reach),way]));
+  const arrow = 10+2.1*Math.sqrt(F*12), from = end+(held ? 9 : 0);
+  const grip = held ? (params.hold==="weight" ? weight(end,params.load) : "")+`<circle class="grip" cx="${hook.x}" cy="${round(end+(params.hold==="weight" ? 0 : 5))}" r="8" fill="var(--paper)" stroke="${ink}" stroke-width="3"/>`
+    +(params.hold==="length" && F>.05 ? stroke(`M${hook.x} ${round(from+5)}v${round(Math.min(arrow,300-from-5))}m-6 -8l6 8l6 -8`,ink,2.6) : "") : weight(end,params.load);
+  const side = hook.x+44, at = Math.max(70,Math.min(250,middle));
+  return stroke(`M46 ${hook.y-9}H130`,soft,5)+stroke(`M${hook.x} ${hook.y-8}v4`,ink,4)+ruler(f.top)
+    +waves(sides,film,f.t)+loop(l,T,room,end)+`<circle cx="${hook.x}" cy="${hook.y}" r="5" fill="${ink}"/>`+grip
+    +label(side,at-8,fixed(T)+" K",ink,18,"start")+label(side,at+11,Math.abs(T-room)<.05 ? "as the air" : fixed(Math.abs(T-room))+(T>room ? " K more" : " K less"),Math.abs(T-room)<.05 ? soft : T>room ? hot : cold,15,"start")+label(side,at+30,fixed(F)+" N",ink,15,"start")
+    +(f.untried && !held ? label(hook.x,round(Math.min(300,end+58)),"Pull it down",hot,14) : params.hold==="length" && params.auto==="on" ? label(hook.x+44,round(Math.min(296,Math.max(at+52,end+9))),"Drag the",hot,14,"start")+label(hook.x+44,round(Math.min(296,Math.max(at+52,end+9)))+15,"ring",hot,14,"start") : "")
+    +lens(f,[206,10,292,292])
+    +label(220,33,"One chain, "+band.N+" links",ink,16,"start")+label(484,33,fixed(100*f.share,0)+"% of its length",soft,15,"end")
+    +label(220,291,"Shapes left",soft,15,"start")+label(484,291,oneIn(f.lost),hot,17,"end");
+}
+
+// The wheel. The pins of the bands go round with it, and their other ends hold on to one
+// point below its middle, so a band is long at the top and short at the bottom.
+const centre = { x:186, y:158, r:112 };
+function fridgeStage(f) {
+  const { params, angle, Ts, box, room, last } = f, { low, high, lag } = params, { x, y, r } = centre, unit = r/((low+high)/2), hub = y+unit*(high-low)/2;
+  const turned = `transform="rotate(${-lag} ${x} ${y})"`;
+  const [boxColour,part] = warmth(box,room);
+  const walls = `<g ${turned}><path d="M${x} ${y-134}H${x-120}a14 14 0 0 0 -14 14V${y+120}a14 14 0 0 0 14 14H${x}Z" fill="var(--trough)" stroke="var(--edge)" stroke-width="1.5"/>`
+    +`<path d="M${x-7} ${y-123}H${x-114}a9 9 0 0 0 -9 9V${y+114}a9 9 0 0 0 9 9H${x-7}Z" fill="var(--well)"/><path d="M${x-7} ${y-123}H${x-114}a9 9 0 0 0 -9 9V${y+114}a9 9 0 0 0 9 9H${x-7}Z" fill="${boxColour}" opacity="${round(.34*part)}"/></g>`;
+  const rim = `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${soft}" stroke-width="5"/>`;
+  const bands = Ts.map((T,i)=>{
+    const a = angle+i*2*Math.PI/wheel.bands, u = round(x+r*Math.cos(a)), v = round(y-r*Math.sin(a)), l = wheelStretch(params,a), w = round(Math.max(3,8/Math.sqrt(l)));
+    const d = `M${x} ${round(hub)}L${u} ${v}`;
+    return stroke(d,i ? "var(--paper)" : ink,w+(i ? 2 : 3.4),"none",'stroke-linecap="round"')+tinted((colour,more)=>stroke(d,colour,w,"none",`stroke-linecap="round" ${more}`),T,room)
+      +`<circle cx="${u}" cy="${v}" r="${i ? 3.6 : 6}" fill="${i ? ink : "var(--paper)"}" stroke="${ink}" stroke-width="${i ? 0 : 2.5}"/>`;
+  });
+  const way = Math.sign(params.rpm), arc = way ? `<g transform="rotate(${way>0 ? -52 : 52} ${x} ${y}) ${way>0 ? "" : `translate(${2*x} 0) scale(-1 1)`}">`+stroke(`M${x+22} ${y-r-12}A${r+14} ${r+14} 0 0 0 ${x-22} ${y-r-12}m9 -7l-9 7l8 8`,ink,2.6)+"</g>" : "";
+  const per = last && Math.abs(last.seconds)>0 ? 1/last.seconds : 0;
+  const note = (at,name,watts,colour) => label(330,at,name,soft,14,"start")+label(498,at,per ? fixed(1000*watts*per,0)+" mW" : "first turn",colour,15,"end");
+  return walls+rim+bands.slice(1).join("")+bands[0]+`<circle cx="${x}" cy="${round(hub)}" r="8" fill="${ink}"/>`+`<circle cx="${x}" cy="${y}" r="3" fill="${soft}"/>`+arc
+    +`<g paint-order="stroke" stroke="var(--well)" stroke-width="4">${label(64,y+102,"Box",soft,14,"start")}${label(64,y+121,fixed(box)+" K",Math.abs(box-room)<.05 ? ink : box<room ? cold : hot,18,"start")}</g>`
+    +`<rect x="322" y="10" width="178" height="176" rx="10" fill="var(--well)" stroke="var(--edge)" stroke-width="1.5"/>`
+    +label(334,31,"Outlined band",ink,14,"start")+label(490,31,fixed(f.T)+" K",f.T>room+.05 ? hot : f.T<room-.05 ? cold : ink,15,"end")
+    +`<g transform="translate(411 0)">${chainPicture(f.joints,{ x:0, y:46, tall:126 })}</g>`
+    +label(330,211,"Room",soft,14,"start")+label(498,211,fixed(room)+" K",ink,16,"end")
+    +note(234,"Work",last?.W ?? 0,ink)+note(256,"Out of the box",last?.cold ?? 0,cold)+note(278,"Into the room",last?.out ?? 0,hot)+note(300,"Leaks back",last?.leak ?? 0,soft);
+}
+
+return {fixed, signed, hook, unitOf, ringAt, chainPicture, oneIn, bandStage, fridgeStage};
+})();
+// labs/rubber.js
+const module49 = (() => {
+const { define, range, choice } = module6;
+const { rubberRun, most, films } = module47;
+const { entropy, inverseLangevin, pull, springSlope, strain, inner, common } = module45;
+const { bins, pointing } = module46;
+const { axes, timeAxis } = module9;
+const { ink, soft, hot, cold, label, stroke, round, samples } = module8;
+const { bandStage, fridgeStage, fixed, signed, hook, ringAt, unitOf, oneIn } = module48;
+
+const fridge = p => p.scene==="fridge", single = p => p.scene==="band", byLength = p => single(p) && p.hold==="length";
+const cm = l => 100*common.length*l;
+// Every example sets everything, so that none keeps what the last one had changed.
+const plain = { scene:"band", hold:"length", auto:"off", hand:"quick", stretch:1.5, load:600, pulled:0, rpm:2, low:2, high:6, lag:0, room:300, air:"fan", links:25, expands:"off" };
+
+// Ends of a temperature axis go by 4 or 40 K, so that its five ticks are whole numbers.
+const span = (values,room) => values.some(v=>Math.abs(v-room)>12) ? [40,40] : [4,8];
+// Nice ends for an axis: whole steps that hold all the values and at least `least` of room.
+function around(values,step,least) {
+  let lo = Math.min(...values), hi = Math.max(...values);
+  const more = Math.max(0,least-(hi-lo))/2;
+  lo = Math.floor((lo-more)/step+1e-9)*step; hi = Math.ceil((hi+more)/step-1e-9)*step;
+  return [lo,hi];
+}
+// Round steps from 0 that reach `top`, at most six of them.
+function steps(top) {
+  const ten = 10**Math.floor(Math.log10(top/5)), step = [1,2,2.5,5,10].map(v=>v*ten).find(v=>top/v<=6);
+  return Array.from({length:Math.ceil(top/step-1e-9)+1},(_,i)=>+(i*step).toPrecision(6));
+}
+function even([lo,hi]) { const step = (hi-lo)/4; return Array.from({length:5},(_,i)=>+(lo+i*step).toPrecision(6)); }
+
+function pullPlot(f) {
+  const { band, T, l, F, top, params } = f, yticks = steps(pull(band,.93*top,380)), height = yticks.at(-1), end = cm(top);
+  const { x, y, grid, curve, dot } = axes({ x:[9,end], y:[0,height], yticks, xticks:[9,...[20,30,40,50,60,70,80,90,100,110].filter((v,i)=>v<end-4 && (end<80 || i%2))], xlabel:"Length (cm)", ylabel:"Pull (N)", title:"Pull at "+fixed(T)+" K", value:fixed(F)+" N at "+fixed(cm(l))+" cm" });
+  const law = (of,to=top) => samples(140,u=>1+(to-1)*u).map(e=>[cm(e),of(e)]).filter(([,v])=>v<=height);
+  const spring = law(e=>band.nk*T*springSlope(e)/band.length), other = T<320 ? 380 : 260;
+  // The turn of the wheel, or the work of the last stretch, under its own curve.
+  const turn = fridge(params) ? lastTurn(f).map(p=>[cm(p.l),p.F]) : [];
+  const room = fridge(params) ? "" : stroke("M"+[...law(e=>pull(band,e,T),l).map(([a,b])=>x(a)+" "+y(b)),x(cm(l))+" "+y(0),x(9)+" "+y(0)].join("L")+"Z","none",0,hot,'opacity=".14"');
+  const load = params.hold==="weight" && single(params) ? curve([[9,f.load],[end,f.load]].filter(([,v])=>v<=height),ink,1.6,'stroke-dasharray="3 4"') : "";
+  return grid+room+curve(spring,soft,2,'stroke-dasharray="6 5"')+curve(law(e=>pull(band,e,other)),other>T ? hot : cold,1.8,'opacity=".75" stroke-dasharray="2 4"')+curve(law(e=>pull(band,e,T)),hot,3)
+    +load+(turn.length>2 ? curve(turn,ink,2) : "")+dot(cm(l),Math.min(F,height),ink,7);
+}
+
+// Of 20 equal parts of the cosine, how many links point into each. Two links at rest are as
+// likely in one part as in another.
+function linksPlot(f) {
+  const { x, y, grid, curve } = axes({ x:[-1,1], y:[0,50], xticks:[-1,-.5,0,.5,1], xtickLabel:()=>"", xlabel:"Against the pull  ←  across  →  along it", ylabel:"Links (%)",
+    title:"Where the links point", value:"now and in the last seconds" });
+  const total = f.seen.reduce((a,b)=>a+b,0) || 1, wide = 2/bins;
+  const bars = f.seen.map((n,i)=>[-1+i*wide,Math.min(50,100*n/total)]).filter(([,h])=>h>0).map(([a,h])=>stroke(`M${x(a+.008)} ${y(0)}V${y(h)}H${x(a+wide-.008)}V${y(0)}Z`,"none",0,cold,'opacity=".6"')).join("");
+  return grid+bars+curve(samples(200,u=>2*u-1).map(c=>[c,100*wide*pointing(c,f.share)]).filter(([,v])=>v<=50),hot,3)+curve([[-1,5],[1,5]],soft,1.8,'stroke-dasharray="6 5"');
+}
+
+function timePlot(f) {
+  const { window:bounds=[Math.max(0,f.t-120),Math.max(120,f.t)], history, room, params } = f, shown = history.filter(p=>p.t>=bounds[0]-1e-9);
+  const now = { t:Math.min(f.t,bounds[1]), T:f.T, box:f.box, room }, all = [...shown.filter(p=>p.t<now.t),now];
+  const values = all.flatMap(p=>fridge(params) ? [p.T,p.box,p.room] : [p.T,p.room]), [lo,hi] = around(values,...span(values,room));
+  const { grid, curve, dot } = axes({ ...timeAxis(bounds,"Time (s)"), y:[lo,hi], yticks:even([lo,hi]), ylabel:"Temperature (K)", title:fridge(params) ? "Box, band and room" : "Band and room", value:fridge(params) ? "Box "+fixed(f.box)+" K" : fixed(f.T)+" K" });
+  return grid+curve(all.map(p=>[p.t,p.room]),soft,2,'stroke-dasharray="6 5"')+curve(all.map(p=>[p.t,p.T]),hot,fridge(params) ? 1.6 : 2.8,fridge(params) ? 'opacity=".7"' : "")
+    +(fridge(params) ? curve(all.map(p=>[p.t,p.box]),cold,3)+dot(now.t,f.box,cold,5.5) : "")+dot(now.t,f.T,hot,5.5);
+}
+
+const lastTurn = ({ history, angle }) => history.filter(p=>Math.abs(p.angle-angle)<=2*Math.PI+.02);
+function entropyPlot(f) {
+  const { band, params, history, room, T, l, S, top } = f, mJ = 1000;
+  const wheelNow = fridge(params), track = [...(wheelNow ? lastTurn(f) : history.slice(-600)),{ T, S }];
+  const ends = wheelNow ? [params.low,params.high] : [1,Math.max(4,...history.slice(-600).map(p=>p.l),l)];
+  const Ts = [...track.map(p=>p.T),room,...(wheelNow ? [f.box] : [])], [lo,hi] = around(Ts,...span(Ts,room));
+  const xs = around([...track.map(p=>mJ*p.S),mJ*entropy(band,ends[0],room),mJ*entropy(band,ends[1],room)],...(Ts.some(v=>Math.abs(v-room)>12) ? [40,40] : [4,8]));
+  const { x, y, grid, curve, dot } = axes({ x:xs, y:[lo,hi], xticks:even(xs), yticks:even([lo,hi]), xlabel:"Entropy of one band (mJ/K)", ylabel:"Temperature (K)", title:wheelNow ? "One turn of a band" : "Temperature and entropy", value:fixed(mJ*S,2)+" mJ/K" });
+  const inside = ([a,b]) => a>=xs[0] && a<=xs[1] && b>=lo && b<=hi;
+  const held = e => curve(samples(60,u=>lo+(hi-lo)*u).map(K=>[mJ*entropy(band,e,K),K]).filter(inside),soft,1.5,'stroke-dasharray="4 4"');
+  const named = [], name = e => { const at = samples(60,u=>hi-(hi-lo)*u).map(K=>[mJ*entropy(band,e,K),K]).find(inside); if (!at || named.some(v=>Math.hypot(x(v[0])-x(at[0]),y(v[1])-y(at[1]))<22)) return ""; named.push(at); return label(Math.max(112,x(at[0])-9),Math.max(54,y(at[1])+4),fixed(e)+"×",soft,14,"end"); };
+  const level = (K,colour) => curve([[xs[0],K],[xs[1],K]],colour,1.5,'opacity=".7"');
+  const loop = wheelNow && track.length>3 ? stroke("M"+track.map(p=>x(mJ*p.S)+" "+y(p.T)).join("L")+"Z","none",0,cold,'opacity=".16"') : "";
+  return grid+ends.map(held).join("")+ends.map(name).join("")+level(room,hot)+(wheelNow ? level(f.box,cold) : "")+loop+curve(track.map(p=>[mJ*p.S,p.T]),ink,2)+dot(mJ*S,T,ink,7);
+}
+
+const ready = f => ({ ...f, film:films[f.params.air], lost:strain(inner(f.band,f.l,f.T),f.band.N) });
+const J = v => signed(v,2)+" J", mJK = v => signed(1000*v,2)+" mJ/K";
+
+const rubber = define({
+  name:"rubber", tab:"Rubber band", title:"Rubber band", stats:true, live:true,
+  line:"Take the ring and pull. Nothing in rubber is stretched like a spring: its chains only run out of ways to be crumpled.",
+  tex:String.raw`F=\nu kT\,\frac{A}{3x}\,\mathcal{L}^{-1}(x)\left(\lambda-\frac{1}{\lambda^2}\right),\quad x=\sqrt{\frac{\lambda^2+2/\lambda}{3N}}`,
+  formula:"F = ν k T A / (3x) times the inverse Langevin function of x, times (λ − 1/λ²), with x = √((λ² + 2/λ)/(3N))",
+  params:{
+    scene:choice("Show",[["band","One band"],["fridge","Fridge"]],"band"),
+    hold:choice("What pulls it",[["length","A hand"],["weight","A weight"]],"length",{when:single}),
+    stretch:range("Length",[1,13.5,.05],1.5,{when:byLength,limits:p=>[1,most(p.links)],text:v=>fixed(v,2)+" times, "+fixed(cm(v))+" cm",brings:()=>({auto:"off"})}),
+    load:range("Weight",[0,3000,50],600,{when:p=>single(p) && p.hold==="weight",unit:"g",whole:true}),
+    auto:choice("Whose hand",[["on","The lab’s"],["off","Yours"]],"on",{when:byLength}),
+    hand:choice("How fast it follows",[["quick","At once"],["slow","Slowly"]],"quick",{when:byLength}),
+    pulled:range("Weight held at",[0,13.5,.05],0,{when:()=>false}),
+    rpm:range("Turns a minute",[-8,8,.5],2,{when:fridge,text:v=>v<0 ? fixed(-v)+" backwards" : fixed(v)}),
+    low:range("Shortest, at the bottom",[1.2,4,.1],2,{when:fridge,text:v=>fixed(v)+" times"}),
+    high:range("Longest, at the top",[2,12,.1],6,{when:fridge,limits:p=>[Math.min(p.low+.5,most(p.links)),most(p.links)],text:v=>fixed(v)+" times"}),
+    lag:range("Box turned by",[-90,90,5],0,{when:fridge,text:v=>fixed(v,0)+"°"}),
+    room:range("Air around it",[260,380,1],300,{unit:"K",whole:true}),
+    air:choice("Heat passes through",[["none","Nothing"],["still","Still air"],["fan","A fan"],["water","Water"]],"fan"),
+    links:range("Links in each chain",[12,100,1],25,{whole:true,hint:p=>"Fewer links are more chains, and each runs out sooner: at "+fixed(Math.sqrt(3*p.links))+" times"}),
+    expands:choice("Ordinary expansion too",[["off","Off"],["on","On"]],"off"),
+  },
+  speeds:{ now:1, choices:[.25,1,5,20], names:["¼×","1×","5×","20×"], least:.05, most:30, says:x=>x===1 ? "Real time, but for the links" : x<1 ? `${+(1/x).toPrecision(2)} times slower than real time` : `${x} times faster than real time` },
+  clock:{ end:120, step:.1, smooth:true, pace:()=>1, unit:"s" },
+  simulate:rubberRun,
+  plots:["pull","links","time","entropy"], plotLabels:["Pull","Links","Temperature","Entropy"], stageLabel:"Band",
+  pictures:{ stage:f=>fridge(f.params) ? fridgeStage(ready(f)) : bandStage(ready(f)), chart:(f,key)=>({ links:linksPlot, time:timePlot, entropy:entropyPlot })[key]?.(f) ?? pullPlot(f) },
+  grabs(surface,plot,x,y,p,frame) {
+    if (!single(p)) return null;
+    const l = v => Math.max(1,Math.min(most(p.links),v));
+    if (surface==="chart") return byLength(p) && plot==="pull" ? { key:"stretch", at:u=>l(1+(u-79)/410*(most(p.links)-1)) } : null;
+    const end = ringAt(frame.l,frame.top), gap = y-end;
+    if (Math.abs(x-hook.x)>36 || gap<-18 || gap>46) return null;
+    return { key:p.hold==="weight" ? "pulled" : "stretch", at:(u,v)=>l((v-gap-hook.y)/unitOf(frame.top)), done:p.hold==="weight" ? { pulled:0 } : null };
+  },
+  moves:f=>!f.params ? [] : fridge(f.params) ? [["count","Count from now"]] : byLength(f.params) ? [["pull","Pull"],["release","Let go"]] : [["count","Count from now"]],
+  does:(key,p)=>({ pull:{ stretch:Math.min(6,Math.floor(20*.94*most(p.links))/20) }, release:{ stretch:1 } })[key],
+  info(frame,plot) {
+    const f = ready(frame), { band, l, T, F, room, count:c, params:p, share, lost, last } = f, on = fridge(p);
+    const y = inverseLangevin(share), total = c.dS+c.room;
+    const cop = last && last.W>1e-9 ? last.cold/last.W : null, limit = room-f.box>.05 ? f.box/(room-f.box) : null;
+    const rows = on ? [["Temperature of the box",fixed(f.box,2)+" K"],["Heat from the box for each joule of work",cop===null ? "–" : fixed(cop)+" J"],["Carnot’s limit, from this box to this room",limit===null ? "No limit yet" : fixed(limit,0)+" J"],
+        ["Work since "+fixed(c.since,0)+" s",J(c.W)],["Heat taken from the box",J(c.cold)],["Entropy made, all told",mJK(total)]]
+      : [["Work on the band",J(c.W)],["Heat into the band",J(c.Q)],["Energy it gained",J(c.dU)],["Entropy of the band",mJK(c.dS)],["Entropy of the room",mJK(c.room)],["Entropy made",mJK(total)]];
+    const warm = T-room, doing = on ? p.rpm===0 ? "The wheel stands still, and the box warms up again" : f.box<room-.05 ? "The box is "+fixed(room-f.box)+" K colder than the room" : f.box>room+.05 ? "Turned this way it pumps heat into the box" : "Bands let go inside the box, and cool it"
+      : f.slack ? "The band has gone slack" : Math.abs(warm)<.1 ? "As warm as the air, and its chains "+fixed(100*share,0)+"% straight" : warm>0 ? "Warmer than the air, so heat leaves it" : "Colder than the air, so heat enters it";
+    return {
+      variables:[["λ","Stretch",fixed(l,2)],["F","Pull",fixed(F)+" N"],["T","Band",fixed(T)+" K"],["x","Chain, straight",fixed(100*share,0)+"%"]],
+      substitution:fixed(band.nk/band.volume*T/1e3,0)+" kPa × "+fixed(1e6*band.area)+" mm² × "+fixed(y/(3*share),2)+" × "+fixed(l-1/(l*l),2)+" ≈ "+fixed(F)+" N",
+      rows, caption:doing,
+      legend:plot==="links" ? [["Theory",hot],["This chain",cold],["At rest",soft]] : plot==="time" ? on ? [["Box",cold],["Outlined band",hot],["Room",soft]] : [["Band",hot],["Air",soft]]
+        : plot==="entropy" ? [[on ? "Last turn" : "Last minute",ink],["Room",hot],...(on ? [["Box",cold]] : []),["Fixed length",soft]] : [["Now",hot],[T<320 ? "At 380 K" : "At 260 K",T<320 ? hot : cold],["Springs for chains",soft]],
+      note:{ pull:"The warmer the band, the harder it pulls at one length. The dashed grey curve is for chains that never run out, a fair guess up to about "+fixed(.45*Math.sqrt(3*band.N))+" times. The shaded area is the work of a slow pull.",
+        links:"Every direction is as likely as any other, but the ends are held apart. That alone tilts the links. Heat makes them wander faster and changes nothing in this plot.",
+        time:on ? "The outlined band warms while it is stretched and cools while it shortens. The box follows slowly." : "A quick pull leaves no time for heat to get out. Then the band comes back to the temperature of the air.",
+        entropy:on ? "Left and right are the two lengths, up and down the temperature. The area inside is the work of one band in a turn, and it runs against the clock of an engine." : "A quick pull goes straight up: the chains lose entropy, the motion of the atoms gains as much. Waiting then lets it out as heat." }[plot],
+      description:on ? `A wheel with twelve rubber bands, longest at the top. Its left half is in a box at ${fixed(f.box)} kelvin, in a room at ${room} kelvin. ${doing}.`
+        : `A rubber band ${fixed(cm(l))} centimetres long pulls with ${fixed(F)} newtons at ${fixed(T)} kelvin. Beside it one of its chains, ${fixed(100*share,0)} per cent straight, with ${oneIn(lost)} of its shapes left. ${doing}.`,
+    };
+  },
+  resultTitle:"Since the count began",
+  presets:[["Snap",{...plain,auto:"on"}],["Heat lifts a weight",{...plain,hold:"weight",room:360}],["Short chains",{...plain,links:12,stretch:4.5}],["Barely pulled",{...plain,stretch:1.05,expands:"on",room:340,hold:"length"}],["Fridge",{...plain,scene:"fridge"}]],
+  tryIt:"Pull the ring quickly and read the temperature. Wait until the band is as warm as the air, then let go. Your lips can feel the same with a real band. Then choose Heat lifts a weight: hot air makes the band shorter.",
+  guide:`<h2>A pull without a spring</h2><p>Rubber is a tangle of long chains, joined here and there into a net. Each chain is a row of stiff links that can point anywhere. Crumpled up it has an enormous number of shapes, and pulled straight it has only one. All shapes have the same energy, so nothing pushes the chain back. It wanders, and nearly all the shapes that it can wander into are crumpled ones. That is the whole pull.</p>
+    <p>The entropy of a chain is k times the logarithm of the number of its shapes. The pull is T times the entropy that a little more length costs. So it grows in proportion to the absolute temperature, as the pressure of a gas does.</p>
+    <h3>Warm when pulled, cold when let go</h3><p>An ideal band keeps its energy when it is stretched slowly, like an ideal gas that is squeezed slowly. The work that you do on it leaves as heat. Pull quickly and the heat has no time to leave, so the band warms. Let go and the chains crumple again, take the entropy from the motion of the atoms, and the band cools. Under a fixed weight, heating makes it shorter.</p>
+    <h3>What is worked out</h3><p>Each chain has N links and is pulled by the inverse Langevin function of its share x of its full length. The net is the eight-chain model of Arruda and Boyce, with a factor of a half because the junctions move (the phantom network). Every force, heat and temperature comes from one free energy. The band is 9 cm long, 3 mm wide and 1 mm thick, with two strands. Heat crosses its surface at a rate that is only an estimate: 10, 50 and 600 W/(m² K) for still air, a fan and water.</p>
+    <p>The chain up close is simulated. Two links at a time turn about their sum, which holds both ends where they are and favours no shape. <b>Links</b> compares it with the theory. It is drawn upright and slowed down many millions of times. The pale chains beside it are only there to show that it has neighbours.</p>
+    <h3>What is measured</h3><p>One link is 0.934 nm long and weighs 128.6 g a mole, with 910 kg/m³, for natural rubber at 298 K (Svaneborg and Everaers, <a href="https://arxiv.org/abs/1808.03509">arXiv:1808.03509</a>). Its heat capacity is 1.8 J/K for each cm³ (Xie, Sebald and Guyomar, <a href="https://arxiv.org/abs/1604.02686">arXiv:1604.02686</a>). Its volume grows by 6.5 × 10⁻⁴ for each kelvin (Wood and Martin, J. Res. NBS 68A, 259, 1964).</p>
+    <h3>Where it stops being right</h3><p>Natural rubber partly crystallises when it is pulled to more than about four times its length. Crystals give off heat as they form, so a real band can warm by 6 to 12 K at seven times its length, where this one gains about 6 K. They also make the way back differ from the way out. Both are left out here. So are friction inside the rubber, the small energy that bonds store as they turn, and breaking.</p>
+    <p>With <b>Ordinary expansion</b> on, the band also swells a little when it is heated, as any solid does. Below about 1.07 times its length that wins: a band that is barely pulled then slackens when it is heated, and cools a little when it is pulled.</p>
+    <h3>The fridge</h3><p>Twelve bands run from the rim of a wheel to a point below its middle. They are stretched in the room, where they give off heat, and shorten inside the box, where they take heat in. Ben Krasnow <a href="https://hackaday.com/2016/08/25/a-refrigerator-cooled-by-rubber-bands">built one</a>, and after five minutes of cranking his box was a couple of degrees colder. A laboratory machine with thin foils of natural rubber kept up 4.1 K (Ludwig and others, <a href="https://doi.org/10.1088/2515-7655/ad0cff">J. Phys. Energy 6, 015009</a>).</p>
+    <p>No fridge can move more than T(box)/(T(room) − T(box)) joules of heat with one joule of work. This one stays below, because heat flows across gaps in temperature, and every band carries some warmth into the box. Turn it backwards and it warms the box instead. The heat capacity of the box, 20 J/K, and its leak, 0.1 W/K, are chosen for the lab.</p>`,
+});
+
+return {rubber};
+})();
+// labs/statistics.js
+const module50 = (() => {
 // The order follows the route from counting states to collective behaviour.
 const { entropy } = module10;
 const { mixing } = module22;
@@ -6365,13 +7095,14 @@ const { radiationLab } = module37;
 const { phases } = module38;
 const { feedbackLab } = module41;
 const { bosonsLab } = module44;
+const { rubber } = module49;
 
-const statistics = [entropy,mixing,boltzmannLab,brownian,ising,lattice,quantumLab,radiationLab,phases,feedbackLab,bosonsLab];
+const statistics = [entropy,mixing,boltzmannLab,brownian,ising,lattice,quantumLab,radiationLab,phases,feedbackLab,bosonsLab,rubber];
 
 return {statistics};
 })();
 // js/thermo.js
-const module46 = (() => {
+const module51 = (() => {
 // Reversible, quasistatic paths of a fixed amount of monatomic gas.
 // Q enters the gas and W is done by the gas. 1 kPa·L = 1 (N/m)·m² = 1 J.
 // The molar gas constant R = N_A k_B in J/(mol K), from the defining SI constants
@@ -6613,8 +7344,8 @@ function carnot(n, hot, cold, ratio, V0 = 10, reverse = false, dim = 3, model = 
 return {R, defaultInteractions, virialCoefficients, corrections, state, entropyChange, process, paths, trail, stable, carnot};
 })();
 // labs/temperature.js
-const module47 = (() => {
-const { R, state, paths, stable } = module46;
+const module52 = (() => {
+const { R, state, paths, stable } = module51;
 
 const hottest = 40000;
 const temperatureKeys = ["startT", "finalT", "hot", "cold"];
@@ -6698,9 +7429,9 @@ function positionAt(T, { min, max }) {
 return {hottest, temperatureKeys, gasFloor, firstSize, firstFloor, hotFloor, coldLimits, temperatureChange, temperatureRange, travel, temperatureAt, positionAt};
 })();
 // labs/by-hand.js
-const module48 = (() => {
-const { trail, stable } = module46;
-const { hottest } = module47;
+const module53 = (() => {
+const { trail, stable } = module51;
+const { hottest } = module52;
 
 // A path that the reader makes. Moving the piston is insulated, so it changes the
 // energy by work alone. Heat goes in with the piston locked, or free to move at
@@ -6790,7 +7521,7 @@ class ByHand {
 return {handRoom, ByHand};
 })();
 // labs/units.js
-const module49 = (() => {
+const module54 = (() => {
 // Both conjugate pairs give joules when multiplied.
 const plane = { name: "Area", symbol: "A", unit: "m²", pressure: "Line pressure", pUnit: "N/m" };
 const space = { name: "Volume", symbol: "V", unit: "L", pressure: "Pressure", pUnit: "kPa" };
@@ -6799,9 +7530,9 @@ const units = dim => dim === 2 ? plane : space;
 return {units};
 })();
 // labs/chart.js
-const module50 = (() => {
-const { R, entropyChange } = module46;
-const { units } = module49;
+const module55 = (() => {
+const { R, entropyChange } = module51;
+const { units } = module54;
 
 const line = (x1, y1, x2, y2, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
 const label = (x, y, s, anchor = "middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}">${s}</text>`;
@@ -6934,7 +7665,7 @@ function chart(frame, ts = false) {
 return {pressureMax, pressureText, chart};
 })();
 // labs/iso.js
-const module51 = (() => {
+const module56 = (() => {
 // Orthographic projection towards (1,1,1). The projected unit vectors
 // have length one and are 120° apart. World +z points up on the page.
 const c = Math.sqrt(3) / 2;
@@ -6966,7 +7697,7 @@ function isoRing(axis, x, y, z, r) {
 return {iso, isoPoint, isoPath, isoPlane, isoRing};
 })();
 // labs/kit/run.js
-const module52 = (() => {
+const module57 = (() => {
 // Adapted from QMKit demos/kit/run.js, MIT © 2026 Tony Yan. See THIRD_PARTY_NOTICES.md and tools/from-qmkit.mjs.
 const { settle } = module6;
 
@@ -7063,9 +7794,9 @@ const stepOf = (demo, end) => demo.clock.step ?? (Number.isFinite(end) ? end / 2
 return {randomFrom, Run, stepOf};
 })();
 // labs/particles.js
-const module53 = (() => {
-const { randomFrom } = module52;
-const { R } = module46;
+const module58 = (() => {
+const { randomFrom } = module57;
+const { R } = module51;
 
 // Each canonical velocity component has variance k_B T/m = RT/M. Use a
 // model molar mass of 0.040 kg/mol for the scale in m/s. Animation distances
@@ -7140,7 +7871,7 @@ function position(i, dim, distance, traversals) {
 return {thermalScale, particleCount, resetParticles, speeds, refresh, position};
 })();
 // labs/energy-bands.js
-const module54 = (() => {
+const module59 = (() => {
 const { ink, soft, hot, label, round } = module8;
 
 // The first law drawn on a cylinder. A band for Q enters or leaves at the base, a band
@@ -7258,12 +7989,12 @@ function describe({ gas, kind }, words, hint) {
 return {workTone, storedTone, energyColours, energyScale, energyText, energyWords, energyBands};
 })();
 // labs/chamber.js
-const module55 = (() => {
-const { iso, isoPlane, isoRing } = module51;
-const { position, particleCount } = module53;
-const { units } = module49;
-const { pressureText } = module50;
-const { energyBands } = module54;
+const module60 = (() => {
+const { iso, isoPlane, isoRing } = module56;
+const { position, particleCount } = module58;
+const { units } = module54;
+const { pressureText } = module55;
+const { energyBands } = module59;
 
 // Orthographic projection. The depth of a circular rim is 17 units for a
 // radius of 102. The scale reads the height at the side of the piston.
@@ -7478,9 +8209,9 @@ function chamber(frame, movable) {
 return {heightFor, carnotCapacity, travelHeight, dial, scale, isoHeight, particleProjection, moveParticles, ownDial, ownPort, gasHeat, chamber};
 })();
 // labs/energy-card.js
-const module56 = (() => {
-const { chart } = module50;
-const { chamber } = module55;
+const module61 = (() => {
+const { chart } = module55;
+const { chamber } = module60;
 
 // One picture with the cylinder and its plot, for the card in the gallery and for clips.
 // It is read at the size of a stamp, so it has no numbers, gauge or scale.
@@ -7496,10 +8227,10 @@ function energyCard(frame) {
 return {energyCard};
 })();
 // labs/energy-chart.js
-const module57 = (() => {
+const module62 = (() => {
 const { axes } = module9;
 const { ink, soft, hot, label, round } = module8;
-const { energyText, workTone, storedTone } = module54;
+const { energyText, workTone, storedTone } = module59;
 
 // Q, W and ΔU along the path, in joules since its start. The other path is dashed.
 const energyLines = [["Q", hot], ["W", workTone], ["dU", storedTone]];
@@ -7548,8 +8279,8 @@ function energyChart({ path, other, gas, t, pointer }) {
 return {energyLines, energyChart};
 })();
 // js/engine.js
-const module58 = (() => {
-const { R } = module46;
+const module63 = (() => {
+const { R } = module51;
 
 // Air-standard closed cycle. Ideal diatomic air with three translational
 // and two rotational degrees of freedom gives Cv = 5nR/2 and γ = 7/5.
@@ -7677,8 +8408,8 @@ function engineCycle({ cycle = "otto", compression = 10, heat = 750, inertia = 0
 return {engineCycle};
 })();
 // js/contact.js
-const module59 = (() => {
-const { R } = module46;
+const module64 = (() => {
+const { R } = module51;
 
 // Two closed, rigid cells, each internally equilibrated. The pair is isolated.
 // For a classical monatomic ideal gas with d translational degrees
@@ -7749,7 +8480,7 @@ function contact(settings, f = 0) {
 return {entropyAt, contact};
 })();
 // labs/contact-values.js
-const module60 = (() => {
+const module65 = (() => {
 // Resolve close approaches to equilibrium without labelling a small positive
 // entropy gain as zero. Keep the same precision on both sides of a comparison.
 function pair(a,b,digits=1) {
@@ -7772,8 +8503,8 @@ function signedEntropy(change,total) {
 return {pair, small, signedEntropy};
 })();
 // labs/colour.js
-const module61 = (() => {
-const { temperatureAt, temperatureChange, temperatureRange, travel } = module47;
+const module66 = (() => {
+const { temperatureAt, temperatureChange, temperatureRange, travel } = module52;
 const { blackbodyRGB } = module35;
 
 // A fixed false-colour scale keeps the same temperature comparable between
@@ -7862,11 +8593,11 @@ function referenceSetting(run, target) {
 return {thermalRGB, particleRGB, temperatureKey, temperatureScale, temperatureEnds, referenceSetting};
 })();
 // labs/contact.js
-const module62 = (() => {
-const { randomFrom } = module52;
+const module67 = (() => {
+const { randomFrom } = module57;
 const { scene, projectionCamera, isoPitch, ink, soft, paper, hot, cold, label, stroke, round } = module8;
-const { pair, small, signedEntropy } = module60;
-const { thermalRGB } = module61;
+const { pair, small, signedEntropy } = module65;
+const { thermalRGB } = module66;
 
 // The two cells are shown side by side, each about its own centre. The link
 // between them carries heat only. In 2D every trajectory lies in the xz plane.
@@ -7984,10 +8715,10 @@ function contactStage(frame) {
 return {flightStep, contactSpace, contactStage};
 })();
 // labs/distributions.js
-const module63 = (() => {
-const { corrections } = module46;
-const { thermalScale, speeds } = module53;
-const { units } = module49;
+const module68 = (() => {
+const { corrections } = module51;
+const { thermalScale, speeds } = module58;
+const { units } = module54;
 const { noteTable } = module9;
 
 // Radial density of d independent N(0, σ²) components, with v in m/s.
@@ -8107,11 +8838,11 @@ function correctionChart(gas) {
 return {speedDensity, speedLaw, histogram, speedChart, correctionChart};
 })();
 // labs/contact-plot.js
-const module64 = (() => {
+const module69 = (() => {
 const { ink, soft, hot, cold, paper, stroke, label, round, samples } = module8;
-const { pair, small } = module60;
-const { speedDensity } = module63;
-const { entropyAt } = module59;
+const { pair, small } = module65;
+const { speedDensity } = module68;
+const { entropyAt } = module64;
 const { noteTable } = module9;
 
 const dashed = 'stroke-dasharray="6 5"';
@@ -8197,7 +8928,7 @@ function contactChart(frame,plot) {
 return {contactChart};
 })();
 // js/four-stroke.js
-const module65 = (() => {
+const module70 = (() => {
 // Ideal single-cylinder engine. The angle starts at exhaust TDC. Absolute
 // pressure in kPa, volume in litres, 1 kPa L = 1 J. The pressure trace
 // follows the first law for a well-mixed diatomic gas with constant γ.
@@ -8290,7 +9021,7 @@ function fourStroke({cycle="petrol", compression, heat=650, advance, duration} =
 return {fourStroke};
 })();
 // labs/focus.js
-const module66 = (() => {
+const module71 = (() => {
 // Only shade a chart interval when its horizontal axis really is the
 // cycle coordinate. Isochoric dwells can have zero angular width.
 function stageBand(x0,x1,y0,y1,colour="var(--accent)") {
@@ -8301,8 +9032,8 @@ function stageBand(x0,x1,y0,y1,colour="var(--accent)") {
 return {stageBand};
 })();
 // labs/four-stroke-plot.js
-const module67 = (() => {
-const { stageBand } = module66;
+const module72 = (() => {
+const { stageBand } = module71;
 // Both plots follow the same two turns as the piston, including the
 // rapid release of pressure when the exhaust opens at bottom dead centre.
 const left = 76, right = 482, top = 48, axis = 254;
@@ -8373,8 +9104,8 @@ function fourStrokePlot({path,gas},plot) {
 return {fourStrokePlot};
 })();
 // labs/rim.js
-const module68 = (() => {
-const { isoPlane, isoRing } = module51;
+const module73 = (() => {
+const { isoPlane, isoRing } = module56;
 
 // Illustrate the selected inertia as a uniform annulus. At constant
 // thickness along the shaft and density, I ∝ R⁴ − r⁴. Choose r = 0.7R
@@ -8428,9 +9159,9 @@ function wheelFace(depth, radius, angle, details, inertia) {
 return {innerRadius, spokedWheel, wheelFace};
 })();
 // labs/running-gear.js
-const module69 = (() => {
+const module74 = (() => {
 const { circle, repeat, ink, soft, paper, wall, hot, label } = module8;
-const { innerRadius } = module68;
+const { innerRadius } = module73;
 
 // The two sides of an engine keep their numbers, and which is hot can change.
 const nouns = { gamma:"Reservoir", pancake:"Plate", syringes:"Syringe" };
@@ -8530,8 +9261,8 @@ function handNote(name, values, opacity=1) {
 return {sideName, depth, runningGear, callout, stageOf, kickArrow, padColour, padPieces, brakePad, handNote};
 })();
 // labs/piston-response.js
-const module70 = (() => {
-const { thermalRGB } = module61;
+const module75 = (() => {
+const { thermalRGB } = module66;
 
 const clamp = x => Math.max(0, Math.min(1,x));
 const fmt = x => Number(x.toFixed(3));
@@ -8579,7 +9310,7 @@ function matrixCell(path,gas,count,i) {
 return {chargeTint, heatWidth, heatInput, reservoirTint, matrixCell};
 })();
 // labs/shards.js
-const module71 = (() => {
+const module76 = (() => {
 const { ink, soft, hot, cold } = module8;
 
 // A barrel in pieces, some seconds after it burst. Each piece starts on the glass
@@ -8614,12 +9345,12 @@ function shards(c, seconds, side, { a, b, radius, ground, count = usual, fine = 
 return {shards};
 })();
 // labs/bulb.js
-const module72 = (() => {
+const module77 = (() => {
 // A small bulb on the generator. Its light goes with the electric power of the engine.
 const { resistance } = module4;
 const { ink, soft, paper, wall, repeat } = module8;
-const { padColour } = module69;
-const { shards } = module71;
+const { padColour } = module74;
+const { shards } = module76;
 
 const turn = 2*Math.PI, warm = "#ffdf9a";
 // The power, in watts, at which the bulb of each engine is as bright as the page can be.
@@ -8682,13 +9413,13 @@ const glareSvg = ([x,y], R, level, pale) => level<.02 ? "" : `<defs><radialGradi
 return {rated, bulbPower, brightness, powerText, bulb, lit, splinters, spread, glareSize, glareImage, glareReach, bulbLight, glareSvg};
 })();
 // labs/gamma.js
-const module73 = (() => {
+const module78 = (() => {
 const { scene, rpmText, circle, cameraState, isoPitch, repeat, ink, soft, wall, hot, cold } = module8;
 const { linkage } = module0;
-const { runningGear, callout, stageOf, sideName, depth } = module69;
-const { matrixCell } = module70;
-const { shards } = module71;
-const { lit } = module72;
+const { runningGear, callout, stageOf, sideName, depth } = module74;
+const { matrixCell } = module75;
+const { shards } = module76;
+const { lit } = module77;
 
 // One drawing for every view, as for the pancake engine. Both cylinders point
 // at the shaft, so both rods end on the crank at the wheel's hub. The power
@@ -8788,13 +9519,13 @@ const gammaStage = frame => stageOf(gammaSpace,{...frame,camera:frame.camera ?? 
 return {layout, gammaSpace, gammaStage};
 })();
 // labs/pancake.js
-const module74 = (() => {
+const module79 = (() => {
 const { scene, rpmText, circle, isoPitch, repeat, ink, soft, wall, hot, cold } = module8;
 const { pancake, pancakeLimits } = module2;
-const { runningGear, callout, stageOf, sideName, depth } = module69;
-const { matrixCell } = module70;
-const { shards } = module71;
-const { lit } = module72;
+const { runningGear, callout, stageOf, sideName, depth } = module74;
+const { matrixCell } = module75;
+const { shards } = module76;
+const { lit } = module77;
 
 // One drawing for every view. The power cylinder stands in the middle of the
 // cold plate and its rod ends on the hub. Behind it come the wheel, the stand
@@ -8920,13 +9651,13 @@ const pancakeStage = frame => stageOf(pancakeSpace,{...frame,camera:undefined});
 return {plateAt, pancakeSpace, pancakeStage};
 })();
 // labs/syringes.js
-const module75 = (() => {
+const module80 = (() => {
 const { scene, rpmText, circle, isoPitch, repeat, ink, soft, paper, wall, hot, cold } = module8;
 const { syringes } = module3;
-const { runningGear, callout, stageOf, sideName } = module69;
-const { matrixCell } = module70;
-const { shards } = module71;
-const { lit } = module72;
+const { runningGear, callout, stageOf, sideName } = module74;
+const { matrixCell } = module75;
+const { shards } = module76;
+const { lit } = module77;
 
 // Two syringes lie side by side on a board, one on each side of the wheel.
 // From the side one would hide the other, so Flat looks straight down at the
@@ -9026,7 +9757,7 @@ const syringeStage = frame => stageOf(syringeSpace,{...frame,camera:undefined});
 return {syringeSpace, syringeStage};
 })();
 // labs/patch.js
-const module76 = (() => {
+const module81 = (() => {
 // Puts a new picture in place of the last one and touches only what is different. To read
 // the whole of it again for every frame takes longer than all the rest.
 
@@ -9101,12 +9832,12 @@ function patch(element, picture) {
 return {pieces, tree, text, apart, patch};
 })();
 // labs/blur.js
-const module77 = (() => {
+const module82 = (() => {
 // Motion blur, as a camera makes it: the mean of what the engine looks like at many
 // moments while the shutter is open. Each picture is the same drawing at another angle
 // of the wheel. What looks the same in all of them is drawn once.
 
-const { tree, text } = module76;
+const { tree, text } = module81;
 
 // Adding light makes an exact mean, also of glass that one can see through. A screen has
 // only 256 steps of each colour, which would tint a sum of many faint layers. So take
@@ -9193,9 +9924,9 @@ class Album {
 return {blurred, smear, isWhole, quarters, track, places, moments, Album};
 })();
 // labs/gamma-plot.js
-const module78 = (() => {
-const { smear } = module77;
-const { stageBand } = module66;
+const module83 = (() => {
+const { smear } = module82;
+const { stageBand } = module71;
 const left = 82, right = 484, top = 48, base = 254;
 const round = n => Number(n.toFixed(2));
 const x = angle => round(left + (right - left) * angle / (2 * Math.PI));
@@ -9247,7 +9978,7 @@ function strokeChart({ path, gas:now, t, during }) {
 return {strokeChart};
 })();
 // js/stirling.js
-const module79 = (() => {
+const module84 = (() => {
 // Closed Stirling cycle, per kg of ideal diatomic air. Pressure in kPa,
 // v in m³/kg and specific energies in kJ/kg. Five active degrees of freedom.
 const R = 0.287;
@@ -9355,9 +10086,9 @@ function stirlingDrive(params = {}) {
 return {stirling, camPosition, stirlingDrive};
 })();
 // labs/flywheel.js
-const module80 = (() => {
-const { smear } = module77;
-const { stageBand } = module66;
+const module85 = (() => {
+const { smear } = module82;
+const { stageBand } = module71;
 const { room, rpmText } = module8;
 const { tabletop } = module0;
 const reference = path => path.light ?? 0.04; // kg m²
@@ -9435,7 +10166,7 @@ function flywheelChart({ path, gas, leg, t, during }) {
 return {flywheelChart};
 })();
 // labs/live-plots.js
-const module81 = (() => {
+const module86 = (() => {
 const { torques, mapKeyOf, swings, traced } = module5;
 const { rpmText, room } = module8;
 
@@ -9680,7 +10411,7 @@ function liveTable(plot, { live, path, params, map }) {
 return {traces, windows, curvesOf, mostScales, rangeOf, timeChart, meetings, torqueChart, mapAxes, mapPlan, settingsAt, mapChart, liveTable};
 })();
 // js/vortex.js
-const module82 = (() => {
+const module87 = (() => {
 // Steady adiabatic separator. All readings are stagnation quantities
 // in the supply and outlet reservoirs. One kg of dry ideal air enters.
 // The split is a phenomenological input, not a vortex-flow prediction.
@@ -9717,7 +10448,7 @@ function vortex({ inlet = 300, pressure = 6, split = 50, separation = 50 } = {})
 return {vortex};
 })();
 // labs/separation.js
-const module83 = (() => {
+const module88 = (() => {
 const { noteTable } = module9;
 
 const hot = "var(--accent)", cold = "var(--blue)", ink = "var(--ink)", soft = "var(--soft)";
@@ -9769,7 +10500,7 @@ function separationChart({ path: p }, plot) {
 return {separationChart};
 })();
 // js/staged.js
-const module84 = (() => {
+const module89 = (() => {
 // Mass routing in a closed staged-combustion cycle. Use rounded formula
 // masses (g/mol) for CH₄ + 2 O₂ → CO₂ + 2 H₂O. One equivalent weighs 80 g.
 // The ideal heat ledger burns just the matched amounts at each stage.
@@ -9817,7 +10548,7 @@ function staged({ variant = "full", crossfeed = 10, feed = 5 } = {}) {
 return {staged};
 })();
 // js/ramjet.js
-const module85 = (() => {
+const module90 = (() => {
 // Air-standard ramjet, evaluated in the engine frame per kilogram of air.
 // T in K, P in kPa, speed in m/s, h and kinetic energy in kJ/kg.
 // A subscript t denotes the state obtained by stopping the air isentropically.
@@ -9872,7 +10603,7 @@ function ramjet({ mach = 2, heat = 800, recovery = 95 } = {}) {
 return {ramjet};
 })();
 // labs/routing.js
-const module86 = (() => {
+const module91 = (() => {
 function rocketNames(variant) {
   const full = variant === "full";
   return ["Pumps",full ? "Preburners" : "Preburner",full ? "Turbines" : "Turbine","Main chamber"];
@@ -9962,7 +10693,7 @@ function rocketChart(frame,plot) {
 return {rocketNames, rocketChart};
 })();
 // labs/ramjet.js
-const module87 = (() => {
+const module92 = (() => {
 const ink = "var(--ink)", soft = "var(--soft)", line = "var(--line)";
 const paper = "var(--paper)", metal = "var(--trough)";
 const hot = "var(--accent)", cool = "var(--blue)";
@@ -10068,7 +10799,7 @@ function ramjetChart({ path, gas, t }, plot) {
 return {tracer, jetReadings, ramjetChart};
 })();
 // js/brayton.js
-const module88 = (() => {
+const module93 = (() => {
 // Combustion and the open gas turbine share a basis of 1 kg of dry inlet
 // air, represented as O₂ + 3.76 N₂. Molar masses in kg/kmol.
 // Standard formation enthalpies in kJ/mol from the NIST Chemistry WebBook
@@ -10138,7 +10869,7 @@ function brayton({ ratio = 10, compressor = 85, turbine = 90,
 return {combustion, brayton};
 })();
 // js/fluid-data.js
-const module89 = (() => {
+const module94 = (() => {
 // Computed by oracle/fluids.py with CoolProp 7.2.0. See THIRD_PARTY_NOTICES.md.
 const water = {
   start: 30, step: 5, over: [5.0,10.0,20.0,30.0,40.0,50.0,60.0,80.0,100.0,120.0,140.0,160.0,180.0,200.0],
@@ -10341,8 +11072,8 @@ const r134a = {
 return {water, r134a};
 })();
 // js/fluids.js
-const module90 = (() => {
-const { water, r134a } = module89;
+const module95 = (() => {
+const { water, r134a } = module94;
 
 // Fixed-mass basis of 1 kg through steady-flow components. T in kelvin,
 // P in kPa, v in m³/kg, h, Q, W in kJ/kg and s in kJ/(kg K).
@@ -10514,7 +11245,7 @@ function refrigeration({ evaporator = -10, condenser = 40, compressor = 80 } = {
 return {rankine, refrigeration};
 })();
 // labs/orbit.js
-const module91 = (() => {
+const module96 = (() => {
 // Orthographic orbit about the Stirling bench. Measure yaw from the
 // positive shaft axis towards the cylinders' x axis. Keep the camera
 // above the bench, facing the exposed cams, clear of edge-on views.
@@ -10558,9 +11289,9 @@ function benchFrame(cam, model, discs, labels) {
 return {orbit, axes, benchFrame};
 })();
 // labs/cams.js
-const module92 = (() => {
-const { camPosition } = module79;
-const { wheelFace } = module68;
+const module97 = (() => {
+const { camPosition } = module84;
+const { wheelFace } = module73;
 
 const ink = "var(--ink)", paper = "var(--paper)";
 const colours = ["var(--accent)", "var(--blue)"];
@@ -10622,9 +11353,9 @@ function camDrive({ gas, path, depth }, cam, hotTravel, coldTravel, yoke, rodSta
 return {stroke, camDrive};
 })();
 // labs/bench.js
-const module93 = (() => {
-const { axes } = module91;
-const { iso } = module51;
+const module98 = (() => {
+const { axes } = module96;
+const { iso } = module56;
 
 const fmt = n => Number(n.toFixed(2));
 const line = (d,colour) => `<path d="${d}" fill="none" stroke="${colour}" stroke-width="2"/>`;
@@ -10664,12 +11395,12 @@ function stirlingBench(depth, ox, oy, camera) {
 return {stirlingBench};
 })();
 // labs/stirling.js
-const module94 = (() => {
-const { benchFrame } = module91;
-const { camDrive, stroke } = module92;
-const { stirlingBench } = module93;
+const module99 = (() => {
+const { benchFrame } = module96;
+const { camDrive, stroke } = module97;
+const { stirlingBench } = module98;
 const { room, rpmText } = module8;
-const { heatWidth, matrixCell, reservoirTint } = module70;
+const { heatWidth, matrixCell, reservoirTint } = module75;
 
 // Equal bores stacked on one bench. The volume transfer moves the crowns
 // by equal distances in opposite directions. Neglect duct volume and
@@ -10797,9 +11528,9 @@ function stirlingStage(frame) {
 return {stirlingStage};
 })();
 // labs/combustion.js
-const module95 = (() => {
+const module100 = (() => {
 const { noteTable } = module9;
-const { combustion } = module88;
+const { combustion } = module93;
 
 const text = (x, y, label, size = 18, fill = "var(--ink)", anchor = "middle") =>
   `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" text-anchor="${anchor}">${label}</text>`;
@@ -10840,7 +11571,7 @@ function burnerChart({ path }) {
 return {productsChart, burnerChart};
 })();
 // js/potentials.js
-const module96 = (() => {
+const module101 = (() => {
 // Internal energy, enthalpy, Helmholtz and Gibbs energy of the air, per kilogram.
 // kJ/kg, kPa, m³/kg. Ideal air with fixed heat capacities. Its energy is zero at 0 K and
 // its entropy is zero at 300 K and 100 kPa. F and G depend on that choice.
@@ -10869,12 +11600,12 @@ function textbook({ hot, cold, vMin, vMax, regeneration }) {
 return {potentials, textbook};
 })();
 // labs/process-plot.js
-const module97 = (() => {
+const module102 = (() => {
 // Temperature–entropy, pressure–volume and pressure–enthalpy paths are
 // drawn from the model states. An irreversible path need not satisfy δq = T ds.
 const { cranked } = module0;
-const { textbook } = module96;
-const { smear, quarters } = module77;
+const { textbook } = module101;
+const { smear, quarters } = module82;
 const plots = new WeakMap();
 const left = 84, right = 484, top = 41, base = 258;
 const round = x => Number(x.toFixed(2));
@@ -11011,13 +11742,13 @@ function processPlot({ path, gas, leg, t, whole, trace, stood, overlay, during }
 return {fading, axis, arrow, processPlot};
 })();
 // labs/energy-plot.js
-const module98 = (() => {
+const module103 = (() => {
 // An energy of the air against its entropy, and under it where energy and entropy go.
-const { axis, arrow, fading } = module97;
-const { potentials } = module96;
+const { axis, arrow, fading } = module102;
+const { potentials } = module101;
 const { tabletop } = module0;
 const { noteTable } = module9;
-const { smear, quarters } = module77;
+const { smear, quarters } = module82;
 
 const energies = { f:["Helmholtz","F","Helmholtz energy"], u:["Internal","U","Internal energy"], h:["Enthalpy","H","Enthalpy"], g:["Gibbs","G","Gibbs energy"] };
 const left = 84, right = 484, top = 36, base = 172, kept = new WeakMap();
@@ -11109,32 +11840,32 @@ function energyPlot({ path, gas, leg, t, whole, trace, stood, during, potential:
 return {energies, flows, energyPlot};
 })();
 // labs/systems.js
-const module99 = (() => {
+const module104 = (() => {
 const { choice, range } = module6;
-const { fourStroke } = module65;
-const { fourStrokePlot } = module67;
+const { fourStroke } = module70;
+const { fourStrokePlot } = module72;
 const { gammaStirling, cranked, tabletop } = module0;
-const { gammaStage } = module73;
+const { gammaStage } = module78;
 const { pancakeStirling, pancakeLimits } = module2;
-const { pancakeStage } = module74;
+const { pancakeStage } = module79;
 const { syringeStirling, syringeLimits } = module3;
-const { syringeStage } = module75;
-const { strokeChart } = module78;
-const { stirlingDrive } = module79;
-const { flywheelChart } = module80;
-const { timeChart, torqueChart, mapChart } = module81;
-const { vortex } = module82;
-const { separationChart } = module83;
-const { staged } = module84;
-const { ramjet } = module85;
-const { rocketChart } = module86;
-const { ramjetChart } = module87;
-const { brayton } = module88;
-const { rankine, refrigeration } = module90;
-const { stirlingStage } = module94;
-const { burnerChart, productsChart } = module95;
-const { processPlot } = module97;
-const { energyPlot } = module98;
+const { syringeStage } = module80;
+const { strokeChart } = module83;
+const { stirlingDrive } = module84;
+const { flywheelChart } = module85;
+const { timeChart, torqueChart, mapChart } = module86;
+const { vortex } = module87;
+const { separationChart } = module88;
+const { staged } = module89;
+const { ramjet } = module90;
+const { rocketChart } = module91;
+const { ramjetChart } = module92;
+const { brayton } = module93;
+const { rankine, refrigeration } = module95;
+const { stirlingStage } = module99;
+const { burnerChart, productsChart } = module100;
+const { processPlot } = module102;
+const { energyPlot } = module103;
 
 const control = (label, min, max, step, initial, unit) => range(label, [min,max,step], initial, {unit});
 const fuel = choice("Fuel", [["methane","Methane · CH₄"],["hydrogen","Hydrogen · H₂"]], "methane");
@@ -11285,7 +12016,7 @@ const systems = [
 return {systems};
 })();
 // labs/slider-crank.js
-const module100 = (() => {
+const module105 = (() => {
 // Drawing coordinates are x across the bore, y along the crankshaft and
 // h down from the cylinder head end of the page (world z = −h).
 const mechanism = {
@@ -11318,7 +12049,7 @@ function sliderCrank(angle, compression) {
 return {mechanism, topCrown, timeOfAngle, sliderCrank};
 })();
 // labs/solid.js
-const module101 = (() => {
+const module106 = (() => {
 const { hull, round, ink, soft, paper, wall, hot, samples } = module8;
 
 // Solid parts for the views that turn: walls with a thickness, cut open towards the
@@ -11586,12 +12317,12 @@ function callouts(c, items, { active, left=8, right=502, size=18, rows={ top:20,
 return {smooth, solid, callouts};
 })();
 // labs/piston-space.js
-const module102 = (() => {
+const module107 = (() => {
 const { circle, repeat, samples, ink, soft, paper, wall, hot, cold } = module8;
-const { solid } = module101;
-const { mechanism, sliderCrank } = module100;
-const { chargeTint, heatWidth } = module70;
-const { innerRadius } = module68;
+const { solid } = module106;
+const { mechanism, sliderCrank } = module105;
+const { chargeTint, heatWidth } = module75;
+const { innerRadius } = module73;
 
 // A single cylinder on its stand, with the barrel cut open. Up is z, and the shaft lies
 // along y. Otto, Diesel and the four-stroke engine share it. `fire` is the share of the
@@ -11656,7 +12387,7 @@ function pistonModel(c, f, four) {
 return {pistonModel};
 })();
 // labs/four-stroke.js
-const module103 = (() => {
+const module108 = (() => {
 const ink = "var(--ink)", soft = "var(--soft)", hot = "var(--accent)", idle = "var(--trough)";
 const fmt = x => Number(x.toFixed(2));
 
@@ -11688,18 +12419,18 @@ function detail(s,path) {
 return {detail};
 })();
 // labs/space-engines.js
-const module104 = (() => {
+const module109 = (() => {
 const { scene, circle, samples, repeat, room, rpmText, ink, soft, paper, wall, hot, cold, label } = module8;
-const { gammaSpace } = module73;
-const { pancakeSpace } = module74;
-const { syringeSpace } = module75;
-const { mechanism } = module100;
-const { pistonModel } = module102;
-const { innerRadius } = module68;
-const { heatInput, heatWidth, matrixCell, reservoirTint } = module70;
-const { camPosition } = module79;
-const { detail } = module103;
-const { stroke } = module92;
+const { gammaSpace } = module78;
+const { pancakeSpace } = module79;
+const { syringeSpace } = module80;
+const { mechanism } = module105;
+const { pistonModel } = module107;
+const { innerRadius } = module73;
+const { heatInput, heatWidth, matrixCell, reservoirTint } = module75;
+const { camPosition } = module84;
+const { detail } = module108;
+const { stroke } = module97;
 
 const turn=2*Math.PI;
 function callout(c,x,title,point) {
@@ -11817,9 +12548,9 @@ function pistonSpace(f,four) {
 return {stirlingSpace, pistonSpace};
 })();
 // labs/flow-signals.js
-const module105 = (() => {
-const { ramjet } = module85;
-const { staged } = module84;
+const module110 = (() => {
+const { ramjet } = module90;
+const { staged } = module89;
 
 // Fixed scales across slider settings and views. Take the upper limits
 // from the models at their control extremes. Stroke minima keep the
@@ -11854,11 +12585,11 @@ const outletWidth = fraction => round(2 + 5*fraction);
 return {jetSignals, rocketSignals, outletWidth};
 })();
 // labs/rocket-space.js
-const module106 = (() => {
+const module111 = (() => {
 const { scene, circle, ink, soft, wall, hot, cold } = module8;
-const { solid, smooth, callouts } = module101;
-const { rocketSignals } = module105;
-const { rocketNames } = module86;
+const { solid, smooth, callouts } = module106;
+const { rocketSignals } = module110;
+const { rocketNames } = module91;
 
 // A staged-combustion engine. Each turbopump stands upright beside the main chamber: its
 // preburner on top, the turbine under it, and the pump on the same shaft at the bottom.
@@ -11918,7 +12649,7 @@ function rocketSpace(f) {
 return {rocketSpace};
 })();
 // labs/plant-response.js
-const module107 = (() => {
+const module112 = (() => {
 // The cycle fixes specific volumes, not absolute dimensions or RPM.
 // Draw equivalent annuli at equal axial speed. Hold the wide end and hub
 // fixed for each machine. Compress steam's very large area range visually.
@@ -11968,10 +12699,10 @@ function outletDial(path, x, y) {
 return {throatRadius, burnerSignals, heatSignal, outletLiquid, outletDial};
 })();
 // labs/plant-space.js
-const module108 = (() => {
+const module113 = (() => {
 const { scene, circle, hull, samples, repeat, ink, soft, paper, wall, hot, cold } = module8;
-const { solid, smooth, callouts } = module101;
-const { heatSignal, outletDial, throatRadius } = module107;
+const { solid, smooth, callouts } = module106;
+const { heatSignal, outletDial, throatRadius } = module112;
 
 const floor = -92, deg = Math.PI/180;
 const well = "var(--well)";
@@ -12081,7 +12812,7 @@ function coldSpace(f) {
 return {steamSpace, coldSpace};
 })();
 // labs/vortex.js
-const module109 = (() => {
+const module114 = (() => {
 // The small parts of the vortex tube's picture that face the reader in every view.
 const warm = "var(--accent)", cool = "var(--blue)", ink = "var(--ink)";
 const wall = "var(--trough)", bore = "var(--well)", soft = "var(--soft)";
@@ -12116,11 +12847,11 @@ function endView(t,x = 45,y = 53) {
 return {outletThermometer, endView};
 })();
 // labs/vortex-space.js
-const module110 = (() => {
+const module115 = (() => {
 const { scene, circle, samples, ink, paper, hot, cold, label } = module8;
-const { solid } = module101;
-const { endView, outletThermometer } = module109;
-const { outletWidth } = module105;
+const { solid } = module106;
+const { endView, outletThermometer } = module114;
+const { outletWidth } = module110;
 
 // Use the projected positions, including when the camera is behind
 // the apparatus. The text stays horizontal and outside the moving parts.
@@ -12207,12 +12938,12 @@ function vortexSpace(f) {
 return {vortexSpace};
 })();
 // labs/jet-space.js
-const module111 = (() => {
+const module116 = (() => {
 const { scene, circle, ink, soft, paper, wall, hot, cold, round } = module8;
-const { solid, smooth, callouts } = module101;
-const { jetReadings, tracer } = module87;
-const { burnerSignals, throatRadius } = module107;
-const { jetSignals } = module105;
+const { solid, smooth, callouts } = module106;
+const { jetReadings, tracer } = module92;
+const { burnerSignals, throatRadius } = module112;
+const { jetSignals } = module110;
 
 // The ramjet cut open along its side. Distances are along x, from the lip of the inlet.
 const open = [-52,112];
@@ -12310,18 +13041,18 @@ function turbineSpace(f) {
 return {ramjetSpace, burnerSpace, turbineSpace};
 })();
 // labs/spatial.js
-const module112 = (() => {
+const module117 = (() => {
 const { scene, sideOn, circle, ink, soft, paper, wall, hot, cold, label, repeat } = module8;
-const { stirlingSpace, pistonSpace } = module104;
-const { rocketSpace } = module106;
-const { steamSpace, coldSpace } = module108;
-const { vortexSpace } = module110;
-const { particleCount, position } = module53;
-const { ramjetSpace, burnerSpace, turbineSpace } = module111;
-const { heightFor, isoHeight, dial, scale, ownDial, ownPort, gasHeat } = module55;
-const { energyBands } = module54;
-const { contactSpace } = module62;
-const { units } = module49;
+const { stirlingSpace, pistonSpace } = module109;
+const { rocketSpace } = module111;
+const { steamSpace, coldSpace } = module113;
+const { vortexSpace } = module115;
+const { particleCount, position } = module58;
+const { ramjetSpace, burnerSpace, turbineSpace } = module116;
+const { heightFor, isoHeight, dial, scale, ownDial, ownPort, gasHeat } = module60;
+const { energyBands } = module59;
+const { contactSpace } = module67;
+const { units } = module54;
 
 
 function gasSpace(f,movable) {
@@ -12409,7 +13140,7 @@ const sideView = demo => (frame, movable=false) => spatial(demo,{...frame,camera
 return {isSolid, spatial, sideView};
 })();
 // labs/machine.js
-const module113 = (() => {
+const module118 = (() => {
 // The cycle is drawn slowly enough to follow. Advance in proportion to
 // shaft speed during motion, then hold dead centre to show heat transfer.
 function crankTimeline(path) {
@@ -12492,25 +13223,25 @@ const machineGuide = `<h3>A piston, a crank and a flywheel</h3>
 return {crankTimeline, cycleName, machineMath, machineSummary, machineGuide};
 })();
 // labs/models.js
-const module114 = (() => {
+const module119 = (() => {
 const { cranked } = module0;
 const { LiveEngine } = module5;
-const { statistics } = module45;
+const { statistics } = module50;
 const { choice, define, range } = module6;
-const { state, process, paths, carnot, defaultInteractions } = module46;
-const { hottest, gasFloor, firstFloor, firstSize, hotFloor, coldLimits } = module47;
-const { ByHand } = module48;
-const { energyCard } = module56;
-const { energyChart } = module57;
-const { engineCycle } = module58;
-const { contact } = module59;
-const { contactStage } = module62;
-const { contactChart } = module64;
-const { systems } = module99;
-const { isSolid, sideView } = module112;
-const { crankTimeline } = module113;
-const { chamber, carnotCapacity } = module55;
-const { chart } = module50;
+const { state, process, paths, carnot, defaultInteractions } = module51;
+const { hottest, gasFloor, firstFloor, firstSize, hotFloor, coldLimits } = module52;
+const { ByHand } = module53;
+const { energyCard } = module61;
+const { energyChart } = module62;
+const { engineCycle } = module63;
+const { contact } = module64;
+const { contactStage } = module67;
+const { contactChart } = module69;
+const { systems } = module104;
+const { isSolid, sideView } = module117;
+const { crankTimeline } = module118;
+const { chamber, carnotCapacity } = module60;
+const { chart } = module55;
 
 const dim = choice("Dimensions", [["3", "3D"], ["2", "2D"]], "3");
 const model = choice("Equation of state", [
@@ -12681,7 +13412,7 @@ const labs = [gas, temperature, first, engine, machine, ...processLabs, ...stati
 return {gas, temperature, first, engine, machine, labs};
 })();
 // labs/spectrum.js
-const module115 = (() => {
+const module120 = (() => {
 const { blackbodyRGB, peakMicrons, relativeRadiance } = module35;
 const { noteTable } = module9;
 
@@ -12750,21 +13481,21 @@ function spectrumChart({ T }) {
 return {spectrumChart};
 })();
 // labs/texcast.js
-const module116 = (() => {
+const module121 = (() => {
 // TeXCast calls svg() in Node for a PDF page and mount() in the live deck.
 // Every mount has its own clock. A slide's time is the lab's path position
 // (one per leg), so reversing a transition reproduces the same picture.
-const { labs, gas, first, engine, machine } = module114;
-const { Run } = module52;
+const { labs, gas, first, engine, machine } = module119;
+const { Run } = module57;
 const { settle } = module6;
-const { particleProjection, travelHeight } = module55;
-const { particleRGB } = module61;
-const { speedChart, correctionChart } = module63;
-const { spectrumChart } = module115;
-const { flywheelChart } = module80;
+const { particleProjection, travelHeight } = module60;
+const { particleRGB } = module66;
+const { speedChart, correctionChart } = module68;
+const { spectrumChart } = module120;
+const { flywheelChart } = module85;
 const { cameraState, projectionCamera } = module8;
-const { energyColours } = module54;
-const { spatial, isSolid } = module112;
+const { energyColours } = module59;
+const { spatial, isSolid } = module117;
 
 const off = value => ["off", "false", "0", "no", "flat"].includes(String(value));
 const start = demo => demo === gas ? 1 : demo.steady ? 2 : 0;
@@ -12932,7 +13663,7 @@ function components(themes) {
 
 return {components};
 })();
-const components = module116.components({"light":{"ink":"#1b1a21","text":"#35333f","soft":"#5d5a6b","line":"#d4d2dc","paper":"#ffffff","strong":"#000000","edge":"#8b8798","mid":"#a5a1b2","well":"#f3f2f6","panel":"#f3f2f6","code":"#eceaf1","trough":"#d4d2dc","accent":"#ae531b","blue":"#166b9b","grid":"#d4d2dc"},"dark":{"ink":"#f1eff6","text":"#cfccd9","soft":"#a9a6b6","line":"#34323f","paper":"#000000","strong":"#ffffff","edge":"#5d5a6b","mid":"#6d6a7b","well":"#0d0c11","panel":"#131219","code":"#1b1a23","trough":"#2b2935","accent":"#ed9c65","blue":"#67c5ed","grid":"#34323f"}});
+const components = module121.components({"light":{"ink":"#1b1a21","text":"#35333f","soft":"#5d5a6b","line":"#d4d2dc","paper":"#ffffff","strong":"#000000","edge":"#8b8798","mid":"#a5a1b2","well":"#f3f2f6","panel":"#f3f2f6","code":"#eceaf1","trough":"#d4d2dc","accent":"#ae531b","blue":"#166b9b","grid":"#d4d2dc"},"dark":{"ink":"#f1eff6","text":"#cfccd9","soft":"#a9a6b6","line":"#34323f","paper":"#000000","strong":"#ffffff","edge":"#5d5a6b","mid":"#6d6a7b","well":"#0d0c11","panel":"#131219","code":"#1b1a23","trough":"#2b2935","accent":"#ed9c65","blue":"#67c5ed","grid":"#34323f"}});
 function register(deck = globalThis.TeXCast) {
   for (const [name, spec] of Object.entries(components)) deck.component(name, spec);
 }

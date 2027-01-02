@@ -10,5 +10,6 @@ import { radiationLab } from "./radiation.js";
 import { phases } from "./phases.js";
 import { feedbackLab } from "./feedback.js";
 import { bosonsLab } from "./bosons.js";
+import { rubber } from "./rubber.js";
 
-export const statistics = [entropy,mixing,boltzmannLab,brownian,ising,lattice,quantumLab,radiationLab,phases,feedbackLab,bosonsLab];
+export const statistics = [entropy,mixing,boltzmannLab,brownian,ising,lattice,quantumLab,radiationLab,phases,feedbackLab,bosonsLab,rubber];

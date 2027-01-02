@@ -114,6 +114,7 @@ function recorder(demo, params, seed) {
         return true;
       };
     }
+    if (demo.live && f.act) { const {act} = f; f.act = key => { act(key); touched(); }; }
     f.window = [at(shown()), at(shown()+capacity)];
     return f;
   }
@@ -129,6 +130,8 @@ function recorder(demo, params, seed) {
     destroy() { sim.destroy?.(); },
     set(settings,keys) {
       if (!sim.set?.(settings,keys)) return false;
+      // Where a hand sets the settings while it runs, what came before stays as it was.
+      if (demo.live) touched();
       if (["temp","mu","theta"].some(k => keys.includes(k))) restart();
       return true;
     },
