@@ -154,11 +154,13 @@ export function prepare(drive, given) {
 // One turn from a state, which moves on. Returns the samples, and where the wheel
 // stopped if it did: once it has less than `least` of speed left.
 const least = 1.2; // rad/s
-export function revolve({rig,set}, y, { speed, keep=true, n=samples } = {}) {
-  for (let i=6;i<size;++i) y[i] = 0;
+// `from` takes it on from a part of a turn, whose totals then count too.
+export function revolve({rig,set}, y, { speed, keep=true, n=samples, from=0 } = {}) {
+  if (!from) for (let i=6;i<size;++i) y[i] = 0;
   const rows = keep ? [Float64Array.from(y)] : null, width = turn/n;
   let stopped = null;
-  for (let i=0;i<n;++i) {
+  if (speed===undefined && y[5]<set.inertia*least*least/2) return { rows, stopped:from*width, totals:null };
+  for (let i=from;i<n;++i) {
     step(rig,set,i*width,y,width,speed);
     rows?.push(Float64Array.from(y));
     if (speed===undefined && y[5]<set.inertia*least*least/2) { stopped = (i+1)*width; break; }

@@ -115,6 +115,32 @@ test("settings act on the running engine, and it can stop and start again", () =
   assert.equal(run.frame.live,undefined);
 });
 
+test("the wheel stands without a push, and a kick or a hand changes its speed", () => {
+  for (const drive of drives) {
+    const engine = live(drive,{push:0});
+    engine.run(5);
+    assert.ok(engine.stalled && engine.frame().gas.rpm===0 && engine.seconds===0);
+    // A kick from rest is the same as the push of that speed.
+    const pushed = live(drive,{push:150});
+    engine.kick(150);
+    close(engine.path.meanRpm,pushed.path.meanRpm,1e-12);
+    engine.run(.4*engine.path.seconds);
+    const before = engine.frame().gas.rpm;
+    engine.kick(40);
+    // To the nearest sample of the turn.
+    close(engine.frame().gas.rpm,before+40,.02);
+    const b = engine.path.budget;
+    close(b.work,b.friction+b.electric+b.coil+b.wheel,1e-5);
+    engine.stop();
+    assert.ok(engine.stalled && engine.frame().gas.rpm===0);
+    const t = engine.t;
+    // New settings do not start an engine that stands.
+    engine.set({...engine.params,load:0},["load"]);
+    assert.ok(engine.stalled && engine.t===t);
+    assert.ok(engine.history.every(([s,rpm],i,all) => rpm>=0 && (!i || s>=all[i-1][0])));
+  }
+});
+
 test("the map agrees with running the engine at its settings", () => {
   for (const drive of drives) {
     const p = settings(drive), hot = {gamma:"hot",pancake:"warm",syringes:"flame"}[drive], {min,max} = lab.params[hot];

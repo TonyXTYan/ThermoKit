@@ -84,7 +84,7 @@ export const systems = [
       load: range("Generator load", [0,90,1], 20, { unit:"%", when: runs }),
       friction: range("Friction", [20,300,5], 100, { unit:"%", when: runs }),
       film: range("Heat transfer", [25,300,5], 100, { unit:"%", when: runs }),
-      push: range("Starting push", [10,300,5], 60, { unit:"rpm", when: runs }),
+      push: range("Starting push", [0,300,5], 60, { unit:"rpm", when: runs }),
     },
     prompt: "Move heat recovery from zero to 100%. How does the heat supplied change? Compare efficiency with the Carnot limit.",
   },

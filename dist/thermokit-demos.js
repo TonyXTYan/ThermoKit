@@ -528,11 +528,13 @@ function prepare(drive, given) {
 // One turn from a state, which moves on. Returns the samples, and where the wheel
 // stopped if it did: once it has less than `least` of speed left.
 const least = 1.2; // rad/s
-function revolve({rig,set}, y, { speed, keep=true, n=samples } = {}) {
-  for (let i=6;i<size;++i) y[i] = 0;
+// `from` takes it on from a part of a turn, whose totals then count too.
+function revolve({rig,set}, y, { speed, keep=true, n=samples, from=0 } = {}) {
+  if (!from) for (let i=6;i<size;++i) y[i] = 0;
   const rows = keep ? [Float64Array.from(y)] : null, width = turn/n;
   let stopped = null;
-  for (let i=0;i<n;++i) {
+  if (speed===undefined && y[5]<set.inertia*least*least/2) return { rows, stopped:from*width, totals:null };
+  for (let i=from;i<n;++i) {
     step(rig,set,i*width,y,width,speed);
     rows?.push(Float64Array.from(y));
     if (speed===undefined && y[5]<set.inertia*least*least/2) { stopped = (i+1)*width; break; }
@@ -599,6 +601,8 @@ const module5 = (() => {
 const { slider } = module0;
 const { prepare, atRest, revolve, held, resistance, names, geometry } = module4;
 
+const flick = 60; // rpm that a kick adds while the starting push is off
+
 // A run of the engine, one turn after another, in the form that the lab draws.
 // Specific values are per kilogram of the charge, as in the ideal engine.
 const R = .287, cv = 2.5*R, cp = cv+R, turn = 2*Math.PI, n = 360;
@@ -616,7 +620,7 @@ function engineOf(p) {
   return engine;
 }
 
-function pathOf(engine, rows, stopped, number, ideal) {
+function pathOf(engine, rows, stopped, number, ideal, kicked) {
   const { rig, set } = engine, m = rows[0][col.hotAir]+rows[0][col.coldAir], last = rows.length-1, end = 4*last/n;
   const lag = rig.alpha ? set.lead*Math.PI/360 : 0;
   const low = Math.min(...rows.map(y => y[col.matrix])), entropy = (y,q) => {
@@ -655,7 +659,7 @@ function pathOf(engine, rows, stopped, number, ideal) {
     minRpm:Math.min(...speeds), maxRpm:Math.max(...speeds), meanRpm:stopped!==null ? 0 : 60/seconds, seconds, capacity:Math.max(1e-9,set.capacity*(Math.max(...rows.map(y => y[col.matrix]))-low)*per),
     vMin:ideal.vMin, vMax:ideal.vMax, W:e[col.gasWork]*per, Q:e[col.gasWork]*per, heat:e[col.heatIn]*per, rejected:e[col.heatOut]*per, efficiency:e[col.gasWork]/e[col.heatIn], carnot:1-set.cold/set.hot,
     // In joules, of this turn.
-    budget:{ work, friction:e[col.rubbed], electric:e[col.electric], coil:e[col.coil], wheel:e[col.kinetic]-rows[0][col.kinetic], heatIn:e[col.heatIn], heatOut:e[col.heatOut] } };
+    budget:{ work, friction:e[col.rubbed], electric:e[col.electric], coil:e[col.coil], wheel:e[col.kinetic]-rows[0][col.kinetic]-kicked, heatIn:e[col.heatIn], heatOut:e[col.heatOut] } };
 }
 
 // The engine with a memory. `params` are those of the lab and `ideal(params)` gives
@@ -669,36 +673,82 @@ class LiveEngine {
     this.push();
   }
   get path() { return this.turn.path; }
-  get stalled() { return this.turn.stopped!==null; }
+  get stalled() { return this.turn.stopped; }
   get seconds() { return this.before+this.path.at(this.t).seconds; }
-  #compute() {
-    const y = Float64Array.from(this.start), { rows, stopped } = revolve(this.engine,y);
-    if (rows.length===1) rows.push(Float64Array.from(rows[0]));
-    this.turn = { path:pathOf(this.engine,rows,stopped,this.number,this.reference), stopped, after:y };
+  // The turn from sample `from` on, after the samples that are there already.
+  #compute(from = 0, past = [], y = Float64Array.from(this.start)) {
+    const { rows, stopped } = revolve(this.engine,y,{from}), all = [...past,...rows];
+    if (all.length===1) all.push(Float64Array.from(all[0]));
+    this.turn = { rows:all, path:pathOf(this.engine,all,stopped,this.number,this.reference,this.kicked), stopped:stopped!==null, after:y };
   }
   #tune(params) {
     this.params = params;
-    const charge = this.engine?.set.charge;
     this.engine = engineOf(params);
     this.engine.drive = params.drive;
     this.reference = this.ideal(params);
-    return charge;
   }
-  // From rest, with the hand at the wheel and the air at the temperatures of the walls.
+  // Where the engine is now: the sample, those before it and its state.
+  #here() {
+    const from = Math.min(n,Math.round(this.t*n/4),this.turn.rows.length-1), y = Float64Array.from(this.turn.rows[from]);
+    return { from, past:this.turn.rows.slice(0,from), y };
+  }
+  #speed(y) { return Math.sqrt(2*y[col.kinetic]/this.engine.set.inertia)*60/turn; }
+  // From rest, with the air at the temperatures of the walls. With no push it stands still.
   push() {
     this.#tune(this.params);
     this.start = atRest(this.engine.rig,this.engine.set,this.params.push);
     this.number = 1;
-    this.before = 0;
+    this.before = this.kicked = 0;
     this.t = 0;
     this.history = [[0,this.params.push]];
     this.#compute();
   }
-  // New settings act on the engine as it runs, from the start of this turn.
+  // A flick of the hand that makes the wheel faster by so many revolutions a minute.
+  // A wheel that stands is first brought to the start of a turn, as for the push.
+  // Meanwhile the air and the regenerator take on the temperatures of the walls.
+  kick(rpm = this.params.push || flick) {
+    if (this.stalled && this.t>=this.path.end) {
+      const fresh = this.number===1 && this.path.end<.1;
+      this.before += this.path.seconds;
+      if (!fresh) ++this.number;
+      this.kicked = this.t = 0;
+      this.history.push([this.before,0],[this.before,rpm]);
+      this.start = atRest(this.engine.rig,this.engine.set,rpm);
+      this.#compute();
+      return;
+    }
+    const { from, past, y } = this.#here(), { set } = this.engine;
+    if (from>=n) { this.#next(); this.t = 0; return this.kick(rpm); }
+    const was = y[col.kinetic], speed = this.#speed(y);
+    this.history.push([this.before+y[col.time],speed],[this.before+y[col.time],speed+rpm]);
+    y[col.kinetic] = set.inertia*((speed+rpm)*turn/60)**2/2;
+    this.kicked += y[col.kinetic]-was;
+    this.#compute(from,past,y);
+    this.t = from*4/n;
+  }
+  // A hand on the wheel.
+  stop() {
+    const { from, past, y } = this.#here();
+    this.history.push([this.before+y[col.time],this.#speed(y)],[this.before+y[col.time],0]);
+    this.kicked -= y[col.kinetic];
+    y[col.kinetic] = 0;
+    this.#compute(from,past,y);
+    this.t = this.path.end;
+  }
+  // New settings act on the engine from here on. One that stands stays where it is,
+  // unless it is the push that is new.
   set(params, changed) {
     if (changed.includes("drive") || changed.includes("physics")) return false;
+    const { from, past, y } = this.#here(), resting = this.stalled && this.t>=this.path.end, speed = this.#speed(y);
     this.#tune(params);
-    this.#compute();
+    if (changed.includes("push")) { this.push(); return true; }
+    if (from>=n) return true;
+    // Another wheel takes over at the same speed.
+    const kinetic = resting ? 0 : this.engine.set.inertia*(speed*turn/60)**2/2;
+    this.kicked += kinetic-y[col.kinetic];
+    y[col.kinetic] = kinetic;
+    this.#compute(from,past,y);
+    if (resting) this.t = this.path.end;
     return true;
   }
   #next() {
@@ -708,6 +758,7 @@ class LiveEngine {
     if (this.history.length>600) this.history = this.history.filter((_,i) => i%2===0 || i===this.history.length-1);
     this.start = this.turn.after;
     ++this.number;
+    this.kicked = 0;
     this.#compute();
   }
   // So many seconds of the engine's own time.
@@ -803,7 +854,7 @@ class RunningMap {
         } else speeds.unshift(0);
       }
       let low = this.temperatures[0], high = down[0], start = Infinity;
-      const goes = T => { const e = at(T); return outcome(e,atRest(e.rig,e.set,p.push))>0; };
+      const goes = T => { const e = at(T); return outcome(e,atRest(e.rig,e.set,p.push || flick))>0; };
       if (goes(low)) start = low;
       else if (goes(high)) {
         for (let i=0;i<7;++i) { const mid = (low+high)/2; if (goes(mid)) high = mid; else low = mid; yield; }
@@ -819,7 +870,7 @@ class RunningMap {
   }
 }
 
-return {settingKeys, engineOf, LiveEngine, torques, RunningMap};
+return {flick, settingKeys, engineOf, LiveEngine, torques, RunningMap};
 })();
 // labs/kit/define.js
 const module6 = (() => {
@@ -8921,7 +8972,7 @@ const systems = [
       load: range("Generator load", [0,90,1], 20, { unit:"%", when: runs }),
       friction: range("Friction", [20,300,5], 100, { unit:"%", when: runs }),
       film: range("Heat transfer", [25,300,5], 100, { unit:"%", when: runs }),
-      push: range("Starting push", [10,300,5], 60, { unit:"rpm", when: runs }),
+      push: range("Starting push", [0,300,5], 60, { unit:"rpm", when: runs }),
     },
     prompt: "Move heat recovery from zero to 100%. How does the heat supplied change? Compare efficiency with the Carnot limit.",
   },

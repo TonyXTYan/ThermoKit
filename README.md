@@ -131,12 +131,13 @@ offsets in degrees and rotation setting, e.g.
 `#stirling?depth=3d&rotate=on&yaw=24&pitch=37`. Here `3d` is a short
 form for perspective and defaults to rotation enabled for older links.
 **Labels**, at the top of the settings, chooses what is written on an engine: its parts, its
-volumes, its heat and work, or nothing. Volumes are for engines with
+volumes, its heat and work, any of them together, or nothing. Volumes are for engines with
 cylinders. Heat and work add up from the start of the turn in the piston
 engines. In Brayton, Rankine and Refrigeration they are totals for a kilogram
 that goes round the loop. The burner, jets, rocket and vortex tube have parts
-or nothing. Shared links keep the choice, as `labels=volumes`, `labels=energy`
-or `labels=off`.
+or nothing. Shared links keep the choice, as `labels=volumes`, `labels=parts,energy`
+or `labels=off`. Point at a setting of the Stirling lab, or tap its name, to read
+what it does.
 In Gas laws, First law and Carnot, **2D** and **3D** separately set
 the physical dimension of the gas.
 
@@ -179,7 +180,8 @@ choose **Ideal cams** (`drive=wheel`) or **Pistons only** (`drive=pistons`).
 temperature. Try `#stirling?drive=pancake&warm=330` and lower the hot plate
 towards the cold one. The loop shrinks with the difference.
 The speed beside **Repeat** has ½×, 1×, 2× and 10×, and takes any number up to
-216 in its box. That is the real speed of the engine.
+216 in its box. That is the real speed of the engine. With **Real** chosen, 1× is real time
+and the buttons go from 0.01× to 10×.
 Choose **Real** above the settings of Gamma crank, Pancake or Syringes for an
 engine that runs by itself. Heat takes time to reach the air, and friction and a
 generator hold the wheel back, so the speed follows and the engine can stop.

@@ -26,7 +26,8 @@ import { guide, credits } from "./guide.js";
 import { cameraState, projectionCamera } from "./space.js";
 import { cranked, tabletop } from "../js/gamma.js";
 import { spatial } from "./spatial.js";
-import { annotate, labelModes, labelMode } from "./annotate.js";
+import { annotate, labelModes, labelSet, frameOf } from "./annotate.js";
+import { explain } from "./help.js";
 import { RunningMap, settingKeys } from "../js/live-engine.js";
 import { acrossKeys, mapPlan, settingsAt } from "./live-plots.js";
 
@@ -61,7 +62,13 @@ const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 let depth = true, camera, scene, labelling = "parts"; // what is written on the engines
 // Where the real engine runs: what the map has along its bottom, and the map itself.
 let across = "load", map = null, mapKey = "", mapping = 0;
-let speed = 1; // times the usual playback of a Stirling engine. Its real speed is 216 times
+// The ideal engine is shown 216 times slower than it would turn, and its speeds
+// count from there. The real one keeps its own time, so 1× is as fast as life.
+const paces = {
+  ideal: { now:1, choices:[.5,1,2,10], names:["½×","1×","2×","10×"], least:.1, most:216, slow:216, says:x => x===1 ? "Slow motion, 216 times slower than the engine" : `${x} times the usual slow motion` },
+  real: { now:1, choices:[.01,.1,1,10], names:["0.01×","0.1×","1×","10×"], least:.001, most:20, slow:1, says:x => x===1 ? "Real time" : x<1 ? `${Math.round(1/x)} times slower than real time` : `${x} times faster than real time` },
+};
+const timing = () => paces[run.frame.live ? "real" : "ideal"];
 // Keep the camera for other labs when visiting the two fixed contact views.
 const rotating = () => !demo.stats && demo !== temperature && !!camera?.free;
 function projection() {
@@ -257,7 +264,7 @@ function present(plots, showPlot) {
   showSpeed();
   const modes = labelModes(demo.name);
   $("#label-choice").hidden = !modes.length;
-  $("#labels").innerHTML = modes.map(([value,name]) => `<button value="${value}">${name}</button>`).join("");
+  $("#labels").innerHTML = modes.map(([value,name]) => `<label><input type="checkbox" value="${value}"> ${name}</label>`).join("");
   showLabelling();
   // The engines have many buttons under the picture, so theirs is with the settings.
   (modes.length ? $("#settings") : $(".transport .buttons")).append($("#reset"));
@@ -357,7 +364,8 @@ function controls() {
     const field = p.kind === "choice" ?
       `<select id="${key}">${p.options.map(([v, title]) => `<option value="${v}">${title}</option>`).join("")}</select>` :
       `<input id="${key}" type="range" min="${p.min}" max="${p.max}" step="${p.step}">`;
-    return `<div class="control" id="${key}-control"><div><label for="${key}">${p.label}</label><output for="${key}"></output></div>${field}</div>`;
+    const kick = key === "push" ? `<button id="kick" type="button" title="Flick the wheel, which adds 60 rpm at any time">Kick</button>` : "";
+    return `<div class="control" id="${key}-control"${demo.name === "stirling" ? ` data-help="${key}"` : ""}><div><label for="${key}">${p.label}</label><output for="${key}"></output></div>${kick ? `<div class="with-button">${field}${kick}</div>` : field}</div>`;
   }).join("");
   if (!hasGas()) return sync();
   $("#b-control").insertAdjacentHTML("afterend", '<dl id="coefficients" aria-label="Virial coefficients"></dl>');
@@ -439,6 +447,7 @@ function syncControls() {
     $("#strokes-view").hidden = !gamma || real;
     $("#torque-view").hidden = $("#map-view").hidden = $("#push-wheel").hidden = $("#settle").hidden = !real;
     $("#loop").hidden = real;
+    showSpeed();
     $("#physics-choice").hidden = !gamma;
     for (const button of document.querySelectorAll("#physics button")) button.setAttribute("aria-pressed",button.value === p.physics);
     for (const button of document.querySelectorAll("#across button")) button.setAttribute("aria-pressed",button.value === across);
@@ -474,7 +483,7 @@ function syncControls() {
     if (key === "expansion") wrapper.querySelector("label").textContent = name + " ratio";
     if (key === "b") wrapper.querySelector("label").textContent = "Excluded " + name.toLowerCase() + " b";
     const suffix = { volume: unit, a: "J·" + unit + "/mol²", b: unit + "/mol" }[key] || spec.unit;
-    const value = num(p[key], spec.step < 0.1 ? 2 : spec.step < 1 ? 1 : 0) + " " + suffix;
+    const value = key === "push" && !p.push ? "Off" : num(p[key], spec.step < 0.1 ? 2 : spec.step < 1 ? 1 : 0) + " " + suffix;
     wrapper.querySelector("output").textContent = value;
     el.setAttribute("aria-valuetext", value);
   }
@@ -602,11 +611,11 @@ function details({ kind, path, other, gas: state, leg }) {
     }
     if (path.real) {
       const { live } = run.frame, stopped = live.stalled && run.t >= path.end;
-      $("#caption").textContent = stopped ? "Stopped. Push it to try again" : upper(kind) + " · " + ["0–90°","90–180°","180–270°","270–360°"][leg];
+      $("#caption").textContent = stopped ? "Standing still. Kick the wheel to start it" : upper(kind) + " · " + ["0–90°","90–180°","180–270°","270–360°"][leg];
       $("#compare").innerHTML = systemSummary(demo, run.frame);
-      $("#legend").innerHTML = plot === "flywheel" ? "The engine’s own time, not that of the playback" : plot === "torque" ? key("","Air")+key("alternate","Friction and generator")
+      $("#legend").innerHTML = plot === "flywheel" ? "The engine’s own time" : plot === "torque" ? key("","Air")+key("alternate","Friction and generator")
         : plot === "map" ? key("area","Starts and runs")+key("sample","Only keeps running")+key("stops","Stops") : key("","Expansion")+key("cold","Compression")+"Dashed: ideal";
-      $("#try p").textContent = plot === "map" ? "Tap the striped part, then press Push. Does it start? Now run it hot, and cool it slowly into the same place."
+      $("#try p").textContent = plot === "map" ? "Tap the striped part, then press Stop and Kick. Does it start? Now run it hot, and cool it slowly into the same place."
         : plot === "torque" ? "Raise the generator load. Where do the torques meet now? Which load gives the most electricity?"
         : "Press Steady speed. Then lower the hot side a little at a time until the engine stops. How hot must it be to start again?";
       highlightPhase(leg);
@@ -847,6 +856,11 @@ function drawStage(f) {
   const projected = frame.camera && spatial(demo,frame,movable);
   scene = projected?.c;
   const drawing = projected?.svg ?? demo.pictures.stage(frame,movable);
+  if (labelModes(demo.name).length || stage.dataset.room) {
+    const { box, rings } = frameOf(demo.name,labelling);
+    stage.dataset.room = rings || "";
+    if (stage.getAttribute("viewBox") !== box) stage.setAttribute("viewBox",box);
+  }
   stage.innerHTML = annotate(drawing,demo.name,frame,labelling,spots,at);
 }
 
@@ -900,14 +914,35 @@ $("#physics").onclick = event => {
   change({ physics:button.value });
   if (run.frame.live) { playing = !reduced.matches; playback(); }
 };
-function pushWheel() {
-  run.frame.live.push();
-  run.seek(0);
+// One button by the picture stops a turning wheel and kicks one that stands. The
+// one beside the slider kicks at any time.
+const standing = live => live.stalled && run.t >= live.path.end;
+function kickWheel() {
+  const { live } = run.frame;
+  live.kick();
+  run.seek(live.t);
   playing = true;
   playback();
   render();
 }
-$("#push-wheel").onclick = pushWheel;
+function wheelButton() {
+  const { live } = run.frame, button = $("#push-wheel");
+  if (!live) return;
+  const still = standing(live), name = still ? "Kick" : "Stop";
+  if (button.textContent !== name) {
+    button.textContent = name;
+    button.title = still ? "Flick the wheel to start it, at 60 rpm" : "Hold the wheel until it stands still";
+  }
+}
+$("#push-wheel").onclick = () => {
+  const { live } = run.frame;
+  if (standing(live)) return kickWheel();
+  live.stop();
+  run.seek(live.t);
+  playing = false;
+  playback();
+  render();
+};
 $("#settle").onclick = () => {
   const { live } = run.frame;
   live.settle();
@@ -944,6 +979,7 @@ function renderLab() {
     updateValues($("#readings"), math.readings, steady(math.readings, f.path, t => mathOf({...f, t, gas:f.path.at(t), leg:Math.min(f.path.kinds.length-1,Math.floor(t))}).readings));
   } else renderGas(s);
   drawStage(f);
+  wheelButton();
   if (hasGas()) drawDots();
   $("#across-choice").hidden = !f.live || plot !== "map";
   $("#chart").innerHTML = demo.system ? demo.pictures.chart(f.live ? {...f, params:run.params, map:plot === "map" ? runningMap() : null} : f, plot)
@@ -996,7 +1032,7 @@ function renderLab() {
     } else {
       const complete = demo === first || demo.propulsion || demo.name === "vortex" ? "Path complete" : "Cycle complete";
       const prefix = fourStroke() ? "Stroke" : cranked(f.path.drive) ? "Quarter" : demo.propulsion || demo.name === "vortex" ? "Stage" : "Leg";
-      $("#leg").textContent = f.live ? f.live.stalled && run.t >= f.path.end ? "Stopped in turn "+f.path.number : `Turn ${f.path.number} · ${Math.round(f.gas.rpm)} rpm` : run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${upper(f.kind)}`;
+      $("#leg").textContent = f.live ? f.live.stalled && run.t >= f.path.end ? (f.path.number === 1 && f.path.end < .1 ? "At rest" : "Stopped in turn "+f.path.number) : `Turn ${f.path.number} · ${Math.round(f.gas.rpm)} rpm` : run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${demo.name === "stirling" && f.path.drive !== "pistons" ? Math.round(f.gas.rpm)+" rpm" : upper(f.kind)}`;
     }
   }
   // Preserve button focus and table text while a stroke is playing.
@@ -1029,6 +1065,7 @@ function adjustTemperature(key, value) {
   playing = false;
   change(temperatureChange(run.params, key, Math.min(max, Math.max(min, setting(key, value)))));
 }
+$("#controls").addEventListener("click",event => { if (event.target.id === "kick") kickWheel(); });
 $("#controls").oninput = ({ target }) => {
   if (demo.stats) return change({[target.dataset.stat]:target.valueAsNumber});
   const key = sliderKey(target);
@@ -1097,40 +1134,44 @@ for (const button of document.querySelectorAll("#projection button")) {
   };
 }
 function showSpeed() {
-  const own = $("#own-pace"), buttons = [...document.querySelectorAll("#pace button")];
-  for (const button of buttons) button.setAttribute("aria-pressed",Number(button.value)===speed);
-  const chosen = !buttons.some(button => Number(button.value)===speed);
+  const own = $("#own-pace"), pace = timing(), chosen = !pace.choices.includes(pace.now);
+  document.querySelectorAll("#pace button").forEach((button,i) => {
+    button.value = pace.choices[i];
+    button.textContent = pace.names[i];
+    button.title = pace.says(pace.choices[i]);
+    button.setAttribute("aria-pressed",pace.choices[i] === pace.now);
+  });
+  own.min = pace.least;
+  own.max = pace.most;
+  own.parentElement.title = `Your own speed, from ${pace.least} to ${pace.most} times`;
   own.parentElement.classList.toggle("chosen",chosen);
-  if (document.activeElement !== own) own.value = chosen ? speed : "";
+  if (document.activeElement !== own) own.value = chosen ? pace.now : "";
 }
 $("#pace").onclick = event => {
   const button = event.target.closest("button");
   if (!button) return;
-  speed = Number(button.value);
+  timing().now = Number(button.value);
   showSpeed();
 };
 // Follow the typing where it makes sense, and tidy up afterwards.
 $("#own-pace").oninput = ({target}) => {
-  const value = target.valueAsNumber;
-  if (value >= .1 && value <= 216) speed = value;
+  const value = target.valueAsNumber, pace = timing();
+  if (value >= pace.least && value <= pace.most) pace.now = value;
   showSpeed();
 };
 $("#own-pace").onchange = ({target}) => {
-  const value = target.valueAsNumber;
-  if (Number.isFinite(value)) speed = Math.min(216,Math.max(.1,value));
-  target.value = speed;
+  const value = target.valueAsNumber, pace = timing();
+  if (Number.isFinite(value)) pace.now = Math.min(pace.most,Math.max(pace.least,value));
+  target.value = pace.now;
   showSpeed();
 };
 $("#own-pace").onblur = showSpeed;
 function showLabelling() {
-  const mode = labelMode(demo.name,labelling);
-  for (const button of document.querySelectorAll("#labels button")) button.setAttribute("aria-pressed",button.value===mode);
+  const set = labelSet(demo.name,labelling);
+  for (const box of document.querySelectorAll("#labels input")) box.checked = set.includes(box.value);
 }
-$("#labels").onclick = event => {
-  const button = event.target.closest("button");
-  if (!button) return;
-  labelling = button.value;
-  showLabelling();
+$("#labels").onchange = () => {
+  labelling = [...document.querySelectorAll("#labels input:checked")].map(box => box.value).join() || "off";
   render();
 };
 $("#rotate").onclick = () => setProjection(cameraState(camera?.yaw,camera?.pitch,!!camera?.perspective,!camera?.free));
@@ -1157,7 +1198,7 @@ $("#loop").onclick = () => { loop = !loop; playback(); };
 $("#motion").onclick = () => { motion = !motion; playback(); };
 $("#play").onclick = () => {
   const { live } = run.frame;
-  if (live?.stalled && run.t >= live.path.end) return pushWheel();
+  if (live && standing(live)) return kickWheel();
   if (run.t === run.end && !live) run.seek(0);
   playing = !playing;
   playback();
@@ -1265,6 +1306,51 @@ const onPiston = target => stage.classList.contains("free") && target.closest("#
 stage.addEventListener("touchstart", event => {
   if (event.touches.length === 1 && (rotating() || onPiston(event.target) || event.target.closest(".valve-handle,.wheel-handle"))) event.preventDefault();
 }, { passive: false });
+// What a setting does, beside it while the pointer or the keyboard is on it. A tap
+// on its name shows the same on a touch screen.
+const tip = $("#tip");
+let tipFor, tipTimer;
+function hideTip() {
+  clearTimeout(tipTimer);
+  tipFor?.querySelector("[aria-describedby=tip]")?.removeAttribute("aria-describedby");
+  tipFor = null;
+  tip.hidden = true;
+}
+function showTip(control) {
+  const words = demo.name === "stirling" || control.dataset.help === "labels" ? explain(control.dataset.help,run.params) : "";
+  if (!words || control.hidden) return;
+  hideTip();
+  tipFor = control;
+  tip.innerHTML = words;
+  tip.hidden = false;
+  control.querySelector("input,button,select")?.setAttribute("aria-describedby","tip");
+  const at = control.getBoundingClientRect(), { offsetWidth:w, offsetHeight:h } = tip, edge = 8;
+  // Beside the panel where there is room, otherwise under the setting or over it.
+  const right = at.right+14+w<innerWidth, left = at.left-14-w>0;
+  const x = right ? at.right+14 : left ? at.left-14-w : Math.max(edge,Math.min(innerWidth-w-edge,at.left));
+  const y = right || left ? at.top : at.bottom+edge+h<innerHeight ? at.bottom+edge : at.top-h-edge;
+  tip.style.left = x+"px";
+  tip.style.top = Math.max(edge,Math.min(innerHeight-h-edge,y))+"px";
+}
+const settings = $("#settings"), controlAt = event => event.target.closest?.("[data-help]");
+settings.addEventListener("pointerover",event => {
+  const control = event.pointerType === "mouse" && controlAt(event);
+  if (!control || control === tipFor) return;
+  clearTimeout(tipTimer);
+  tipTimer = setTimeout(() => showTip(control),tip.hidden ? 350 : 60);
+});
+settings.addEventListener("pointerleave",hideTip);
+settings.addEventListener("focusin",event => { if (event.target.matches(":focus-visible") && controlAt(event)) showTip(controlAt(event)); });
+settings.addEventListener("focusout",hideTip);
+settings.addEventListener("click",event => {
+  // The name of a setting, which on a touch screen has nothing else to do.
+  const control = event.target.closest(".control>div:first-child>:is(label,span)") && controlAt(event);
+  if (control) setTimeout(() => showTip(control));
+});
+addEventListener("keydown",event => { if (event.key === "Escape") hideTip(); });
+addEventListener("pointerdown",event => { if (!settings.contains(event.target)) hideTip(); });
+addEventListener("scroll",hideTip,{passive:true});
+
 // Playback replaces the SVG children every frame. Capture the gesture
 // on the persistent stage so even a slow tap reaches the intended unit.
 let unitTap;
@@ -1411,7 +1497,7 @@ $("#share").onclick = () => {
     for (const [key,value] of Object.entries(run.frame.snapshot)) params.set(key,value);
   }
   if (!demo.stats && demo !== temperature) params.set("depth", camera?.perspective ? "3d" : depth ? "on" : "flat");
-  if (labelMode(demo.name,labelling) !== "parts") params.set("labels", labelling);
+  if (labelModes(demo.name).length && labelling !== "parts") params.set("labels", labelling);
   if (!demo.stats && demo !== temperature && camera) {
     params.set("rotate",camera.free?"on":"off");
     params.set("yaw", camera.yaw);
@@ -1463,9 +1549,10 @@ function savePicture(picture,code) {
     : demo.params.model.text(run.params.model) + " · " + run.params.dim + "D";
   const title = [demo.title,model,picture.getAttribute("aria-label")].join(" · ")
     .replaceAll("&","&amp;").replaceAll("<","&lt;");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="628" viewBox="0 0 510 314" color="var(--soft)" font-family="sans-serif">
+  const [x,y,w,least] = (copy.getAttribute("viewBox") ?? "0 0 510 314").split(" ").map(Number), h = Math.max(314,least);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="628" viewBox="${[x,y,w,h].join(" ")}" color="var(--soft)" font-family="sans-serif">
     <title>${title}</title>
-    <rect width="510" height="314" fill="var(--paper)"/>${copy.innerHTML}</svg>`.replace(/var\((--[\w-]+)\)/g, (_, k) => style.getPropertyValue(k));
+    <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="var(--paper)"/>${copy.innerHTML}</svg>`.replace(/var\((--[\w-]+)\)/g, (_, k) => style.getPropertyValue(k));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   const substance = demo.stats ? "statistics" : run.params.cycle || (demo.system && demo !== temperature ? demo.fluid.toLowerCase().replaceAll(" ", "-") : run.params.dim + "d");
@@ -1475,12 +1562,12 @@ function savePicture(picture,code) {
 }
 
 // How many times as fast as usual a Stirling engine is played.
-const paceOf = () => demo.name === "stirling" ? speed : 1;
+const paceOf = () => demo.name === "stirling" ? timing().now : 1;
 let last = 0, lastPath, lastLeg, lastPlot, lastPhase;
 function tick(now) {
   const elapsed = Math.min((now - last) / 1000, 0.08);
   // Fast playback takes every picture that the screen has, or the wheel would jump.
-  if (elapsed >= (playing && paceOf() > 2 ? 1 / 125 : 1 / 32)) {
+  if (elapsed >= (playing && (run.frame.live || paceOf() > 2) ? 1 / 125 : 1 / 32)) {
     last = now;
     if (!modal.open && !gallery.open && !document.hidden) {
       let changed = false;
@@ -1499,7 +1586,7 @@ function tick(now) {
         const passed = elapsed * paceOf();
         const { live } = run.frame;
         if (live) {
-          live.run(passed/216);
+          live.run(passed);
           run.seek(live.t);
           if (live.stalled && live.t >= live.path.end) playing = false;
         } else if (run.frame.crankTime) run.seek(run.frame.crankTime(run.t, passed, loop && demo.name === "stirling"));

@@ -3,12 +3,17 @@ import { label, round, ink, soft, hot, cold } from "./space.js";
 // What is written on the picture of an engine. Parts is what each drawing
 // writes itself. The other modes hide that and put up to four notes in the
 // corners, in reading order. A dashed line joins a note to its point.
-const names = { parts:"Parts", volumes:"Volumes", energy:"Heat and work", off:"Off" };
+const names = { parts:"Parts", volumes:"Volumes", energy:"Heat and work" };
 const cylinders = ["stirling","engines","four-stroke"], loops = ["brayton","rankine","refrigeration"];
 const streams = ["combustion","ramjet","staged-combustion","vortex"]; // no cylinder, and no cycle of heat and work
-export const labelModes = lab => (cylinders.includes(lab) ? ["parts","volumes","energy","off"] :
-  loops.includes(lab) ? ["parts","energy","off"] : streams.includes(lab) ? ["parts","off"] : []).map(key => [key,names[key]]);
-export const labelMode = (lab, wanted) => labelModes(lab).some(([key]) => key===wanted) ? wanted : "parts";
+export const labelModes = lab => (cylinders.includes(lab) ? ["parts","volumes","energy"] :
+  loops.includes(lab) ? ["parts","energy"] : streams.includes(lab) ? ["parts"] : []).map(key => [key,names[key]]);
+// Several can show together. The choice is text like "parts,energy", or "off".
+export function labelSet(lab, wanted = "parts") {
+  const has = labelModes(lab).map(([key]) => key), asked = String(wanted).split(",");
+  const found = has.filter(key => asked.includes(key));
+  return found.length || asked.includes("off") ? found : has.slice(0,1);
+}
 
 const figure = (x, digits) => x.toFixed(digits).replace(/^-(?=0(\.0*)?$)/,"").replace("-","−");
 const millilitres = (name, litres, tone, point, digits=0) => [`${name} · ${figure(1000*litres,digits)} mL`,tone,point];
@@ -59,14 +64,16 @@ function stirlingNotes({path,gas,leg}, at) {
 function pistonNotes({path,gas,leg}, at) {
   const [least,most] = path.clearance ? [path.clearance,path.full] : [path.states[2].V<path.states[1].V ? path.states[2].V : path.states[1].V,path.states[0].V];
   const four = path.clearance!==undefined;
+  // The four-stroke model has no wheel to speed up, only the angle of its crank.
+  const shaft = [four ? Math.round(gas.deg)+"°" : Math.round(gas.rpm)+" rpm",ink,at.work,true];
   // Otto and Diesel cycles take in all their heat on the second leg. The
   // four-stroke model loses energy when the exhaust valve opens at 540°.
   const given = four || leg<2 ? Math.max(0,gas.Q) : path.heat;
   const lost = four ? gas.deg<540 ? 0 : path.rejected : given-gas.Q;
   const joules = (name,x,tone,point) => [`${name} · ${figure(x,1)} J`,tone,point];
   return {
-    volumes:[millilitres("Cylinder",gas.V,ink,at.gas),null,millilitres("Smallest",least,soft),millilitres("Largest",most,soft)],
-    energy:[joules("Heat in",given,hot,at.source),joules(four ? "Lost in exhaust" : "Heat out",lost,cold,at.sink),null,joules("Work done",gas.W,ink,at.work)],
+    volumes:[millilitres("Cylinder",gas.V,ink,at.gas),shaft,millilitres("Smallest",least,soft),millilitres("Largest",most,soft)],
+    energy:[joules("Heat in",given,hot,at.source),joules(four ? "Lost in exhaust" : "Heat out",lost,cold,at.sink),shaft,joules("Work done",gas.W,ink,at.work)],
   };
 }
 
@@ -86,29 +93,49 @@ function loopNotes({path}) {
 const hidden = ["text",".note",".clearance",".heat-input",".jet-readings",".outlet-temperature",".plant-unit>title~.stage-band"]
   .map(part => ".unlabelled "+part).join()+"{display:none}";
 
-export function corners(notes, at) {
-  return `<g class="corner-notes" pointer-events="none">${notes.map((note,i) => {
+// The middle of the room between two lower corners, by the lengths of their texts.
+const middle = (a, b) => round((13+8.9*(a?.[0].length ?? 0)+497-8.9*(b?.[0].length ?? 0))/2);
+const gap = 28; // from one line of notes to the next
+// `speed` goes between the lower corners, whichever notes are chosen. `ring` counts
+// outwards from the picture, for notes that stand outside what is there already.
+export function corners(notes, at, { speed="", ring=0, wide=0, size=19, lines=true } = {}) {
+  const high = 22-gap*ring, low = 304+gap*ring;
+  return `<g class="corner-notes" pointer-events="none">${speed && label(wide ? 255 : middle(notes[2],notes[3]),304,speed,ink,16)}${notes.map((note,i) => {
     if (!note) return "";
     const [text,tone,point] = note, right = i%2, top = i<2;
     let line = "";
-    if (point) {
-      const [u,v] = at(point).map(round), x = right ? 430 : 80;
-      line = `<path d="M${x} ${top ? 30 : 286}L${u} ${v}" fill="none" stroke="${soft}" stroke-width="1.5" stroke-dasharray="3 4"/>
+    if (point && lines) {
+      const [u,v] = at(point).map(round), x = right ? 430+wide/2 : 80-wide/2;
+      line = `<path d="M${x} ${top ? high+8 : low-18}L${u} ${v}" fill="none" stroke="${soft}" stroke-width="1.5" stroke-dasharray="3 4"/>
         <circle cx="${u}" cy="${v}" r="3.5" fill="${tone}" stroke="${ink}" stroke-width="1.4"/>`;
     }
-    return line+label(right ? 497 : 13,top ? 22 : 304,text,tone,19,right ? "end" : "start");
+    return line+label(right ? 497+wide : 13-wide,top ? high : low,text,tone,size,right ? "end" : "start");
   }).join("")}</g>`;
+}
+
+// How far the picture has to step back for the notes around it. The box keeps its
+// shape, and points of the drawing keep their coordinates.
+export function frameOf(lab, wanted) {
+  const set = labelSet(lab,wanted), rings = Math.max(0,set.length-1), pad = rings ? gap*rings+4 : 0, wide = Math.round(pad*510/312);
+  return { rings, pad, wide, box:`${-wide} ${-pad} ${510+2*wide} ${312+2*pad}` };
 }
 
 // `spots` are the points of this drawing and `at` takes one to the page. The
 // style goes with the picture, so that a saved SVG looks the same.
 export function annotate(svg, lab, frame, wanted, spots = {}, at = p => p) {
-  const mode = labelMode(lab,wanted);
-  if (mode==="parts") return svg;
-  const bare = `<g class="unlabelled"><style>${hidden}</style>${svg}</g>`;
-  if (mode==="off") return bare;
+  const set = labelSet(lab,wanted), parts = set.includes("parts"), more = set.filter(key => key!=="parts");
+  if (!labelModes(lab).length || (parts && !more.length)) return svg;
+  const bare = parts ? svg : `<g class="unlabelled"><style>${hidden}</style>${svg}</g>`;
+  if (!more.length) return bare;
   const notes = lab==="stirling" ? stirlingNotes(frame,spots) : cylinders.includes(lab) ? pistonNotes(frame,spots) : loopNotes(frame);
   // The flat plants fill the picture, so leave room for the corners.
-  const room = loops.includes(lab) && !frame.camera ? `<g transform="translate(36 22) scale(.86)">${bare}</g>` : bare;
-  return room+corners(notes[mode],at);
+  const room = !parts && loops.includes(lab) && !frame.camera ? `<g transform="translate(36 22) scale(.86)">${bare}</g>` : bare;
+  // With the parts shown, the crank has its label already.
+  if (parts && cylinders.includes(lab) && lab!=="stirling") for (const key of more) notes[key] = notes[key].map(note => note?.[3] ? null : note);
+  const { wide, rings } = frameOf(lab,wanted), turning = lab==="stirling" && frame.path.drive!=="pistons";
+  return room+more.map((key,i) => corners(notes[key],at,{
+    // The names of the parts have the speed of the wheel already.
+    speed:!i && !parts && turning ? Math.round(frame.gas.rpm)+" rpm" : "",
+    ring:parts ? i+1 : i, wide, size:rings ? 19+2*rings : 19, lines:!i,
+  })).join("");
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { annotate, labelMode, labelModes, ledger, spaces, loopTotals } from "../labs/annotate.js";
+import { annotate, labelSet, frameOf, labelModes, ledger, spaces, loopTotals } from "../labs/annotate.js";
 import { labs } from "../labs/models.js";
 import { Run } from "../labs/kit/run.js";
 import { spatial } from "../labs/spatial.js";
@@ -60,13 +60,19 @@ test("every engine draws each of its label modes, from any side", () => {
     for (const t of [0,.6,1.5,2.5,3.5,4]) {
       run.seek(t);
       for (const camera of [undefined,cameraState(0,0,false),cameraState(130,-70,true)]) {
-        for (const [mode] of labelModes(demo.name)) {
-          const svg = draw(demo,run,mode,camera), corner = svg.split('class="corner-notes"')[1];
+        const modes = labelModes(demo.name).map(([mode]) => mode);
+        const sets = Array.from({length:2**modes.length},(_,i) => modes.filter((_,j) => i>>j & 1).join() || "off");
+        for (const mode of sets) {
+          const svg = draw(demo,run,mode,camera), corner = svg.split('class="corner-notes"').slice(1).join(""), shown = labelSet(demo.name,mode);
           assert.doesNotMatch(svg,/NaN|undefined|Infinity/,`${demo.name} ${params.drive ?? ""} ${mode} at ${t}`);
-          assert.equal(svg.includes("unlabelled"),mode!=="parts");
-          assert.equal(!!corner,mode==="volumes" || mode==="energy");
+          assert.equal(svg.includes("unlabelled"),!shown.includes("parts"));
+          assert.equal(svg.split('class="corner-notes"').length-1,shown.filter(key => key!=="parts").length);
+          // Nothing is written outside the box, or twice in one place.
+          const [x0,y0,w,h] = frameOf(demo.name,mode).box.split(" ").map(Number), places = [...corner.matchAll(/<text x="([-\d.]+)" y="([-\d.]+)"/g)].map(([,x,y]) => x+" "+y);
+          assert.equal(new Set(places).size,places.length);
+          for (const place of places) { const [x,y] = place.split(" ").map(Number); assert.ok(x>=x0 && x<=x0+w && y-14>=y0 && y<=y0+h,`${mode} ${place}`); }
           // Every line ends on the page.
-          for (const [,x,y] of (corner ?? "").matchAll(/<circle cx="([-\d.]+)" cy="([-\d.]+)"/g)) assert.ok(x>0 && x<510 && y>0 && y<312,`${demo.name} ${x} ${y}`);
+          for (const [,x,y] of corner.matchAll(/<circle cx="([-\d.]+)" cy="([-\d.]+)"/g)) assert.ok(x>0 && x<510 && y>0 && y<312,`${demo.name} ${x} ${y}`);
         }
       }
     }
@@ -74,8 +80,9 @@ test("every engine draws each of its label modes, from any side", () => {
 });
 
 test("a mode that an engine lacks falls back to its parts", () => {
-  assert.equal(labelMode("vortex","volumes"),"parts");
-  assert.equal(labelMode("vortex","off"),"off");
-  assert.equal(labelMode("stirling","nonsense"),"parts");
+  assert.deepEqual(labelSet("vortex","volumes"),["parts"]);
+  assert.deepEqual(labelSet("vortex","off"),[]);
+  assert.deepEqual(labelSet("stirling","nonsense"),["parts"]);
+  assert.deepEqual(labelSet("stirling","energy,parts"),["parts","energy"]);
   assert.deepEqual(labelModes("ideal-gas"),[]);
 });

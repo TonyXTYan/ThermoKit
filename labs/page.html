@@ -166,8 +166,8 @@
         <button id="next" aria-label="Next corner" title="Next corner"><i data-icon="next"></i></button>
         <button id="loop" hidden aria-pressed="false" aria-label="Repeat" title="Repeat"><i data-icon="repeat"></i><span>Repeat</span></button>
         <div id="pace" role="group" aria-label="Playback speed" hidden>
-          <button value="0.5" title="Half speed">½×</button><button value="1" title="Usual playback speed">1×</button><button value="2" title="Twice as fast">2×</button><button value="10" title="Ten times as fast">10×</button>
-          <label title="Your own speed, from 0.1 to 216 times"><input type="number" id="own-pace" min="0.1" max="216" step="any" inputmode="decimal" autocomplete="off" placeholder="Custom" aria-label="Your own playback speed, from 0.1 to 216 times"> ×</label>
+          <button></button><button></button><button></button><button></button>
+          <label><input type="number" id="own-pace" step="any" inputmode="decimal" autocomplete="off" placeholder="Custom" aria-label="Your own playback speed"> ×</label>
         </div>
         <button id="live" hidden title="Return to the latest recorded step and resume">Go live</button>
         <span id="leg"></span>
@@ -196,7 +196,7 @@
             <button value="flat">Flat</button><button value="iso">Isometric</button><button value="3d" title="Perspective projection">Perspective</button>
           </div>
           <button id="rotate" aria-pressed="false" title="Drag to rotate the view">Rotate</button>
-          <button id="push-wheel" hidden title="Start again from rest with a push">Push</button><button id="settle" hidden title="Go on to the speed that the engine keeps">Steady speed</button>
+          <button id="push-wheel" hidden></button><button id="settle" hidden title="Go on to the speed that the engine keeps">Steady speed</button>
         </div>
         <div id="drive" role="group" aria-label="Stirling mechanism" hidden>
           <button value="gamma">Gamma crank</button><button value="pancake">Pancake</button><button value="syringes">Syringes</button><button value="wheel">Ideal cams</button><button value="pistons">Pistons only</button>
@@ -213,19 +213,19 @@
   </section>
   <section class="column" aria-label="Settings and results">
     <div id="settings">
-      <div id="physics-choice" class="control" hidden>
+      <div id="physics-choice" class="control" data-help="physics" hidden>
         <div><span id="physics-title">Engine</span></div>
         <div id="physics" class="choices" role="group" aria-labelledby="physics-title">
           <button value="ideal" title="Air at the temperature of the walls, and a load that takes all the work">Ideal</button><button value="real" title="Slow heat transfer, friction and a generator. The speed follows, and the engine can stop">Real</button>
         </div>
       </div>
-      <div id="across-choice" class="control" hidden>
+      <div id="across-choice" class="control" data-help="across" hidden>
         <div><span id="across-title">Along the bottom of the map</span></div>
         <div id="across" class="choices" role="group" aria-labelledby="across-title"></div>
       </div>
-      <div id="label-choice" class="control" hidden>
+      <div id="label-choice" class="control" data-help="labels" hidden>
         <div><span id="label-title">Labels</span></div>
-        <div id="labels" class="choices" role="group" aria-labelledby="label-title"></div>
+        <div id="labels" role="group" aria-labelledby="label-title"></div>
       </div>
       <div id="controls"></div>
     </div>
@@ -244,6 +244,7 @@
     </div>
   </section>
 </main>
+<div id="tip" role="tooltip" hidden></div>
 <dialog id="details" aria-labelledby="dialog-title">
   <div class="panelhead"><h2 id="dialog-title"></h2><button id="close" aria-label="Close"><i data-icon="close"></i></button></div>
   <article></article>
