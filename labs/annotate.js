@@ -11,8 +11,8 @@ const streams = ["combustion","ramjet","staged-combustion","vortex"]; // no cyli
 export const labelModes = lab => own[lab] ?? (cylinders.includes(lab) ? ["parts","volumes","energy"] :
   loops.includes(lab) ? ["parts","energy"] : streams.includes(lab) ? ["parts"] : []).map(key => [key,names[key]]);
 // Several can show together. The choice is text like "parts,energy", or "off".
-// The Stirling engines open with every label, the others with their parts.
-export const labelsAtFirst = lab => lab === "stirling" || own[lab] ? labelModes(lab).map(([key]) => key).join() : "parts";
+// Every lab opens with all its labels.
+export const labelsAtFirst = lab => labelModes(lab).map(([key]) => key).join() || "parts";
 export function labelSet(lab, wanted = "parts") {
   const has = labelModes(lab).map(([key]) => key), asked = String(wanted).split(",");
   const found = has.filter(key => asked.includes(key));
@@ -93,9 +93,8 @@ function loopNotes({path}) {
   return { energy:[each("Work in",e.workIn,ink),e.workOut ? each("Work out",e.workOut,ink) : null,each("Heat in",e.heatIn,fridge ? cold : hot),each("Heat out",e.heatOut,fridge ? hot : cold)] };
 }
 
-// What goes with the writing: lines to the labels, gauges and bars. In a flat
-// plant, which names each unit in a title, the band behind a unit and its name.
-const hidden = ["text",".note",".clearance",".heat-input",".jet-readings",".outlet-temperature",".plant-unit>title~.stage-band"]
+// What goes with the writing: lines to the labels, gauges and bars.
+const hidden = ["text",".note",".clearance",".heat-input",".jet-readings",".outlet-temperature"]
   .map(part => ".unlabelled "+part).join()+"{display:none}";
 
 // The middle of the room between two lower corners, by the lengths of their texts.
@@ -134,14 +133,13 @@ export function annotate(svg, lab, frame, wanted, spots = {}, at = p => p) {
   const bare = parts ? svg : `<g class="unlabelled"><style>${hidden}</style>${svg}</g>`;
   if (!more.length) return bare;
   const notes = lab==="stirling" ? stirlingNotes(frame,spots) : cylinders.includes(lab) ? pistonNotes(frame,spots) : loopNotes(frame);
-  // The flat plants fill the picture, so leave room for the corners.
-  const shrunk = !parts && loops.includes(lab) && !frame.camera ? `<g transform="translate(36 22) scale(.86)">${bare}</g>` : bare;
   // With the parts shown, the crank has its label already.
   if (parts && cylinders.includes(lab) && lab!=="stirling") for (const key of more) notes[key] = notes[key].map(note => note?.[3] ? null : note);
   const turning = lab==="stirling" && frame.path.drive!=="pistons";
-  return shrunk+more.map((key,i) => corners(notes[key],at,{
+  return bare+more.map((key,i) => corners(notes[key],at,{
     // The names of the parts have the speed of the wheel already.
     speed:!i && !parts && turning ? rpmText(frame.gas.rpm) : "",
-    ring:parts ? i+1 : i, lines:!i,
+    // The line to the gas would cross the names beside a piston engine.
+    ring:parts ? i+1 : i, lines:!i && !(parts && lab!=="stirling"),
   })).join("");
 }

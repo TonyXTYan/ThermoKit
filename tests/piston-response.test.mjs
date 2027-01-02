@@ -4,16 +4,16 @@ import { engineCycle } from "../js/engine.js";
 import { fourStroke } from "../js/four-stroke.js";
 import { gammaStirling } from "../js/gamma.js";
 import { stirlingDrive } from "../js/stirling.js";
-import { crank } from "../labs/crank.js";
-import { fourStrokeStage } from "../labs/four-stroke.js";
 import { gammaSpace } from "../labs/gamma.js";
 import { stirlingStage } from "../labs/stirling.js";
 import { pistonSpace, stirlingSpace } from "../labs/space-engines.js";
-import { cameraState } from "../labs/space.js";
+import { cameraState, sideOn } from "../labs/space.js";
 import { thermalRGB } from "../labs/colour.js";
 import { mechanism } from "../labs/slider-crank.js";
 import { matrixCell } from "../labs/piston-response.js";
 
+// The Stirling engine with cams has drawings of its own for Flat and for a raised view
+// without a camera. The crank engines are seen from the side.
 const views = [false,true,cameraState(0,0,false),cameraState(13,-14,true)];
 const close = (a,b,tolerance=.001) => assert.ok(Math.abs(a-b)<tolerance,a+" versus "+b);
 
@@ -21,6 +21,7 @@ function render(path,t,view) {
   const leg=Math.min(3,Math.floor(t)), gas=path.at(t);
   const frame={path,t,gas,leg,kind:path.kinds[leg],depth:!!view};
   const stirling=path.cycle==="stirling", four=path.trigger!=null;
+  if (!stirling && typeof view!=="object") view=sideOn;
   // The gamma engine has one drawing for every view.
   if (path.drive==="gamma") {
     const {c,model,notes}=gammaSpace({...frame,camera:typeof view==="object" ? view : view ? cameraState(0,0,false) : undefined});
@@ -31,8 +32,7 @@ function render(path,t,view) {
     const {c,model,notes}=stirling ? stirlingSpace(frame) : pistonSpace(frame,four);
     return {svg:model+notes,c};
   }
-  const stage=stirling ? stirlingStage : four ? fourStrokeStage : crank;
-  return {svg:stage(frame)};
+  return {svg:stirlingStage(frame)};
 }
 
 test("rim inertia changes the inner circle only, with fixed cranks and cam tracks",()=>{
@@ -43,12 +43,21 @@ test("rim inertia changes the inner circle only, with fixed cranks and cam track
     for (const inertia of [.04,.08,.2]) {
       const {svg,c}=render(solve({inertia}),.55,view);
       let inner;
-      if (c) {
+      if (c && piston) {
+        // The near face of the solid rim is a ring between the two circles.
+        const body=svg.split('class="wheel-rim"')[1].split("</g>")[0], near=c.eye[1]>0?7:-7;
+        inner=+body.match(/data-inner="([^"]+)"/)[1];
+        const faces=[...body.matchAll(/<path d="M([^"Z]+)Z"/g)].map(([,d])=>d.split(/[ML]/).filter(Boolean).map(pair=>{
+          const [x,,z]=c.hit(...pair.split(" ").map(Number),1,-52+near);
+          return Math.hypot(x,z+mechanism.axis);
+        })).filter(radii=>radii.every(r=>Math.abs(r-radius)<.4 || Math.abs(r-inner)<.4));
+        assert.ok(faces.some(radii=>radii.some(r=>Math.abs(r-radius)<.4) && radii.some(r=>Math.abs(r-inner)<.4)));
+      } else if (c) {
         // Undo the fitted projection on the front shaft plane.
         const points=svg.match(/<path d="M([^"]+)"[^>]*class="wheel-rim"/)[1].split("L");
         const radii=points.map(pair=>{
-          const [x,,z]=c.hit(...pair.split(" ").map(Number),1,piston?mechanism.wheelY:0);
-          return Math.hypot(x,z+(piston?mechanism.axis:0));
+          const [x,,z]=c.hit(...pair.split(" ").map(Number),1,0);
+          return Math.hypot(x,z);
         });
         inner=radii[points.length/2];
         radii.forEach((r,i)=>close(r,i<points.length/2?radius:inner,.1));
@@ -112,16 +121,17 @@ test("combustion responds to heat while the clearance remains the true top-dead-
     const gap=svg.match(/class="clearance" d="([^"]+)"/)[1];
     assert.ok(weak.includes(gap));
     const clearance=2*mechanism.radius/(compression-1);
-    if (!c) {
-      const [,roof,top]=gap.match(/M[\d.]+ ([\d.]+).*V([\d.]+)/).map(Number);
-      close(top-roof,clearance);
-    } else {
-      const [,x0,y0,x1,y1]=gap.match(/M([\d.]+) ([\d.]+).*L([\d.]+) ([\d.]+)/).map(Number);
-      const top=mechanism.axis-mechanism.radius-mechanism.rod-mechanism.crownDepth;
-      const head=c.hit(x0+4.5,y0,2,clearance-top), crown=c.hit(x1,y1,2,-top);
-      close(head[0],crown[0],.08);
-      close(head[1],crown[1],.08);
+    const [,x0,y0,x1,y1]=gap.match(/M([\d.]+) ([\d.]+).*L([\d.]+) ([\d.]+)/).map(Number);
+    const top=mechanism.axis-mechanism.radius-mechanism.rod-mechanism.crownDepth;
+    if (c.eye[2]===0) {
+      // From the side the two levels are lines.
+      close(y0,c.pt([0,0,clearance-top])[1],.02);
+      close(y1,c.pt([0,0,-top])[1],.02);
+      continue;
     }
+    const head=c.hit(x0+4.5,y0,2,clearance-top), crown=c.hit(x1,y1,2,-top);
+    close(head[0],crown[0],.08);
+    close(head[1],crown[1],.08);
   }
 });
 
