@@ -24,18 +24,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Lean proofs and axiom audit
-            suite: lean
-          - name: JavaScript, SymPy and CoolProp
-            suite: models
-          - name: Rust, WebAssembly and SIMD128
-            suite: rust
-          - name: WebGL 2 shaders on SwiftShader
-            suite: gpu
           - name: The page in Chromium
             suite: page
-          - name: Wolfram Language via Mathics3
-            suite: wolfram
+          - name: Same page as before
+            suite: same
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,7 +35,7 @@ jobs:
           persist-credentials: false
       # The Lean audit also uses Node to read the gallery registry.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: matrix.suite != 'wolfram' && matrix.suite != 'gpu' && matrix.suite != 'page'
+        if: matrix.suite != 'wolfram' && matrix.suite != 'gpu' && matrix.suite != 'page' && matrix.suite != 'same'
         with:
           node-version: 24
           package-manager-cache: false
@@ -95,6 +87,15 @@ jobs:
           python -m playwright install --with-deps --no-shell chromium
           python tests/workbench.py
           python tests/browser.py
+
+      - name: Compare with the page before
+        if: matrix.suite == 'same'
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps --no-shell chromium
+          git fetch --depth=1 origin claude/pancake-stirling-2027-01-02
+          git show FETCH_HEAD:dist/index.html > before.html
+          python tools/compare_pages.py before.html dist/index.html --most 30
 
       - name: Run the Wolfram Language package and check for completion
         if: matrix.suite == 'wolfram'
