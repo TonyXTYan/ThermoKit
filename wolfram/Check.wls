@@ -208,6 +208,8 @@ If[!FreeQ[cases,$Failed] || !And @@ (Length[#] == 11 & /@ cases),
 check["Reference coverage", Union[First /@ cases] === Range[33]];
 check["Invalid flags", ThermoKit`LabResult[8,{3/2,4}] === $Failed];
 tested = 0;
+(* Mathics counts the steps of every row against one limit, and the engines take many. *)
+$IterationLimit = 10^6;
 Do[
   id = row[[1]];
   result = N[ThermoKit`LabResult[id, row[[2;;8]]]];

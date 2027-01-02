@@ -94,6 +94,10 @@ def check_first_law(page, address):
     # Every choice is a row of buttons, and what is pointed at explains itself.
     assert page.locator("#controls select").count() == 0
     for name in ("route", "pressure", "startT", "model"):
+        # Scrolling to a setting hides the explanation of the last one.
+        page.locator(f'[data-help="{name}"]').scroll_into_view_if_needed()
+        page.mouse.move(5, 400)
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
         page.hover(f'[data-help="{name}"]')
         page.wait_for_selector("#tip", state="visible")
     page.mouse.move(5, 400)
@@ -123,9 +127,13 @@ def check_first_law(page, address):
     assert q == 0 and w > 0 and u == -w and page.is_hidden("#hand-hint")
     page.click("#add-heat")
     assert joules(page.text_content("#substitution"))[1] > 0 and "Added" in page.inner_text("#transfer")
+    size = page.inner_text("#state dl")
+    page.focus("#stage")
+    page.keyboard.press("ArrowDown")
+    assert page.inner_text("#state dl") != size, "the arrow keys move the piston"
     page.click('#heating [value="free"]')
     page.click("#remove-heat")
-    assert page.get_attribute("#time", "max") == "3"
+    assert page.get_attribute("#time", "max") == "4"
     export_action(page, "#share")
     link = page.input_value("article input")
     page.keyboard.press("Escape")
