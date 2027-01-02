@@ -1045,6 +1045,9 @@ dd[data-reading-role=prose] { text-align:left; padding-top:2px; text-wrap:pretty
       <button id="pressure-view" value="pressure" aria-controls="plot" hidden>Pressure</button>
       <button id="outlets-view" value="outlets" aria-controls="plot" hidden>Outlets</button>
       <button id="cooling-view" value="cooling" aria-controls="plot" hidden>Cooling</button>
+      <button id="split-view" value="split" aria-controls="plot" title="Where each joule of heat goes" hidden>Heat split</button>
+      <button id="sweep-view" value="sweep" aria-controls="plot" title="Efficiency against the hot temperature" hidden>Hotter</button>
+      <button id="size-view" value="size" aria-controls="plot" title="Efficiency against work from each kilogram" hidden>Size</button>
       <button id="potential-view" value="potential" aria-controls="plot" title="An energy of the gas or fluid against its entropy" hidden>Energy–S</button>
       <button id="lost-view" value="lost" aria-controls="plot" title="Where the machine makes entropy, and the work that costs" hidden>Lost work</button>
       <button id="strokes-view" value="strokes" aria-controls="plot" hidden>Motion</button>
@@ -15876,8 +15879,153 @@ function refrigeration({ evaporator = -10, condenser = 40, compressor = 80 } = {
 
 return {rankine, refrigeration};
 })();
-// labs/orbit.js
+// js/race.js
 const module110 = (() => {
+const { rankine } = module109;
+
+// Five engines that get the same heat between the same hot and cold temperatures. Each one
+// uses its ideal cycle on 1 kg, and then as much air or steam as the heat needs. Air has
+// constant heat capacities. T in kelvin, q and w in kJ/kg, heat, work and waste in J, and
+// the mass of air or steam in grams.
+const R = .287, cv = 2.5*R, cp = 3.5*R;
+const k = .4, kp = .4/1.4, swept = 3; // γ − 1, (γ − 1)/γ, and the Stirling engine's volume ratio
+// What the steam tables reach: 200 K over the boiling point.
+const steamSpan = 200;
+const engineNames = { stirling:"Stirling", otto:"Otto", diesel:"Diesel", brayton:"Brayton", rankine:"Rankine" };
+const raceDefaults = { hot:1400, cold:310, quality:100, regenerator:80, compression:10, squeeze:18, pressure:10, boiler:250 };
+
+// Each machine loses a share of its work: compression takes 1/e of the ideal work and
+// expansion gives e of it. What is lost stays in the gas as heat.
+const cycles = {
+  // Heat in and out at the two temperatures. The regenerator returns a share of the heat
+  // that the air gives up between them.
+  stirling({ hot, cold, regenerator }, e) {
+    const out = e*R*hot*Math.log(swept), back = R*cold*Math.log(swept)/e;
+    return { q:out+(1-regenerator/100)*cv*(hot-cold), w:out-back, top:hot };
+  },
+  otto({ hot, cold, compression }, e) {
+    const pressed = cold*(1+(compression**k-1)/e), end = hot*(1-e*(1-compression**-k));
+    return { q:cv*(hot-pressed), w:cv*(hot-pressed)-cv*(end-cold), top:hot, pressed };
+  },
+  diesel({ hot, cold, squeeze }, e) {
+    const pressed = cold*(1+(squeeze**k-1)/e), cutoff = hot/pressed, end = hot*(1-e*(1-(cutoff/squeeze)**k));
+    return { q:cp*(hot-pressed), w:cp*(hot-pressed)-cv*(end-cold), top:hot, pressed, cutoff };
+  },
+  brayton({ hot, cold, pressure }, e) {
+    const pressed = cold*(1+(pressure**kp-1)/e), end = hot*(1-e*(1-pressure**-kp));
+    return { q:cp*(hot-pressed), w:cp*(hot-pressed)-cp*(end-cold), top:hot, pressed };
+  },
+  rankine({ hot, cold, boiler }, e) {
+    const boil = Math.min(boiler,hot-273.15), superheat = Math.min(steamSpan,Math.max(0,hot-273.15-boil));
+    const { heat, W } = rankine({ boiler:boil, condenser:cold-273.15, superheat, turbine:100*e });
+    return { q:heat, w:W, top:boil+superheat+273.15 };
+  },
+};
+
+/** One engine: { id, efficiency, work, waste, lost, mass, top, runs }. */
+function entrant(id, settings = {}, heat = 1000) {
+  const at = { ...raceDefaults, ...settings }, it = cycles[id](at,at.quality/100), limit = 1-at.cold/at.hot;
+  // Compressing alone can make the air as hot as the flame. Then no heat goes in. With
+  // losses the machine can also use up all the work it makes.
+  const runs = it.q>1e-9 && it.w>1e-9, efficiency = runs ? it.w/it.q : 0, work = heat*efficiency;
+  return { ...it, id, runs, efficiency, work, waste:heat-work, lost:heat*limit-work, mass:runs ? heat/it.q : Infinity };
+}
+
+/** The race in four legs: heat goes in, the weights rise, the waste leaves, and what is left to gain. */
+function race(settings = {}) {
+  const at = { ...raceDefaults, ...settings }, { hot, cold } = at, heat = 1000;
+  if (!(cold>0 && hot>cold)) throw new RangeError("Hot must be above cold");
+  const entrants = Object.keys(engineNames).map(id => entrant(id,at,heat)), limit = 1-cold/hot, most = heat*limit;
+  const clamp = x => Math.min(1,Math.max(0,x));
+  const state = t => {
+    // Every weight rises at the same rate, so the best engine is the last to stop.
+    const given = clamp(t), risen = clamp(t-1)*most, leaving = clamp(t-2)*heat, gap = clamp(t-3);
+    return { t, T:hot, Q:heat*given, given, risen, leaving, gap, phase:["Heat goes in","Weights rise","Waste leaves","What was lost"][Math.min(3,Math.floor(t))],
+      heights:entrants.map(({ work }) => Math.min(work,risen)), gone:entrants.map(({ waste }) => Math.min(waste,leaving)) };
+  };
+  return { cycle:"race", kinds:["heat in","lift","waste","lost"], states:[0,1,2,3,4].map(state), at:state, entrants, limit, most, heat, hot, cold, settings:at,
+    best:entrants.reduce((a,b) => b.work>a.work ? b : a) };
+}
+
+return {R, steamSpan, engineNames, raceDefaults, entrant, race};
+})();
+// labs/race-plot.js
+const module111 = (() => {
+// The plots of the engine race: where each joule goes, what a hotter flame gives, and how
+// much air or steam each engine needs for its work.
+const { entrant, engineNames } = module110;
+const { noteTable } = module31;
+
+const ink = "var(--ink)", soft = "var(--soft)", warm = "var(--accent)", cool = "var(--blue)", grid = "var(--line)";
+const round = x => Number(x.toFixed(2)), pct = x => (100*x).toFixed(1)+"%";
+const text = (x,y,value,fill = soft,size = 15,anchor = "middle",more = "") => `<text x="${round(x)}" y="${round(y)}" fill="${fill}" font-size="${size}" text-anchor="${anchor}" ${more}>${value}</text>`;
+const line = (points,colour,width = 2,more = "") => points.length>1 ? `<path d="M${points.map(p => p.map(round).join(" ")).join("L")}" fill="none" stroke="${colour}" stroke-width="${width}" stroke-linejoin="round" ${more}/>` : "";
+const dashes = 'stroke-dasharray="6 5"';
+const dot = (x,y,on) => `<circle cx="${round(x)}" cy="${round(y)}" r="${on ? 6 : 4}" fill="${on ? warm : "var(--paper)"}" stroke="${on ? "var(--paper)" : ink}" stroke-width="2"/>`;
+
+function split({ path, kept }) {
+  const x = v => 98+390*v/path.heat, limit = path.most;
+  noteTable(() => ({ columns:["engine","Work (J)","Lost to entropy (J)","Waste that even Carnot has (J)"], rows:path.entrants.map(it => [engineNames[it.id],it.work,it.lost,path.heat-limit]) }));
+  const rows = path.entrants.map((it,i) => {
+    const y = 52+44*i, on = it.id===path.settings.pick, then = kept?.entrants[i];
+    const part = (a,b,fill,more = "") => b-a>.5 ? `<rect x="${round(x(a))}" y="${y}" width="${round(x(b)-x(a))}" height="26" fill="${fill}" ${more}/>` : "";
+    return `<g data-entrant="${it.id}" style="cursor:pointer">${text(90,y+19,engineNames[it.id],on ? ink : soft,16,"end",on ? 'font-weight="650"' : "")}
+      ${part(0,it.work,warm)}${part(it.work,limit,"var(--well)",`stroke="${soft}" stroke-width="1"`)}${part(limit,path.heat,cool,'fill-opacity=".75"')}
+      ${it.work>90 ? text(x(it.work)-6,y+19,it.work.toFixed(0),"var(--paper)",15,"end",'font-weight="600"') : text(x(it.work)+6,y+19,it.runs ? it.work.toFixed(0) : "Stalled",ink,15,"start")}
+      ${then ? line([[x(then.work),y-5],[x(then.work),y+31]],ink,2,'class="kept-curve" stroke-dasharray="4 3"') : ""}</g>`;
+  }).join("");
+  return `${rows}${line([[x(limit),40],[x(limit),266]],ink,2,dashes)}${text(x(limit),30,`Carnot limit ${limit.toFixed(0)} J`,ink,16)}
+    ${[0,250,500,750,1000].map(v => text(x(v),286,v)).join("")}${text(x(500),307,"Where 1000 J of heat goes (J)",ink,16)}`;
+}
+
+function axes([x0,x1],xs,[y0,y1],ys,xName,yName,xText = v => v) {
+  const x = v => 62+420*(v-x0)/(x1-x0), y = v => 258-212*(v-y0)/(y1-y0);
+  return { x, y, svg:xs.map(v => line([[x(v),46],[x(v),258]],grid,1)+text(x(v),277,xText(v))).join("")+ys.map(v => line([[62,y(v)],[482,y(v)]],grid,1)+text(54,y(v)+5,v,soft,15,"end")).join("")
+    +text(272,303,xName,ink,16)+`<g transform="translate(17 152) rotate(-90)">${text(0,0,yName,ink,16)}</g>` };
+}
+// Names at the end of their curves, kept apart.
+function ends(list, x) {
+  const sorted = [...list].sort((a,b) => a.y-b.y);
+  let edge = -1e9; for (const it of sorted) { it.at = Math.max(it.y,edge+15); edge = it.at; }
+  edge = 252; for (const it of [...sorted].reverse()) { it.at = Math.min(it.at,edge); edge = it.at-15; }
+  return sorted.map(it => text(x,it.at+4,it.name,it.on ? warm : soft,14,"end",`font-weight="${it.on ? 650 : 400}" stroke="var(--paper)" stroke-width="4" paint-order="stroke"`)).join("");
+}
+
+function sweep({ path, kept }) {
+  const at = path.settings, { x, y, svg } = axes([600,1800],[600,900,1200,1500,1800],[0,90],[0,15,30,45,60,75,90],"Hot side (K)","Efficiency (%)");
+  const temperatures = Array.from({ length:121 },(_,i) => 600+10*i), curve = (id,settings) => temperatures.map(hot => [hot,entrant(id,{ ...settings, hot })]).filter(([,it]) => it.runs).map(([hot,it]) => [x(hot),y(100*it.efficiency)]);
+  noteTable(() => ({ columns:["Hot side (K)","Carnot (%)",...Object.values(engineNames).map(name => name+" (%)")], rows:temperatures.map(hot => [hot,100*(1-at.cold/hot),...Object.keys(engineNames).map(id => 100*entrant(id,{ ...at, hot }).efficiency)]) }));
+  const curves = path.entrants.map(it => ({ it, on:it.id===at.pick, points:curve(it.id,at) })).sort((a,b) => a.on-b.on);
+  return `${svg}${line(temperatures.map(hot => [x(hot),y(100*(1-at.cold/hot))]),ink,2,dashes)}${text(x(640),y(100*(1-at.cold/760))-10,"Carnot limit",ink,15,"start")}
+    ${kept ? `<g class="kept-curve">${line(curve(kept.settings.pick,kept.settings),ink,1.8,'stroke-dasharray="3 4"')}</g>` : ""}
+    ${curves.map(({ on, points }) => line(points,on ? warm : soft,on ? 3.2 : 1.8)).join("")}${line([[x(path.hot),46],[x(path.hot),258]],ink,1.2,'stroke-dasharray="2 4"')}
+    ${path.entrants.filter(it => it.runs).map(it => dot(x(path.hot),y(100*it.efficiency),it.id===at.pick)).join("")}
+    ${ends(curves.filter(c => c.points.length).map(({ it, on, points }) => ({ name:engineNames[it.id], on, y:points.at(-1)[1]-9 })),480)}
+    ${text(62,30,`${engineNames[at.pick]} ${pct(path.entrants.find(it => it.id===at.pick).efficiency)} at ${path.hot} K`,ink,17,"start",'font-weight="600"')}`;
+}
+
+// The setting of each engine that trades efficiency against size.
+const left = { diesel:-4, otto:12 };
+const dials = { stirling:["regenerator",0,100], otto:["compression",4,20], diesel:["squeeze",12,24], brayton:["pressure",2,40], rankine:["boiler",160,300] };
+function size({ path, kept }) {
+  const at = path.settings, most = 1500, { x, y, svg } = axes([0,most],[0,300,600,900,1200,1500],[0,90],[0,15,30,45,60,75,90],"Work from each kilogram of air or steam (kJ)","Efficiency (%)");
+  const place = it => [x(Math.min(most,it.w)),y(100*it.efficiency)], run = (id,settings) => { const [key,a,b] = dials[id]; return Array.from({ length:61 },(_,i) => a+(b-a)*i/60).map(own => [own,entrant(id,{ ...settings, [key]:own })]).filter(([,it]) => it.runs); }, trace = (...args) => run(...args).map(([,it]) => place(it));
+  // Every curve, and the engines as they are set now.
+  const rowOf = (id, own, it, now) => [engineNames[id],own,it.runs ? it.w : 0,100*it.efficiency,it.runs ? it.mass : "",now];
+  noteTable(() => ({ columns:["Engine","Its own setting","Work per kilogram (kJ)","Efficiency (%)","Air or steam for 1000 J of heat (g)","Set now"],
+    rows:path.entrants.flatMap(it => [rowOf(it.id,at[dials[it.id][0]],it,1),...run(it.id,at).map(([own,step]) => rowOf(it.id,own,step,0))]) }));
+  const names = path.entrants.filter(it => it.runs).map(it => { const [u,v] = place(it), on = it.id===at.pick; return dot(u,v,on)+text(left[it.id] ? u-10 : u+10,v+(left[it.id] ?? -8),engineNames[it.id],on ? warm : soft,14,left[it.id] ? "end" : "start",`font-weight="${on ? 650 : 400}" stroke="var(--paper)" stroke-width="4" paint-order="stroke"`); }).join("");
+  const mine = path.entrants.find(it => it.id===at.pick);
+  return `${svg}${line([[62,y(100*path.limit)],[482,y(100*path.limit)]],ink,2,dashes)}${text(480,y(100*path.limit)-8,"Carnot limit",ink,15,"end")}
+    ${kept ? `<g class="kept-curve">${line(trace(kept.settings.pick,kept.settings),ink,1.8,'stroke-dasharray="3 4"')}</g>` : ""}${path.entrants.map(it => line(trace(it.id,at),it.id===at.pick ? warm : soft,it.id===at.pick ? 3.2 : 1.6)).join("")}${names}
+    ${text(62,30,mine.runs ? `${engineNames[at.pick]}: ${mine.mass<100 ? mine.mass.toFixed(2) : mine.mass.toFixed(0)} g for 1000 J of heat` : `${engineNames[at.pick]} has stalled`,ink,17,"start",'font-weight="600"')}`;
+}
+const racePlot = (frame, plot) => `<g class="race-plot">${({ split, sweep, size }[plot] ?? split)(frame)}</g>`;
+
+return {racePlot};
+})();
+// labs/orbit.js
+const module112 = (() => {
 // Orthographic orbit about the Stirling bench. Measure yaw from the
 // positive shaft axis towards the cylinders' x axis. Keep the camera
 // above the bench, facing the exposed cams, clear of edge-on views.
@@ -15921,7 +16069,7 @@ function benchFrame(cam, model, discs, labels) {
 return {orbit, axes, benchFrame};
 })();
 // labs/cams.js
-const module111 = (() => {
+const module113 = (() => {
 const { camPosition } = module98;
 const { wheelFace } = module86;
 
@@ -15985,8 +16133,8 @@ function camDrive({ gas, path, depth }, cam, hotTravel, coldTravel, yoke, rodSta
 return {stroke, camDrive};
 })();
 // labs/bench.js
-const module112 = (() => {
-const { axes } = module110;
+const module114 = (() => {
+const { axes } = module112;
 const { iso } = module61;
 
 const fmt = n => Number(n.toFixed(2));
@@ -16027,10 +16175,10 @@ function stirlingBench(depth, ox, oy, camera) {
 return {stirlingBench};
 })();
 // labs/stirling.js
-const module113 = (() => {
-const { benchFrame } = module110;
-const { camDrive, stroke } = module111;
-const { stirlingBench } = module112;
+const module115 = (() => {
+const { benchFrame } = module112;
+const { camDrive, stroke } = module113;
+const { stirlingBench } = module114;
 const { room, rpmText } = module9;
 const { heatWidth, matrixCell, reservoirTint } = module89;
 
@@ -16160,7 +16308,7 @@ function stirlingStage(frame) {
 return {stirlingStage};
 })();
 // labs/combustion.js
-const module114 = (() => {
+const module116 = (() => {
 const { noteTable } = module31;
 const { combustion } = module107;
 
@@ -16203,7 +16351,7 @@ function burnerChart({ path }) {
 return {productsChart, burnerChart};
 })();
 // js/potentials.js
-const module115 = (() => {
+const module117 = (() => {
 // Internal energy, enthalpy, Helmholtz and Gibbs energy of the air, per kilogram.
 // kJ/kg, kPa, m³/kg. Ideal air with fixed heat capacities. Its energy is zero at 0 K and
 // its entropy is zero at 300 K and 100 kPa. F and G depend on that choice.
@@ -16232,11 +16380,11 @@ function textbook({ hot, cold, vMin, vMax, regeneration }) {
 return {potentials, textbook};
 })();
 // labs/process-plot.js
-const module116 = (() => {
+const module118 = (() => {
 // Temperature–entropy, pressure–volume and pressure–enthalpy paths are
 // drawn from the model states. An irreversible path need not satisfy δq = T ds.
 const { cranked } = module24;
-const { textbook } = module115;
+const { textbook } = module117;
 const { smear, quarters } = module96;
 const plots = new WeakMap();
 const left = 84, right = 484, top = 41, base = 258;
@@ -16376,10 +16524,10 @@ function processPlot({ path, gas, leg, t, whole, trace, stood, overlay, during, 
 return {fading, axis, arrow, processPlot};
 })();
 // js/energies.js
-const module117 = (() => {
+const module119 = (() => {
 // Internal energy, enthalpy, Helmholtz and Gibbs energy of the fluid of any engine lab, and
 // its entropy. F = U − TS and G = H − TS, so both depend on where the entropy is zero.
-const { potentials } = module115;
+const { potentials } = module117;
 const { entropyChange } = module3;
 
 const R = .287;
@@ -16448,11 +16596,11 @@ function energiesOf(gas, path, t) {
 return {outletsOf, counted, energiesOf};
 })();
 // labs/energy-plot.js
-const module118 = (() => {
+const module120 = (() => {
 // An energy of the air against its entropy, and under it where energy and entropy go.
-const { axis, arrow, fading } = module116;
-const { potentials } = module115;
-const { energiesOf, counted, outletsOf } = module117;
+const { axis, arrow, fading } = module118;
+const { potentials } = module117;
+const { energiesOf, counted, outletsOf } = module119;
 const { tabletop } = module24;
 const { noteTable } = module31;
 const { smear, quarters } = module96;
@@ -16600,7 +16748,7 @@ function statePlot({ path, gas, leg, t, still, kept:other }, which = "f") {
 return {energies, flows, energyPlot, statePlot};
 })();
 // labs/systems.js
-const module119 = (() => {
+const module121 = (() => {
 const { choice, range } = module2;
 const { fourStroke } = module83;
 const { fourStrokePlot } = module85;
@@ -16622,10 +16770,12 @@ const { rocketChart } = module105;
 const { ramjetChart } = module106;
 const { brayton } = module107;
 const { rankine, refrigeration } = module109;
-const { stirlingStage } = module113;
-const { burnerChart, productsChart } = module114;
-const { processPlot } = module116;
-const { energyPlot } = module118;
+const { race, engineNames } = module110;
+const { racePlot } = module111;
+const { stirlingStage } = module115;
+const { burnerChart, productsChart } = module116;
+const { processPlot } = module118;
+const { energyPlot } = module120;
 
 const control = (label, min, max, step, initial, unit) => range(label, [min,max,step], initial, {unit});
 const fuel = choice("Fuel", [["methane","Methane · CH₄"],["hydrogen","Hydrogen · H₂"]], "methane");
@@ -16639,6 +16789,24 @@ const air = { fuel, excess, ratio, compressor, turbine };
 const runs = p => p.physics === "real" && cranked(p.drive);
 
 const systems = [
+  {
+    name: "race", tab: "Same heat", compact: "Engine race", title: "Same heat, every engine", fluid: "Air and steam", buttons: true,
+    line: "Five engines get the same heat. Which lifts its weight highest, and how close does it come to the Carnot limit?",
+    phases: ["Heat in","Lift","Waste","Lost"], plots: ["split","sweep","size"],
+    calculate: params => { const path = race(params); path.settings.pick = params.pick; return path; }, pictures: { chart:racePlot },
+    params: {
+      hot: control("Hot side", 600, 1800, 10, 1400, "K"),
+      cold: control("Cold side", 304, 332, 1, 310, "K"),
+      quality: control("Machine quality", 70, 100, 1, 100, "%"),
+      pick: choice("Tune", Object.entries(engineNames), "otto"),
+      regenerator: range("Regenerator", [0,100,1], 80, { unit:"%", when:p => p.pick==="stirling" }),
+      compression: range("Otto compression", [4,20,.5], 10, { unit:"×", when:p => p.pick==="otto" }),
+      squeeze: range("Diesel compression", [12,24,.5], 18, { unit:"×", when:p => p.pick==="diesel" }),
+      pressure: range("Pressure ratio", [2,40,1], 10, { unit:"×", when:p => p.pick==="brayton" }),
+      boiler: range("Water boils at", [160,300,5], 250, { unit:"°C", when:p => p.pick==="rankine" }),
+    },
+    prompt: "Raise the Otto compression until it stalls. Why does it do no work just when its efficiency should be best?",
+  },
   {
     name: "four-stroke", tab: "Four-stroke", compact: "Petrol & diesel", title: "Four-stroke combustion", fluid: "Ideal air",
     line: "A spark ignites the petrol (gasoline) and air mixture. Diesel fuel ignites when sprayed into hot compressed air.",
@@ -16776,12 +16944,12 @@ const systems = [
 return {systems};
 })();
 // js/lost-work.js
-const module120 = (() => {
+const module122 = (() => {
 // Where a machine makes entropy, and the work that costs. A step that makes entropy S_made
 // next to surroundings at T₀ loses T₀ S_made of the work that could have been had.
 // Each account starts from what is put in and ends with what comes out. Fuel counts as work,
 // because nearly all of its energy could have been work. The steps add up exactly.
-const { outletsOf } = module117;
+const { outletsOf } = module119;
 
 const R = .287, cp = 3.5*R;
 const part = (name, lost, more) => ({ name, lost, ...more });
@@ -16844,10 +17012,10 @@ function lostWork(path, { heating = false } = {}) {
 return {lostWork};
 })();
 // labs/lost-plot.js
-const module121 = (() => {
+const module123 = (() => {
 // Where a machine loses work: a band that starts with what goes in, and gets thinner at
 // every step that makes entropy.
-const { lostWork } = module120;
+const { lostWork } = module122;
 const { noteTable } = module31;
 
 const ink = "var(--ink)", soft = "var(--soft)", warm = "var(--accent)", cool = "var(--blue)";
@@ -16884,13 +17052,13 @@ function lostPlot({ path, leg, t, still, heating, kept, keptHeating }) {
 return {lostPlot};
 })();
 // labs/energy-ui.js
-const module122 = (() => {
+const module124 = (() => {
 // The energy, entropy and lost work plots that the engine labs share: which lab has which,
 // and the equation, the legend and the question that go with each.
-const { statePlot, energies } = module118;
-const { lostPlot } = module121;
-const { energiesOf, counted } = module117;
-const { lostWork } = module120;
+const { statePlot, energies } = module120;
+const { lostPlot } = module123;
+const { energiesOf, counted } = module119;
+const { lostWork } = module122;
 
 const shared = ["potential","lost"];
 // The labs whose own plots have no temperature against entropy.
@@ -16945,7 +17113,7 @@ const energyQuestion = (which, dome) => ({ f:"F is the part of the energy that c
 return {sharedPlot, withEnergies, energyMath, energyKeys, lostQuestion, energyQuestion};
 })();
 // labs/slider-crank.js
-const module123 = (() => {
+const module125 = (() => {
 // Drawing coordinates are x across the bore, y along the crankshaft and
 // h down from the cylinder head end of the page (world z = −h).
 const mechanism = {
@@ -16978,7 +17146,7 @@ function sliderCrank(angle, compression) {
 return {mechanism, topCrown, timeOfAngle, sliderCrank};
 })();
 // labs/solid.js
-const module124 = (() => {
+const module126 = (() => {
 const { hull, round, ink, soft, paper, wall, hot, samples } = module9;
 
 // Solid parts for the views that turn: walls with a thickness, cut open towards the
@@ -17246,10 +17414,10 @@ function callouts(c, items, { active, left=8, right=502, size=18, rows={ top:20,
 return {smooth, solid, callouts};
 })();
 // labs/piston-space.js
-const module125 = (() => {
+const module127 = (() => {
 const { circle, repeat, samples, ink, soft, paper, wall, hot, cold } = module9;
-const { solid } = module124;
-const { mechanism, sliderCrank } = module123;
+const { solid } = module126;
+const { mechanism, sliderCrank } = module125;
 const { chargeTint, heatWidth } = module89;
 const { innerRadius } = module86;
 
@@ -17316,7 +17484,7 @@ function pistonModel(c, f, four) {
 return {pistonModel};
 })();
 // labs/four-stroke.js
-const module126 = (() => {
+const module128 = (() => {
 const ink = "var(--ink)", soft = "var(--soft)", hot = "var(--accent)", idle = "var(--trough)";
 const fmt = x => Number(x.toFixed(2));
 
@@ -17348,18 +17516,18 @@ function detail(s,path) {
 return {detail};
 })();
 // labs/space-engines.js
-const module127 = (() => {
+const module129 = (() => {
 const { scene, circle, samples, repeat, room, rpmText, ink, soft, paper, wall, hot, cold, label } = module9;
 const { gammaSpace } = module92;
 const { pancakeSpace } = module93;
 const { syringeSpace } = module94;
-const { mechanism } = module123;
-const { pistonModel } = module125;
+const { mechanism } = module125;
+const { pistonModel } = module127;
 const { innerRadius } = module86;
 const { heatInput, heatWidth, matrixCell, reservoirTint } = module89;
 const { camPosition } = module98;
-const { detail } = module126;
-const { stroke } = module111;
+const { detail } = module128;
+const { stroke } = module113;
 
 const turn=2*Math.PI;
 function callout(c,x,title,point) {
@@ -17477,7 +17645,7 @@ function pistonSpace(f,four) {
 return {stirlingSpace, pistonSpace};
 })();
 // labs/flow-signals.js
-const module128 = (() => {
+const module130 = (() => {
 const { ramjet } = module104;
 const { staged } = module103;
 
@@ -17514,10 +17682,10 @@ const outletWidth = fraction => round(2 + 5*fraction);
 return {jetSignals, rocketSignals, outletWidth};
 })();
 // labs/rocket-space.js
-const module129 = (() => {
+const module131 = (() => {
 const { scene, circle, ink, soft, wall, hot, cold } = module9;
-const { solid, smooth, callouts } = module124;
-const { rocketSignals } = module128;
+const { solid, smooth, callouts } = module126;
+const { rocketSignals } = module130;
 const { rocketNames } = module105;
 
 // A staged-combustion engine. Each turbopump stands upright beside the main chamber: its
@@ -17577,10 +17745,63 @@ function rocketSpace(f) {
 
 return {rocketSpace};
 })();
+// labs/race-space.js
+const module132 = (() => {
+const { scene, ink, soft, paper, wall, hot, cold, label } = module9;
+const { solid } = module126;
+const { engineNames } = module110;
+
+// Five hoists in a row. Each engine winds up its weight with the work it gets out of the
+// same heat, and the dashed line is as high as any engine could lift it.
+const gap = 94, floor = -84, deck = -28, tall = 196, block = 20;
+const laneOf = i => (i-2)*gap;
+// A small picture of each engine on its stand.
+const shapes = {
+  stirling(s, x) {
+    const can = (u,tint) => s.turned({ at:[x+u,0,floor], axis:2, outer:[[0,0],[0,11],[38,11],[38,0]], tint })+s.turned({ at:[x+u,0,floor+38], axis:2, outer:[[0,0],[0,3],[10,3],[10,0]] });
+    return s.turned({ at:[x-14,0,floor+10], axis:0, outer:[[0,0],[0,4],[28,4],[28,0]] })+can(-16,[hot,.35])+can(16,[cold,.35]);
+  },
+  otto:(s, x) => finned(s,x,17,32)+s.turned({ at:[x,0,floor+40], axis:2, outer:[[0,0],[0,6],[4,6],[4,3],[13,3],[13,0]], body:paper }),
+  diesel:(s, x) => finned(s,x,14,42)+s.rod([x,0,floor+50],[x+13,0,floor+57],3,{ body:paper }),
+  brayton:(s, x) => s.turned({ at:[x,0,floor+24], axis:0, outer:[[-32,0],[-32,20],[-8,11],[8,11],[32,21],[32,0]] })+s.turned({ at:[x-8,0,floor+24], axis:0, outer:[[0,11],[0,13],[16,13],[16,11]], tint:[hot,.5] }),
+  rankine:(s, x) => s.turned({ at:[x-20,0,floor+30], axis:2, outer:[[0,0],[0,4],[24,4],[24,0]] })+s.turned({ at:[x-32,0,floor+20], axis:0, outer:[[0,0],[0,15],[36,15],[36,0]], tint:[hot,.3] })+s.turned({ at:[x+6,0,floor+20], axis:0, outer:[[0,0],[0,7],[26,18],[26,0]] }),
+};
+const finned = (s, x, r, h) => s.turned({ at:[x,0,floor], axis:2, outer:[[0,0],[0,r+4],[8,r+4],[8,r],...[0,1].flatMap(i => { const z = 8+(h-8)*(i+.6)/2.2; return [[z,r],[z,r+4],[z+4,r+4],[z+4,r]]; }),[h,r],[h,r+2],[h+8,r+2],[h+8,0]], width:1 });
+
+function raceSpace(f) {
+  const { path, gas:g } = f, c = scene(f.camera,[0,0,20],900,14), s = solid(c);
+  const left = laneOf(0)-44, right = laneOf(4)+44, up = part => deck+block+tall*part, line = up(path.limit);
+  c.fit([[left,24,floor-26],[right,24,floor-26],[left,-24,up(1)],[right,-24,up(1)],[left,-24,floor-26],[right,24,up(1)]],486,254,255,147);
+  const chosen = path.settings.pick, bar = [floor-24,floor-10], wide = 36;
+  const lanes = path.entrants.map((it,i) => {
+    const x = laneOf(i), lifted = g.heights[i]/path.heat, z = deck+tall*lifted, left = path.heat*g.given-g.heights[i], waste = g.gone[i], picked = it.id===chosen;
+    const full = v => 2*wide*Math.max(0,v)/path.heat, edge = x-wide;
+    // The heat that is still there, and the part of it that has gone to the cold side.
+    const heat = s.box([edge,16,bar[0]],[x+wide,24,bar[1]],{ body:"var(--well)" })
+      +(left>1 ? s.box([edge,15,bar[0]+2],[edge+full(left),25,bar[1]-2],{ body:hot, width:.8 }) : "")+(waste>1 ? s.box([edge,15,bar[0]+2],[edge+full(waste),26,bar[1]-2],{ body:cold, width:.8 }) : "");
+    const short = path.limit-it.efficiency, missed = g.gap>0 && short>.002 ? s.box([x-17,-9,up(it.efficiency)],[x+17,9,up(it.efficiency+short*g.gap)],{ body:"var(--well)", tone:soft, width:1 }) : "";
+    const mast = s.box([x-4,-22,floor],[x+4,-15,up(1)-6])+s.box([x-4,-22,up(1)-6],[x+4,6,up(1)]);
+    const rope = z+block<up(1)-8 ? c.line([[x,0,up(1)-6],[x,0,z+block]],ink,1.6) : "";
+    const weight = s.box([x-20,-11,z],[x+20,11,z+block],{ body:picked ? hot : wall });
+    return `<g class="race-lane${picked ? " picked" : ""}" data-entrant="${it.id}" style="cursor:pointer">${mast}${rope}${missed}${weight}${shapes[it.id](s,x)}${heat}
+      <path d="M${[[x-gap/2,24,floor-26],[x+gap/2,24,floor-26],[x+gap/2,-22,up(1)],[x-gap/2,-22,up(1)]].map(p => c.pt(p).join(" ")).join("L")}Z" fill="transparent"/></g>`;
+  });
+  // The lanes further away go first when the view turns.
+  const order = c.eye[0]>0 ? lanes : [...lanes].reverse();
+  const limit = `<g class="carnot-line" pointer-events="none">${c.line([[left,12,line],[right,12,line]],ink,2,"none",'stroke-dasharray="7 5"')}</g>`;
+  const said = `Carnot limit · ${(100*path.limit).toFixed(1)}%`;
+  const names = path.entrants.map((it,i) => { const [u,v] = c.pt([laneOf(i),24,floor-26]), on = it.id===chosen;
+    return `<g class="lane-name" pointer-events="none" font-weight="${on ? 650 : 400}">${label(u,v+17,engineNames[it.id],ink,16)}${label(u,v+34,g.t>1 ? it.runs ? `${(g.heights[i]/path.heat*100).toFixed(0)}%` : "Stalled" : "",on ? hot : soft,16)}</g>`; }).join("");
+  return { c, labels:[], description:`${said}. `+path.entrants.map(it => `${engineNames[it.id]} ${(100*it.efficiency).toFixed(1)}%`).join(", "),
+    model:`${s.box([left,-26,floor-8],[right,14,floor])}${order.join("")}${limit}${label(500,21,said,ink,18,"end")}${names}` };
+}
+
+return {raceSpace};
+})();
 // labs/plant-space.js
-const module130 = (() => {
+const module133 = (() => {
 const { scene, circle, hull, samples, repeat, ink, soft, paper, wall, hot, cold } = module9;
-const { solid, smooth, callouts } = module124;
+const { solid, smooth, callouts } = module126;
 const { heatSignal, outletDial, throatRadius } = module1;
 
 const floor = -92, deg = Math.PI/180;
@@ -17691,7 +17912,7 @@ function coldSpace(f) {
 return {steamSpace, coldSpace};
 })();
 // labs/vortex.js
-const module131 = (() => {
+const module134 = (() => {
 // The small parts of the vortex tube's picture that face the reader in every view.
 const warm = "var(--accent)", cool = "var(--blue)", ink = "var(--ink)";
 const wall = "var(--trough)", bore = "var(--well)", soft = "var(--soft)";
@@ -17726,11 +17947,11 @@ function endView(t,x = 45,y = 53) {
 return {outletThermometer, endView};
 })();
 // labs/vortex-space.js
-const module132 = (() => {
+const module135 = (() => {
 const { scene, circle, samples, ink, paper, hot, cold, label } = module9;
-const { solid } = module124;
-const { endView, outletThermometer } = module131;
-const { outletWidth } = module128;
+const { solid } = module126;
+const { endView, outletThermometer } = module134;
+const { outletWidth } = module130;
 
 // Use the projected positions, including when the camera is behind
 // the apparatus. The text stays horizontal and outside the moving parts.
@@ -17817,12 +18038,12 @@ function vortexSpace(f) {
 return {vortexSpace};
 })();
 // labs/jet-space.js
-const module133 = (() => {
+const module136 = (() => {
 const { scene, circle, ink, soft, paper, wall, hot, cold, round } = module9;
-const { solid, smooth, callouts } = module124;
+const { solid, smooth, callouts } = module126;
 const { jetReadings, tracer } = module106;
 const { burnerSignals, throatRadius } = module1;
-const { jetSignals } = module128;
+const { jetSignals } = module130;
 
 // The ramjet cut open along its side. Distances are along x, from the lip of the inlet.
 const open = [-52,112];
@@ -17920,14 +18141,15 @@ function turbineSpace(f) {
 return {ramjetSpace, burnerSpace, turbineSpace};
 })();
 // labs/spatial.js
-const module134 = (() => {
+const module137 = (() => {
 const { scene, sideOn, circle, ink, soft, paper, wall, hot, cold, label, repeat } = module9;
-const { stirlingSpace, pistonSpace } = module127;
-const { rocketSpace } = module129;
-const { steamSpace, coldSpace } = module130;
-const { vortexSpace } = module132;
+const { stirlingSpace, pistonSpace } = module129;
+const { rocketSpace } = module131;
+const { raceSpace } = module132;
+const { steamSpace, coldSpace } = module133;
+const { vortexSpace } = module135;
 const { particleCount, position } = module63;
-const { ramjetSpace, burnerSpace, turbineSpace } = module133;
+const { ramjetSpace, burnerSpace, turbineSpace } = module136;
 const { heightFor, isoHeight, dial, scale, ownDial, ownPort, gasHeat } = module65;
 const { energyBands } = module64;
 const { units } = module59;
@@ -18001,7 +18223,7 @@ function gasSpace(f,movable) {
 // The machines with solid parts. Their Flat view is the same drawing from the side.
 const solids = { engines:f=>pistonSpace(f,false), "four-stroke":f=>pistonSpace(f,true),
   ramjet:ramjetSpace, combustion:burnerSpace, brayton:turbineSpace, rankine:steamSpace, refrigeration:coldSpace,
-  vortex:vortexSpace, "staged-combustion":rocketSpace };
+  vortex:vortexSpace, "staged-combustion":rocketSpace, race:raceSpace };
 const isSolid = name => Object.hasOwn(solids,name);
 function spatial(demo,frame,movable=false) {
   const render={ stirling:stirlingSpace, ...solids }[demo.name] ?? gasSpace;
@@ -18018,7 +18240,7 @@ const sideView = demo => (frame, movable=false) => spatial(demo,{...frame,camera
 return {isSolid, spatial, sideView};
 })();
 // labs/machine.js
-const module135 = (() => {
+const module138 = (() => {
 // The cycle is drawn slowly enough to follow. Advance in proportion to
 // shaft speed during motion, then hold dead centre to show heat transfer.
 function crankTimeline(path) {
@@ -18101,7 +18323,7 @@ const machineGuide = `<h3>A piston, a crank and a flywheel</h3>
 return {crankTimeline, cycleName, machineMath, machineSummary, machineGuide};
 })();
 // labs/models.js
-const module136 = (() => {
+const module139 = (() => {
 const { cranked } = module24;
 const { LiveEngine } = module29;
 const { statistics } = module57;
@@ -18113,10 +18335,10 @@ const { energyCard } = module66;
 const { energyChart } = module67;
 const { engineCycle } = module68;
 const { temperature } = module82;
-const { systems } = module119;
-const { withEnergies } = module122;
-const { isSolid, sideView } = module134;
-const { crankTimeline } = module135;
+const { systems } = module121;
+const { withEnergies } = module124;
+const { isSolid, sideView } = module137;
+const { crankTimeline } = module138;
 const { chamber, carnotCapacity } = module65;
 const { chart } = module60;
 
@@ -18279,7 +18501,7 @@ const labs = [gas, temperature, first, engine, machine, ...processLabs, ...stati
 return {gas, first, engine, machine, labs};
 })();
 // labs/spectrum.js
-const module137 = (() => {
+const module140 = (() => {
 const { blackbodyRGB, peakMicrons, relativeRadiance } = module47;
 const { noteTable } = module31;
 
@@ -18348,22 +18570,22 @@ function spectrumChart({ T }) {
 return {spectrumChart};
 })();
 // labs/texcast.js
-const module138 = (() => {
+const module141 = (() => {
 // TeXCast calls svg() in Node for a PDF page and mount() in the live deck.
 // Every mount has its own clock. A slide's time is the lab's path position
 // (one per leg), so reversing a transition reproduces the same picture.
-const { labs, gas, first, engine, machine } = module136;
+const { labs, gas, first, engine, machine } = module139;
 const { Run } = module62;
 const { settle } = module2;
 const { particleProjection, travelHeight } = module65;
 const { particleRGB } = module88;
 const { speedChart, correctionChart } = module73;
-const { spectrumChart } = module137;
+const { spectrumChart } = module140;
 const { flywheelChart } = module99;
 const { cameraState, projectionCamera } = module9;
 const { energyColours } = module64;
-const { spatial, isSolid } = module134;
-const { sharedPlot } = module122;
+const { spatial, isSolid } = module137;
+const { sharedPlot } = module124;
 
 const off = value => ["off", "false", "0", "no", "flat"].includes(String(value));
 const start = demo => demo === gas ? 1 : demo.steady ? 2 : 0;
@@ -18535,14 +18757,14 @@ function components(themes) {
 return {components};
 })();
 // labs/thumbnails.js
-const module139 = (() => {
-const { components } = module138;
+const module142 = (() => {
+const { components } = module141;
 
 // Representative stills use the slide renderer's own short-lived runs.
 // Keep the two grid samples on the CPU and leave the live lab untouched.
 const frames = {
   temperature:{time:.12}, "first-law":{picture:"card",time:1.6}, carnot:{picture:"pv",time:2.8},
-  engines:{time:.6}, "four-stroke":{time:1.95}, stirling:{drive:"syringes",time:.5},
+  engines:{time:.6}, race:{time:2.9}, "four-stroke":{time:1.95}, stirling:{drive:"syringes",time:.5},
   brayton:{time:1.5}, ramjet:{time:2.4}, "staged-combustion":{time:3.35},
   rankine:{time:1.5}, refrigeration:{time:2.5}, vortex:{time:1.5},
   entropy:{time:25}, mixing:{compute:"js",time:1.1}, boltzmann:{time:15}, brownian:{time:2,zoom:"3"},
@@ -18551,7 +18773,7 @@ const frames = {
 };
 // Centre the apparatus after removing the side readings and captions.
 const crop = {
-  "ideal-gas":"0 8 420 306", engines:"95 18 320 278", "four-stroke":"4 12 373 286",
+  "ideal-gas":"0 8 420 306", engines:"95 18 320 278", race:"40 9 430 269", "four-stroke":"4 12 373 286",
   ising:"0 0 370 314", lattice:"0 0 370 314", ramjet:"28 20 452 237",
   "first-law":"0 0 510 314", carnot:"40 10 460 293", radiation:"36 20 464 273",
 };
@@ -18593,8 +18815,8 @@ function thumbnails(labs, cards) {
 return {frames, crop, thumbnails};
 })();
 // labs/navigation.js
-const module140 = (() => {
-const { thumbnails } = module139;
+const module143 = (() => {
+const { thumbnails } = module142;
 
 // The picker groups both Brayton views together. Each has a direct
 // link in the gallery, including the burner at its original address.
@@ -18689,7 +18911,7 @@ function navigation(experiments, writeView, openLab) {
 return {navigation};
 })();
 // js/knock.js
-const module141 = (() => {
+const module144 = (() => {
 // Whether the last of the petrol charge lights by itself before the flame reaches it.
 // The ignition delay of Douaud and Eyzat (SAE 780080) in ms, with p in atm and T in K, is
 // 17.68 (octane/100)^3.402 p^-1.7 exp(3800/T). Livengood and Wu add up dt/delay while the
@@ -18714,13 +18936,16 @@ function knock(path) {
 return {octane, knock};
 })();
 // labs/outcomes.js
-const module142 = (() => {
+const module145 = (() => {
 // What a lab comes to at its settings: one main number, which the kept curve compares, and
 // the others that the goals ask about.
-const { knock } = module141;
+const { knock } = module144;
+const { engineNames } = module110;
 
 const pct = x => (100*x).toFixed(1).replace("-","−")+"%", num = (x,digits = 1) => x.toFixed(digits).replace("-","−"), known = {};
 const rules = {
+  race:path => { const it = path.entrants.find(({ id }) => id===path.settings.pick), runs = path.entrants.filter(({ runs }) => runs), all = path.entrants.map(({ efficiency }) => efficiency);
+    return { name:`Efficiency of ${engineNames[it.id]}`, value:it.efficiency, text:it.runs ? pct(it.efficiency) : "stalled", best:path.best.id, closest:Math.min(...runs.filter(({ id }) => id!=="stirling").map(({ efficiency }) => path.limit-efficiency)), spread:Math.max(...all)-Math.min(...all), running:runs.length, mass:Math.max(...path.entrants.map(({ mass }) => mass)) }; },
   carnot:(path,p) => { const reverse = p.mode!=="engine", cop = p.mode==="fridge" ? path.copCooling : path.copHeating;
     return { ...(reverse ? { name:"COP", value:cop, text:num(cop,2) } : { name:"Efficiency", value:path.efficiency, text:pct(path.efficiency) }), mode:p.mode, hot:p.hot, cold:p.cold }; },
   engines:(path,p) => ({ name:"Efficiency", value:path.efficiency, text:pct(path.efficiency), cycle:p.cycle, work:path.W, swing:path.maxRpm-path.minRpm }),
@@ -18743,12 +18968,12 @@ function comesTo(lab, path, params) {
 return {comesTo};
 })();
 // labs/keep-curve.js
-const module143 = (() => {
+const module146 = (() => {
 // A run that stays on the plot while the settings change, so that two can be compared.
-const { comesTo } = module142;
+const { comesTo } = module145;
 
 const loops = ["pv","ts","ph","potential","lost"];
-const drawn = { carnot:["pv","ts","potential","lost"], engines:["pv","ts","potential","lost"], "four-stroke":["timing",...loops], brayton:loops, combustion:["ts","potential","lost"], ramjet:["ts","potential","lost"],
+const drawn = { race:["split","sweep","size"], carnot:["pv","ts","potential","lost"], engines:["pv","ts","potential","lost"], "four-stroke":["timing",...loops], brayton:loops, combustion:["ts","potential","lost"], ramjet:["ts","potential","lost"],
   "staged-combustion":["potential"], rankine:loops, refrigeration:loops, vortex:["ts","potential","lost"] };
 const keepable = (lab, plot) => !!drawn[lab]?.includes(plot);
 
@@ -18776,10 +19001,15 @@ function keptFrom(text, demo) {
 return {keepable, compared, keptText, keptFrom};
 })();
 // labs/goals.js
-const module144 = (() => {
+const module147 = (() => {
 // Goals for the engine labs. `got` looks at what the lab comes to at its settings. The page
 // remembers them on this device and sends them nowhere.
 const goals = {
+  race:[
+    { id:"photo", name:"Photo finish", how:"Get all five engines within 10 points of each other.", got:o => o.running===5 && o.spread<=.1 },
+    { id:"close", name:"Nearly perfect", how:"Bring an engine other than the Stirling to within 2 points of the limit.", got:o => o.closest<=.02 },
+    { id:"steam", name:"Full steam", how:"Let the steam engine win.", got:o => o.best==="rankine" },
+  ],
   carnot:[
     { id:"wide", name:"Worlds apart", how:"Reach an efficiency of 75%.", got:o => o.mode==="engine" && o.value>=.75 },
     { id:"pump", name:"Ten for one", how:"Move ten joules of heat with one joule of work, as a heat pump.", got:o => o.mode==="pump" && o.value>=10 },
@@ -18855,11 +19085,69 @@ class Goals {
 
 return {goals, goalsOf, Goals};
 })();
+// labs/race-ui.js
+const module148 = (() => {
+// The words beside the engine race.
+const { engineNames } = module110;
+
+const pct = x => (100*x).toFixed(1)+"%", fixed = (x,digits = 1) => x.toFixed(digits).replace("-","−");
+const grams = it => !it.runs ? "—" : it.mass<100 ? fixed(it.mass,2)+" g" : fixed(it.mass,0)+" g";
+const tuned = path => path.entrants.find(it => it.id===path.settings.pick);
+
+function raceMath({ path }) {
+  const it = tuned(path);
+  return { equation:"<var>W</var> ≤ <var>Q</var>(1 − <var>T꜀</var>/<var>Tₕ</var>)",
+    readings:[["Tₕ","Hot side",fixed(path.hot,0),"K"],["T꜀","Cold side",fixed(path.cold,0),"K"],["Q","Heat each",fixed(path.heat,0),"J"],["W",engineNames[it.id],fixed(it.work),"J"],["Wₘ","Carnot limit",fixed(path.most),"J"]],
+    substitution:`<span>${fixed(it.work)} ≤ ${fixed(path.heat,0)} × ${fixed(path.limit,3)}</span> <strong>≈ ${fixed(path.most)} J</strong>` };
+}
+function raceBalance({ path }, row) {
+  const it = tuned(path);
+  return { heading:engineNames[it.id], law:"Q = W + Q꜀", detail:row("Hottest inside",fixed(it.top,0)+" K"),
+    rows:row("Work",fixed(it.work)+" J")+row("Waste heat",fixed(it.waste)+" J")+row("Work lost to entropy",fixed(it.lost)+" J")+row(it.id==="rankine" ? "Steam it needs" : "Air it needs",grams(it)),
+    note:it.runs ? "Every engine gets 1000 J. One that needs more air for it has to be larger." : "Squeezing alone makes the air as hot as the hot side, or takes all the work. This engine cannot run." };
+}
+function raceSummary(path) {
+  const order = [...path.entrants].sort((a,b) => b.work-a.work);
+  return `<h2>The race</h2><table><thead><tr><th>Engine</th><th>Efficiency</th><th>Of the limit</th><th>Gas</th></tr></thead><tbody>${order.map(it => `<tr class="${it.id===path.settings.pick ? "active" : ""}"><td>${engineNames[it.id]}</td><td>${it.runs ? pct(it.efficiency) : "Stalled"}</td><td>${Math.round(100*it.efficiency/path.limit)}%</td><td>${grams(it)}</td></tr>`).join("")}</tbody></table>
+    <p>${path.entrants.find(it => it.id==="rankine").top<path.hot-1 ? `The steam gets no hotter than ${fixed(path.entrants.find(it => it.id==="rankine").top,0)} K here, as far as this lab's steam tables go. Real boilers stop near 900 K, because of their steel.` : "The steam gets as hot as the hot side."}</p>`;
+}
+const racePrompts = ({ quality }) => ({
+  sweep:quality===100 ? "Otto and Brayton stay level, because only how hard they squeeze counts. Which engines gain from a hotter flame, and which one loses?"
+    : "With losses a hotter flame helps Otto and Brayton too: each kilogram takes more heat, while the loss from squeezing it stays the same. At 100% machine quality they stay level.",
+  size:"Follow one curve. Close to the limit, each kilogram does less work, so the engine has to be larger. Where would you build it?",
+});
+const raceCaption = (path, t) => { const names = path.entrants.filter(it => it.work>path.best.work-.5).map(it => engineNames[it.id]).join(" and ");
+  return t<1 ? "1000 J of heat for each engine" : t<2 ? "The weights rise at the same rate" : t<3 ? `${names} wins · the waste heat leaves` : "The gaps are work that was lost"; };
+
+const help = {
+  hot:() => "The temperature of the flame or the hot gas. The Carnot limit is 1 − T꜀/Tₕ, so a hotter flame raises it for every engine. Whether an engine can use that depends on its cycle.",
+  cold:() => "The temperature where the waste heat goes, like a river or the air outside.",
+  quality:() => "How well pistons, compressors and turbines do their work. At 100% they waste nothing. At 85% each one gives 85% of the work that it could, and squeezing takes more by the same share. Engines that squeeze hard suffer most.",
+  pick:() => "The engine whose own setting you change below. It is the coloured one in the picture, and you can press an engine there too.",
+  regenerator:() => "How much of the heat in the hot air the Stirling engine catches and uses again. At 100% it reaches the Carnot limit.",
+  compression:() => "How many times smaller the air gets before the heat goes in. More gives a better efficiency, until squeezing makes the air as hot as the flame and no heat can go in.",
+  squeeze:() => "How many times smaller the air gets before the fuel burns. A Diesel engine squeezes only air, so it has no knock and can go further than a petrol engine.",
+  pressure:() => "How many times the compressor raises the pressure. More gives a better efficiency, but the air also takes less heat, so each kilogram does less.",
+  boiler:() => "The temperature at which the water boils, which sets the pressure. Most of the heat goes in there, so a hotter boiler gives a better efficiency.",
+};
+const explainRace = key => help[key]?.() ?? "";
+const raceGuide = `<h3>A fair race</h3>
+  <p>Every engine gets 1000 J of heat from the same hot side and leaves its waste at the same cold side. Each one winds up a weight with its work. A weight that reached the dashed line would mean a perfect engine: no engine between these two temperatures can do more work than Q(1 − T꜀/Tₕ).</p>
+  <h3>Why they fall short</h3>
+  <p>A perfect engine takes in all its heat at the hot temperature and gives all its waste at the cold one. Otto, Diesel, Brayton and Rankine engines take in much of their heat while their gas is cooler than the flame. Heat that falls from hot to cooler makes entropy, and each bit of entropy S costs the work T꜀S. The regenerator of the Stirling engine lends heat from one stroke to another, so a perfect one reaches the limit.</p>
+  <h3>Efficient or small?</h3>
+  <p>Squeeze the air of the Otto engine harder and its efficiency rises towards the limit. But hot squeezed air takes in less heat, so 1000 J needs more air and a larger engine. At the limit it takes none at all. The Size plot shows this for every engine.</p>
+  <h3>The model</h3>
+  <p>Stirling, Otto, Diesel and Brayton use 1 kg of ideal air with cᵥ = 0.7175 kJ/(kg·K) and γ = 1.4, and the textbook cycles. The Stirling engine expands its air threefold. Rankine uses this site's steam tables, with at most 200 K of superheat. Machine quality e gives the turbines and expanding pistons e times their ideal work, and the squeezing takes 1/e times its ideal work. For Rankine it applies to the turbine. Friction, leaks, burning and the time that heat needs are left out. Playback has no physical time scale.</p>`;
+
+return {tuned, raceMath, raceBalance, raceSummary, racePrompts, raceCaption, explainRace, raceGuide};
+})();
 // labs/system-ui.js
-const module145 = (() => {
-const { potentials, textbook } = module115;
+const module149 = (() => {
+const { potentials, textbook } = module117;
 const { cranked, tabletop } = module24;
-const { knock } = module141;
+const { knock } = module144;
+const { raceMath, raceBalance, raceSummary, raceGuide } = module148;
 const fixed = (value, digits = 1) => Number(value.toFixed(digits)).toFixed(digits).replace("-", "−");
 const pct = n => fixed(100 * n) + "%";
 const amount = x => fixed(x) + " kJ/kg";
@@ -18899,6 +19187,7 @@ function stirlingMath(path, s, plot, which = "f") {
 }
 
 function systemMath(demo, { path, gas: s, t, potential }, params, plot) {
+  if (demo.name === "race") return raceMath({ path });
   if (demo.name === "four-stroke") {
     const signed = value => value<0 ? "("+fixed(value)+")" : fixed(value);
     return {
@@ -19018,6 +19307,7 @@ function systemMath(demo, { path, gas: s, t, potential }, params, plot) {
 }
 
 function balance(demo, { path, gas: s, t }) {
+  if (demo.name === "race") return raceBalance({ path },row);
   if (demo.name === "four-stroke") return {
     heading: "Cylinder energy", law: "ΔU = Q + Hₙₑₜ − W",
     detail: row("Gas temperature",fixed(s.T,0)+" K"),
@@ -19087,6 +19377,7 @@ function balance(demo, { path, gas: s, t }) {
 // The sum reaches one where the last of the charge lights by itself. See js/knock.js.
 const knocks = path => { const { sum, at } = knock(path); return at===null ? `None · ${Math.round(100*sum)}% of the way` : `Yes, at ${Math.round(at)}°`; };
 function systemSummary(demo, { path, t }) {
+  if (demo.name === "race") return raceSummary(path);
   if (demo.name === "four-stroke") {
     const fuel = path.diesel ? "Diesel" : "Petrol";
     const action = path.diesel ? "Injection starts" : "Spark fires";
@@ -19160,6 +19451,7 @@ const fluids = `<h3>Following a kilogram of fluid</h3>
   <p>Properties are interpolated from tables generated with CoolProp. The paths within machines illustrate changes between the inlet and outlet. Playback speed does not measure residence time. Pressure drops in heat exchangers are neglected.</p>`;
 
 const systemGuides = {
+  race:raceGuide,
   "four-stroke": `<h3>Two crank revolutions</h3>
     <p>Start at top dead centre. The inlet valve opens for the first 180°. The piston descends and fills the cylinder. From 180° to 360° both valves stay shut while the piston compresses the charge. The burning gas expands during the power stroke. At 540° the exhaust opens and pressure drops. The piston pushes exhaust out until 720°.</p>
     <h3>Petrol and diesel</h3>
@@ -19260,7 +19552,7 @@ const systemGuides = {
 return {systemMath, balance, systemSummary, systemGuides};
 })();
 // labs/heat.js
-const module146 = (() => {
+const module150 = (() => {
 // Q is cumulative along a path. An action adds (+1) or removes (−1) heat
 // relative to the current state, even if the total Q has the opposite sign.
 function nextHeat(run, sign) {
@@ -19299,7 +19591,7 @@ function nextHeat(run, sign) {
 return {nextHeat};
 })();
 // labs/recording.js
-const module147 = (() => {
+const module151 = (() => {
 // Only the live gallery records. Explicit finite runs for slides, stills
 // and numerical tests use the same simulation with its ordinary clock.
 const { Run, randomFrom } = module62;
@@ -19516,7 +19808,7 @@ function galleryRun(demo,settings,{seed}={}) {
 return {galleryRun};
 })();
 // labs/equation.js
-const module148 = (() => {
+const module152 = (() => {
 const { R, virialCoefficients } = module3;
 const { units } = module59;
 
@@ -19604,7 +19896,7 @@ function firstReadings({ gas, path, leg }) {
 return {equation, substitution, variables, coefficients, firstLaw, firstAmounts, firstNumbers, firstReadings};
 })();
 // labs/first-help.js
-const module149 = (() => {
+const module153 = (() => {
 // What each setting and reading of the First law lab means, for whoever points at it.
 const settings = {
   route: p => "<b>Pressure first</b> locks the piston while the heat changes the pressure, then lets it move. <b>Volume first</b> does it the other way round. Both end in the same state, so ΔU is the same, but Q and W are not. <b>By hand</b> gives you the piston and the heat, to make a path of your own.",
@@ -19642,7 +19934,7 @@ const shortNames = {
 return {explainFirst, shortNames};
 })();
 // labs/guide.js
-const module150 = (() => {
+const module154 = (() => {
 const { units } = module59;
 const { defaultInteractions } = module3;
 
@@ -19728,7 +20020,7 @@ const credits = `<h3>Physics</h3>
 return {guide, credits};
 })();
 // labs/meter.js
-const module151 = (() => {
+const module155 = (() => {
 // How often the screen refreshes, how often the lab draws, and where the time goes.
 const middle = list => [...list].sort((a,b)=>a-b)[list.length>>1];
 
@@ -19763,7 +20055,7 @@ function frameMeter(element) {
 return {frameMeter};
 })();
 // labs/brush.js
-const module152 = (() => {
+const module156 = (() => {
 // Heat, cool or move particles by hand. Distances are in the units of the diagram.
 const { places } = module17;
 const { see } = module14;
@@ -19870,7 +20162,7 @@ function touchInput(stage,current,redraw,changed) {
 return {under, step, touchInput};
 })();
 // labs/annotate.js
-const module153 = (() => {
+const module157 = (() => {
 const { label, round, room, rpmText, ink, soft, hot, cold } = module9;
 
 // What is written on the picture of an engine. Parts is what each drawing
@@ -20020,7 +20312,7 @@ function annotate(svg, lab, frame, wanted, spots = {}, at = p => p) {
 return {labelModes, labelsAtFirst, labelSet, ledger, spaces, loopTotals, corners, frameOf, annotate};
 })();
 // labs/help.js
-const module154 = (() => {
+const module158 = (() => {
 const { settingKeys, rolesOf, gainOf } = module29;
 
 // What each setting of the Stirling lab does, for whoever points at it.
@@ -20072,7 +20364,7 @@ function explainSetting(key, p) {
 return {explain};
 })();
 // labs/ui/icons.js
-const module155 = (() => {
+const module159 = (() => {
 // The line icons of the page. Each is one path in a box of 24.
 const shapes = {
   grid: "M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z",
@@ -20098,7 +20390,7 @@ function fillIcons(root) {
 return {icon, fillIcons};
 })();
 // labs/ui/help.js
-const module156 = (() => {
+const module160 = (() => {
 // Where a tip goes: beside the panel where there is room, otherwise under the setting
 // or over it. Everything is in pixels of the window.
 function tipPlace(at, [w,h], [width,height], edge = 8) {
@@ -20157,7 +20449,7 @@ function hoverHelp(panel, tip, words) {
 return {tipPlace, hoverHelp};
 })();
 // labs/ui/hint.js
-const module157 = (() => {
+const module161 = (() => {
 // A bubble that says what to press first. The reader can close it, and then it stays away.
 const hintMarkup = (words = "") => `<span>${words}</span><button type="button" aria-label="Hide this hint">×</button>`;
 function hint(find) {
@@ -20183,7 +20475,7 @@ function hint(find) {
 return {hintMarkup, hint};
 })();
 // labs/ui/hold.js
-const module158 = (() => {
+const module162 = (() => {
 // Buttons that work for as long as they are held. Both kinds capture the pointer, so that
 // a redraw under the finger does not end the press.
 
@@ -20239,7 +20531,7 @@ function whileHeld(panel, { press, release, held }) {
 return {stopRepeating, repeatWhileHeld, stopRepeatingElsewhere, whileHeld};
 })();
 // labs/ui/pace.js
-const module159 = (() => {
+const module163 = (() => {
 const { press, onPick } = module20;
 
 // Playback speed: a few presets and a box for any other. `current()` gives the speeds of
@@ -20285,7 +20577,7 @@ function paceControl(box, current) {
 return {within, paceControl};
 })();
 // labs/ui/readings.js
-const module160 = (() => {
+const module164 = (() => {
 // Numbers that change while a lab runs. Their places in the page stay, so that nothing
 // jumps and a press is never lost.
 const readingRow = (name, symbol, value, unit, help = "") => `<div${help ? ` data-help="${help}"` : ""}><dt>${name} <em>${symbol}</em></dt><dd>${value} ${unit}</dd></div>`;
@@ -20365,7 +20657,7 @@ function showMath(element, markup) {
 return {readingRow, legendKey, updateValues, SteadyWidths, switchRows, showMath};
 })();
 // labs/ui/news.js
-const module161 = (() => {
+const module165 = (() => {
 // A line at the foot of the page that says what just happened, with one button at most.
 // It goes by itself unless `stays()`.
 function newsLine(box, stays = () => false) {
@@ -20385,7 +20677,7 @@ function newsLine(box, stays = () => false) {
 return {newsLine};
 })();
 // labs/map-thread.js
-const module162 = (() => {
+const module166 = (() => {
 // The map of an engine, from threads of its own where a page may have them. Otherwise from
 // this one, a little at a time between pictures. `code` is the worker as one script.
 const { RunningMap } = module29;
@@ -20449,7 +20741,7 @@ class MapThread {
 return {MapThread};
 })();
 // labs/bright.js
-const module163 = (() => {
+const module167 = (() => {
 // Light that is brighter than white, on a screen that has room for it. It is a second
 // canvas over the picture, on WebGPU, as in GRKit's labs/kit/glow.js. That one copies
 // the whole picture in each frame, and the page then shows both one frame late. This one
@@ -20572,10 +20864,10 @@ function brightLayer(svg, tell, { gpu = globalThis.navigator?.gpu, media = globa
 return {shader, why, packed, brightLayer};
 })();
 // labs/keep.js
-const module164 = (() => {
+const module168 = (() => {
 const { plotted } = module31;
 const { speedChart, correctionChart } = module73;
-const { spectrumChart } = module137;
+const { spectrumChart } = module140;
 
 // Files that leave a lab and come back: tables, setups, pictures and films. All are
 // made in the page and nothing is sent anywhere.
@@ -20714,7 +21006,7 @@ function filming(look, paper, { longest = 120 } = {}) {
 return {csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming};
 })();
 // labs/challenge.js
-const module165 = (() => {
+const module169 = (() => {
 // A game with the real Stirling engine: the highest efficiency that it keeps at a
 // steady speed before the time is up, without breaking it.
 const roundTime = 90; // seconds
@@ -20759,10 +21051,10 @@ class Challenge {
 return {roundTime, given, stars, steadyEfficiency, Challenge};
 })();
 // labs/achievements.js
-const module166 = (() => {
+const module170 = (() => {
 // What a player has done with the real Stirling engines. The page remembers it on this
 // device and sends it nowhere.
-const { roundTime } = module165;
+const { roundTime } = module169;
 
 const drives = ["syringes","pancake","gamma"];
 // `got` looks at the engine now. A secret one does not say how until it is found.
@@ -20818,7 +21110,7 @@ class Records {
 return {feats, Records};
 })();
 // labs/app.js
-const module167 = (() => {
+const module171 = (() => {
 const { installWorkbench, readingRoles } = module0;
 const { outletLiquid } = module1;
 const { settingsLink } = module5;
@@ -20826,60 +21118,61 @@ const { latticeInput } = module6;
 const { designNote } = module7;
 const { statViews, statControls, statSync, statRender, statActions, bindInspection, bindGrabs, drawnFrame } = module23;
 const { holdTools } = module22;
-const { navigation } = module140;
-const { keepable, compared, keptText, keptFrom } = module143;
-const { comesTo } = module142;
-const { goalsOf, Goals } = module144;
-const { sharedPlot, energyMath, energyKeys, energyQuestion, lostQuestion } = module122;
-const { systemMath, balance, systemSummary, systemGuides } = module145;
-const { nextHeat } = module146;
-const { galleryRun } = module147;
-const { machineMath, machineSummary, machineGuide, cycleName } = module135;
+const { navigation } = module143;
+const { keepable, compared, keptText, keptFrom } = module146;
+const { comesTo } = module145;
+const { goalsOf, Goals } = module147;
+const { sharedPlot, energyMath, energyKeys, energyQuestion, lostQuestion } = module124;
+const { systemMath, balance, systemSummary, systemGuides } = module149;
+const { nextHeat } = module150;
+const { galleryRun } = module151;
+const { machineMath, machineSummary, machineGuide, cycleName } = module138;
 const { flywheelChart } = module99;
 const { explainHeat } = module80;
-const { labs, gas, first, engine, machine } = module136;
+const { labs, gas, first, engine, machine } = module139;
 const { moveParticles, heightFor, isoHeight, travelHeight } = module65;
 const { particleCount, refresh, resetParticles } = module63;
 const { speedChart, correctionChart } = module73;
-const { spectrumChart } = module137;
+const { spectrumChart } = module140;
 const { temperatureKeys, temperatureChange, temperatureRange, positionAt, temperatureAt, travel } = module4;
 const { particleRGB, temperatureScale, temperatureEnds, temperatureKey, referenceSetting } = module88;
 const { peakMicrons, blackbodyRGB } = module47;
-const { equation, substitution, variables, coefficients, firstLaw, firstNumbers, firstAmounts, firstReadings } = module148;
-const { explainFirst, shortNames } = module149;
+const { equation, substitution, variables, coefficients, firstLaw, firstNumbers, firstAmounts, firstReadings } = module152;
+const { explainFirst, shortNames } = module153;
+const { explainRace, raceCaption, racePrompts } = module148;
 const { handRoom } = module58;
 const { units } = module59;
-const { guide, credits } = module150;
+const { guide, credits } = module154;
 const { cameraState, projectionCamera, room, rpmText } = module9;
 const { cranked, tabletop } = module24;
 const { cloudImage, drawnBy } = module19;
-const { frameMeter } = module151;
+const { frameMeter } = module155;
 const { Album, blurred, moments, places, isWhole, quarters, track } = module96;
-const { touchInput } = module152;
-const { spatial, isSolid } = module134;
-const { timeOfAngle } = module123;
-const { annotate, labelModes, labelSet, labelsAtFirst, frameOf } = module153;
-const { explain } = module154;
-const { icon, fillIcons } = module155;
+const { touchInput } = module156;
+const { spatial, isSolid } = module137;
+const { timeOfAngle } = module125;
+const { annotate, labelModes, labelSet, labelsAtFirst, frameOf } = module157;
+const { explain } = module158;
+const { icon, fillIcons } = module159;
 const { buttonsOf, optionsOf, press, onPick, ticksOf, setTicks, onTick } = module20;
 const { sliderRow, numberRow, menuRow, buttonRow, fillTrack } = module21;
-const { hoverHelp } = module156;
-const { hint, hintMarkup } = module157;
-const { repeatWhileHeld, stopRepeating, stopRepeatingElsewhere, whileHeld } = module158;
-const { paceControl } = module159;
-const { readingRow, legendKey, updateValues, SteadyWidths, switchRows, showMath } = module160;
-const { newsLine } = module161;
+const { hoverHelp } = module160;
+const { hint, hintMarkup } = module161;
+const { repeatWhileHeld, stopRepeating, stopRepeatingElsewhere, whileHeld } = module162;
+const { paceControl } = module163;
+const { readingRow, legendKey, updateValues, SteadyWidths, switchRows, showMath } = module164;
+const { newsLine } = module165;
 const { handTools } = module77;
-const { MapThread } = module162;
+const { MapThread } = module166;
 const { bulbPower, brightness, powerText, bulbLight, splinters, glareSize, glareImage, glareReach, glareSvg } = module91;
-const { brightLayer, why } = module163;
+const { brightLayer, why } = module167;
 const { patch, tree, apart } = module95;
-const { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } = module164;
+const { csvOf, tableOf, setupText, setupLink, fileName, give, paint, canvasFor, pngOf, filming } = module168;
 const { kickArrow, brakePad, padPieces, handNote, sideName } = module87;
-const { Challenge, given, roundTime, steadyEfficiency } = module165;
-const { Records, feats } = module166;
+const { Challenge, given, roundTime, steadyEfficiency } = module169;
+const { Records, feats } = module170;
 const { settingKeys, mapKeyOf, rolesOf, impulseOf, gainOf, kicksNeeded, limits, parked, scatter } = module29;
-const { energies } = module118;
+const { energies } = module120;
 const { mapAxes, mapPlan, settingsAt, traces, curvesOf, rangeOf, mostScales, windows, liveTable } = module100;
 
 const $ = selector => document.querySelector(selector);
@@ -20920,7 +21213,7 @@ const paces = {
 // The speed of the open lab, or nothing where it has none to choose.
 const timing = () => demo.name === "stirling" ? paces[run.frame.live ? "real" : "ideal"] : demo === first ? paces[run.frame.hand?.leaky ? "leaky" : "path"] : demo.paces ? demo.paces[demo.paces.of(run.params)] : null;
 // What a lab has to say about its settings, for whoever points at them.
-const helps = { stirling:explain, "first-law":explainFirst, temperature:explainHeat };
+const helps = { stirling:explain, "first-law":explainFirst, temperature:explainHeat, race:explainRace };
 // A box of particles can be turned at once with a mouse. On a touch screen
 // that waits for Rotate, so that a swipe still scrolls the page.
 const mouse = window.matchMedia("(pointer: fine)");
@@ -21207,6 +21500,8 @@ function present(plots, showPlot) {
   render();
 }
 
+// The plots of the engine race name the engines too.
+$("#chart").addEventListener("click",event => { const it = event.target.closest("[data-entrant]"); if (it) change({ pick:it.dataset.entrant }); });
 function braytonPanel(next, station) {
   if (next === demo) return;
   panels.set(demo, { plot, showPlot: $(".stage").classList.contains("show-plot") });
@@ -21362,7 +21657,7 @@ function syncControls() {
   }
   stage.classList.toggle("free", demo === gas && p.kind !== "isochoric" || !!run.frame.hand);
   if (hasPath()) time.max = run.recording ? time.max : run.end;
-  if (demo.buttons) $("#thermal-key").hidden = $("#thermal-labels").hidden = $("#references").hidden = !!run.frame.hand;
+  if (demo.buttons && $("#thermal-key")) $("#thermal-key").hidden = $("#thermal-labels").hidden = $("#references").hidden = !!run.frame.hand;
   stage.classList.toggle("blackbody", p.colour === "blackbody");
   if (demo === machine || fourStroke()) {
     const diesel = p.cycle === "diesel";
@@ -21464,6 +21759,14 @@ function describe({ kind, path, other, gas: state, leg }) {
         : key("cold","Compression")+key("","Power")+key("boundary","Gas exchange");
       $("#compare").innerHTML = systemSummary(demo,run.frame);
       $("#try p").textContent = demo.prompt;
+      highlightPhase(leg);
+      return;
+    }
+    if (demo.name === "race") {
+      $("#caption").textContent = raceCaption(path,run.t);
+      $("#legend").innerHTML = plot === "split" ? key("","Work")+key("grey","Lost to entropy")+key("cold","Waste of a perfect engine") : key("",upper(p.pick))+key("grey","The others")+key("boundary","Carnot limit");
+      $("#compare").innerHTML = systemSummary(demo,run.frame);
+      $("#try p").textContent = demo.name === "race" ? racePrompts(run.params)[plot] ?? demo.prompt : demo.prompt;
       highlightPhase(leg);
       return;
     }
@@ -22337,6 +22640,7 @@ function renderLab() {
     lost: "Work that goes in, work that comes out and the work lost in each step",
     torque: "Torque of the air and of the load against speed", map: "Hot side temperature against a setting, with where the engine starts, keeps running and stops",
     flywheel: "Shaft speed against " + (demo.name === "stirling" ? "shaft" : "crank") + " angle",
+    split: "Work, lost work and waste of each engine", sweep: "Efficiency against hot temperature", size: "Efficiency against work from each kilogram",
     outlets: "Vortex tube outlet temperatures by cold fraction", cooling: "Cooling per kilogram of supplied air",
     speeds: "Particle speeds and " + (s.dim === 2 ? "Rayleigh" : "Maxwell–Boltzmann") + " density",
     spectrum: plot === "spectrum" ? "Blackbody spectrum at " + num(s.T) + " K" : "",
@@ -22371,8 +22675,8 @@ function renderLab() {
     $("#previous").disabled = run.t === 0;
     $("#next").disabled = run.t === run.end;
     {
-      const complete = demo === first || demo.propulsion || demo.name === "vortex" ? "Path complete" : "Cycle complete";
-      const prefix = fourStroke() ? "Stroke" : cranked(f.path.drive) ? "Quarter" : demo.propulsion || demo.name === "vortex" ? "Stage" : "Leg";
+      const complete = demo === first || demo.name === "race" || demo.propulsion || demo.name === "vortex" ? "Path complete" : "Cycle complete";
+      const prefix = demo.name === "race" ? "Part" : fourStroke() ? "Stroke" : cranked(f.path.drive) ? "Quarter" : demo.propulsion || demo.name === "vortex" ? "Stage" : "Leg";
       $("#leg").textContent = f.live ? f.live.standing ? (f.path.number === 1 && !f.path.seconds ? "At rest" : "Stopped in turn "+f.path.number) : `Turn ${f.path.number} · ${rpmText(f.gas.rpm)}` : f.hand && !run.end ? "No steps yet" : f.hand && run.t === run.end ? `${run.end} step${run.end>1 ? "s" : ""} by hand` : run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${demo.name === "stirling" && f.path.drive !== "pistons" ? rpmText(f.gas.rpm) : legNames[f.kind] ?? upper(f.kind)}`;
     }
   }
@@ -22672,10 +22976,11 @@ const help = hoverHelp($('[aria-label="Settings and results"]'),$("#tip"),name =
 let unitTap;
 stage.onpointerup = event => {
   if (unitTap?.id !== event.pointerId) return;
-  const { lab, leg, x, y } = unitTap;
+  const { lab, leg, pick, x, y } = unitTap;
   unitTap = null;
   if (lab === demo && !drag?.valve && Math.hypot(event.clientX - x, event.clientY - y) < 12) {
-    seek(leg + 0.5);
+    if (pick) change({ pick });
+    else seek(leg + 0.5);
   }
 };
 stage.onpointerdown = event => {
@@ -22697,13 +23002,15 @@ stage.onpointerdown = event => {
     return;
   }
   if (rotating() && event.isPrimary && event.button === 0 && !onPiston(event.target) && !event.target.closest(".valve-handle")) {
-    const area = event.target.closest(".plant-unit");
-    if (area) unitTap = { id:event.pointerId, lab:demo, leg:+area.dataset.leg,
+    const area = event.target.closest(".plant-unit, [data-entrant]");
+    if (area) unitTap = { id:event.pointerId, lab:demo, leg:+area.dataset.leg, pick:area.dataset.entrant,
       x:event.clientX, y:event.clientY };
     stage.setPointerCapture(event.pointerId);
     drag = { camera:camera ?? cameraState(0,0,false), x:event.clientX, y:event.clientY, id:event.pointerId };
     return;
   }
+  const entrant = event.target.closest("[data-entrant]");
+  if (entrant) { change({ pick:entrant.dataset.entrant }); return; }
   const unit = event.target.closest(".plant-unit");
   if (unit && event.isPrimary && event.button === 0) {
     stage.setPointerCapture(event.pointerId);

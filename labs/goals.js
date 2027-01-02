@@ -1,6 +1,11 @@
 // Goals for the engine labs. `got` looks at what the lab comes to at its settings. The page
 // remembers them on this device and sends them nowhere.
 export const goals = {
+  race:[
+    { id:"photo", name:"Photo finish", how:"Get all five engines within 10 points of each other.", got:o => o.running===5 && o.spread<=.1 },
+    { id:"close", name:"Nearly perfect", how:"Bring an engine other than the Stirling to within 2 points of the limit.", got:o => o.closest<=.02 },
+    { id:"steam", name:"Full steam", how:"Let the steam engine win.", got:o => o.best==="rankine" },
+  ],
   carnot:[
     { id:"wide", name:"Worlds apart", how:"Reach an efficiency of 75%.", got:o => o.mode==="engine" && o.value>=.75 },
     { id:"pump", name:"Ten for one", how:"Move ten joules of heat with one joule of work, as a heat pump.", got:o => o.mode==="pump" && o.value>=10 },

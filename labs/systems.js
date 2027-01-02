@@ -19,6 +19,8 @@ import { rocketChart } from "./routing.js";
 import { ramjetChart } from "./ramjet.js";
 import { brayton } from "../js/brayton.js";
 import { rankine, refrigeration } from "../js/fluids.js";
+import { race, engineNames } from "../js/race.js";
+import { racePlot } from "./race-plot.js";
 import { stirlingStage } from "./stirling.js";
 import { burnerChart, productsChart } from "./combustion.js";
 import { processPlot } from "./process-plot.js";
@@ -36,6 +38,24 @@ const air = { fuel, excess, ratio, compressor, turbine };
 const runs = p => p.physics === "real" && cranked(p.drive);
 
 export const systems = [
+  {
+    name: "race", tab: "Same heat", compact: "Engine race", title: "Same heat, every engine", fluid: "Air and steam", buttons: true,
+    line: "Five engines get the same heat. Which lifts its weight highest, and how close does it come to the Carnot limit?",
+    phases: ["Heat in","Lift","Waste","Lost"], plots: ["split","sweep","size"],
+    calculate: params => { const path = race(params); path.settings.pick = params.pick; return path; }, pictures: { chart:racePlot },
+    params: {
+      hot: control("Hot side", 600, 1800, 10, 1400, "K"),
+      cold: control("Cold side", 304, 332, 1, 310, "K"),
+      quality: control("Machine quality", 70, 100, 1, 100, "%"),
+      pick: choice("Tune", Object.entries(engineNames), "otto"),
+      regenerator: range("Regenerator", [0,100,1], 80, { unit:"%", when:p => p.pick==="stirling" }),
+      compression: range("Otto compression", [4,20,.5], 10, { unit:"×", when:p => p.pick==="otto" }),
+      squeeze: range("Diesel compression", [12,24,.5], 18, { unit:"×", when:p => p.pick==="diesel" }),
+      pressure: range("Pressure ratio", [2,40,1], 10, { unit:"×", when:p => p.pick==="brayton" }),
+      boiler: range("Water boils at", [160,300,5], 250, { unit:"°C", when:p => p.pick==="rankine" }),
+    },
+    prompt: "Raise the Otto compression until it stalls. Why does it do no work just when its efficiency should be best?",
+  },
   {
     name: "four-stroke", tab: "Four-stroke", compact: "Petrol & diesel", title: "Four-stroke combustion", fluid: "Ideal air",
     line: "A spark ignites the petrol (gasoline) and air mixture. Diesel fuel ignites when sprayed into hot compressed air.",

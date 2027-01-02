@@ -12,12 +12,12 @@ python3 oracle/symbolic.py
 python3 oracle/models.py
 ```
 
-[Symbolic checks](../oracle/symbolic.py) simplify 221 residuals to exact
+[Symbolic checks](../oracle/symbolic.py) simplify 227 residuals to exact
 zero. They load only the list of lab names from the JavaScript registry.
 An unevaluated residual fails the check. Every registered lab must appear.
 
-[Reference calculations](../oracle/sympy_models.py) evaluate 39 selections
-of outputs across the same 25 labs. Stirling has seven calculations, temperature has three, and mixing and the first law have two. The
+[Reference calculations](../oracle/sympy_models.py) evaluate 40 selections
+of outputs across the same 26 labs. Stirling has seven calculations, temperature has three, and mixing and the first law have two. The
 [fixture checker](../oracle/models.py) compares those results with the
 [shared cases](../oracle/models.csv). Inputs are exact decimal strings.
 Closed forms use SymPy expressions, rounded to 50 significant digits.
@@ -75,6 +75,7 @@ divided by 100. Each row has seven input slots padded with zeros.
 | 37 | Bodies in contact | Counted in 15 | Energy (J/mol), heat capacity and entropy above 300 K (J/(mol K)) of a monatomic gas, nitrogen or copper |
 | 38 | Two-state paramagnet | Counted in 15 | Energy (J/mol), heat capacity and entropy (J/(mol K)) from the partition function, above and below zero |
 | 39 | Head-on hits | Counted in 15 | Mean heat (zJ), chance of backward heat and the factor for a packet of energy, from integrals over both Maxwell distributions |
+| 40 | Same heat, every engine | 6 | Heat and work of a kilogram of air (kJ/kg) and efficiency of one engine of the race |
 
 Model 25 computes information directly from the joint probabilities of state and
 report. Model 26 enumerates sorted orbital indices with repetition. The

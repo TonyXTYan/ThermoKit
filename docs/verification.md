@@ -7,10 +7,10 @@ without changing the browser or fetching submodules.
 
 | Method | Coverage | What a pass means |
 |---|---|---|
-| [Lean](lean.md) | 158 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
-| [SymPy](sympy.md) | 221 identities and 181 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
-| [Rust and WebAssembly](rust.md) | 39 calculations across 25 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 181 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
-| [Wolfram Language](../wolfram/README.md) | 82 identities, the same 181 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
+| [Lean](lean.md) | 160 theorems including six shared results | Lean checks exact implications under explicit hypotheses, including the two-reservoir second-law bound. |
+| [SymPy](sympy.md) | 227 identities and 193 numerical cases | Independent expressions simplify to zero or give the stored high-precision reference outputs. |
+| [Rust and WebAssembly](rust.md) | 40 calculations across 26 labs | Native Rust and the scalar and SIMD128 WebAssembly builds each agree with all 193 reference cases. Separate checks compare the actual fluid controls and additional settings against JavaScript. |
+| [Wolfram Language](../wolfram/README.md) | 82 identities, the same 193 cases and an exploratory notebook | The package and checks ran with Mathics3. The proprietary kernel and notebook front end remain untested. |
 | [Heat-bath sweeps](rust.md#lattice-sweeps) | 131 grids for Ising and lattice gas | JavaScript, native Rust, scalar WebAssembly and WebAssembly SIMD128 agree exactly. |
 | [WebGL 2](../tests/lattice-gpu.py) | Two heat-bath labs | The software WebGL implementation agrees with the CPU through replay. A forced context loss exercises the CPU fallback. |
 | [Particles of the mixing lab](microstates.md#computation) | Free flight, discs and spheres | Rust and JavaScript agree exactly on every place, velocity and count tried. WebGL 2 draws the same picture but for a few particles at the edge of a pixel. |
@@ -48,6 +48,7 @@ The [parameter table](rust.md#model-rows) gives units and input order.
 | [First law](../tests/oracle.test.mjs) | 8 | 16 | Heat along two ideal-gas routes, a path by hand with van der Waals attraction and size, a load that changes at once, a stroke between leaking walls, and change in internal energy |
 | [Carnot](../tests/physics.test.mjs) | 4 | 4 | Signed reservoir heats and work in both directions for ideal gas |
 | [Otto and Diesel](../tests/engine.test.mjs) | 3 | 5 | Temperature after heat addition, work and efficiency |
+| [Same heat, every engine](../tests/race.test.mjs) | 2 | 6 | Heat, work and efficiency of a kilogram of air in the Stirling, Otto, Diesel and Brayton engines of the race, with losses. Its Rankine engine is the one below |
 | [Four-stroke](../tests/four-stroke.test.mjs) | 4 | 5 | Integrated work, net exhaust enthalpy loss and residual temperature |
 | [Stirling](../tests/gamma.test.mjs) | 18 | 22 | Ideal cycle heat, work and efficiency, gamma pressure, specific volume and temperature at selected crank angles, and for the [pancake](../tests/pancake.test.mjs) and [two-syringe](../tests/syringes.test.mjs) engines the pressure at an angle with the work and efficiency of a whole turn. For each of the three when it [runs by itself](../js/engine-dynamics.js), the energy of the wheel, the work of the air and the heat in after two turns |
 | [Brayton](../tests/brayton.test.mjs) | 3 | 5 | Gas turbine heat, net work and efficiency |

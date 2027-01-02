@@ -121,4 +121,18 @@ theorem lost_work (T₀ Tc h₁ h₂ h₃ h₄ s₁ s₂ s₃ s₄ : K) (hc : Tc
       h₂-h₁ := by grind
 
 end Refrigeration
+
+namespace Race
+
+/-- Any engine that takes the heat Q from Th and leaves Q - W at Tc makes the entropy
+(Q - W)/Tc - Q/Th. Tc times that is how far its work stays below the Carnot limit. -/
+theorem missed_work (Q W Th Tc : K) (hh : Th ≠ 0) (hc : Tc ≠ 0) :
+    Tc*((Q-W)/Tc - Q/Th) = Q*(1-Tc/Th) - W := by grind
+
+/-- Compression multiplies the absolute temperature by u. The Otto and Brayton cycles then
+have the efficiency 1 - 1/u, and reach the limit where the air is as hot as the flame. -/
+theorem squeezed (Th Tc u : K) (hh : Th ≠ 0) (hu : u ≠ 0) :
+    (1-Tc/Th) - (1-1/u) = (Th-Tc*u)/(Th*u) := by grind
+
+end Race
 end ThermoKit

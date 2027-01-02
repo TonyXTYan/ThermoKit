@@ -49,6 +49,26 @@ def _by_hand(start, size, last, end, dim, a, b):
     return heat, work, cv*(end-start) + a*(1/size-1/last)
 
 
+def _race(engine, hot, cold, quality, setting, *_):
+    # One kilogram of air in the engines of the race: 0 Stirling with a regenerator, 1 Otto,
+    # 2 Diesel and 3 Brayton. Compression takes 1/e of its ideal work, and expansion gives e.
+    if engine not in (0, 1, 2, 3) or not 0 < cold < hot:
+        raise ValueError("Unknown engine or temperatures")
+    e, cv = quality/100, 5*R_AIR/2
+    if engine == 0:
+        out, back = e*R_AIR*hot*s.log(3), R_AIR*cold*s.log(3)/e
+        heat = out + (1-setting/100)*cv*(hot-cold)
+        return heat, out-back, (out-back)/heat
+    power = 1-1/GAMMA if engine == 3 else GAMMA-1
+    squeezed = cold + cold*(setting**power-1)/e
+    # Heat enters at constant volume in the Otto engine, and at constant pressure otherwise.
+    cutoff = hot/squeezed if engine == 2 else 1
+    end = hot - e*hot*(1-(cutoff/setting)**power)
+    heat = (cv if engine == 1 else CP_AIR)*(hot-squeezed)
+    waste = (CP_AIR if engine == 3 else cv)*(end-cold)
+    return heat, heat-waste, 1-waste/heat
+
+
 def _sudden_load(start, size, last, dim, a, b, _):
     # One mole of an insulated van der Waals gas. The energy that the new load takes and
     # the pressure of the gas at rest are both linear in the last T and in the load.
@@ -531,6 +551,7 @@ MODELS = {
     33: _by_hand, 34: _sudden_load, 35: _leaky_stroke,
     36: _contact_in_time, 37: _body,
     38: _spins, 39: _hits,
+    40: _race,
 }
 
 

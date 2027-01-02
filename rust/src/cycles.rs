@@ -33,6 +33,48 @@ pub fn air_standard(cycle: Ignition, compression: f64, heat: f64) -> Output {
     finite([t3, work, work / heat])
 }
 
+/// One kilogram of air in an engine of the race: 0 Stirling, 1 Otto, 2 Diesel,
+/// 3 Brayton. Temperatures in K. `quality` in % multiplies the work of expansion
+/// and divides that of compression. `setting` is the regenerator in %, the
+/// compression ratio or the pressure ratio. Return heat and work (kJ/kg) and
+/// efficiency. An engine whose compression reaches the hot temperature is an error.
+pub fn race(engine: f64, hot: f64, cold: f64, quality: f64, setting: f64) -> Output {
+    let (low, high) = match engine {
+        0.0 => (0.0, 100.0),
+        1.0 => (4.0, 20.0),
+        2.0 => (12.0, 24.0),
+        3.0 => (2.0, 40.0),
+        _ => return Err("unknown engine"),
+    };
+    require(
+        bounded(hot, 600.0, 1800.0)
+            && bounded(cold, 304.0, 332.0)
+            && bounded(quality, 70.0, 100.0)
+            && bounded(setting, low, high),
+        "outside race limits",
+    )?;
+    let e = quality / 100.0;
+    let (cv, cp) = (2.5 * AIR_R, 3.5 * AIR_R);
+    if engine == 0.0 {
+        let out = e * AIR_R * hot * 3.0_f64.ln();
+        let heat = out + (1.0 - setting / 100.0) * cv * (hot - cold);
+        let work = out - AIR_R * cold * 3.0_f64.ln() / e;
+        return finite([heat, work, work / heat]);
+    }
+    let power = if engine == 3.0 {
+        1.0 - 1.0 / GAMMA
+    } else {
+        GAMMA - 1.0
+    };
+    let squeezed = cold * (1.0 + (setting.powf(power) - 1.0) / e);
+    require(squeezed < hot, "compression reaches the hot temperature")?;
+    let cutoff = if engine == 2.0 { hot / squeezed } else { 1.0 };
+    let end = hot * (1.0 - e * (1.0 - (cutoff / setting).powf(power)));
+    let heat = (if engine == 1.0 { cv } else { cp }) * (hot - squeezed);
+    let work = heat - (if engine == 3.0 { cp } else { cv }) * (end - cold);
+    finite([heat, work, work / heat])
+}
+
 /// Four strokes with a finite sinusoidal heat-release rate. Advance and
 /// duration in crank degrees, heat input in J. Returns indicated work (J),
 /// energy carried away above intake enthalpy (J), residual temperature (K).

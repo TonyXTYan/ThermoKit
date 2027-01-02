@@ -28,6 +28,7 @@ const LINKS = [["https://github.com/TonyXTYan/ThermoKit/tree/main/docs", "Docume
 export const FILES = {
   "ideal-gas": ["js/thermo.js"], "first-law": ["js/thermo.js"], carnot: ["js/thermo.js"],
   temperature: ["js/heat-flow.js", "js/bodies.js", "js/atoms.js", "js/chances.js", "labs/contact-lab.js", "labs/contact.js", "labs/contact-plot.js", "labs/contact-stats.js", "labs/contact-ui.js", "labs/hold-tools.js"],
+  race: ["js/race.js", "labs/race-space.js", "labs/race-plot.js", "labs/race-ui.js"],
   engines: ["js/engine.js", "labs/crank.js", "labs/piston-space.js", "labs/machine.js"], "four-stroke": ["js/four-stroke.js", "labs/four-stroke.js", "labs/piston-space.js", "labs/four-stroke-plot.js"],
   stirling: ["js/stirling.js", "labs/stirling.js", "js/gamma.js", "labs/gamma.js", "labs/gamma-plot.js", "js/pancake.js", "labs/pancake.js", "js/open-engine.js", "js/syringes.js", "labs/syringes.js", "labs/running-gear.js"],
   brayton: ["js/brayton.js", "labs/jet-space.js"], rankine: ["js/fluids.js", "labs/plant-space.js"], refrigeration: ["js/fluids.js", "labs/plant-space.js"],

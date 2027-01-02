@@ -13,6 +13,7 @@ private def coverage : List (String × Name) :=
   [("ideal-gas", `ThermoKit.Gas), ("temperature", `ThermoKit.Temperature),
    ("first-law", `ThermoKit.FirstLaw),
    ("carnot", `ThermoKit.Carnot), ("engines", `ThermoKit.AirStandard),
+   ("race", `ThermoKit.Race),
    ("four-stroke", `ThermoKit.FourStroke), ("stirling", `ThermoKit.Stirling),
    ("brayton", `ThermoKit.Brayton), ("combustion", `ThermoKit.Burner),
    ("ramjet", `ThermoKit.Ramjet), ("staged-combustion", `ThermoKit.Rocket),

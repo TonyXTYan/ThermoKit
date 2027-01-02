@@ -142,6 +142,7 @@ pub fn evaluate(id: u32, p: [f64; 7]) -> Output {
         }
         38 => gas::magnets(a, b),
         39 => gas::hits(a, b, c, d, e, f),
+        40 => cycles::race(a, b, c, d, e),
         _ => Err("unknown model id"),
     }
 }

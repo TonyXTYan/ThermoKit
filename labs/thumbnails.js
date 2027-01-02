@@ -4,7 +4,7 @@ import { components } from "./texcast.js";
 // Keep the two grid samples on the CPU and leave the live lab untouched.
 export const frames = {
   temperature:{time:.12}, "first-law":{picture:"card",time:1.6}, carnot:{picture:"pv",time:2.8},
-  engines:{time:.6}, "four-stroke":{time:1.95}, stirling:{drive:"syringes",time:.5},
+  engines:{time:.6}, race:{time:2.9}, "four-stroke":{time:1.95}, stirling:{drive:"syringes",time:.5},
   brayton:{time:1.5}, ramjet:{time:2.4}, "staged-combustion":{time:3.35},
   rankine:{time:1.5}, refrigeration:{time:2.5}, vortex:{time:1.5},
   entropy:{time:25}, mixing:{compute:"js",time:1.1}, boltzmann:{time:15}, brownian:{time:2,zoom:"3"},
@@ -13,7 +13,7 @@ export const frames = {
 };
 // Centre the apparatus after removing the side readings and captions.
 export const crop = {
-  "ideal-gas":"0 8 420 306", engines:"95 18 320 278", "four-stroke":"4 12 373 286",
+  "ideal-gas":"0 8 420 306", engines:"95 18 320 278", race:"40 9 430 269", "four-stroke":"4 12 373 286",
   ising:"0 0 370 314", lattice:"0 0 370 314", ramjet:"28 20 452 237",
   "first-law":"0 0 510 314", carnot:"40 10 460 293", radiation:"36 20 464 273",
 };

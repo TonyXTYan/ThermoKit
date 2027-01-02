@@ -36,6 +36,7 @@ also saves the selected plot and playback position.
 | First law | `#first-law` | Watch heat enter the gas, stay in it or leave as work. Swap the order of the steps, or take the piston and the burner yourself. |
 | Carnot | `#carnot` | Switch gas models at fixed reservoir temperatures and expansion ratio. Which changes, net work or efficiency? |
 | Otto & Diesel | `#engines` | Increase the flywheel inertia. What happens to the speed swing and net work? |
+| Same heat | `#race` | Five engines get the same heat. Press one to tune it. How close can you bring it to the Carnot limit before it stalls? |
 | Four-stroke | `#four-stroke` | Stop at **Spark** or **Injection**. When does the pressure peak relative to 360°? |
 | Stirling | `#stirling` | Turn the regenerator efficiency up to 100%. Compare the efficiency with the Carnot limit. |
 | Brayton | `#brayton` | Increase the pressure ratio. How much of the turbine output drives the compressor? |

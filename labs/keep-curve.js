@@ -2,7 +2,7 @@
 import { comesTo } from "./outcomes.js";
 
 const loops = ["pv","ts","ph","potential","lost"];
-const drawn = { carnot:["pv","ts","potential","lost"], engines:["pv","ts","potential","lost"], "four-stroke":["timing",...loops], brayton:loops, combustion:["ts","potential","lost"], ramjet:["ts","potential","lost"],
+const drawn = { race:["split","sweep","size"], carnot:["pv","ts","potential","lost"], engines:["pv","ts","potential","lost"], "four-stroke":["timing",...loops], brayton:loops, combustion:["ts","potential","lost"], ramjet:["ts","potential","lost"],
   "staged-combustion":["potential"], rankine:loops, refrigeration:loops, vortex:["ts","potential","lost"] };
 export const keepable = (lab, plot) => !!drawn[lab]?.includes(plot);
 

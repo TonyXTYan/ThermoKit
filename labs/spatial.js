@@ -1,6 +1,7 @@
 import { scene, sideOn, circle, ink, soft, paper, wall, hot, cold, label, repeat } from "./space.js";
 import { stirlingSpace, pistonSpace } from "./space-engines.js";
 import { rocketSpace } from "./rocket-space.js";
+import { raceSpace } from "./race-space.js";
 import { steamSpace, coldSpace } from "./plant-space.js";
 import { vortexSpace } from "./vortex-space.js";
 import { particleCount, position } from "./particles.js";
@@ -78,7 +79,7 @@ function gasSpace(f,movable) {
 // The machines with solid parts. Their Flat view is the same drawing from the side.
 const solids = { engines:f=>pistonSpace(f,false), "four-stroke":f=>pistonSpace(f,true),
   ramjet:ramjetSpace, combustion:burnerSpace, brayton:turbineSpace, rankine:steamSpace, refrigeration:coldSpace,
-  vortex:vortexSpace, "staged-combustion":rocketSpace };
+  vortex:vortexSpace, "staged-combustion":rocketSpace, race:raceSpace };
 export const isSolid = name => Object.hasOwn(solids,name);
 export function spatial(demo,frame,movable=false) {
   const render={ stirling:stirlingSpace, ...solids }[demo.name] ?? gasSpace;

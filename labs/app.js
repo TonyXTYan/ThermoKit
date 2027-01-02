@@ -26,6 +26,7 @@ import { particleRGB, temperatureScale, temperatureEnds, temperatureKey, referen
 import { peakMicrons, blackbodyRGB } from "../js/blackbody.js";
 import { equation, substitution, variables, coefficients, firstLaw, firstNumbers, firstAmounts, firstReadings } from "./equation.js";
 import { explainFirst, shortNames } from "./first-help.js";
+import { explainRace, raceCaption, racePrompts } from "./race-ui.js";
 import { handRoom } from "./by-hand.js";
 import { units } from "./units.js";
 import { guide, credits } from "./guide.js";
@@ -99,7 +100,7 @@ const paces = {
 // The speed of the open lab, or nothing where it has none to choose.
 const timing = () => demo.name === "stirling" ? paces[run.frame.live ? "real" : "ideal"] : demo === first ? paces[run.frame.hand?.leaky ? "leaky" : "path"] : demo.paces ? demo.paces[demo.paces.of(run.params)] : null;
 // What a lab has to say about its settings, for whoever points at them.
-const helps = { stirling:explain, "first-law":explainFirst, temperature:explainHeat };
+const helps = { stirling:explain, "first-law":explainFirst, temperature:explainHeat, race:explainRace };
 // A box of particles can be turned at once with a mouse. On a touch screen
 // that waits for Rotate, so that a swipe still scrolls the page.
 const mouse = window.matchMedia("(pointer: fine)");
@@ -386,6 +387,8 @@ function present(plots, showPlot) {
   render();
 }
 
+// The plots of the engine race name the engines too.
+$("#chart").addEventListener("click",event => { const it = event.target.closest("[data-entrant]"); if (it) change({ pick:it.dataset.entrant }); });
 function braytonPanel(next, station) {
   if (next === demo) return;
   panels.set(demo, { plot, showPlot: $(".stage").classList.contains("show-plot") });
@@ -541,7 +544,7 @@ function syncControls() {
   }
   stage.classList.toggle("free", demo === gas && p.kind !== "isochoric" || !!run.frame.hand);
   if (hasPath()) time.max = run.recording ? time.max : run.end;
-  if (demo.buttons) $("#thermal-key").hidden = $("#thermal-labels").hidden = $("#references").hidden = !!run.frame.hand;
+  if (demo.buttons && $("#thermal-key")) $("#thermal-key").hidden = $("#thermal-labels").hidden = $("#references").hidden = !!run.frame.hand;
   stage.classList.toggle("blackbody", p.colour === "blackbody");
   if (demo === machine || fourStroke()) {
     const diesel = p.cycle === "diesel";
@@ -643,6 +646,14 @@ function describe({ kind, path, other, gas: state, leg }) {
         : key("cold","Compression")+key("","Power")+key("boundary","Gas exchange");
       $("#compare").innerHTML = systemSummary(demo,run.frame);
       $("#try p").textContent = demo.prompt;
+      highlightPhase(leg);
+      return;
+    }
+    if (demo.name === "race") {
+      $("#caption").textContent = raceCaption(path,run.t);
+      $("#legend").innerHTML = plot === "split" ? key("","Work")+key("grey","Lost to entropy")+key("cold","Waste of a perfect engine") : key("",upper(p.pick))+key("grey","The others")+key("boundary","Carnot limit");
+      $("#compare").innerHTML = systemSummary(demo,run.frame);
+      $("#try p").textContent = demo.name === "race" ? racePrompts(run.params)[plot] ?? demo.prompt : demo.prompt;
       highlightPhase(leg);
       return;
     }
@@ -1516,6 +1527,7 @@ function renderLab() {
     lost: "Work that goes in, work that comes out and the work lost in each step",
     torque: "Torque of the air and of the load against speed", map: "Hot side temperature against a setting, with where the engine starts, keeps running and stops",
     flywheel: "Shaft speed against " + (demo.name === "stirling" ? "shaft" : "crank") + " angle",
+    split: "Work, lost work and waste of each engine", sweep: "Efficiency against hot temperature", size: "Efficiency against work from each kilogram",
     outlets: "Vortex tube outlet temperatures by cold fraction", cooling: "Cooling per kilogram of supplied air",
     speeds: "Particle speeds and " + (s.dim === 2 ? "Rayleigh" : "Maxwell–Boltzmann") + " density",
     spectrum: plot === "spectrum" ? "Blackbody spectrum at " + num(s.T) + " K" : "",
@@ -1550,8 +1562,8 @@ function renderLab() {
     $("#previous").disabled = run.t === 0;
     $("#next").disabled = run.t === run.end;
     {
-      const complete = demo === first || demo.propulsion || demo.name === "vortex" ? "Path complete" : "Cycle complete";
-      const prefix = fourStroke() ? "Stroke" : cranked(f.path.drive) ? "Quarter" : demo.propulsion || demo.name === "vortex" ? "Stage" : "Leg";
+      const complete = demo === first || demo.name === "race" || demo.propulsion || demo.name === "vortex" ? "Path complete" : "Cycle complete";
+      const prefix = demo.name === "race" ? "Part" : fourStroke() ? "Stroke" : cranked(f.path.drive) ? "Quarter" : demo.propulsion || demo.name === "vortex" ? "Stage" : "Leg";
       $("#leg").textContent = f.live ? f.live.standing ? (f.path.number === 1 && !f.path.seconds ? "At rest" : "Stopped in turn "+f.path.number) : `Turn ${f.path.number} · ${rpmText(f.gas.rpm)}` : f.hand && !run.end ? "No steps yet" : f.hand && run.t === run.end ? `${run.end} step${run.end>1 ? "s" : ""} by hand` : run.t === run.end ? complete : `${prefix} ${f.leg + 1} of ${run.end} · ${demo.name === "stirling" && f.path.drive !== "pistons" ? rpmText(f.gas.rpm) : legNames[f.kind] ?? upper(f.kind)}`;
     }
   }
@@ -1851,10 +1863,11 @@ const help = hoverHelp($('[aria-label="Settings and results"]'),$("#tip"),name =
 let unitTap;
 stage.onpointerup = event => {
   if (unitTap?.id !== event.pointerId) return;
-  const { lab, leg, x, y } = unitTap;
+  const { lab, leg, pick, x, y } = unitTap;
   unitTap = null;
   if (lab === demo && !drag?.valve && Math.hypot(event.clientX - x, event.clientY - y) < 12) {
-    seek(leg + 0.5);
+    if (pick) change({ pick });
+    else seek(leg + 0.5);
   }
 };
 stage.onpointerdown = event => {
@@ -1876,13 +1889,15 @@ stage.onpointerdown = event => {
     return;
   }
   if (rotating() && event.isPrimary && event.button === 0 && !onPiston(event.target) && !event.target.closest(".valve-handle")) {
-    const area = event.target.closest(".plant-unit");
-    if (area) unitTap = { id:event.pointerId, lab:demo, leg:+area.dataset.leg,
+    const area = event.target.closest(".plant-unit, [data-entrant]");
+    if (area) unitTap = { id:event.pointerId, lab:demo, leg:+area.dataset.leg, pick:area.dataset.entrant,
       x:event.clientX, y:event.clientY };
     stage.setPointerCapture(event.pointerId);
     drag = { camera:camera ?? cameraState(0,0,false), x:event.clientX, y:event.clientY, id:event.pointerId };
     return;
   }
+  const entrant = event.target.closest("[data-entrant]");
+  if (entrant) { change({ pick:entrant.dataset.entrant }); return; }
   const unit = event.target.closest(".plant-unit");
   if (unit && event.isPrimary && event.button === 0) {
     stage.setPointerCapture(event.pointerId);

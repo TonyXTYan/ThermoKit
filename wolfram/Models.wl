@@ -449,6 +449,21 @@ byHand[start_,size_,last_,end_,dim_,a_,b_] := Module[{cv,middle,apart},
   cv = dim gasR/2; apart = a (1/size-1/last);
   middle = start ((size-b)/(last-b))^(2/dim);
   {cv (end-middle), cv (start-middle)-apart, cv (end-start)+apart}];
+(* One kilogram of air in the engines of the race: 0 Stirling, 1 Otto, 2 Diesel, 3 Brayton.
+   Expansion gives q/100 of its ideal work, and compression takes 100/q times its own.
+   Heat and work in kJ/kg, and efficiency. *)
+raceEngine[engine_,hot_,cold_,q_,x_] := Module[{air,e,cv,cp,heat,work,power,squeezed,cutoff,end},
+  air = 287/1000; e = q/100; cv = 5 air/2; cp = 7 air/2;
+  If[engine == 0,
+    work = e air hot Log[3]-air cold Log[3]/e;
+    heat = e air hot Log[3]+(1-x/100) cv (hot-cold),
+    power = If[engine == 3, 2/7, 2/5];
+    squeezed = cold (1+(x^power-1)/e);
+    cutoff = If[engine == 2, hot/squeezed, 1];
+    end = hot (1-e (1-(cutoff/x)^power));
+    heat = If[engine == 1, cv, cp] (hot-squeezed);
+    work = heat-If[engine == 3, cp, cv] (end-cold)];
+  {heat,work,work/heat}];
 (* The same gas, insulated, whose load changes at once so that it ends at the size last.
    Its last temperature in K, the new load and the work against it in J. *)
 suddenLoad[start_,size_,last_,dim_,a_,b_] := Module[{cv,slope,end,load},
@@ -467,12 +482,12 @@ leakyStroke[start_,size_,last_,seconds_,conductance_,room_,dim_] := Module[{cv,p
   heat = seconds conductance (room-level-(start-level) (1-Exp[-x])/x);
   {end, heat, heat-cv (end-start)}];
 LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
-  If[id < 1 || id > 39, Return[$Failed]];
+  If[id < 1 || id > 40, Return[$Failed]];
   (* The original five-argument contact model is three-dimensional. *)
   If[id == 15 && Length[input] == 5, Return[LabResult[15,Append[input,3]]]];
   If[id == 15 && Length[input] == 7 && Take[input,-2] == {0,0},
     Return[LabResult[15,Take[input,5]]]];
-  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,6,7,7,3,2,6}[[id]]},
+  With[{n = {7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,6,5,5,7,7,7,7,6,7,7,3,2,6,5}[[id]]},
     If[Length[input] < n || Length[input] > 7 ||
        !And @@ (TrueQ[# == 0] & /@ Drop[input,n]), Return[$Failed]]];
   {a,b,c,d,e,f,g} = PadRight[input,7];
@@ -506,6 +521,7 @@ LabResult[id_Integer, input_List] := Module[{a,b,c,d,e,f,g},
     35, leakyStroke[a,b,c,d,e,f,g],
     36, contactInTime[a,b,c,d,e,f,g], 37, body[a,b,c],
     38, magnets[a,b], 39, hits[a,b,c,d,e,f],
+    40, If[MemberQ[{0,1,2,3},a], raceEngine[a,b,c,d,e], $Failed],
     _, $Failed]
 ]
 End[]

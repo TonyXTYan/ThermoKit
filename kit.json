@@ -23,6 +23,7 @@
   "temperature": {"title": "What is temperature?", "area": "Gases and heat", "level": "intro", "tags": ["educational", "sandbox"], "related": ["ideal-gas", "entropy", "brownian", "mixing"]},
   "first-law": {"title": "First law of thermodynamics", "area": "Gases and heat", "level": "first course", "tags": ["educational"], "related": ["ideal-gas", "carnot", "mixing"]},
   "carnot": {"title": "Carnot engine", "area": "Engines", "level": "first course", "tags": ["educational"], "related": ["stirling", "engines", "first-law"]},
+  "race": {"title": "Same heat, every engine", "area": "Engines", "level": "first course", "tags": ["educational", "game"], "related": ["carnot", "engines", "stirling", "rankine"]},
   "engines": {"title": "Piston engines", "area": "Engines", "level": "first course", "tags": ["educational", "sandbox"], "related": ["four-stroke", "carnot", "stirling"]},
   "four-stroke": {"title": "Four-stroke combustion", "area": "Engines", "level": "first course", "tags": ["educational"], "related": ["engines", "combustion"]},
   "stirling": {"title": "Stirling engine", "area": "Engines", "level": "first course", "tags": ["educational", "sandbox"], "related": ["carnot", "engines", "refrigeration"]},
