@@ -39,6 +39,26 @@ pub fn mixing(n: f64, x: f64) -> Output {
     finite([-n * x.ln(), -n * (x * x.ln() + (1. - x) * (-x).ln_1p()), 0.])
 }
 
+/// Hard discs at final area fraction eta, with a square well of depth `well`
+/// in kB T out to `reach` diameters. Return the entropy in kB that disc volume
+/// adds to a free expansion from volume fraction x, the second virial
+/// coefficient over the squared diameter, and the energy per disc in kB T to
+/// second virial order.
+pub fn discs(n: f64, x: f64, eta: f64, well: f64, reach: f64) -> Output {
+    require(
+        n > 0. && n.fract() == 0. && x > 0. && x < 1. && eta > 0. && eta < x,
+        "invalid disc count, fraction or density",
+    )?;
+    require(well >= 0. && reach >= 1., "invalid square well")?;
+    let excess = |e: f64| 1.125 * e / (1. - e) - 0.875 * (-e).ln_1p();
+    let ring = reach * reach - 1.;
+    finite([
+        n * (excess(eta / x) - excess(eta)),
+        std::f64::consts::FRAC_PI_2 * (1. - ring * well.exp_m1()),
+        -2. * eta * ring * well * well.exp(),
+    ])
+}
+
 /// Six levels. T and gap/kB in K. Return Z, mean level and C/kB.
 pub fn canonical(t: f64, gap: f64, g: f64) -> Output {
     require(

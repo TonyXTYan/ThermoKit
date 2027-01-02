@@ -74,6 +74,15 @@ zero["Mixing curvature", D[-x Log[x]-(1-x) Log[1-x],{x,2}]+1/(x (1-x))];
 (* One species has fraction y in the left volume fraction x. *)
 deficit = y Log[y/x] + (1-y) Log[(1-y)/(1-x)];
 zero["Deficit near uniform density", (D[deficit,{y,2}] /. y->x)-1/(x (1-x))];
+(* Discs of diameter 1. The gain has slope -n (Z-1)/eta in the final density
+   and the Mayer function gives the second virial coefficient. *)
+{gain,virial,bond} = ThermoKit`LabResult[27,{n,x,eta,w,reach}];
+discSlope[u_] := ((1+u^2/8)/(1-u)^2-1)/u;
+zero["Disc pressure", D[gain,eta]-n (discSlope[eta/x]/x-discSlope[eta])];
+zero["Square-well virial", virial+Pi (Integrate[-r,{r,0,1}]+(Exp[w]-1) Integrate[r,{r,1,reach}])];
+zero["Dilute discs", Limit[discSlope[u],u->0]-4/Pi (virial /. w->0)];
+zero["Square-well energy", 4 eta/Pi w D[virial,w]-bond];
+check["Overfilled disc chamber", ThermoKit`LabResult[27,{80,1/5,1/5,0,3/2}] === $Failed];
 zero["Two-level energy variance", z D[z/(1+z),z]-z/(1+z)^2];
 levels = ThermoKit`LabResult[18,{t,gap,g}];
 zero["Six-level heat capacity", gap D[levels[[2]],t]-levels[[3]]];
@@ -150,7 +159,7 @@ If[!ListQ[rows] || Length[rows] < 2 || First[rows] =!=
 cases = Map[decimal, Rest[rows], {2}];
 If[!FreeQ[cases,$Failed] || !And @@ (Length[#] == 11 & /@ cases),
   Print["Invalid numeric fields"]; Quit[1]];
-check["Reference coverage", Union[First /@ cases] === Range[26]];
+check["Reference coverage", Union[First /@ cases] === Range[27]];
 check["Invalid flags", ThermoKit`LabResult[8,{3/2,4}] === $Failed];
 tested = 0;
 Do[
@@ -162,6 +171,6 @@ Do[
     And @@ MapThread[Abs[#1-#2] <= tol Max[1,Abs[#2]] &, {result,reference}]];
   tested++,
   {row,cases}];
-check["All checks completed", proofs == 51 && tested == Length[cases]];
+check["All checks completed", proofs == 55 && tested == Length[cases]];
 Print[proofs, " identities, ", tested, " reference cases, ", failures, " failures"];
 Quit[If[failures == 0, 0, 1]];

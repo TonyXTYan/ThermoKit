@@ -90,6 +90,7 @@ for (let i=0;i<60;i++) {
   const sites = 2+i, split = Math.floor(between(0,2*sites+1));
   crossCheck(16,sites,2*sites,split);
   crossCheck(17,80,between(.2,.8));
+  crossCheck(27,10+i,between(.2,.8),between(.01,.15),between(0,1),between(1,2));
   crossCheck(18,between(50,1000),between(100,500),1+i%9);
   crossCheck(19,between(250,350),between(.2,1.2),between(.5,3),between(0,10));
   crossCheck(20,between(.5,4),i%2 ? -1 : 1,2*(i%5-2),between(-.5,.5));

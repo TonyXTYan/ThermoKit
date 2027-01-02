@@ -209,6 +209,22 @@ def _mixing(n, x, *_):
     return n*s.log(1/x), n*x*s.log(1/x)+n*(1-x)*s.log(1/(1-x)), s.Integer(0)
 
 
+def _discs(n, x, eta, well, reach, *_):
+    # Integrate the pressure of hard discs from the final to the initial
+    # density, and the Mayer function of the square well over the plane.
+    t, r, beta = s.symbols("t r beta", positive=True)
+    pressure = (1+t**2/8)/(1-t)**2
+    primitive = s.integrate(s.apart(s.cancel((pressure-1)/t), t), t)
+    # Both endpoints lie in (0, 1), so take the real branch of the logarithm.
+    primitive = primitive.subs(s.log(t-1), s.log(1-t))
+    gain = n*(primitive.subs(t, eta/x)-primitive.subs(t, eta))
+    virial = -s.pi*(s.integrate(-r, (r, 0, 1))
+                    + s.integrate((s.exp(beta)-1)*r, (r, 1, reach)))
+    # E/(N kB T) = beta ε d(n B2)/d(beta ε), with n d^2 = 4 eta/pi.
+    energy = 4*eta/s.pi*beta*virial.diff(beta)
+    return gain, virial.subs(beta, well), energy.subs(beta, well)
+
+
 def _canonical(T, gap, g, *_):
     beta = s.Symbol("beta", positive=True)
     Z = sum(s.exp(-i*gap*beta) for i in range(6)) + (g-1)*s.exp(-gap*beta)
@@ -301,6 +317,7 @@ MODELS = {
     12: _refrigeration, 13: _vortex, 14: _gamma, 15: _contact,
     16: _solid, 17: _mixing, 18: _canonical, 19: _diffusion, 20: _magnet,
     21: _occupations, 22: _radiation, 23: _phases, 24: _lattice, 25: _feedback, 26: _bosons,
+    27: _discs,
 }
 
 

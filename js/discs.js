@@ -16,7 +16,10 @@ export const diameter = count => Math.sqrt(4*filled*height/(Math.PI*count));
 export const excess = eta => 9/8*eta/(1-eta)-7/8*Math.log1p(-eta);
 
 // Second virial coefficient of the pair potential over the disc diameter squared.
-export const secondVirial = well => Math.PI/2*(1-(reach*reach-1)*Math.expm1(well));
+export const secondVirial = (well,range=reach) => Math.PI/2*(1-(range*range-1)*Math.expm1(well));
+// Mean potential energy per disc in kB T to second virial order, at area fraction
+// eta and a well of depth `well` in kB T.
+export const bondEnergy = (eta,well,range=reach) => -2*eta*(range*range-1)*well*Math.exp(well);
 
 /** u runs along the box from 0 to 1, y up to 1/2. `cut` confines the first `na` discs to its left and the others to its right. */
 export function discs({count,na,cut,well},random) {

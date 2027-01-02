@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { discs, excess, filled, secondVirial, reach } from "../js/discs.js";
+import { discs, excess, filled, secondVirial, bondEnergy } from "../js/discs.js";
 import { expansion, volumeGain } from "../js/mixing.js";
 import { mixing } from "../labs/mixing.js";
 import { galleryRun } from "../labs/recording.js";
@@ -66,8 +66,8 @@ test("attraction cools a free expansion by the energy of the broken bonds", () =
     return total;
   };
   const well = .3, cooling = mean(well,count);
-  // To second virial order the energy per disc is −2η(λ²−1) ε exp(ε/kT).
-  const bond = (eta,T) => -2*eta*(reach*reach-1)*well*Math.exp(well/T);
+  // At a new temperature T both the depth and the energy scale with 1/T.
+  const bond = (eta,T) => T*bondEnergy(eta,well/T);
   close(cooling,bond(2*filled,1)-bond(filled,1+cooling),.012);
   // The same density on both sides leaves the temperature where it was.
   close(mean(well,count/2),0,.01);

@@ -181,6 +181,9 @@ and predicted spread still use the original release. See the
   Einstein solids and ideal-gas mixing.
 - A. Einstein, *Annalen der Physik* 17, 549–560 (1905), sections 4 and 5,
   for diffusion and suspended particles.
+- The formulas for discs are [calculation 27](rust.md#model-rows) in SymPy, Rust
+  and the Wolfram Language. [Lean](../lean/ThermoKit/Discs.lean) checks the
+  collision rule and the algebra. Only JavaScript follows the particles.
 - Run `node --test tests/discs.test.mjs` for energy, overlaps, the collision
   rate, the equation of state, cooling and exact replay of interacting gases.
 - Run `node --test tests/microstates.test.mjs` for enumeration, moments,

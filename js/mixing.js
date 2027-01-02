@@ -13,7 +13,7 @@ export function mixingEntropy(mode,n,x) {
 
 // What the volume of the discs adds to the gain in kB when the gas thins out.
 // Two gases of equal discs at equal density gain nothing extra by mixing.
-export const volumeGain = (mode,n,x) => mode==="vacuum" ? n*(excess(filled/x)-excess(filled)) : 0;
+export const volumeGain = (mode,n,x,eta=filled) => mode==="vacuum" ? n*(excess(eta/x)-excess(eta)) : 0;
 
 const bounce = x => 1-Math.abs(x-2*Math.floor(x/2)-1);
 

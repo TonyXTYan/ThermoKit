@@ -347,6 +347,21 @@ def statistical_mechanics():
     check("mixing", "zero deficit slope at uniform density", deficit.diff(y).subs(y,x))
     check("mixing", "deficit curvature at uniform density",
           deficit.diff(y,2).subs(y,x) - 1/(x*(1-x)))
+    # Hard discs with a square well. Lengths in diameters, w is the depth in kB T
+    # and e the area fraction, so the number density is 4e/pi.
+    e,w,r,l = s.symbols("e w r l", positive=True)
+    free = s.Rational(9,8)*e/(1-e)-s.Rational(7,8)*s.log(1-e)
+    pressure = (1+e**2/8)/(1-e)**2
+    check("mixing", "disc free energy gives the pressure", e*free.diff(e)-(pressure-1))
+    virial = s.pi/2*(1-(l**2-1)*(s.exp(w)-1))
+    mayer = s.integrate(-r,(r,0,1))+s.integrate((s.exp(w)-1)*r,(r,1,l))
+    check("mixing", "second virial coefficient of a square well", -s.pi*mayer-virial)
+    check("mixing", "dilute hard discs", s.limit(free/e,e,0)-4/s.pi*virial.subs(w,0))
+    bond = -2*e*(l**2-1)*w*s.exp(w)
+    check("mixing", "bond energy from the virial", 4*e/s.pi*w*virial.diff(w)-bond)
+    # Two gases of equal discs share one density before and after.
+    check("mixing", "disc volume cancels between equal densities",
+          (h-free)+x*free+(1-x)*free-h)
 
     # z = exp(-gap/kT). The log derivative generates energy cumulants.
     z,g = s.symbols("z g", positive=True)

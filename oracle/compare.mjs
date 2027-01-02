@@ -15,7 +15,8 @@ import { vortex } from "../js/vortex.js";
 import { contact } from "../js/contact.js";
 
 import { einstein } from "../js/entropy.js";
-import { mixingEntropy } from "../js/mixing.js";
+import { mixingEntropy, volumeGain } from "../js/mixing.js";
+import { secondVirial, bondEnergy } from "../js/discs.js";
 import { boltzmann } from "../js/boltzmann.js";
 import { diffusion } from "../js/brownian.js";
 import { flipCost, acceptance, spontaneous } from "../js/ising.js";
@@ -46,7 +47,7 @@ export const fluidCases = [
 export const models = ["ideal-gas","first-law","carnot","engines","four-stroke",
   "stirling","brayton","combustion","ramjet","staged-combustion","rankine",
   "refrigeration","vortex","stirling","temperature",
-  "entropy","mixing","boltzmann","brownian","ising","quantum","radiation","phases","lattice","feedback","bosons"];
+  "entropy","mixing","boltzmann","brownian","ising","quantum","radiation","phases","lattice","feedback","bosons","mixing"];
 
 export function fluidMatch({id,inputs}, controls) {
   if (controls.id !== id) return false;
@@ -54,7 +55,7 @@ export function fluidMatch({id,inputs}, controls) {
   return inputs.slice(0,id === 11 ? 4 : 3).every((h,i) => Math.abs(h-path.states[i].h) < 1e-9);
 }
 
-const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3];
+const arity = [7,6,7,3,5,4,5,2,3,3,4,3,4,4,6,3,2,3,4,4,1,2,3,3,2,3,5];
 
 // Zero-based columns for the flags and three-way selectors.
 const flags = {3:5, 4:0, 5:0, 7:3, 8:0};
@@ -190,6 +191,7 @@ export function javascript({id,inputs}) {
       const {canonical,fixed} = bosons({N:a,theta:b,q:c});
       return [canonical.mean,canonical.variance,fixed.variance];
     }
+    case 27: return [volumeGain("vacuum",a,b,c),secondVirial(d,e),bondEnergy(c,d,e)];
     default: throw new RangeError("Unknown lab calculation");
   }
 }
