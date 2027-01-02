@@ -4,8 +4,8 @@
 
 For a change that should move nothing. Every lab opens paused at a fixed place, on a
 desktop and on a phone. Each element of the page must have the same words, state, place
-and size in both builds, and both pictures the same drawing. Prints what differs and
-exits with 1. Nothing is fetched: both files are served from memory.
+and size in both builds, and both pictures the same drawing. What is hidden in both
+counts for nothing. Prints what differs and exits with 1. Nothing is fetched: both files are served from memory.
 """
 import argparse
 import shutil
@@ -74,6 +74,9 @@ def differences(before, after):
     for key in list(a) + [key for key in b if key not in a]:
         if key not in b or key not in a:
             yield key, "missing" if key not in b else "new", ""
+            continue
+        # Nobody sees what is hidden in both.
+        if not a[key]["shown"] and not b[key]["shown"]:
             continue
         for what in a[key]:
             if a[key].get(what) != b[key].get(what):

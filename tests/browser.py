@@ -1117,7 +1117,9 @@ with sync_playwright() as playwright:
     page.click('#drive [value="wheel"]')
     assert page.is_visible(".cam-drive") and page.is_hidden("#lead") and page.is_visible("#ratio")
     page.fill("#regeneration", "100")
-    assert "66.7%" in page.inner_text("#substitution")
+    # The line under the picture has the work. 300 K over 900 K leaves two thirds of the heat.
+    assert "119.4 kJ/kg" in page.inner_text("#substitution")
+    assert "179.0 kJ/kg" in page.inner_text("#compare") and "66.7%" in page.inner_text("#compare")
     page.click("#switch")
     assert page.is_visible("#chart .process-marker")
 
