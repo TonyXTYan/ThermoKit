@@ -1,4 +1,5 @@
 """Optional browser checks. Supply only dist/index.html to a network-isolated Chromium."""
+import re
 import shutil
 import xml.etree.ElementTree as ET
 from pathlib import Path

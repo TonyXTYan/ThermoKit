@@ -205,7 +205,7 @@ If[!ListQ[rows] || Length[rows] < 2 || First[rows] =!=
 cases = Map[decimal, Rest[rows], {2}];
 If[!FreeQ[cases,$Failed] || !And @@ (Length[#] == 11 & /@ cases),
   Print["Invalid numeric fields"]; Quit[1]];
-check["Reference coverage", Union[First /@ cases] === Range[32]];
+check["Reference coverage", Union[First /@ cases] === Range[33]];
 check["Invalid flags", ThermoKit`LabResult[8,{3/2,4}] === $Failed];
 tested = 0;
 Do[
@@ -214,11 +214,11 @@ Do[
   reference = N[row[[9;;11]]];
   (* Models 30 to 32 take about twelve steps of order 8 in a turn. Their largest
      error is 2.4*^-6. *)
-  tol = Which[id == 5, 2*^-8, id >= 30, 5*^-6, True, 2*^-11];
+  tol = Which[id == 5, 2*^-8, 30 <= id <= 32, 5*^-6, True, 2*^-11];
   check[{id,row[[2;;8]],result,reference}, Length[result] == 3 &&
     And @@ MapThread[Abs[#1-#2] <= tol Max[1,Abs[#2]] &, {result,reference}]];
   tested++,
   {row,cases}];
-check["All checks completed", proofs == 72 && tested == Length[cases]];
+check["All checks completed", proofs == 74 && tested == Length[cases]];
 Print[proofs, " identities, ", tested, " reference cases, ", failures, " failures"];
 Quit[If[failures == 0, 0, 1]];

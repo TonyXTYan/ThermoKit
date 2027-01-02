@@ -10,10 +10,10 @@ says what it wants.
 |---|---|---|
 | `choices.js` | A row of buttons where one is pressed, and tick boxes for things that go together | Dimensions, projection, cycle, engine, fuel, physics, plot choices, labels, every choice in the statistics labs |
 | `settings.js` | The rows of the settings panel: slider, number with a wide slider, menu, buttons | Every lab |
-| `help.js` | An explanation beside a setting or a reading while the pointer or keyboard is on it, or after a tap on its name | Stirling |
-| `hint.js` | A bubble that says what to press first, and stays away once closed | Stirling |
+| `help.js` | An explanation beside a setting or a reading while the pointer or keyboard is on it, or after a tap on its name | Stirling, First law |
+| `hint.js` | A bubble that says what to press first, and stays away once closed | Stirling, First law |
 | `hold.js` | Buttons that work while they are held: once more and more, or on and off | Add and remove heat in the gas labs, torch, ice and brake in Stirling |
-| `pace.js` | Playback speed: a few presets and a box for any other | Stirling |
+| `pace.js` | Playback speed: a few presets and a box for any other | Stirling, First law |
 | `readings.js` | Numbers that change without moving the page, readings that switch a curve on, equations, marks of a legend | Every lab |
 | `news.js` | A line that says what became of a file, with one button | Every lab |
 | `icons.js` | The line icons | Every lab |
@@ -22,6 +22,16 @@ Write a new control there when a second lab needs it. A control takes what it
 shows as plain values and reports a change through a function, so that it can
 be tested without a page. [The tests](../tests/ui.test.mjs) fail if a control
 names a lab or takes anything from outside the folder.
+
+## The first lab that uses all of them
+
+First law has no menus, hover help on every setting and reading, hints, and
+playback speed. Another lab gets the same with:
+
+- `buttons: true` in its definition, for rows of buttons in place of menus
+- Words for its settings, as in [first-help.js](../labs/first-help.js), and one
+  entry in `helps` in `labs/app.js`
+- One entry in `paces` in `labs/app.js`
 
 ## What the other labs still need
 
