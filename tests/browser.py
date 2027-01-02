@@ -1191,7 +1191,9 @@ with sync_playwright() as playwright:
         page.wait_for_selector("#chart .work-band", state="attached")
         assert "Lost for good" in page.inner_text("#legend") and page.is_hidden("#potential-choice")
         page.click("#potential-view")
-        assert page.is_visible("#potential-choice") and "F =" in page.text_content("#chart")
+        # The choice of energy stays from one lab to the next.
+        page.click('#potential [value="f"]')
+        assert "F =" in page.text_content("#chart")
         page.click('#potential [value="h"]')
         assert "H =" in page.text_content("#chart")
     page.goto(address + "#staged-combustion?plot=potential&play=off&t=1.4")
