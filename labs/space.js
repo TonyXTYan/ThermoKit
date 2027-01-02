@@ -37,7 +37,7 @@ export function basis(camera, azimuth=45) {
 
 // Project the actual circles, including a tapered bore viewed end-on.
 // The silhouette is the convex hull of its two projected rims.
-function hull(points) {
+export function hull(points) {
   const cross = (a,b,p)=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]);
   function half(list) {
     const out=[];

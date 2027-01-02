@@ -2,9 +2,10 @@ import { scene, circle, samples, repeat, room, rpmText, ink, soft, paper, wall, 
 import { gammaSpace } from "./gamma.js";
 import { pancakeSpace } from "./pancake.js";
 import { syringeSpace } from "./syringes.js";
-import { sliderCrank, mechanism, topCrown } from "./slider-crank.js";
+import { mechanism } from "./slider-crank.js";
+import { pistonModel } from "./piston-space.js";
 import { innerRadius } from "./rim.js";
-import { chargeTint, heatInput, heatWidth, matrixCell, reservoirTint } from "./piston-response.js";
+import { heatInput, matrixCell, reservoirTint } from "./piston-response.js";
 import { camPosition } from "../js/stirling.js";
 import { detail } from "./four-stroke.js";
 import { stroke } from "./cams.js";
@@ -90,48 +91,17 @@ export function stirlingSpace(frame) {
 }
 
 export function pistonSpace(f,four) {
-  const {path,gas:g}=f, a=g.angle+(four?Math.PI:0);
-  const {x,h,wrist,crown,roof}=sliderCrank(a,path.compression);
-  const {axis,wheelY,bore,barrelEnd}=mechanism;
-  const c=scene(f.camera,[0,-6,-146],570);
-  const {line,tube,pin}=c;
-  c.fit([...circle([0,0,0],2,61),...circle([0,0,-barrelEnd],2,42),...circle([0,wheelY,-axis],1,62),
-    [-16,33,-290],[16,33,-290],[-16,-33,-290],[16,-33,-290]],220,282);
-  const gasColour=g.T>550?hot:cold;
-  const {tone,opacity}=chargeTint(g.T,f.light);
-  // Place the true TDC gap just outside the right tangent of the barrel.
-  const [u,v]=circle([0,0,-roof],2,bore+mechanism.wall).reduce((p,q)=>c.pt(p)[0]>c.pt(q)[0]?p:q);
-  const [x0,y0]=c.pt([u,v,-roof]), [x1,y1]=c.pt([u,v,-topCrown]);
-  const block=tube([0,0,-roof],[0,0,-barrelEnd],2,41,41,soft,wall,.18)+
-    tube([0,0,-roof],[0,0,-crown],2,bore,bore,tone,tone,opacity)+
-    tube([0,0,-crown],[0,0,-crown-8],2,34,34,ink,wall,.92)+
-    `<path class="clearance" d="M${x0+3} ${y0}h9m-4.5 0L${x1+7.5} ${y1}m-4.5 0h9" fill="none" stroke="${ink}" stroke-width="1.6"/>`+
-    [-30,30].map(u=>line([[u,0,-crown-6],[u,0,-wrist-8]],ink,4)).join("");
-  const rod=[[0,0,-wrist],[x,0,-h]];
-  const web=(s)=>{
-    const y=9*s;
-    return line([[0,32*s,-axis],[0,y,-axis]],soft,9)+line([[0,y,-axis],[x,y,-h]],ink,12)+
-      line([[0,y,-axis],[x,y,-h]],s>0?hot:wall,7)+pin([x,y,-h],4)+pin([0,y,-axis],5);
-  };
-  const base=line([[0,-32,-290],[0,32,-290]],soft,8)+[-1,1].map(s=>
-    line([[-30,0,-barrelEnd],[0,s*27,-axis],[0,s*27,-290]],soft,4)).join("");
-  let model=base+block+c.order([[[0,wheelY,-axis],wheel(c,wheelY,-axis,mechanism.wheelRadius,a+Math.PI/2,path.inertia)+line([[0,wheelY,-axis],[0,-30,-axis]],ink,7)],
-    [[0,-9,-axis],web(-1)],[[0,9,-axis],web(1)],[[0,0,-axis],line([[x,-9,-h],[x,9,-h]],hot,7)+
-    line([[0,0,-crown-7],rod[0]],soft,12)+line(rod,paper,12)+line(rod,ink,8)+line(rod,wall,3)+pin(rod[0],6)+pin(rod[1],7,hot)]]);
-  if (four) {
-    for (const side of [-1,1]) {
-      const u=side*18, lift=9*(side<0?g.inletLift:g.exhaustLift), tone=lift?(side<0?cold:hot):soft;
-      model+=line([[side*60,0,12-roof],[u,0,12-roof],[u,0,-roof]],tone,9)+
-        line([[u,0,26-roof-lift],[u,0,-roof-lift]],ink,3)+c.ring([u,0,-roof-lift],2,9,tone,2,wall);
-    }
-    model+=`<g class="${path.diesel?"injector":"spark-plug"}">${tube([0,0,28-roof],[0,0,-roof],2,4,2,ink,wall,.96)}`;
-    if (g.injecting || g.spark) model+=`<g class="ignition">${repeat(5,i=>line([[0,0,-roof],[(i-2)*5,0,-roof-Math.min(10,crown-roof)]],hot,2))}</g>`;
-    model=`<g class="four-stroke">${model}</g></g>`;
-  }
+  const {gas:g,path} = f, a = g.angle+(four ? Math.PI : 0);
+  const c = scene(f.camera,[0,-6,-150],640,30);
+  c.fit([...circle([0,0,four ? 4 : -4],2,50),...circle([0,-52,-mechanism.axis],1,62),...[-50,50].flatMap(x => [-40,40].map(y => [x,y,-296]))],four ? 250 : 240,292,255,157);
+  const { model:engine, handle, spots:at } = pistonModel(c,f,four), gasColour = g.T>550 ? hot : cold;
+  let model = four ? `<g class="four-stroke">${engine}</g>` : engine+handle;
+  // A line from a name to its part, which follows the part when the view turns.
+  const lead = (x,y,point) => { const [u,v] = c.pt(point); return `<g class="note" pointer-events="none"><path d="M${x} ${y}L${u} ${v}" fill="none" stroke="${soft}" stroke-width="1.3" stroke-dasharray="3 4"/><circle cx="${u}" cy="${v}" r="2.6" fill="${paper}" stroke="${ink}" stroke-width="1.3"/></g>`; };
   // Fixed side columns keep the readouts outside the swept volume.
   const pair=(x,y,key,value,tone=ink)=>label(x,y,key,soft,18)+label(x,y+26,value,tone,21);
   const degrees=Math.round(four?g.deg:a*360/turn), crankAngle=room(degrees,3)+"°";
-  let notes=pair(72,236,"Crank",crankAngle)+pair(436,236,"Flywheel",
+  let notes=lead(104,238,at.crank)+lead(394,238,at.wheel)+(four ? lead(122,30,at.inlet)+lead(372,30,at.outlet) : lead(405,50,at.gas))+pair(72,236,"Crank",crankAngle)+pair(436,236,"Flywheel",
     four ? g.deg<360?"Turn 1":"Turn 2" : rpmText(g.rpm));
   if (four) {
     const event=!path.heat?"Fuel off":g.spark?"Spark":g.injecting?"Spray":path.trigger+"°";
@@ -148,12 +118,7 @@ export function pistonSpace(f,four) {
     notes+=pair(72,45,done?"Net heat":sign>0?"Heat in":sign<0?"Heat out":"Insulated",
       q.toFixed(1)+" J",sign>0?hot:sign<0?cold:ink)+pair(436,45,"Air",Math.round(g.T)+" K",gasColour)+
       pair(436,132,done?"Net work":"Piston work",work)+heatInput(72,132,path,g,f.leg);
-    if (sign) for (const x of [-12,12]) {
-      const top=[x,0,32-roof],bottom=[x,0,5-roof], col=sign>0?hot:cold;
-      model+=line([top,bottom],col,heatWidth(path,f.leg),"none",'class="heat-arrows"')+
-        (sign>0?c.arrow(top,bottom,col):c.arrow(bottom,top,col));
-    }
   }
-  const spots={gas:[0,0,-(roof+crown)/2],source:[0,0,-roof],sink:four?[60,0,12-roof]:[bore,0,-(roof+crown)/2],work:[0,wheelY,-axis]};
+  const spots={gas:at.gas,source:at.head,sink:four ? at.outlet : at.gas,work:[0,-52,-mechanism.axis]};
   return {c,model,spots,labels:[],notes,description:degrees+"°. "+(g.phase??f.kind)+". "+Math.round(g.T)+" K"};
 }

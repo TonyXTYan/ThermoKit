@@ -20,7 +20,7 @@ export function rocketSpace(f) {
     const casing = shell([x,0,0],smooth([[-148,17],[-138,27],[-118,27],[-106,13]],5),smooth([[-148,12],[-138,22],[-118,22],[-106,8]],5),0,tone);
     const wheel = s.rotor({ at:[x,0,0], axis:2, angle:spin, body:soft, blade:wall, hub:[[-146,5],[-134,9],[-116,6],[burn ? -42 : -100,5]], rows:[{ s:-130, root:8, tip:20, count:9, chord:15, twist:1.3 },...(burn ? [-76,-62].map((s,i) => ({ s, root:7, tip:20-3*i, count:12, chord:9, twist:i ? -.7 : .7, still:!!i })) : [])] });
     const suction = pipe([[x,0,-178],[x,0,-148]],stream.inlet);
-    const pump = `<g class="pump">${suction}${casing.back}${wheel}`;
+    const pump = `<g class="pump">${suction}${casing.back}${wheel}</g>`;
     // Up the outer side to the top, where a part may cross over.
     const top = burn ? 12 : 4, riser = [[x+sign*24,0,-124],[out,0,-124],[out,0,-60]];
     let feed = stream.cross ? pipe(riser,stream.inlet) : "";
@@ -39,7 +39,7 @@ export function rocketSpace(f) {
     }
     const from = burn ? [[x-sign*22,0,-82],[x-sign*56,0,-82]] : [[out,0,-60],[out,0,4],[x-sign*56,0,4]];
     const delivery = pipe([...from,[x-sign*56,0,head+20],[sign*13,0,head+20],[sign*13,0,head-2]],stream.outlet,{ corner:13 });
-    around.push([[x,0,0],upper.back+pump+gas+casing.front+upper.front+"</g>"],[[out,2,0],feed],[[x/2,1,0],burn ? delivery : `<g class="bypass">${delivery}</g>`]);
+    around.push([[x,0,0],upper.back+s.pick(0,pump)+gas+casing.front+upper.front],[[out,2,0],feed],[[x/2,1,0],burn ? delivery : `<g class="bypass">${delivery}</g>`]);
   }
   if (!full) around.push([[0,-30,-112],`<g class="pump-drive">${s.pipe([[-tower,0,-100],[-tower,-34,-100],[tower,-34,-100],[tower,0,-100]],{ tone:soft, width:6, t:0, flow:.01, corner:6, body:wall, fill:0 })}</g>`]);
   // The main chamber and its nozzle.
@@ -47,7 +47,7 @@ export function rocketSpace(f) {
   const chamber = shell([0,0,0],skin,bore,3,hot), dome = s.turned({ at:[0,0,0], axis:2, outer:smooth([[-62,31],[-57,31],[-50,24],[-46,0]],4), tint:tint(3,hot), width:1.4 });
   const fire = s.flame({ at:[0,0,-64], axis:[0,0,-1], reach:34+44*main, r:12+12*main, t, tone:hot, tail:.2 });
   const jet = `<g class="rocket-plume">${[[1,.5],[.72,1]].map(([w,o]) => { const wave = 2*Math.sin(t*10*Math.PI), pts = [[-142,7],[-172,16*w],[-205,30*w],[-236,38*w],[-244-26*plume-wave,24*w*plume]]; const q = s.frame(2).q, side = k => pts.map(([z,r]) => [k*r*q[0],k*r*q[1],z]); return `<path d="${s.path([...side(1),[0,0,-250-40*plume-wave],...side(-1).reverse()])}" fill="${hot}" fill-opacity="${o*.8}"/>`; }).join("")}</g>`;
-  around.push([[0,0,0],`<g class="main-chamber">${chamber.back}${jet}${fire}${chamber.front}${dome}</g>`]);
+  around.push([[0,0,0],`${s.pick(3,`<g class="main-chamber">${chamber.back}${jet}${fire}${chamber.front}${dome}</g>`)}`]);
   const model = `<g class="plant rocket">${c.order(around)}</g>`;
   const side = burns(-1) ? -1 : 1, names = rocketNames(p.variant), colour = (i,tone=hot) => active===i ? tone : ink, column = c.pt([side*tower,0,0])[0]<255 ? "left" : "right", outer = column==="left" ? -18 : 18;
   const [dx] = [c.pt([side*tower+20,0,-70])[0]-c.pt([side*tower,0,-70])[0]>0 ? outer : -outer];

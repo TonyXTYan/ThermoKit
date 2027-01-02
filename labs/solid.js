@@ -1,4 +1,4 @@
-import { round, ink, soft, paper, wall, hot, samples } from "./space.js";
+import { hull, round, ink, soft, paper, wall, hot, samples } from "./space.js";
 
 // Solid parts for the views that turn: walls with a thickness, cut open towards the
 // reader, blades, pipes and flames. Each is a few flat faces, with a lit and a shaded
@@ -80,13 +80,15 @@ export function solid(c) {
       for (const [[a,R],[b,r],sign,shown] of [[outer[0],inner[0],1,ends[0]],[outer.at(-1),inner.at(-1),-1,ends[1]]]) if (shown && R-r>.01) walls.push(...stretches(sign>0 ? [[b,r],[a,R]] : [[a,R],[b,r]],"rim",1));
     }
     for (const { kind, pieces } of walls) {
-      const bore = kind==="inner", middle = bore ? Math.PI : 0;
+      const fin = kind==="outer" && pieces!==walls[0].pieces && pieces.every(it => Math.abs(it.out)<.3) && !!inner, bore = kind==="inner", middle = bore ? Math.PI : 0;
       const rings = [[pieces[0].a,pieces[0].r,pieces[0]],...pieces.map((it,i) => [it.b,it.R,it,pieces[i+1]])];
       // How far round each ring the surface still faces the reader, from its middle.
       const limits = rings.map(([s,r,one,two=one]) => {
         const to = c.toward(spot(s,0,0)), along = (one.along+two.along)/2, out = (one.out+two.out)/2*(bore ? -1 : 1);
         const A = out*dot(to,p), B = along*dot(to,u);
-        return A<1e-9 ? (B>0 ? Math.PI : 0) : Math.acos(Math.max(-1,Math.min(1,-B/A)));
+        const limit = A<1e-9 ? (B>0 ? Math.PI : 0) : Math.acos(Math.max(-1,Math.min(1,-B/A)));
+        // The far side of a fin is behind the body that carries it.
+        return fin ? Math.min(limit,1.62) : limit;
       });
       const total = pieces.reduce((n,it) => n+it.n,0), along = pieces.reduce((n,it) => n+it.along*it.n,0)/total, out = pieces.reduce((n,it) => n+it.out*it.n,0)/total;
       const gap = open?.map(a => a*rad), spans = !open ? [[-Math.PI,Math.PI]] : bore ? [[gap[1]-Math.PI,gap[0]+Math.PI]] : [[-Math.PI,gap[0]],[gap[1],Math.PI]];
@@ -186,7 +188,20 @@ export function solid(c) {
     }
     return out.join("");
   }
-  return { lathe, turned, rod, rotor, pipe, flame, box, path, frame, rounded };
+  // A flat shape with a thickness: its outline, and how far the other face is from it.
+  function plate(outline, by, { body=wall, tone=ink, width=1.4 }={}) {
+    const n = unit(by), far = outline.map(p => sum([1,p],[1,by])), front = faces(far[0],n), [near,back] = front ? [far,outline] : [outline,far], out = front ? n : n.map(x => -x);
+    let area = 0;
+    outline.forEach((p,i) => { area += dot(n,cross(p,outline[(i+1)%outline.length])); });
+    const sides = outline.map((p,i) => { const e = sum([1,outline[(i+1)%outline.length]],[-1,p]), m = cross(e,n).map(x => x*Math.sign(area)), long = Math.hypot(...m); if (long<1e-6 || !faces(p,m)) return ""; const j = (i+1)%outline.length, d = path([near[i],near[j],back[j],back[i]]); return `<path d="${d}" fill="${body}" stroke="${tone}" stroke-width="${width}" stroke-linejoin="round"/>${over(d,Math.min(4,toneOf(lit(unit(m)))+1))}`; }).join("");
+    const d = path(near);
+    return `${sides}<path d="${d}" fill="${body}" stroke="${tone}" stroke-width="${width}" stroke-linejoin="round"/>${over(d,toneOf(lit(out)))}`;
+  }
+  // A part that can be pressed to go to its stage of the process.
+  const pick = (leg, body) => `<g class="plant-unit" data-leg="${leg}" style="cursor:pointer">${body}</g>`;
+  // The same for a stretch of a long body, which shows nothing itself.
+  const reach = (leg, axis, ...ends) => pick(leg,`<path d="M${hull(ends.flatMap(([s,r]) => samples(16,f => { const { u, p, q } = frame(axis), a = f*turn; return c.pt(sum([s,u],[r*Math.cos(a),p],[r*Math.sin(a),q])); }))).map(p => p.map(Math.round).join(" ")).join("L")}Z" fill="transparent"/>`);
+  return { plate, pick, reach, lathe, turned, rod, rotor, pipe, flame, box, path, frame, rounded };
 }
 
 // Names beside the picture, each with a line to its part. They keep to the two rows
